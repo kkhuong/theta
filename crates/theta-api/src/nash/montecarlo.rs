@@ -908,6 +908,7 @@ fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: 
     };
     let before = solver.notes.solved_with.last().and_then(|l| l["iterations_to"].as_u64()).unwrap_or(0);
     solver.notes.solved(theta_runtime::file_notes::Stretch {
+        algorithm: None,
         device: if gpu.is_some() { "gpu".into() } else { "cpu".into() },
         gpu_kernel: said("gpu_kernel").filter(|_| gpu.is_some()),
         not_on_the_gpu: said("device_note").filter(|_| gpu.is_none()),

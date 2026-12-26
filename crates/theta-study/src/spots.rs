@@ -863,7 +863,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let of_a_file;
     let a = match &a.inputs {
         Some(i) => {
-            of_a_file = SolveArgs { bunching: i.bunching()?, ..a.clone() };
+            let (board, pot, stack) = i.typed(a)?;
+            of_a_file = SolveArgs { bunching: i.bunching()?, board, pot, stack, ..a.clone() };
             &of_a_file
         }
         None => a,
@@ -2727,6 +2728,9 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     }
     if theta_save::native::is_theta_file(path) {
         return opening::open(path, resolve_again, plain, json!({"device": device}), false, false);
+    }
+    if path.ends_with(".theta") {
+        return Err(said::file_unreadable(path).text(format!("{path}: not a .theta file, or its first bytes are damaged")));
     }
     let mut meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
     let built = meta.as_ref().and_then(weight::noted);

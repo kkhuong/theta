@@ -92,6 +92,9 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
     if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
         return Err("chip_unit: a positive number of chips".into());
     }
+    if let Some(u) = a.chip_unit.filter(|u| resolved::too_fine(*u)) {
+        return Err(resolved::least_unit(u));
+    }
     Ok(board)
 }
 

@@ -63,19 +63,7 @@ fn files_of_earlier_days_open_and_say_the_same() {
 
 /// A `.theta` file with its directory's meta changed.
 fn with_meta(file: &str, change: impl FnOnce(&mut Value)) {
-    let b = std::fs::read(file).unwrap();
-    let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
-    let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
-    let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
-    let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
-    change(&mut meta);
-    let meta = serde_json::to_vec(&meta).unwrap();
-    let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
-    let mut out = b[..word(16)].to_vec();
-    out[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
-    out.extend(dir);
-    theta_runtime::stored::header::seal(&mut out);
-    std::fs::write(file, out).unwrap();
+    std::fs::write(file, theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), change)).unwrap();
 }
 
 /// What lists many files (sorts, filters) reads the first bytes of each; a setting of a newer Theta is refused, or passed over with a word where

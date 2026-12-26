@@ -955,8 +955,8 @@ fn counting(v: &Value) -> Result<Counting, String> {
         None | Some(Value::Null) => filled(),
         Some(Value::String(s)) if s == "auto" => filled(),
         Some(Value::String(s)) if s == "exact" => Counting::Groups(3),
-        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().ok_or("counting.groups: 1 to 3")? as usize),
-        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().ok_or("counting.samples: a count")?),
+        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().filter(|g| (1..=3).contains(g)).ok_or("counting.groups: 1 to 3")? as usize),
+        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().filter(|n| *n > 0).ok_or("counting.samples: a count above 0")?),
         Some(_) => return Err("bunching.counting: \"auto\", \"exact\", {\"groups\": g} or {\"samples\": n}".into()),
     })
 }

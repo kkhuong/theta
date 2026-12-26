@@ -44,13 +44,17 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     let meta = index.settings().clone();
     let mut spec = meta["spot"].clone();
     bunching::of_a_save(&mut spec);
-    // A solve goes on, or is solved again, with the averaging weight it was started with, whatever is automatic now.
-    weight::keep(&mut spec, index.averaging());
+    let inputs = resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?;
+    // The board, the pot and the stack are the list's, in the words of the form where they are the same.
+    let (board, pot, stack) = known(&mut spec.clone(), &index.meta).and_then(|(a, _)| inputs.typed(&a)).map_err(|e| format!("{path}: {e}"))?;
+    (spec["board"], spec["pot"], spec["stack"]) = (json!(board), json!(pot), json!(stack));
+    let inputs = Some(Arc::new(inputs));
+    // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
+    weight::as_solved(&mut spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.meta["storage"].as_str().unwrap_or_default())).map_err(|e| format!("{path}: {e}"))?;
     without_machine(&mut spec);
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
     }
-    let inputs = Some(Arc::new(resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?));
     if resolve_again {
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
@@ -124,13 +128,17 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     }
     spot.file_notes.extend(passed_over);
     spot.file_notes.extend(index.remarks.as_ref().err().cloned());
+    spot.file_notes.extend(theta_runtime::file_notes::newer_writer(&index.meta));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     let own = theta_postflop::save::own_name;
-    let lines = |v: &Value| serde_json::from_value::<Vec<String>>(v.clone()).unwrap_or_default().iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>();
-    spot.locked = lines(&meta["locked"])?;
-    spot.nodelocks.held = lines(&meta["held"])?;
+    let lines = |k: &str| {
+        let unread = |_| said::file_unreadable(path).text(format!("{path}: the list of the decisions {k} cannot be read"));
+        serde_json::from_value::<Vec<String>>(meta[k].clone()).map_err(unread)?.iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>()
+    };
+    spot.locked = lines("locked")?;
+    spot.nodelocks.held = lines("held")?;
     spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     let mut ladders = meta["ladders"].clone();

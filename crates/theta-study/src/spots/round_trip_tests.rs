@@ -89,25 +89,6 @@ fn a_file_too_large_for_the_memory_opens_smaller_or_says_so() {
     assert_eq!(open("low_memory", false, (limits("compact") + limits("low_memory")) / 2.0), Ok("compact"));
 }
 
-/// A file from before 2026-12-25 names no storage: the settings do, or its rows tell (`auto` took compact for the memory there was).
-#[test]
-fn a_file_that_names_no_storage_is_read_by_its_rows() {
-    use theta_postflop::save::Built;
-    let opened = |asked: &str, storage, averages| {
-        let mut a = request(asked, "reduced", "none", "cpu");
-        a.storage = a.storage.filter(|_| asked != "auto");
-        let a = opening::as_built(a, Built { isomorphic: true, dead_rivers: false, storage, averages, anywhere: false });
-        (a.storage.unwrap_or_default(), a.low_memory == Some(true))
-    };
-    assert_eq!(opened("auto", None, true), ("f32".into(), false));
-    assert_eq!(opened("auto", None, false), ("compact".into(), false));
-    assert_eq!(opened("compact_avg", None, true), ("compact_avg".into(), false));
-    assert_eq!(opened("low_memory", None, false), ("f32".into(), true));
-    // What the file says goes before what was asked.
-    assert_eq!(opened("auto", Some("16bit"), true), ("16bit".into(), false));
-    assert_eq!(opened("auto", Some("low_memory"), false), ("f32".into(), true));
-}
-
 /// A file says nothing of the machine or the person that wrote it, and one that does (they did until 2026-12-25) tells the reader's machine nothing.
 #[test]
 fn a_file_carries_nothing_of_its_writers_machine() {
@@ -203,7 +184,8 @@ fn a_file_names_every_setting() {
     let said = |v: &Value, keys: &[&str]| keys.iter().filter(|k| v[**k].is_null()).map(|k| k.to_string()).collect::<Vec<_>>();
     assert_eq!(said(&meta, &["kind", "contents", "layout", "solved_with", "changes", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
     let game = ["players", "board", "pot", "effective_stack", "table", "bets", "runout_rules", "bets_and_raises_per_street", "chip_unit", "allin_threshold", "allin_commit", "caps", "rake", "payoffs",
-                "bunching", "algorithm", "pruning", "answer"];
+                "bunching"];
+    assert_eq!(said(&meta["method"], &["algorithm", "pruning", "answer"]), [""; 0], "{meta}");
     assert_eq!(said(&meta["game"], &game), [""; 0], "{meta}");
     assert_eq!((&meta["game"]["bunching"], &meta["game"]["payoffs"]["model"]), (&json!("none"), &json!("chip_ev")));
     assert_eq!(said(&meta["settings"]["target"], &["accuracy_pct", "max_iterations"]), [""; 0]);
@@ -292,7 +274,7 @@ fn a_file_names_what_ran() {
     // Averages of no power of t name none: Pio's algorithms and the predictive variants.
     for (more, name) in [(json!({"algorithm": "pio_cfr"}), "pio_cfr"), (json!({"algorithm": "original_pio"}), "original_pio"), (json!({"cfr_variant": "pcfr+"}), "pcfr+")] {
         let m = meta(more);
-        assert_eq!((&m["game"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
+        assert_eq!((&m["method"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
     }
     let target = |m: Value| m["settings"]["target"].clone();
     assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": "mean gain", "time_limit_s": crate::mode::FAST_TIME_LIMIT_S}));
@@ -329,7 +311,7 @@ fn strategies_open_where_only_compact_fits() {
             assert!((0..2).all(|p| (then.0[p] - now.0[p]).abs() < 0.5), "{storage} in {want}: {then:?}, {now:?}");
             // Saved exact from there, the file names the solve the strategies came from, not the one that opened them; twice over.
             let again = d.join("again.theta").to_string_lossy().into_owned();
-            let names = |m: &Value| json!([m["storage"], m["averaging"], m["game"]["algorithm"], m["game"]["answer"]]);
+            let names = |m: &Value| json!([m["storage"], m["averaging"], m["method"]["algorithm"], m["method"]["answer"]]);
             for _ in 0..2 {
                 save_spot(&mut open, &again, false).unwrap();
                 let i = theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap();

@@ -204,8 +204,8 @@ fn range_of(hands: &Hands) -> Result<Range, String> {
     let mut r = Range::default();
     let mut met = vec![false; r.0.len()];
     for (w, names) in hands {
-        if !(w.is_finite() && *w > 0.0) {
-            return Err(format!("a hand with the weight {w}"));
+        if !(*w > 0.0 && *w <= 1.0) {
+            return Err(theta_runtime::fault::said::file_unreadable("This spot").text(format!("a hand with the weight {w}: above 0, 1 at most")));
         }
         for name in names.split_whitespace() {
             let cards = name.get(..2).zip(name.get(2..)).and_then(|(a, b)| Some((parse_card(a)?, parse_card(b)?))).filter(|(a, b)| a != b);
@@ -262,6 +262,17 @@ fn tree_of(c: &pt::TreeConfig) -> Result<Tree, String> {
     })
 }
 
+/// The smallest unit of bets: names of bets have six decimals (`theta_postflop::line`), and bets this far apart are never one to them.
+const LEAST_UNIT: f64 = 0.0001;
+
+pub(super) fn least_unit(unit: f64) -> String {
+    format!("chip_unit {unit}: {LEAST_UNIT} of a chip or more")
+}
+
+pub(super) fn too_fine(unit: f64) -> bool {
+    unit < LEAST_UNIT
+}
+
 fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
     let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = t.caps;
     let rule = |r: &RunoutRule| {
@@ -275,8 +286,23 @@ fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
     };
     let good = |x: f64| x.is_finite() && x >= 0.0;
     let [a, b] = t.stacks[..] else { return Err(format!("stacks: {} of them for two players", t.stacks.len())) };
-    if !(t.pot > 0.0 && good(t.pot) && good(a) && good(b) && t.chip_unit > 0.0 && good(t.chip_unit)) {
+    if !(t.pot > 0.0 && good(t.pot) && good(a) && good(b) && good(t.chip_unit)) {
         return Err("a pot, a stack or a chip unit that cannot be".into());
+    }
+    if t.chip_unit < LEAST_UNIT {
+        return Err(least_unit(t.chip_unit));
+    }
+    // (A new solve goes through here too: the engine takes any number, and solved a bet of -50% of the pot.)
+    let menus = || t.bets.iter().flatten().chain(t.runout_rules.iter().flat_map(|r| r.bets.iter().flatten()));
+    let wrong_size = |l: &Vec<f64>| l.iter().any(|x| !(*x > 0.0 && x.is_finite()));
+    if menus().any(|m| wrong_size(&m.bet) || wrong_size(&m.raise) || m.reraise.iter().any(wrong_size) || m.donk.as_ref().is_some_and(wrong_size)) {
+        return Err("bets and raises: % of the pot, above 0".into());
+    }
+    if !(good(t.allin_threshold) && t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0)) {
+        return Err(format!("allin_threshold {} (0 or more) or allin_commit {:?} (0 to 1)", t.allin_threshold, t.allin_commit));
+    }
+    if [max_bet, max_bet_total, bet_increment, min_bet].iter().flatten().any(|x| !(*x > 0.0 && x.is_finite())) {
+        return Err("caps: amounts above 0".into());
     }
     Ok(pt::TreeConfig {
         board: theta_postflop::cards::parse_board(&t.board)?,
@@ -317,14 +343,14 @@ fn table_of(p: &icm::Seated) -> Result<Table, String> {
         EquityModel::ChipEv { .. } => return Err("chip EV has no table".into()),
         EquityModel::Icm { payouts, bounty } => Model::Icm { payouts: payouts.clone(), bounty: bounty_of(bounty) },
         EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => Model::MttIcm {
-            payouts: payouts.clone(), other_stacks: other_stacks.clone(), bounty: bounty_of(bounty), other_bounty: *other_bounty,
+            payouts: payouts.clone(), other_stacks: other_stacks.iter().map(|x| setup.grain.outer(*x)).collect(), bounty: bounty_of(bounty), other_bounty: *other_bounty,
             // As it was used: "auto" says nothing to another program.
             method: match method.resolve(other_stacks.len(), setup.compat) {
                 theta_preflop::mtt_de::MttMethod::De => "de",
                 _ => "hrc",
             }.into(),
         },
-        EquityModel::Milestone { seats, seat_value, extra, target } => Model::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: *target },
+        EquityModel::Milestone { seats, seat_value, extra, target } => Model::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: setup.grain.outer(*target) },
         EquityModel::Fgs { payouts, bounty, depth, depth_3way, next_level } => Model::Fgs {
             payouts: payouts.clone(), bounty: bounty_of(bounty), depth: *depth, depth_3way: *depth_3way,
             next_level: next_level.as_ref().map(|l| NextLevel { at_depth: l.at_depth, big_blind: chips(l.big_blind), small_blind: chips(l.small_blind), ante: chips(l.ante) }),
@@ -363,14 +389,14 @@ fn seated(t: &Table, rules: theta_preflop::betting::Compat) -> Result<icm::Seate
     let model = match &t.model {
         Model::Icm { payouts, bounty } => EquityModel::Icm { payouts: payouts.clone(), bounty: prize(bounty) },
         Model::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => EquityModel::MttIcm {
-            payouts: payouts.clone(), other_stacks: other_stacks.clone(), bounty: prize(bounty), other_bounty: *other_bounty,
+            payouts: payouts.clone(), other_stacks: other_stacks.iter().map(|x| grain.inner(*x)).collect(), bounty: prize(bounty), other_bounty: *other_bounty,
             method: match method.as_str() {
                 "de" => theta_preflop::mtt_de::MttMethod::De,
                 "hrc" => theta_preflop::mtt_de::MttMethod::Hrc,
                 other => return Err(format!("no method of tournament ICM: {other}")),
             },
         },
-        Model::Milestone { seats, seat_value, extra, target } => EquityModel::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: *target },
+        Model::Milestone { seats, seat_value, extra, target } => EquityModel::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: grain.inner(*target) },
         Model::Fgs { payouts, bounty, depth, depth_3way, next_level } => EquityModel::Fgs {
             payouts: payouts.clone(), bounty: prize(bounty), depth: *depth, depth_3way: *depth_3way,
             next_level: next_level.as_ref().map(|l| theta_preflop::fgs::NextLevel { at_depth: l.at_depth, big_blind: units(l.big_blind), small_blind: units(l.small_blind), ante: units(l.ante) }),
@@ -436,6 +462,35 @@ impl Inputs {
         Self::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
     }
 
+    /// The board, the pot and the stack as `a` typed them, where they are the list's, else the list's: nothing after this goes by another number than the
+    /// tree has. (Pio's walks build whole chips: 97.5 typed is 97 there, and stays so in words.)
+    pub fn typed(&self, a: &SolveArgs) -> Result<(String, f64, f64), String> {
+        let (t, cards) = (config_of(&self.tree)?, |b: &str| theta_postflop::cards::parse_board(b).unwrap_or_default());
+        let same = |x: f64, y: f64| (x - y).abs() <= 1e-9 * y.abs();
+        Ok((
+            if cards(&a.board) == t.board { a.board.clone() } else { self.tree.board.clone() },
+            if same(a.pot, t.pot) { a.pot } else { t.pot },
+            if same(tree_stack(a), t.eff_stack) { a.stack } else { t.eff_stack },
+        ))
+    }
+
+    /// Whether the engine `e` still has the game this list describes: raw commands (`upi`) may have changed it since, and its file would be of another.
+    pub fn still(&self, e: &mut Engine) -> Result<(), String> {
+        let (cfg, ranges) = e.tree_inputs();
+        let rake = e.with_game(|g| (g.rake_fraction, g.rake_cap, g.rake_folds))?;
+        let ours = self.rake.as_ref().map_or((0.0, None), |r| (r.fraction, r.cap));
+        let what = if tree_of(&cfg)? != self.tree {
+            "tree settings"
+        } else if [hands_of(&ranges[0]), hands_of(&ranges[1])] != self.hands {
+            "ranges"
+        } else if rake.0 != ours.0 || rake.0 > 0.0 && (rake.1 != ours.1.unwrap_or(1e9) || self.rake.as_ref().is_some_and(|r| r.on_folds != rake.2)) {
+            "rake"
+        } else {
+            return Ok(());
+        };
+        Err(format!("a PioSolver command (upi) changed this spot's {what} after it was built, and a .theta file could not be opened again: solve the spot with the new {what}, then save it"))
+    }
+
     pub fn rules(&self) -> &str {
         &self.rules
     }
@@ -460,10 +515,14 @@ impl Inputs {
     /// The players who folded as `bunching` takes them, nothing left to fill in.
     pub fn bunching(&self) -> Result<Option<Value>, String> {
         let Some(f) = &self.bunching else { return Ok(None) };
+        // (Taken as "nobody folded" without a word, it would be another game than the file's.)
+        if f.folded.is_empty() || f.method == "none" {
+            return Err("bunching: null where nobody folded or it does not count, else the players who folded and a method".into());
+        }
         let folded: Vec<Value> = f.folded.iter().enumerate().map(|(i, x)| Ok(json!({"seat": format!("folded {}", i + 1), "range": {"combos": range_of(x)?.0}}))).collect::<Result<_, String>>()?;
         let counting = match (f.counted.groups_of, f.counted.deals) {
             (Some(n), None) => json!({"groups": n}),
-            (None, Some(n)) => json!({"samples": n}),
+            (None, Some(n)) if n > 0 => json!({"samples": n}),
             _ => return Err("counted: groups_of or deals, one of them".into()),
         };
         Ok(Some(json!({"folded": folded, "method": f.method, "counting": counting})))

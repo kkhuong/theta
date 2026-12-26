@@ -133,6 +133,7 @@ before.settings.treeconfig.preflop.settings.SIZES_OPEN_BB_VS_SB
 before.settings.treeconfig.preflop.settings.SIZES_OPEN_BU
 before.settings.treeconfig.preflop.settings.SIZES_OPEN_OTHERS
 before.settings.treeconfig.preflop.settings.SIZES_OPEN_SB
+before.solved_with.algorithm
 before.solved_with.arch
 before.solved_with.commit
 before.solved_with.cores
@@ -261,6 +262,7 @@ three.game.rake
 three.game.rake.cap
 three.game.rake.fraction
 three.game.stacks
+three.solved_with.algorithm
 three.solved_with.arch
 three.solved_with.commit
 three.solved_with.cores
@@ -303,10 +305,8 @@ three.tournament.prizes
 three.tournament.small_blind
 three.tournament.stacks
 three.tournament.total_chips
-two.game.algorithm
 two.game.allin_commit
 two.game.allin_threshold
-two.game.answer
 two.game.bets
 two.game.bets.flop
 two.game.bets.flop.allin
@@ -350,7 +350,6 @@ two.game.payoffs.next_level
 two.game.payoffs.payouts
 two.game.players
 two.game.pot
-two.game.pruning
 two.game.rake
 two.game.rake.cap
 two.game.rake.folds
@@ -367,6 +366,7 @@ two.game.table.stacks
 two.settings.results.ev
 two.settings.results.exploitability
 two.settings.results.mes
+two.solved_with.algorithm
 two.solved_with.arch
 two.solved_with.commit
 two.solved_with.cores

@@ -135,6 +135,7 @@ pub(super) fn note(g: &mut Game, args: &Value, loaded: Option<&Index>, routed: &
         threads: ran.threads,
         memory_limit: Some(ran.max_mem as u64),
         unit: "iterations",
+        algorithm: None,
         iterations: (ran.before, now),
         seconds: ran.seconds,
     });

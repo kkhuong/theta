@@ -84,12 +84,14 @@ fn instances(game: &Game) -> Vec<Node> {
 }
 
 /// The game as it was built, in one number that is the same on every machine and in every version (docs/reference/saves.md): SHA-256 over, in this
-/// order, each player's hands (two cards by name, the weight's four bytes), the rake (fraction, cap, 1 where pots won by a fold are raked), and per decision in file order its path, the
+/// order, the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake (fraction, cap, 1 where pots won by a fold are raked), and per decision in file order its path, the
 /// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. What the ends pay is not
 /// in it: tournament values come from functions whose last bit differs between machines.
 fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) -> String {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
+    game.cfg.board.iter().for_each(|&c| h.update(crate::cards::card_str(c)));
+    h.update([0]);
     for p in 0..2 {
         for (&(a, b), w) in game.t.hands[p].iter().zip(&game.t.weights[p]) {
             h.update(crate::cards::card_str(a));
@@ -122,24 +124,26 @@ fn below(line: &str, name: &str) -> String {
 /// The decisions of a game in file order, each with its line as files write it (`line`: `x-b30-c-/Kd`), from the actions themselves: the engine's own
 /// names (`tree::child_id`) count a bet over all streets. A shared river deal's from `inst` (`instances`).
 fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tree::ActionNode)> {
-    fn walk<'a>(node: &'a Node, path: &str, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
+    // `before`: each player's chips from the streets before; None at a street's first decision, which says it.
+    fn walk<'a>(node: &'a Node, path: &str, before: Option<f64>, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
         match node {
             Node::Action(a) => {
                 out.push((path.to_string(), a));
+                let before = before.unwrap_or(a.invested[0]);
                 for (action, child) in a.actions.iter().zip(&a.children) {
-                    walk(child, &below(path, &crate::line::name_of(action)), inst, next, out);
+                    walk(child, &below(path, &crate::line::name_of(action, before)), Some(before), inst, next, out);
                 }
             }
             Node::Chance(c) if c.is_shared() => {
                 for &card in c.cards.iter() {
                     let child = &inst[*next];
                     *next += 1;
-                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), inst, next, out);
+                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), None, inst, next, out);
                 }
             }
             Node::Chance(c) => {
                 for (&card, child) in c.cards.iter().zip(c.children().iter()) {
-                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), inst, next, out);
+                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), None, inst, next, out);
                 }
             }
             _ => {}
@@ -147,7 +151,7 @@ fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tr
     }
     let mut out = Vec::new();
     let mut next = 0;
-    walk(&game.root, "", inst, &mut next, &mut out);
+    walk(&game.root, "", None, inst, &mut next, &mut out);
     debug_assert_eq!(next, inst.len());
     out
 }
@@ -407,6 +411,14 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let settings: serde_json::Value = serde_json::from_str(settings).map_err(|e| format!("settings: {e}"))?;
     let inst = instances(game);
     let list = decisions(game, &inst);
+    // (Bets lie a ten-thousandth of a chip apart at least and a name has six decimals; an all-in can come nearer to a bet than that.)
+    let twice = |a: &crate::tree::ActionNode| {
+        let names: Vec<String> = a.actions.iter().map(|x| crate::line::name_of(x, 0.0)).collect();
+        (1..names.len()).any(|i| names[..i].contains(&names[i]))
+    };
+    if let Some((line, _)) = list.iter().find(|(_, a)| twice(a)) {
+        return Err(format!("two bets have one name after the line '{line}': they differ by less than a millionth of a chip. Take one of the sizes out, or round the stacks"));
+    }
     let kept = predictions(game);
     let free = game.trust_rows();
     let mut groups = Vec::new();
@@ -469,9 +481,11 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     });
     meta["incentives"] = list.iter().filter_map(bonuses).collect();
     meta["game"] = named(game, &meta["settings"]);
+    // How it is solved: what a solve that goes on goes by. (A report has these words in `game`.)
+    meta["method"] = METHOD.iter().map(|k| (k.to_string(), meta["game"].as_object_mut().and_then(|g| g.remove(*k)).unwrap_or_default())).collect::<serde_json::Map<_, _>>().into();
     if let Some(s) = meta["settings"].as_object_mut() {
         // (In the game's words now.)
-        ["payoffs", "mode"].iter().for_each(|k| drop(s.remove(*k)));
+        ["payoffs", "mode", "table"].iter().for_each(|k| drop(s.remove(*k)));
     }
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     meta["layout"] = layout(game, options.precision);
@@ -485,7 +499,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
             meta[k] = solve[k].clone();
         }
         for k in ["algorithm", "answer", "pruning"] {
-            meta["game"][k] = solve[k].clone();
+            meta["method"][k] = solve[k].clone();
         }
     }
     let more = meta["settings"].as_object_mut().and_then(|s| s.remove("summary")).unwrap_or_default();
@@ -569,14 +583,17 @@ impl Game {
     fn name_of_line(&self, line: &str) -> Result<String, String> {
         let mut node = &self.root;
         let mut name = String::from("r:0");
+        let mut street = None;
         for t in line.split('-').filter(|t| !t.is_empty()) {
             let missing = || format!("no '{t}' in the line '{line}'");
             let (own, child) = match node {
                 Node::Action(a) => {
-                    let i = a.actions.iter().position(|x| crate::line::name_of(x) == t).ok_or_else(missing)?;
+                    let before = *street.get_or_insert(a.invested[0]);
+                    let i = a.actions.iter().position(|x| crate::line::name_of(x, before) == t).ok_or_else(missing)?;
                     (crate::tree::child_id(a.invested, &a.children[i]), &a.children[i])
                 }
                 Node::Chance(c) => {
+                    street = None;
                     let card = t.strip_prefix('/').ok_or_else(missing)?;
                     let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or_else(missing)?;
                     (card.to_string(), c.shape().unwrap_or_else(|| &c.children()[i]))
@@ -595,6 +612,10 @@ impl Game {
         decisions(self, &inst).into_iter().filter(|(_, a)| a.incentives().is_some()).filter_map(|(p, _)| self.name_of_line(&p).ok()).collect()
     }
 }
+
+/// The words of `method`: the variant of CFR or Pio's algorithm by the name a call gives it, regrets left out while they are far below 0, whether the
+/// answer is the average or the last iterate.
+const METHOD: [&str; 3] = ["algorithm", "pruning", "answer"];
 
 /// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
 /// `settings.payoffs` is the payoff model spelled out by the caller (this crate knows its values only).
@@ -738,6 +759,11 @@ impl Index {
         self.meta["averaging"].as_u64().filter(|_| self.meta["iteration"] != 0).map(|g| g as u8)
     }
 
+    /// How it was solved: the name of the variant of CFR or of Pio's algorithm, and whether regrets far below 0 are left out.
+    pub fn method(&self) -> (&str, bool) {
+        (self.meta["method"]["algorithm"].as_str().unwrap_or_default(), self.meta["method"]["pruning"] == true)
+    }
+
     /// How the game was built, as the file says.
     pub fn built(&self) -> Result<Built, String> {
         let viewing = self.strategies_only();
@@ -766,7 +792,7 @@ impl Index {
         let meta: serde_json::Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
         theta_runtime::file_notes::needs(&meta)?;
         // What opening goes by: nothing of it is guessed below where a file leaves it out.
-        let there: [(&str, fn(&serde_json::Value) -> bool); 8] = [
+        let there: [(&str, fn(&serde_json::Value) -> bool); 9] = [
             ("contents", |v| v == "full" || v == "strategy"),
             ("storage", |v| v.is_string()),
             ("isomorphic", |v| v.is_boolean()),
@@ -775,6 +801,7 @@ impl Index {
             ("averages_restart", |v| v.is_boolean()),
             ("incentives", |v| v.is_array()),
             ("trusted_read", |v| !v.is_null()),
+            ("method", |v| v["algorithm"].is_string() && v["pruning"].is_boolean()),
         ];
         if let Some((k, _)) = there.iter().find(|(k, is)| !is(&meta[*k])).or((meta.get("averaging").is_none()).then_some(&("averaging", |_| true))) {
             return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say its {k}, or says it in a way this Theta cannot read: it is damaged")));
@@ -1125,7 +1152,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         game.set_averages_restart(index.meta["averages_restart"] == true);
     }
     game.strategies_of = index.strategies_only().then(|| {
-        let (m, g) = (&index.meta, &index.meta["game"]);
+        let (m, g) = (&index.meta, &index.meta["method"]);
         let solve = serde_json::json!({"storage": m["storage"], "averaging": m["averaging"], "algorithm": g["algorithm"], "answer": g["answer"], "pruning": g["pruning"]});
         (game.iteration, solve)
     });

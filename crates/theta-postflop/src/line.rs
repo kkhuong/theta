@@ -33,7 +33,7 @@ impl Street {
     }
 }
 
-/// Chips as a name has them: whole, or with two decimals at most (`tree::fmt_chips`), here without a last 0.
+/// Chips as a name has them (`tree::fmt_chips`: six decimals at most), here without a last 0.
 fn chips(x: f64) -> String {
     let s = crate::tree::fmt_chips(x);
     if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').into() } else { s }
@@ -47,14 +47,20 @@ fn is_card(token: &str) -> bool {
     token.len() == 2 && !token.starts_with(['b', 'c', 'f', 'x']) && crate::cards::parse_card(token).is_some()
 }
 
-/// An action as a line has it.
-pub fn name_of(a: &crate::tree::Action) -> String {
+/// `x` to the last decimal a name has: the engine's name of a bet is of all streets' chips and the file's of this street's, and one has to follow from the
+/// other also where an amount has no end (a third of a blind).
+fn exact(x: f64) -> f64 {
+    (x * 1e6).round() / 1e6
+}
+
+/// An action as a line has it. `before`: each player's chips from the streets before.
+pub fn name_of(a: &crate::tree::Action, before: f64) -> String {
     use crate::tree::Action;
     match a {
         Action::Fold => "f".into(),
         Action::Check => "x".into(),
         Action::Call => "c".into(),
-        Action::Bet(to) => format!("b{}", chips(*to)),
+        Action::Bet(to) => format!("b{}", chips(exact(before + to) - exact(before))),
     }
 }
 
@@ -87,7 +93,7 @@ pub fn to_file(path: &str) -> Result<String, String> {
 pub fn from_file(line: &str) -> Result<String, String> {
     let mut at = Street::default();
     let mut out = String::from("r:0");
-    for t in line.split('-').filter(|t| !t.is_empty()) {
+    for t in line.split('-').filter(|_| !line.is_empty()) {
         out.push(':');
         match t {
             "f" => out.push('f'),
@@ -98,6 +104,9 @@ pub fn from_file(line: &str) -> Result<String, String> {
             }
             _ if t.starts_with('b') => {
                 let to = number(t)?;
+                if chips(to) != t[1..] {
+                    return Err(format!("{line}: a bet is written b{}, not {t}", chips(to)));
+                }
                 out.push_str(&format!("b{}", crate::tree::fmt_chips(at.before + to)));
                 at.bets(to);
             }
@@ -123,10 +132,13 @@ mod tests {
             ("r:0:c:c:5c:b50:c:As:b200", "x-x-/5c-b50-c-/As-b150"),
             ("r:0:b7.50:c:2d:c:b20:c", "b7.5-c-/2d-x-b12.5-c"),
             ("r:0:b3.33:b10.01:c:Td:b10.02", "b3.33-b10.01-c-/Td-b0.01"),
+            ("r:0:b40.12:b40.125:c", "b40.12-b40.125-c"),
+            ("r:0:b0.333333:c:2d:b0.666667", "b0.333333-c-/2d-b0.333334"),
+            ("r:0:b0.037", "b0.037"),
         ] {
             assert_eq!((to_file(engine).unwrap().as_str(), from_file(file).unwrap().as_str()), (file, engine));
         }
-        for wrong in ["c", "b30-x", "b", "b-5", "7h", "/7x", "x-r", "bNaN"] {
+        for wrong in ["c", "b30-x", "b", "b-5", "7h", "/7x", "x-r", "bNaN", "b30.0", "b030", "b3e1", "b+30", "x--b30", "-", "x-", "b1.0000001"] {
             assert!(from_file(wrong).is_err(), "{wrong}");
         }
         assert!(to_file("r:0:x").is_err());

@@ -14,16 +14,41 @@ use serde_json::{json, Map, Value};
 /// Entries kept of each list: the newest.
 const MOST: usize = 20;
 /// The words of one `solved_with` entry; what a file has besides is not taken over.
-const MACHINE: [&str; 20] = [
+const MACHINE: [&str; 21] = [
     "device", "gpu_kernel", "not_on_the_gpu", "threads", "cores", "performance_cores", "cpu", "gpus", "memory_bytes", "peak_process_bytes", "memory_limit_bytes", "os", "arch", "theta",
-    "commit", "unit", "iterations_from", "iterations_to", "seconds", "stretches",
+    "commit", "unit", "algorithm", "iterations_from", "iterations_to", "seconds", "stretches",
 ];
 /// The names at the top of a file's words, of every kind of file. A name that is not here is a newer Theta's: said ([`Notes::unknown`]), not refused.
-const TOP: [&str; 33] = [
+const TOP: [&str; 34] = [
     "format", "kind", "precision", "decisions", "nodes", "chunks", "planes", "isomorphic", "compressed", "iteration", "writer", "settings", "state", "storage", "written_as",
     "dead_rivers", "averaging", "averages_restart", "trusted_read", "incentives", "game", "contents", "solved_with", "changes", "tournament", "may_be_passed_over", "needs", "layout",
-    "fingerprint", "players", "sums", "algorithm", "suit_twins",
+    "fingerprint", "method", "players", "sums", "algorithm", "suit_twins",
 ];
+/// The names inside the parts of a two-player file that decide or measure something. (`inputs` and the call's settings are refused with a name that is not
+/// theirs; the words about the solve are looked at by nobody.)
+const PARTS: [(&str, &[&str]); 6] = [
+    ("/settings", &["spot", "iterations", "results", "locked", "inputs", "target", "held", "stale", "ladders", "pot_worth"]),
+    ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s"]),
+    ("/settings/results", &["ev", "mes", "exploitability"]),
+    ("/settings/pot_worth", &["losing", "winning"]),
+    ("/method", &["algorithm", "pruning", "answer"]),
+    ("/layout", &["chunks", "directory", "record", "numbers", "after_the_numbers", "order", "answer", "paths", "players", "hands"]),
+];
+
+/// The names of `meta` this Theta does not know, those inside a part with the part before them (`settings.target.x`).
+fn unknown(meta: &Value) -> Vec<String> {
+    let names = |v: &Value, known: &[&str]| v.as_object().into_iter().flatten().map(|(k, _)| k.clone()).filter(|k| !known.contains(&k.as_str())).collect::<Vec<_>>();
+    let mut out = names(meta, &TOP);
+    if meta["kind"] == "postflop" {
+        for (part, known) in PARTS {
+            let of = part[1..].replace('/', ".");
+            out.extend(meta.pointer(part).into_iter().flat_map(|v| names(v, known)).map(|k| format!("{of}.{k}")));
+        }
+    }
+    out.truncate(MOST);
+    out.iter().map(|k| reason(k)).collect()
+}
+
 /// What a file may need of its reader (`needs`), by name: none yet. Something new without which the file would be read wrongly gets its name here.
 const HAS: [&str; 0] = [];
 const CHANGE: [&str; 5] = ["at_iteration", "what", "from", "to", "why"];
@@ -64,6 +89,8 @@ pub struct Stretch {
     pub not_on_the_gpu: Option<String>,
     pub gpu: Option<String>,
     pub threads: usize,
+    /// How it was solved, by the name a file's `method` has (None: not said apart).
+    pub algorithm: Option<String>,
     pub memory_limit: Option<u64>,
     /// Of iterations or, before the flop, deals.
     pub unit: &'static str,
@@ -126,7 +153,7 @@ impl Notes {
             changes: list("changes", &CHANGE),
             tournament: Some(&meta["tournament"]).filter(|t| t.is_object()).cloned().unwrap_or_default(),
             remarks: Default::default(),
-            unknown: meta.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !TOP.contains(&k.as_str())).take(MOST).map(|k| reason(k)).collect(),
+            unknown: unknown(meta),
         }
     }
 
@@ -142,6 +169,7 @@ impl Notes {
         put("not_on_the_gpu", json!(s.not_on_the_gpu.as_deref().map(reason)));
         put("gpus", json!(s.gpu.map(|g| vec![reason(&g)])));
         put("threads", json!(s.threads));
+        put("algorithm", json!(s.algorithm));
         put("memory_limit_bytes", json!(s.memory_limit));
         put("unit", json!(s.unit));
         let counts = ["iterations_from", "iterations_to", "seconds", "stretches", "peak_process_bytes"];
@@ -208,6 +236,14 @@ impl Notes {
     }
 }
 
+/// A file of a newer Theta that opens all the same: said once, whatever is new in it.
+pub fn newer_writer(meta: &Value) -> Option<String> {
+    let version = |t: &str| t.split(['.', '-', '+']).take(3).map(|x| x.parse().ok()).collect::<Option<Vec<u32>>>();
+    let theirs = meta["writer"].as_str()?.rsplit(' ').next()?;
+    let here = env!("CARGO_PKG_VERSION");
+    (version(theirs)? > version(here)?).then(|| format!("written by a newer Theta ({}; this one is {here}): what it says beyond what this one knows is not shown", reason(theirs)))
+}
+
 /// A setting `name` in a file that this Theta does not know. The file may list it under `may_be_passed_over` (its writer knows that it changes no
 /// answer; nothing is on the list today): what to say of it then. Anything else could change the answer: refused.
 pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, String> {
@@ -256,7 +292,6 @@ mod tests {
         // A small file.
         n.write(&mut meta, true);
         assert!(Notes::read(&meta).may_solve_on("solve it again").unwrap_err().contains("solve it again"));
-        assert!(Notes::read(&json!({"precision": "strategy16"})).strategy_only && !Notes::read(&json!({})).strategy_only);
     }
 
     #[test]
@@ -268,6 +303,20 @@ mod tests {
         n.changed(1, "device", "gpu", "cpu", &why);
         let said = n.changes[0]["why"].as_str().unwrap();
         assert!(n.changes.len() == 1 && said.starts_with("the GPU failed: x") && said.len() == 300 && n.solved_with[0]["not_on_the_gpu"] == said);
+    }
+
+    #[test]
+    fn a_newer_writer_is_said() {
+        assert!(newer_writer(&json!({"writer": "theta 99.0.0"})).is_some_and(|n| n.contains("99.0.0")));
+        for w in [json!({"writer": format!("theta {}", env!("CARGO_PKG_VERSION"))}), json!({"writer": "theta 0.0.9"}), json!({"writer": "x"}), json!({})] {
+            assert_eq!(newer_writer(&w), None, "{w}");
+        }
+    }
+
+    #[test]
+    fn a_newer_name_inside_a_part_is_said_too() {
+        let meta = json!({"kind": "postflop", "contents": "full", "settings": {"target": {"accuracy_pct": 1, "of_later": 2}, "seat_odds": []}, "layout": {}});
+        assert_eq!(Notes::read(&meta).unknown, ["settings.seat_odds", "settings.target.of_later"]);
     }
 
     #[test]

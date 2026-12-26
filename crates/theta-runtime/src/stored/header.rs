@@ -94,6 +94,8 @@ impl Header {
         }
         match u16::from_le_bytes([start[8], start[9]]) {
             VERSION => {}
+            // (A flipped bit in the version is damage, not another day's file: with ours in its place the checksum fits.)
+            _ if with_our_version(r) => return Err(damaged("the start of the file is damaged (its version)")),
             v if v > VERSION => return Err(crate::fault::said::file_version(Some(true)).text(format!("a .theta file of a newer version ({v}; this Theta reads version {VERSION}): update Theta"))),
             _ => return Err(crate::fault::said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again")),
         }
@@ -142,6 +144,14 @@ impl Header {
     }
 }
 
+/// Whether the file's checksum is that of the same bytes with [`VERSION`] as their version.
+fn with_our_version<R: Read + Seek>(r: &mut R) -> bool {
+    let Ok(mut b) = read_at(r, 0, LEN as u64) else { return false };
+    b[8..10].copy_from_slice(&VERSION.to_le_bytes());
+    let word = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    u64::from(word(12)) <= SUMMARY_MAX && read_at(r, LEN as u64, word(12).into()).is_ok_and(|s| checksum(&b, &s) == word(60))
+}
+
 fn checksum(header: &[u8], summary: &[u8]) -> u32 {
     let mut h = crc32fast::Hasher::new();
     h.update(&header[..60]);
@@ -157,6 +167,9 @@ pub fn begin<W: Write>(w: &mut W, summary: &[u8]) -> Result<u64, String> {
 
 /// Ends a file begun with [`begin`]: its directory (a report's document) at `offset`, the remarks, and the header last.
 pub fn end<W: Write + Seek>(w: &mut W, kind: u16, summary: &[u8], offset: u64, directory: &[u8], remarks: &Remarks) -> Result<(), String> {
+    if summary.len() as u64 > SUMMARY_MAX {
+        return Err("the summary of this file would be longer than a reader takes (1 MB): shorten the notes on its line and positions".into());
+    }
     let remarks = remarks.pack()?;
     let length = directory.len() as u64;
     let h = Header { kind, summary: u32::try_from(summary.len()).map_err(|e| e.to_string())?, directory: (offset, length), remarks: (offset + length, remarks.len() as u32) };

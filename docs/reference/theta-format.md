@@ -4,6 +4,8 @@ Every field of a two-player file with its meaning and unit, and the summary and 
 
 **Units.** `chips`: the chips the spot was given in. `% of the pot`: the pot before the bet. `value`: chips, or with tournament payoffs the unit the prizes were given in. Lists "by player" are in the order the players act after the flop (two players: OOP, IP); "by seat" are the table's.
 Null: there is none, or it is not known.
+Amounts typed are kept as the number they are (the shortest text that reads back to it): a third of a blind too. A bet in a line of play has the decimals it needs, six at most; there is one way
+to write a line, and another (`b30.0`, `x--b30`) is refused.
 
 ## The header (64 bytes, little-endian)
 
@@ -51,10 +53,10 @@ The spot is built from this and nothing else.
 | `tree.bets_and_raises_per_street` | the first bet counts as one |
 | `tree.allin_threshold` | a bet that leaves less than this fraction of the pot behind becomes all-in |
 | `tree.allin_commit` | flop, turn, river: a bet of at least this fraction of the player's chips behind becomes all-in; 0: off |
-| `tree.chip_unit` | bets are multiples of it, chips |
+| `tree.chip_unit` | bets are multiples of it, chips; 0.0001 or more |
 | `tree.caps` | `max_bet` (one bet or raise), `max_bet_total` (a player's bets on a street), `bet_increment`, `min_bet`: chips; `max_raises`: a street |
 | `tree.runout_rules` | other sizes on some cards: `street`, `cards` (null: any), `line` (without its cards; null: any), `spr` (from, below), `bets` by player (null: as the tree's) |
-| `hands` | by player: pairs of a weight (above 0, up to 1) and the hands that have it, by name |
+| `hands` | by player: pairs of a weight (above 0, 1 at most) and the hands that have it, by name |
 | `rake` | `fraction` of the pot, `cap` (chips), `on_folds` |
 | `payoffs.behind`, `.stacks` | every player at the table, chips: behind, and with the player's share of the pot |
 | `payoffs.seats` | by player: the place in those lists |
@@ -67,9 +69,10 @@ The spot is built from this and nothing else.
 
 | Field | What |
 |---|---|
-| `fingerprint` | SHA-256 of the game as built (saves.md) |
+| `fingerprint` | SHA-256 of the game as built, its board too (saves.md) |
 | `storage`, `written_as`, `precision`, `contents` | what the numbers were solved in; what lies on the disk; "f32" or "strategy16"; "full" or "strategy" |
 | `isomorphic`, `dead_rivers`, `compressed` | suit twins left out; rivers no hand can tell apart merged; 16-bit rows |
+| `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept |
 | `iteration`, `averaging`, `averages_restart` | iterations done; the power of t the averages are weighted by (null: none such); whether they start again |
 | `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
 | `incentives` | per decision `line` and `per_action`: chips added to each action |
@@ -79,11 +82,11 @@ The spot is built from this and nothing else.
 | `settings.stale` | false, or why the numbers are not yet solved after a nodelock |
 | `settings.ladders` | exploit ladders with their results, as `postflop_ladder` answers |
 | `settings.target` | `accuracy_pct` (% of the pot, or of what it is worth), `accuracy_of`: "mean gain" (the solve stops when the mean of the players' gains is within it), `max_iterations`, `time_limit_s` |
-| `solved_with`, `changes` | per stretch the program, kind of machine, iterations, seconds; every change of storage or method and the iteration it came at |
+| `solved_with`, `changes` | per stretch the program, kind of machine, `algorithm`, iterations, seconds; every change of storage, device or algorithm and the iteration it came at |
 | `may_be_passed_over` | names of settings an older program may leave out: they change no answer |
 | `needs` | names of what a reader must have to read the file rightly (none yet) |
 
-**Words for a reader, which open nothing:** `game` (the game again, for programs that do not know `inputs`), `settings.table`, `tournament`, `layout` (how the numbers lie, with the names of the hands; their order is checked), `writer`, `settings.spot` (what was typed, to fill the form).
+**Words for a reader, which open nothing:** `game` (the game again, for programs that do not know `inputs`), `tournament`, `layout` (how the numbers lie, with the names of the hands; their order is checked; the scales of 16-bit rows are not the same in the files of two and of more players, each says its own), `writer`, `settings.spot` (what was typed, to fill the form).
 
 ## What cannot be changed later
 
@@ -91,12 +94,12 @@ A new field, model, storage or kind can always be added. A new program gives a f
 
 | Where | It |
 |---|---|
-| at the top of the file's words: a new measured result, say each player's chance of a seat | opens the file and names the field (`file_info.not_known_here`); a file it saves is without it, and the save says so (`warnings`) |
+| at the top of the file's words, and in `settings`, `target`, `results`, `pot_worth`, `method`, `layout` of a two-player file: a new measured result, say each player's chance of a seat | opens the file and names the field (`file_info.not_known_here`); a file it saves is without it, and the save says so (`warnings`) |
 | `inputs` | refuses the file by the field's name: another game |
 | the call's settings (`settings.spot`; 3+ way: `settings`) | refuses it by its name, but for those on `may_be_passed_over`, which it names |
 | anything named in `needs` | refuses the file by that name |
 | a part of a decision's numbers, bytes of the header | refuses the file |
-| the summary; inside `game`, `tournament`, `solved_with`, `settings.results`; the settings and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at) |
+| the summary; inside `game`, `tournament`, `solved_with`; the settings and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at). A file of a newer Theta says so once, by its version |
 
 These cannot be added to or changed without a new version, or without old files needing their old reader:
 

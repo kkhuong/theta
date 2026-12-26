@@ -1,7 +1,7 @@
 #!/bin/bash
 # A spot is set up in one place (docs/ARCHITECTURE.md; the owner, 2026-12-26: no second setup beside the shared one).
 #
-#   scripts/check-setup.sh [--self-test]
+#   scripts/check-setup.sh [--self-test | --found]     (--found: what is there now, "file what lines")
 #
 # Finds every line outside tests that gives a postflop solver its tree, rake, payoffs, bunching or trust, and compares with
 # scripts/setup_places.txt: a line in a file that is not on it, or more than it says, fails; fewer also (lower the number, so
@@ -21,12 +21,12 @@ kinds() {
     pending && /^#/ { next }
     pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
     /^ *\/\// { next }
-    /(^|[^A-Za-z_])(crate::)?Game::(new|with_options|with_dead_rivers)\(/ { print FILENAME, "game" }
-    /(^|[^A-Za-z_])TreeConfig \{/ && !/(struct|impl|for|->|let) ([a-z_]+::)*TreeConfig \{/ || /\.set_tree_inputs\(/ { print FILENAME, "tree" }
-    /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ { print FILENAME, "payoffs" }
-    /\.(set_bunching|restore_bunching|set_bunching_effect)\(/ { print FILENAME, "bunching" }
+    /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|with_options|with_dead_rivers)\(/ || /build_tree"/ || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
+    /(^|[^A-Za-z_])TreeConfig \{/ && !/(struct|impl|for|->|let) ([a-z_]+::)*TreeConfig \{/ || /\.set_tree_inputs\(/ || /tree_config_mut\(/ || /TreeConfig::default\(/ || /"set_(pot|eff_stack|board|bet_sizes|cap|allin_threshold|range)[ "]/ { print FILENAME, "tree" }
+    /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ || /\.payoff = / || /(^|[^_a-z.])set_payoffs\(/ || /Payoffs::(new|build|seat)\(/ { print FILENAME, "payoffs" }
+    /\.(set_bunching|restore_bunching|set_bunching_effect)\(/ || /(^|[^_a-z])bunching::set\(/ { print FILENAME, "bunching" }
     /\.(set_trust|set_trust_level|clear_trust)\(/ { print FILENAME, "trust" }
-    /\.rake_folds( = |\()/ || /(^|[^_a-z])set_rake[ (]/ { print FILENAME, "rake" }
+    /\.rake_(folds|fraction|cap)( = |\()/ || /(^|[^_a-z])set_rake[ (]/ { print FILENAME, "rake" }
   ' "$@"
 }
 
@@ -43,16 +43,26 @@ mod tests {
     fn t() { g.set_bunching(b); }
 }
 fn after() { g.set_trust(0, p); }
+fn others(e: &mut Engine) {
+    let mut c = TreeConfig::default();
+    e.cmd("set_pot 0 0 50");
+    e.cmd("build_tree");
+    g.rake_fraction = 0.05;
+    g.payoff = Some(x);
+    bunching::set(b, board, e);
+}
 X
   got=$(kinds "$T/a.rs" | sed 's/.* //' | tr '\n' ' ')
-  [ "$got" = "payoffs tree trust " ] && echo "setup lines found, tests and comments not: ok" || { echo "self-test: $got"; exit 1; }
+  [ "$got" = "payoffs tree trust tree tree game rake payoffs bunching " ] && echo "setup lines found, tests and comments not: ok" || { echo "self-test: $got"; exit 1; }
   exit 0
 fi
 
-# (Checks that must not share the code they check: the reference solver, theta-check, the *_check and *_spots modules.)
-FOUND=$(find crates/*/src -name '*.rs' -not -path '*/target*' |
-  grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/reference/' -e '_check\.rs$' -e '/bunching_spots\.rs$' -e '^crates/theta-check/' | sort |
-  while read -r f; do kinds "$f"; done | sort | uniq -c | awk '{print $2 " " $3 " " $1}')
+# (Checks that must not share the code they check: the reference solver and theta-check.)
+found() { find crates/*/src -name '*.rs' -not -path '*/target*' |
+  grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/reference/' -e '^crates/theta-check/' | sort |
+  while read -r f; do kinds "$f"; done | sort | uniq -c | awk '{print $2 " " $3 " " $1}'; }
+[ "${1:-}" = --found ] && { found; exit 0; }
+FOUND=$(found)
 places() { grep -v -e '^#' -e '^ *$' | awk -F' *[|] *' '{print $1 " " $2 " " $3 " " $4}'; }
 BASE=$(git merge-base HEAD origin/main 2> /dev/null || git merge-base HEAD main 2> /dev/null)
 OLD=$(git show "$BASE:./$LIST" 2> /dev/null | places)
@@ -64,7 +74,7 @@ OLD=$(git show "$BASE:./$LIST" 2> /dev/null | places)
   NF < 4 { next }
   { k = $2 " " $3 }
   $1 == "found" { found[k] = $4 }
-  $1 == "listed" { if (k in listed) print k ": twice on the list"; listed[k] = $4; if ($5 !~ /^(setup|engine|pio|check|own)$/) print k ": who is " $5 "?"; if ($5 == "own") own += $4 }
+  $1 == "listed" { if ((k, $5) in who) print k ": twice on the list as " $5; who[k, $5] = 1; listed[k] += $4; if ($5 !~ /^(setup|engine|pio|check|own)$/) print k ": who is " $5 "?"; if ($5 == "own") own += $4 }
   $1 == "old" { before = 1; if ($5 == "own") then += $4 }
   END {
     for (k in found) if (!(k in listed)) print k ": sets a spot up by itself: go through theta-study/src/spots/resolved.rs (scripts/setup_places.txt)"

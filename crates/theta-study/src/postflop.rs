@@ -1452,6 +1452,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let mut notes = theta_runtime::file_notes::Notes::default();
     let on_gpu = rows.iter().any(|r| r["device"] == "gpu" || r["device"] == "both");
     notes.solved(theta_runtime::file_notes::Stretch {
+        algorithm: None,
         device: run_device["used"].as_str().unwrap_or(if on_gpu { "gpu" } else { "cpu" }).into(),
         gpu_kernel: None,
         not_on_the_gpu: run_device["why"].as_str().filter(|_| !on_gpu).map(String::from),

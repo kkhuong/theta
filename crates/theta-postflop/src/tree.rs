@@ -322,12 +322,17 @@ fn menu_key(actions: &[Action]) -> Vec<u64> {
         .collect()
 }
 
+/// Chips as a name has them: whole, with two decimals ("7.50"), or with as many as the amount needs, six at most: antes of an eighth of a blind leave
+/// stacks of 40.125, and an all-in of it is another bet than one to 40.12.
 pub fn fmt_chips(x: f64) -> String {
     if (x - x.round()).abs() < 1e-9 {
-        format!("{}", x.round() as i64)
-    } else {
-        format!("{:.2}", x)
+        return format!("{}", x.round() as i64);
     }
+    let two = format!("{x:.2}");
+    if two.parse::<f64>().is_ok_and(|y| (x - y).abs() < 5e-7) {
+        return two;
+    }
+    format!("{x:.6}").trim_end_matches('0').into()
 }
 
 /// Node and storage counts of a tree (`Builder::count`, `Game::estimate`).

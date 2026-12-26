@@ -178,8 +178,11 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         // What the ends pay is not in the fingerprint (the last bit differs between machines): said, and compared on opening.
         meta["pot_worth"] = spot.payoffs.as_ref().map(|p| p.pot_worth(spot.pot)).transpose()?.unwrap_or_default();
         // What opening builds the spot from (`resolved`); "spot" is what was typed, to fill the form again.
-        if let Some(i) = &spot.inputs {
-            meta["inputs"] = json!(**i);
+        if let Some(i) = spot.inputs.clone() {
+            if spot.upi_touched {
+                i.still(&mut spot.engine)?;
+            }
+            meta["inputs"] = json!(*i);
         }
         // Lines as every file writes them (`theta_postflop::line`; the sidecar of a .cfr has Pio's).
         for k in ["locked", "held"] {
@@ -189,7 +192,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         ladder_lines(&mut meta["ladders"], &theta_postflop::line::to_file)?;
         ladder_players(&mut meta["ladders"], true);
         // (In `inputs`.)
-        ["pot", "stack", "board"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
+        ["pot", "stack", "board", "format"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));
