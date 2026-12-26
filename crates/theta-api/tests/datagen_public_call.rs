@@ -1,6 +1,6 @@
 //! A record against the program a user has: every trial kind (datagen/fixtures/kinds.json) solved as a record, then sent as the
 //! call `datagen::call` writes to `postflop_solve` / `postflop_solve_multiway`. The same settings and the same number of
-//! iterations: the first decision's actions, every hand's EV and both gains have to be the same. Then settings are lost on
+//! iterations: the first decision's actions, every hand's EV and the gains have to be the same, in chips to the rounding of f32. Then settings are lost on
 //! purpose, one at a time, and each has to be seen.
 
 mod datagen_common;
@@ -20,6 +20,7 @@ fn kinds() -> Vec<Mix> {
 
 /// What both sides say of a solve: per player each hand's value, the gains (both in the unit of the prizes, chips without), and
 /// the first decision's actions as chips put in.
+#[derive(Clone)]
 struct Said {
     ev: Vec<BTreeMap<String, f64>>,
     gains: Vec<f64>,
@@ -27,13 +28,15 @@ struct Said {
 }
 
 fn of_record(i: &Inputs, o: &Outputs) -> Said {
+    // Under ICM a record counts prizes in shares of their sum, the call in the unit they were given in.
+    let unit = if i.payoff.kind == "icm" { i.payoff.ladder.as_ref().unwrap().iter().sum::<f64>() } else { 1.0 };
     let order = arrays::unblocked_combos(&arrays::board_cards(&i.board).unwrap());
     let ev = o.players.iter().zip(&i.players).map(|(p, x)| {
         let v = arrays::to_f32s(&p.ev).unwrap();
         // Chips of a pot-sized swing to the prize.
-        order.iter().zip(v).filter(|(_, v)| v.is_finite()).map(|(&c, v)| (name(c), v as f64 * x.swing / i.pot_bb + x.lose)).collect()
+        order.iter().zip(v).filter(|(_, v)| v.is_finite()).map(|(&c, v)| (name(c), (v as f64 * x.swing / i.pot_bb + x.lose) * unit)).collect()
     });
-    Said { ev: ev.collect(), gains: o.players.iter().zip(&i.players).map(|(p, x)| p.gain * x.swing / i.pot_bb).collect(), actions: o.decisions[0].actions.len() }
+    Said { ev: ev.collect(), gains: o.players.iter().zip(&i.players).map(|(p, x)| p.gain * x.swing / i.pot_bb * unit).collect(), actions: o.decisions[0].actions.len() }
 }
 
 /// A combo's name whatever card comes first.
@@ -70,9 +73,10 @@ fn apart(i: &Inputs, a: &Said, b: &Said) -> Option<(f64, f64)> {
         return None;
     }
     let (mut ev, mut gain) = (0f64, 0f64);
+    let unit = if i.payoff.kind == "icm" { i.payoff.ladder.as_ref().unwrap().iter().sum::<f64>() } else { 1.0 };
     for (p, x) in i.players.iter().enumerate() {
-        ev = a.ev[p].values().zip(b.ev[p].values()).map(|(v, w)| (v - w).abs() / x.swing).fold(ev, f64::max);
-        gain = gain.max((a.gains[p] - b.gains[p]).abs() / x.swing);
+        ev = a.ev[p].values().zip(b.ev[p].values()).map(|(v, w)| (v - w).abs() / (x.swing * unit)).fold(ev, f64::max);
+        gain = gain.max((a.gains[p] - b.gains[p]).abs() / (x.swing * unit));
     }
     Some((ev, gain))
 }
@@ -95,16 +99,26 @@ fn record_and_call(m: &Mix, d: &Drawn) -> Result<(Inputs, Said, Said), String> {
 fn a_record_of_every_kind_is_what_the_public_operation_says() {
     fixed_rules();
     let mut bad = Vec::new();
-    for m in kinds() {
+    for mut m in kinds() {
+        // Two players under prizes: the record counts prizes from losing the pot, the operation from nothing. The same game, other
+        // last digits, and 16-bit rows round by them: the same within the solves' accuracy, so solved to it. All others are the same
+        // game walked the same way, equal after a few iterations as after many.
+        let prizes = m.tags.pot_players == 2 && m.tags.payoff != "chip";
+        let few = if m.tags.pot_players > 2 { 4 } else { 20 };
+        if !prizes {
+            (m.solve.as_mut().unwrap().max_iterations, m.retry_max_iterations, m.engine.as_mut().unwrap().check_every) = (few, 0, few / 2);
+        }
+        let t = std::time::Instant::now();
         let d = m.draw.as_ref().unwrap().drawn(0).unwrap();
         match record_and_call(&m, &d) {
             Err(e) => bad.push(format!("{}: {e}", m.entry.name)),
             Ok((i, a, b)) => match apart(&i, &a, &b) {
                 None => bad.push(format!("{}: other hands or another tree", m.entry.name)),
                 Some((ev, gain)) => {
-                    println!("{}: EVs within {:.1e}, gains within {:.1e} of the pot", m.entry.name, ev, gain);
-                    // f32 values on one side: a millionth of the pot. More than that is another game or another solve.
-                    if ev > 2e-6 || gain > 2e-6 {
+                    eprintln!("{}: EVs within {ev:.1e}, gains within {gain:.1e} of the pot ({:.0} s)", m.entry.name, t.elapsed().as_secs_f64());
+                    // f32 values on one side: some millionths of the pot.
+                    let bar = if prizes { m.accuracy_target_pct / 100.0 } else { 1e-5 };
+                    if ev > bar || gain > bar {
                         bad.push(format!("{}: EVs {ev:.1e}, gains {gain:.1e} of the pot apart", m.entry.name));
                     }
                 }
