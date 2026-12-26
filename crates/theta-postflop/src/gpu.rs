@@ -1516,7 +1516,7 @@ impl GpuSolver {
             return Err(why);
         }
         // Node locks need f32 rows, as on the CPU (kept apart from the storage refusal below).
-        if game.is_compressed() && crate::subtree_plan::has_locks(game) {
+        if game.is_compressed() && crate::locks::has_locks(game) {
             return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
         }
         if game.is_compressed() {
@@ -1548,7 +1548,7 @@ impl GpuSolver {
         let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
         let maxh = n[0].max(n[1]);
         // The lock path is compiled only for a tree that has a lock (`LOCKS`): the others run the plain kernels.
-        let locks = crate::subtree_plan::has_locks(game);
+        let locks = crate::locks::has_locks(game);
         // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
         let source = |xsum: bool| {
             format!("#define PS_MAXH {}\n#define LOCKS {}\n#define MARG {}\n#define XSUM {}\n{SPLIT_METAL}\n{SHADER}", maxh.max(1), locks as u32, marginal as u32, xsum as u32)

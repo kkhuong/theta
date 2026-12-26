@@ -94,7 +94,7 @@ fn every_valuation_steps_as_on_the_cpu() {
     }
 }
 
-/// The operation with `device: gpu`: on a GPU the CPU's EVs, without one the reason; `auto` stays on the CPU and says so.
+/// The operation with `device: gpu`: on a GPU the CPU's EVs, without one the reason; `auto` keeps a tree this small on the CPU and says so.
 #[test]
 fn the_operation_runs_tournament_payoffs_on_the_gpu() {
     let call = |a: Value| theta_api::call("postflop_solve_multiway", &a).unwrap().json;
@@ -113,10 +113,9 @@ fn the_operation_runs_tournament_payoffs_on_the_gpu() {
             // $: the prize pool is about 100, the pot worth one or two.
             assert!((ev(&gpu) - ev(&cpu)).abs() < 0.01, "{name} player {p}: EV {} on the GPU, {} on the CPU", ev(&gpu), ev(&cpu));
         }
-        // (This tree is under the size `auto` asks for anyway: `auto_keeps_a_large_icm_tree_on_the_cpu`.)
         let auto = call(spot(&equity, "auto"));
         assert_eq!(auto["run"]["device"], "cpu", "{name}: {}", auto["run"]);
-        assert!(auto["run"]["device_note"].as_str().unwrap().starts_with("auto: "), "{}", auto["run"]);
+        assert!(auto["run"]["device_note"].as_str().unwrap().contains("not measured on this machine"), "{}", auto["run"]);
         eprintln!("{name}: {} EVs as the CPU's", gpu["run"]["gpu_kernel"]);
     }
 }
@@ -159,7 +158,9 @@ fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
                 assert!(device != "auto" && near < 0.001 && far > 10.0 * near, "{name} {device}: {near} from the CPU, without the weights {far}");
             } else {
                 let note = r["run"]["device_note"].as_str().unwrap_or("");
-                assert!(device != "gpu_only" && !note.is_empty() && !note.contains("bunching"), "{name} {device}: {}", r["run"]);
+                // auto's choice names what was not measured, bunching with it; a refusal must have another reason.
+                let chosen = device == "auto" && note.contains("is not measured on this machine");
+                assert!(device != "gpu_only" && !note.is_empty() && (chosen || !note.contains("bunching")), "{name} {device}: {}", r["run"]);
                 assert_eq!(evs(&r), evs(&cpu), "{name} {device}");
             }
         }
@@ -167,9 +168,10 @@ fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
     }
 }
 
-/// A turn tree above `auto`'s smallest (10,000 decisions on CUDA): chip EV goes to the GPU, ICM stays on the CPU and says why.
+/// A turn tree of 10,000 decisions without a tuning file: the default (the GPU from 3,000 on NVIDIA, the CPU elsewhere) is the same
+/// under chip EV and ICM, and each note says that the class was not measured.
 #[test]
-fn auto_keeps_a_large_icm_tree_on_the_cpu() {
+fn auto_takes_a_large_tree_by_the_default_under_every_payoff() {
     let run = |equity: Value| {
         let a = json!({"board": "Qh9c5d2s", "pot": 12, "iterations": 1, "check_every": 1, "device": "auto", "compress": false, "equity": equity,
             "others": [20, 45, 110],
@@ -180,9 +182,13 @@ fn auto_keeps_a_large_icm_tree_on_the_cpu() {
     let chips = run(json!({"model": "chip_ev"}));
     let icm = run(json!({"model": "icm", "payouts": [40, 25, 15, 10, 6, 4]}));
     assert!(chips["action_nodes"].as_u64().unwrap() >= 10_000, "{}", chips["action_nodes"]);
-    assert_eq!(icm["run"]["device"], "cpu", "{}", icm["run"]);
-    if chips["run"]["device"] == "gpu" {
-        assert!(icm["run"]["device_note"].as_str().unwrap().contains("ICM, bounties or FGS"), "{}", icm["run"]);
+    assert_eq!(icm["run"]["device"], chips["run"]["device"], "{}", icm["run"]);
+    for r in [&chips["run"], &icm["run"]] {
+        let note = r["device_note"].as_str().unwrap_or("");
+        assert!(!note.is_empty(), "{r}");
+        if r["device"] == "gpu" {
+            assert!(note.starts_with("auto chose the GPU") && note.contains("not measured on this machine"), "{r}");
+        }
     }
     eprintln!("auto, {} decisions: chip EV {}, ICM {}", chips["action_nodes"], chips["run"], icm["run"]);
 }

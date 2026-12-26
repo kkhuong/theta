@@ -4805,7 +4805,7 @@
           "requested": "auto",
           "source": "default",
           "used": "cpu worker (each flop's device auto)",
-          "why": "a GPU worker only where theta tune measured it faster (batch.device)",
+          "why": "a GPU worker only where theta tune measured it faster (batch.device), and reports against a player model are not measured on this machine: theta tune --thorough does it (device both shares them now)",
           "workers": {
             "cpu": "<masked>"
           },

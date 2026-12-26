@@ -25,7 +25,7 @@ fn river() -> Value {
 }
 
 fn multiway() -> Value {
-    json!({"board": "KcQd7h4s2c", "pot": 30, "iterations": 20, "threads": 1, "bets": {"bet": [50], "raise": [], "allin": true},
+    json!({"board": "KcQd7h4s2c", "pot": 30, "iterations": 20, "device": "cpu", "threads": 1, "bets": {"bet": [50], "raise": [], "allin": true},
         "players": [{"name": "BB", "stack": 40, "range": "KK,QQ,AK,65s"}, {"name": "CO", "stack": 40, "range": "AA,KK,AK,KQ"},
                     {"name": "BTN", "stack": 40, "range": "QQ,TT,AQ,KJ"}]})
 }

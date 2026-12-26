@@ -239,7 +239,7 @@ fn three_and_four_players_round_trip_in_every_storage() {
             for storage in ["f32", "16bit", "low_memory"] {
                 let seats = [("A", "KK,QQ,AK"), ("B", "AA,KJ,98s"), ("C", "TT,22,87s"), ("D", "77,A5s")];
                 let args = |iterations: u32| {
-                    let mut a = json!({"board": board, "pot": 30, "bets": {"bet": [50]}, "cap": 1, "iterations": iterations, "threads": 1, "hand_evs": true,
+                    let mut a = json!({"board": board, "pot": 30, "bets": {"bet": [50]}, "cap": 1, "iterations": iterations, "device": "cpu", "threads": 1, "hand_evs": true,
                         "players": seats[..players].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect::<Vec<_>>()});
                     a[if storage == "low_memory" { "low_memory" } else { "compress" }] = json!(storage != "f32");
                     a
@@ -258,7 +258,7 @@ fn three_and_four_players_round_trip_in_every_storage() {
                 }
                 assert!(meta["storage"].is_string() && meta["sums"] == (storage != "low_memory"), "{what}");
                 assert!(settings.get("threads").is_none() && settings.get("save").is_none(), "{what}: {settings}");
-                let on = call("postflop_load_multiway", &json!({"file": file, "threads": 1, "iterations": 20, "hand_evs": true, "save": file})).unwrap_or_else(|e| panic!("{what}: {e}"));
+                let on = call("postflop_load_multiway", &json!({"file": file, "device": "cpu", "threads": 1, "iterations": 20, "hand_evs": true, "save": file})).unwrap_or_else(|e| panic!("{what}: {e}"));
                 let whole = call("postflop_solve_multiway", &args(40)).unwrap();
                 assert_eq!((&on["players"], &on["iterations"]), (&whole["players"], &whole["iterations"]), "{what}");
                 assert_eq!(before, compressed(), "{what}");
@@ -290,7 +290,7 @@ fn nodelocks_of_three_and_four_players_round_trip() {
             let mut first = args(20);
             first["save"] = json!(file);
             let solved = call("postflop_solve_multiway", &first).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let load = |more: u32| call("postflop_load_multiway", &json!({"file": file, "threads": 1, "iterations": more, "check_every": 1000, "hand_evs": true})).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let load = |more: u32| call("postflop_load_multiway", &json!({"file": file, "device": device, "threads": 1, "iterations": more, "check_every": 1000, "hand_evs": true})).unwrap_or_else(|e| panic!("{what}: {e}"));
             let read = load(0);
             for k in ["players", "nodes", "iterations"] {
                 assert_eq!(solved[k], read[k], "{what}: {k}");

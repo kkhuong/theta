@@ -1,0 +1,159 @@
+lock taken 01:08:09
+quiet 01:09:39, load 2.75 6.66 8.68
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 0: 75 iterations, 0.1800 %, 4.0 ms, EV 378.980 621.020, checked 0.1800 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 0: 75 iterations, 0.1795 %, 288.1 ms, EV 378.977 621.023, checked 0.1795 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 0: 75 iterations, 0.1802 %, 390.6 ms, EV 378.982 621.018, checked 0.1802 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 1: 75 iterations, 0.1800 %, 3.7 ms, EV 378.980 621.020, checked 0.1800 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 1: 75 iterations, 0.1795 %, 14.7 ms, EV 378.977 621.023, checked 0.1795 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 1: 75 iterations, 0.1802 %, 11.3 ms, EV 378.982 621.018, checked 0.1802 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 2: 75 iterations, 0.1800 %, 3.7 ms, EV 378.980 621.020, checked 0.1800 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 2: 75 iterations, 0.1795 %, 13.4 ms, EV 378.977 621.023, checked 0.1795 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 2: 75 iterations, 0.1802 %, 11.0 ms, EV 378.982 621.018, checked 0.1802 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 0: 25 iterations, 0.2691 %, 1.4 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 0: 25 iterations, 0.2691 %, 223.9 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 0: 25 iterations, 0.2691 %, 385.9 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 1: 25 iterations, 0.2691 %, 1.3 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 1: 25 iterations, 0.2691 %, 6.9 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 1: 25 iterations, 0.2691 %, 6.1 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 2: 25 iterations, 0.2691 %, 1.3 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 2: 25 iterations, 0.2691 %, 6.9 ms, EV 185.786 814.214, checked 0.2691 %
+locks one | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 2: 25 iterations, 0.2691 %, 6.3 ms, EV 185.786 814.214, checked 0.2691 %
+locks street | LOCKED 6 decisions: r:0 r:0:c:b330 r:0:c:b750 r:0:c:b2000 r:0:b330:b2000 r:0:b750:b2000
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 0: 25 iterations, 0.0055 %, 1.5 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 0: 25 iterations, 0.0055 %, 32.9 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 0: 25 iterations, 0.0055 %, 28.0 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 1: 25 iterations, 0.0055 %, 1.4 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 1: 25 iterations, 0.0055 %, 7.4 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 1: 25 iterations, 0.0055 %, 7.0 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 cpu rep 2: 25 iterations, 0.0055 %, 1.4 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 levels rep 2: 25 iterations, 0.0055 %, 7.1 ms, EV -106.586 1106.586, checked 0.0055 %
+locks street | SOLVE river Kh7d2c5s9h stack 2000 f32 subtree rep 2: 25 iterations, 0.0055 %, 7.0 ms, EV -106.586 1106.586, checked 0.0055 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact cpu rep 0: 75 iterations, 0.1465 %, 5.0 ms, EV 378.745 621.255, checked 0.1465 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact levels rep 0: 75 iterations, 0.1446 %, 128.7 ms, EV 378.693 621.307, checked 0.1446 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact subtree rep 0: 75 iterations, 0.1446 %, 498.5 ms, EV 378.693 621.307, checked 0.1446 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact cpu rep 1: 75 iterations, 0.1465 %, 4.8 ms, EV 378.745 621.255, checked 0.1465 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact levels rep 1: 75 iterations, 0.1446 %, 17.1 ms, EV 378.693 621.307, checked 0.1446 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact subtree rep 1: 75 iterations, 0.1446 %, 13.8 ms, EV 378.693 621.307, checked 0.1446 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact cpu rep 2: 75 iterations, 0.1465 %, 4.8 ms, EV 378.745 621.255, checked 0.1465 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact levels rep 2: 75 iterations, 0.1446 %, 17.8 ms, EV 378.693 621.307, checked 0.1446 %
+locks 0 | SOLVE river Kh7d2c5s9h stack 2000 compact subtree rep 2: 75 iterations, 0.1446 %, 13.7 ms, EV 378.693 621.307, checked 0.1446 %
+locks one | 
+locks one | thread 'main' (207685667) panicked at crates/theta-postflop/examples/gpu_bench.rs:121:43:
+locks one | called `Result::unwrap()` on an `Err` value: "r:0: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
+locks one | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+locks street | 
+locks street | thread 'main' (207685682) panicked at crates/theta-postflop/examples/gpu_bench.rs:133:87:
+locks street | called `Result::unwrap()` on an `Err` value: "r:0: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
+locks street | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 0: 125 iterations, 0.2752 %, 227.2 ms, EV 321.274 678.726, checked 0.2752 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 0: 125 iterations, 0.2855 %, 548.0 ms, EV 321.227 678.773, checked 0.2855 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 0: 125 iterations, 0.2671 %, 1074.2 ms, EV 321.283 678.717, checked 0.2671 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 1: 125 iterations, 0.2752 %, 226.2 ms, EV 321.274 678.726, checked 0.2752 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 1: 125 iterations, 0.2855 %, 326.9 ms, EV 321.227 678.773, checked 0.2855 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 1: 125 iterations, 0.2671 %, 434.8 ms, EV 321.283 678.717, checked 0.2671 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 2: 125 iterations, 0.2752 %, 229.3 ms, EV 321.274 678.726, checked 0.2752 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 2: 125 iterations, 0.2855 %, 326.6 ms, EV 321.227 678.773, checked 0.2855 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 2: 125 iterations, 0.2671 %, 434.6 ms, EV 321.283 678.717, checked 0.2671 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 0: 75 iterations, 0.1789 %, 140.1 ms, EV 152.413 847.587, checked 0.1789 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 0: 75 iterations, 0.1794 %, 412.2 ms, EV 152.411 847.589, checked 0.1794 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 0: 75 iterations, 0.1796 %, 915.6 ms, EV 152.412 847.588, checked 0.1796 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 1: 75 iterations, 0.1789 %, 140.9 ms, EV 152.413 847.587, checked 0.1789 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 1: 75 iterations, 0.1794 %, 200.9 ms, EV 152.411 847.589, checked 0.1794 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 1: 75 iterations, 0.1796 %, 267.7 ms, EV 152.412 847.588, checked 0.1796 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 2: 75 iterations, 0.1789 %, 135.0 ms, EV 152.413 847.587, checked 0.1789 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 2: 75 iterations, 0.1794 %, 201.0 ms, EV 152.411 847.589, checked 0.1794 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 2: 75 iterations, 0.1796 %, 269.0 ms, EV 152.412 847.588, checked 0.1796 %
+locks street | LOCKED 6 decisions: r:0 r:0:c:b330 r:0:c:b750 r:0:c:b2000 r:0:b330:b2000 r:0:b750:b2000
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 0: 25 iterations, 0.2526 %, 43.6 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 0: 25 iterations, 0.2526 %, 98.5 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 0: 25 iterations, 0.2526 %, 114.4 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 1: 25 iterations, 0.2526 %, 42.1 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 1: 25 iterations, 0.2526 %, 74.6 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 1: 25 iterations, 0.2526 %, 99.8 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 cpu rep 2: 25 iterations, 0.2526 %, 42.8 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 levels rep 2: 25 iterations, 0.2526 %, 74.8 ms, EV -129.373 1129.373, checked 0.2526 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 f32 subtree rep 2: 25 iterations, 0.2526 %, 94.5 ms, EV -129.373 1129.373, checked 0.2526 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 0: 150 iterations, 0.2921 %, 333.1 ms, EV 321.587 678.413, checked 0.2921 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 0: 150 iterations, 0.2841 %, 446.3 ms, EV 321.570 678.430, checked 0.2841 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 0: 150 iterations, 0.2841 %, 1464.2 ms, EV 321.570 678.430, checked 0.2841 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 1: 150 iterations, 0.2921 %, 325.4 ms, EV 321.587 678.413, checked 0.2921 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 1: 150 iterations, 0.2841 %, 407.4 ms, EV 321.570 678.430, checked 0.2841 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 1: 150 iterations, 0.2841 %, 565.6 ms, EV 321.570 678.430, checked 0.2841 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 2: 150 iterations, 0.2921 %, 332.4 ms, EV 321.587 678.413, checked 0.2921 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 2: 150 iterations, 0.2841 %, 414.4 ms, EV 321.570 678.430, checked 0.2841 %
+locks 0 | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 2: 150 iterations, 0.2841 %, 562.7 ms, EV 321.570 678.430, checked 0.2841 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 0: 100 iterations, 0.2465 %, 226.2 ms, EV 152.546 847.454, checked 0.2465 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 0: 100 iterations, 0.2433 %, 380.8 ms, EV 152.556 847.444, checked 0.2433 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 0: 100 iterations, 0.2433 %, 1287.0 ms, EV 152.556 847.444, checked 0.2433 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 1: 100 iterations, 0.2465 %, 225.2 ms, EV 152.546 847.454, checked 0.2465 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 1: 100 iterations, 0.2433 %, 280.9 ms, EV 152.556 847.444, checked 0.2433 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 1: 100 iterations, 0.2433 %, 386.2 ms, EV 152.556 847.444, checked 0.2433 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 2: 100 iterations, 0.2465 %, 225.8 ms, EV 152.546 847.454, checked 0.2465 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 2: 100 iterations, 0.2433 %, 290.9 ms, EV 152.556 847.444, checked 0.2433 %
+locks one | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 2: 100 iterations, 0.2433 %, 384.1 ms, EV 152.556 847.444, checked 0.2433 %
+locks street | LOCKED 6 decisions: r:0 r:0:c:b330 r:0:c:b750 r:0:c:b2000 r:0:b330:b2000 r:0:b750:b2000
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 0: 25 iterations, 0.2079 %, 53.4 ms, EV -130.718 1130.718, checked 0.2079 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 0: 25 iterations, 0.2558 %, 124.1 ms, EV -130.657 1130.657, checked 0.2558 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 0: 25 iterations, 0.2558 %, 126.0 ms, EV -130.657 1130.657, checked 0.2558 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 1: 25 iterations, 0.2079 %, 51.2 ms, EV -130.718 1130.718, checked 0.2079 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 1: 25 iterations, 0.2558 %, 75.4 ms, EV -130.657 1130.657, checked 0.2558 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 1: 25 iterations, 0.2558 %, 101.4 ms, EV -130.657 1130.657, checked 0.2558 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact cpu rep 2: 25 iterations, 0.2079 %, 51.1 ms, EV -130.718 1130.718, checked 0.2079 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact levels rep 2: 25 iterations, 0.2558 %, 75.6 ms, EV -130.657 1130.657, checked 0.2558 %
+locks street | SOLVE turn Kh7d2c5s stack 2000 compact subtree rep 2: 25 iterations, 0.2558 %, 100.8 ms, EV -130.657 1130.657, checked 0.2558 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 0: 75 iterations, 0.2855 %, 3628.9 ms, EV 278.755 721.245, checked 0.2855 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 levels rep 0: 75 iterations, 0.2851 %, 5359.1 ms, EV 278.756 721.245, checked 0.2851 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 0: 75 iterations, 0.2849 %, 7889.0 ms, EV 278.756 721.244, checked 0.2849 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 1: 75 iterations, 0.2855 %, 3750.6 ms, EV 278.755 721.245, checked 0.2855 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 levels rep 1: 75 iterations, 0.2851 %, 5173.7 ms, EV 278.756 721.245, checked 0.2851 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 1: 75 iterations, 0.2849 %, 7296.2 ms, EV 278.756 721.244, checked 0.2849 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 2: 75 iterations, 0.2855 %, 3623.8 ms, EV 278.755 721.245, checked 0.2855 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 levels rep 2: 75 iterations, 0.2851 %, 5208.0 ms, EV 278.756 721.245, checked 0.2851 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 2: 75 iterations, 0.2849 %, 7311.7 ms, EV 278.756 721.244, checked 0.2849 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 0: 75 iterations, 0.2161 %, 3689.0 ms, EV 139.996 860.004, checked 0.2161 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 levels rep 0: 75 iterations, 0.2179 %, 5399.9 ms, EV 139.995 860.005, checked 0.2179 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 0: 75 iterations, 0.2164 %, 7957.4 ms, EV 139.995 860.005, checked 0.2164 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 1: 75 iterations, 0.2161 %, 3735.5 ms, EV 139.996 860.004, checked 0.2161 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 levels rep 1: 75 iterations, 0.2179 %, 5212.3 ms, EV 139.995 860.005, checked 0.2179 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 1: 75 iterations, 0.2164 %, 7380.2 ms, EV 139.995 860.005, checked 0.2164 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 2: 75 iterations, 0.2161 %, 3718.2 ms, EV 139.996 860.004, checked 0.2161 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 levels rep 2: 75 iterations, 0.2179 %, 5181.6 ms, EV 139.995 860.005, checked 0.2179 %
+locks one | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 2: 75 iterations, 0.2164 %, 7382.0 ms, EV 139.995 860.005, checked 0.2164 %
+locks street | LOCKED 2 decisions: r:0 r:0:c:b750
+locks street | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 0: 75 iterations, 0.1614 %, 3522.2 ms, EV 60.328 939.672, checked 0.1614 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 levels rep 0: 75 iterations, 0.1619 %, 5246.2 ms, EV 60.328 939.672, checked 0.1619 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 0: 75 iterations, 0.1618 %, 7450.1 ms, EV 60.326 939.674, checked 0.1618 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 1: 75 iterations, 0.1614 %, 3475.2 ms, EV 60.328 939.672, checked 0.1614 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 levels rep 1: 75 iterations, 0.1619 %, 5213.7 ms, EV 60.328 939.672, checked 0.1619 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 1: 75 iterations, 0.1618 %, 7403.0 ms, EV 60.326 939.674, checked 0.1618 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 cpu rep 2: 75 iterations, 0.1614 %, 3500.2 ms, EV 60.328 939.672, checked 0.1614 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 levels rep 2: 75 iterations, 0.1619 %, 5202.6 ms, EV 60.328 939.672, checked 0.1619 %
+locks street | SOLVE flop Kh7d2c stack 3500 f32 subtree rep 2: 75 iterations, 0.1618 %, 7413.4 ms, EV 60.326 939.674, checked 0.1618 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact cpu rep 0: 100 iterations, 0.1988 %, 5672.0 ms, EV 278.766 721.234, checked 0.1988 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact levels rep 0: 100 iterations, 0.1882 %, 6553.5 ms, EV 278.734 721.266, checked 0.1882 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact subtree rep 0: 100 iterations, 0.1882 %, 10925.8 ms, EV 278.734 721.266, checked 0.1882 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact cpu rep 1: 100 iterations, 0.1988 %, 5626.7 ms, EV 278.766 721.234, checked 0.1988 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact levels rep 1: 100 iterations, 0.1882 %, 6505.8 ms, EV 278.734 721.266, checked 0.1882 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact subtree rep 1: 100 iterations, 0.1882 %, 10201.5 ms, EV 278.734 721.266, checked 0.1882 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact cpu rep 2: 100 iterations, 0.1988 %, 5624.1 ms, EV 278.766 721.234, checked 0.1988 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact levels rep 2: 100 iterations, 0.1882 %, 6492.0 ms, EV 278.734 721.266, checked 0.1882 %
+locks 0 | SOLVE flop Kh7d2c stack 3500 compact subtree rep 2: 100 iterations, 0.1882 %, 10183.0 ms, EV 278.734 721.266, checked 0.1882 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact cpu rep 0: 75 iterations, 0.2790 %, 4348.9 ms, EV 139.866 860.134, checked 0.2790 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact levels rep 0: 75 iterations, 0.2554 %, 5027.2 ms, EV 139.897 860.103, checked 0.2554 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact subtree rep 0: 75 iterations, 0.2559 %, 8601.2 ms, EV 139.896 860.104, checked 0.2559 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact cpu rep 1: 75 iterations, 0.2790 %, 4302.7 ms, EV 139.866 860.134, checked 0.2790 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact levels rep 1: 75 iterations, 0.2554 %, 4958.6 ms, EV 139.897 860.103, checked 0.2554 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact subtree rep 1: 75 iterations, 0.2559 %, 7827.3 ms, EV 139.896 860.104, checked 0.2559 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact cpu rep 2: 75 iterations, 0.2790 %, 4317.5 ms, EV 139.866 860.134, checked 0.2790 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact levels rep 2: 75 iterations, 0.2554 %, 4972.5 ms, EV 139.897 860.103, checked 0.2554 %
+locks one | SOLVE flop Kh7d2c stack 3500 compact subtree rep 2: 75 iterations, 0.2559 %, 7805.3 ms, EV 139.896 860.104, checked 0.2559 %
+locks street | LOCKED 2 decisions: r:0 r:0:c:b750
+locks street | SOLVE flop Kh7d2c stack 3500 compact cpu rep 0: 75 iterations, 0.1675 %, 3936.5 ms, EV 60.276 939.724, checked 0.1675 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact levels rep 0: 75 iterations, 0.2545 %, 5013.0 ms, EV 60.036 939.964, checked 0.2545 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact subtree rep 0: 75 iterations, 0.2545 %, 7800.2 ms, EV 60.036 939.964, checked 0.2545 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact cpu rep 1: 75 iterations, 0.1675 %, 3931.8 ms, EV 60.276 939.724, checked 0.1675 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact levels rep 1: 75 iterations, 0.2545 %, 4963.8 ms, EV 60.036 939.964, checked 0.2545 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact subtree rep 1: 75 iterations, 0.2545 %, 7772.3 ms, EV 60.036 939.964, checked 0.2545 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact cpu rep 2: 75 iterations, 0.1675 %, 3950.1 ms, EV 60.276 939.724, checked 0.1675 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact levels rep 2: 75 iterations, 0.2545 %, 4987.7 ms, EV 60.036 939.964, checked 0.2545 %
+locks street | SOLVE flop Kh7d2c stack 3500 compact subtree rep 2: 75 iterations, 0.2545 %, 7781.6 ms, EV 60.036 939.964, checked 0.2545 %

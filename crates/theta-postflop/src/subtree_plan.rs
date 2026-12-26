@@ -72,18 +72,6 @@ pub fn lock_entry(a: &crate::tree::ActionNode, n: usize) -> Option<Vec<f32>> {
     Some(e)
 }
 
-/// Whether some decision of `game` has a lock, frozen hands or is locked ([`lock_entry`] is Some).
-pub fn has_locks(game: &Game) -> bool {
-    fn walk(n: &Node) -> bool {
-        match n {
-            Node::Action(a) => a.locked || a.extra.as_deref().is_some_and(|e| e.lock.is_some() || e.frozen.is_some()) || a.children.iter().any(walk),
-            Node::Chance(c) => c.built_children().iter().any(walk),
-            _ => false,
-        }
-    }
-    walk(&game.root)
-}
-
 /// Why the GPU kernels cannot run a decision's extras: per-action incentives (theta-pio's `set_incentives_node`) are
 /// CPU-only. None: it runs (locks included, [`lock_entry`]).
 pub fn decision_refusal(a: &crate::tree::ActionNode) -> Option<String> {
@@ -364,7 +352,7 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     }
     // Node locks need f32 rows: the CPU refuses them on 16-bit storage (`lock_strategy`), and so does every GPU
     // kernel, whatever storage the kernel itself accepts (gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu).
-    if game.is_compressed() && has_locks(game) {
+    if game.is_compressed() && crate::locks::has_locks(game) {
         return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
     }
     // No sums beside such rows since 2026-12-24: the kernels read and write both. (theta-study never asks for it.)

@@ -402,10 +402,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   band, so the shown frequencies may not be final). The Sims screen's spot card shows the
   same label after the cEV / ICM tag (`stopLabel` in `js/simsmodel.js`). A limit, a cancel or an opened tree has no
   label (the Unsettled / Unstable badges and the accuracy text say those).
-  A **device badge** follows them (2026-12-19, `deviceBadge` in `js/postflop.js`): **GPU** or **CPU+GPU** (accent;
+  A **device badge** follows them (2026-12-19, `deviceLabel` in `js/devicelabel.js`): **GPU** or **CPU+GPU** (accent;
   tooltip the kernel or the GPU's share), **CPU · GPU unavailable** (amber, `run.device_warning`: a GPU is there but
   the solve ran on the CPU; the tooltip is the reason and its fix, e.g. "no Vulkan driver (install the NVIDIA Vulkan
-  ICD: libnvidia-gl-595)"), **CPU · GPU being measured** (grey; tooltip the class) and **CPU** (grey; tooltip "CPU:
+  ICD: libnvidia-gl-595)"), **CPU · GPU being measured** (grey; tooltip the class), **CPU · GPU not measured** (grey, since 2026-12-25: this computer has not measured this kind of solve; tooltip why the CPU and what
+  measures it) and **CPU** (grey; tooltip "CPU:
   measured 1.8x faster than the gpu for turn/small/chipev on this machine"). No badge on a machine without a GPU.
   **Packs…** (fast packs) in the pane head: the server's packs
   (`fast_pack`) with how many spots are ready and the disk they take, Run pack (overnight; a job with progress and

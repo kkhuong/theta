@@ -36,6 +36,8 @@ const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.index
 export function settle(f) {
   f.players.sort((a, b) => order(a.pos) - order(b.pos));
   f.live = f.players.map((p) => p.pos);
+  // Kept from before 2026-12-26, when nothing chosen was the CPU.
+  if (!f.device) f.device = 'auto';
   // Tournament stacks are the seats': a player's own is his seat's.
   if (f.model !== 'chip') {
     const t = numbersIn(f.table);
@@ -262,8 +264,9 @@ export function gainsText(r) {
   return most ? `nobody gains more than ${pct ? `${most[1].toPrecision(2)} % of the pot` : `${most[2].toPrecision(2)} in prizes`} alone` : '';
 }
 
-/** postflop_load_multiway's arguments to go on with a saved solution; `target` blank: the one it was solved with. */
-export function furtherArgs(file, iterations, target = '') {
+/** postflop_load_multiway's arguments to go on with a saved solution; `target` blank: the one it was solved with;
+ * `device`: the one chosen for that solve (none: auto). */
+export function furtherArgs(file, iterations, target = '', device = null) {
   const n = Number(iterations);
   if (!Number.isInteger(n) || n < 1) throw new Error('More iterations: a whole number of at least 1.');
   const out = { file, iterations: n };
@@ -271,5 +274,6 @@ export function furtherArgs(file, iterations, target = '') {
     if (!(Number(target) > 0)) throw new Error('Stop at: a percentage of the pot above 0, or blank.');
     out.target_exploitability = Number(target);
   }
+  if (device) out.device = device;
   return out;
 }

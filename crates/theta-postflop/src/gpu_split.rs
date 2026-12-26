@@ -54,7 +54,7 @@ pub fn split_refusal(game: &Game) -> Option<String> {
     if !SubtreeSolver::available() {
         return Some("no Metal device".into());
     }
-    if crate::subtree_plan::has_locks(game) {
+    if crate::locks::has_locks(game) {
         return Some("node locks are not on the CPU+GPU split (device gpu runs them)".into());
     }
     // What this module's own CPU half can hold, whatever the subtree kernel takes: the top walk and the CPU's units
@@ -116,7 +116,7 @@ impl SplitRun {
         }
         // The full tree: the CPU's top walk here sums a chance node's children itself, without a reduced tree's
         // left-out cards.
-        if crate::subtree_plan::has_locks(game) {
+        if crate::locks::has_locks(game) {
             return Err("node locks are not on the CPU+GPU split (device gpu runs them)".into());
         }
         let gpu = SubtreeSolver::with_isomorphism(game, false)?;

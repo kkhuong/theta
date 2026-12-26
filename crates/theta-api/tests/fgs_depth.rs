@@ -164,7 +164,7 @@ fn postflop_files_keep_the_depth_they_were_solved_with() {
 
 fn three_way(equity: Value) -> Value {
     json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "threads": 2,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "device": "cpu", "threads": 2,
         "players": [{"stack": 100, "range": "KK,AK,JTs", "seat": 0}, {"stack": 80, "range": "AA,KQ,98s", "seat": 1},
                     {"stack": 60, "range": "QQ,AQ,76s", "seat": 2}],
         "table_stacks": [100, 80, 60, 90], "blinds": {"big_blind": 10, "small_blind": 5}, "equity": equity,

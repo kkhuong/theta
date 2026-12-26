@@ -1,0 +1,30 @@
+lock taken 01:15:26
+quiet 01:16:26, load 2.71 4.76 7.02
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+SOLVE3 river chips cpu rep 0: 200 iterations, 239.5 ms, largest gain 0.01534 (checked on the CPU 0.01534), values [2.6305, 3.1160, 3.2535]
+SOLVE3 river chips gpu rep 0: 200 iterations, 731.3 ms, largest gain 0.01529 (checked on the CPU 0.01529), values [2.6287, 3.1170, 3.2542]
+SOLVE3 river chips gpu rep 1: 200 iterations, 524.5 ms, largest gain 0.01529 (checked on the CPU 0.01529), values [2.6287, 3.1170, 3.2542]
+SOLVE3 river chips cpu rep 1: 200 iterations, 240.3 ms, largest gain 0.01534 (checked on the CPU 0.01534), values [2.6305, 3.1160, 3.2535]
+SOLVE3 river chips cpu rep 2: 200 iterations, 249.1 ms, largest gain 0.01534 (checked on the CPU 0.01534), values [2.6305, 3.1160, 3.2535]
+SOLVE3 river chips gpu rep 2: 200 iterations, 536.6 ms, largest gain 0.01529 (checked on the CPU 0.01529), values [2.6287, 3.1170, 3.2542]
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+SOLVE3 river icm cpu rep 0: 200 iterations, 287.1 ms, largest gain 0.00198 (checked on the CPU 0.00198), values [20.7725, 16.3154, 18.9062]
+SOLVE3 river icm gpu rep 0: 200 iterations, 1901.6 ms, largest gain 0.00180 (checked on the CPU 0.00180), values [20.7725, 16.3154, 18.9063]
+SOLVE3 river icm gpu rep 1: 200 iterations, 1869.0 ms, largest gain 0.00180 (checked on the CPU 0.00180), values [20.7725, 16.3154, 18.9063]
+SOLVE3 river icm cpu rep 1: 200 iterations, 296.6 ms, largest gain 0.00198 (checked on the CPU 0.00198), values [20.7725, 16.3154, 18.9062]
+SOLVE3 river icm cpu rep 2: 200 iterations, 287.6 ms, largest gain 0.00198 (checked on the CPU 0.00198), values [20.7725, 16.3154, 18.9062]
+SOLVE3 river icm gpu rep 2: 200 iterations, 1880.4 ms, largest gain 0.00180 (checked on the CPU 0.00180), values [20.7725, 16.3154, 18.9063]
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+SOLVE3 turn chips cpu rep 0: 200 iterations, 7557.1 ms, largest gain 0.01523 (checked on the CPU 0.01523), values [3.4263, 4.0631, 4.5106]
+SOLVE3 turn chips gpu rep 0: 200 iterations, 11381.7 ms, largest gain 0.01479 (checked on the CPU 0.01479), values [3.4265, 4.0631, 4.5104]
+SOLVE3 turn chips gpu rep 1: 200 iterations, 11321.6 ms, largest gain 0.01479 (checked on the CPU 0.01479), values [3.4265, 4.0631, 4.5104]
+SOLVE3 turn chips cpu rep 1: 200 iterations, 7550.0 ms, largest gain 0.01523 (checked on the CPU 0.01523), values [3.4263, 4.0631, 4.5106]
+SOLVE3 turn chips cpu rep 2: 200 iterations, 7543.0 ms, largest gain 0.01523 (checked on the CPU 0.01523), values [3.4263, 4.0631, 4.5106]
+SOLVE3 turn chips gpu rep 2: 200 iterations, 11355.4 ms, largest gain 0.01479 (checked on the CPU 0.01479), values [3.4265, 4.0631, 4.5104]
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+SOLVE3 turn icm cpu rep 0: 200 iterations, 10679.4 ms, largest gain 0.00285 (checked on the CPU 0.00285), values [17.5331, 17.6104, 17.6492]
+SOLVE3 turn icm gpu rep 0: 200 iterations, 18538.2 ms, largest gain 0.00255 (checked on the CPU 0.00255), values [17.5334, 17.6107, 17.6492]
+SOLVE3 turn icm gpu rep 1: 200 iterations, 18507.3 ms, largest gain 0.00255 (checked on the CPU 0.00255), values [17.5334, 17.6107, 17.6492]
+SOLVE3 turn icm cpu rep 1: 200 iterations, 10527.7 ms, largest gain 0.00285 (checked on the CPU 0.00285), values [17.5331, 17.6104, 17.6492]
+SOLVE3 turn icm cpu rep 2: 200 iterations, 10632.3 ms, largest gain 0.00285 (checked on the CPU 0.00285), values [17.5331, 17.6104, 17.6492]
+SOLVE3 turn icm gpu rep 2: 200 iterations, 18508.8 ms, largest gain 0.00255 (checked on the CPU 0.00255), values [17.5334, 17.6107, 17.6492]

@@ -86,7 +86,7 @@ pub fn game(class: &str) -> Game {
         "river" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.35, 0.25, 0.2], false),
         // The river with the ranges growing in seat order: every second opponent has the larger range.
         "river_growing" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.2, 0.25, 0.35], false),
-        // Between the river and the turn, to place `auto`'s smallest tree (gpu_multiway_route::auto_min_decisions).
+        // Between the river and the turn, to place `auto`'s smallest tree (theta_runtime::device::MULTIWAY_SIZES).
         "river_big" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[33.0, 75.0, 150.0], &[60.0, 100.0], true)], 3, [0.35, 0.25, 0.2], false),
         "turn_mid" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], false), menu(&[75.0], &[], false)], 1, [0.3, 0.2, 0.15], false),
         "turn" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)], 2, [0.3, 0.2, 0.15], false),

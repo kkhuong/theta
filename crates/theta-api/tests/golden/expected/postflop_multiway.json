@@ -1203,6 +1203,10 @@
           }
         ],
         "lines": [],
+        "run": {
+          "device": "cpu",
+          "device_note": null
+        },
         "bunching": {
           "method": "none",
           "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
@@ -2365,6 +2369,10 @@
             }
           ],
           "lines": [],
+          "run": {
+            "device": "cpu",
+            "device_note": null
+          },
           "bunching": {
             "method": "none",
             "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
@@ -3944,6 +3952,10 @@
           "precision": "f32",
           "bytes": "<masked>",
           "ms": "<masked>"
+        },
+        "run": {
+          "device": "cpu",
+          "device_note": null
         },
         "bunching": {
           "source": "default",
@@ -5531,6 +5543,10 @@
             "precision": "f32",
             "bytes": "<masked>",
             "ms": "<masked>"
+          },
+          "run": {
+            "device": "cpu",
+            "device_note": null
           },
           "bunching": {
             "source": "default",
@@ -10371,6 +10387,10 @@
             }
           }
         ],
+        "run": {
+          "device": "cpu",
+          "device_note": null
+        },
         "loaded": {
           "file": "{TMP}/three.theta",
           "iteration": 40,
@@ -12006,6 +12026,10 @@
               }
             }
           ],
+          "run": {
+            "device": "cpu",
+            "device_note": null
+          },
           "loaded": {
             "file": "{TMP}/three.theta",
             "iteration": 40,

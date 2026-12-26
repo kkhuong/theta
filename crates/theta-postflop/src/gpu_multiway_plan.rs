@@ -286,15 +286,6 @@ impl Plan3 {
     }
 }
 
-/// Why `auto` keeps a game with nodelocks on the CPU (`None`: it has none): its measurements are of games without
-/// (`gpu_multiway_route::auto_min_decisions`). `gpu_multiway_route::solve` asks it, until `theta tune` measures locked games as a class of
-/// their own.
-pub fn auto_declines_locks(game: &Game) -> Option<String> {
-    let mut locked = false;
-    walk_decisions(&game.root, &mut |a| locked |= a.lock.is_some());
-    locked.then(|| "auto: 3-way solves with nodelocks are not measured on the GPU yet (device gpu runs them there)".into())
-}
-
 /// Why the GPU does not take this game (`None`: it does). The CPU solves the others (`run.device_note`).
 pub fn unsupported(game: &Game) -> Option<String> {
     let ctx = &game.ctx;

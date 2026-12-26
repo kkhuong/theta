@@ -59,7 +59,7 @@ mod rusage {
     }
 }
 
-/// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
+/// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix, `GetProcessTimes` on Windows).
 pub fn process_cpu_seconds() -> f64 {
     #[cfg(unix)]
     {
@@ -68,7 +68,11 @@ pub fn process_cpu_seconds() -> f64 {
         }
         0.0
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        platform::process_seconds().unwrap_or(0.0)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         0.0
     }
@@ -162,7 +166,8 @@ pub fn footprint_after_relief() -> Option<u64> {
 }
 
 /// The 1-minute load average (threads running or waiting for a core, averaged), where the OS reports it
-/// (`getloadavg` on Unix; None on Windows). `theta tune` reads it to tell a busy machine (refactor phase 6).
+/// (`getloadavg` on Unix). Windows keeps none: there it is made of the system's CPU times between two looks
+/// ([`crate::sysinfo::BusyAverage`]; the first look takes a quarter of a second). `theta tune` reads it to tell a busy machine.
 pub fn load_average() -> Option<f64> {
     #[cfg(unix)]
     {
@@ -172,11 +177,43 @@ pub fn load_average() -> Option<f64> {
         let n = unsafe { libc::getloadavg(l.as_mut_ptr(), 1) };
         (n >= 1 && l[0].is_finite() && l[0] >= 0.0).then_some(l[0])
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use crate::sysinfo::BusyAverage;
+        use std::time::Instant;
+        static KEPT: std::sync::Mutex<Option<BusyAverage>> = std::sync::Mutex::new(None);
+        let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.is_none() {
+            let (at, busy) = (Instant::now(), platform::busy_seconds()?);
+            let _ = FIRST_LOOK.set(at);
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            *kept = Some(BusyAverage::between(at, busy, Instant::now(), platform::busy_seconds()?));
+        }
+        let average = kept.as_mut()?;
+        average.look(Instant::now(), platform::busy_seconds()?);
+        Some(average.load)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         None
     }
 }
+
+/// When what [`load_average`] averages began, in seconds before now: on Windows this process's first look (0: none yet), elsewhere the
+/// system's own average, which was always there (infinite). What ended before it is not in the average.
+pub fn load_average_age() -> f64 {
+    #[cfg(windows)]
+    {
+        FIRST_LOOK.get().map_or(0.0, |at| at.elapsed().as_secs_f64())
+    }
+    #[cfg(not(windows))]
+    {
+        f64::INFINITY
+    }
+}
+
+#[cfg(windows)]
+static FIRST_LOOK: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 // ---------------------------------------------------------------------------------------------
 // Memory of the machine, per OS (the table in crate::sysinfo).
@@ -378,6 +415,42 @@ pub mod platform {
     pub(crate) fn current_process() -> isize {
         // SAFETY: `GetCurrentProcess` takes nothing and returns a pseudo-handle that needs no closing.
         unsafe { GetCurrentProcess() }
+    }
+
+    /// `FILETIME`: 100-nanosecond units in two halves.
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    impl FileTime {
+        fn seconds(self) -> f64 {
+            ((u64::from(self.high) << 32) | u64::from(self.low)) as f64 * 1e-7
+        }
+    }
+
+    #[link(name = "kernel32")]
+    // SAFETY: kernel32's `GetSystemTimes(PFILETIME, PFILETIME, PFILETIME) -> BOOL` (idle, kernel, user) and
+    // `GetProcessTimes(HANDLE, LPFILETIME, LPFILETIME, LPFILETIME, LPFILETIME) -> BOOL` (creation, exit, kernel, user).
+    extern "system" {
+        fn GetSystemTimes(idle: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+        fn GetProcessTimes(process: isize, creation: *mut FileTime, exit: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+    }
+
+    /// Seconds all processors together were busy since the start (the kernel's time has the idle time in it).
+    pub(crate) fn busy_seconds() -> Option<f64> {
+        let [mut idle, mut kernel, mut user] = [FileTime::default(); 3];
+        // SAFETY: three `FILETIME`s of this frame, each written once by the call.
+        (unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } != 0).then(|| (kernel.seconds() + user.seconds() - idle.seconds()).max(0.0))
+    }
+
+    /// This process's kernel and user time, seconds.
+    pub(crate) fn process_seconds() -> Option<f64> {
+        let [mut creation, mut exit, mut kernel, mut user] = [FileTime::default(); 4];
+        // SAFETY: the pseudo-handle of this process and four `FILETIME`s of this frame.
+        (unsafe { GetProcessTimes(current_process(), &mut creation, &mut exit, &mut kernel, &mut user) } != 0).then(|| kernel.seconds() + user.seconds())
     }
 
     /// The memory counters of a process: this one ([`current_process`]) or a child whose handle (with
@@ -633,7 +706,7 @@ mod tests {
             std::hint::black_box(x);
             assert!(process_cpu_seconds() > cpu);
         }
-        assert_eq!(load_average().is_some(), cfg!(unix));
+        assert_eq!(load_average().is_some(), cfg!(any(unix, windows)));
         // A sanity floor, not a size: GitHub's macos-15-intel runner reports a test process peaking at 1,011,712 bytes
         // (2026-12-18), under the 1 MiB this used to ask for; any real reading is well above 64 KiB.
         let rss = peak_rss_bytes();
