@@ -297,6 +297,19 @@ impl Payoffs {
         Ok((Seated { setup, blinds, model, behind, seats: seating.seats }, warnings))
     }
 
+    /// Makes the ends of a tree pay this model's values (general-sum), before its first iteration.
+    pub fn put_on(&self, game: &mut theta_postflop::Game) -> Result<(), String> {
+        let mut failed: Option<String> = None;
+        game.set_terminal_values(self.start(), |t| match self.outcome_values(t) {
+            Ok(v) => v,
+            Err(err) => {
+                failed.get_or_insert(err);
+                [[0.0; 3]; 2]
+            }
+        })?;
+        failed.map_or(Ok(()), |err| Err(format!("equity: {err}")))
+    }
+
     pub(super) fn build(seated: Seated, warnings: Vec<String>) -> Result<Payoffs, String> {
         let Seated { setup, blinds, model, behind, seats } = seated;
         let valuation = Valuation::new(model, &setup)?;
@@ -330,7 +343,7 @@ impl Payoffs {
         self.known(json!({
             "stacks": self.behind.iter().map(|&s| c(s)).collect::<Vec<_>>(), "seats": self.seats,
             "small_blind": c(self.setup.small_blind), "big_blind": c(self.setup.big_blind), "ante": c(self.setup.ante),
-            "ante_type": theta_preflop::named::ante_type(self.setup.ante_type), "moving_button": self.setup.moving_button,
+            "ante_type": theta_preflop::named::payer(&self.setup, &self.valuation.model), "moving_button": self.setup.moving_button,
         }))
     }
 

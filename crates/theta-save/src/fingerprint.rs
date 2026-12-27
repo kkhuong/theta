@@ -2,7 +2,7 @@
 //! from which this Theta builds another hand is refused by it. (What the ends pay is not in it: those functions differ in the last bit between machines.
 //! theta-hrc's `compare` says a difference there, with both numbers.)
 //!
-//! In order, 64-bit little-endian words: the rules; the table; for a calculation from a later street the boards and every seat's weights (their bits); then the
+//! In order: the poker game (`theta_runtime::poker`), then 64-bit little-endian words: the rules; the table; for a calculation from a later street the boards and every seat's weights (their bits); then the
 //! nodes from the root, each before its children: the actions on the way to it, and of a decision its street, player, number of card groups and actions, of an
 //! end its players.
 
@@ -12,7 +12,27 @@ use theta_preflop::betting::{AnteType, HandSetup, Straddle};
 use theta_preflop::mc::{McSolver, NodeKind};
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 
-pub fn fingerprint(solver: &McSolver) -> String {
+/// Of the hand alone: a file's has its list beside ([`with_the_list`]).
+fn of_the_hand(solver: &McSolver) -> String {
+    of_game(solver, &theta_runtime::poker::in_a_fingerprint())
+}
+
+/// The fingerprint a file of `solver` has whose list is `list` (`settings.inputs`). Null: settings of HRC's, which have no list yet: of the hand alone, until
+/// they get one ([`with_the_list`], `theta_hrc::files::for_theta`).
+pub fn fingerprint(solver: &McSolver, list: &serde_json::Value) -> String {
+    let own = of_the_hand(solver);
+    if list.is_null() { own } else { with_the_list(&own, list) }
+}
+
+/// Of the hand (`own`) and what its list says beside (`theta_runtime::answers`: the payoffs, the card groups, what a flop is worth).
+pub fn with_the_list(own: &str, list: &serde_json::Value) -> String {
+    let mut sum = Sha256::new();
+    sum.update(own.as_bytes());
+    sum.update(&theta_runtime::answers::of_a_list(list));
+    sum.finish_hex()
+}
+
+fn of_game(solver: &McSolver, game: &[u8]) -> String {
     let mut words: Vec<u64> = vec![];
     // (Taken apart by name: a setting added to the hand does not compile until it is here.)
     let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = &solver.setup;
@@ -49,6 +69,7 @@ pub fn fingerprint(solver: &McSolver) -> String {
         }
     }
     let mut sum = Sha256::new();
+    sum.update(game);
     let mut put = |words: &mut Vec<u64>| {
         sum.update(&words.drain(..).flat_map(u64::to_le_bytes).collect::<Vec<u8>>());
     };
@@ -73,4 +94,22 @@ pub fn fingerprint(solver: &McSolver) -> String {
     }
     put(&mut words);
     sum.finish_hex()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_hand_of_another_game_has_another_fingerprint() {
+        use theta_preflop::betting::{Compat, HandSetup};
+        use theta_preflop::nash::EquityModel;
+        use theta_preflop::mc::{McSolver, Rng, Sampling};
+        use theta_preflop::tree::TreeRules;
+        let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0).with_compat(Compat::Fixed);
+        let solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &TreeRules::PushFold, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
+        let ours = super::of_the_hand(&solver);
+        assert_eq!(ours, super::of_game(&solver, b"holdem\0no_limit\0"));
+        for other in [&b"plo4\0pot_limit\0"[..], b"holdem\0limit\0"] {
+            assert_ne!(ours, super::of_game(&solver, other));
+        }
+    }
 }

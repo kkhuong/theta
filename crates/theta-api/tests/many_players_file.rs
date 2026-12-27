@@ -46,6 +46,13 @@ fn open(file: &str, more: u64) -> Result<Value, String> {
     call("postflop_load_multiway", &json!({"file": file, "threads": 1, "device": "cpu", "hand_evs": true, "iterations": more}))
 }
 
+/// As a Theta that pays otherwise reads a file: the fingerprint is that of what the list says now. (With the file's own the change is refused, which is asked too.)
+fn open_otherwise(file: &str, more: u64) -> Value {
+    let e = open(file, more).unwrap_err();
+    std::fs::write(file, mangled::mended(&std::fs::read(file).unwrap(), &e).unwrap_or_else(|| panic!("{e}"))).unwrap();
+    open(file, more).unwrap()
+}
+
 fn answer(v: &Value) -> Value {
     json!([v["players"], v["iterations"], v["nodes"]])
 }
@@ -114,7 +121,7 @@ fn another_game_is_refused_and_other_prizes_are_said() {
         refused(k, &|m| drop(m.as_object_mut().unwrap().remove(k)), k);
     }
     refused("a later list", &|m| m["settings"]["inputs"]["version"] = json!(2), "update Theta");
-    let said = open(&d.changed(&file, |m| m["settings"]["inputs"]["payoffs"]["model"]["payouts"] = json!([70, 20, 10])), 0).unwrap();
+    let said = open_otherwise(&d.changed(&file, |m| m["settings"]["inputs"]["payoffs"]["model"]["payouts"] = json!([70, 20, 10])), 0);
     assert!(said["file_info"]["notes"].to_string().contains("pays the ends otherwise"), "{}", said["file_info"]);
     assert!(!open(&file, 0).unwrap()["file_info"].to_string().contains("otherwise"));
 }
@@ -184,7 +191,7 @@ fn what_a_file_is_worth_is_compared() {
         let file = d.solved("x.theta", &spot);
         for more in [0, 5] {
             assert!(!note(&file, more).contains("other"), "{n}: {}", note(&file, more));
-            let said = note(&d.changed(&file, change), more);
+            let said = open_otherwise(&d.changed(&file, change), more)["file_info"]["notes"].to_string();
             assert!(said.contains("otherwise") || said.contains("other values"), "{n}, {more} more iterations: nothing said");
         }
     }

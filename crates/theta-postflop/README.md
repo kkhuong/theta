@@ -195,7 +195,7 @@ monotone flop ~3.4x smaller, two-tone ~1.6x, rainbow the same (`results/engine2_
   used below the node agree within 1e-5 (e.g. a class-level lock at a flop decision); otherwise it expands first. It
   also turns `set_fast_isomorphism` off. `unlock_strategy` never expands.
   `is_isomorphic()` says whether the tree is still reduced.
-- `Game::new` / `new_compressed` keep building the full tree. theta-pio builds the full tree too unless
+- `Game::new` keeps building the full tree. theta-pio builds the full tree too unless
   `Session::set_isomorphic_build(true)` (theta-api's fast-kernel spots); a UPI command that reads or changes nodes
   expands a reduced tree first.
 - Tests: `isomorphic_build_matches_the_full_tree` (two-tone, monotone, 16-bit, turn root: exploitability, EVs,
@@ -302,7 +302,7 @@ nothing is materialised or translated in memory and its output is byte-identical
 output recorded before the arena). Pio's own per-decision state (combo-lock bytes, the v4 walks' rows) and its node
 flags are theta-pio's, kept beside the tree (refactor phase 3).
 
-`Game::new_compressed` (or `set_compression(true)` on a built game) stores them as i16 / u16 with one scale per node
+`BuildOptions::compressed` (or `set_compression(true)` on a built game) stores them as i16 / u16 with one scale per node
 (postflop-solver's scheme): half the storage, convergence unchanged within noise (test
 `compressed_storage_converges_like_f32`), same speed. Build compressed from the start: converting a built game
 touches the f32 arenas first, so its peak is higher. While compressed, only `iterate`

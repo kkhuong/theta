@@ -60,6 +60,11 @@ fn by_another_rule(file: &str, method: &str) {
     }
     let changed = theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), |m| m["settings"]["inputs"]["payoffs"]["model"]["method"] = json!(method));
     std::fs::write(file, changed).unwrap();
+    // (Of such a Theta the fingerprint is another too.)
+    let (op, key) = if file.ends_with("two.theta") { ("postflop_load", "file") } else { ("postflop_load_multiway", "file") };
+    if let Err(e) = theta_api::call(op, &json!({key: file, "device": "cpu"})) {
+        std::fs::write(file, theta_runtime::stored::mangled::mended(&std::fs::read(file).unwrap(), &e).unwrap_or_else(|| panic!("{e}"))).unwrap();
+    }
 }
 
 type Solve = fn(usize, &str, &str) -> Value;

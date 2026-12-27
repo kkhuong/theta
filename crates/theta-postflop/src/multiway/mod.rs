@@ -22,6 +22,7 @@
 
 pub mod bunching;
 mod lanes;
+pub mod inputs;
 pub mod payoff;
 mod river;
 pub mod run;

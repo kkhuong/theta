@@ -173,7 +173,7 @@ fn three_way(equity: Value) -> Value {
     })
 }
 
-/// The same for 3-way files, opened by themselves or gone on from with `load`.
+/// The same for 3-way files.
 #[test]
 fn three_way_files_keep_the_depth_they_were_solved_with() {
     let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-3way");
@@ -193,10 +193,6 @@ fn three_way_files_keep_the_depth_they_were_solved_with() {
         let back = call("postflop_load_multiway", json!({"file": file}));
         assert!(near(&evs(&back), want), "{file}: {:?} for {want:?}", evs(&back));
         assert_eq!(back["spot"]["equity"]["depth"], depth, "{file}");
-        let mut on = three_way(json!({"model": "fgs", "payouts": [50, 30, 20]}));
-        on["load"] = json!(file);
-        let on = evs(&call("postflop_solve_multiway", on));
-        assert!(near(&on, want), "{file} with load: {on:?} for {want:?}");
     }
 }
 

@@ -76,7 +76,8 @@ pub struct Parsed {
 /// What the program adds to a call, which nobody can type: they would win over the spot the call names.
 #[derive(Default)]
 pub struct Beside {
-    /// A file's list (`postflop_load_multiway`): that game, and of the call only the players' names, how it runs and the locks.
+    /// The file whose numbers go in (`postflop_load_multiway`), and its list: that game, and of the call only the players' names, how it runs and the locks.
+    pub file: Option<String>,
     pub inputs: Option<inputs::Inputs>,
     /// Who folded, as `bunching` says it, for the list of a call.
     pub folds: Option<Value>,
@@ -175,6 +176,11 @@ fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precis
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
 pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
+    // (Until 2026-12-27 a call could name a file here: its numbers went into the game of the call, and other folded players or payouts were not seen.)
+    if args.get("load").is_some_and(|l| !l.is_null()) {
+        return Err("load: a saved pot goes on by postflop_load_multiway (file, iterations), as the game its file says".into());
+    }
+    let file = beside.file.as_deref();
     let mut parsed = parse_with(&args, beside)?;
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = args.get("save").and_then(Value::as_str) {
@@ -228,7 +234,9 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         },
         bunching: bunching.is_some(),
     };
-    suits::written_out(&mut parsed, &ask, max_mem, args.get("load").and_then(Value::as_str))?;
+    if file.is_none() {
+        suits::written_out(&mut parsed, &ask, max_mem)?;
+    }
     let parsed = parsed;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         return estimate::of(&parsed, estimate::Run { threads, iterations, every, max_mem, compress });
@@ -239,16 +247,16 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     type Built = (Game, Vec<(u32, String)>, Option<theta_postflop::multiway::save::Index>);
     let make = || -> Result<Built, String> {
         // A save is opened in the storage it was solved in where that fits (docs/reference/saves.md), else as the arguments say.
-        let saved = match args.get("load").and_then(Value::as_str) {
+        let saved = match file {
             Some(path) if args.get("compress").is_none_or(|c| c.is_null() || c == "auto") => theta_postflop::multiway::save::Index::read_file(path)?.meta["compressed"].as_bool(),
             _ => None,
         };
-        let new = |compress| Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
+        let new = |compress| theta_postflop::multiway::inputs::Spot { tree: &parsed.cfg, ranges: &parsed.ranges, payoff: &parsed.payoff }.game(kind, max_mem, compress);
         let build = || match saved.map(|c| new(Some(c))) {
             Some(Ok(g)) => Ok(g),
             _ => new(compress),
         }
-        .map_err(|e| saving::too_large(args.get("load").and_then(Value::as_str), &parsed, max_mem, e));
+        .map_err(|e| saving::too_large(file, &parsed, max_mem, e));
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
             return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
@@ -282,7 +290,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             }
         }
         // A save of this game (`save::save`): its regrets, strategy sums, locks and iteration count.
-        let loaded = match args.get("load").and_then(Value::as_str) {
+        let loaded = match file {
             Some(path) => Some(theta_postflop::multiway::save::install_file(&mut g, path)?),
             None => None,
         };
@@ -458,7 +466,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             out["accuracy_warning"] = theta_study::spike_guard::warning_json(w);
         }
         if let Some(index) = loaded {
-            out["loaded"] = json!({"file": args["load"], "iteration": index.iteration(), "precision": index.meta["precision"]});
+            out["loaded"] = json!({"file": file, "iteration": index.iteration(), "precision": index.meta["precision"]});
             out["file_info"] = g.notes.told();
             if !notes.is_empty() {
                 if let Some(note) = notes.iter().find(|n| n.starts_with("solved in storage")) {
@@ -691,8 +699,7 @@ pub fn schema() -> Value {
             "hand_evs": {"type": "boolean", "default": false},
             "save": {"type": "string", "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing"},
-            "save_settings": {"type": "object", "description": "the arguments stored in the save (default: these arguments without the file keys)"},
-            "load": {"type": "string", "description": "a multiway .theta saved from these same arguments: its numbers are installed after building, then iterations continue up to 'iterations' (total)"}
+            "save_settings": {"type": "object", "description": "the arguments stored in the save (default: these arguments without the file keys)"}
         }
     });
     theta_study::spots::blinds::schema(&mut s["properties"]);

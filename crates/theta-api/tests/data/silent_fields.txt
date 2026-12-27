@@ -203,6 +203,7 @@ summary.accuracy.gains
 summary.accuracy.largest_gain
 summary.accuracy.largest_gain_pct_of_the_pot
 summary.ante
+summary.betting
 summary.big_blind
 summary.board
 summary.contents
@@ -217,6 +218,7 @@ summary.payoffs.bounties
 summary.payoffs.fgs_depth
 summary.payoffs.model
 summary.players
+summary.poker_game
 summary.positions
 summary.pot
 summary.pot_type

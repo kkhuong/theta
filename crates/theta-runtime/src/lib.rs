@@ -22,6 +22,7 @@
 //! - [`x86_level`]: which x86-64 level a build targets, and `select_build`, which starts the x86-64-v3 build next to a
 //!   baseline one (on by default; `THETA_X86_LEVEL=baseline` turns it off; docs/PLATFORMS.md).
 
+pub mod answers;
 pub mod amount;
 pub mod cache;
 pub mod compat;
@@ -43,6 +44,8 @@ pub mod jmath;
 #[cfg(all(feature = "metal", target_os = "macos"))]
 pub mod metal_submit;
 pub mod programs;
+/// Which poker game a file is of.
+pub mod poker;
 pub mod os;
 pub mod registry;
 pub mod resources;

@@ -225,6 +225,67 @@ fn a_lost_setting_is_noticed() {
     }
 }
 
+/// Every field of every list, changed one at a time: the hand is refused by its fingerprint or in words, or the field is on the list of what is left out of the
+/// fingerprint, with its reason there (`theta_runtime::answers::LEFT_OUT`).
+#[test]
+fn every_field_of_a_hand_is_in_its_fingerprint() {
+    fn leaves(v: &Value, at: &str, f: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => m.iter().for_each(|(k, x)| leaves(x, &format!("{at}/{k}"), f)),
+            Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| leaves(x, &format!("{at}/{i}"), f)),
+            Value::Null => {}
+            _ => f.push(at.into()),
+        }
+    }
+    const NAMES: [[&str; 2]; 8] = [["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["none", "single"], ["every_pot", "at_a_showdown"], ["hrc", "de"], ["fixed", "hrc"],
+        ["dealt", "in_the_deck"], ["leafnet", "realization"]];
+    // What the hand as built is asked for itself: a change there has to be refused too.
+    const BUILT: [&str; 5] = ["table", "start", "hands", "rake", "poker_game"];
+    let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("THETA_CACHE", "off");
+    compat::set(Compat::Fixed);
+    use_others(false);
+    let d = theta_runtime::tempdir::TempDir::new("preflop-fields");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let (mut asked, mut by_print, mut wrong) = (std::collections::BTreeSet::new(), 0, vec![]);
+    for (i, (what, hand)) in hands().into_iter().enumerate() {
+        let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));
+        call("nash", &with(hand, &json!({"save": file}))).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let (mut all, mut model) = (vec![], Value::Null);
+        with_meta(&file, &other, |m| {
+            leaves(&m["settings"]["inputs"], "", &mut all);
+            model = m["settings"]["inputs"]["payoffs"]["name"].clone();
+        });
+        for place in all {
+            let general = place.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/");
+            if !asked.insert((model.to_string(), general)) {
+                continue;
+            }
+            with_meta(&file, &other, |m| {
+                let x = m["settings"]["inputs"].pointer_mut(&place).unwrap();
+                *x = match &*x {
+                    Value::Number(n) if n.is_u64() => json!(n.as_u64().unwrap() + 1),
+                    Value::Number(n) => json!(n.as_f64().unwrap() * 1.5 + 0.25),
+                    Value::Bool(b) => json!(!*b),
+                    x => {
+                        let s = x.as_str().unwrap();
+                        let known = NAMES.iter().find_map(|[a, b]| if s == *a { Some(*b) } else { (s == *b).then_some(*a) });
+                        known.map_or_else(|| json!(format!("{s}x")), |k| json!(k))
+                    }
+                };
+            });
+            let left_out = theta_runtime::answers::LEFT_OUT.iter().any(|(p, _)| !BUILT.contains(p) && format!("{place}/").starts_with(&format!("/{p}/")));
+            match call("load", &json!({"path": other})) {
+                Err(e) => by_print += usize::from(e.contains("its fingerprint is")),
+                Ok(_) if left_out => {}
+                Ok(_) => wrong.push(format!("{what}: {place}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "another hand under the same fingerprint:\n{}", wrong.join("\n"));
+    assert!(by_print >= 40, "only {by_print} of {} fields were refused by the fingerprint", asked.len());
+}
+
 #[test]
 fn files_of_others_are_refused_in_words() {
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
