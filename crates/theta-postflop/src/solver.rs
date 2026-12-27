@@ -157,6 +157,23 @@ pub struct Tables {
 }
 
 impl Tables {
+    /// For tests of one update rule: these hands at weight 1 on a full board, no card removal and no suit swaps.
+    #[doc(hidden)]
+    pub fn of_hands(hands: [Vec<(Card, Card)>; 2]) -> Tables {
+        Tables {
+            weights: [0, 1].map(|p| vec![1.0; hands[p].len()]),
+            same: [0, 1].map(|p| vec![-1; hands[p].len()]),
+            card_hands: [0, 1].map(|_| vec![vec![]; NUM_CARDS]),
+            suit_perm: [vec![], vec![]],
+            sym: [false; 6],
+            twins: Default::default(),
+            root_cards: 5,
+            fast_iso: false,
+            bunching: None,
+            hands,
+        }
+    }
+
     /// `Tables::sym`.
     pub fn sym_pairs(&self) -> [bool; 6] {
         self.sym
