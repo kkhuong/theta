@@ -1235,3 +1235,67 @@ fn a_command_that_changes_nothing_leaves_the_spot() {
         }
     }
 }
+
+/// Whatever commands went before: once the game is the list's again the spot has the list's pot, stack and board; while it is another it has that game's. A tree that
+/// `build_tree` put in the place of the spot's pays chips and has no nodelocks: under ICM it is not saved, and the nodelocks are off the spot's list.
+#[test]
+fn a_spot_shows_the_game_that_is_there() {
+    let d = theta_runtime::tempdir::TempDir::new("upi-again");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let made = |icm: bool, pot: f64| {
+        let mut a = request("f32", "full", "none", "cpu");
+        a.pot = pot;
+        if icm {
+            a.equity = serde_json::from_value(json!({"model": "icm", "payouts": [50, 30, 20]})).unwrap();
+            a.table = serde_json::from_value(json!({"stacks": [200, 900], "other_stacks": [40]})).unwrap();
+        }
+        register(None, build_and_solve(&a, None).unwrap().0)
+    };
+    let run = |h: &str, commands: &str| drop(upi(&json!({"handle": h, "commands": commands})).unwrap());
+    let shown = |h: &str| {
+        let spot = get(h).unwrap();
+        let spot = spot.lock().unwrap();
+        json!([spot.board, spot.pot, spot.stack, spot.tree_stack])
+    };
+    let save = |h: &str| save_spot(&mut get(h).unwrap().lock().unwrap(), &file, false).map(|_| ());
+    // Another rake and back: the pot of 10.5 is there all the time.
+    for icm in [false, true] {
+        let h = made(icm, 10.5);
+        let before = shown(&h);
+        run(&h, "set_rake 0.1 5");
+        assert_eq!(shown(&h)[1], 10.5);
+        assert!(save(&h).unwrap_err().contains("rake"));
+        run(&h, "set_rake 0 0");
+        assert_eq!(shown(&h), before);
+        save(&h).unwrap();
+        assert!(load_spot(&file, false, None).unwrap().file_notes.is_empty());
+        spots().remove(&h);
+    }
+    // Another tree and the old one again.
+    let h = made(false, 100.0);
+    let before = shown(&h);
+    run(&h, "set_pot 0 0 60\nbuild_tree");
+    assert_eq!(shown(&h)[1], 60.0);
+    run(&h, "set_pot 0 0 100\nbuild_tree");
+    assert_eq!(shown(&h), before);
+    save(&h).unwrap();
+    load_spot(&file, false, None).unwrap();
+    spots().remove(&h);
+    // The same tree, but for chips.
+    let h = made(true, 100.0);
+    run(&h, "build_tree\ngo 10 steps\nwait_for_solver");
+    let said = save(&h).unwrap_err();
+    assert!(said.contains("changed this spot's prizes"), "{said}");
+    spots().remove(&h);
+    // Nodelocks go with the tree they were on.
+    let h = made(false, 100.0);
+    lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+    let locked = |h: &str| get(h).unwrap().lock().unwrap().locked.len();
+    run(&h, "show_node r:0");
+    assert_eq!(locked(&h), 1);
+    run(&h, "build_tree");
+    assert_eq!(locked(&h), 0);
+    save(&h).unwrap();
+    load_spot(&file, false, None).unwrap();
+    spots().remove(&h);
+}

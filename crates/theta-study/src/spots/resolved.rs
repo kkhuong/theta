@@ -413,14 +413,15 @@ impl Inputs {
     pub(super) fn still(&self, e: &mut Engine) -> Result<(), String> {
         // (The game itself, not the settings of the next one: a setting may be changed, the tree built, and the setting put back.)
         let ranges = [range_of(&self.hands[0])?, range_of(&self.hands[1])?];
-        let (tree, same_hands, same_rake) = e.with_game(|g| {
+        let (tree, same_hands, same_rake, others) = e.with_game(|g| {
             let blocked = |i: usize| <[u8; 2]>::from(theta_postflop::cards::combo_cards(i)).iter().any(|c| g.cfg.board.contains(c));
             let same_hands = (0..2).all(|p| {
                 let ours = ranges[p].0.iter().enumerate().filter(|(i, w)| **w > 0.0 && !blocked(*i)).count();
                 let is = |(&(a, b), w): (&(u8, u8), &f32)| ranges[p].0[theta_postflop::cards::combo_index(a, b)] == *w;
                 g.t.hands[p].len() == ours && g.t.hands[p].iter().zip(&g.t.weights[p]).all(is)
             });
-            (Tree::of(&g.cfg), same_hands, Rake::is_of(self.rake.as_ref(), g))
+            // (A tree that Pio's command built pays chips, and knows nobody who folded.)
+            (Tree::of(&g.cfg), same_hands, Rake::is_of(self.rake.as_ref(), g), [g.payoff.is_some() == self.payoffs.is_some(), g.bunching().is_some() == self.bunching.is_some()])
         })?;
         let what = if tree? != self.tree {
             "tree settings"
@@ -429,6 +430,10 @@ impl Inputs {
         // (To the bit: the fingerprint is of the game's numbers, and opening builds the list's.)
         } else if !same_rake {
             "rake"
+        } else if !others[0] {
+            "prizes"
+        } else if !others[1] {
+            "folded players"
         } else {
             return Ok(());
         };
