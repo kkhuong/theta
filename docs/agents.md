@@ -91,7 +91,7 @@ What to know about the tools:
   get the text form people read.
 - On an error the exit code is 1 and stderr has `{"error": ".."}` (with `--json`) or `error: ..`.
 - The CLI is not confined: paths are ordinary paths, relative to the current directory.
-- There are shorter commands for people (`theta nash --stacks 1500,1200,490 --blinds 100,50 --icm 50,30,20`,
+- There are shorter commands for people (`theta nash --stacks 1500,1200,490 --blinds 100,50,0 --icm 50,30,20`,
   `theta equity "TT+" "22+"`, ..; `theta --help`, README "CLI"). They are front ends to the same
   operations. Agents should use `theta --json call`, whose arguments are exactly those of
   [operations.md](operations.md).
@@ -120,7 +120,7 @@ curl -s http://127.0.0.1:8787/api/icm -d '{"stacks":[5000,3000,2000],"payouts":[
 A long solve as a job:
 
 ```sh
-curl -s http://127.0.0.1:8787/api/jobs/nash -d '{"stacks":[1500,1200,490],"big_blind":100,"small_blind":50,
+curl -s http://127.0.0.1:8787/api/jobs/nash -d '{"stacks":[1500,1200,490],"big_blind":100,"small_blind":50, "ante": 0,
   "engine":"monte_carlo","iterations":5000000,"save":"spot.hrcz","nodes":{"depth":0}}'
 # {"job":1}
 curl -s http://127.0.0.1:8787/api/jobs/1     # poll: progress.fraction, progress.time_left_ms, ..
@@ -245,7 +245,7 @@ All of these were run. They are shown as arguments for `theta --json call <opera
 **Push/fold Nash with ICM**, three players, 100/50 blinds, payouts 50/30/20 (`nash`):
 
 ```json
-{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50,
+{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "ante": 0,
  "equity": {"model": "icm", "payouts": [50, 30, 20]}}
 ```
 
@@ -284,7 +284,7 @@ In a postflop solve with three or more players at the table, `fgs` and `continua
 opens, 3x 3-bets, then all-in:
 
 ```json
-{"stacks": [2500, 2500, 2500, 2500], "big_blind": 100, "small_blind": 50, "ante": 10,
+{"stacks": [2500, 2500, 2500, 2500], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular",
  "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "all-in"]},
  "engine": "monte_carlo", "iterations": 300000, "seed": 7,
  "save": "spot.hrcz", "nodes": {"depth": 0}}
@@ -307,7 +307,7 @@ Add `"postflop": {"type": "basic"}` to play after the flop (much larger trees: t
 `22+, A2s+, K9s+`, and the others adapt:
 
 ```json
-{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50,
+{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "ante": 0,
  "equity": {"model": "icm", "payouts": [50, 30, 20]},
  "steps": [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+, K9s+"}},
            {"iterate": {"iterations": 300}}],

@@ -16,7 +16,7 @@ fn exports_of_a_seeded_run() {
     let hand = json!({
         "engine": "monte_carlo", "threads": 1, "sampling": "pruned",
         "stacks": input["stacks"].as_array().unwrap().iter().map(chips).collect::<Vec<f64>>(),
-        "big_blind": chips(&input["blinds"][0]), "small_blind": chips(&input["blinds"][1]),
+        "big_blind": chips(&input["blinds"][0]), "small_blind": chips(&input["blinds"][1]), "ante": 0,
         "tree": {"type": input["tree"]["script"]}, "check_nodes": "fold_tree",
         "iterations": input["iterations"], "rng_state": input["seed"],
     });
@@ -45,7 +45,7 @@ fn what_cannot_be_exported() {
     // A decision after the flop has buckets, not hand classes: it is exported per combo and needs a board
     // (`postflop_export.rs`).
     let hand = json!({
-        "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
+        "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb"], "allowed_flats_per_raise": [1, 1]},
         "postflop": {"type": "basic"}, "abstraction": "classes", "iterations": 2000,
     });

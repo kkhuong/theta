@@ -64,7 +64,7 @@ const spots = {
   rake: { rake: { fraction: 0.05, cap: 3 } }, 'pcfr-plus': { cfr_variant: 'pcfr+' }, 'pio-cfr': { board: 'Kh9h5d2d3c', algorithm: 'pio_cfr' },
   icm: { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { stacks: [200, 900], other_stacks: [400] } },
   bounty: { equity: { model: 'icm', payouts: [50, 30, 20], bounty: { type: 'progressive', bounties: [10, 20, 15], factor: 0.5 } }, table: { stacks: [200, 900], other_stacks: [400] } },
-  fgs: { equity: { model: 'fgs', payouts: [50, 30, 20] }, table: { table_stacks: [400, 200, 900], seats: [1, 2] }, ante: 2, big_blind: 20, small_blind: 10 },
+  fgs: { equity: { model: 'fgs', payouts: [50, 30, 20] }, table: { table_stacks: [400, 200, 900], seats: [1, 2] }, ante: 2, ante_type: 'regular', big_blind: 20, small_blind: 10 },
   flop: { board: 'Kh9h5d', oop_range: 'KK,A5s', ip_range: 'AA,99', bets: { flop: { bet: '50' }, turn: { bet: '66' }, river: { bet: '66' } }, stack: 100, max_iterations: 20 },
 };
 const write = (name, v) => writeFileSync(`${folder}/${name}.json`, JSON.stringify(v, null, 1) + '\n');
@@ -101,14 +101,14 @@ for (const [name, args] of [['3way-f32', river(3, { compress: false })], ['3way-
   call('postflop_solve_multiway', { ...args, save: `${name}.theta` });
   write(name, { op: 'postflop_load_multiway', args: { file: `${name}.theta`, threads: 1, hand_evs: true }, keys: ['players', 'nodes', 'iterations'] });
 }
-const hand = { stacks: [1000, 1000], big_blind: 100, small_blind: 50, engine: 'monte_carlo', threads: 1, iterations: 3000 };
+const hand = { stacks: [1000, 1000], big_blind: 100, small_blind: 50, ante: 0, engine: 'monte_carlo', threads: 1, iterations: 3000 };
 for (const ext of ['theta', 'hrcz']) {
   if (is(`preflop-${ext}`, `preflop.${ext}`)) continue;
   call('nash', { ...hand, save: `preflop.${ext}` });
   write(`preflop-${ext}`, { op: 'load', args: { path: `preflop.${ext}`, full: true }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
 }
 // What a hand before the flop is built from (`settings.inputs`), each part of it once.
-const three = { ...hand, stacks: [1500, 900, 2100], ante: 12.5, iterations: 2000, seed: 1 };
+const three = { ...hand, stacks: [1500, 900, 2100], ante: 12.5, ante_type: 'regular', iterations: 2000, seed: 1 };
 const paid = { payouts: [50, 30, 20] };
 const general = { tree: { type: 'general' } };
 const start = { stacks: [1500, 900], subtree: { board: 'As9c7h 3h', start: 'R250, C, X, X', ranges: ['22+,A2s+:0.7', 'TT-22,AhKh:0.33333'] } };

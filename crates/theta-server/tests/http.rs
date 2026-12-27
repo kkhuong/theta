@@ -329,7 +329,7 @@ fn runs_operations() {
     assert!((total - 100.0).abs() < 1e-9);
 
     // The same answer as calling the API crate directly: the server adds nothing.
-    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20, "full": true});
+    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20, "full": true});
     let nash = post(addr, "/api/nash", &args);
     assert_eq!(nash.status, 200);
     let nash = nash.json();
@@ -355,7 +355,7 @@ fn jobs_report_progress_and_can_be_cancelled() {
     let server = start();
     let addr = server.addr();
     let args = json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 2,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 2,
         "iterations": 4_000_000_000u64, "target_ci": 0.0001,
     });
     let started = post(addr, "/api/jobs/nash", &args);
@@ -491,7 +491,7 @@ fn jobs_can_be_cancelled_while_they_build() {
     // node is valued under that model while the tree is built, which takes seconds.
     let others: Vec<u32> = (0..150).map(|i| 3000 + 37 * i).collect();
     let tournament = json!({
-        "stacks": [4000, 4100, 4200, 4300, 4400, 4500, 4600, 4700, 4800], "big_blind": 100, "small_blind": 50, "ante": 10,
+        "stacks": [4000, 4100, 4200, 4300, 4400, 4500, 4600, 4700, 4800], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular",
         "equity": {"model": "mtt_icm", "payouts": [30, 20, 15, 10, 8, 6, 4, 3, 2, 1, 1], "other_stacks": others},
         "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "all-in", "all-in", "all-in"], "allowed_flats_per_raise": [1, 0, 0, 0, 0]},
         "iterations": 5,
@@ -513,7 +513,7 @@ fn jobs_can_be_cancelled_while_they_build() {
 
     // The equity tables of the enumerated engine: ten players, 15,000 nodes.
     let tables = json!({
-        "stacks": [6000, 6100, 6200, 6300, 6400, 6500, 6600, 6700, 6800, 6900], "big_blind": 100, "small_blind": 50, "ante": 10,
+        "stacks": [6000, 6100, 6200, 6300, 6400, 6500, 6600, 6700, 6800, 6900], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular",
         "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "2.5x", "all-in"], "allowed_flats_per_raise": [2, 1, 1, 0, 0]},
         "iterations": 5,
@@ -529,7 +529,7 @@ fn jobs_can_be_cancelled_while_they_build() {
     let td = theta_runtime::tempdir::TempDir::new("http-cancel");
     let file = td.join("cancel.hrcz");
     let large = json!({
-        "stacks": [20000, 20000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "iterations": 0,
+        "stacks": [20000, 20000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "iterations": 0,
         "tree": {"type": "general"}, "abstraction": "classes", "save": file.to_str().unwrap(),
         "postflop": {"type": "general", "postflop_flop_bet": ["33%, 66%", "66%"], "postflop_turn_bet": ["66%", "66%"], "postflop_river_bet": ["66%", "66%"]},
     });
@@ -574,7 +574,7 @@ fn enumerated_jobs_report_iterations_and_can_be_cancelled() {
     let server = start();
     let addr = server.addr();
     let args = json!({
-        "stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "engine": "enumerated",
+        "stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "enumerated",
         "iterations": 50_000_000u64,
     });
     let job = post(addr, "/api/jobs/nash", &args).json()["job"]
@@ -627,7 +627,7 @@ fn enumerated_jobs_report_iterations_and_can_be_cancelled() {
 
     // A run that continues another (an `iterate` step) is reported and stopped the same way.
     let args = json!({
-        "stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "engine": "enumerated", "iterations": 3,
+        "stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "enumerated", "iterations": 3,
         "steps": [{"iterate": {"iterations": 50_000_000u64}}],
     });
     let job = post(addr, "/api/jobs/nash", &args).json()["job"]
@@ -665,7 +665,7 @@ fn enumerated_jobs_report_iterations_and_can_be_cancelled() {
     let plain = post(
         addr,
         "/api/nash",
-        &json!({"stacks": [1500, 1500], "big_blind": 100, "small_blind": 50, "iterations": 5}),
+        &json!({"stacks": [1500, 1500], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 5}),
     );
     assert_eq!(plain.status, 200);
     assert!(plain.json()["result"].get("cancelled").is_none());
@@ -916,7 +916,7 @@ fn hands_are_saved_loaded_renamed_and_duplicated() {
     };
 
     // The wizard's Finish: the tree without sampling, kept in a file.
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1});
     let mut build = hand.clone();
     build["iterations"] = json!(0);
     build["save"] = json!(path("work.hrcz"));
@@ -1541,7 +1541,7 @@ fn allow_host_adds_names() {
 fn live_sessions_keep_the_hand() {
     let server = start();
     let addr = server.addr();
-    let hand = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50,
+    let hand = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 0,
                       "equity": {"model": "icm", "payouts": [50, 30, 20]}});
     let with = |extra: Value| {
         let mut args = hand.clone();
@@ -1904,7 +1904,7 @@ fn live_monte_carlo_hands_take_runs() {
     let dir = theta_runtime::tempdir::TempDir::new("http-live-mc");
     let work = dir.join("work.hrcz");
     let work = work.to_str().unwrap();
-    let hand = json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let hand = json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                       "iterations": 0, "work": work, "autosave_seconds": 0});
     let started = post(addr, "/api/live", &hand);
     assert_eq!(started.status, 202, "{}", started.text());
@@ -1975,7 +1975,7 @@ fn results_can_be_limited_to_some_decisions() {
     let dir = theta_runtime::tempdir::TempDir::new("http-nodes");
     let work = dir.join("work.hrcz");
     let work = work.to_str().unwrap();
-    let hand = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let hand = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                       "iterations": 3000, "threads": 1, "rng_state": [1, 2, 3, 4],
                       "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1]}});
     let mut saving = hand.clone();
@@ -2093,7 +2093,7 @@ fn live_steps_with_a_bad_view_change_nothing() {
     let server = start();
     let addr = server.addr();
     let hand =
-        json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 50});
+        json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 50});
     let started = post(addr, "/api/live", &hand);
     assert_eq!(started.status, 202, "{}", started.text());
     let id = started.json()["session"].as_str().unwrap().to_string();

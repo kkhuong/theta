@@ -202,7 +202,7 @@ export function preflopSims({ edit, classic, flop }) {
     const head = h('div', { class: 'sm-ph' }, h('h2', null, 'ICM pressure'), h('span', { class: 'sm-psub', title: 'Row player calling an all-in of the column player: risk premium (the extra equity the call needs over chip EV) and bubble factor' }, 'row vs column, RP, BF'));
     const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Reading the bubble factors…'));
     if (!pressure) {
-      const a = { stacks: args.stacks, equity: args.equity, skip_sb: !!args.skip_sb, moving_button: !!args.moving_button, big_blind: chip };
+      const a = { stacks: args.stacks, equity: args.equity, skip_sb: !!args.skip_sb, moving_button: !!args.moving_button, big_blind: chip, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type };
       pressure = bubbleData(a).catch((e) => { pressure = null; throw e; });
     }
     const actor = c.node.type === 'decision' ? c.node.actorIndex : null;

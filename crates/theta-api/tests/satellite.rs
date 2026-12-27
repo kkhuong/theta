@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 fn solve(equity: Value) -> Value {
-    let args = json!({"stacks": [200000, 150000, 100000], "big_blind": 10000, "small_blind": 5000,
+    let args = json!({"stacks": [200000, 150000, 100000], "big_blind": 10000, "small_blind": 5000, "ante": 0,
                       "equity": equity, "nodes": {"depth": 0}});
     theta_api::call("nash", &args).unwrap().json
 }
@@ -39,7 +39,7 @@ fn milestone_satellite() {
 #[test]
 fn milestone_refuses_bad_arguments() {
     let bad = json!({"model": "satellite", "seats": 1, "seat_value": 10400, "milestone": {"target": -5}});
-    assert!(theta_api::call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "equity": bad})).is_err());
+    assert!(theta_api::call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "equity": bad})).is_err());
 }
 
 /// After the flop a target stack is for two players: three get told so.

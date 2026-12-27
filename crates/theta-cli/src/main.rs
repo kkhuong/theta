@@ -516,16 +516,17 @@ enum Command {
         #[arg(long, default_value_t = 100.0)]
         stack: f64,
         /// Ante: none (blinds 0.5/1bb), online (0.125bb from each player), live (1bb big-blind ante,
-        /// posted after the blind); always from the stack. --ante-bb sets a custom one instead.
-        #[arg(long, default_value = "none")]
-        ante: String,
+        /// posted after the blind); always from the stack. --ante-bb sets a custom one instead. One of the two has to be
+        /// given, except with --structure and --resume.
+        #[arg(long, required_unless_present_any = ["ante_bb", "structure", "resume"])]
+        ante: Option<String>,
         /// Custom ante per poster in big blinds (with --ante-type and --ante-mode).
         #[arg(long)]
         ante_bb: Option<f64>,
         /// Custom ante: regular (both post), bb (BB ante, posted after the blind) or bb-ante-first (BB ante
-        /// before the blind; differs only when the big blind is short of blind + ante).
-        #[arg(long, default_value = "regular")]
-        ante_type: String,
+        /// before the blind; differs only when the big blind is short of blind + ante). Needed with an ante above 0.
+        #[arg(long)]
+        ante_type: Option<String>,
         /// Custom ante: from_stack or on_top.
         #[arg(long, default_value = "from_stack")]
         ante_mode: String,
@@ -637,10 +638,10 @@ enum PostflopAction {
         /// The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3.
         #[arg(long)]
         big_blind: Option<f64>,
-        /// The ante in chips (0: none; left out: not known). fgs and continuation play the next hands with it.
+        /// The ante in chips (0: none; left out: not known, which fgs and continuation refuse: they play the next hands with it).
         #[arg(long)]
         ante: Option<f64>,
-        /// Who posts the ante: regular (every player), bb-ante-first or bb-blind-first.
+        /// Who posts the ante, needed with one above 0: regular (every player), bb-ante-first or bb-blind-first.
         #[arg(long, requires = "ante")]
         ante_type: Option<String>,
         /// OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'.
@@ -955,7 +956,7 @@ struct NashArgs {
     /// Stacks in chips in action order, ending with the blinds (.., BU, SB, BB; heads-up SB, BB).
     #[arg(long, value_delimiter = ',', required = true)]
     stacks: Vec<f64>,
-    /// Big blind, small blind and optionally the ante, in chips (with --cash: the preset's).
+    /// Big blind, small blind and the ante, 0 for none, in chips (with --cash: the preset's, without an ante).
     #[arg(long, value_delimiter = ',', required_unless_present = "cash")]
     blinds: Vec<f64>,
     /// A live cash game: blinds, straddle, bet caps and rake from a preset (`wa-1-3`,
@@ -984,10 +985,10 @@ struct NashArgs {
     /// 3 = open, 3-bet, 4-bet). Then only calls and folds. Not in HRC.
     #[arg(long)]
     max_raises: Option<u32>,
-    /// Who pays the ante: everyone, or the big blind before or after posting the blind (the two BB orders
+    /// Who pays the ante, needed with every ante above 0: everyone, or the big blind before or after posting the blind (the two BB orders
     /// differ only when the big blind is short of blind + ante; live rooms post the blind first).
-    #[arg(long, value_parser = ["regular", "bb-ante-first", "bb-blind-first"], default_value = "regular")]
-    ante_type: String,
+    #[arg(long, value_parser = ["regular", "bb-ante-first", "bb-blind-first"])]
+    ante_type: Option<String>,
     /// Straddle: the first seat posts 2 big blinds (single), the second also 4 (double), or the button posts 2.
     #[arg(long, value_parser = ["off", "single", "double", "button"])]
     straddle: Option<String>,
@@ -1038,7 +1039,7 @@ struct NashArgs {
     /// With --fgs: three-way pots are followed up only while the depth is below this.
     #[arg(long, default_value_t = 1)]
     fgs_3way: usize,
-    /// With --fgs: blinds go up for the simulated hands: depth,big blind,small blind[,ante].
+    /// With --fgs: blinds go up for the simulated hands: depth,big blind,small blind,ante (0 for none; --ante-type says who posts it).
     #[arg(long, value_delimiter = ',')]
     fgs_next_level: Vec<f64>,
     /// With --icm: blinds move so that nobody misses one.
@@ -1267,8 +1268,8 @@ fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), String> {
 }
 
 fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
-    if !a.blinds.is_empty() && !(2..=3).contains(&a.blinds.len()) {
-        return Err("--blinds takes big blind, small blind and optionally the ante".into());
+    if !a.blinds.is_empty() && a.blinds.len() != 3 {
+        return Err("--blinds takes the big blind, the small blind and the ante (0 for none)".into());
     }
     if !a.rake.is_empty() && a.rake.len() != 2 {
         return Err("--rake takes the fraction and the cap".into());
@@ -1323,12 +1324,12 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
             }
             if !a.fgs_next_level.is_empty() {
                 let l = &a.fgs_next_level;
-                if !(3..=4).contains(&l.len()) {
-                    return Err("--fgs-next-level takes depth, big blind, small blind and optionally the ante".into());
+                if l.len() != 4 {
+                    return Err("--fgs-next-level takes depth, big blind, small blind and the ante (0 for none)".into());
                 }
                 equity["next_level"] = json!({
                     "at_depth": l[0] as usize, "big_blind": l[1], "small_blind": l[2],
-                    "ante": l.get(3).copied().unwrap_or(0.0),
+                    "ante": l[3],
                 });
             }
         }
@@ -1445,8 +1446,6 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         "frequency_locks": frequency_locks,
         "lock_after": a.lock_after,
         "stacks": a.stacks,
-        "ante": a.blinds.get(2).copied().unwrap_or(0.0),
-        "ante_type": a.ante_type.replace('-', "_"),
         "skip_sb": a.skip_sb,
         "moving_button": a.moving_button,
         "equity": equity,
@@ -1456,9 +1455,11 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         "trace": a.trace,
     });
     arguments.as_object_mut().unwrap().extend(extra);
-    if a.blinds.len() >= 2 {
-        arguments["big_blind"] = json!(a.blinds[0]);
-        arguments["small_blind"] = json!(a.blinds[1]);
+    if let [big, small, ante] = a.blinds[..] {
+        (arguments["big_blind"], arguments["small_blind"], arguments["ante"]) = (json!(big), json!(small), json!(ante));
+    }
+    if let Some(kind) = &a.ante_type {
+        arguments["ante_type"] = json!(kind.replace('-', "_"));
     }
     if let Some(straddle) = &a.straddle {
         arguments["straddle"] = json!(straddle);
@@ -1895,7 +1896,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 }
                 extra["tournament"] = t;
             }
-            play_terminal(*stack, ante, *ante_bb, ante_type, ante_mode, *time_ms, *seed, resume.as_deref(), extra)
+            play_terminal(*stack, ante.as_deref(), *ante_bb, ante_type.as_deref(), ante_mode, *time_ms, *seed, resume.as_deref(), extra)
         }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
@@ -2111,9 +2112,9 @@ fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Str
 #[allow(clippy::too_many_arguments)]
 fn play_terminal(
     stack: f64,
-    ante: &str,
+    ante: Option<&str>,
     ante_bb: Option<f64>,
-    ante_type: &str,
+    ante_type: Option<&str>,
     ante_mode: &str,
     time_ms: u64,
     seed: Option<u64>,
@@ -2124,9 +2125,14 @@ fn play_terminal(
     let first = match resume {
         Some(id) => theta_api::call("play_state", &json!({"session": id}))?,
         None => {
-            let mut args = json!({"stack_bb": stack, "ante": ante, "time_ms": time_ms});
+            let mut args = json!({"stack_bb": stack, "time_ms": time_ms});
             if let Some(a) = ante_bb {
-                args = json!({"stack_bb": stack, "ante": "custom", "ante_bb": a, "ante_type": ante_type.replace('-', "_"), "ante_mode": ante_mode, "time_ms": time_ms});
+                (args["ante"], args["ante_bb"], args["ante_mode"]) = (json!("custom"), json!(a), json!(ante_mode));
+                if let Some(kind) = ante_type {
+                    args["ante_type"] = json!(kind.replace('-', "_"));
+                }
+            } else if let Some(a) = ante {
+                args["ante"] = json!(a);
             }
             if let Some(s) = seed {
                 args["seed"] = json!(s);
@@ -2258,7 +2264,7 @@ mod tests {
     use super::*;
 
     fn nash(args: &[&str]) -> Result<Value, String> {
-        let mut argv = vec!["theta", "nash", "--stacks", "1000,1000,1000", "--blinds", "100,50"];
+        let mut argv = vec!["theta", "nash", "--stacks", "1000,1000,1000", "--blinds", "100,50,0"];
         argv.extend_from_slice(args);
         let Command::Nash(a) = Cli::try_parse_from(argv).map_err(|e| e.to_string())?.command else { unreachable!() };
         nash_arguments(&a)
@@ -2289,7 +2295,7 @@ mod tests {
         for (args, error) in [
             (&["--fgs", "2"][..], "--fgs needs --icm"),
             (&["--satellite", "2,100", "--fgs", "3"], "--fgs needs --icm"),
-            (&["--icm", "50,30,20", "--fgs-next-level", "2,200,100"], "--fgs-next-level needs --fgs"),
+            (&["--icm", "50,30,20", "--fgs-next-level", "2,200,100,0"], "--fgs-next-level needs --fgs"),
             (&["--mtt-others", "900,800"], "--mtt-others needs"),
             (&["--satellite", "2,100", "--rake", "0.05,3"], "--satellite takes neither"),
             (&["--satellite", "2,100", "--mystery", "100,4"], "--satellite takes neither"),
@@ -2315,7 +2321,7 @@ mod tests {
     fn ignored_flags_are_refused() {
         let parse = |args: &[&str]| Cli::try_parse_from(args.iter().copied()).map(|_| ()).map_err(|e| e.to_string());
         assert!(parse(&["theta", "postflop", "solve", "--board", "Ks7h2d", "--pot", "10", "--stack", "100", "--oop", "AA", "--ip", "KK", "--rake-cap", "3"]).is_err());
-        assert!(parse(&["theta", "nash", "--stacks", "1000,1000", "--blinds", "100,50", "--icm", "50,30", "--pko", "10,10", "--bounty", "5"]).is_err());
+        assert!(parse(&["theta", "nash", "--stacks", "1000,1000", "--blinds", "100,50,0", "--icm", "50,30", "--pko", "10,10", "--bounty", "5"]).is_err());
         let cli = Cli::try_parse_from(["theta", "bubble", "hand.hrcz", "--icm", "50,30,20"]).unwrap();
         assert!(run(&cli).unwrap_err().contains("either the file"));
     }

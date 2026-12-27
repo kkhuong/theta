@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 fn calculation() -> Value {
     json!({
-        "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
+        "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0,
         "engine": "monte_carlo", "threads": 1, "iterations": 3000, "rng_state": [9, 8, 7, 6],
         "postflop": {"type": "basic"}, "abstraction": "strict",
         "subtree": {"board": "As9c7h", "start": "R250, C", "ranges": ["KsAh, QQ, 8s7s:0.5, 65s", "AdQd, 99, 77, Ts8s"]},

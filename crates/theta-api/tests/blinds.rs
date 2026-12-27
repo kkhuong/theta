@@ -140,19 +140,100 @@ fn next_hands() {
     let worth = |v: &Value| json!([v["game_value"], v["players"].as_array().map(|p| p.iter().map(|p| p["ev"].clone()).collect::<Vec<_>>())]);
     let says = |v: &Value| v["warnings"].to_string().contains("small_blind and big_blind are not given: the hands that follow are played at 0.5/1");
     for solve in [&two as &dyn Fn(f64, Value) -> Value, &three] {
-        let left_out = solve(1.0, json!({}));
-        let named = solve(1.0, json!({"small_blind": 0.5, "big_blind": 1}));
+        let left_out = solve(1.0, json!({"ante": 0}));
+        let named = solve(1.0, json!({"small_blind": 0.5, "big_blind": 1, "ante": 0}));
         assert!(says(&left_out) && !says(&named), "{} {}", left_out["warnings"], named["warnings"]);
         assert_eq!(worth(&left_out), worth(&named));
-        // The ante beside them: left out is said, 0 is an answer.
-        let ante = |x: f64| json!({"small_blind": 0.5, "big_blind": 1, "ante": x});
-        let no_ante = |v: &Value| v["warnings"].to_string().contains("no ante given: the hands that follow are played without one");
-        let none = solve(1.0, ante(0.0));
-        assert!(no_ante(&left_out) && no_ante(&named) && !no_ante(&none) && !says(&none), "{} {}", named["warnings"], none["warnings"]);
-        assert_eq!(worth(&none), worth(&named));
-        assert_ne!(worth(&solve(1.0, ante(1.0))), worth(&named));
-        assert_eq!(worth(&solve(100.0, json!({"small_blind": 50, "big_blind": 100}))), worth(&named));
-        assert_ne!(worth(&solve(1.0, json!({"small_blind": 1, "big_blind": 2}))), worth(&named));
+        // The ante beside them.
+        assert_ne!(worth(&solve(1.0, json!({"small_blind": 0.5, "big_blind": 1, "ante": 1, "ante_type": "regular"}))), worth(&named));
+        assert_eq!(worth(&solve(100.0, json!({"small_blind": 50, "big_blind": 100, "ante": 0}))), worth(&named));
+        assert_ne!(worth(&solve(1.0, json!({"small_blind": 1, "big_blind": 2, "ante": 0}))), worth(&named));
+    }
+}
+
+/// No guessing (the owner, 2026-12-26): wherever an ante changes the answer, a call that does not say it, or who posts it, is refused, by every way in; what is
+/// said in full is answered, and an ante of 0 needs no kind.
+#[test]
+fn nothing_about_an_ante_is_guessed() {
+    let without = |a: &Value, k: &str| {
+        let mut a = a.clone();
+        let (at, k) = k.rsplit_once('/').unwrap();
+        a.pointer_mut(at).unwrap().as_object_mut().unwrap().shift_remove(k).unwrap();
+        a
+    };
+    let level = json!({"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 2});
+    let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": level});
+    let say = json!({"small_blind": 0.5, "big_blind": 1, "ante": 1, "ante_type": "bb_blind_first", "equity": fgs, "bunching": "none"});
+    let two_fgs = with(&two(), with(&say, json!({"pot": 4, "stack": 10, "table": {"table_stacks": [20, 10, 14], "seats": [2, 0]}})));
+    let mut three_fgs = with(&three(), with(&say, json!({"pot": 4, "table_stacks": [20, 10, 14]})));
+    for (i, (seat, stack)) in [(1, 10), (2, 14), (0, 20)].into_iter().enumerate() {
+        (three_fgs["players"][i]["seat"], three_fgs["players"][i]["stack"]) = (json!(seat), json!(stack));
+    }
+    let nash = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first", "equity": fgs, "iterations": 5});
+    let inside = |k: &str, a: &Value| json!({k: a});
+    let mut small = with(&nash, json!({"engine": "monte_carlo", "iterations": 200, "threads": 1, "abstraction": "classes", "postflop": {"type": "off"}}));
+    small.as_object_mut().unwrap().shift_remove("equity");
+    let report = json!({"spot": without(&two_fgs, "/board"), "flops": ["Ks7d2c"]});
+    // The call, where its hand is, and whether it has a raised level.
+    let ways: Vec<(&str, Value, &str, bool)> = vec![
+        ("postflop_solve", two_fgs.clone(), "", true),
+        ("postflop_solve_multiway", three_fgs, "", true),
+        ("postflop_report", report, "/spot", true),
+        ("nash", nash.clone(), "", true),
+        ("nash", small, "", false),
+        ("hand_config", inside("nash", &nash), "/nash", true),
+        ("tree_preview", inside("nash", &nash), "/nash", true),
+        ("preflop_memory", inside("nash", &nash), "/nash", true),
+        ("bubble_factors", without(&nash, "/iterations"), "", true),
+    ];
+    for (op, full, at, raised) in &ways {
+        let said = |a: &Value, what: &str| {
+            let e = call(op, a).map(|_| "answered".to_string()).unwrap_or_else(|e| e);
+            assert!(e.contains(what), "{op}: {e} (wanted: {what})");
+        };
+        let mut none = full.clone();
+        none.pointer_mut(at).unwrap()["ante"] = Value::Null;
+        said(&none, "ante_type without ante");
+        said(&without(full, &format!("{at}/ante")), "ante_type without ante");
+        said(&without(&without(full, &format!("{at}/ante")), &format!("{at}/ante_type")), "say the ante");
+        let e = call(op, &without(full, &format!("{at}/ante_type"))).unwrap_err();
+        assert!(e.contains("an ante without ante_type") && ["regular", "bb_blind_first", "bb_ante_first"].iter().all(|k| e.contains(k)), "{op}: {e}");
+        // Without an ante now nobody needs to be named, except for the raised level's.
+        let mut now = without(full, &format!("{at}/ante_type"));
+        now.pointer_mut(at).unwrap()["ante"] = json!(0);
+        if *raised {
+            said(&now, "an ante at the raised level without ante_type");
+            said(&without(full, &format!("{at}/equity/next_level/ante")), "next_level.ante is not given");
+            now.pointer_mut(&format!("{at}/equity/next_level")).unwrap()["ante"] = json!(0);
+        }
+        if *op != "postflop_report" {
+            call(op, &now).unwrap_or_else(|e| panic!("{op}: {e}"));
+            call(op, full).unwrap_or_else(|e| panic!("{op}: {e}"));
+        }
+    }
+    // The continuation model plays the next hands too.
+    let more = json!({"equity": {"model": "continuation", "payouts": [50, 30, 20], "steps": 12}});
+    assert!(call("nash", &without(&without(&with(&nash, more.clone()), "/ante"), "/ante_type")).unwrap_err().contains("say the ante"));
+    assert!(call("postflop_solve", &without(&without(&with(&two_fgs, more), "/ante"), "/ante_type")).unwrap_err().contains("say the ante"));
+    // Chip EV after the flop: an ante left out stays "not given"; one without who paid it is refused, the file would have to guess.
+    for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
+        call(op, &a).unwrap();
+        assert!(call(op, &with(&a, json!({"ante": 1}))).unwrap_err().contains("an ante without ante_type"), "{op}");
+    }
+    // Play vs theta.
+    let play = |a: Value| call("play_new", &with(&json!({"time_ms": 100, "stateless": true, "seed": 1}), a)).map(|_| "answered".to_string()).unwrap_or_else(|e| e);
+    let levels = |l: Value| json!({"tournament": {"starting_stack": 1000, "level_hands": 5, "levels": [l]}});
+    for (a, what) in [
+        (json!({"stack_bb": 20}), "ante is not given"),
+        (json!({"stack_bb": 20, "ante": "custom"}), "ante_bb is not given"),
+        (json!({"stack_bb": 20, "ante": "custom", "ante_bb": 0.5}), "ante_bb without ante_type"),
+        (levels(json!({"sb": 10, "bb": 20})), "missing field `ante`"),
+        (levels(json!({"sb": 10, "bb": 20, "ante": 5})), "an ante without ante_type"),
+        (json!({"tournament": {"starting_stack": 1000, "level_hands": 5, "csv": "10,20"}}), "the ante is not given"),
+        (json!({"tournament": {"starting_stack": 1000, "level_hands": 5, "csv": "10,20,5"}}), "an ante without ante_type"),
+    ] {
+        let e = play(a.clone());
+        assert!(e.contains(what), "{a}: {e}");
     }
 }
 
@@ -190,10 +271,10 @@ fn a_named_blind_is_another_question() {
         assert!(key(json!({})).get("big_blind").is_none(), "the key of every spot solved before is another");
         for base in [json!({}), fgs.clone()] {
             let of = |more: Value| key(with(&base, more));
-            let all = [of(json!({})), of(default.clone()), of(json!({"big_blind": 3})), of(json!({"ante": 0})), of(json!({"ante": 1})), of(json!({"ante": 1, "ante_type": "bb_blind_first"}))];
+            let all = [of(json!({})), of(default.clone()), of(json!({"big_blind": 3})), of(json!({"ante": 0})), of(json!({"ante": 1, "ante_type": "regular"})), of(json!({"ante": 1, "ante_type": "bb_blind_first"}))];
             assert!((0..all.len()).all(|i| !all[..i].contains(&all[i])), "{op}");
             assert_eq!(of(json!({"big_blind": 3})), of(json!({"small_blind": 1.5, "big_blind": 3})));
-            assert_eq!(of(json!({"ante": 1})), of(json!({"ante": 1.0, "ante_type": "regular"})));
+            assert_eq!(of(json!({"ante": 1, "ante_type": "regular"})), of(json!({"ante": 1.0, "ante_type": "regular"})));
         }
         // (Until 2026-12-26 a tenth of the pot: those answers are not found again.)
         assert_eq!(key(fgs.clone())["blinds_filled_in"], json!([0.5, 1]));
@@ -248,7 +329,7 @@ fn every_file_says_the_ante() {
             for (typed, ante, kind) in [
                 (json!({}), Value::Null, Value::Null),
                 (json!({"ante": 0}), json!(0.0), json!("every_player")),
-                (json!({"ante": 0.125}), json!(0.125), json!("every_player")),
+                (json!({"ante": 0.125, "ante_type": "regular"}), json!(0.125), json!("every_player")),
                 (json!({"ante": 1, "ante_type": "bb_blind_first"}), json!(1.0), json!("big_blind_blind_first")),
                 (json!({"ante": 1.0 / 3.0, "ante_type": "bb_ante_first"}), json!(1.0 / 3.0), json!("big_blind_ante_first")),
             ] {
@@ -270,7 +351,7 @@ fn every_file_says_the_ante() {
                 call(load, &json!({"file": at("b.theta"), "device": "cpu"}))
             };
             let other = changed(&|i| (i["ante"], i["ante_type"]) = (json!(2.5), json!("every_player"))).unwrap();
-            assert_eq!((&other["spot"]["ante"], other["spot"].get("ante_type")), (&json!(2.5), None));
+            assert_eq!((&other["spot"]["ante"], &other["spot"]["ante_type"]), (&json!(2.5), &json!("regular")));
             for k in ["ante", "ante_type"] {
                 let e = changed(&|i| drop(i.as_object_mut().unwrap().shift_remove(k))).unwrap_err();
                 assert!(e.contains(&format!("`{k}`")), "{e}");
@@ -334,7 +415,7 @@ fn blinds_of_parts_of_a_chip() {
     for (op, a) in [("postflop_solve", &icm), ("postflop_solve_multiway", &three)] {
         let v = call(op, &with(a, thirds.clone())).unwrap();
         assert!(!v["warnings"].to_string().contains("was played as"), "{op}: {}", v["warnings"]);
-        let fgs = with(a, json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "small_blind": 1e-9, "big_blind": 1}));
+        let fgs = with(a, json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "small_blind": 1e-9, "big_blind": 1, "ante": 0}));
         assert!(call(op, &fgs).unwrap_err().contains("less than"), "{op}");
     }
 }

@@ -92,13 +92,13 @@ for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['r
   const hand = { big_blind: bb, small_blind: sb, ante: x(ante), ante_type: type, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } } };
   const f = spotForm({}, flopSpotFields({ ...line, args: hand, pot: x(5.5), behind: [x(7), x(13)], others: [x(9), x(4.5)], table: [9, 13, 4.5, 7].map(x) }).fields);
   const q = question(f);
-  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.pot, q.stack, q.small_blind, q.big_blind, q.ante, q.ante_type, q.table, q.equity], [x(5.5), x(7), sb, bb, x(ante), ante ? (type !== 'regular' ? type : undefined) : type,
+  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.pot, q.stack, q.small_blind, q.big_blind, q.ante, q.ante_type, q.table, q.equity], [x(5.5), x(7), sb, bb, x(ante), type,
     { table_stacks: [9, 13, 4.5, 7].map(x), seats: [3, 1] },
     { model: 'fgs', payouts: [50, 30, 20], depth: 2, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } }]);
 }
 { // Under chip EV too, and a cash game has none; typed by hand it is not known.
   const chip = (ante) => question(spotForm({}, flopSpotFields({ ...line, args: { ...args, ante, equity: { model: 'chip_ev' } } }).fields));
-  eq('chip EV from preflop', [chip(100).ante, chip(100).ante_type, chip(undefined).ante], [100, 'bb_blind_first', 0]);
+  eq('chip EV from preflop', [chip(100).ante, chip(100).ante_type, chip(undefined).ante], [100, 'bb_blind_first', undefined]);
   const cash = spotForm({}, { board: 'Kh7d2c' });
   eq('typed: not known', 'ante' in question(cash), false);
   U.takeGame(cash, cashGame('wa-1-3'), 'chipUnit');
@@ -119,9 +119,14 @@ eq('depth rules', limitArgs({ ...form, fgsDepth: '2,4,3;5,10,1' }).equity.depth_
 eq('after a dead small blind', (() => { const f = spotForm({}, flopSpotFields({ ...line, args: { ...args, skip_sb: true }, table: [900, 1300, 700], seats: [2, 1] }).fields); return [f.oopPos, f.ipPos, f.deadSb, limitArgs(f).table.seats]; })(), ['BB', 'BTN', true, [2, 1]]);
 
 // A saved request in chips comes back as it was; and what this form sends opens as the same form.
-const chips = { pot: 550, stack: 700, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2 }, table: { table_stacks: [900, 1300, 450, 700], seats: [3, 1] }, ante: 12.5, big_blind: 100, small_blind: 50 };
+const chips = { pot: 550, stack: 700, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2 }, table: { table_stacks: [900, 1300, 450, 700], seats: [3, 1] }, ante: 12.5, ante_type: 'regular', big_blind: 100, small_blind: 50 };
 const opened = spotForm({}, solveSpotFields(chips).fields);
 eq('opened: pot, stack, positions', [opened.pot, opened.stack, opened.oopPos, opened.ipPos], [550, 700, 'BB', 'BTN']);
+// What a question does not say of its ante, the form asks: no kind, no size.
+{
+  const { anteFields } = U;
+  eq('an ante without its kind', [anteFields({ ante: 1 }).anteType, anteFields({ ante: 0, equity: { next_level: { ante: 2 } } }).nextAnteType, anteFields({}).anteType], ['', '', '']);
+}
 eq('opened: the table and the ante', [limitArgs(opened).table, opened.ante, opened.anteType], [{ table_stacks: [900, 1300, 450, 700], seats: [3, 1] }, 12.5, 'regular']);
 const again = spotForm({}, solveSpotFields({ pot: form.pot, stack: form.stack, ...sent }).fields);
 eq('sent and opened again', U.sayBlinds(again, limitArgs(again)), sent);

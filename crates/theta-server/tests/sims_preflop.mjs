@@ -104,6 +104,7 @@ eq('blinds: everyone antes', T.blindsText({ sb: 100, bb: 200, ante: 25, anteKind
 eq('blinds: no ante', T.blindsText({ sb: 100, bb: 200, ante: 0, anteKind: 'none' }), '100/200');
 eq('blinds: millions', T.blindsText({ sb: 2e6, bb: 4e6, ante: 4e6, anteKind: 'bb' }), '2M/4M(4M)');
 eq('blinds: thousands', T.blindsText({ sb: 25000, bb: 50000, ante: 50000, anteKind: 'bb' }), '25K/50K(50K)');
+eq('blinds: nobody said the ante', T.blindsText({ sb: 100, bb: 200, ante: '', anteKind: '' }), '100/200(?)');
 eq('parse: BB ante', T.parseBlinds('100/200(200)'), { sb: 100, bb: 200, ante: 200, anteKind: 'bb' });
 eq('parse: everyone', T.parseBlinds('100(25)/200(25)'), { sb: 100, bb: 200, ante: 25, anteKind: 'all' });
 eq('parse: none', T.parseBlinds('100/200'), { sb: 100, bb: 200, ante: 0, anteKind: 'none' });
@@ -129,7 +130,7 @@ eq('parse: a readable error', /100\/200\(200\)/.test(err || ''), true);
 for (const t of ['100/200(200)', '100(25)/200(25)', '100/200', '2M/4M(4M)', '12.5K/25K(25K)', '0.5(0.125)/1(0.125)', '0.5/1(1)']) eq(`round trip ${t}`, T.blindsText(T.parseBlinds(t)), t);
 
 // Stages, the prize everyone is sure of, the next jump, bands, the slider.
-const f = { ...T.defaultQuick(), players: 8, entries: 2891, left: 8, payouts: [10, 6, 4, 3, 2.35, 1.8, 1.4, 1.1, 0.85, 0.66, 0.66].map((x) => x * 1e6) };
+const f = { ...T.defaultQuick(), anteKind: 'bb', ante: 2000, players: 8, entries: 2891, left: 8, payouts: [10, 6, 4, 3, 2.35, 1.8, 1.4, 1.1, 0.85, 0.66, 0.66].map((x) => x * 1e6) };
 eq('stages: at a final table', T.stages(f).map((s) => s.label), ['Bubble 12', 'FT bubble 9', 'Final table 8']);
 eq('stages: left', T.stages(f).map((s) => s.left), [12, 9, 8]);
 eq('prize everyone left is sure of', T.prizeAt(f), 1.1e6);

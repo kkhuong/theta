@@ -53,7 +53,7 @@ fn spot_fingerprint_is_the_spot_not_the_solving() {
 }
 
 fn nash_args() -> Value {
-    json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 50})
+    json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 50})
 }
 
 /// The real `nash`, counting how often it ran.
@@ -78,7 +78,7 @@ fn same_arguments_hit_with_the_same_json() {
     let n = Cell::new(0);
     let first = cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
     // Key order, 1000 vs 1000.0, defaults written out and threads do not matter.
-    let same = json!({"small_blind": 50.0, "big_blind": 100, "stacks": [1000.0, 1000], "iterations": 50,
+    let same = json!({"small_blind": 50.0, "ante": 0, "big_blind": 100, "stacks": [1000.0, 1000], "iterations": 50,
                       "threads": 3, "engine": "enumerated"});
     let second = cache.through("nash", &same, solve_counted(&n)).unwrap();
     assert_eq!(n.get(), 1, "the second call is answered from the cache");
@@ -166,7 +166,7 @@ fn a_reader_leaves_a_store_under_way_alone() {
 fn least_recently_used_entries_are_evicted() {
     let (_td, mut cache) = temp_cache("evict");
     let n = Cell::new(0);
-    let args = |bb: u32| json!({"stacks": [1000, 1000], "big_blind": bb, "small_blind": 50, "iterations": 20});
+    let args = |bb: u32| json!({"stacks": [1000, 1000], "big_blind": bb, "small_blind": 50, "ante": 0, "iterations": 20});
     cache.through("nash", &args(100), solve_counted(&n)).unwrap();
     let one = cache.stats()["bytes"].as_u64().unwrap();
     // Room for two entries.
@@ -219,7 +219,7 @@ fn ranges_and_ignored_fields_are_normalised() {
     let c = json!({"oop_range": "AA,KK", "board": "Kh7d2c"});
     assert_ne!(cache.key("postflop_solve", &a), cache.key("postflop_solve", &c));
     // Monte Carlo: the seed is part of the key.
-    let mc = |seed: u64| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "seed": seed});
+    let mc = |seed: u64| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "seed": seed});
     assert_ne!(cache.key("nash", &mc(1)), cache.key("nash", &mc(2)));
     let mut unseeded = mc(1);
     unseeded.as_object_mut().unwrap().remove("seed");
@@ -298,7 +298,7 @@ fn an_old_file_is_never_this_answers() {
     use theta_runtime::files::full;
     let (td, cache) = temp_cache("old-file");
     let hand = |stack: u64, save: &std::path::Path| {
-        json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()})
+        json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()})
     };
     let stack_in = |file: &std::path::Path| crate::call_uncached("load", &json!({"path": file.to_string_lossy()})).unwrap().json["start_equity"][0].clone();
     let solve = |a: &Value| crate::call_uncached("nash", a);
@@ -344,7 +344,7 @@ fn a_pack_whose_answer_cannot_be_kept_says_so() {
 fn a_cached_file_never_cuts_an_older_one() {
     use theta_runtime::files::full;
     let (td, cache) = temp_cache("cut");
-    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
+    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
     cache.through("nash", &args(&td.join("first.theta")), |a| crate::call_uncached("nash", a)).unwrap();
     let file = td.join("older.theta");
     std::fs::write(&file, "an older hand").unwrap();
@@ -389,8 +389,8 @@ fn a_store_that_fails_keeps_the_answer_that_was_there() {
     let (td, cache) = temp_cache("keeps");
     let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-keeps",
                        "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20});
-    let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20});
+    let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
     for (op, args, again) in [
         ("postflop_solve", &river, json!({"refresh": true})),
         ("nash", &hand, json!({"refresh": true})),
@@ -442,7 +442,7 @@ fn a_store_that_fails_keeps_the_answer_that_was_there() {
 fn a_pin_is_whole_or_said() {
     use theta_runtime::files::full;
     let (_td, cache) = temp_cache("pin");
-    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20});
+    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20});
     let solve = |a: &Value| crate::call_uncached("nash", a);
     cache.through("nash", &args, solve).unwrap();
     let mut pinned = args.clone();
@@ -458,14 +458,14 @@ fn a_pin_is_whole_or_said() {
     assert_eq!(std::fs::read_to_string(&pin).unwrap(), "p");
     cache.pin("nash", &args, "q").unwrap();
     assert_eq!(std::fs::read_to_string(&pin).unwrap(), "p");
-    assert!(cache.pin("nash", &json!({"stacks": [900, 900], "big_blind": 100, "small_blind": 50}), "p").is_err());
+    assert!(cache.pin("nash", &json!({"stacks": [900, 900], "big_blind": 100, "small_blind": 50, "ante": 0}), "p").is_err());
 }
 
 /// A read-only file is never replaced: by a new solve no more than by a cached answer, and it is said before the solve.
 #[test]
 fn a_read_only_file_is_refused_new_or_cached() {
     let (td, cache) = temp_cache("read-only");
-    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
+    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
     let kept = td.join("kept.theta");
     std::fs::write(&kept, "mine").unwrap();
     let mut p = std::fs::metadata(&kept).unwrap().permissions();
@@ -483,7 +483,7 @@ fn a_read_only_file_is_refused_new_or_cached() {
 #[test]
 fn stopped_goes_before_second_best() {
     let (_td, cache) = temp_cache("stopped");
-    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20, "cache_pin": "p"});
+    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20, "cache_pin": "p"});
     let answer = |cancelled: bool| {
         cache.through("nash", &args, |_| Ok(Output { json: json!({"run": {"cancelled": cancelled, "bunching": {"why_not_exact": "no room"}}}), text: String::new() }))
     };
@@ -500,7 +500,7 @@ fn the_file_kept_is_the_one_this_solve_wrote() {
     let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
     let players = json!([{"name": "BB", "stack": 20, "range": "QQ,99"}, {"name": "CO", "stack": 20, "range": "JJ,AK"}, {"name": "BTN", "stack": 20, "range": "TT,KQ"}]);
     let three = json!({"board": "Kh7d2c5s9h", "pot": 9, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}}, "cap": 1, "iterations": 20, "threads": 1});
-    let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
     for (op, args, ext) in [("postflop_solve", &river, "theta"), ("postflop_solve_multiway", &three, "theta"), ("nash", &sampled, "theta"), ("nash", &sampled, "hrcz")] {
         cache.clear();
         let to = |name: &str| {

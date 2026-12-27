@@ -18,7 +18,7 @@ fn a_solve_refuses_a_part_it_cannot_read() {
         v["bunching"] = json!({"folded": [{"seat": "CO", "range": r}]});
         v
     };
-    let nash = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 5});
+    let nash = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 5});
     let lock = |r: &str| {
         let mut v = nash.clone();
         v["locks"] = json!([{"node": "", "action": 0, "range": r}]);

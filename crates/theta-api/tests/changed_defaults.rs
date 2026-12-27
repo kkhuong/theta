@@ -26,11 +26,11 @@ fn two_players() -> Vec<(&'static str, Value)> {
         ("raises", with(json!({"stack": 900}))),
         ("the fine chip unit", with(json!({"pot": 5.5, "stack": 11.25}))),
         ("rake on folds", with(json!({"rake": {"fraction": 0.05}}))),
-        ("the blinds and depth of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay}, "table": seated}))),
-        ("the small blind of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay, "depth": 1}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20}))),
+        ("the blinds and depth of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay}, "table": seated, "ante": 0}))),
+        ("the small blind of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay, "depth": 1}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "ante": 0}))),
         ("the ICM method", with(json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3]}, "other_bounty": 3}, "table": {"other_stacks": [400]}}))),
         ("the bounty's factor", with(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15]}}, "table": {"stacks": [200, 900], "other_stacks": [400]}}))),
-        ("the steps of the continuation model", with(json!({"equity": {"model": "continuation", "payouts": [60, 40]}}))),
+        ("the steps of the continuation model", with(json!({"equity": {"model": "continuation", "payouts": [60, 40]}, "ante": 0}))),
         ("folding charts and the deals counted", with(json!({"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20}}))),
     ]
 }
@@ -233,7 +233,7 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     let before = mode();
     set(Compat::Hrc);
     let spot = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "max_iterations": 10, "accuracy": 0,
-        "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "save": file});
+        "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "ante": 0, "save": file});
     call("postflop_solve", &spot).unwrap();
     let read = |f: &str| call("postflop_load", &json!({"file": f, "handle": "z", "device": "cpu"}));
     let numbers = |v: &Value| json!([v["game_value"], v["exploitability"], v["root"]]);

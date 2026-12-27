@@ -157,7 +157,7 @@ fn whole_hand_with_a_board() {
     let path = dir.file("hand.hrcz");
     let path = path.as_str();
     let hand = json!({
-        "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
+        "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb"], "allowed_flats_per_raise": [1, 1]},
         "postflop": {"type": "basic"}, "abstraction": "classes", "iterations": 4000, "save": path,
     });

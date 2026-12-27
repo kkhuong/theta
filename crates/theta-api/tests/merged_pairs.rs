@@ -31,7 +31,7 @@ fn an_all_in_half_a_hundredth_short_does_not_reopen() {
     let source = "function getSizingsPreflop(ctx) { return ctx.getBetCount() < 2 ? ctx.sizingsPreflop('2bb, all-in') : ctx.sizingsPreflop('all-in'); }
         function canFlatCallPreflop(ctx) { return true; } function hasNextStreetBetting(ctx) { return false; } function getSizingsPostflop(ctx) { return []; }";
     let hand = |stacks: [f64; 5], scale: f64| {
-        json!({"stacks": stacks.map(|s| chips(s, scale)), "big_blind": scale, "small_blind": 0.5 * scale, "max_active": 4,
+        json!({"stacks": stacks.map(|s| chips(s, scale)), "big_blind": scale, "small_blind": 0.5 * scale, "ante": 0, "max_active": 4,
             "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1, "tree": {"type": "script", "source": source}})
     };
     let raises = |stacks: [f64; 5], scale: f64, line: &str| {
@@ -63,7 +63,7 @@ fn an_all_in_half_a_hundredth_short_does_not_reopen() {
     }
     // The enumerated engine: the same tree in both, whatever the count.
     let jam_tree = |scale: f64| {
-        json!({"stacks": two(2.995).map(|s| chips(s, scale)), "big_blind": scale, "small_blind": 0.5 * scale, "iterations": 20, "max_active": 3,
+        json!({"stacks": two(2.995).map(|s| chips(s, scale)), "big_blind": scale, "small_blind": 0.5 * scale, "ante": 0, "iterations": 20, "max_active": 3,
             "tree": {"type": "general", "sizes_open_others": "2bb"}, "bunching": "none"})
     };
     let [a, b] = [1.0, 100.0].map(|scale| call("nash", &jam_tree(scale)));
@@ -99,7 +99,7 @@ const TABLE: [f64; 4] = [9.0625, 14.125, 11.0, 5.03125];
 
 /// The BB (OOP, the last seat) against the BTN; blinds 0.5 / 1, the ante given.
 fn blinds(scale: f64, ante: f64) -> Blinds {
-    Blinds { small: 0.5 * scale, big: scale, named: true, ante: Some(ante * scale), ante_type: theta_study::equity::AnteKind::Regular }
+    Blinds { small: 0.5 * scale, big: scale, named: true, ante: Some(ante * scale), ante_type: Some(theta_study::equity::AnteKind::Regular) }
 }
 
 fn seated(scale: f64) -> TableArgs {
@@ -219,7 +219,7 @@ fn folders_with_every_payoff_in_fine_amounts() {
                 _ => json!({"model": model}),
             };
             call("nash", &json!({
-                "stacks": stacks.map(c), "big_blind": c(1.0), "small_blind": c(0.5), "ante": c(0.125), "equity": equity, "bunching": bunching,
+                "stacks": stacks.map(c), "big_blind": c(1.0), "small_blind": c(0.5), "ante": c(0.125), "ante_type": "regular", "equity": equity, "bunching": bunching,
                 "tree": {"type": "script", "source": source}, "iterations": 12, "cache": false, "device": "cpu",
             }))
         };

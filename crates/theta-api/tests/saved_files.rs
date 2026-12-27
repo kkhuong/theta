@@ -83,7 +83,7 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     three["players"][0]["name"] = json!("Ann");
     three["save"] = json!(at("people.theta"));
     call("postflop_solve_multiway", &three).unwrap();
-    call("nash", &json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1, "save": at("before.theta")})).unwrap();
+    call("nash", &json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1, "save": at("before.theta")})).unwrap();
     let summary = |n: &str| {
         // The file cut off behind the summary is enough.
         let mut b = std::fs::read(at(n)).unwrap();
@@ -108,11 +108,12 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     // Nor where the solve played the next hands at them.
     for equity in [json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), json!({"model": "continuation", "payouts": [50, 30, 20], "steps": 6})] {
         let mut next = plain.clone();
+        next["ante"] = json!(0);
         (next["equity"], next["table"], next["save"]) = (equity, json!({"table_stacks": [200, 900, 400], "seats": [0, 1]}), json!(at("next.theta")));
         call("postflop_solve", &next).unwrap();
         let s = summary("next.theta");
-        assert!(s["big_blind"].is_null() && s["ante"].is_null(), "{s}");
-        (next["big_blind"], next["ante"]) = (json!(20), json!(2));
+        assert!(s["big_blind"].is_null() && s["ante"] == 0.0, "{s}");
+        (next["big_blind"], next["ante"], next["ante_type"]) = (json!(20), json!(2), json!("regular"));
         call("postflop_solve", &next).unwrap();
         let s = summary("next.theta");
         assert_eq!((&s["big_blind"], &s["ante"]), (&json!(20.0), &json!(2.0)));
@@ -204,7 +205,7 @@ fn strategies_are_for_study() {
             Err(e) => assert!(contents == "strategy" && e.contains("strategies only"), "{e}"),
         }
     }
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "sampling": "plain", "save": at("hand.theta")});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500, "sampling": "plain", "save": at("hand.theta")});
     call("nash", &hand).unwrap();
     call("convert", &json!({"input": at("hand.theta"), "output": at("small.theta"), "precision": "strategy16"})).unwrap();
     let load = |file: &str, more: Value| {
@@ -381,7 +382,7 @@ fn the_names_of_players_stay() {
 fn what_was_named_in_hrc_stays() {
     let d = theta_runtime::tempdir::TempDir::new("hrc-names");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100, "equity": {"model": "icm", "payouts": [3, 1]}, "save": at("hand.theta")});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 100, "equity": {"model": "icm", "payouts": [3, 1]}, "save": at("hand.theta")});
     call("nash", &hand).unwrap();
     let mut save = theta_save::Save::read_theta(std::fs::File::open(at("hand.theta")).unwrap()).unwrap();
     save.settings["eqmodel"]["structure"]["name"] = json!("Example Open");
@@ -471,13 +472,13 @@ fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
     let two = |more: Value| ("postflop_solve", json!({"board": "Ks7d2c4h9s", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "bets": {"river": {"bet": [50]}}, "max_iterations": 5, "threads": 1}), more);
     let players: Vec<Value> = ["KK,QQ", "AA,KJ", "TT,22"].iter().zip(["SB", "BB", "BTN"]).map(|(r, n)| json!({"name": n, "stack": 60, "range": r})).collect();
     let three = |more: Value| ("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "players": players, "bets": {"bet": [50]}, "iterations": 5, "threads": 1}), more);
-    let before = |more: Value| ("nash", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1}), more);
+    let before = |more: Value| ("nash", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1}), more);
     let table = json!({"stacks": [200, 900], "other_stacks": [400]});
     let calls = [
         two(json!({"rake": {"fraction": 0.05, "cap": 3}})),
-        two(json!({"equity": icm, "table": table, "big_blind": 20, "small_blind": 10, "ante": 2})),
-        two(json!({"equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [200, 900, 400], "seats": [0, 1]}, "ante": 2, "big_blind": 20, "small_blind": 10})),
-        two(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}, "table": table, "big_blind": 20, "small_blind": 10, "ante": 2})),
+        two(json!({"equity": icm, "table": table, "big_blind": 20, "small_blind": 10, "ante": 2, "ante_type": "regular"})),
+        two(json!({"equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [200, 900, 400], "seats": [0, 1]}, "ante": 2, "ante_type": "regular", "big_blind": 20, "small_blind": 10})),
+        two(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}, "table": table, "big_blind": 20, "small_blind": 10, "ante": 2, "ante_type": "regular"})),
         two(json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}]}})),
         three(json!({"rake": {"fraction": 0.05, "cap": 3}})),
         three(json!({"equity": icm})),

@@ -34,14 +34,17 @@ eq('session blinds: none', M.sessionBlinds('none'), '100/200');
 eq('session blinds: custom BB ante 0.5bb', M.sessionBlinds('custom', { anteBb: 0.5, anteType: 'bb' }), '100/200(100)');
 
 // Levels from CSV, compact lines and JSON.
-eq('csv with a header', M.parseLevels('sb,bb,ante,ante_type\n10,20,0,none\n15,30,30,bb\n20,40,5').levels,
+eq('csv with a header', M.parseLevels('sb,bb,ante,ante_type\n10,20,0,none\n15,30,30,bb\n20,40,5,regular').levels,
   [{ sb: 10, bb: 20, ante: 0, ante_type: 'none' }, { sb: 15, bb: 30, ante: 30, ante_type: 'bb' }, { sb: 20, bb: 40, ante: 5, ante_type: 'regular' }]);
 eq('compact lines', M.parseLevels('100/200(200)\n100(25)/200(25)').levels, [{ sb: 100, bb: 200, ante: 200, ante_type: 'bb' }, { sb: 100, bb: 200, ante: 25, ante_type: 'regular' }]);
-eq('json with the structure', M.parseLevels('{"starting_stack": 3000, "level_hands": 12, "levels": [{"sb": 10, "bb": 20}]}'),
+eq('json with the structure', M.parseLevels('{"starting_stack": 3000, "level_hands": 12, "levels": [{"sb": 10, "bb": 20, "ante": 0}]}'),
   { levels: [{ sb: 10, bb: 20, ante: 0, ante_type: 'none' }], starting_stack: 3000, level_hands: 12 });
 let err = null;
 try { M.parseLevels('nothing here'); } catch (e) { err = e.message; }
 eq('no levels is an error', !!err, true);
+// Nothing about an ante is assumed.
+const refused = (t) => { try { M.parseLevels(t); return 'taken'; } catch (e) { return e.message; } };
+eq('a level without its ante, or without who posts it', ['10,20', '[{"sb": 10, "bb": 20}]', '10,20,5', '10,20,5,none', '[{"sb": 10, "bb": 20, "ante": 5}]'].map((t) => /(say the ante|without its type)/.exec(refused(t))?.[0]), ['say the ante', 'say the ante', 'without its type', 'without its type', 'without its type']);
 eq('levels as csv round trip', M.parseLevels(M.levelsCsv([{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }])).levels, [{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }]);
 
 // The levels table and the match request.

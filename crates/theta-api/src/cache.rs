@@ -958,6 +958,10 @@ pub fn canonical(name: &str, args: &Value) -> Value {
             }
         }
     }
+    // (Until 2026-12-26 left out was "regular", which the key of every hand without an ante says.)
+    if name == "nash" && !obj.contains_key("ante_type") {
+        obj.insert("ante_type".into(), json!("regular"));
+    }
     // The FGS depth by its number: left out, "auto" and that number are one question.
     let mut args = Value::Object(obj);
     theta_study::equity::name_fgs_depth(&mut args);

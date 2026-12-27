@@ -45,7 +45,7 @@ fn live_hands_and_spots_solved_again_are_marked() {
     std::env::remove_var("THETA_TUNE");
     theta_api::tune::set_auto(false);
     // A live hand's first run, then a step.
-    let hand = json!({"stacks": [1800, 1150, 2500, 1400], "big_blind": 100, "small_blind": 50, "iterations": 300});
+    let hand = json!({"stacks": [1800, 1150, 2500, 1400], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 300});
     let mut id = String::new();
     assert!(marked(|| {
         id = theta_api::live::create(&hand).unwrap();

@@ -156,7 +156,7 @@ for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['r
   const hand = { big_blind: bb, small_blind: sb, ante: x(ante), ante_type: type, moving_button: true, stacks: [12, 25, 30, 25.5, 23].map(x), equity: { model: 'fgs', payouts: [50, 30, 20], depth: 1, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } } };
   const left = { stacks: [12, 22.8, 27.8, 25, 19.8].map(x) };
   const q = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: hand, pot: x(8.1), table: left.stacks, folded: null, players: M.livePlayers({ args: hand, st: left, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
-  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.small_blind, q.big_blind, q.ante, q.ante_type, q.moving_button, q.table_stacks, q.equity, q.players.map((p) => p.seat)], [sb, bb, x(ante), ante ? (type !== 'regular' ? type : undefined) : type, true, left.stacks, hand.equity, [4, 1, 2]]);
+  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.small_blind, q.big_blind, q.ante, q.ante_type, q.moving_button, q.table_stacks, q.equity, q.players.map((p) => p.seat)], [sb, bb, x(ante), type, true, left.stacks, hand.equity, [4, 1, 2]]);
 }
 // A cash game's rake and bet limits go along, as to a 2-way flop: without them the pot is solved free of rake.
 const cashLine = { ...args, ante: 0, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };

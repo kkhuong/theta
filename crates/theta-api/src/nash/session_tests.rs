@@ -12,7 +12,7 @@ fn floats(v: &Value) -> Vec<f64> {
 #[test]
 fn a_nodelock_read_without_an_iteration_knows_its_folders() {
     use super::{run_nash, Step};
-    let mut args = json!({"stacks": [1500, 1200, 2500, 1800], "big_blind": 100, "small_blind": 50, "iterations": 20});
+    let mut args = json!({"stacks": [1500, 1200, 2500, 1800], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20});
     let prepared = |args: &Value| match crate::nash::prepare(crate::parse(args).unwrap()).unwrap() {
         crate::nash::Prepared::Enumerated(hand) => hand.solver,
         crate::nash::Prepared::Done(_) => unreachable!(),
@@ -56,7 +56,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
 /// The opt-in fields of `detail` and `display`, and a session of the enumerated engine.
 #[test]
 fn detail_display_and_steps() {
-    let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 30,
+    let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 30,
                       "equity": {"model": "icm", "payouts": [50, 30, 20]}});
     let with = |extra: Value| {
         let mut args = base.clone();
@@ -97,7 +97,7 @@ fn detail_display_and_steps() {
     assert!((total - 100.0).abs() < 1e-9);
     assert_eq!(shown["stack_info"][2]["blinds"], 4.9);
     assert!(with(json!({"display": "furlongs"})).unwrap_err().contains("display"));
-    let chips = call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "display": "table_equity"})).unwrap().json;
+    let chips = call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "display": "table_equity"})).unwrap().json;
     assert_eq!((&chips["unit"]["kind"], &chips["unit"]["symbol"]), (&json!("big_blinds"), &json!("BB")));
     let ev = floats(&chips["ev"]);
     assert!((ev[0] + ev[1] - 20.0).abs() < 1e-9);
@@ -125,7 +125,7 @@ fn detail_display_and_steps() {
 /// The Monte Carlo steps: resets, locks and the two prune commands.
 #[test]
 fn monte_carlo_steps() {
-    let base = json!({"stacks": [2000, 1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let base = json!({"stacks": [2000, 1500, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                       "threads": 1, "iterations": 2000, "rng_state": [1, 2, 3, 4], "detail": ["evs", "reach", "locks"],
                       "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "all-in"], "allowed_flats_per_raise": [0, 1]}});
     let with = |extra: Value| {

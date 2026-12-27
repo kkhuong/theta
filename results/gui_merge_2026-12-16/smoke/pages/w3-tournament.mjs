@@ -80,6 +80,10 @@ export default async function (t) {
   check('ante first', /before the blind/.test(text('.pane-l')));
   click('Blind first');
   await sleep(200);
+  // (Every player's size is none for the table: it is asked again.)
+  const size = $$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'Ante');
+  check('another payer: the size is asked again', size.value === '', size.value);
+  input(size, '1');
   check('ante order', /after the blind/.test(text('.pane-l')));
   // typical payouts
   $$('.pane-l button').find((b) => /^Structure/.test(b.textContent)).click();

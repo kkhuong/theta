@@ -34,7 +34,7 @@ fn same_with(knob: &str, values: &[Value], op: &str, args: &Value) {
 }
 
 fn final_table(model: Value) -> Value {
-    json!({"stacks": [1800, 1150, 2500, 1400, 950, 2100], "big_blind": 100, "small_blind": 50, "iterations": 40, "equity": model, "cache": false})
+    json!({"stacks": [1800, 1150, 2500, 1400, 950, 2100], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 40, "equity": model, "cache": false})
 }
 
 const PAYOUTS: [f64; 6] = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0];

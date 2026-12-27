@@ -27,7 +27,7 @@ fn the_solve_cache_knows_the_models_on_seats() {
     let profile = |raise: f64| json!({"preflop": {"SB": {"rfi": {"raise": raise, "call": 0.2}}}});
     call("model_save", &json!({"name": "villain", "profile": profile(0.3)}));
     call("model_save", &json!({"dir": second_dir, "name": "villain", "profile": profile(0.5)}));
-    let nash = json!({"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "equity": {"model": "chip_ev"}, "iterations": 300,
+    let nash = json!({"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 0, "equity": {"model": "chip_ev"}, "iterations": 300,
                       "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]},
                       "models": {"seats": {"SB": "villain"}}});
     let first = call("nash", &nash);

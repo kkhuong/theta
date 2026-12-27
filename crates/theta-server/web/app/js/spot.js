@@ -69,12 +69,13 @@ export const PRESETS = {
 
 export function defaultForm() {
   return {
-    preset: 'final', players: 9, stacks: [22, 14, 31, 9, 17, 6, 19, 12, 25], bounties: [], sb: 0.5, anteMode: 'bb', ante: 1,
+    preset: 'final', players: 9, stacks: [22, 14, 31, 9, 17, 6, 19, 12, 25], bounties: [], sb: 0.5, anteMode: '', ante: '', // (who posts an ante is the user's word, never the form's)
+   
     model: 'icm', left: 9, payouts: typicalPayouts(9, 100000).join(', '), satSeats: 10, satValue: 215, avgStack: 25,
     bountyMode: 'none', koAmount: 25, mysteryPool: 50000, mysteryEnvelopes: 200, otherBounty: 50, engine: 'pushfold', iterations: 300,
     openSize: 2.2, threeBet: 3, postflop: true, geo: 66, samples: 10_000_000, targetCi: '', name: '',
     bbAnteOrder: 'blind_first', straddle: 'off', splash: 0, skipSb: false, movingButton: false, chipBB: '',
-    fgsAuto: true, fgsDepth: 2, fgsDepth3: '', nextLevel: { on: false, at: 2, sb: 1, bb: 2, ante: 0 }, satFgs: false,
+    fgsAuto: true, fgsDepth: 2, fgsDepth3: '', nextLevel: { on: false, at: 2, sb: 1, bb: 2, ante: '', from: '' }, satFgs: false,
     pkoFactor: 50, chips: null, mttMode: 'average', mttText: '', solver: 'auto', bet: defaultBet(),
     satExtra: '', satTarget: '', contPlayers: '', contSteps: '', contPot: '', more: {},
   };
@@ -83,7 +84,9 @@ export function defaultForm() {
 export function applyPreset(form, id) {
   const p = PRESETS[id];
   const base = defaultForm();
-  return { ...base, ...p.form, preset: id, bounties: p.form.bounties || [], name: p.title };
+  // (No preset says an ante: the one chosen in the form stays.)
+  const { anteMode, ante, bbAnteOrder } = { ...base, ...form };
+  return { ...base, ...p.form, anteMode, ante, bbAnteOrder, preset: id, bounties: p.form.bounties || [], name: p.title };
 }
 
 /** The prizes a form stands for (satellite: N equal seats). */
@@ -149,6 +152,37 @@ export function typedOthers(form) {
   return parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0);
 }
 
+const blank = (x) => String(x ?? '').trim() === '';
+/** Who posts the ante of this hand, in nash's words; '' for no ante (None, or a size of 0; without a size it is asked for). */
+export const anteKind = (form) => (!form.anteMode || form.anteMode === 'none' || (!blank(form.ante) && Number(form.ante) === 0) ? '' : form.anteMode === 'bb' ? (form.bbAnteOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular');
+/** The form's `anteMode` of nash arguments; '': they do not say it (no ante, or one without its kind), so the form asks. */
+export const anteModeOf = (a) => (a.ante == null ? '' : !(a.ante > 0) ? 'none' : { regular: 'all', bb_blind_first: 'bb', bb_ante_first: 'bb' }[a.ante_type] ?? '');
+/** Another way to post this hand's ante, chosen in the form: a size for the table is none per player, so it stays between the two big blind antes only. */
+export const changeAnteMode = (form, mode) => changeAnte(form, () => {
+  if (form.anteMode !== mode) form.ante = '';
+  form.anteMode = mode;
+});
+/** A form kept by this browser or in a saved spot. Until 2026-12-26 a raised ante of 0 was what nobody had typed. */
+export function keptForm(form) {
+  const nl = form.nextLevel;
+  return nl && nl.from === undefined ? { ...form, nextLevel: { ...nl, ante: Number(nl.ante) > 0 ? nl.ante : '', from: '' } } : form;
+}
+/** The models that play the next hands, with this hand's blinds. */
+export const playsOn = (form) => form.model === 'fgs' || form.model === 'continuation' || (form.model === 'satellite' && !!form.satFgs && !isMilestone(form));
+/** Another payer of the ante in the form (`edit`), the hand's or the raised level's (`nextLevel.from`, used where this hand has none). The raised one's size
+ *  stays between the two big blind antes only: one for the table is none per player (payouts.js chooseAnte, the same on the postflop pages). */
+export function changeAnte(form, edit) {
+  const payer = () => anteKind(form) || form.nextLevel?.from || '';
+  const [had, was] = [anteKind(form), payer()];
+  edit();
+  const nl = form.nextLevel;
+  if (!nl) return;
+  // None now: who paid it pays the raised one, until another is chosen.
+  if (had && !anteKind(form)) nl.from = had;
+  const now = payer();
+  if (was && (!now || (was === 'regular') !== (now === 'regular'))) nl.ante = '';
+}
+
 /** FGS depth arguments: Auto takes HRC's depth rules (Settings), else the depth of the form. */
 export function fgsDepthOf(form) {
   const out = {};
@@ -164,7 +198,12 @@ export function fgsDepthOf(form) {
   if (Number.isFinite(d3) && d3 > 0) out.depth_3way = Math.round(d3);
   const nl = form.nextLevel;
   if (nl?.on) {
-    if (!(nl.bb > 0) || !(nl.sb >= 0) || !(nl.at >= 1)) throw new Error('FGS, blinds go up: enter the depth and the new blinds.');
+    const missing = (what, key) => { throw new Problem(`FGS, blinds go up: ${what}.`, { fix: 'Enter it, or leave the blinds as they are.', field: `equity.next_level.${key}` }); };
+    if (!(nl.at >= 1)) missing('the depth is a whole number of 1 or more', 'at_depth');
+    if (blank(nl.sb) || !(nl.sb >= 0)) missing('the new small blind is not given', 'small_blind');
+    if (!(nl.bb > 0)) missing('the new big blind is not given', 'big_blind');
+    if (blank(nl.ante) || !(nl.ante >= 0)) throw new Problem('FGS, blinds go up: the new ante is not given.', { fix: 'Enter it; 0 for none.', field: 'equity.next_level.ante' });
+    if (nl.ante > 0 && !anteKind(form) && !nl.from) throw new Problem('FGS, blinds go up: this hand has no ante, and nobody is said to pay the new one.', { fix: 'Choose who posts it.', field: 'equity.next_level.ante' });
     out.next_level = { at_depth: Math.round(nl.at), big_blind: postChips(nl.bb), small_blind: postChips(nl.sb), ante: postChips(nl.ante) };
   }
   return out;
@@ -177,11 +216,11 @@ export async function argsOf(form) {
   if (form.stacks.length !== n) throw new Problem('Every seat needs a stack.', { fix: 'Enter one for each seat, or remove the seat.', field: 'stacks' });
   form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${labels[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
   const stacks = form.stacks.map(postChips);
+  if (blank(form.sb)) throw new Problem(form.skipSb ? 'The small blind is dead in this hand only: its size is needed for the hands and flops that follow.' : 'The small blind is not given.', { fix: 'Enter it; 0 for none.', field: 'small_blind' });
+  if (!form.anteMode) throw new Problem('Nobody is said to post the ante.', { fix: 'Choose who posts it, or None.', field: 'ante' });
+  if (form.anteMode !== 'none' && blank(form.ante)) throw new Problem('The ante has no size.', { fix: 'Enter it, or choose None.', field: 'ante' });
   const args = { stacks, big_blind: CHIPS, small_blind: postChips(form.sb) };
-  if (form.anteMode !== 'none' && form.ante > 0) {
-    args.ante = postChips(form.ante);
-    args.ante_type = form.anteMode === 'bb' ? (form.bbAnteOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';
-  }
+  Object.assign(args, anteKind(form) ? { ante: postChips(form.ante), ante_type: anteKind(form) } : { ante: 0 });
   if (form.straddle && form.straddle !== 'off') args.straddle = form.straddle;
   if (Number(form.splash) > 0) args.splash = postChips(form.splash);
   if (form.skipSb) args.skip_sb = true;
@@ -250,6 +289,8 @@ export async function argsOf(form) {
     if (bounty) equity.bounty = bounty;
   }
   args.equity = equity;
+  // One kind counts for every hand: with no ante now, it is who posts the raised level's.
+  if (equity.next_level?.ante > 0 && !anteKind(form)) args.ante_type = form.nextLevel.from;
   const mc = engineOf(form) === 'monte_carlo';
   if (form.engine === 'full') {
     args.tree = {

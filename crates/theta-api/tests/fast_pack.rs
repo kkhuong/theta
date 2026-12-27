@@ -22,7 +22,7 @@ fn pack_answers_fast_questions_from_the_cache() {
                        "bets": {"river": {"bet": "75", "raise": "a"}}, "threads": 2});
     let pack = json!({"name": "test-pack", "title": "test", "items": [
         {"label": "river", "operation": "postflop_solve", "args": river, "boards": ["Kh7d2c5s3h", "Ah8d4c2s9h"]},
-        {"label": "push/fold", "operation": "nash", "args": {"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50}}]});
+        {"label": "push/fold", "operation": "nash", "args": {"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0}}]});
 
     let st = call("fast_pack", &json!({"action": "status", "pack": pack}));
     assert_eq!((st["spots"].as_u64(), st["ready"].as_u64()), (Some(3), Some(0)));

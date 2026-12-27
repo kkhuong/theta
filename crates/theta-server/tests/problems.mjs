@@ -78,7 +78,7 @@ eq('icm: others a word', caught(() => F.limitArgs({ ...icm, others: '40, abc' })
 eq('icm: others negative', caught(() => F.limitArgs({ ...icm, others: '-40' })), [true, 'table.other_stacks', true]);
 eq('icm: short', caught(() => F.limitArgs({ ...icm, behind: '20, 97' })), [true, 'table.stacks', true]);
 const later = (f) => f().then(() => null, (e) => [e instanceof P.Problem, e.field, !!e.fix]);
-const quick = { ...T.defaultQuick(), payouts: [50, 30, 20] };
+const quick = { ...T.defaultQuick(), anteKind: 'bb', ante: 2000, payouts: [50, 30, 20] };
 quick.stacks = quick.stacks.map((s, i) => (i === 1 ? 0 : s));
 eq('quick: a seat without a stack', await later(() => T.requestOf(quick, null)), [true, 'stacks.1', true]);
 eq('quick: no big blind', await later(() => T.requestOf({ ...quick, bb: 0 }, null)), [true, 'big_blind', true]);

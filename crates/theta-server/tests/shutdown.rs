@@ -84,7 +84,7 @@ fn start(name: &str) -> Server {
 /// Starts a Monte Carlo session with its working file and waits until its hand is built.
 fn session(server: &Server) -> (String, String) {
     let work = server.dir.join("work.hrcz").to_str().unwrap().to_string();
-    let hand = json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let hand = json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                       "iterations": 0, "work": work, "autosave_seconds": 300});
     let (status, started) = send(server.addr, "POST", "/api/live", &hand);
     assert_eq!(status, 202, "{started}");
@@ -220,7 +220,7 @@ fn the_restart_after_an_update_writes_first() {
     use theta_api::live;
     let dir = theta_runtime::tempdir::TempDir::new("shutdown-reexec");
     let work = dir.join("work.hrcz").to_str().unwrap().to_string();
-    let id = live::create(&json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let id = live::create(&json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                                   "iterations": 0, "work": work, "autosave_seconds": 300}))
     .unwrap();
     assert_eq!(live::wait(&id).unwrap()["state"], "idle");

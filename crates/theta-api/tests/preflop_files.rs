@@ -20,7 +20,7 @@ fn with(mut a: Value, more: &Value) -> Value {
 /// Hands by name: what each leaves to the program or could lose on the way.
 fn hands() -> Vec<(&'static str, Value)> {
     let pay = json!([50, 30, 20]);
-    let hand = |more: Value| with(json!({"stacks": [1500, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 12.5, "engine": "monte_carlo", "iterations": 4000, "seed": 3, "threads": 1, "device": "cpu"}), &more);
+    let hand = |more: Value| with(json!({"stacks": [1500, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular", "engine": "monte_carlo", "iterations": 4000, "seed": 3, "threads": 1, "device": "cpu"}), &more);
     let table = json!({"board": "As9c7h", "start": "R250, C", "ranges": ["22+,A2s+:0.7", "TT-22,AhKh:0.33333"]});
     vec![
         ("everything left out", hand(json!({}))),
@@ -32,7 +32,7 @@ fn hands() -> Vec<(&'static str, Value)> {
         ("the depth of FGS", hand(json!({"stacks": [1500, 900], "equity": {"model": "fgs", "payouts": pay}}))),
         ("the ICM method and the bounty's factor", hand(json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![1300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3]}, "other_bounty": 3}}))),
         ("the steps of the continuation model", hand(json!({"stacks": [1500, 900], "equity": {"model": "continuation", "payouts": [60, 40], "max_active": 2}}))),
-        ("a milestone in fine chips", hand(json!({"stacks": [15, 9, 21], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "equity": {"model": "satellite", "seats": 2, "seat_value": 100, "milestone": {"target": 30.1}}}))),
+        ("a milestone in fine chips", hand(json!({"stacks": [15, 9, 21], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular", "equity": {"model": "satellite", "seats": 2, "seat_value": 100, "milestone": {"target": 30.1}}}))),
         ("after the flop, by hands", hand(json!({"stacks": [1500, 900], "tree": {"type": "general"}, "postflop": {"type": "general", "postflop_add_allin_spr": [2, 3]}, "abstraction": "classes"}))),
         ("a table of card groups", hand(json!({"stacks": [1500, 1500], "tree": {"type": "general"}, "postflop": {"type": "basic"}, "abstraction": "64", "sampling": "explore", "runouts": 2}))),
         ("a flop by rule", hand(json!({"stacks": [1500, 900], "postflop": {"type": "basic"}, "abstraction": "strict,balanced,relaxed", "subtree": table}))),

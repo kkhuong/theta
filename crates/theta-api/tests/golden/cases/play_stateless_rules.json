@@ -55,7 +55,7 @@
    "op": "play_new",
    "args": {
     "stack_bb": 500
-   },
+   , "ante": "none"},
    "error": true
   }
  ],

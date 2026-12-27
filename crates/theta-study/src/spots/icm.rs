@@ -254,6 +254,9 @@ impl Payoffs {
         let args: crate::equity::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
         let next_hands = matches!(args, crate::equity::EquityArgs::Fgs { .. } | crate::equity::EquityArgs::Continuation { .. });
         let seating = seat(table, stack, next_hands)?;
+        if next_hands {
+            blinds.for_next_hands(args.raised_ante())?;
+        }
         let amounts = amounts_of(&args, table, blinds, stack, pot, chip_unit);
         let grain = crate::equity::grain_of(&amounts, theta_preflop::compat::mode());
         if let Some((name, x)) = amounts.iter().find(|a| a.1 > 0.0 && grain.units(a.1) == 0) {
@@ -270,7 +273,7 @@ impl Payoffs {
         }
         let filled = crate::defaults::now();
         let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
-        setup.ante_type = blinds.ante_type.into();
+        setup.ante_type = blinds.ante_type.unwrap_or_default().into();
         setup.moving_button = table.moving_button.unwrap_or(filled.moving_button);
         model.check_stacks(&setup, &|at| {
             let given = seating.given[at];
@@ -290,9 +293,6 @@ impl Payoffs {
         let mut warnings: Vec<String> = crate::equity::rounding_warnings(&amounts, grain).iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect();
         if next_hands && !blinds.named {
             warnings.push(super::blinds::not_named());
-        }
-        if next_hands && blinds.ante.is_none() {
-            warnings.push(super::blinds::NO_ANTE.into());
         }
         Ok((Seated { setup, blinds, model, behind, seats: seating.seats }, warnings))
     }
@@ -519,7 +519,7 @@ mod tests {
     const TABLE: [f64; 4] = [1500.0, 2000.0, 500.0, 1000.0];
 
     /// [CO, BTN, SB, BB]; OOP is the BB (1000 behind), IP the BTN (2000).
-    const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true, ante: Some(10.0), ante_type: crate::equity::AnteKind::Regular };
+    const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true, ante: Some(10.0), ante_type: Some(crate::equity::AnteKind::Regular) };
 
     fn seated() -> TableArgs {
         TableArgs { table_stacks: Some(TABLE.to_vec()), seats: Some([3, 1]), ..Default::default() }
@@ -603,7 +603,7 @@ mod tests {
         let plain = ends(&Payoffs::new(&equity(Value::Null), &seated(), BLINDS, 100.0, 1000.0, None).unwrap());
         for (table, blinds, change) in [
             (TableArgs { moving_button: Some(true), ..seated() }, BLINDS, (true, AnteType::Regular)),
-            (seated(), Blinds { ante_type: crate::equity::AnteKind::BbBlindFirst, ..BLINDS }, (false, AnteType::BigBlindBlindFirst)),
+            (seated(), Blinds { ante_type: Some(crate::equity::AnteKind::BbBlindFirst), ..BLINDS }, (false, AnteType::BigBlindBlindFirst)),
         ] {
             let got = ends(&Payoffs::new(&equity(Value::Null), &table, blinds, 100.0, 1000.0, None).unwrap());
             let mut hand = hand.clone();

@@ -11,7 +11,7 @@
       10
      ],
      "big_blind": 1,
-     "small_blind": 0.5
+     "small_blind": 0.5, "ante": 0
     }
    }
   },
@@ -24,7 +24,7 @@
       100
      ],
      "big_blind": 1,
-     "small_blind": 0.5,
+     "small_blind": 0.5, "ante": 0,
      "engine": "monte_carlo",
      "tree": {
       "type": "simple",
@@ -45,7 +45,7 @@
      100
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "engine": "monte_carlo",
     "estimate_only": true,
     "tree": {

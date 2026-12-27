@@ -16,7 +16,7 @@ fn fixture(name: &str) -> String {
 /// The hand of `mc_hu_postflop_basic.json`: heads-up, 20 big blinds, betting on every street.
 fn postflop_hand() -> Value {
     json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0],
                  "allow_sb_complete": true},
         "postflop": {"type": "basic"}, "abstraction": "classes", "check_nodes": "fold_tree",
@@ -59,7 +59,7 @@ fn tree_size_as_hrc_estimates_it() {
     assert!(solved.json["memory"]["allocated_bytes"].as_u64().unwrap() > 1_000_000);
 
     // Only the Monte Carlo engine has such trees.
-    let enumerated = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "estimate_only": true});
+    let enumerated = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "estimate_only": true});
     assert!(theta_api::call("nash", &enumerated).unwrap_err().contains("monte_carlo"));
 }
 
@@ -99,7 +99,7 @@ fn predicted_is_measured(name: &str, hand: &Value) -> (u64, u64) {
 #[test]
 fn own_bytes_are_predicted_to_the_byte() {
     let simple = json!({"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true});
-    let hu = json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50});
+    let hu = json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0});
     let with = |base: &Value, more: Value| {
         let mut args = base.clone();
         args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -108,17 +108,17 @@ fn own_bytes_are_predicted_to_the_byte() {
     let scripts = [include_str!("../../theta-script/tests/scripts/positions.js"), include_str!("../../theta-script/tests/scripts/potmath.js")];
     let mut hands = vec![
         ("push or fold, 2 players", hu.clone()),
-        ("push or fold, 4 players", json!({"stacks": [1500, 900, 2200, 1200], "big_blind": 100, "small_blind": 50, "ante": 10})),
-        ("push or fold, 6 players, ICM", json!({"stacks": [1500, 900, 2200, 1200, 800, 3000], "big_blind": 200, "small_blind": 100,
+        ("push or fold, 4 players", json!({"stacks": [1500, 900, 2200, 1200], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular"})),
+        ("push or fold, 6 players, ICM", json!({"stacks": [1500, 900, 2200, 1200, 800, 3000], "big_blind": 200, "small_blind": 100, "ante": 0,
             "equity": {"model": "icm", "payouts": [50, 30, 20]}})),
-        ("push or fold, 5 players, 3 per pot", json!({"stacks": [1500, 900, 2200, 1200, 800], "big_blind": 200, "small_blind": 100, "max_active": 3})),
+        ("push or fold, 5 players, 3 per pot", json!({"stacks": [1500, 900, 2200, 1200, 800], "big_blind": 200, "small_blind": 100, "ante": 0, "max_active": 3})),
         ("simple", with(&hu, json!({"tree": simple, "check_nodes": "fold_tree"}))),
-        ("simple, 3 players", json!({"stacks": [4000, 2500, 6000], "big_blind": 100, "small_blind": 50, "tree": simple})),
+        ("simple, 3 players", json!({"stacks": [4000, 2500, 6000], "big_blind": 100, "small_blind": 50, "ante": 0, "tree": simple})),
         ("general", with(&hu, json!({"tree": {"type": "general"}}))),
-        ("general, 3 players", json!({"stacks": [3000, 2500, 4000], "big_blind": 100, "small_blind": 50, "tree": {"type": "general"}})),
+        ("general, 3 players", json!({"stacks": [3000, 2500, 4000], "big_blind": 100, "small_blind": 50, "ante": 0, "tree": {"type": "general"}})),
         ("simple with postflop, classes", postflop_hand()),
         ("simple with general postflop, classes", with(&hu, json!({"tree": simple, "postflop": {"type": "general"}, "abstraction": "classes"}))),
-        ("simple with postflop, 3 players", json!({"stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "tree": simple,
+        ("simple with postflop, 3 players", json!({"stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "ante": 0, "tree": simple,
             "postflop": {"type": "basic"}, "abstraction": "classes"})),
         ("frequency locks", with(&hu, json!({"tree": simple, "frequency_locks": [{"node": 0, "targets": [-1, 0.2, -1]}, {"node": 5, "targets": [0.9, -1]}]}))),
         ("a frequency lock without targets", with(&hu, json!({"tree": simple, "frequency_locks": [{"node": 0, "targets": [-1, -1, -1]}]}))),
@@ -129,13 +129,13 @@ fn own_bytes_are_predicted_to_the_byte() {
         ("postflop with a preflop frequency lock", with(&postflop_hand(), json!({"frequency_locks": [{"node": 0, "targets": [-1, 0.5, -1]}]}))),
     ];
     hands.push(("scripted", with(&hu, json!({"tree": {"type": "script", "source": scripts[0]}, "abstraction": "classes"}))));
-    let three = json!({"stacks": [2500, 1800, 3000], "big_blind": 100, "small_blind": 50, "ante": 10});
+    let three = json!({"stacks": [2500, 1800, 3000], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular"});
     hands.push(("scripted, 3 players", with(&three, json!({"tree": {"type": "script", "source": scripts[1]}, "abstraction": "classes"}))));
     // The precomputed abstractions are HRC's data and may be absent.
     if theta_api::call("nash", &with(&postflop_hand(), json!({"abstraction": "default", "estimate_only": true}))).is_ok() {
         let river = json!({"board": "As9c7h4d2s", "start": "R250, C, X, X, X, X", "ranges": ["KsAh, QQ, 8s7s:0.5, 65s", "AdQd, 99, 77, Ts8s"]});
         let flop = json!({"board": "As9c7h", "start": "R250, C", "ranges": ["KsAh, QQ, 8s7s:0.5, 65s", "AdQd, 99, 77, Ts8s"]});
-        let deep = json!({"stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "postflop": {"type": "basic"}});
+        let deep = json!({"stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0, "postflop": {"type": "basic"}});
         hands.extend([
             ("postflop, default abstraction", with(&postflop_hand(), json!({"abstraction": "default"}))),
             ("postflop, 64 buckets", with(&postflop_hand(), json!({"abstraction": 64}))),
@@ -194,7 +194,7 @@ fn tree_size_of_saved_hands_and_frequency_locks() {
     // The hand of `mc_hu_frequency_lock.json`: 58660 bytes; with frequency locks on a decision
     // with three actions and on one with two, HRC counts 60052 (their stores become type 63).
     let hand = json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in", null, null],
                  "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true},
         "check_nodes": "fold_tree", "iterations": 100,
@@ -214,7 +214,7 @@ fn a_loaded_hand_names_its_nodelocks() {
     let hand = |name: &str, more: Value| {
         let file = td.join(name).to_string_lossy().into_owned();
         let mut args = json!({
-            "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100, "save": file,
+            "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 100, "save": file,
             "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in", null, null], "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true},
         });
         args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -421,13 +421,13 @@ fn the_estimate_has_a_limit_that_can_be_moved() {
 #[test]
 fn the_preview_counts_the_nodes_of_the_tree_that_is_built() {
     let simple = json!({"type": "simple", "preflop_sizes": ["2.5bb", "3x", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true});
-    let three = json!({"stacks": [2000, 2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "tree": {"type": "simple"}});
+    let three = json!({"stacks": [2000, 2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "tree": {"type": "simple"}});
     let hands = [
         ("3 players, simple tree", three.clone(), Some((7, 6))),
-        ("3 players, sizes and flats", json!({"stacks": [2500, 1800, 3000], "big_blind": 100, "small_blind": 50, "ante": 10, "engine": "monte_carlo", "tree": simple}), None),
+        ("3 players, sizes and flats", json!({"stacks": [2500, 1800, 3000], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular", "engine": "monte_carlo", "tree": simple}), None),
         ("heads-up with betting after the flop", postflop_hand(), None),
-        ("4 players, push or fold", json!({"stacks": [1500, 1200, 900, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo"}), None),
-        ("3 players with betting after the flop", json!({"stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+        ("4 players, push or fold", json!({"stacks": [1500, 1200, 900, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo"}), None),
+        ("3 players with betting after the flop", json!({"stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
             "tree": simple, "postflop": {"type": "basic"}, "abstraction": "classes"}), None),
     ];
     for (name, hand, expected) in hands {

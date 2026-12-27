@@ -228,7 +228,7 @@ pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat)
         }
     }
     let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), blinds.units(big_blind, grain, next_hands)?, blinds.units(small_blind, grain, next_hands)?, blinds.units(ante, grain, next_hands)?).with_compat(rules).with_grain(grain);
-    setup.ante_type = blinds.ante_type.into();
+    setup.ante_type = blinds.ante_type.unwrap_or_default().into();
     setup.moving_button = t.moving_button;
     Ok(Hand { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats.clone() })
 }

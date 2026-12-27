@@ -22,7 +22,7 @@ fn equity(left: usize, method: &str) -> Value {
 }
 
 fn preflop(left: usize, method: &str, file: &str) -> Value {
-    call("nash", json!({"stacks": [1500, 900, 2000, 1200, 1000, 1700], "big_blind": 100, "small_blind": 50, "ante": 10, "equity": equity(left, method),
+    call("nash", json!({"stacks": [1500, 900, 2000, 1200, 1000, 1700], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular", "equity": equity(left, method),
         "engine": "monte_carlo", "iterations": 2000, "seed": 3, "threads": 1, "save": file}))
 }
 
@@ -196,7 +196,7 @@ fn an_opened_hand_is_automatic_again() {
         call("nash", hand);
         assert_eq!(method_in(&next), [json!(then), json!(if asked == "auto" { "auto" } else { "by_hand" })], "{left} left, {asked}, then {after}");
         // A setup that was never solved keeps "auto" as it is.
-        let setup = call("hand_config", json!({"nash": {"stacks": [1000, 2000, 1500], "big_blind": 100, "small_blind": 50, "equity": equity(left, asked)}}));
+        let setup = call("hand_config", json!({"nash": {"stacks": [1000, 2000, 1500], "big_blind": 100, "small_blind": 50, "ante": 0, "equity": equity(left, asked)}}));
         let eq = &setup["settings"]["eqmodel"];
         assert_eq!((eq["thetamethod"].as_str(), eq["method_chosen"].as_str()), if asked == "auto" { (None, Some("auto")) } else { (Some(asked), Some("by_hand")) }, "{setup}");
     }
@@ -217,7 +217,7 @@ fn stacks_a_billion_apart_are_refused_in_plain_words() {
         }
         json!({"model": "mtt_icm", "payouts": [50, 30, 20], "other_stacks": others, "method": method})
     };
-    let hand = |stacks: Value, eq: Value| json!({"stacks": stacks, "big_blind": 1e6, "small_blind": 5e5, "equity": eq, "iterations": 5});
+    let hand = |stacks: Value, eq: Value| json!({"stacks": stacks, "big_blind": 1e6, "small_blind": 5e5, "ante": 0, "equity": eq, "iterations": 5});
     let two = |table: Value, eq: Value| json!({"board": "Kh7d2c5s9h", "pot": 2e6, "stack": 2e7, "oop_range": "QQ+", "ip_range": "TT+", "bets": {"river": {"bet": "75"}}, "equity": eq, "table": table, "max_iterations": 5, "device": "cpu"});
     let three = |more: Value| {
         let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 3e6, "bets": {"bet": [50]}, "iterations": 5, "device": "cpu",
