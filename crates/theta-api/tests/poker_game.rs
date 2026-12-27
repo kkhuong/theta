@@ -110,7 +110,9 @@ fn the_fingerprint_is_what_the_format_says() {
                 h.update(if weights.len() == 2 { "c\0" } else { "x\0" });
                 line += if p == 0 { "x" } else { "-x" };
             }
-            h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
+            // The game's own in hex, then what the list says beside: nothing here (chip EV, nobody known to have folded).
+            let own = h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>();
+            sha2::Sha256::digest(own + "{}").iter().map(|b| format!("{b:02x}")).collect::<String>()
         };
         assert_eq!(m["fingerprint"], print("holdem\0no_limit\0"), "{op}");
         assert_ne!(print("holdem\0no_limit\0"), print("plo4\0pot_limit\0"));

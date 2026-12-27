@@ -104,7 +104,7 @@ pub(crate) fn rake_in_a_fingerprint(fraction: f64, cap: f64, folds: bool) -> [u8
 /// order, the poker game (`theta_runtime::poker`), the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake ([`rake_in_a_fingerprint`]), and per decision in file order its path, the
 /// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. Amounts of chips are whole millionths (i64): how a
 /// program adds up a third of a blind changes no game. What the ends pay is not
-/// in it: tournament values come from functions whose last bit differs between machines.
+/// in it: tournament values come from functions whose last bit differs between machines; what they are computed from is ([`with_the_list`]).
 fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) -> String {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
@@ -133,10 +133,19 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// [`fingerprint`] of a game that is not saved.
-pub fn fingerprint_of(game: &Game) -> String {
+/// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
+pub fn fingerprint_of(game: &Game, list: &serde_json::Value) -> String {
     let inst = instances(game);
-    fingerprint(game, &decisions(game, &inst))
+    with_the_list(&fingerprint(game, &decisions(game, &inst)), list)
+}
+
+/// A file's fingerprint: of the game as it was built (`own`) and of what its list says beside (`theta_runtime::answers`: what the ends pay, who folded).
+pub(crate) fn with_the_list(own: &str, list: &serde_json::Value) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    h.update(own);
+    h.update(theta_runtime::answers::of_a_list(list));
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The line below `line` after `name`.
@@ -512,7 +521,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     }
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     meta["layout"] = layout(game, options.precision);
-    meta["fingerprint"] = fingerprint(game, &list).into();
+    meta["fingerprint"] = with_the_list(&fingerprint(game, &list), &meta["settings"]["inputs"]).into();
     if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
         // Read from a small file and not solved since: the names are those of the solve the strategies came from.
         if options.precision == Precision::F32 {
@@ -1144,8 +1153,9 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
                 index.paths.len(), nodes.len()
             )));
         }
-        if index.meta["fingerprint"] != fingerprint(game, &nodes) {
-            return Err(theta_runtime::fault::said::file_tree().text("this Theta builds another game from the file's settings than the one it was solved on (its fingerprint differs)"));
+        let here = with_the_list(&fingerprint(game, &nodes), &index.meta["settings"]["inputs"]);
+        if index.meta["fingerprint"] != here {
+            return Err(theta_runtime::fault::said::file_tree().text(theta_runtime::answers::another("game", &here, &index.meta["fingerprint"])));
         }
         let mut chunk = 0;
         while chunk < index.chunks.len() {

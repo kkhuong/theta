@@ -161,6 +161,21 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
     every_field(spots, &base, "postflop_solve_multiway", &read);
 }
 
+/// `read` of a file that was changed: as it is, and, where only its fingerprint stood in the way, with the fingerprint of what it says now.
+fn both(f: &str, read: &dyn Fn(&str) -> Result<Value, String>) -> [Result<Value, String>; 2] {
+    let first = read(f);
+    let mended = first.as_ref().err().and_then(|e| theta_runtime::stored::mangled::mended(&std::fs::read(f).unwrap(), e));
+    let second = match mended {
+        Some(b) => {
+            std::fs::write(f, b).unwrap();
+            read(f)
+        }
+        None => first.clone(),
+    };
+    [first, second]
+}
+
+/// Also: a field that changes an answer is in the fingerprint. A file with another value there is refused, or reads the same.
 fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, read: &dyn Fn(&str) -> Result<Value, String>) {
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_CACHE", "off");
@@ -168,6 +183,7 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     // Places by name, lists as one: each is taken out once, and changed until a spot shows it.
     let general = |place: &str| place.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/");
+    let mut silent = std::collections::BTreeSet::new();
     let (mut left, mut asked) = (vec![], std::collections::BTreeMap::<String, bool>::new());
     for (i, (what, more)) in spots.into_iter().enumerate() {
         let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));
@@ -207,7 +223,11 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
                     changed = true;
                 });
                 if changed && !*used {
-                    *used = read(&other).map_or(true, |v| v != same);
+                    let [first, second] = both(&other, read);
+                    if first.is_ok_and(|v| v != same) {
+                        silent.insert(format!("{what}, {place}"));
+                    }
+                    *used = second.map_or(true, |v| v != same);
                 } else if !changed {
                     *used = true;
                 }
@@ -216,6 +236,7 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
     }
     let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).filter(|p| *p != "/blinds_given").collect(); // (Words only.)
     let asked = asked.len();
+    assert!(silent.is_empty(), "changed, these give another answer under the same fingerprint (theta_runtime::answers): {silent:?}");
     assert!(left.is_empty() && unused.is_empty(), "{asked} fields; not refused without:\n{}\nnot used:\n{}", left.join("\n"), unused.iter().map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
 }
 
@@ -236,6 +257,12 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
         "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "ante": 0, "save": file});
     call("postflop_solve", &spot).unwrap();
     let read = |f: &str| call("postflop_load", &json!({"file": f, "handle": "z", "device": "cpu"}));
+    // (A file of today says by its fingerprint that a word of its list is another. The fingerprint of the changed list: as a Theta that pays otherwise.)
+    let mended = |f: &str| {
+        let [first, second] = both(f, &read);
+        assert!(first.unwrap_err().contains("its fingerprint is"), "{f}");
+        second
+    };
     let numbers = |v: &Value| json!([v["game_value"], v["exploitability"], v["root"]]);
     let theirs = read(&file).unwrap();
     set(Compat::Fixed);
@@ -264,7 +291,7 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     assert_eq!(node(), here);
     set(Compat::Fixed);
     with_inputs(&file, &other, |v| v["rules"] = json!("fixed"));
-    assert_ne!(numbers(&read(&other).unwrap()), numbers(&theirs), "the rules make no difference here");
+    assert_ne!(numbers(&mended(&other).unwrap()), numbers(&theirs), "the rules make no difference here");
     with_meta(&at("again.theta"), &other, |m| assert_eq!((&m["settings"]["inputs"]["rules"], &m["game"]["mode"]), (&json!("hrc"), &json!("hrc"))));
     set(before);
     with_meta(&file, &other, |m| {
@@ -273,14 +300,14 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     });
     assert!(read(&other).unwrap_err().contains("in another order"));
     with_inputs(&file, &other, |v| v["payoffs"]["model"]["payouts"] = json!([70, 20, 10]));
-    let said = read(&other).unwrap()["file_info"]["notes"].to_string();
+    let said = mended(&other).unwrap()["file_info"]["notes"].to_string();
     assert!(said.contains("pays the ends otherwise") && !said.contains("reads other values"), "{said}");
     // A place that is lost, too, in a file of strategies, whose results are not measured against the file's.
     call("postflop_load", &json!({"file": file, "handle": "z", "device": "cpu"})).unwrap();
     call("postflop_save", &json!({"handle": "z", "save": at("small.theta"), "precision": "strategy16"})).unwrap();
     assert!(!read(&at("small.theta")).unwrap()["file_info"].to_string().contains("otherwise"));
     with_inputs(&at("small.theta"), &other, |v| v["payoffs"]["model"]["payouts"] = json!([50, 30]));
-    let said = read(&other).unwrap()["file_info"]["notes"].to_string();
+    let said = mended(&other).unwrap()["file_info"]["notes"].to_string();
     assert!(said.contains("pays the ends otherwise"), "{said}");
     with_meta(&file, &other, |m| drop(m["settings"].as_object_mut().unwrap().remove("pot_worth")));
     assert!(read(&other).unwrap_err().contains("pot_worth"));

@@ -259,6 +259,15 @@ pub mod mangled {
         to
     }
 
+    /// `b` with the fingerprint that opening it asked for (`answers::another`), for a test of what else is asked; None: it was refused for something else.
+    pub fn mended(b: &[u8], error: &str) -> Option<Vec<u8>> {
+        let here = error.split("its fingerprint is ").nth(1)?.get(..64)?.to_string();
+        Some(meta(b, |m| {
+            let at = if m["fingerprint"].is_string() { m } else { &mut m["settings"] };
+            at["fingerprint"] = here.into();
+        }))
+    }
+
     /// One to three numbers of a JSON text are others now: too large, below zero, no number.
     pub fn numbers(text: &mut Vec<u8>, dice: &mut Dice) {
         const OTHER: [&str; 12] = ["0", "-1", "1", "7", "4294967296", "18446744073709551615", "1e300", "-0.5", "null", "\"x\"", "[]", "{}"];

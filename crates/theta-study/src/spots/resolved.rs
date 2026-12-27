@@ -388,6 +388,11 @@ impl Inputs {
         Ok(game)
     }
 
+    /// The fingerprint a file of `game`, this list's, has.
+    pub fn fingerprint(&self, game: &theta_postflop::Game) -> String {
+        theta_postflop::save::fingerprint_of(game, &json!(self))
+    }
+
     /// What the ends pay; None: chips.
     pub fn paid(&self) -> Result<Option<icm::Payoffs>, String> {
         self.payoffs()?.map(|t| icm::Payoffs::build(t, vec![])).transpose()
@@ -542,8 +547,8 @@ mod tests {
             let list = Inputs::parse(&serde_json::from_str(&json!(**spot.inputs.as_ref().unwrap()).to_string()).unwrap()).unwrap();
             let mut game = list.game(theta_postflop::solver::BuildOptions::default()).unwrap();
             (0..20).for_each(|_| game.iterate());
-            let ours = (theta_postflop::save::fingerprint_of(&game), format!("{:?}", game.exploitability_fast()), format!("{:?}", game.strategy_at("r:0").unwrap()));
-            let theirs = spot.engine.with_game(|g| (theta_postflop::save::fingerprint_of(g), format!("{:?}", g.exploitability_fast()), format!("{:?}", g.strategy_at("r:0").unwrap()))).unwrap();
+            let ours = (list.fingerprint(&game), format!("{:?}", game.exploitability_fast()), format!("{:?}", game.strategy_at("r:0").unwrap()));
+            let theirs = spot.engine.with_game(|g| (spot.inputs.as_ref().unwrap().fingerprint(g), format!("{:?}", g.exploitability_fast()), format!("{:?}", g.strategy_at("r:0").unwrap()))).unwrap();
             assert!(ours == theirs, "{what}: {:?} {:?}", (&ours.0, &ours.1), (&theirs.0, &theirs.1));
             assert_eq!(list.paid().unwrap().is_some(), v["equity"].is_object(), "{what}");
         }

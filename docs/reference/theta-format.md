@@ -53,9 +53,9 @@ The spot is built from this and nothing else.
 | `version` | 1: of this list itself, wherever it lies |
 | `poker_game`, `betting` | the cards: "holdem"; how bets are made: "no_limit". One value each today; a file with another is of a game this Theta does not solve, and says which, before anything else of the list is read. In the `fingerprint` |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
-| `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them |
+| `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV or ICM depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them: there they are in it |
 | `blinds_given` | true: the call, or its cash game, named the blinds; false: the program filled in 0.5 / 1, and what a chip is worth is not known. Words only, not in the `fingerprint`: where it is false, `tournament` states nothing in big blinds, and `settings.spot` names no blinds |
-| `ante`, `ante_type` | for any number of players and every payoff: `ante`: chips, 0 for none, null where nobody said: what each player posts with "every_player", one amount for the whole table with "big_blind_ante_first" and "big_blind_blind_first", which the big blind posts before or after the blind. `ante_type` is null where nobody said it: with an ante above 0, now or at FGS's next level, a list without it is refused (`game.table` of a hand before the flop has the same names). Its chips are in `pot` already. As the blinds: no answer under chip EV or ICM depends on it, and it is not in the `fingerprint`; FGS and the continuation model play the next hands with it: there null is refused |
+| `ante`, `ante_type` | for any number of players and every payoff: `ante`: chips, 0 for none, null where nobody said: what each player posts with "every_player", one amount for the whole table with "big_blind_ante_first" and "big_blind_blind_first", which the big blind posts before or after the blind. `ante_type` is null where nobody said it: with an ante above 0, now or at FGS's next level, a list without it is refused (`game.table` of a hand before the flop has the same names). Its chips are in `pot` already. As the blinds: no answer under chip EV or ICM depends on it, and there it is not in the `fingerprint`; FGS and the continuation model play the next hands with it: there null is refused |
 | `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
 | `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
 | `tree.bets_and_raises_per_street` | the first bet counts as one |
@@ -86,7 +86,7 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 | `inputs.rake.on_folds` | true: a pot won by a fold is raked too. This Theta knows no other |
 | `inputs.bunching.method` | "marginal", always |
 | not there | `allin_commit`, `runout_rules`, `reraise`, `donk` |
-| `fingerprint` | the board, hands and weights, rake, and every decision's line, player, pot and actions |
+| `fingerprint` | the poker game, the board, hands and weights, rake, every decision's line, player, pot and actions, and what the list says beside: what the ends pay, who folded |
 | `settings.target` | `accuracy_pct`, `max_iterations`, and `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it; under a tournament model it runs its iterations out); `check_every` (iterations), `spike_guard` and `spike_grace` (more iterations where a last iterate spikes at the end), `mccfr_samples` (deals per iteration and player, for "mccfr"), `evaluator` (how a showdown is counted: one answer). A solve that goes on goes by them where the call names nothing |
 | `settings.results` | `ev`, `mes`, and `largest_gain` |
 | `compressed`, `sums` | 16-bit rows; whether averages are kept |
@@ -111,7 +111,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 
 | Field | What |
 |---|---|
-| `fingerprint` | SHA-256 of the game as built, its board too (saves.md). The rake in it, for any number of players: the fraction (f64), the cap in whole millionths of a chip (i64; no cap, or one of 1e9 chips and more: the largest i64), one byte 1 where pots won by a fold are raked; 17 zeros without a rake. Not the blinds, which change no answer under chip EV |
+| `fingerprint` | SHA-256 of the game as built, its board too (saves.md). The rake in it, for any number of players: the fraction (f64), the cap in whole millionths of a chip (i64; no cap, or one of 1e9 chips and more: the largest i64), one byte 1 where pots won by a fold are raked; 17 zeros without a rake. Then the list: everything in `inputs` that changes an answer and is not in the game as built (saves.md, "The fingerprint") |
 | `storage`, `written_as`, `precision`, `contents` | what the numbers were solved in; what lies on the disk; "f32" or "strategy16"; "full" or "strategy" |
 | `isomorphic`, `dead_rivers`, `compressed` | suit twins left out; rivers no hand can tell apart merged; 16-bit rows |
 | `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept. "mccfr" (three and more) samples deals by xorshift64 (`a ^= a << 13; a ^= a >> 7; a ^= a << 17`), from 0x2545F4914F6CDD1D for a new solve and, for one that goes on at iteration n, from splitmix64's last steps on 0x2545F4914F6CDD1D xor n x 0x9E3779B97F4A7C15 (`run.rs`, `mccfr_seed`) |
@@ -169,7 +169,7 @@ a hand the board blocks. A file made with others is refused in words. The tables
 
 | Beside `inputs` | What |
 |---|---|
-| `settings.fingerprint` | SHA-256 of the hand as built ([saves.md](saves.md)). Null: a file made from an `.hrcz` |
+| `settings.fingerprint` | SHA-256 of the hand as built and of what the list says beside: payoffs, card groups, `folded_cards`, `flop_values` ([saves.md](saves.md)). Null: a file made from an `.hrcz` |
 | `settings.method` | `sampling` ("plain", "explore", "pruned"), `boards_per_showdown`: how it is dealt on unless the call says otherwise. Null: a file of HRC's |
 | `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form. **Nothing opens or solves by it** |
 | `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing sampled since the strategies were last reset or changed). Chip EV: chips times `parts_of_a_chip` / 100 (so chips, for a hand counted in 1/100); else the prizes' unit. The values at the ends, the regrets and the sums of values are in the same unit: plain chips would move one end in eight by a rounding of the single precision they are stored in. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
@@ -191,6 +191,6 @@ These cannot be added to or changed without a new version, or without old files 
 
 - the header's places, its checksum and what the four numbers of kinds mean (16 bytes are free);
 - the frame of the directory and of the chunks (zstd, byte planes), and a record's first five words; new parts of a record need a free bit of `flags`;
-- what the fingerprint is made of, and the order of hands and decisions: anything more in it gives every old file another one. A second fingerprint beside it is possible;
+- what the fingerprint is made of, and the order of hands and decisions: anything more in it gives every old file another one. A new field of the list is in it by itself where it is not null: null has to be what older files mean. A second fingerprint beside it is possible;
 - the meaning and unit of a field that is there: it gets a new name instead;
 - the way a line of play is written.
