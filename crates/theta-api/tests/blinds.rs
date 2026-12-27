@@ -313,6 +313,28 @@ fn a_cached_answer_has_the_callers_words() {
         }
     }
     assert!(cached >= 2, "the cache answered {cached} times: this test asks nothing of it");
+    // An answer in the cache is none for a call that leaves something about its ante out.
+    let level = |a: f64| json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": {"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": a}});
+    let table = json!({"pot": 4, "stack": 10, "bunching": "none", "table": {"table_stacks": [20, 10, 14], "seats": [2, 0]}});
+    let mut seated = with(&three(), json!({"pot": 4, "bunching": "none", "table_stacks": [20, 10, 14]}));
+    for (i, (seat, stack)) in [(1, 10), (2, 14), (0, 20)].into_iter().enumerate() {
+        (seated["players"][i]["seat"], seated["players"][i]["stack"]) = (json!(seat), json!(stack));
+    }
+    let hand = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "iterations": 5});
+    for (op, a) in [("nash", hand), ("postflop_solve", with(&two(), table)), ("postflop_solve_multiway", seated)] {
+        for full in [json!({"ante": 1, "ante_type": "regular"}), json!({"ante": 0, "ante_type": "regular", "equity": level(2.0)}), json!({"ante": 0, "equity": level(0.0)})] {
+            let full = with(&a, full);
+            theta_api::call(op, &full).unwrap_or_else(|e| panic!("{op}: {e}"));
+            let again = theta_api::call(op, &full).unwrap().json;
+            assert!(again["cached"].is_object() || again["cached"] == true, "{op}: this test needs the answer in the cache");
+            for k in ["/ante_type", "/ante", "/equity/next_level/ante"] {
+                let (at, name) = k.rsplit_once('/').unwrap();
+                let mut less = full.clone();
+                let Some(_) = less.pointer_mut(at).and_then(|o| o.as_object_mut()).and_then(|o| o.shift_remove(name)) else { continue };
+                assert!(theta_api::call(op, &less).is_err(), "{op} without {k}: answered from the cache, {full}");
+            }
+        }
+    }
 }
 
 /// The ante beside them, under chip EV and ICM: the same answer and the same fingerprint, whatever it is; the list, the summary and the opened spot have it,

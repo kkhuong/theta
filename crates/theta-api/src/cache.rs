@@ -961,8 +961,11 @@ pub fn canonical(name: &str, args: &Value) -> Value {
             }
         }
     }
-    // (Until 2026-12-26 left out was "regular", which the key of every hand without an ante says.)
-    if name == "nash" && !obj.contains_key("ante_type") {
+    // (Until 2026-12-26 left out was "regular", which the key of every hand without an ante says. With an ante above 0, now or at the raised level, a call that
+    // does not say who posts it is no question: it must not find the answer of one that does.)
+    let above = |v: &Value| v.as_f64() != Some(0.0);
+    let raised = obj.get("equity").map(|e| &e["next_level"]).filter(|l| !l.is_null()).is_some_and(|l| above(&l["ante"]));
+    if name == "nash" && !obj.contains_key("ante_type") && !raised && obj.get("ante").is_some_and(|a| !above(a)) {
         obj.insert("ante_type".into(), json!("regular"));
     }
     // The FGS depth by its number: left out, "auto" and that number are one question.
