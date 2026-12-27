@@ -7,7 +7,7 @@ use super::draw::{DrawV1, DrawV2};
 use super::draw_list::ListDraw;
 use super::draw_v3::DrawV3;
 use super::draw_v4::DrawV4;
-use super::inputs::{Bunching, Drawn};
+use super::drawn::{Bunching, Drawn, Stakes};
 use super::labels::Labels;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -96,17 +96,8 @@ pub struct Engine {
     pub averaging: u32,
     pub storage: String,
     pub rounding: String,
-    pub merge_rivers: bool,
     pub check_every: u32,
     pub bunching: Bunching,
-}
-
-impl Mix {
-    /// Whether the mix's ranges are by hand class (every combo of a class the same weight): int-v1 draws and
-    /// class-level imports. int-v2 and int-v3 draw per combo, so their records need combo1326 ranges.
-    pub fn ranges_per_class(&self) -> bool {
-        matches!(self.draw, Some(Draw::V1(_))) || self.kind == Kind::Import
-    }
 }
 
 impl Tags {
@@ -138,7 +129,7 @@ impl Tags {
         if self.game == "hu" && self.table_size != "2" {
             return Err(format!("mix {id}: game hu is for heads-up matches only (table_size 2)"));
         }
-        let tournament = self.payoff != "chip" && super::inputs::PAYOFFS.contains(&self.payoff.as_str());
+        let tournament = self.payoff != "chip" && super::drawn::PAYOFFS.contains(&self.payoff.as_str());
         if tournament != (self.players_left.is_some() && self.others_stacks.is_some()) && self.payoff != "per-line" {
             return Err(format!("mix {id}: players_left and others_stacks are required under prizes and null for chips"));
         }
@@ -147,7 +138,7 @@ impl Tags {
                 return Err(format!("mix {id}: tags.players_left {lo}-{hi}"));
             }
         }
-        if self.payoff != "per-line" && !super::inputs::PAYOFFS.contains(&self.payoff.as_str()) {
+        if self.payoff != "per-line" && !super::drawn::PAYOFFS.contains(&self.payoff.as_str()) {
             return Err(format!("mix {id}: tags.payoff {:?} (chip, icm, fgs, bounty)", self.payoff));
         }
         if !["mtt", "cash", "hu", "any"].contains(&self.game.as_str()) {
@@ -208,9 +199,15 @@ impl Draw {
     /// Spot `n`, before the mix's solve settings go in.
     pub fn drawn(&self, n: u64) -> Result<Drawn, String> {
         match self {
-            Draw::V1(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n))),
-            Draw::V2(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n))),
-            Draw::V3(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n))),
+            Draw::V1(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n), &d.stakes)),
+            Draw::V2(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n), &d.stakes)),
+            Draw::V3(d) => {
+                let spot = d.draw(n);
+                let c = spot.v3.as_ref().ok_or("an int-v3 spot without its tournament")?;
+                let [sb, bb] = d.blinds_milli.map(|x| x as f64 / 1000.0);
+                let stakes = Stakes { sb, bb, ante: super::drawn::Ante { kind: c.ante_type.clone(), bb: c.ante_milli_bb as f64 / 1000.0 } };
+                Ok(Drawn::of_spot(&d.version, &spot, &stakes))
+            }
             Draw::V4(d) => d.drawn(n),
             Draw::List(d) => d.drawn(n),
         }
@@ -450,8 +447,8 @@ fn build(e: MixEntry) -> Result<Mix, String> {
     let accuracy_target_pct = field("accuracy_target_pct")?.as_f64().filter(|x| x.is_finite() && *x > 0.0).ok_or(format!("mix {}: accuracy_target_pct", e.id))?;
     let retry_max_iterations = field("retry_max_iterations")?.as_u64().ok_or(format!("mix {}: retry_max_iterations", e.id))? as u32;
     let engine: Engine = serde_json::from_value(field("engine")?.clone()).map_err(|x| format!("mix {}: engine: {x}", e.id))?;
-    if engine.check_every == 0 || (tags.pot_players > 2) != (engine.storage == "f32") || (engine.storage == "f32") != (engine.rounding == "none") {
-        return Err(format!("mix {}: engine: checks at least every iteration; two players in 16-bit storage with its rounding named, more in f32 with rounding none", e.id));
+    if engine.check_every == 0 || !["16-bit", "f32"].contains(&engine.storage.as_str()) || tags.pot_players > 2 && engine.storage != "f32" || (engine.storage == "f32") != (engine.rounding == "none") {
+        return Err(format!("mix {}: engine: checks at least every iteration; 16-bit storage with its rounding named or f32 with rounding none, three players and more in f32", e.id));
     }
     let label_version = field("label_version")?.as_u64().and_then(|v| u32::try_from(v).ok()).filter(|v| Labels::builtin().has(*v)).ok_or(format!("mix {}: label_version must be one of label_versions.json", e.id))?;
     if field("record_schema")?.as_u64() != Some(super::record::SCHEMA as u64) {

@@ -32,7 +32,7 @@ pub fn draw_cmd(mix: u32, n: u64, count: u64) -> Result<Output, String> {
             mixes::Draw::V1(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
             mixes::Draw::V2(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
             mixes::Draw::V3(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
-            _ => super::inputs::Inputs::new(m, k).map(|i| json!({"n": k, "spot": i})),
+            _ => super::form::Spot::new(m, k).map(|i| json!({"n": k, "spot": i})),
         })
         .collect::<Result<_, String>>()?;
     let text = spots.iter().map(|s| format!("{s}\n")).collect();
@@ -208,7 +208,7 @@ pub fn worker_cmd(o: &Options, target: Target, device: &str) -> Result<Output, S
         Target::DryRun(root) => Box::new(DryRunStore { root }),
     };
     eprintln!("datagen: mix {} block {} slot {} of {} on {} ({device})", o.mix, o.block, o.slot, o.of, store.describe());
-    let solve = |i: &super::inputs::Inputs| super::solve::solve_inputs(i, dev);
+    let solve = |i: &super::form::Spot| super::solve::solve_spot(i, dev);
     let s = worker::run(o, mixes::builtin(), Blocks::builtin(), store.as_ref(), &solve, device)?;
     let text = format!(
         "{}: {} records made ({} skipped), {} upload errors; {} shards uploaded, {} waiting{}\n",
@@ -273,7 +273,7 @@ pub fn resolve_check_cmd(target: Target, previous: Option<PathBuf>, out: PathBuf
         _ => None,
     };
     let o = super::check::CheckOptions { per_10000: (percent * 100.0).round() as u64, max_shards, tolerance, git };
-    let solve = |i: &super::inputs::Inputs, made_on: &str| super::solve::solve_inputs(i, pick(made_on));
+    let solve = |i: &super::form::Spot, made_on: &str| super::solve::solve_spot(i, pick(made_on));
     let result = super::check::run(store.as_ref(), mixes::builtin(), Blocks::builtin(), prev.as_ref(), &o, &solve, &scratch.join("shards"));
     std::fs::remove_dir_all(&scratch).ok();
     let result = result?;
@@ -373,13 +373,13 @@ pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, 
             o.allow_proposed = mix.is_some();
             o.max_spots = Some(1);
             o.status_upload_seconds = 0.0;
-            let solve = |i: &super::inputs::Inputs| super::solve::solve_inputs(i, FlopDevice::Cpu);
+            let solve = |i: &super::form::Spot| super::solve::solve_spot(i, FlopDevice::Cpu);
             let s = worker::run(&o, mixes::builtin(), blocks, store.as_ref(), &solve, "cpu")?;
             text += &format!("solve: mix {m} slot {} of {OF}: {} made, {} without converged outputs, {} shards uploaded ({})\n", o.slot, s.made, s.skipped, s.uploaded.len(), s.state);
             report["solve"] = json!({"mix": m, "slot": o.slot, "made": s.made, "unconverged_or_failed": s.skipped, "uploaded": s.uploaded, "state": s.state});
         }
     }
-    let solve = |i: &super::inputs::Inputs, _made_on: &str| super::solve::solve_inputs(i, FlopDevice::Cpu);
+    let solve = |i: &super::form::Spot, _made_on: &str| super::solve::solve_spot(i, FlopDevice::Cpu);
     let r = super::check::resolve_one(store.as_ref(), mixes::builtin(), blocks, block, run_number, tolerance_pct, &solve, &work.join("resolve"))?;
     let agree = r.as_ref().is_none_or(|v| v["agree"].as_bool() == Some(true));
     match &r {

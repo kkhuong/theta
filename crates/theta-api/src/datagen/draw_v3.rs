@@ -3,7 +3,7 @@
 //! and ranges of a spot do not depend on the tournament draw. Design and the owner's decisions of 2026-12-23:
 //! datagen/icm_data_design.md (branch theta-fleet-schedule), datagen/README.md here.
 //!
-//! What a spot gets (all in [`SpotV3`], stored in the record's `inputs.context`):
+//! What a spot gets (all in [`SpotV3`], stored in the record's `beside.context`):
 //! - **stage and share of the field left** (nine stages, shares in the recipe; players left log-uniform inside a stage;
 //!   field 1,000 or 2,000, 12.5 % or 15 % paid, min cash about 2 buy-ins);
 //! - **live or online** (half and half): live posts a big-blind ante of 1 bb, online every player antes, ACR style, a share
@@ -111,7 +111,7 @@ pub struct DrawV3 {
     /// "int-v3".
     pub version: String,
     pub seed: u64,
-    /// Named in every record (`inputs.context.recipe_version`).
+    /// Named in every record (`beside.context.recipe_version`).
     pub recipe_version: String,
     /// icm, chip or invented.
     pub recipe: String,
@@ -140,13 +140,15 @@ pub struct DrawV3 {
     pub online: VenueV3,
     /// The live big-blind ante, thousandths of a bb.
     pub live_ante_milli: u64,
+    /// Small and big blind, thousandths of a bb (the ante is each spot's own, `context`).
+    pub blinds_milli: [u64; 2],
     pub fallback: FallbackV3,
     pub data: DataPins,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invented: Option<InventedV3>,
 }
 
-/// The tournament around a drawn spot (the record's `inputs.context`).
+/// The tournament around a drawn spot (the record's `beside.context`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpotV3 {
@@ -419,6 +421,9 @@ impl DrawV3 {
         if self.live_permille > 1000 || self.live_ante_milli == 0 {
             return Err("live_permille above 1,000, or no live ante".into());
         }
+        if self.blinds_milli[1] != 1000 || self.blinds_milli[0] > 1000 {
+            return Err(format!("blinds_milli {:?}: the big blind is 1,000", self.blinds_milli));
+        }
         for (name, v) in [("live", &self.live), ("online", &self.online)] {
             if sum(v.formats_permille.iter().map(|x| x[1]).collect()) != 1000
                 || v.full_permille + v.one_empty_permille > 1000
@@ -525,6 +530,8 @@ impl DrawV3 {
     /// The flop, ranges and SPR come from int-v2's code under this draw's seed.
     fn base(&self) -> DrawV2 {
         DrawV2 {
+            // (Each spot's own ante is in its tournament, `context`; the shapes drawn here read none of this.)
+            stakes: super::drawn::Stakes { sb: self.blinds_milli[0] as f64 / 1000.0, bb: 1.0, ante: super::drawn::Ante { kind: "none".into(), bb: 0.0 } },
             version: "int-v2".into(),
             seed: self.seed,
             class_order: self.class_order.clone(),

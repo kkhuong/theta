@@ -1,35 +1,34 @@
-//! Solves a record's inputs and keeps the raw per-combo outputs, nothing aggregated. The solve reads the inputs alone (no
-//! mix, no draw): two players go to `realize::solve_flop_full`, three and four to `multiway::solve_full`; both give the same
-//! form, so the outputs of any number of players are the same lists.
+//! Solves a record's spot and keeps the raw per-combo outputs, nothing aggregated. The solve reads the record's list and how it is
+//! run (`run`) alone (no mix, no draw). The game is the list's, by its own `game`; two players go to `realize::solve_full`, three
+//! and four to `multiway::solve_full`; both give the same form, so the outputs of any number of players are the same lists.
 
 use super::arrays::{self, f32s_of};
-use super::inputs::Inputs;
-use super::pays;
+use super::form::{self, List, Spot, View};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use theta_postflop::range::Range;
-use theta_postflop::bunching as folded;
 use theta_postflop::kernel::CfrVariant;
 use theta_postflop::multiway::{self, solver::Algorithm};
-use theta_postflop::realize::{self, FlopBets, FlopDevice, FlopFull, FlopPayoff, FlopRake, FullAsk};
+use theta_postflop::realize::{self, FlopDevice, FlopFull, FullAsk};
+use theta_postflop::solver::BuildOptions;
 
 /// The outputs of one solve. Arrays are base64 little-endian f32 (strategies u16 in 1/65,535), one value per combo the board
 /// does not block, in the theta-cards-v1 combo order ([`arrays`]): 1,176 on a flop, 1,128 on a turn, 1,081 on a river; NaN for
-/// a combo outside the player's range (solver weight 0). Values are in chips (big blinds); under prizes in chips of a
-/// pot-sized swing (`prize = v * swing / pot + lose`, `inputs.players[]`).
+/// a combo outside the player's range (solver weight 0). Values are in chips (the list's); under prizes in chips of a
+/// pot-sized swing (`prize = v * (win - lose) / pot + lose`, `run.pot_worth`, [`form::PotWorth::lose_win`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Outputs {
     /// "combo", or "class" (169 per player: imported class-level data, `ev` and `checkdown` only).
     pub level: String,
     pub combo_order: String,
     pub n: usize,
-    /// In the order of `inputs.players`.
+    /// The game that was solved, as built from `inputs`, in one number (`save::fingerprint_of`); empty: imported.
+    pub fingerprint: String,
+    /// In the order of `inputs.hands`.
     pub players: Vec<PlayerOut>,
     /// Every decision before the next card, parents first (empty for class-level data).
     pub decisions: Vec<Decision>,
     /// What the solve ran with, read from the solved game.
     pub solved_with: SolvedWith,
-    /// % of the pot (`inputs.solver.target_pct` says of what), and every check's.
+    /// % of the pot (`run.target.accuracy_of` says of what), and every check's.
     pub exploitability_pct: f64,
     pub curve: Vec<(u32, f64)>,
     pub iterations: u32,
@@ -68,14 +67,14 @@ pub struct PlayerOut {
 pub struct Decision {
     /// The actions that lead here, joined by ':' ("" where the spot starts).
     pub line: String,
-    /// Whose decision: the place in `inputs.players`.
+    /// Whose decision: the place in `inputs.hands`.
     pub player: usize,
     pub actions: Vec<String>,
     pub strategy: String,
     pub action_ev: String,
 }
 
-/// The settings the solved game says it has (`inputs.solver` says what was asked for).
+/// The settings the solved game says it has (`run` says what was asked for).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SolvedWith {
     pub rules: String,
@@ -116,9 +115,9 @@ fn strategy_u16(v: &[f32]) -> Vec<u16> {
     v.iter().map(|&x| (x.clamp(0.0, 1.0) as f64 * 65_535.0).round() as u16).collect()
 }
 
-fn outputs_of(inputs: &Inputs, f: &FlopFull, seconds: f64) -> Result<Outputs, String> {
-    let order = arrays::unblocked_combos(&arrays::board_cards(&inputs.board)?);
-    let pct = 100.0 / inputs.pot_bb;
+fn outputs_of(v: &View, f: &FlopFull, seconds: f64) -> Result<Outputs, String> {
+    let order = arrays::unblocked_combos(&arrays::board_cards(&v.board)?);
+    let pct = 100.0 / v.pot;
     let players = (0..f.ev.len())
         .map(|p| {
             let arr = |v: &[f64]| f32s_of(&reorder(&f.combos[p], v, &order, f64::NAN));
@@ -149,13 +148,14 @@ fn outputs_of(inputs: &Inputs, f: &FlopFull, seconds: f64) -> Result<Outputs, St
     Ok(Outputs {
         level: "combo".into(),
         combo_order: "theta-cards-v1".into(),
+        fingerprint: f.fingerprint.clone(),
         n: order.len(),
         players,
         decisions,
         solved_with: SolvedWith {
             rules: theta_runtime::compat::name().into(),
             // The averaging weight has a field of its own.
-            algorithm: if w.algorithm.starts_with("dcfr") { "dcfr".into() } else { w.algorithm.clone() },
+            algorithm: if ["dcfr-g3", "dcfr-g4", "dcfrg3", "dcfrg4"].contains(&w.algorithm.as_str()) { "dcfr".into() } else { w.algorithm.clone() },
             averaging: w.averaging,
             storage: w.storage.clone(),
             rounding: w.rounding.clone(),
@@ -185,122 +185,78 @@ pub fn stalled(curve: &[(u32, f64)], iterations: u32) -> bool {
     }
 }
 
-/// Why a solve that ran with `got` is not the one asked for (None: it is). A tree without cards to merge merges none, and the
-/// GPU keeps f32 whatever the CPU keeps.
-pub fn not_as_asked(i: &Inputs, got: &SolvedWith, device: &str) -> Option<String> {
-    let s = &i.solver;
+/// Why a solve that ran with `got` is not the one asked for (None: it is). The GPU keeps f32 whatever the CPU keeps.
+pub fn not_as_asked(s: &Spot, v: &View, got: &SolvedWith, device: &str) -> Option<String> {
+    let Some(r) = &s.run else { return Some("nothing says how it was to be solved".into()) };
     let gpu = device == "gpu";
     let same = [
-        ("rules (THETA_COMPAT changes them)", &s.rules, &got.rules),
-        ("algorithm", &s.algorithm, &got.algorithm),
-        ("bunching", &i.bunching.method, &got.bunching),
-        ("storage", if gpu { &got.storage } else { &s.storage }, &got.storage),
-        ("rounding (THETA_STOCHASTIC_ROUNDING changes it)", if gpu { &got.rounding } else { &s.rounding }, &got.rounding),
+        ("rules (THETA_COMPAT changes them)", s.inputs.rules(), got.rules.as_str()),
+        ("algorithm", &r.algorithm, &got.algorithm),
+        ("bunching", &v.bunching, &got.bunching),
+        ("storage", if gpu { &got.storage } else { &r.storage }, &got.storage),
+        ("rounding (THETA_STOCHASTIC_ROUNDING changes it)", if gpu { &got.rounding } else { &r.rounding }, &got.rounding),
     ];
     if let Some((what, want, have)) = same.into_iter().find(|x| x.1 != x.2) {
         return Some(format!("the recipe asks for {what} {want:?}, the solve ran with {have:?}"));
     }
-    if s.averaging != got.averaging {
-        return Some(format!("the recipe asks for averages weighted by t^{}, the solve ran with t^{}", s.averaging, got.averaging));
-    }
-    (got.rivers_merged && !s.merge_rivers).then(|| "the recipe asks for every river card on its own, the solve merged some".into())
+    (r.averaging != got.averaging).then(|| format!("the recipe asks for averages weighted by t^{}, the solve ran with t^{}", r.averaging, got.averaging))
 }
 
-/// The folded players' cards for the solver (None: "none").
-fn bunching(i: &Inputs) -> Result<Option<Arc<folded::Bunching>>, String> {
-    if i.bunching.method == "none" {
-        return Ok(None);
-    }
-    let ranges = i
-        .folded
-        .iter()
-        .map(|f| {
-            let w = arrays::to_u16s(&f.range)?;
-            Ok(Range(super::inputs::floored(super::inputs::CLASS169, &w, 0.0)?))
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    let counting = if i.bunching.samples == 0 { folded::Counting::Groups(3) } else { folded::Counting::Sampled(i.bunching.samples) };
-    let method = folded::BunchingMethod::parse(&i.bunching.method)?;
-    let board = theta_postflop::cards::parse_board(&i.board)?;
-    Ok(Some(Arc::new(folded::Bunching::build(&ranges, &board, method, counting)?)))
-}
-
-fn solve_two(i: &Inputs, device: FlopDevice, target_pct: f64) -> Result<FlopFull, String> {
-    let w = i.solver_weights()?;
-    let (icm, ends) = (pays::flop_icm(i)?, pays::ends(i)?);
-    let payoff = match (&icm, &ends) {
-        (Some(t), _) => FlopPayoff::Icm(t),
-        (None, Some(e)) => FlopPayoff::Ends(e),
-        (None, None) => FlopPayoff::Chips,
-    };
-    let (t, s) = (&i.tree, &i.solver);
-    let bets = FlopBets { flop: t.flop.clone(), turn: t.turn.clone(), river: t.river.clone(), raise: t.raise.clone(), donk: t.donk.clone(), allin: t.allin, cap: t.cap };
-    if (s.algorithm.as_str(), s.storage.as_str()) != ("dcfr", "16-bit") {
-        return Err(format!("2-way solves run dcfr in 16-bit storage, the spot asks for {} in {}", s.algorithm, s.storage));
-    }
-    realize::solve_flop_full(&FullAsk {
-        device,
-        board: &i.board,
-        pot: i.pot_bb,
-        eff_stack: i.eff_stack_bb(),
-        bets: &bets,
-        ranges: [&w[0], &w[1]],
-        target_pct,
-        // One run to the larger cap: a second try from nothing would walk the same way to the first cap.
-        max_iterations: s.max_iterations.max(s.retry_max_iterations),
-        check_every: s.check_every,
-        payoff,
-        rake: i.rake.as_ref().map(|r| FlopRake { fraction: r.pct / 100.0, cap: r.cap_bb.unwrap_or(1e9) }),
-        bunching: bunching(i)?,
-        variant: u8::try_from(s.averaging).ok().and_then(CfrVariant::of_averaging).ok_or_else(|| format!("averages weighted by t^{} (2, 3 or 4)", s.averaging))?,
-        merge_rivers: s.merge_rivers,
-    })
-}
-
-fn solve_many(i: &Inputs, target_pct: f64) -> Result<FlopFull, String> {
-    let parsed = pays::many_players(i)?;
-    let s = &i.solver;
-    let algorithm = match (s.algorithm.as_str(), s.averaging) {
-        ("dcfr", 2) => Algorithm::Dcfr,
-        ("dcfr", 3) => Algorithm::DcfrG3,
-        ("dcfr", 4) => Algorithm::DcfrG4,
-        (a, g) => return Err(format!("{a} with averages weighted by t^{g}: not solved by this build")),
-    };
-    multiway::solve_full(&multiway::ManyAsk {
-        cfg: parsed.cfg,
-        ranges: &parsed.ranges,
-        payoff: &parsed.payoff,
-        bunching: bunching(i)?.as_deref(),
-        algorithm,
-        target_pct,
-        max_iterations: s.max_iterations.max(s.retry_max_iterations),
-        check_every: s.check_every,
-        max_memory: multiway::solver::default_memory_limit(),
-    })
-}
-
-/// Solves a record's inputs alone.
-pub fn solve_inputs(inputs: &Inputs, device: FlopDevice) -> Result<Solved, String> {
-    solve_inputs_at(inputs, device, inputs.solver.target_pct)
-}
-
-/// [`solve_inputs`] at another target (the pilot's sweep).
-pub fn solve_inputs_at(inputs: &Inputs, device: FlopDevice, target_pct: f64) -> Result<Solved, String> {
-    inputs.solvable()?;
+/// Solves a record's spot by the record's list and `run` alone.
+pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
+    s.solvable()?;
     let start = std::time::Instant::now();
-    let f = if inputs.players.len() == 2 { solve_two(inputs, device, target_pct)? } else { solve_many(inputs, target_pct)? };
-    // The values are in the units the inputs state: the solver must have worked them out the same way.
-    for (p, x) in inputs.players.iter().enumerate() {
-        if (f.lose[p] - x.lose).abs() > 1e-9 * x.lose.abs().max(1.0) || (f.swing[p] - x.swing).abs() > 1e-6 * x.swing {
-            return Err(format!("player {p}: the solver values the pot at {} from {}, the inputs say {} from {}", f.swing[p], f.lose[p], x.swing, x.lose));
-        }
+    let (v, r) = (s.view()?, s.run()?);
+    // The values are in the units the record states: this machine must work out the same worth of the pot.
+    let worth = s.inputs.pot_worth()?;
+    if !form::same_worth(&r.pot_worth, &worth) {
+        return Err(format!("what the pot is worth: {worth:?} here, the record says {:?}", r.pot_worth));
     }
+    let worth = worth.map(|w| w.lose_win());
+    let down = s.inputs.checked_down()?;
+    let unknown = || format!("{} with averages weighted by t^{}: not solved by this build", r.algorithm, r.averaging);
+    let (target_pct, max_iterations, check_every, bunching) = (r.target.accuracy_pct, r.target.max_iterations, r.check_every, v.bunching.clone());
+    let f = match (&s.inputs, &down) {
+        (List::Two(i), List::Two(down)) => {
+            let variant = match r.algorithm.as_str() {
+                "dcfr" => u8::try_from(r.averaging).ok().and_then(CfrVariant::of_averaging),
+                "dcfr+" if r.averaging == 4 => Some(CfrVariant::DcfrPlus),
+                _ => None,
+            };
+            let packed = r.storage == "16-bit";
+            realize::solve_full(&FullAsk {
+                device,
+                build: &|o| i.game(BuildOptions { compressed: o.compressed && packed, ..o }),
+                checkdown: &|o| down.game(o),
+                pot: v.pot,
+                worth: worth.map(|w| [w[0], w[1]]),
+                bunching,
+                target_pct,
+                max_iterations,
+                check_every,
+                variant: variant.ok_or_else(unknown)?,
+            })?
+        }
+        (List::Many(i), List::Many(down)) => {
+            let algorithm = match (r.algorithm.as_str(), r.averaging) {
+                ("dcfr", 2) => Algorithm::Dcfr,
+                ("dcfr", 3) => Algorithm::DcfrG3,
+                ("dcfr", 4) => Algorithm::DcfrG4,
+                ("dcfr+", 4) => Algorithm::DcfrPlus,
+                _ => return Err(unknown()),
+            };
+            let List::Many(chips) = s.inputs.in_chips()? else { return Err("the list in chips has other players".into()) };
+            let game = |i: &crate::postflop::multiway::inputs::Inputs| i.game(algorithm, multiway::solver::default_memory_limit(), Some(false));
+            multiway::solve_full(&multiway::ManyAsk { build: &|| game(i), checkdown: &|| game(down), in_chips: &|| game(&chips), worth, bunching, algorithm, target_pct, max_iterations, check_every })?
+        }
+        _ => return Err("the list checked down has other players".into()),
+    };
     let device = match f.device {
         FlopDevice::Gpu => "gpu",
         FlopDevice::Cpu => "cpu",
     };
-    let outputs = outputs_of(inputs, &f, start.elapsed().as_secs_f64())?;
-    if let Some(why) = not_as_asked(inputs, &outputs.solved_with, device) {
+    let outputs = outputs_of(&v, &f, start.elapsed().as_secs_f64())?;
+    if let Some(why) = not_as_asked(s, &v, &outputs.solved_with, device) {
         return Err(why);
     }
     Ok(Solved { outputs, device, gpu_refused: f.gpu_refused, gpu_sums: f.gpu_sums })

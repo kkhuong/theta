@@ -59,7 +59,7 @@ fn self_checks() -> Vec<(String, bool, String)> {
     let floor = super::mixes::builtin().iter().filter_map(|m| m.solve.as_ref()).all(|s| s.floor > 0.0);
     vec![
         ("self-reserved-range".into(), reserved, "blocks.json reserves 9,000,000-9,099,999".into()),
-        ("self-floor-stored".into(), floor, "every solved mix states its floor; records store it (inputs.floor, solver_ranges)".into()),
+        ("self-floor-stored".into(), floor, "every solved mix states its floor; records store it (beside.floor; the list has every hand's weight after it)".into()),
     ]
 }
 

@@ -11,9 +11,8 @@ use std::path::Path;
 use theta_api::datagen::draw::Spot;
 use theta_api::datagen::draw_v3::{self, ladders, online_antes, SpotV3, CHIP, MH, MTT, STAGES};
 use theta_api::datagen::hub::{DryRunStore, Store};
-use theta_api::datagen::inputs::{Inputs, FORMAT};
+use theta_api::datagen::form::Spot as Whole;
 use theta_api::datagen::mixes;
-use theta_api::datagen::pays;
 use theta_api::datagen::record::{self, Expect, Record, Refusal};
 use theta_api::datagen::shard;
 use theta_api::datagen::solve::Solved;
@@ -423,12 +422,13 @@ fn every_drawn_spot_keeps_its_invariants() {
                 assert_eq!(c.covering == "oop", t.behind_centi[0] > t.behind_centi[1]);
             }
             // The inputs of every spot build and carry the context.
-            let inputs = Inputs::new(mix(m), 2_000_000 + i).unwrap();
-            assert_eq!(inputs.context.as_ref(), Some(&c));
-            assert_eq!(
-                inputs.payoff.players_left,
-                s.tour.as_ref().map(|_| c.players_left as u32)
-            );
+            let inputs = Whole::new(mix(m), 2_000_000 + i).unwrap();
+            assert_eq!(inputs.beside.context.as_ref(), Some(&c));
+            inputs.check().unwrap();
+            let v = inputs.view().unwrap();
+            assert_eq!(s.tour.is_some().then(|| v.behind.len() + v.others.len()), s.tour.as_ref().map(|_| c.players_left as usize));
+            // The ante and its payer are the spot's own.
+            assert_eq!(v.ante, (c.ante_milli_bb as f64 / 1000.0, if c.ante_type == "bb" { "big_blind_ante_first" } else { "every_player" }.to_string()));
         }
     }
 }
@@ -531,7 +531,7 @@ fn a_record_reads_back_as_written_with_its_tournament() {
     let n = 16_777_216 + 9;
     for m in [1, 2, 3, 4, 6, 7, 8] {
         let r = good_record(m, n);
-        assert_eq!(r.inputs.context.is_some(), m >= 6, "mix {m}");
+        assert_eq!(r.spot.beside.context.is_some(), m >= 6, "mix {m}");
         assert!(check(&r).is_ok(), "mix {m}: {:?}", check(&r).err());
         let text = line(&r);
         let back: Record = serde_json::from_str(&text).unwrap();
@@ -546,16 +546,16 @@ fn a_record_reads_back_as_written_with_its_tournament() {
     }
     // A record without its tournament, and a changed one.
     let mut r = good_record(8, n);
-    r.inputs.context = None;
+    r.spot.beside.context = None;
     assert_eq!(check(&r).unwrap_err().code(), "redraw_mismatch");
     let mut r = good_record(8, n);
-    r.inputs.context.as_mut().unwrap().ante_milli_bb += 1;
-    assert_eq!(check(&r).unwrap_err().code(), "redraw_mismatch");
+    r.spot.beside.context.as_mut().unwrap().ante_milli_bb += 1;
+    assert_eq!(check(&r).unwrap_err().code(), "schema", "another ante than the list's");
     let mut r = good_record(8, n);
-    r.inputs.context.as_mut().unwrap().seats_taken = 99;
+    r.spot.beside.context.as_mut().unwrap().seats_taken = 99;
     assert_eq!(check(&r).unwrap_err().code(), "schema");
     let mut r = good_record(7, n);
-    r.inputs.context.as_mut().unwrap().stage = "bubble".into();
+    r.spot.beside.context.as_mut().unwrap().stage = "bubble".into();
     assert!(check(&r).is_err());
 }
 
@@ -566,8 +566,8 @@ fn the_icm_v3_inputs_say_which_model_values_them() {
     let mut mh = None;
     let mut mtt = None;
     for i in 0..400 {
-        let inputs = Inputs::new(mix(6), i).unwrap();
-        let c = inputs.context.clone().unwrap();
+        let inputs = Whole::new(mix(6), i).unwrap();
+        let c = inputs.beside.context.clone().unwrap();
         match c.icm_model.as_str() {
             MH if mh.is_none() => mh = Some(inputs),
             MTT if mtt.is_none() => mtt = Some(inputs),
@@ -578,19 +578,23 @@ fn the_icm_v3_inputs_say_which_model_values_them() {
         mh.expect("a final-table spot"),
         mtt.expect("a big-field spot"),
     );
-    assert!(mh.solvable().is_ok() && pays::flop_icm(&mh).unwrap().is_some());
-    let c = mtt.context.clone().unwrap();
+    mh.solvable().unwrap();
+    let model = |s: &Whole| s.inputs.json()["payoffs"]["model"].clone();
+    assert_eq!(model(&mh)["name"], "icm");
+    let c = mtt.beside.context.clone().unwrap();
     assert!(c.players_left > c.seats_taken);
     mtt.solvable().unwrap();
-    let icm = pays::flop_icm(&mtt).unwrap().unwrap();
-    assert_eq!(icm.others.len() as u64, c.players_left - 2);
-    // The table alone in place of the field (records of the first draft) is refused, and so is a stack of the table
-    // that differs from the context.
+    // The method the solve uses and why, as a saved game names them.
+    let m = model(&mtt);
+    assert_eq!((&m["name"], &m["method"]), (&json!("mtt_icm"), &json!("de_icm")), "{m}");
+    assert!(m["method_chosen"].is_string());
+    assert_eq!(mtt.view().unwrap().others.len() as u64, c.players_left - 2);
+    // The table alone in place of the field is refused, and so is a stack of the table that differs from the context.
     let mut short = mtt.clone();
-    short.payoff.stacks_bb.as_mut().unwrap().truncate(c.seats_taken as usize);
-    assert!(short.solvable().unwrap_err().contains("players_left"));
+    edit_list(&mut short, |v| v["payoffs"]["model"]["other_stacks"].as_array_mut().unwrap().truncate(c.seats_taken as usize - 2));
+    assert!(short.solvable().unwrap_err().contains("players left"));
     let mut moved = mtt.clone();
-    moved.payoff.stacks_bb.as_mut().unwrap()[2] += 1.0;
+    edit_list(&mut moved, |v| v["payoffs"]["model"]["other_stacks"][0] = json!(v["payoffs"]["model"]["other_stacks"][0].as_f64().unwrap() + 1.0));
     assert!(moved.solvable().unwrap_err().contains("table_centi"));
 }
 
@@ -599,16 +603,15 @@ fn the_icm_v3_inputs_say_which_model_values_them() {
 #[cfg_attr(miri, ignore = "a flop solve")]
 fn a_big_field_spot_solves_from_its_inputs() {
     fixed_rules();
-    let inputs = (0..400)
-        .map(|i| Inputs::new(mix(6), i).unwrap())
-        .find(|i| i.context.as_ref().is_some_and(|c| c.icm_model == MTT && c.players_left > 100) && i.eff_stack_bb() < 20.0)
+    let mut at_5 = (0..400)
+        .map(|i| Whole::new(mix(6), i).unwrap())
+        .find(|i| i.beside.context.as_ref().is_some_and(|c| c.icm_model == MTT && c.players_left > 100) && i.view().unwrap().eff_stack() < 20.0)
         .expect("a shallow big-field spot");
-    let solved = theta_api::datagen::solve::solve_inputs_at(&inputs, theta_postflop::realize::FlopDevice::Cpu, 5.0).unwrap();
+    let most = at_5.run.as_ref().unwrap().target.max_iterations;
+    cut(&mut at_5, most, Some(5.0));
+    let solved = theta_api::datagen::solve::solve_spot(&at_5, theta_postflop::realize::FlopDevice::Cpu).unwrap();
     let o = &solved.outputs;
     assert!(solved.device == "cpu" && o.converged && o.exploitability_pct <= 5.0 && o.tree_bytes > Some(0));
-    // The validator's rules, with the target this solve had.
-    let mut at_5 = inputs.clone();
-    at_5.solver.target_pct = 5.0;
     theta_api::datagen::facts::check_outputs(&at_5, o, false).unwrap();
 }
 
@@ -619,23 +622,23 @@ fn an_icm_record_stores_the_whole_tournament() {
     fixed_rules();
     let mut seen = BTreeMap::<(String, String), u64>::new();
     for n in 0..400 {
-        let i = Inputs::new(mix(6), 3_000_000 + n).unwrap();
+        let i = Whole::new(mix(6), 3_000_000 + n).unwrap();
         let v: Value = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
-        let (c, p) = (&v["context"], &v["payoff"]);
+        let c = &v["beside"]["context"];
         let left = c["players_left"].as_u64().unwrap();
-        let stacks = p["stacks_bb"].as_array().unwrap();
-        let ladder = p["ladder"].as_array().unwrap();
-        assert_eq!((stacks.len() as u64, p["players_left"].as_u64()), (left, Some(left)));
+        let w = i.view().unwrap();
+        let (stacks, ladder): (Vec<f64>, _) = (w.behind.iter().chain(&w.others).copied().collect(), &w.payouts);
+        assert_eq!(stacks.len() as u64, left);
         assert!(!ladder.is_empty() && ladder.len() as u64 <= left && ladder.len() as u64 == left.min(c["places_paid"].as_u64().unwrap()));
         assert!(STAGES.contains(&c["stage"].as_str().unwrap()));
         assert_eq!(c["recipe_version"], "icm-v3.1-draft");
         assert_eq!(c["icm_model"], if left == c["seats_taken"].as_u64().unwrap() { MH } else { MTT });
-        let (a, b) = (stacks[0].as_f64().unwrap(), stacks[1].as_f64().unwrap());
+        let (a, b) = (stacks[0], stacks[1]);
         assert_eq!(c["covering"], if a > b { "oop" } else if b > a { "ip" } else { "equal" });
-        assert!(i.players.iter().all(|x| x.swing > 0.0 && x.lose >= 0.0 && x.lose + x.swing <= 1.0));
+        assert!(i.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win().iter().all(|[lose, win]| win > lose && *lose >= 0.0 && *win <= ladder[0]));
         i.solvable().unwrap();
         *seen.entry((c["stage"].as_str().unwrap().into(), c["covering"].as_str().unwrap().into())).or_default() += 1;
-        let back: Inputs = serde_json::from_value(v).unwrap();
+        let back: Whole = serde_json::from_value(v).unwrap();
         assert_eq!(back, i);
     }
     for s in STAGES {
@@ -652,16 +655,15 @@ fn the_recorded_pot_worth_is_postflop_solves() {
     fixed_rules();
     let mut left: Vec<&str> = STAGES.to_vec();
     for n in 0..2000 {
-        let i = Inputs::new(mix(6), 3_100_000 + n).unwrap();
-        let c = i.context.as_ref().unwrap();
+        let i = Whole::new(mix(6), 3_100_000 + n).unwrap();
+        let (c, w) = (i.beside.context.as_ref().unwrap(), i.view().unwrap());
         let Some(k) = left.iter().position(|s| *s == c.stage) else { continue };
-        let icm = pays::flop_icm(&i).unwrap().unwrap();
         let out = theta_api::call("postflop_solve", &json!({
-            "board": "Kh7d2c5s9d", "pot": i.pot_bb, "stack": i.eff_stack_bb(), "chip_unit": 0.01, "oop_range": "AA,QJ", "ip_range": "KK,A5s",
-            "equity": {"model": "mtt_icm", "method": "de", "payouts": icm.payouts, "other_stacks": icm.others},
-            "table": {"stacks": icm.behind}, "max_iterations": 10, "threads": 1, "device": "cpu", "cache": false,
+            "board": "Kh7d2c5s9d", "pot": w.pot, "stack": w.eff_stack(), "chip_unit": 0.01, "oop_range": "AA,QJ", "ip_range": "KK,A5s",
+            "equity": {"model": "mtt_icm", "method": "de", "payouts": w.payouts, "other_stacks": w.others},
+            "table": {"stacks": w.behind}, "max_iterations": 10, "threads": 1, "device": "cpu", "cache": false,
         })).unwrap_or_else(|e| panic!("{}: {e}", c.stage)).json;
-        let (got, want) = ((i.players[0].swing + i.players[1].swing) / 2.0, out["pot_value"].as_f64().unwrap());
+        let (got, want) = (i.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win().iter().map(|[lose, win]| win - lose).sum::<f64>() / 2.0, out["pot_value"].as_f64().unwrap());
         assert!((got / want - 1.0).abs() < 1e-6, "{}, {} left: {got:e} vs {want:e}", c.stage, c.players_left);
         left.swap_remove(k);
         if left.is_empty() {
@@ -679,17 +681,19 @@ fn a_record_made_on_another_machine_passes_and_a_changed_one_does_not() {
     let good = good_record(6, n);
     check(&good).unwrap();
     let mut other = good.clone();
-    for x in &mut other.inputs.players {
-        x.swing *= 1.0 + 1e-13;
-        x.lose *= 1.0 + 1e-13;
-    }
-    assert_ne!(other.inputs, good.inputs);
+    let worth = |r: &mut Record, f: &dyn Fn(&mut f64)| r.spot.run.as_mut().unwrap().pot_worth.as_mut().unwrap().won_by.iter_mut().flatten().for_each(f);
+    worth(&mut other, &|x| *x *= 1.0 + 1e-14);
+    assert_ne!(other.spot, good.spot);
     check(&other).unwrap();
     for change in [
-        (|r: &mut Record| r.inputs.players[0].swing *= 1.001) as fn(&mut Record),
-        |r| r.inputs.players[1].lose += 1e-5,
-        |r| *r.inputs.payoff.stacks_bb.as_mut().unwrap().last_mut().unwrap() += 1.0,
-        |r| r.inputs.payoff.ladder.as_mut().unwrap()[0] += 1.0,
+        (&|r: &mut Record| worth(r, &|x| *x *= 1.001)) as &dyn Fn(&mut Record),
+        &|r| edit_list(&mut r.spot, |v| v["payoffs"]["model"]["payouts"][0] = json!(v["payoffs"]["model"]["payouts"][0].as_f64().unwrap() + 1.0)),
+        &|r| {
+            edit_list(&mut r.spot, |v| {
+                let all = v["payoffs"]["model"]["other_stacks"].as_array_mut().unwrap();
+                *all.last_mut().unwrap() = json!(all.last().unwrap().as_f64().unwrap() + 1.0);
+            })
+        },
     ] {
         let mut bad = good.clone();
         change(&mut bad);
@@ -708,7 +712,7 @@ fn opts(work: &Path, mix: u32) -> Options {
     o
 }
 
-fn fake_solve(i: &Inputs) -> Result<Solved, String> {
+fn fake_solve(i: &Whole) -> Result<Solved, String> {
     Ok(fake_solved(i, 0.0, true))
 }
 
@@ -748,7 +752,7 @@ fn a_worker_refuses_the_proposed_v3_mixes_and_runs_one_only_when_allowed() {
             for l in shard::read_lines(&root.join(&f.path)).unwrap() {
                 let v: Value = serde_json::from_str(&l).unwrap();
                 assert_eq!(v["schema"], record::SCHEMA);
-                assert!(v["inputs"]["context"]["stage"].is_string(), "{v}");
+                assert!(v["beside"]["context"]["stage"].is_string(), "{v}");
                 assert!(check_line(&l, &Expect::default()).is_ok());
                 count += 1;
             }
@@ -774,9 +778,9 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
         o.max_spots = Some(4);
         worker::run(&o, mixes::builtin(), blocks(), &store, &fake_solve, "cpu").unwrap();
     }
-    let solve = |i: &Inputs, _made_on: &str| -> Result<Solved, String> {
+    let solve = |i: &Whole, _made_on: &str| -> Result<Solved, String> {
         assert!(
-            i.context.is_some(),
+            i.beside.context.is_some(),
             "the re-solve reads the record's inputs"
         );
         Ok(fake_solved(i, 0.0, true))
@@ -816,30 +820,27 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
 fn a_record_with_a_tournament_is_solved_again_from_its_own_fields_and_matches() {
     fixed_rules();
     use theta_postflop::realize::FlopDevice;
-    let mut i = Inputs::new(mix(8), 16_777_216 + 3).unwrap();
-    assert_eq!(
-        (i.payoff.kind.as_str(), i.format.as_str()),
-        ("icm", FORMAT)
-    );
-    (i.solver.max_iterations, i.solver.retry_max_iterations) = (40, 0);
-    let first = theta_api::datagen::solve::solve_inputs(&i, FlopDevice::Cpu)
+    let mut i = Whole::new(mix(8), 16_777_216 + 3).unwrap();
+    assert_eq!(i.view().unwrap().payoff, "icm");
+    cut(&mut i, 40, None);
+    let first = theta_api::datagen::solve::solve_spot(&i, FlopDevice::Cpu)
         .unwrap()
         .outputs;
-    let back: Inputs = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
+    let back: Whole = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
     assert_eq!(back, i);
-    let mut again = theta_api::datagen::solve::solve_inputs(&back, FlopDevice::Cpu)
+    let mut again = theta_api::datagen::solve::solve_spot(&back, FlopDevice::Cpu)
         .unwrap()
         .outputs;
     (again.seconds, again.peak_rss_bytes) = (first.seconds, first.peak_rss_bytes);
     assert!(first.players.iter().all(|p| p.chip_ev.is_some()));
     assert_eq!(again, first);
     // The chip-EV mix too.
-    let mut c = Inputs::new(mix(7), 16_777_216 + 3).unwrap();
-    (c.solver.max_iterations, c.solver.retry_max_iterations) = (40, 0);
-    let a = theta_api::datagen::solve::solve_inputs(&c, FlopDevice::Cpu)
+    let mut c = Whole::new(mix(7), 16_777_216 + 3).unwrap();
+    cut(&mut c, 40, None);
+    let a = theta_api::datagen::solve::solve_spot(&c, FlopDevice::Cpu)
         .unwrap()
         .outputs;
-    let mut b = theta_api::datagen::solve::solve_inputs(&c, FlopDevice::Cpu)
+    let mut b = theta_api::datagen::solve::solve_spot(&c, FlopDevice::Cpu)
         .unwrap()
         .outputs;
     (b.seconds, b.peak_rss_bytes) = (a.seconds, a.peak_rss_bytes);

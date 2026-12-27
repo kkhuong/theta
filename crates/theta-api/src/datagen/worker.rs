@@ -9,7 +9,7 @@
 //! `status_upload_seconds`), and `control/STOP` / `control/STOP-<b>-<k>` (the owner's remote stop).
 
 use super::blocks::{Blocks, Slot};
-use super::inputs::Inputs;
+use super::form::Spot;
 use super::hub::Store;
 use super::mixes::{Kind, Mix};
 use super::record::{self, Expect, Record};
@@ -155,9 +155,9 @@ pub fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
-/// The solver the worker calls (the real one: [`super::solve::solve_inputs`] on a device; tests pass their own).
-/// It reads the record's inputs only.
-pub type SolveFn<'a> = &'a dyn Fn(&Inputs) -> Result<Solved, String>;
+/// The solver the worker calls (the real one: [`super::solve::solve_spot`] on a device; tests pass their own).
+/// It reads the record's own spot only.
+pub type SolveFn<'a> = &'a dyn Fn(&Spot) -> Result<Solved, String>;
 
 struct Run<'a> {
     o: &'a Options,
@@ -479,24 +479,24 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
 /// A record's region for device accounting: SPR bucket, players in the pot, the wider range's size bucket
 /// (% of the 1,326 combos, by tens), payoff.
 pub fn region(rec: &Record) -> String {
-    let i = &rec.inputs;
-    let spr = i.eff_stack_bb() / i.pot_bb;
+    let Ok(v) = rec.spot.view() else { return "?".into() };
+    let spr = v.eff_stack() / v.pot;
     let b = [0.0, 1.0, 2.0, 4.0, 8.0, f64::INFINITY];
     let k = b.windows(2).position(|w| spr >= w[0] && spr < w[1]).unwrap_or(4);
-    let width = i.solver_weights().ok().map(|w| w.iter().map(|r| r.iter().map(|&x| x as f64).sum::<f64>()).fold(0.0, f64::max) / 1326.0 * 100.0).unwrap_or(f64::NAN);
-    format!("spr{}-{}/{}p/w{}/{}", b[k], if b[k + 1].is_finite() { b[k + 1].to_string() } else { "inf".into() }, i.players.len(), ((width / 10.0).floor() as i64 * 10).clamp(0, 90), i.payoff.kind)
+    let width = v.weights.iter().map(|r| r.iter().map(|&x| x as f64).sum::<f64>()).fold(0.0, f64::max) / 1326.0 * 100.0;
+    format!("spr{}-{}/{}p/w{}/{}", b[k], if b[k + 1].is_finite() { b[k + 1].to_string() } else { "inf".into() }, v.weights.len(), ((width / 10.0).floor() as i64 * 10).clamp(0, 90), v.payoff)
 }
 
 /// Solves spot `n` and makes its record. A failed solve, or outputs that break an invariant, is kept as a record
 /// with `error` (its number counts as done; never biased towards easy spots).
 fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
     let mix = run.mix;
-    let inputs = Inputs::new(mix, n).map_err(|e| format!("spot {n}: {e}"))?;
+    let spot = Spot::new(mix, n).map_err(|e| format!("spot {n}: {e}"))?;
     let started = now();
-    let outcome = solve(&inputs);
+    let outcome = solve(&spot);
     let mut rec = Record {
         schema: record::SCHEMA,
-        requires: inputs.requires(),
+        requires: spot.view()?.requires(),
         mix: mix.id(),
         mix_sha256: mix.entry.sha256.clone(),
         n,
@@ -504,7 +504,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
         slot: run.o.slot,
         of: run.o.of,
         tags: run.mix.tags.clone(),
-        inputs,
+        spot,
         outputs: None,
         error: None,
         code: run.o.built.clone(),
@@ -528,7 +528,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
                 rec.gpu_sums = out.gpu_sums.map(String::from);
                 rec.gpu_kernel = Some(theta_postflop::gpu_multiway_route::backend().into());
             }
-            if out.device == "gpu" && rec.inputs.players.len() > 2 {
+            if out.device == "gpu" && rec.tags.pot_players > 2 {
                 // The 3-player kernels do not report their sums mode yet (THETA_GPU3_DF): no 3-player GPU labels.
                 rec.error = Some("gpu sums: 3-player GPU kernels do not report their sums mode yet".into());
             } else if out.device == "gpu" && out.gpu_sums != Some("split") {
@@ -536,7 +536,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
                 // back to f32 for wide ranges): kept as a failed record, never as labels.
                 rec.error = Some(format!("gpu sums: the solver used {:?}, GPU labels need split", out.gpu_sums));
             } else {
-                match super::facts::check_outputs(&rec.inputs, &out.outputs, false) {
+                match super::facts::check_outputs(&rec.spot, &out.outputs, false) {
                     Ok(()) => rec.outputs = Some(out.outputs),
                     Err(r) => rec.error = Some(r.to_string()),
                 }

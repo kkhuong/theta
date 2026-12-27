@@ -51,11 +51,11 @@
           "players_left": null,
           "others_stacks": null,
           "game": "any",
-          "ante": "none on the flop: a 10 bb pot of dead money, both players SPR x 10 bb behind (the preflop ante structure is the caller's; the flop values are shares of the pot)",
-          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
+          "ante": "big blind ante of 1 bb, posted before the blind (blinds 0.5 / 1 bb); the flop pot is drawn as 10 bb of dead money that has it in, both players SPR x 10 bb behind. Under chip EV and ICM it changes no value; it is said in every record",
+          "blinds": "0.5 / 1 bb, small blind live; the flop pot is drawn directly (10 bb of dead money), without a preflop. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
           "spr": [0.6, 15.0],
           "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "solver": "theta-postflop flop solve (realize::solve_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 2.0,
           "label_schema": 3,
@@ -74,7 +74,15 @@
           "mixed_from_bp": 9000,
           "noise_permille": 300,
           "spr_centi": [60, 1500],
-          "pot_bb": 10
+          "pot_bb": 10,
+          "stakes": {
+            "sb": 0.5,
+            "bb": 1.0,
+            "ante": {
+              "kind": "bb",
+              "bb": 1.0
+            }
+          }
         },
         "solve": {
           "flops": 1,
@@ -104,7 +112,6 @@
           "averaging": 2,
           "storage": "16-bit",
           "rounding": "stochastic_sums",
-          "merge_rivers": true,
           "check_every": 20,
           "bunching": {
             "method": "none",
@@ -113,7 +120,7 @@
         },
         "label_version": 1
       },
-      "sha256": "af59047f9c9e9bad58f40a4f7ccfe091ce682badd5d3e45baf25ce9c98a940d2"
+      "sha256": "855cb83025b30d855cc6e6058f61d1f55b188052c051e194b09732995995c96d"
     },
     {
       "id": 2,
@@ -134,11 +141,11 @@
           "players_left": [3, 9],
           "others_stacks": "log-normal (sigma about 0.6) around an average of 8-60 bb, at least 1 bb; the two in the pot: one covers the other by 1 + 2 u1 u2",
           "game": "mtt",
-          "ante": "none on the flop: a 10 bb pot of dead money, both players SPR x 10 bb behind (the preflop ante structure is the caller's; the flop values are shares of the pot)",
-          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
+          "ante": "big blind ante of 1 bb, posted before the blind (blinds 0.5 / 1 bb); the flop pot is drawn as 10 bb of dead money that has it in, both players SPR x 10 bb behind. Under chip EV and ICM it changes no value; it is said in every record",
+          "blinds": "0.5 / 1 bb, small blind live; the flop pot is drawn directly (10 bb of dead money), without a preflop. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
           "spr": [0.6, 15.0],
           "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "solver": "theta-postflop flop solve (realize::solve_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 2.0,
           "label_schema": 3,
@@ -164,6 +171,14 @@
             "kind_permille": [400, 750, 920],
             "average_centi": [800, 6000],
             "spread_permille": 1200
+          },
+          "stakes": {
+            "sb": 0.5,
+            "bb": 1.0,
+            "ante": {
+              "kind": "bb",
+              "bb": 1.0
+            }
           }
         },
         "solve": {
@@ -194,7 +209,6 @@
           "averaging": 2,
           "storage": "16-bit",
           "rounding": "stochastic_sums",
-          "merge_rivers": true,
           "check_every": 20,
           "bunching": {
             "method": "none",
@@ -203,7 +217,7 @@
         },
         "label_version": 1
       },
-      "sha256": "a697fba19efb4ff47a0745aa734a9522970d45907c83db3c6cf9bf1bceba814f"
+      "sha256": "2f1f0a4c096238b619cc1eabe96f55472ff5336c684c0781045ead2835d37741"
     },
     {
       "id": 3,
@@ -221,11 +235,11 @@
           "players_left": null,
           "others_stacks": null,
           "game": "any",
-          "ante": "none on the flop: a 10 bb pot of dead money, both players SPR x 10 bb behind (the preflop ante structure is the caller's; the flop values are shares of the pot)",
-          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
+          "ante": "big blind ante of 1 bb, posted before the blind (blinds 0.5 / 1 bb); the flop pot is drawn as 10 bb of dead money that has it in, both players SPR x 10 bb behind. Under chip EV and ICM it changes no value; it is said in every record",
+          "blinds": "0.5 / 1 bb, small blind live; the flop pot is drawn directly (10 bb of dead money), without a preflop. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
           "spr": [0.6, 15.0],
           "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "solver": "theta-postflop flop solve (realize::solve_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
           "label_schema": 3,
@@ -247,7 +261,15 @@
           "pot_bb": 10,
           "combo_noise_permille": 500,
           "suit_offset_permille": 150,
-          "combo_jitter_permille": 100
+          "combo_jitter_permille": 100,
+          "stakes": {
+            "sb": 0.5,
+            "bb": 1.0,
+            "ante": {
+              "kind": "bb",
+              "bb": 1.0
+            }
+          }
         },
         "solve": {
           "flops": 1,
@@ -277,7 +299,6 @@
           "averaging": 2,
           "storage": "16-bit",
           "rounding": "stochastic_sums",
-          "merge_rivers": true,
           "check_every": 20,
           "bunching": {
             "method": "none",
@@ -286,7 +307,7 @@
         },
         "label_version": 1
       },
-      "sha256": "9b636fbed0435b9fdca809141e390b5a06a22fef402476ab994ed0e538d8a9a1"
+      "sha256": "af543a1ee972c6f4b12612098138b9ab1aef5728b954143f55d5ec487688918b"
     },
     {
       "id": 4,
@@ -307,11 +328,11 @@
           "players_left": [3, 9],
           "others_stacks": "log-normal (sigma about 0.6) around an average of 8-60 bb, at least 1 bb; the two in the pot: one covers the other by 1 + 2 u1 u2",
           "game": "mtt",
-          "ante": "none on the flop: a 10 bb pot of dead money, both players SPR x 10 bb behind (the preflop ante structure is the caller's; the flop values are shares of the pot)",
-          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
+          "ante": "big blind ante of 1 bb, posted before the blind (blinds 0.5 / 1 bb); the flop pot is drawn as 10 bb of dead money that has it in, both players SPR x 10 bb behind. Under chip EV and ICM it changes no value; it is said in every record",
+          "blinds": "0.5 / 1 bb, small blind live; the flop pot is drawn directly (10 bb of dead money), without a preflop. Mixes with ranges from preflop solves must include dead-SB solves in their draw.",
           "spr": [0.6, 15.0],
           "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "solver": "theta-postflop flop solve (realize::solve_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
           "label_schema": 3,
@@ -340,7 +361,15 @@
           },
           "combo_noise_permille": 500,
           "suit_offset_permille": 150,
-          "combo_jitter_permille": 100
+          "combo_jitter_permille": 100,
+          "stakes": {
+            "sb": 0.5,
+            "bb": 1.0,
+            "ante": {
+              "kind": "bb",
+              "bb": 1.0
+            }
+          }
         },
         "solve": {
           "flops": 1,
@@ -370,7 +399,6 @@
           "averaging": 2,
           "storage": "16-bit",
           "rounding": "stochastic_sums",
-          "merge_rivers": true,
           "check_every": 20,
           "bunching": {
             "method": "none",
@@ -379,7 +407,7 @@
         },
         "label_version": 1
       },
-      "sha256": "8540e76884c5ecc1ae40ceb02367778b09bfd6b13296d3fa8b831f0d225aee00"
+      "sha256": "552d3b539ad7e8e59da5c24954bcbde82369327a211d6df92d8bce1c2a19b8c3"
     },
     {
       "id": 5,
@@ -444,11 +472,11 @@
           "players_left": [2, 2000],
           "others_stacks": "stacks of every other player left (the table, then the other tables) from the owner's online hand histories by stage (datagen/field_stacks/field_stacks.json); int-v2's log-normal (8-60 bb average, sigma about 0.6) where a stage's data is thin (fewer than 5 tournaments or 100 hands); the two in the pot: SPR x 10 bb behind, one covers the other by 1 + 2 u1 u2",
           "game": "mtt",
-          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's inputs.context stores the ante type and size and the stacks at the start of the hand.",
-          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle.",
+          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's beside.context stores the ante type and size and the stacks at the start of the hand.",
+          "blinds": "0.5 / 1 bb, small blind live; the flop pot is drawn directly (10 bb of dead money), without a preflop.",
           "spr": [0.6, 15.0],
           "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "solver": "theta-postflop flop solve (realize::solve_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
           "label_schema": 3,
@@ -499,7 +527,8 @@
             "ladders_sha256": "ae20dddd650903f817d914d1b79dc7be1c741e49ba176935851832d343cd3995",
             "antes_sha256": "acf9ef0a501df8561ee088aefb0af7558a9a9708b32043b72e815a0d48da9b85",
             "field_stacks_sha256": "d9abe76a0dc67bccf47a40afd41dd434c8ec0d39b159244be7a184b441ea3798"
-          }
+          },
+          "blinds_milli": [500, 1000]
         },
         "solve": {
           "flops": 1,
@@ -529,7 +558,6 @@
           "averaging": 2,
           "storage": "16-bit",
           "rounding": "stochastic_sums",
-          "merge_rivers": true,
           "check_every": 20,
           "bunching": {
             "method": "none",
@@ -538,7 +566,7 @@
         },
         "label_version": 1
       },
-      "sha256": "734107cee68837e15097a06fbeb4d4348bd421c05b13c80094a0fb839149f8f9"
+      "sha256": "4ba824e5dd7d224787dd6b63041b6b9db9dec6606aeac1671fd203bd257332b8"
     },
     {
       "id": 7,
@@ -556,11 +584,11 @@
           "players_left": null,
           "others_stacks": null,
           "game": "any",
-          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's inputs.context stores the ante type and size and the stacks at the start of the hand.",
-          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle.",
+          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's beside.context stores the ante type and size and the stacks at the start of the hand.",
+          "blinds": "0.5 / 1 bb, small blind live; the flop pot is drawn directly (10 bb of dead money), without a preflop.",
           "spr": [0.6, 15.0],
           "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "solver": "theta-postflop flop solve (realize::solve_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
           "label_schema": 3,
@@ -611,7 +639,8 @@
             "ladders_sha256": "ae20dddd650903f817d914d1b79dc7be1c741e49ba176935851832d343cd3995",
             "antes_sha256": "acf9ef0a501df8561ee088aefb0af7558a9a9708b32043b72e815a0d48da9b85",
             "field_stacks_sha256": "d9abe76a0dc67bccf47a40afd41dd434c8ec0d39b159244be7a184b441ea3798"
-          }
+          },
+          "blinds_milli": [500, 1000]
         },
         "solve": {
           "flops": 1,
@@ -641,7 +670,6 @@
           "averaging": 2,
           "storage": "16-bit",
           "rounding": "stochastic_sums",
-          "merge_rivers": true,
           "check_every": 20,
           "bunching": {
             "method": "none",
@@ -650,7 +678,7 @@
         },
         "label_version": 1
       },
-      "sha256": "8965da8505b68519ea416ffd71a6f5e193cca4f99ace177abc4d57916c4284c9"
+      "sha256": "1c76edf119e92ad37e50f6843fa7dbeea740fc07f6898fae0f2a26f3970ab523"
     },
     {
       "id": 8,
@@ -675,11 +703,11 @@
           "players_left": [3, 9],
           "others_stacks": "invented shapes: extreme chip leaders, micro stacks, everyone short or deep, wide spreads; the two in the pot as int-v2",
           "game": "mtt",
-          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's inputs.context stores the ante type and size and the stacks at the start of the hand.",
-          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle.",
+          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's beside.context stores the ante type and size and the stacks at the start of the hand.",
+          "blinds": "0.5 / 1 bb, small blind live; the flop pot is drawn directly (10 bb of dead money), without a preflop.",
           "spr": [0.6, 15.0],
           "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "solver": "theta-postflop flop solve (realize::solve_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
           "label_schema": 3,
@@ -738,7 +766,8 @@
             "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
             "live_antes_permille": [["bb", 1000, 500], ["bb", 500, 150], ["bb", 2000, 150], ["none", 0, 200]],
             "online_antes_permille": [["all", 125, 250], ["all", 500, 200], ["all", 250, 200], ["all", 1000, 200], ["none", 0, 150]]
-          }
+          },
+          "blinds_milli": [500, 1000]
         },
         "solve": {
           "flops": 1,
@@ -768,7 +797,6 @@
           "averaging": 2,
           "storage": "16-bit",
           "rounding": "stochastic_sums",
-          "merge_rivers": true,
           "check_every": 20,
           "bunching": {
             "method": "none",
@@ -777,7 +805,7 @@
         },
         "label_version": 1
       },
-      "sha256": "da7cb650ed580e5bced36edcc75141687ee78f5d1aff93fa11dc7d20daedf18b"
+      "sha256": "b5a59ac2c94be2401b7bae72a24b23f4b8ae119b4ba3b64f007d10c1be2ec4aa"
     }
   ]
 }

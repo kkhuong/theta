@@ -83,6 +83,7 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
         Ok(g)
     };
     let mut g = build(a.build)?;
+    let fingerprint = super::save::fingerprint_of(&g);
     let n = g.ctx.n;
     let pot = g.ctx.cfg.pot as f64 / g.ctx.cfg.chip as f64;
     let (lose, swing): (Vec<f64>, Vec<f64>) = match &a.worth {
@@ -148,6 +149,7 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
             rivers_merged: false,
             bunching: a.bunching.clone(),
         },
+        fingerprint,
         combos: g.ctx.hands.iter().map(|h| h.iter().map(|&c| c as usize).collect()).collect(),
         ev: mapped(last, |v| &v.ev),
         checkdown: mapped(&down, |v| &v.ev),

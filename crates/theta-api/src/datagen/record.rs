@@ -1,8 +1,8 @@
 //! A fleet record (one JSON line; theta/datagen/README.md) and the validator every record passes before it is written,
 //! before upload, and again before training.
 //!
-//! A record carries its mix and number, block and slot, tags, the complete spot (`inputs`: the source of truth, it can be
-//! solved again from it alone), the raw per-combo outputs of the solve (`outputs`, or `error` when the solve failed: failed and
+//! A record carries its mix and number, block and slot, tags, the complete spot (`inputs`, `run`: the source of truth, it can be
+//! solved again from them alone; `beside`), the raw per-combo outputs of the solve (`outputs`, or `error` when the solve failed: failed and
 //! unconverged solves are kept), the code that made it, device, machine class and timestamps, and its own checksum.
 //!
 //! **What a reader does with what it does not know.** A field it does not know is left alone and counted: fields may be added
@@ -15,7 +15,7 @@
 
 use super::blocks::{Blocks, Slot};
 use super::facts;
-use super::inputs::Inputs;
+use super::form::Spot;
 use super::labels::{whole_commit, Built, Labels};
 use super::mixes::{self, Kind, Mix, NetSpec, Tags};
 use super::shard::ShardName;
@@ -31,8 +31,8 @@ pub fn known(word: &str) -> bool {
     let (what, which) = word.split_once(':').unwrap_or((word, ""));
     match what {
         "start" => ["flop", "turn", "river"].contains(&which),
-        "players" => which.parse::<usize>().is_ok_and(|n| (2..=super::inputs::MAX_PLAYERS).contains(&n)),
-        "payoff" => super::inputs::PAYOFFS.contains(&which),
+        "players" => which.parse::<usize>().is_ok_and(|n| (2..=super::drawn::MAX_PLAYERS).contains(&n)),
+        "payoff" => super::drawn::PAYOFFS.contains(&which),
         "bunching" => ["marginal", "separable", "exact"].contains(&which),
         "rake" => which.is_empty(),
         _ => false,
@@ -42,7 +42,7 @@ pub fn known(word: &str) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Record {
     pub schema: u32,
-    /// What a reader must know to read this record right ([`Inputs::requires`]).
+    /// What a reader must know to read this record right ([`super::form::View::requires`]).
     pub requires: Vec<String>,
     pub mix: u32,
     /// The mix's recipe hash (mixes.json `sha256`) when the record was made.
@@ -53,8 +53,9 @@ pub struct Record {
     pub of: u64,
     /// What kind of data this is (the mix's tags, copied): a short summary for sorting, not solver input.
     pub tags: Tags,
-    /// The complete spot.
-    pub inputs: Inputs,
+    /// The complete spot: `inputs`, `beside` and `run`.
+    #[serde(flatten)]
+    pub spot: Spot,
     /// The raw outputs; None when the solve failed (`error` says why).
     pub outputs: Option<Outputs>,
     pub error: Option<String>,
@@ -136,8 +137,6 @@ pub enum Refusal {
     WrongTags(String),
     /// A record of another kind than the net being trained (net, pot_players, payoff).
     WrongNet(String),
-    /// Ranges in a format that loses what the mix drew (class weights for a per-combo draw).
-    RangeFormat(String),
     /// The solve ran with other settings than the recipe asks for.
     Settings(String),
     /// The outputs break a rule every solve keeps (sums, best response at least the EV, bounds, decisions).
@@ -162,7 +161,6 @@ impl Refusal {
             Refusal::Duplicate(s) => ("duplicate", s),
             Refusal::WrongTags(s) => ("wrong_tags", s),
             Refusal::WrongNet(s) => ("wrong_net", s),
-            Refusal::RangeFormat(s) => ("range_format", s),
             Refusal::Settings(s) => ("settings", s),
             Refusal::Invariant(s) => ("invariant", s),
             Refusal::Twins(s) => ("twins", s),
@@ -261,6 +259,11 @@ pub fn read_line(line: &str) -> Result<Read, Refusal> {
         return Err(Refusal::Unknown(format!("it requires {w}, which this build does not know")));
     }
     check_seal(line).map_err(Refusal::Checksum)?;
+    // A list of a newer form, or one with a setting this build has no name for, is another game than this build would read.
+    if let Err(e) = super::form::List::parse(&v["inputs"]) {
+        let newer = v["inputs"]["version"].as_u64().is_some_and(|n| n > theta_study::spots::resolved::VERSION as u64);
+        return Err(if newer || e.contains("unknown field") || e.contains("unknown variant") { Refusal::Unknown(format!("inputs: {e}")) } else { Refusal::Schema(format!("inputs: {e}")) });
+    }
     let r: Record = serde_json::from_value(v.clone()).map_err(|e| Refusal::Schema(e.to_string()))?;
     let mine = serde_json::to_value(&r).map_err(|e| Refusal::Schema(e.to_string()))?;
     let (mut missing, mut unknown) = (Vec::new(), Vec::new());
@@ -290,7 +293,7 @@ fn differing_keys(a: &Value, b: &Value, at: &str, out: &mut Vec<String>) {
 }
 
 /// Checks a record: mix, tags and labels, reserved numbers, block and slot, the inputs redrawn (or, for imports, their
-/// source), the range format, the solve's settings, and the outputs' rules.
+/// source), the solve's settings, and the outputs' rules.
 pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> Result<Valid, Refusal> {
     let mix = mixes::find(mixes, r.mix).ok_or_else(|| Refusal::WrongMix(format!("mix {} is not in mixes.json", r.mix)))?;
     if let Some(m) = expect.mix.filter(|&m| m != r.mix) {
@@ -299,8 +302,9 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
     if mix.kind == Kind::Legacy {
         return Err(Refusal::WrongMix("mix 0 (legacy) is read from leafnet_data's lines only".into()));
     }
-    if r.schema != SCHEMA || r.requires != r.inputs.requires() {
-        return Err(Refusal::Schema(format!("schema {}, requires {:?}: its spot asks for {:?}", r.schema, r.requires, r.inputs.requires())));
+    let view = r.spot.view().map_err(Refusal::Schema)?;
+    if r.schema != SCHEMA || r.requires != view.requires() {
+        return Err(Refusal::Schema(format!("schema {}, requires {:?}: its spot asks for {:?}", r.schema, r.requires, view.requires())));
     }
     if r.mix_sha256 != mix.entry.sha256 {
         return Err(Refusal::WrongMix(format!("mix {} recipe {} (mixes.json: {})", r.mix, r.mix_sha256, mix.entry.sha256)));
@@ -326,8 +330,10 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
     if let Some((k, s)) = expect.slot.filter(|&ks| ks != (r.slot, r.of)) {
         return Err(Refusal::WrongBlock(format!("slot {} of {}, expected {k} of {s}", r.slot, r.of)));
     }
-    r.inputs.check().map_err(Refusal::Schema)?;
-    check_range_format(&r.inputs, mix.ranges_per_class())?;
+    r.spot.check().map_err(Refusal::Schema)?;
+    if r.spot.run.is_none() != (mix.kind == Kind::Import) {
+        return Err(Refusal::Schema("run: how the spot was solved, null for imported data alone".into()));
+    }
     let mut redrawn = false;
     if mix.kind == Kind::Import {
         // Imported data: no draw to redraw and no solver of ours; its source must be the mix's.
@@ -348,8 +354,8 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
             return Err(Refusal::WrongLabels("made by a checkout with uncommitted changes: a trial, never labels".into()));
         }
         // The complete spot must be exactly the redrawn spot under the mix.
-        match Inputs::new(mix, r.n) {
-            Ok(want) if r.inputs.same_spot(&want) => redrawn = true,
+        match Spot::new(mix, r.n) {
+            Ok(want) if r.spot.same_spot(&want) => redrawn = true,
             Ok(_) => return Err(Refusal::RedrawMismatch(format!("the inputs of spot {} of mix {} are not what it draws", r.n, r.mix))),
             // A list of spots that is not on this machine: everything else is checked.
             Err(_) if mix.draw.as_ref().is_some_and(|d| !d.here()) => {}
@@ -365,13 +371,13 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
         (Some(o), None) => o,
     };
     if mix.kind != Kind::Import {
-        if let Some(why) = super::solve::not_as_asked(&r.inputs, &o.solved_with, &r.device) {
+        if let Some(why) = super::solve::not_as_asked(&r.spot, &view, &o.solved_with, &r.device) {
             return Err(Refusal::Settings(why));
         }
     }
-    facts::check_outputs(&r.inputs, o, mix.kind == Kind::Import)?;
+    facts::check_outputs(&r.spot, o, mix.kind == Kind::Import)?;
     if expect.converged && !o.converged {
-        return Err(Refusal::AboveTarget(format!("stopped at {} % of the pot, target {} %", o.exploitability_pct, r.inputs.solver.target_pct)));
+        return Err(Refusal::AboveTarget(format!("stopped at {} % of the pot, target {} %", o.exploitability_pct, mix.accuracy_target_pct)));
     }
     Ok(done(false, !o.converged))
 }
@@ -400,18 +406,6 @@ pub fn check_labels(l: &Value) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Class weights (class169) only for a mix that draws its ranges by class (or imports them so): for a per-combo
-/// draw they would lose the draw, so they are refused (combo1326 is accepted for any mix).
-pub fn check_range_format(i: &Inputs, per_class: bool) -> Result<(), Refusal> {
-    use super::inputs::{CLASS169, COMBO1326};
-    match i.range_format.as_str() {
-        CLASS169 if per_class => Ok(()),
-        CLASS169 => Err(Refusal::RangeFormat("class169 ranges for a mix that draws per combo (lossy): use combo1326".into())),
-        COMBO1326 => Ok(()),
-        other => Err(Refusal::RangeFormat(format!("range_format {other:?}"))),
-    }
-}
-
 /// What a shard says it is: its header (a zstd skippable frame, see `shard`). `records_sha256`: of the shard's lines
 /// (uncompressed, each with its newline).
 pub fn shard_header(mix: &Mix, name: &ShardName, records_sha256: &str) -> Value {
@@ -419,7 +413,7 @@ pub fn shard_header(mix: &Mix, name: &ShardName, records_sha256: &str) -> Value 
         "theta_shard": 2, "kind": name.kind, "label": mix.tags.label(), "tags": mix.tags,
         "mix": mix.id(), "mix_name": mix.entry.name, "mix_sha256": mix.entry.sha256, "record_schema": SCHEMA, "label_version": mix.label_version,
         "block": name.block, "slot": name.slot, "of": name.of, "first": name.first, "last": name.last, "count": name.count,
-        "records_sha256": records_sha256, "label_schema": label_schema(),
+        "records_sha256": records_sha256, "label_schema": label_schema(), "made_for": made_for(mix),
     });
     if let Some(src) = &mix.source {
         h["imported"] = src.clone();
@@ -427,17 +421,32 @@ pub fn shard_header(mix: &Mix, name: &ShardName, records_sha256: &str) -> Value 
     h
 }
 
+/// What a mix's records are made for, for whoever has the file alone: the net, the spots, the game's money and how it is solved.
+/// (Each record says the payoffs' method that its solve used: `inputs.payoffs.model.method`, `method_chosen`.)
+pub fn made_for(mix: &Mix) -> Value {
+    let t = &mix.tags;
+    serde_json::json!({
+        "net": t.net, "pot_players": t.pot_players, "start": t.start, "payoff": t.payoff, "game": t.game, "tree": t.tree, "ante": t.ante, "blinds": t.blinds,
+        "accuracy_target_pct": t.accuracy_target_pct, "engine": mix.engine,
+    })
+}
+
 /// What the fields of a record are (written into every shard header, so a shard explains itself).
 pub fn label_schema() -> Value {
     serde_json::json!({
         "version": SCHEMA,
-        "encoding": "base64 of little-endian values; f32 unless named; strategies u16 (1/65,535); ranges u16 (1/10,000)",
+        "encoding": "base64 of little-endian values; f32 unless named; strategies u16 (1/65,535); folded ranges u16 (1/10,000)",
         "combo_order": "theta-cards-v1: card = rank * 4 + suit (2c = 0, 2d, 2h, 2s, ..., As = 51), combo (hi > lo) index hi * (hi - 1) / 2 + lo; outputs list only the combos the board does not block, ascending (1,176 on a flop, 1,128 on a turn, 1,081 on a river); datagen/combo_order.txt",
-        "class_order": "theta class order (AA, AKs, ..., datagen/README.md) for class169 ranges, folded ranges and level-class outputs",
-        "players": "every list of players in the order of inputs.players (first to act first); a decision's player is a place in it",
+        "class_order": "theta class order (AA, AKs, ..., datagen/README.md) for folded ranges and level-class outputs",
+        "players": "every list of players in the order of inputs.hands (first to act first); a decision's player is a place in it",
         "requires": "what a reader must know to read the record right; pass a record over when one of the words is unknown",
         "sha256": "SHA-256 of the record's line without its last field (,\"sha256\":\"...\")",
-        "unit": "chips = big blinds. Under prizes the values are chips of a pot-sized swing: prize = v * inputs.players[p].swing / inputs.pot_bb + inputs.players[p].lose, prizes as shares of the pool (icm) or as in inputs.payoff.model (fgs, bounty)",
+        "inputs": "the game: the list a .theta file holds (docs/reference/theta-format.md, settings.inputs), every setting said, read and built by the same code; the blinds, the ante and who pays it (small_blind, big_blind, ante, ante_type) are among them",
+        "inputs.payoffs.model.method": "how the prizes were valued, and method_chosen why, as in a .theta file",
+        "beside": "what the game does not read: seats, each player's own stack, who folded what, where the spot comes from, the draw, the tournament around it (beside.context: stacks in hundredths of a bb, antes in thousandths)",
+        "run": "how the solve was asked to run and when to stop; run.pot_worth: what everybody has with the pot won, by who wins it (null: chips)",
+        "outputs.fingerprint": "the game that was solved, as built from inputs, in one number",
+        "unit": "chips of inputs (the big blind is inputs.big_blind). Under prizes the values are chips of a pot-sized swing: prize = v * (win - lose) / inputs.tree.pot + lose, with win = run.pot_worth.won_by[p][p] and lose = run.pot_worth.won_by[the next player][p]",
         "point_of_view": "a player's value is what it ends with less what it had behind when the spot started, so the pot belongs to nobody until it is won (0: loses the pot and nothing more)",
         "outputs.players[].ev": "EV per combo under the solved strategies; NaN for a combo outside the range",
         "outputs.players[].checkdown": "EV per combo with no more betting",
@@ -447,9 +456,7 @@ pub fn label_schema() -> Value {
         "outputs.players[].gain": "the player's best-response gain, in the units of ev",
         "outputs.exploitability_pct": "% of the pot; 2-way chips: the mean of the two gains; else the largest",
         "outputs.decisions[]": "every decision before the next card: line (actions so far, joined by ':'), player, strategy (u16) and action_ev, both action-major (actions x combos)",
-        "outputs.solved_with": "the settings the solved game says it ran with; inputs.solver: the settings asked for",
-        "inputs.players[].solver_range": "the 1,326 weights the solver read (f32, after the floor)",
-        "inputs.context": "int-v3 draws: the tournament around the spot (stacks in hundredths of a bb, antes in thousandths)",
+        "outputs.solved_with": "the settings the solved game says it ran with; run: the settings asked for",
     })
 }
 

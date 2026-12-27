@@ -19,16 +19,17 @@ use std::path::{Path, PathBuf};
 
 /// The generator's files a label comes from (the others store, check, export or upload records). Every module of theta-api they
 /// use must be here too (tests/datagen_solver_id.rs).
-pub const GENERATOR: [&str; 12] = [
+pub const GENERATOR: [&str; 13] = [
     "crates/theta-api/build.rs",
     "crates/theta-api/src/datagen/arrays.rs",
+    "crates/theta-api/src/datagen/call.rs",
     "crates/theta-api/src/datagen/draw.rs",
     "crates/theta-api/src/datagen/draw_list.rs",
     "crates/theta-api/src/datagen/draw_v3.rs",
     "crates/theta-api/src/datagen/draw_v4.rs",
-    "crates/theta-api/src/datagen/inputs.rs",
+    "crates/theta-api/src/datagen/drawn.rs",
+    "crates/theta-api/src/datagen/form.rs",
     "crates/theta-api/src/datagen/mixes.rs",
-    "crates/theta-api/src/datagen/pays.rs",
     "crates/theta-api/src/datagen/solve.rs",
     "crates/theta-api/src/postflop",
     "crates/theta-api/src/postflop.rs",

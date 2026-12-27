@@ -5,7 +5,7 @@
 
 use super::arrays;
 use super::draw::{canonical_flops, cards_text, class_range, log_uniform, other_stack, per_combo, pick_flop, prizes, suit_perms, IntRng, TournamentV1};
-use super::inputs::{Ante, Blinds, DrawInfo, Drawn, Folded, Payoff, Rake, Table, COMBO1326, MAX_PLAYERS};
+use super::drawn::{Ante, Blinds, DrawInfo, Drawn, Folded, Payoff, Rake, Table, COMBO1326, MAX_PLAYERS, ANTES};
 use super::mixes::Tags;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -67,7 +67,7 @@ pub struct TableV4 {
     /// (kind, size in 1/1,000 bb, share in permille), shares adding up to 1,000. The pot has the ante in it.
     pub antes_permille: Vec<(String, u64, u64)>,
     /// Small and big blind, 1/1,000 bb.
-    pub blinds_milli: Option<[u64; 2]>,
+    pub blinds_milli: [u64; 2],
     /// Every seat's name in preflop order, the big blind last (payoffs that play the next hands need it).
     pub order: Option<Vec<String>>,
 }
@@ -139,8 +139,11 @@ impl DrawV4 {
         if !(2..=MAX_PLAYERS as u32).contains(&t.seats) || n + self.folded.len() > t.seats as usize {
             return bad(format!("{} seats for {n} players in the pot and {} folded", t.seats, self.folded.len()));
         }
-        if t.antes_permille.iter().map(|a| a.2).sum::<u64>() != 1000 || t.antes_permille.iter().any(|a| !["none", "bb", "all"].contains(&a.0.as_str()) || (a.0 == "none") != (a.1 == 0)) {
-            return bad("antes_permille: none, bb or all with their sizes, shares adding up to 1,000".into());
+        if t.antes_permille.iter().map(|a| a.2).sum::<u64>() != 1000 || t.antes_permille.iter().any(|a| !ANTES.contains(&a.0.as_str()) || (a.0 == "none") != (a.1 == 0)) {
+            return bad("antes_permille: none, all, bb or bb_blind_first with their sizes, shares adding up to 1,000".into());
+        }
+        if t.blinds_milli[1] == 0 || t.blinds_milli[0] > t.blinds_milli[1] {
+            return bad(format!("blinds_milli {:?}", t.blinds_milli));
         }
         let names: Vec<&str> = self.players.iter().map(|p| p.seat.as_str()).chain(self.folded.iter().map(|f| f.seat.as_str())).collect();
         if (1..names.len()).any(|i| names[..i].contains(&names[i])) {
@@ -154,9 +157,9 @@ impl DrawV4 {
         match p.kind.as_str() {
             "chip" if !one_table && p.field.is_none() && p.depth.is_none() && p.bounty.is_none() => {}
             "icm" if one_table != p.field.is_some() && p.depth.is_none() && p.bounty.is_none() => {}
-            "fgs" if one_table && p.field.is_none() && p.depth.is_some_and(|d| (1..=20).contains(&d)) && p.bounty.is_none() && t.order.is_some() && t.blinds_milli.is_some() => {}
+            "fgs" if one_table && p.field.is_none() && p.depth.is_some_and(|d| (1..=20).contains(&d)) && p.bounty.is_none() && t.order.is_some() => {}
             "bounty" if one_table && p.field.is_none() && p.depth.is_none() && p.bounty.as_ref().is_some_and(|b| ["knockout", "progressive"].contains(&b.kind.as_str()) && b.share_permille > 0) => {}
-            k => return bad(format!("payoff {k:?}: chip alone; icm with a tournament or a field; fgs with a tournament, depth, table.order and blinds; bounty with a tournament and the bounty")),
+            k => return bad(format!("payoff {k:?}: chip alone; icm with a tournament or a field; fgs with a tournament, depth and table.order; bounty with a tournament and the bounty")),
         }
         if let Some(x) = &p.tournament {
             if x.players[0] < n.max(3) as u64 || x.players[1] > x.top_weights.len() as u64 || x.players[0] > x.players[1] || x.top_weights.contains(&0) || x.average_centi[0] == 0 || !ordered(x.average_centi, 1_000_000) || x.spread_permille > 3000 {
@@ -264,7 +267,7 @@ impl DrawV4 {
         }
         let stacks: Vec<f64> = behind.iter().chain(&others).map(|&c| bb(c)).collect();
         let payoff = if self.payoff.kind == "chip" {
-            Payoff { kind: "chip".into(), method: None, ladder: None, players_left: None, stacks_bb: None, model: None }
+            Payoff { kind: "chip".into(), ladder: None, players_left: None, stacks_bb: None, model: None }
         } else {
             let mut model = match self.payoff.depth {
                 Some(d) => json!({"model": "fgs", "payouts": ladder, "depth": d}),
@@ -282,7 +285,6 @@ impl DrawV4 {
             }
             Payoff {
                 kind: self.payoff.kind.clone(),
-                method: None,
                 ladder: Some(ladder.iter().map(|&w| w as f64).collect()),
                 players_left: Some(stacks.len() as u32),
                 stacks_bb: Some(stacks.clone()),
@@ -310,7 +312,10 @@ impl DrawV4 {
             table: Table {
                 seats: Some(self.table.seats),
                 ante: Ante { kind: ante.0.clone(), bb: ante.1 as f64 / 1000.0 },
-                blinds: self.table.blinds_milli.map(|[sb, bb]| Blinds { sb: sb as f64 / 1000.0, bb: bb as f64 / 1000.0, dead_sb: false, straddle: None, other_dead_bb: 0.0 }),
+                blinds: {
+                    let [sb, bb] = self.table.blinds_milli.map(|x| x as f64 / 1000.0);
+                    Blinds { sb, bb, dead_sb: false, straddle: None, other_dead_bb: 0.0 }
+                },
                 stacks_bb: seated.0,
                 places: seated.1,
                 moving_button: false,

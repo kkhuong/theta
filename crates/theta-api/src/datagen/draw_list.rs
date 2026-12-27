@@ -4,11 +4,11 @@
 //! check but the redraw runs.
 //!
 //! A line: `{"board": "Ks7d2c", "pot_bb": 6.5, "players": [{"seat": "BB", "behind_bb": 20, "range": "22+,A2s+"}, ...], "table":
-//! {...}, "folded": [{"seat": "SB", "range": "72o,..."}], "payoff": {...}, "rake": null}`: `inputs`' own fields, with ranges as
-//! text. No names, hand numbers or dates: the reader refuses any other field.
+//! {...}, "folded": [{"seat": "SB", "range": "72o,..."}], "payoff": {...}, "rake": null}`: a drawn spot's fields ([`super::drawn`]), with ranges as
+//! text; the blinds, the ante and who pays it are among them. No names, hand numbers or dates: the reader refuses any other field.
 
 use super::arrays;
-use super::inputs::{DrawInfo, Drawn, Folded, Payoff, Rake, Table, COMBO1326};
+use super::drawn::{DrawInfo, Drawn, Folded, Payoff, Rake, Table, COMBO1326};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

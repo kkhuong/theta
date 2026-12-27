@@ -7,7 +7,7 @@ use datagen_common::*;
 use serde_json::json;
 use theta_api::datagen::arrays;
 use theta_api::datagen::hub::{DryRunStore, Store};
-use theta_api::datagen::inputs::Inputs;
+use theta_api::datagen::form::Spot;
 use theta_api::datagen::mixes::{self, Mix};
 use theta_api::datagen::record::{self, validate_line, Expect, Record};
 use theta_api::datagen::shard::{self, ShardName};
@@ -38,7 +38,7 @@ fn a_record_with_any_field_missing_is_refused() {
     let mut all = Vec::new();
     paths(&v, String::new(), &mut all);
     // (What a draw noted is its own, compared whole against the spot drawn again; without `schema` a line is one from before.)
-    all.retain(|p| !p.starts_with("/inputs/draw/provenance/") && p != "/sha256" && p != "/schema" && !p.starts_with("/tags/payoff_detail/"));
+    all.retain(|p| !p.starts_with("/beside/draw/provenance/") && p != "/sha256" && p != "/schema" && !p.starts_with("/tags/payoff_detail/"));
     assert!(all.len() > 100, "{}", all.len());
     for p in all {
         let l = edited(&r, |v| {
@@ -140,10 +140,10 @@ fn a_solve_with_other_settings_is_refused() {
     for (what, f) in edits {
         let mut r = good_record(1, 33);
         f(&mut r.outputs.as_mut().unwrap().solved_with);
-        let merges = r.inputs.solver.merge_rivers;
         match check(&r, &Expect::default()) {
             Err(e) => assert_eq!(e.code(), "settings", "{what}: {e}"),
-            Ok(_) => assert!(what == "merged" && merges, "{what}"),
+            // Whether river cards were solved once for several is the solver's to choose; the record says it.
+            Ok(_) => assert_eq!(what, "merged"),
         }
     }
 }
@@ -168,8 +168,8 @@ fn twins_with_unequal_values_are_found_where_the_ranges_are_symmetric() {
     r.outputs.as_mut().unwrap().solved_with.suits_reduced = true;
     assert!(check(&r, &Expect::default()).is_ok());
     // Two suits the board has not: AcKc-like hands in them are twins. One of a pair gets another value, its best response with it.
-    let order = arrays::unblocked_combos(&arrays::board_cards(&r.inputs.board).unwrap());
-    let used: Vec<char> = r.inputs.board.chars().skip(1).step_by(2).collect();
+    let order = arrays::unblocked_combos(&arrays::board_cards(&r.spot.view().unwrap().board).unwrap());
+    let used: Vec<char> = r.spot.view().unwrap().board.chars().skip(1).step_by(2).collect();
     let free = ["c", "d", "h", "s"].into_iter().find(|s| !used.contains(&s.chars().next().unwrap())).unwrap();
     let k = order.iter().position(|&c| arrays::combo_name(c).matches(free).count() == 2).unwrap();
     let o = r.outputs.as_mut().unwrap();
@@ -231,7 +231,7 @@ fn sums_gains_and_targets_are_worked_out_again() {
     assert!(["above_target", "invariant"].contains(&code(&r)));
     // A solve that stopped above its target is kept and marked, and is not trained on.
     let mut r = good_record(1, 33);
-    r.outputs = Some(fake_outputs(&r.inputs, 0.0, false));
+    r.outputs = Some(fake_outputs(&r.spot, 0.0, false));
     assert!(check(&r, &Expect::default()).unwrap().unconverged);
     assert_eq!(refusal(&r, &TRAIN), "above_target");
     assert_eq!(code(&edit(&|o| o.decisions.truncate(1))), "schema");
@@ -260,16 +260,16 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     assert_eq!(theta_api::datagen::draw_list::BLOCK_SIZE, blocks().block_size);
     // Without the file: no spot, but its records can be read.
     std::fs::write(dir.path().join(format!("{sum}.jsonl")), &text).unwrap();
-    assert!(Inputs::new(mx, 0).unwrap_err().contains("not here"));
+    assert!(Spot::new(mx, 0).unwrap_err().contains("not here"));
     std::env::set_var("THETA_DATAGEN_LISTS", dir.path());
-    let i = Inputs::new(mx, 0).unwrap();
-    assert_eq!((i.source.kind.as_str(), i.source.visibility.as_str(), i.payoff.ladder.as_ref().unwrap()[3]), ("live", "private", 0.5));
+    let i = Spot::new(mx, 0).unwrap();
+    assert_eq!((i.beside.source.kind.as_str(), i.beside.source.visibility.as_str(), i.view().unwrap().payouts[3]), ("live", "private", 0.5));
     let work = TempDir::new("datagen-listw");
     let mut o = Options::new(9101, 0, 0, 1, work.path().to_path_buf(), built());
     (o.allow_proposed, o.status_upload_seconds) = (true, 1e9);
     let hub = TempDir::new("datagen-listh");
     let store = DryRunStore { root: hub.path().to_path_buf() };
-    let solve = |i: &Inputs| Ok(fake_solved(i, 0.0, true));
+    let solve = |i: &Spot| Ok(fake_solved(i, 0.0, true));
     let s = worker::run(&o, &ms, blocks(), &store, &solve, "cpu").unwrap();
     assert_eq!(s.made, 2, "the list ends: {}", s.state);
     let f = store.list("data").unwrap().pop().unwrap();
@@ -292,18 +292,25 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
 #[test]
 fn up_to_ten_players_read() {
     let r = good_record(1, 33);
+    let two = r.spot.inputs.json();
     for n in 3..=10usize {
-        let mut i = r.inputs.clone();
-        i.players = (0..n).map(|p| theta_api::datagen::inputs::Player { seat: format!("S{p}"), ..i.players[p % 2].clone() }).collect();
-        i.solver.stop_rule = theta_api::datagen::inputs::stop_rule(n, "chip").into();
-        i.table.seats = Some(10);
-        i.check().unwrap();
-        let mut rec = record_of(mix(1), 33, i);
-        rec.outputs = Some(fake_outputs(&rec.inputs, 0.0, true));
+        let mut s = r.spot.clone();
+        let mut l = two.clone();
+        let t = &mut l["tree"];
+        let menu = json!({"bet": [33.0], "raise": [], "allin": true});
+        *t = json!({"board": t["board"], "pot": t["pot"], "stacks": vec![t["stacks"][0].clone(); n], "bets": vec![vec![menu; 3]; n], "bets_and_raises_per_street": 1, "allin_threshold": 0.0,
+            "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "sits_out": vec![false; n], "parts_of_a_chip": 100});
+        l["hands"] = (0..n).map(|p| two["hands"][p % 2].clone()).collect();
+        s.inputs = theta_api::datagen::form::List::parse(&l).unwrap();
+        s.beside.players = (0..n).map(|p| theta_api::datagen::form::Person { seat: format!("S{p}"), ..s.beside.players[p % 2].clone() }).collect();
+        s.beside.seats = Some(10);
+        s.run.as_mut().unwrap().target.accuracy_of = theta_api::datagen::form::accuracy_of(n, "chip").into();
+        s.check().unwrap();
+        let rec = record_of(mix(1), 33, s);
         assert!(rec.requires.contains(&format!("players:{n}")));
         let record::Read::Record(back, unknown) = record::read_line(&line(&rec)).unwrap() else { panic!() };
-        assert!(unknown.is_empty() && back.inputs.players.len() == n);
-        theta_api::datagen::facts::check_outputs(&back.inputs, back.outputs.as_ref().unwrap(), false).unwrap_or_else(|e| panic!("{n}: {e}"));
-        assert!(rec.inputs.solvable().is_err(), "{n} players at 16 bits");
+        assert!(unknown.is_empty() && back.spot.beside.players.len() == n && back.spot == rec.spot);
+        theta_api::datagen::facts::check_outputs(&back.spot, back.outputs.as_ref().unwrap(), false).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert!(rec.spot.solvable().is_err(), "{n} players at 16 bits");
     }
 }

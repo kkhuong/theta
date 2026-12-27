@@ -7,26 +7,19 @@
 //! A line is what `leafnet_data` (two players) and `leafnet3_data` (three) write, so today's trainers read it.
 
 use super::arrays;
-use super::inputs::{Inputs, CLASS169};
-use super::pays;
+use super::form::{Spot, View};
 use super::record::Record;
 use serde_json::{json, Value};
 use theta_preflop::hands::{combos, NUM_CLASSES};
-use theta_preflop::realize::leafnet::{icm_features, tournament_features};
+use theta_preflop::realize::leafnet::{icm_features, tournament_features, tournament_features_icm};
 
 /// Each player's weight per hand class before the floor (the mean of a class's combos): the ranges a preflop solve hands to a net.
-pub fn class_ranges(i: &Inputs) -> Result<Vec<Vec<f64>>, String> {
+/// The list has a hand outside the range at the floor (`beside.floor`): at the floor or under it is outside.
+pub fn class_ranges(v: &View, floor: f64) -> Vec<Vec<f64>> {
     let t = combos();
-    i.players
-        .iter()
-        .map(|p| {
-            let w: Vec<f64> = arrays::to_u16s(&p.range)?.iter().map(|&x| x as f64 / 10_000.0).collect();
-            Ok(match i.range_format.as_str() {
-                CLASS169 => w,
-                _ => t.class_combos.iter().map(|c| c.iter().map(|&k| w[k as usize]).sum::<f64>() / c.len() as f64).collect(),
-            })
-        })
-        .collect()
+    // Weights are drawn in ten-thousandths.
+    let weight = |w: f32| if w as f64 > floor * (1.0 + 1e-6) { (w as f64 * 10_000.0).round() / 10_000.0 } else { 0.0 };
+    v.weights.iter().map(|w| t.class_combos.iter().map(|c| c.iter().map(|&k| weight(w[k as usize])).sum::<f64>() / c.len() as f64).collect()).collect()
 }
 
 /// Per player and class: postflop minus check-down value (share of the pot, or of what the pot is worth), the check-down's
@@ -38,20 +31,20 @@ pub struct Labels {
 }
 
 pub fn class_labels(r: &Record) -> Result<Labels, String> {
-    let (i, o) = (&r.inputs, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
+    let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
     if o.level != "combo" {
         return Err("class-level values: labels are the source's own".into());
     }
-    let (t, order, w) = (combos(), arrays::unblocked_combos(&arrays::board_cards(&i.board)?), i.solver_weights()?);
-    let zero = || vec![vec![0.0; NUM_CLASSES]; i.players.len()];
+    let (t, order, w) = (combos(), arrays::unblocked_combos(&arrays::board_cards(&v.board)?), &v.weights);
+    let zero = || vec![vec![0.0; NUM_CLASSES]; v.weights.len()];
     let mut l = Labels { delta: zero(), checkdown: zero(), weight: zero() };
     for (p, po) in o.players.iter().enumerate() {
         let (ev, down) = (arrays::to_f32s(&po.ev)?, arrays::to_f32s(&po.checkdown)?);
         for (k, &c) in order.iter().enumerate().filter(|(_, &c)| w[p][c] > 0.0) {
             let (class, x) = (t.class[c] as usize, w[p][c] as f64);
             l.weight[p][class] += x;
-            l.delta[p][class] += x * (ev[k] as f64 - down[k] as f64) / i.pot_bb;
-            l.checkdown[p][class] += x * down[k] as f64 / i.pot_bb;
+            l.delta[p][class] += x * (ev[k] as f64 - down[k] as f64) / v.pot;
+            l.checkdown[p][class] += x * down[k] as f64 / v.pot;
         }
         for c in (0..NUM_CLASSES).filter(|&c| l.weight[p][c] > 0.0) {
             l.delta[p][c] /= l.weight[p][c];
@@ -61,44 +54,67 @@ pub fn class_labels(r: &Record) -> Result<Labels, String> {
     Ok(l)
 }
 
-/// The tournament net's features of a 2-way spot under any prizes, from the payoffs alone.
-pub fn tour_features(i: &Inputs) -> Result<[[f64; 4]; 2], String> {
-    let value = pays::value_of_stack(i)?;
-    let b = i.behind();
-    Ok(tournament_features(i.pot_bb, [b[0], b[1]], |p, s| value(p, s)))
+/// The tournament net's features of a 2-way spot under any prizes, from the payoffs alone: a player's prize value when out of
+/// position ends the hand with a stack and in position with the rest of the two players' chips.
+pub fn tour_features(s: &Spot, v: &View) -> Result<[[f64; 4]; 2], String> {
+    let b = [v.behind[0], v.behind[1]];
+    if v.payoff == "icm" {
+        return Ok(tournament_features_icm(v.pot, b, &v.others, &v.payouts));
+    }
+    let super::form::List::Two(i) = &s.inputs else { return Err("the tournament net's features are of two players".into()) };
+    let pays = i.paid()?.ok_or("chips have no prize value")?;
+    let total = b[0] + b[1] + v.pot;
+    Ok(tournament_features(v.pot, b, |p, x| pays.final_stacks([x.max(0.0), (total - x).max(0.0)], false, true).map_or(f64::NAN, |w| w[p])))
 }
 
 /// One record as a trainer's line.
 pub fn trainer_line(r: &Record) -> Result<Value, String> {
-    let (i, o) = (&r.inputs, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
-    let (l, ranges) = (class_labels(r)?, class_ranges(i)?);
+    let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
+    let (l, ranges, run, b) = (class_labels(r)?, class_ranges(&v, r.spot.beside.floor), r.spot.run()?, &r.spot.beside);
     let s = &o.solved_with;
+    let list = r.spot.inputs.json();
     let mut line = json!({
-        "n": r.n, "mix": r.mix, "net": r.tags.net, "pot_players": i.players.len(), "payoff": i.payoff.kind, "start": i.street(), "flop": i.board,
-        "pot": i.pot_bb, "spr": i.eff_stack_bb() / i.pot_bb, "delta": l.delta, "weight": l.weight, "checkdown": l.checkdown,
+        "n": r.n, "mix": r.mix, "net": r.tags.net, "pot_players": v.weights.len(), "payoff": v.payoff, "start": v.street(), "flop": v.board,
+        "pot": v.pot, "spr": v.eff_stack() / v.pot, "delta": l.delta, "weight": l.weight, "checkdown": l.checkdown,
         "exploitability_pct": o.exploitability_pct, "iterations": o.iterations, "seconds": o.seconds,
+        "blinds": [list["small_blind"], list["big_blind"]], "ante": v.ante.0, "ante_type": v.ante.1,
         "label_version": {"version": r.label_version, "engine_commit": r.code.git, "solver": r.code.solver, "rounding": s.rounding, "averaging": s.averaging,
-                          "target_pct": i.solver.target_pct, "max_iterations": i.solver.max_iterations.max(i.solver.retry_max_iterations), "tree": i.tree.menu},
+                          "target_pct": run.target.accuracy_pct, "max_iterations": run.target.max_iterations, "tree": b.menu},
+        "made_for": made_for(r, &v),
     });
-    if let Some(r) = &i.rake {
-        line["rake"] = json!(r);
+    if !list["rake"].is_null() {
+        line["rake"] = list["rake"].clone();
     }
-    if i.bunching.method != "none" {
-        line["bunching"] = json!(i.bunching.method);
+    if v.bunching != "none" {
+        line["bunching"] = json!(v.bunching);
     }
-    if i.players.len() != 2 {
+    if v.weights.len() != 2 {
         line["ranges"] = json!(ranges);
-        line["behind"] = json!(i.behind());
+        line["behind"] = json!(v.behind);
         line["kind"] = json!(r.tags.source);
         return Ok(line);
     }
     (line["oop"], line["ip"]) = (json!(ranges[0]), json!(ranges[1]));
-    let b = [i.players[0].behind_bb, i.players[1].behind_bb];
-    if let Some(t) = pays::flop_icm(i)? {
-        let kind = i.draw.as_ref().and_then(|d| d.provenance["tournament_kind"].as_str()).unwrap_or("tournament").to_string();
-        line["icm"] = json!({"features": icm_features(i.pot_bb, b, &t.others, &t.payouts), "kind": kind, "behind": b, "others": t.others, "payouts": t.payouts});
-    } else if i.payoff.kind != "chip" {
-        line["tour"] = json!({"features": tour_features(i)?, "model": i.payoff.kind, "equity": i.payoff.model, "behind": b});
+    let behind = [v.behind[0], v.behind[1]];
+    if v.payoff == "icm" {
+        let kind = b.draw.as_ref().and_then(|d| d.provenance["tournament_kind"].as_str()).unwrap_or("tournament").to_string();
+        // The trainers read prizes as shares of what is paid.
+        let sum: f64 = v.payouts.iter().sum();
+        let payouts: Vec<f64> = v.payouts.iter().map(|x| x / sum).collect();
+        line["icm"] = json!({"features": icm_features(v.pot, behind, &v.others, &payouts), "kind": kind, "behind": behind, "others": v.others, "payouts": payouts});
+    } else if v.payoff != "chip" {
+        line["tour"] = json!({"features": tour_features(&r.spot, &v)?, "model": v.payoff, "equity": list["payoffs"]["model"], "behind": behind});
     }
     Ok(line)
+}
+
+/// What a label was made for, in one object: a data file and a net trained on it say this of themselves. The payoff's method is the
+/// one the solve used (`method`) and why (`method_chosen`), as in a saved game.
+pub fn made_for(r: &Record, v: &View) -> Value {
+    let model = &r.spot.inputs.json()["payoffs"]["model"];
+    json!({
+        "net": r.tags.net, "pot_players": v.weights.len(), "start": v.street(), "payoff": v.payoff, "game": r.tags.game, "tree": r.spot.beside.menu,
+        "ante": v.ante.0, "ante_type": v.ante.1, "rake": v.most_rake > 0.0, "bunching": v.bunching,
+        "model": model["name"], "method": model["method"], "method_chosen": model["method_chosen"], "rules": r.spot.inputs.rules(),
+    })
 }

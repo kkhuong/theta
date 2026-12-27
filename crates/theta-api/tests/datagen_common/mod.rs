@@ -3,7 +3,7 @@
 
 use theta_api::datagen::arrays;
 use theta_api::datagen::blocks::Blocks;
-use theta_api::datagen::inputs::Inputs;
+use theta_api::datagen::form::Spot;
 use theta_api::datagen::labels::{Built, Labels};
 use theta_api::datagen::mixes::{self, Mix};
 use theta_api::datagen::record::{self, validate_line, Expect, Record, Refusal};
@@ -31,20 +31,22 @@ pub fn blocks() -> &'static Blocks {
 }
 
 pub fn mix(id: u32) -> &'static Mix {
+    fixed_rules();
     mixes::find(mixes::builtin(), id).unwrap()
 }
 
 /// Outputs that keep every rule: everyone checks to the next card; the first player's hands are worth `value` more than an
 /// even share of the pot and the last one's `value` less (so chips still add up), the best responses half the target above
 /// them (`converged`), or three times the target.
-pub fn fake_outputs(i: &Inputs, value: f64, converged: bool) -> Outputs {
-    let order = arrays::unblocked_combos(&arrays::board_cards(&i.board).unwrap());
-    let (n, k) = (order.len(), i.players.len());
-    let weights = i.solver_weights().unwrap();
-    let prizes = i.payoff.kind != "chip";
-    let even = if prizes { 0.0 } else { i.pot_bb / k as f64 };
-    let pct = i.solver.target_pct * if converged { 0.5 } else { 3.0 };
-    let gain = pct / 100.0 * i.pot_bb;
+pub fn fake_outputs(i: &Spot, value: f64, converged: bool) -> Outputs {
+    let (v, s) = (i.view().unwrap(), i.run().unwrap());
+    let order = arrays::unblocked_combos(&arrays::board_cards(&v.board).unwrap());
+    let (n, k) = (order.len(), v.weights.len());
+    let weights = &v.weights;
+    let prizes = v.payoff != "chip";
+    let even = if prizes { 0.0 } else { v.pot / k as f64 };
+    let pct = s.target.accuracy_pct * if converged { 0.5 } else { 3.0 };
+    let gain = pct / 100.0 * v.pot;
     let of = |p: usize, x: f64| arrays::f32s_of(&order.iter().map(|&c| if weights[p][c] > 0.0 { x } else { f64::NAN }).collect::<Vec<_>>());
     let ev = |p: usize| even + if p == 0 { value } else if p == k - 1 { -value } else { 0.0 };
     let players = (0..k)
@@ -68,22 +70,22 @@ pub fn fake_outputs(i: &Inputs, value: f64, converged: bool) -> Outputs {
             action_ev: of(p, ev(p)),
         })
         .collect();
-    let s = &i.solver;
     Outputs {
         level: "combo".into(),
         combo_order: "theta-cards-v1".into(),
+        fingerprint: "a test's".into(),
         n,
         players,
         decisions,
         solved_with: SolvedWith {
-            rules: s.rules.clone(),
+            rules: i.inputs.rules().into(),
             algorithm: s.algorithm.clone(),
             averaging: s.averaging,
             storage: s.storage.clone(),
             rounding: s.rounding.clone(),
             suits_reduced: false,
             rivers_merged: false,
-            bunching: i.bunching.method.clone(),
+            bunching: v.bunching.clone(),
         },
         exploitability_pct: pct,
         curve: vec![(20, 3.0 * pct), (40, pct)],
@@ -97,16 +99,16 @@ pub fn fake_outputs(i: &Inputs, value: f64, converged: bool) -> Outputs {
     }
 }
 
-pub fn fake_solved(i: &Inputs, value: f64, converged: bool) -> Solved {
+pub fn fake_solved(i: &Spot, value: f64, converged: bool) -> Solved {
     Solved { outputs: fake_outputs(i, value, converged), device: "cpu", gpu_refused: None, gpu_sums: None }
 }
 
-/// The record of these inputs (block from the number, slot 0 of 1).
-pub fn record_of(mx: &Mix, n: u64, inputs: Inputs) -> Record {
-    let outputs = fake_outputs(&inputs, 0.0, true);
+/// The record of this spot (block from the number, slot 0 of 1).
+pub fn record_of(mx: &Mix, n: u64, spot: Spot) -> Record {
+    let outputs = fake_outputs(&spot, 0.0, true);
     Record {
         schema: record::SCHEMA,
-        requires: inputs.requires(),
+        requires: spot.view().unwrap().requires(),
         mix: mx.id(),
         mix_sha256: mx.entry.sha256.clone(),
         n,
@@ -114,7 +116,7 @@ pub fn record_of(mx: &Mix, n: u64, inputs: Inputs) -> Record {
         slot: 0,
         of: 1,
         tags: mx.tags.clone(),
-        inputs,
+        spot,
         outputs: Some(outputs),
         error: None,
         code: built(),
@@ -133,7 +135,20 @@ pub fn record_of(mx: &Mix, n: u64, inputs: Inputs) -> Record {
 
 /// A valid record of mix `m` for number `n`.
 pub fn good_record(m: u32, n: u64) -> Record {
-    record_of(mix(m), n, Inputs::new(mix(m), n).unwrap())
+    record_of(mix(m), n, Spot::new(mix(m), n).unwrap())
+}
+
+/// Changes a spot's list as JSON.
+pub fn edit_list(s: &mut Spot, f: impl FnOnce(&mut serde_json::Value)) {
+    let mut v = s.inputs.json();
+    f(&mut v);
+    s.inputs = theta_api::datagen::form::List::parse(&v).unwrap();
+}
+
+/// Another cap of the iterations and, where given, another accuracy (% of the pot).
+pub fn cut(s: &mut Spot, max_iterations: u32, accuracy_pct: Option<f64>) {
+    let t = &mut s.run.as_mut().unwrap().target;
+    (t.max_iterations, t.accuracy_pct) = (max_iterations, accuracy_pct.unwrap_or(t.accuracy_pct));
 }
 
 pub fn line(r: &Record) -> String {

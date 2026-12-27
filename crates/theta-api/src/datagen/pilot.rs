@@ -4,7 +4,7 @@
 //! chosen from this before the mix opens. Spots are numbers from the reserved accuracy range (never data).
 
 use super::check;
-use super::inputs::Inputs;
+use super::form::Spot;
 use super::mixes;
 use super::solve;
 use serde_json::{json, Value};
@@ -38,17 +38,22 @@ pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Value, St
     let mut ref_seconds = Vec::new();
     for k in 0..o.count {
         let n = PILOT_FIRST + k;
-        let mut inputs: Inputs = Inputs::new(mix, n)?;
-        inputs.solver.max_iterations = o.max_iterations;
-        inputs.solver.retry_max_iterations = 0;
-        let reference = solve::solve_inputs_at(&inputs, o.device, o.reference)?;
+        let spot = Spot::new(mix, n)?;
+        let solve_at = |target: f64| {
+            let mut s = spot.clone();
+            if let Some(r) = &mut s.run {
+                (r.target.max_iterations, r.target.accuracy_pct) = (o.max_iterations, target);
+            }
+            solve::solve_spot(&s, o.device)
+        };
+        let reference = solve_at(o.reference)?;
         ref_seconds.push(reference.outputs.seconds);
         for (t, &target) in o.targets.iter().enumerate() {
-            let s = solve::solve_inputs_at(&inputs, o.device, target)?;
-            let c = check::compare(&inputs, &reference.outputs, &s.outputs, 0.0)?;
+            let s = solve_at(target)?;
+            let c = check::compare(&spot, &reference.outputs, &s.outputs, 0.0)?;
             rows[t].push((c.diff_pct, s.outputs.seconds, s.outputs.iterations as f64, s.outputs.converged));
         }
-        progress(&format!("spot {n} ({}/{}) {}: reference {:.1} s", k + 1, o.count, inputs.board, reference.outputs.seconds));
+        progress(&format!("spot {n} ({}/{}) {}: reference {:.1} s", k + 1, o.count, spot.view()?.board, reference.outputs.seconds));
     }
     let per_target: Vec<Value> = o
         .targets

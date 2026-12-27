@@ -1,15 +1,110 @@
-//! The spot of a record, form 3 on the shared list: `inputs` is the list a `.theta` file holds (docs/reference/theta-format.md,
+//! The spot of a record, form 3: `inputs` is the list a `.theta` file holds (docs/reference/theta-format.md,
 //! `settings.inputs`), made and read by the same code as a file's; the game is built from it and from nothing else. What only
 //! data need stands beside it and changes no number: [`Beside`] says where the spot comes from and who sat where, [`Run`] how
-//! it was solved and what the pot is worth.
+//! it is solved and what the pot is worth.
 //!
 //! [`View`] reads the list for what has no use for a built game: the validator's sums, the words a reader must know, the nets'
 //! features. It knows the fields it reads by name and refuses a list without them.
 
+use super::call;
 use super::draw_v3::SpotV3;
-use super::inputs::{Ante, Blinds, DrawInfo, Source, MAX_PLAYERS};
+use super::drawn::{floored, DrawInfo, Drawn, Folded, Source, CLASS169, MAX_PLAYERS};
+use super::mixes::Mix;
+use crate::postflop::multiway::inputs as many;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
+use theta_study::spots::resolved;
+
+/// The spot and how it is solved: all a solve reads, and what is known of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spot {
+    pub inputs: List,
+    pub beside: Beside,
+    /// None: imported data, solved elsewhere.
+    pub run: Option<Run>,
+}
+
+/// A file's list: of two players, or of three and more. They are told apart by how many players' hands they have.
+#[derive(Clone, Debug, PartialEq)]
+pub enum List {
+    Two(Box<resolved::Inputs>),
+    Many(Box<many::Inputs>),
+}
+
+impl Serialize for List {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            List::Two(i) => i.serialize(s),
+            List::Many(i) => i.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for List {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<List, D::Error> {
+        List::parse(&Value::deserialize(d)?).map_err(serde::de::Error::custom)
+    }
+}
+
+impl List {
+    pub fn parse(v: &Value) -> Result<List, String> {
+        match v["hands"].as_array().map(Vec::len) {
+            Some(2) => resolved::Inputs::parse(v).map(|i| List::Two(Box::new(i))),
+            Some(_) => many::Inputs::parse(v).map(|i| List::Many(Box::new(i))),
+            None => Err("inputs.hands: a list by player".into()),
+        }
+    }
+
+    pub fn json(&self) -> Value {
+        json!(self)
+    }
+
+    pub fn rules(&self) -> &str {
+        match self {
+            List::Two(i) => i.rules(),
+            List::Many(i) => i.rules(),
+        }
+    }
+
+    /// The list with one part of it changed.
+    fn with(&self, change: impl FnOnce(&mut Value)) -> Result<List, String> {
+        let mut v = self.json();
+        change(&mut v);
+        List::parse(&v)
+    }
+
+    /// The same spot with nobody able to bet.
+    pub fn checked_down(&self) -> Result<List, String> {
+        self.with(|v| {
+            for menu in v["tree"]["bets"].as_array_mut().into_iter().flatten().flat_map(|p| p.as_array_mut().into_iter().flatten()) {
+                for (name, x) in menu.as_object_mut().into_iter().flatten() {
+                    *x = match name.as_str() {
+                        "allin" => json!(false),
+                        "donk" => Value::Null,
+                        _ => json!([]),
+                    };
+                }
+            }
+        })
+    }
+
+    /// The same spot paid in chips.
+    pub fn in_chips(&self) -> Result<List, String> {
+        self.with(|v| v["payoffs"] = Value::Null)
+    }
+
+    /// What everybody has with the pot won, by who wins it (None: chips).
+    pub fn pot_worth(&self) -> Result<Option<PotWorth>, String> {
+        let said = match self {
+            List::Two(i) => match i.paid()? {
+                Some(p) => p.pot_worth(i.tree()?.0.pot)?,
+                None => Value::Null,
+            },
+            List::Many(i) => i.pot_worth()?,
+        };
+        serde_json::from_value(said).map_err(|e| format!("pot_worth: {e}"))
+    }
+}
 
 /// What the game does not read.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -17,12 +112,18 @@ pub struct Beside {
     /// The players in the pot in the order they act: the seat's name and the player's own chips behind, chips of the list. (Two
     /// players in chips play for the smaller stack; the list then has that one for both.)
     pub players: Vec<Person>,
-    /// The seats that folded before the spot, whether or not the solve counts their cards.
-    pub folded: Vec<String>,
+    /// The players who folded before the spot and what they fold, whether or not the solve counts their cards (`inputs.bunching`).
+    pub folded: Vec<Folded>,
     /// Players dealt in; None: any (drawn without a preflop).
     pub seats: Option<u32>,
-    pub ante: Ante,
-    pub blinds: Option<Blinds>,
+    /// Dead money of the hand that no list has a name for (its chips are in the pot).
+    pub dead_small_blind: bool,
+    pub straddle: Option<f64>,
+    pub other_dead: f64,
+    /// A hand outside a player's range is in the list with this weight, so that it is priced too (0: such hands are left out).
+    pub floor: f64,
+    /// A name for the bets ("realize-f33-t75-r-jam-cap2"; imports: the source's).
+    pub menu: String,
     /// Drawn boards: the canonical flop and the suits its c, d, h, s were dealt as.
     pub canonical_board: Option<String>,
     pub suit_perm: Option<String>,
@@ -43,12 +144,12 @@ pub struct Person {
 /// where a file has the same thing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Run {
+    /// "dcfr" or "dcfr+", and the power of t its averages are weighted by.
     pub algorithm: String,
-    /// The averages are weighted by t to this power.
     pub averaging: u32,
+    /// "16-bit" or "f32", and how 16-bit rows round ("none" for f32).
     pub storage: String,
     pub rounding: String,
-    pub merge_rivers: bool,
     pub check_every: u32,
     pub target: Target,
     /// A file's `pot_worth`; None: chips, where losing the pot is 0 and winning it the pot.
@@ -64,20 +165,202 @@ pub struct Target {
     pub max_iterations: u32,
 }
 
-/// By player, in the unit of the list's prizes: what the player has with the pot lost and with it won, no more chips put in
-/// (`theta_study::spots::icm::Payoffs::pot_worth`). The fingerprint does not see the prizes; this does.
+/// The stop rule of the label solves.
+pub fn accuracy_of(players: usize, payoff: &str) -> &'static str {
+    if players == 2 && payoff == "chip" { "mean gain" } else { "largest gain" }
+}
+
+/// In the unit of the list's prizes, by the player who wins the pot and then by player: what everybody has, with no more chips
+/// put in and with everybody all-in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PotWorth {
-    pub losing: Vec<f64>,
-    pub winning: Vec<f64>,
+    pub won_by: Vec<Vec<f64>>,
+    pub all_in_won_by: Vec<Vec<f64>>,
+}
+
+impl PotWorth {
+    /// By player: what the player has with the pot lost (to the next player of the list) and with it won.
+    pub fn lose_win(&self) -> Vec<[f64; 2]> {
+        let n = self.won_by.len();
+        (0..n).map(|p| [self.won_by[(p + 1) % n][p], self.won_by[p][p]]).collect()
+    }
+
+    fn square(&self) -> bool {
+        let n = self.won_by.len();
+        self.all_in_won_by.len() == n && self.won_by.iter().chain(&self.all_in_won_by).all(|r| r.len() == n && r.iter().all(|x| x.is_finite()))
+    }
 }
 
 /// Whether two machines' worth of the pot is the same: within a millionth of what winning it adds. A file says a difference; a
 /// record is refused for it.
-pub fn same_worth(a: &PotWorth, b: &PotWorth) -> bool {
-    let n = b.losing.len();
-    [a.losing.len(), a.winning.len(), b.winning.len()] == [n; 3]
-        && (0..n).all(|p| (a.losing[p] - b.losing[p]).abs().max((a.winning[p] - b.winning[p]).abs()) <= 1e-6 * (b.winning[p] - b.losing[p]).abs())
+pub fn same_worth(a: &Option<PotWorth>, b: &Option<PotWorth>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else { return a.is_none() && b.is_none() };
+    if !a.square() || !b.square() || a.won_by.len() != b.won_by.len() {
+        return false;
+    }
+    let swing: Vec<f64> = b.lose_win().iter().map(|[lose, win]| (win - lose).abs()).collect();
+    let close = |x: &[Vec<f64>], y: &[Vec<f64>]| x.iter().flatten().zip(y.iter().flatten()).enumerate().all(|(k, (x, y))| (x - y).abs() <= 1e-6 * swing[k % swing.len()]);
+    close(&a.won_by, &b.won_by) && close(&a.all_in_won_by, &b.all_in_won_by)
+}
+
+/// A name for a recipe's bets.
+fn menu_of(s: &theta_preflop::realize::Settings) -> String {
+    let b = &s.bets;
+    let pcts = |v: &[f64]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("-");
+    format!("realize-f{}-t{}-r{}{}-cap{}", pcts(&b.flop), pcts(&b.turn), pcts(&b.river), if b.allin { "-jam" } else { "" }, b.cap)
+}
+
+impl Spot {
+    /// Spot `n` of a mix, complete.
+    pub fn new(mix: &Mix, n: u64) -> Result<Spot, String> {
+        Spot::of(mix, mix.draw.as_ref().ok_or("the mix has no draw")?.drawn(n)?)
+    }
+
+    /// The complete spot of a drawn spot under a mix: the list of its call.
+    pub fn of(mix: &Mix, d: Drawn) -> Result<Spot, String> {
+        let (s, e) = (mix.solve.as_ref().ok_or("the mix is not solved by theta")?, mix.engine.as_ref().ok_or("the mix names no engine")?);
+        d.check()?;
+        if theta_runtime::compat::name() != "fixed" {
+            return Err(format!("this process solves by {} rules (THETA_COMPAT): the data's spots are of the fixed ones", theta_runtime::compat::name()));
+        }
+        if d.payoff.kind != mix.tags.payoff {
+            return Err(format!("the spot pays {}, the mix is tagged {}", d.payoff.kind, mix.tags.payoff));
+        }
+        let (_, args) = call::call(&d, s, e)?;
+        let inputs = if d.players.len() == 2 { List::Two(Box::new(resolved::Inputs::of_call(&args)?)) } else { List::Many(Box::new(many::Inputs::of_call(&args)?)) };
+        let run = Run {
+            algorithm: e.algorithm.clone(),
+            averaging: e.averaging,
+            storage: e.storage.clone(),
+            rounding: e.rounding.clone(),
+            check_every: e.check_every,
+            target: Target {
+                accuracy_pct: s.target_pct,
+                accuracy_of: accuracy_of(d.players.len(), &d.payoff.kind).into(),
+                // One run to the larger cap: a second try from nothing would walk the same way to the first cap.
+                max_iterations: s.max_iterations.max(mix.retry_max_iterations),
+            },
+            pot_worth: inputs.pot_worth()?,
+        };
+        let b = &d.table.blinds;
+        let beside = Beside {
+            players: d.players.iter().map(|p| Person { seat: p.0.clone(), behind: p.1 }).collect(),
+            folded: d.folded,
+            seats: d.table.seats,
+            dead_small_blind: b.dead_sb,
+            straddle: b.straddle,
+            other_dead: b.other_dead_bb,
+            floor: s.floor,
+            menu: menu_of(s),
+            canonical_board: d.canonical_board,
+            suit_perm: d.suit_perm,
+            source: Source { kind: mix.tags.source.clone(), visibility: mix.tags.visibility.clone() },
+            draw: Some(d.draw),
+            context: d.context,
+        };
+        Ok(Spot { inputs, beside, run: Some(run) })
+    }
+
+    pub fn view(&self) -> Result<View, String> {
+        View::of(&self.inputs.json())
+    }
+
+    pub fn run(&self) -> Result<&Run, String> {
+        self.run.as_ref().ok_or_else(|| "an imported spot: solved elsewhere, nothing says how to solve it here".into())
+    }
+
+    /// Whether these are the inputs `drawn` again: everything equal, except that what the pot is worth, which is worked out from
+    /// the stacks and the prizes, may differ in its last digits. Above 10 players left it comes from DE-ICM's exponentials, whose
+    /// last bit is the machine's own maths library's: a record made on a Mac is checked on Linux.
+    pub fn same_spot(&self, drawn: &Spot) -> bool {
+        let (Some(a), Some(b)) = (&self.run, &drawn.run) else { return false };
+        same_worth(&a.pot_worth, &b.pot_worth) && Run { pot_worth: None, ..a.clone() } == Run { pot_worth: None, ..b.clone() } && self.inputs == drawn.inputs && self.beside == drawn.beside
+    }
+
+    /// Whether what stands beside the list fits it, and the names every field may take.
+    pub fn check(&self) -> Result<(), String> {
+        let (v, b) = (self.view()?, &self.beside);
+        let n = v.weights.len();
+        let one_of = |what: &str, x: &str, of: &[&str]| if of.contains(&x) { Ok(()) } else { Err(format!("{what} {x:?} ({})", of.join(", "))) };
+        one_of("source.kind", &b.source.kind, &super::mixes::SOURCES)?;
+        one_of("source.visibility", &b.source.visibility, &["public", "private"])?;
+        if v.street() == "?" || !(v.pot > 0.0) {
+            return Err(format!("board {:?} (3 to 5 cards), a pot of {}", v.board, v.pot));
+        }
+        // Two players in chips play for the smaller stack.
+        let own: Vec<f64> = b.players.iter().map(|p| p.behind).collect();
+        let plays = own.iter().copied().fold(f64::INFINITY, f64::min);
+        let want = if n == 2 && v.payoff == "chip" { vec![plays; own.len()] } else { own };
+        if want.len() != n || want.iter().zip(&v.behind).any(|(a, b)| (a - b).abs() > 1e-9 * b.max(1.0)) || b.players.iter().any(|p| p.seat.is_empty()) {
+            return Err(format!("beside.players have {want:?} behind, the list {:?}", v.behind));
+        }
+        if b.seats.is_some_and(|s| !(n + b.folded.len()..=MAX_PLAYERS).contains(&(s as usize))) {
+            return Err(format!("beside.seats {:?} with {n} in the pot and {} folded", b.seats, b.folded.len()));
+        }
+        if v.bunching != "none" {
+            let named = b.folded.iter().map(|f| Ok(list_of(&floored(CLASS169, &super::arrays::to_u16s(&f.range)?, 0.0)?))).collect::<Result<Vec<_>, String>>()?;
+            if named != v.folded {
+                return Err("beside.folded are not the players whose cards the list counts".into());
+            }
+        }
+        if let Some(r) = &self.run {
+            one_of("run.algorithm", &r.algorithm, &["dcfr", "dcfr+"])?;
+            one_of("run.storage", &r.storage, &["16-bit", "f32"])?;
+            if r.check_every == 0 || !(r.target.accuracy_pct >= 0.0) || r.target.max_iterations == 0 {
+                return Err("run: checks at least every iteration, an accuracy and a cap".into());
+            }
+            match &r.pot_worth {
+                None if v.payoff == "chip" => {}
+                Some(w) if v.payoff != "chip" && w.square() && w.won_by.len() == n => {}
+                w => return Err(format!("run.pot_worth of a {} spot of {n} players: {w:?}", v.payoff)),
+            }
+        }
+        if let Some(c) = &b.context {
+            c.check(c.table_centi.len())?;
+            if v.payoff != "chip" {
+                // Every player left has a stack: the table's first (the context's table_centi), then the other tables'.
+                let s: Vec<f64> = v.behind.iter().chain(&v.others).copied().collect();
+                if s.len() as u64 != c.players_left {
+                    return Err(format!("the list has {} stacks, beside.context {} players left", s.len(), c.players_left));
+                }
+                if s.iter().zip(&c.table_centi).any(|(a, b)| (a * 100.0).round() as u64 != *b) {
+                    return Err("the list's stacks must start with beside.context.table_centi (hundredths)".into());
+                }
+            }
+            if (c.icm_model == "chip-ev") != (v.payoff == "chip") {
+                return Err("beside.context.icm_model chip-ev goes with a chip payoff only".into());
+            }
+            if (c.ante_milli_bb as f64 / 1000.0 - v.ante.0).abs() > 1e-12 {
+                return Err(format!("beside.context has an ante of {} thousandths, the list {}", c.ante_milli_bb, v.ante.0));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether this build can solve it, else why not. A record this build cannot solve can still be read.
+    pub fn solvable(&self) -> Result<(), String> {
+        self.check()?;
+        let (v, r) = (self.view()?, self.run()?);
+        let n = v.weights.len();
+        if !many::SOLVES.contains(&n) {
+            return Err(format!("{n} players to the {}: this build solves 2 to 4", v.street()));
+        }
+        if n > 2 && r.storage != "f32" {
+            return Err("three or more players need f32 storage (16-bit stops improving near 0.4-0.7 % of the pot)".into());
+        }
+        if r.target.accuracy_of != accuracy_of(n, &v.payoff) {
+            return Err(format!("a stop at the {:?} of {n} players: not solved by this build", r.target.accuracy_of));
+        }
+        if self.inputs.rules() != theta_runtime::compat::name() {
+            return Err(format!("the spot asks for {} rules, this process solves by {} (THETA_COMPAT)", self.inputs.rules(), theta_runtime::compat::name()));
+        }
+        Ok(())
+    }
+}
+
+/// Hands with a weight, by combo.
+fn list_of(w: &[f32]) -> Vec<(usize, f32)> {
+    w.iter().copied().enumerate().filter(|x| x.1 > 0.0).collect()
 }
 
 /// A shared list, read for what the data tools need of it.
@@ -89,12 +372,16 @@ pub struct View {
     pub behind: Vec<f64>,
     /// By player: 1,326 weights, theta-cards-v1 order.
     pub weights: Vec<Vec<f32>>,
-    /// One of `inputs::PAYOFFS`.
+    /// The ante and who pays it, by the list's words.
+    pub ante: (f64, String),
+    /// One of `drawn::PAYOFFS`.
     pub payoff: String,
     /// The most rake a hand can pay, given all chips behind; 0: none.
     pub most_rake: f64,
     /// "none", or how the folded players' cards are counted.
     pub bunching: String,
+    /// The folded players whose cards count: (combo, weight).
+    pub folded: Vec<Vec<(usize, f32)>>,
     /// ICM: every other stack left and the prizes, first place first.
     pub others: Vec<f64>,
     pub payouts: Vec<f64>,
@@ -184,14 +471,28 @@ impl View {
         if at(list, "/rules")? != "fixed" {
             unusual.push(format!("rules_{}", list["rules"].as_str().unwrap_or("?")));
         }
+        let ante = at(list, "/ante")?.as_f64().zip(at(list, "/ante_type")?.as_str()).ok_or("inputs.ante, inputs.ante_type: a spot of the data says its ante and who pays it (0 for none)")?;
+        if list["blinds_given"] != true {
+            return Err("inputs.blinds_given: a spot of the data says its blinds".into());
+        }
+        let folded = match &list["bunching"] {
+            Value::Null => vec![],
+            b => b["folded"].as_array().ok_or("inputs.bunching.folded: a list")?.iter().map(|h| weights(h).map(|w| list_of(&w))).collect::<Result<_, _>>()?,
+        };
         let t = at(list, "/tree")?;
-        if t["runout_rules"].as_array().is_none_or(|r| !r.is_empty()) {
+        // (No list of three and more players has rules by the runout.)
+        if t["runout_rules"].as_array().map_or(n == 2, |r| !r.is_empty()) {
             unusual.push("runout_rules".into());
         }
         if t["caps"].as_object().is_none_or(|c| c.values().any(|v| !v.is_null())) {
             unusual.push("bet_caps".into());
         }
-        Ok(View { board: at(list, "/tree/board")?.as_str().ok_or("inputs.tree.board: cards")?.to_string(), pot, behind, weights: hands.iter().map(weights).collect::<Result<_, _>>()?, payoff, most_rake, bunching, others, payouts, unusual })
+        Ok(View { board: at(list, "/tree/board")?.as_str().ok_or("inputs.tree.board: cards")?.to_string(), pot, behind, weights: hands.iter().map(weights).collect::<Result<_, _>>()?, ante: (ante.0, ante.1.to_string()), payoff, most_rake, bunching, folded, others, payouts, unusual })
+    }
+
+    /// The effective stack: the smallest chips behind (what a 2-way solve plays for).
+    pub fn eff_stack(&self) -> f64 {
+        self.behind.iter().copied().fold(f64::INFINITY, f64::min)
     }
 
     pub fn street(&self) -> &'static str {
@@ -225,7 +526,7 @@ mod tests {
     /// A list as resolved.rs writes it.
     fn list(players: usize) -> Value {
         let menu = json!({"bet": [50.0], "raise": [], "reraise": [], "donk": null, "allin": true});
-        json!({"version": 1, "rules": "fixed",
+        json!({"version": 1, "rules": "fixed", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": true, "ante": 1.0, "ante_type": "big_blind_ante_first",
             "tree": {"board": "Ks7d2c", "pot": 10.0, "stacks": vec![20.0; players], "bets": vec![vec![menu; 3]; players], "bets_and_raises_per_street": 1, "allin_threshold": 0.0, "allin_commit": [0.0, 0.0, 0.0],
                 "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "runout_rules": []},
             "hands": vec![json!([[1.0, "AsAh AsAd"], [0.25, "QcJc"]]); players], "rake": null, "payoffs": null, "bunching": null})
@@ -251,7 +552,7 @@ mod tests {
 
     #[test]
     fn a_list_without_a_field_it_needs_is_refused_by_name() {
-        for path in ["/tree/pot", "/tree/stacks", "/tree/board", "/hands", "/rake", "/payoffs", "/bunching", "/rules"] {
+        for path in ["/tree/pot", "/tree/stacks", "/tree/board", "/hands", "/rake", "/payoffs", "/bunching", "/rules", "/ante", "/ante_type"] {
             let mut l = list(2);
             let (at, k) = path.rsplit_once('/').unwrap();
             l.pointer_mut(at).unwrap().as_object_mut().unwrap().shift_remove(k);
@@ -264,10 +565,20 @@ mod tests {
     }
 
     #[test]
+    fn a_list_without_its_ante_or_its_blinds_is_refused() {
+        for (k, x) in [("ante", Value::Null), ("ante_type", Value::Null), ("blinds_given", json!(false))] {
+            let mut l = list(2);
+            l[k] = x;
+            assert!(View::of(&l).unwrap_err().contains("a spot of the data says"), "{k}");
+        }
+    }
+
+    #[test]
     fn the_worth_of_the_pot_is_compared_within_a_millionth_of_it() {
-        let w = |lose: f64, win: f64| PotWorth { losing: vec![lose], winning: vec![win] };
+        let w = |lose: f64, win: f64| Some(PotWorth { won_by: vec![vec![win, lose], vec![lose, win]], all_in_won_by: vec![vec![win, lose]; 2] });
         assert!(same_worth(&w(0.2, 0.200001), &w(0.2, 0.200001 + 1e-13)));
         assert!(!same_worth(&w(0.2, 0.200001), &w(0.2, 0.200001 + 1e-11)));
-        assert!(!same_worth(&w(0.2, 0.3), &PotWorth { losing: vec![], winning: vec![] }));
+        assert!(!same_worth(&w(0.2, 0.3), &None) && same_worth(&None, &None));
+        assert_eq!(w(0.2, 0.3).unwrap().lose_win(), [[0.2, 0.3]; 2]);
     }
 }

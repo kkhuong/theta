@@ -4,12 +4,12 @@
 //! default of the program is asked: a default may change, a recipe may not.
 
 use super::arrays;
-use super::inputs::{floored, Drawn, CLASS169, MAX_PLAYERS};
+use super::drawn::{floored, Drawn, CLASS169, MAX_PLAYERS};
 use super::mixes::Engine;
 use serde_json::{json, Value};
 use theta_preflop::realize::Settings;
 
-/// (the operation, its arguments without how it is run) of a spot.
+/// (The operation, its arguments without how it is run) of a spot.
 pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value), String> {
     let two = d.players.len() == 2;
     let mut a = json!({"board": d.board, "pot": d.pot_bb, "bets": bets(s, two), "cap": s.bets.cap});
@@ -29,6 +29,11 @@ pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value)
         }
         a["rake"] = json!({"fraction": r.pct / 100.0, "cap": r.cap_bb});
     }
+    // The blinds and the ante of every spot, whether or not its payoffs read them: said, never filled in.
+    let t = &d.table;
+    t.ante.check()?;
+    (a["small_blind"], a["big_blind"]) = (json!(t.blinds.sb), json!(t.blinds.bb));
+    (a["ante"], a["ante_type"]) = (json!(t.ante.bb), json!(t.ante.ante_type()));
     payoffs(d, &behind, two, &mut a)?;
     a["bunching"] = folded(d, e)?;
     Ok((if two { "postflop_solve" } else { "postflop_solve_multiway" }, a))
@@ -40,6 +45,7 @@ pub fn run(players: usize, s: &Settings, e: &Engine, max_iterations: u32) -> Res
         ("dcfr", 2) => "dcfr",
         ("dcfr", 3) => "dcfr-g3",
         ("dcfr", 4) => "dcfr-g4",
+        ("dcfr+", 4) => "dcfr+",
         (a, g) => return Err(format!("{a} with averages weighted by t^{g}: no call says that")),
     };
     Ok(if players == 2 {
@@ -94,15 +100,11 @@ fn payoffs(d: &Drawn, behind: &[f64], two: bool, a: &mut Value) -> Result<(), St
         None => json!({"model": "icm", "payouts": ladder}),
     };
     let t = &d.table;
-    let ante_type = if t.ante.kind == "bb" { "bb_ante_first" } else { "regular" };
     if two {
         let mut table = match (&t.stacks_bb, &t.places) {
             (Some(s), Some(at)) => json!({"table_stacks": s, "seats": at}),
             _ => json!({"stacks": behind, "other_stacks": if field { &[] } else { others }}),
         };
-        if let Some(b) = &t.blinds {
-            (table["big_blind"], table["small_blind"], table["ante"], table["ante_type"]) = (json!(b.bb), json!(b.sb), json!(t.ante.bb), json!(ante_type));
-        }
         table["moving_button"] = json!(t.moving_button);
         a["table"] = table;
         return Ok(());
@@ -114,9 +116,6 @@ fn payoffs(d: &Drawn, behind: &[f64], two: bool, a: &mut Value) -> Result<(), St
         }
         _ if !field => a["others"] = json!(others),
         _ => {}
-    }
-    if let Some(b) = &t.blinds {
-        a["blinds"] = json!({"big_blind": b.bb, "small_blind": b.sb, "ante": t.ante.bb, "ante_type": ante_type});
     }
     a["moving_button"] = json!(t.moving_button);
     Ok(())
@@ -142,6 +141,7 @@ fn folded(d: &Drawn, e: &Engine) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::datagen::drawn::Ante;
     use crate::datagen::{draw_v3, mixes};
 
     fn kinds() -> Vec<mixes::Mix> {
@@ -179,7 +179,10 @@ mod tests {
         let d = m.draw.as_ref().unwrap().drawn(1).unwrap();
         let of = |d: &Drawn| call(d, m.solve.as_ref().unwrap(), m.engine.as_ref().unwrap()).unwrap().1;
         let first = of(&d);
-        let edits: [fn(&mut Drawn); 5] = [
+        let edits: [fn(&mut Drawn); 8] = [
+            |d| d.table.ante.bb += 0.5,
+            |d| d.table.ante = Ante { kind: if d.table.ante.kind == "all" { "bb" } else { "all" }.into(), bb: d.table.ante.bb.max(0.1) },
+            |d| d.table.blinds.sb = 0.25,
             |d| *d.payoff.stacks_bb.as_mut().unwrap().last_mut().unwrap() += 1.0,
             |d| d.payoff.ladder.as_mut().unwrap()[0] += 1.0,
             |d| d.players[1].1 += 1.0,

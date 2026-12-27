@@ -84,6 +84,8 @@ pub struct FlopFull {
     /// GPU solves: the terminal sums the kernel used, "split" (double-float) or "f32". None on the CPU.
     pub gpu_sums: Option<&'static str>,
     pub with: SolvedWith,
+    /// The game as it was built (`save::fingerprint_of`).
+    pub fingerprint: String,
     pub combos: Vec<Vec<usize>>,
     pub ev: Vec<Vec<f64>>,
     pub checkdown: Vec<Vec<f64>>,
@@ -133,6 +135,7 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
     let clock = Clock(Some(theta_runtime::os::process_cpu_seconds()));
     // The GPU keeps f32 rows.
     let mut game = (a.build)(BuildOptions { compressed: a.device == FlopDevice::Cpu, ..SMALL })?;
+    let fingerprint = crate::save::fingerprint_of(&game);
     game.set_fast_isomorphism(true);
     game.set_cfr_variant(a.variant);
     let evs = solve_built(game, &|| (a.checkdown)(SMALL), worth, a.pot, a.target_pct, a.max_iterations, Some(&mut trace), clock, a.device, Some(&mut gen))?;
@@ -158,6 +161,7 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
         gpu_refused: None,
         gpu_sums: gen.gpu_sums,
         with,
+        fingerprint,
         combos: evs.hands.iter().map(|v| v.iter().map(|h| h.0).collect()).collect(),
         ev: col(&evs.hands, |h| h.1),
         checkdown: col(&evs.hands, |h| h.2),

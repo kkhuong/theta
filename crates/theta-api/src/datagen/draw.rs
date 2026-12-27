@@ -75,6 +75,8 @@ pub struct DrawV1 {
     /// Tournament mixes: the tournament around the pot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tournament: Option<TournamentV1>,
+    /// The blinds and the ante the spots say they have.
+    pub stakes: super::drawn::Stakes,
 }
 
 /// The tournament draw of an ICM / FGS mix.
@@ -221,6 +223,7 @@ pub(super) fn class_range(rng: &mut IntRng, class_order: &[usize], width_bp: [u6
 impl DrawV1 {
     /// Checks the parameters once (the draw itself then cannot fail).
     pub fn check(&self) -> Result<(), String> {
+        self.stakes.check()?;
         if self.version != "int-v1" {
             return Err(format!("draw version {:?}: this build knows int-v1", self.version));
         }
@@ -287,7 +290,7 @@ impl DrawV1 {
             flop_total: total,
             spr_centi,
             pot_bb: self.pot_bb,
-            range_format: super::inputs::CLASS169.into(),
+            range_format: super::drawn::CLASS169.into(),
             ranges,
             tour,
             v3: None,
@@ -321,6 +324,8 @@ pub struct DrawV2 {
     pub combo_jitter_permille: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tournament: Option<TournamentV1>,
+    /// As int-v1's.
+    pub stakes: super::drawn::Stakes,
 }
 
 /// The 24 permutations of the four suits, in lexicographic order.
@@ -409,10 +414,12 @@ pub(super) fn pick_flop(rng: &mut IntRng) -> (usize, u64) {
 
 impl DrawV2 {
     pub fn check(&self) -> Result<(), String> {
+        self.stakes.check()?;
         if self.version != "int-v2" {
             return Err(format!("draw version {:?}: int-v2 expected", self.version));
         }
         let v1 = DrawV1 {
+            stakes: self.stakes.clone(),
             version: "int-v1".into(),
             seed: self.seed,
             class_order: self.class_order.clone(),
@@ -473,7 +480,7 @@ impl DrawV2 {
             flop_total: total,
             spr_centi,
             pot_bb: self.pot_bb,
-            range_format: super::inputs::COMBO1326.into(),
+            range_format: super::drawn::COMBO1326.into(),
             ranges,
             tour,
             v3: None,

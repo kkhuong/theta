@@ -1,10 +1,10 @@
 //! The re-solve check (`theta datagen resolve-check`, run by .github/workflows/fleet-resolve.yml): for every shard
 //! not checked before, validate every record and re-solve about 1 % of them with today's code from the record's own
-//! complete spot (`inputs`), on the other device when asked, flagging outputs that disagree beyond the two
+//! complete spot (`inputs`, `run`), on the other device when asked, flagging outputs that disagree beyond the two
 //! solves' error bars ([`compare`]). The result (counts only, no values) is what the fleet page shows.
 
 use super::blocks::Blocks;
-use super::inputs::Inputs;
+use super::form::Spot;
 use super::hub::Store;
 use super::mixes::{self, Mix};
 use super::record::{self, Expect};
@@ -31,13 +31,16 @@ pub struct Comparison {
     pub agree: bool,
 }
 
-pub fn compare(inputs: &Inputs, old: &Outputs, new: &Outputs, tolerance_pct: f64) -> Result<Comparison, String> {
+pub fn compare(spot: &Spot, old: &Outputs, new: &Outputs, tolerance_pct: f64) -> Result<Comparison, String> {
     if old.level != "combo" || new.level != "combo" || old.n != new.n || old.players.len() != new.players.len() {
         return Err("outputs of different shapes".into());
     }
-    let order = arrays::unblocked_combos(&arrays::board_cards(&inputs.board)?);
-    let w = inputs.solver_weights()?;
-    let pot = inputs.pot_bb;
+    if old.fingerprint != new.fingerprint {
+        return Err(format!("another game was built from the record's list: fingerprint {} there, {} here", old.fingerprint, new.fingerprint));
+    }
+    let v = spot.view()?;
+    let order = arrays::unblocked_combos(&arrays::board_cards(&v.board)?);
+    let (w, pot) = (&v.weights, v.pot);
     let (mut diff, mut bar) = (0.0f64, 0.0f64);
     let mut agree = true;
     for (p, weights) in w.iter().enumerate().take(old.players.len()) {
@@ -64,8 +67,8 @@ pub fn compare(inputs: &Inputs, old: &Outputs, new: &Outputs, tolerance_pct: f64
     Ok(Comparison { diff_pct: diff, bar_pct: bar, agree })
 }
 
-/// The re-solver: a record's inputs and the device that made it (to solve on the other one).
-pub type ResolveFn<'a> = &'a dyn Fn(&Inputs, &str) -> Result<Solved, String>;
+/// The re-solver: a record's spot and the device that made it (to solve on the other one).
+pub type ResolveFn<'a> = &'a dyn Fn(&Spot, &str) -> Result<Solved, String>;
 
 /// Re-solves one record of the dataset outside block `not_block` (datagen-ci): the `pick`-th shard (mod their
 /// count) of an open or proposed mix, its first record with combo outputs. None when there is none yet.
@@ -88,8 +91,8 @@ pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block:
         }
         let rec: record::Record = serde_json::from_str(&line).map_err(|e| e.to_string())?;
         let Some(old) = rec.outputs.as_ref().filter(|x| x.level == "combo") else { continue };
-        let out = solve(&rec.inputs, &rec.device)?;
-        let c = compare(&rec.inputs, old, &out.outputs, tolerance_for(tolerance_pct, &rec, out.device))?;
+        let out = solve(&rec.spot, &rec.device)?;
+        let c = compare(&rec.spot, old, &out.outputs, tolerance_for(tolerance_pct, &rec, out.device))?;
         return Ok(Some(json!({"shard": s.path(), "mix": rec.mix, "n": rec.n, "device": rec.device, "resolved_on": out.device, "diff_pct": c.diff_pct, "bar_pct": c.bar_pct, "agree": c.agree})));
     }
     Ok(None)
@@ -174,10 +177,10 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
             // Re-solved from the record's own complete spot alone (imports: class-level, not re-solved).
             let rec: record::Record = serde_json::from_str(&line).map_err(|e| e.to_string())?;
             let Some(old) = rec.outputs.as_ref().filter(|x| x.level == "combo") else { continue };
-            match solve(&rec.inputs, &rec.device) {
+            match solve(&rec.spot, &rec.device) {
                 Ok(out) => {
                     bump(entry, "resolved");
-                    let c = compare(&rec.inputs, old, &out.outputs, tolerance_for(o.tolerance, &rec, out.device)).unwrap_or(Comparison { diff_pct: f64::INFINITY, bar_pct: 0.0, agree: false });
+                    let c = compare(&rec.spot, old, &out.outputs, tolerance_for(o.tolerance, &rec, out.device)).unwrap_or(Comparison { diff_pct: f64::INFINITY, bar_pct: 0.0, agree: false });
                     if !c.agree {
                         bump(entry, "disagreements");
                     }

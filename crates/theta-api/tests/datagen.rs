@@ -11,7 +11,8 @@ use theta_api::datagen::arrays;
 use theta_api::datagen::blocks::Blocks;
 use theta_api::datagen::draw::{strength_order, Spot};
 use theta_api::datagen::hub::{DryRunStore, HfToken, HubStore, Store};
-use theta_api::datagen::inputs::{Inputs, CLASS169, COMBO1326};
+use theta_api::datagen::drawn::{floored, CLASS169, COMBO1326};
+use theta_api::datagen::form;
 use theta_api::datagen::mixes::{self, Mix};
 use theta_api::datagen::record::{self, Expect, Record};
 use theta_api::datagen::shard::{self, ShardName};
@@ -39,7 +40,6 @@ fn the_built_in_mixes_load_and_their_class_order_is_todays_strength_order() {
     for id in [1, 2, 3, 4, 6, 7, 8] {
         assert_eq!(mix(id).draw.as_ref().unwrap().class_order(), order.as_slice(), "mix {id}");
     }
-    assert!(mix(1).ranges_per_class() && !mix(3).ranges_per_class() && mix(5).ranges_per_class());
     // No mix is open before the pre-flight gate passes.
     if theta_api::datagen::preflight::run().is_err() {
         assert!(mixes().iter().all(|m| m.entry.status != "open"), "a mix is open but the pre-flight gate fails");
@@ -223,21 +223,38 @@ fn refuses_inputs_that_do_not_redraw() {
     fixed_rules();
     for m in [2, 3] {
         let mut r = good_record(m, 33);
-        r.inputs.pot_bb += 1.0;
+        edit_list(&mut r.spot, |v| v["tree"]["pot"] = json!(11.0));
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         let mut r = good_record(m, 33);
-        r.inputs = Inputs::new(mix(m), 34).unwrap();
-        r.outputs = Some(fake_outputs(&r.inputs, 0.0, true));
+        r.spot = form::Spot::new(mix(m), 34).unwrap();
+        r.outputs = Some(fake_outputs(&r.spot, 0.0, true));
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         let mut r = good_record(m, 33);
-        let mut w = arrays::to_u16s(&r.inputs.players[0].range).unwrap();
-        let k = w.iter().position(|&x| x > 0).unwrap();
-        w[k] -= 1;
-        r.inputs.players[0].range = arrays::u16s(&w);
+        // One hand's weight.
+        edit_list(&mut r.spot, |v| {
+            let (hands, pair) = (&mut v["hands"][0], json!([0.123, "AsAd"]));
+            for x in hands.as_array_mut().unwrap() {
+                x[1] = json!(x[1].as_str().unwrap().split(' ').filter(|h| *h != "AsAd").collect::<Vec<_>>().join(" "));
+            }
+            let mut list: Vec<Value> = hands.as_array().unwrap().iter().filter(|x| x[1] != "").cloned().collect();
+            list.push(pair);
+            *hands = json!(list);
+        });
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         let mut r = good_record(m, 33);
-        r.inputs.draw.as_mut().unwrap().provenance["width_bp"][0] = json!(1);
+        r.spot.beside.draw.as_mut().unwrap().provenance["width_bp"][0] = json!(1);
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
+        // The ante, who pays it, a blind; how it is run.
+        for (k, x) in [("ante", json!(0.5)), ("ante_type", json!("every_player")), ("small_blind", json!(0.25))] {
+            let mut r = good_record(m, 33);
+            edit_list(&mut r.spot, |v| v[k] = x);
+            assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch", "{k}");
+        }
+        for f in [(|r| r.check_every += 1) as fn(&mut form::Run), |r| r.averaging = 4, |r| r.target.max_iterations += 1, |r| r.target.accuracy_of = "another".into(), |r| r.storage = "f32".into()] {
+            let mut r = good_record(m, 33);
+            f(r.spot.run.as_mut().unwrap());
+            assert!(["redraw_mismatch", "settings"].contains(&refusal(&r, &Expect::default())));
+        }
     }
 }
 
@@ -283,9 +300,9 @@ fn refuses_non_finite_values_and_broken_invariants() {
 #[test]
 fn refuses_an_icm_checkdown_above_the_pot_and_a_nan_root_action_ev() {
     let mut r = good_record(2, 3);
-    let (pot, lose, swing) = (r.inputs.pot_bb, r.inputs.players[0].lose, r.inputs.players[0].swing);
-    let room = 1.0 - lose - swing;
-    assert!(room > 1e-3, "this spot's winner of the pot is short of first prize ({lose} + {swing})");
+    let (v, [lose, win]) = (r.spot.view().unwrap(), r.spot.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win()[0]);
+    let (pot, swing, room) = (v.pot, win - lose, v.payouts[0] - win);
+    assert!(room > 1e-3 * v.payouts[0], "this spot's winner of the pot is short of first prize ({win})");
     // Half-way between winning the pot and the whole prize pool: in the pool, above the pot.
     let v = pot * (1.0 + 0.5 * room / swing);
     assert!(v > 1.01 * pot);
@@ -302,7 +319,7 @@ fn refuses_an_icm_checkdown_above_the_pot_and_a_nan_root_action_ev() {
 #[test]
 fn unconverged_and_failed_solves_are_kept_but_a_converged_claim_above_target_is_refused() {
     let mut r = good_record(1, 3);
-    let i = r.inputs.clone();
+    let i = r.spot.clone();
     r.outputs = Some(fake_outputs(&i, 0.0, false));
     let v = check(&r, &Expect::default()).unwrap();
     assert!(v.unconverged && !v.failed);
@@ -327,7 +344,7 @@ fn refuses_the_wrong_mix() {
     let mut r = good_record(1, 3);
     (r.mix, r.tags) = (3, mix(3).tags.clone());
     r.mix_sha256 = mix(3).entry.sha256.clone();
-    assert_eq!(refusal(&r, &Expect::default()), "range_format");
+    assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
     let mut f = good_record(1, 3);
     f.mix = 0;
     assert_eq!(refusal(&f, &Expect::default()), "wrong_mix");
@@ -347,7 +364,7 @@ fn refuses_malformed_records() {
     s.outputs = None;
     assert_eq!(refusal(&s, &Expect::default()), "schema");
     let mut s = good_record(1, 3);
-    s.inputs.players.push(s.inputs.players[0].clone());
+    s.spot.beside.players.push(s.spot.beside.players[0].clone());
     assert_eq!(refusal(&s, &Expect::default()), "schema");
 }
 
@@ -410,11 +427,12 @@ fn header(m: u32, name: &ShardName, lines: &Path) -> Value {
     record::shard_header(mix(m), name, &mixes::sha256_hex(&std::fs::read(lines).unwrap()))
 }
 
-fn spr_centi(i: &Inputs) -> u64 {
-    (i.eff_stack_bb() / i.pot_bb * 100.0).round() as u64
+fn spr_centi(i: &form::Spot) -> u64 {
+    let v = i.view().unwrap();
+    (v.eff_stack() / v.pot * 100.0).round() as u64
 }
 
-fn fake_solve(i: &Inputs) -> Result<Solved, String> {
+fn fake_solve(i: &form::Spot) -> Result<Solved, String> {
     Ok(fake_solved(i, spr_centi(i) as f64 / 1e4, true))
 }
 
@@ -504,7 +522,7 @@ fn the_worker_skips_reserved_numbers_and_keeps_failed_and_unconverged_solves() {
     let base = 16_777_216u64;
     b.reserved.push(theta_api::datagen::blocks::Reserved { from: base + 1, to: base + 2, mixes: vec![1], why: "test".into() });
     let calls = std::sync::atomic::AtomicU64::new(0);
-    let solve = |i: &Inputs| -> Result<Solved, String> {
+    let solve = |i: &form::Spot| -> Result<Solved, String> {
         match calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
             0 => Ok(fake_solved(i, f64::NAN, true)),
             1 => Ok(fake_solved(i, 0.0, false)),
@@ -552,7 +570,7 @@ fn the_worker_refuses_legacy_imports_proposed_unlisted_blocks_and_the_gpu() {
     assert!(e.contains("CPU only"), "{e}");
     // A GPU solve that did not use split sums (as a CubeCL f32 fallback reports) is never labels.
     let (w4, h4) = (TempDir::new("datagen-gs"), TempDir::new("datagen-gh"));
-    let gpu_f32 = |i: &Inputs| -> Result<Solved, String> { Ok(Solved { outputs: fake_outputs(i, 0.0, true), device: "gpu", gpu_refused: None, gpu_sums: Some("f32") }) };
+    let gpu_f32 = |i: &form::Spot| -> Result<Solved, String> { Ok(Solved { outputs: fake_outputs(i, 0.0, true), device: "gpu", gpu_refused: None, gpu_sums: Some("f32") }) };
     let mut o = opts(w4.path(), 1, 1, 0, 1);
     o.max_spots = Some(1);
     worker::run(&o, mixes(), blocks(), &DryRunStore { root: h4.path().to_path_buf() }, &gpu_f32, "cpu").unwrap();
@@ -876,16 +894,16 @@ fn the_resolve_check_validates_resolves_flags_and_skips_checked_shards() {
     // A shard someone tampered with: one record's inputs do not redraw.
     let tampered = ShardName { kind: mix(1).tags.path(), mix: 1, block: 1, slot: 0, of: 1, first: 16_777_216 + 100, last: 16_777_216 + 100, count: 1 };
     let mut r = good_record(1, 16_777_216 + 100);
-    r.inputs.pot_bb += 1.0;
+    edit_list(&mut r.spot, |v| v["tree"]["pot"] = json!(11.0));
     let p = scratch.path().join("t.jsonl");
     std::fs::write(&p, line(&r) + "\n").unwrap();
     std::fs::create_dir_all(hub.path().join(ShardName::dir(&mix(1).tags.path(), 1, 1, 0))).unwrap();
     shard::compress(&p, &hub.path().join(tampered.path()), &header(1, &tampered, &p)).unwrap();
     // The re-solve agrees for even spr values and is far off (beyond the error bar) for odd ones; from the inputs alone.
-    let solve = |i: &Inputs, made_on: &str| -> Result<Solved, String> {
+    let solve = |i: &form::Spot, made_on: &str| -> Result<Solved, String> {
         assert_eq!(made_on, "cpu");
         let s = spr_centi(i);
-        Ok(if s.is_multiple_of(2) { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.1 * i.pot_bb, true) })
+        Ok(if s.is_multiple_of(2) { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.1 * i.view().unwrap().pot, true) })
     };
     let co = CheckOptions { per_10000: 10_000, max_shards: 4, tolerance: 0.02, git: "abc".into() };
     let first = check::run(&store, mixes(), blocks(), None, &co, &solve, &scratch.path().join("s")).unwrap();
@@ -910,7 +928,7 @@ fn the_resolve_check_validates_resolves_flags_and_skips_checked_shards() {
 fn a_resolve_agrees_within_the_error_bar_and_the_bar_depends_on_the_device() {
     use theta_api::datagen::check::{compare, tolerance_for};
     let r = good_record(1, 3);
-    let i = &r.inputs;
+    let i = &r.spot;
     // Solves without an error of their own: every best response is the EV.
     let exact = |value: f64| {
         let mut o = fake_outputs(i, value, true);
@@ -918,7 +936,7 @@ fn a_resolve_agrees_within_the_error_bar_and_the_bar_depends_on_the_device() {
         o
     };
     let a = exact(0.0);
-    let pot = i.pot_bb;
+    let pot = i.view().unwrap().pot;
     // 0.05 % of the pot apart: disagrees with no slack, agrees with 0.1 % slack.
     let b = exact(0.0005 * pot);
     let c = compare(i, &a, &b, 0.0).unwrap();
@@ -1043,66 +1061,62 @@ fn shards_are_filed_by_kind_with_a_header_and_statuses_carry_the_tags() {
 
 #[test]
 fn records_carry_their_complete_spot() {
-    fixed_rules();
     for m in [1, 2, 3, 4] {
         let mx = mix(m);
         let spot = draw(m, 16_777_216 + 7);
-        let i = Inputs::new(mx, 16_777_216 + 7).unwrap();
-        // Ranges lossless as u16, per player in action order; the solver's floored weights beside them.
-        assert_eq!(i.players.iter().map(|p| p.seat.as_str()).collect::<Vec<_>>(), ["oop", "ip"]);
+        let s = form::Spot::new(mx, 16_777_216 + 7).unwrap();
+        let (v, b, list) = (s.view().unwrap(), &s.beside, s.inputs.json());
+        assert_eq!(b.players.iter().map(|p| p.seat.as_str()).collect::<Vec<_>>(), ["oop", "ip"]);
+        // The list has the very weights the draw gives after the floor.
+        let floor = mx.solve.as_ref().unwrap().floor;
         for p in 0..2 {
-            assert_eq!(arrays::to_u16s(&i.players[p].range).unwrap(), spot.ranges[p]);
+            assert_eq!(v.weights[p], floored(&spot.range_format, &spot.ranges[p], floor).unwrap(), "mix {m}");
         }
-        let w = i.solver_weights().unwrap();
-        let floor = mx.solve.as_ref().unwrap().floor as f32;
-        assert!(w.iter().flatten().all(|&x| (floor..=1.0).contains(&x)));
-        assert_eq!((i.board.as_str(), i.canonical_board.as_deref().unwrap(), i.suit_perm.as_deref().unwrap()), (spot.board.as_str(), spot.canonical.as_str(), spot.suit_perm.as_str()));
-        assert_eq!(i.pot_bb, spot.pot_bb as f64);
-        assert_eq!(i.tree.flop, mx.solve.as_ref().unwrap().bets.flop);
-        assert_eq!(i.floor, mx.solve.as_ref().unwrap().floor);
-        assert_eq!(i.draw.as_ref().unwrap().provenance, serde_json::to_value(&spot.provenance).unwrap());
-        assert!(i.table.blinds.is_none(), "these mixes draw the flop pot directly");
+        assert_eq!(b.floor, floor);
+        assert_eq!((v.board.as_str(), b.canonical_board.as_deref().unwrap(), b.suit_perm.as_deref().unwrap()), (spot.board.as_str(), spot.canonical.as_str(), spot.suit_perm.as_str()));
+        assert_eq!(v.pot, spot.pot_bb as f64);
+        assert_eq!(list["tree"]["bets"][0][0]["bet"], json!(mx.solve.as_ref().unwrap().bets.flop));
+        assert_eq!(b.draw.as_ref().unwrap().provenance, serde_json::to_value(&spot.provenance).unwrap());
+        // The money is said, though no payoff here reads it.
+        assert_eq!((&list["small_blind"], &list["big_blind"], &list["blinds_given"]), (&json!(0.5), &json!(1.0), &json!(true)));
+        assert_eq!((&list["ante"], &list["ante_type"]), (&json!(1.0), &json!("big_blind_ante_first")));
         if mx.kind == mixes::Kind::HuIcm {
             let t = spot.tour.as_ref().unwrap();
-            let p = &i.payoff;
-            assert_eq!(p.kind, "icm");
-            assert_eq!(p.stacks_bb.as_ref().unwrap().len(), 2 + t.others_centi.len());
-            assert_eq!(p.players_left, Some(2 + t.others_centi.len() as u32));
-            assert_eq!(theta_api::datagen::pays::flop_icm(&i).unwrap().unwrap(), spot.flop_icm().unwrap());
-            assert!(i.players.iter().all(|x| x.lose >= 0.0 && x.swing > 0.0 && x.lose + x.swing <= 1.0 + 1e-9));
+            assert_eq!((v.payoff.as_str(), v.others.len()), ("icm", t.others_centi.len()));
+            assert_eq!(v.payouts, t.payout_weights.iter().map(|&w| w as f64).collect::<Vec<_>>());
+            let top = v.payouts[0];
+            assert!(s.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win().iter().all(|[lose, win]| *lose >= 0.0 && win > lose && *win <= top * (1.0 + 1e-9)));
         } else {
-            assert!(i.payoff.kind == "chip" && i.payoff.ladder.is_none() && i.rake.is_none());
-            assert!(i.players.iter().all(|x| (x.lose, x.swing) == (0.0, i.pot_bb)));
+            assert!(v.payoff == "chip" && list["payoffs"].is_null() && list["rake"].is_null() && s.run.as_ref().unwrap().pot_worth.is_none());
         }
     }
 }
 
-/// Each player's own chips behind: under ICM the tournament's two stacks (one covers the other), the same numbers
-/// as payoff.stacks_bb and the solver's ICM; the effective stack is the drawn SPR x pot to the bit.
+/// Each player's own chips behind: under ICM the tournament's two stacks (one covers the other), the same numbers in the list's
+/// table and beside it; the effective stack is the drawn SPR x pot to the bit.
 #[test]
 fn records_carry_each_players_own_stack() {
-    fixed_rules();
     let mut covered = 0;
     for m in [1, 2, 3, 4] {
         for n in 16_777_216..16_777_216 + 40 {
             let spot = draw(m, n);
-            let i = Inputs::new(mix(m), n).unwrap();
-            assert!(i.solvable().is_ok());
-            assert_eq!(i.eff_stack_bb(), (spot.spr_centi * spot.pot_bb) as f64 / 100.0, "mix {m} spot {n}");
+            let s = form::Spot::new(mix(m), n).unwrap();
+            s.solvable().unwrap();
+            let v = s.view().unwrap();
+            assert_eq!(v.eff_stack(), (spot.spr_centi * spot.pot_bb) as f64 / 100.0, "mix {m} spot {n}");
+            assert_eq!(v.behind, s.beside.players.iter().map(|p| p.behind).collect::<Vec<_>>(), "mix {m} spot {n}");
             if let Some(t) = &spot.tour {
-                let own: Vec<f64> = t.behind_centi.iter().map(|&c| c as f64 / 100.0).collect();
-                assert_eq!(i.behind(), own, "mix {m} spot {n}");
-                assert_eq!(i.payoff.stacks_bb.as_ref().unwrap()[..2], own[..]);
-                covered += usize::from(own[0] != own[1]);
+                assert_eq!(v.behind, t.behind_centi.iter().map(|&c| c as f64 / 100.0).collect::<Vec<_>>(), "mix {m} spot {n}");
+                covered += usize::from(v.behind[0] != v.behind[1]);
             } else {
-                assert_eq!(i.players[0].behind_bb, i.players[1].behind_bb);
+                assert_eq!(v.behind[0], v.behind[1]);
             }
         }
     }
     assert!(covered > 20, "{covered} ICM spots where one stack covers the other");
 }
 
-/// The hard rule: a record made by the real solver, read back as JSON, solved again from its `inputs` alone (no
+/// The hard rule: a record made by the real solver, read back as JSON, solved again from its own spot (`inputs`, `run`) alone (no
 /// mix, no draw, no seed) gives the same outputs.
 #[test]
 fn a_record_is_solved_again_from_its_own_fields_and_matches() {
@@ -1110,7 +1124,7 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
     use theta_postflop::realize::FlopDevice;
     let (work, hub) = (TempDir::new("datagen-sa"), TempDir::new("datagen-sb"));
     let store = DryRunStore { root: hub.path().to_path_buf() };
-    let real = |i: &Inputs| theta_api::datagen::solve::solve_inputs(i, FlopDevice::Cpu);
+    let real = |i: &form::Spot| theta_api::datagen::solve::solve_spot(i, FlopDevice::Cpu);
     for m in [1, 2] {
         let mut o = opts(work.path(), m, 1, 0, 1);
         o.max_spots = Some(1);
@@ -1123,8 +1137,9 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
         let old = r.outputs.as_ref().unwrap_or_else(|| panic!("mix {}: {:?}", r.mix, r.error));
         assert_eq!(old.n, 1176);
         assert!(old.decisions.len() > 2 && old.decisions[0].line.is_empty());
-        assert_eq!(old.players.iter().all(|p| p.chip_ev.is_some()), r.inputs.payoff.kind == "icm");
-        let again = theta_api::datagen::solve::solve_inputs(&r.inputs, FlopDevice::Cpu).unwrap().outputs;
+        assert_eq!(old.players.iter().all(|p| p.chip_ev.is_some()), r.tags.payoff == "icm");
+        let again = theta_api::datagen::solve::solve_spot(&r.spot, FlopDevice::Cpu).unwrap().outputs;
+        assert!(again.fingerprint == old.fingerprint && old.fingerprint.len() == 64);
         for p in 0..2 {
             assert_eq!(again.players[p].ev, old.players[p].ev, "mix {}", r.mix);
             assert_eq!(again.players[p].br, old.players[p].br);
@@ -1143,38 +1158,72 @@ fn a_noisy_icm_record_is_solved_again_from_its_own_fields_and_matches() {
     fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let n = (16_777_216..16_777_216 + 200).find(|&n| draw(4, n).provenance.combo_noise).expect("a noisy spot");
-    let mut i = Inputs::new(mix(4), n).unwrap();
-    assert_eq!((i.payoff.kind.as_str(), i.range_format.as_str()), ("icm", COMBO1326));
-    (i.solver.max_iterations, i.solver.retry_max_iterations) = (40, 0);
-    let first = theta_api::datagen::solve::solve_inputs(&i, FlopDevice::Cpu).unwrap().outputs;
-    let back: Inputs = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
+    let mut i = form::Spot::new(mix(4), n).unwrap();
+    assert_eq!(i.view().unwrap().payoff, "icm");
+    cut(&mut i, 40, None);
+    let first = theta_api::datagen::solve::solve_spot(&i, FlopDevice::Cpu).unwrap().outputs;
+    let back: form::Spot = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
     assert_eq!(back, i);
-    let mut again = theta_api::datagen::solve::solve_inputs(&back, FlopDevice::Cpu).unwrap().outputs;
+    let mut again = theta_api::datagen::solve::solve_spot(&back, FlopDevice::Cpu).unwrap().outputs;
     (again.seconds, again.peak_rss_bytes) = (first.seconds, first.peak_rss_bytes);
     assert!(first.players.iter().all(|p| p.chip_ev.is_some() && p.snap.is_some()));
     assert_eq!(again, first);
 }
 
+/// A recipe that draws by class gives every combo of a class its class's weight.
 #[test]
-fn range_formats_class169_for_class_draws_combo1326_otherwise() {
-    fixed_rules();
-    let i = Inputs::new(mix(1), 16_777_216 + 11).unwrap();
-    assert_eq!(i.range_format, CLASS169);
-    let j = Inputs::new(mix(3), 16_777_216 + 11).unwrap();
-    assert_eq!(j.range_format, COMBO1326);
-    assert!(record::check_range_format(&i, true).is_ok());
-    assert_eq!(record::check_range_format(&i, false).unwrap_err().code(), "range_format");
-    assert!(record::check_range_format(&j, false).is_ok() && record::check_range_format(&j, true).is_ok());
-    // class169 expands to every combo of its class at its weight.
-    let w = arrays::to_u16s(&i.players[0].range).unwrap();
-    let f = theta_api::datagen::inputs::floored(CLASS169, &w, 0.0).unwrap();
+fn class_weights_go_to_every_combo_of_the_class() {
+    let d = mix(1).draw.as_ref().unwrap().drawn(16_777_216 + 11).unwrap();
+    assert_eq!(d.range_format, CLASS169);
+    assert_eq!(mix(3).draw.as_ref().unwrap().drawn(16_777_216 + 11).unwrap().range_format, COMBO1326);
+    let (w, f) = (&d.players[0].2, floored(CLASS169, &d.players[0].2, 0.0).unwrap());
     let combos = theta_preflop::hands::combos();
     for k in 0..1326 {
         assert_eq!(f[k], w[combos.class[k] as usize] as f32 / 10_000.0);
     }
-    let mut r = good_record(1, 16_777_216 + 11);
-    r.inputs.range_format = "per-class".into();
-    assert_eq!(refusal(&r, &Expect::default()), "schema");
+}
+
+/// An ante or its payer that a recipe, a draw or a file of spots does not say is refused, never filled in.
+#[test]
+fn a_spot_without_its_ante_or_who_pays_it_is_refused() {
+    let edited = |f: &dyn Fn(&mut Value)| {
+        let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
+        f(&mut v["mixes"][2]["recipe"]);
+        v["mixes"][2]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][2]["recipe"]));
+        mixes::parse(&v.to_string()).map(|_| ())
+    };
+    edited(&|_| ()).unwrap();
+    for path in ["/draw/stakes", "/draw/stakes/ante", "/draw/stakes/ante/kind", "/draw/stakes/ante/bb", "/draw/stakes/bb", "/draw/stakes/sb"] {
+        let (at, k) = path.rsplit_once('/').unwrap();
+        let e = edited(&|r| drop(r.pointer_mut(at).unwrap().as_object_mut().unwrap().shift_remove(k))).unwrap_err();
+        assert!(e.contains(&format!("missing field `{k}`")), "{path}: {e}");
+    }
+    let e = edited(&|r| r["draw"]["stakes"]["ante"]["kind"] = json!("any")).unwrap_err();
+    assert!(e.contains("say who pays it"), "{e}");
+    assert!(edited(&|r| r["draw"]["stakes"]["ante"]["kind"] = json!("none")).unwrap_err().contains("a size with a payer"));
+    // The draw itself, where a program changes it.
+    let mut d = mix(2).draw.as_ref().unwrap().drawn(5).unwrap();
+    d.table.ante.kind = String::new();
+    assert!(form::Spot::of(mix(2), d).unwrap_err().contains("say who pays it"));
+    // A record whose list leaves the ante open.
+    let mut r = good_record(2, 33);
+    edit_list(&mut r.spot, |v| (v["ante"], v["ante_type"]) = (Value::Null, Value::Null));
+    let e = r.spot.view().unwrap_err();
+    assert!(e.contains("says its ante"), "{e}");
+}
+
+/// A file of data and every trainer's line say what they were made for; the payoffs' method is named as a file names it.
+#[test]
+fn data_say_what_they_were_made_for() {
+    let name = ShardName { kind: mix(2).tags.path(), mix: 2, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
+    let h = record::shard_header(mix(2), &name, "");
+    assert_eq!((&h["made_for"]["net"], &h["made_for"]["payoff"], &h["made_for"]["engine"]["algorithm"]), (&json!("flop-leaf"), &json!("icm"), &json!("dcfr")));
+    assert!(h["made_for"]["ante"].as_str().unwrap().contains("big blind ante"));
+    let r = good_record(6, (0..400).find(|&n| draw(6, n).v3.unwrap().players_left > 10).unwrap());
+    let l = theta_api::datagen::export::trainer_line(&r).unwrap();
+    let m = &l["made_for"];
+    assert_eq!((&m["model"], &m["method"], &m["rules"], &m["ante_type"]), (&json!("mtt_icm"), &r.spot.inputs.json()["payoffs"]["model"]["method"], &json!("fixed"), &r.spot.inputs.json()["ante_type"]));
+    assert!(m["method"].is_string() && m["method_chosen"].is_string(), "{m}");
 }
 
 #[test]
@@ -1226,7 +1275,7 @@ fn datagen_ci_solves_one_spot_in_its_block_and_resolves_another_blocks_record() 
     }
     // A record of block 1 to re-solve, made by the real solver.
     let store = DryRunStore { root: hub.path().to_path_buf() };
-    let real = |i: &Inputs| theta_api::datagen::solve::solve_inputs(i, theta_postflop::realize::FlopDevice::Cpu);
+    let real = |i: &form::Spot| theta_api::datagen::solve::solve_spot(i, theta_postflop::realize::FlopDevice::Cpu);
     let mut o = opts(&work.path().join("w"), 1, 1, 0, 1);
     o.max_spots = Some(1);
     worker::run(&o, mixes(), blocks(), &store, &real, "cpu").unwrap();
@@ -1260,12 +1309,10 @@ fn record_size_breakdown() {
         let mut raw_arrays: Vec<Vec<u8>> = Vec::new();
         for n in 16_777_216..16_777_216 + 3 {
             let mut r = good_record(m, n);
-            r.inputs.solver.max_iterations = 60;
-            r.inputs.solver.retry_max_iterations = 0;
-            let s = theta_api::datagen::solve::solve_inputs(&r.inputs, FlopDevice::Cpu).unwrap();
-            r.outputs = Some(s.outputs);
-            r.inputs.solver.max_iterations = mix(m).solve.as_ref().unwrap().max_iterations;
-            r.inputs.solver.retry_max_iterations = mix(m).retry_max_iterations;
+            let run = r.spot.run.clone();
+            cut(&mut r.spot, 60, None);
+            r.outputs = Some(theta_api::datagen::solve::solve_spot(&r.spot, FlopDevice::Cpu).unwrap().outputs);
+            r.spot.run = run;
             lines.push(serde_json::to_value(&r).unwrap());
         }
         let shard = |ls: &[Value]| ls.iter().map(|v| v.to_string() + "\n").collect::<String>().into_bytes();
@@ -1340,10 +1387,5 @@ fn record_size_breakdown() {
             }
         }
         println!("  snap + br, byte planes: as is {:.1} KB, XOR ev {:.1} KB per record", z(&as_is) / k / 1e3, z(&xored) / k / 1e3);
-        let solver_derived = lines.iter().all(|l| {
-            let i: Inputs = serde_json::from_value(l["inputs"].clone()).unwrap();
-            (0..2).all(|p| arrays::f32s(&theta_api::datagen::inputs::floored(&i.range_format, &arrays::to_u16s(&i.players[p].range).unwrap(), i.floor).unwrap()) == i.players[p].solver_range)
-        });
-        println!("  solver_ranges == floored(ranges, floor) in every record: {solver_derived}");
     }
 }

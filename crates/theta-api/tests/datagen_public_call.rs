@@ -8,9 +8,10 @@ mod datagen_common;
 use datagen_common::fixed_rules;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use theta_api::datagen::inputs::{Drawn, Inputs};
+use theta_api::datagen::drawn::Drawn;
+use theta_api::datagen::form::Spot;
 use theta_api::datagen::mixes::{self, Mix};
-use theta_api::datagen::solve::{solve_inputs, Outputs};
+use theta_api::datagen::solve::{solve_spot, Outputs};
 use theta_api::datagen::{arrays, call};
 use theta_postflop::realize::FlopDevice;
 
@@ -27,16 +28,20 @@ struct Said {
     actions: usize,
 }
 
-fn of_record(i: &Inputs, o: &Outputs) -> Said {
-    // Under ICM a record counts prizes in shares of their sum, the call in the unit they were given in.
-    let unit = if i.payoff.kind == "icm" { i.payoff.ladder.as_ref().unwrap().iter().sum::<f64>() } else { 1.0 };
-    let order = arrays::unblocked_combos(&arrays::board_cards(&i.board).unwrap());
-    let ev = o.players.iter().zip(&i.players).map(|(p, x)| {
-        let v = arrays::to_f32s(&p.ev).unwrap();
+/// Per player: what losing the pot leaves and what winning it adds (chips: 0 and the pot).
+fn worth(i: &Spot) -> Vec<[f64; 2]> {
+    let v = i.view().unwrap();
+    i.run().unwrap().pot_worth.as_ref().map_or(vec![[0.0, v.pot]; v.weights.len()], |w| w.lose_win().into_iter().map(|[lose, win]| [lose, win - lose]).collect())
+}
+
+fn of_record(i: &Spot, o: &Outputs) -> Said {
+    let (v, w) = (i.view().unwrap(), worth(i));
+    let order = arrays::unblocked_combos(&arrays::board_cards(&v.board).unwrap());
+    let ev = o.players.iter().zip(&w).map(|(p, [lose, swing])| {
         // Chips of a pot-sized swing to the prize.
-        order.iter().zip(v).filter(|(_, v)| v.is_finite()).map(|(&c, v)| (name(c), (v as f64 * x.swing / i.pot_bb + x.lose) * unit)).collect()
+        order.iter().zip(arrays::to_f32s(&p.ev).unwrap()).filter(|(_, x)| x.is_finite()).map(|(&c, x)| (name(c), x as f64 * swing / v.pot + lose)).collect()
     });
-    Said { ev: ev.collect(), gains: o.players.iter().zip(&i.players).map(|(p, x)| p.gain * x.swing / i.pot_bb * unit).collect(), actions: o.decisions[0].actions.len() }
+    Said { ev: ev.collect(), gains: o.players.iter().zip(&w).map(|(p, [_, swing])| p.gain * swing / v.pot).collect(), actions: o.decisions[0].actions.len() }
 }
 
 /// A combo's name whatever card comes first.
@@ -68,24 +73,23 @@ fn publicly(n: usize, op: &str, a: &Value) -> Result<Said, String> {
 }
 
 /// The largest difference of a value and of a gain, as shares of what the pot is worth; None: other hands or another tree.
-fn apart(i: &Inputs, a: &Said, b: &Said) -> Option<(f64, f64)> {
+fn apart(i: &Spot, a: &Said, b: &Said) -> Option<(f64, f64)> {
     if a.actions != b.actions || a.ev.iter().zip(&b.ev).any(|(x, y)| !x.keys().eq(y.keys())) {
         return None;
     }
     let (mut ev, mut gain) = (0f64, 0f64);
-    let unit = if i.payoff.kind == "icm" { i.payoff.ladder.as_ref().unwrap().iter().sum::<f64>() } else { 1.0 };
-    for (p, x) in i.players.iter().enumerate() {
-        ev = a.ev[p].values().zip(b.ev[p].values()).map(|(v, w)| (v - w).abs() / (x.swing * unit)).fold(ev, f64::max);
-        gain = gain.max((a.gains[p] - b.gains[p]).abs() / (x.swing * unit));
+    for (p, [_, swing]) in worth(i).into_iter().enumerate() {
+        ev = a.ev[p].values().zip(b.ev[p].values()).map(|(v, w)| (v - w).abs() / swing).fold(ev, f64::max);
+        gain = gain.max((a.gains[p] - b.gains[p]).abs() / swing);
     }
     Some((ev, gain))
 }
 
-fn record_and_call(m: &Mix, d: &Drawn) -> Result<(Inputs, Said, Said), String> {
+fn record_and_call(m: &Mix, d: &Drawn) -> Result<(Spot, Said, Said), String> {
     let (s, e) = (m.solve.as_ref().unwrap(), m.engine.as_ref().unwrap());
-    let i = Inputs::of(m, d.clone())?;
-    let o = solve_inputs(&i, FlopDevice::Cpu)?.outputs;
-    let n = i.players.len();
+    let i = Spot::of(m, d.clone())?;
+    let o = solve_spot(&i, FlopDevice::Cpu)?.outputs;
+    let n = i.beside.players.len();
     let (op, mut a) = call::call(d, s, e)?;
     // As many iterations as the record took: the two stop rules differ under prizes, the game does not.
     let mut run = call::run(n, s, e, o.iterations)?;
@@ -151,8 +155,8 @@ fn a_lost_setting_is_seen() {
     for (kind, what, lose) in losses {
         let m = named(kind);
         let d = m.draw.as_ref().unwrap().drawn(0).unwrap();
-        let i = Inputs::of(m, d.clone()).unwrap();
-        let o = solve_inputs(&i, FlopDevice::Cpu).unwrap().outputs;
+        let i = Spot::of(m, d.clone()).unwrap();
+        let o = solve_spot(&i, FlopDevice::Cpu).unwrap().outputs;
         let (mut d2, mut m2) = (d.clone(), m.clone());
         lose(&mut d2, &mut m2);
         let (s, e) = (m2.solve.as_ref().unwrap(), m2.engine.as_ref().unwrap());
