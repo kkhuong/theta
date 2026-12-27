@@ -84,6 +84,8 @@ fn numbers_and_words_are_never_bent() {
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth_3way": 1.7}), &["1.7"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth": 1.5}), &["1.5"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1.7, "big_blind": 2, "small_blind": 1, "ante": 0}}), &["1.7"]),
+        ("equity", json!({"model": "mtt_icm", "payouts": [50, 30], "other_stacks": [50], "other_bounty": -1}), &["bounties must be non-negative"]),
+        ("equity", json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 4, "small_blind": 5, "ante": 0}}), &["next_level: small_blind (5) is larger than big_blind (4)"]),
         ("equity.bounty", json!({"type": "knockout", "amount": -30}), &["bounties must be non-negative"]),
         ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["bounties must be non-negative"]),
         ("players.0.sit_out", json!("yes"), &["yes"]),
