@@ -27,6 +27,7 @@ pub fn fixed_rules() {
 }
 
 pub fn blocks() -> &'static Blocks {
+    fixed_rules();
     Blocks::builtin()
 }
 
