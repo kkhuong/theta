@@ -94,6 +94,20 @@ impl Inputs {
         })
     }
 
+    /// The amounts of the pot as `call` has them, not as they are counted (100/3, not 33.333333), as a two-player list's: [`Inputs::build`] counts them the same.
+    pub(super) fn as_typed(&mut self, call: &super::typed::Call) {
+        let t = &mut self.tree;
+        t.pot = call.pot;
+        t.stacks = call.players.iter().map(|p| p.stack).collect();
+        t.chip_unit = call.round_to.unwrap_or(t.chip_unit);
+        if let Some(c) = &call.caps {
+            (t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet) = (c.max_bet, c.max_bet_total, c.bet_increment, c.min_bet);
+        }
+        if let (Some(r), Some(typed)) = (&mut self.rake, call.capped_at()) {
+            r.cap = r.cap.map(|_| typed);
+        }
+    }
+
     /// Of a file, which says its ante.
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         let list: Inputs = resolved::read(v)?;

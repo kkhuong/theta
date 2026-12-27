@@ -127,6 +127,17 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     let mut sit_out = vec![];
     let mut invested = vec![];
     let mut seats = vec![];
+    // What each put into the pot counts where a hand's end is worth more than its chips. Not said: equal shares, as with two players (`spots::icm`).
+    let share = match call.players.iter().filter(|p| p.invested.is_some()).count() {
+        0 if tournament && pot > 0.0 => {
+            warnings.push(json!({"code": "invested_not_given", "message": format!("invested is not given: each of the {n} players is taken to have put in an equal share of the pot, {} chips", pot / n as f64)}));
+            Some(pot / n as f64)
+        }
+        given if tournament && given > 0 && given < n => {
+            return Err("invested is given for some players and not for others: say what each put into the pot (0: nothing), or leave it out for equal shares".into());
+        }
+        _ => None,
+    };
     for (i, p) in call.players.iter().enumerate() {
         if p.stack < 0.0 {
             return Err(theta_runtime::fault::said::seat_stacks().text("stacks can't be negative"));
@@ -138,7 +149,10 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         if p.invested.is_some_and(|x| x < 0.0) {
             return Err("'invested' can't be negative".into());
         }
-        invested.push(units(p.invested.unwrap_or(0.0)));
+        invested.push(match share {
+            Some(x) => units(p.stack + x) - units(p.stack),
+            None => units(p.invested.unwrap_or(0.0)),
+        });
         seats.push(p.seat);
     }
     let caps_v = call.caps.clone().unwrap_or_default();
@@ -246,5 +260,7 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     })?;
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
     let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
-    Ok((inputs::Inputs::of(read)?, warnings))
+    let mut inputs = inputs::Inputs::of(read)?;
+    inputs.as_typed(&call);
+    Ok((inputs, warnings))
 }

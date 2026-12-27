@@ -837,8 +837,8 @@ fn all_in_preflop_player() {
         "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 0, "invested": 8, "range": "AA,KK,QQ,AK"},
-            {"name": "B", "stack": 100, "range": R2},
-            {"name": "C", "stack": 100, "range": R3},
+            {"name": "B", "stack": 100, "invested": 11, "range": R2},
+            {"name": "C", "stack": 100, "invested": 11, "range": R3},
         ],
         "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "others": [40],

@@ -2,6 +2,7 @@
 //! or a cap of -1 was dropped or bent, and another game solved without a word.
 
 use serde_json::{json, Value};
+use theta_postflop::multiway::save::Index;
 
 /// A river of three players at a table of four, under ICM.
 fn spot() -> Value {
@@ -101,10 +102,42 @@ fn numbers_and_words_are_never_bent() {
         ("others", json!([25]), &["table_stacks", "others", "not both"]),
         ("table_stacks", json!([40, 25, 35, 60]), &["a has 20", "25 in table_stacks"]),
         ("table_stacks", Value::Null, &["seat", "table_stacks"]),
+        ("players.2.invested", Value::Null, &["invested", "not for others"]),
         ("locks", json!([{"line": 3, "player": "a", "strategy": {"x": "QQ"}}]), &["3"]),
         ("locks", json!([{"line": "", "player": "a", "strategy": {"x": "QQ"}, "until_iteration": 1.5}]), &["1.5"]),
     ] {
         refused(&[(path, value)], words);
     }
     refused(&[("rake", json!({"fraction": 0.05, "cap": 3})), ("equity", json!({"model": "chip_ev", "rake": {"fraction": 0.1, "cap": 3}}))], &["different rakes"]);
+}
+
+/// Who put what into the pot, not said: equal shares, and the answer says so.
+#[test]
+fn a_pot_nobody_said_the_shares_of_came_from_everybody_equally() {
+    let bare = with(&spot(), &[("players.0.invested", Value::Null), ("players.1.invested", Value::Null), ("players.2.invested", Value::Null), ("equity.bounty", json!({"type": "knockout", "amount": 5}))]);
+    let (said, bare) = (solve(&with(&spot(), &[("equity.bounty", json!({"type": "knockout", "amount": 5}))])).unwrap(), solve(&bare).unwrap());
+    assert_eq!(said["players"], bare["players"]);
+    assert!(said["warnings"].is_null(), "{}", said["warnings"]);
+    assert_eq!(bare["warnings"][0]["code"], "invested_not_given", "{}", bare["warnings"]);
+    // Chips are worth the same whoever put them in.
+    let chips = with(&spot(), &[("equity", Value::Null), ("players.0.invested", Value::Null)]);
+    assert!(solve(&chips).unwrap()["warnings"].is_null());
+}
+
+/// The list of a file has the amounts that were typed, thirds too, and opens as the game that was solved.
+#[test]
+fn a_typed_third_is_in_the_file_as_typed() {
+    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
+    let dir = theta_runtime::tempdir::TempDir::new("theta-thirds");
+    let path = dir.path().join("a.theta");
+    let third = 100.0 / 3.0;
+    for more in [json!(null), json!({"model": "icm", "payouts": [50, 30, 20]})] {
+        let v = with(&spot(), &[("equity", more), ("table_stacks", Value::Null), ("pot", json!(third)), ("save", json!(path)), ("caps", json!({"max_bet": third})), ("rake", json!({"fraction": 0.05, "cap": 1.0 / 3.0})),
+            ("players", json!([json!({"name": "a", "stack": third, "range": "QQ+,AKs"}), json!({"name": "b", "stack": 35, "range": "JJ,TT,AQs"}), json!({"name": "c", "stack": 60, "range": "99,88,KQs"})]))]);
+        let solved = solve(&v).unwrap();
+        let list = Index::read_file(path.to_str().unwrap()).unwrap().meta["settings"]["inputs"].clone();
+        assert_eq!([&list["tree"]["pot"], &list["tree"]["stacks"][0], &list["tree"]["caps"]["max_bet"], &list["rake"]["cap"]], [&json!(third), &json!(third), &json!(third), &json!(1.0 / 3.0)], "{list}");
+        let opened = theta_api::call("postflop_load_multiway", &json!({"file": path})).unwrap().json;
+        assert_eq!(opened["players"][0]["ev"], solved["players"][0]["ev"]);
+    }
 }

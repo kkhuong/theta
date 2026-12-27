@@ -37,7 +37,7 @@ terminal of one walk per traverser after some iterations, by kind, against the r
     {"name": "CO",  "stack": 97.5, "range": "..."},
     {"name": "BTN", "stack": 60,   "range": "...",
      "bets": {"river": {"bet": [75], "allin": true}},     // optional per-player menu override
-     "invested": 2.5,                     // optional: chips put in preflop (ICM bust-out accounting)
+     "invested": 2.5,                     // optional: chips put in preflop (tournament payoffs; for all players or none: equal shares)
      "seat": 4,                           // optional: seat at the table (with "table_stacks")
      "sit_out": false}                    // optional: only action at the first decision is fold
   ],
@@ -81,7 +81,8 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 ```
 
 A name that is not here is refused by name, at every depth, and so is a value of another kind: a seat or a cap that is no whole number, a rake without its `fraction`,
-`equity.rake` without its `cap`, `others` beside `table_stacks`, a `seat` without `table_stacks`, a `stack` that is not the seat's in `table_stacks`, two rakes that differ.
+`equity.rake` without its `cap`, `others` beside `table_stacks`, a `seat` without `table_stacks`, a `stack` that is not the seat's in `table_stacks`, two rakes that differ. `invested` is for every
+player or for none: under a tournament model without it each is taken to have put in an equal share of the pot, as with two players, and `warnings` says so (`invested_not_given`).
 
 Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
 a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest

@@ -197,6 +197,11 @@ impl Call {
         }
     }
 
+    /// The rake's cap, by either name.
+    pub fn capped_at(&self) -> Option<f64> {
+        self.rake.as_ref().map_or_else(|| self.equity.as_ref()?["rake"]["cap"].as_f64(), |r| r.cap)
+    }
+
     pub fn others(&self) -> Result<Vec<f64>, String> {
         nums(&self.others, "others")
     }

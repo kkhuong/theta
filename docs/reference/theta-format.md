@@ -4,7 +4,8 @@ Every field of a postflop file, of two players and of more, and of a hand before
 
 **Units.** `chips`: the chips the spot was given in. `% of the pot`: the pot before the bet. `value`: chips, or with tournament payoffs the unit the prizes were given in. Lists "by player" are in the order the players act after the flop (two players: OOP, IP); "by seat" are the table's.
 Null: there is none, or it is not known.
-Amounts typed are kept as the number they are (the shortest text that reads back to it): a third of a blind too. A bet in a line of play has the decimals it needs, six at most; there is one way
+Amounts typed are kept as the number they are (the shortest text that reads back to it): a third of a blind too (100/3 is 33.333333333333336 in `inputs`, for any number of players; the table under `payoffs` has the amounts as they are counted, 33.333333). A file made
+from an `.hrcz` has the amounts of that file, which keeps whole hundredths of a chip (one that Theta wrote: the parts the hand was counted in): a third is 33.33 there, whatever was once typed, and nothing in the file can say that it was rounded. A bet in a line of play has the decimals it needs, six at most; there is one way
 to write a line, and another (`b30.0`, `x--b30`) is refused.
 
 ## The header (64 bytes, little-endian)
@@ -66,7 +67,7 @@ The spot is built from this and nothing else.
 | `tree.runout_rules` | other sizes on some cards: `street`, `cards` (null: any), `line` (without its cards; null: any), `spr` (from, below), `bets` by player (null: as the tree's) |
 | `hands` | by player: pairs of a weight (above 0, 1 at most) and the hands that have it, by name |
 | `rake` | `fraction` of the pot, `cap` (chips), `on_folds` |
-| `payoffs.behind`, `.stacks` | every player at the table, chips: behind, and with the player's share of the pot |
+| `payoffs.behind`, `.stacks` | every player at the table, chips: behind, and with the player's share of the pot (three and more: what `invested` says; not said, as with two: an equal share each) |
 | `payoffs.seats` | by player: the place in those lists |
 | `payoffs.moving_button` | of the next hands (their blinds and ante are the spot's): how the button moves |
 | `payoffs.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip |
