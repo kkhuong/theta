@@ -21,6 +21,7 @@ use theta_api::datagen::worker::{self, Options};
 use theta_runtime::tempdir::TempDir;
 
 fn mixes() -> &'static [Mix] {
+    fixed_rules();
     mixes::builtin()
 }
 fn draw(m: u32, n: u64) -> Spot {
@@ -866,7 +867,8 @@ fn a_failed_upload_keeps_the_shard_for_the_next_run_and_redacts_errors() {
     let mut o = opts(work.path(), 1, 1, 0, 1);
     o.max_spots = Some(2);
     o.shard_bytes = 1;
-    assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").is_err());
+    let e = worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
+    assert!(!e.contains("before upload") && e.contains(&*hub.path().to_string_lossy()), "the store fails, not the spot or the shard: {e}");
     let ready: Vec<PathBuf> = std::fs::read_dir(work.path().join("mix-1/block-1/slot-0-of-1/ready")).unwrap().flatten().map(|e| e.path()).collect();
     assert_eq!(ready.len(), 2);
     let st: worker::Status = serde_json::from_slice(&std::fs::read(work.path().join("status/1-1-0.json")).unwrap()).unwrap();
@@ -877,6 +879,30 @@ fn a_failed_upload_keeps_the_shard_for_the_next_run_and_redacts_errors() {
     let s = worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap();
     assert_eq!((s.uploaded.len(), s.resumed_from), (3, Some(16_777_216 + 1)));
     assert_eq!(stored(hub.path()).len(), 3);
+}
+
+/// A shard cut short in the store (a copy stopped half-way) is not taken for the whole one that waits here: it is uploaded again,
+/// and only a shard the store has whole is dropped.
+#[test]
+fn a_shard_cut_short_in_the_store_is_uploaded_again() {
+    let (work, hub) = (TempDir::new("datagen-cu"), TempDir::new("datagen-ch2"));
+    let store = DryRunStore { root: hub.path().to_path_buf() };
+    let mut o = opts(work.path(), 1, 1, 0, 1);
+    (o.max_spots, o.shard_bytes) = (Some(2), 1);
+    let made = worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap().uploaded;
+    let ready = work.path().join("mix-1/block-1/slot-0-of-1/ready");
+    std::fs::create_dir_all(&ready).unwrap();
+    // Both wait here again, as after a stop before the local delete; the store's copy of the second is half of it.
+    let whole: Vec<Vec<u8>> = made.iter().map(|p| std::fs::read(hub.path().join(p)).unwrap()).collect();
+    for (p, bytes) in made.iter().zip(&whole) {
+        std::fs::write(ready.join(Path::new(p).file_name().unwrap()), bytes).unwrap();
+    }
+    std::fs::write(hub.path().join(&made[1]), &whole[1][..whole[1].len() / 2]).unwrap();
+    o.max_spots = Some(0);
+    let s = worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap();
+    assert_eq!(s.uploaded, [made[1].clone()]);
+    assert!(made.iter().zip(&whole).all(|(p, bytes)| std::fs::read(hub.path().join(p)).unwrap() == *bytes));
+    assert_eq!((stored(hub.path()).len(), std::fs::read_dir(&ready).unwrap().count()), (2, 0));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

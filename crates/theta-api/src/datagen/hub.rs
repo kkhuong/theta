@@ -109,8 +109,11 @@ impl Store for DryRunStore {
             safe_path(path)?;
             let (sha, size) = file_sha256(local)?;
             let dst = self.root.join(path);
-            std::fs::create_dir_all(dst.parent().unwrap()).map_err(|e| e.to_string())?;
-            std::fs::copy(local, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+            std::fs::create_dir_all(dst.parent().unwrap()).map_err(|e| format!("{}: {e}", dst.display()))?;
+            // Whole under its name or not there: a shard's name alone says what is done.
+            let part = dst.with_extension("part");
+            std::fs::copy(local, &part).map_err(|e| format!("{}: {e}", part.display()))?;
+            theta_runtime::files::replace(&part, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
             plan.push(serde_json::json!({"path": path, "size": size, "sha256": sha}));
         }
         std::fs::create_dir_all(self.root.join(".plan")).map_err(|e| e.to_string())?;

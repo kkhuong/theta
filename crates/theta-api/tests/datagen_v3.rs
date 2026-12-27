@@ -88,15 +88,15 @@ fn the_v3_mixes_are_proposed_and_pin_their_data() {
     }
     // An edited data file (here: the recipe's pin) is refused.
     let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
-    v["mixes"][6]["recipe"]["draw"]["data"]["ladders_sha256"] = json!("0".repeat(64));
-    v["mixes"][6]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][6]["recipe"]));
+    v["mixes"][4]["recipe"]["draw"]["data"]["ladders_sha256"] = json!("0".repeat(64));
+    v["mixes"][4]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][4]["recipe"]));
     assert!(mixes::parse(&v.to_string())
         .unwrap_err()
         .contains("ladders.json changed"));
     // A recipe of a draft's record form is refused.
     let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
-    v["mixes"][8]["recipe"]["record_schema"] = json!(1);
-    v["mixes"][8]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][8]["recipe"]));
+    v["mixes"][6]["recipe"]["record_schema"] = json!(1);
+    v["mixes"][6]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][6]["recipe"]));
     assert!(mixes::parse(&v.to_string())
         .unwrap_err()
         .contains("record_schema"));

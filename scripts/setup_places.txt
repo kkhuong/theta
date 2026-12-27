@@ -83,11 +83,11 @@ crates/theta-api/src/tune/preflop.rs | table | 1 | check | the same
 crates/theta-api/src/tune/preflop_fgs.rs | hand | 1 | check | the tuning race's hand of FGS
 crates/theta-api/src/tune/preflop_fgs.rs | table | 1 | check | the same
 crates/theta-api/examples | bunching | 4 | check | the same (examples, counted together)
-crates/theta-api/examples | game | 7 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-api/examples | game | 6 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-api/examples | hand | 2 | check | the same (examples, counted together)
-crates/theta-api/examples | payoffs | 3 | check | the same (examples, counted together)
+crates/theta-api/examples | payoffs | 1 | check | the same (examples, counted together)
 crates/theta-api/examples | table | 3 | check | the same (examples, counted together)
-crates/theta-api/examples | tree | 3 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-api/examples | tree | 2 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-pio/examples | game | 1 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-pio/examples | tree | 1 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | bunching | 27 | check | the same (examples, counted together)

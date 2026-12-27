@@ -309,7 +309,8 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     let _lock = Lock::take(&dir.join("worker.lock"))?;
 
     // What the dataset already has for this block.
-    let remote: Vec<ShardName> = store.list(&format!("data/{}/mix-{}/block-{}", mix.tags.path(), o.mix, o.block))?.iter().filter_map(|f| ShardName::parse(&f.path)).collect();
+    let listed = store.list(&format!("data/{}/mix-{}/block-{}", mix.tags.path(), o.mix, o.block))?;
+    let remote: Vec<ShardName> = listed.iter().filter_map(|f| ShardName::parse(&f.path)).collect();
     if let Some(s) = remote.iter().find(|s| s.of != o.of) {
         return Err(format!("block {} already has shards made {} slots wide ({}); run with --of {} (a different stride would make the same numbers twice)", o.block, s.of, s.path(), s.of));
     }
@@ -356,11 +357,12 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     };
 
     // Ready shards the dataset already has (uploaded, then stopped before the local delete) are dropped; the
-    // others are uploaded first.
-    let remote_paths: std::collections::HashSet<String> = remote.iter().map(|s| s.path()).collect();
+    // others are uploaded first. One it has at another size is not the one here (cut short): it is uploaded again.
+    let remote_sizes: std::collections::HashMap<&str, u64> = listed.iter().map(|f| (f.path.as_str(), f.size)).collect();
     for s in ready_shards(&run.ready(), o, &mix.tags.path()) {
-        if remote_paths.contains(&s.path()) {
-            std::fs::remove_file(run.ready().join(s.file())).ok();
+        let here = run.ready().join(s.file());
+        if remote_sizes.get(s.path().as_str()).is_some_and(|size| std::fs::metadata(&here).is_ok_and(|m| m.len() == *size)) {
+            std::fs::remove_file(here).ok();
         } else if slot.owns(s.first) && slot.owns(s.last) {
             covered = covered.max(Some(s.last));
         } else {
@@ -381,7 +383,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             }
         }
         let text: String = keep.iter().map(|l| format!("{l}\n")).collect();
-        std::fs::write(&partial, text).map_err(|e| e.to_string())?;
+        theta_runtime::files::write_whole(&partial, text).map_err(|e| e.to_string())?;
     }
     let resumed_from = covered;
     let mut i = covered.map(|c| slot.index_of(c) + 1).unwrap_or(0);
