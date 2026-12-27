@@ -4,7 +4,7 @@
 //   unitSwitch(unit, pick)      the switch alone; flop reports have their own (report.js reportUnit)
 //   amountField(f, label, value, put, options)     a number field in the form's unit: "Pot (chips)"
 import { anteWithoutSize, blindOf, inChips, kept, setBlinds, shown, smallOf, unitText } from './amounts.js';
-import { ANTE_CHOICES, chooseAnte, playsOn } from './payouts.js';
+import { ANTE_CHOICES, chooseAnte } from './payouts.js';
 import { field, h, num, segmented, select } from './ui.js';
 
 export const unitSwitch = (unit, pick) => segmented([['bb', 'bb'], ['chips', 'Chips']], unit, pick, { label: 'Amounts in', small: true });
@@ -16,13 +16,13 @@ export function amountSwitch({ f, save, redraw, shownNow = () => {} }) {
     el.addEventListener('change', () => { if (el.value !== '' && Number(el.value) >= 0) { put(Number(el.value)); save(); } redraw(); });
     return field(label, el);
   };
-  // Under every model: the file says it. Only the models that play the next hands need it (payouts.js asks).
+  // Under every model: every file says it (payouts.js asks before a solve).
   const kind = f.anteType || '';
   const sizeNote = h('small', { class: 'fld-h', role: 'status' });
-  const noteSize = () => { sizeNote.textContent = !anteWithoutSize(f) ? '' : playsOn(f) ? 'needed: this model plays the next hands' : 'no size: not said'; };
+  const noteSize = () => { sizeNote.textContent = anteWithoutSize(f) ? 'needed: its size, or None' : ''; };
   noteSize();
   const ante = h('div', { class: 'grid2' },
-    h('div', { 'data-arg': 'ante ante_type' }, field('Ante', select(ANTE_CHOICES.map(([v, l]) => [v, v === '' && !playsOn(f) ? 'Not said' : l]), kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante' }), kind ? null : Number(f.ante) > 0 ? `an ante of ${shown(f, f.ante)}: who posts it?` : playsOn(f) ? 'needed: this model plays the next hands' : null)),
+    h('div', { 'data-arg': 'ante ante_type' }, field('Ante', select(ANTE_CHOICES, kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante' }), kind ? null : Number(f.ante) > 0 ? `an ante of ${shown(f, f.ante)}: who posts it?` : 'needed: every solve is kept with it')),
     kind && kind !== 'none' ? h('div', { 'data-arg': 'ante' }, amountField(f, kind === 'regular' ? 'Ante per player' : 'Big blind ante', f.ante, (v) => { f.ante = v ?? ''; save(); noteSize(); }, { min: 0, label: kind === 'regular' ? 'Ante per player' : 'Big blind ante' }), sizeNote) : h('span'));
   return h('div', null, h('div', { class: 'grid3 amount-unit' },
     h('div', { 'data-arg': 'small_blind' }, blind('Small blind', smallOf(f), (v) => { f.sb = v; })),

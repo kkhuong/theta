@@ -48,7 +48,7 @@ import { cashGame } from './cashgames.js';
 import { keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
 import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
-import { isTournament } from './payouts.js';
+import { asksAnte, isTournament } from './payouts.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { sendSettings } from './advancedmodel.js';
@@ -298,7 +298,7 @@ export function postflopPage() {
     if (job || closing) return;
     clearProblem(formErr, formBody);
     let args;
-    try { args = argsOf(); } catch (e) { formError(e); return; }
+    try { args = argsOf(); asksAnte(f); } catch (e) { formError(e); return; }
     if (!await foldsKnown() || job || closing) return;
     // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
     try { args = argsOf(); } catch (e) { formError(e); return; }
@@ -1566,6 +1566,7 @@ export function postflopPage() {
     try { args = argsOf(); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true }); }
     const { board, ...spot } = args;
     void board;
+    asksAnte(f);
     return spot;
   }
   /** The flop report: on the Sims screen of the solved spot, else on its own page; `classic` opens the report dialog

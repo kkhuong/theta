@@ -1,7 +1,7 @@
 // The Auto sizes screen (js/autosizing.js, autosizingmodel.js) against real solves: no spot, a river run (the three
 // tables, the splits adding up to 100 %, EVs adding up to the pot), Open solve with the same numbers, a preset's menu and a
 // custom one from it, an ICM form refused, and Stop in a flop run.
-const FORM = { board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', 'a'] }, cap: 2, oop: 'AA,KK,77,22,AKs,KQs,QJs,JTs,T9s,98s', ip: 'AA,QQ,TT,AK,KQs,JTs,76s', model: 'chip', threads: 2, accuracy: 1, oopPos: 'BB', ipPos: 'BTN' };
+const FORM = { anteType: 'none', board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', 'a'] }, cap: 2, oop: 'AA,KK,77,22,AKs,KQs,QJs,JTs,T9s,98s', ip: 'AA,QQ,TT,AK,KQs,JTs,76s', model: 'chip', threads: 2, accuracy: 1, oopPos: 'BB', ipPos: 'BTN' };
 
 export default async function (t) {
   const { $, $$, text, go, until, check, sleep } = t;

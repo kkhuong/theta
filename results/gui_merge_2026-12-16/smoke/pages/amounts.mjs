@@ -2,7 +2,7 @@
 // it; a solve goes out in chips with its blinds, and its answer follows the switch, also when that is used while it runs; a cash preset fills its blinds.
 const sent = [];
 export function before() {
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 30, oop: '99-22,A9s-A2s', ip: 'AA-JJ,AJs-A2s', oopPos: 'BB', ipPos: 'CO', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['50', 'a'] }, threads: 2 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 30, oop: '99-22,A9s-A2s', ip: 'AA-JJ,AJs-A2s', oopPos: 'BB', ipPos: 'CO', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['50', 'a'] }, threads: 2 }));
   localStorage.setItem('theta.postflop.handle', 'null');
   localStorage.setItem('theta.postflop.simView', 'false');
   localStorage.setItem('theta.multiway.form', 'null');
@@ -69,12 +69,12 @@ export default async function (t) {
   const c = sent.at(-1);
   check('the preset goes out in dollars', c?.small_blind === 3 && c?.big_blind === 5 && c?.chip_unit === 5 && c?.rake?.cap === 6 && c?.caps?.min_bet === 10 && c?.caps?.max_bet === 300, JSON.stringify([c?.small_blind, c?.big_blind, c?.chip_unit, c?.rake, c?.caps]));
 
-  // FGS plays the next hands: their ante is asked for, never assumed; ICM does not ask.
+  // FGS plays the next hands: their ante is asked for, never assumed; so it is under ICM, whose answer is kept in a file.
   const choose = (label, v) => { const x = $(`select[aria-label="${label}"]`); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); return sleep(200); };
   pick('');
   await sleep(200);
   await choose('Payout model', 'icm');
-  check('ICM: the ante is there, and not needed', $('select[aria-label="Ante"]')?.selectedOptions[0].textContent === 'Not said' && !/needed: this model/.test(text('.pane-l')));
+  check('ICM: the ante is asked for', $('select[aria-label="Ante"]')?.selectedOptions[0].textContent === 'Choose' && /needed: every solve is kept with it/.test(text('.pane-l')));
   await choose('Payout model', 'fgs');
   input(field('Payouts, 1st first'), '60, 40');
   check('FGS: the ante is not chosen', $('select[aria-label="Ante"]')?.value === '' && !field('Big blind ante'));
@@ -122,6 +122,10 @@ export default async function (t) {
   input(field('Pot'), '45625');
   input($('input[aria-label="Max iterations"]'), '40');
   n = sent.length;
+  click(/^Solve/, $('.solve-bar'));
+  await sleep(800);
+  check('3-way: the ante is asked for', /does not say the ante/.test(text('.solve-bar')) && sent.length === n, text('.solve-bar').slice(0, 200));
+  await choose('Ante', 'none');
   click(/^Solve/, $('.solve-bar'));
   check('3-way solved', await until(() => $('.sm-spot') || /Solved/.test(text('.center')), 120000), text('.solve-bar'));
   const b = sent.slice(n).at(-1);

@@ -12,7 +12,7 @@ import { boardPicker, rangeInput } from './spotparts.js';
 import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
-import { POSITIONS, isTournament, seatOf, numbersIn } from './payouts.js';
+import { POSITIONS, asksAnte, isTournament, seatOf, numbersIn } from './payouts.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
 import { usedList, saidLines, sayInPassing } from './usedsettings.js';
@@ -182,7 +182,7 @@ export function multiwayPage() {
     if (job) return;
     clearProblem(formErr, formBody);
     let args;
-    try { args = M.requestOf(f); } catch (e) { formError(e); return; }
+    try { args = M.requestOf(f); asksAnte(f); } catch (e) { formError(e); return; }
     const before = JSON.stringify([f.folded, f.bunching, f.live]);
     if (!await askFolds(f) || job) return;
     if (JSON.stringify([f.folded, f.bunching, f.live]) !== before) redraw();

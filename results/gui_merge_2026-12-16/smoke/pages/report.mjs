@@ -1,7 +1,7 @@
 // The flop report dialog (the report page's Settings…): a quick report on 13 flops, group by hand class; the report
 // page shows it when it finishes; Turn cards on a turn spot.
 export function before() {
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c', pot: 50000, stack: 60000, sb: 2500, bigBlind: 5000, amounts: 'chips', chipsTyped: true, chipUnit: 50, preset: 'simple', bets: { flop: ['50', ''], turn: ['', ''], river: ['', ''] }, cap: 1, oop: 'AA-TT,AK,AQ,KQs', ip: 'AA-99,AK,AQs,KQs,QJs', maxIterations: 60, threads: 2, accuracy: 3 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', bunching: 'none', board: 'Kh7d2c', pot: 50000, stack: 60000, sb: 2500, bigBlind: 5000, amounts: 'chips', chipsTyped: true, chipUnit: 50, preset: 'simple', bets: { flop: ['50', ''], turn: ['', ''], river: ['', ''] }, cap: 1, oop: 'AA-TT,AK,AQ,KQs', ip: 'AA-99,AK,AQs,KQs,QJs', maxIterations: 60, threads: 2, accuracy: 3 }));
   localStorage.setItem('theta.report.settings', JSON.stringify({ flops: 'quick', sizes: 'spot', accuracy: 3, iterations: 40 }));
   localStorage.setItem('theta.postflop.handle', 'null');
 }
@@ -42,7 +42,7 @@ export default async function (t) {
   check('in chips by the switch', /EV \(chips\)/.test(text('.sr-cols')) && /60000 chips/.test(text('.sr-sub')) && Math.abs(parseFloat(text('.sr-allv')) / 5000 - bb) < 0.01, `${text('.sr-sub')} | ${text('.sr-allv')}`);
   $$('.sr-bar .seg button').find((b) => b.textContent === 'bb').click();
 
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: '9h8h4c', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', ''] }, cap: 1, oop: 'AA,KK,99,88,44,AhKh,QhJh,T7s,65s', ip: 'AA,QQ,TT,AK,JTs,76s', maxIterations: 30, threads: 2, accuracy: 5 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', bunching: 'none', board: '9h8h4c', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', ''] }, cap: 1, oop: 'AA,KK,99,88,44,AhKh,QhJh,T7s,65s', ip: 'AA,QQ,TT,AK,JTs,76s', maxIterations: 30, threads: 2, accuracy: 5 }));
   await go('#/');
   await go('#/postflop');
   await sleep(500);
