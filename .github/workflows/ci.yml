@@ -56,7 +56,7 @@ jobs:
     name: test ${{ matrix.platform.name }} ${{ matrix.shard }}/3
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
     runs-on: ${{ matrix.platform.os }}
-    timeout-minutes: 75
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
