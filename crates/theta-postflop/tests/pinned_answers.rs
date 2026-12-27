@@ -26,7 +26,7 @@ use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::payoff::icm_equity;
 use theta_postflop::range::Range;
 use theta_postflop::realize::{self, FlopBets, FlopIcm, FlopRake};
-use theta_postflop::solver::BuildOptions;
+use theta_postflop::solver::{BuildOptions, Rule};
 use theta_postflop::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
 
@@ -116,11 +116,10 @@ fn strategies(g: &Game) -> String {
 fn measures(row: &mut Row, g: &Game) {
     let (e, br) = g.exploitability_fast();
     row.num("fast", e).nums("fast_br", &br).nums("fast_ev", &g.ev_fast()).nums("gain", &g.exploitability_per_player());
-    let ((e2, _), evs) = g.exploitability_fast_evs();
-    assert_eq!(e.to_bits(), e2.to_bits(), "one walk or two");
-    assert_eq!(evs.is_some(), g.payoff.is_some());
-    if let Some((gaps, _)) = g.exploitability_fast_gaps() {
-        row.nums("gaps", &gaps);
+    let now = g.gains(Rule::Average, true);
+    assert_eq!(e.to_bits(), now.average.to_bits(), "with EVs or without");
+    if g.payoff.is_some() {
+        row.nums("gaps", &now.gain);
     }
     // The f64 walks (chips, f32 rows; elsewhere they answer by the fast one).
     row.num("f64", g.exploitability().0).nums("f64_ev", &g.ev());
@@ -146,7 +145,7 @@ fn two_players_solve_with() {
         assert!(g.is_isomorphic(), "{storage} {extra}: a reduced tree");
         // (The loop reads a gain in payout units as if it were chips: under ICM the pot is worth about 4.4 of the 100 paid out,
         // so its 0.02 "%" is 0.2, 4.6 % of that.)
-        let r = g.solve_with(options(storage), if extra == "icm" { 0.02 } else { 1.0 }, 10, 200);
+        let r = g.solve_with(options(storage), if extra == "icm" { 0.02 } else { 1.0 }, 10, 200).unwrap();
         let mut row = Row::new(&format!("2way/solve_with/{storage}/{extra}"));
         row.count("iterations", r.iterations as u64).count("checks", r.guard.checks.len() as u64).num("pct", r.exploitability_pct);
         measures(&mut row, &g);

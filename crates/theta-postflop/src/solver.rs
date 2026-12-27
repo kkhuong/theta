@@ -891,63 +891,22 @@ impl Game {
         Gains { rule, ev: units(&ev), best: units(&br), gain, average, root, apart: self.left_out_walks() - before }
     }
 
-    /// `exploitability` on the fast f32 walk (`fast.rs`): (mean gain of the two best responses,
-    /// best-response values). Chip EV: same definition as `exploitability`, agreeing to about
-    /// 1e-6 of the pot. With a utility (`set_icm`), the game is general-sum: the first number is
-    /// the mean of `exploitability_per_player`, in utility units.
+    /// The average gain ([`Self::gains`]) and each player's best-response value. Chip EV: `exploitability` to about 1e-6 of the pot.
     pub fn exploitability_fast(&self) -> (f64, [f64; 2]) {
-        self.exploitability_fast_evs().0
+        let g = self.gains(Rule::Average, false);
+        (g.average, [g.best[0], g.best[1]])
     }
 
-    /// [`Self::exploitability_fast`] and, in a game with a utility (`set_utility` / `set_icm`), whose check walks
-    /// both players' values under the average strategies anyway, the per-hand EVs [`Self::hand_evs_fast`] would
-    /// return for each player (the same walks, so the same numbers); None in a chip game.
-    pub fn exploitability_fast_evs(&self) -> ((f64, [f64; 2]), Option<[Vec<f64>; 2]>) {
-        let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
-        if self.payoff.is_some() {
-            // `exploitability_per_player` without walking the best responses a second time (the same walks and the
-            // same arithmetic, so the same numbers; 4 walks instead of 6 per check, results/datagen_fast_2026-12-20).
-            let values = [0, 1].map(|p| self.fast_values(p, false));
-            let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
-            let evs = [0, 1].map(|p| self.hand_evs_from(p, &values[p]));
-            return (((gap[0] + gap[1]) / 2.0, [0, 1].map(|p| self.in_payoff_units(p, br[p]))), Some(evs));
-        }
-        // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake.
-        // With bunching the per-street weights are approximate (separable model, sampled or grouped
-        // counting), so the payoffs need not sum to exactly the pot: measure against the EV sum.
-        let base = if self.rake_fraction == 0.0 && self.rake_cap == 0.0 && self.t.bunching.is_none() {
-            self.cfg.pot
-        } else {
-            let ev = self.ev_fast();
-            ev[0] + ev[1]
-        };
-        (((br[0] + br[1] - base) / 2.0, br), None)
-    }
-
-    /// In a game with a utility (`set_utility` / `set_icm`): each player's best-response gain in its own utility units and
-    /// the per-hand EVs **less the payoff table's zero** (`TerminalTable::zero`: a player's EV may differ from it in the
-    /// 12th digit only), from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
-    pub fn exploitability_fast_gaps(&self) -> Option<([f64; 2], [Vec<f64>; 2])> {
-        self.payoff.as_ref()?;
-        let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
-        let values = [0, 1].map(|p| self.fast_values(p, false));
-        let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
-        Some((gap, [0, 1].map(|p| self.stored_hand_evs(p, &values[p]))))
-    }
-
-    /// [`Self::hand_evs_fast`] less the payoff table's zero, as [`Self::exploitability_fast_gaps`] gives them.
+    /// [`Self::hand_evs_fast`] less the payoff table's zero (`TerminalTable::zero`: a player's EV may differ from it in the 12th
+    /// digit only).
     pub(crate) fn hand_evs_from_zero(&self, p: usize) -> Vec<f64> {
         self.stored_hand_evs(p, &self.fast_values(p, false))
     }
 
-    /// Each player's best-response gain over the average strategies (own units: chips, or the
-    /// utility of `set_utility` / `set_icm`). Zero for both at a Nash equilibrium.
+    /// Each player's best-response gain over the average strategies ([`Self::gains`]). Zero for both at a Nash equilibrium.
     pub fn exploitability_per_player(&self) -> [f64; 2] {
-        [0, 1].map(|p| {
-            let br = self.per_pair(p, &self.fast_values(p, true));
-            let ev = self.per_pair(p, &self.fast_values(p, false));
-            br - ev
-        })
+        let g = self.gains(Rule::Average, true);
+        [g.gain[0], g.gain[1]]
     }
 
     /// Expected payoff per player under both average strategies, per hand pair (fast walk; own

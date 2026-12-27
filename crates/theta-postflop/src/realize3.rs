@@ -105,8 +105,7 @@ pub fn solve_flop_evs3(
         between();
         game.iterate();
         if game.iterations % every == 0 || game.iterations == max_iterations {
-            let (_, gain) = game.exploitability();
-            exploitability = theta_runtime::gains::worst_gain(&gain)?;
+            exploitability = game.gains().held()?;
             checks.push((game.iterations, 100.0 * exploitability / pot));
             if 100.0 * exploitability / pot <= target_pct {
                 break;
@@ -114,7 +113,7 @@ pub fn solve_flop_evs3(
         }
     }
     if !exploitability.is_finite() {
-        exploitability = theta_runtime::gains::worst_gain(&game.exploitability().1)?;
+        exploitability = game.gains().held()?;
     }
     let iterations = game.iterations;
     let post: Vec<Vec<f64>> = (0..3).map(|p| game.hand_evs(p)).collect();

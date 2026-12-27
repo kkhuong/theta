@@ -376,17 +376,15 @@ mod tests {
             let same = |p: usize, x: f64, y: f64, seat: f64, what: &str| {
                 assert!((x.is_nan() && y.is_nan()) || ((x - seat - y) / swing[p]).abs() < 1e-2, "{what}, player {p}: {x} vs {y} (swing {:e})", swing[p]);
             };
-            let ((mean, br), evs) = g.exploitability_fast_evs();
-            let ((mean2, br2), evs2) = exact.exploitability_fast_evs();
-            same(0, mean, mean2, 0.0, "exploitability");
-            let (gaps, gaps2) = (g.exploitability_per_player(), exact.exploitability_per_player());
+            let (now, now2) = (g.gains(crate::solver::Rule::Average, true), exact.gains(crate::solver::Rule::Average, true));
+            same(0, now.average, now2.average, 0.0, "exploitability");
             for p in 0..2 {
-                same(p, br[p], br2[p], 1.0, "best response");
+                same(p, now.best[p], now2.best[p], 1.0, "best response");
                 same(p, g.ev_fast()[p], exact.ev_fast()[p], 1.0, "EV");
-                same(p, gaps[p], gaps2[p], 0.0, "gain");
+                same(p, now.gain[p], now2.gain[p], 0.0, "gain");
                 let rows = [
                     (g.hand_evs_fast(p), exact.hand_evs_fast(p)),
-                    (evs.as_ref().unwrap()[p].clone(), evs2.as_ref().unwrap()[p].clone()),
+                    (g.hand_evs_from(p, &now.root[p]), exact.hand_evs_from(p, &now2.root[p])),
                     (g.node_hand_evs("r:0", p).unwrap().0, exact.node_hand_evs("r:0", p).unwrap().0),
                     (g.node_hand_values("r:0:c", p, true).unwrap().0, exact.node_hand_values("r:0:c", p, true).unwrap().0),
                 ];

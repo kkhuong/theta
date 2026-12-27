@@ -50,7 +50,7 @@ fn play_loops() {
     for (street, coarse, settled, target, most) in [(3, false, false, 0.5, 400), (3, false, true, 0.5, 400), (2, true, false, 1.0, 100), (3, true, false, 0.0, 47)] {
         let mut g = ExactGame::build(&hand(street), [&r[0], &r[1]], &[], coarse).unwrap();
         let mut s = settle(settled);
-        let pct = g.solve_settled(target, most, None, &mut s);
+        let pct = g.solve_settled(target, most, None, &mut s).unwrap();
         let mut row = Row::new(&format!("play/exact/street{street}/coarse-{coarse}/settle-{settled}"));
         row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("pct", pct).nums("ev", &g.game.ev_fast());
         let mut h = Hash::default();
@@ -69,7 +69,7 @@ fn play_loops() {
         let tr = tree::build(&root, &|t: &Hand| tree::postflop_menu(t, &menu), &[], &|_: &Hand| 0.0);
         let mut g = FlopGame::new(root.board(), [&r[0], &r[1]], tr, 1).unwrap();
         let mut s = settle(settled);
-        let ex = g.solve_settled(target, most, None, 4, &mut s);
+        let ex = g.solve_settled(target, most, None, 4, &mut s).unwrap();
         let mut row = Row::new(&format!("play/matrix/street{street}/settle-{settled}"));
         row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("exploitability", ex).nums("ev", &g.game.ev());
         let mut h = Hash::default();
@@ -81,7 +81,7 @@ fn play_loops() {
         if !settled {
             let tr = tree::build(&root, &|t: &Hand| tree::postflop_menu(t, &menu), &[], &|_: &Hand| 0.0);
             let mut plain = FlopGame::new(root.board(), [&r[0], &r[1]], tr, 1).unwrap();
-            let again = plain.game.solve(target, most, None, 4);
+            let again = plain.game.solve(target, most, None, 4).unwrap();
             assert_eq!((again.to_bits(), plain.game.iteration), (ex.to_bits(), g.game.iteration), "MGame::solve and FlopGame::solve_settled");
         }
         t.row(row);

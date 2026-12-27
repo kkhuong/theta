@@ -8,7 +8,7 @@ use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::KernelOptions;
 use theta_postflop::payoff::{icm_equity, TerminalKind};
 use theta_postflop::range::Range;
-use theta_postflop::solver::{BuildOptions, Game};
+use theta_postflop::solver::{BuildOptions, Game, Rule};
 use theta_postflop::tree::{
     build_compact_with, build_without_sums, live_pairs, CompactLevers, Node, TreeConfig,
 };
@@ -262,15 +262,15 @@ fn a_constant_in_the_payoffs_changes_nothing() {
                 )
             };
             let (ga, gc) = (a.exploitability_per_player(), c.exploitability_per_player());
-            let ((_, bc), evs) = c.exploitability_fast_evs();
+            let now = c.gains(Rule::Average, true);
             for p in 0..2 {
                 near(gc[p], ga[p], "gain");
                 near(c.ev_fast()[p], a.ev_fast()[p] + more, "EV");
-                near(bc[p], c.ev_fast()[p] + gc[p], "best response");
-                let (ha, hc) = (a.hand_evs_fast(p), c.hand_evs_fast(p));
+                near(now.best[p], c.ev_fast()[p] + gc[p], "best response");
+                let (ha, hc, checked) = (a.hand_evs_fast(p), c.hand_evs_fast(p), c.hand_evs_from(p, &now.root[p]));
                 for (h, (x, y)) in hc.iter().zip(&ha).enumerate() {
                     near(*x, y + more, "a hand's EV");
-                    assert_eq!(*x, evs.as_ref().unwrap()[p][h], "{what}");
+                    assert_eq!(*x, checked[h], "{what}");
                 }
                 // At the root the node reader is the root's; below it, shifted alike.
                 let (na, nc) = (

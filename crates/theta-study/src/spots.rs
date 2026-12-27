@@ -1710,7 +1710,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         (None, None)
     };
     let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
-    while done < cap && !(done > 0 && results.exploitability <= target && settle.may_stop_at_target()) {
+    while done < cap && !(done > 0 && results.held <= target && settle.may_stop_at_target()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
             cancelled = true;
             break;
@@ -1776,16 +1776,16 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             return Err(Stopped::GpuFailed(format!("its strategy's exploitability is not a number ({})", results.exploitability)));
         }
         // Once per check: a NaN or an infinity ends the solve with an error, never with a result.
-        let v = [results.ev[0], results.ev[1], results.mes[0], results.mes[1], results.exploitability, spot.gaps[0], spot.gaps[1]];
+        let v = [results.ev[0], results.ev[1], results.mes[0], results.mes[1], results.exploitability, results.held, spot.gaps[0], spot.gaps[1]];
         theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v)?;
         done = after;
-        let state = guard.record(done, results.exploitability / scale * 100.0);
+        let state = guard.record(done, results.held / scale * 100.0);
         plan.measured(guard.checks(), guard.spacing(grid(done)));
         timeline.push(json!([done, (started.elapsed().as_secs_f64() * 1000.0).round(), iterate_ms.round()]));
         if settle.on() {
             let freqs = tracked.iter().map(|p| decision_frequencies(spot, p)).collect();
             settle.record(done, freqs, state == State::Spike);
-            if target_at.is_none() && results.exploitability <= target {
+            if target_at.is_none() && results.held <= target {
                 target_at = Some(done);
             }
         }
@@ -1794,12 +1794,12 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             break;
         }
         // The early stop (crate::settle "early"): settled under the floor, before the target.
-        if results.exploitability > target && settle.stop_early(results.exploitability / scale * 100.0) {
+        if results.held > target && settle.stop_early(results.held / scale * 100.0) {
             stopped_early = true;
             break;
         }
         // The iteration limit in a spike: the guard keeps going (once).
-        if done >= cap && results.exploitability > target && guard.extend(Limit::Iterations, done, started.elapsed().as_secs_f64(), max, time_limit) {
+        if done >= cap && results.held > target && guard.extend(Limit::Iterations, done, started.elapsed().as_secs_f64(), max, time_limit) {
             cap = guard.iteration_cap(cap);
             clock = guard.time_cap(time_limit);
         }
@@ -1826,7 +1826,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "total_iterations": spot.iterations,
         "elapsed_ms": started.elapsed().as_millis() as u64,
         "target_exploitability_pct": accuracy,
-        "converged": results.exploitability <= target,
+        "converged": results.held <= target,
         "cancelled": cancelled,
         // Also where no iteration ran (max_iterations 0): the storage the tree is in.
         "estimate": est.or(memory),
@@ -1869,7 +1869,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     if let Some(w) = warning {
         run["accuracy_warning"] = w;
     }
-    let at_target = !timed_out && results.exploitability <= target && settle.may_stop_at_target();
+    let at_target = !timed_out && results.held <= target && settle.may_stop_at_target();
     if settle.on() {
         let sr = settle.report();
         run["settle"] = crate::settle::run_json(&sr, &tracked, target_at, stopped_early);

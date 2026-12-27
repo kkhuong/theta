@@ -864,30 +864,10 @@ impl Game {
         Gains { rule: Rule::Worst, ev: self.reported(ev), best: self.reported(br), gain, average, root, apart: self.left_out_walks() - before }
     }
 
-    /// (EV, best-response gain) per player: `ev()` and `best_response()` in one walk per player (`values_both`:
-    /// the terminals, which the two share, evaluated once; the same numbers, bit for bit).
+    /// (EV, best-response gain) per player ([`Self::gains`]).
     pub fn exploitability(&self) -> (Vec<f64>, Vec<f64>) {
-        let (ev, gain, _) = self.exploitability_values();
-        (ev, gain)
-    }
-
-    /// `exploitability`, and each player's root values (net) under the average strategies that it computed on the way
-    /// (`hand_evs_from` turns them into `hand_evs` without another walk while the game is unchanged).
-    pub fn exploitability_values(&self) -> (Vec<f64>, Vec<f64>, Vec<Vec<f32>>) {
-        let mut ev = vec![];
-        let mut br = vec![];
-        let mut values = vec![];
-        for p in 0..self.ctx.n {
-            let nh = self.ctx.hands[p].len();
-            let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
-            values_both(&self.ctx, &self.root, p, &self.ctx.init, &mut avg, &mut best, self.ctx.board_mask);
-            let norm = self.norm(p);
-            ev.push(self.per_deal_norm(p, &avg, &norm));
-            br.push(self.per_deal_norm(p, &best, &norm));
-            values.push(avg);
-        }
-        let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        (self.reported(ev), gain, values)
+        let g = self.gains();
+        (g.ev, g.gain)
     }
 
     /// `exploitability` as two walks (`ev()` then `best_response()`): the reference of `values_both`'s test.
@@ -1005,7 +985,7 @@ impl Game {
         self.hand_evs_from(p, &self.root_values(p, Mode::Avg))
     }
 
-    /// `hand_evs` from player `p`'s root values under the average strategies (`exploitability_values` of the game
+    /// `hand_evs` from player `p`'s root values under the average strategies (`Gains::root` of the game
     /// as it is now: the same numbers, without walking the tree again).
     pub fn hand_evs_from(&self, p: usize, v: &[f32]) -> Vec<f64> {
         let norm = self.norm(p);

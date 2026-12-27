@@ -12,7 +12,7 @@
 //! the game's arenas), the walks are in `rnr_walk.rs`.
 
 use super::fast::{self, rnr_walk};
-use super::{Game, Node};
+use super::{Gains, Game, Node};
 
 /// The free villain's arenas: a tree of the game's shape holding his regrets and strategy sums
 /// at his decisions (empty at the hero's).
@@ -123,6 +123,16 @@ pub struct TrustReadout {
     pub gap_read: f64,
     pub gap_free: f64,
     pub exploitability: f64,
+}
+
+impl TrustReadout {
+    /// The trust game's gains in the check `now` of the same strategies. The villain's is his read's and his free play's, weighed by
+    /// the trust, so that the average is `exploitability`.
+    pub fn gains(&self, now: Gains) -> Gains {
+        let mut gain = vec![self.gap_hero; 2];
+        gain[1 - self.hero] = 2.0 * self.exploitability - self.gap_hero;
+        Gains { gain, average: self.exploitability, ..now }
+    }
 }
 
 impl Game {

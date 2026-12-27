@@ -315,7 +315,7 @@ the same bits as before:
   `two_way` runs its constant payoffs (folds) through a copy without class lookups.
 - A best-response check (`Game::exploitability`) computes the average-strategy values and the best responses in one
   walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
-  evaluated once. `Game::exploitability_values` also returns the root values, from which `hand_evs_from` gives the hand
+  evaluated once. `Game::gains` also returns the root values, from which `hand_evs_from` gives the hand
   EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
 - River and turn subtrees are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
   on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same

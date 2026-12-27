@@ -106,12 +106,13 @@ fn memory() -> &'static Blueprints {
     })
 }
 
-/// The blueprint of a structure: from memory, from disk, or solved now (about a second).
-pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
+/// The blueprint of a structure: from memory, from disk, or solved now (about a second); an error where that solve
+/// breaks down.
+pub fn blueprint(s: &Structure) -> Result<Arc<Blueprint>, String> {
     let k = key(s);
     let mem = memory();
     if let Some(b) = mem.get(&k) {
-        return b.clone();
+        return Ok(b.clone());
     }
     let (root, tree, mut game) = build(s);
     let file = dir().map(|d| d.join(format!("preflop-{k}.json")));
@@ -132,7 +133,7 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
     } else {
         // Target: 0.05% of the big blind... in chips of a 100-chip big blind, 0.1 chip.
         let target = s.big_blind as f64 * 0.001;
-        let ex = game.solve(target, 3000, None, 100);
+        let ex = game.solve(target, 3000, None, 100)?;
         let st = Stored {
             version: VERSION,
             structure: s.clone(),
@@ -148,8 +149,7 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
                 })
                 .collect(),
         };
-        // A solve that broke down (a NaN) is never kept on disk.
-        if let Some(f) = file.as_ref().filter(|_| ex.is_finite()) {
+        if let Some(f) = &file {
             if let Some(d) = f.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
@@ -165,7 +165,7 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
         iterations,
     });
     mem.insert(k, b.clone(), 0);
-    b
+    Ok(b)
 }
 
 /// Map the table's preflop line onto the blueprint: per action, the blueprint child taken
