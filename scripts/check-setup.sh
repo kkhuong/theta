@@ -4,7 +4,7 @@
 #   scripts/check-setup.sh [--self-test | --found]     (--found: what is there now, "file what lines")
 #
 # Finds every line outside tests that gives a postflop solver its tree, rake, payoffs, bunching or trust, or that makes a hand before the flop (its
-# solver; outside the preflop engine its table too), and compares with
+# solver, the hands after it that its stacks are valued by; outside the preflop engine, and in its review of hands, its table too), and compares with
 # scripts/setup_places.txt: a line in a file that is not on it, or more than it says, fails; fewer also (lower the number, so
 # that nothing grows back). Places of their own ("own") may only get fewer against main. What it cannot see: a setting that
 # reaches a solver under a new function's name; add such a name to `kinds` here.
@@ -24,11 +24,12 @@ kinds() {
     /^ *\/\// { next }
     /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|new_compressed|with_options|with_dead_rivers)\(/ || /build_tree"/ || /\.game\((Default::default\(\)|[A-Za-z_:]+), / || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
     /(^|[^A-Za-z_])TreeConfig \{/ && !/(struct|impl|for|->|let) ([a-z_]+::)*TreeConfig \{/ || /\.set_tree_inputs\(/ || /tree_config_mut\(/ || /TreeConfig::default\(/ || /"set_(pot|eff_stack|board|bet_sizes|cap|allin_threshold|range)[ "]/ { print FILENAME, "tree" }
-    /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ || /\.payoff = / || /(^|[^_a-z.])set_payoffs\(/ || /Payoffs::(new|build|seat)\(/ { print FILENAME, "payoffs" }
+    /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ || /\.payoff = / || /(^|[^_a-z.])set_payoffs\(/ || /Payoffs::(new|build|seat)\(/ || /(^|[^A-Za-z_])PayoffModel::new\(/ || /(^|[^A-Za-z_])PayoffModel \{/ && !/(struct|impl|for|->) ([a-z_]+::)*PayoffModel \{/ { print FILENAME, "payoffs" }
     /\.(set_bunching|restore_bunching|set_bunching_effect)\(/ || /(^|[^_a-z])bunching::set\(/ { print FILENAME, "bunching" }
     /\.(set_trust|set_trust_level|clear_trust)\(/ { print FILENAME, "trust" }
-    /(^|[^A-Za-z_])(McSolver|Solver)::(new|with_rules|with_postflop|with_subtree|from_tree)\(/ { print FILENAME, "hand" }
-    /(^|[^A-Za-z_])HandSetup::new\(/ && FILENAME !~ /theta-preflop/ { print FILENAME, "table" }
+    /(^|[^A-Za-z_])(McSolver|Solver|ThresholdSolver)::(new|with_rules|with_postflop|with_subtree|from_tree)\(/ { print FILENAME, "hand" }
+    /(^|[^A-Za-z_])(fgs::)?Calculator::new\(/ { print FILENAME, "values" }
+    /(^|[^A-Za-z_])HandSetup::new\(/ && (FILENAME !~ /theta-preflop/ || FILENAME ~ /fgs\/review/) { print FILENAME, "table" }
     /\.rake_(folds|fraction|cap)( = |\()/ || /(^|[^_a-z])set_rake[ (]/ || /\.put_on\(/ { print FILENAME, "rake" }
   ' "$@"
 }
@@ -54,11 +55,15 @@ fn others(e: &mut Engine) {
     g.payoff = Some(x);
     bunching::set(b, board, e);
 }
-fn hand() { ThresholdSolver::new(a); let s = Solver::with_rules(b, HandSetup::new(c)); }
+fn payoff(pot: f64) -> PayoffModel {
+    PayoffModel { pot }
+}
+fn review() { let c = Calculator::new(a); let s = ThresholdSolver::new(b); }
+fn hand() { let s = Solver::with_rules(b, HandSetup::new(c)); }
 fn own(s: Spot) { let g = s.game(options, None); r.put_on(&mut g); }
 X
   got=$(kinds "$T/a.rs" | sed 's/.* //' | tr '\n' ' ')
-  [ "$got" = "payoffs tree trust tree tree game rake payoffs bunching hand table game rake " ] && echo "setup lines found, tests and comments not: ok" || { echo "self-test: $got"; exit 1; }
+  [ "$got" = "payoffs tree trust tree tree game rake payoffs bunching payoffs hand values hand table game rake " ] && echo "setup lines found, tests and comments not: ok" || { echo "self-test: $got"; exit 1; }
   exit 0
 fi
 

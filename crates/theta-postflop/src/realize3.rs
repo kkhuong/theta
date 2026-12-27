@@ -69,16 +69,9 @@ fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option
     plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [twins::tested(&ASK).is_ok(); 6])
 }
 
-fn payoff(pot: f64, behind: [f64; 3]) -> PayoffModel {
-    PayoffModel {
-        value: Arc::new(Chips),
-        seat: vec![0, 1, 2],
-        behind: behind.iter().map(|&s| units(s)).collect(),
-        pot: units(pot),
-        rake: None,
-        // Net of the stack the tree actually uses: stacks are rounded to 0.01 bb.
-        baseline: behind.iter().map(|&s| units(s) as f64 / UNIT as f64).collect(),
-    }
+/// (Net of the stack the tree actually uses: stacks are rounded to 0.01 bb.)
+fn payoff(pot: f64, behind: [f64; 3]) -> Result<PayoffModel, String> {
+    PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], behind.iter().map(|&s| units(s)).collect(), units(pot), None, UNIT)
 }
 
 /// Solves the three-way flop `board` (pot and each player's chips behind in big blinds, postflop order; `ranges`:
@@ -102,7 +95,7 @@ pub fn solve_flop_evs3(
 ) -> Result<Flop3Evs, String> {
     let cards = crate::cards::parse_board(board)?;
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
-    let pay = payoff(pot, behind);
+    let pay = payoff(pot, behind)?;
     let mut game = Spot { tree: &config(&cards, pot, behind, Some(bets)), ranges: &ranges, payoff: &pay }.game(Kind::Fast, max_memory, Some(true))?;
     // Our own loop (not `run::run`): `between` runs before every iteration, so a data run can pause mid-solve.
     let mut checks = Vec::new();
@@ -146,7 +139,7 @@ pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, range
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let mut cfg = config(&cards, pot, behind, Some(bets));
     cfg.iso_swaps = crate::multiway::solver::range_swaps(&cfg, &ranges);
-    let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind))?;
+    let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind)?)?;
     Ok((e.bytes_packed, e.cpu_seconds_per_iteration))
 }
 

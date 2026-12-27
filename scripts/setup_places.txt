@@ -1,4 +1,4 @@
-# Where a postflop spot may be set up (its tree, rake, payoffs (bounties among them), bunching, trust) or a hand before the flop (its solver, its table). Read by scripts/check-setup.sh (check-arch group 11).
+# Where a postflop spot may be set up (its tree, rake, payoffs (bounties among them), bunching, trust) or a hand before the flop (its solver, its table, its "values": what stacks are worth in the hands after it). Read by scripts/check-setup.sh (check-arch group 11).
 # file | what | how many lines | who | why
 # who: setup  the one setup (theta-study/src/spots/resolved.rs with theta-postflop/src/inputs.rs under it, for 3+ way theta-api/src/postflop/multiway/inputs.rs with theta-postflop/src/multiway/inputs.rs under it, before the flop theta-save/src/inputs.rs and setup.rs, and what builds from them)
 #      engine the solver's own functions, and the thin wrappers the setup calls
@@ -10,6 +10,19 @@
 crates/theta-api/src/postflop/multiway.rs | bunching | 1 | setup | 3+ way: the folded players of the list
 crates/theta-api/src/postflop/multiway/filled_in.rs | table | 1 | setup | 3+ way: what was typed, filled in
 crates/theta-api/src/postflop/multiway/filled_in.rs | tree | 1 | setup | 3+ way: what was typed, filled in
+crates/theta-api/src/postflop/multiway/inputs.rs | payoffs | 1 | setup | 3+ way: what the ends of the list pay
+crates/theta-postflop/src/multiway/payoff.rs | payoffs | 1 | engine | PayoffModel::new itself
+crates/theta-postflop/src/realize3.rs | payoffs | 1 | setup | three players' realization: chips alone, through PayoffModel::new
+crates/theta-postflop/src/gpu_multiway_check.rs | payoffs | 1 | check | spots of the GPU and bunching checks
+crates/theta-preflop/src/nash.rs | values | 1 | engine | the FGS payoffs of a hand's setup (Valuation::new), what every setup's hand is paid by
+crates/theta-preflop/src/fgs.rs | hand | 1 | engine | the hands that follow, solved for their value
+crates/theta-preflop/src/fgs/review.rs | hand | 1 | engine | review_hands: a played hand's push/fold thresholds, searched seat by seat as HRC does; no Nash solve of a spot, no file
+crates/theta-preflop/src/fgs/review.rs | table | 1 | engine | review_hands with a bounty in HRC mode: HRC's own rebuilt table (the button always moves), else the history's table as it is
+crates/theta-preflop/src/fgs/review.rs | values | 1 | engine | review_hands: the prizes at the hand's end (depth 0: plain ICM), as HRC's review takes them
+crates/theta-preflop/src/fgs/gpu.rs | hand | 2 | check | hands made up to measure and test the GPU's kernel
+crates/theta-preflop/src/fgs/gpu.rs | hand | 1 | engine | the hands that follow, solved on the GPU
+crates/theta-preflop/src/fgs/gpu.rs | values | 2 | check | the same
+crates/theta-preflop/src/fgs/gpu/reference.rs | values | 1 | check | the GPU's reference
 crates/theta-api/src/postflop/multiway/inputs.rs | table | 1 | setup | 3+ way: chip EV, whose values need no blinds
 crates/theta-postflop/src/inputs.rs | game | 2 | setup | the game of a spot
 crates/theta-postflop/src/inputs.rs | rake | 4 | setup | the rake of the list
@@ -82,7 +95,7 @@ crates/theta-study/src/spots/resolved.rs | table | 1 | setup | the list read bac
 crates/theta-api/src/archive.rs | table | 1 | setup | bubble_factors: stacks to value, no hand is solved
 crates/theta-history/src/model.rs | table | 1 | setup | a hand somebody played, to replay it
 crates/theta-preflop/src/continuation.rs | hand | 1 | engine | the hands that follow, solved for their value
-crates/theta-preflop/src/fgs/gpu/reference.rs | hand | 2 | check | the GPU's reference
+crates/theta-preflop/src/fgs/gpu/reference.rs | hand | 3 | check | the GPU's reference
 crates/theta-preflop/src/mc_gpu/accuracy.rs | hand | 1 | check | hands of the GPU's check
 crates/theta-api/src/tune/preflop.rs | hand | 1 | check | the tuning race's hand
 crates/theta-api/src/tune/preflop.rs | table | 1 | check | the same
@@ -98,7 +111,7 @@ crates/theta-pio/examples | game | 1 | check | benchmarks and checks of the engi
 crates/theta-pio/examples | tree | 1 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | bunching | 27 | check | the same (examples, counted together)
 crates/theta-postflop/examples | game | 47 | check | benchmarks and checks of the engine (examples, counted together)
-crates/theta-postflop/examples | payoffs | 14 | check | the same (examples, counted together)
+crates/theta-postflop/examples | payoffs | 21 | check | the same (examples, counted together)
 crates/theta-postflop/examples | rake | 3 | check | the same (examples, counted together)
 crates/theta-postflop/examples | tree | 49 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | trust | 1 | check | the same (examples, counted together)
