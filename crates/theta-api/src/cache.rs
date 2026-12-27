@@ -10,8 +10,7 @@
 //!   range strings (any key containing `range`), `null` = left out; without the fields that cannot change it
 //!   ([`IGNORED`]: threads, memory limits, progress, the save path, the session handle, ..);
 //! - a file named by the arguments counts by its content, not its name: it is read once and put into the arguments
-//!   (`theta_study::inputs::resolve`), and the key and the solve both use that reading. `postflop_solve_multiway`
-//!   with `load` (go on from a saved game) always solves;
+//!   (`theta_study::inputs::resolve`), and the key and the solve both use that reading;
 //! - for a preflop solve with `postflop: leafnet`, the contents of the nets in use (`THETA_LEAFNET*` can switch them
 //!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
@@ -693,9 +692,7 @@ fn bypass(name: &str, args: &Value) -> Option<String> {
     if truthy(args.get("estimate_only")) {
         return Some("estimate_only solves nothing".into());
     }
-    // `load` goes on from a saved game, which the key would hold by name only (and the file is as large as the game).
-    let writes = WRITES.iter().filter(|_| name == "nash");
-    if let Some(k) = writes.chain(["load"].iter()).find(|k| given(k)) {
+    if let Some(k) = WRITES.iter().filter(|_| name == "nash").find(|k| given(k)) {
         return Some(format!("a call with {k} is not cached"));
     }
     let ext = args["save"].as_str().map(extension_of).unwrap_or_default();

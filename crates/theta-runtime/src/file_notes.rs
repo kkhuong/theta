@@ -103,8 +103,10 @@ pub struct Notes {
     pub unknown: Vec<String>,
 }
 
-/// Refuses a file that needs something this Theta does not have. Asked of every file before anything else in its words is read.
+/// Refuses a file of a poker game this Theta does not solve, by its name, and one that needs something this Theta does not have. Asked of every file before
+/// anything else in its words is read.
 pub fn needs(meta: &Value) -> Result<(), String> {
+    crate::poker::solved(&meta["settings"]["inputs"])?;
     let list = match &meta["needs"] {
         Value::Null => return Ok(()),
         v => v.as_array().ok_or("the file's needs cannot be read")?,

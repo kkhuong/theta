@@ -43,6 +43,30 @@ fn every_file_names_its_game() {
             assert!(e.contains(&format!("This Theta does not solve {name}.")) && !e.contains("damaged") && !e.contains("draws"), "{open}: {e}");
             assert_eq!(theta_runtime::fault::of(&e).unwrap().json()["code"], "file_version", "{e}");
         }
+        // Also where the rest of the file is of a kind this Theta has no name for: another version of the list, another method, another setting beside the
+        // list, a need, and hands, decisions or actions it cannot read. One of the two names is enough.
+        for (what, change) in [
+            ("version", (|m| m["settings"]["inputs"]["version"] = json!(2)) as fn(&mut Value)),
+            ("contents", |m| m["contents"] = json!({"rows": "by draw"})),
+            ("method", |m| m["method"] = json!(["by draw"])),
+            ("settings.method", |m| m["settings"]["method"] = json!(["by draw"])),
+            ("isomorphic", |m| m["isomorphic"] = json!("suits")),
+            ("layout", |m| drop(m.as_object_mut().unwrap().remove("layout"))),
+            ("a setting", |m| m["settings"]["draws"] = json!(3)),
+            ("needs", |m| m["needs"] = json!(["draw rounds"])),
+            ("no betting", |m| drop(m["settings"]["inputs"].as_object_mut().unwrap().remove("betting"))),
+            ("the directory", |_| ()),
+        ] {
+            let of = |m: &mut Value| {
+                (m["settings"]["inputs"]["poker_game"], m["settings"]["inputs"]["draws"]) = (json!("badugi"), json!(3));
+                change(m);
+            };
+            // (Before the flop the actions of the tree lie there: codes this Theta does not know.)
+            let garbage = |b: &mut [u8]| if what == "the directory" { b.fill(0x77) };
+            std::fs::write(&other, mangled::directory(&std::fs::read(&file).unwrap(), of, garbage)).unwrap();
+            let e = call(open, &json!({key: other})).err().unwrap_or_else(|| panic!("{open}, {what}: opened"));
+            assert!(e.contains("This Theta does not solve badugi.") && !e.contains("damaged"), "{open}, {what}: {e}");
+        }
         for k in ["poker_game", "betting"] {
             let e = refused(&|i| drop(i.as_object_mut().unwrap().remove(k)));
             assert!(e.contains(&format!("missing field `{k}`")), "{open}: {e}");

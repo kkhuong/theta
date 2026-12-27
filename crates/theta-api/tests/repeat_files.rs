@@ -159,9 +159,7 @@ fn a_replaced_saved_game_is_not_answered_from_the_cache() {
     let td = TempDir::new("repeat-files-load");
     let file = td.file("game.theta");
     let save = |iterations: u64| call("postflop_solve_multiway", &with(multiway(), json!({"iterations": iterations, "save": file, "cache": false})));
-    let cache = Cache { dir: td.join("cache"), limit_bytes: 1 << 30, version: "t".into(), build: "t".into() };
-    let args = with(multiway(), json!({"iterations": 40, "load": file}));
-    let ask = || cache.through("postflop_solve_multiway", &args, |a| theta_api::call_uncached("postflop_solve_multiway", a)).unwrap().json;
+    let ask = || call("postflop_load_multiway", &json!({"file": file, "iterations": 10}));
     save(20);
     assert_eq!(ask()["loaded"]["iteration"], 20);
     save(30);

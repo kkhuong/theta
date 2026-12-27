@@ -181,9 +181,10 @@ regrets if any (and, since 2026-12-23, `apcfr+` / `apdcfr+`'s adaptive step), an
 "strategy16"` keeps only each decision's average strategy in 16 bits (for viewing; installing it sets the strategy
 sums to it and the regrets to zero).
 
-`"load": "spot.theta"` (with the file's own arguments) builds the game, checks that every decision has the same path
-and shape (a suit-isomorphic tree is stored as built: the same arguments rebuild the same reduced tree), installs the
-numbers and the iteration count, then iterates up to `iterations` (the total): the same strategies, values and gains
+`postflop_load_multiway {file, iterations: more, lines, hand_evs, save}` builds the game its file says (a call of its own cannot take a file's numbers: other
+folded players or payouts would go unseen), checks that every decision has the same path
+and shape (a suit-isomorphic tree is stored as built: the same list rebuilds the same reduced tree), installs the
+numbers and the iteration count, then iterates `iterations` more: the same strategies, values and gains
 as the solve that wrote it, bit for bit, and solving on gives what solving on in memory gives. From Rust:
 `save::save(game, settings, writer, options)`, `save::install(game, reader)`, `save::Index::read` (meta, paths,
 `settings()`, `iteration()`), `save::file_kind(path)` (0 preflop, 1 heads-up, 2 multiway). theta-api:

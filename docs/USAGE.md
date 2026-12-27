@@ -2748,7 +2748,7 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   `from_preflop`, and a report's `spot` with any of these) count by what they hold: the file is read once, its content
   is part of the question, and that same read is what is solved and saved. So an edited file is a new question, and a
   saved spot keeps the ranges it was solved with (until 2026-12-21 the cache looked at the file's name only and could
-  answer an edited file from before the edit). A 3-way call with `load` (going on from a saved game) is not cached.
+  answer an edited file from before the edit).
 - **Solved trees.** `postflop_solve` keeps its tree in the cache (theta's `.theta` save): a hit opens it again as a
   session, under the call's `handle` or a new one, so `postflop_node`, `postflop_lock` and `postflop_save` work as after
   a solve. With `save` (a `.theta` path, or `.hrcz` / `.theta` for `nash`, `.theta` for multiway) the saved file is

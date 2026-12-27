@@ -12,10 +12,10 @@ pub fn in_a_fingerprint() -> Vec<u8> {
     format!("{GAME}\0{BETTING}\0").into_bytes()
 }
 
-/// Refuses the list `v` of another game, by its name, before anything else of it is read: it may be built from what this Theta has no name for. A field that
-/// is missing or no text is left to the list's reader, who names it.
+/// Refuses the list `v` of another game, by its name, before anything else of its file is read: it may be built from what this Theta has no name for. A
+/// field that is missing or no text is left to the list's reader, who names it; the other one is enough to know another game by.
 pub fn solved(v: &Value) -> Result<(), String> {
-    let (Some(game), Some(betting)) = (v["poker_game"].as_str(), v["betting"].as_str()) else { return Ok(()) };
+    let (game, betting) = (v["poker_game"].as_str().unwrap_or(GAME), v["betting"].as_str().unwrap_or(BETTING));
     if (game, betting) == (GAME, BETTING) {
         return Ok(());
     }
@@ -52,5 +52,7 @@ mod tests {
             assert!(e.starts_with(&format!("This Theta does not solve {name}. ")) && !e.contains("damaged"), "{e}");
             assert!(crate::fault::of(&e).unwrap().plain.contains("newer"));
         }
+        // One of the two is enough.
+        assert!(solved(&json!({"poker_game": "badugi"})).unwrap_err().contains("does not solve badugi. ") && solved(&json!({"betting": "limit"})).unwrap_err().contains("limit hold'em. "));
     }
 }
