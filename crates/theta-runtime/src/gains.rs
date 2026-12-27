@@ -20,6 +20,61 @@ pub fn worst_gain(gains: &[f64]) -> Result<f64, String> {
     Ok(gains.iter().copied().fold(0.0, f64::max))
 }
 
+/// Which number a solve's target is held against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    /// The mean of the players' gains.
+    Average,
+    /// The largest gain of a player.
+    Worst,
+}
+
+impl Rule {
+    /// The rule of every two-player solve: the one place that says it. Pots with more players stop by [`Rule::Worst`].
+    pub const TWO_PLAYERS: Rule = Rule::Average;
+}
+
+/// What one accuracy check says of the strategies a solve has now: one entry per player, any number of players.
+#[derive(Clone, Debug)]
+pub struct Gains {
+    /// The rule asked for: what [`Gains::held`] gives.
+    pub rule: Rule,
+    /// Each player's value as it is reported (chips; the whole equity under a tournament model). Empty where nobody asked and the
+    /// rule can do without: two players for chips without rake, whose values sum to the pot.
+    pub ev: Vec<f64>,
+    /// Each player's best-response value, as `ev`.
+    pub best: Vec<f64>,
+    /// What each player could still win by a best response. Empty with `ev`. Rounding can put a gain just below 0.
+    pub gain: Vec<f64>,
+    /// The mean of the gains (known without `ev` too).
+    pub average: f64,
+    /// Each player's value per hand at the root, as the walk gave it: the engine's `hand_evs_from` makes the hands' EVs of it
+    /// without another walk. Empty with `ev`.
+    pub root: Vec<Vec<f32>>,
+    /// Left-out cards this check walked on their own, because matching hands (suit twins) did not play alike.
+    pub apart: u64,
+}
+
+impl Gains {
+    /// The rule's number; NaN where a gain it needs is none.
+    pub fn number(&self) -> f64 {
+        match self.rule {
+            Rule::Average => self.average,
+            Rule::Worst => self.gain.iter().copied().fold(if self.gain.is_empty() { f64::NAN } else { 0.0 }, max64),
+        }
+    }
+
+    /// The number to hold against a target. An error where it is not finite, so no loop can take a broken solve for a solved one.
+    pub fn held(&self) -> Result<f64, String> {
+        if self.rule == Rule::Worst {
+            all_finite("a player's best-response gain", &self.gain)?;
+        }
+        let x = self.number();
+        all_finite("the exploitability", &[x])?;
+        Ok(x)
+    }
+}
+
 /// `a.max(b)` (the same bits), but NaN when either is NaN.
 #[inline(always)]
 pub fn max32(a: f32, b: f32) -> f32 {
@@ -50,6 +105,21 @@ mod tests {
         assert_eq!(worst_gain(&[0.5, -1e-9, 2.0]), Ok(2.0));
         assert_eq!(worst_gain(&[-1e-9, -3.0]), Ok(0.0));
         assert_eq!(worst_gain(&[]), Ok(0.0));
+    }
+
+    #[test]
+    fn a_rule_gives_its_own_number_or_an_error() {
+        let of = |rule, gain: &[f64], average| Gains { rule, ev: vec![], best: vec![], gain: gain.to_vec(), average, root: vec![], apart: 0 };
+        assert_eq!(of(Rule::Average, &[0.25, 0.75], 0.5).held(), Ok(0.5));
+        assert_eq!(of(Rule::Worst, &[0.25, 0.75], 0.5).held(), Ok(0.75));
+        assert_eq!(of(Rule::Worst, &[-1e-9, -3.0], -1.5).held(), Ok(0.0));
+        assert_eq!(of(Rule::Average, &[], 0.5).held(), Ok(0.5));
+        assert!(of(Rule::Worst, &[], 0.5).held().is_err(), "gains nobody measured are not 0");
+        for bad in [f64::NAN, f64::INFINITY] {
+            assert!(of(Rule::Average, &[], bad).held().unwrap_err().contains("the exploitability"));
+            assert!(of(Rule::Worst, &[0.5, bad], 0.5).held().unwrap_err().contains("(2 of 2)"));
+            assert!(!of(Rule::Worst, &[bad, 0.5], 0.5).number().is_finite());
+        }
     }
 
     #[test]

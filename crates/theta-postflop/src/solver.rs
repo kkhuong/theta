@@ -21,6 +21,7 @@ pub(crate) mod rnr;
 #[path = "node_values.rs"]
 mod node_values;
 pub use rnr::TrustReadout;
+pub use theta_runtime::gains::{Gains, Rule};
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
@@ -868,6 +869,28 @@ impl Game {
             / self.pair_weight()
     }
 
+    /// What the average strategies give up now, on the fast f32 walk (`fast.rs`), which knows every payoff, storage, bunching and
+    /// nodelock ("trust the read": `TrustReadout::gains`). In chips, or the units of the utility (`set_utility` / `set_icm`: a
+    /// general-sum game). One walk per player for the best responses and one for the EVs, the second only where `evs` asks or the
+    /// rule needs it: unraked chips sum to the pot, so there the average gain comes from the best responses alone.
+    pub fn gains(&self, rule: Rule, evs: bool) -> Gains {
+        let before = self.left_out_walks();
+        let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
+        // Rake leaves the EVs' sum short of the pot; with bunching the per-street weights are approximate (separable model,
+        // sampled or grouped counting), so the payoffs need not sum to exactly the pot: measure against the EVs' sum.
+        let sums_to_pot = self.payoff.is_none() && self.rake_fraction == 0.0 && self.rake_cap == 0.0 && self.t.bunching.is_none();
+        let root = if evs || rule == Rule::Worst || !sums_to_pot { vec![self.fast_values(0, false), self.fast_values(1, false)] } else { vec![] };
+        let ev: Vec<f64> = root.iter().enumerate().map(|(p, v)| self.per_pair(p, v)).collect();
+        let gain: Vec<f64> = ev.iter().zip(br).map(|(e, b)| b - e).collect();
+        let average = if self.payoff.is_some() {
+            (gain[0] + gain[1]) / 2.0
+        } else {
+            (br[0] + br[1] - if sums_to_pot { self.cfg.pot } else { ev[0] + ev[1] }) / 2.0
+        };
+        let units = |v: &[f64]| v.iter().enumerate().map(|(p, &x)| self.in_payoff_units(p, x)).collect();
+        Gains { rule, ev: units(&ev), best: units(&br), gain, average, root, apart: self.left_out_walks() - before }
+    }
+
     /// `exploitability` on the fast f32 walk (`fast.rs`): (mean gain of the two best responses,
     /// best-response values). Chip EV: same definition as `exploitability`, agreeing to about
     /// 1e-6 of the pot. With a utility (`set_icm`), the game is general-sum: the first number is
@@ -886,7 +909,7 @@ impl Game {
             // same arithmetic, so the same numbers; 4 walks instead of 6 per check, results/datagen_fast_2026-12-20).
             let values = [0, 1].map(|p| self.fast_values(p, false));
             let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
-            let evs = [0, 1].map(|p| self.hand_evs_of(p, &values[p]));
+            let evs = [0, 1].map(|p| self.hand_evs_from(p, &values[p]));
             return (((gap[0] + gap[1]) / 2.0, [0, 1].map(|p| self.in_payoff_units(p, br[p]))), Some(evs));
         }
         // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake.
@@ -935,11 +958,11 @@ impl Game {
 
     /// Per-hand EV of `p` at the root under the average strategies (fast walk; own units).
     pub fn hand_evs_fast(&self, p: usize) -> Vec<f64> {
-        self.hand_evs_of(p, &self.fast_values(p, false))
+        self.hand_evs_from(p, &self.fast_values(p, false))
     }
 
-    /// Per-hand EVs of `p` from its values `v` under the average strategies (`fast_values(p, false)`).
-    fn hand_evs_of(&self, p: usize, v: &[f32]) -> Vec<f64> {
+    /// `hand_evs_fast` from `p`'s root values of a check (`Gains::root`) of the game as it is now: the same numbers without another walk.
+    pub fn hand_evs_from(&self, p: usize, v: &[f32]) -> Vec<f64> {
         self.evs_of(p, v, |x| self.in_payoff_units(p, x))
     }
 

@@ -11,6 +11,7 @@ use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
 use crate::twins::TwinTable;
+use theta_runtime::gains::{Gains, Rule};
 use rayon::prelude::*;
 
 pub struct River {
@@ -842,6 +843,25 @@ impl Game {
     /// rows, as in 2-way solves (until 2026-12-25 they took the best action, so a locked player's gain never reached 0).
     pub fn best_response(&self) -> Vec<f64> {
         self.reported(self.net(Mode::Best))
+    }
+
+    /// What the average strategies give up now: `ev()` and `best_response()` in one walk per player (`values_both`: the terminals,
+    /// which the two share, evaluated once; the same numbers, bit for bit). `hand_evs_from` makes the hands' EVs of `Gains::root`.
+    pub fn gains(&self) -> Gains {
+        let before = self.left_out_walks();
+        let (mut ev, mut br, mut root) = (vec![], vec![], vec![]);
+        for p in 0..self.ctx.n {
+            let nh = self.ctx.hands[p].len();
+            let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
+            values_both(&self.ctx, &self.root, p, &self.ctx.init, &mut avg, &mut best, self.ctx.board_mask);
+            let norm = self.norm(p);
+            ev.push(self.per_deal_norm(p, &avg, &norm));
+            br.push(self.per_deal_norm(p, &best, &norm));
+            root.push(avg);
+        }
+        let gain: Vec<f64> = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
+        let average = gain.iter().sum::<f64>() / gain.len() as f64;
+        Gains { rule: Rule::Worst, ev: self.reported(ev), best: self.reported(br), gain, average, root, apart: self.left_out_walks() - before }
     }
 
     /// (EV, best-response gain) per player: `ev()` and `best_response()` in one walk per player (`values_both`:
