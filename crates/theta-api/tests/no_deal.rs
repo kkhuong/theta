@@ -19,7 +19,7 @@ fn refused(op: &str, args: &Value) -> String {
 
 fn three(board: &str, ranges: [&str; 3], bunching: Option<Value>) -> Value {
     let mut v = json!({
-        "board": board, "pot": 30, "max_iterations": 20, "iterations": 20, "threads": 2,
+        "board": board, "pot": 30, "ante": 0, "max_iterations": 20, "iterations": 20, "threads": 2,
         "players": [
             {"name": "SB", "stack": 60, "range": ranges[0]},
             {"name": "BB", "stack": 60, "range": ranges[1]},
@@ -227,7 +227,7 @@ fn a_range_the_board_empties() {
 }
 
 fn two(board: &str, oop: &str, ip: &str) -> Value {
-    json!({"board": board, "pot": 30, "stack": 60, "oop_range": oop, "ip_range": ip, "threads": 2, "max_iterations": 20,
+    json!({"board": board, "pot": 30, "ante": 0, "stack": 60, "oop_range": oop, "ip_range": ip, "threads": 2, "max_iterations": 20,
            "bets": {"turn": {"bet": "66"}, "river": {"bet": "75"}}})
 }
 

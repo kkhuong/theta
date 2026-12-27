@@ -64,6 +64,15 @@ eq('ICM: no average EQR', M.average(paid.rows, paid).p.oop.eqr, null);
 near('chip EV: the average EQR', M.average(fd.rows, fd).p.oop.eqr, M.average(fd.rows, fd).p.oop.ev / (M.average(fd.rows, fd).p.oop.eq * fd.pot), 1e-9);
 eq('flop doc: labels in the solve\'s units', fd.reply.acts.map((a) => a.short), ['All-in', 'b75', 'b33', 'b20', 'Check']);
 
+// A report in the game's own chips (2,500 / 5,000), shown in big blinds unless chips are asked for; sizes stay in % of the pot, prize money is no chips.
+{
+  const own = (equity) => ({ spot: { pot: 27500, stack: 487500, small_blind: 2500, big_blind: 5000, ...(equity ? { equity } : {}) }, flops: [{ flop: 'Kh9h5d', weight: 1, oop: { ev: 13750, equity: 0.5, actions: [{ key: 'bet 33', frequency: 1 }] }, ip: { ev: 13750, equity: 0.5, actions_after_check: [{ key: 'check', frequency: 1 }] } }] });
+  const says = (d) => [d.unit, d.pot, d.behind, d.rows[0].p.oop.ev, d.rows[0].p.oop.eqr, d.first.acts[0].label, M.metricText(d.rows[0].p.oop.ev, 'ev', 'chip', d.unit)];
+  eq('own chips, shown in bb', says(M.fromFlopReport(own(), { unit: 'bb' })), ['bb', 5.5, 97.5, 2.75, 1, 'b33 (1.82bb)', '2.75bb']);
+  eq('own chips, shown in chips', says(M.fromFlopReport(own(), { unit: 'chips' })), [' chips', 27500, 487500, 13750, 1, 'b33 (9075 chips)', '13750.00 chips']);
+  eq('prize money is no chips', M.fromFlopReport(own({ model: 'icm', payouts: [5, 3] }), { unit: 'bb' }).rows[0].p.oop.ev, 13750);
+}
+
 // Averages: weighted; EQR from the averaged EV and EQ.
 const avg = M.average(fd.rows, fd);
 const wavg = (f) => fd.rows.reduce((s, x) => s + x.w * f(x), 0) / fd.rows.reduce((s, x) => s + x.w, 0);

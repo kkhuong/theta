@@ -41,10 +41,11 @@ export function seatValueOf(equity, form = null) {
 export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'BB ante, short BB pays the blind first'], ['bb_ante_first', 'BB ante, short BB pays the ante first']];
 /** What the form asks for the next hands: nothing is chosen for the user. */
 export const ANTE_CHOICES = [['', 'Choose'], ['none', 'None'], ...ANTES.slice(1), ANTES[0]];
-/** The next hands need an ante, or the word that there is none (it goes out beside the blinds: amounts.js sayBlinds). */
-function asksAnte(f, name) {
-  if (!f.anteType) fail('ante', `${name} plays the next hands, and the form does not say their ante.`, 'Choose None, a big blind ante or an ante from every player.');
-  if (f.anteType !== 'none' && !(numberIn(f.ante) > 0)) fail('ante', `${name}: the ante of the next hands has no size.`, 'Enter it, or choose None.');
+/** Before a solve: every solve is kept, and a file says the ante of its hand (the owner, 2026-12-26: 0 is fine, blank is not). `name`: the model that plays the
+ *  next hands with it. (It goes out beside the blinds: amounts.js sayBlinds.) */
+export function asksAnte(f, name = '') {
+  if (!f.anteType) fail('ante', name ? `${name} plays the next hands, and the form does not say their ante.` : 'The form does not say the ante.', 'Choose None, a big blind ante or an ante from every player.');
+  if (f.anteType !== 'none' && !(numberIn(f.ante) > 0)) fail('ante', name ? `${name}: the ante of the next hands has no size.` : 'The ante has no size.', 'Enter it, or choose None.');
 }
 /** Another ante chosen in the form, or (`raised`) who pays the raised level's where there is none now. A size for the whole table is none per player: it stays
  *  between the two big blind antes only, the raised level's too, which the same players pay. */

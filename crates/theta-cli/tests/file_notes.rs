@@ -21,7 +21,7 @@ fn a_file_opened_in_another_storage_is_said_on_stderr() {
     let file = d.join("spot.theta").to_string_lossy().into_owned();
     let range = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,A7o+,KTo+,QTo+,JTo";
     let spot = |more: Value| {
-        let mut a = json!({"board": "Ks7d2c4h", "pot": 100, "stack": 400, "oop_range": range, "ip_range": range, "bets": {"turn": {"bet": "33,66"}, "river": {"bet": "33,66,100"}},
+        let mut a = json!({"board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 400, "oop_range": range, "ip_range": range, "bets": {"turn": {"bet": "33,66"}, "river": {"bet": "33,66,100"}},
             "max_iterations": 2, "accuracy": 0, "threads": 2, "device": "cpu", "storage": "f32"});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         a.to_string()

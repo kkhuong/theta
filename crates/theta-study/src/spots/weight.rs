@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn a_saved_solve_keeps_its_weight() {
         let spec = |board: &str, more: Value| {
-            let mut s = json!({"board": board, "pot": 10, "stack": 20, "oop_range": "AA", "ip_range": "KK"});
+            let mut s = json!({"board": board, "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA", "ip_range": "KK"});
             s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             s
         };

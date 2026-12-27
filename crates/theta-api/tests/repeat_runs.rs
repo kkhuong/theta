@@ -89,19 +89,19 @@ fn with(mut a: Value, extra: Value) -> Value {
 }
 
 fn river() -> Value {
-    json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 40, "threads": 2, "accuracy": 0, "max_iterations": 60, "handle": "h",
+    json!({"board": "Kh7d2c5s9h", "pot": 20, "ante": 0, "stack": 40, "threads": 2, "accuracy": 0, "max_iterations": 60, "handle": "h",
         "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
         "bets": {"river": {"bet": "50,100", "raise": "100"}}})
 }
 
 fn turn() -> Value {
-    json!({"board": "Ks7s2h5h", "pot": 100, "stack": 200, "threads": 3, "accuracy": 0, "max_iterations": 40, "handle": "h",
+    json!({"board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 200, "threads": 3, "accuracy": 0, "max_iterations": 40, "handle": "h",
         "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
         "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}}})
 }
 
 fn three() -> Value {
-    json!({"board": "KcQd7h4s2c", "pot": 30, "iterations": 60, "device": "cpu", "threads": 3, "bets": {"bet": [50], "raise": [], "allin": true}, "lines": ["x-x"],
+    json!({"board": "KcQd7h4s2c", "pot": 30, "ante": 0, "iterations": 60, "device": "cpu", "threads": 3, "bets": {"bet": [50], "raise": [], "allin": true}, "lines": ["x-x"],
         "players": [{"name": "A", "stack": 40, "range": "KK,QQ,AK,65s"}, {"name": "B", "stack": 100, "range": "AA,KK,AK,KQ"},
                     {"name": "C", "stack": 70, "range": "QQ,TT,AQ,KJ"}]})
 }
@@ -171,7 +171,7 @@ fn cases() -> Vec<Case> {
             ("postflop_patterns", json!({"spot": report_spot(), "flops": ["Kh7d2c", "As8s3d"]})),
             ("postflop_patterns", json!({"spot": report_spot(), "flops": ["Kh7d2c", "As8s3d"], "level": "turn", "flop_class": "K-high", "line": "check, check"}))]),
         case("turn cards", vec![
-            ("postflop_solve", json!({"board": "9h8h4c", "pot": 10, "stack": 20, "oop_range": "AA,KK,99,AhKh,QhJh,T7s", "ip_range": "AA,QQ,TT,AK,76s", "threads": 3,
+            ("postflop_solve", json!({"board": "9h8h4c", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,99,AhKh,QhJh,T7s", "ip_range": "AA,QQ,TT,AK,76s", "threads": 3,
                 "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}}, "accuracy": 0, "max_iterations": 6, "handle": "h"})),
             ("postflop_turn_cards", json!({"handle": "h", "line": "check, check"}))]),
         case("saved and loaded", vec![
@@ -195,7 +195,7 @@ fn cases() -> Vec<Case> {
 }
 
 fn report_spot() -> Value {
-    json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,AK,KQs,98s", "ip_range": "QQ,JJ,AK,AQs,T9s", "accuracy": 0, "max_iterations": 8, "settle": false, "threads": 3,
+    json!({"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,KK,AK,KQs,98s", "ip_range": "QQ,JJ,AK,AQs,T9s", "accuracy": 0, "max_iterations": 8, "settle": false, "threads": 3,
         "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}})
 }
 

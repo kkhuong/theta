@@ -24,7 +24,7 @@ fn with(mut a: Value, extra: Value) -> Value {
 /// BTN vs BB at 20bb on a river (ranges as an 8-max tree's, roughly; the pot holds a 1bb BB ante).
 fn river(handle: &str) -> Value {
     json!({
-        "board": "Kh7d2c5s9h", "pot": 550, "stack": 1800, "handle": handle,
+        "board": "Kh7d2c5s9h", "pot": 550, "ante": 0, "stack": 1800, "handle": handle,
         "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
         "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
         "bets": {"river": {"bet": "33,75", "raise": "a"}}, "threads": 2, "accuracy": 0.05, "max_iterations": 2000,
@@ -32,7 +32,7 @@ fn river(handle: &str) -> Value {
 }
 
 fn turn(handle: &str) -> Value {
-    json!({"board": "Ks7s2d5s", "pot": 100, "stack": 150, "handle": handle,
+    json!({"board": "Ks7s2d5s", "pot": 100, "ante": 0, "stack": 150, "handle": handle,
         "oop_range": "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s", "ip_range": "QQ-88,AQ,KQ,KJs,QJs,JTs",
         "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
         "threads": 2, "accuracy": 0, "max_iterations": 60, "spike_guard": false})
@@ -233,7 +233,7 @@ fn a_new_solve_under_the_handle_has_no_model() {
 #[test]
 #[ignore = "wrong on main (S15), not fixed"]
 fn small_pots_keep_every_size_within_three_percent() {
-    let r = call("postflop_solve", json!({"board": "Kh7d2c5s", "pot": 4, "stack": 40, "handle": "small",
+    let r = call("postflop_solve", json!({"board": "Kh7d2c5s", "pot": 4, "ante": 0, "stack": 40, "handle": "small",
         "oop_range": "AA,KK,AK,QJs,76s", "ip_range": "QQ,JJ,AQ,KQ,T9s", "threads": 2, "accuracy": 1, "max_iterations": 20,
         "bets": {"turn": {"bet": "50", "raise": ""}, "river": {"bet": "33", "raise": ""}}}));
     assert!(r["root"]["actions"].is_array());
@@ -302,7 +302,7 @@ fn a_report_against_an_edited_model_is_solved_again() {
         call("model_save", json!({"dir": dir, "name": "villain", "profile": {"postflop": {"any": any}}, "overwrite": true}));
     };
     let report = || -> (f64, bool) {
-        let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
+        let spot = json!({"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
                           "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}},
                           "accuracy": 5, "max_iterations": 40, "threads": 2, "settle": false});
         let r = call("postflop_report", json!({"spot": spot, "flops": ["Kh7d2c"], "villain_model": {"model": "villain", "player": "ip", "dir": dir}}));
@@ -343,7 +343,7 @@ fn a_changed_rules_file_is_not_answered_from_the_solve_cache() {
 fn multiway_flop_isomorphism_same_values() {
     let run = |iso: bool| {
         theta_api::postflop::multiway::solve(json!({
-            "board": "Ks 7h 2d", "pot": 30,
+            "board": "Ks 7h 2d", "pot": 30, "ante": 0,
             "players": [
                 {"name": "A", "stack": 60, "range": "KQs,QJs,77"},
                 {"name": "B", "stack": 60, "range": "JTs,A5s"},
@@ -382,7 +382,7 @@ fn three_way_turns_that_pair_the_flop_keep_both_suits() {
     }
     let run = |iso: bool| {
         let p = theta_api::postflop::multiway::parse(&json!({
-            "board": "Ks 7h 2d", "pot": 30, "isomorphism": iso,
+            "board": "Ks 7h 2d", "pot": 30, "ante": 0, "isomorphism": iso,
             "players": [
                 {"name": "A", "stack": 40, "range": "77,22,A2s,QJs"},
                 {"name": "B", "stack": 40, "range": "AA,AKs,KQs,22"},

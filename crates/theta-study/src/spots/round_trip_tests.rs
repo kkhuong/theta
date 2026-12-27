@@ -45,7 +45,7 @@ fn request(storage: &str, tree: &str, bunching: &str, device: &str) -> SolveArgs
     let board = if tree == "dead rivers" { "Ks7d2c4h" } else { "Kh9h5d2d" };
     let folds = json!([{"seat": "HJ", "range": "22+,A2s+,KTs+,ATo+"}]);
     let mut a: SolveArgs = crate::parse(&json!({
-        "board": board, "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s,JTs", "ip_range": "QQ+,AKs,T9s",
+        "board": board, "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,A5s,JTs", "ip_range": "QQ+,AKs,T9s",
         "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}},
         "storage": if storage == "low_memory" { "f32" } else { storage }, "low_memory": storage == "low_memory",
         "bunching": if bunching == "none" { Value::Null } else { json!({"folded": folds, "method": bunching}) },
@@ -175,7 +175,7 @@ fn a_tree_grown_since_comes_back_under_its_calls_memory_limit() {
 /// A file names what it was solved with, also where the call named nothing.
 #[test]
 fn a_file_names_every_setting() {
-    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10})).unwrap();
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10})).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
     let d = theta_runtime::tempdir::TempDir::new("names-all");
     let file = d.join("x.theta").to_string_lossy().into_owned();
@@ -265,7 +265,7 @@ fn a_file_names_what_ran() {
     let d = theta_runtime::tempdir::TempDir::new("names-true");
     let file = d.join("x.theta").to_string_lossy().into_owned();
     let meta = |more: Value| {
-        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10});
+        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         let (mut spot, _) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
         save_spot(&mut spot, &file, false).unwrap();
@@ -719,7 +719,7 @@ fn a_trusted_read_is_in_the_file() {
         let what = format!("{tree}, bunching {bunching}, {hero} trusts, icm {icm}");
         let mut a = request("f32", tree, bunching, "cpu");
         if icm {
-            let of: SolveArgs = crate::parse(&json!({"board": a.board, "pot": a.pot, "stack": a.stack, "oop_range": a.oop_range, "ip_range": a.ip_range,
+            let of: SolveArgs = crate::parse(&json!({"board": a.board, "pot": a.pot, "ante": 0, "stack": a.stack, "oop_range": a.oop_range, "ip_range": a.ip_range,
                 "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}})).unwrap();
             (a.equity, a.table) = (of.equity, of.table);
         }
@@ -819,7 +819,7 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
 fn a_line_names_the_same_decision_on_a_later_street() {
     let d = theta_runtime::tempdir::TempDir::new("later-street");
     let file = d.join("spot.theta").to_string_lossy().into_owned();
-    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 600, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "30"}, "river": {"bet": "20,38.75"}},
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 600, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "30"}, "river": {"bet": "20,38.75"}},
         "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"})).unwrap();
     for size in ["b62", "b92"] {
         let handle = register(None, build_and_solve(&a, None).unwrap().0);

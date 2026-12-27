@@ -62,8 +62,6 @@ for (const blind of [3, 7, 60, 100, 2500, 5000]) for (const chips of [1, 33, 625
   eq('big blinds stay', [bb.pot / 10, U.shownList(bb, bb.table), bb.locks[0], U.shownRules(bb, bb.runoutBets)], [20 / 3, '100, 200', { line: 'x-b10', player: 'BB', strategy: { b40: 'AA' } }, U.shownRules(Object.assign(spot(), { amounts: 'bb' }), spot().runoutBets)].map((x, i) => (i ? x : bb.pot / 10)));
   if (Math.abs(bb.pot - 200 / 3) > 1e-5) bad.push(`big blinds stay: a pot of ${bb.pot}`);
   eq('the bets of a line in bb', [U.shownRules({ amounts: 'bb', bigBlind: 4 }, '{"line":"c:b2:c"}'), U.keptRules({ amounts: 'bb', bigBlind: 4 }, '{"line":"c:b0.5:c"}')], ['{"line":"c:b0.5:c"}', '{"line":"c:b2:c"}']);
-  const r = U.inBigBlinds(typed('chips', { sb: 1, bigBlind: 3 }, { pot: 30, stack: 300, minBet: 3, chipUnit: 1 }));
-  eq('a flop report counts in big blinds', [r.pot, r.stack, r.minBet, U.blindOf(r), U.exact(U.smallOf(r))], [10, 100, 1, 1, 0.333333]);
 }
 // A file opens in its own unit, whatever the payouts and the positions say.
 eq('a file at 1/3', (({ bigBlind, sb, amounts, pot }) => [bigBlind, sb, amounts, pot])(spotForm({}, solveSpotFields({ pot: 20, stack: 300, small_blind: 1, big_blind: 3 }).fields)), [3, 1, 'chips', 20]);

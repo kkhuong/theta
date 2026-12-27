@@ -31,7 +31,7 @@ fn spot_with(n: usize, board: &str, equity: Value, ranges: [&str; 4]) -> Value {
         json!({"bet": [50], "raise": [], "allin": true})
     };
     let players: Vec<Value> = (0..n).map(|q| json!({"name": NAMES[q], "stack": ([20, 30, 25, 40][q]), "range": (ranges[q])})).collect();
-    let mut a = json!({"board": board, "pot": 10, "bets": streets, "cap": 1, "equity": equity, "threads": 2, "players": players});
+    let mut a = json!({"board": board, "pot": 10, "ante": 0, "bets": streets, "cap": 1, "equity": equity, "threads": 2, "players": players});
     if a["equity"]["model"] != "chip_ev" {
         // Six seats, as the prizes and bounties are.
         a["others"] = json!(&[45, 110, 20, 60][..6 - n]);

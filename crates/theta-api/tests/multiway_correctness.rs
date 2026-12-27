@@ -22,7 +22,7 @@ impl Rng {
 
 fn spot(equity: Value, stacks: [f64; 3], ranges: [&str; 3]) -> Value {
     json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": stacks[0], "range": ranges[0]},
             {"name": "B", "stack": stacks[1], "range": ranges[1]},
@@ -166,7 +166,7 @@ fn check_reference(args: Value, two_players: bool) {
 
 fn wide(equity: Value, players: usize) -> Value {
     let mut v = json!({
-        "board": "Ks 8d 4c 7h 2s", "pot": 9,
+        "board": "Ks 8d 4c 7h 2s", "pot": 9, "ante": 0,
         "players": [
             {"name": "BB", "stack": 97.5, "range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,98s-96s,87s-85s,76s-74s,65s-64s,54s,53s,43s,ATo-A2o,KTo-K8o,QTo-Q9o,JTo-J9o,T9o,98o,87o"},
             {"name": "CO", "stack": 60, "range": "99-22,ATs-A2s,KTs+,K9s,QTs+,Q9s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,AJo-ATo,KJo+,QJo"},
@@ -251,7 +251,7 @@ fn folded_third_player_equals_heads_up_theta_postflop() {
     let oop = "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs";
     let ip = "AA,KQ,QJ,JT,T9s,77";
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 100,
+        "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0,
         "players": [
             {"name": "X", "stack": 100, "range": "3h3s", "sit_out": true},
             {"name": "OOP", "stack": 100, "range": oop},
@@ -480,7 +480,7 @@ fn icm_sums_to_prize_pool() {
 fn pko_covering_player_calls_wider() {
     let call_freq = |equity: Value| -> f64 {
         let args = json!({
-            "board": "Kc Qd 7h 4s 2c", "pot": 30,
+            "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
             "players": [
                 {"name": "C", "stack": 3, "range": "3h3s", "sit_out": true},
                 {"name": "A", "stack": 40, "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,T9s,98s,J9s"},
@@ -515,7 +515,7 @@ fn pko_covering_player_calls_wider() {
 #[test]
 fn washington_caps() {
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 900, "range": "AA"},
             {"name": "B", "stack": 900, "range": "KK"},
@@ -580,7 +580,7 @@ fn washington_caps() {
 fn lock_check_equals_no_bets() {
     let base = |locked: bool| -> Value {
         let mut v = json!({
-            "board": "Kc Qd 7h 4s 2c", "pot": 30,
+            "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
             "players": [
                 {"name": "BB", "stack": 100, "range": R1},
                 {"name": "CO", "stack": 100, "range": R2},
@@ -636,7 +636,7 @@ fn estimate_and_memory_limit() {
 #[test]
 fn four_way_river() {
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0,
         "players": [
             {"name": "SB", "stack": 100, "range": "KK,65s"},
             {"name": "BB", "stack": 100, "range": "QQ,AK"},
@@ -659,7 +659,7 @@ fn four_way_river() {
 #[test]
 fn line_reports() {
     let args = json!({
-        "board": "Kc Qd 7h 4s", "pot": 30,
+        "board": "Kc Qd 7h 4s", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 50, "range": "KK,AK,65s"},
             {"name": "B", "stack": 50, "range": "QQ,AQ"},
@@ -723,7 +723,7 @@ fn compressed_storage_close_to_f32() {
 #[test]
 fn turn_solve_matches_brute_force() {
     let args = json!({
-        "board": "Kc Qd 7h 4s", "pot": 30,
+        "board": "Kc Qd 7h 4s", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 40, "range": "KK,AK,65s"},
             {"name": "B", "stack": 100, "range": "QQ,AQ,JTs"},
@@ -759,7 +759,7 @@ fn turn_solve_matches_brute_force() {
 #[test]
 fn isomorphism_same_values() {
     let mut args = json!({
-        "board": "Ks 8s 4s 7d", "pot": 30,
+        "board": "Ks 8s 4s 7d", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 60, "range": "KK,AK,65s,QJs"},
             {"name": "B", "stack": 100, "range": "QQ,AQ,JTs,99"},
@@ -803,7 +803,7 @@ fn heads_up_equals_theta_postflop() {
     let oop = "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs";
     let ip = "AA,KQ,QJ,JT,T9s,77";
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 100,
+        "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0,
         "players": [{"name": "OOP", "stack": 100, "range": oop}, {"name": "IP", "stack": 100, "range": ip}],
         "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,
     });
@@ -834,7 +834,7 @@ fn heads_up_equals_theta_postflop() {
 #[test]
 fn all_in_preflop_player() {
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 0, "invested": 8, "range": "AA,KK,QQ,AK"},
             {"name": "B", "stack": 100, "range": R2},
@@ -855,7 +855,7 @@ fn all_in_preflop_player() {
 #[test]
 fn four_way_evaluator_matches_brute_force() {
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0,
         "players": [
             {"name": "A", "stack": 30, "range": "KK,QQ,AK,AQ,65s,T9s"},
             {"name": "B", "stack": 100, "range": "AA,77,KQ,KJs,A5s"},
@@ -918,7 +918,7 @@ fn evaluators_match_brute_force_with_rake() {
 #[test]
 fn four_way_dispatch_matches_brute_force_rake_and_icm() {
     let base = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0,
         "players": [
             {"name": "A", "stack": 30, "range": "KK,QQ,AK,AQ,65s,T9s"},
             {"name": "B", "stack": 100, "range": "AA,77,KQ,KJs,A5s"},
@@ -973,7 +973,7 @@ fn four_way_dispatch_matches_brute_force_rake_and_icm() {
 #[test]
 fn four_way_river_with_rake() {
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0,
         "players": [
             {"name": "SB", "stack": 100, "range": "KK,65s"},
             {"name": "BB", "stack": 100, "range": "QQ,AK"},
@@ -1014,7 +1014,7 @@ fn evaluators_match_brute_force_on_tied_boards() {
 #[test]
 fn a_threshold_makes_no_all_in_of_a_size_under_a_largest_bet() {
     let sizes = |caps: serde_json::Value| {
-        let r = theta_api::call("postflop_solve_multiway", &serde_json::json!({"board": "Kh9h5d2d3c", "pot": 100, "iterations": 1, "bunching": "none", "device": "cpu", "threads": 1,
+        let r = theta_api::call("postflop_solve_multiway", &serde_json::json!({"board": "Kh9h5d2d3c", "pot": 100, "ante": 0, "iterations": 1, "bunching": "none", "device": "cpu", "threads": 1,
             "players": [{"name": "A", "stack": 500, "range": "AsAd"}, {"name": "B", "stack": 500, "range": "QsQd"}, {"name": "C", "stack": 500, "range": "JsJd"}],
             "bets": {"bet": [50, 250], "raise": [], "allin": false}, "allin_threshold": 1.0, "caps": caps})).unwrap().json;
         r["nodes"][0]["actions"].as_array().unwrap().iter().filter_map(|a| a.as_str().and_then(|t| t.strip_prefix('b')).map(String::from)).collect::<Vec<_>>()

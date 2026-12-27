@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 fn toy(extra: Value) -> Value {
     let r = "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s";
-    let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "stack": 150, "oop_range": r, "ip_range": r,
+    let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "ante": 0, "stack": 150, "oop_range": r, "ip_range": r,
         "bets": {"turn": {"bet": "50,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2,
         "threads": 2, "accuracy": 0.05, "max_iterations": 3000, "cache": false, "device": "cpu"});
     for (k, v) in extra.as_object().unwrap() {

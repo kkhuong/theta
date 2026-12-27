@@ -5,6 +5,7 @@
 //
 //   setView({ unit, big, payouts })        the unit on screen; the open spot's big blind, and whether its EVs are prize money
 //   inView(operation, args, result)        the same object, its amounts in the unit
+//   unitOf(spot, unit)                    how a report's amounts are shown (its answers stay in the chips of its spot): { suffix, per }
 //   reUnit(result, was)                    an answer kept from before, in the unit of now; `was`: viewed() of then, or arrived()
 
 const NONE = { unit: 'bb', big: 1, payouts: false };
@@ -16,6 +17,9 @@ export const viewNow = () => ({ ...view, per: perOf(view.big) });
 /** What a kept answer needs to be shown in another unit later: the open spot's, and of an answer to the question `args` that came in just now. */
 export const viewed = () => ({ per: perOf(view.big), payouts: view.payouts });
 export const arrived = (args) => ({ per: perOf(args?.big_blind), payouts: pays(args || {}) });
+
+/** For answers that are kept as they came (flop reports, Best size) and shown in the page's unit: chips in it, and its name after a number. */
+export const unitOf = (spot, unit = view.unit) => (unit === 'chips' ? { suffix: ' chips', per: 1 } : { suffix: 'bb', per: Number(spot?.big_blind) || 1 });
 
 /** The spots of this page by handle: their big blind, and whether they pay prizes. */
 const spots = new Map();
@@ -50,7 +54,7 @@ function walk(v, { per, payouts }, kinds = false) {
     else if (typeof x === 'object') walk(x, { per, payouts }, kinds || k === 'from' || k === 'who');
   }
 }
-/** Questions about another spot than the open one: a report counts in big blinds, Auto sizes says its figures in them itself. */
+/** Questions about another spot than the open one: a report's answer is shown by its own blinds (unitOf), Auto sizes says its figures in them itself. */
 const OWN = /^postflop_(report|best_size|auto_sizing)/;
 export function inView(op, args, result) {
   if (!result || typeof result !== 'object' || !op.startsWith('postflop_') || OWN.test(op)) return result;

@@ -48,7 +48,7 @@ fn a_cached_answer_is_of_the_same_device_setting() {
     deals["engine"] = json!("monte_carlo");
     deals["iterations"] = json!(2000);
     deals["threads"] = json!(1);
-    let river = json!({"board": "Ks7d2c5h9s", "pot": 100, "stack": 150, "oop_range": "AA,KK,77,AK,QJ", "ip_range": "QQ,22,KQ,JT,A5s",
+    let river = json!({"board": "Ks7d2c5h9s", "pot": 100, "ante": 0, "stack": 150, "oop_range": "AA,KK,77,AK,QJ", "ip_range": "QQ,22,KQ,JT,A5s",
         "bets": {"river": {"bet": "50,a", "raise": "a"}}, "cap": 2, "max_iterations": 20, "cfr_variant": "dcfr+"});
     let cached = |v: &Value| v["cached"] == json!(true);
     for (name, args) in [
@@ -140,7 +140,7 @@ fn realized_flops_are_of_the_same_device_setting() {
 /// that names the CPU is the CPU's whatever the variable says, and stays a cache hit. No ante: the pot is dead money at the root.
 #[test]
 fn a_multiway_solve_asks_the_variable_only_without_a_device() {
-    let river = json!({"board": "Ks 7d 2c 9h 4s", "pot": 10, "players": [
+    let river = json!({"board": "Ks 7d 2c 9h 4s", "pot": 10, "ante": 0, "players": [
             {"name": "A", "stack": 10, "range": "KK,77,A9s,QJs"},
             {"name": "B", "stack": 10, "range": "22,AKs,JTs"},
             {"name": "C", "stack": 10, "range": "99,KQs,T8s"}],
@@ -168,7 +168,7 @@ fn a_multiway_solve_asks_the_variable_only_without_a_device() {
 #[test]
 fn a_report_in_memory_is_of_the_same_device() {
     let ask = |device: Option<&str>| {
-        let mut a = json!({"flops": ["Ks7d2c"], "cache": false, "spot": {"pot": 10, "stack": 10, "oop_range": "AA,77,QJs",
+        let mut a = json!({"flops": ["Ks7d2c"], "cache": false, "spot": {"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,77,QJs",
             "ip_range": "KK,22,JTs", "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "a"}}, "cap": 1,
             "max_iterations": 10}});
         if let Some(d) = device {

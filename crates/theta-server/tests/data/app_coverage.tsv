@@ -690,6 +690,8 @@ postflop_save	app	postflop.js#postflop_save
 postflop_save.handle	app	postflop.js
 postflop_save.save	app	postflop.js
 postflop_save.precision	app	postflop.js
+postflop_save.ante	out	the pages ask for the ante before the solve
+postflop_save.ante_type	out	the pages ask for the ante before the solve
 postflop_load	app	postflop.js#postflop_load
 postflop_load.file	app	postflop.js
 postflop_load.handle	out	the page keeps one open spot

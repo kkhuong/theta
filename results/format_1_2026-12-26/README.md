@@ -124,3 +124,7 @@ After any `upi` command a spot now shows the game that is there, from the game o
 A last reader's finds: with three and more players a short stack that only calls stood in no decision (`x-x-b100-c` with 50 or 60 behind), so two games had one fingerprint. Every stack and the parts of a chip are in it now, and before the flop the line a later street starts from. The test had asked each field once over all spots; it asks once per payoff model and number of players now, and each stack alone; without the stacks in the fingerprint it fails on that very case. After a raw command the spot's scale and units are those of the game that is there, too: a rebuilt ICM tree counts chips and says so.
 
 And the last of its kind: with at most one player who has chips there is no decision, so the pot of three and more stood nowhere. The pot is beside the stacks now, and the list's own `tree` and `start` are in the fingerprint of every kind of file, so nothing rests on "the decisions show it". The price: bet settings that happen to give the same decisions give two fingerprints.
+
+## Step 16: no file without an ante
+
+The owner: 0 is fine, blank is not. `ante` is a number in every list and summary, under every payoff; a list where it is null is refused by its name (`blinds::of_a_file`), as a call that saves without one is refused before it solves (575169449). A spot in memory may still leave it unsaid: nothing it answers depends on it. The 48 files are recorded again with an ante of 0; no number changes.

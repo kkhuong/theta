@@ -10,7 +10,7 @@ const CHILD: &str = "THETA_TEST_REPORT";
 /// Pot 1000, 4000 behind, bets of 75 % and all-in raises on every street; 4 iterations: the peak does not grow with them.
 fn args(flop: &str, model: Value, extra: Value) -> Value {
     let size = json!({"bet": "33,75", "raise": "a"});
-    let mut spot = json!({"pot": 1000, "stack": 4000, "oop_range": "AA-88,AK,AQs,KQs,QJs,JTs,T9s", "ip_range": "AA-88,AK,AQs,KQs,QJs,JTs,98s",
+    let mut spot = json!({"pot": 1000, "ante": 0, "stack": 4000, "oop_range": "AA-88,AK,AQs,KQs,QJs,JTs,T9s", "ip_range": "AA-88,AK,AQs,KQs,QJs,JTs,98s",
         "bets": {"flop": size, "turn": size, "river": size}, "cap": 2, "accuracy": 0, "max_iterations": 4, "settle": false, "threads": 2});
     for (k, v) in extra.as_object().unwrap() {
         spot[k] = v.clone();

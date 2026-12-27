@@ -78,7 +78,7 @@ fn a_3way_all_in_half_a_hundredth_short_does_not_reopen() {
     let may = |short: f64, scale: f64| {
         let x = |c: f64| chips(c, scale);
         let player = |stack: f64| json!({"stack": x(stack), "invested": x(2.0), "range": "AA,KK,QQ"});
-        let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": x(8.0), "round_to": x(0.005), "players": [player(40.0), player(short), player(40.0)],
+        let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": x(8.0), "ante": 0, "round_to": x(0.005), "players": [player(40.0), player(short), player(40.0)],
             "big_blind": x(1.0), "bets": {"bet": [25], "raise": [60], "allin": true}});
         let parsed = multiway::parse(&args).unwrap();
         assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
@@ -157,7 +157,7 @@ fn an_effective_stack_finer_than_the_table() {
 #[test]
 fn a_default_turn_locked_and_edited() {
     let spot = |variant: &str, bet: &str, handle: &str, icm: bool| {
-        let mut s = json!({"board": "Ks7d2c4h", "pot": 4.375, "stack": 3.03125, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo", "chip_unit": 0.0625,
+        let mut s = json!({"board": "Ks7d2c4h", "pot": 4.375, "ante": 0, "stack": 3.03125, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo", "chip_unit": 0.0625,
             "bets": {"turn": {"bet": bet, "raise": "a"}, "river": {"bet": "66,a", "raise": "a"}}, "cap": 2, "accuracy": 0.1, "threads": 2, "device": "cpu",
             "cache": false, "handle": handle, "cfr_variant": variant});
         if icm {

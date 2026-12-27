@@ -45,10 +45,10 @@ import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm
 import { payoutSection } from './payoutform.js';
 import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
-import { inBigBlinds, keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
+import { keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
 import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
-import { isTournament } from './payouts.js';
+import { asksAnte, isTournament } from './payouts.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { sendSettings } from './advancedmodel.js';
@@ -215,10 +215,7 @@ export function postflopPage() {
     advanced.refresh();
   }
 
-  function argsOf({ noBoard = false, inBlinds = false } = {}) {
-    return questionOf(inBlinds ? inBigBlinds(f) : f, noBoard);
-  }
-  function questionOf(f, noBoard) {
+  function argsOf({ noBoard = false } = {}) {
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
     if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
@@ -301,7 +298,7 @@ export function postflopPage() {
     if (job || closing) return;
     clearProblem(formErr, formBody);
     let args;
-    try { args = argsOf(); } catch (e) { formError(e); return; }
+    try { args = argsOf(); asksAnte(f); } catch (e) { formError(e); return; }
     if (!await foldsKnown() || job || closing) return;
     // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
     try { args = argsOf(); } catch (e) { formError(e); return; }
@@ -1566,9 +1563,10 @@ export function postflopPage() {
   /** The spot of the form without its board: what a flop report solves on every flop. */
   function reportSpot() {
     let args;
-    try { args = argsOf({ inBlinds: true }); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true, inBlinds: true }); }
+    try { args = argsOf(); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true }); }
     const { board, ...spot } = args;
     void board;
+    asksAnte(f);
     return spot;
   }
   /** The flop report: on the Sims screen of the solved spot, else on its own page; `classic` opens the report dialog
@@ -1611,7 +1609,7 @@ export function postflopPage() {
         reports?.setFlop(r, request);
       },
     });
-    openReport({ spot, pos: { oop: f.oopPos, ip: f.ipPos }, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
+    openReport({ spot, onUnit: () => reports?.redraw(), pos: { oop: f.oopPos, ip: f.ipPos }, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
   }
   // The tree on screen: its file (opened, or saved exact), its autosave in the Sims folder, and whether it changed since.
   let treeFile = null;

@@ -74,11 +74,11 @@ export function setBlinds(f, { sb, bigBlind }) {
 /** The small blind of a form, chips. */
 export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));
 
-/** An ante with a payer and no size (or 0) is not said: the form shows that beside it. */
+/** An ante with a payer and no size (or 0): the form asks for it beside it. */
 export const anteWithoutSize = (f) => !!f.anteType && f.anteType !== 'none' && !(Number(f.ante) > 0);
 
 /** The blinds in a question: said always, so that every answer and file knows what a chip is worth. The ante where the form has one or says that there is
- *  none; not chosen, it is not known (the models that play the next hands ask for it: payouts.js). One kind counts for every hand: with none now and an ante at
+ *  none; not chosen, it is left out (a memory estimate; a solve asks for it first: payouts.js asksAnte). One kind counts for every hand: with none now and an ante at
  *  the raised level, it is who pays that one (`nextAnteType`). */
 export function sayBlinds(f, args) {
   Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
@@ -113,13 +113,6 @@ export function takeGame(f, game, step) {
   // (Who paid an ante is gone, so the raised one's size is too.)
   Object.assign(f, anteFields({ ante: 0 }), { nextAnte: '' });
   if (game.increment > 0) f[step] = game.increment;
-}
-
-/** The form with every amount in big blinds, for what counts in them (flop reports). */
-export function inBigBlinds(form) {
-  const f = { ...structuredClone(form), amounts: 'bb' };
-  setBlinds(f, { sb: exact(smallOf(f) / blindOf(f)), bigBlind: 1 });
-  return f;
 }
 
 /** Shows the spot of the question `args` in the unit of the form (simsmodel.js): by the question's own blinds, whatever the form has by now. */

@@ -3,7 +3,7 @@
 // over a nodelocked spot leaves nothing of that spot, has its own seats, and its stack stays when the form is edited and the page
 // opened again.
 const spot = { board: 'Kh7d2c5s9h', pot: 10, stack: 30, oop: '99-22,A9s-A2s,KTs-K7s,QTs-Q8s', ip: 'AA-JJ,TT-22,AJs-A2s,KJs-K9s,QJs-Q9s', oopPos: 'BB', ipPos: 'CO', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['50', 'a'] }, threads: 2 };
-const put = (more) => { localStorage.setItem('theta.postflop.form', JSON.stringify({ ...spot, ...more })); localStorage.setItem('theta.postflop.handle', 'null'); };
+const put = (more) => { localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', ...spot, ...more })); localStorage.setItem('theta.postflop.handle', 'null'); };
 export function before() { put({}); localStorage.setItem('theta.postflop.simView', 'false'); }
 
 export default async function (t) {
@@ -129,7 +129,7 @@ export default async function (t) {
   check('unlocked in the panel: before and after are gone', !/Before/.test(text('.pane-r')), sideOf(/Nodelock this/).slice(-160));
 
   // ---------- a file opened over it ----------
-  const r = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.5, seats: { oop: 'SB', ip: 'HJ'}, big_blind: 1 });
+  const r = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, ante: 0, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.5, seats: { oop: 'SB', ip: 'HJ'}, big_blind: 1 });
   await api('postflop_save', { handle: r.handle, save: `${dir}/other.theta` });
   click('Open…', $('.pane-l'));
   await until(() => dialog()?.querySelector('input[aria-label=File]'), 8000);
@@ -166,7 +166,7 @@ export default async function (t) {
   check('Insights under ICM has no bb', await until(() => $('.sm-why th'), 10000) && !/bb/.test(text('.sm-why th')), text('.sm-why th'));
 
   // ---------- a last iterate above its target, then a Re-solve that gets there ----------
-  const low = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.001, max_iterations: 5, low_memory: true, spike_guard: false, threads: 2 });
+  const low = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, ante: 0, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.001, max_iterations: 5, low_memory: true, spike_guard: false, threads: 2 });
   await api('postflop_save', { handle: low.handle, save: `${dir}/low.theta` });
   put({});
   await go('#/');

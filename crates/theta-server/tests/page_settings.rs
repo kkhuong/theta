@@ -146,7 +146,7 @@ fn a_three_way_solve_goes_further() {
     let (a, b) = (dir.join("a.theta"), dir.join("b.theta"));
     let spot = json!({"board": "Kh7d2c5s9h", "pot": 9, "players": [
         {"name": "SB", "stack": 20, "range": "AA,KQs,76s"}, {"name": "BB", "stack": 20, "range": "KK,AKs,T9s"}, {"name": "BTN", "stack": 20, "range": "77,A5s,JTs"}],
-        "bets": {"river": {"bet": [75], "raise": []}}, "iterations": 20, "target_exploitability": 0.0001, "save": a});
+        "bets": {"river": {"bet": [75], "raise": []}}, "iterations": 20, "target_exploitability": 0.0001, "ante": 0, "save": a});
     let first = call("postflop_solve_multiway", &spot)["iterations"].as_u64().unwrap();
     let r = call("postflop_load_multiway", &json!({"file": a, "iterations": 30, "target_exploitability": 0.0001, "save": b, "detail_depth": 1, "hand_evs": true}));
     assert_eq!((first, &r["iterations"]), (20, &json!(50)));

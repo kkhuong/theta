@@ -141,7 +141,7 @@ pub fn schema(properties: &mut Value) {
     let d = &crate::defaults::TODAY;
     properties["small_blind"] = json!({"type": "number", "minimum": 0, "description": format!("The small blind, in the spot's chips (default {}; half the big blind where only that is given).", d.small_blind)});
     properties["big_blind"] = json!({"type": "number", "exclusiveMinimum": 0, "description": format!("The big blind, in the spot's chips (default {}): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it.", d.big_blind)});
-    properties["ante"] = json!({"type": "number", "minimum": 0, "description": "The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and left out there it is not known, and the file says so. fgs and continuation play the next hands with it: there it has to be given."});
+    properties["ante"] = json!({"type": "number", "minimum": 0, "description": "The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and may be left out there by a call that saves nothing (such an answer is not kept in the solve cache). Every file says it, so a call that saves needs it. fgs and continuation play the next hands with it: there it has to be given."});
     properties["ante_type"] = json!({"type": "string", "enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one."});
 }
 
@@ -173,6 +173,19 @@ pub fn ante_is_said(ante: Option<f64>, kind: Option<AnteKind>, next_level: Optio
     Ok(())
 }
 
+/// Every file says the ante of its hand (the owner, 2026-12-26: 0 is fine, blank is not), so what writes one asks for it before it solves.
+pub fn for_a_file(ante: Option<f64>) -> Result<(), String> {
+    if ante.is_none() {
+        return Err(said::ante("ante").text("ante is not given, and a file says the ante of its hand: say it, in chips (0 for none), with ante_type above 0"));
+    }
+    Ok(())
+}
+
+/// The same of a list that a file holds: null is no ante of 0.
+pub fn of_a_file(ante: Option<f64>) -> Result<(), String> {
+    for_a_file(ante).map_err(|_| said::file_unreadable("This file").text("the list's ante is null: a file says the ante of its hand, in chips (0 for none)"))
+}
+
 /// For the solve cache's key: the blinds and the ante of a spot as the solve reads them. Named, they are another question than left out, also where they are
 /// the same: the cache keeps the solve's file and its warnings, which say it.
 pub fn as_a_question(spot: &mut Map<String, Value>) {
@@ -188,4 +201,11 @@ pub fn as_a_question(spot: &mut Map<String, Value>) {
     if let Value::Object(m) = said {
         *spot = m;
     }
+}
+
+/// Why the solve cache keeps no answer without an ante: it keeps the solve's file, and every file says its ante.
+pub const ANTE_UNSAID: &str = "the call does not say its ante (ante, 0 for none), and the cache keeps files, which say it";
+
+pub fn ante_unsaid(name: &str, args: &Value) -> bool {
+    matches!(name, "postflop_solve" | "postflop_solve_multiway") && args["ante"].is_null() && !args["cash"].is_string()
 }

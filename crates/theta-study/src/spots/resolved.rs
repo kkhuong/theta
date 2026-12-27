@@ -31,7 +31,7 @@ pub struct Inputs {
     pub big_blind: f64,
     /// The call or its cash game named them; else the program filled them in, and what a chip is worth is a guess. Words only.
     blinds_given: bool,
-    /// Chips: 0 for none, null where nobody said. As the blinds: words where no next hand is played.
+    /// Chips: 0 for none; None: nobody said, which no file has. As the blinds: words where no next hand is played.
     #[serde(deserialize_with = "named")]
     pub ante: Option<f64>,
     /// "every_player", "big_blind_ante_first" or "big_blind_blind_first"; null where nothing is posted and nobody said who would.
@@ -413,8 +413,11 @@ impl Inputs {
         self.payoffs()?.map(|t| icm::Payoffs::build(t, vec![])).transpose()
     }
 
+    /// Of a file. (A spot in memory may leave its ante unsaid, a file may not.)
     pub fn parse(v: &Value) -> Result<Inputs, String> {
-        read(v)
+        let list: Inputs = read(v)?;
+        super::blinds::of_a_file(list.ante)?;
+        Ok(list)
     }
 
     /// The board, the pot and the stack as `a` typed them, where they are the list's, else the list's: nothing after this goes by another number than the
@@ -474,6 +477,11 @@ impl Inputs {
         Ok((self.tree.config()?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
     }
 
+    /// The same spot, its ante said.
+    pub fn with_ante(&self, blinds: Blinds) -> Inputs {
+        Inputs { ante: blinds.ante, ante_type: blinds.kind_of_a_list(), ..self.clone() }
+    }
+
     pub fn blinds(&self) -> Result<Blinds, String> {
         Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
     }
@@ -501,7 +509,7 @@ mod tests {
     /// What a call refuses, a program that sets up its own spots is refused too: nothing is solved that cannot be.
     #[test]
     fn a_spot_of_a_programs_own_is_refused_as_a_call_is() {
-        let v = json!({"board": "Kh9h5d2d3c", "pot": 100, "stack": 150, "oop_range": "QQ", "ip_range": "AA", "bets": {"river": {"bet": "66"}}, "max_iterations": 1, "threads": 1, "device": "cpu",
+        let v = json!({"board": "Kh9h5d2d3c", "pot": 100, "ante": 0, "stack": 150, "oop_range": "QQ", "ip_range": "AA", "bets": {"river": {"bet": "66"}}, "max_iterations": 1, "threads": 1, "device": "cpu",
             "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 900], "other_stacks": [400]}});
         let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0;
         let list = json!(**spot.inputs.as_ref().unwrap());
@@ -551,7 +559,7 @@ mod tests {
             ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"}})),
             ("caps, a donk bet, fine chips", json!({"pot": 5.5, "stack": 21.25, "chip_unit": 0.01, "caps": {"max_bet": 9, "min_bet": 1}, "allin_threshold": 0.2, "bets": {"river": {"oop": {"bet": "33,75", "donk": "20"}, "ip": {"bet": "66"}}}})),
         ] {
-            let mut v = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s:0.3", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66", "raise": "50"}}, "bunching": "none",
+            let mut v = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,A5s:0.3", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66", "raise": "50"}}, "bunching": "none",
                 "cfr_variant": "dcfr", "max_iterations": 20, "accuracy": 0, "threads": 1, "device": "cpu", "storage": "f32"});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             if what.starts_with("caps") {

@@ -15,7 +15,7 @@ fn f(v: &Value) -> f64 {
 /// BTN vs BB at 20bb on a river (ranges as GTO Wizard's 8-max 20bb tree, roughly).
 fn river(bunching: Option<Value>) -> Value {
     let mut v = json!({
-        "board": "Kh7d2c5s9h", "pot": 550, "stack": 1800,
+        "board": "Kh7d2c5s9h", "pot": 550, "ante": 0, "stack": 1800,
         "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
         "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
         "bets": {"river": {"bet": "33,75", "raise": "a"}}, "threads": 2, "accuracy": 0.05, "max_iterations": 2000,
@@ -86,7 +86,7 @@ fn refusals() {
 #[test]
 fn multiway_with_bunching() {
     let spot = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [
             {"name": "BB", "stack": 100, "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"},
             {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
@@ -175,7 +175,7 @@ fn a_node_shows_the_solves_own_evs() {
 #[test]
 fn whys_gains_are_the_nodes_ev_differences() {
     for method in ["marginal", "separable", "exact"] {
-        call("postflop_solve", json!({"board": "Kh7d2c5s", "pot": 550, "stack": 1200, "oop_range": "AK,KQs,77,T9s,65s,A5s,QJs", "ip_range": "KK,KJs,98s,55,AQs,A6s,JTs",
+        call("postflop_solve", json!({"board": "Kh7d2c5s", "pot": 550, "ante": 0, "stack": 1200, "oop_range": "AK,KQs,77,T9s,65s,A5s,QJs", "ip_range": "KK,KJs,98s,55,AQs,A6s,JTs",
             "bets": {"turn": {"bet": "66"}, "river": {"bet": "75"}}, "cap": 2, "max_iterations": 60, "accuracy": 0.0001, "handle": "why-evs", "device": "cpu", "threads": 2,
             "bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": method}}));
         for (line, base, target) in [("r:0", "c", "b363"), ("r:0:b363", "f", "c")] {
@@ -305,7 +305,7 @@ fn saves_keep_their_method() {
 fn arguments_resolved_twice_keep_the_folds() {
     assert!(theta_preflop::compat::hrc());
     let folds = json!({"folded": [{"seat": "HJ", "range": "KK"}]});
-    let spot = json!({"pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 60, "accuracy": 0, "device": "cpu",
+    let spot = json!({"pot": 100, "ante": 0, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 60, "accuracy": 0, "device": "cpu",
         "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}, "bunching": folds});
     let on = |board: &str| {
         let mut a = spot.clone();
@@ -330,7 +330,7 @@ fn arguments_resolved_twice_keep_the_folds() {
 fn hrc_mode_only_warns_on_narrow_folds() {
     assert!(theta_preflop::compat::hrc());
     for board in ["Kh7d2c5s9h", "Kh7d2c5s"] {
-        let a = json!({"board": board, "pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 20, "accuracy": 0, "device": "cpu",
+        let a = json!({"board": board, "pot": 100, "ante": 0, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 20, "accuracy": 0, "device": "cpu",
             "bets": {"turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}, "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}});
         let used = call("postflop_solve", a)["run"]["bunching"].clone();
         assert_eq!(used["method"], "marginal", "{board}");

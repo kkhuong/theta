@@ -22,7 +22,7 @@ fn cases(hand: &'static str, one: &'static str) -> Vec<Case> {
 
 fn spot_of(algorithm: &str, board: &str) -> Value {
     json!({
-        "board": board, "pot": 100, "stack": 100, "oop_range": "KK,65s,AQ,T9s", "ip_range": "QQ,AJs,KJs,A5s",
+        "board": board, "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s,AQ,T9s", "ip_range": "QQ,AJs,KJs,A5s",
         "bets": {"flop": {"bet": "50"}, "turn": {"bet": "50"}, "river": {"bet": "50"}},
         "max_iterations": 20, "accuracy": 0, "threads": 1, "algorithm": algorithm,
     })
@@ -313,7 +313,7 @@ fn a_nodelock_on_one_of_two_twin_cards_is_on_that_card() {
         let mut value = vec![];
         for algorithm in ["theta", "auto", "pio_cfr"] {
             let h = solve(&json!({
-                "board": "Kh 7h 2c", "pot": 100, "stack": 60, "oop_range": "KQs,99", "ip_range": "AKs,QJs", "bets": {"turn": {"bet": "60"}},
+                "board": "Kh 7h 2c", "pot": 100, "ante": 0, "stack": 60, "oop_range": "KQs,99", "ip_range": "AKs,QJs", "bets": {"turn": {"bet": "60"}},
                 "max_iterations": 20, "accuracy": 0, "threads": 2, "algorithm": algorithm, "isomorphic": if algorithm == "theta" { json!(false) } else { Value::Null },
             }))
             .unwrap()
@@ -525,7 +525,7 @@ fn a_file_solved_again_keeps_the_nodelock_on_its_card() {
     for algorithm in ["theta", "auto", "v4_large", "pio_cfr", "original_pio"] {
         for part in [false, true] {
             let h = solve(&json!({
-                "board": "Kh 7h 2c", "pot": 100, "stack": 60, "oop_range": "KQs,99", "ip_range": "AKs,QJs", "bets": {"turn": {"bet": "60"}},
+                "board": "Kh 7h 2c", "pot": 100, "ante": 0, "stack": 60, "oop_range": "KQs,99", "ip_range": "AKs,QJs", "bets": {"turn": {"bet": "60"}},
                 "max_iterations": 40, "accuracy": 0, "threads": 2, "algorithm": algorithm,
             }))
             .unwrap()
@@ -660,7 +660,7 @@ fn a_nodelock_before_the_first_iteration_is_learned_against() {
             for part in [false, true] {
                 let what = format!("{algorithm} {storage}, {board} at \"{line}\", part {part}");
                 let mut a = json!({
-                    "board": board, "pot": 100, "stack": 100, "oop_range": "AcAd,KcQc,JcTc", "ip_range": "AhKs,QsQd,8h8d", "cap": 1,
+                    "board": board, "pot": 100, "ante": 0, "stack": 100, "oop_range": "AcAd,KcQc,JcTc", "ip_range": "AhKs,QsQd,8h8d", "cap": 1,
                     "bets": {"turn": {"bet": "100", "raise": []}, "river": {"bet": "100", "raise": []}},
                     "max_iterations": 0, "accuracy": 0, "threads": 1, "algorithm": algorithm,
                 });

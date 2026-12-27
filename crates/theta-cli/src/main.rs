@@ -644,7 +644,7 @@ enum PostflopAction {
         /// The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3.
         #[arg(long)]
         big_blind: Option<f64>,
-        /// The ante in chips (0: none; left out: not known, which fgs and continuation refuse: they play the next hands with it).
+        /// The ante in chips (0: none). --save needs it, and so do fgs and continuation, which play the next hands with it.
         #[arg(long)]
         ante: Option<f64>,
         /// Who posts the ante, needed with one above 0: regular (every player), bb-ante-first or bb-blind-first.
@@ -729,7 +729,7 @@ enum PostflopAction {
         /// Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available).
         #[arg(long)]
         memory_mb: Option<f64>,
-        /// Save the solved tree and its settings in one file (.theta).
+        /// Save the solved tree and its settings in one file (.theta), with its --ante.
         #[arg(long)]
         save: Option<String>,
         /// Include every hand at the root.

@@ -8,7 +8,7 @@ use theta_pio::{Outcome, Session};
 /// The polar river of tools/upi-harness/scripts/river_polar.upi.
 fn river() -> Value {
     json!({
-        "board": "KcQd7h4s2c", "pot": 100, "stack": 100,
+        "board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100,
         "oop_range": "KK,65s", "ip_range": "QQ",
         "bets": {"river": {"bet": "100", "raise": ""}},
         "threads": 1, "accuracy": 0, "max_iterations": 300,
@@ -66,7 +66,7 @@ fn river_solve_matches_theta_upi() {
     assert!((value_after(&direct, "EV IP:") - ip).abs() < 1e-3, "{direct}");
     assert!((value_after(&direct, "Exploitable for:") - f(&r["exploitability"])).abs() < 1e-3, "{direct}");
     // theta's fast kernel (the default) converges to the same game value.
-    let fast = call("postflop_solve", json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+    let fast = call("postflop_solve", json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
         "bets": {"river": {"bet": "100", "raise": ""}}, "threads": 1, "accuracy": 0.1, "max_iterations": 3000}));
     assert_eq!(fast["algorithm"], "theta");
     assert!(f(&fast["exploitability_pct"]) <= 0.1, "{fast}");
@@ -130,7 +130,7 @@ fn hrc_ranges_and_accuracy_stop() {
 #[test]
 fn turn_spot_chance_nodes_and_lock() {
     let args = json!({
-        "board": "Kh7d2c5s", "pot": 100, "stack": 150,
+        "board": "Kh7d2c5s", "pot": 100, "ante": 0, "stack": 150,
         "oop_range": "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s", "ip_range": "QQ-88,AQ,KQ,KJs,QJs,JTs",
         "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
         "threads": 2, "accuracy": 1.0, "max_iterations": 200, "handle": "turn-x",
@@ -331,7 +331,7 @@ fn estimate_first() {
 #[test]
 fn multiway_through_the_api() {
     let spot = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 40, "range": "KK,QQ,AK,65s"},
             {"name": "B", "stack": 100, "range": "AA,KK,AK,KQ"},
@@ -407,7 +407,7 @@ fn nash_monte_carlo_estimate_has_time() {
 /// sizes that whole chips would move are played exactly.
 #[test]
 fn icm_units_and_rounding() {
-    let r = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 10, "stack": 20,
+    let r = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "stack": 20,
         "oop_range": "QQ+,AK,KQ,K7,77,22,55,T8s,86s", "ip_range": "TT+,AK,KJ,KT,A9s+,QJs,JTs",
         "bets": {"river": {"bet": "75", "raise": "a"}}, "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "table": {"stacks": [30, 30], "other_stacks": [40]}, "accuracy": 0.5, "max_iterations": 2000, "threads": 1}));
@@ -491,7 +491,7 @@ fn readers_match_the_expanded_tree(handle: &str, lines: &[&str]) {
 #[test]
 fn isomorphic_monotone_flop_matches_the_full_tree() {
     let spot = json!({
-        "board": "Ks7s2s", "pot": 100, "stack": 150,
+        "board": "Ks7s2s", "pot": 100, "ante": 0, "stack": 150,
         "oop_range": "AA,KK,77,AK,KQ,AQs,QJs,JTs,T9s,65s", "ip_range": "QQ-88,AK,KQ,KJs,AJs,QJs,JTs",
         "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}},
         "cap": 1, "threads": 2, "accuracy": 0, "max_iterations": 60,
@@ -570,7 +570,7 @@ fn isomorphic_monotone_flop_matches_the_full_tree() {
 #[test]
 fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
     let spot = json!({
-        "board": "Ks7s2h5h", "pot": 100, "stack": 200,
+        "board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 200,
         "oop_range": "AA,KK,77,55,AK,KQ,AQs,QJs,JTs,65s,64s", "ip_range": "QQ-88,AK,KQ,KJs,AJs,QJs,JTs,A5s",
         "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
         "threads": 2, "accuracy": 0, "max_iterations": 80,
@@ -593,7 +593,7 @@ fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
     // The estimate is the reduced tree's, and a solve that needs only it fits a limit the full
     // tree would not.
     let est = |iso: bool| {
-        let r = call("postflop_solve", json!({"board": "Ks7s2h5h", "pot": 100, "stack": 200, "oop_range": "AA,KK,AK", "ip_range": "QQ,AQ",
+        let r = call("postflop_solve", json!({"board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "AA,KK,AK", "ip_range": "QQ,AQ",
             "isomorphic": iso, "estimate_only": true}));
         r["estimate"].clone()
     };
@@ -634,7 +634,7 @@ fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
 #[test]
 fn kernel_options_solve_the_same_spot() {
     let base = |extra: Value| {
-        let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+        let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
             "bets": {"river": {"bet": "100", "raise": ""}}, "threads": 2, "accuracy": 0.3, "max_iterations": 3000});
         for (k, v) in extra.as_object().unwrap() {
             a[k] = v.clone();
@@ -662,15 +662,15 @@ fn kernel_options_solve_the_same_spot() {
         assert_eq!(r["run"]["cfr_variant"], v);
         assert!(f(&r["exploitability_pct"]) <= 0.3 && (f(&r["game_value"]["oop"]) - f(&reference["game_value"]["oop"])).abs() < 0.6, "{v}: {r}");
         for low in [json!({"low_memory": true}), json!({"storage": "compact"})] {
-            let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ", "cfr_variant": v});
+            let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ", "cfr_variant": v});
             a.as_object_mut().unwrap().extend(low.as_object().unwrap().clone());
             assert!(theta_api::call("postflop_solve", &a).is_err(), "{a}");
         }
     }
-    let bad = theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+    let bad = theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
         "bets": {"river": {"bet": "100", "raise": ""}}, "algorithm": "auto", "prune": true}));
     assert!(bad.is_err());
-    assert!(theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+    assert!(theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
         "cfr_variant": "vanilla"})).is_err());
 }
 
@@ -679,7 +679,7 @@ fn kernel_options_solve_the_same_spot() {
 #[test]
 fn e2_variants_and_low_memory_solve_the_same_spot() {
     let args = |extra: Value| {
-        let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s,AQ", "ip_range": "QQ,AK,JTs",
+        let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s,AQ", "ip_range": "QQ,AK,JTs",
             "bets": {"river": {"bet": "100", "raise": ""}}, "threads": 2, "accuracy": 0.2, "max_iterations": 3000});
         for (k, v) in extra.as_object().unwrap() {
             a[k] = v.clone();
@@ -722,7 +722,7 @@ fn e2_variants_and_low_memory_solve_the_same_spot() {
 #[test]
 fn compact_storage_solves_reads_and_saves() {
     let args = |extra: Value| {
-        let mut a = json!({"board": "Kh7d2c5s", "pot": 100, "stack": 150,
+        let mut a = json!({"board": "Kh7d2c5s", "pot": 100, "ante": 0, "stack": 150,
             "oop_range": "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s", "ip_range": "QQ-88,AQ,KQ,KJs,QJs,JTs",
             "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
             "threads": 2, "accuracy": 0.3, "max_iterations": 2000});

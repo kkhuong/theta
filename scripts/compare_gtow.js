@@ -238,7 +238,9 @@ function postflop(fx, name, street) {
   if (street !== 'river' && RIVER_MENUS !== 'saved') say(`rivers below: ${RIVER_MENUS === 'preset' ? 'tree_preset gtow_library (river sizes by SPR)' : 'runout_bets ' + RIVER_MENUS}`);
   const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.theta`);
   // GTO Wizard's postflop solutions leave the folded players' cards random: bunching off, said outright.
-  const req = { bunching: 'none', board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, ...(street === 'river' && RIVER_MENUS === 'preset' ? {} : { bets }), cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
+  const { ante, ante_type } = fx.meta.theta; // (in big blinds; a file says its hand's ante)
+  const blinds = { small_blind: SCALE_POST / 2, big_blind: SCALE_POST, ante: ante * SCALE_POST, ...(ante > 0 ? { ante_type } : {}) };
+  const req = { ...blinds, bunching: 'none', board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, ...(street === 'river' && RIVER_MENUS === 'preset' ? {} : { bets }), cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
     accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, ...(flag('--solve-only') ? {} : { save: cfr }), cache: false,
     // No-limit's min-raise (a raise is at least the bet or raise it faces), as GTOW builds it: theta's plain trees
     // (Pio's) do not enforce it; the caps' min_bet of one chip turns it on (BB facing b10.6 raises to 21.2, not 20.5).

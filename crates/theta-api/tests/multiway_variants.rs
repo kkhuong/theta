@@ -9,7 +9,7 @@ use theta_postflop::multiway::solver::{Algorithm, Game};
 
 fn heads_up() -> Game {
     let args = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 100,
+        "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0,
         "players": [{"name": "OOP", "stack": 100, "range": "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs"},
                     {"name": "IP", "stack": 100, "range": "AA,KQ,QJ,JT,T9s,77"}],
         "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,
@@ -76,7 +76,7 @@ fn names_parse() {
 fn low_memory_json_on_16_bit_storage() {
     let run = |low: bool| {
         let args = json!({
-            "board": "Kc Qd 7h 4s 2c", "pot": 100,
+            "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0,
             "players": [{"name": "OOP", "stack": 100, "range": "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs"},
                         {"name": "IP", "stack": 100, "range": "AA,KQ,QJ,JT,T9s,77"}],
             "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,

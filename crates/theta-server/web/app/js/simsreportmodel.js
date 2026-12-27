@@ -18,6 +18,7 @@
 //                                          postflop_turn_cards rules, also on a four-card board)
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
+import { unitOf } from './answerunit.js';
 import { bb, orderActions, stopLabel, unitSuffix } from './simsmodel.js';
 import { skippedText } from './problem.js';
 
@@ -142,22 +143,24 @@ function keysOf(rows, get) {
   return out;
 }
 
-/** A flop report (postflop_report, report_queue's result, or the partial rows of a running one) as a doc. */
+/** A flop report (postflop_report, report_queue's result, or the partial rows of a running one) as a doc. Its answer is in the chips of its spot; the doc's
+ *  amounts are in `ctx.unit` (left out: the page's), by the spot's own big blind. */
 export function fromFlopReport(r, ctx = {}) {
   const flops = r.flops || [];
-  const pot = r.spot?.pot ?? ctx.pot ?? null;
-  const behind = r.spot?.stack ?? ctx.stack ?? null;
+  const { suffix: unit, per } = unitOf(r.spot, ctx.unit);
+  const amount = (x) => (x == null ? null : x / per);
+  const pot = amount(r.spot?.pot ?? ctx.pot);
+  const behind = amount(r.spot?.stack ?? ctx.stack);
   // Under a payout model an EV is prize money, and the pot here is chips: no EQR is worked out of the two (the server's own, from the chip EV,
   // stands per flop).
   const prizes = inPrizes(r, ctx.model);
-  const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind, unit: 'bb' }) };
-  const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind, unit: 'bb' }) };
+  const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind, unit }) };
+  const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind, unit }) };
   const rows = flops.map((x) => {
     const cards = String(x.flop).match(/[2-9TJQKA][cdhs]/gi) || [];
     const t = x.texture ? tex(x.texture) : tex(flopTexture(cards));
     const eq = x.oop?.equity ?? null;
-    const evO = x.oop?.ev ?? null;
-    const evI = x.ip?.ev ?? null;
+    const [evO, evI] = [x.oop?.ev ?? null, x.ip?.ev ?? null].map(prizes ? (v) => v : amount);
     return {
       id: x.flop, cards, w: x.weight ?? 1, tex: t,
       first: freqsOf(first.acts, x.oop?.actions), reply: freqsOf(reply.acts, x.ip?.actions_after_check),
@@ -166,8 +169,7 @@ export function fromFlopReport(r, ctx = {}) {
     };
   });
   return {
-    // (A flop report counts in big blinds, whatever the page shows: postflop.js reportSpot.)
-    kind: 'flop', unit: 'bb', pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
+    kind: 'flop', unit, pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
     n: rows.length, accuracy: r.spot?.accuracy ?? null, settleOn: r.spot?.settle !== false,
     unsettled: rows.filter((x) => x.settled === false).map((x) => x.id), skipped: skippedText(r),
     // Flops where the default bunching can be clearly wrong (the server's measure).

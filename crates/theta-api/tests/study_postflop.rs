@@ -6,7 +6,7 @@ use serde_json::json;
 fn river_spot() -> String {
     let r = theta_api::call(
         "postflop_solve",
-        &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,QQ,AK,65s,A5s", "ip_range": "QQ,AQ,KJ,T9s",
+        &json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,QQ,AK,65s,A5s", "ip_range": "QQ,AQ,KJ,T9s",
                 "bets": {"river": {"bet": "50,100", "raise": ""}}, "accuracy": 0.5, "max_iterations": 300}),
     )
     .unwrap();
@@ -95,7 +95,7 @@ fn study_values_at_a_card_node_and_a_call_fold_node() {
     let study = |h: &str, line: &str| theta_api::call("postflop_study", &json!({"handle": h, "line": line, "curve": false})).unwrap().json;
     let turn = theta_api::call(
         "postflop_solve",
-        &json!({"board": "KcQd7h4s", "pot": 100, "stack": 150, "oop_range": "KK,77,AK,65s,J9s", "ip_range": "AQ,KJ,QJs,T9s",
+        &json!({"board": "KcQd7h4s", "pot": 100, "ante": 0, "stack": 150, "oop_range": "KK,77,AK,65s,J9s", "ip_range": "AQ,KJ,QJs,T9s",
                 "bets": {"turn": {"bet": "50", "raise": ""}, "river": {"bet": "100", "raise": ""}}, "accuracy": 0.5, "max_iterations": 500}),
     )
     .unwrap()
@@ -123,7 +123,7 @@ fn study_values_at_a_card_node_and_a_call_fold_node() {
     // River: OOP polar (sets and air), IP bluff-catchers facing a pot-size bet with an all-in raise it never uses.
     let river = theta_api::call(
         "postflop_solve",
-        &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 150, "oop_range": "KK,77,65s,J9s,T9s", "ip_range": "AQ,KJ,QJs,QT",
+        &json!({"board": "KcQd7h4s2c", "pot": 100, "ante": 0, "stack": 150, "oop_range": "KK,77,65s,J9s,T9s", "ip_range": "AQ,KJ,QJs,QT",
                 "bets": {"river": {"bet": "100", "raise": "a"}}, "accuracy": 0.2, "max_iterations": 1000}),
     )
     .unwrap()
@@ -145,7 +145,7 @@ fn study_values_at_a_card_node_and_a_call_fold_node() {
 /// A tiny report over two river-like... flops with narrow ranges: rows, aggregates, cache.
 #[test]
 fn report_over_two_flops() {
-    let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
+    let spot = json!({"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
                       "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}},
                       "accuracy": 5, "max_iterations": 30, "threads": 2});
     let e = theta_api::call("postflop_report", &json!({"spot": spot, "flops": ["Kh7d2c", "9c8c7c"], "estimate_only": true})).unwrap().json;

@@ -446,6 +446,8 @@
    "0.2",
    "--max-iterations",
    "400",
+   "--ante",
+   "0",
    "--save",
    "{TMP}/river.theta"
   ]
