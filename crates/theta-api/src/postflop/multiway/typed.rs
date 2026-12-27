@@ -14,8 +14,9 @@ use theta_study::spots::{CapsArgs, RakeArgs};
 pub(super) struct Call {
     pub board: String,
     pub pot: f64,
+    #[serde(deserialize_with = "theta_study::objects::list")]
     pub players: Vec<Player>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     pub bets: Option<Bets>,
     #[serde(default)]
     pub cap: Option<u32>,
@@ -23,9 +24,9 @@ pub(super) struct Call {
     pub allin_threshold: Option<f64>,
     #[serde(default)]
     pub round_to: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     pub caps: Option<CapsArgs>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     pub rake: Option<RakeArgs>,
     /// [`Call::equity`].
     #[serde(default)]
@@ -57,7 +58,7 @@ pub(super) struct Call {
     #[serde(default)]
     seats: Value,
     /// How it is solved and shown (`super::solve_with`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe_list")]
     locks: Option<Vec<Lock>>,
     #[serde(default)]
     iterations: Option<u32>,
@@ -124,7 +125,7 @@ pub(super) struct Player {
     /// `range_of`.
     #[serde(default)]
     range: Value,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     pub bets: Option<Bets>,
     #[serde(default)]
     pub invested: Option<f64>,
@@ -144,11 +145,11 @@ pub(super) struct Bets {
     raise: Value,
     #[serde(default)]
     allin: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     flop: Option<Street>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     turn: Option<Street>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     river: Option<Street>,
 }
 
@@ -196,7 +197,7 @@ impl Call {
         let Some(e) = &self.equity else { return Ok(EquityArgs::default()) };
         match e["model"].as_str() {
             Some(m) if !MODELS.contains(&m) => Err(no_model(m)),
-            _ => crate::parse(e).map_err(|e| format!("equity: {e}")),
+            _ => EquityArgs::read(e),
         }
     }
 

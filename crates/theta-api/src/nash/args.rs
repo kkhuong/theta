@@ -300,7 +300,7 @@ pub struct NashArgs {
     pub(super) skip_sb: bool,
     #[serde(default)]
     pub(super) moving_button: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_study::objects::one")]
     pub(super) equity: EquityArgs,
     #[serde(default)]
     pub(super) engine: EngineArg,

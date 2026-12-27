@@ -196,6 +196,55 @@ fn a_typed_third_is_in_the_file_as_typed() {
     }
 }
 
+/// A list where an object belongs is no object, whoever is asked: serde reads it by the order of the fields (`"river": [33, 75]` was a bet and a raise).
+#[test]
+fn a_list_is_no_object() {
+    for (path, value) in [
+        ("bets", json!([33, 75])), ("bets", json!({"river": [33, 75]})), ("players.0.bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
+        ("equity", json!(["icm", [50, 30, 20]])), ("equity.bounty", json!(["knockout", 5])), ("locks", json!([["", "a", {"x": "QQ"}]])),
+    ] {
+        let e = solve(&with(&spot(), &[(path, value.clone())])).unwrap_err();
+        assert!(e.contains("an object with names is needed"), "{path} {value}: {e}");
+    }
+    let two = json!({"board": "Kh9h5d2d8s", "pot": 12, "stack": 20, "ante": 0, "oop_range": "QQ+", "ip_range": "JJ,TT", "max_iterations": 2, "estimate_only": true});
+    theta_api::call("postflop_solve", &two).unwrap();
+    for (name, value) in [("rake", json!([0.05, 3])), ("caps", json!([5])), ("table", json!([[20, 20]])), ("equity", json!(["icm", [50, 30, 20]]))] {
+        let e = theta_api::call("postflop_solve", &with(&two, &[(name, value)])).map(|_| ()).unwrap_err();
+        assert!(e.contains("an object with names is needed"), "{name}: {e}");
+    }
+}
+
+/// What `bunching` says and nobody reads is refused by name; a file that kept such a name opens as it was solved.
+#[test]
+fn unknown_names_of_the_folded_players_are_refused() {
+    let two = json!({"board": "Kh9h5d2d8s", "pot": 12, "stack": 20, "ante": 0, "oop_range": "QQ+", "ip_range": "JJ,TT", "max_iterations": 2, "device": "cpu"});
+    let three = with(&spot(), &[("equity", Value::Null)]);
+    let good = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal", "counting": "auto"});
+    let dir = theta_runtime::tempdir::TempDir::new("bunching-names");
+    let at = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+    for (op, v, load) in [("postflop_solve", &two, "postflop_load"), ("postflop_solve_multiway", &three, "postflop_load_multiway")] {
+        let ask = |b: Value| theta_api::call(op, &with(v, &[("bunching", b), ("save", json!(at("a.theta")))])).map(|_| ());
+        for (b, words) in [
+            (json!({"folded": [{"seat": "HJ", "range": "22+", "weigth": 0.5}]}), "bunching.folded[0]: unknown field `weigth`"),
+            (json!({"folded": [{"seat": "HJ", "range": "22+"}], "methd": "exact"}), "bunching: unknown field `methd`"),
+            (json!({"folded": [{"seat": 3, "range": "22+"}]}), "bunching.folded[0].seat"),
+            (json!({"from_preflop": {"file": "x.theta", "nod": 1}}), "bunching.from_preflop: unknown field `nod`"),
+            (json!({"method": "none", "reson": "x"}), "bunching: unknown field `reson`"),
+        ] {
+            let e = ask(b.clone()).unwrap_err();
+            assert!(e.contains(words), "{op} {b}: {e}");
+        }
+        ask(good.clone()).unwrap();
+        let old = theta_runtime::stored::mangled::meta(&std::fs::read(at("a.theta")).unwrap(), |m| {
+            m["settings"]["spot"]["bunching"]["methd"] = json!("exact");
+            m["settings"]["spot"]["bunching"]["folded"][0]["weigth"] = json!(0.5);
+        });
+        std::fs::write(at("old.theta"), old).unwrap();
+        let back = theta_api::call(load, &json!({"file": at("old.theta")})).unwrap_or_else(|e| panic!("{op}: {e}")).json["spot"]["bunching"].to_string();
+        assert!(!back.contains("methd") && !back.contains("weigth") && back.contains("HJ"), "{back}");
+    }
+}
+
 /// A file, or a call, with folded players and a board that is no flop is refused, as is a file of rules nobody knows (until 2026-12-27 the first ended in a
 /// panic, and the second opened under chip EV).
 #[test]

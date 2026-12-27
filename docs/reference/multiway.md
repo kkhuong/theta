@@ -80,7 +80,7 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 }
 ```
 
-A name that is not here is refused by name, at every depth, and so is a value of another kind: a seat or a cap that is no whole number, a rake without its `fraction`,
+A name that is not here is refused by name, at every depth (in `bunching` too), and so is a list where an object belongs, and a value of another kind: a seat or a cap that is no whole number, a rake without its `fraction`,
 `equity.rake` without its `cap`, `others` beside `table_stacks`, a `seat` without `table_stacks`, a `stack` that is not the seat's in `table_stacks`, seats of players who act in another order after the flop, two rakes that differ. `invested` is for every
 player or for none: under a tournament model without it each is taken to have put in an equal share of the pot, as with two players, and `warnings` says so (`invested_not_given`).
 `rules` ("fixed", "hrc"): the rules it has to be solved by; a Theta that solves by the others refuses it. The settings of a file solved by others name them (saves.md).

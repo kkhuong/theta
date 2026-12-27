@@ -628,9 +628,9 @@ struct SolveArgs {
     /// Bet and raise totals are rounded to multiples of this many chips (`TreeConfig::chip_unit`).
     #[serde(default)]
     chip_unit: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::objects::maybe")]
     rake: Option<RakeArgs>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::objects::maybe")]
     caps: Option<CapsArgs>,
     #[serde(default)]
     cash: Option<String>,
@@ -692,7 +692,7 @@ struct SolveArgs {
     hands: bool,
     #[serde(default)]
     equity: Option<Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::objects::maybe")]
     table: Option<icm::TableArgs>,
     /// The bunching effect (`postflop_bunching`): folded players' ranges and the model.
     #[serde(default)]

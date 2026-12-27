@@ -261,7 +261,7 @@ impl Payoffs {
 
     /// The table of a call, what it leaves out filled in; and the amounts no count of the chips holds.
     pub(super) fn seat(equity: &Value, table: &TableArgs, blinds: Blinds, pot: f64, stack: f64, chip_unit: Option<f64>) -> Result<(Seated, Vec<String>), String> {
-        let args: crate::equity::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
+        let args: crate::equity::EquityArgs = crate::equity::EquityArgs::read(equity)?;
         let next_hands = matches!(args, crate::equity::EquityArgs::Fgs { .. } | crate::equity::EquityArgs::Continuation { .. });
         let seating = seat(table, stack, next_hands)?;
         if next_hands {

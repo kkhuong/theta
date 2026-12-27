@@ -210,9 +210,48 @@ pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &str {
 
 /// A saved spot was solved with its bunching: HRC mode, where a caller's default is off, does not take that back.
 pub fn keep_solved(spot: &mut Value) {
+    // (Until 2026-12-27 a call's unknown names were passed over, and kept in its file: it opens as it was solved.)
+    if let Some(b) = spot.get_mut("bunching") {
+        let all = schema();
+        let drop_from = |v: &mut Value, schema: &Value| {
+            let names: Vec<String> = strangers(v, schema).cloned().collect();
+            names.iter().for_each(|k| drop(v.as_object_mut().and_then(|m| m.shift_remove(k))));
+        };
+        drop_from(b, &all);
+        b.get_mut("folded").and_then(Value::as_array_mut).into_iter().flatten().for_each(|f| drop_from(f, &all["properties"]["folded"]["items"]));
+    }
     if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut).filter(|_| theta_preflop::compat::hrc()) {
         b.shift_remove("by_default");
     }
+}
+
+/// The names `v` has and `schema` has not.
+fn strangers<'a>(v: &'a Value, schema: &'a Value) -> impl Iterator<Item = &'a String> {
+    v.as_object().into_iter().flat_map(|m| m.keys()).filter(|k| schema["properties"].get(k.as_str()).is_none())
+}
+
+/// Refuses a name in a `bunching` argument that nobody reads, and a value of another kind that would be passed over.
+fn known(v: &Value) -> Result<(), String> {
+    let all = schema();
+    let of = |v: &Value, schema: &Value, at: &str| match strangers(v, schema).next() {
+        Some(k) => Err(format!("{at}: unknown field `{k}` ({})", schema["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(", "))),
+        None => Ok(()),
+    };
+    of(v, &all, "bunching")?;
+    for k in ["from_gtow", "from_preflop"] {
+        of(&v[k], &all["properties"][k], &format!("bunching.{k}"))?;
+    }
+    for (i, f) in v["folded"].as_array().into_iter().flatten().enumerate() {
+        of(f, &all["properties"]["folded"]["items"], &format!("bunching.folded[{i}]"))?;
+        if !(f["seat"].is_null() || f["seat"].is_string()) {
+            return Err(format!("bunching.folded[{i}].seat: a name, not {}", f["seat"]));
+        }
+    }
+    let action = &v["from_preflop"]["action"];
+    if !(action.is_null() || action.is_u64()) {
+        return Err(format!("bunching.from_preflop.action: a number of the decision's actions, not {action}"));
+    }
+    Ok(())
 }
 
 /// The settings of a saved spot, as it was solved.
@@ -238,6 +277,7 @@ fn the_hand(file: &str, steps: &[theta_preflop::mc::bunching::Step]) -> Option<V
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
 /// by the folded ranges they give, as `folded` with `read_from` for the note ([`crate::inputs`]), and writes the method.
 pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
+    known(v)?;
     let Some(m) = method(v)? else {
         // A reason stays with the spot: a save opened again must not read as the user's choice.
         if v["reason"].is_string() {

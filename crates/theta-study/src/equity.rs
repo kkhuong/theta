@@ -12,18 +12,18 @@ use theta_preflop::nash::{Bounty, EquityModel};
 #[serde(tag = "model", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EquityArgs {
     ChipEv {
-        #[serde(default)]
+        #[serde(default, deserialize_with = "crate::objects::maybe")]
         rake: Option<RakeArgs>,
     },
     Icm {
         payouts: Vec<f64>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "crate::objects::maybe")]
         bounty: Option<BountyArgs>,
     },
     MttIcm {
         payouts: Vec<f64>,
         other_stacks: Vec<f64>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "crate::objects::maybe")]
         bounty: Option<BountyArgs>,
         #[serde(default)]
         other_bounty: f64,
@@ -38,11 +38,11 @@ pub enum EquityArgs {
         extra: Vec<f64>,
         #[serde(default)]
         other_stacks: Option<Vec<f64>>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "crate::objects::maybe")]
         bounty: Option<BountyArgs>,
         #[serde(default)]
         other_bounty: f64,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "crate::objects::maybe")]
         milestone: Option<MilestoneArgs>,
     },
     Fgs {
@@ -52,9 +52,9 @@ pub enum EquityArgs {
         depth: Option<usize>,
         #[serde(default = "default_depth_3way")]
         depth_3way: usize,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "crate::objects::maybe")]
         next_level: Option<NextLevelArgs>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "crate::objects::maybe")]
         bounty: Option<BountyArgs>,
         /// HRC's "Auto Depth" with other rules than its own; they win over `depth`.
         #[serde(default)]
@@ -199,6 +199,11 @@ pub fn default_factor() -> f64 {
 }
 
 impl EquityArgs {
+    /// The `equity` argument of a call, by its reader's words.
+    pub fn read(v: &Value) -> Result<EquityArgs, String> {
+        crate::objects::one(v).map_err(|e: serde_json::Error| format!("equity: invalid arguments: {e}"))
+    }
+
     /// The amounts of chips the engine keeps in whole units (stacks elsewhere and a milestone's target are numbers, and
     /// rounded nowhere).
     pub fn amounts(&self) -> Vec<(String, f64)> {

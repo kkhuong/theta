@@ -31,6 +31,7 @@ pub mod inputs;
 pub mod linestats;
 pub mod mode;
 pub mod models;
+pub mod objects;
 pub mod myhands;
 pub mod packs;
 /// `postflop_patterns`: study patterns by flop texture, then turn and river card (agents' sweep over a spot family).
