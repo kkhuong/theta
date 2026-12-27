@@ -181,6 +181,11 @@ pub fn for_a_file(ante: Option<f64>) -> Result<(), String> {
     Ok(())
 }
 
+/// The same of a list that a file holds: null is no ante of 0.
+pub fn of_a_file(ante: Option<f64>) -> Result<(), String> {
+    for_a_file(ante).map_err(|_| said::file_unreadable("This file").text("the list's ante is null: a file says the ante of its hand, in chips (0 for none)"))
+}
+
 /// For the solve cache's key: the blinds and the ante of a spot as the solve reads them. Named, they are another question than left out, also where they are
 /// the same: the cache keeps the solve's file and its warnings, which say it.
 pub fn as_a_question(spot: &mut Map<String, Value>) {

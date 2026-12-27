@@ -1,6 +1,6 @@
 //! Writing a spot to a file, and what must be known of the file before a solve that ends in one.
 
-use super::{said, sidecar, weight, SolveArgs, Spot};
+use super::{get, said, sidecar, weight, Deserialize, Output, SolveArgs, Spot};
 use serde_json::{json, Value};
 
 /// The key of the decisions that commands of PioSolver's locked, in a `.theta`'s settings.
@@ -254,4 +254,44 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         format!("writing {settings}: {e}")
     })?;
     Ok(said(json!({"file": path, "settings": sidecar(path)})))
+}
+
+// ---------------------------------------------------------------- postflop_save
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SaveArgs {
+    handle: String,
+    save: String,
+    #[serde(default)]
+    precision: Option<String>,
+    #[serde(default)]
+    ante: Option<f64>,
+    #[serde(default)]
+    ante_type: Option<crate::equity::AnteKind>,
+}
+
+pub fn save_schema() -> Value {
+    json!({"type": "object", "additionalProperties": false, "required": ["handle", "save"], "properties": {
+        "handle": {"type": "string"},
+        "save": {"type": "string", "description": "The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load)."},
+        "precision": {"type": "string", "enum": ["f32", "strategy16"], "description": "For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing)."},
+        "ante": {"type": "number", "minimum": 0, "description": "The ante of the hand, in the spot's chips (0: none), for a spot that was solved without saying it: every file says it. What the spot says already is not changed."},
+        "ante_type": {"type": "string", "enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts it, with an ante above 0 (as in postflop_solve)."},
+    }})
+}
+
+pub fn save(args: &Value) -> Result<Output, String> {
+    let a: SaveArgs = crate::parse(args)?;
+    super::cfr_parked::saves(&a.save)?;
+    save_any(a)
+}
+
+pub(super) fn save_any(a: SaveArgs) -> Result<Output, String> {
+    let spot = get(&a.handle)?;
+    let mut spot = spot.lock().unwrap();
+    say_ante(&mut spot, a.ante, a.ante_type)?;
+    let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
+    let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nnot in the file: {w}")).collect();
+    Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: saved })
 }

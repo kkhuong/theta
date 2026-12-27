@@ -40,7 +40,8 @@ pub mod summary;
 pub(crate) use notes::in_words;
 pub use opening::{load, load_cached, load_schema};
 use notes::{ may_solve_on, note_run};
-use saving::{check_save, native_path, save_spot, strategy16, without_machine};
+use saving::{check_save, native_path, save_any, save_spot, strategy16, without_machine};
+pub use saving::{save, save_schema};
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod aside;
 use aside::{make_room, Aside};
@@ -2923,44 +2924,6 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SaveArgs {
-    handle: String,
-    save: String,
-    #[serde(default)]
-    precision: Option<String>,
-    #[serde(default)]
-    ante: Option<f64>,
-    #[serde(default)]
-    ante_type: Option<crate::equity::AnteKind>,
-}
-
-pub fn save_schema() -> Value {
-    json!({"type": "object", "additionalProperties": false, "required": ["handle", "save"], "properties": {
-        "handle": {"type": "string"},
-        "save": {"type": "string", "description": "The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load)."},
-        "precision": {"type": "string", "enum": ["f32", "strategy16"], "description": "For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing)."},
-        "ante": {"type": "number", "minimum": 0, "description": "The ante of the hand, in the spot's chips (0: none), for a spot that was solved without saying it: every file says it. What the spot says already is not changed."},
-        "ante_type": {"type": "string", "enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts it, with an ante above 0 (as in postflop_solve)."},
-    }})
-}
-
-pub fn save(args: &Value) -> Result<Output, String> {
-    let a: SaveArgs = crate::parse(args)?;
-    cfr_parked::saves(&a.save)?;
-    save_any(a)
-}
-
-fn save_any(a: SaveArgs) -> Result<Output, String> {
-    let spot = get(&a.handle)?;
-    let mut spot = spot.lock().unwrap();
-    saving::say_ante(&mut spot, a.ante, a.ante_type)?;
-    let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
-    let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nnot in the file: {w}")).collect();
-    Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: saved })
 }
 
 #[derive(Deserialize)]

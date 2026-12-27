@@ -415,8 +415,11 @@ fn every_file_says_the_ante() {
             for k in ["ante", "ante_type"] {
                 let e = changed(&|i| drop(i.as_object_mut().unwrap().shift_remove(k))).unwrap_err();
                 assert!(e.contains(&format!("`{k}`")), "{e}");
-                assert!(changed(&|i| i[k] = Value::Null).unwrap_err().contains("ante_type"));
+                assert!(changed(&|i| i[k] = Value::Null).unwrap_err().contains(if k == "ante" { "ante is null" } else { "ante_type" }));
             }
+            // Under every payoff, also where no answer goes by it.
+            let blank = changed(&|i| (i["ante"], i["ante_type"]) = (Value::Null, Value::Null)).unwrap_err();
+            assert!(blank.contains("ante is null") && blank.contains("0 for none"), "{blank}");
             assert!(changed(&|i| i["ante_type"] = json!("regular")).unwrap_err().contains("no way to post an ante"));
             assert!(changed(&|i| (i["ante"], i["ante_type"]) = (json!(1), Value::Null)).unwrap_err().contains("ante_type"));
         }

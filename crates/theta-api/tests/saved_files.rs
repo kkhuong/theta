@@ -167,10 +167,6 @@ fn a_newer_field_is_named_and_a_need_is_refused() {
     ] {
         let file = d.join(name).to_string_lossy().into_owned();
         std::fs::copy(folder.join(name), &file).unwrap();
-        if op != "load" {
-            // (These say no ante, and what is saved again has to.)
-            with_meta(&file, |m| m["settings"]["inputs"]["ante"] = json!(0));
-        }
         let open = || call(op, &json!({path: file}));
         assert!(open().unwrap()["file_info"].get("not_known_here").is_none(), "{name}");
         with_meta(&file, |m| m["seat_chances"] = json!([0.7, 0.2, 0.1]));
