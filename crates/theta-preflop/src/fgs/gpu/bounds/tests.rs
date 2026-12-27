@@ -194,9 +194,11 @@ fn broken_batches_are_refused() {
         ("the call (0, 0)", true, |s, _| s.ix[0] = 1 << 20),
         // One below the calls: `ix[..] - n` wraps (and here back inside, to a wrong number).
         ("the call (0, 0)", false, |s, _| s.ix[0] = 3),
-        ("the overcalls", true, |s, _| s.ix[16] = 1 << 20),
+        // The place read lies far away (megabytes, or gigabytes where it wraps): whether that is memory of somebody else is luck, so
+        // the sanitizer is not asked.
+        ("the overcalls", false, |s, _| s.ix[16] = 1 << 20),
         // `slot - n - pairs` would wrap.
-        ("the overcalls", true, |s, _| s.ix[16] = 0),
+        ("the overcalls", false, |s, _| s.ix[16] = 0),
         ("search 0 is", true, |s, _| s.ix[110] = 15 << 2),
         // Seats that do not exist, but numbers of another hand's: inside by luck.
         ("search 4 is", false, |s, _| s.ix[114] = 1 | 2 << 2 | 9 << 6),

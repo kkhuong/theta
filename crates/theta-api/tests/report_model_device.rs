@@ -207,7 +207,9 @@ fn a_shared_report_gives_the_cpus_and_the_gpus_figures() {
         1.5 * full
     };
     let gap = f(&trees["gpu_tree_mb"]) - alone - f(&locks["gpu"]);
-    assert!(full > 1.0 && gap.abs() < 5.0, "{rd}");
+    // Native Metal: at least that, and what its kernel really takes where that is more (a small tree).
+    let metal = cfg!(all(feature = "gpu", target_os = "macos"));
+    assert!(full > 1.0 && gap > -5.0 && (gap < 5.0 || metal && f(&trees["gpu_tree_mb"]) < f(&trees["limit_mb"])), "{rd}");
     // In the order asked for, whichever worker finished first.
     assert_eq!(flops_of(&both), FLOPS);
     let by = &rd["flops_by_device"];
