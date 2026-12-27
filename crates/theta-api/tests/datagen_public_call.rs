@@ -339,7 +339,7 @@ fn a_valuation_that_leaves_something_out_or_is_of_another_kind_is_refused() {
     assert!(e.contains("a fgs payoff whose model is icm"), "{e}");
     let e = refused("trial-icm", &|d| {
         d.payoff.kind = "fgs".into();
-        d.payoff.model = Some(json!({"model": "fgs", "payouts": [3, 2, 1], "depth": 1, "depth_3way": 1}));
+        d.payoff.model = Some(json!({"model": "fgs", "payouts": d.payoff.ladder, "depth": 1, "depth_3way": 1}));
     });
     assert!(e.contains("tagged icm"), "{e}");
     let e = refused("trial-fgs", &|d| d.payoff.model.as_mut().unwrap()["depth_rules"] = json!("auto"));
