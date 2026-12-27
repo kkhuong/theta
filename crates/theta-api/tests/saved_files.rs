@@ -124,7 +124,7 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     let meta = |f: &str| if f == "plain.theta" { theta_postflop::save::Index::read(&mut std::fs::File::open(at(f)).unwrap()).unwrap().meta } else { theta_postflop::multiway::save::Index::read_file(&at(f)).unwrap().meta };
     for t in ["plain.theta", "people.theta"].map(|f| meta(f)["tournament"].clone()) {
         assert!(t["average_stack_chips"].is_number() && t["players_left"].is_number(), "{t}");
-        assert!(["small_blind", "big_blind", "ante", "average_stack_bb"].iter().all(|k| t.get(*k).is_some_and(Value::is_null)), "{t}");
+        assert!(["small_blind", "big_blind", "average_stack_bb"].iter().all(|k| t.get(*k).is_some_and(Value::is_null)) && t["ante"] == 0.0, "{t}");
     }
     // A report: the spot's part of it.
     let flop = json!({"flops": [{"flop": "Kh7d2c"}, {"flop": "As8d3c"}], "spot": two, "game": {"players": 2, "pot": 100, "effective_stack": 200}, "solved_with": [{"iterations_to": 2}]});
@@ -167,6 +167,10 @@ fn a_newer_field_is_named_and_a_need_is_refused() {
     ] {
         let file = d.join(name).to_string_lossy().into_owned();
         std::fs::copy(folder.join(name), &file).unwrap();
+        if op != "load" {
+            // (These say no ante, and what is saved again has to.)
+            with_meta(&file, |m| m["settings"]["inputs"]["ante"] = json!(0));
+        }
         let open = || call(op, &json!({path: file}));
         assert!(open().unwrap()["file_info"].get("not_known_here").is_none(), "{name}");
         with_meta(&file, |m| m["seat_chances"] = json!([0.7, 0.2, 0.1]));
