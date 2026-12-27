@@ -562,6 +562,38 @@ mod tests {
         assert!(Inputs::of_parts(short).unwrap_err().contains("less than the effective stack 200"));
     }
 
+    /// Every payoff model's table comes back from the words of a file as it was, in the units it is counted in: a satellite's target and its extra prizes, the
+    /// other tables' stacks and bounty, the raised level, who pays the ante, how the button moves. (Amounts of a
+    /// thousandth of a chip: counted in hundredths some of them are the same number in both units.)
+    #[test]
+    fn a_table_comes_back_from_its_words() {
+        use theta_preflop::continuation::Options;
+        use theta_preflop::mtt_de::MttMethod;
+        let grain = Grain::for_amounts(&[2.002]);
+        assert_eq!(grain.per_chip(), 10_000);
+        let ko = || Some(Prize::Progressive { bounties: vec![1.0, 2.0, 3.0], factor: 0.25 });
+        let payouts = || vec![50.0, 30.0, 20.0];
+        let blinds = Blinds::filled(Some(0.4), Some(1.5)).unwrap().with_ante(Some(0.25), Some(crate::equity::AnteKind::BbAnteFirst)).unwrap();
+        for model in [
+            EquityModel::Icm { payouts: payouts(), bounty: ko() },
+            EquityModel::Icm { payouts: payouts(), bounty: Some(Prize::Knockout(7.0)) },
+            EquityModel::MttIcm { payouts: payouts(), other_stacks: vec![grain.inner(3.003), grain.inner(5.5)], bounty: ko(), other_bounty: 1.5, method: MttMethod::Hrc },
+            EquityModel::Milestone { seats: 2, seat_value: 100.0, extra: vec![40.0, 10.0], target: grain.inner(10.01) },
+            EquityModel::Fgs { payouts: payouts(), bounty: ko(), depth: 2, depth_3way: 2, next_level: Some(theta_preflop::fgs::NextLevel { at_depth: 1, big_blind: 31_010, small_blind: 12_000, ante: 3_500 }) },
+            EquityModel::Continuation { payouts: payouts(), options: Options { players: 3, steps: 24, max_active: 2 }, table: Default::default() },
+        ] {
+            let mut setup = HandSetup::new(vec![20_520, 40_250, 15_100], 15_000, 4_000, 2_500).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+            (setup.ante_type, setup.moving_button) = (theta_preflop::betting::AnteType::BigBlindAnteFirst, true);
+            let table = table_from(&setup, &model, &[18_020, 40_250, 12_600], &[2, 0]).unwrap();
+            let back = hand_of(&table, blinds, setup.compat).unwrap();
+            assert!(back.setup == setup, "{model:?}");
+            assert_eq!(table_from(&back.setup, &back.model, &back.behind, &back.seats).unwrap(), table);
+            if let (EquityModel::Milestone { target, .. }, EquityModel::Milestone { target: was, .. }) = (&back.model, &model) {
+                assert_eq!(target, was);
+            }
+        }
+    }
+
     /// What a program builds from the list by itself is what a solve of the call builds: the same game, and after the same iterations the same bits.
     #[test]
     fn a_game_of_the_list_is_the_one_a_call_solves() {

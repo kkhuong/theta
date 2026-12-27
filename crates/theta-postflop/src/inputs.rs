@@ -341,3 +341,38 @@ impl Spot {
         crate::estimate::estimate_with(&self.tree, [&self.ranges[0], &self.ranges[1]], threads, target_pct, dead_rivers)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sized(x: f64) -> pt::StreetSizes {
+        pt::StreetSizes { bet: vec![x, x + 1.0], raise: vec![x + 2.0], reraise: vec![vec![x + 3.0], vec![x + 4.0]], donk: Some(vec![x + 5.0]), allin: x < 40.0 }
+    }
+
+    /// Every setting of a tree, each another than its neighbours and the usual one, comes back from the words of a file as it was. Among them where a
+    /// rule for some runouts ends (`spr`), which until 2026-12-27 no test looked at.
+    #[test]
+    fn a_tree_comes_back_from_its_words() {
+        let rule = |spr, line: Option<&[&str]>| pt::RunoutRule {
+            street: 2, cards: vec![], line: line.map(|l| l.iter().map(|x| x.to_string()).collect()), spr, sizes: [Some(sized(80.0)), None],
+        };
+        let config = TreeConfig {
+            board: crate::cards::parse_board("Kh9h5d2d").unwrap(), pot: 5.5, eff_stack: 21.25, sizes: [0.0, 1.0].map(|p| [10.0, 20.0, 30.0].map(|s| sized(s + p * 30.0))), cap: 3, allin_threshold: 0.2,
+            caps: pt::StreetCaps { max_bet: Some(9.0), max_bet_total: Some(12.0), max_raises: Some(2), bet_increment: Some(0.5), min_bet: Some(1.5) },
+            chip_unit: 0.25, allin_commit: [0.5, 0.6, 0.7],
+            runout: pt::RunoutSizes { rules: vec![rule(Some((0.5, 1.5)), None), rule(Some((1.5, f64::INFINITY)), None), rule(None, Some(&["c", "c"]))] }, pio_rounding: false,
+        };
+        assert_eq!(Tree::of(&config).unwrap().config().unwrap(), config);
+    }
+
+    /// Between two the smaller stack counts, whoever has it.
+    #[test]
+    fn the_smaller_stack_is_the_effective_one() {
+        let mut tree = Tree::of(&TreeConfig { board: crate::cards::parse_board("Kh9h5d2d7c").unwrap(), pot: 10.0, eff_stack: 30.0, ..Default::default() }).unwrap();
+        for stacks in [[30.0, 20.0], [20.0, 30.0]] {
+            tree.stacks = stacks.to_vec();
+            assert_eq!(tree.config().unwrap().eff_stack, 20.0, "{stacks:?}");
+        }
+    }
+}

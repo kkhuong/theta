@@ -152,6 +152,19 @@ fn seats_that_act_in_another_order_are_refused() {
     refused(&[("players.0.seat", json!(4))], &["no seat 4 in table_stacks"]);
 }
 
+/// Who pays the ante is in the file's list, and the next hands of FGS are played by it.
+#[test]
+fn who_pays_the_ante_reaches_the_next_hands() {
+    let worth = |kind: &str| {
+        let v = with(&spot(), &[("small_blind", json!(1)), ("big_blind", json!(2)), ("ante", json!(2)), ("ante_type", json!(kind)), ("equity", json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}))]);
+        let list = theta_api::postflop::multiway::inputs::Inputs::of_call(&v).unwrap();
+        (json!(list)["ante_type"].clone(), list.pot_worth().unwrap())
+    };
+    let [all, after, before] = ["regular", "bb_blind_first", "bb_ante_first"].map(worth);
+    assert_eq!([&all.0, &after.0, &before.0], ["every_player", "big_blind_blind_first", "big_blind_ante_first"]);
+    assert!(all.1 != after.1 && all.1 != before.1, "{} {}", all.1, after.1);
+}
+
 /// Who put what into the pot, not said: equal shares, and the answer says so.
 #[test]
 fn a_pot_nobody_said_the_shares_of_came_from_everybody_equally() {

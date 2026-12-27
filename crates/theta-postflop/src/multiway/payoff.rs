@@ -299,6 +299,15 @@ mod tests {
         }
     }
 
+    /// The rake's cap is of the hand, not of each side pot: 180 of the main pot leaves 20 for the side pot.
+    #[test]
+    fn a_side_pot_is_raked_up_to_what_the_cap_leaves() {
+        let rake = Some(RakeRule { fraction: 0.1, cap: 200 });
+        let model = PayoffModel { value: Arc::new(Contestants), seat: vec![0, 1, 2], behind: vec![500, 1000, 1000], pot: 300, rake, baseline: vec![0.0; 3] };
+        let (end, _) = model.end_state(&EndKey { invested: vec![500, 900, 900], folded: vec![false; 3] }, &[Some(3), Some(2), Some(1)]);
+        assert_eq!(end.stacks, [1620, 880, 100]);
+    }
+
     /// A fold and a showdown that end in the same stacks are two ends to the valuation (FGS follows three-way pots
     /// up only to `depth_3way`): the value cache shared by a game's terminals keeps them apart. Until 2026-12-22 the
     /// second terminal got the first one's values.

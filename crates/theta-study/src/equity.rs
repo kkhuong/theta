@@ -604,6 +604,26 @@ pub fn schema() -> Value {
 mod tests {
     use super::*;
 
+    /// What a call says of the other tables' bounty and of a satellite's extra prizes is in the model that is solved, with two players and with more.
+    #[test]
+    fn a_calls_prizes_and_bounties_reach_the_model() {
+        let model = |v: Value| crate::parse::<EquityArgs>(&v).unwrap().into_model(3, Grain::ONE).unwrap();
+        let bounty = json!({"type": "progressive", "bounties": [1, 2, 3], "factor": 0.25});
+        let EquityModel::MttIcm { other_bounty, bounty: Some(Bounty::Progressive { bounties, factor }), .. } =
+            model(json!({"model": "mtt_icm", "payouts": [50, 30], "other_stacks": [30], "bounty": bounty, "other_bounty": 3}))
+        else {
+            panic!("mtt_icm")
+        };
+        assert_eq!((other_bounty, bounties, factor), (3.0, vec![1.0, 2.0, 3.0], 0.25));
+        let seats = json!({"model": "satellite", "seats": 2, "seat_value": 100, "extra": [20]});
+        let EquityModel::Icm { payouts, .. } = model(seats.clone()) else { panic!("satellite") };
+        assert_eq!(payouts, [100.0, 100.0, 20.0]);
+        let mut field = seats;
+        field["other_stacks"] = json!([30]);
+        let EquityModel::MttIcm { payouts, .. } = model(field) else { panic!("satellite of a field") };
+        assert_eq!(payouts, [100.0, 100.0, 20.0]);
+    }
+
     /// The two kinds of big blind ante differ only for a big blind who cannot pay both, so few results show a mix-up.
     #[test]
     fn each_kind_of_ante_is_its_own() {

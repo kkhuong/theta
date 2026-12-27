@@ -250,7 +250,7 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
     let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
-    setup.ante_type = blinds.ante_type.unwrap_or_default().into();
+    // (Who pays the ante is the list's to say, by `blinds`: the hand that is valued is made from it.)
     setup.moving_button = call.moving_button.unwrap_or(false);
     model.check_stacks(&setup, &|at| match seat.iter().position(|&s| s == at) {
         Some(p) => (players[p].get("name").and_then(Value::as_str).map_or(format!("Player {}", p + 1), str::to_string), format!("players.{p}.stack")),

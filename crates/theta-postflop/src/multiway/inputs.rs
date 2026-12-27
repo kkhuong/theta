@@ -159,3 +159,21 @@ impl Spot<'_> {
         Game::new_with(self.tree.clone(), self.ranges, self.payoff, kind, max_memory, compress)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As two players' (`crate::inputs`): every setting another than its neighbours and the usual one, and back from the words of a file as it was.
+    #[test]
+    fn a_tree_comes_back_from_its_words() {
+        let menu = |x: f64| StreetMenu { bet: vec![x, x + 1.0], raise: vec![x + 2.0], allin: x < 40.0 };
+        let config = TreeConfig {
+            board: parse_board("Kh9h5d2d").unwrap(), pot: 1_250, stacks: vec![2_000, 3_500, 6_000], menus: [0.0, 30.0, 60.0].map(|p| [10.0, 20.0, 30.0].map(|s| menu(s + p))).to_vec(), cap: 3,
+            allin_threshold: 0.2, caps: TreeCaps { max_bet: Some(900), max_bet_total: Some(1_200), max_raises: Some(2), bet_increment: Some(50), min_bet: Some(150) },
+            round_to: 25, sit_out: vec![false, true, false], chip: 100, iso_swaps: [true; 6],
+        };
+        let back = Tree::of(&config).config(&|x| Ok((x * 100.0).round() as i64), true).unwrap();
+        assert_eq!(format!("{back:?}"), format!("{config:?}"));
+    }
+}

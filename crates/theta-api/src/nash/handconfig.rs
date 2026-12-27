@@ -865,6 +865,18 @@ mod tests {
         assert_eq!(post(""), "-");
     }
 
+    /// Everything a call says of the table is in the hand that is solved.
+    #[test]
+    fn the_hand_of_a_call_has_what_it_says() {
+        let a = json!({"stacks": [30, 25.5, 18, 40], "big_blind": 1.5, "small_blind": 0.4, "ante": 0.25, "ante_type": "bb_ante_first", "straddle": "button", "splash": 2.5, "moving_button": true});
+        let hand = |v: &Value| hand_of_arguments(&NashArgs::deserialize(v).unwrap()).unwrap();
+        let h = hand(&a);
+        assert_eq!((&h.stacks[..], h.big_blind, h.small_blind, h.ante, h.splash), (&[3_000, 2_550, 1_800, 4_000][..], 150, 40, 25, 250));
+        assert!(h.ante_type == AnteType::BigBlindAnteFirst && h.straddle == Straddle::Button && h.moving_button && !h.skip_sb);
+        let h = hand(&json!({"stacks": [30, 25.5, 18], "big_blind": 1.5, "small_blind": 0.4, "ante": 0, "skip_sb": true}));
+        assert!(h.skip_sb && !h.moving_button && h.ante_type == AnteType::Regular && h.straddle == Straddle::Off && h.splash == 0);
+    }
+
     /// Arguments, to settings, to arguments: the same hand.
     #[test]
     fn round_trip() {
