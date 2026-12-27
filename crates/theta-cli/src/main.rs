@@ -2274,8 +2274,8 @@ enum DatagenAction {
         #[arg(long, default_value_t = 1)]
         count: u64,
     },
-    /// Check records (.jsonl or .jsonl.zst; leafnet_data's lines as mix 0): schema, mix, reserved numbers, block
-    /// and slot, the spot redrawn, labels finite, accuracy target. Exit 1 when any is refused.
+    /// Check records (.jsonl or .jsonl.zst): schema (an older form is refused by its version), mix, what it was made for, reserved
+    /// numbers, block and slot, the spot redrawn, labels finite, accuracy target. Exit 1 when any is refused.
     Validate {
         files: Vec<std::path::PathBuf>,
         #[arg(long)]
@@ -2355,26 +2355,6 @@ enum DatagenAction {
     ComboOrder,
     /// The pre-flight gate (datagen/preflight.json): exit 1 unless every item passes; no mix opens before.
     Preflight,
-    /// The header of a shard of these numbers (one JSON line), for importers.
-    ShardHeader {
-        #[arg(long)]
-        mix: u32,
-        #[arg(long)]
-        block: u64,
-        #[arg(long)]
-        slot: u64,
-        #[arg(long)]
-        of: u64,
-        #[arg(long)]
-        first: u64,
-        #[arg(long)]
-        last: u64,
-        #[arg(long)]
-        count: u64,
-        /// SHA-256 of the shard's lines (uncompressed, each with its newline).
-        #[arg(long)]
-        records_sha256: String,
-    },
     /// The records of these shards (several workers' together) as the lines the trainers read, in the order of their
     /// numbers: class values, weights and the nets' inputs, worked out without solving. Only solves within their target
     /// (--all: every solve with labels); a number met twice is refused.
@@ -2481,7 +2461,6 @@ fn datagen(action: &DatagenAction) -> Result<theta_api::Output, String> {
         }
         DatagenAction::ComboOrder => cli::combo_order_cmd(),
         DatagenAction::Preflight => cli::preflight_cmd(),
-        DatagenAction::ShardHeader { mix, block, slot, of, first, last, count, records_sha256 } => cli::shard_header_cmd(*mix, *block, *slot, *of, *first, *last, *count, records_sha256),
         DatagenAction::GpuCheck => cli::gpu_check_cmd(),
         DatagenAction::PilotTargets { mix, count, targets, reference, max_iterations, device, out } => cli::pilot_targets_cmd(*mix, *count, targets.clone(), *reference, *max_iterations, device, out.clone()),
         DatagenAction::CheckSecret { write, scratch } => cli::check_secret_cmd(scratch.clone().unwrap_or_else(|| std::env::temp_dir().join(format!("theta-datagen-check-{}", std::process::id()))), *write),

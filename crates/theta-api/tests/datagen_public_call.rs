@@ -262,6 +262,10 @@ fn the_list_says_what_was_drawn() {
                 assert_eq!(v.weights[p], floored(&d.range_format, &x.2, m.solve.floor).unwrap(), "{at} player {p}");
             }
             for (k, sizes) in [&m.solve.bets.flop, &m.solve.bets.turn, &m.solve.bets.river].into_iter().enumerate() {
+                // (A street before the spot starts has no bets.)
+                if k + 3 < v.board.len() / 2 {
+                    continue;
+                }
                 for p in 0..d.players.len() {
                     let menu = &l["tree"]["bets"][p][k];
                     assert_eq!((list(&menu["bet"]), list(&menu["raise"]), &menu["allin"]), (sizes.clone(), m.solve.bets.raise.clone(), &json!(m.solve.bets.allin)), "{at}");
