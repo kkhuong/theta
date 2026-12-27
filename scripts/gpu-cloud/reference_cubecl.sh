@@ -90,7 +90,7 @@ export THETA_GPU_ADAPTER=${THETA_GPU_ADAPTER:-nvidia}
 (vulkaninfo --summary 2>&1 || echo "vulkaninfo failed") > "$OUT/raw/vulkaninfo.txt"
 
 say "Rust"
-command -v cargo >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable >/dev/null 2>&1
+command -v cargo >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0 >/dev/null 2>&1
 . "$HOME/.cargo/env"
 rustc --version | tee -a "$OUT/machine.txt"
 cd "$THETA"

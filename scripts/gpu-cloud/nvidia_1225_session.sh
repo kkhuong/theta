@@ -103,7 +103,7 @@ packages() {
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git jq xz-utils nodejs time \
     libvulkan1 vulkan-tools zlib1g-dev libzstd-dev libxml2-dev > /dev/null || return 1
-  curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable > /dev/null 2>&1
+  curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0 > /dev/null 2>&1
   "$HOME/.cargo/bin/rustc" --version && node --version
 }
 # One build at a time until the first is through: each unpacks the same LLVM into ~/.local/share/tracel, and two at once corrupt it.

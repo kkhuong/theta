@@ -39,7 +39,7 @@ jobs:
       THETA_GPU_TEST_DEVICE: "wgpu<spirv> llvmpipe"
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: gpu-cubecl-linux-lavapipe
@@ -158,7 +158,7 @@ jobs:
       - name: Keep LF line endings
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       # One cache for the kernels' tests (`suites` builds all of it), one for the programs.
       - uses: Swatinem/rust-cache@v2
         with:
@@ -272,7 +272,7 @@ jobs:
       WGPU_BACKEND: vulkan
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: gpu-preflop-mc
@@ -299,7 +299,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: gpu-preflop-mc-metal
@@ -395,7 +395,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: gpu-macos-intel

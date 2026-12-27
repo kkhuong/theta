@@ -1,0 +1,6 @@
+# The compiler of every build of theta: rustup reads this file in every folder below it (the desktop app too) and fetches that version by itself.
+# Named, not "stable": 1.97.0 builds wrong code from right Rust in some settings (crates/theta-runtime/tests/compiler.rs has the case, and holds the
+# workflows and scripts to this version). To move on: change it here and wherever that test says, run the tests, compare goldens and speed.
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"

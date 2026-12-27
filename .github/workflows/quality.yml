@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 300  # 52 spots at 4 threads; about 2 h on the loaded Mac, the 6 h runner limit leaves room
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           key: quality-linux-x86_64

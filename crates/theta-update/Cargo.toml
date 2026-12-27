@@ -3,6 +3,7 @@ name = "theta-update"
 license = "AGPL-3.0-or-later"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.97.1" # 1.97.0 builds wrong code (rust-toolchain.toml)
 description = "Versions and updates of pie-rs: the signed public version file, the update check, the release tool"
 
 [lib]

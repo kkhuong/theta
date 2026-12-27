@@ -32,7 +32,7 @@ say "packages"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git jq xz-utils \
   libvulkan1 zlib1g-dev libzstd-dev libxml2-dev >/dev/null
-curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable >/dev/null 2>&1
+curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0 >/dev/null 2>&1
 . "$HOME/.cargo/env"
 cd "$THETA"
 {

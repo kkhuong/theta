@@ -18,7 +18,7 @@ if [ -f "$STATE/done" ]; then pack; sleep $((IDLE * 60)); exit 0; fi
 export DEBIAN_FRONTEND=noninteractive CARGO_TERM_COLOR=never THETA_GPU_TEST=1
 # Always: the pod's health check installs a compiler and nothing else, and the CUDA build links the rest.
 apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git zlib1g-dev libzstd-dev libxml2-dev > /dev/null
-command -v cargo > /dev/null || [ -r "$HOME/.cargo/env" ] || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable > /dev/null 2>&1
+command -v cargo > /dev/null || [ -r "$HOME/.cargo/env" ] || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0 > /dev/null 2>&1
 . "$HOME/.cargo/env"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv > "$OUT/gpu.txt"
 { nproc; grep -m1 'model name' /proc/cpuinfo; } >> "$OUT/gpu.txt"

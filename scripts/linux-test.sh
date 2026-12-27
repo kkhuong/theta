@@ -30,7 +30,7 @@ TAG="arm64"
 if [ "${1:-}" = "--amd64" ]; then PLATFORM="--platform=linux/amd64"; TAG="amd64"; shift; fi
 CPUS="${THETA_DOCKER_CPUS:-4}"
 MEM="${THETA_DOCKER_MEM:-4g}"
-IMAGE="${THETA_DOCKER_IMAGE:-rust:1}"
+IMAGE="${THETA_DOCKER_IMAGE:-rust:1.101.0}"
 # The workspace's release profile is fat LTO with one codegen unit; THETA_LTO=thin makes iteration cheaper.
 LTO="${THETA_LTO:-fat}"
 PROFILE="${THETA_PROFILE:-fast-test}"

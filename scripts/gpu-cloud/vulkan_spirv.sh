@@ -83,7 +83,7 @@ echo "$OUT" > "$STATE/outdir"
 say "GPU: $GPU_NAME -> $OUT"
 
 # Rust and the build start now, beside the driver's download.
-(command -v cargo >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable >/dev/null 2>&1
+(command -v cargo >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0 >/dev/null 2>&1
  . "$HOME/.cargo/env"
  cd "$THETA" && export CARGO_TARGET_DIR=/root/theta-target
  cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --lib --no-run

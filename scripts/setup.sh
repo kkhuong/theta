@@ -459,10 +459,10 @@ setup_rust() {
   [ -x "$HOME/.cargo/bin/cargo" ] && case ":$PATH:" in *":$HOME/.cargo/bin:"*) ;; *) PATH="$HOME/.cargo/bin:$PATH" ;; esac
   if have cargo; then say "rust: $(cargo --version 2>/dev/null)"; RUST="$(cargo --version 2>/dev/null | cut -d' ' -f1-2)"; else
     RUST=
-    if [ "$DRY" = 1 ]; then say "would install Rust with the official rustup installer: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+    if [ "$DRY" = 1 ]; then say "would install Rust with the official rustup installer: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0"
     elif ask "Rust (cargo) is not installed. Install it with the official rustup installer (https://sh.rustup.rs, into ~/.cargo)?"; then
       have curl || install "curl (for rustup)" curl || { problem "no curl to fetch rustup" "install curl"; return 1; }
-      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal || { problem "rustup failed" "see https://rustup.rs"; return 1; }
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0 || { problem "rustup failed" "see https://rustup.rs"; return 1; }
       PATH="$HOME/.cargo/bin:$PATH"; RUST="$(cargo --version | cut -d' ' -f1-2) (installed by rustup)"; add INSTALLED "Rust (rustup)"
     else
       problem "Rust is not installed" "install it from https://rustup.rs, then rerun scripts/setup.sh"; return 1
@@ -560,7 +560,7 @@ if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ]; then
     if [ "$rc" = 0 ] && [ -x "$BIN_DIR/theta" ]; then BUILD_LINE="$cmd (ok, $((t / 60))m$((t % 60))s)"
     else
       BUILD_LINE="$cmd (FAILED after ${t}s)"; FAIL=1
-      if have rustup; then problem "the build failed" "read cargo's error above; an old Rust is the usual cause: rustup update stable, then rerun scripts/setup.sh"
+      if have rustup; then problem "the build failed" "read cargo's error above; rustup fetches the Rust that rust-toolchain.toml names by itself (with a network); then rerun scripts/setup.sh"
       else problem "the build failed" "read cargo's error above; rerun scripts/setup.sh"; fi
     fi
     if [ "$FAIL" = 0 ] && [ "$NATIVE" = 1 ]; then

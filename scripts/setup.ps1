@@ -92,14 +92,14 @@ function Setup-Rust {
     else {
         $triple = if ($arch -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
         $url = "https://static.rust-lang.org/rustup/dist/$triple/rustup-init.exe"
-        if ($DryRun) { Say "would download $url (the official rustup installer) and run it: rustup-init.exe -y --profile minimal" }
+        if ($DryRun) { Say "would download $url (the official rustup installer) and run it: rustup-init.exe -y --profile minimal --default-toolchain 1.101.0" }
         elseif (Ask "Rust (cargo) is not installed. Install it with the official rustup installer ($url)?") {
             $exe = Join-Path ([IO.Path]::GetTempPath()) 'rustup-init.exe'
             Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe
             $sig = Get-AuthenticodeSignature $exe
             # Run only when validly signed (review 2026-12-20: it used to print a note and run it anyway).
             if ($sig.Status -ne 'Valid') { Remove-Item $exe -ErrorAction SilentlyContinue; Set-Problem "rustup-init.exe is not validly signed ($($sig.Status)): not run" 'install Rust from https://rustup.rs, then rerun scripts\setup.ps1'; $script:Fail = $true; return }
-            & $exe -y --profile minimal
+            & $exe -y --profile minimal --default-toolchain 1.101.0
             if ($LASTEXITCODE -ne 0) { Set-Problem 'rustup failed' 'see https://rustup.rs'; $script:Fail = $true; return }
             $env:Path = "$cargoHome;$env:Path"
             $script:rustText = ((& cargo --version) -replace ' \(.*', '') + ' (installed by rustup)'

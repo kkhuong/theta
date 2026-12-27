@@ -47,7 +47,7 @@ step() { # NAME LIMIT_SECONDS COMMAND...
 }
 packages() {
   apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git jq xz-utils \
-    libvulkan1 zlib1g-dev libzstd-dev libxml2-dev > /dev/null && curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+    libvulkan1 zlib1g-dev libzstd-dev libxml2-dev > /dev/null && curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0
 }
 # A filter that names no test is a failure: cargo says ok to it.
 t() { # RUNTIME PACKAGE FEATURES FILTER [--ignored]

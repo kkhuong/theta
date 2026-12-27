@@ -86,6 +86,10 @@ What it does per system and GPU:
 | Windows (x86_64) | Rust from <https://rustup.rs> with the default MSVC toolchain, and Visual Studio Build Tools with "Desktop development with C++" (rustup offers to install it). Git for Windows as installed: `theta/.gitattributes` (`* -text`, 2026-12-18) checks every file out as stored, so `core.autocrlf` no longer matters. |
 | Windows, GNU toolchain | possible (`rustup target add x86_64-pc-windows-gnu`, MinGW-w64 gcc/g++ on `PATH`); built by CI, not tested |
 
+**The compiler** is named in `theta/rust-toolchain.toml`: 1.101.0, for every build (yours, CI's, the desktop app's, the GPU pods'). With rustup nothing is to be done: the first `cargo` in the folder fetches it.
+Rust from a system's package manager does not read that file: 1.97.1 or newer builds (`rust-version`), older is refused. 1.97.0 itself builds wrong code from right Rust in some settings: an ante of 0 was refused in
+incremental builds. `crates/theta-runtime/tests/compiler.rs` runs that case in nine settings with the compiler at hand, and fails where a workflow or a script names another version.
+
 Then, in the `theta` directory:
 
     cargo build --release                # about 5-10 minutes the first time (fat LTO)

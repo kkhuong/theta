@@ -86,7 +86,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - name: Cache Kani (cargo install and ~/.kani, a 1.5 GB bundle with its own nightly)
         uses: actions/cache@v4
         with:

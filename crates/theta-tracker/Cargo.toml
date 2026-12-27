@@ -3,6 +3,7 @@ name = "theta-tracker"
 license = "AGPL-3.0-or-later"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.97.1" # 1.97.0 builds wrong code (rust-toolchain.toml)
 description = "Import hands from Hold'em Manager 2 and PokerTracker 4 databases"
 
 # Not a member of the repository's workspace, so that the PostgreSQL client and

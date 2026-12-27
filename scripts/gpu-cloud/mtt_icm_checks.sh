@@ -23,7 +23,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git jq xz-utils libvulkan1 \
   vulkan-tools pciutils zlib1g-dev libzstd-dev libxml2-dev > /dev/null
 (timeout 420 bash "$HERE/nvidia_vulkan.sh" "$OUT/raw" > "$OUT/raw/vulkan_setup_log.txt" 2>&1; echo "vulkan setup: $?" >> "$OUT/raw/vulkan_setup_log.txt") &
-command -v cargo > /dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable > /dev/null 2>&1
+command -v cargo > /dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0 > /dev/null 2>&1
 . "$HOME/.cargo/env"
 cd "$THETA" || exit 1
 { date -u +%Y-%m-%dT%H:%M:%SZ; git rev-parse HEAD; nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader; nproc; rustc --version; } > "$OUT/machine.txt" 2>&1
