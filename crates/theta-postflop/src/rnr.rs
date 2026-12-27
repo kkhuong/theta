@@ -123,6 +123,8 @@ pub struct TrustReadout {
     pub gap_read: f64,
     pub gap_free: f64,
     pub exploitability: f64,
+    /// Left-out cards these walks valued on their own, because suit twins did not play alike (`Gains::apart`).
+    pub apart: u64,
 }
 
 impl TrustReadout {
@@ -131,7 +133,7 @@ impl TrustReadout {
     pub fn gains(&self, now: Gains) -> Gains {
         let mut gain = vec![self.gap_hero; 2];
         gain[1 - self.hero] = 2.0 * self.exploitability - self.gap_hero;
-        Gains { gain, average: self.exploitability, ..now }
+        Gains { gain, average: self.exploitability, apart: now.apart + self.apart, ..now }
     }
 }
 
@@ -256,6 +258,7 @@ impl Game {
     /// The trust level's numbers (`TrustReadout`); `None` while the dial is off.
     pub fn trust_readout(&self) -> Option<TrustReadout> {
         let t = self.trust.as_deref()?;
+        let before = self.left_out_walks();
         let (hero, villain, p) = (t.hero, 1 - t.hero, t.p as f64);
         let pay = self.pay();
         let w = &self.t.weights[villain];
@@ -296,6 +299,7 @@ impl Game {
             gap_read,
             gap_free,
             exploitability: (gap_hero + p * gap_read + (1.0 - p) * gap_free) / 2.0,
+            apart: self.left_out_walks() - before,
         })
     }
 
@@ -362,7 +366,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Node;
+    use super::super::{Node, Rule};
     use super::Alt;
     use crate::cards::parse_board;
     use crate::range::Range;
@@ -584,9 +588,7 @@ mod tests {
             let (hero, villain) = (spot.3, 1 - spot.3);
             for parted in [vec![(hero, false)], vec![(villain, false)], vec![(villain, true)], vec![(hero, false), (villain, false), (villain, true)]] {
                 let mut g = trusted_with_bunching(spot, 40);
-                let before = g.left_out_walks();
-                g.trust_readout().unwrap();
-                assert_eq!(g.left_out_walks(), before, "{spot:?}: tied twins are read from each other");
+                assert_eq!(g.trust_readout().unwrap().apart, 0, "{spot:?}: tied twins are read from each other");
                 // The free villain's go the other way round than the read's.
                 let mut row = 0;
                 twin_rows(&mut g, &mut |who, r, twin| {
@@ -598,7 +600,10 @@ mod tests {
                     }
                 });
                 let said = g.trust_readout().unwrap();
-                assert!(g.left_out_walks() > before, "{spot:?}, {parted:?}: went unnoticed");
+                assert!(said.apart > 0, "{spot:?}, {parted:?}: went unnoticed");
+                // As the app's loop reads it: the average is the trust game's, and what the check walked is told with it.
+                let (now, both) = (g.gains(Rule::TWO_PLAYERS, true), said.gains(g.gains(Rule::TWO_PLAYERS, true)));
+                assert_eq!((both.average, both.gain[hero], both.apart), (said.exploitability, said.gap_hero, now.apart + said.apart), "{spot:?}, {parted:?}");
                 let truly = written_out(g, trusted_with_bunching(spot, 0)).trust_readout().unwrap();
                 println!("{spot:?} {parted:?}: {:.6} reported, {:.6} true", said.exploitability, truly.exploitability);
                 let all = |r: &super::TrustReadout| [r.exploitability, r.ev_vs_read, r.ev_vs_free, r.ev_vs_mix, r.villain_best, r.gap_hero, r.gap_read, r.gap_free];
