@@ -145,19 +145,19 @@ struct Walk<'a, 'f, T> {
 }
 
 /// The suit twins of one player's hands: the orbits (two hands or more) under each set of live swaps, found once.
-struct Twins<'a> {
+pub(crate) struct Twins<'a> {
     t: &'a super::Tables,
     player: usize,
     orbits: [std::sync::OnceLock<Vec<Vec<u32>>>; 64],
 }
 
 impl<'a> Twins<'a> {
-    fn new(t: &'a super::Tables, player: usize) -> Twins<'a> {
+    pub(crate) fn new(t: &'a super::Tables, player: usize) -> Twins<'a> {
         Twins { t, player, orbits: std::array::from_fn(|_| std::sync::OnceLock::new()) }
     }
 
     /// Gives the twins at a decision on `board` the mean of their rows (`rows`: actions x hands).
-    fn tie(&self, board: &[u8], rows: &mut [f32]) {
+    pub(crate) fn tie(&self, board: &[u8], rows: &mut [f32]) {
         let live = crate::tree::live_pairs(&board[self.t.root_cards..], &self.t.sym);
         let n = self.t.hands[self.player].len();
         let set = (0..6).filter(|&k| live[k]).map(|k| 1usize << k).sum::<usize>();

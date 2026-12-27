@@ -84,7 +84,7 @@ pub(crate) struct Orbits {
 
 impl Orbits {
     /// At `player`'s decision on `board`: the groups of two or more. None on the river, where no card is dealt any more.
-    fn at(&mut self, player: usize, board: &[crate::cards::Card]) -> &[Vec<u32>] {
+    pub(crate) fn at(&mut self, player: usize, board: &[crate::cards::Card]) -> &[Vec<u32>] {
         let live = live_pairs(&board[self.root..], &self.sym);
         if board.len() == 5 || !live.contains(&true) {
             return &[];
