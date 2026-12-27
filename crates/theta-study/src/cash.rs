@@ -165,7 +165,8 @@ impl CashPreset {
             (args["small_blind"], args["big_blind"]) = (json!(self.small_blind), json!(self.big_blind));
         }
         fill(args, "ante", json!(0));
-        if let Some(rake) = self.rake {
+        // (`equity.rake` is the same rake: given, it wins over the game's too.)
+        if let Some(rake) = self.rake.filter(|_| args["equity"]["rake"].is_null()) {
             fill(args, "rake", json!({"fraction": rake.fraction, "cap": rake.cap, "type": rake.kind}));
         }
         if args.get("caps").is_none_or(Value::is_null) {

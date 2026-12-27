@@ -387,7 +387,7 @@ fn fgs_needs_the_seating() {
         let mut cache = Default::default();
         p.payoff.table(&end, &mut cache).unwrap()
     };
-    assert_ne!(value([0, 1, 2]), value([2, 3, 4]), "fgs does not depend on the seating");
+    assert_ne!(value([0, 1, 2]), value([3, 4, 2]), "fgs does not depend on the seating");
     // So do who posts the ante and, once the big blind (seat 4, all-in for his 40) busted, the button rule.
     let with = |key_: &str, v: Value| {
         let mut args = spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);

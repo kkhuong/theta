@@ -247,10 +247,21 @@ pub(super) fn through_a_file(t: &icm::Seated) -> Result<icm::Seated, String> {
 
 // ---------------------------------------------------------------- all of it
 
+/// Refuses a call whose `rake` and `equity.rake` (fraction, cap) are not the same.
+pub fn two_rakes(rake: (f64, Option<f64>), equity: (f64, Option<f64>)) -> Result<(), String> {
+    if rake != equity {
+        return Err(theta_runtime::fault::said::rake().text("rake and equity.rake say different rakes: give one of them"));
+    }
+    Ok(())
+}
+
 /// Everything the spot of the call `a` is built from. `payoffs`: its table as seated (None: chip EV).
 pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, bunching: Option<&Value>) -> Result<Inputs, String> {
     let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
     // nash's chip_ev rake (equity.rake) is the same rake.
+    if let (Some(a), Some(b)) = (&a.rake, &equity_rake) {
+        two_rakes((a.fraction, a.cap), (b.fraction, b.cap))?;
+    }
     let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
     let rake = if a.algorithm.as_deref().is_none_or(|x| x == "theta") { rake } else { rake.map(Rake::as_pio_reads) };
     let (cfg, ranges) = e.tree_inputs();

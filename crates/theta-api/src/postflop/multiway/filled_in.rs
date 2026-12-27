@@ -187,15 +187,16 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     }
     let (behind, seat): (Vec<i64>, Vec<usize>) = if !table_stacks.is_empty() {
         let seat: Vec<usize> = seats.iter().map(|s| s.ok_or("with 'table_stacks', each player needs 'seat'")).collect::<Result<_, _>>()?;
+        if let Some(s) = seat.iter().find(|s| **s >= table_stacks.len()) {
+            return Err(format!("table: no seat {s} in table_stacks: {} players, seats 0 to {}", table_stacks.len(), table_stacks.len() - 1));
+        }
         let mut behind: Vec<i64> = table_stacks.iter().map(|&x| units(x)).collect();
         // Two players in one seat would share its stack and its winnings.
         if let Some(s) = (1..n).find(|&p| seat[..p].contains(&seat[p])).map(|p| seat[p]) {
             return Err(format!("seat {s} is given to two players: each player needs a seat of its own"));
         }
+        theta_study::spots::icm::in_order(&seat, table_stacks.len(), "players are in the order they act")?;
         for (p, &s) in seat.iter().enumerate() {
-            if s >= behind.len() {
-                return Err("seat out of range".into());
-            }
             if (table_stacks[s] - call.players[p].stack).abs() > 1e-6 {
                 return Err(theta_runtime::fault::said::seat_stacks().text(format!(
                     "{} has {} behind as stack and {} in table_stacks (seat {s}): the chips behind as the spot starts in both", name_of(&players[p], p), call.players[p].stack, table_stacks[s]
@@ -227,9 +228,7 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     let (model, eq_rake) = equity_model(equity, start.len(), grain)?;
     let rake = call.rake.as_ref().map(|r| (r.fraction, r.cap.unwrap_or(f64::INFINITY)));
     if let (Some(a), Some(b)) = (rake, eq_rake) {
-        if a != b {
-            return Err(theta_runtime::fault::said::rake().text("rake and equity.rake say different rakes: give one of them"));
-        }
+        theta_study::spots::resolved::two_rakes((a.0, Some(a.1)), (b.0, Some(b.1)))?;
     }
     let rake = rake.or(eq_rake);
     let rake = match rake {

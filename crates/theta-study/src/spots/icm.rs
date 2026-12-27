@@ -130,6 +130,22 @@ struct Seating {
     count: usize,
 }
 
+/// Refuses `seats` (places in a table of `n`, the big blind last) of players who do not act in this order after the flop. `given`: how the call lists them.
+pub fn in_order(seats: &[usize], n: usize, given: &str) -> Result<(), String> {
+    // After the flop the small blind acts first, then the big blind, then the others in order. The last seat but
+    // one is the button instead after a dead small blind: it acts first or last (but for two players).
+    let place = |s: usize| if s == n - 1 { 0 } else { s + 1 };
+    let either = |s: usize| n > 2 && s == n - 2;
+    if let Some(k) = seats.iter().position(|&s| either(s)).filter(|&k| k > 0 && k + 1 < seats.len()) {
+        return Err(format!("table: seat {} acts first after the flop (the small blind), or last (the button after a dead small blind), not between others: {given}, and the last seat of table_stacks is the big blind", seats[k]));
+    }
+    let others: Vec<usize> = seats.iter().copied().filter(|&s| !either(s)).collect();
+    match others.windows(2).find(|w| place(w[0]) > place(w[1])) {
+        Some(w) => Err(format!("table: seat {} acts before seat {} after the flop: {given}, and the last seat of table_stacks is the big blind", w[1], w[0])),
+        None => Ok(()),
+    }
+}
+
 /// Seats the table of a spot. `next_hands`: the model plays on from the seating, and is refused without one.
 fn seat(table: &TableArgs, stack: f64, next_hands: bool) -> Result<Seating, String> {
     let bad = |s: &f64| !(s.is_finite() && *s >= 0.0);
@@ -154,13 +170,7 @@ fn seat(table: &TableArgs, stack: f64, next_hands: bool) -> Result<Seating, Stri
             if (0..n).any(|i| i != oop && i != ip && all[i] <= 0.0) {
                 return Err("table: a player in table_stacks has no chips: leave empty seats out".into());
             }
-            // After the flop the small blind acts first, then the big blind, then the others in order. The last seat but
-            // one is the button instead after a dead small blind: any opponent fits it (but for two players).
-            let place = |s: usize| if s == n - 1 { 0 } else { s + 1 };
-            let either = n > 2 && (oop == n - 2 || ip == n - 2);
-            if !either && place(oop) > place(ip) {
-                return Err(format!("table: seat {ip} acts before seat {oop} after the flop: seats is [OOP, IP], and the last seat of table_stacks is the big blind"));
-            }
+            in_order(&seats, n, "seats is [OOP, IP]")?;
             for (p, name) in ["OOP", "IP"].into_iter().enumerate() {
                 if let Some(given) = table.stacks.filter(|s| (s[p] - all[seats[p]]).abs() > 1e-6) {
                     return Err(format!("table: {name} has {} in stacks and {} in table_stacks (seat {}): chips behind as the spot starts in both, or leave stacks out", given[p], all[seats[p]], seats[p]));

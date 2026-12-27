@@ -306,7 +306,7 @@ mod tests {
             let dir = theta_runtime::tempdir::TempDir::new("theta-list");
             let path = dir.path().join("a.theta");
             let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "ante": 0, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
-                {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 1}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 2}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 3}], "table_stacks": [40, 20, 35, 60],
+                {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 2}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 3}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 0}], "table_stacks": [60, 40, 20, 35],
                 "iterations": 20, "target_exploitability": 0, "device": "cpu", "compress": false, "threads": 1, "save": path.to_str().unwrap()});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let out = crate::postflop::multiway(&v).unwrap_or_else(|e| panic!("{what}: {e}")).json;

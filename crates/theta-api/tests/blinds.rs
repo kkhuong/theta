@@ -473,9 +473,9 @@ fn blinds_of_parts_of_a_chip() {
     let table = json!({"table_stacks": [120, 100, 150], "seats": [2, 0]});
     let thirds = json!({"small_blind": 1.0 / 3.0, "big_blind": 2.0 / 3.0});
     let icm = with(&two(), json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": table, "bunching": "none"}));
-    let mut three = with(&three(), json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table_stacks": [100, 80, 90]}));
+    let mut three = with(&three(), json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table_stacks": [90, 100, 80]}));
     for i in 0..3 {
-        three["players"][i]["seat"] = json!(i);
+        three["players"][i]["seat"] = json!((i + 1) % 3);
     }
     for (op, a) in [("postflop_solve", &icm), ("postflop_solve_multiway", &three)] {
         let v = call(op, &with(a, thirds.clone())).unwrap();

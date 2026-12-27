@@ -19,5 +19,5 @@ fn args(seats: [usize; 3]) -> Value {
 fn two_players_in_one_seat_are_refused() {
     let e = theta_api::call("postflop_solve_multiway", &args([0, 2, 0])).expect_err("refused");
     assert!(e.contains("seat 0 is given to two players"), "{e}");
-    assert!(theta_api::call("postflop_solve_multiway", &args([3, 1, 0])).is_ok());
+    assert!(theta_api::call("postflop_solve_multiway", &args([3, 0, 1])).is_ok());
 }

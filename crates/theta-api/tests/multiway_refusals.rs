@@ -7,9 +7,9 @@ use theta_postflop::multiway::save::Index;
 /// A river of three players at a table of four, under ICM.
 fn spot() -> Value {
     json!({"board": "Kh9h5d2d8s", "pot": 12, "ante": 0, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
-        {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 1, "invested": 4}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 2, "invested": 4},
-        {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 3, "invested": 4}],
-        "table_stacks": [40, 20, 35, 60], "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 20, "device": "cpu", "threads": 1})
+        {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 2, "invested": 4}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 3, "invested": 4},
+        {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 0, "invested": 4}],
+        "table_stacks": [60, 40, 20, 35], "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 20, "device": "cpu", "threads": 1})
 }
 
 /// `spot` with `value` at `path` ("players.0.seat"; null takes the name out).
@@ -100,7 +100,7 @@ fn numbers_and_words_are_never_bent() {
         ("round_to", json!(0), &["round_to"]),
         ("round_to", json!(-1), &["round_to"]),
         ("others", json!([25]), &["table_stacks", "others", "not both"]),
-        ("table_stacks", json!([40, 25, 35, 60]), &["a has 20", "25 in table_stacks"]),
+        ("table_stacks", json!([60, 40, 25, 35]), &["a has 20", "25 in table_stacks"]),
         ("table_stacks", Value::Null, &["seat", "table_stacks"]),
         ("players.2.invested", Value::Null, &["invested", "not for others"]),
         ("locks", json!([{"line": 3, "player": "a", "strategy": {"x": "QQ"}}]), &["3"]),
@@ -109,6 +109,45 @@ fn numbers_and_words_are_never_bent() {
         refused(&[(path, value)], words);
     }
     refused(&[("rake", json!({"fraction": 0.05, "cap": 3})), ("equity", json!({"model": "chip_ev", "rake": {"fraction": 0.1, "cap": 3}}))], &["different rakes"]);
+}
+
+/// Two players: `rake` and `equity.rake` that differ (until 2026-12-27 `rake` won); the same said twice is one, and a cash game's gives way to either.
+#[test]
+fn two_players_say_one_rake() {
+    let two = |more: Value| {
+        let mut v = json!({"board": "Kh9h5d2d8s", "pot": 12, "stack": 20, "ante": 0, "oop_range": "QQ+", "ip_range": "JJ,TT", "max_iterations": 5, "estimate_only": true, "rake": {"fraction": 0.05, "cap": 3}});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::call("postflop_solve", &v)
+    };
+    let rake = |fraction: f64, cap: f64| json!({"model": "chip_ev", "rake": {"fraction": fraction, "cap": cap}});
+    two(json!({"equity": rake(0.05, 3.0)})).unwrap();
+    for other in [rake(0.1, 3.0), rake(0.05, 2.0)] {
+        assert!(two(json!({"equity": other})).unwrap_err().contains("different rakes"));
+    }
+    assert!(two(json!({"rake": {"fraction": 0.05}, "equity": rake(0.05, 3.0)})).unwrap_err().contains("different rakes"));
+    two(json!({"rake": null, "cash": "wa-1-3", "equity": rake(0.02, 1.0)})).unwrap();
+}
+
+/// The seats are of players who act in this order after the flop, as with two players: the small blind, the big blind, the others; a button that sits
+/// where the small blind would is last.
+#[test]
+fn seats_that_act_in_another_order_are_refused() {
+    let seated = |seats: [usize; 3]| {
+        let stacks = [60, 40, 20, 35];
+        let mut v = spot();
+        for (i, s) in seats.into_iter().enumerate() {
+            (v["players"][i]["seat"], v["players"][i]["stack"]) = (json!(s), json!(stacks[s]));
+        }
+        solve(&v)
+    };
+    for good in [[2, 3, 0], [2, 0, 1], [3, 0, 1], [3, 0, 2]] {
+        seated(good).unwrap_or_else(|e| panic!("{good:?}: {e}"));
+    }
+    for (bad, words) in [([3, 1, 0], "seat 0 acts before seat 1 after the flop"), ([0, 1, 3], "seat 3 acts before seat 1 after the flop"), ([3, 2, 0], "seat 2 acts first after the flop")] {
+        let e = seated(bad).unwrap_err();
+        assert!(e.contains(words) && e.contains("the last seat of table_stacks is the big blind"), "{bad:?}: {e}");
+    }
+    refused(&[("players.0.seat", json!(4))], &["no seat 4 in table_stacks"]);
 }
 
 /// Who put what into the pot, not said: equal shares, and the answer says so.
