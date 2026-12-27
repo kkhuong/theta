@@ -112,7 +112,7 @@ fn each_seat_gets_the_value_of_its_own_range() {
     assert!((share(1) - (1.0 - small_blind)).abs() < 0.004, "big blind {}, not {}", share(1), 1.0 - small_blind);
     let by_hand = theta_api::call(
         "postflop_solve",
-        &serde_json::json!({"board": "Ks8d4c2h2c", "pot": pot, "stack": behind, "oop_range": "33", "ip_range": "KK,76o",
+        &serde_json::json!({"board": "Ks8d4c2h2c", "pot": pot, "ante": 0, "stack": behind, "oop_range": "33", "ip_range": "KK,76o",
                             "bets": {"river": {"bet": "a", "raise": ""}}, "accuracy": 0.05, "max_iterations": 3000, "threads": 1}),
     )
     .unwrap()

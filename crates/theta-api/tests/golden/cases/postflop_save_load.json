@@ -23,6 +23,7 @@
     },
     "max_iterations": 80,
     "accuracy": 0,
+    "ante": 0,
     "handle": "g-save"
    }
   },

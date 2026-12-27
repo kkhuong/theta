@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 /// the turn and river, raises all-in, cap 2. No ante (the pot is dead money at the root).
 fn toy(extra: Value) -> Value {
     let r = "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s";
-    let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "stack": 150, "oop_range": r, "ip_range": r,
+    let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "ante": 0, "stack": 150, "oop_range": r, "ip_range": r,
         "bets": {"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2,
         "threads": 2, "accuracy": 1.0, "max_iterations": 1000, "cache": false,
         // The settled-root check keeps a check every chunk; the solves without it here are compared check for check.
@@ -123,7 +123,7 @@ fn every_storage() {
 /// The report: on by default, each row says whether its flop settled; `settle: false` in the spot is the old report.
 #[test]
 fn reports_flag_unsettled_flops() {
-    let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
+    let spot = json!({"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
                       "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}},
                       "accuracy": 5, "threads": 2});
     let mut capped = spot.clone();
@@ -156,7 +156,7 @@ fn reports_flag_unsettled_flops() {
 #[test]
 fn on_the_gpu() {
     let spot = |device: &str, extra: Value| {
-        let mut a = json!({"board": "Ks 7d 2c 5h", "pot": 100, "stack": 150,
+        let mut a = json!({"board": "Ks 7d 2c 5h", "pot": 100, "ante": 0, "stack": 150,
             "oop_range": "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s",
             "ip_range": "AA,KK,JJ,TT,77,AK,AJ,KQ,KT,QJ,J9s,T8s,A4s,87s,54s",
             "bets": {"turn": {"bet": "50", "raise": "100"}, "river": {"bet": "50,a", "raise": "100"}},

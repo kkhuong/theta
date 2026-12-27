@@ -9,7 +9,7 @@ fn temp_cache(tag: &str) -> (theta_runtime::tempdir::TempDir, Cache) {
 
 #[test]
 fn spot_fingerprint_is_the_spot_not_the_solving() {
-    let base = json!({"board": "Ks7d2c", "pot": 6.1, "stack": 37.7, "oop_range": "AA,KK", "ip_range": "QQ, AK", "accuracy": 0.5});
+    let base = json!({"board": "Ks7d2c", "pot": 6.1, "ante": 0, "stack": 37.7, "oop_range": "AA,KK", "ip_range": "QQ, AK", "accuracy": 0.5});
     let fp = |v: &Value| spot_fingerprint("postflop_solve", v);
     let same = |change: Value| {
         let mut v = base.clone();
@@ -147,7 +147,7 @@ fn a_reader_leaves_a_store_under_way_alone() {
         theta_runtime::files::write_whole(args["save"].as_str().unwrap().as_ref(), "a tree").unwrap();
         Ok(Output { json: json!({"saved": {"file": args["save"]}}), text: String::new() })
     };
-    let args = json!({"board": "Ks7d2c", "pot": 6, "stack": 40, "oop_range": "AA", "ip_range": "KK", "save": td.join("out.theta")});
+    let args = json!({"board": "Ks7d2c", "pot": 6, "ante": 0, "stack": 40, "oop_range": "AA", "ip_range": "KK", "save": td.join("out.theta")});
     cache.through("postflop_solve", &args, solve).unwrap();
     let tree = std::fs::read_dir(&cache.dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "theta") && !p.ends_with("out.theta")).unwrap();
     let entry = tree.with_extension("json");
@@ -264,7 +264,7 @@ fn a_cache_that_cannot_be_written_costs_no_solve() {
     let (td, good) = temp_cache("full");
     std::fs::write(td.join("file"), "x").unwrap();
     let bad = Cache { dir: td.join("file"), ..temp_cache("unused").1 };
-    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-full",
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-full",
                       "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
     let out = bad.through("postflop_solve", &args, |a| {
         assert!(a.get("save").is_none(), "{a}");
@@ -326,7 +326,7 @@ fn an_old_file_is_never_this_answers() {
 fn a_pack_whose_answer_cannot_be_kept_says_so() {
     let (td, good) = temp_cache("pack");
     std::fs::write(td.join("file"), "x").unwrap();
-    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-pack",
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-pack",
                       "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1, "cache_pin": "p"});
     let bad = Cache { dir: td.join("file"), ..temp_cache("pack-unused").1 };
     assert!(bad.through("postflop_solve", &args, |_| panic!("solved for nothing")).is_err());
@@ -365,7 +365,7 @@ fn a_cached_file_never_cuts_an_older_one() {
 fn a_pack_whose_entry_cannot_be_kept_says_so() {
     use theta_runtime::files::full;
     let (_td, cache) = temp_cache("entry");
-    let mut args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-entry",
+    let mut args = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-entry",
                           "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1, "cache_pin": "p"});
     let key = cache.key("postflop_solve", &Plan::of("postflop_solve", &args).unwrap().args);
     let solve = |a: &Value| crate::call_uncached("postflop_solve", a);
@@ -387,7 +387,7 @@ fn a_pack_whose_entry_cannot_be_kept_says_so() {
 fn a_store_that_fails_keeps_the_answer_that_was_there() {
     use theta_runtime::files::full;
     let (td, cache) = temp_cache("keeps");
-    let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-keeps",
+    let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-keeps",
                        "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
     let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20});
     let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
@@ -497,9 +497,9 @@ fn stopped_goes_before_second_best() {
 #[test]
 fn the_file_kept_is_the_one_this_solve_wrote() {
     let (td, cache) = temp_cache("own-file");
-    let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
+    let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
     let players = json!([{"name": "BB", "stack": 20, "range": "QQ,99"}, {"name": "CO", "stack": 20, "range": "JJ,AK"}, {"name": "BTN", "stack": 20, "range": "TT,KQ"}]);
-    let three = json!({"board": "Kh7d2c5s9h", "pot": 9, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}}, "cap": 1, "iterations": 20, "threads": 1});
+    let three = json!({"board": "Kh7d2c5s9h", "pot": 9, "ante": 0, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}}, "cap": 1, "iterations": 20, "threads": 1});
     let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
     for (op, args, ext) in [("postflop_solve", &river, "theta"), ("postflop_solve_multiway", &three, "theta"), ("nash", &sampled, "theta"), ("nash", &sampled, "hrcz")] {
         cache.clear();
@@ -529,7 +529,7 @@ fn the_file_kept_is_the_one_this_solve_wrote() {
 fn a_small_file_is_not_given_for_a_whole_one() {
     let (td, cache) = temp_cache("precision");
     let args = |name: &str, precision: Option<&str>| {
-        let mut a = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
+        let mut a = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
                            "max_iterations": 20, "threads": 1, "save": td.join(name).to_string_lossy()});
         if let Some(p) = precision {
             a["save_precision"] = json!(p);
@@ -558,7 +558,7 @@ fn a_file_larger_than_the_cache_is_not_copied() {
     let (td, mut cache) = temp_cache("too-large");
     cache.limit_bytes = 1000;
     let file = td.join("river.theta");
-    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
                       "max_iterations": 20, "threads": 1, "save": file.to_string_lossy()});
     let out = cache.through("postflop_solve", &args, |a| crate::call_uncached("postflop_solve", a)).unwrap();
     assert!(out.json["saved"].is_object() && std::fs::metadata(&file).unwrap().len() > 1000);

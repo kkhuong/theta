@@ -14,7 +14,7 @@ fn f(v: &Value) -> f64 {
 
 /// Aces that hold the opponent's ace, beside hands that hold none of his cards.
 fn spot(more: Value) -> Value {
-    let mut a = json!({"board": "As7d2c9h4s", "pot": 100, "stack": 100, "oop_range": "AcAd,KcQc", "ip_range": "AcKs,AcQs,AcJs,JhTh,8h8d", "threads": 1,
+    let mut a = json!({"board": "As7d2c9h4s", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AcAd,KcQc", "ip_range": "AcKs,AcQs,AcJs,JhTh,8h8d", "threads": 1,
                        "bets": {"river": {"bet": "100", "raise": ""}}, "bunching": {"method": "none"}, "accuracy": 0.01, "max_iterations": 2000});
     a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     a
@@ -106,7 +106,7 @@ fn the_study_tables_fit_the_range() {
 #[test]
 fn three_players_too() {
     let players = json!([{"name": "BB", "stack": 20, "range": "AA,KQs"}, {"name": "CO", "stack": 20, "range": "AK,QQ"}, {"name": "BTN", "stack": 20, "range": "AQ,JJ"}]);
-    let r = call("postflop_solve_multiway", json!({"board": "As7d2c9h4s", "pot": 9, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}},
+    let r = call("postflop_solve_multiway", json!({"board": "As7d2c9h4s", "pot": 9, "ante": 0, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}},
                                                     "cap": 1, "iterations": 100, "threads": 1, "detail_depth": 1}));
     let node = &r["nodes"][0];
     let (evs, weights) = (node["hand_ev"].as_object().unwrap(), node["ev_weight"].as_object().unwrap());
@@ -142,7 +142,7 @@ fn why_adds_up_to_the_ev_it_explains() {
 #[test]
 fn why_in_a_report_is_a_share_of_the_pot_under_icm_too() {
     let largest = |more: Value| -> f64 {
-        let mut s = json!({"pot": 100, "stack": 200, "oop_range": "AA,KQs,98s,55", "ip_range": "KK,AJs,T9s,66", "cap": 1, "bunching": {"method": "none"},
+        let mut s = json!({"pot": 100, "ante": 0, "stack": 200, "oop_range": "AA,KQs,98s,55", "ip_range": "KK,AJs,T9s,66", "cap": 1, "bunching": {"method": "none"},
                            "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "66", "raise": ""}, "river": {"bet": "a", "raise": ""}}, "accuracy": 1, "threads": 2});
         s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         let r = call("postflop_report", json!({"spot": s, "flops": ["7s7h2d"], "why": true}));
@@ -158,7 +158,7 @@ fn why_in_a_report_is_a_share_of_the_pot_under_icm_too() {
 #[test]
 fn the_turn_cards_are_worth_what_the_turn_is() {
     // Narrow ranges full of hearts: how often a hand is dealt goes far by the card.
-    call("postflop_solve", json!({"board": "Kh7h2c", "pot": 10, "stack": 20, "oop_range": "AhQh,AhJh,JhTh,KsQs,7s7c,AcKc,QdJd", "ip_range": "AhKs,QhJh,KdQd,Th9h,2s2d,AsAd,9c8c",
+    call("postflop_solve", json!({"board": "Kh7h2c", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AhQh,AhJh,JhTh,KsQs,7s7c,AcKc,QdJd", "ip_range": "AhKs,QhJh,KdQd,Th9h,2s2d,AsAd,9c8c",
         "bets": {"flop": {"bet": "50"}, "turn": {"bet": "75"}, "river": {"bet": "75"}}, "cap": 1, "bunching": "none", "device": "cpu", "threads": 2, "accuracy": 0.2, "max_iterations": 300, "settle": false, "handle": "cards"}));
     let before = call("postflop_node", json!({"handle": "cards", "line": "check, check"}));
     let t = call("postflop_turn_cards", json!({"handle": "cards", "line": "check, check"}));

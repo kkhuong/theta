@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 fn hrc_mode_keeps_t2_on_flops() {
     theta_runtime::compat::set(theta_runtime::compat::Compat::Hrc);
     let solve = |more: Value| {
-        let mut a = json!({"board": "Ks7d2c", "pot": 100, "stack": 300, "oop_range": "KK,QJs", "ip_range": "AA,KQs",
+        let mut a = json!({"board": "Ks7d2c", "pot": 100, "ante": 0, "stack": 300, "oop_range": "KK,QJs", "ip_range": "AA,KQs",
             "bets": {"flop": {"bet": "50"}, "turn": {"bet": "66"}, "river": {"bet": "66"}}, "cap": 1, "accuracy": 0, "max_iterations": 20, "check_every": 20,
             "threads": 2, "device": "cpu", "cache": false});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());

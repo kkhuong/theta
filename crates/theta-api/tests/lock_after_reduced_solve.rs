@@ -19,7 +19,7 @@ fn f(v: &Value) -> f64 {
 fn spot(board: &str, device: &str, storage: &str, isomorphic: bool) -> Value {
     let flop = board.split_whitespace().count() == 3;
     let mut s = json!({
-        "board": board, "pot": 100, "stack": 150,
+        "board": board, "pot": 100, "ante": 0, "stack": 150,
         "oop_range": "AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s",
         "ip_range": "AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s",
         "bets": {"river": {"bet": "50", "raise": "100"}, "turn": {"bet": if flop { "" } else { "50" }, "raise": "100"}, "flop": {"bet": "", "raise": "100"}},

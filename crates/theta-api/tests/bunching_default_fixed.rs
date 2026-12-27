@@ -11,7 +11,7 @@ fn call(op: &str, args: Value) -> Value {
 
 fn river() -> Value {
     json!({
-        "board": "Kh7d2c5s9h", "pot": 550, "stack": 1800,
+        "board": "Kh7d2c5s9h", "pot": 550, "ante": 0, "stack": 1800,
         "oop_range": "99-22,A9s-A2s,K9s-K2s,QTs+,JTs,T9s,98s,87s,A9o-A2o,K9o-K7o,QJo", "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,A8o+,KTo+,QTo+,JTo",
         "bets": {"river": {"bet": "75", "raise": "a"}}, "threads": 2, "accuracy": 0.5, "max_iterations": 1000,
     })
@@ -363,7 +363,7 @@ fn three_players_know_who_folded() {
         "CO open": node("", "CO", "R2", 50), "BTN open": node("F", "BTN", "R2", 80), "SB vs BTN": node("F-R2", "SB", "C", 40), "BB vs BTN SB": node("F-R2-C", "BB", "C", 100),
     }});
     let file = tempfile_like::File::new("three.json", &tree.to_string());
-    let args = |range: &dyn Fn(&str) -> Value| json!({"board": "Kh7d2c5s9h", "pot": 700, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2,
+    let args = |range: &dyn Fn(&str) -> Value| json!({"board": "Kh7d2c5s9h", "pot": 700, "ante": 0, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2,
         "players": (["SB", "BB", "BTN"].map(|s| json!({"name": s, "stack": 1800, "range": range(s)})))});
     let from_line = |line: &str| args(&|s| json!({"gtow": {"file": file.path, "line": line, "actor": s}}));
     let on = call("postflop_solve_multiway", from_line("F-R2-C-C"));
@@ -403,7 +403,7 @@ fn a_save_keeps_what_was_used() {
 fn every_operation_on_a_spot_follows_the_seats() {
     compat::set(Compat::Fixed);
     let spot = |seats: bool| {
-        let mut s = json!({"pot": 550, "stack": 600, "oop_range": "AA,KQs,98s,76s,A5s", "ip_range": "QQ,AK,T9s,65s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
+        let mut s = json!({"pot": 550, "ante": 0, "stack": 600, "oop_range": "AA,KQs,98s,76s,A5s", "ip_range": "QQ,AK,T9s,65s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
             "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}});
         if seats {
             s["seats"] = json!({"oop": "BB", "ip": "CO", "players": 6});
@@ -442,7 +442,7 @@ fn every_operation_on_a_spot_follows_the_seats() {
 #[test]
 fn every_operation_over_flops_names_the_doubtful_ones() {
     compat::set(Compat::Fixed);
-    let spot = json!({"pot": 550, "stack": 600, "oop_range": "AK,88,76s", "ip_range": "KQ,66,A5s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
+    let spot = json!({"pot": 550, "ante": 0, "stack": 600, "oop_range": "AK,88,76s", "ip_range": "KQ,66,A5s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
         "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}, "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}});
     let flops = json!(["Kh7d2c", "Jh7d2c"]);
     for (op, more) in [("postflop_report", json!({})), ("postflop_patterns", json!({})), ("postflop_best_size", json!({"sizes": [33, 75]}))] {
@@ -497,7 +497,7 @@ fn narrow_folds_are_warned_of() {
         assert!(w.contains("can be off by about 11 % of the pot") && b["exploitability"].is_string(), "{w}");
         assert!(r.get("warnings").is_none_or(|l| l.as_array().unwrap().iter().any(|x| x == w)), "{r}");
     };
-    let spot = |method: &str| json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "bets": {"river": {"bet": "75", "raise": "a"}},
+    let spot = |method: &str| json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "bets": {"river": {"bet": "75", "raise": "a"}},
         "bunching": {"folded": [{"seat": "HJ", "range": "KK"}], "method": method}, "accuracy": 0.05, "threads": 2});
     let cheap = theta_api::call("postflop_solve", &{ compat::set(Compat::Fixed); spot("marginal") }).unwrap();
     warned(&cheap.json, &cheap.json["run"]["bunching"]);
@@ -577,7 +577,7 @@ fn narrow_folds_are_warned_of() {
         assert!(b["misdealt_share"].as_f64().unwrap() > 0.0 && b.get("warning").is_none(), "{depth}bb: {b}");
     }
     let three = |ranges: [&str; 3], b: Value| {
-        call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 750, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2, "bunching": b,
+        call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 750, "ante": 0, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2, "bunching": b,
             "players": (["SB", "BB", "BTN"].iter().zip(ranges).map(|(s, r)| json!({"name": s, "stack": 1800, "range": r})).collect::<Vec<_>>())}))["bunching"].clone()
     };
     let b = three(["AK,88", "KQ,66", "JJ,TT"], json!({"folded": [{"seat": "CO", "range": "KK"}]}));

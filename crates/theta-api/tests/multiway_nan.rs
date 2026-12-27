@@ -11,7 +11,7 @@ use theta_postflop::multiway::solver::Game;
 
 fn spot(equity: Value) -> Value {
     json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 100, "range": "KK,QQ,77,AK,AQ,KQ"},
             {"name": "B", "stack": 60, "range": "AA,KK,44,AK,KQ,KJ"},

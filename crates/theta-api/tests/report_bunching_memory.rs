@@ -15,7 +15,7 @@ fn call(op: &str, a: &Value) -> Value {
 /// Pot 1000, 4000 behind, bets of 33 % and 75 %, all-in raises; 4 iterations: the peak does not grow with them.
 fn args(flop: &str, storage: &str, seats: bool, model: Option<&str>) -> Value {
     let size = json!({"bet": "33,75", "raise": "a"});
-    let mut a = json!({"flops": [flop], "refresh": true, "lead_raise": "", "device": "cpu", "spot": {"pot": 1000, "stack": 4000, "oop_range": "AA-88,AK,AQs,KQs,QJs,JTs,T9s",
+    let mut a = json!({"flops": [flop], "refresh": true, "lead_raise": "", "device": "cpu", "spot": {"pot": 1000, "ante": 0, "stack": 4000, "oop_range": "AA-88,AK,AQs,KQs,QJs,JTs,T9s",
         "ip_range": "AA-88,AK,AQs,KQs,QJs,JTs,98s", "bets": {"flop": size, "turn": size, "river": size}, "cap": 2, "accuracy": 0, "max_iterations": 4, "settle": false,
         "threads": 2, "storage": storage}});
     if seats {
@@ -69,7 +69,7 @@ fn a_solve_stays_inside_its_plan_with_every_method() {
         if let Some(m) = method {
             b["method"] = json!(m);
         }
-        json!({"board": board, "pot": 1000, "stack": 4000, "oop_range": "AK,88,A9s,QJs,76s", "ip_range": "KQ,66,A5s,JTs", "bets": {"turn": {"bet": "33,75", "raise": "a"}, "river": {"bet": "33,75", "raise": "a"}},
+        json!({"board": board, "pot": 1000, "ante": 0, "stack": 4000, "oop_range": "AK,88,A9s,QJs,76s", "ip_range": "KQ,66,A5s,JTs", "bets": {"turn": {"bet": "33,75", "raise": "a"}, "river": {"bet": "33,75", "raise": "a"}},
             "bunching": b, "threads": 2, "device": "cpu", "accuracy": 0, "max_iterations": 4, "cache": false})
     };
     let estimate = |a: &Value| {

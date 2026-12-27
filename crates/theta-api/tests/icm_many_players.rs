@@ -12,7 +12,7 @@ fn field(others: usize) -> Vec<f64> {
 }
 
 fn two_way(others: usize, equity: Value) -> Value {
-    call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 10, "stack": 20, "oop_range": "QQ+,AK,KQ,77", "ip_range": "TT+,AK,KJ,QJs", "bets": {"river": {"bet": "75", "raise": "a"}},
+    call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "stack": 20, "oop_range": "QQ+,AK,KQ,77", "ip_range": "TT+,AK,KJ,QJs", "bets": {"river": {"bet": "75", "raise": "a"}},
         "equity": equity, "table": {"stacks": [30, 25], "other_stacks": if equity["model"] == "mtt_icm" { vec![] } else { field(others) }}, "accuracy": 0.2, "max_iterations": 400, "threads": 1, "device": "cpu", "cache": false}))
 }
 
@@ -47,7 +47,7 @@ fn the_answer_names_the_method() {
     let target = two_way(15, json!({"model": "satellite", "seats": 3, "seat_value": 10, "milestone": {"target": 90}}));
     assert!(target["game_value"]["oop"].as_f64().is_some_and(f64::is_finite), "{target}");
     for (others, method) in [(4, Value::Null), (40, json!("de_icm"))] {
-        let r = call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 9, "players": [
+        let r = call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 9, "ante": 0, "players": [
             {"name": "SB", "stack": 20, "range": "KQ,77"}, {"name": "BB", "stack": 25, "range": "AK,55"}, {"name": "BTN", "stack": 30, "range": "KJ,99"}],
             "bets": {"bet": [66], "raise": [], "allin": true}, "cap": 1, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": field(others), "iterations": 40, "threads": 1, "device": "cpu", "bunching": "none"}));
         assert_eq!(r["icm_method"], method, "{others} others");

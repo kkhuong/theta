@@ -12,11 +12,11 @@ fn a_file_larger_than_the_memory_says_what_it_takes() {
     let d = theta_runtime::tempdir::TempDir::new("too-large");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     let range = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,A7o+,KTo+,QTo+,JTo";
-    let two = json!({"board": "Ks7d2c4h", "pot": 100, "stack": 400, "oop_range": range, "ip_range": range, "bets": {"turn": {"bet": "33,66"}, "river": {"bet": "33,66,100"}},
+    let two = json!({"board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 400, "oop_range": range, "ip_range": range, "bets": {"turn": {"bet": "33,66"}, "river": {"bet": "33,66,100"}},
         "max_iterations": 2, "accuracy": 0, "threads": 2, "device": "cpu", "save": at("two.theta")});
     theta_api::call("postflop_solve", &two).unwrap();
     let seats: Vec<Value> = ["SB", "BB", "BTN"].iter().map(|n| json!({"name": n, "stack": 200, "range": range})).collect();
-    let three = json!({"board": "Kc Qd 7h 4s", "pot": 30, "bets": {"bet": [66]}, "iterations": 2, "threads": 2, "players": seats, "save": at("three.theta")});
+    let three = json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "bets": {"bet": [66]}, "iterations": 2, "threads": 2, "players": seats, "save": at("three.theta")});
     theta_api::call("postflop_solve_multiway", &three).unwrap();
     let hand = json!({"stacks": vec![5000; 9], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "iterations": 200, "threads": 2, "save": at("hand.theta")});
     theta_api::call("nash", &hand).unwrap();
@@ -44,7 +44,7 @@ fn an_answer_of_the_cache_says_it_too() {
     std::env::set_var("THETA_CACHE_DIR", d.path());
     std::env::set_var("THETA_CACHE", "on");
     let range = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,A7o+,KTo+,QTo+,JTo";
-    let mut spot = json!({"board": "Ks7d2c4h", "pot": 100, "stack": 400, "oop_range": range, "ip_range": range, "bets": {"turn": {"bet": "33,66"}, "river": {"bet": "33,66,100"}},
+    let mut spot = json!({"board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 400, "oop_range": range, "ip_range": range, "bets": {"turn": {"bet": "33,66"}, "river": {"bet": "33,66,100"}},
         "max_iterations": 20, "accuracy": 0, "threads": 2, "device": "cpu", "storage": "f32", "handle": "cached"});
     let first = theta_api::call("postflop_solve", &spot).unwrap().json;
     spot["estimate_only"] = json!(true);

@@ -10,7 +10,7 @@ fn theta_device_gpu_only_refuses_what_only_the_cpu_runs() {
     std::env::set_var("THETA_TUNE", "off");
     let r = "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s";
     let solve = |extra: &[(&str, serde_json::Value)]| {
-        let mut a = json!({"board": "Ks7d2c5h9s", "pot": 100, "stack": 150, "oop_range": r, "ip_range": r,
+        let mut a = json!({"board": "Ks7d2c5h9s", "pot": 100, "ante": 0, "stack": 150, "oop_range": r, "ip_range": r,
             "bets": {"river": {"bet": "50,a", "raise": "a"}}, "cap": 2, "accuracy": 0, "max_iterations": 20,
             "check_every": 20, "threads": 2, "cache": false});
         for (k, v) in extra {

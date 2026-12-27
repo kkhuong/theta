@@ -3,7 +3,7 @@
 use super::*;
 
 /// As7d2c9h4s, pot 100, one bet of the pot: 5 % rake costs the players 7.5 of the 100 chips.
-const RIVER: &str = r#"{"board": "As7d2c9h4s", "pot": 100, "stack": 100, "oop_range": "AcAd,KcQc,JcTc", "ip_range": "AhKs,QsQd,8h8d",
+const RIVER: &str = r#"{"board": "As7d2c9h4s", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AcAd,KcQc,JcTc", "ip_range": "AhKs,QsQd,8h8d",
     "bets": {"river": {"bet": "100", "raise": []}}, "bunching": "none", "device": "cpu", "threads": 1, "accuracy": 0.01, "max_iterations": 2000, "settle": false}"#;
 
 fn with(base: &str, more: Value) -> Value {

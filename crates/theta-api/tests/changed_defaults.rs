@@ -64,7 +64,7 @@ fn a_file_opens_the_same_whatever_the_defaults_are() {
     let spots = two_players().into_iter().map(|(what, more)| (what, more, None)).chain(said_by_the_call().into_iter().map(|(what, more, without)| (what, more, Some(without))));
     for (i, (what, more, without)) in spots.enumerate() {
         let file = at(&format!("{i}.theta"));
-        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu", "save": file});
+        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu", "save": file});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         use_others(false);
         call("postflop_solve", &a).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -119,7 +119,7 @@ fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
 /// Each field of what a file's spot is built from: taken out, the file is refused by the field's name; changed, it is refused or reads otherwise.
 #[test]
 fn every_field_of_a_file_is_needed_and_used() {
-    let base = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"});
+    let base = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"});
     let spots = two_players().into_iter().chain(said_by_the_call().into_iter().map(|(what, more, _)| (what, more))).collect();
     every_field(spots, &base, "postflop_solve", &|f| call("postflop_load", &json!({"file": f, "handle": "y", "device": "cpu"})).map(|o| json!([o["game_value"], o["exploitability"], o["root"]])));
 }
@@ -127,7 +127,7 @@ fn every_field_of_a_file_is_needed_and_used() {
 /// The same with three and four players.
 #[test]
 fn every_field_of_a_file_of_many_players_is_needed_and_used() {
-    let base = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "raise": [60], "allin": true}, "cap": 3, "iterations": 10, "threads": 1, "device": "cpu",
+    let base = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": [60], "allin": true}, "cap": 3, "iterations": 10, "threads": 1, "device": "cpu",
         "players": [{"name": "SB", "stack": 40, "range": "KK,QQ:0.5"}, {"name": "BB", "stack": 90, "range": "AA,KJ"}, {"name": "CO", "stack": 65, "range": "TT,22"}]});
     let with = |stack: &str, v: Value| {
         let mut p = base["players"].clone();

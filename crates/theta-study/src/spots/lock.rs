@@ -1123,7 +1123,7 @@ mod tests {
 
     /// OOP holds a set of deuces and kings facing a bet IP makes with every hand (three bluffs and AQ): both always call, and kings lose least by a fold.
     fn bluffed(more: &Value) -> String {
-        let mut v = json!({"board": "As7d2c9h4s", "pot": 100, "stack": 100, "oop_range": "2h2d,KhKd", "ip_range": "JcTc,JdTd,JhTh,AcQd",
+        let mut v = json!({"board": "As7d2c9h4s", "pot": 100, "ante": 0, "stack": 100, "oop_range": "2h2d,KhKd", "ip_range": "JcTc,JdTd,JhTh,AcQd",
             "bets": {"oop": {"river": {"bet": [], "raise": []}}, "ip": {"river": {"bet": "100"}}}, "bunching": "none", "device": "cpu", "threads": 1,
             "accuracy": 0.01, "max_iterations": 500, "settle": false, "spike_guard": false});
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -1165,7 +1165,7 @@ mod tests {
     /// the size that is best for it, not what the first iterations happened to try (19 of 64 such hands bet the pot too, 5 to 8 chips worse).
     #[test]
     fn the_rest_of_a_hand_that_only_checked_goes_to_its_best_bet() {
-        let v = json!({"board": "As7d2c9h4s", "pot": 100, "stack": 300,
+        let v = json!({"board": "As7d2c9h4s", "pot": 100, "ante": 0, "stack": 300,
             "oop_range": "AA-22,AKs-A2s,KQs-K8s,QJs-Q9s,JTs,J9s,T9s,98s,87s,AKo-ATo,KQo,KJo,QJo", "ip_range": "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs,T9s,98s,87s,76s,AKo-ATo,KQo,KJo",
             "bets": {"river": {"bet": "33,100", "raise": "60"}}, "bunching": "none", "device": "cpu", "threads": 1, "accuracy": 0.05, "max_iterations": 3000, "settle": false});
         let h = register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0);
@@ -1225,7 +1225,7 @@ mod tests {
     /// A bonus and a fit "exploit" in every storage and variant: the bonus moves the play, the fit comes to its number, and one that does not says so.
     #[test]
     fn a_bonus_and_a_fit_work_in_every_storage_and_variant() {
-        let base = json!({"board": "Kh9h5d2d3c", "pot": 100, "stack": 300, "oop_range": "AA,KK:0.5,QJs,T9s,A5s", "ip_range": "QQ,JJ,AKs,KQs,T8s,65s:0.7",
+        let base = json!({"board": "Kh9h5d2d3c", "pot": 100, "ante": 0, "stack": 300, "oop_range": "AA,KK:0.5,QJs,T9s,A5s", "ip_range": "QQ,JJ,AKs,KQs,T8s,65s:0.7",
             "bets": {"river": {"bet": "50", "raise": "a"}}, "bunching": "none", "device": "cpu", "threads": 1, "accuracy": 0.05, "max_iterations": 2000, "settle": false});
         let mut wrong = vec![];
         for more in [json!({}), json!({"low_memory": true}), json!({"storage": "compact_avg"}), json!({"storage": "16bit"}), json!({"cfr_variant": "dcfr+"}), json!({"cfr_variant": "pcfr+"}), json!({"cfr_variant": "sapcfr+"}),

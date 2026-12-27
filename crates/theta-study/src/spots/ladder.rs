@@ -444,6 +444,10 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let street = street_walk(&mut spot, &street_start(&path), 400)?;
     let labels: Vec<Vec<Value>> = street.iter().map(|(p, _, _)| freqs(&mut spot, p, false).map(|f| f.actions)).collect::<Result<_, _>>()?;
     let theory = read(&mut spot, &path, &replies, &street)?;
+    if a.keep_trees {
+        let ante = spot.inputs.as_ref().map(|i| i.ante);
+        ante.map_or(Ok(()), super::blinds::for_a_file).map_err(|e| format!("{e}. The ladder keeps its steps' trees as files: keep_trees false, or say the ante when the spot is solved or saved (postflop_save)"))?;
+    }
     let dir = ladder_dir(&a)?;
     let (mut copy, spilled, left_out) = private_copy(&mut spot)?;
     let result = run_steps(&mut copy, &path, &earlier, &steps, &planned, accuracy, max, &replies, &street, &labels, &theory, top, &dir, a.keep_trees, strategy16);

@@ -231,7 +231,7 @@ fn sweep_trades_exploit_for_safety() {
 
 #[test]
 fn report_against_a_player_model() {
-    let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
+    let spot = json!({"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
                       "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}},
                       "accuracy": 5, "max_iterations": 60, "threads": 2});
     let model = json!({"name": "always bets", "postflop": {"any": {"stab": 1.0, "cbet": 1.0, "lead": 1.0}}});
@@ -252,7 +252,7 @@ mod cfr_inside;
 fn a_saved_report_runs_again_against_the_same_model() {
     let call = |op: &str, a: Value| cfr_inside::call(op, &a).unwrap_or_else(|e| panic!("{op}: {e}")).json;
     let d = theta_runtime::tempdir::TempDir::new("report-model-again");
-    let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK", "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "50", "raise": ""}, "river": {"bet": "", "raise": ""}},
+    let spot = json!({"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK", "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "50", "raise": ""}, "river": {"bet": "", "raise": ""}},
                       "accuracy": 5, "max_iterations": 40, "threads": 2, "settle": false});
     let model = json!({"name": "vault Bob", "kind": "vault", "postflop": {"any": {"stab": {"value": 0.33, "evidence": "measured", "n": 41}, "fold_to_bet": 0.6}}});
     let mut request = json!({"spot": spot, "flops": ["Kh7d2c", "9s8s4d"], "villain_model": {"model": model, "player": "ip"}});
@@ -284,7 +284,7 @@ fn a_saved_report_runs_again_against_the_same_model() {
 
 fn river_spot(handle: &str) {
     theta_api::call("postflop_solve", &json!({
-        "handle": handle, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40,
+        "handle": handle, "board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40,
         "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9,98", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9,87s",
         "bets": {"river": {"bet": "50,100", "raise": "100"}}, "cap": 2, "accuracy": 0.2, "max_iterations": 400,
     })).unwrap();

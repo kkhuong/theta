@@ -617,7 +617,8 @@ back, with the same numbers, the next time their handle is used.
   `postflop_solve_multiway` and in the `spot` of every operation that takes one.
 - **An ante is never guessed.** Where it changes the answer (every hand before the flop; after it FGS and the continuation model), a call without `ante` is refused: `ante: 0` says there is none. An ante above 0 needs `ante_type`
   (`regular`: every player; `bb_blind_first`, `bb_ante_first`: the big blind for the table), also where only `next_level` has one; `next_level` needs its `ante`, and `ante_type` needs `ante`. After the flop under chip EV and
-  ICM the ante may be left out: the file then says it is not given. A cash preset, a hand history and a saved file state theirs. The same holds for `play_new` and on the command line (`--blinds big,small,ante`).
+  ICM a call that keeps nothing may leave it out. **Every file says it**, 0 for none: a call with `save` (or `keep_trees`) and no ante is refused before it solves; `postflop_save` takes `ante` and `ante_type` for a spot
+  that was solved without them (they fill in what was not said and change nothing that was); the solve cache keeps no such answer (`not_cached` says so). A cash preset, a hand history and a saved file state theirs. The same holds for `play_new` and on the command line (`--blinds big,small,ante`).
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks). The blinds
@@ -1281,7 +1282,7 @@ players: who is no seat ("BTN", "BB") goes by the place, P0, P1, ... What you ty
 **A tree larger than your memory** opens in a smaller storage where one holds its numbers (`storage_note`), else the refusal says what it takes. Where its
 strategies fit, `"contents": "strategy"` opens them alone, to study; the file is not changed. A preflop hand: `load` with `lazy` and `nodes`.
 
-    theta call postflop_save '{"handle":"pf1","save":"turn.theta"}'
+    theta call postflop_save '{"handle":"pf1","save":"turn.theta"}'     # "ante":0 too, where the solve did not say it
     theta call postflop_load '{"file":"turn.theta"}' 
 
 **Any Pio command** (`upi`): theta-upi's interpreter, in a new session or an open spot's (`handle`); `keep: true` keeps
@@ -1797,7 +1798,7 @@ strategies, EVs and gains as the solve that wrote it) and returns the same repor
 more, `lines` / `hand_evs` / `detail_depth` choose what to report, `save` writes it again. Players with names of people come back as P0, P1, ... (the save says so). `postflop_load` on a
 multiway file says to use `postflop_load_multiway`.
 
-    theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c", ..., "save":"three.theta"}'
+    theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c", ..., "ante":0, "save":"three.theta"}'
     theta --json call postflop_load_multiway '{"file":"three.theta","lines":["x-x"]}'
     theta --json call postflop_load_multiway '{"file":"three.theta","iterations":200,"save":"three-more.theta"}'
 

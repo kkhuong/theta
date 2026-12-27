@@ -32,7 +32,7 @@ fn with(mut a: Value, more: Value) -> Value {
 fn spot(stack: f64, more: Value) -> Value {
     fixed();
     with(
-        json!({"board": "Ks7d2c", "pot": 100, "stack": stack, "oop_range": OOP, "ip_range": IP,
+        json!({"board": "Ks7d2c", "pot": 100, "ante": 0, "stack": stack, "oop_range": OOP, "ip_range": IP,
             "bets": {"flop": {"bet": "50"}, "turn": {"bet": "66"}, "river": {"bet": ""}}, "cap": 1,
             "accuracy": 0, "max_iterations": 20, "check_every": 20, "threads": 2, "device": "cpu", "cache": false}),
         more,
@@ -106,7 +106,7 @@ fn the_rest_is_as_it_was() {
     assert!(pio["run"].get("cfr_variant").is_none(), "{}", pio["run"]);
     // 3-way flops keep their own default.
     let three = |more: Value| {
-        let a = json!({"board": "Ks7d2c", "pot": 30, "players": [{"stack": 40, "range": "KK,AQs"}, {"stack": 40, "range": "77,QJs"}, {"stack": 40, "range": "AA,T9s"}],
+        let a = json!({"board": "Ks7d2c", "pot": 30, "ante": 0, "players": [{"stack": 40, "range": "KK,AQs"}, {"stack": 40, "range": "77,QJs"}, {"stack": 40, "range": "AA,T9s"}],
             "bets": {"flop": {"bet": [50]}, "turn": {"bet": []}, "river": {"bet": []}}, "cap": 1, "iterations": 20, "threads": 2, "device": "cpu", "cache": false});
         call("postflop_solve_multiway", with(a, more))
     };
@@ -165,7 +165,7 @@ fn fast_mode_and_exact_after_it() {
 fn chosen_sizes_name_the_weight() {
     for (stack, want) in [(99.0, "dcfr"), (100.0, "dcfr-g4")] {
         fixed();
-        let s = json!({"board": "Ks7d2c", "pot": 100, "stack": stack, "oop_range": "KK,QJs", "ip_range": "AA,KQs", "device": "cpu", "threads": 2,
+        let s = json!({"board": "Ks7d2c", "pot": 100, "ante": 0, "stack": stack, "oop_range": "KK,QJs", "ip_range": "AA,KQs", "device": "cpu", "threads": 2,
             "bets": {"turn": {"bet": "66", "raise": ""}, "river": {"bet": "", "raise": ""}}, "cap": 1, "accuracy": 5, "max_iterations": 20});
         let r = call("postflop_auto_sizing", json!({"spot": s, "bets": "33,75", "raises": "a", "allin": "choose", "max_bets": 1, "max_raises": 1, "rounds": 1, "choose_raises": false}));
         assert_eq!(r["simplified"]["cfr_variant"], want, "{stack}: {}", r["simplified"]);

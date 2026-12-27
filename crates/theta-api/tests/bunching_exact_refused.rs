@@ -21,7 +21,7 @@ fn why_explains_the_method_that_was_solved() {
     let td = theta_runtime::tempdir::TempDir::new("exact-refused-why");
     compat::set(Compat::Fixed);
     let spot = |handle: &str, more: Value| {
-        let mut a = json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 300, "oop_range": "AK,88,QJs", "ip_range": "KQ,66,JTs", "bets": {"river": {"bet": "75,a"}},
+        let mut a = json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 300, "oop_range": "AK,88,QJs", "ip_range": "KQ,66,JTs", "bets": {"river": {"bet": "75,a"}},
             "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}, "threads": 2, "device": "cpu", "cache": false, "handle": handle});
         for (k, v) in more.as_object().unwrap() {
             a[k] = v.clone();
@@ -69,7 +69,7 @@ fn a_refused_exact_is_kept_as_what_was_solved() {
     let ev = |r: &Value| r["game_value"]["oop"].as_f64().unwrap_or_else(|| panic!("{r}"));
     for board in ["Kh7d2c5s9h", "Kh7d2c5s"] {
         let spot = |more: Value| {
-            let mut a = json!({"board": board, "pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "bets": {"turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}},
+            let mut a = json!({"board": board, "pot": 100, "ante": 0, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "bets": {"turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}},
                 "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}, "accuracy": 0.05, "threads": 2, "device": "cpu"});
             for (k, v) in more.as_object().unwrap() {
                 a[k] = v.clone();

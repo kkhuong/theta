@@ -21,7 +21,7 @@ Options:
       --big-blind <BIG_BLIND>
           The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3
       --ante <ANTE>
-          The ante in chips (0: none; left out: not known, which fgs and continuation refuse: they play the next hands with it)
+          The ante in chips (0: none). --save needs it, and so do fgs and continuation, which play the next hands with it
       --ante-type <ANTE_TYPE>
           Who posts the ante, needed with one above 0: regular (every player), bb-ante-first or bb-blind-first
       --oop <OOP>
@@ -75,7 +75,7 @@ Options:
       --memory-mb <MEMORY_MB>
           Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available)
       --save <SAVE>
-          Save the solved tree and its settings in one file (.theta)
+          Save the solved tree and its settings in one file (.theta), with its --ante
       --hands
           Include every hand at the root
       --estimate-only

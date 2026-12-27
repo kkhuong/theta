@@ -30,7 +30,7 @@ fn the_gpu_workers_plan_holds_what_a_flop_takes() {
         return;
     }
     let report = |device: &str, flops: &[&str]| {
-        let a = json!({"spot": {"pot": 1000, "stack": 4000, "oop_range": "AA-77,AK,AQ,AJs,KQ,QJs,JTs,T9s", "ip_range": "AA-77,AK,AQ,AJ,KQs,QJs,JTs,98s",
+        let a = json!({"spot": {"pot": 1000, "ante": 0, "stack": 4000, "oop_range": "AA-77,AK,AQ,AJs,KQ,QJs,JTs,T9s", "ip_range": "AA-77,AK,AQ,AJ,KQs,QJs,JTs,98s",
                                 "settle": false, "accuracy": 0, "max_iterations": 10, "check_every": 10, "threads": 4, "memory_mb": 12000},
                        "standard_sizes": true, "flops": flops, "refresh": true, "device": device});
         theta_api::call("postflop_report", &a).unwrap().json

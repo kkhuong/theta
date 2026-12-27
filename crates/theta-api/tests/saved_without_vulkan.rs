@@ -25,7 +25,7 @@ fn a_save_opens_for_gpu_only_without_a_gpu_and_solving_on_says_why() {
     let d = theta_runtime::tempdir::TempDir::new("saved-without-vulkan");
     let file = d.join("spot.theta").to_string_lossy().into_owned();
     let spot = |device: &str| {
-        json!({"board": "Ks7d2c5h9s", "pot": 100, "stack": 150, "oop_range": "AA,KK,77,AK,KQ,QJ,T9s", "ip_range": "AA,QQ,77,AK,KJ,QJ,98s",
+        json!({"board": "Ks7d2c5h9s", "pot": 100, "ante": 0, "stack": 150, "oop_range": "AA,KK,77,AK,KQ,QJ,T9s", "ip_range": "AA,QQ,77,AK,KJ,QJ,98s",
             "bets": {"river": {"bet": "50", "raise": "100"}}, "max_iterations": 40, "accuracy": 0, "threads": 1, "cache": false, "device": device})
     };
     let mut first = spot("cpu");

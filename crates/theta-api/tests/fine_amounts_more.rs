@@ -181,7 +181,7 @@ fn three_way_postflop() {
 #[test]
 fn two_way_postflop_values_the_exact_table() {
     let solve = |stacks: [f64; 2], other: f64| {
-        let spot = json!({"board": "Kh7d2c5s9h", "pot": 2, "stack": stacks[0], "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs", "bets": {"river": {"bet": "75"}},
+        let spot = json!({"board": "Kh7d2c5s9h", "pot": 2, "ante": 0, "stack": stacks[0], "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs", "bets": {"river": {"bet": "75"}},
             "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": stacks, "other_stacks": [other]}, "max_iterations": 60, "accuracy": 0.01, "threads": 1});
         call("postflop_solve", &spot)
     };
@@ -202,7 +202,7 @@ fn two_way_postflop_values_the_exact_table() {
 #[test]
 fn an_all_in_of_a_fine_stack_is_an_all_in() {
     for stack in [17.0625, 17.066, 17.06, 40.0] {
-        let spot = json!({"board": "Kh7d2c5s9h", "pot": 6.375, "stack": stack, "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs",
+        let spot = json!({"board": "Kh7d2c5s9h", "pot": 6.375, "ante": 0, "stack": stack, "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs",
             "bets": {"river": {"bet": "33,a", "raise": "a"}}, "cap": 2, "chip_unit": 0.0625, "max_iterations": 20, "accuracy": 0, "threads": 1});
         let r = call("postflop_solve", &spot);
         let actions = r["root"]["actions"].as_array().unwrap();
@@ -244,7 +244,7 @@ fn blinds_and_chips_are_one_hand() {
     assert!(!evs(&a).is_empty(), "{a}");
     assert!(evs(&a).iter().zip(evs(&b)).all(|(x, y)| (x - y / BB).abs() < 1e-3), "{:?} {:?}", evs(&a), evs(&b));
     // 2-way.
-    let two = |x: f64| call("postflop_solve", &json!({"board": "Kh7d2c5s9h", "pot": 6.375 * x, "stack": 37.125 * x, "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs", "chip_unit": 0.05 * x,
+    let two = |x: f64| call("postflop_solve", &json!({"board": "Kh7d2c5s9h", "pot": 6.375 * x, "ante": 0, "stack": 37.125 * x, "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs", "chip_unit": 0.05 * x,
         "bets": {"river": {"bet": "33,75,a", "raise": "50,a"}}, "cap": 3, "allin_threshold": 0.1, "max_iterations": 1500, "accuracy": 0, "settle": false, "threads": 1}));
     let (a, b) = (two(1.0), two(BB));
     let bets = |v: &Value, x: f64| v["root"]["actions"].as_array().unwrap().iter().filter_map(|a| a["amount"].as_f64()).map(|t| (t / x * 1e6).round()).collect::<Vec<_>>();
@@ -279,7 +279,7 @@ fn blinds_and_chips_are_one_hand() {
 #[test]
 fn a_three_way_step_of_a_third() {
     let spot = |x: f64| json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "round_to": x / 3.0, "cap": 2, "bunching": "none",
+        "board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "ante": 0, "round_to": x / 3.0, "cap": 2, "bunching": "none",
         "players": [{"name": "SB", "stack": 10.0 * x, "range": "KK,QQ,A5s"}, {"name": "BB", "stack": 7.0 * x, "range": "AK,77,65s"}, {"name": "CO", "stack": 9.0 * x, "range": "TT,AQ,JTs"}],
         "caps": {"min_bet": x}, "bets": {"bet": [11, 71], "raise": [61], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
     });

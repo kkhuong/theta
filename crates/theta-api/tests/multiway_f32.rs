@@ -14,7 +14,7 @@ fn spot(board: &str, compress: bool, iterations: u32) -> Value {
     let round: f64 = std::env::var("ROUND").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
     json!({
         "algorithm": alg, "round_to": round,
-        "board": board, "pot": 10,
+        "board": board, "pot": 10, "ante": 0,
         "players": [
             {"name": "A", "stack": 30, "range": "88-22,A9s-A2s,K9s+,Q9s+,J8s+,T8s+,97s+,86s+,76s,65s,54s,ATo-A8o,KTo+,QTo+,JTo"},
             {"name": "B", "stack": 30, "range": "77+,A8s+,A5s,A4s,KTs+,QTs+,JTs,T9s,ATo+,KJo+"},

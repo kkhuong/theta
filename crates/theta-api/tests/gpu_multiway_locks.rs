@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 fn spot(device: &str, iterations: u32, locks: Value) -> Value {
-    json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": iterations, "check_every": iterations, "threads": 2, "device": device, "compress": false, "locks": locks,
+    json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": iterations, "check_every": iterations, "threads": 2, "device": device, "compress": false, "locks": locks,
         "players": [{"name": "SB", "stack": 40, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"}, {"name": "BB", "stack": 25, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
             {"name": "CO", "stack": 60, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
         "bets": {"bet": [50], "raise": [100], "allin": true}})
