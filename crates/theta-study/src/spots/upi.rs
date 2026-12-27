@@ -101,13 +101,16 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             // A tree built anew has none of Theta's nodelocks (one of Pio's may lie at the same decision).
             // (A spot of Pio's algorithms is nodelocked by Pio's own locks: there only the decisions tell.)
             if !spot.locked.is_empty() {
-                let gone = if thetas {
-                    !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false)
+                if thetas {
+                    if !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false) {
+                        spot.locked.clear();
+                    }
                 } else {
                     let there = spot.engine.locked_paths().unwrap_or_default();
-                    spot.locked.iter().any(|p| !there.contains(p))
-                };
-                if gone {
+                    spot.locked.retain(|p| there.contains(p));
+                    spot.nodelocks.held.retain(|p| there.contains(p));
+                }
+                if spot.locked.is_empty() {
                     (spot.locked, spot.nodelocks) = Default::default();
                 }
             }

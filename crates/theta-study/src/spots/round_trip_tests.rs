@@ -1327,6 +1327,13 @@ fn a_reading_command_keeps_a_nodelock_of_pios_algorithms() {
     assert_eq!(before.0.len(), 1);
     upi(&json!({"handle": h, "commands": "show_node r:0"})).unwrap();
     assert_eq!(state(), before);
+    // One of two unlocked: the other one is still said.
+    lock(&json!({"handle": h, "line": "x", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+    let both = state().0;
+    assert_eq!(both.len(), 2);
+    upi(&json!({"handle": h, "commands": "unlock_node r:0"})).unwrap();
+    assert_eq!(state().0, both.iter().filter(|p| *p != "r:0").cloned().collect::<Vec<_>>());
+    assert_eq!(state().0.len(), 1);
     upi(&json!({"handle": h, "commands": "build_tree"})).unwrap();
     assert!(state().0.is_empty());
     spots().remove(&h);
