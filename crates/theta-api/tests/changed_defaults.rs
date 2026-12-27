@@ -102,7 +102,13 @@ fn places(v: &Value, at: &str, f: &mut Vec<String>) {
             f.push(format!("{at}/{k}"));
             places(x, &format!("{at}/{k}"), f)
         }),
-        Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| places(x, &format!("{at}/{i}"), f)),
+        Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| {
+            // (One player's number alone, too: all stacks changed at once show in the bets.)
+            if x.is_number() && (at.ends_with("/stacks") || at.ends_with("/behind")) {
+                f.push(format!("{at}/{i}"));
+            }
+            places(x, &format!("{at}/{i}"), f)
+        }),
         _ => {}
     }
 }
@@ -153,6 +159,10 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
             "equity": {"model": "fgs", "payouts": pay, "depth": 2, "depth_3way": 1, "next_level": {"at_depth": 2, "big_blind": 16, "small_blind": 8, "ante": 4}}})),
         ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+"}], "method": "marginal"}})),
         ("a turn", json!({"board": "Kc Qd 7h 4s", "iterations": 4})),
+        // The short stack only calls: no decision says how much.
+        ("a short stack that only calls", json!({"bets": {"bet": [], "raise": [], "allin": false}, "players": [{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 50, "range": "AA,KJ"},
+            {"name": "CO", "stack": 100, "range": "TT,22", "bets": {"bet": [], "raise": [], "allin": true}}]})),
+        ("four, a short one", four(json!({"iterations": 4}))),
     ];
     let read = |f: &str| {
         let o = call("postflop_load_multiway", &json!({"file": f, "threads": 1, "device": "cpu"}))?;
@@ -183,7 +193,8 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     // Places by name, lists as one: each is taken out once, and changed until a spot shows it.
     let general = |place: &str| place.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/");
-    let mut silent = std::collections::BTreeSet::new();
+    let (mut silent, mut tried) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+    const NAMES: [[&str; 2]; 7] = [["fixed", "hrc"], ["hrc", "de"], ["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["turn", "river"], ["marginal", "separable"], ["auto", "by_hand"]];
     let (mut left, mut asked) = (vec![], std::collections::BTreeMap::<String, bool>::new());
     for (i, (what, more)) in spots.into_iter().enumerate() {
         let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));
@@ -193,13 +204,16 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
         use_others(false);
         call(solve, &a).unwrap_or_else(|e| panic!("{what}: {e}"));
         let same = read(&file).unwrap();
-        let mut all = vec![];
-        with_inputs(&file, &other, |v| places(v, "", &mut all));
+        let (mut all, mut kind) = (vec![], String::new());
+        with_inputs(&file, &other, |v| {
+            places(v, "", &mut all);
+            kind = format!("{} {} {}", v["payoffs"]["model"]["name"], v["hands"].as_array().unwrap().len(), what.starts_with("a short stack"));
+        });
         for place in all {
             let (parent, name) = place.rsplit_once('/').unwrap();
             let known = asked.contains_key(&general(&place));
             let used = asked.entry(general(&place)).or_default();
-            if !known {
+            if !known && name.parse::<usize>().is_err() {
                 with_inputs(&file, &other, |v| drop(v.pointer_mut(parent).unwrap().as_object_mut().unwrap().remove(name)));
                 match read(&other) {
                     Err(e) if e.contains(name) => {}
@@ -207,6 +221,8 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
                 }
             }
             // Down, then up (more players or hands ahead take minutes); null in a list (no bound) stays; a text, null or a block has no other value here: a block's own fields are asked.
+            // (For what is silent: once per payoff model and number of players, each player's own.)
+            let first_time = !kind.contains("continuation") && tried.insert(format!("{kind} {place}")); // (Its values take seconds: each place is asked once there.)
             for up in [false, true] {
                 let mut changed = false;
                 let other_number = |n: f64| if up { n * 1.5 + 0.25 } else { n * 0.5 };
@@ -216,18 +232,21 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
                         Value::Number(n) if n.is_u64() => json!(if up { n.as_u64().unwrap() + 1 } else { n.as_u64().unwrap() / 2 }),
                         Value::Number(n) => json!(other_number(n.as_f64().unwrap())),
                         Value::Bool(b) => json!(!*b),
+                        Value::String(s) if up && NAMES.iter().flatten().any(|n| n == s) => json!(NAMES.iter().find_map(|[a, b]| if s == a { Some(*b) } else { (s == b).then_some(*a) })),
+                        // (Where a number may stand.)
+                        Value::Null if up => json!(1.0),
                         Value::Array(l) if l.first().is_some_and(Value::is_f64) => json!(l.iter().map(|x| x.as_f64().map(other_number)).collect::<Vec<_>>()),
                         _ => return,
                     };
                     *x = new;
                     changed = true;
                 });
-                if changed && !*used {
+                if changed && (!*used || first_time) {
                     let [first, second] = both(&other, read);
                     if first.is_ok_and(|v| v != same) {
                         silent.insert(format!("{what}, {place}"));
                     }
-                    *used = second.map_or(true, |v| v != same);
+                    *used |= second.map_or(true, |v| v != same);
                 } else if !changed {
                     *used = true;
                 }

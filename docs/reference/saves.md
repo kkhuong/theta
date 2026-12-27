@@ -71,21 +71,22 @@ opened in another storage, whose rounding is its own. A difference below 0.1 % o
 
 **How dealt hands are sampled** (`inputs.bunching.counted.deals`) is part of the game: the same number of deals means the same deals in every version. A program that deals them otherwise needs a new name beside `deals`.
 
-**The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: the poker game (`poker_game`, `betting`), board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions; and of what the list says beside. A file from which this Theta would build another game is refused.
+**The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: the poker game (`poker_game`, `betting`), board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions (for three and more: line, player, pot and actions, and before them each player's stack in whole millionths of a chip and the parts of a chip that are counted, i64 each); and of what the list says beside. A file from which this Theta would build another game is refused.
 What is computed for the ends is not in it: those functions differ in the last bit between machines. What it is computed from is. `pot_worth` says what each player has with the pot lost and won, with no more chips put in and all-in; where this Theta pays otherwise, the note on opening says so, with both numbers.
 Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the poker game, the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
 a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` has none until it is saved again.
 
-The list's part, for every kind of file (`theta-runtime/src/answers.rs`): SHA-256 over the 64 hex digits of the game's own fingerprint, then the bytes of the list (`settings.inputs`) without the fields below. So one fingerprint is one answer: the same spot under chip EV and under ICM has two. In bytes: an object is `{`, then its fields in the order of
+The list's part, for every kind of file (`theta-runtime/src/answers.rs`): SHA-256 over the 64 hex digits of the game's own fingerprint, then the bytes of the list (`settings.inputs`) without the fields below. So one fingerprint is one game: the same spot under chip EV and under ICM has two. In bytes: an object is `{`, then its fields in the order of
 their names' bytes, each the name, a 0 and the value, then `}`; a field that is null is as one that is not there. A list is `[`, its values, `]`; a number `n` and its 64 bits (f64, little-endian); a text `s`, its bytes and a 0; `t` true, `f` false, `z` null in a list.
 
 | Not in it | Why |
 |---|---|
 | `version`, `algorithm` | the form of the list; how a hand is solved |
-| `poker_game`, `betting`, `tree`, `hands`, `rake`, `table`, `start` | the game's own fingerprint has them, as they were built: settings that give the same decisions are the same game |
+| `poker_game`, `betting`, `tree`, `hands`, `rake`, `table`, `start.board`, `start.hands` | the game's own fingerprint has them, as they were built: settings that give the same decisions are the same game |
 | `blinds_given`, `method_chosen` | words |
+| nodelocks, bonuses for actions, a trusted read, iterations | not in the list: they are of the solve, and the file names them (`settings.locked`, `incentives`, `trusted_read`). Two files of one game may differ in them, and their answers do |
 | `rules` | under chip EV after the flop, where they change nothing |
-| `small_blind`, `big_blind`, `ante`, `ante_type`, `payoffs.moving_button` | after the flop, but for FGS and the continuation model, which play the next hands; `ante_type` also there where no ante is above 0 |
+| `small_blind`, `big_blind`, `ante`, `ante_type`, `payoffs.moving_button` | after the flop, but for FGS and the continuation model, which play the next hands; `ante_type` also there, and before the flop, where no ante is above 0 |
 
 ## A line of play
 

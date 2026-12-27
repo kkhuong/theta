@@ -333,7 +333,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
 }
 
 /// The game as it was built, in one number: SHA-256 over the poker game (`theta_runtime::poker`), the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the
-/// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
+/// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), each player's stack, the parts of a chip that are counted (i64), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
 /// the ends pay is not in it (`settings.pot_worth`), as in the two-player file; what it is computed from is (`crate::save::with_the_list`).
 fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
     use sha2::Digest;
@@ -351,6 +351,9 @@ fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
     }
     let (fraction, cap) = game.rake.map_or((0.0, 0.0), |r| (r.fraction, r.cap as f64 / c.chip as f64));
     h.update(crate::save::rake_in_a_fingerprint(fraction, cap, true));
+    // (A short stack's all-in call is just `c`: its chips stand in no decision. And pots are split and raked in whole parts of a chip.)
+    c.stacks.iter().for_each(|&s| h.update(crate::save::millionths(s as f64 / c.chip as f64)));
+    h.update(c.chip.to_le_bytes());
     for (line, a) in decisions {
         h.update(line);
         h.update([0, a.player as u8]);
