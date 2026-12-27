@@ -21,8 +21,11 @@ pub const BLOCK_SIZE: u64 = 1 << 24;
 pub struct ListDraw {
     pub version: String,
     pub file_sha256: String,
-    /// Spots in the file. Number `n` of a block is line `n - the block's first number`.
+    /// Spots in the file.
     pub count: u64,
+    /// The only block whose numbers are these spots: line `i` is the block's first number + `i`. In a second block the same
+    /// situations would be there again under other numbers, and a copy could be trained on and tested on.
+    pub block: u64,
     /// "public" or "private".
     pub visibility: String,
 }
@@ -69,15 +72,15 @@ fn classes(text: &str) -> Result<Vec<u16>, String> {
 
 impl ListDraw {
     pub fn check(&self) -> Result<(), String> {
-        if self.version != "list-v1" || self.count == 0 || self.file_sha256.len() != 64 || !["public", "private"].contains(&self.visibility.as_str()) {
-            return Err("list-v1: file_sha256 (64 hex digits), count above 0, visibility public or private".into());
+        if self.version != "list-v1" || self.count == 0 || self.count > BLOCK_SIZE || self.block > u32::MAX as u64 || self.file_sha256.len() != 64 || !["public", "private"].contains(&self.visibility.as_str()) {
+            return Err("list-v1: file_sha256 (64 hex digits), count from 1 to a block's size, the block that holds them, visibility public or private".into());
         }
         Ok(())
     }
 
-    /// The line of number `n`.
-    pub fn index(&self, n: u64) -> u64 {
-        n % BLOCK_SIZE
+    /// The line of number `n` (None: another block's number, or past the end).
+    pub fn index(&self, n: u64) -> Option<u64> {
+        n.checked_sub(self.block * BLOCK_SIZE).filter(|&i| i < self.count)
     }
 
     /// The file's spots, read once.
@@ -103,14 +106,23 @@ impl ListDraw {
         if list.len() as u64 != self.count {
             return Err(format!("{}: {} spots, the recipe says {}", path.display(), list.len(), self.count));
         }
+        // The same situation twice would be a copy that training and test could share.
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for (i, l) in text.lines().enumerate() {
+            let v = serde_json::from_str(l).map_err(|e| format!("{} line {}: {e}", path.display(), i + 1))?;
+            if let Some(first) = seen.insert(super::mixes::canonical_json(&v), i + 1) {
+                return Err(format!("{}: line {} is line {first} again", path.display(), i + 1));
+            }
+        }
         let list = Arc::new(list);
         read.insert(self.file_sha256.clone(), list.clone());
         Ok(list)
     }
 
     pub fn drawn(&self, n: u64) -> Result<Drawn, String> {
+        let line = self.index(n).ok_or_else(|| format!("number {n} is not of this list: {} spots in block {}", self.count, self.block))?;
         let spots = self.spots()?;
-        let s = spots.get(self.index(n) as usize).ok_or_else(|| format!("number {n} is past the end of the list ({} spots)", self.count))?;
+        let s = &spots[line as usize];
         Ok(Drawn {
             board: s.board.clone(),
             canonical_board: None,
@@ -122,7 +134,7 @@ impl ListDraw {
             range_format: COMBO1326.into(),
             payoff: s.payoff.clone(),
             rake: s.rake.clone(),
-            draw: DrawInfo { version: self.version.clone(), flop_index: None, flop_weight: None, flop_total: None, spr_centi: None, provenance: serde_json::json!({"line": self.index(n)}) },
+            draw: DrawInfo { version: self.version.clone(), flop_index: None, flop_weight: None, flop_total: None, spr_centi: None, provenance: serde_json::json!({"line": line}) },
             context: None,
         })
     }

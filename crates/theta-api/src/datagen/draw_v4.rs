@@ -167,6 +167,13 @@ impl DrawV4 {
             if x.players[0] < n.max(3) as u64 || x.players[1] > x.top_weights.len() as u64 || x.players[0] > x.players[1] || x.top_weights.contains(&0) || x.average_centi[0] == 0 || !ordered(x.average_centi, 1_000_000) || x.spread_permille > 3000 {
                 return bad("tournament: at least the players in the pot (and 3) left, a weight per place, an average stack".into());
             }
+            if x.players[0] < t.seats as u64 {
+                return bad(format!("tournament.players from {}, but {} are dealt in: everyone at the table is still in the tournament", x.players[0], t.seats));
+            }
+            let k = x.kind_permille;
+            if k[0] > k[1] || k[1] > k[2] || k[2] > 1000 || x.top_weights.windows(2).any(|w| w[1] > w[0]) {
+                return bad(format!("tournament: kind_permille {k:?} are thresholds, each at least the one before and at most 1,000 (final table, bubble, satellite, the rest winner-take-all), and no place pays more than a better one"));
+            }
             if t.order.is_some() && x.players != [t.seats as u64; 2] {
                 return bad("tournament.players must be the seats of table.order: the table is the whole field left".into());
             }

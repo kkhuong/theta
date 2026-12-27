@@ -126,7 +126,7 @@
           "start": "flop",
           "source": "invented",
           "visibility": "public",
-          "table_size": "6",
+          "table_size": "4",
           "payoff": "icm",
           "payoff_detail": {
             "trial": "trial-icm"
@@ -186,7 +186,7 @@
           "combo_jitter_permille": 100,
           "folded": [],
           "table": {
-            "seats": 6,
+            "seats": 4,
             "antes_permille": [["none", 0, 300], ["bb", 1000, 400], ["all", 125, 300]],
             "blinds_milli": [500, 1000],
             "order": null
@@ -231,7 +231,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "0094e6660e3438a61c298112a7418eae527da7d15660ad947f1a2b9759a1f643"
+      "sha256": "acc8c3e62a1de8ab812f1ec9520284c18d6dd48ea795b54b04b39537290eea6d"
     },
     {
       "id": 9003,
@@ -246,7 +246,7 @@
           "start": "flop",
           "source": "invented",
           "visibility": "public",
-          "table_size": "6",
+          "table_size": "5",
           "payoff": "icm",
           "payoff_detail": {
             "trial": "trial-satellite"
@@ -306,7 +306,7 @@
           "combo_jitter_permille": 100,
           "folded": [],
           "table": {
-            "seats": 6,
+            "seats": 5,
             "antes_permille": [["bb", 1000, 1000]],
             "blinds_milli": [500, 1000],
             "order": null
@@ -351,7 +351,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "f0e35975a003f6fb7a9303127e04647912b297b785f0f28a046462cb335d3380"
+      "sha256": "a9c359c7be8cd770911f7e78194a688e5bb9a71c156c9bfcacac5f67502faef0"
     },
     {
       "id": 9004,
@@ -486,7 +486,7 @@
           "start": "flop",
           "source": "invented",
           "visibility": "public",
-          "table_size": "6",
+          "table_size": "4",
           "payoff": "bounty",
           "payoff_detail": {
             "trial": "trial-knockout"
@@ -546,7 +546,7 @@
           "combo_jitter_permille": 100,
           "folded": [],
           "table": {
-            "seats": 6,
+            "seats": 4,
             "antes_permille": [["bb", 1000, 1000]],
             "blinds_milli": [500, 1000],
             "order": null
@@ -594,7 +594,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "7e3592f713ed5a92b43a52d59dda31340b33e26a233ecc271529816928cc746c"
+      "sha256": "7df3e482a1455f58fbbdf203207ed39e455a1df10d20589ceb404a5edff420c3"
     },
     {
       "id": 9006,
@@ -609,7 +609,7 @@
           "start": "turn",
           "source": "invented",
           "visibility": "public",
-          "table_size": "6",
+          "table_size": "4",
           "payoff": "bounty",
           "payoff_detail": {
             "trial": "trial-progressive-turn"
@@ -669,7 +669,7 @@
           "combo_jitter_permille": 100,
           "folded": [],
           "table": {
-            "seats": 6,
+            "seats": 4,
             "antes_permille": [["bb", 1000, 1000]],
             "blinds_milli": [500, 1000],
             "order": null
@@ -717,7 +717,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "1ecf1112632fad3df1d26c3c5ae22f4272b6291fe3c4c5da0cf407109ac6d056"
+      "sha256": "941226f925f779e9ad69e0d76c4d21e61cf11881455ad62af8cdd2ef4e24b6e2"
     },
     {
       "id": 9007,
@@ -1868,7 +1868,7 @@
           "start": "turn",
           "source": "invented",
           "visibility": "public",
-          "table_size": "6",
+          "table_size": "5",
           "payoff": "bounty",
           "payoff_detail": {
             "trial": "trial-3way-progressive"
@@ -1934,7 +1934,7 @@
           "combo_jitter_permille": 100,
           "folded": [],
           "table": {
-            "seats": 6,
+            "seats": 5,
             "antes_permille": [["bb", 1000, 1000]],
             "blinds_milli": [500, 1000],
             "order": null
@@ -1982,7 +1982,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "314834ee8a7ad4bcf41059988c0a2c99a92abe5490a4f12e3a4e163b984cccee"
+      "sha256": "66962858430bbda8e905c8386b7370f583c2846b1bceb8078d3928b47140a313"
     },
     {
       "id": 9017,
@@ -2117,7 +2117,7 @@
           "start": "river",
           "source": "invented",
           "visibility": "public",
-          "table_size": "6",
+          "table_size": "5",
           "payoff": "icm",
           "payoff_detail": {
             "trial": "trial-3way-satellite-dcfr-plus"
@@ -2183,7 +2183,7 @@
           "combo_jitter_permille": 100,
           "folded": [],
           "table": {
-            "seats": 6,
+            "seats": 5,
             "antes_permille": [["bb", 1000, 1000]],
             "blinds_milli": [500, 1000],
             "order": null
@@ -2228,7 +2228,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "f5fa62e891871e34c54ce4f903c73b047eccebfdb5532879743be3e67f0894c9"
+      "sha256": "2e9c0362306f915157383a3ea146510b0857cf361f158f6d1993b87f3e922cf8"
     }
   ]
 }

@@ -6,8 +6,8 @@
 # (THETA_DATAGEN_WRITE_PROBE=1) a write probe: the preupload step of a commit, which commits nothing. Only PASS / FAIL
 # lines; the token goes to curl on its standard input (a config, never argv), is never printed, and stays in this
 # pod. The Runpod account key never comes here.
-# Step 2: build theta and run `theta datagen worker` (THETA_DATAGEN_MIX, _BLOCK (1), _SLOT, _OF, _MACHINE, _DEVICE,
-# _MAX_SPOTS); it uploads only with THETA_DATAGEN_UPLOAD=1, otherwise a dry run into /root/out/datagen-dry.
+# Step 2: build theta and run `theta datagen worker` (THETA_DATAGEN_MIX, _BLOCK, _SLOT, _OF: all four must be said,
+# since two pods with the same block and slot make the same spots; _MACHINE, _DEVICE, _MAX_SPOTS); it uploads only with THETA_DATAGEN_UPLOAD=1, otherwise a dry run into /root/out/datagen-dry.
 #
 #   bash scripts/gpu-cloud/datagen_pod.sh --check-secret     (the check alone; also how to test it by hand)
 set -uo pipefail
@@ -68,6 +68,13 @@ check_secret() {
 # THETA_DATAGEN_PLAN_ONLY=1 prints the plan and stops (tests; THETA_DATAGEN_MEMINFO overrides /proc/meminfo).
 STOP=()
 if [ "${1:-}" != --check-secret ]; then
+  # Which spots this pod makes has to be said: a default would give two pods the same ones.
+  if [ "${THETA_DATAGEN_CHECK_ONLY:-0}" != 1 ]; then
+    for v in THETA_DATAGEN_MIX THETA_DATAGEN_BLOCK THETA_DATAGEN_SLOT THETA_DATAGEN_OF; do
+      case ${!v:-} in ''|*[!0-9]*) echo "FAIL which spots: $v must be a number, got '${!v:-}'; stopping"; exit 11 ;; esac
+    done
+    echo "PASS which spots: mix $THETA_DATAGEN_MIX, block $THETA_DATAGEN_BLOCK, slot $THETA_DATAGEN_SLOT of $THETA_DATAGEN_OF"
+  fi
   MIN_MEM_GB=${THETA_DATAGEN_MIN_MEM_GB:-8}
   mem_kb=$(awk '/^MemAvailable:/ { print $2 }' "${THETA_DATAGEN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
   case ${mem_kb:-} in
@@ -118,5 +125,5 @@ MAX=()
 # What the records will name: the commit of this checkout and the solver's id (a changed or unlisted one makes no records).
 target/release/theta datagen built
 exec target/release/theta datagen worker \
-  --mix "${THETA_DATAGEN_MIX:?THETA_DATAGEN_MIX}" --block "${THETA_DATAGEN_BLOCK:-1}" --slot "${THETA_DATAGEN_SLOT:-0}" --of "${THETA_DATAGEN_OF:-1}" \
+  --mix "$THETA_DATAGEN_MIX" --block "$THETA_DATAGEN_BLOCK" --slot "$THETA_DATAGEN_SLOT" --of "$THETA_DATAGEN_OF" \
   --work /root/datagen --machine "${THETA_DATAGEN_MACHINE:-runpod}" --device "${THETA_DATAGEN_DEVICE:-cpu}" "${TARGET[@]}" "${MAX[@]}" "${STOP[@]}"

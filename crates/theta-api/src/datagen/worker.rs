@@ -102,6 +102,7 @@ pub struct Status {
     pub uploaded_shards_run: u64,
     pub pending_shards: u64,
     #[serde(default)]
+    /// A short code ([`error_code`]): this file is uploaded, so no text of an error, which can hold paths of the machine.
     pub last_error: Option<String>,
     /// What this machine costs per hour (US dollars; from THETA_DATAGEN_USD_PER_HOUR, set by runpod.sh from the pod's
     /// price) and what this run has cost so far (rate x run time): the fleet page shows spend and cost per 1,000
@@ -110,6 +111,17 @@ pub struct Status {
     pub usd_per_hour: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd_run: Option<f64>,
+}
+
+/// What the status file says of an error: the step and, from a server, its HTTP status ("upload-http-503"). The text itself goes
+/// to the worker's own output only.
+pub fn error_code(step: &str, e: &str) -> String {
+    let http = e.split("HTTP ").nth(1).map(|x| x.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).filter(|x| x.len() == 3);
+    match http {
+        Some(status) => format!("{step}-http-{status}"),
+        None if e.contains("refused before upload") => format!("{step}-refused"),
+        None => format!("{step}-failed"),
+    }
 }
 
 /// The hourly price from an environment value: a finite number from 0 to 100, else None (never a guess).
@@ -171,7 +183,19 @@ struct Run<'a> {
     device: String,
 }
 
+/// Solves that may panic one after another before the worker stops: more is a broken program, not a hard spot.
+const PANICS_IN_A_ROW: u32 = 3;
+
+/// Why the loop ended early: the step (for the status file) and the whole text (for this machine).
+type Early = (&'static str, String);
+
 impl Run<'_> {
+    /// An error the run goes on after: its text here, its code in the status file.
+    fn note(&mut self, step: &str, what: &str, e: &str) {
+        eprintln!("datagen: {what}: {e}");
+        self.status.last_error = Some(error_code(step, e));
+    }
+
     fn partial(&self) -> PathBuf {
         self.dir.join("partial.jsonl")
     }
@@ -296,6 +320,9 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             return Err(format!("{why}. It can run a trial: a proposed mix, into a folder (--allow-proposed --dry-run DIR)"));
         }
     }
+    if let Some(b) = mix.draw.only_block().filter(|b| *b != o.block) {
+        return Err(format!("mix {} is a list, and its spots are in block {b} only: block {} would be the same spots again", o.mix, o.block));
+    }
     if mix.tags.visibility == "private" && !store.keeps_private() {
         return Err(format!("mix {} is private: its records stay on this machine (--dry-run DIR), never in {}", o.mix, store.describe()));
     }
@@ -388,38 +415,77 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     let resumed_from = covered;
     let mut i = covered.map(|c| slot.index_of(c) + 1).unwrap_or(0);
     if let Err(e) = run.upload_ready() {
-        eprintln!("datagen: upload of waiting shards failed (kept, tried again later): {e}");
         run.status.errors_run += 1;
-        run.status.last_error = Some(e);
+        run.note("upload", "upload of waiting shards failed (kept, tried again later)", &e);
     }
 
+    let mut made = 0u64;
+    let ended = spots(&mut run, &slot, &mut i, &mut made, solve);
+    // However it ended, the finished records are closed into a shard and uploaded.
+    let closed = shard::drop_partial_line(&run.partial()).map_err(|e| e.to_string()).and_then(|_| run.close_partial());
+    run.status.next_number = slot.nth(i);
+    let early = match (ended, closed) {
+        (Ok(state), Ok(())) => {
+            run.status.state = state.into();
+            None
+        }
+        (Err((step, e)), closed) => Some((step, closed.err().map_or(e.clone(), |c| format!("{e}; and the open shard could not be closed: {c}")))),
+        (Ok(_), Err(e)) => Some(("write", e)),
+    };
+    if let Some((step, e)) = &early {
+        run.status.state = "error".into();
+        run.status.last_error = Some(error_code(step, e));
+    }
+    let upload = run.upload_ready().and_then(|_| run.upload_status());
+    if let Err(e) = &upload {
+        run.status.state = "error".into();
+        if early.is_none() {
+            run.status.last_error = Some(error_code("upload", e));
+        }
+        run.write_status().ok();
+    }
+    if let Some((_, e)) = early {
+        return Err(match upload {
+            Ok(()) => e,
+            Err(u) => format!("{e}; and the finished shards wait here, their upload failed: {u}"),
+        });
+    }
+    let pending = ready_shards(&run.ready(), o, &run.mix.tags.path()).len() as u64;
+    let summary = Summary { state: run.status.state.clone(), made, skipped: run.status.skipped_run, errors: run.status.errors_run, uploaded: run.uploaded.clone(), resumed_from, pending };
+    upload.map(|_| summary)
+}
+
+/// The worker's loop: number by number until the block is done, a STOP, the limit, or an error (`i`: the next index of the slot).
+fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn) -> Result<&'static str, Early> {
+    let (o, mix, mixes, blocks) = (run.o, run.mix, run.mixes, run.blocks);
+    let partial = run.partial();
     let mut shard_started = now();
     let (mut last_status, mut last_upload, mut last_control) = (0.0, now(), f64::NEG_INFINITY);
-    let mut made = 0u64;
-    let state = loop {
+    let mut panics = 0u32;
+    loop {
         let t = now();
         let remote_check = t - last_control >= o.control_seconds;
         if remote_check {
             last_control = t;
         }
         match run.stop_requested(remote_check) {
-            Ok(true) => break "stopped",
+            Ok(true) => return Ok("stopped"),
             Ok(false) => {}
-            Err(e) => run.status.last_error = Some(format!("control: {e}")),
+            Err(e) => run.note("control", "the look for a STOP failed", &e),
         }
-        if o.stop_at.is_some_and(|s| t >= s) || o.max_spots.is_some_and(|m| made >= m) {
-            break "limit";
+        if o.stop_at.is_some_and(|s| t >= s) || o.max_spots.is_some_and(|m| *made >= m) {
+            return Ok("limit");
         }
-        let Some(n) = slot.nth(i).filter(|&n| mix.draw.has(n)) else { break "finished" };
+        let Some(n) = slot.nth(*i).filter(|&n| mix.draw.has(n)) else { return Ok("finished") };
         run.status.next_number = Some(n);
-        i += 1;
+        *i += 1;
         if blocks.reserved(o.mix, n).is_some() {
             continue;
         }
-        let rec = make_record(&run, n, solve)?;
+        let (rec, panicked) = make_record(run, n, solve).map_err(|e| ("draw", e))?;
         // The worker's own check: a refusal here is a bug in the worker (never written).
         if let Err(r) = record::validate(&rec, mixes, blocks, &run.expect()) {
-            return Err(format!("spot {n}: the worker made a record its validator refuses: {r}"));
+            return Err(("own-check", format!("spot {n}: the worker made a record its validator refuses: {r}")));
         }
         let reason = match (&rec.error, &rec.outputs) {
             (Some(why), _) => Some(why.split(':').next().unwrap_or("other").to_string()),
@@ -431,47 +497,37 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             *run.status.skipped_by_reason.entry(reason).or_default() += 1;
         }
         *run.status.device_by_region.entry(region(&rec)).or_default().entry(rec.device.clone()).or_default() += 1;
-        let line = record::to_line(&rec)?;
-        shard::append_line(&partial, &line).map_err(|e| format!("{}: {e}", partial.display()))?;
-        made += 1;
+        let line = record::to_line(&rec).map_err(|e| ("write", e))?;
+        shard::append_line(&partial, &line).map_err(|e| ("write", format!("{}: {e}", partial.display())))?;
+        *made += 1;
         run.status.done_run += 1;
+        panics = if panicked { panics + 1 } else { 0 };
+        if panics >= PANICS_IN_A_ROW {
+            return Err(("panics", format!("the solver panicked on {panics} spots in a row, the last one {n}")));
+        }
         let size = std::fs::metadata(&partial).map(|m| m.len()).unwrap_or(0);
         if size >= o.shard_bytes || now() - shard_started >= o.shard_seconds {
-            run.close_partial()?;
+            run.close_partial().map_err(|e| ("write", e))?;
             shard_started = now();
             match run.upload_ready() {
                 Ok(()) => last_upload = now(),
                 Err(e) => {
-                    eprintln!("datagen: upload failed (kept locally, tried again later): {e}");
                     run.status.errors_run += 1;
-                    run.status.last_error = Some(e);
+                    run.note("upload", "upload failed (kept locally, tried again later)", &e);
                 }
             }
         }
         if now() - last_status >= o.status_seconds {
             last_status = now();
-            run.write_status()?;
+            run.write_status().map_err(|e| ("write", e))?;
         }
         if now() - last_upload >= o.status_upload_seconds {
             last_upload = now();
             if let Err(e) = run.upload_status() {
-                run.status.last_error = Some(e);
+                run.note("status-upload", "upload of the status failed", &e);
             }
         }
-    };
-    // Final upload: the partial shard and the status.
-    run.close_partial()?;
-    run.status.state = state.into();
-    run.status.next_number = slot.nth(i);
-    let upload = run.upload_ready().and_then(|_| run.upload_status());
-    if let Err(e) = &upload {
-        run.status.state = "error".into();
-        run.status.last_error = Some(e.clone());
-        run.write_status()?;
     }
-    let pending = ready_shards(&run.ready(), o, &run.mix.tags.path()).len() as u64;
-    let summary = Summary { state: run.status.state.clone(), made, skipped: run.status.skipped_run, errors: run.status.errors_run, uploaded: run.uploaded.clone(), resumed_from, pending };
-    upload.map(|_| summary)
 }
 
 /// A record's region for device accounting: SPR bucket, players in the pot, the wider range's size bucket
@@ -486,12 +542,18 @@ pub fn region(rec: &Record) -> String {
 }
 
 /// Solves spot `n` and makes its record. A failed solve, or outputs that break an invariant, is kept as a record
-/// with `error` (its number counts as done; never biased towards easy spots).
-fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
+/// with `error` (its number counts as done; never biased towards easy spots). So is a solve that panics (the second value): left to
+/// end the program it would come again at every start, and the slot would never get past it.
+fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<(Record, bool), String> {
     let mix = run.mix;
     let spot = Spot::new(mix, n).map_err(|e| format!("spot {n}: {e}"))?;
     let started = now();
-    let outcome = solve(&spot);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let out = solve(&spot)?;
+        let checked = super::facts::check_outputs(&spot, &out.outputs);
+        Ok::<_, String>((out, checked))
+    }));
+    let panicked = outcome.is_err();
     let mut rec = Record {
         schema: record::SCHEMA,
         requires: spot.view()?.requires(),
@@ -517,8 +579,10 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
         sha256: String::new(),
     };
     match outcome {
-        Err(e) => rec.error = Some(format!("solve failed: {e}")),
-        Ok(out) => {
+        // What it said is on this machine's output (it can name paths); the spot itself is in the record.
+        Err(_) => rec.error = Some("solve panicked: the program's own output has the message".into()),
+        Ok(Err(e)) => rec.error = Some(format!("solve failed: {e}")),
+        Ok(Ok((out, checked))) => {
             rec.device = out.device.into();
             rec.gpu_refused = out.gpu_refused.clone();
             if out.device == "gpu" {
@@ -533,7 +597,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
                 // back to f32 for wide ranges): kept as a failed record, never as labels.
                 rec.error = Some(format!("gpu sums: the solver used {:?}, GPU labels need split", out.gpu_sums));
             } else {
-                match super::facts::check_outputs(&rec.spot, &out.outputs) {
+                match checked {
                     Ok(()) => rec.outputs = Some(out.outputs),
                     Err(r) => rec.error = Some(r.to_string()),
                 }
@@ -541,7 +605,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
         }
     }
     rec.finished = now();
-    Ok(rec)
+    Ok((rec, panicked))
 }
 
 /// A lock file held while the worker runs (created exclusively; removed on drop). One left by a worker that is

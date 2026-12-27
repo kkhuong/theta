@@ -298,6 +298,9 @@ impl Spot {
         if b.seats.is_some_and(|s| !(n + b.folded.len()..=MAX_PLAYERS).contains(&(s as usize))) {
             return Err(format!("beside.seats {:?} with {n} in the pot and {} folded", b.seats, b.folded.len()));
         }
+        if v.payoff != "chip" && b.seats.is_some_and(|s| s as usize > v.behind.len() + v.others.len()) {
+            return Err(format!("beside.seats {:?} with {} players left: everyone dealt in is still in the tournament", b.seats, v.behind.len() + v.others.len()));
+        }
         if v.bunching != "none" {
             let named = b.folded.iter().map(|f| Ok(list_of(&floored(CLASS169, &super::arrays::to_u16s(&f.range)?, 0.0)?))).collect::<Result<Vec<_>, String>>()?;
             if named != v.folded {

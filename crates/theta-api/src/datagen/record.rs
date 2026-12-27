@@ -331,6 +331,9 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
             }
         }
         // The complete spot must be exactly the redrawn spot under the mix.
+        if !mix.draw.has(r.n) {
+            return Err(Refusal::RedrawMismatch(format!("mix {} has no spot {}", r.mix, r.n)));
+        }
         match Spot::new(mix, r.n) {
             Ok(want) if r.spot.same_spot(&want) => redrawn = true,
             Ok(_) => return Err(Refusal::RedrawMismatch(format!("the inputs of spot {} of mix {} are not what it draws", r.n, r.mix))),
