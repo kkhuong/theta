@@ -161,7 +161,9 @@ impl Pack {
         } else {
             (Format::ChipEv, None)
         };
-        let ante = Ante::from_text(v["ante"].as_str().unwrap_or(""));
+        // (A cash game has none unless its pack says one.)
+        let said = v["ante"].as_str().unwrap_or("");
+        let ante = if said.trim().is_empty() && model.contains("cash") { Ante::NONE } else { Ante::from_text(said) };
         let source = Source::RangeLibrary;
         let mut nodes = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -283,7 +285,7 @@ impl Pack {
             (Some(x), None) if ante_type.starts_with("BB_ANTE") => ante(AnteKind::BigBlind, x),
             // (An ante, and not whose; or no word of one.)
             (Some(x), None) => ante(AnteKind::NotStated, x),
-            (None, None) if each.is_none() && of_bb.is_none() => ante(AnteKind::NotStated, 0.0),
+            (None, None) if each.is_none() && of_bb.is_none() && format != Format::Cash => ante(AnteKind::NotStated, 0.0),
             (None, None) => Ante::NONE,
         };
         let mut nodes = Vec::new();
