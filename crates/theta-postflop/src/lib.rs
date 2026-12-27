@@ -140,6 +140,10 @@ pub mod settle;
 pub mod simd;
 pub mod solver;
 pub mod tree;
+/// What each solver can do: one list for the kernels, theta-study and theta-api.
+pub mod support;
+#[cfg(test)]
+mod support_tests;
 /// Suit twins: what a reduced tree reads through a suit swap, checked by whoever reads it.
 pub(crate) mod twins;
 #[cfg(test)]
