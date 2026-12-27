@@ -104,7 +104,8 @@ fn places(v: &Value, at: &str, f: &mut Vec<String>) {
         }),
         Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| {
             // (One player's number alone, too: all stacks changed at once show in the bets.)
-            if x.is_number() && (at.ends_with("/stacks") || at.ends_with("/behind")) {
+            // (So a yes or no in a list, and each end of a rule's range.)
+            if x.is_boolean() || x.is_number() && ["/stacks", "/behind", "/spr"].iter().any(|l| at.ends_with(l)) {
                 f.push(format!("{at}/{i}"));
             }
             places(x, &format!("{at}/{i}"), f)
@@ -126,7 +127,8 @@ fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
 #[test]
 fn every_field_of_a_file_is_needed_and_used() {
     let base = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"});
-    let spots = two_players().into_iter().chain(said_by_the_call().into_iter().map(|(what, more, _)| (what, more))).collect();
+    let ends = json!({"bets": {"turn": {"bet": "66", "raise": "60"}, "river": {"bet": "66"}}, "runout_bets": [{"street": "river", "spr": [0.1, 1.1], "oop": {"bet": "25"}, "ip": {"bet": "25"}}]});
+    let spots = two_players().into_iter().chain(said_by_the_call().into_iter().map(|(what, more, _)| (what, more))).chain([("a runout rule with an end", ends)]).collect();
     every_field(spots, &base, "postflop_solve", &|f| call("postflop_load", &json!({"file": f, "handle": "y", "device": "cpu"})).map(|o| json!([o["game_value"], o["exploitability"], o["root"]])));
 }
 
@@ -194,7 +196,11 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
     let d = theta_runtime::tempdir::TempDir::new("every-field");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     // Places by name, lists as one: each is taken out once, and changed until a spot shows it.
-    let general = |place: &str| place.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/");
+    // (The two ends of a range are two places.)
+    let general = |place: &str| {
+        let (list, end) = place.split_once("/spr").map_or((place, ""), |(l, _)| (l, &place[l.len()..]));
+        list.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/") + end
+    };
     let (mut silent, mut tried) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
     const NAMES: [[&str; 2]; 7] = [["fixed", "hrc"], ["hrc", "de"], ["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["turn", "river"], ["marginal", "separable"], ["auto", "by_hand"]];
     let (mut left, mut asked) = (vec![], std::collections::BTreeMap::<String, bool>::new());
