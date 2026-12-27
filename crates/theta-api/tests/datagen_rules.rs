@@ -82,6 +82,11 @@ fn a_field_more_is_left_alone_and_a_kind_unknown_is_passed_over() {
     assert_eq!((out.json["accepted"].as_u64(), out.json["passed_over"].as_object().unwrap().len(), out.json["unknown_fields"]["weather"].as_u64()), (Some(1), 1, Some(1)), "{}", out.text);
     let out = theta_api::datagen::cli::export_cmd(std::slice::from_ref(&f), &TRAIN, &dir.path().join("out.jsonl")).unwrap();
     assert_eq!(std::fs::read_to_string(dir.path().join("out.jsonl")).unwrap().lines().count(), 1, "{}", out.text);
+    // Another poker game, a list of a later version, a setting of the game this build has no name for: passed over, never read as hold'em's.
+    for (k, x) in [("poker_game", json!("plo4")), ("betting", json!("pot_limit")), ("version", json!(2)), ("bomb_pot", json!(true))] {
+        let e = check_line(&edited(&r, |v| v["inputs"][k] = x), &Expect::default()).unwrap_err();
+        assert!(e.passed_over(), "{k}: {e}");
+    }
 }
 
 #[test]

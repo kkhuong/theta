@@ -22,7 +22,7 @@ kinds() {
     pending && /^#/ { next }
     pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
     /^ *\/\// { next }
-    /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|with_options|with_dead_rivers)\(/ || /build_tree"/ || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
+    /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|new_compressed|with_options|with_dead_rivers)\(/ || /build_tree"/ || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
     /(^|[^A-Za-z_])TreeConfig \{/ && !/(struct|impl|for|->|let) ([a-z_]+::)*TreeConfig \{/ || /\.set_tree_inputs\(/ || /tree_config_mut\(/ || /TreeConfig::default\(/ || /"set_(pot|eff_stack|board|bet_sizes|cap|allin_threshold|range)[ "]/ { print FILENAME, "tree" }
     /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ || /\.payoff = / || /(^|[^_a-z.])set_payoffs\(/ || /Payoffs::(new|build|seat)\(/ { print FILENAME, "payoffs" }
     /\.(set_bunching|restore_bunching|set_bunching_effect)\(/ || /(^|[^_a-z])bunching::set\(/ { print FILENAME, "bunching" }
@@ -62,9 +62,10 @@ X
 fi
 
 # (Checks that must not share the code they check: the reference solver and theta-check.)
-found() { find crates/*/src -name '*.rs' -not -path '*/target*' |
+# An examples folder is one place: its programs are checks and benchmarks, counted together.
+found() { find crates/*/src crates/*/examples -name '*.rs' -not -path '*/target*' |
   grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/reference/' -e '^crates/theta-check/' | sort |
-  while read -r f; do kinds "$f"; done | sort | uniq -c | awk '{print $2 " " $3 " " $1}'; }
+  while read -r f; do kinds "$f"; done | sed -E 's#^(crates/[a-z-]+/examples)/[^ ]*#\1#' | sort | uniq -c | awk '{print $2 " " $3 " " $1}'; }
 [ "${1:-}" = --found ] && { found; exit 0; }
 FOUND=$(found)
 places() { grep -v -e '^#' -e '^ *$' | awk -F' *[|] *' '{print $1 " " $2 " " $3 " " $4}'; }

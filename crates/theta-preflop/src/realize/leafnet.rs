@@ -688,7 +688,7 @@ pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: u64, payoffs
         return wrong("are not data for this net", bad.len(), *i, why.clone());
     }
     let Some(first) = lines.first() else { return Err("no lines of data".into()) };
-    for k in ["tree", "rules"] {
+    for k in ["poker_game", "betting", "tree", "rules"] {
         let of = |l: &serde_json::Value| l["made_for"][k].clone();
         if !of(first).is_string() {
             return wrong("do not say what they were made with", 1, 0, format!("made_for does not say its {k}"));
@@ -701,7 +701,7 @@ pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: u64, payoffs
     let all = |f: &dyn Fn(&serde_json::Value) -> String| lines.iter().map(f).collect::<std::collections::BTreeSet<String>>();
     let word = |v: &serde_json::Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
     Ok(serde_json::json!({
-        "net": "flop-leaf", "pot_players": pot_players, "tree": first["made_for"]["tree"], "rules": first["made_for"]["rules"], "line_form": LINE_FORM,
+        "net": "flop-leaf", "poker_game": first["made_for"]["poker_game"], "betting": first["made_for"]["betting"], "pot_players": pot_players, "tree": first["made_for"]["tree"], "rules": first["made_for"]["rules"], "line_form": LINE_FORM,
         "payoffs": all(&|l| word(&l["made_for"]["payoff"])), "methods": all(&|l| format!("{} {}", word(&l["made_for"]["model"]), word(&l["made_for"]["method"]))),
         "antes": all(&|l| word(&l["made_for"]["ante_type"])), "mixes": all(&|l| word(&l["mix"])), "label_versions": all(&|l| word(&l["label_version"]["version"])),
     }))
@@ -788,7 +788,7 @@ mod tests {
     /// A line as `theta datagen export` writes it, of a two-player chip flop.
     fn exported(n: u64) -> serde_json::Value {
         serde_json::json!({"form": super::LINE_FORM, "n": n, "mix": 3, "net": "flop-leaf", "pot_players": 2, "payoff": "chip", "start": "flop", "oop": [], "ip": [], "label_version": {"version": 1},
-            "made_for": {"net": "flop-leaf", "pot_players": 2, "start": "flop", "payoff": "chip", "game": "any", "tree": "t", "rules": "fixed", "rake": false, "bunching": "none", "ante": 1.0, "ante_type": "big_blind_ante_first", "model": null, "method": null, "method_chosen": null}})
+            "made_for": {"poker_game": "holdem", "betting": "no_limit", "net": "flop-leaf", "pot_players": 2, "start": "flop", "payoff": "chip", "game": "any", "tree": "t", "rules": "fixed", "rake": false, "bunching": "none", "ante": 1.0, "ante_type": "big_blind_ante_first", "model": null, "method": null, "method_chosen": null}})
     }
 
     fn of(n: u64, players: u64, payoff: &str) -> serde_json::Value {
@@ -821,7 +821,7 @@ mod tests {
             }
             assert!(refused(l, 2, &["chip", "icm", "fgs"]).contains("wrong_net"), "{k}");
         }
-        for (k, v) in [("tree", json!("other bets")), ("rules", json!("hrc"))] {
+        for (k, v) in [("poker_game", json!("omaha")), ("betting", json!("pot_limit")), ("tree", json!("other bets")), ("rules", json!("hrc"))] {
             let mut l = exported(2);
             l["made_for"][k] = v;
             assert!(refused(l, 2, &["chip"]).contains(&format!("another {k}")), "{k}");
@@ -838,7 +838,7 @@ mod tests {
         let mut l = exported(1);
         l["form"] = json!(2);
         assert!(refused(l).contains("form 2"));
-        for k in ["net", "pot_players", "start", "payoff", "tree", "rules", "rake", "bunching"] {
+        for k in ["poker_game", "betting", "net", "pot_players", "start", "payoff", "tree", "rules", "rake", "bunching"] {
             let mut l = exported(1);
             l["made_for"].as_object_mut().unwrap().remove(k);
             assert!(refused(l).contains("made_for does not say"), "{k}");

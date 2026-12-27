@@ -247,6 +247,7 @@ pub fn read_line(line: &str) -> Result<(Box<Record>, Vec<String>), Refusal> {
         return Err(Refusal::Unknown(format!("it requires {w}, which this build does not know")));
     }
     check_seal(line).map_err(Refusal::Checksum)?;
+    theta_runtime::poker::solved(&v["inputs"]).map_err(Refusal::Unknown)?;
     // A list of a newer form, or one with a setting this build has no name for, is another game than this build would read.
     if let Err(e) = super::form::List::parse(&v["inputs"]) {
         let newer = v["inputs"]["version"].as_u64().is_some_and(|n| n > theta_study::spots::resolved::VERSION as u64);
@@ -372,7 +373,7 @@ pub fn shard_header(mix: &Mix, name: &ShardName, records_sha256: &str) -> Value 
 pub fn made_for(mix: &Mix) -> Value {
     let t = &mix.tags;
     serde_json::json!({
-        "net": t.net, "pot_players": t.pot_players, "start": t.start, "payoff": t.payoff, "game": t.game, "tree": t.tree, "ante": t.ante, "blinds": t.blinds,
+        "poker_game": theta_runtime::poker::GAME, "betting": theta_runtime::poker::BETTING, "net": t.net, "pot_players": t.pot_players, "start": t.start, "payoff": t.payoff, "game": t.game, "tree": t.tree, "ante": t.ante, "blinds": t.blinds,
         "accuracy_target_pct": t.accuracy_target_pct, "engine": mix.engine,
     })
 }

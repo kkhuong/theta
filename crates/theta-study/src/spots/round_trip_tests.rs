@@ -1138,3 +1138,37 @@ fn a_model_on_a_small_file_changes_nothing_when_it_is_refused() {
     assert_eq!(state(), with);
     close(&json!({"handle": handle})).unwrap();
 }
+
+/// Pio's `set_rake` reads 32-bit numbers, so after it the game of Theta's kernel is not the list's any more, though the text was the same: said on saving
+/// (until 2026-12-26 it was saved, and the file never opened). Pio's own algorithms are solved with that very number, and their files say it.
+#[test]
+fn a_file_opens_with_the_rake_its_game_has() {
+    let d = theta_runtime::tempdir::TempDir::new("rake-32");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    for (algorithm, fraction) in [(None, 0.05), (Some("pio_cfr"), f64::from(0.05f32))] {
+        for cap in [None, Some(3.3)] {
+            let mut a = request("f32", "full", "none", "cpu");
+            a.rake = Some(serde_json::from_value(json!({"fraction": 0.05, "cap": cap})).unwrap());
+            if let Some(name) = algorithm {
+                (a.algorithm, a.device, a.storage) = (Some(name.into()), None, None);
+            }
+            let h = register(None, build_and_solve(&a, None).unwrap().0);
+            let saved = || save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false);
+            let opens = || {
+                let open = load_spot(&file, false, None).unwrap();
+                assert_eq!(open.inputs.as_ref().unwrap().rake.as_ref().unwrap().fraction, fraction);
+                assert_eq!(open.engine.game(|g| g.rake_fraction).unwrap(), fraction);
+            };
+            saved().unwrap();
+            opens();
+            upi(&json!({"handle": h, "commands": format!("set_rake 0.05 {}", cap.unwrap_or(1e9))})).unwrap();
+            if algorithm.is_none() {
+                assert!(saved().unwrap_err().contains("changed this spot's rake"), "{cap:?}");
+            } else {
+                saved().unwrap();
+                opens();
+            }
+            spots().remove(&h);
+        }
+    }
+}

@@ -108,8 +108,10 @@ pub fn trainer_line(r: &Record) -> Result<Value, String> {
 /// What a label was made for, in one object: a data file and a net trained on it say this of themselves. The payoff's method is the
 /// one the solve used (`method`) and why (`method_chosen`), as in a saved game.
 pub fn made_for(r: &Record, v: &View) -> Value {
-    let model = &r.spot.inputs.json()["payoffs"]["model"];
+    let list = r.spot.inputs.json();
+    let model = &list["payoffs"]["model"];
     json!({
+        "poker_game": list["poker_game"], "betting": list["betting"],
         "net": r.tags.net, "pot_players": v.weights.len(), "start": v.street(), "payoff": v.payoff, "game": r.tags.game, "tree": r.spot.beside.menu,
         "ante": v.ante.0, "ante_type": v.ante.1, "rake": v.most_rake > 0.0, "bunching": v.bunching,
         "model": model["name"], "method": model["method"], "method_chosen": model["method_chosen"], "rules": r.spot.inputs.rules(),

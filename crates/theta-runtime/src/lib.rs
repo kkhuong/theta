@@ -43,6 +43,8 @@ pub mod jmath;
 #[cfg(all(feature = "metal", target_os = "macos"))]
 pub mod metal_submit;
 pub mod programs;
+/// Which poker game a file is of.
+pub mod poker;
 pub mod os;
 pub mod registry;
 pub mod resources;

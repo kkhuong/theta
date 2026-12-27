@@ -337,12 +337,13 @@ pub fn fingerprint_of(game: &Game) -> String {
     fingerprint(game, &decisions(&game.root, game.ctx.cfg.chip))
 }
 
-/// The game as it was built, in one number: SHA-256 over the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the
+/// The game as it was built, in one number: SHA-256 over the poker game (`theta_runtime::poker`), the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the
 /// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
 /// the ends pay is not in it (`settings.pot_worth`), as in the two-player file.
 fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
+    h.update(theta_runtime::poker::in_a_fingerprint());
     let c = &game.ctx.cfg;
     c.board.iter().for_each(|&x| h.update(crate::cards::card_str(x)));
     h.update([0]);

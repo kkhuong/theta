@@ -114,7 +114,7 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
     // (After the flop the table has the blinds the solve took, also where nobody named them: only the caller knows.)
     let hand = if meta["kind"] == "preflop" { table } else { &Value::Null };
     let mut s = json!({
-        "kind": meta["kind"], "players": first(&[&game["players"], &table["players"]]),
+        "kind": meta["kind"], "poker_game": crate::poker::GAME, "betting": crate::poker::BETTING, "players": first(&[&game["players"], &table["players"]]),
         "stacks": stacks, "effective_stack": first(&[&game["effective_stack"], &json!(second)]),
         "big_blind": first(&[&more["big_blind"], &hand["big_blind"]]), "ante": first(&[&more["ante"], &hand["ante"]]), "positions": first(&[&more["positions"], &table["positions"]]),
         "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],

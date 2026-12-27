@@ -114,7 +114,7 @@ fn next_stamp() -> u64 {
 /// How `Game::with_options` builds the tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuildOptions {
-    /// 16-bit regrets and strategy sums from the start (`Game::new_compressed`).
+    /// 16-bit regrets and strategy sums from the start (no f32 rows are ever made).
     pub compressed: bool,
     /// Build only one turn / river card of each suit-isomorphic class (postflop-solver's suit
     /// isomorphism): a monotone flop needs about a third of the memory, a two-tone flop about
@@ -219,7 +219,8 @@ impl Game {
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
     /// allocating the f32 vectors): about half the memory of `new`.
-    pub fn new_compressed(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
+    #[cfg(test)]
+    pub(crate) fn new_compressed(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
         Game::build(cfg, ranges, true, false, None)
     }
 
