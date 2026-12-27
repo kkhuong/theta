@@ -31,6 +31,7 @@ crates/theta-study/src/spots/resolved.rs | bunching | 1 | setup | the game of th
 crates/theta-study/src/spots/resolved.rs | game | 2 | setup | the game of the list, for programs; the list of a call: an empty engine reads it as a solve does
 crates/theta-study/src/spots/resolved.rs | rake | 1 | setup | the game of the list, for programs: the prizes put on
 crates/theta-api/src/postflop/multiway.rs | game | 1 | setup | 3+ way: the game of the list, through Spot::game
+crates/theta-api/src/datagen/solve.rs | game | 1 | setup | the labels of the leaf net: the games of a record's list, through Inputs::game
 crates/theta-play/src/exact.rs | game | 1 | setup | Play: a street played exactly, through Spot::game
 crates/theta-postflop/src/realize.rs | game | 3 | setup | realization and the labels of the leaf net, through Spot::game
 crates/theta-postflop/src/realize3.rs | game | 2 | setup | the same for three players
