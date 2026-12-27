@@ -264,13 +264,14 @@ impl<'a> IntoIterator for &'a BoardCards {
 /// Parse a board such as `Ks7h2d`, `Ks 7h 2d` or `Ks,7h,2d` (hiros-rs; any number of cards, no repeats).
 pub fn parse_board(s: &str) -> Result<Vec<Card>, String> {
     let compact: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
-    // (Not ASCII: a card's two bytes could be half a letter.)
-    if compact.len() % 2 != 0 || !compact.is_ascii() {
+    if compact.len() % 2 != 0 {
         return Err(format!("bad board '{s}'"));
     }
     let mut out = Vec::new();
     for i in (0..compact.len()).step_by(2) {
-        let c = parse_card(&compact[i..i + 2]).ok_or_else(|| format!("bad card '{}'", &compact[i..i + 2]))?;
+        // (None: half of a letter that is not ASCII.)
+        let card = compact.get(i..i + 2).ok_or_else(|| format!("bad board '{s}'"))?;
+        let c = parse_card(card).ok_or_else(|| format!("bad card '{card}'"))?;
         if out.contains(&c) {
             return Err(format!("duplicate card {}", card_str(c)));
         }
