@@ -1,3 +1,5 @@
+//! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+//!
 //! The spot sampler shared by `leafnet_data` (training data) and `leafnet_icm_eval` (accuracy
 //! against exact ICM solves): random preflop ranges, tournaments around a heads-up pot, and the
 //! ICM flop solver.

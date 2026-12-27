@@ -291,10 +291,10 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     if !super::labels::whole_commit(&o.built.git) {
         return Err(format!("built from {:?}: records name the whole commit of their program's checkout (40 hex digits)", o.built.git));
     }
-    if o.built.clean {
-        super::labels::Labels::builtin().allows(mix.label_version, &o.built.solver)?;
-    } else if !o.allow_proposed || mix.entry.status != "proposed" || !store.keeps_private() {
-        return Err("this program is not its checkout's commit (uncommitted changes, or built before the last one): commit and build again; a trial of a proposed mix may run into a folder (--allow-proposed --dry-run DIR)".into());
+    if let Err(why) = super::labels::Labels::builtin().made_by(mix.label_version, &o.built) {
+        if !o.allow_proposed || mix.entry.status != "proposed" || !store.keeps_private() {
+            return Err(format!("{why}. It can run a trial: a proposed mix, into a folder (--allow-proposed --dry-run DIR)"));
+        }
     }
     if mix.tags.visibility == "private" && !store.keeps_private() {
         return Err(format!("mix {} is private: its records stay on this machine (--dry-run DIR), never in {}", o.mix, store.describe()));

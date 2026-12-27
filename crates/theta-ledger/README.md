@@ -1,5 +1,7 @@
 # theta-ledger: the shared spot ledger
 
+Old generator (`leafnet_data`): its lines are refused by the trainers; use `theta datagen`, whose blocks and slots need no ledger.
+
 Which spot numbers of which leaf-net dataset are claimed, done, failed or skipped, so several machines split the
 data work without duplicates or gaps (the owner, 2026-12-21). Usage: docs/USAGE.md section 20. Std + serde only.
 

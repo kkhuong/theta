@@ -325,10 +325,10 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
         if r.label_version != mix.label_version {
             return Err(Refusal::WrongLabels(format!("label version {}, mix {} asks for {}", r.label_version, r.mix, mix.label_version)));
         }
-        if r.code.clean {
-            Labels::builtin().allows(mix.label_version, &r.code.solver).map_err(Refusal::WrongLabels)?;
-        } else if expect.converged || mix.entry.status != "proposed" {
-            return Err(Refusal::WrongLabels("made by a checkout with uncommitted changes: a trial, never labels".into()));
+        if let Err(why) = Labels::builtin().made_by(mix.label_version, &r.code) {
+            if expect.converged || mix.entry.status != "proposed" {
+                return Err(Refusal::WrongLabels(format!("{why}: a trial, never labels")));
+            }
         }
         // The complete spot must be exactly the redrawn spot under the mix.
         match Spot::new(mix, r.n) {

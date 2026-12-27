@@ -214,7 +214,7 @@ pub fn solve_flop_evs_curve(
 /// Where a flop solve's time goes (process CPU seconds, so meaningful with one solver thread) and, when
 /// `snapshots` is set, the hand EVs at every exploitability check: what a solve stopped at that check would
 /// have returned (DCFR's averages do not depend on when the solve stops). For the training-data tools
-/// (`leafnet_data`, `datagen_probe`): the label noise of a stopping rule and the cost of each phase.
+/// (`solve_full`, `leafnet_data`): the label noise of a stopping rule and the cost of each phase.
 #[derive(Clone, Debug, Default)]
 pub struct FlopTrace {
     pub snapshots: bool,

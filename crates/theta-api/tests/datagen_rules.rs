@@ -115,19 +115,22 @@ fn labels_of_another_solver_or_of_a_changed_checkout_are_refused() {
         f(&mut r);
         r
     };
-    assert_eq!(code(&edit(&|r| r.code.solver = "a".repeat(40))), "wrong_labels");
-    assert_eq!(code(&edit(&|r| r.code.solver += "-dirty")), "wrong_labels");
     assert_eq!(code(&edit(&|r| r.code.git += "-dirty")), "wrong_labels");
     assert_eq!(code(&edit(&|r| r.code.git.truncate(12))), "wrong_labels");
     assert_eq!(code(&edit(&|r| r.label_version = 2)), "wrong_labels");
-    // A trial of a changed checkout says so: it can be read, never trained on, and never in an open mix.
-    let trial = edit(&|r| (r.code.clean, r.code.solver) = (false, "a".repeat(40)));
-    assert!(check(&trial, &Expect::default()).is_ok());
-    assert_eq!(refusal(&trial, &TRAIN), "wrong_labels");
+    // Trials, of a changed checkout or of a solver on no list: they can be read, are never trained on, and never in an open mix.
     let mut v: serde_json::Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
     v["mixes"][0]["status"] = json!("open");
     let open = mixes::parse(&v.to_string()).unwrap();
-    assert_eq!(validate_line(&line(&trial), &open, blocks(), &Expect::default()).unwrap_err().code(), "wrong_labels");
+    let trials: [&dyn Fn(&mut Record); 4] = [&|r| (r.code.clean, r.code.solver) = (false, "a".repeat(40)), &|r| r.code.clean = false, &|r| r.code.solver = "a".repeat(40), &|r| r.code.solver += "-dirty"];
+    for f in trials {
+        let trial = edit(f);
+        assert!(check(&trial, &Expect::default()).is_ok());
+        assert_eq!(refusal(&trial, &TRAIN), "wrong_labels");
+        assert_eq!(validate_line(&line(&trial), &open, blocks(), &Expect::default()).unwrap_err().code(), "wrong_labels");
+        assert_eq!(theta_api::datagen::export::trainer_line(&trial).unwrap()["trial"], true);
+    }
+    assert_eq!(theta_api::datagen::export::trainer_line(&good_record(1, 33)).unwrap()["trial"], false);
 }
 
 /// What the solve ran with is compared with what the recipe asks for.
@@ -246,6 +249,7 @@ fn sums_gains_and_targets_are_worked_out_again() {
 /// A list of real situations: drawn from a file the recipe pins, private by a mark no upload passes, readable without the file.
 #[test]
 fn a_private_list_is_solved_here_and_never_uploaded() {
+    fixed_rules();
     let dir = TempDir::new("datagen-list");
     let payoff = json!({"kind": "icm", "ladder": [2.0, 2.0, 2.0, 0.5], "players_left": 5, "stacks_bb": [20.0, 31.5, 8.0, 14.0, 60.0], "model": null});
     let spot = |board: &str| json!({"board": board, "pot_bb": 5.5, "players": [{"seat": "BB", "behind_bb": 20.0, "range": "22+,A2+,K9s+"}, {"seat": "BTN", "behind_bb": 31.5, "range": "55+,ATs+,KQo"}],

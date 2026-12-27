@@ -78,6 +78,8 @@ pub fn trainer_line(r: &Record) -> Result<Value, String> {
         "label_version": {"version": r.label_version, "engine_commit": r.code.git, "solver": r.code.solver, "rounding": s.rounding, "averaging": s.averaging,
                           "target_pct": run.target.accuracy_pct, "max_iterations": run.target.max_iterations, "tree": b.menu},
         "made_for": made_for(r, &v),
+        // Made by a program whose answers are no labels: the trainers take it for a trial of their own only.
+        "trial": super::labels::Labels::builtin().made_by(r.label_version, &r.code).is_err(),
     });
     if !list["rake"].is_null() {
         line["rake"] = list["rake"].clone();

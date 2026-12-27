@@ -72,6 +72,11 @@ impl Labels {
     }
 
     /// Whether `solver`'s labels are version `version`'s; else why not.
+    /// Whether a program makes labels of `version`; else what it makes are trials, and why.
+    pub fn made_by(&self, version: u32, b: &Built) -> Result<(), String> {
+        if b.clean { self.allows(version, &b.solver) } else { Err("the program is not its checkout's commit (uncommitted changes, or built before the last one)".into()) }
+    }
+
     pub fn allows(&self, version: u32, solver: &str) -> Result<(), String> {
         if !whole_commit(solver) {
             return Err(format!("solver {solver:?}: the id of a clean checkout's solver (40 hex digits; -dirty is refused)"));
