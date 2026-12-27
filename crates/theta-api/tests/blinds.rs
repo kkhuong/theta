@@ -237,6 +237,38 @@ fn nothing_about_an_ante_is_guessed() {
     }
 }
 
+/// No ante is an answer: 0 needs no payer, a saved hand or spot with it opens as a call and is solved again as it is, and a cash game says it by itself.
+#[test]
+fn no_ante_is_an_answer() {
+    let d = TempDir::new("no-ante");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let hand = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 200, "threads": 1, "abstraction": "classes", "save": at("hand.theta")});
+    call("nash", &hand).unwrap();
+    let setup = call("hand_config", &json!({"path": at("hand.theta")})).unwrap();
+    let mut again = setup["nash"].clone();
+    assert_eq!(again["ante"], 0.0, "{setup}");
+    again["iterations"] = json!(200);
+    call("nash", &again).unwrap_or_else(|e| panic!("{e}: {again}"));
+    let fgs = json!({"pot": 4, "stack": 10, "ante": 0, "small_blind": 0.5, "big_blind": 1, "bunching": "none", "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table": {"table_stacks": [20, 10, 14], "seats": [2, 0]}});
+    let first = call("postflop_solve", &with(&with(&two(), fgs), json!({"save": at("spot.theta")}))).unwrap();
+    let opened = call("postflop_load", &json!({"file": at("spot.theta"), "device": "cpu"})).unwrap();
+    let mut spot = opened["spot"].clone();
+    assert_eq!((spot["ante"].as_f64(), spot.get("ante_type")), (Some(0.0), None));
+    for (k, v) in [("max_iterations", json!(20)), ("accuracy", json!(0)), ("threads", json!(1))] {
+        spot[k] = v;
+    }
+    assert_eq!(call("postflop_solve", &spot).unwrap()["game_value"], first["game_value"]);
+    // A cash game's preset, before the flop and after it.
+    let mut cash = json!({"stacks": [300, 300, 300], "tree": {"type": "simple"}});
+    theta_study::cash::require("wa-1-3").unwrap().apply(&mut cash, false).unwrap();
+    assert_eq!((&cash["ante"], cash.get("ante_type")), (&json!(0), None));
+    call("hand_config", &json!({"nash": cash})).unwrap();
+    for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
+        let v = call(op, &with(&a, json!({"cash": "wa-1-3"}))).unwrap();
+        assert!(!v["warnings"].to_string().contains("ante"), "{op}: {}", v["warnings"]);
+    }
+}
+
 /// One name each: the places they had until 2026-12-26 are refused, and so are blinds that cannot be.
 #[test]
 fn one_name_each() {
@@ -313,6 +345,28 @@ fn a_cached_answer_has_the_callers_words() {
         }
     }
     assert!(cached >= 2, "the cache answered {cached} times: this test asks nothing of it");
+    // An answer in the cache is none for a call that leaves something about its ante out.
+    let level = |a: f64| json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": {"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": a}});
+    let table = json!({"pot": 4, "stack": 10, "bunching": "none", "table": {"table_stacks": [20, 10, 14], "seats": [2, 0]}});
+    let mut seated = with(&three(), json!({"pot": 4, "bunching": "none", "table_stacks": [20, 10, 14]}));
+    for (i, (seat, stack)) in [(1, 10), (2, 14), (0, 20)].into_iter().enumerate() {
+        (seated["players"][i]["seat"], seated["players"][i]["stack"]) = (json!(seat), json!(stack));
+    }
+    let hand = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "iterations": 5});
+    for (op, a) in [("nash", hand), ("postflop_solve", with(&two(), table)), ("postflop_solve_multiway", seated)] {
+        for full in [json!({"ante": 1, "ante_type": "regular"}), json!({"ante": 0, "ante_type": "regular", "equity": level(2.0)}), json!({"ante": 0, "equity": level(0.0)})] {
+            let full = with(&a, full);
+            theta_api::call(op, &full).unwrap_or_else(|e| panic!("{op}: {e}"));
+            let again = theta_api::call(op, &full).unwrap().json;
+            assert!(again["cached"].is_object() || again["cached"] == true, "{op}: this test needs the answer in the cache");
+            for k in ["/ante_type", "/ante", "/equity/next_level/ante"] {
+                let (at, name) = k.rsplit_once('/').unwrap();
+                let mut less = full.clone();
+                let Some(_) = less.pointer_mut(at).and_then(|o| o.as_object_mut()).and_then(|o| o.shift_remove(name)) else { continue };
+                assert!(theta_api::call(op, &less).is_err(), "{op} without {k}: answered from the cache, {full}");
+            }
+        }
+    }
 }
 
 /// The ante beside them, under chip EV and ICM: the same answer and the same fingerprint, whatever it is; the list, the summary and the opened spot have it,

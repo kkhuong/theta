@@ -59,6 +59,7 @@ eq('all rows', M.levelRows({ ...form, levels: Array(12).fill(live[0]) }, { all: 
 eq('problem: stack', M.matchProblem({ ...form, stack: 40000 }), 'Starting stack: at most 32,767 chips');
 eq('problem: half a hand', M.matchProblem({ ...form, pace: 'hands', every: 2.5 }), 'Hands per level: a whole number');
 eq('problem: none', M.matchProblem(form), null);
+eq('a custom ante is asked for', [{}, { anteBb: 0.2 }, { anteBb: 0.2, anteType: 'bb' }, { anteBb: 0 }].map((x) => [M.sessionProblem({ stackBb: 40, ante: 'custom', anteBb: '', anteType: '', ...x }), M.sessionBlinds('custom', x)]), [['Ante: enter its size, 0 for none', '100/200(?)'], ['Ante: choose who posts it', '100/200(?)'], [null, '100/200(40)'], [null, '100/200']]);
 eq('problem: session stack', M.sessionProblem({ stackBb: 5, ante: 'none' }), 'Stack: 10 to 200bb');
 const requests = {
   match_time: M.matchArgs(form),

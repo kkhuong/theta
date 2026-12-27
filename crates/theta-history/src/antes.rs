@@ -173,14 +173,14 @@ fn settle(hand: &mut Hand) {
             } else {
                 at(false) < at(true)
             };
-            hand.ante_type = if ante_first {
+            hand.ante_type = Some(if ante_first {
                 AnteType::BigBlindAnteFirst
             } else {
                 AnteType::BigBlindBlindFirst
-            };
+            });
         }
         _ => {
-            hand.ante_type = AnteType::Regular;
+            hand.ante_type = Some(AnteType::Regular);
             // Everyone posts the ante, or what they have.
             if let Some(i) =
                 (0..n).find(|&i| (paid[i] - largest.min(hand.seats[i].stack)).abs() > 1e-9)
@@ -196,10 +196,15 @@ fn settle(hand: &mut Hand) {
     hand.antes = paid;
 }
 
-/// A parsed hand with its antes settled (HRC mode: as parsed).
+/// A parsed hand with its antes settled (HRC mode: as parsed, and who posted them).
 pub(crate) fn settled(hand: Result<Hand, String>) -> Result<Hand, String> {
     let mut hand = hand?;
-    if !theta_runtime::compat::hrc() {
+    if theta_runtime::compat::hrc() {
+        let mut read = hand.clone();
+        settle(&mut read);
+        // (More than one posted it: every player's, though one who sat out posted none, as HRC takes it.)
+        hand.ante_type = read.ante_type.filter(|k| read.unsolvable.is_none() || *k == AnteType::Regular);
+    } else {
         settle(&mut hand);
     }
     Ok(hand)

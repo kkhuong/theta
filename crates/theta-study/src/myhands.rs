@@ -314,7 +314,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let mut not_graded: Option<&str> = None;
         // Preflop, push/fold.
         if let Some(r) = reviewed.iter().find(|r| r["id"].as_str() == Some(id.as_str())) {
-            let push_fold = line::push_fold_decision(h, hero, &antes_of(h));
+            let push_fold = if ante_unsaid(h) { Err(ANTE_UNSAID) } else { line::push_fold_decision(h, hero, &antes(h)) };
             if let (Some(_), Err(reason)) = (r["eq_diff"].as_f64(), push_fold) {
                 not_graded = Some(reason);
                 *not_push_fold.entry(reason).or_default() += 1;
@@ -459,7 +459,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
     })
 }
 
-/// The ante each player posted: every player's, or the big blind's alone (`ante_type`), and no more than the stack; a big
+/// Why a hand is not graded: its pot is not known.
+const ANTE_UNSAID: &str = "the hand does not say who posted its ante";
+
+fn ante_unsaid(h: &Value) -> bool {
+    h["ante"].as_f64().is_some_and(|x| x > 0.0) && h["ante_type"].is_null() && !h["antes"].is_array()
+}
+
+/// The ante each player posted, none where the hand does not say who did ([`ante_unsaid`]): every player's, or the big blind's alone (`ante_type`), and no more than the stack; a big
 /// blind who posts the blind first has the ante from what is left.
 fn antes(h: &Value) -> Vec<f64> {
     let n = h["players"].as_array().map_or(0, |p| p.len());
@@ -471,7 +478,8 @@ fn antes(h: &Value) -> Vec<f64> {
     let blind = h["big_blind"].as_f64().unwrap_or(0.0);
     (0..n)
         .map(|i| match h["ante_type"].as_str() {
-            None | Some("regular") => ante.min(stack(i)),
+            None => 0.0,
+            Some("regular") => ante.min(stack(i)),
             Some(_) if i + 1 != n => 0.0,
             Some("bb_blind_first") => ante.min((stack(i) - blind).max(0.0)),
             Some(_) => ante.min(stack(i)),
@@ -487,7 +495,7 @@ fn heads_up_flop(h: &Value) -> Option<(usize, usize)> {
     let pf = preflop(h);
     let antes = antes(h);
     let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
-    if live.len() != 2 || !live.contains(&hero) {
+    if live.len() != 2 || !live.contains(&hero) || ante_unsaid(h) {
         return None;
     }
     if h["board"].as_array().is_none_or(|b| b.is_empty()) {
@@ -587,15 +595,9 @@ fn raisers(h: &Value) -> Vec<usize> {
     out
 }
 
-/// The ante each player posted.
-fn antes_of(h: &Value) -> Vec<f64> {
-    let ante = h["ante"].as_f64().unwrap_or(0.0);
-    h["players"].as_array().into_iter().flatten().map(|p| ante.min(p["stack"].as_f64().unwrap_or(0.0))).collect()
-}
-
 /// Ante and blind of each player, no more than the stack.
 fn posted(h: &Value) -> Vec<f64> {
-    let mut out = antes_of(h);
+    let mut out = antes(h);
     let n = out.len();
     if n < 2 {
         return out;
@@ -647,8 +649,7 @@ fn postflop_review(
         if h["ante"].is_number() {
             spot["ante"] = h["ante"].clone();
             if h["ante"].as_f64().is_some_and(|x| x > 0.0) {
-                // (A hand read before 2026-12-26 names only the big blind's; every player's was its word for the rest.)
-                spot["ante_type"] = json!(h["ante_type"].as_str().unwrap_or("regular"));
+                spot["ante_type"] = h["ante_type"].clone();
             }
         }
     }
@@ -1606,6 +1607,29 @@ mod tests {
         assert_eq!(names(4, false), ["CO", "BTN", "SB", "BB"]);
         assert_eq!(names(4, true), ["HJ", "CO", "BTN", "BB"]);
         assert_eq!(names(2, false), ["BTN", "BB"]);
+    }
+
+    /// A big blind ante is one player's: nine players and one of 100 put 100 in, not 900. One that nobody is said to have posted is no guess: not graded.
+    #[test]
+    fn who_posts_the_ante_is_asked_of_the_hand() {
+        let hand = |kind: Value, last: f64| {
+            let stacks: Vec<Value> = (0..9).map(|i| json!({"stack": if i == 8 { last } else { 3000.0 }})).collect();
+            json!({"hero": 0, "players": stacks, "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": kind, "actions": [], "board": []})
+        };
+        let sum = |h: &Value| (antes(h).iter().sum::<f64>(), posted(h).iter().sum::<f64>());
+        assert_eq!(sum(&hand(json!("regular"), 3000.0)), (900.0, 1050.0));
+        assert_eq!(sum(&hand(json!("bb_blind_first"), 3000.0)), (100.0, 250.0));
+        assert_eq!(sum(&hand(json!("bb_ante_first"), 3000.0)), (100.0, 250.0));
+        // Short of both: what is left after the blind.
+        assert_eq!(sum(&hand(json!("bb_blind_first"), 130.0)), (30.0, 180.0));
+        let unsaid = hand(Value::Null, 3000.0);
+        assert!(ante_unsaid(&unsaid) && !ante_unsaid(&hand(json!("regular"), 3000.0)));
+        // Prizes a big blind is worth, by the pot of the hand.
+        let worth = |kind: &str| {
+            let h = hand(json!(kind), 3000.0);
+            line::prizes_per_bb(&h, &[50.0, 30.0, 20.0], 0, 8, &posted(&h)).unwrap()
+        };
+        assert!((worth("regular") - worth("bb_blind_first")).abs() > 1e-4, "{} {}", worth("regular"), worth("bb_blind_first"));
     }
 
     #[test]

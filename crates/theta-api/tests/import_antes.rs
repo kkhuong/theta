@@ -83,3 +83,26 @@ fn my_hands_flop_pot_with_a_big_blind_ante() {
     eprintln!("pot {}, stack {}", spot["pot"], spot["stack"]);
     assert_eq!((spot["pot"].as_f64(), spot["stack"].as_f64()), (Some(1300.0), Some(7300.0)));
 }
+
+/// A tournament before its antes start: the hand has none, says 0 and asks nothing, for every site's reader. (No reader takes a cash hand: HRC's do not.)
+#[test]
+fn a_hand_without_an_ante_says_none() {
+    compat::set(Compat::Fixed);
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../theta-history/tests/data/history/samples");
+    let mut sites = std::collections::BTreeSet::new();
+    for file in std::fs::read_dir(folder).unwrap() {
+        let path = file.unwrap().path().to_string_lossy().into_owned();
+        // (The damaged ones are for the readers' own tests.)
+        if path.contains("damaged") {
+            continue;
+        }
+        let Ok(out) = theta_api::call("import_hands", &json!({"path": path})) else { continue };
+        for h in out.json["hands"].as_array().unwrap().iter().filter(|h| h["ante"] == 0.0 && h["nash"].is_object()) {
+            assert!(h["nash"]["ante"] == 0.0 && h["nash"].get("ante_type").is_none() && h.get("ante_type").is_none(), "{h}");
+            if sites.insert(h["site"].to_string()) {
+                theta_api::call("hand_config", &json!({"nash": h["nash"]})).unwrap_or_else(|e| panic!("{path}: {e}"));
+            }
+        }
+    }
+    assert!(sites.len() >= 18, "{sites:?}");
+}

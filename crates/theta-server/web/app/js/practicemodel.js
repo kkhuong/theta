@@ -138,6 +138,7 @@ export function anteFact(item) {
   // Exact to 1/1000 bb (0.125bb each, not 0.13).
   const x = (Math.round((a / big) * 1000) / 1000).toFixed(3).replace(/\.?0+$/, '');
   if (String(item.ante_type).startsWith('bb_')) return { t: 'Ante', v: `BB ${x}bb`, tip: 'The big blind posts the ante for the table, as the hand history has it' };
+  if (item.ante_type !== 'regular') return { t: 'Ante', v: `${x}bb`, tip: 'The hand does not say who posted it' };
   return { t: 'Ante', v: `${x}bb each`, tip: 'The ante each player put in from the stack, as the hand history has it' };
 }
 

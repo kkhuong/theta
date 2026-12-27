@@ -113,6 +113,16 @@ eq('nobody chosen', [p.nextLevel.from, p.nextLevel.ante], ['', '']);
 T.changeAnte(p, () => { p.anteMode = 'all'; });
 T.changeAnte(p, () => { p.anteMode = 'none'; });
 eq('None after every player', p.nextLevel.from, 'regular');
+// No ante is one click and no question; a cash game says it by itself.
+{
+  const C = await import(pathToFileURL(path.join(jsDir, 'cash.js')).href);
+  const none = { ...T.defaultForm(), players: 3, stacks: [8, 14, 11], left: 3, payouts: '50, 30, 20' };
+  T.changeAnteMode(none, 'none');
+  const sentNone = await T.argsOf(none);
+  const cash = await C.argsOf({ ...C.defaultCashForm(), players: 3, stacks: [100, 140, 110] }, await T.capSettings());
+  eq('no ante', [[sentNone.ante, sentNone.ante_type], [cash.ante, cash.ante_type]], [[0, undefined], [0, undefined]]);
+  eq('no ante, opened again', (await T.argsOf(await formFromArgs('tournament', sentNone, 'x'))).ante, 0);
+}
 // The quick form too.
 const Q = await import(pathToFileURL(path.join(jsDir, 'tourney.js')).href);
 const quick = async (x) => { try { const a = await Q.requestOf({ ...Q.defaultQuick(), anteKind: 'bb', ante: 2000, players: 3, stacks: [16000, 28000, 22000], left: 3, payouts: [50, 30, 20], ...x }); return [a.small_blind, a.ante]; } catch (e) { return e.arg; } };

@@ -20,7 +20,7 @@ fn review() -> Value {
     let table = json!({"board": "Ks7d2c", "pot_bb": 7.85, "to_call_bb": 1.95, "behind_bb": 36.8, "at": 2,
                        "line": [{"street": 1, "player": 1, "name": "Check"}, {"street": 1, "player": 0, "name": "b33 (1.95bb)"}]});
     let replay = |h: &str| {
-        json!({"hand": h, "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "ante": 12.5, "players": [{"stack": 4000.0}, {"stack": 4000.0}],
+        json!({"hand": h, "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "ante": 12.5, "ante_type": "regular", "players": [{"stack": 4000.0}, {"stack": 4000.0}],
         "actions": [{"street": 0, "player": 0, "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "verb": "call", "amount": 120.0}]})
     };
     json!({
