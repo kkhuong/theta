@@ -7,7 +7,7 @@ use super::draw::{DrawV1, DrawV2};
 use super::draw_list::ListDraw;
 use super::draw_v3::DrawV3;
 use super::draw_v4::DrawV4;
-use super::drawn::{Bunching, Drawn, Stakes};
+use super::drawn::{CountFolded, Drawn, Stakes};
 use super::labels::Labels;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -97,7 +97,7 @@ pub struct Engine {
     pub storage: String,
     pub rounding: String,
     pub check_every: u32,
-    pub bunching: Bunching,
+    pub bunching: CountFolded,
 }
 
 impl Tags {

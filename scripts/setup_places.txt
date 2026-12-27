@@ -28,10 +28,11 @@ crates/theta-study/src/spots/bunching.rs | bunching | 1 | setup | the folded pla
 crates/theta-study/src/spots/exploit.rs | trust | 2 | setup | trust the read: set on the open spot; the file has it with the numbers
 crates/theta-study/src/spots/icm.rs | payoffs | 1 | setup | what the ends of the list pay
 crates/theta-study/src/spots/resolved.rs | bunching | 1 | setup | the game of the list, for programs
+crates/theta-study/src/spots/resolved.rs | game | 1 | setup | the list of a call, for programs: an empty engine reads the call as a solve does
 crates/theta-study/src/spots/resolved.rs | payoffs | 1 | setup | the game of the list, for programs
 crates/theta-study/src/spots/setup.rs | game | 1 | setup | the size of a player model, counted
 crates/theta-study/src/spots/setup.rs | tree | 6 | setup | what was typed, filled in; a .theta file's tree
-crates/theta-postflop/src/payoff.rs | payoffs | 1 | engine | set_icm and set_utility end here
+crates/theta-postflop/src/payoff.rs | payoffs | 2 | engine | set_icm and set_utility end here; a solved game's payoffs set aside while its chip EV is read, then put back
 crates/theta-postflop/src/problem.rs | trust | 2 | engine | what is attached to a spot, copied to its twin
 crates/theta-postflop/src/rnr.rs | trust | 1 | engine | set_trust itself
 crates/theta-postflop/src/solver.rs | bunching | 1 | engine | set_bunching itself

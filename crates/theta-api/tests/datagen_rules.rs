@@ -38,6 +38,7 @@ fn a_record_with_any_field_missing_is_refused() {
     let mut all = Vec::new();
     paths(&v, String::new(), &mut all);
     // (What a draw noted is its own, compared whole against the spot drawn again; without `schema` a line is one from before.)
+    // windows: a path in the JSON, no file
     all.retain(|p| !p.starts_with("/beside/draw/provenance/") && p != "/sha256" && p != "/schema" && !p.starts_with("/tags/payoff_detail/"));
     assert!(all.len() > 100, "{}", all.len());
     for p in all {

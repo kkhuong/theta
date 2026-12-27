@@ -67,6 +67,7 @@ pub fn solver_id(root: &Path, features: &[String]) -> Result<(String, Vec<String
             }
         }
         // The crates the generator's files name; their own are read from their manifests.
+        // windows: made here with '/', on every system
         if path.starts_with("crates/theta-api/") {
             for c in named_crates(&text) {
                 add_crate(root, &c, &mut crates, &mut todo)?;

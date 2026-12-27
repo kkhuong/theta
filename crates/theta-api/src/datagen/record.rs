@@ -538,7 +538,6 @@ fn validate_legacy(v: &Value, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -
 /// A legacy line's own tags: the legacy mix's, with the payoff read from the line (`tour`: fgs, `icm`: icm, else
 /// chip) and game mtt for tournament lines.
 pub fn legacy_tags(v: &Value, base: &Tags) -> Tags {
-    let mut t = base.clone();
     let has = |k: &str| v.get(k).is_some_and(|x| !x.is_null());
     let (payoff, game) = if has("tour") {
         ("fgs", "mtt")
@@ -547,9 +546,7 @@ pub fn legacy_tags(v: &Value, base: &Tags) -> Tags {
     } else {
         ("chip", "any")
     };
-    t.payoff = payoff.into();
-    t.game = game.into();
-    t
+    Tags { payoff: payoff.into(), game: game.into(), ..base.clone() }
 }
 
 /// A legacy line's labels as JSON (delta, weight, checkdown: 2 x 169 per key), for readers of mix 0.

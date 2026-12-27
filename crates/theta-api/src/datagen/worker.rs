@@ -196,9 +196,7 @@ impl Run<'_> {
         self.status.pending_shards = ready_shards(&self.ready(), self.o, &self.mix.tags.path()).len() as u64;
         let p = self.status_local();
         std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
-        let tmp = p.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&self.status).unwrap()).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+        theta_runtime::files::write_whole(&p, serde_json::to_string_pretty(&self.status).unwrap()).map_err(|e| e.to_string())
     }
 
     /// Closes the partial shard (if it has records) into ready/.

@@ -74,7 +74,7 @@ pub fn compress(src: &Path, dst: &Path, header: &serde_json::Value) -> Result<()
     std::io::copy(&mut std::io::BufReader::new(input), &mut enc).map_err(|e| e.to_string())?;
     let f = enc.finish().map_err(|e| e.to_string())?;
     f.sync_all().map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, dst).map_err(|e| e.to_string())
+    theta_runtime::files::replace(&tmp, dst).map_err(|e| e.to_string())
 }
 
 /// The header of a shard (None when the file does not start with one).
@@ -116,7 +116,9 @@ pub fn drop_partial_line(path: &Path) -> std::io::Result<()> {
 
 /// Appends one whole line and flushes it.
 pub fn append_line(path: &Path, line: &str) -> std::io::Result<()> {
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    // (Opened for appending alone: `drop_partial_line` cuts through a handle of its own.)
+    // windows: only appended to here; `drop_partial_line` cuts through a handle opened with write
+    let mut f = std::fs::File::options().create(true).append(true).open(path)?;
     f.write_all(format!("{line}\n").as_bytes())?;
     f.flush()
 }
@@ -146,11 +148,10 @@ mod tests {
     /// The header rides in a skippable frame: plain zstd reading sees only the records.
     #[test]
     fn the_header_is_skipped_by_plain_readers() {
-        let dir = std::env::temp_dir().join(format!("theta-shard-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let src = dir.join("a.jsonl");
+        let dir = theta_runtime::tempdir::TempDir::new("theta-shard-test");
+        let src = dir.path().join("a.jsonl");
         std::fs::write(&src, "{\"a\":1}\n{\"a\":2}\n").unwrap();
-        let dst = dir.join("a.jsonl.zst");
+        let dst = dir.path().join("a.jsonl.zst");
         let h = serde_json::json!({"theta_shard": 1, "kind": "flop-leaf/2p/chip"});
         compress(&src, &dst, &h).unwrap();
         assert_eq!(read_header(&dst).unwrap(), Some(h));
@@ -158,6 +159,5 @@ mod tests {
         let plain = zstd::decode_all(std::fs::File::open(&dst).unwrap()).unwrap();
         assert_eq!(plain, b"{\"a\":1}\n{\"a\":2}\n");
         assert_eq!(read_header(&src).unwrap(), None);
-        std::fs::remove_dir_all(&dir).ok();
     }
 }

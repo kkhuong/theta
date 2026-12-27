@@ -108,7 +108,7 @@ pub struct Folded {
 
 /// Whether the folded players' cards are out of the deck in the solve.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Bunching {
+pub struct CountFolded {
     /// "none" (their cards are random), "marginal", "separable" or "exact".
     pub method: String,
     /// The deals counted; 0: exactly, the folded players in groups of at most three that do not see each other.

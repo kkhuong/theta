@@ -681,6 +681,7 @@ impl Mock {
                 let path = target.split('?').next().unwrap().to_string();
                 if path.ends_with("/tree/main") {
                     respond(&mut s, 200, "", "[]");
+                // windows: an address of the mock server, no file
                 } else if path.contains("/tree/main/") {
                     let prefix = path.split("/tree/main/").nth(1).unwrap().to_string();
                     let all: Vec<(String, u64)> = files.lock().unwrap().iter().filter(|f| f.0.starts_with(&format!("{prefix}/"))).cloned().collect();
@@ -696,6 +697,7 @@ impl Mock {
                     let v: Value = serde_json::from_slice(&body).unwrap();
                     let out: Vec<Value> = v["files"].as_array().unwrap().iter().map(|f| json!({"path": f["path"], "uploadMode": if f["path"].as_str().unwrap().ends_with(".zst") { "lfs" } else { "regular" }})).collect();
                     respond(&mut s, 200, "", &json!({"files": out}).to_string());
+                // windows: an address of the mock server, no file
                 } else if path.ends_with("/info/lfs/objects/batch") {
                     let v: Value = serde_json::from_slice(&body).unwrap();
                     let objs: Vec<Value> = v["objects"]
@@ -1040,7 +1042,9 @@ fn shards_are_filed_by_kind_with_a_header_and_statuses_carry_the_tags() {
         worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap();
     }
     let files = store.list("data").unwrap();
+    // windows: the store's own paths, with '/' on every system
     assert!(files.iter().any(|f| f.path.starts_with("data/flop-leaf/2p/chip/mix-1/block-1/slot-0/")), "{files:?}");
+    // windows: the store's own paths, with '/' on every system
     assert!(files.iter().any(|f| f.path.starts_with("data/flop-leaf/2p/icm/mix-2/block-1/slot-0/")), "{files:?}");
     for f in &files {
         let name = ShardName::parse(&f.path).unwrap();

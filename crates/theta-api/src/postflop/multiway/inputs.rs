@@ -264,14 +264,14 @@ mod tests {
             ("prizes", icm),
             ("the next hands", fgs),
         ] {
-            let path = std::env::temp_dir().join(format!("theta-list-{}-{}.theta", std::process::id(), what.len()));
+            let dir = theta_runtime::tempdir::TempDir::new("theta-list");
+            let path = dir.path().join("a.theta");
             let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
                 {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 1}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 2}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 3}],
                 "iterations": 20, "target_exploitability": 0, "device": "cpu", "compress": false, "threads": 1, "save": path.to_str().unwrap()});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let out = crate::postflop::multiway(&v).unwrap_or_else(|e| panic!("{what}: {e}")).json;
             let file = theta_postflop::multiway::save::Index::read_file(path.to_str().unwrap()).unwrap();
-            std::fs::remove_file(&path).unwrap();
             let list = Inputs::of_call(&v).unwrap_or_else(|e| panic!("{what}: {e}"));
             assert_eq!(json!(list), file.meta["settings"]["inputs"], "{what}");
             let list = Inputs::parse(&serde_json::from_str(&json!(list).to_string()).unwrap()).unwrap();
