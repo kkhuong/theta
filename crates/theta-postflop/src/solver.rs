@@ -574,69 +574,40 @@ impl Game {
             .sum()
     }
 
+    /// Whether the f64 walks cannot answer: a 16-bit tree has no f32 strategy sums, with fast isomorphism the skipped runouts are
+    /// stale until `sync_isomorphic`, and they know no bunching. The fast walk does then.
+    fn only_fast(&self) -> bool {
+        self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some()
+    }
+
+    /// Root values per hand of `p` on the f64 walk.
+    fn f64_values(&self, p: usize, mode: Mode) -> Vec<f64> {
+        let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
+        values(&self.t, &self.root, p, &self.t.weights[1 - p], mode, rake, true, false, &self.apart)
+    }
+
+    /// The same per hand pair, both players.
+    fn f64_per_pair(&self, mode: Mode) -> [f64; 2] {
+        let n = self.pair_weight();
+        [0, 1].map(|p| self.f64_values(p, mode).iter().zip(&self.t.weights[p]).map(|(x, &w)| x * w as f64).sum::<f64>() / n)
+    }
+
     /// Expected payoff per player under both average strategies.
     /// With rake unset the two numbers sum to the pot. Rake leaves that sum short by the rake.
     pub fn ev(&self) -> [f64; 2] {
-        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
-        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
+        if self.only_fast() {
             return self.ev_fast();
         }
-        let n = self.pair_weight();
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let mut out = [0.0; 2];
-        for p in 0..2 {
-            let v = values(
-                &self.t,
-                &self.root,
-                p,
-                &self.t.weights[1 - p],
-                Mode::Average,
-                rake,
-                true,
-                false,
-                &self.apart,
-            );
-            out[p] = v
-                .iter()
-                .zip(&self.t.weights[p])
-                .map(|(x, &w)| x * w as f64)
-                .sum::<f64>()
-                / n;
-        }
-        out
+        self.f64_per_pair(Mode::Average)
     }
 
     /// Per-hand EV of player `p` at the root under the average strategies (chips, per hand pair).
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
-        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
-        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
+        if self.only_fast() {
             return self.hand_evs_fast(p);
         }
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let v = values(
-            &self.t,
-            &self.root,
-            p,
-            &self.t.weights[1 - p],
-            Mode::Average,
-            rake,
-            true,
-            false,
-            &self.apart,
-        );
         let norm = fold_values(&self.t, p, &self.t.weights[1 - p], 1.0);
-        v.iter()
-            .zip(&norm)
-            .map(|(x, n)| if *n > 0.0 { x / n } else { 0.0 })
-            .collect()
+        self.f64_values(p, Mode::Average).iter().zip(&norm).map(|(x, n)| if *n > 0.0 { x / n } else { 0.0 }).collect()
     }
 
     /// Replace `player`'s average strategy with a pure best response.
@@ -717,36 +688,10 @@ impl Game {
 
     /// Best-response values per player and exploitability (chips; mean of the two gains).
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
-        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
-        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
+        if self.only_fast() {
             return self.exploitability_fast();
         }
-        let n = self.pair_weight();
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let mut br = [0.0; 2];
-        for p in 0..2 {
-            let v = values(
-                &self.t,
-                &self.root,
-                p,
-                &self.t.weights[1 - p],
-                Mode::BestResponse,
-                rake,
-                true,
-                false,
-                &self.apart,
-            );
-            br[p] = v
-                .iter()
-                .zip(&self.t.weights[p])
-                .map(|(x, &w)| x * w as f64)
-                .sum::<f64>()
-                / n;
-        }
+        let br = self.f64_per_pair(Mode::BestResponse);
         // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake,
         // so the gap is measured against that sum rather than the starting pot.
         let base = if self.rake_fraction == 0.0 && self.rake_cap == 0.0 {
