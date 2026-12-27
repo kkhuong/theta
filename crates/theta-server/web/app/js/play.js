@@ -97,8 +97,10 @@ export function playPage() {
   };
 
   // ---------- the new-match form ----------
-  const formDefaults = { mode: 'session', stackBb: 40, ante: 'live', anteBb: 0.125, anteType: 'regular', anteMode: 'from_stack', struct: 'turbo', stack: 1500, pace: 'time', every: 5, countThinking: true, levels: null, timeMs: 10000, showAll: false };
-  const form = { ...formDefaults, ...store.get('play.form', {}) };
+  const formDefaults = { mode: 'session', stackBb: 40, ante: 'live', anteBb: '', anteType: '', anteMode: 'from_stack', struct: 'turbo', stack: 1500, pace: 'time', every: 5, countThinking: true, levels: null, timeMs: 10000, showAll: false };
+  // (A custom ante of a form kept from before 2026-12-27 is the user's only where it was the one chosen: it started at 0.125 from everyone.)
+  const keptForm = store.get('play.form', {});
+  const form = { ...formDefaults, ...keptForm, ...(keptForm.anteAsked || keptForm.ante === 'custom' ? {} : { anteBb: '', anteType: '' }), anteAsked: true };
   const saveForm = () => store.set('play.form', { ...form, showAll: false });
   const raw = new Map(); // custom level index -> text the user typed that does not read as blinds yet
 
@@ -173,7 +175,7 @@ export function playPage() {
       const blinds = h('b', { class: 'pl-blinds' }, M.sessionBlinds(form.ante, form));
       const customEl = h('div', { class: 'pl-row pl-wrap-row', hidden: form.ante !== 'custom' });
       const anteBb = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w80', value: String(form.anteBb), 'aria-label': 'Ante in bb' });
-      anteBb.addEventListener('input', () => { form.anteBb = anteBb.value.trim() === '' ? NaN : Number(anteBb.value); anteBb.classList.toggle('bad', !(form.anteBb >= 0 && form.anteBb <= 1)); blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); });
+      anteBb.addEventListener('input', () => { form.anteBb = anteBb.value.trim() === '' ? '' : Number(anteBb.value); anteBb.classList.toggle('bad', !(form.anteBb >= 0 && form.anteBb <= 1)); blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); });
       customEl.append(
         h('label', { class: 'pl-fld' }, h('span', { class: 'pl-fld-l' }, 'Ante'), h('span', { class: 'pl-row' }, anteBb, h('span', null, 'bb'))),
         seg('Who posts', [['regular', 'Everyone'], ['bb', 'BB ante'], ['bb_ante_first', 'BB ante, ante first']], form.anteType, (v) => { form.anteType = v; blinds.textContent = M.sessionBlinds(form.ante, form); saveForm(); }),

@@ -79,12 +79,20 @@ export function parseBlinds(text) {
   return { sb, bb, ante: 0, ante_type: 'none' };
 }
 
+/** What a custom ante does not say yet; null: said in full. */
+function customAnte({ anteBb, anteType }) {
+  if (String(anteBb ?? '').trim() === '') return 'Ante: enter its size, 0 for none';
+  if (!(Number(anteBb) >= 0 && Number(anteBb) <= 1)) return 'Ante: 0 to 1bb';
+  return Number(anteBb) > 0 && !anteType ? 'Ante: choose who posts it' : null;
+}
+
 /** A cash-style session's blinds (the big blind is 200 chips): the ante preset or the custom ante. */
-export function sessionBlinds(ante, { anteBb = 0.125, anteType = 'regular' } = {}) {
+export function sessionBlinds(ante, { anteBb = '', anteType = '' } = {}) {
   if (ante === 'none') return blindsText({ sb: 100, bb: 200 });
   if (ante === 'online') return blindsText({ sb: 100, bb: 200, ante: 25, ante_type: 'regular' });
   if (ante === 'live') return blindsText({ sb: 100, bb: 200, ante: 200, ante_type: 'bb' });
-  const a = Math.round((Number(anteBb) || 0) * 200);
+  if (customAnte({ anteBb, anteType })) return '100/200(?)';
+  const a = Math.round(Number(anteBb) * 200);
   return blindsText({ sb: 100, bb: 200, ante: a, ante_type: anteType === 'bb_ante_first' ? 'bb' : anteType });
 }
 
@@ -193,14 +201,14 @@ export function matchArgs(form) {
 export function sessionProblem(form) {
   const s = Number(form.stackBb);
   if (!(s >= 10 && s <= 200)) return 'Stack: 10 to 200bb';
-  if (form.ante === 'custom' && !(Number(form.anteBb) >= 0 && Number(form.anteBb) <= 1)) return 'Ante: 0 to 1bb';
+  if (form.ante === 'custom' && customAnte(form)) return customAnte(form);
   return null;
 }
 
 /** play_new's arguments for a cash-style session (every hand starts with the stack). */
 export function sessionArgs(form) {
   const args = { stack_bb: Number(form.stackBb), ante: form.ante, time_ms: form.timeMs };
-  if (form.ante === 'custom') Object.assign(args, { ante_bb: Number(form.anteBb), ante_type: form.anteType, ante_mode: form.anteMode || 'from_stack' });
+  if (form.ante === 'custom') Object.assign(args, { ante_bb: Number(form.anteBb), ...(form.anteType ? { ante_type: form.anteType } : {}), ante_mode: form.anteMode || 'from_stack' });
   if (form.seed != null && form.seed !== '') args.seed = Number(form.seed);
   return args;
 }
