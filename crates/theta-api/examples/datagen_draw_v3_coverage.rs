@@ -75,7 +75,7 @@ fn main() {
     let count: usize = arg("--count", "100000").parse().unwrap();
     let id: u32 = arg("--mix", "6").parse().unwrap();
     let mix = mixes::find(mixes::builtin(), id).expect("mix");
-    let Some(Draw::V3(draw)) = &mix.draw else {
+    let Draw::V3(draw) = &mix.draw else {
         panic!("mix {id} is not int-v3")
     };
     let t0 = std::time::Instant::now();
