@@ -108,7 +108,8 @@ pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
             s
         }
     };
-    // What is no setting is nothing for a file, whose reader could only wonder. (Every argument the solve reads is one: a test below.)
+    // What is no setting is nothing for a file, whose reader could only wonder. (Of `save_settings` alone: a call with such a name is refused. Every
+    // argument the solve reads is a setting: a test below.)
     let mut notes = vec![];
     for k in unknown(&s) {
         s.as_object_mut().map(|m| m.shift_remove(&k));
@@ -233,7 +234,10 @@ mod tests {
         for (text, how) in sources.iter().flat_map(|t| ["args[\"", "args.get(\"", "num(&args, \"", "num(args, \"", "nums(args, \"", "num(\""].map(|h| (t, h))) {
             read.extend(text.split(how).skip(1).filter_map(|rest| rest.split('"').next()).filter(|k| k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
         }
-        assert!(read.len() > 25 && read.contains("evaluator") && read.contains("check_every"), "{read:?}");
+        // And every name a call may have.
+        let call = include_str!("typed.rs").split("struct Call {").nth(1).unwrap().split("\n}").next().unwrap();
+        read.extend(call.lines().filter_map(|l| l.trim().trim_start_matches("pub ").split_once(": ")).map(|(name, _)| name).filter(|k| k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
+        assert!(read.len() > 40 && read.contains("evaluator") && read.contains("check_every"), "{read:?}");
         let given = serde_json::Value::Object(read.iter().filter(|k| !super::OF_THE_CALL.contains(k)).map(|k| (k.to_string(), 1.into())).collect());
         assert_eq!(super::unknown(&given), [""; 0]);
     }

@@ -357,7 +357,7 @@ pub struct RakeArgs {
     pub kind: RakeKind,
 }
 
-#[derive(Deserialize, Default, Clone, Copy)]
+#[derive(Deserialize, serde::Serialize, Default, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum RakeKind {
     /// No rake unless there is a showdown.

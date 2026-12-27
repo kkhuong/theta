@@ -1,0 +1,110 @@
+//! A call with three and more players says what it means or is refused by name: until 2026-12-27 an unknown name, a rake without a fraction, a seat of 1.9
+//! or a cap of -1 was dropped or bent, and another game solved without a word.
+
+use serde_json::{json, Value};
+
+/// A river of three players at a table of four, under ICM.
+fn spot() -> Value {
+    json!({"board": "Kh9h5d2d8s", "pot": 12, "ante": 0, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
+        {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 1, "invested": 4}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 2, "invested": 4},
+        {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 3, "invested": 4}],
+        "table_stacks": [40, 20, 35, 60], "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 20, "device": "cpu", "threads": 1})
+}
+
+/// `spot` with `value` at `path` ("players.0.seat"; null takes the name out).
+fn with(spot: &Value, changes: &[(&str, Value)]) -> Value {
+    let mut v = spot.clone();
+    for (path, value) in changes {
+        let (at, name) = path.rsplit_once('.').map_or(("", *path), |(a, n)| (a, n));
+        let at = v.pointer_mut(&at.split('.').filter(|p| !p.is_empty()).map(|p| format!("/{p}")).collect::<String>()).unwrap();
+        if value.is_null() {
+            at.as_object_mut().unwrap().remove(name);
+        } else {
+            at[name] = value.clone();
+        }
+    }
+    v
+}
+
+fn solve(v: &Value) -> Result<Value, String> {
+    theta_api::call("postflop_solve_multiway", v).map(|o| o.json)
+}
+
+fn refused(changes: &[(&str, Value)], words: &[&str]) {
+    match solve(&with(&spot(), changes)) {
+        Ok(_) => panic!("{changes:?}: solved"),
+        Err(e) => assert!(words.iter().all(|w| e.contains(w)), "{changes:?}: {e}"),
+    }
+}
+
+#[test]
+fn names_nobody_knows_are_refused_by_name_at_every_depth() {
+    solve(&spot()).unwrap();
+    let chip = ("equity", json!({"model": "chip_ev", "rake": {"fraction": 0.05, "cap": 1, "cpa": 2}}));
+    let ko = json!({"model": "icm", "payouts": [50, 30], "bounty": {"type": "knockout", "amount": 5, "facto": 1}});
+    let next = json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 0, "antes": 1}});
+    for (path, value, name) in [
+        ("rakes", json!({"fraction": 0.05}), "rakes"),
+        ("mode", json!("fast"), "mode"),
+        ("equity.other_stack", json!([40]), "other_stack"),
+        ("equity.rake", json!({"fraction": 0.05, "cap": 1}), "rake"),
+        ("equity", chip.1, "cpa"),
+        ("equity", ko, "facto"),
+        ("equity", next, "antes"),
+        ("bets.alin", json!(true), "alin"),
+        ("bets", json!({"river": {"bet": [50], "rais": [50]}}), "rais"),
+        ("players.0.bets", json!({"rivr": {"bet": [50]}}), "rivr"),
+        ("caps", json!({"max_bets": 5}), "max_bets"),
+        ("rake", json!({"fraction": 0.05, "caps": 1}), "caps"),
+        ("players.1.invest", json!(4), "invest"),
+        ("locks", json!([{"line": "", "player": "a", "strategy": {"x": "QQ"}, "until": 5}]), "until"),
+    ] {
+        refused(&[(path, value)], &["unknown field", &format!("`{name}`")]);
+    }
+    refused(&[("players.0.range", json!({"gtow": {}, "weight": 1}))], &["range"]);
+}
+
+#[test]
+fn numbers_and_words_are_never_bent() {
+    for (path, value, words) in [
+        ("rake", json!({"cap": 3}), &["missing field `fraction`"][..]),
+        ("equity", json!({"model": "chip_ev", "rake": {"fraction": 0.05}}), &["equity", "missing field `cap`"]),
+        ("equity", json!({"model": "chip_ev", "rake": {"cap": 3}}), &["equity", "missing field `fraction`"]),
+        ("rake", json!({"fraction": 0.05, "type": "ful"}), &["ful"]),
+        ("players.0.seat", json!(1.9), &["1.9"]),
+        ("players.0.seat", json!(-1), &["-1"]),
+        ("cap", json!(1.7), &["1.7"]),
+        ("cap", json!(-1), &["-1"]),
+        ("caps", json!({"max_raises_per_street": 1.5}), &["1.5"]),
+        ("caps", json!({"max_raises_per_street": -1}), &["-1"]),
+        ("caps", json!({"max_bet": -5}), &["-5"]),
+        ("equity", json!({"model": "satellite", "seats": 2.6, "seat_value": 10}), &["2.6"]),
+        ("equity", json!({"model": "satellite", "seats": 2, "seat_value": 10, "extra": [-1]}), &["extra"]),
+        ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth_3way": 1.7}), &["1.7"]),
+        ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth": 1.5}), &["1.5"]),
+        ("equity", json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1.7, "big_blind": 2, "small_blind": 1, "ante": 0}}), &["1.7"]),
+        ("equity.bounty", json!({"type": "knockout", "amount": -30}), &["bounties must be non-negative"]),
+        ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["bounties must be non-negative"]),
+        ("players.0.sit_out", json!("yes"), &["yes"]),
+        ("players.0.name", json!(7), &["7"]),
+        ("bets.allin", json!("yes"), &["yes"]),
+        ("bets.flop", json!({"bet": [50]}), &["not both"]),
+        ("iterations", json!(10.5), &["10.5"]),
+        ("iterations", json!(-1), &["-1"]),
+        ("check_every", json!(2.5), &["2.5"]),
+        ("threads", json!(-3), &["-3"]),
+        ("isomorphism", json!("no"), &["no"]),
+        ("low_memory", json!("yes"), &["yes"]),
+        ("hand_evs", json!(1), &["1"]),
+        ("round_to", json!(0), &["round_to"]),
+        ("round_to", json!(-1), &["round_to"]),
+        ("others", json!([25]), &["table_stacks", "others", "not both"]),
+        ("table_stacks", json!([40, 25, 35, 60]), &["a has 20", "25 in table_stacks"]),
+        ("table_stacks", Value::Null, &["seat", "table_stacks"]),
+        ("locks", json!([{"line": 3, "player": "a", "strategy": {"x": "QQ"}}]), &["3"]),
+        ("locks", json!([{"line": "", "player": "a", "strategy": {"x": "QQ"}, "until_iteration": 1.5}]), &["1.5"]),
+    ] {
+        refused(&[(path, value)], words);
+    }
+    refused(&[("rake", json!({"fraction": 0.05, "cap": 3})), ("equity", json!({"model": "chip_ev", "rake": {"fraction": 0.1, "cap": 3}}))], &["different rakes"]);
+}

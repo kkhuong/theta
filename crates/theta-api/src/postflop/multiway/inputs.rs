@@ -276,8 +276,8 @@ mod tests {
     /// after the same iterations the same EVs. With folded players, under prizes, for the next hands, and with a rake.
     #[test]
     fn a_game_of_the_list_is_the_one_a_call_solves() {
-        let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": [40]});
-        let fgs = json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table_stacks": [40, 20, 35, 60], "small_blind": 1, "big_blind": 2, "ante": 2, "ante_type": "bb_ante_first"});
+        let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}});
+        let fgs = json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "small_blind": 1, "big_blind": 2, "ante": 2, "ante_type": "bb_ante_first"});
         for (what, more) in [
             ("a rake", json!({"rake": {"fraction": 0.05, "cap": 3}})),
             ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"}})),
@@ -287,7 +287,7 @@ mod tests {
             let dir = theta_runtime::tempdir::TempDir::new("theta-list");
             let path = dir.path().join("a.theta");
             let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "ante": 0, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
-                {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 1}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 2}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 3}],
+                {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 1}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 2}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 3}], "table_stacks": [40, 20, 35, 60],
                 "iterations": 20, "target_exploitability": 0, "device": "cpu", "compress": false, "threads": 1, "save": path.to_str().unwrap()});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let out = crate::postflop::multiway(&v).unwrap_or_else(|e| panic!("{what}: {e}")).json;

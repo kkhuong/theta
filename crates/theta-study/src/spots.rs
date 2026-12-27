@@ -749,19 +749,19 @@ use storage::Storage;
 /// spot the flop has been dealt, so every `type` rakes every pot.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RakeArgs {
+pub struct RakeArgs {
     pub fraction: f64,
     #[serde(default)]
     pub cap: Option<f64>,
     #[serde(default, rename = "type")]
-    pub kind: Option<String>,
+    pub kind: Option<crate::equity::RakeKind>,
 }
 
 /// Betting limits of a cash game (the `max_bet`, `max_raises_per_street`, `bet_increment`,
 /// `min_bet` of `nash`'s trees, and the cash presets).
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct CapsArgs {
+pub struct CapsArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_bet: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

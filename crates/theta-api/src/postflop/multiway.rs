@@ -10,6 +10,7 @@ mod estimate;
 pub mod inputs;
 mod filled_in;
 mod suits;
+mod typed;
 
 use serde_json::{json, Map, Value};
 use theta_postflop::bunching::Bunching;
@@ -24,7 +25,7 @@ use theta_postflop::multiway::twins;
 use theta_postflop::range::Range;
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
-use theta_preflop::nash::{Bounty, EquityModel, Valuation};
+use theta_preflop::nash::{EquityModel, Valuation};
 use filled_in::{amounts, filled_in, num, range_of};
 mod saving;
 pub use saving::{settings_of, Target};
@@ -55,7 +56,8 @@ impl EndValue for PreflopValue {
 
 /// As `nash`'s `finer_than_hundredths`, for a call of this operation.
 pub(crate) fn finer_than_hundredths(args: &Value) -> bool {
-    amounts(args).is_ok_and(|a| a.iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
+    let read = || typed::Call::read(args).and_then(|c| amounts(args, &c, &c.equity()?));
+    read().is_ok_and(|a| a.iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
 }
 
 pub struct Parsed {

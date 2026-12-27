@@ -488,7 +488,7 @@ fn the_cache_tells_exact_answers_from_rounded_ones() {
     let solve = |a: &Value| theta_api::call_uncached("nash", a);
     // An answer that this program would have stored before: same version and build, the key without the mark.
     assert!(cache.is_counted_finer("nash", &args(0.125)) && !cache.is_counted_finer("nash", &args(0.13)));
-    assert!(cache.is_counted_finer("postflop_solve_multiway", &json!({"pot": 1.125, "players": []})));
+    assert!(cache.is_counted_finer("postflop_solve_multiway", &json!({"board": "Kh7d2c", "pot": 1.125, "players": []})));
     let icm = |stack: f64| json!({"pot": 2, "stack": stack, "equity": {"model": "icm", "payouts": [1]}});
     assert!(cache.is_counted_finer("postflop_solve", &icm(10.125)) && !cache.is_counted_finer("postflop_solve", &icm(10.0)));
     assert!(!cache.is_counted_finer("postflop_solve", &json!({"pot": 2.125, "stack": 10})), "chip EV counts in doubles");

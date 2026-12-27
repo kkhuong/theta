@@ -8,7 +8,7 @@ fn args(seats: [usize; 3]) -> Value {
     json!({
         "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [player("A", "KK,QQ", seats[0]), player("B", "AA,AK", seats[1]), player("C", "TT,AQ", seats[2])],
-        "table_stacks": [50, 50, 50, 50],
+        "table_stacks": [40, 40, 40, 40],
         "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "bets": {"bet": [50], "raise": [], "allin": true},
         "iterations": 2, "threads": 1,

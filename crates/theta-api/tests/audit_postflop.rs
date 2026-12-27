@@ -388,7 +388,7 @@ fn three_way_turns_that_pair_the_flop_keep_both_suits() {
                 {"name": "B", "stack": 40, "range": "AA,AKs,KQs,22"},
                 {"name": "C", "stack": 40, "range": "QQ,AQs,A2s,JTs"},
             ],
-            "bets": {"flop": {"bet": [75], "raise": []}, "turn": {"bet": [], "raise": []}, "river": {"bet": [75], "raise": []}, "allin": false},
+            "bets": {"flop": {"bet": [75], "raise": []}, "turn": {"bet": [], "raise": []}, "river": {"bet": [75], "raise": []}},
         }))
         .unwrap();
         let mut g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 4 << 30).unwrap();

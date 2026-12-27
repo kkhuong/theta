@@ -140,10 +140,9 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
         call("postflop_solve", &plain).unwrap();
         assert_eq!(summary("plain.theta")["pot_type"], want);
     }
-    // An argument that is none is left out of the file, and said.
+    // An argument that is none is refused (until 2026-12-27: left out of the file, and said).
     three["tomorow"] = json!(1);
-    let saved = call("postflop_solve_multiway", &three).unwrap()["saved"]["warnings"].to_string();
-    assert!(saved.contains("tomorow: no setting"), "{saved}");
+    assert!(call("postflop_solve_multiway", &three).unwrap_err().contains("`tomorow`"));
     // A setting of tomorrow.
     for (file, op) in [("two.theta", "postflop_load"), ("three.theta", "postflop_load_multiway")] {
         let args = json!({"file": at(file)});

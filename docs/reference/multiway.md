@@ -80,6 +80,9 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 }
 ```
 
+A name that is not here is refused by name, at every depth, and so is a value of another kind: a seat or a cap that is no whole number, a rake without its `fraction`,
+`equity.rake` without its `cap`, `others` beside `table_stacks`, a `seat` without `table_stacks`, a `stack` that is not the seat's in `table_stacks`, two rakes that differ.
+
 Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
 a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
 bet and raise is `round_to` (one chip unless given), or `min_bet`. Bounty lists and `others` are in

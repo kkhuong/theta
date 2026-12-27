@@ -19,7 +19,7 @@ fn refused(op: &str, args: &Value) -> String {
 
 fn three(board: &str, ranges: [&str; 3], bunching: Option<Value>) -> Value {
     let mut v = json!({
-        "board": board, "pot": 30, "ante": 0, "max_iterations": 20, "iterations": 20, "threads": 2,
+        "board": board, "pot": 30, "ante": 0, "iterations": 20, "threads": 2,
         "players": [
             {"name": "SB", "stack": 60, "range": ranges[0]},
             {"name": "BB", "stack": 60, "range": ranges[1]},
