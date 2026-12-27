@@ -3025,7 +3025,8 @@ VAULT, limits).
 
 ## 20. Spot ledger
 
-The leaf-net data generators (`leafnet_data`, later `leafnet3_data`) make spot number `n` from its number alone. The
+(The old generator: its lines are refused by the trainers; use `theta datagen`, section 21.) The leaf-net data generators
+(`leafnet_data`, later `leafnet3_data`) make spot number `n` from its number alone. The
 **spot ledger** (crate `theta-ledger`, the owner, 2026-12-21) lets several workers on several machines (the Mac's CPU workers,
 a GPU worker, Runpod pods) split one number space without duplicates or gaps. Without it nothing changes: workers keep
 their fixed slices (`LEAFNET_WORKER(S)`, `LEAFNET_OFFSET`).
@@ -3102,10 +3103,10 @@ collisions and upload them to one Hugging Face dataset. Design and file formats:
 
 - A record is (mix, number). A **mix** is a frozen recipe in `datagen/mixes.json` (draw, payoffs, solve settings,
   accuracy target); its `sha256` is checked on every load, so an edited recipe is refused and must become a new mix.
-  leafnet_data's lines from before the fleet read as **mix 0 (legacy)**. Mixes 1 (heads-up chips) and 2 (heads-up
-  ICM) are `proposed` until the owner opens them.
+  Every mix is `proposed` until the owner opens it. A recipe names the blinds, the ante and who pays it; one that does not is
+  refused. Lines of the old generator (`leafnet_data`) are refused by their version.
 - Spot `n` of a mix is drawn with integers only, so it is the same spot on every chip (a test compares 1,000 draws
-  per mix with `datagen/fixtures/draw_int_v1.txt` on macOS arm64 and x86-64 CI). Every record embeds its spot; the
+  per mix with `datagen/fixtures/draw_fixture.txt` on macOS arm64 and x86-64 CI). Every record embeds its spot; the
   validator redraws it.
 - **Blocks** (`datagen/blocks.json`): block `b` owns numbers `b * 2^24 ...` of every mix (0 the Mac, 1 Runpod,
   2 Colab, 3+ collaborators once listed). Slot `k` of `S` takes `first + k`, `first + k + S`, ... Reserved ranges
@@ -3114,8 +3115,9 @@ collisions and upload them to one Hugging Face dataset. Design and file formats:
   `table_size`, `payoff`, `players_left`, `game`, `ante`, SPR, tree, solver, accuracy target); records, shard headers,
   status files and folders (`data/flop-leaf/2p/icm/mix-2/...`) repeat them, and `validate --net flop-leaf/2p/chip`
   refuses data of another net, pot size or payoff.
-- Every record carries its **complete spot** (`inputs`: board, pot, stacks, ante, ranges, tree and sizes, prize
-  ladder and every stack for ICM, rake for cash): it can be solved again from the record alone.
+- Every record carries its **complete spot**: `inputs` is the list of settings a `.theta` file holds (board, pot, stacks, blinds, the ante
+  and who pays it, ranges, bets, prizes and every stack, rake), `run` how it is solved. It can be solved again from the record alone,
+  and the same code builds it as builds a spot you type.
 
 Commands:
 
@@ -3134,7 +3136,8 @@ their target are counted by kind and kept (`--converged` refuses them); kinds th
 counted.
 
 `export` turns the records of any number of shards, one worker's or several's, into the lines `leafnet_train` and `leafnet3_train`
-read, ordered by number, without solving. It leaves out solves above their target (`--all` keeps them) and refuses a
+read, ordered by number, without solving. Each line has the number of its form and says what it was made for (`made_for`); the trainers
+take no other lines, and none made with two bet trees or two sets of rules. It leaves out solves above their target (`--all` keeps them) and refuses a
 number met twice.
 
 THETA_DATAGEN_MIXES=FILE adds recipes from a file of the form of `datagen/mixes.json` (trials, private lists).
@@ -3148,8 +3151,8 @@ before upload. It writes `status/M-B-K.json` locally every two minutes and uploa
 every `--status-upload-minutes` (30). A file `control/STOP` (every worker) or `control/STOP-B-K` (one worker),
 in the work folder or the dataset (checked every `--control-minutes`, 5), stops it after a final upload.
 `--max-spots` and `--stop-at` (unix seconds) bound a run. The program reads its commit from the checkout it was built in and
-makes no records when it is not that commit's or its solver is not in `datagen/label_versions.json` (a trial of a proposed mix
-into a folder may: `--allow-proposed --dry-run DIR`); `--git-sha SHA` refuses to start on another commit; `--machine` is a class such as `runpod-l4`, never a host name.
+makes trials only when it is not that commit's or its solver is not in `datagen/label_versions.json` (a proposed mix
+into a folder, never uploaded nor trained on: `--allow-proposed --dry-run DIR`); `--git-sha SHA` refuses to start on another commit; `--machine` is a class such as `runpod-l4`, never a host name.
 
 `--hub` uploads to HF_DATASET (`owner/name`) through the Hugging Face HTTP API with the token from **HF_TOKEN
 only** (never on a command line, in a URL, a file or a log; requests go through `curl` with their configuration on
@@ -3166,6 +3169,10 @@ checks the secret first (`datagen_pod.sh --check-secret`: PASS / FAIL lines) and
 of them on the CPU with this build; a combo-weighted mean label difference above `--tolerance` (0.02 of the pot)
 counts as a disagreement. `.github/workflows/fleet-resolve.yml` runs it (no schedule until enabled) and publishes
 latest.json (counts only) on the branch fleet-checks.
+
+`python3 scripts/datagen/judge.sn RECORDS...` (numpy; on the Mac `snake`) holds records against numbers of its own, with none of Theta's code: the
+prizes, every check-down, on rivers every hand's EV, best response and the gains, and small spots solved again. Recipes with ranges narrow
+enough: `datagen/fixtures/judge_kinds.json`.
 
 The fleet page is a Hugging Face static Space, packaged in `datagen/space/` (deploy: `scripts/datagen/deploy_space.sh`,
 a plan unless `--yes`; target fixed to kkhuong/theta-fleet; Mac only). It reads the status files from the dataset

@@ -38,20 +38,16 @@ def table(mixes, made):
     for m in mixes:
         t = m["recipe"]["tags"]
         left = "-" if t.get("players_left") is None else f"{t['players_left'][0]}-{t['players_left'][1]}"
-        folder = "(older lines, not in this dataset)" if m["recipe"]["kind"] == "legacy" else f"`data/{kind(t)}/mix-{m['id']}/`"
-        rec = made.get(m["id"], "-" if m["recipe"]["kind"] == "legacy" else 0)
+        folder = f"`data/{kind(t)}/mix-{m['id']}/`"
+        rec = made.get(m["id"], 0)
         rows.append(f"| {m['id']} | {m['name']} | {folder} | {t['net']} | {t['pot_players']} | {t['table_size']} | {t['payoff']} | {left} | {t['game']} | "
-                    f"{t['spr'][0]}-{t['spr'][1]} | {m['status']} | {rec:,} | {m['target_records']:,} |" if isinstance(rec, int) else
-                    f"| {m['id']} | {m['name']} | {folder} | {t['net']} | {t['pot_players']} | {t['table_size']} | {t['payoff']} | {left} | {t['game']} | "
-                    f"{t['spr'][0]}-{t['spr'][1]} | {m['status']} | {rec} | - |")
+                    f"{t['spr'][0]}-{t['spr'][1]} | {m['status']} | {rec:,} | {m['target_records']:,} |")
     return "\n".join(rows)
 
 
 def configs(mixes):
     out = ["configs:"]
     for m in mixes:
-        if m["recipe"]["kind"] == "legacy":
-            continue
         out += [f"  - config_name: mix-{m['id']}", f"    data_files: \"data/{kind(m['recipe']['tags'])}/mix-{m['id']}/**/*.jsonl.zst\""]
     return "\n".join(out)
 

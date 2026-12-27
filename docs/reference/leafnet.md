@@ -37,6 +37,9 @@ solves); theta's bias is measured below the same way (mean net minus truth over 
 
 ## Training data (`examples/leafnet_data.rs`)
 
+**Old generator: its lines are refused by the trainers; use `theta datagen` ([datagen/README.md](../../datagen/README.md)).** The nets of today were
+trained on them; the text stays as their record.
+
 Random heads-up spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with realization's
 default tree and accuracy (flop 33 %, turn 75 %, river check / all-in, all-in the only raise, cap 2, 2 % of the pot or
 60 iterations, 16-bit, floor 0.002): both ranges the top 6-65 % of hands by all-in equity, sometimes capped (the top

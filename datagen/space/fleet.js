@@ -133,7 +133,6 @@ export function summarize(statuses, mixes, now, staleMinutes = 30) {
   workers.sort((a, b) => a.mix - b.mix || a.block - b.block || a.slot - b.slot);
   const out = [];
   for (const m of mixes) {
-    if (m.recipe && m.recipe.kind === "legacy") continue;
     const ws = workers.filter((w) => w.mix === m.id);
     const records = ws.reduce((a, w) => a + w.done, 0);
     const rate = ws.reduce((a, w) => a + w.rate, 0);

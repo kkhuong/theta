@@ -1,6 +1,6 @@
 # What would still force us to solve again
 
-For the owner. Written 2026-12-26, before any data was made; the trials of every kind on the final form are still to run.
+For the owner. Written 2026-12-26, before any data was made; every kind has since gone through the whole program on the final form.
 
 A stored spot keeps every hand's value, the best response, the check-down, and every decision before the next card, for every
 player, together with everything the solve read. Whatever can be worked out from that never needs a new solve.

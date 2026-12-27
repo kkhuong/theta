@@ -6,55 +6,44 @@ crates/theta-api/src/datagen/, scripts/datagen/, scripts/gpu-cloud/datagen_pod.s
 Ideas from GTOpen's tools/cloud-datagen (Apache-2.0; blocks of 2^24 numbers per contributor, slot stride, skip and
 resume, STOP files), re-implemented in theta's own design.
 
-## State on 26 December 2026: not finished, not to be landed as it stands
+## State on 27 December 2026
 
-No data is made before the release; the generator and its record are to be right before it. On the branches `theta-datagen-v2` and
-`theta-datagen-inputs` (which contains the first): the record's frame, validator, checksums, label versions by a hash of the
-solver, private lists, export for the trainers and draws for every kind are written and tested. **No part solves through the one shared setup yet.**
-Only `call.rs` (a drawn spot as a normal call) and `form.rs` (what stands beside a file's list of inputs, and the reader of that
-list) are written for it; the solve still sets its games up itself (`inputs.rs`, `solve.rs`, `pays.rs`, theta-postflop's
-`realize` and `multiway/full.rs`).
+No data is made before the release. The generator builds every spot through the one shared setup (docs/ARCHITECTURE.md): a drawn spot
+is said as a normal call (`call.rs`), the code a call runs makes the list of inputs a `.theta` file holds
+(`theta_study::spots::resolved::Inputs::of_call`; three and more players: `theta_api::postflop::multiway::inputs`), and that list builds
+the game, its check-down and its chip game. The generator sets nothing up itself; scripts/check-setup.sh holds it to that. The old
+generator's lines and shards are refused by their version; nothing converts them.
 
-**How to go on**, once the `.theta` format's 2-way part and whole units for chips are on main:
+**What is shown, and how:**
 
-1. Merge main. Take the public functions of the shared setup: the list from a call, a game from the list, what the pot is worth, the
-   fingerprint.
-2. Put `form.rs` in the place of `inputs.rs`: a record holds a file's list, and beside it `Beside`, `Run`, the fingerprint and
-   `pot_worth`. The draw goes through `call.rs`.
-3. Give theta-postflop's label solve a game that is already built, its check-down game too (the same list, no bets). Then delete
-   the generator's own setup. DCFR+ becomes a recipe setting in `call.rs` and the label solve.
-4. Three and more players the same way, when the shared list takes them.
-5. Follow up: facts, export, validator and tests on the new form, `import_gtopen.sn`, the pages, the command-line goldens, and the
-   first solver listed in `label_versions.json`.
-
-**What "right" means, and what is not proved yet:**
-
-| To prove | Where it stands |
+| Claim | How it is shown |
 |---|---|
-| Each kind against an independent solve | Open. Against `postflop_solve` and `postflop_solve_multiway`, which share the engine, 15 of the 16 trial kinds agree (`tests/datagen_public_call.rs`); the 4-way flop under a field's ICM was stopped before it ended. Not done with a judge that shares no code |
-| Lost settings are seen | Shown for rake, another stack, a prize, the averaging weight and folded players. Open: target, stop rule, storage |
-| The move changes no answer | Open: each kind before and after, to the bit in chips, within the solves' accuracy under prizes |
-| A record is solved again from itself to the same outputs | Shown for four 2-way recipes on the present form. Open for the other kinds, and again on the new form |
-| Records read back to the bit | Shown for lines and Parquet. Open on the new form |
-| The method is named in every record | ICM method, algorithm, averaging, storage, rounding, stop rule and rules are fields. Open: DCFR+ |
-| No second setup | Open: step 3. `scripts/check-setup.sh` has to show fewer places, not more |
-| Stops, goes on, two workers' files together | Shown with a made-up solver. Open: a real worker killed in a solve, and the export of two real workers' shards read by both trainers |
-| Every kind through the whole pipe | 11 of 16 kinds once, on an early build. Open: all 16 on the final form |
-| The solver hash is the same on every system | Shown for line ends, paths and order on Linux. Open: a Mac and Windows |
+| The numbers are right by a judge that shares no code | `scripts/datagen/judge.sn` (numpy and the text of the record): results/datagen_judge_2026-12-27. River spots of every payoff but FGS, two to four players: every hand's EV and best response, every action's EV, gains, check-downs and what the pot is worth. Turns and flops: check-downs, and the game solved again |
+| A record is what the program itself answers | `tests/datagen_public_call.rs`: every kind, three spots each, against `postflop_solve` / `postflop_solve_multiway`: every hand within 4e-7 of the pot (the bar: 1e-5) |
+| A lost setting is seen | The same file: 14 settings lost one at a time, the stop rule, target and cap |
+| The list says what was drawn | The same file: the drawn spot against the finished list, field by field, without the call between them |
+| No default of the program reaches the data | `tests/datagen_defaults.rs`: every default switched, the same lists |
+| A record solved again from itself gives the same outputs | `tests/datagen.rs`, `tests/datagen_v3.rs`; `resolve-check --percent 100` over records of every trial kind |
+| Stops and goes on; two workers' files together | A real worker killed in a solve, started again: no spot lost or made twice; two real workers' shards exported together and read by both trainers. `tests/datagen.rs` for the ways a stop can cut a file short |
+| The solver id is the same on every system | Shown for line ends, paths and order on Linux; a Mac and Windows are to be run |
+
+**Not judged by anything independent**: FGS's own valuation of the next hands (it comes from the preflop engine, which is held against HRC's
+numbers elsewhere), folded players counted by the marginal and the separable way (approximations by definition), three players with a
+rake, three-way flops (they agree with the public operation; the judge's tables would not fit).
 
 ## Files here
 
-- `mixes.json`: the mixes. A mix is a frozen recipe: `kind` (hu_chips, hu_icm, import; legacy for mix 0), `tags`,
+- `mixes.json`: the mixes. A mix is a frozen recipe: `kind` (hu_chips, hu_icm, solve), `tags`,
   `draw` (integer parameters and the frozen class order), `solve` (theta-preflop realization's Settings, every
-  field listed), `engine` (algorithm, averaging weight, storage, rounding, merged rivers, iterations between checks, folded
-  players' cards), `label_version`, `accuracy_target_pct`, `retry_max_iterations`, `record_schema`; imports have `source` (dataset,
-  revision, license, attribution, url) instead of draw and solve. `sha256` is SHA-256 of the canonical recipe (keys
+  field listed), `engine` (algorithm: dcfr or dcfr+, averaging weight, storage, rounding, iterations between checks, folded
+  players' cards), `label_version`, `accuracy_target_pct`, `retry_max_iterations`, `record_schema`. Every draw names the blinds, the
+  ante and who pays it (`stakes`, or the table's own); one that leaves them out is refused. `sha256` is SHA-256 of the canonical recipe (keys
   sorted, compact JSON); a load refuses a mismatch, so a changed recipe is a new mix once it opens. A proposed
   recipe may still change (its targets are provisional until the pilot). `status` (proposed, open, closed) and
-  `target_records` sit outside the recipe. Workers refuse closed, legacy and import mixes, proposed ones without
+  `target_records` sit outside the recipe. Workers refuse closed mixes, proposed ones without
   `--allow-proposed`, and open ones while the pre-flight gate fails.
-- `blocks.json`: `block_size` (2^24), the listed blocks (0 the owner's Mac, 1 Runpod, 2 Colab, 3 datagen-ci, 4
-  imports, 5+ collaborators, each listed before it runs) and the reserved ranges (never made, accepted or trained;
+- `blocks.json`: `block_size` (2^24), the listed blocks (0 the owner's Mac, 1 Runpod, 2 Colab, 3 datagen-ci, 4+
+  collaborators, each listed before it runs) and the reserved ranges (never made, accepted or trained;
   the pilot draws its spots from 9,050,000 inside them).
 - `label_versions.json`: which solvers made the labels of which version (below).
 - `preflight.json`: the pre-flight gate (below).
@@ -67,13 +56,14 @@ list) are written for it; the solve still sets its games up itself (`inputs.rs`,
   test `the_v3_draw_is_byte_identical_to_the_fixture` in `tests/datagen_v3.rs`.
 - `fixtures/kinds.json`: trial recipes, one per kind of spot; read with THETA_DATAGEN_MIXES=FILE (more recipes of the same
   form, with ids of their own). Never data.
+- `fixtures/judge_kinds.json`: small recipes for the judge (`scripts/datagen/judge.sn`), narrow ranges. Never data.
 - `ladders/`, `antes/`, `field_stacks/`: the data files int-v3 reads (placeholders marked; sha256 pinned in the recipe).
 - `dataset_card.md`: the dataset's README (to upload when the owner says so).
 
 ## The draws (int-v1, int-v2)
 
 Integers only: SplitMix64 seeded by (mix seed, number), uniform integers by multiply-high, and no floating point
-anywhere, so the same number is the same spot on every chip. Shapes follow leafnet_data (mix 0): each range takes
+anywhere, so the same number is the same spot on every chip. Shapes follow the old generator's: each range takes
 the top 6-65 % of combos in the frozen strength order (all-in equity against a random hand), capped (the top 2-10 %
 taken out) with chance 40 % out of position and 15 % in position, the last tenth at half weight, 30 % of classes
 times 0.5-1.0; weights in 1/10,000. SPR log-uniform on 0.60-15.00 in hundredths (each value weighted 2^40 / v). ICM
@@ -118,9 +108,9 @@ draws the tournament around the spot from a second integer stream, so a spot's c
 - **ICM model** (`context.icm_model`): `malmuth-harville` when the table is the whole field left (final tables, heads-up,
   invented spots), `mtt-icm` otherwise (large fields): the spot also draws the stacks at the other tables, from the same
   stage shape as the table's, and the solve values the whole field left (`theta_payout::mtt_de`: DE-ICM above 10 players,
-  exact up to 10). `payoff.stacks_bb` lists every player left, the table's first (`context.table_centi`), so a record can be
-  solved again on its own; `Inputs::check` refuses a list that is shorter than `players_left` or differs from the table.
-- **In the record**: `inputs.context` (stage, share left, players left, field size, places paid, venue, ante type and size,
+  exact up to 10). The list has every player left, the table's first (`context.table_centi`), so a record can be
+  solved again on its own; `Spot::check` refuses one that has fewer than `players_left` or differs from the table.
+- **In the record**: `beside.context` (stage, share left, players left, field size, places paid, venue, ante type and size,
   max seats, seats taken, ladder id / source / placeholder, ICM model, recipe version, stack source, every seated stack,
   places to the next pay jump, covering, bounty kind and bounties), checked by `SpotV3::check`.
 
@@ -130,62 +120,68 @@ A new kind of spot is a recipe, not a new program.
 
 - **int-v4**: any number of players in the pot (the solvers take 2 to 4, the record up to 10), a flop, turn or river start,
   each player's range width and stack, side pots (`deeper_permille`), folded players with their folding ranges, antes of each
-  type by share (none, big blind, all), blinds, rake, and the payoff: chips, ICM of one table or of a field, FGS, knockout or
+  type by share (none, every player, the big blind before or after its blind), blinds, rake, and the payoff: chips, ICM of one table or of a field, FGS, knockout or
   progressive bounties. Integers only, like the others.
 - **list-v1**: spots from a file, one JSON line each, such as real situations. The recipe pins the file's SHA-256 and count;
   the file stays out of the repository (`<sha256>.jsonl` in the folder THETA_DATAGEN_LISTS). `visibility` "private" keeps its
   records on the machine: the worker refuses to start on a dataset, and the uploader refuses any shard whose header does not
-  say public. A machine without the file can still check everything but the redraw.
+  say public. Each line names its blinds, its ante and who pays it, and a payoff model names every setting it has; what is missing is
+  refused, never filled in. A machine without the file can still check everything but the redraw.
 
 ## What kind of data (tags)
 
 Every mix carries required `tags` in its recipe (frozen with it): `net` (flop-leaf, turn-leaf, ...), `start`
-(flop, turn or river), `source` (invented, tournament, live, import), `visibility` (public, private), `pot_players` (who sees
+(flop, turn or river), `source` (invented, tournament, live), `visibility` (public, private), `pot_players` (who sees
 the flop, whatever the table size), `table_size` (seats dealt preflop, or any), `payoff` (chip, icm, fgs,
 bounty, milestone, continuation) with `payoff_detail`, `players_left` and `others_stacks` (icm / fgs; null for chip), `game` (mtt, cash,
 any; hu only for heads-up matches, table_size 2), `ante`, `blinds` (sizes, dead small blind, straddles, other dead
-money, or "not modelled" when the flop pot is drawn directly), `spr`, `tree`, `solver`, `device_policy` (starts with
+money), `spr`, `tree`, `solver`, `device_policy` (starts with
 cpu, gpu or mixed; the worker refuses another device), `accuracy_target_pct`, `label_schema`. Loading refuses tags
-that contradict the recipe. They are a summary for sorting and refusing, never solver input; every record, status
+that contradict the recipe. The players, street and payoff of a record's list must be its tags'. They are a summary for sorting and refusing, never solver input; every record, status
 file and shard header copies them, and the dataset folders are named by them. `validate --net flop-leaf/2p/chip`
 (and `Expect::net` in code) refuses records and shards of another net, pot size or payoff (`wrong_net`);
 leafnet_train and leafnet3_train refuse input lines of another kind
-(`theta_preflop::realize::leafnet::refuse_other_kinds`; leafnet_train's LEAFNET_NET=chip|icm|tour).
+(`theta_preflop::realize::leafnet::refuse_other_kinds`; leafnet_train's LEAFNET_NET=chip|icm|tour), lines without the exporter's form
+number, and lines made with two bet trees or two sets of rules.
 
 When mixes with realistic ranges (drawn from preflop solves) are added, their draw includes dead-small-blind
-preflop solves, so the pot sizes and range shapes those produce are covered; `inputs.blinds` records it per spot.
+preflop solves, so the pot sizes and range shapes those produce are covered; `beside.dead_small_blind` records it per spot.
 
 ## Records (schema 3)
 
-One JSON line (src/datagen/record.rs). 1 and 2 were drafts; no record was made in them.
+One JSON line (src/datagen/record.rs). An older form is refused by its version.
 
-**The parts.** `inputs`: the complete spot, everything the solve read, so that it can be solved again without the generator, its
-seed or mixes.json. `outputs`: the solve's raw numbers, or `error` when it failed. `code`: what made it. Around them the mix and
-its recipe's hash, the number, block and slot, `tags`, `label_version`, the device (`gpu_refused`, `gpu_sums`, `gpu_kernel` for
-GPU solves), a machine class (never a host name), times, `imported` for other projects' data, and `sha256`, always last.
-The form of `inputs` is about to change to the list a `.theta` file holds; no data is made before.
+**The parts.** `inputs`: the game, in the list a `.theta` file holds (docs/reference/theta-format.md, `settings.inputs`): every setting said,
+none left to a default; the poker game, the blinds, the ante and who pays it among them, and under prizes `payoffs.model` with `method`
+and `method_chosen`. `beside`: what the game does not read: seats, each player's own stack, who folded what, the range floor, a name for
+the bets, where the spot comes from, the draw, the tournament around it. `run`: how it is solved: algorithm, averaging weight (t^2, t^4),
+storage, rounding, iterations between checks, `target` (accuracy, of which gain, the cap) and `pot_worth`. `outputs`: the solve's raw
+numbers and the `fingerprint` of the game that was built, or `error` when it failed. `code`: what made it. Around them the mix and its
+recipe's hash, the number, block and slot, `tags`, `label_version`, the device (`gpu_refused`, `gpu_sums`, `gpu_kernel` for GPU solves), a
+machine class (never a host name), times, and `sha256`, always last. `inputs` and `run` alone are enough to solve it again.
 
-**Players are a list**, in the order they act on the spot's first street, in `inputs` and `outputs` alike: 2 to 10 of them.
+**Players are a list**, in the order they act on the spot's first street, in `inputs`, `beside` and `outputs` alike: 2 to 10 of them.
 
-**Run settings are values, never "default"**: `inputs.solver` has the rules (fixed or HRC's), algorithm, averaging weight
-(t^2, t^4), storage, rounding, merged rivers, iterations between checks, target, iteration caps and the stop rule.
-`outputs.solved_with` has the same read from the solved game; a record where they differ is refused. The stop rule is
-`mean_gain` for 2-way chips (the mean of the two best-response gains) and `largest_gain` otherwise (each player's gain over what
-the pot is worth to that player). `postflop_solve` stops at the mean under prizes too.
+**Run settings are values, never "default"**, and `outputs.solved_with` has the same read from the solved game; a record where they differ is
+refused. The stop rule (`target.accuracy_of`) is `mean gain` for 2-way chips (the mean of the two best-response gains) and `largest gain`
+otherwise (each player's gain over what the pot is worth to that player). `postflop_solve` stops at the mean under prizes too.
+
+**What the pot is worth** (`run.pot_worth`, as in a file): what everybody has with the pot won, by who wins it. A machine that works out
+another worth, by more than a millionth of what winning adds, does not solve the record.
 
 **Outputs**, base64: per player and combo the board leaves (theta-cards-v1 order; NaN outside the range) `ev`, `checkdown`,
 `br` (best response against the others' strategies; br - ev is the error bar), `snap` (EV at the check nearest half the
 iterations) and, under prizes, `chip_ev` (of the same strategies). `decisions`: every decision before the next card, each with
 its line, player, actions, frequencies and the EV of every action. Then the totals, each player's gain, `exploitability_pct`,
 the `curve` of all checks, iterations, `converged`, time and memory. Values are chips; under prizes chips of a pot-sized
-swing: prize = v * swing / pot + lose. Imports have `level: class` (169 per player, `ev` and `checkdown` only).
+swing: prize = v * (win - lose) / pot + lose, with `win` and `lose` of a player from `pot_worth` (losing: to the next player of the list).
 
 **A solve above its target is kept and marked** (`converged: false`), a failed one kept with its reason: the data is never
 biased towards easy spots. `validate` counts both by kind; `validate --converged` and `export` leave them out.
 
 **Later versions.** A field may be added where it changes nothing about the others: a reader leaves it alone and counts it.
 Whatever changes what the numbers mean is a word in `requires` ("start:turn", "players:3", "payoff:fgs", "rake",
-"bunching:exact"). A reader that does not know a word, the schema or the mix passes the record over and counts it; it never
+"bunching:exact"). A reader that does not know a word, the schema, the poker game, a setting of the list or the mix passes the record over and counts it; it never
 reads it as something else. A field that is missing is refused by name.
 
 **Checksums.** `sha256` is over the line without it; a shard's header has the count and SHA-256 of its lines.
@@ -203,8 +199,9 @@ repository and its release mirror. `theta datagen built` prints it with the comm
 which stand in every record. A changed comment changes the hash: a version lists several, each added after a check that its
 labels are the same, named beside it (`check`; e.g. a re-solve of the version's records with `resolve-check --percent 100`).
 
-A program that is not its checkout's commit (uncommitted changes, or an older build) runs trials only: a proposed mix, into a
-folder. Its records say `clean: false` and are never uploaded nor trained on.
+A program that is not its checkout's commit (uncommitted changes, or an older build), or whose solver is on no list, runs trials only: a
+proposed mix, into a folder. Its records are never uploaded; `export --all` marks their lines `trial`, and the trainers refuse those
+(LEAFNET_TRIAL=1 trains on them, to see that it can).
 
 ## What the validator refuses
 
@@ -212,13 +209,14 @@ folder. Its records say `clean: false` and are never uploaded nor trained on.
 or shard changed since it was made (`checksum`); a recipe or mix that is not the record's (`wrong_mix`), tags that are not
 the mix's (`wrong_tags`), another net (`wrong_net`); a solver of another label version (`wrong_labels`); other settings than the
 recipe's (`settings`); reserved numbers; the wrong block or slot; inputs that are not what the number draws
-(`redraw_mismatch`; only the last digits of `lose` and `swing` may differ, since a large field's come from exponentials that
-machines round differently); a lossy range format; a value that is not finite (`nan_label`); duplicates; and, worked out again from
+(`redraw_mismatch`; only the last digits of `pot_worth` may differ, since a large field's come from exponentials that
+machines round differently); a value that is not finite (`nan_label`); duplicates; and, worked out again from
 the record's own combos: a best response below the EV, an EV the stacks or prizes do not allow, totals, gains or an
 exploitability the combos do not give, EVs that do not add up to the pot less the rake, frequencies that do not add up to one, a
 missing decision (`invariant`), a solve above the target it says it reached (`above_target`), and two hands that only a
 suit swap tells apart with different values (`twins`). Kinds it does not know are passed over and counted.
-Legacy lines (no `schema`) read as mix 0 with the NaN, reserved and net checks and their own target.
+A shard's header must say what it was made for (`made_for`), and the same as its mix. Lines and shards of an older generator are refused
+by their version, in words.
 
 ## What the nets read, and what another net could
 
@@ -319,13 +317,6 @@ of 4,096: a slot met again goes on after its uploaded numbers) on the CPU within
 error bars; it fails only on a disagreement (or a broken step). No mix open: nothing solved, still a pass. The job
 is not required (not in main-report's needs) and has its own concurrency group.
 
-## Imports (GTOpen)
-
-`snake scripts/datagen/import_gtopen.sn --src RAW --out DIR --theta BIN` converts GTOpen's heads-up flop values
-(MatthewPDingle/gtopen-leaf-values, CC BY 4.0) into mix 5 (gtopen-hu-import), block 4: class169 ranges,
-class-level outputs (ev = value x pot, checkdown = eq x pot), the source's job and index per record, and the
-licence attribution in every shard header (`theta datagen shard-header`). Then validate. Nothing is uploaded.
-
 ## Parquet and the pilot
 
 `snake scripts/datagen/compact_parquet.sn OUT.parquet SHARDS...` writes training rows for any number of players: the solve's
@@ -335,12 +326,27 @@ arrays as numbers (a list per player or decision), every other array as bytes, a
 reference: time, iterations, per-combo drift); `scripts/datagen/pilot_e2e.sh` is step 2 (1,000 spots end to end).
 Both are ready and not run; the pilot sets the targets of mixes 3 and 4 before they open.
 
-Tests: `cargo test -p theta-api --test datagen --test datagen_v3 --test datagen_rules --test datagen_solver_id`, `node scripts/datagen/test_fleet_space.mjs` (public and private
+Tests: `cargo test -p theta-api --test datagen --test datagen_v3 --test datagen_rules --test datagen_solver_id --test datagen_public_call --test datagen_defaults`, `node scripts/datagen/test_fleet_space.mjs` (public and private
 datasets against a mock with fixture status files, the token only to the hub, PKCE, the Space folder, device
 regions), `snake scripts/datagen/test_pod_check.sn`.
 
 ## Not done yet
 
-The record on the list of inputs a `.theta` file holds, and the trials of every kind after it; the import script for schema 3
-(`import_gtopen.sn` still writes a draft's form, which is refused); a portable binary cached by solver id; the Colab notebook; the
-scheduled 1 % re-solve; GPU data solves (pre-flight gate); GTOpen's 3-way import (optional).
+A portable binary cached by solver id; the Colab notebook; the scheduled 1 % re-solve; GPU data solves (pre-flight gate).
+
+## To remove
+
+The old generator. Its lines are refused by the trainers and by `theta datagen`; nothing here uses it. It stays until the refactor plan
+is approved, because the evaluators may still be wanted for the satellite work.
+
+| What | Lines | Who uses it | In its place |
+|---|---|---|---|
+| crates/theta-api/examples/leafnet_data.rs | 376 | nobody; docs/reference/leafnet.md describes it | `theta datagen worker`, then `export` |
+| crates/theta-api/examples/leafnet3_data.rs | 332 | nobody | the same with a three-player recipe |
+| crates/theta-api/examples/leafnet_fast_bench.rs | 188 | nobody | nothing: its measurement is in results/leafnet_fast_2026-12-21 |
+| crates/theta-api/examples/leafnet_spots/ | 643 | the three above, leafnet_icm_eval | int-v1 to int-v4 |
+| crates/theta-api/examples/leafnet_icm_eval.rs | 189 | the satellite work (paused) | a held-out recipe and `pilot-targets` |
+| crates/theta-api/examples/leafnet_situations_eval.rs | 90 | the satellite work (paused) | the same |
+| scripts/leafnet_preflight.sn, scripts/test_leafnet_preflight.sn | 261, 161 | runs of the above | `theta datagen validate` |
+| crates/theta-ledger/ | 2662 | leafnet_data and leafnet_spots alone | blocks and slots |
+| `solve_flop_evs_gen`, `GenSolve`'s seed and subs (theta-postflop realize.rs) | part of a file | leafnet_data, leafnet_fast_bench | nothing |

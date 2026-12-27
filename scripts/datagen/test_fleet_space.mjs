@@ -74,7 +74,7 @@ await test("the numbers: progress, rate, ETA, stale, skip and error rates", asyn
   const hub = mockHub({ isPrivate: false });
   const { statuses } = await new F.Reader(cfg, hub.fetchFn, null).statuses();
   const f = F.summarize(statuses, mixes, NOW, 30);
-  assert.deepEqual(f.mixes.map((m) => m.id), mixes.filter((m) => m.recipe.kind !== "legacy").map((m) => m.id));
+  assert.deepEqual(f.mixes.map((m) => m.id), mixes.map((m) => m.id));
   const m1 = f.mixes[0];
   assert.equal(m1.records, 100 + 50); // done_before + done_run of both mix-1 workers
   assert.equal(m1.rate, 40); // the stale worker's rate does not count
@@ -94,13 +94,13 @@ await test("tags: every mix and worker says its kind; filters and group-by on ev
   const f = F.summarize(statuses, mixes, NOW, 30);
   assert.equal(F.tagLabel(f.mixes[1].tags), "flop-leaf · 2 players to the flop · icm · mtt · 3-9 left");
   assert.ok(f.workers.every((w) => w.tags && w.tags.net === "flop-leaf"));
-  assert.deepEqual(F.filterRows(f.mixes, { payoff: "icm" }).map((m) => m.id), [2, 4]);
+  assert.deepEqual(F.filterRows(f.mixes, { payoff: "icm" }).map((m) => m.id), mixes.filter((m) => m.recipe.tags.payoff === "icm").map((m) => m.id));
   assert.deepEqual(F.filterRows(f.workers, { payoff: "chip", pot_players: "2" }).map((w) => w.mix), [1, 1]);
   assert.deepEqual(F.filterRows(f.workers, { pot_players: "3" }), []);
-  assert.deepEqual(F.filterRows(f.mixes, { payoff: "" }).length, 5);
+  assert.deepEqual(F.filterRows(f.mixes, { payoff: "" }).length, mixes.length);
   assert.deepEqual(F.tagValues(f.mixes).payoff, ["chip", "icm"]);
   const g = F.groupMixes(f.mixes, f.workers, "payoff");
-  assert.deepEqual(g.map((x) => [x.value, x.mixes, x.records, x.workers, x.stale]), [["chip", 3, 150, 2, 1], ["icm", 2, 7, 1, 0]]);
+  assert.deepEqual(g.map((x) => [x.value, x.mixes, x.records, x.workers, x.stale]), [["chip", 3, 150, 2, 1], ["icm", 4, 7, 1, 0]]);
   assert.equal(F.groupMixes(f.mixes, f.workers, "net").length, 1);
   for (const k of F.TAG_KEYS) assert.ok(k in f.mixes[0].tags, k);
 });
