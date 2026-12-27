@@ -12,7 +12,7 @@ use theta_api::control::{call_with, Control};
 /// all-in on the turn and river, raises all-in, cap 2. No ante (the pot is dead money at the root).
 fn toy(extra: Value) -> Value {
     let r = "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s";
-    let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "stack": 150, "oop_range": r, "ip_range": r,
+    let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "ante": 0, "stack": 150, "oop_range": r, "ip_range": r,
         "bets": {"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2,
         "threads": 2, "accuracy": 0.01, "check_every": 10, "cache": false});
     for (k, v) in extra.as_object().unwrap() {
@@ -191,7 +191,7 @@ fn a_three_way_last_iterate_above_its_target_says_so() {
         let players: Vec<Value> = ["AA,87s", "KK,65s", "QQ,AK"].iter().enumerate().map(|(i, r)| json!({"name": format!("P{i}"), "range": r, "stack": 20})).collect();
         let out = theta_api::call(
             "postflop_solve_multiway",
-            &json!({"board": "Kh7d2c5s9h", "pot": 10, "players": players, "bets": {"river": {"bet": [50]}}, "iterations": 20, "target_exploitability": target, "low_memory": low_memory, "spike_guard": false, "threads": 1}),
+            &json!({"board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "players": players, "bets": {"river": {"bet": [50]}}, "iterations": 20, "target_exploitability": target, "low_memory": low_memory, "spike_guard": false, "threads": 1}),
         )
         .unwrap_or_else(|e| panic!("{e}"));
         out.json["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).any(|w| w.contains("low_memory keeps no average strategy") && w.contains("16bit"))

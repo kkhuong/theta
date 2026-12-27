@@ -10,7 +10,7 @@ fn call(op: &str, args: &Value) -> Value {
 
 /// A turn spot small enough for a test, big enough that 1.5 % and 0.5 % of the pot are different iterations.
 fn turn_spot() -> Value {
-    json!({"board": "Kh7d2c5s", "pot": 20, "stack": 80, "threads": 2,
+    json!({"board": "Kh7d2c5s", "pot": 20, "ante": 0, "stack": 80, "threads": 2,
            "oop_range": "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs,T9s,98s,87s,76s,AKo-ATo,KQo-KJo",
            "ip_range": "QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs,T9s,98s,87s,AQo-ATo,KQo",
            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2})

@@ -1328,11 +1328,11 @@ fn a_spot_without_its_ante_or_who_pays_it_is_refused() {
     let mut d = mix(2).draw.drawn(5).unwrap();
     d.table.ante.kind = String::new();
     assert!(form::Spot::of(mix(2), d).unwrap_err().contains("say who pays it"));
-    // A record whose list leaves the ante open.
-    let mut r = good_record(2, 33);
-    edit_list(&mut r.spot, |v| (v["ante"], v["ante_type"]) = (Value::Null, Value::Null));
-    let e = r.spot.view().unwrap_err();
-    assert!(e.contains("says its ante"), "{e}");
+    // A record whose list leaves the ante open is not read.
+    let mut v = good_record(2, 33).spot.inputs.json();
+    (v["ante"], v["ante_type"]) = (Value::Null, Value::Null);
+    let e = form::List::parse(&v).err().unwrap();
+    assert!(e.contains("ante is null"), "{e}");
 }
 
 /// A file of data and every trainer's line say what they were made for; the payoffs' method is named as a file names it.

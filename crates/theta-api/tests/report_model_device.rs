@@ -45,7 +45,7 @@ fn fixes_every_decision() -> Value {
 
 /// Pot 100, stacks 100, one bet size on the flop and the turn, raises all-in, the river checked.
 fn args(device: &str, model: Value) -> Value {
-    json!({"spot": {"pot": 100, "stack": 100, "oop_range": "AA,KK,QQ,JJ,AK,AQ,KQ,QJ,JT,T9s,98s", "ip_range": "AA,KK,TT,99,AK,AJ,KJ,QJ,J9s,87s",
+    json!({"spot": {"pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,KK,QQ,JJ,AK,AQ,KQ,QJ,JT,T9s,98s", "ip_range": "AA,KK,TT,99,AK,AJ,KJ,QJ,J9s,87s",
                     "bets": {"flop": {"bet": "75", "raise": "a"}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}},
                     "cap": 2, "accuracy": 0.3, "max_iterations": 600, "settle": false, "threads": 4},
            "flops": FLOPS, "refresh": true, "lead_raise": "", "device": device, "villain_model": {"model": model, "player": "ip"}})
@@ -207,7 +207,9 @@ fn a_shared_report_gives_the_cpus_and_the_gpus_figures() {
         1.5 * full
     };
     let gap = f(&trees["gpu_tree_mb"]) - alone - f(&locks["gpu"]);
-    assert!(full > 1.0 && gap.abs() < 5.0, "{rd}");
+    // Native Metal: at least that, and what its kernel really takes where that is more (a small tree).
+    let metal = cfg!(all(feature = "gpu", target_os = "macos"));
+    assert!(full > 1.0 && gap > -5.0 && (gap < 5.0 || metal && f(&trees["gpu_tree_mb"]) < f(&trees["limit_mb"])), "{rd}");
     // In the order asked for, whichever worker finished first.
     assert_eq!(flops_of(&both), FLOPS);
     let by = &rd["flops_by_device"];

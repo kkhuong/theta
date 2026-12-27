@@ -18,7 +18,7 @@ const OOP: &str = "AA,77,AKs,KQs,QJs,JTs,T9s,87s,65s,A5s";
 const IP: &str = "KK,99,AQs,KJs,QTs,J9s,98s,76s,A7s";
 
 fn spot(board: &str, stack: f64) -> Value {
-    json!({"board": board, "pot": 10, "stack": stack, "oop_range": OOP, "ip_range": IP, "threads": 2, "accuracy": 0.8, "max_iterations": 400,
+    json!({"board": board, "pot": 10, "ante": 0, "stack": stack, "oop_range": OOP, "ip_range": IP, "threads": 2, "accuracy": 0.8, "max_iterations": 400,
            "device": "cpu", "bets": {"turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}}, "cap": 2})
 }
 
@@ -298,7 +298,7 @@ fn a_stack_under_every_size_has_only_the_all_in() {
 /// (postflop_node on the open solve), the river's slots leave the card out, and every split is numbers adding up to 1.
 #[test]
 fn a_card_that_takes_a_players_last_hand_is_left_out() {
-    let base = json!({"board": "KsKh7d2c", "pot": 10, "stack": 20, "oop_range": "KdKc", "ip_range": "QQ,JJ,A7s", "threads": 2, "accuracy": 0.5,
+    let base = json!({"board": "KsKh7d2c", "pot": 10, "ante": 0, "stack": 20, "oop_range": "KdKc", "ip_range": "QQ,JJ,A7s", "threads": 2, "accuracy": 0.5,
                       "max_iterations": 300, "device": "cpu", "cap": 2});
     let out = call(
         "postflop_auto_sizing",

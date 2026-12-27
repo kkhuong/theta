@@ -1,7 +1,7 @@
 // The Postflop form's payout models, bunching and Advanced section on the page (js/payoutform.js, bunchingform.js,
 // advanced.js): the seats, the question about the folds, what is changed and what is greyed out, the solve's "Solved with".
 export async function before() {
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', oopPos: 'BB', ipPos: 'CO', accuracyV: 3, posGuess: true }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', oopPos: 'BB', ipPos: 'CO', accuracyV: 3, posGuess: true }));
   localStorage.setItem('theta.postflop.simView', 'false');
 }
 export default async function (t) {

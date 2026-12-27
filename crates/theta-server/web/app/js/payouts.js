@@ -4,7 +4,7 @@
 //
 // Amounts of chips are in big blinds in the form; prizes and bounties are in the prizes' own unit. A mistake is a Problem
 // with `field`, the API's name of the setting ("equity.payouts"): the form marks the field that has it as data-arg.
-import { blindOf, shown, smallOf } from './amounts.js';
+import { anteWithoutSize, blindOf, noAnte, shown, smallOf } from './amounts.js';
 import { Problem } from './problem.js';
 
 /** Our position names, counted back from the BB. */
@@ -41,27 +41,36 @@ export function seatValueOf(equity, form = null) {
 export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'BB ante, short BB pays the blind first'], ['bb_ante_first', 'BB ante, short BB pays the ante first']];
 /** What the form asks for the next hands: nothing is chosen for the user. */
 export const ANTE_CHOICES = [['', 'Choose'], ['none', 'None'], ...ANTES.slice(1), ANTES[0]];
-/** The next hands need an ante, or the word that there is none (it goes out beside the blinds: amounts.js sayBlinds). */
-function asksAnte(f, name) {
-  if (!f.anteType) fail('ante', `${name} plays the next hands, and the form does not say their ante.`, 'Choose None, a big blind ante or an ante from every player.');
-  if (f.anteType !== 'none' && !(numberIn(f.ante) > 0)) fail('ante', `${name}: the ante of the next hands has no size.`, 'Enter it, or choose None.');
+/** Before a solve: every solve is kept, and a file says the ante of its hand (the owner, 2026-12-26: 0 is fine, blank is not). `name`: the model that plays the
+ *  next hands with it. (It goes out beside the blinds: amounts.js sayBlinds.) */
+export function asksAnte(f, name = '') {
+  if (!f.anteType) fail('ante', name ? `${name} plays the next hands, and the form does not say their ante.` : 'The form does not say the ante.', 'Choose None, a big blind ante or an ante from every player.');
+  if (anteWithoutSize(f)) fail('ante', name ? `${name}: the ante of the next hands has no size.` : 'The ante has no size.', 'Enter it, or choose None.');
 }
+const ofTheTable = (t) => t === 'bb_blind_first' || t === 'bb_ante_first';
+const paysAlike = (a, b) => a === b || (ofTheTable(a) && ofTheTable(b));
+/** Who pays the raised level's ante: who pays today's, or where there is none now the one chosen for it. */
+const raisedPayer = (f) => (noAnte(f) ? f.nextAnteType : f.anteType) || '';
 /** Another ante chosen in the form, or (`raised`) who pays the raised level's where there is none now. A size for the whole table is none per player: it stays
  *  between the two big blind antes only, the raised level's too, which the same players pay. */
 export function chooseAnte(f, type, { raised = false } = {}) {
-  const table = (t) => t === 'bb_blind_first' || t === 'bb_ante_first';
-  const same = (a, b) => a === b || (table(a) && table(b));
-  const payer = () => (f.anteType === 'none' ? f.nextAnteType : f.anteType) || '';
-  const was = payer();
+  const was = raisedPayer(f);
   if (raised) f.nextAnteType = type;
   else {
     // (A size nobody is said to post keeps it for the one chosen.)
-    if (type === 'none' || (f.anteType && !same(f.anteType, type))) f.ante = '';
-    // (None now: who pays the raised one stays as it was.)
-    f.nextAnteType = type === 'none' ? was : '';
+    if (type === 'none' || (f.anteType && !paysAlike(f.anteType, type))) f.ante = '';
     f.anteType = type;
+    // (None now: who pays the raised one stays as it was.)
+    f.nextAnteType = noAnte(f) ? was : '';
   }
-  if (was && !same(was, payer())) f.nextAnte = '';
+  if (was && !paysAlike(was, raisedPayer(f))) f.nextAnte = '';
+}
+/** Another size of today's ante. At 0 there is none now, as with None: who would have paid it pays the raised one, until another is chosen. */
+export function sizeAnte(f, size) {
+  const [had, was] = [noAnte(f), raisedPayer(f)];
+  f.ante = size ?? '';
+  if (noAnte(f) !== had) f.nextAnteType = had ? '' : was;
+  if (was && !paysAlike(was, raisedPayer(f))) f.nextAnte = '';
 }
 export const BOUNTIES = [['none', 'No bounties'], ['pko', 'Progressive KO'], ['ko', 'Knockout'], ['mystery', 'Mystery']];
 
@@ -234,7 +243,7 @@ function fgsArgs(f) {
     const [at, sb, bb, ante] = [f.nextAt, f.nextSb, f.nextBb, f.nextAnte].map(numberIn);
     if (!(Number.isInteger(at) && at >= 1) || !(bb > 0) || sb == null || sb < 0 || (ante != null && ante < 0)) fail('equity.next_level', 'FGS, the next level: from which hand on (1 or more), and its small and big blind in today\'s big blinds.');
     if (ante == null) fail('equity.next_level.ante', 'FGS, the next level: its ante is not given.', 'Enter it; 0 for none.');
-    if (ante > 0 && f.anteType === 'none' && !f.nextAnteType) fail('equity.next_level.ante', 'FGS, the next level: nobody is said to pay its ante.', 'Choose who posts it.');
+    if (ante > 0 && noAnte(f) && !f.nextAnteType) fail('equity.next_level.ante', 'FGS, the next level: nobody is said to pay its ante.', 'Choose who posts it.');
     out.next_level = { at_depth: at, big_blind: bb, small_blind: sb, ante };
   }
   return out;

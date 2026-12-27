@@ -13,7 +13,7 @@ const FLOPS: [(&str, f64); 4] = [
 ];
 
 fn spot() -> Value {
-    json!({"pot": 10, "stack": 20, "oop_range": "AA,KK,QQ,AK,KQs,98s,76s", "ip_range": "QQ,JJ,TT,AK,AQs,KQs,T9s,65s",
+    json!({"pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,QQ,AK,KQs,98s,76s", "ip_range": "QQ,JJ,TT,AK,AQs,KQs,T9s,65s",
            "accuracy": 0, "max_iterations": 8, "settle": false, "threads": 2,
            "bets": {"flop": {"bet": "33,75", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}}})
 }

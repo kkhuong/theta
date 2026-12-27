@@ -17,7 +17,7 @@ fn with(base: &Value, more: Value) -> Value {
 /// A river of `n` players with uneven stacks.
 fn river(n: usize) -> Value {
     let players: Vec<Value> = [("SB", 40.0, "KK,QQ"), ("BB", 90.0, "AA,KJ"), ("CO", 65.0, "TT,22"), ("BTN", 120.0, "77,A5s")][..n].iter().map(|(name, stack, range)| json!({"name": name, "stack": stack, "range": range})).collect();
-    json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "players": players, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "threads": 1, "device": "cpu"})
+    json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "players": players, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "threads": 1, "device": "cpu"})
 }
 
 struct Files(theta_runtime::tempdir::TempDir);
@@ -277,7 +277,7 @@ fn what_cannot_be_built_is_refused() {
     let e = open(&d.changed(&file, |m| m["settings"]["inputs"]["tree"]["stacks"] = json!([9e13, 9e13, 9e13])), 0).unwrap_err();
     assert!(e.contains("can be counted"), "{e}");
     // Two players, typed.
-    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100000, "chip_unit": 0.0001, "cap": 4_000_000_000u32, "max_iterations": 1, "threads": 1, "bets": {"river": {"bet": "1", "raise": "0.001"}}, "oop_range": "AA", "ip_range": "KK", "bunching": "none"});
+    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0, "stack": 100000, "chip_unit": 0.0001, "cap": 4_000_000_000u32, "max_iterations": 1, "threads": 1, "bets": {"river": {"bet": "1", "raise": "0.001"}}, "oop_range": "AA", "ip_range": "KK", "bunching": "none"});
     for more in [json!({}), json!({"estimate_only": true})] {
         let e = call("postflop_solve", &with(&two, more)).unwrap_err();
         assert!(e.contains("without a limit"), "{e}");

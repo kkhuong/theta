@@ -52,7 +52,7 @@ if (check) {
 }
 const there = new Set();
 const is = (name, file) => existsSync(`${folder}/${file}`) && there.add(name);
-const turn = { board: 'Kh9h5d2d', pot: 100, stack: 200, oop_range: 'QQ+,AKs,A5s', ip_range: 'QQ+,AKs', bets: { turn: { bet: '66' }, river: { bet: '66' } }, max_iterations: 40, accuracy: 0, threads: 1 };
+const turn = { board: 'Kh9h5d2d', pot: 100, ante: 0, stack: 200, oop_range: 'QQ+,AKs,A5s', ip_range: 'QQ+,AKs', bets: { turn: { bet: '66' }, river: { bet: '66' } }, max_iterations: 40, accuracy: 0, threads: 1 };
 const folded = [{ seat: 'HJ', range: '22+,A2s+,KTs+,ATo+' }];
 const spots = {
   'f32-reduced': {}, 'f32-full': { isomorphic: false }, 'f32-dead-rivers': { board: 'Ks7d2c4h' },
@@ -86,7 +86,7 @@ for (const [name, args] of [
 }
 rmSync(`${folder}/steps`, { recursive: true, force: true });
 // (No pio.cfr: no operation saves one, docs/reference/cfr-parked.md.)
-const river = (n, more) => ({ board: 'Kc Qd 7h 4s 2c', pot: 30, bets: { bet: [50] }, iterations: 40, threads: 1, ...more,
+const river = (n, more) => ({ board: 'Kc Qd 7h 4s 2c', pot: 30, ante: 0, bets: { bet: [50] }, iterations: 40, threads: 1, ...more,
   players: [['A', 'KK,QQ'], ['B', 'AA,KJ'], ['C', 'TT,22'], ['D', '77,A5s']].slice(0, n).map(([name, range]) => ({ name, stack: 100, range })) });
 const uneven = river(4, { bets: { bet: [50], allin: true }, cap: 2 });
 [12, 40, 65, 100].forEach((x, i) => { uneven.players[i].stack = x; });

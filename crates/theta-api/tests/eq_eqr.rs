@@ -98,7 +98,7 @@ fn check_eq(handle: &str, line: &str, board: &str) {
 
 fn river_spot(handle: &str) -> Value {
     json!({
-        "board": "Ks9d5c2h2d", "pot": 20, "stack": 40,
+        "board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40,
         "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
         "bets": {"river": {"bet": "50,100", "raise": "100"}},
         "accuracy": 0.2, "max_iterations": 400, "threads": 2, "handle": handle,
@@ -117,7 +117,7 @@ fn eq_matches_brute_force_on_a_river() {
 #[test]
 fn eq_matches_brute_force_on_a_turn() {
     call("postflop_solve", json!({
-        "board": "Ks7s2h5h", "pot": 100, "stack": 200,
+        "board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 200,
         "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
         "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}},
         "max_iterations": 80, "accuracy": 0, "threads": 2, "handle": "eq-turn",
@@ -213,7 +213,7 @@ fn eqr_follows_its_definition() {
 #[test]
 fn eqr_pot_on_a_later_street() {
     call("postflop_solve", json!({
-        "board": "Ks7s2h5h", "pot": 100, "stack": 200,
+        "board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 200,
         "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
         "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}},
         "max_iterations": 40, "accuracy": 0, "threads": 2, "handle": "eqr-street",
@@ -248,7 +248,7 @@ fn eqr_pot_on_a_later_street() {
 #[test]
 fn eqr_pot_after_a_reraise() {
     call("postflop_solve", json!({
-        "board": "Ks9d5c2h2d", "pot": 20, "stack": 400,
+        "board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 400,
         "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT",
         "bets": {"river": {"bet": "50", "raise": "50"}},
         "accuracy": 1, "max_iterations": 60, "threads": 2, "handle": "eqr-rr",
@@ -277,7 +277,7 @@ fn eqr_pot_after_a_reraise() {
 #[test]
 fn eqr_of_the_nuts_against_air_is_100_percent() {
     call("postflop_solve", json!({
-        "board": "AsKd7c4h2s", "pot": 10, "stack": 50,
+        "board": "AsKd7c4h2s", "pot": 10, "ante": 0, "stack": 50,
         "oop_range": "AA", "ip_range": "65s,63s",
         "bets": {"river": {"bet": "100", "raise": ""}},
         "accuracy": 0.01, "max_iterations": 500, "threads": 1, "handle": "eqr-nuts",
@@ -306,7 +306,7 @@ fn eqr_of_the_nuts_against_air_is_100_percent() {
 #[test]
 fn range_ev_and_equity_weight_reach_once() {
     call("postflop_solve", json!({
-        "board": "AsKd7c4h2s", "pot": 10, "stack": 50,
+        "board": "AsKd7c4h2s", "pot": 10, "ante": 0, "stack": 50,
         "oop_range": "AA,JJ:0.5", "ip_range": "QQ",
         "bets": {"river": {"bet": "", "raise": ""}},
         "accuracy": 0.01, "max_iterations": 20, "threads": 1, "handle": "eqr-reach",

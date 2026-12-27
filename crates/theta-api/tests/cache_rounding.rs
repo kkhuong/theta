@@ -16,7 +16,7 @@ fn the_cache_key_changes_with_every_rounding_setting() {
         version: "test-1".into(),
         build: "b".into(),
     };
-    let args = json!({"board": "Kh7d2c5s", "pot": 20, "stack": 80, "oop_range": "AA,KK", "ip_range": "QQ,AK", "players": 3});
+    let args = json!({"board": "Kh7d2c5s", "pot": 20, "ante": 0, "stack": 80, "oop_range": "AA,KK", "ip_range": "QQ,AK", "players": 3});
     let key = || cache.key("postflop_solve", &args);
     let base = key();
     assert_eq!(key(), base, "the same settings: the same key");

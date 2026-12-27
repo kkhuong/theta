@@ -13,7 +13,7 @@ const RIVER: &str = "Kh9h5d2d3c";
 const TURN: &str = "Kh9h5d2d";
 
 fn solve(handle: &str, board: &str, storage: &str) {
-    call("postflop_solve", json!({"handle": handle, "board": board, "pot": 100, "stack": 300, "oop_range": "AA,KK:0.5,QJs,T9s,A5s",
+    call("postflop_solve", json!({"handle": handle, "board": board, "pot": 100, "ante": 0, "stack": 300, "oop_range": "AA,KK:0.5,QJs,T9s,A5s",
         "ip_range": "QQ,JJ,AKs,KQs,T8s,65s:0.7", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66,a", "raise": "a"}}, "cap": 2, "device": "cpu", "bunching": "none",
         "storage": if storage == "low_memory" { "f32" } else { storage }, "low_memory": storage == "low_memory", "settle": false, "accuracy": 0.1, "max_iterations": 1000, "threads": 2}));
 }

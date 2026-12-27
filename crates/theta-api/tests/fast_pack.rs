@@ -18,7 +18,7 @@ fn pack_answers_fast_questions_from_the_cache() {
     // A tiny limit: unpinned entries are evicted at once, pinned ones stay.
     std::env::set_var("THETA_CACHE_MB", "0");
 
-    let river = json!({"pot": 20, "stack": 80, "oop_range": "AA,KK,QQ,AK,76s", "ip_range": "AA,KK,JJ,AQ,98s",
+    let river = json!({"pot": 20, "ante": 0, "stack": 80, "oop_range": "AA,KK,QQ,AK,76s", "ip_range": "AA,KK,JJ,AQ,98s",
                        "bets": {"river": {"bet": "75", "raise": "a"}}, "threads": 2});
     let pack = json!({"name": "test-pack", "title": "test", "items": [
         {"label": "river", "operation": "postflop_solve", "args": river, "boards": ["Kh7d2c5s3h", "Ah8d4c2s9h"]},

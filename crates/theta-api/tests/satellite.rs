@@ -46,7 +46,7 @@ fn milestone_refuses_bad_arguments() {
 #[test]
 fn a_target_stack_with_three_players_after_the_flop_is_refused_in_words() {
     let players: Vec<Value> = ["AA", "KK", "QQ"].iter().map(|r| json!({"stack": 20, "range": r})).collect();
-    let args = json!({"board": "Kh7d2c5s9h", "pot": 9, "players": players, "bets": {"river": {"bet": [75]}},
+    let args = json!({"board": "Kh7d2c5s9h", "pot": 9, "ante": 0, "players": players, "bets": {"river": {"bet": [75]}},
                       "equity": {"model": "satellite", "seats": 1, "seat_value": 100, "milestone": {"target": 50}}});
     let e = theta_api::call("postflop_solve_multiway", &args).unwrap_err();
     assert!(e.contains("not supported with 3 or more players after the flop") && !e.contains("wired"), "{e}");

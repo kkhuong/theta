@@ -11,7 +11,7 @@ fn call(op: &str, args: Value) -> Value {
 
 fn spot(board: &str, device: &str, iterations: u64) -> Value {
     json!({
-        "board": board, "pot": 100, "stack": 150,
+        "board": board, "pot": 100, "ante": 0, "stack": 150,
         "oop_range": "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s",
         "ip_range": "AA,KK,JJ,TT,77,AK,AJ,KQ,KT,QJ,J9s,T8s,A4s,87s,54s",
         "bets": {"flop": {"bet": "50", "raise": "100"}, "turn": {"bet": "50", "raise": "100"}, "river": {"bet": "50,a", "raise": "100"}},

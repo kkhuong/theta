@@ -20,7 +20,7 @@ fn a_model_is_locked_and_answered_on_the_spots_threads() {
     for (handle, model) in [("held-free", free), ("held-fixed", fixed)] {
         call(
             "postflop_solve",
-            json!({"handle": handle, "board": "Ks7d2c5h", "pot": 100, "stack": 150, "oop_range": "AA,KK,QQ,AK,KQ,QJ,JT", "ip_range": "AA,KK,TT,AK,KJ,QJ,T9s",
+            json!({"handle": handle, "board": "Ks7d2c5h", "pot": 100, "ante": 0, "stack": 150, "oop_range": "AA,KK,QQ,AK,KQ,QJ,JT", "ip_range": "AA,KK,TT,AK,KJ,QJ,T9s",
             "bets": {"turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}}, "cap": 2, "accuracy": 0, "max_iterations": 20, "threads": 2, "device": "cpu"}),
         );
         let held = Arc::new(Barrier::new(rayon::current_num_threads() + 1));

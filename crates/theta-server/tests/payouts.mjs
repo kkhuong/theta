@@ -137,6 +137,8 @@ refuses('everyone has a seat', L({ model: 'satellite', satSeats: 6 }), 'equity.s
 for (const model of ['fgs', 'continuation']) {
   refuses(`${model}: the ante is asked`, L({ model }), 'ante', 'does not say their ante');
   refuses(`${model}: an ante without a size`, L({ model, anteType: 'bb_blind_first' }), 'ante', 'has no size');
+  refuses(`${model}: an ante below 0`, L({ model, anteType: 'bb_blind_first', ante: -1 }), 'ante', 'has no size');
+  eq(`${model}: a typed 0`, (({ ante, ante_type }) => [ante, ante_type])(sayBlinds(form({ ...icm, model, anteType: 'bb_blind_first', ante: 0 }), L({ model, anteType: 'bb_blind_first', ante: 0 })())), [0, undefined]);
   eq(`${model}: no ante by choice`, sayBlinds(form({ ...icm, model, anteType: 'none', ante: 3 }), {}).ante, 0);
 }
 eq('ICM and chip EV do not ask', [sayBlinds(form(icm), L({})()).ante, P.limitArgs(form({}))], [undefined, {}]);
@@ -155,6 +157,7 @@ eq('the raised level with none', L({ ...up, nextAnte: '0' })().equity.next_level
 // No ante now and one at the raised level: who pays it is asked, sent, and read back.
 const later = { model: 'fgs', anteType: 'none', nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2 };
 refuses('the raised ante without a payer', L(later), 'equity.next_level.ante', 'nobody is said to pay');
+refuses('the same with a typed 0', L({ ...later, anteType: 'regular', ante: 0 }), 'equity.next_level.ante', 'nobody is said to pay');
 for (const type of ['regular', 'bb_blind_first', 'bb_ante_first']) {
   const asks = (f) => sayBlinds(f, P.limitArgs(f));
   const sent = asks(form({ ...icm, ...later, nextAnteType: type }));

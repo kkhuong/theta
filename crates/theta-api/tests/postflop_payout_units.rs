@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 fn solve(left: usize, seats: usize, stacks: [f64; 2], seat: f64) -> Value {
     let others: Vec<f64> = (0..left - 2).map(|k| 10.0 + (k * 53 % 60) as f64).collect();
     let args = json!({
-        "board": "Kh7d2c5s9d", "pot": 6, "stack": 20,
+        "board": "Kh7d2c5s9d", "pot": 6, "ante": 0, "stack": 20,
         "oop_range": "AA,KQ,JTs,65s,98s,T9s,A2s", "ip_range": "KK,AK,QJ,77,A5s,88,K8s",
         "equity": {"model": "mtt_icm", "method": "de", "payouts": vec![seat; seats], "other_stacks": others},
         "table": {"stacks": stacks},

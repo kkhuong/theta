@@ -16,7 +16,7 @@ const FOLD: &str = "22-66,A2s-A9s,K2s-K9s,Q2s+,J2s+,T2s+,92s+,82s+,72s+,62s+,52s
 fn game(board: &str, bets: bool) -> Game {
     let b = if bets { json!({"bet": [50], "raise": [], "allin": true}) } else { json!({"bet": [], "raise": [], "allin": false}) };
     let args = json!({
-        "board": board, "pot": 30,
+        "board": board, "pot": 30, "ante": 0,
         "players": [
             {"name": "A", "stack": 100, "range": R1},
             {"name": "B", "stack": 100, "range": R2},
@@ -118,7 +118,7 @@ fn cards_the_folded_players_must_hold_are_out_of_the_game() {
         for model in ["chip_ev", "icm"] {
             let seat = |s: &str| json!({"seat": s, "range": "AA"});
             let players: Vec<_> = [R1, R2, R3].iter().map(|r| json!({"stack": 30, "range": r})).collect();
-            let mut a = json!({"board": board, "pot": 30, "players": players, "bets": {"bet": [], "raise": [], "allin": true},
+            let mut a = json!({"board": board, "pot": 30, "ante": 0, "players": players, "bets": {"bet": [], "raise": [], "allin": true},
                 "iterations": 20, "device": "cpu", "bunching": {"folded": [seat("LJ"), seat("HJ")]}});
             if model == "icm" {
                 a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});

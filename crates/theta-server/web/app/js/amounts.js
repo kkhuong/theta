@@ -74,15 +74,17 @@ export function setBlinds(f, { sb, bigBlind }) {
 /** The small blind of a form, chips. */
 export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));
 
-/** An ante with a payer and no size (or 0) is not said: the form shows that beside it. */
-export const anteWithoutSize = (f) => !!f.anteType && f.anteType !== 'none' && !(Number(f.ante) > 0);
+/** An ante with a payer and no size: the form asks for it beside it. A 0 is a size. */
+export const anteWithoutSize = (f) => !!f.anteType && f.anteType !== 'none' && (blank(f.ante) || Number(f.ante) < 0);
+/** The form says that there is no ante now: None, or a size of 0. */
+export const noAnte = (f) => f.anteType === 'none' || (!!f.anteType && !blank(f.ante) && Number(f.ante) === 0);
 
 /** The blinds in a question: said always, so that every answer and file knows what a chip is worth. The ante where the form has one or says that there is
- *  none; not chosen, it is not known (the models that play the next hands ask for it: payouts.js). One kind counts for every hand: with none now and an ante at
+ *  none; not chosen, it is left out (a memory estimate; a solve asks for it first: payouts.js asksAnte). One kind counts for every hand: with none now and an ante at
  *  the raised level, it is who pays that one (`nextAnteType`). */
 export function sayBlinds(f, args) {
   Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
-  if (f.anteType === 'none') Object.assign(args, { ante: 0 }, args.equity?.next_level?.ante > 0 && f.nextAnteType ? { ante_type: f.nextAnteType } : {});
+  if (noAnte(f)) Object.assign(args, { ante: 0 }, args.equity?.next_level?.ante > 0 && f.nextAnteType ? { ante_type: f.nextAnteType } : {});
   else if (f.anteType && !anteWithoutSize(f)) Object.assign(args, { ante: Number(f.ante), ante_type: f.anteType });
   return args;
 }
@@ -93,10 +95,10 @@ export function anteFields({ ante, ante_type, equity }) {
   return { ante: '', anteType: 'none', nextAnteType: equity?.next_level?.ante > 0 ? ante_type || '' : '' };
 }
 
-/** The ante of a form this browser kept: until 2026-12-26 "every player" with no size was what nobody had chosen, and
+/** The ante of a form this browser kept: until 2026-12-26 "every player" with no size (before that no payer at all) was what nobody had chosen, and
  *  with a cash preset there is none, as a click on the preset says. A form of today says what its user chose. */
 export function keptAnte(form) {
-  if (form.bigBlind !== undefined || form.anteType !== 'regular' || !blank(form.ante)) return form;
+  if (form.bigBlind !== undefined || (form.anteType ?? 'regular') !== 'regular' || !blank(form.ante)) return form;
   return { ...form, anteType: form.cash ? 'none' : '' };
 }
 
@@ -113,13 +115,6 @@ export function takeGame(f, game, step) {
   // (Who paid an ante is gone, so the raised one's size is too.)
   Object.assign(f, anteFields({ ante: 0 }), { nextAnte: '' });
   if (game.increment > 0) f[step] = game.increment;
-}
-
-/** The form with every amount in big blinds, for what counts in them (flop reports). */
-export function inBigBlinds(form) {
-  const f = { ...structuredClone(form), amounts: 'bb' };
-  setBlinds(f, { sb: exact(smallOf(f) / blindOf(f)), bigBlind: 1 });
-  return f;
 }
 
 /** Shows the spot of the question `args` in the unit of the form (simsmodel.js): by the question's own blinds, whatever the form has by now. */

@@ -17,7 +17,7 @@ fn f(v: &Value) -> f64 {
 }
 
 fn spot(board: &str, iterations: u64, more: Value) -> Value {
-    let mut s = json!({"board": board, "pot": 100, "stack": 150, "oop_range": R, "ip_range": R,
+    let mut s = json!({"board": board, "pot": 100, "ante": 0, "stack": 150, "oop_range": R, "ip_range": R,
         "bets": {"flop": {"bet": "50"}, "turn": {"bet": "50,a", "raise": "a"}, "river": {"bet": "50,a", "raise": "a"}}, "cap": 2,
         "accuracy": 0, "max_iterations": iterations, "check_every": iterations, "threads": 2, "device": "cpu", "cache": false});
     s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());

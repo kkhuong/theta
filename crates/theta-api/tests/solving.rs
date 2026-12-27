@@ -68,7 +68,7 @@ fn live_hands_and_spots_solved_again_are_marked() {
     // A saved spot: read, nothing solves; solved again, it does.
     let file = dir.file("spot.theta");
     let call = |op: &str, a: Value| theta_api::call(op, &a).unwrap_or_else(|e| panic!("{op}: {e}")).json;
-    let solved = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 300, "oop_range": "22+,A2s+,KTs+", "ip_range": "22+,A2s+,KTs+", "max_iterations": 1500, "accuracy": 0, "cache": false}));
+    let solved = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 300, "oop_range": "22+,A2s+,KTs+", "ip_range": "22+,A2s+,KTs+", "max_iterations": 1500, "accuracy": 0, "cache": false}));
     call("postflop_save", json!({"handle": solved["handle"], "save": file}));
     assert!(!marked_once(|| drop(call("postflop_load", json!({"file": file})))), "a spot read from its file");
     assert!(marked(|| drop(call("postflop_load", json!({"file": file, "resolve": true})))), "a spot solved again");

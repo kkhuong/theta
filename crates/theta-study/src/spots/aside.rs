@@ -23,7 +23,15 @@ impl Aside {
         let dir = theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("spill").join(std::process::id().to_string());
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut aside = Aside { file: dir.join(format!("{}.theta", NEXT.fetch_add(1, Ordering::Relaxed))), says: Value::Null, bytes: spot.resident_bytes() };
-        let left_out = save_spot(spot, &aside.file.to_string_lossy(), false)?["warnings"].take();
+        // Every file says its ante. This one is nobody's but this session's: a spot that does not say it gets none in here, and has its own word back on
+        // reading ([`Spot::read_aside`]).
+        let own = (spot.inputs.clone(), spot.spec.clone());
+        if spot.inputs.as_ref().is_some_and(|i| i.ante.is_none()) {
+            saving::say_ante(spot, Some(0.0), None)?;
+        }
+        let written = save_spot(spot, &aside.file.to_string_lossy(), false);
+        (spot.inputs, spot.spec) = own;
+        let left_out = written?["warnings"].take();
         aside.says = aside.read()?.meta;
         Ok((aside, left_out))
     }
@@ -81,7 +89,12 @@ impl Spot {
     /// The spot in `aside`, its own file: the tree is built from its settings and the file's numbers put in.
     pub(super) fn read_aside(&self, aside: &Aside) -> Result<Spot, String> {
         aside.check()?;
-        opening::read_back(self, &aside.file.to_string_lossy())
+        let mut spot = opening::read_back(self, &aside.file.to_string_lossy())?;
+        if self.inputs.as_ref().is_some_and(|i| i.ante.is_none()) {
+            spot.inputs = self.inputs.clone();
+            ["ante", "ante_type"].iter().for_each(|k| drop(spot.spec.as_object_mut().and_then(|m| m.shift_remove(*k))));
+        }
+        Ok(spot)
     }
 
     /// Reads a spilled spot back.

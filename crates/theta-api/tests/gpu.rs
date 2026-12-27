@@ -17,7 +17,7 @@ fn f(v: &Value) -> f64 {
 
 fn spot(board: &str, device: &str, iterations: u64) -> Value {
     json!({
-        "board": board, "pot": 100, "stack": 150,
+        "board": board, "pot": 100, "ante": 0, "stack": 150,
         "oop_range": "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s",
         "ip_range": "AA,KK,JJ,TT,77,AK,AJ,KQ,KT,QJ,J9s,T8s,A4s,87s,54s",
         "bets": {"flop": {"bet": "50", "raise": "100"}, "turn": {"bet": "50", "raise": "100"}, "river": {"bet": "50,a", "raise": "100"}},
@@ -286,7 +286,7 @@ fn gpu_without_the_feature_falls_back() {
 #[test]
 fn multiway_device() {
     let spot = |device: &str| {
-        json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": 60, "check_every": 60, "target_exploitability": 0, "threads": 4, "device": device,
+        json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": 60, "check_every": 60, "target_exploitability": 0, "threads": 4, "device": device,
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
                 {"name": "BTN", "stack": 40, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
             "bets": {"bet": [50], "raise": [100], "allin": true}})
@@ -342,7 +342,7 @@ fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
         return;
     }
     let spot = |device: &str| {
-        json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": 20, "check_every": 10, "target_exploitability": 0, "threads": 2, "device": device,
+        json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": 20, "check_every": 10, "target_exploitability": 0, "threads": 2, "device": device,
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ,QJ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44,A8s"},
                 {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s,JT"}],
             "bets": {"bet": [50], "raise": [100], "allin": true}})
@@ -378,7 +378,7 @@ fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
 #[test]
 fn multiway_device_note_beside_accuracy_warning() {
     let found = (10..200).step_by(3).find_map(|iterations| {
-        let r = call("postflop_solve_multiway", json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": iterations, "check_every": 1,
+        let r = call("postflop_solve_multiway", json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": iterations, "check_every": 1,
             "target_exploitability": 0, "threads": 2, "low_memory": true, "spike_grace": 0, "device": "gpu", "evaluator": "general",
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44"}, {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s"}],
             "bets": {"bet": [50], "raise": [], "allin": true}}));

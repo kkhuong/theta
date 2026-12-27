@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 fn solve(handle: &str, pot: u32) -> Value {
     theta_api::call(
         "postflop_solve",
-        &json!({"board": "Ks7s2h5h", "pot": pot, "stack": 200, "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
+        &json!({"board": "Ks7s2h5h", "pot": pot, "ante": 0, "stack": 200, "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
                 "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}}, "max_iterations": 40, "accuracy": 0, "handle": handle, "threads": 2}),
     )
     .unwrap()
@@ -64,7 +64,7 @@ fn idle_spots_spill_and_come_back_the_same() {
     // Less memory than its storage needs when it is read back: a smaller one, said, and the exact numbers stay while it is open.
     let wide = |more: Value| {
         let range = "22+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,A9o+,KTo+,QJo";
-        let mut a = json!({"board": "Ks7s2h5h", "pot": 100, "stack": 300, "oop_range": range, "ip_range": range, "handle": "wide", "threads": 2,
+        let mut a = json!({"board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 300, "oop_range": range, "ip_range": range, "handle": "wide", "threads": 2,
                            "bets": {"turn": {"bet": [50, 100]}, "river": {"bet": [50, 100]}}, "max_iterations": 10, "accuracy": 0, "storage": "f32"});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         theta_api::call("postflop_solve", &a).unwrap().json

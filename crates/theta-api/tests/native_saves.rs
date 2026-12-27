@@ -51,7 +51,7 @@ fn monte_carlo_hand_as_theta() {
 }
 
 fn turn() -> Value {
-    json!({"board": "Ks7s2h5h", "pot": 100, "stack": 200, "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
+    json!({"board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
            "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}}, "max_iterations": 80, "accuracy": 0, "threads": 2})
 }
 
@@ -168,7 +168,7 @@ fn a_save_that_fails_loses_no_solve() {
     let cfr = d.join("x.cfr").to_string_lossy().into_owned();
     assert!(refused("postflop_solve", long(turn()), json!({"save": cfr, "save_precision": "strategy16"})).contains(".theta"));
     let three = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "iterations": 100_000_000,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "iterations": 100_000_000,
         "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
     });
     assert!(refused("postflop_solve_multiway", three.clone(), json!({"save": nowhere})).contains("no such folder"));
@@ -266,9 +266,9 @@ fn a_save_keeps_its_bunching_in_hrc_mode() {
     assert!(theta_preflop::compat::hrc());
     let d = dir("hrc-bunching");
     let folds = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}, {"seat": "SB", "range": "KK"}]});
-    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "stack": 60, "oop_range": "KK,AK,QJs,JTs", "ip_range": "AA,KQ,98s,A2s",
+    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "stack": 60, "oop_range": "KK,AK,QJs,JTs", "ip_range": "AA,KQ,98s,A2s",
         "bets": {"river": {"bet": "50,a"}}, "max_iterations": 40, "accuracy": 0, "threads": 2, "bunching": folds});
-    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 2, "bunching": folds,
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 2, "bunching": folds,
         "players": [{"stack": 60, "range": "KK,AK,JTs"}, {"stack": 60, "range": "AA,KQ,98s"}, {"stack": 60, "range": "QQ,AQ,76s"}]});
     for (solve, load, args) in [("postflop_solve", "postflop_load", two), ("postflop_solve_multiway", "postflop_load_multiway", three)] {
         let file = d.join(format!("{load}.theta")).to_string_lossy().into_owned();
@@ -295,7 +295,7 @@ fn a_full_disk_after_a_solve() {
     use theta_runtime::{files::full, unsaved};
     let d = dir("full-disk");
     let three = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "iterations": 10,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "iterations": 10,
         "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
     });
     let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});

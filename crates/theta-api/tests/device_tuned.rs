@@ -15,7 +15,7 @@ fn a_tuned_both_with_16bit_storage_solves_on_the_cpu() {
     let both = json!({"both": 0.4});
     let table = json!({"turn/small/chipev-16bit": both, "turn/medium/chipev-16bit": both, "turn/large/chipev-16bit": both});
     let run = theta_runtime::tuning::with_override("postflop.device", table, || {
-        let a = json!({"board": "Ks7d2c5h", "pot": 100, "stack": 150, "oop_range": r, "ip_range": r,
+        let a = json!({"board": "Ks7d2c5h", "pot": 100, "ante": 0, "stack": 150, "oop_range": r, "ip_range": r,
             "bets": {"turn": {"bet": "50,a", "raise": "a"}, "river": {"bet": "50,a", "raise": "a"}}, "cap": 2,
             "accuracy": 0, "max_iterations": 20, "check_every": 20, "threads": 2, "storage": "16bit", "cache": false});
         theta_api::call("postflop_solve", &a).unwrap_or_else(|e| panic!("{e}")).json["run"].clone()
