@@ -772,7 +772,7 @@ mod tests {
         let text = "PokerStars Hand #1: Tournament #2, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET\n\
                     Table '2 1' 9-max Seat #1 is the button\n\
                     Seat 1: alpha (1500 in chips)\nSeat 3: bravo (2890 in chips)\nSeat 4: Hero (1210 in chips)\n\
-                    alpha: posts the ante 15\nbravo: posts small blind 75\nHero: posts big blind 150\n\
+                    alpha: posts the ante 15\nbravo: posts the ante 15\nHero: posts the ante 15\nbravo: posts small blind 75\nHero: posts big blind 150\n\
                     *** HOLE CARDS ***\nDealt to Hero [Ah Kd]\nalpha: raises 1335 to 1485 and is all-in\nbravo: folds\n\
                     Hero: calls 1045 and is all-in\n*** SUMMARY ***\n\n\nnot a hand, just some text\n";
         let out = call("import_hands", &json!({"text": text})).unwrap();

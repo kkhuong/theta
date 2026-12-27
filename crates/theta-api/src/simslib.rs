@@ -317,16 +317,24 @@ fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
     let n = e.players;
     let mut stacks = vec![e.depth; n];
     let mut notes = Vec::new();
+    // The ante as far as the pack states it: the form asks for the rest.
     let (ante, ante_type) = match e.ante.kind {
-        AnteKind::None => (0.0, "regular"),
-        AnteKind::Each => (e.ante.bb, "regular"),
-        AnteKind::BigBlind => (e.ante.bb, "bb_blind_first"),
+        AnteKind::None => (Some(0.0), None),
+        AnteKind::Each => (Some(e.ante.bb), Some("regular")),
+        AnteKind::BigBlind => {
+            notes.push("The pack does not say whether a big blind short of both posts the blind or the ante first: choose it.".to_string());
+            (Some(e.ante.bb), None)
+        }
+        AnteKind::NotStated => {
+            notes.push(if e.ante.bb > 0.0 { "The pack does not say who posts its ante: choose it." } else { "The pack does not say its ante: enter it, or choose None." }.to_string());
+            (Some(e.ante.bb).filter(|x| *x > 0.0), None)
+        }
     };
     if e.ante.on_top {
         match e.ante.kind {
             AnteKind::Each => stacks.iter_mut().for_each(|s| *s += e.ante.bb),
             AnteKind::BigBlind => stacks[n - 1] += e.ante.bb,
-            AnteKind::None => {}
+            AnteKind::None | AnteKind::NotStated => {}
         }
     }
     if e.format == Format::Icm || e.format == Format::Bounty {
@@ -335,11 +343,20 @@ fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
     // Limps in the line (calls before the first raise) need limps in the tree, and the SB's complete.
     let limps = line::parse(&e.line).unwrap_or_default().iter().take_while(|a| !matches!(a, line::Act::Raise(_))).filter(|a| matches!(a, line::Act::Call)).count();
     let mut nash = json!({
-        "stacks": stacks, "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": ante_type,
+        "stacks": stacks, "big_blind": 1, "small_blind": 0.5,
         "equity": {"model": "chip_ev"},
         "tree": {"type": "simple", "preflop_sizes": tree_sizes(pack, e), "allowed_flats_per_raise": [limps.min(2), 1, 1, 1, 0], "allow_sb_complete": true},
     });
-    let (locks, more) = line_locks(pack, e, &nash);
+    // The locks go by the names of the decisions, which who posts the ante does not change.
+    let mut named = nash.clone();
+    (named["ante"], named["ante_type"]) = (json!(ante.unwrap_or(0.0)), json!(ante_type.unwrap_or("bb_blind_first")));
+    if let Some(x) = ante {
+        nash["ante"] = json!(x);
+    }
+    if let Some(kind) = ante_type {
+        nash["ante_type"] = json!(kind);
+    }
+    let (locks, more) = line_locks(pack, e, &named);
     notes.extend(more);
     if !locks.is_empty() {
         nash["locks"] = Value::Array(locks);
@@ -571,6 +588,11 @@ mod tests {
         let mut nash = r["nash"].clone();
         nash["iterations"] = json!(30);
         nash["nodes"] = json!({"depth": 0});
+        // The pack says the big blind posts it, not in which order: that is asked, never guessed.
+        assert_eq!((&nash["ante"], nash.get("ante_type")), (&json!(1.0), None));
+        assert!(r["notes"].to_string().contains("choose it"), "{}", r["notes"]);
+        assert!(call("nash", &nash).unwrap_err().contains("ante_type"));
+        nash["ante_type"] = json!("bb_blind_first");
         call("nash", &nash).unwrap();
     }
 }

@@ -112,10 +112,8 @@
               "big_blind": 150.0,
               "small_blind": 75.0,
               "ante": 15.0,
-              "ante_type": "regular",
               "moving_button": true
-            },
-            "ante_type": "regular"
+            }
           },
           {
             "site": "fulltilt",
@@ -292,10 +290,8 @@
               ],
               "big_blind": 300.0,
               "small_blind": 150.0,
-              "ante": 25.0,
-              "ante_type": "regular"
-            },
-            "ante_type": "regular"
+              "ante": 25.0
+            }
           },
           {
             "site": "ongame",
@@ -402,10 +398,8 @@
               ],
               "big_blind": 100.0,
               "small_blind": 50.0,
-              "ante": 10.0,
-              "ante_type": "regular"
-            },
-            "ante_type": "regular"
+              "ante": 10.0
+            }
           },
           {
             "site": "pkr",
@@ -519,10 +513,8 @@
               ],
               "big_blind": 50.0,
               "small_blind": 25.0,
-              "ante": 5.0,
-              "ante_type": "regular"
-            },
-            "ante_type": "regular"
+              "ante": 5.0
+            }
           },
           {
             "site": "winamax",
@@ -627,10 +619,8 @@
               ],
               "big_blind": 200.0,
               "small_blind": 100.0,
-              "ante": 25.0,
-              "ante_type": "regular"
-            },
-            "ante_type": "regular"
+              "ante": 25.0
+            }
           },
           {
             "site": "winning",
@@ -745,10 +735,8 @@
               "big_blind": 60.0,
               "small_blind": 30.0,
               "ante": 6.0,
-              "ante_type": "regular",
               "moving_button": true
-            },
-            "ante_type": "regular"
+            }
           },
           {
             "site": "winning_network",
@@ -862,10 +850,8 @@
               ],
               "big_blind": 60.0,
               "small_blind": 30.0,
-              "ante": 6.0,
-              "ante_type": "regular"
-            },
-            "ante_type": "regular"
+              "ante": 6.0
+            }
           },
           {
             "site": "ipoker_xml",
@@ -972,10 +958,8 @@
               ],
               "big_blind": 50.0,
               "small_blind": 25.0,
-              "ante": 5.0,
-              "ante_type": "regular"
-            },
-            "ante_type": "regular"
+              "ante": 5.0
+            }
           },
           {
             "site": "pokerstars",
@@ -1064,10 +1048,8 @@
               "big_blind": 150.0,
               "small_blind": 75.0,
               "ante": 15.0,
-              "ante_type": "regular",
               "moving_button": true
-            },
-            "ante_type": "regular"
+            }
           }
         ],
         "log": {
