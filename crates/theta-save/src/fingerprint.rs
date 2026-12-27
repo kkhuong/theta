@@ -10,6 +10,7 @@ use crate::encode_action;
 use theta_preflop::abstraction::sha256::Sha256;
 use theta_preflop::betting::{AnteType, HandSetup, Straddle};
 use theta_preflop::mc::{McSolver, NodeKind};
+use theta_preflop::nash::EquityModel;
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 
 /// Of the hand alone: a file's has its list beside ([`with_the_list`]).
@@ -40,7 +41,10 @@ fn of_game(solver: &McSolver, game: &[u8]) -> String {
     words.extend([u64::from(compat.is_hrc()), grain.times() as u64, stacks.len() as u64]);
     words.extend(stacks.iter().map(|&s| s as u64));
     words.extend([*big_blind, *small_blind, *ante, *splash].map(|x| x as u64));
+    // (Nothing is posted, whoever would: 0.)
+    let raised = matches!(&solver.valuation.model, EquityModel::Fgs { next_level: Some(l), .. } if l.ante > 0);
     words.push(match ante_type {
+        _ if *ante == 0 && !raised => 0,
         AnteType::Regular => 0,
         AnteType::BigBlindAnteFirst => 1,
         AnteType::BigBlindBlindFirst => 2,
@@ -101,7 +105,7 @@ mod tests {
     #[test]
     fn a_hand_of_another_game_has_another_fingerprint() {
         use theta_preflop::betting::{Compat, HandSetup};
-        use theta_preflop::nash::EquityModel;
+        use super::EquityModel;
         use theta_preflop::mc::{McSolver, Rng, Sampling};
         use theta_preflop::tree::TreeRules;
         let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0).with_compat(Compat::Fixed);

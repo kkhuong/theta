@@ -7,16 +7,17 @@
 use serde_json::Value;
 
 /// Fields of a list that are not in it, by their place, and why.
-pub const LEFT_OUT: [(&str, &str); 12] = [
+pub const LEFT_OUT: [(&str, &str); 13] = [
     ("version", "the form of the list, not the game"),
     ("poker_game", "the first word of the game's own fingerprint"),
     ("betting", "the second word of it"),
     ("algorithm", "how the hand is solved, not which hand"),
-    ("tree", "the game as built has the board, the pot and every decision with its actions; settings that give the same ones are the same game"),
+    ("tree", "the game as built has the board, the pot, what each player has put in at every decision (for three and more: every stack and the parts of a chip) and the actions; settings that give the same ones are the same game"),
     ("hands", "the game as built has every hand with its weight; one a board card blocks is no hand"),
     ("rake", "the game as built has it"),
     ("table", "the hand as built has all of it"),
-    ("start", "the hand as built has the board, the line and every seat's weights"),
+    ("start/board", "the hand as built has it"),
+    ("start/hands", "the hand as built has every seat's weights"),
     ("blinds_given", "words: whether the call named the blinds"),
     ("payoffs/method_chosen", "words: who chose the method; the method is in it"),
     ("payoffs/model/method_chosen", "the same"),
@@ -67,7 +68,8 @@ fn put(v: &Value, out: &mut Vec<u8>) {
         Value::Bool(b) => out.push(if *b { b't' } else { b'f' }),
         Value::Number(n) => {
             out.push(b'n');
-            out.extend(n.as_f64().unwrap_or(f64::NAN).to_le_bytes());
+            // (-0 is 0.)
+            out.extend((n.as_f64().unwrap_or(f64::NAN) + 0.0).to_le_bytes());
         }
         Value::String(s) => {
             out.push(b's');
@@ -105,11 +107,12 @@ mod tests {
     #[test]
     fn a_list_in_bytes() {
         let n = |x: f64| [&b"n"[..], &x.to_le_bytes()].concat();
-        let list = json!({"version": 1, "rules": "hrc", "small_blind": 1, "ante": 0, "ante_type": "every_player", "tree": {"pot": 3}, "of_later": null, "bunching": {"b": [true, null, 2], "a": "x"}, "payoffs": null});
-        assert_eq!(of_a_list(&list), [&b"{bunching\0{a\0sx\0b\0[tz"[..], &n(2.0), b"]}}"].concat());
+        let list = json!({"version": 1, "rules": "hrc", "small_blind": 1, "ante": 0, "ante_type": "every_player", "tree": {"pot": 3}, "of_later": null, "start": {"board": "x", "line": "y"}, "bunching": {"b": [true, null, 2], "a": "x"}, "payoffs": null});
+        assert_eq!(of_a_list(&list), [&b"{bunching\0{a\0sx\0b\0[tz"[..], &n(2.0), b"]}start\0{line\0sy\0}}"].concat());
         // Icm: the rules count, blinds and the button do not; with the next hands they do.
         let icm = json!({"rules": "hrc", "small_blind": 1, "ante": 0, "ante_type": "every_player", "payoffs": {"moving_button": true, "model": {"name": "icm", "method_chosen": "auto"}}});
         assert_eq!(of_a_list(&icm), b"{payoffs\0{model\0{name\0sicm\0}}rules\0shrc\0}");
+        assert_eq!(of_a_list(&json!({"bunching": -0.0})), of_a_list(&json!({"bunching": 0})));
         let mut fgs = icm.clone();
         fgs["payoffs"]["model"]["name"] = json!("fgs");
         assert_eq!(of_a_list(&fgs), [&b"{ante\0"[..], &n(0.0), b"payoffs\0{model\0{name\0sfgs\0}moving_button\0t}rules\0shrc\0small_blind\0", &n(1.0), b"}"].concat());

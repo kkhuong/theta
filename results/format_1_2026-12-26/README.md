@@ -120,3 +120,5 @@ The fingerprint left out what the ends pay and who folded: one spot under chip E
 - What moves: every fingerprint, for the last time before the release. The 108 reference spots are the same to the bit.
 
 After any `upi` command a spot now shows the game that is there, from the game or its list, never from Pio's text (`as_built`), whatever commands went before; and `still` asks for the prizes and the folded players too: Pio's `build_tree` makes a tree that pays chips, which went into an ICM file. The nodelocks of a tree that is gone are off the spot's list.
+
+A last reader's finds: with three and more players a short stack that only calls stood in no decision (`x-x-b100-c` with 50 or 60 behind), so two games had one fingerprint. Every stack and the parts of a chip are in it now, and before the flop the line a later street starts from. The test had asked each field once over all spots; it asks once per payoff model and number of players now, and each stack alone; without the stacks in the fingerprint it fails on that very case. After a raw command the spot's scale and units are those of the game that is there, too: a rebuilt ICM tree counts chips and says so.

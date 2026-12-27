@@ -99,6 +99,11 @@ fn the_fingerprint_is_what_the_format_says() {
                 h.update([0]);
             }
             h.update([0; 17]);
+            if weights.len() > 2 {
+                // Each stack, and the parts of a chip.
+                (0..weights.len()).for_each(|_| h.update(20_000_000i64.to_le_bytes()));
+                h.update(m["settings"]["inputs"]["tree"]["parts_of_a_chip"].as_i64().unwrap().to_le_bytes());
+            }
             let mut line = String::new();
             for p in 0..weights.len() {
                 h.update(&line);

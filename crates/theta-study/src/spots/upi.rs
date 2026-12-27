@@ -51,6 +51,17 @@ fn as_built(spot: &mut Spot) -> Result<(String, f64, f64, f64), String> {
     spot.engine.with_game(|g| (g.cfg.board.iter().map(|&c| theta_postflop::cards::card_str(c)).collect(), g.cfg.pot, g.cfg.eff_stack, g.cfg.eff_stack))
 }
 
+/// What the ends of the game that is there pay: the list's prizes, or None, chips, also where Pio's command built a tree in the place of an ICM spot's.
+fn paid_now(spot: &mut Spot) -> Result<Option<Arc<icm::Payoffs>>, String> {
+    if !spot.engine.with_game(|g| g.payoff.is_some())? {
+        return Ok(None);
+    }
+    match (&spot.payoffs, &spot.inputs) {
+        (None, Some(i)) => Ok(i.paid()?.map(Arc::new)),
+        (p, _) => Ok(p.clone()),
+    }
+}
+
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -83,14 +94,13 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
             if let Ok(now) = as_built(&mut spot) {
                 (spot.board, spot.pot, spot.stack, spot.tree_stack) = now;
+                let paid = paid_now(&mut spot)?;
+                spot.scale = paid.as_ref().map_or(Ok(spot.pot), |p| p.pot_value(spot.pot))?;
+                (spot.general, spot.payoffs) = (paid.is_some(), paid);
             }
-            // A tree built anew has none of Theta's nodelocks.
-            if !spot.locked.is_empty() {
-                let there = spot.engine.locked_paths().unwrap_or_default();
-                if spot.locked.iter().any(|p| !there.contains(p)) {
-                    spot.locked.retain(|p| there.contains(p));
-                    spot.nodelocks = Default::default();
-                }
+            // A tree built anew has none of Theta's nodelocks (one of Pio's may lie at the same decision).
+            if !spot.locked.is_empty() && !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false) {
+                (spot.locked, spot.nodelocks) = Default::default();
             }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
             if let Ok(r) = spot_results(&mut spot) {

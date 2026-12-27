@@ -1276,14 +1276,24 @@ fn a_spot_shows_the_game_that_is_there() {
     let before = shown(&h);
     run(&h, "set_pot 0 0 60\nbuild_tree");
     assert_eq!(shown(&h)[1], 60.0);
+    run(&h, "go 10 steps\nwait_for_solver");
+    let now = results_json(&get(&h).unwrap().lock().unwrap());
+    let share = now["exploitability"].as_f64().unwrap() / 60.0 * 100.0;
+    assert!(now["pot_value"] == 60.0 && (now["exploitability_pct"].as_f64().unwrap() - share).abs() < 1e-9, "{now}");
     run(&h, "set_pot 0 0 100\nbuild_tree");
     assert_eq!(shown(&h), before);
     save(&h).unwrap();
     load_spot(&file, false, None).unwrap();
     spots().remove(&h);
-    // The same tree, but for chips.
+    // The same tree, but for chips: they are what its answers count in.
     let h = made(true, 100.0);
+    let results = |h: &str| results_json(&get(h).unwrap().lock().unwrap());
+    assert_eq!(results(&h)["units"], "payouts");
+    run(&h, "set_rake 0.1 5");
+    assert_eq!(results(&h)["units"], "payouts");
     run(&h, "build_tree\ngo 10 steps\nwait_for_solver");
+    let now = results(&h);
+    assert!(now["units"] != "payouts" && now["pot_value"] == 100.0, "{now}");
     let said = save(&h).unwrap_err();
     assert!(said.contains("changed this spot's prizes"), "{said}");
     spots().remove(&h);
@@ -1293,8 +1303,9 @@ fn a_spot_shows_the_game_that_is_there() {
     let locked = |h: &str| get(h).unwrap().lock().unwrap().locked.len();
     run(&h, "show_node r:0");
     assert_eq!(locked(&h), 1);
-    run(&h, "build_tree");
+    run(&h, "build_tree\nlock_node r:0");
     assert_eq!(locked(&h), 0);
+    run(&h, "build_tree");
     save(&h).unwrap();
     load_spot(&file, false, None).unwrap();
     spots().remove(&h);
