@@ -76,7 +76,7 @@ What is computed for the ends is not in it: those functions differ in the last b
 Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the poker game, the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
 a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` has none until it is saved again.
 
-The list's part, for every kind of file (`theta-runtime/src/answers.rs`): SHA-256 over the 64 hex digits of the game's own fingerprint, then the bytes of the list (`settings.inputs`) without the fields below. So one fingerprint is one game: the same spot under chip EV and under ICM has two. In bytes: an object is `{`, then its fields in the order of
+The list's part, for every kind of file (`theta-runtime/src/answers.rs`): SHA-256 over the 64 hex digits of the game's own fingerprint, then the bytes of the list (`settings.inputs`) without the fields below. So one fingerprint is one game: the same spot under chip EV and under ICM has two. Another unit is another fingerprint too, before and after the flop: the same hand typed in blinds and in chips has two. In bytes: an object is `{`, then its fields in the order of
 their names' bytes, each the name, a 0 and the value, then `}`; a field that is null is as one that is not there. A list is `[`, its values, `]`; a number `n` and its 64 bits (f64, little-endian); a text `s`, its bytes and a 0; `t` true, `f` false, `z` null in a list.
 
 | Not in it | Why |
