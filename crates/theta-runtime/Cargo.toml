@@ -8,7 +8,8 @@ description = "theta's runtime foundation: tuning, threads, memory budget, syste
 [dependencies]
 # Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
 libm = "=0.2.16"
-serde_json = "1"
+# float_roundtrip: a file's numbers are read to the last bit in every program (`answers`, the fingerprint).
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # The frames of a `.theta` file (`stored`).
 zstd = "0.12"
 # The checksum over the first bytes of a `.theta` file (`stored::header`).

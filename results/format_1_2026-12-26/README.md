@@ -97,3 +97,26 @@ A file said nowhere that it is of no-limit hold'em; a later Theta that also solv
 - What would be silent: another game's file read as hold'em. So the name is looked at before the list is read, the answer names the game ("This Theta does not solve PLO4") and says the file is whole. A missing name is refused by the field's name.
 - What moves: every fingerprint, once. The 108 reference spots are the same to the bit; the 48 files are recorded again.
 - Which test notices: `theta-api/tests/poker_game.rs`, for each kind: known, other, missing, and the fingerprint computed from the file's own words.
+
+A reader's finds, the same night: the name was asked for after other words of the file, so a Badugi file with a new action code or a new version of the list was "damaged" or "unknown". `file_notes::needs`, which every file goes through first, asks for it now, and one of the two names is enough. And `postflop_solve_multiway` had `load`, which put a file's numbers into the game of the call: other folded players, other payouts and most other algorithms than the file's were not seen. It is gone; a saved pot goes on by `postflop_load_multiway` alone, as the game its file says.
+
+## Step 13: a program's own spots are refused as a call's are
+
+`resolved::Inputs::of_parts` and `Inputs::game` (for the generator of training data) took what a call refuses. Silent until now: a table with 150 behind under a tree of 200 (the payoffs took a final stack of -50 for 0), players who put more in than the pot has, two ranges no hands can be dealt from, a hand with the weight 1.5, a rake of 150 %. All are refused where the game is built, for two players and for more; the guard (`check-setup.sh`) counts `Spot::game` and `put_on` too.
+And a save asks the game that was built, not the settings of the next one: with `upi`, `set_cap 1`, `build_tree`, `set_cap 4` gave a file that did not open.
+
+## Step 14: a file says its ante
+
+The owner: an ante is never guessed. The calls do it since 56bdc25ef; a list does now. FGS, the continuation model and every hand before the flop refuse `ante` null (it was played as 0), and an ante above 0, now or at the raised level, without `ante_type`, by the field's name. `ante_type` is null where nobody said it and nothing is posted: "every_player" stood there, which nobody had said. No number changes. Test: `a_list_that_plays_the_next_hands_says_its_ante`.
+
+Three readers' finds on steps 13 and 14, mended in one commit: what each player put in may be rounded by hand (6.67 three times in a pot of 20; 1 % of the pot); a tree's stack may be two counted parts over what is behind, not a whole bet unit; after a `upi` command that leaves the game as it is the spot keeps its own pot (Pio's text has whole chips, so 10.5 was lost, and `set_pot` gave the file the worth of the next tree's pot); a hand's arguments and a file's words name no payer of an ante of 0.
+
+## Step 15: one fingerprint, one answer
+
+The fingerprint left out what the ends pay and who folded: one spot under chip EV, under ICM and with folded players had one fingerprint and three answers. Everything in the list is in it now but for what is named as left out, with its reason (`theta-runtime/src/answers.rs`, saves.md has the bytes): a field somebody adds later is in it by itself, and null counts as not there, so older files keep theirs.
+- What would be silent: a field left out by mistake. So the tests change every field of every list: `every_field_of_a_file_is_needed_and_used` (two players, three and four) fails where a changed file opens with another answer, `every_field_of_a_hand_is_in_its_fingerprint` where a changed hand opens and the field is not on the list.
+- A file whose payouts somebody edits is refused now; it opened with a note that the ends are paid otherwise. That note stays for what it is for: a later Theta that computes them otherwise.
+- Numbers are read to the last bit in every program (serde_json's `float_roundtrip`), as the hash is of their bits.
+- What moves: every fingerprint, for the last time before the release. The 108 reference spots are the same to the bit.
+
+After any `upi` command a spot now shows the game that is there, from the game or its list, never from Pio's text (`as_built`), whatever commands went before; and `still` asks for the prizes and the folded players too: Pio's `build_tree` makes a tree that pays chips, which went into an ICM file. The nodelocks of a tree that is gone are off the spot's list.

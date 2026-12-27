@@ -20,7 +20,7 @@ fn with(mut a: Value, more: &Value) -> Value {
 /// Hands by name: what each leaves to the program or could lose on the way.
 fn hands() -> Vec<(&'static str, Value)> {
     let pay = json!([50, 30, 20]);
-    let hand = |more: Value| with(json!({"stacks": [1500, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 12.5, "engine": "monte_carlo", "iterations": 4000, "seed": 3, "threads": 1, "device": "cpu"}), &more);
+    let hand = |more: Value| with(json!({"stacks": [1500, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular", "engine": "monte_carlo", "iterations": 4000, "seed": 3, "threads": 1, "device": "cpu"}), &more);
     let table = json!({"board": "As9c7h", "start": "R250, C", "ranges": ["22+,A2s+:0.7", "TT-22,AhKh:0.33333"]});
     vec![
         ("everything left out", hand(json!({}))),
@@ -32,7 +32,7 @@ fn hands() -> Vec<(&'static str, Value)> {
         ("the depth of FGS", hand(json!({"stacks": [1500, 900], "equity": {"model": "fgs", "payouts": pay}}))),
         ("the ICM method and the bounty's factor", hand(json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![1300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3]}, "other_bounty": 3}}))),
         ("the steps of the continuation model", hand(json!({"stacks": [1500, 900], "equity": {"model": "continuation", "payouts": [60, 40], "max_active": 2}}))),
-        ("a milestone in fine chips", hand(json!({"stacks": [15, 9, 21], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "equity": {"model": "satellite", "seats": 2, "seat_value": 100, "milestone": {"target": 30.1}}}))),
+        ("a milestone in fine chips", hand(json!({"stacks": [15, 9, 21], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular", "equity": {"model": "satellite", "seats": 2, "seat_value": 100, "milestone": {"target": 30.1}}}))),
         ("after the flop, by hands", hand(json!({"stacks": [1500, 900], "tree": {"type": "general"}, "postflop": {"type": "general", "postflop_add_allin_spr": [2, 3]}, "abstraction": "classes"}))),
         ("a table of card groups", hand(json!({"stacks": [1500, 1500], "tree": {"type": "general"}, "postflop": {"type": "basic"}, "abstraction": "64", "sampling": "explore", "runouts": 2}))),
         ("a flop by rule", hand(json!({"stacks": [1500, 900], "postflop": {"type": "basic"}, "abstraction": "strict,balanced,relaxed", "subtree": table}))),
@@ -223,6 +223,67 @@ fn a_lost_setting_is_noticed() {
         let again = |f: &str| call("hand_config", &json!({"path": f})).map(|v| json!([v["nash"], v["notes"], v["tree_restored"]])).unwrap();
         assert_eq!(again(&other), again(&file), "{what}");
     }
+}
+
+/// Every field of every list, changed one at a time: the hand is refused by its fingerprint or in words, or the field is on the list of what is left out of the
+/// fingerprint, with its reason there (`theta_runtime::answers::LEFT_OUT`).
+#[test]
+fn every_field_of_a_hand_is_in_its_fingerprint() {
+    fn leaves(v: &Value, at: &str, f: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => m.iter().for_each(|(k, x)| leaves(x, &format!("{at}/{k}"), f)),
+            Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| leaves(x, &format!("{at}/{i}"), f)),
+            Value::Null => {}
+            _ => f.push(at.into()),
+        }
+    }
+    const NAMES: [[&str; 2]; 8] = [["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["none", "single"], ["every_pot", "at_a_showdown"], ["hrc", "de"], ["fixed", "hrc"],
+        ["dealt", "in_the_deck"], ["leafnet", "realization"]];
+    // What the hand as built is asked for itself: a change there has to be refused too.
+    const BUILT: [&str; 5] = ["table", "start", "hands", "rake", "poker_game"];
+    let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("THETA_CACHE", "off");
+    compat::set(Compat::Fixed);
+    use_others(false);
+    let d = theta_runtime::tempdir::TempDir::new("preflop-fields");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let (mut asked, mut by_print, mut wrong) = (std::collections::BTreeSet::new(), 0, vec![]);
+    for (i, (what, hand)) in hands().into_iter().enumerate() {
+        let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));
+        call("nash", &with(hand, &json!({"save": file}))).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let (mut all, mut model) = (vec![], Value::Null);
+        with_meta(&file, &other, |m| {
+            leaves(&m["settings"]["inputs"], "", &mut all);
+            model = m["settings"]["inputs"]["payoffs"]["name"].clone();
+        });
+        for place in all {
+            let general = place.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/");
+            if !asked.insert((model.to_string(), general)) {
+                continue;
+            }
+            with_meta(&file, &other, |m| {
+                let x = m["settings"]["inputs"].pointer_mut(&place).unwrap();
+                *x = match &*x {
+                    Value::Number(n) if n.is_u64() => json!(n.as_u64().unwrap() + 1),
+                    Value::Number(n) => json!(n.as_f64().unwrap() * 1.5 + 0.25),
+                    Value::Bool(b) => json!(!*b),
+                    x => {
+                        let s = x.as_str().unwrap();
+                        let known = NAMES.iter().find_map(|[a, b]| if s == *a { Some(*b) } else { (s == *b).then_some(*a) });
+                        known.map_or_else(|| json!(format!("{s}x")), |k| json!(k))
+                    }
+                };
+            });
+            let left_out = theta_runtime::answers::LEFT_OUT.iter().any(|(p, _)| !BUILT.contains(p) && format!("{place}/").starts_with(&format!("/{p}/")));
+            match call("load", &json!({"path": other})) {
+                Err(e) => by_print += usize::from(e.contains("its fingerprint is")),
+                Ok(_) if left_out => {}
+                Ok(_) => wrong.push(format!("{what}: {place}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "another hand under the same fingerprint:\n{}", wrong.join("\n"));
+    assert!(by_print >= 40, "only {by_print} of {} fields were refused by the fingerprint", asked.len());
 }
 
 #[test]

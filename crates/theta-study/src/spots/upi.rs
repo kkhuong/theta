@@ -39,6 +39,18 @@ fn guarded(line: &str) -> Result<String, String> {
     Ok(line.to_string())
 }
 
+/// The board, the pot, the stack and the tree's of the game that is there now: in the list's words where it is still the list's, else the game's own. Never
+/// Pio's text, which has whole chips only (a pot of 10.5 is 10), and the pot of the next tree after a `set_pot`.
+fn as_built(spot: &mut Spot) -> Result<(String, f64, f64, f64), String> {
+    if let Some(list) = spot.inputs.clone().filter(|i| i.still(&mut spot.engine).is_ok()) {
+        let a: SolveArgs = crate::parse(&spot.spec)?;
+        let (board, pot, stack) = list.typed(&a)?;
+        let tree = tree_stack(&SolveArgs { stack, ..a });
+        return Ok((board, pot, stack, tree));
+    }
+    spot.engine.with_game(|g| (g.cfg.board.iter().map(|&c| theta_postflop::cards::card_str(c)).collect(), g.cfg.pot, g.cfg.eff_stack, g.cfg.eff_stack))
+}
+
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -69,9 +81,15 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             let thetas = spot.fast;
             let r = run(&mut spot.engine, thetas);
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
-            if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
-                if pot > 0.0 {
-                    (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
+            if let Ok(now) = as_built(&mut spot) {
+                (spot.board, spot.pot, spot.stack, spot.tree_stack) = now;
+            }
+            // A tree built anew has none of Theta's nodelocks.
+            if !spot.locked.is_empty() {
+                let there = spot.engine.locked_paths().unwrap_or_default();
+                if spot.locked.iter().any(|p| !there.contains(p)) {
+                    spot.locked.retain(|p| there.contains(p));
+                    spot.nodelocks = Default::default();
                 }
             }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.

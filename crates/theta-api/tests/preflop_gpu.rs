@@ -121,7 +121,7 @@ fn gpu_matches_the_cpu() {
         eprintln!("no preflop GPU kernel here; skipping");
         return;
     }
-    let mut icm = json!({"stacks": [1200, 600, 300, 900], "big_blind": 100, "small_blind": 50, "ante": 12.5,
+    let mut icm = json!({"stacks": [1200, 600, 300, 900], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular",
         "skip_sb": true, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 150});
     for base in [spot(None), icm.take()] {
         let mut a = base.clone();

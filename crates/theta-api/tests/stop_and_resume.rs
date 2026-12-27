@@ -4,7 +4,6 @@
 
 use serde_json::{json, Value};
 use theta_api::postflop::multiway::solve;
-use theta_postflop::multiway::save::Index;
 use theta_runtime::tempdir::TempDir;
 
 fn call(op: &str, args: Value) -> Value {
@@ -72,10 +71,7 @@ fn three_way_solves_stop_and_go_on() {
             for p in first["players"].as_array().unwrap() {
                 assert!(p["ev"].is_number() && p["best_response_gain"].is_number(), "16-bit {compress} after {n}: {p}");
             }
-            let mut a = Index::read_file(&path).unwrap().settings().clone();
-            a["load"] = json!(path);
-            a["iterations"] = json!(20);
-            let on = solve(a).unwrap();
+            let on = call("postflop_load_multiway", json!({"file": path, "iterations": 20 - n, "threads": 2}));
             assert_eq!(on["iterations"], 20);
             assert_eq!(on["players"], straight["players"], "16-bit {compress}, {n} iterations first");
         }

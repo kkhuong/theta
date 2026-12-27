@@ -31,7 +31,7 @@
   {"op": "fast_pack", "args": {"action": "status", "pack": "mtt-40bb"}},
   {"op": "fast_pack", "args": {"action": "show", "pack": {"name": "g-pack", "title": "golden", "items": [
      {"label": "river", "operation": "postflop_solve", "args": {"pot": 20, "stack": 80, "oop_range": "AA,KK", "ip_range": "QQ,AK"}, "boards": ["Kh7d2c5s3h"]},
-     {"label": "push/fold", "operation": "nash", "args": {"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50}}]}}},
+     {"label": "push/fold", "operation": "nash", "args": {"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0}}]}}},
   {"op": "fast_pack", "args": {"action": "run", "pack": "nope"}, "error": true}
  ]
 }

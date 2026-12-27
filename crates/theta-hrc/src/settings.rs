@@ -89,6 +89,14 @@ fn numbers(value: &Value, what: &str) -> Result<Vec<f64>, String> {
         .collect()
 }
 
+/// Refuses an ante, now or at the raised level, that the file does not say who posts: it is never guessed.
+fn payer_named(hand: &Value, ante: i64) -> Result<(), String> {
+    if ante > 0 && hand["anteType"].is_null() {
+        return Err("handdata.anteType is not given, and there is an ante: REGULAR (every player), BB_ANTE_BLIND_FIRST or BB_ANTE_ANTE_FIRST".into());
+    }
+    Ok(())
+}
+
 fn named<T: Copy>(table: &[(&str, T)], value: Option<&Value>, what: &str) -> Result<T, String> {
     match value {
         None | Some(Value::Null) => Ok(table[0].1),
@@ -309,6 +317,7 @@ fn hrc_hand(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     .with_compat(theta_preflop::compat::mode());
     setup.skip_sb = hand["skipSb"].as_bool().unwrap_or(false);
     setup.moving_button = hand["movingBu"].as_bool().unwrap_or(false);
+    payer_named(hand, ante)?;
     setup.ante_type = named(&ANTE_TYPES, hand.get("anteType"), "ante type")?;
     setup.straddle = named(&STRADDLES, hand.get("straddleType"), "straddle type")?;
     // theta only: HRC has no splash pot and writes no such key.
@@ -417,6 +426,7 @@ fn hrc_hand(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                             let [big_blind, small_blind, ante] = to[..] else {
                                 return Err("tolevel must be [big blind, small blind, ante]".into());
                             };
+                            payer_named(hand, ante)?;
                             let at_depth = field(level, "atdepth", "nextlevel")?
                                 .as_u64()
                                 .ok_or("atdepth is not a number")?;
@@ -755,6 +765,24 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An ante, now or at the raised level, that the file does not say who posts is refused by the field's name; without an ante nothing is missing.
+    #[test]
+    fn who_posts_an_ante_is_not_guessed() {
+        let file = |ante: i64, raised: i64, kind: Value| {
+            serde_json::json!({
+                "handdata": {"stacks": [150000, 120000, 90000], "blinds": [10000, 5000, ante], "anteType": kind},
+                "eqmodel": {"id": "fgs", "structure": {"name": "x", "bountyType": "NONE", "progressiveFactor": 0.5, "chips": 1, "prizes": {"1": 50, "2": 30, "3": 20, "4": 0}},
+                    "depth": 1, "depth3way": 1, "nextlevel": {"atdepth": 1, "tolevel": [20000, 10000, raised]}},
+            })
+        };
+        for (ante, raised) in [(1000, 0), (0, 2000)] {
+            let e = hrc_hand(&file(ante, raised, Value::Null)).unwrap_err();
+            assert!(e.contains("handdata.anteType is not given"), "{e}");
+            hrc_hand(&file(ante, raised, "BB_ANTE_BLIND_FIRST".into())).unwrap();
+        }
+        hrc_hand(&file(0, 0, Value::Null)).unwrap();
+    }
 
     #[test]
     fn hands_round_trip() {

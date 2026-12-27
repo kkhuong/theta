@@ -417,19 +417,18 @@ fn the_answer_says_which_tree_was_solved() {
     let tight = solve(args.clone()).unwrap();
     assert_eq!(decisions(&tight), decisions(&plain));
     assert!(warned(&tight).contains("not been tested") && warned(&tight).contains("memory"), "{}", warned(&tight));
-    // A file solved in full does not turn into the smaller tree: it says what it needs.
+    // A file solved in full does not turn into the smaller tree: where it does not fit it says what it needs.
     let dir = theta_runtime::tempdir::TempDir::new("suits-in-full");
     let file = dir.join("full.theta").to_string_lossy().into_owned();
     let mut save = args.clone();
     save.as_object_mut().unwrap().remove("memory_limit_mb");
     save["save"] = json!(file);
     solve(save).unwrap();
-    let mut open = args.clone();
-    open["load"] = json!(file);
-    let e = solve(open.clone()).unwrap_err();
-    assert!(e.contains("every suit written out") && e.contains("memory_limit_mb"), "{e}");
-    open.as_object_mut().unwrap().remove("memory_limit_mb");
-    assert_eq!(decisions(&solve(open).unwrap()), decisions(&full));
+    let open = |limit: Value| theta_api::call("postflop_load_multiway", &json!({"file": file, "threads": 1, "memory_limit_mb": limit}));
+    assert_eq!(decisions(&open(args["memory_limit_mb"].clone()).unwrap().json), decisions(&full));
+    let e = open(json!(1)).unwrap_err();
+    assert!(e.contains("MB"), "{e}");
+    assert_eq!(decisions(&open(Value::Null).unwrap().json), decisions(&full));
     // The choice is the caller's where the call makes it.
     args["isomorphism"] = json!(false);
     args.as_object_mut().unwrap().remove("memory_limit_mb");

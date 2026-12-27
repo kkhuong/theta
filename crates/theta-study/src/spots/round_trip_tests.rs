@@ -243,7 +243,7 @@ fn a_strategy_file_is_read_and_solved_from_the_start() {
 fn a_file_names_its_tournament() {
     let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10,
         "equity": {"model": "fgs", "payouts": [50, 30, 20]},
-        "table": {"table_stacks": [200, 200, 500], "seats": [1, 0]}, "ante": 1, "big_blind": 10, "small_blind": 5})).unwrap();
+        "table": {"table_stacks": [200, 200, 500], "seats": [1, 0]}, "ante": 1, "ante_type": "regular", "big_blind": 10, "small_blind": 5})).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
     let d = theta_runtime::tempdir::TempDir::new("tournament");
     let file = d.join("x.theta").to_string_lossy().into_owned();
@@ -1145,10 +1145,11 @@ fn a_model_on_a_small_file_changes_nothing_when_it_is_refused() {
 fn a_file_opens_with_the_rake_its_game_has() {
     let d = theta_runtime::tempdir::TempDir::new("rake-32");
     let file = d.join("x.theta").to_string_lossy().into_owned();
-    for (algorithm, fraction) in [(None, 0.05), (Some("pio_cfr"), f64::from(0.05f32))] {
+    // (0.03 as Pio reads it, 0.029999999329447746, needs a reader of numbers that is right to the last bit; 0.05 does not.)
+    for (algorithm, typed, fraction) in [(None, 0.05, 0.05), (Some("pio_cfr"), 0.05, f64::from(0.05f32)), (None, 0.03, 0.03), (Some("pio_cfr"), 0.03, f64::from(0.03f32))] {
         for cap in [None, Some(3.3)] {
             let mut a = request("f32", "full", "none", "cpu");
-            a.rake = Some(serde_json::from_value(json!({"fraction": 0.05, "cap": cap})).unwrap());
+            a.rake = Some(serde_json::from_value(json!({"fraction": typed, "cap": cap})).unwrap());
             if let Some(name) = algorithm {
                 (a.algorithm, a.device, a.storage) = (Some(name.into()), None, None);
             }
@@ -1161,7 +1162,7 @@ fn a_file_opens_with_the_rake_its_game_has() {
             };
             saved().unwrap();
             opens();
-            upi(&json!({"handle": h, "commands": format!("set_rake 0.05 {}", cap.unwrap_or(1e9))})).unwrap();
+            upi(&json!({"handle": h, "commands": format!("set_rake {typed} {}", cap.unwrap_or(1e9))})).unwrap();
             if algorithm.is_none() {
                 assert!(saved().unwrap_err().contains("changed this spot's rake"), "{cap:?}");
             } else {
@@ -1171,4 +1172,130 @@ fn a_file_opens_with_the_rake_its_game_has() {
             spots().remove(&h);
         }
     }
+}
+
+/// A setting changed by `upi`, the tree built with it, and the setting put back: the game is another than the list says, and is not saved as it (until
+/// 2026-12-27 the settings of the next tree were asked, and a file was written that did not open). Changed and put back with no tree built: the same game.
+#[test]
+fn a_tree_built_by_upi_is_not_saved_as_the_spots() {
+    let d = theta_runtime::tempdir::TempDir::new("upi-built");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    for (what, change, back) in [
+        ("tree settings", "set_cap 1", "set_cap 4"),
+        ("tree settings", "set_eff_stack 100", "set_eff_stack 200"),
+        ("ranges", "set_range IP AA", "set_range IP QQ+,AKs,T9s"),
+    ] {
+        for built in [true, false] {
+            let mut a = request("f32", "full", "none", "cpu");
+            a.cap = Some(4);
+            let h = register(None, build_and_solve(&a, None).unwrap().0);
+            for command in [change, "build_tree", back].into_iter().filter(|c| built || *c != "build_tree") {
+                upi(&json!({"handle": h, "commands": command})).unwrap();
+            }
+            let saved = save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false);
+            if built {
+                assert!(saved.as_ref().is_err_and(|e| e.contains(&format!("changed this spot's {what}"))), "{change}: {:?}", saved.err());
+            } else {
+                saved.unwrap();
+                load_spot(&file, false, None).unwrap();
+            }
+            spots().remove(&h);
+        }
+    }
+}
+
+/// A command that leaves the game as it is leaves the spot as it is: its pot of 10.5 (Pio's text says whole chips), what the prizes make of it, its file. One that
+/// only sets the pot of the next tree too (until 2026-12-27 the file had the worth of that pot, and was said to be paid otherwise).
+#[test]
+fn a_command_that_changes_nothing_leaves_the_spot() {
+    let d = theta_runtime::tempdir::TempDir::new("upi-reads");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    for icm in [false, true] {
+        for commands in ["show_node r:0", "calc_results", "set_pot 0 0 60", "set_eff_stack 7", "set_board As Kd 2c"] {
+            let mut a = request("f32", "full", "none", "cpu");
+            (a.pot, a.stack) = (10.5, 20.25);
+            if icm {
+                a.equity = serde_json::from_value(json!({"model": "icm", "payouts": [50, 30, 20]})).unwrap();
+                a.table = serde_json::from_value(json!({"stacks": [20.25, 90], "other_stacks": [40]})).unwrap();
+            }
+            let h = register(None, build_and_solve(&a, None).unwrap().0);
+            let shown = || {
+                let spot = get(&h).unwrap();
+                let mut spot = spot.lock().unwrap();
+                json!([spot.pot, spot.stack, spot.tree_stack, spot.board, results_json(&spot), read(&mut spot)])
+            };
+            let before = shown();
+            upi(&json!({"handle": h, "commands": commands})).unwrap();
+            assert_eq!(shown(), before, "{commands}, ICM {icm}");
+            save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
+            let open = load_spot(&file, false, None).unwrap();
+            assert!(open.file_notes.is_empty(), "{commands}, ICM {icm}: {:?}", open.file_notes);
+            assert_eq!(open.pot, 10.5);
+            spots().remove(&h);
+        }
+    }
+}
+
+/// Whatever commands went before: once the game is the list's again the spot has the list's pot, stack and board; while it is another it has that game's. A tree that
+/// `build_tree` put in the place of the spot's pays chips and has no nodelocks: under ICM it is not saved, and the nodelocks are off the spot's list.
+#[test]
+fn a_spot_shows_the_game_that_is_there() {
+    let d = theta_runtime::tempdir::TempDir::new("upi-again");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let made = |icm: bool, pot: f64| {
+        let mut a = request("f32", "full", "none", "cpu");
+        a.pot = pot;
+        if icm {
+            a.equity = serde_json::from_value(json!({"model": "icm", "payouts": [50, 30, 20]})).unwrap();
+            a.table = serde_json::from_value(json!({"stacks": [200, 900], "other_stacks": [40]})).unwrap();
+        }
+        register(None, build_and_solve(&a, None).unwrap().0)
+    };
+    let run = |h: &str, commands: &str| drop(upi(&json!({"handle": h, "commands": commands})).unwrap());
+    let shown = |h: &str| {
+        let spot = get(h).unwrap();
+        let spot = spot.lock().unwrap();
+        json!([spot.board, spot.pot, spot.stack, spot.tree_stack])
+    };
+    let save = |h: &str| save_spot(&mut get(h).unwrap().lock().unwrap(), &file, false).map(|_| ());
+    // Another rake and back: the pot of 10.5 is there all the time.
+    for icm in [false, true] {
+        let h = made(icm, 10.5);
+        let before = shown(&h);
+        run(&h, "set_rake 0.1 5");
+        assert_eq!(shown(&h)[1], 10.5);
+        assert!(save(&h).unwrap_err().contains("rake"));
+        run(&h, "set_rake 0 0");
+        assert_eq!(shown(&h), before);
+        save(&h).unwrap();
+        assert!(load_spot(&file, false, None).unwrap().file_notes.is_empty());
+        spots().remove(&h);
+    }
+    // Another tree and the old one again.
+    let h = made(false, 100.0);
+    let before = shown(&h);
+    run(&h, "set_pot 0 0 60\nbuild_tree");
+    assert_eq!(shown(&h)[1], 60.0);
+    run(&h, "set_pot 0 0 100\nbuild_tree");
+    assert_eq!(shown(&h), before);
+    save(&h).unwrap();
+    load_spot(&file, false, None).unwrap();
+    spots().remove(&h);
+    // The same tree, but for chips.
+    let h = made(true, 100.0);
+    run(&h, "build_tree\ngo 10 steps\nwait_for_solver");
+    let said = save(&h).unwrap_err();
+    assert!(said.contains("changed this spot's prizes"), "{said}");
+    spots().remove(&h);
+    // Nodelocks go with the tree they were on.
+    let h = made(false, 100.0);
+    lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+    let locked = |h: &str| get(h).unwrap().lock().unwrap().locked.len();
+    run(&h, "show_node r:0");
+    assert_eq!(locked(&h), 1);
+    run(&h, "build_tree");
+    assert_eq!(locked(&h), 0);
+    save(&h).unwrap();
+    load_spot(&file, false, None).unwrap();
+    spots().remove(&h);
 }

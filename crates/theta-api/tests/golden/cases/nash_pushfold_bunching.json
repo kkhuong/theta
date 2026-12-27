@@ -7,7 +7,7 @@
     "stacks": [12, 12, 12, 12],
     "big_blind": 1,
     "small_blind": 0.5,
-    "ante": 0.125,
+    "ante": 0.125, "ante_type": "regular",
     "iterations": 150,
     "detail": ["evs"],
     "nodes": {"open": ["F, F, R11.875"], "depth": 0}
@@ -19,7 +19,7 @@
     "stacks": [12, 12, 12, 12],
     "big_blind": 1,
     "small_blind": 0.5,
-    "ante": 0.125,
+    "ante": 0.125, "ante_type": "regular",
     "iterations": 150,
     "bunching": "none",
     "detail": ["evs"],
@@ -28,7 +28,7 @@
   },
   {
    "op": "nash",
-   "args": {"stacks": [12, 12, 12, 12], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "bunching": "none"},
+   "args": {"stacks": [12, 12, 12, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "bunching": "none"},
    "error": true
   }
  ]

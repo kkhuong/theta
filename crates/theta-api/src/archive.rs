@@ -26,7 +26,9 @@ pub struct BubbleArgs {
     #[serde(default)]
     small_blind: f64,
     #[serde(default)]
-    ante: f64,
+    ante: Option<f64>,
+    #[serde(default)]
+    ante_type: Option<theta_study::equity::AnteKind>,
     #[serde(default)]
     skip_sb: bool,
     #[serde(default)]
@@ -45,9 +47,10 @@ pub fn bubble_schema() -> Value {
             "path": {"type": "string", "description": "A saved hand (.hrcz or .hrcv) to take the stacks and the equity model from; \
                                                        or give stacks and equity."},
             "stacks": of("stacks"),
-            "big_blind": {"type": "number", "description": "Accepted as nash takes it; the bubble factors do not depend on the blinds."},
+            "big_blind": {"type": "number", "description": "Accepted as nash takes it; only FGS and continuation go by the blinds."},
             "small_blind": {"type": "number"},
-            "ante": {"type": "number"},
+            "ante": {"type": "number", "minimum": 0, "description": "FGS and continuation play the next hands with it and the blinds: there it has to be given, 0 for none."},
+            "ante_type": of("ante_type"),
             "skip_sb": of("skip_sb"),
             "moving_button": of("moving_button"),
             "equity": of("equity"),
@@ -98,18 +101,21 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
                 return Err("stacks: two to ten positive numbers (or give path)".into());
             }
             let equity = a.equity.ok_or("missing field `equity`: bubble factors need ICM, MTT ICM or FGS")?;
-            let mut amounts = table_amounts(&a.stacks, a.big_blind, a.small_blind, a.ante, 0.0);
+            theta_study::spots::blinds::ante_is_said(a.ante, a.ante_type, equity.raised_ante(), equity.plays_next_hands())?;
+            let ante = a.ante.unwrap_or(0.0);
+            let mut amounts = table_amounts(&a.stacks, a.big_blind, a.small_blind, ante, 0.0);
             amounts.extend(equity.amounts());
             let grain = grain_of(&amounts, theta_preflop::compat::mode());
             // The blinds are optional here: only the stacks count.
-            check_table(&a.stacks, 1.0, 0.0, a.ante, 0.0, grain)?;
+            check_table(&a.stacks, 1.0, 0.0, ante, 0.0, grain)?;
             amount("big_blind", a.big_blind, grain)?;
             amount("small_blind", a.small_blind, grain)?;
             warnings = rounding_warnings(&amounts, grain);
             let units = |chips: f64| grain.units(chips);
-            let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante))
+            let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(ante))
                 .with_compat(theta_preflop::compat::mode())
                 .with_grain(grain);
+            setup.ante_type = a.ante_type.unwrap_or_default().into();
             setup.skip_sb = a.skip_sb;
             setup.moving_button = a.moving_button;
             let players = setup.players();

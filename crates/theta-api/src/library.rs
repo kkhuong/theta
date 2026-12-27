@@ -608,7 +608,7 @@ mod tests {
         );
         assert!(s.text.contains("5.00$ bounty (KO)"));
         // The equity model is what the nash operation takes.
-        let nash = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "equity": s.json["equity"]});
+        let nash = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "equity": s.json["equity"]});
         call("nash", &nash).unwrap();
 
         let j = call("structure", &json!({"structure": "{\"prizes\": {\"1\": 20, \"2\": 30}}"})).unwrap();
@@ -637,7 +637,7 @@ mod tests {
 
     #[test]
     fn export_of_a_solved_hand() {
-        let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 50,
+        let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 50,
                           "export": {"format": "csv", "action": 1}});
         let csv = call("nash", &hand).unwrap().json["export"]["content"].as_str().unwrap().to_string();
         assert!(csv.starts_with("Hand,Played,EV\n22,1.000,"));

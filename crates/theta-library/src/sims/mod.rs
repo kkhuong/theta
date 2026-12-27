@@ -116,6 +116,8 @@ pub enum AnteKind {
     BigBlind,
     /// Every player pays.
     Each,
+    /// Not stated: whether there is one (`bb` 0), or who pays the `bb` it has.
+    NotStated,
 }
 
 fn num_text(x: f64) -> String {
@@ -137,6 +139,8 @@ impl Ante {
             AnteKind::None => "No ante".into(),
             AnteKind::BigBlind => format!("BB ante {}bb · {place}", num_text(self.bb)),
             AnteKind::Each => format!("{}bb each · {place}", num_text(self.bb)),
+            AnteKind::NotStated if self.bb > 0.0 => format!("Ante {}bb · who pays it is not stated · {place}", num_text(self.bb)),
+            AnteKind::NotStated => "Ante not stated".into(),
         }
     }
     /// The short form for a table cell: "BB 1bb", "0.125 each", "No ante".
@@ -145,6 +149,8 @@ impl Ante {
             AnteKind::None => "No ante".into(),
             AnteKind::BigBlind => format!("BB {}bb", num_text(self.bb)),
             AnteKind::Each => format!("{} each", num_text(self.bb)),
+            AnteKind::NotStated if self.bb > 0.0 => format!("{}bb, whose?", num_text(self.bb)),
+            AnteKind::NotStated => "Not stated".into(),
         }
     }
     pub fn to_json(&self) -> Value {
@@ -152,18 +158,20 @@ impl Ante {
             AnteKind::None => "none",
             AnteKind::BigBlind => "bb",
             AnteKind::Each => "each",
+            AnteKind::NotStated => "not_stated",
         };
         json!({"type": kind, "bb": self.bb, "on_top": self.on_top})
     }
     pub fn from_json(v: &Value) -> Result<Ante, String> {
-        let kind = match v["type"].as_str().unwrap_or("none") {
+        let kind = match v["type"].as_str().unwrap_or("not_stated") {
             "none" => AnteKind::None,
             "bb" => AnteKind::BigBlind,
             "each" => AnteKind::Each,
-            other => return Err(format!("ante type {other:?}: none, bb or each")),
+            "not_stated" => AnteKind::NotStated,
+            other => return Err(format!("ante type {other:?}: none, bb, each or not_stated")),
         };
         let bb = v["bb"].as_f64().unwrap_or(0.0);
-        if kind != AnteKind::None && !(bb > 0.0 && bb.is_finite()) {
+        if matches!(kind, AnteKind::BigBlind | AnteKind::Each) && !(bb > 0.0 && bb.is_finite()) {
             return Err("ante: bb must be above 0".into());
         }
         Ok(Ante {
@@ -173,24 +181,30 @@ impl Ante {
         })
     }
     /// Reads a Range Library pack's text ("1bb BB ante, from the stack", "0.125bb ante from each
-    /// player, on top of the stack", "no ante").
+    /// player, on top of the stack", "no ante"). What it does not say is not stated: no text, or an ante without who pays it ("1bb ante").
     pub fn from_text(text: &str) -> Ante {
         let t = text.to_ascii_lowercase();
-        if t.trim().is_empty() || t.contains("no ante") {
+        let words: Vec<&str> = t.split_whitespace().map(|w| w.trim_matches([',', '.', ':', ';', '(', ')'])).collect();
+        if t.contains("no ante") || t.contains("without ante") || t.contains("without an ante") || words.contains(&"none") {
             return Ante::NONE;
         }
-        let bb = t
-            .split(|c: char| !(c.is_ascii_digit() || c == '.'))
-            .find_map(|w| w.parse::<f64>().ok().filter(|x| *x > 0.0))
-            .unwrap_or(0.0);
-        if bb <= 0.0 {
+        // (After a number they are its unit: "1 bb ante" does not say who pays.)
+        let after_a_number = |i: usize| i > 0 && words[i - 1].parse::<f64>().is_ok();
+        let big_blind = |i: usize| matches!(words[i], "bb" | "bba") || (words[i] == "big" && words.get(i + 1).is_some_and(|w| w.starts_with("blind")));
+        let the_big_blind = (0..words.len()).any(|i| big_blind(i) && !after_a_number(i));
+        let sizes: Vec<f64> = t.split(|c: char| !(c.is_ascii_digit() || c == '.')).filter_map(|w| w.parse::<f64>().ok()).collect();
+        let bb = sizes.iter().copied().find(|x| *x > 0.0).unwrap_or(0.0);
+        if bb == 0.0 && !sizes.is_empty() {
             return Ante::NONE;
         }
         let kind = if t.contains("each") || t.contains("every") || t.contains("regular") {
             AnteKind::Each
-        } else {
+        } else if the_big_blind {
             AnteKind::BigBlind
+        } else {
+            AnteKind::NotStated
         };
+        let kind = if bb > 0.0 { kind } else { AnteKind::NotStated };
         Ante {
             kind,
             bb,

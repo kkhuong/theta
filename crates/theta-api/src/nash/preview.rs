@@ -331,12 +331,12 @@ mod memory_tests {
 
     #[test]
     fn preflop_memory_both_engines() {
-        let pf = memory_run(&json!({"nash": {"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5}})).unwrap().json;
+        let pf = memory_run(&json!({"nash": {"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0}})).unwrap().json;
         assert_eq!(pf["solve_on"], "cpu");
         assert_eq!(pf["gpu"]["used"], false);
         assert!(pf["ram"]["needed_bytes"].as_u64().unwrap() >= BASE_BYTES + TABLE_2WH);
         assert_eq!(pf["ram"]["fits"], true);
-        let mc = memory_run(&json!({"nash": {"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 1000}})).unwrap().json;
+        let mc = memory_run(&json!({"nash": {"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 1000}})).unwrap().json;
         assert_eq!(mc["engine"], "monte_carlo");
         assert!(mc["ram"]["tree_bytes"].as_u64().unwrap() > 0);
     }

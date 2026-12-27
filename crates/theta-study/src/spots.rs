@@ -2749,7 +2749,7 @@ fn set_rake(e: &mut Engine, inputs: &resolved::Inputs) -> Result<(), String> {
         }
         e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
         // (That command reads 32-bit numbers: the game has the list's, whichever algorithm it is for. `Rake::as_pio_reads`.)
-        e.with_game(|g| r.put_on(g))?;
+        e.with_game(|g| r.put_on(g))??;
     }
     Ok(())
 }

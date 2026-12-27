@@ -102,3 +102,29 @@ fn pt4_time_offset_once() {
     assert_eq!(fixed.hands[0].date, Some(date + shift));
     assert_eq!(hrc.hands[0].date, Some(date + shift));
 }
+
+/// Who posts the ante is read from a tracker's hands as from a file's, in both modes: every player's, or the big blind's alone.
+#[test]
+fn a_trackers_hands_say_who_posts_the_ante() {
+    use theta_preflop::betting::AnteType;
+    let every = first_hand("pokerstars.txt");
+    assert!(every.matches("posts the ante").count() > 2);
+    let blind = every.lines().find(|l| l.contains("posts big blind")).unwrap().split(':').next().unwrap().to_string();
+    let one: String = every.lines().filter(|l| !l.contains("posts the ante") || l.starts_with(&format!("{blind}:"))).map(|l| format!("{l}\n")).collect();
+    assert_eq!(one.matches("posts the ante").count(), 1);
+    for m in [Compat::Fixed, Compat::Hrc] {
+        let _guard = mode(m);
+        for (text, of_the_blind) in [(&every, false), (&one, true)] {
+            let hem2 = convert_hem2(&[Hem2Row { handhistory: text.clone(), pokersite_id: 1 }], 0).unwrap();
+            let row = Pt4Row {
+                history: text.clone(), id_site: 100, id_tourney: 7, tourney_no: Some("3000000001".into()), date_start: 1_615_000_000_000, date_end: 1_615_003_600_000,
+                amt_buyin: 10.0, amt_fee: 1.0, tourneysize: 9,
+            };
+            let pt4 = convert_pt4(&[row], 0).unwrap();
+            for h in [&hem2.hands[0], &pt4.hands[0]] {
+                assert!(!h.ante_unsaid(), "{m:?}");
+                assert_eq!(h.ante_type.unwrap() != AnteType::Regular, of_the_blind, "{m:?}: {:?}", h.ante_type);
+            }
+        }
+    }
+}

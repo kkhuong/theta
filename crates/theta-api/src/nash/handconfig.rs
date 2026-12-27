@@ -503,7 +503,10 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
         AnteType::BigBlindAnteFirst => "bb_ante_first",
         AnteType::BigBlindBlindFirst => "bb_blind_first",
     };
-    out.insert("ante_type".into(), json!(ante_type));
+    // (Nobody says who posts nothing: a call that raises the ante has to.)
+    if !theta_preflop::named::payer(&setup, &model).is_null() {
+        out.insert("ante_type".into(), json!(ante_type));
+    }
     let straddle = match setup.straddle {
         Straddle::Off => "off",
         Straddle::Single => "single",
@@ -660,12 +663,12 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
         return Err(theta_runtime::fault::said::players().text("Enter two or more stacks"));
     }
     let units = |chips: f64| grain.units(chips);
-    let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante))
+    let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante.unwrap_or(0.0)))
         .with_compat(theta_preflop::compat::mode())
         .with_grain(grain);
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
-    setup.ante_type = a.ante_type.into();
+    setup.ante_type = a.ante_type.unwrap_or_default().into();
     setup.straddle = match a.straddle {
         super::StraddleKind::Off => Straddle::Off,
         super::StraddleKind::Single => Straddle::Single,
@@ -886,7 +889,7 @@ mod tests {
         again["abstraction"] = json!("classes");
         assert_eq!(settings_of(&again).unwrap(), settings);
         // What HRC's pages cannot express.
-        let scripted = settings_of(&json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "tree": {"type": "script", "source": "x"}})).unwrap();
+        let scripted = settings_of(&json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "tree": {"type": "script", "source": "x"}})).unwrap();
         assert_eq!(scripted["treeconfig"], json!({"mode": "scripted"}));
         let (_, notes, restored) = arguments_of(&scripted).unwrap();
         assert!(!restored && notes[0].contains("built with a script"));

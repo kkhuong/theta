@@ -18,7 +18,7 @@ fn every_load_deals_new_hands() {
     let path = td.join("hand.theta");
     let path = path.to_str().unwrap();
     let all = "22+, A2s+, K2s+, Q2s+, J2s+, T2s+, 92s+, 82s+, 72s+, 62s+, 52s+, 42s+, 32s, A2o+, K2o+, Q2o+, J2o+, T2o+, 92o+, 82o+, 72o+, 62o+, 52o+, 42o+, 32o";
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 5000,
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 5000,
         "locks": [{"node": "", "action": 1, "range": all}, {"node": "[R1000]", "action": 1, "range": all}], "save": path});
     let more = json!({"path": path, "threads": 1, "iterations": 5000, "save": path});
     let mut evs = vec![ev("nash", hand.clone())];

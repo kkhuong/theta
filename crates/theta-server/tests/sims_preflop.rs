@@ -68,7 +68,7 @@ fn the_average_ev_of_an_action_is_counted_over_the_deals() {
 fn against_the_count(stacks: Value, tree: Value, at_least: usize, near: f64) {
     let players = stacks.as_array().unwrap().len();
     let call = |op: &str, args: Value| theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json;
-    let page = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "ante": 12});
+    let page = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "ante": 12, "ante_type": "regular"});
     let mut args = page.clone();
     for (k, v) in json!({"iterations": 1000, "detail": ["evs", "reach"], "nodes": {"open": ["[]"], "depth": 6}, "tree": tree}).as_object().unwrap() {
         args[k] = v.clone();

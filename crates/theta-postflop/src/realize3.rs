@@ -169,20 +169,17 @@ mod tests {
         }
     }
 
-    /// An infinite weight (a payoff or range gone wrong) ends both flop solves with an error, never with EVs.
+    /// An infinite weight (a range gone wrong) is refused by both flop solves before they start (what goes wrong later: `theta_runtime::gains`).
     #[test]
-    fn a_solve_with_values_that_are_not_finite_is_an_error() {
+    fn a_weight_that_is_not_finite_is_an_error() {
         let r = |s: &str| crate::range::Range::parse(s).unwrap().0;
         let (a, b, mut c) = (r("AA,KK,QQ,AKs"), r("JJ,TT,AQs"), r("99,88,KQs"));
         c.iter_mut().filter(|x| **x > 0.0).for_each(|x| *x = f32::INFINITY);
         let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
-        // Checks inside the loop, and (no iteration at all) the one after it.
-        for iterations in [40, 0] {
-            let e = solve_flop_evs3("Ks7d2c", 9.0, [20.0; 3], &bets, [&a, &b, &c], 100.0, iterations, 20, 1 << 30, &|| {}).unwrap_err();
-            assert!(e.contains("broke down"), "{e}");
-        }
+        let e = solve_flop_evs3("Ks7d2c", 9.0, [20.0; 3], &bets, [&a, &b, &c], 100.0, 40, 20, 1 << 30, &|| {}).unwrap_err();
+        assert!(e.contains("player 3 has a hand with the weight inf"), "{e}");
         let e = crate::realize::solve_flop_evs("Ks7d2c", 9.0, 20.0, &bets, [&a, &c], 100.0, 40).unwrap_err();
-        assert!(e.contains("broke down"), "{e}");
+        assert!(e.contains("IP has a hand with the weight inf"), "{e}");
     }
 
     /// Stacks that are not multiples of 0.01 bb are solved on that chip grid. Each player's

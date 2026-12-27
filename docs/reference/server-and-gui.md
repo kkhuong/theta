@@ -29,7 +29,7 @@ arguments and returns `{"result": .., "text": ..}`, or `{"error": ".."}` with st
 (arguments refused), 404 (no such operation) or 500 (a bug).
 
     curl -s http://127.0.0.1:8787/api/nash -d '{"stacks":[1500,1200,490],"big_blind":100,
-      "small_blind":50,"equity":{"model":"icm","payouts":[50,30,20]}}'
+      "small_blind":50, "ante": 0,"equity":{"model":"icm","payouts":[50,30,20]}}'
 
 ### What an error says
 

@@ -12,8 +12,24 @@ use theta_preflop::betting::{AnteType, HandSetup, Straddle};
 use theta_preflop::mc::{McSolver, NodeKind};
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 
-pub fn fingerprint(solver: &McSolver) -> String {
+/// Of the hand alone: a file's has its list beside ([`with_the_list`]).
+fn of_the_hand(solver: &McSolver) -> String {
     of_game(solver, &theta_runtime::poker::in_a_fingerprint())
+}
+
+/// The fingerprint a file of `solver` has whose list is `list` (`settings.inputs`). Null: settings of HRC's, which have no list yet: of the hand alone, until
+/// they get one ([`with_the_list`], `theta_hrc::files::for_theta`).
+pub fn fingerprint(solver: &McSolver, list: &serde_json::Value) -> String {
+    let own = of_the_hand(solver);
+    if list.is_null() { own } else { with_the_list(&own, list) }
+}
+
+/// Of the hand (`own`) and what its list says beside (`theta_runtime::answers`: the payoffs, the card groups, what a flop is worth).
+pub fn with_the_list(own: &str, list: &serde_json::Value) -> String {
+    let mut sum = Sha256::new();
+    sum.update(own.as_bytes());
+    sum.update(&theta_runtime::answers::of_a_list(list));
+    sum.finish_hex()
 }
 
 fn of_game(solver: &McSolver, game: &[u8]) -> String {
@@ -90,7 +106,7 @@ mod tests {
         use theta_preflop::tree::TreeRules;
         let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0).with_compat(Compat::Fixed);
         let solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &TreeRules::PushFold, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
-        let ours = super::fingerprint(&solver);
+        let ours = super::of_the_hand(&solver);
         assert_eq!(ours, super::of_game(&solver, b"holdem\0no_limit\0"));
         for other in [&b"plo4\0pot_limit\0"[..], b"holdem\0limit\0"] {
             assert_ne!(ours, super::of_game(&solver, other));

@@ -48,15 +48,22 @@ pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
     names
 }
 
+/// Who posts the ante, by its name in a file; null where nothing is posted, now or at FGS's next level, and nobody named the big blind for it: that every
+/// player would is only what the engine has there.
+pub fn payer(setup: &HandSetup, model: &EquityModel) -> Value {
+    let raised = matches!(model, EquityModel::Fgs { next_level: Some(l), .. } if l.ante > 0);
+    if setup.ante > 0 || raised || setup.ante_type != AnteType::Regular { ante_type(setup.ante_type).into() } else { Value::Null }
+}
+
 /// The table: stacks before the blinds, blinds, ante.
-pub fn table(setup: &HandSetup) -> Value {
+pub fn table(setup: &HandSetup, model: &EquityModel) -> Value {
     let c = |u: i64| setup.grain.chips(u);
     json!({
         "players": setup.stacks.len(),
         "stacks": setup.stacks.iter().map(|&s| c(s)).collect::<Vec<_>>(),
         "seats": "in the order they act before the flop", "positions": seat_names(setup.stacks.len(), setup.skip_sb),
         "small_blind": if setup.skip_sb { 0.0 } else { c(setup.small_blind) }, "big_blind": c(setup.big_blind),
-        "ante": c(setup.ante), "ante_type": ante_type(setup.ante_type),
+        "ante": c(setup.ante), "ante_type": payer(setup, model),
         "straddle": match setup.straddle {
             Straddle::Off => "none",
             Straddle::Single => "the first seat, two big blinds",
@@ -136,9 +143,9 @@ pub fn tournament(setup: &HandSetup, model: &EquityModel, in_the_pot: f64, autom
     let big_blind = setup.grain.chips(setup.big_blind);
     let mut out = json!({
         "model": spelled["model"],
-        "players_left": left, "players_at_the_table": here, "stacks": table(setup)["stacks"], "other_stacks": others,
+        "players_left": left, "players_at_the_table": here, "stacks": table(setup, model)["stacks"], "other_stacks": others,
         "total_chips": total, "average_stack_chips": average, "average_stack_bb": average / big_blind,
-        "small_blind": setup.grain.chips(setup.small_blind), "big_blind": big_blind, "ante": setup.grain.chips(setup.ante), "ante_type": ante_type(setup.ante_type),
+        "small_blind": setup.grain.chips(setup.small_blind), "big_blind": big_blind, "ante": setup.grain.chips(setup.ante), "ante_type": payer(setup, model),
         "places_paid": prizes.iter().filter(|&&p| p > 0.0).count(), "prizes": prizes, "prize_pool": prizes.iter().sum::<f64>(),
         "prize_unit": "the unit the prizes were given in (money or percent of the pool): equities are in it too",
         "bounty": if spelled["bounty"].is_null() { json!("none") } else { spelled["bounty"].take() },

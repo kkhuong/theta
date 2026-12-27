@@ -33,12 +33,12 @@ const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`$
 const refuses = async (name, run, arg, says) => { try { await run(); bad.push(`${name}: not refused`); } catch (e) { if ((arg && e.arg !== arg) || !e.message.includes(says)) bad.push(`${name}: ${e.arg}: ${e.message}`); } };
 
 /** The three forms: fields -> { args, engine, context }. */
-const tournament = async (x) => { const f = { ...T.defaultForm(), players: 3, stacks: [8, 14, 11], left: 3, payouts: '50, 30, 20', ante: 1, ...structuredClone(x) }; return { args: await T.argsOf(f), engine: T.engineOf(f), context: T.contextOfForm(f) }; };
+const tournament = async (x) => { const f = { ...T.defaultForm(), anteMode: 'bb', ante: 1, players: 3, stacks: [8, 14, 11], left: 3, payouts: '50, 30, 20', ante: 1, ...structuredClone(x) }; return { args: await T.argsOf(f), engine: T.engineOf(f), context: T.contextOfForm(f) }; };
 const cash = async (x) => {
   const f = { ...C.defaultCashForm(), players: 3, stacks: [100, 140, 110], bb: 10, sb: 5, thirdBlind: false, straddle: false, rake: 5, rakeCap: 10, maxBet: '', maxRaises: '', increment: '', minBet: '', ...structuredClone(x) };
   return { args: await C.argsOf(f, await T.capSettings()), engine: f.engine === 'full' ? 'monte_carlo' : 'enumerated', context: C.contextOfForm(f) };
 };
-const quick = async (x) => { const f = { ...Q.defaultQuick(), players: 3, stacks: [16000, 28000, 22000], left: 3, payouts: [50, 30, 20], ...structuredClone(x) }; return { args: await Q.requestOf(f), engine: 'enumerated', context: Q.contextOfForm(f) }; };
+const quick = async (x) => { const f = { ...Q.defaultQuick(), anteKind: 'bb', ante: 2000, players: 3, stacks: [16000, 28000, 22000], left: 3, payouts: [50, 30, 20], ...structuredClone(x) }; return { args: await Q.requestOf(f), engine: 'enumerated', context: Q.contextOfForm(f) }; };
 
 /** Every payout model of the Tournament form, and the same hand written by hand as an API call. */
 const HAND = { stacks: [800, 1400, 1100], big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_first' };
@@ -172,7 +172,7 @@ await refuses('target stack', () => tournament({ model: 'satellite', satTarget: 
 await refuses('continuation in a field', () => tournament({ model: 'continuation', left: 9 }), null, 'everyone left has to sit here');
 await refuses('continuation, players', () => tournament({ model: 'continuation', contPlayers: 7 }), 'equity.players', 'from 2 to 4');
 // A look at a model that holds only this table keeps the field's players left.
-const looked = { ...T.defaultForm(), players: 6, left: 120, model: 'icm' };
+const looked = { ...T.defaultForm(), anteMode: 'bb', ante: 1, players: 6, left: 120, model: 'icm' };
 const seen = ['fgs', 'continuation', 'icm'].map((m) => { T.changeModel(looked, () => { looked.model = m; }); return looked.left; });
 looked.model = 'satellite';
 for (const target of [60, '']) { T.changeModel(looked, () => { looked.satTarget = target; }); seen.push(looked.left); }
@@ -193,15 +193,15 @@ for (const [name, x, want] of [
   ['a target stack', { satTarget: 20 }, 100], ['a target stack with cash', { satTarget: 20, satExtra: '60' }, null], ['FGS', { satFgs: true }, 100], ['FGS with cash', { satFgs: true, satExtra: '60' }, null],
   ['FGS with cash as large as a seat', { satFgs: true, satExtra: '100' }, null],
 ]) {
-  const spot = await T.spotOf({ ...T.defaultForm(), ...SEAT, ...x });
+  const spot = await T.spotOf({ ...T.defaultForm(), anteMode: 'bb', ante: 1, ...SEAT, ...x });
   eq(`seat chance, ${name}`, seatOf(spot), want);
 }
 // An opened file that is not ours: its arguments alone, without the form.
 // The method of a tournament's ICM: "auto" is sent as nothing, however the field changes, and a method by hand stays; opened again, both are as they were.
 for (const method of ['auto', 'hrc', 'de']) {
   const more = method === 'auto' ? {} : { method };
-  const f = { ...T.defaultForm(), players: 3, stacks: [8, 14, 11], payouts: '50, 30, 20', ante: 1, model: 'icm', mttMode: 'typed', more };
-  const g = { ...Q.defaultQuick(), players: 3, stacks: [16000, 28000, 22000], payouts: [50, 30, 20], fieldMode: 'list', more: { ...more } };
+  const f = { ...T.defaultForm(), anteMode: 'bb', ante: 1, players: 3, stacks: [8, 14, 11], payouts: '50, 30, 20', ante: 1, model: 'icm', mttMode: 'typed', more };
+  const g = { ...Q.defaultQuick(), anteKind: 'bb', ante: 2000, players: 3, stacks: [16000, 28000, 22000], payouts: [50, 30, 20], fieldMode: 'list', more: { ...more } };
   for (const left of [20, 21, 120, 20]) {
     f.left = g.left = left;
     f.mttText = Array(left - 3).fill(20).join(', ');
@@ -218,7 +218,7 @@ eq('seat chance, opened, with cash or a field', [openedSeat({ model: 'icm', payo
 
 // ---------- the ICM page takes the tournament spot over: the cash behind the seats goes along, what it cannot hold is said ----------
 const I = await load('icm.js');
-const taken = (x) => { const { fields, lost } = I.fieldsFromSpot({ ...T.defaultForm(), ...SEAT, ...x }); return [I.prizesOf(fields), lost, fields.others]; };
+const taken = (x) => { const { fields, lost } = I.fieldsFromSpot({ ...T.defaultForm(), anteMode: 'bb', ante: 1, ...SEAT, ...x }); return [I.prizesOf(fields), lost, fields.others]; };
 for (const [name, x, want] of [
   ['seats', {}, [[100], [], '']], ['seats and cash', { satSeats: 2, satExtra: '60, 20' }, [[100, 100, 60, 20], [], '']],
   ['payouts', { model: 'icm', payouts: '50, 30, 20' }, [[50, 30, 20], [], '']],

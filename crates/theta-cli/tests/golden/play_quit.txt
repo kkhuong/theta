@@ -1,4 +1,4 @@
-$ theta play --stack 20 --seed 3 --time-ms 100
+$ theta play --stack 20 --ante none --seed 3 --time-ms 100
 exit: 0
 --- stdout
 <masked line>

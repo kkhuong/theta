@@ -16,21 +16,14 @@ fn said_of(code: &str, message: String) -> Value {
 
 /// Solves nobody has tested with cards left out of the tree (`multiway::twins::tested`) get the tree with every suit written out, and a warning that says so.
 /// Where that does not fit in `max_memory` and the reduced one does, the reduced one stays, and the warning says that (whether it should is a question
-/// for the owner: results/twin_check_multiway_2026-12-25). A save (`load`) opens as it was solved: one solved in full that does not fit is refused, with the memory it needs.
-pub(super) fn written_out(parsed: &mut Parsed, ask: &twins::Ask, max_memory: usize, load: Option<&str>) -> Result<(), String> {
+/// for the owner: results/twin_check_multiway_2026-12-25).
+/// (Not asked of a file's solve: it opens as it was solved.)
+pub(super) fn written_out(parsed: &mut Parsed, ask: &twins::Ask, max_memory: usize) -> Result<(), String> {
     use theta_postflop::multiway::solver::{estimate, range_swaps};
     let Err(what) = twins::tested(ask) else { return Ok(()) };
     let swaps = theta_postflop::tree::board_pairs(&parsed.cfg.board, &range_swaps(&parsed.cfg, &parsed.ranges));
     if parsed.cfg.board.len() == 5 || !swaps.contains(&true) {
         return Ok(());
-    }
-    let mut saved_in_full = false;
-    if let Some(path) = load {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
-        saved_in_full = match theta_postflop::multiway::save::Index::read(&mut file)?.meta["isomorphic"].as_bool() {
-            Some(true) => return Ok(()),
-            said => said == Some(false),
-        };
     }
     let mut full = parsed.cfg.clone();
     full.iso_swaps = [false; 6];
@@ -39,9 +32,6 @@ pub(super) fn written_out(parsed: &mut Parsed, ask: &twins::Ask, max_memory: usi
     let need = if ask.packed.unwrap_or(need.bytes > max_memory) { need.bytes_packed } else { need.bytes };
     let said = format!("Solving alike suits once has not been tested with {what}");
     let mb = |bytes: usize| bytes as f64 / 1048576.0;
-    if need > max_memory && saved_in_full {
-        return Err(format!("the saved solve has every suit written out and needs {:.0} MB of memory, more than the limit of {:.0} MB: raise memory_limit_mb", mb(need), mb(max_memory)));
-    }
     if need > max_memory {
         parsed.warnings.push(said_of("suits_untested", format!(
             "{said}. The tree with every suit written out needs {:.0} MB of memory and the limit is {:.0} MB, so suits were solved once all the same. The EVs and gains given are checked for it.",

@@ -44,7 +44,8 @@ export async function argsOf(form, caps) {
   form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${seatLabels(n)[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
   if (form.thirdBlind && n < 4) throw new Error('A third blind needs at least 4 players.');
   const args = {
-    stacks: form.stacks.map(Number), big_blind: Number(form.bb), small_blind: Number(form.sb),
+    stacks: form.stacks.map(Number), big_blind: Number(form.bb), small_blind: Number(form.sb), ante: 0, // (a cash game has none)
+   
     equity: { model: 'chip_ev' },
   };
   // A third blind of 2 BB is the server's single straddle; the optional straddle on top of it

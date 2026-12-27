@@ -266,7 +266,7 @@ fn every_sites_wording() {
             if h.blind_chips[2] == 0.0 {
                 continue;
             }
-            assert_eq!(h.ante_type, AnteType::Regular, "{name}");
+            assert_eq!(h.ante_type, Some(AnteType::Regular), "{name}");
             // The big blind by the line that posts it (a seat sitting out may come last); XML by the last seat.
             let posts_bb = h
                 .text
@@ -318,7 +318,7 @@ fn every_sites_wording() {
             let Some(one) = found else {
                 panic!("{name}: {:?}\n{alone}", again.chunks)
             };
-            assert_ne!(one.ante_type, AnteType::Regular, "{name}\n{alone}");
+            assert!(one.ante_type.is_some_and(|k| k != AnteType::Regular), "{name}\n{alone}");
             assert_eq!(one.blind_chips, h.blind_chips, "{name}");
             let v = view::hand_json(one, false);
             // A hand shown but not solvable (h.unsolvable) has no nash arguments to agree with.
@@ -335,4 +335,23 @@ fn every_sites_wording() {
         }
     }
     assert!(sites >= 14, "{sites} hands with antes");
+}
+
+/// A header with an ante and no post that was read: who posted it is not said, by the hand or by its arguments for a solve.
+#[test]
+fn an_ante_nobody_is_said_to_post() {
+    compat::set(Compat::Fixed);
+    let text = include_str!("data/history/samples/winamax.txt");
+    let bare: String = text.lines().filter(|l| !l.contains(" posts ante ")).map(|l| format!("{l}\n")).collect();
+    let (read, unread) = (theta_history::import(text).unwrap(), theta_history::import(&bare).unwrap());
+    let with_ante = |h: &&theta_history::Hand| h.blind_chips[2] > 0.0;
+    assert!(read.hands.iter().filter(with_ante).all(|h| h.ante_type == Some(AnteType::Regular) && !h.ante_unsaid()));
+    let hands: Vec<_> = unread.hands.iter().filter(with_ante).collect();
+    assert!(!hands.is_empty());
+    for h in hands {
+        let v = view::hand_json(h, false);
+        assert!(h.ante_unsaid() && v["ante"].as_f64() > Some(0.0), "{v}");
+        assert!(v.get("ante_type").is_none() && v["nash"].get("ante_type").is_none() && v["nash"].is_object(), "{v}");
+        assert!(view::summary(h).contains("who posts it is not said"), "{}", view::summary(h));
+    }
 }

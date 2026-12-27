@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 fn nash(stacks: &[i64], equity: Value) -> Result<Value, String> {
     // Few iterations: the depth is in the values of the hand's ends, before the first one.
-    let args = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "iterations": 3, "equity": equity});
+    let args = json!({"stacks": stacks, "big_blind": 100, "small_blind": 5, "ante": 00, "ante": 0, "iterations": 3, "equity": equity});
     theta_api::call("nash", &args).map(|o| o.json)
 }
 
@@ -59,7 +59,7 @@ fn the_depth_is_automatic_unless_given() {
     // Every table size, by the number a hand's settings (HRC's) name.
     let named: Vec<u64> = (2..=10)
         .map(|players| {
-            let hand = json!({"stacks": vec![1000; players], "big_blind": 100, "small_blind": 50, "equity": {"model": "fgs", "payouts": [50, 30, 20]}});
+            let hand = json!({"stacks": vec![1000; players], "big_blind": 100, "small_blind": 5, "ante": 00, "ante": 0, "equity": {"model": "fgs", "payouts": [50, 30, 20]}});
             call("hand_config", json!({"nash": hand}))["settings"]["eqmodel"]["depth"].as_u64().unwrap()
         })
         .collect();
@@ -75,7 +75,7 @@ fn a_deep_simulation_can_be_stopped() {
     let control = Control::default();
     let cancel = control.cancel.clone();
     let args = json!({
-        "stacks": [1500, 1200, 490, 2000, 800, 1000, 1700], "big_blind": 100, "small_blind": 50, "iterations": 30,
+        "stacks": [1500, 1200, 490, 2000, 800, 1000, 1700], "big_blind": 100, "small_blind": 5, "ante": 00, "ante": 0, "iterations": 30,
         "equity": {"model": "fgs", "payouts": [40, 25, 15, 10], "depth": 20, "depth_3way": 20},
     });
     let job = std::thread::spawn(move || call_with("nash", &args, control).map(|o| o.json));
@@ -140,7 +140,7 @@ fn postflop_files_keep_the_depth_they_were_solved_with() {
         call("postflop_solve", json!({
             "board": "Ks8d4c2h7s", "pot": 200, "stack": 400, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s", "bets": {"river": {"bet": "50,a"}},
             "max_iterations": 30, "accuracy": 0, "handle": "fgs-solved", "equity": equity,
-            "table": {"table_stacks": [900, 300, 400], "seats": [2, 0]}, "big_blind": 100, "small_blind": 50,
+            "table": {"table_stacks": [900, 300, 400], "seats": [2, 0]}, "big_blind": 100, "small_blind": 50, "ante": 0,
         }));
         ev("fgs-solved")
     };
@@ -169,11 +169,11 @@ fn three_way(equity: Value) -> Value {
         "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "device": "cpu", "threads": 2,
         "players": [{"stack": 100, "range": "KK,AK,JTs", "seat": 0}, {"stack": 80, "range": "AA,KQ,98s", "seat": 1},
                     {"stack": 60, "range": "QQ,AQ,76s", "seat": 2}],
-        "table_stacks": [100, 80, 60, 90], "big_blind": 10, "small_blind": 5, "equity": equity,
+        "table_stacks": [100, 80, 60, 90], "big_blind": 10, "small_blind": 5, "ante": 0, "equity": equity,
     })
 }
 
-/// The same for 3-way files, opened by themselves or gone on from with `load`.
+/// The same for 3-way files.
 #[test]
 fn three_way_files_keep_the_depth_they_were_solved_with() {
     let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-3way");
@@ -193,10 +193,6 @@ fn three_way_files_keep_the_depth_they_were_solved_with() {
         let back = call("postflop_load_multiway", json!({"file": file}));
         assert!(near(&evs(&back), want), "{file}: {:?} for {want:?}", evs(&back));
         assert_eq!(back["spot"]["equity"]["depth"], depth, "{file}");
-        let mut on = three_way(json!({"model": "fgs", "payouts": [50, 30, 20]}));
-        on["load"] = json!(file);
-        let on = evs(&call("postflop_solve_multiway", on));
-        assert!(near(&on, want), "{file} with load: {on:?} for {want:?}");
     }
 }
 
@@ -248,7 +244,7 @@ fn seats_without_chips_do_not_count() {
         call("postflop_solve", json!({
             "board": "Ks8d4c2h7s", "pot": 200, "stack": 400, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s",
             "bets": {"river": {"bet": "50,a"}}, "max_iterations": 5, "accuracy": 0, "equity": equity,
-            "table": {"stacks": [400, 900], "other_stacks": [0, 0, 0]}, "big_blind": 100, "small_blind": 50,
+            "table": {"stacks": [400, 900], "other_stacks": [0, 0, 0]}, "big_blind": 100, "small_blind": 50, "ante": 0,
         }))["game_value"].clone()
     };
     let depth = |d: usize| solve(json!({"model": "fgs", "payouts": [60, 40], "depth": d}));

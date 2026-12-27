@@ -48,7 +48,7 @@ fn random_hand(rng: &mut Random) -> Value {
     let players = rng.pick(&[2, 2, 3, 3, 3, 4]);
     let bb = rng.pick(&[100, 200, 400]);
     let stacks: Vec<u64> = (0..players).map(|_| (3 + rng.below(20)) as u64 * bb + rng.pick(&[0, 0, 50])).collect();
-    let mut hand = json!({"stacks": stacks, "big_blind": bb, "small_blind": bb / 2, "ante": rng.pick(&[0, 0, bb / 10]),
+    let mut hand = json!({"stacks": stacks, "big_blind": bb, "small_blind": bb / 2, "ante": rng.pick(&[0, 0, bb / 10]), "ante_type": "regular",
                           "iterations": rng.pick(&[0, 7, 25, 60])});
     match rng.below(4) {
         0 => {}
@@ -210,7 +210,7 @@ fn random_sessions_equal_their_replay() {
 #[test]
 fn snapshots_and_cancel() {
     let _guard = serial();
-    let hand = json!({"stacks": [1500, 1200, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 10,
+    let hand = json!({"stacks": [1500, 1200, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular",
                       "equity": {"model": "icm", "payouts": [50, 30, 20]}, "detail": ["evs", "locks"]});
     let id = create(&merged(&hand, json!({"iterations": 1_000_000}))).unwrap();
     // Steps have to wait for the run.
@@ -270,7 +270,7 @@ fn snapshots_and_cancel() {
 #[test]
 fn arguments_and_limits() {
     let _guard = serial();
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 5});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 5});
     assert!(create(&json!({"stacks": [1000, 1000]})).unwrap_err().contains("invalid arguments"));
     // A Monte Carlo hand is kept by the session: it writes no file of its own.
     assert!(create(&merged(&hand, json!({"engine": "monte_carlo", "save": "x.hrcz"}))).unwrap_err().contains("save"));
@@ -321,9 +321,9 @@ fn arguments_and_limits() {
 fn a_session_says_which_amounts_were_rounded() {
     let _guard = serial();
     let codes = |v: &Value| v["warnings"].as_array().map_or(0, |l| l.iter().filter(|w| w["code"] == "amount_rounded").count());
-    let hand = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 1.0 / 7.0, "iterations": 100});
+    let hand = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 1.0 / 7.0, "ante_type": "regular", "iterations": 100});
     let monte_carlo = json!({"engine": "monte_carlo", "threads": 1});
-    for (extra, exact) in [(json!({}), false), (monte_carlo, false), (json!({"ante": 0.12}), true)] {
+    for (extra, exact) in [(json!({}), false), (monte_carlo, false), (json!({"ante": 0.12, "ante_type": "regular"}), true)] {
         let id = create(&merged(&hand, extra)).unwrap();
         wait(&id).unwrap();
         for _ in 0..2 {

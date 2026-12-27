@@ -116,8 +116,8 @@ pub struct Hand {
     pub tournament: Option<Tournament>,
     /// Big blind, small blind and ante in chips.
     pub blind_chips: [f64; 3],
-    /// Who posts the ante (from the posts of the hand; HRC mode: every player).
-    pub ante_type: AnteType,
+    /// Who posts the ante, from the posts of the hand; None: the text does not say (an ante in the header and no post that was read).
+    pub ante_type: Option<AnteType>,
     /// The ante each seat posted, in chips; empty where the text lists none (and in HRC mode).
     pub antes: Vec<f64>,
     /// Why the solver cannot take the hand as it was played (its antes follow no rule the solver has).
@@ -143,7 +143,7 @@ impl Hand {
             date: None,
             tournament: None,
             blind_chips: [0.0; 3],
-            ante_type: AnteType::Regular,
+            ante_type: None,
             antes: Vec::new(),
             unsolvable: None,
             skip_sb: false,
@@ -178,15 +178,23 @@ impl Hand {
 
     /// The hand as a solver setup (`C_mN_.m1863_a`): stacks in action order,
     /// blinds, ante and who posts it, dead small blind, moving button. No
-    /// straddle, ever; bounties are separate ([`Hand::bounties`]).
+    /// straddle, ever; bounties are separate ([`Hand::bounties`]). HRC takes every ante as every player's, so HRC mode does; else a hand whose
+    /// text does not say who posted its ante has no setup of its own ([`Hand::ante_unsaid`]).
     pub fn setup(&self) -> HandSetup {
         let [big, small, ante] = self.blinds();
         let mut setup = HandSetup::new(self.stacks(), big, small, ante)
             .with_compat(theta_preflop::compat::mode());
-        setup.ante_type = self.ante_type;
+        if !theta_runtime::compat::hrc() {
+            setup.ante_type = self.ante_type.unwrap_or(AnteType::Regular);
+        }
         setup.skip_sb = self.skip_sb;
         setup.moving_button = self.moving_button;
         setup
+    }
+
+    /// Whether the hand has an ante and its text does not say who posted it.
+    pub fn ante_unsaid(&self) -> bool {
+        self.blind_chips[2] > 0.0 && self.ante_type.is_none()
     }
 
     /// The seat of the hero (`C_mN_.m1864_a`).

@@ -35,11 +35,11 @@ fn json_of(out: &Output) -> Value {
 }
 
 /// A Monte Carlo estimate: reports the threads it would use, solves nothing (never tunes).
-const MC_ESTIMATE: &str = r#"{"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "equity": {"model": "chip_ev"},
+const MC_ESTIMATE: &str = r#"{"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "equity": {"model": "chip_ev"},
     "engine": "monte_carlo", "iterations": 100000, "estimate_only": true}"#;
 
 /// A tiny solve: tunes first when the file is not valid.
-const SMALL_SOLVE: &str = r#"{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 10,
+const SMALL_SOLVE: &str = r#"{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 10,
     "equity": {"model": "icm", "payouts": [50, 30, 20]}}"#;
 
 fn estimate_threads(file: &Path, args: &str, env: &[(&str, &str)]) -> u64 {
