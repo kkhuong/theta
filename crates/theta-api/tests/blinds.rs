@@ -611,6 +611,12 @@ fn no_file_without_an_ante() {
     assert!(save(json!({"ante": 1})).unwrap_err().contains("ante_type"));
     let e = call("postflop_ladder", &json!({"handle": "unsaid", "line": "bet 50", "steps": [5]})).unwrap_err();
     assert!(e.contains("ante is not given"), "{e}");
+    // A save that fails says nothing for the next one: no folder to write in (a file stands there), a precision there is none of.
+    std::fs::write(d.join("a-file"), "x").unwrap();
+    for wrong in [json!({"save": at("a-file/x.theta")}), json!({"precision": "f8"})] {
+        assert!(save(with(&json!({"ante": 10, "ante_type": "regular"}), wrong.clone())).is_err(), "{wrong}");
+        assert!(save(json!({})).unwrap_err().contains("ante is not given"), "{wrong}");
+    }
     save(json!({"ante": 1, "ante_type": "bb_blind_first"})).unwrap();
     // Said now: again without it, the same again, another is refused.
     save(json!({})).unwrap();
@@ -621,4 +627,21 @@ fn no_file_without_an_ante() {
     let opened = call("postflop_load", &json!({"file": at("later.theta"), "device": "cpu"})).unwrap();
     assert_eq!((&opened["spot"]["ante"], &opened["spot"]["ante_type"]), (&json!(1.0), &json!("bb_blind_first")));
     assert_eq!(opened["game_value"], solved["game_value"]);
+}
+
+/// A Fast spot that a save told its ante, solved on ("Exact") by a call that does not say it: what was typed has it too, in the spot's next file.
+#[test]
+fn exact_keeps_the_ante_a_save_told() {
+    let d = TempDir::new("exact-keeps-the-ante");
+    let mut a = with(&two(), json!({"handle": "told"}));
+    ["max_iterations", "accuracy"].iter().for_each(|k| drop(a.as_object_mut().unwrap().shift_remove(*k)));
+    call("postflop_solve", &with(&a, json!({"mode": "fast"}))).unwrap();
+    let file = |n: &str| d.join(n).to_string_lossy().into_owned();
+    call("postflop_save", &json!({"handle": "told", "save": file("fast.theta"), "ante": 1, "ante_type": "bb_blind_first"})).unwrap();
+    let exact = call("postflop_solve", &a).unwrap();
+    assert!(exact["run"]["continued_from"].is_u64(), "{}", exact["run"]);
+    call("postflop_save", &json!({"handle": "told", "save": file("exact.theta")})).unwrap();
+    let spot = &meta(&file("exact.theta")).0["settings"]["spot"];
+    assert_eq!((&spot["ante"], &spot["ante_type"]), (&json!(1.0), &json!("bb_blind_first")), "{spot}");
+    call("postflop_close", &json!({"handle": "told"})).unwrap();
 }

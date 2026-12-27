@@ -3,8 +3,8 @@
 //   amountSwitch({ f, save, redraw, shownNow })    the blinds, and the switch; shownNow() draws the open answer again in the other unit
 //   unitSwitch(unit, pick)      the switch alone; flop reports have their own (report.js reportUnit)
 //   amountField(f, label, value, put, options)     a number field in the form's unit: "Pot (chips)"
-import { anteWithoutSize, blindOf, inChips, kept, setBlinds, shown, smallOf, unitText } from './amounts.js';
-import { ANTE_CHOICES, chooseAnte } from './payouts.js';
+import { anteWithoutSize, blindOf, inChips, kept, noAnte, setBlinds, shown, smallOf, unitText } from './amounts.js';
+import { ANTE_CHOICES, chooseAnte, sizeAnte } from './payouts.js';
 import { field, h, num, segmented, select } from './ui.js';
 
 export const unitSwitch = (unit, pick) => segmented([['bb', 'bb'], ['chips', 'Chips']], unit, pick, { label: 'Amounts in', small: true });
@@ -21,9 +21,14 @@ export function amountSwitch({ f, save, redraw, shownNow = () => {} }) {
   const sizeNote = h('small', { class: 'fld-h', role: 'status' });
   const noteSize = () => { sizeNote.textContent = anteWithoutSize(f) ? 'needed: its size, or None' : ''; };
   noteSize();
+  const payerLabel = kind === 'regular' ? 'Ante per player' : 'Big blind ante';
+  const none = noAnte(f);
+  const size = amountInput(f, f.ante, (v) => { sizeAnte(f, v); save(); noteSize(); }, { min: 0, label: payerLabel });
+  // (FGS asks who pays the raised ante where there is none now: payoutform.js. Not while it is typed: 0.25 begins with a 0.)
+  size.addEventListener('change', () => { if (f.model === 'fgs' && noAnte(f) !== none) redraw(); });
   const ante = h('div', { class: 'grid2' },
     h('div', { 'data-arg': 'ante ante_type' }, field('Ante', select(ANTE_CHOICES, kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante' }), kind ? null : Number(f.ante) > 0 ? `an ante of ${shown(f, f.ante)}: who posts it?` : 'needed: every solve is kept with it')),
-    kind && kind !== 'none' ? h('div', { 'data-arg': 'ante' }, amountField(f, kind === 'regular' ? 'Ante per player' : 'Big blind ante', f.ante, (v) => { f.ante = v ?? ''; save(); noteSize(); }, { min: 0, label: kind === 'regular' ? 'Ante per player' : 'Big blind ante' }), sizeNote) : h('span'));
+    kind && kind !== 'none' ? h('div', { 'data-arg': 'ante' }, field(`${payerLabel} (${unitText(f)})`, size), sizeNote) : h('span'));
   return h('div', null, h('div', { class: 'grid3 amount-unit' },
     h('div', { 'data-arg': 'small_blind' }, blind('Small blind', smallOf(f), (v) => { f.sb = v; })),
     h('div', { 'data-arg': 'big_blind' }, blind('Big blind', blindOf(f), (v) => { if (v > 0) setBlinds(f, { bigBlind: v }); })),

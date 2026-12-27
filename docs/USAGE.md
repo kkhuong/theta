@@ -499,7 +499,7 @@ back, with the same numbers, the next time their handle is used.
 
     theta postflop solve --board Kh7d2c5s --pot 100 --stack 150 \
       --oop "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s" --ip "QQ-88,AQ,KQ,KJs,QJs,JTs" \
-      --bet 50 --raise a --accuracy 1 --save turn.theta
+      --bet 50 --raise a --accuracy 1 --ante 0 --save turn.theta
 
     theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ",
       "bets":{"river":{"bet":"100","raise":""}},"accuracy":0.5,"max_iterations":1000}'
@@ -619,7 +619,8 @@ back, with the same numbers, the next time their handle is used.
 - **An ante is never guessed.** Where it changes the answer (every hand before the flop; after it FGS and the continuation model), a call without `ante` is refused: `ante: 0` says there is none. An ante above 0 needs `ante_type`
   (`regular`: every player; `bb_blind_first`, `bb_ante_first`: the big blind for the table), also where only `next_level` has one; `next_level` needs its `ante`, and `ante_type` needs `ante`. After the flop under chip EV and
   ICM a call that keeps nothing may leave it out. **Every file says it**, 0 for none: a call with `save` (or `keep_trees`) and no ante is refused before it solves; `postflop_save` takes `ante` and `ante_type` for a spot
-  that was solved without them (they fill in what was not said and change nothing that was); the solve cache keeps no such answer (`not_cached` says so). A cash preset, a hand history and a saved file state theirs. The same holds for `play_new` and on the command line (`--blinds big,small,ante`).
+  that was solved without them (they fill in what was not said and change nothing that was); the solve cache keeps no such solve (`not_cached` says so; the tables of
+  `postflop_report` and `postflop_patterns` are no spot's file: the cache keeps those without an ante too). A cash preset, a hand history and a saved file state theirs. The same holds for `play_new` and on the command line (`--blinds big,small,ante`).
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks). The blinds

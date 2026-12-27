@@ -31,11 +31,15 @@ for (const [name, fresh] of Object.entries(PAGES)) {
     for (const anteType of ['', 'none', 'regular', 'bb_blind_first', 'bb_ante_first']) {
       for (const ante of ['', 0, 1]) for (const nextAnte of ['', 0, 2]) for (const nextAnteType of ['', 'regular', 'bb_blind_first']) for (const amounts of ['bb', 'chips']) {
         const at = `${name}, ${model}, ante ${anteType || 'not chosen'} ${ante}, raised ${nextAnteType} ${nextAnte}, ${amounts}`;
+        // (A typed 0 is an answer, the same as None; a blank is not.)
+        const none = anteType === 'none' || (!!anteType && ante === 0);
         try {
           const p = page({ ...fresh(), model, anteType, ante, nextAnte, nextAnteType, amounts, bigBlind: 4, sb: 2 });
-          eq(`${at}: who pays the raised one is asked`, !!p.by('Raised ante from'), model === 'fgs' && anteType === 'none');
-          eq(`${at}: no size`, p.text().includes('needed: its size, or None'), !!anteType && anteType !== 'none' && !(ante > 0));
-          eq(`${at}: not chosen is no answer`, [p.text().includes('Not said'), (() => { try { asksAnte({ anteType, ante }); return 'taken'; } catch (e) { return e.arg; } })()], [false, anteType === 'none' || (anteType && ante > 0) ? 'taken' : 'ante']);
+          eq(`${at}: who pays the raised one is asked`, !!p.by('Raised ante from'), model === 'fgs' && none);
+          eq(`${at}: no size`, p.text().includes('needed: its size, or None'), !!anteType && anteType !== 'none' && ante === '');
+          eq(`${at}: not chosen is no answer`, [p.text().includes('Not said'), (() => { try { asksAnte({ anteType, ante }); return 'taken'; } catch (e) { return e.arg; } })()], [false, none || (anteType && ante !== '') ? 'taken' : 'ante']);
+          const said = A.sayBlinds({ ...fresh(), anteType, ante, nextAnte, nextAnteType }, { equity: { next_level: { ante: Number(nextAnte) } } });
+          eq(`${at}: sent`, [said.ante, said.ante_type], none ? [0, nextAnte > 0 && nextAnteType ? nextAnteType : undefined] : anteType && ante !== '' ? [1, anteType] : [undefined, undefined]);
           drawn++;
         } catch (e) { bad.push(`${at}: ${e.stack.split('\n').slice(0, 2).join(' ')}`); }
       }
@@ -56,11 +60,26 @@ for (const [name, fresh] of Object.entries(PAGES)) {
   Object.assign(f, { nextAnteType: 'regular', nextAnte: 1 });
   A.takeGame(f, null, 'chipUnit');
   eq(`${name}: without the game neither`, [f.anteType, f.nextAnteType, f.nextAnte], ['', '', '']);
+  // A size of 0 typed: none now, and who pays the raised one is asked, first the one who would have paid. A size again: he pays both.
+  const z = { ...fresh(), model: 'fgs' };
+  const r = page(z);
+  r.put('Ante', 'bb_blind_first'); r.put('Big blind ante', '1'); r.put('Raised ante', '2');
+  eq(`${name}: with an ante the raised payer is not asked`, !!r.by('Raised ante from'), false);
+  r.put('Big blind ante', '0');
+  eq(`${name}: a typed 0`, [!!r.by('Raised ante from'), z.anteType, z.ante, z.nextAnteType, Number(z.nextAnte), A.sayBlinds(z, {}).ante], [true, 'bb_blind_first', 0, 'bb_blind_first', 2, 0]);
+  r.put('Ante', 'bb_ante_first');
+  eq(`${name}: another payer of 0`, [z.ante, z.nextAnteType, Number(z.nextAnte)], [0, 'bb_blind_first', 2]);
+  r.put('Raised ante from', 'regular'); r.put('Raised ante', '0.25'); r.put('Big blind ante', '1');
+  eq(`${name}: a size again`, [!!r.by('Raised ante from'), z.nextAnteType, z.nextAnte], [false, '', '']);
   // A payer without a size: said beside the field, and gone when the size is typed.
   const g = { ...fresh(), model: 'chip' };
   const q = page(g);
   q.put('Ante', 'regular');
   eq(`${name}: no size`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {}).ante], [true, undefined]);
+  q.put('Ante per player', '');
+  eq(`${name}: cleared`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {}).ante], [true, undefined]);
+  q.put('Ante per player', '0');
+  eq(`${name}: 0 is a size`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {})], [false, { small_blind: 0.5, big_blind: 1, ante: 0 }]);
   q.put('Ante per player', '0.25');
   eq(`${name}: a size`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {}).ante], [false, 0.25]);
 }

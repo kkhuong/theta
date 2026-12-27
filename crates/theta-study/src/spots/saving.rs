@@ -290,8 +290,16 @@ pub fn save(args: &Value) -> Result<Output, String> {
 pub(super) fn save_any(a: SaveArgs) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
-    say_ante(&mut spot, a.ante, a.ante_type)?;
-    let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
+    let strategy16 = strategy16("precision", a.precision.as_deref())?;
+    // (No file, no word about the ante either: the next save may give another.)
+    let own = (spot.inputs.clone(), spot.spec.clone());
+    let saved = match say_ante(&mut spot, a.ante, a.ante_type).and_then(|()| save_spot(&mut spot, &a.save, strategy16)) {
+        Ok(saved) => saved,
+        Err(e) => {
+            (spot.inputs, spot.spec) = own;
+            return Err(e);
+        }
+    };
     let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nnot in the file: {w}")).collect();
     Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: saved })
 }

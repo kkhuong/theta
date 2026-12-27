@@ -233,7 +233,7 @@ export function postflopPage() {
     Object.assign(args, foldArgs(f));
     // GTO Wizard's whole tree: its own sizes and cap (a call's win).
     if (f.treePreset) { delete args.bets; delete args.cap; }
-    // Rake, bet limits and ICM or FGS (postflopform.js); every amount in the game's own chips, with its blinds (amounts.js). A report counts in big blinds.
+    // Rake, bet limits and ICM or FGS (postflopform.js); every amount in the game's own chips, with its blinds (amounts.js); a report's too.
     return sayBlinds(f, sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f))));
   }
 

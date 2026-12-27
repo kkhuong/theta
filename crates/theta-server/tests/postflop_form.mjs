@@ -104,6 +104,7 @@ for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['r
   // Forms kept from before the ante was asked for.
   const kept = (x) => question({ ...spotForm({}, { board: 'Kh7d2c' }), ...U.keptAnte({ anteType: 'regular', ante: '', ...x }) }).ante;
   eq('a kept form', [kept({ cash: 'wa-1-3' }), kept({}), kept({ ante: 0.125 })], [0, undefined, 0.125]);
+  eq('from before the ante had a payer', [U.keptAnte({ cash: 'wa-1-3' }).anteType, U.keptAnte({}).anteType], ['none', '']);
   eq('chosen today, no size yet: stays', U.keptAnte({ anteType: 'regular', ante: '', cash: 'wa-1-3', bigBlind: 3 }).anteType, 'regular');
   eq('a kept form without a preset: not chosen', [U.keptAnte({ anteType: 'regular', ante: '' }).anteType, U.keptAnte({ anteType: 'regular', ante: '', bigBlind: 1 }).anteType], ['', 'regular']);
 }

@@ -2101,7 +2101,13 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
     };
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
     run["continued_from"] = json!(b.done);
-    spot.spec = spec_of(a);
+    let before = std::mem::replace(&mut spot.spec, spec_of(a));
+    // (An ante the call does not say was told by a save since: the spot keeps it.)
+    for k in ["ante", "ante_type"] {
+        if let (true, Some(told)) = (spot.spec[k].is_null(), before.get(k)) {
+            spot.spec[k] = told.clone();
+        }
+    }
     let info = json!({"tree": b.tree, "run": run, "warnings": []});
     finish_solve(spot, a, handle.to_string(), &info).map(Some)
 }
