@@ -379,7 +379,7 @@ fn classes(v: &Value) -> Vec<f64> {
 /// the EV against folding, mixed by the strategy, over (EQ x pot).
 #[test]
 fn preflop_eq_and_eqr_follow_their_definitions() {
-    let r = call("nash", json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 50,
+    let r = call("nash", json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 50,
                                 "detail": ["evs", "reach", "eq"], "full": true}));
     let nodes: Vec<&Value> = r["nodes"].as_array().unwrap().iter().filter(|n| n["type"] == "decision").collect();
     let root = nodes.iter().find(|n| n["path"] == "[]").unwrap();

@@ -125,7 +125,9 @@ for (const compat of ['fixed', 'hrc']) {
       const from = Date.now();
       const [a, b] = ['a.theta', 'b.theta'].map((f) => join(root, f));
       try {
-        if (op) { const r = await call(op, { ...args, save: 'a.theta' }); if (kind === 'two' && r.handle) await call('postflop_close', { handle: r.handle }); } else copyFileSync(args, a);
+        // (The ante is said since 2026-12-27; it was 0 before where nobody said it.)
+        const plays_on = kind === 'before' || ['fgs', 'continuation'].includes(args.equity?.model);
+        if (op) { const r = await call(op, { ...(plays_on && { ante: 0 }), ...args, save: 'a.theta' }); if (kind === 'two' && r.handle) await call('postflop_close', { handle: r.handle }); } else copyFileSync(args, a);
         const said = await onward[kind]('a.theta', 'b.theta');
         out[`${compat}: ${name}`] = { solved: records(a), ...said, solved_on: said.small ? null : records(b) };
       } catch (e) {

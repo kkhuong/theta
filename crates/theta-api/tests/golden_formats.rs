@@ -210,7 +210,7 @@ fn file_formats() {
 
     // ---- HRC .hrcz: written by nash (Monte Carlo, one thread, fixed seed); HRC's own saves read;
     // .hrcz -> .theta -> .hrcz the same bytes.
-    let hand = json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+    let hand = json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
                       "iterations": 2000, "seed": 7,
                       "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true}});
     let hrcz = t("hand.hrcz");

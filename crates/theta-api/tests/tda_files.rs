@@ -23,7 +23,7 @@ fn what_hrcs_rule_made_still_opens() {
         ("reopened", json!([50, 2.5, 50, 3.2, 50]), script(2, "ctx.sizingsPreflop('2bb, all-in')", "ctx.sizingsPreflop('all-in')"), "R2, R2.5, C2.5, R3.2, F, C1.2, R50"),
         ("least", json!([1.5, 50, 50, 50]), script(3, "[ctx.sizingMinimum(), ctx.sizingAllIn()]", "[ctx.sizingAllIn()]"), "R1.5, F, F, C0.5, R2"),
     ] {
-        let hand = json!({"stacks": stacks, "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 3000, "seed": 1, "threads": 1, "max_active": 4,
+        let hand = json!({"stacks": stacks, "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 3000, "seed": 1, "threads": 1, "max_active": 4,
             "tree": {"type": "script", "source": tree}});
         let lines = || {
             let out = call("tree_preview", json!({"nash": hand, "lines": true}));
@@ -57,7 +57,7 @@ fn what_hrcs_rule_made_still_opens() {
         [ctx.sizingMinimum(), ctx.sizingAllIn()] : [ctx.sizingAllIn()]; } function canFlatCallPreflop(ctx) { return true; }
         function hasNextStreetBetting(ctx) { return false; } function getSizingsPostflop(ctx) { return []; }";
     let file = dir.file("own.theta");
-    let solved = call("nash", json!({"stacks": [50, 2.5, 50, 3.2, 50], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 1000, "seed": 1, "threads": 1,
+    let solved = call("nash", json!({"stacks": [50, 2.5, 50, 3.2, 50], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 1000, "seed": 1, "threads": 1,
         "max_active": 4, "tree": {"type": "script", "source": source}, "save": file}));
     compat::set(Compat::Hrc);
     assert_eq!(call("load", json!({"path": file}))["ev"], solved["ev"]);
@@ -68,7 +68,7 @@ fn what_hrcs_rule_made_still_opens() {
         (json!([1.5, 50, 50, 50]), "R1.5, R2, F, C", "[R1.5, R2, F, C1]"),
     ] {
         let ranges = vec!["22+,A2+"; stacks.as_array().unwrap().len()];
-        let out = call("nash", json!({"stacks": stacks, "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 200, "seed": 1, "threads": 1,
+        let out = call("nash", json!({"stacks": stacks, "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 200, "seed": 1, "threads": 1,
             "subtree": {"board": "Ks8d4c", "start": line, "ranges": ranges}, "postflop": {"type": "basic"}, "nodes": {"depth": 0}}));
         assert!(out["nodes"][0]["path"].as_str().unwrap().starts_with(path.trim_end_matches(']')), "{line}: {}", out["nodes"][0]["path"]);
     }

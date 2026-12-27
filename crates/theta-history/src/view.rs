@@ -66,12 +66,13 @@ pub fn hand_json(h: &Hand, include_text: bool) -> Value {
         "small_blind": chips(small),
         "ante": chips(ante),
     });
-    // Every player posts it where nothing is said.
     let ante_type = match h.ante_type {
         _ if ante == 0 => None,
-        AnteType::Regular => None,
-        AnteType::BigBlindAnteFirst => Some("bb_ante_first"),
-        AnteType::BigBlindBlindFirst => Some("bb_blind_first"),
+        // (Not said: left out, so that a solve asks for it.)
+        None => None,
+        Some(AnteType::Regular) => Some("regular"),
+        Some(AnteType::BigBlindAnteFirst) => Some("bb_ante_first"),
+        Some(AnteType::BigBlindBlindFirst) => Some("bb_blind_first"),
     };
     if let Some(kind) = ante_type {
         nash["ante_type"] = json!(kind);
@@ -149,7 +150,8 @@ pub fn summary(h: &Hand) -> String {
         chips(big),
         match (ante > 0, h.ante_type) {
             (false, _) => String::new(),
-            (_, AnteType::Regular) => format!("/{}", chips(ante)),
+            (_, None) => format!("/{} ante, who posts it is not said", chips(ante)),
+            (_, Some(AnteType::Regular)) => format!("/{}", chips(ante)),
             _ => format!("/{} BB ante", chips(ante)),
         },
         stacks.join(","),

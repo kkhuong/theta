@@ -8,6 +8,12 @@ use theta_preflop::fgs::review::{self, Outcome, ReviewHand, Settings};
 
 pub use theta_preflop::fgs::review::{Review, Verdict};
 
+/// Why a hand is not reviewed: its antes follow no rule the solver has, or its text does not say who posted them (HRC mode takes every player, as HRC does).
+fn not_reviewed(hand: &Hand) -> Option<String> {
+    let unsaid = !theta_runtime::compat::hrc() && hand.ante_unsaid();
+    hand.unsolvable.clone().or_else(|| unsaid.then(|| "the hand does not say who posted its ante".into())).map(|why| format!("not solvable: {why}"))
+}
+
 /// What the review reads of `hand` (its filters with the settings' `strict`).
 pub fn review_hand(hand: &Hand, settings: &Settings) -> ReviewHand {
     let hero_seat = hand.hero.and_then(|h| hand.seats.get(h));
@@ -29,20 +35,20 @@ pub fn review_hand(hand: &Hand, settings: &Settings) -> ReviewHand {
 
 /// Reviews one hand (`C_bW_.m305_a`); see [`theta_preflop::fgs::review::review`].
 pub fn review(hand: &Hand, settings: &Settings) -> Result<Outcome, String> {
-    if let Some(reason) = &hand.unsolvable {
-        return Err(format!("not solvable: {reason}"));
+    if let Some(reason) = not_reviewed(hand) {
+        return Err(reason);
     }
     review::review(&review_hand(hand, settings), settings)
 }
 
 /// Reviews every hand, on [`theta_runtime::resources::threads`] threads; the results do not depend on them.
 pub fn review_all(hands: &[Hand], settings: &Settings) -> Vec<Result<Outcome, String>> {
-    let spots: Vec<ReviewHand> = hands.iter().filter(|h| h.unsolvable.is_none()).map(|h| review_hand(h, settings)).collect();
+    let spots: Vec<ReviewHand> = hands.iter().filter(|h| not_reviewed(h).is_none()).map(|h| review_hand(h, settings)).collect();
     let mut solved = review::review_all(&spots, settings).into_iter();
     hands
         .iter()
-        .map(|h| match &h.unsolvable {
-            Some(reason) => Err(format!("not solvable: {reason}")),
+        .map(|h| match not_reviewed(h) {
+            Some(reason) => Err(reason),
             None => solved.next().expect("a result for every hand reviewed"),
         })
         .collect()

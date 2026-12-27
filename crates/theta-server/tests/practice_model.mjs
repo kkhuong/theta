@@ -45,7 +45,9 @@ eq('strip flop', [st[1].cards.map((c) => c.rank), st[1].lines.map((l) => `${l.se
 eq('strip: facing', st[2].lines[0].text, 'facing b33');
 eq('spot card', M.spotCard(it).title, 'BB vs BTN');
 eq('table facts', M.tableFacts(it).map((f) => `${f.t} ${f.v}`), ['Pot 7.85bb', 'To call 1.95bb', 'Behind 36.8bb', 'Ante 0.125bb each']);
-eq('no ante said', M.anteFact({ ante: 0, big_blind: 100 }).v, 'none');
+eq('no ante', M.anteFact({ ante: 0, big_blind: 100 }).v, 'none');
+eq('who posts an ante is not said', M.anteFact({ ante: 12.5, big_blind: 100 }).v, '0.125bb');
+eq('no ante said, a BB ante', [M.anteFact({ ante: null, big_blind: 100 }).v, M.anteFact({ ante: 100, ante_type: 'bb_blind_first', big_blind: 100 }).v], ['not given', 'BB 1bb']);
 
 // Theta's answer.
 const g = D.graded;

@@ -502,7 +502,7 @@ are ported for both engines and verified.
 of the hand from that street on with the ranges that reach it, in more detail than a whole-hand
 calculation allows. The port does the same from scratch (HRC `kq`, `mn` mode 1, `mg`, `lw`, `lq`):
 
-    theta nash --stacks 3000,3000 --blinds 100,50 --engine mc --postflop basic \
+    theta nash --stacks 3000,3000 --blinds 100,50,0 --engine mc --postflop basic \
         --board As9c7h --start 'R250, C' --range 'TT+, AKs, 87s' --range 'AdQd, 99, 77, KQs:0.5'
 
 - `--board` has three, four or five cards; the calculation starts on that street.
@@ -558,7 +558,7 @@ like the others; `subtree_hu_flop_ir_frequency_lock.json`).
 after the flop of a solved hand and a board, and the wizard sets up the calculation by itself.
 `theta subtree-from` (operation `subtree_from`) does that for a saved hand:
 
-    theta nash --stacks 2000,2000 --blinds 100,50 --engine mc --tree simple --postflop basic --save hand.hrcz
+    theta nash --stacks 2000,2000 --blinds 100,50,0 --engine mc --tree simple --postflop basic --save hand.hrcz
     theta subtree-from hand.hrcz --node 'R250, C150' --board Ks9c7h --postflop basic --save flop.hrcz
 
 - `--node` is the decision (its path, or its position among the decisions) and `--board` the board
@@ -682,7 +682,7 @@ equity per player for each of the `3^(players left - 1)` showdown results; all i
 JVM. HRC walks the description of the tree for it and creates no node, so the number is there
 before anything is allocated.
 
-    theta nash --stacks 2000,2000 --blinds 100,50 --engine mc --tree simple --postflop basic --estimate-only
+    theta nash --stacks 2000,2000 --blinds 100,50,0 --engine mc --tree simple --postflop basic --estimate-only
 
 `--estimate-only` (`"estimate_only": true`) does that walk (`McSolver::tree_size`) and returns
 `memory`: `decisions` and `bytes` in total and per street, the end nodes, and the sizes as HRC
@@ -1007,8 +1007,8 @@ HRC builds every tree from rules written in JavaScript: its own four scripts beh
 configurations above, or a script the user loads. `crates/theta-script` runs such a script, with
 HRC's script API (`qq`, `qp`, `qt`, `qr`) on top of the port's betting code.
 
-    theta nash --stacks 1500,1200,900 --blinds 100,50 --engine mc --tree-script my_tree.js
-    theta call nash '{"stacks":[1500,1200],"big_blind":100,"small_blind":50,
+    theta nash --stacks 1500,1200,900 --blinds 100,50,0 --engine mc --tree-script my_tree.js
+    theta call nash '{"stacks":[1500,1200],"big_blind":100,"small_blind":50, "ante": 0,
       "tree":{"type":"script","source":"function getSizingsPreflop(ctx) { .. }","settings":{"OPEN":2.5}}}'
 
 One script supplies the preflop and the postflop rules, as in HRC, so `--postflop` / `"postflop"`
@@ -1111,8 +1111,8 @@ A script tree takes the postflop settings (`postflop_max_bet`, ..) in `tree` its
         --tree-settings '{"preflop_sizes":["3bb","3x","2.5x","all-in"],"allowed_flats_per_raise":[0,1,1,0,0]}' \
         --engine mc --postflop basic
     theta nash --cash wa-3-5-10 --cash-straddle --stacks 1500,1500,1500 --tree general --engine mc --postflop basic
-    theta nash --stacks 500,500 --blinds 2,1 --tree general --max-bet 100 --max-raises 3 --bet-increment 1
-    theta call nash '{"stacks":[300,300],"big_blind":3,"small_blind":1,"engine":"monte_carlo",
+    theta nash --stacks 500,500 --blinds 2,1,0 --tree general --max-bet 100 --max-raises 3 --bet-increment 1
+    theta call nash '{"stacks":[300,300],"big_blind":3,"small_blind":1, "ante": 0,"engine":"monte_carlo",
                     "tree":{"type":"simple","max_bet":300,"max_raises_per_street":3,"bet_increment":1},
                     "postflop":{"type":"basic","postflop_max_bet":300,"postflop_max_raises_per_street":3}}'
 

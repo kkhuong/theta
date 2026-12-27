@@ -1744,7 +1744,7 @@
        10
       ],
       "big_blind": 1,
-      "small_blind": 0.5,
+      "small_blind": 0.5, "ante": 0,
       "iterations": 300
      }
     }
@@ -1865,7 +1865,7 @@
        20
       ],
       "big_blind": 1,
-      "small_blind": 0.5,
+      "small_blind": 0.5, "ante": 0,
       "iterations": 300,
       "tree": {
        "type": "simple",

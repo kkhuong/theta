@@ -10,7 +10,7 @@ use theta_study::equity::{check_table, grain_of, table_amounts};
 /// Every amount of the call that the engine keeps in whole units, by name. Sizes in big blinds are amounts of chips too;
 /// those that follow the action ("3x", "90%") are not known before the tree is built, and are rounded as chips are.
 pub(super) fn of_call(a: &NashArgs) -> Vec<(String, f64)> {
-    let mut out = table_amounts(&a.stacks, a.big_blind, a.small_blind, a.ante, a.splash);
+    let mut out = table_amounts(&a.stacks, a.big_blind, a.small_blind, a.ante.unwrap_or(0.0), a.splash);
     // A cap above the chips in play is no cap, whatever its size.
     let in_play = a.stacks.iter().sum::<f64>() + a.splash;
     out.extend(a.equity.amounts().into_iter().filter(|(name, x)| name != "rake.cap" || *x < in_play));
@@ -76,9 +76,10 @@ pub(crate) fn not_found(what: &str, label: &str, paths: impl Iterator<Item = Str
     }
 }
 
-/// The grain of the call's hand, its table checked.
+/// The grain of the call's hand, its table checked. Every way to a hand from `nash` arguments comes by here, so an ante that is not said is refused here.
 pub(super) fn grain(a: &NashArgs) -> Result<Grain, String> {
+    theta_study::spots::blinds::ante_is_said(a.ante, a.ante_type, a.equity.raised_ante(), true)?;
     let grain = grain_of(&of_call(a), theta_preflop::compat::mode());
-    check_table(&a.stacks, a.big_blind, a.small_blind, a.ante, a.splash, grain)?;
+    check_table(&a.stacks, a.big_blind, a.small_blind, a.ante.unwrap_or(0.0), a.splash, grain)?;
     Ok(grain)
 }

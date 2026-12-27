@@ -21,9 +21,9 @@ Options:
       --big-blind <BIG_BLIND>
           The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3
       --ante <ANTE>
-          The ante in chips (0: none; left out: not known). fgs and continuation play the next hands with it
+          The ante in chips (0: none; left out: not known, which fgs and continuation refuse: they play the next hands with it)
       --ante-type <ANTE_TYPE>
-          Who posts the ante: regular (every player), bb-ante-first or bb-blind-first
+          Who posts the ante, needed with one above 0: regular (every player), bb-ante-first or bb-blind-first
       --oop <OOP>
           OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'
       --ip <IP>

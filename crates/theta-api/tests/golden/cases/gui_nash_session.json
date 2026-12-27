@@ -9,7 +9,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 50,
     "detail": [
      "evs",
@@ -31,7 +31,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 50,
     "steps": [
      {
@@ -60,7 +60,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 50,
     "steps": [
      {
@@ -113,7 +113,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 30,
     "plots": [
      {
@@ -138,7 +138,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 30,
     "plots": [
      {
@@ -171,7 +171,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 50,
     "export": {
      "format": "csv",
@@ -189,7 +189,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 50,
     "export": {
      "format": "html",
@@ -207,7 +207,7 @@
      10
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 50,
     "export": {
      "format": "csv",

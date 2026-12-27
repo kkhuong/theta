@@ -22,7 +22,7 @@ fn numbers(mut v: Value) -> Value {
 pub fn kinds() -> Vec<(&'static str, Value)> {
     let pay = json!([50, 30, 20]);
     let mc = |more: Value| {
-        let mut a = json!({"stacks": [1500, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 12.5, "engine": "monte_carlo", "iterations": 20000});
+        let mut a = json!({"stacks": [1500, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular", "engine": "monte_carlo", "iterations": 20000});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         a
     };
@@ -44,7 +44,7 @@ pub fn kinds() -> Vec<(&'static str, Value)> {
         ("mc big blind ante", mc(json!({"tree": general, "ante": 100, "ante_type": "bb_blind_first"}))),
         ("mc straddle, splash", mc(json!({"stacks": [1500, 900, 2100, 1000], "straddle": "single", "splash": 40}))),
         ("mc dead small blind", mc(json!({"skip_sb": true, "moving_button": true}))),
-        ("mc fine chips", mc(json!({"stacks": [15, 9, 21], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": [10.1, 20, 30]}}))),
+        ("mc fine chips", mc(json!({"stacks": [15, 9, 21], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular", "equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": [10.1, 20, 30]}}))),
         ("mc icm bounty", mc(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15]}}}))),
         ("mc knockout, fold offered", mc(json!({"check_nodes": "fold", "equity": {"model": "icm", "payouts": pay, "bounty": {"type": "knockout", "amount": 5}}}))),
         ("mc mtt icm large", mc(json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![1300; 120]}}))),
@@ -65,7 +65,7 @@ pub fn kinds() -> Vec<(&'static str, Value)> {
         ("flop, wizard's groups", mc(json!({"stacks": [1500, 900], "postflop": {"type": "basic"}, "iterations": 5000, "subtree": {"board": "As9c7h", "start": "R250, C", "ranges": ["22+,A2s+", "TT-22,AKo"]}}))),
         ("turn, relaxed, three", mc(json!({"postflop": {"type": "basic"}, "iterations": 5000, "abstraction": "strict,strict,relaxed", "subtree": {"board": "As9c7h 3h", "start": "R250, C, C, X, X, X", "ranges": ["22+", "", "TT-22,AKo"]}}))),
         ("flop, one all-in", mc(json!({"stacks": [1500, 300, 2100], "postflop": {"type": "basic"}, "iterations": 5000, "abstraction": "strict,balanced,relaxed", "subtree": {"board": "As9c7h", "start": "R600, C, C", "ranges": ["22+", "TT-22,AKo", "KQs,AA:0.25"]}}))),
-        ("river, fine chips", mc(json!({"stacks": [15, 9], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "postflop": {"type": "basic"}, "iterations": 5000, "abstraction": "perfect", "subtree": {"board": "As9c7h 3h Kd", "start": "R2.125, C, X, X, X, R1.5, C", "ranges": ["22+", "TT-22,AKo"]}}))),
+        ("river, fine chips", mc(json!({"stacks": [15, 9], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular", "postflop": {"type": "basic"}, "iterations": 5000, "abstraction": "perfect", "subtree": {"board": "As9c7h 3h Kd", "start": "R2.125, C, X, X, X, R1.5, C", "ranges": ["22+", "TT-22,AKo"]}}))),
         ("nash", nash(json!({}))),
         ("nash general, four", nash(json!({"stacks": [1500, 900, 2100, 1000], "tree": general}))),
         ("nash no bunching, cfr+", nash(json!({"stacks": [1500, 900, 2100, 1000], "bunching": "none", "algorithm": "cfr_plus"}))),

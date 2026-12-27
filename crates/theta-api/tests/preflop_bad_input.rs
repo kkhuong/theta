@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 /// Valid calls, small enough to run hundreds of times.
 fn calls() -> Vec<(&'static str, Value)> {
-    let base = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.1, "iterations": 2, "cache": false, "max_active": 2});
+    let base = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.1, "ante_type": "regular", "iterations": 2, "cache": false, "max_active": 2});
     let with = |more: Value| {
         let mut a = base.clone();
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -31,7 +31,7 @@ fn calls() -> Vec<(&'static str, Value)> {
         ("nash", two(json!({"tree": {"type": "simple", "preflop_sizes": ["2bb", null], "preflop_allin_threshold": 40, "allowed_flats_per_raise": [1]}, "locks": [{"node": 0, "action": 0, "range": "22+, A2s+:0.5"}], "lock_after": 1}))),
         ("nash", two(json!({"engine": "monte_carlo", "iterations": 200, "threads": 1, "runouts": 1, "postflop": {"type": "basic", "postflop_geo": [[66], [66]]}, "abstraction": "classes", "locks": [{"node": 0, "action": 0, "range": "22+"}], "frequency_locks": [{"node": 1, "targets": [0.5, -1], "edge": [0, 0]}]}))),
         ("icm", json!({"stacks": [10, 20, 30], "payouts": [50, 30, 20]})),
-        ("bubble_factors", json!({"stacks": [10, 20, 30], "big_blind": 1, "small_blind": 0.5, "ante": 0.1, "equity": {"model": "icm", "payouts": [50, 30, 20]}})),
+        ("bubble_factors", json!({"stacks": [10, 20, 30], "big_blind": 1, "small_blind": 0.5, "ante": 0.1, "ante_type": "regular", "equity": {"model": "icm", "payouts": [50, 30, 20]}})),
         ("equity", json!({"hero": "AA:0.5, KQs", "villain": "22+", "third": "A2s+"})),
         ("range", json!({"range": "22+", "fill": 0.15})),
         ("fgs_depth", json!({"players": 5, "rules": "2,4,3;5,7,2", "depth": 1})),
@@ -39,12 +39,12 @@ fn calls() -> Vec<(&'static str, Value)> {
         ("mtt_stacks", json!({"stacks": [10, 20, 30], "total_chips": 500})),
         ("payout_ladder", json!({"entries": 200, "prize_pool": 10000, "paid_share": 0.15})),
         ("payout_ladder", json!({"text": "1  $100\n2-3  $50", "prize_pool": 200})),
-        ("hand_config", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.1, "equity": {"model": "icm", "payouts": [50, 30]}}})),
-        ("tree_preview", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "tree": {"type": "general"}}, "limit": 500})),
-        ("preflop_memory", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo"}})),
+        ("hand_config", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.1, "ante_type": "regular", "equity": {"model": "icm", "payouts": [50, 30]}}})),
+        ("tree_preview", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "tree": {"type": "general"}}, "limit": 500})),
+        ("preflop_memory", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo"}})),
         (
             "nash",
-            json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 100, "threads": 1, "cache": false,
+            json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1, "cache": false,
                    "postflop": {"type": "basic"}, "abstraction": "strict",
                    // On the turn: with exact hands and a spoilt range (every hand) a flop needs 4 GB, and the calls run side by side.
                    "subtree": {"board": "As7d2c5c", "start": "C, X, X, X", "ranges": ["AA,KK", "QQ:0.5,AhKh"], "runout": "9h"}}),
@@ -207,7 +207,7 @@ fn bad_input_is_an_error_or_a_sound_answer() {
 fn refused_with_a_reason() {
     std::env::set_var("THETA_COMPAT", "fixed");
     let hand = |more: Value| {
-        let mut a = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 1, "cache": false});
+        let mut a = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 1, "cache": false});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         a
     };
@@ -219,17 +219,17 @@ fn refused_with_a_reason() {
         ("nash", hand(json!({"big_blind": 1e17})), "too many"),
         ("nash", hand(json!({"small_blind": 2})), "larger than big_blind"),
         // Played without an ante.
-        ("nash", hand(json!({"ante": 4e-7})), "the smallest amount"),
+        ("nash", hand(json!({"ante": 4e-7, "ante_type": "regular"})), "the smallest amount"),
         ("nash", icm(json!({"type": "knockout", "amount": -5})), "non-negative"),
         ("nash", icm(json!({"type": "progressive", "bounties": [5, -1, 5]})), "non-negative"),
         ("nash", hand(json!({"equity": {"model": "satellite", "seats": 1, "seat_value": 10, "extra": [-4], "milestone": {"target": 20}}})), "non-negative"),
-        ("nash", hand(json!({"equity": {"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 1, "small_blind": 5}}})), "next_level"),
+        ("nash", hand(json!({"equity": {"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 1, "small_blind": 5, "ante": 0}}})), "next_level"),
         // Panics.
         ("bubble_factors", json!({"stacks": [4e-7, 10], "equity": {"model": "icm", "payouts": [1]}}), "the smallest amount"),
         ("bubble_factors", json!({"stacks": vec![10; 24], "equity": {"model": "icm", "payouts": [1]}}), "two to ten"),
         (
             "nash",
-            json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "postflop": {"type": "basic"}, "abstraction": "strict",
+            json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "postflop": {"type": "basic"}, "abstraction": "strict",
                    "subtree": {"board": "As7d2c", "start": "é, X", "ranges": ["AA", "KK"]}}),
             "not possible",
         ),
@@ -252,7 +252,7 @@ fn refused_with_a_reason() {
 fn a_rounded_ante_is_said() {
     std::env::set_var("THETA_COMPAT", "fixed");
     let solve = |bb: f64, ante: f64| {
-        theta_api::call("nash", &json!({"stacks": [10.0 * bb, 10.0 * bb], "big_blind": bb, "small_blind": bb / 2.0, "ante": ante, "iterations": 1, "cache": false})).unwrap().json
+        theta_api::call("nash", &json!({"stacks": [10.0 * bb, 10.0 * bb], "big_blind": bb, "small_blind": bb / 2.0, "ante": ante, "ante_type": "regular", "iterations": 1, "cache": false})).unwrap().json
     };
     let warning = solve(1.0, 1.0 / 7.0)["warnings"][0].clone();
     assert_eq!(warning["code"], "amount_rounded");

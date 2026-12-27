@@ -154,13 +154,14 @@ fn a_record_of_a_four_way_flop_is_what_the_public_operation_says() {
 }
 
 /// A setting that does not reach the call is another game, and the comparison sees it: each is lost on the call's side alone.
+/// (Another storage moves the EVs by hardly more than f32's rounding: the solve's own word for it is compared instead, below.)
 #[test]
 fn a_lost_setting_is_seen() {
     fixed_rules();
     let ms = kinds();
     let named = |s: &str| short(ms.iter().find(|m| m.entry.name.ends_with(s)).unwrap_or_else(|| panic!("no kind {s}")));
     type Lose = fn(&mut Drawn, &mut Mix);
-    let losses: [(&str, &str, Lose); 14] = [
+    let losses: [(&str, &str, Lose); 13] = [
         ("trial-rake", "the rake", |d, _| d.rake = None),
         ("trial-rake", "the rake's cap", |d, _| d.rake.as_mut().unwrap().cap_bb = None),
         ("trial-icm", "another player's stack", |d, _| {
@@ -180,7 +181,6 @@ fn a_lost_setting_is_seen() {
             d.folded.clear();
             m.engine.bunching.method = "none".into();
         }),
-        ("trial-turn-other-tree", "the storage", |_, m| (m.engine.storage, m.engine.rounding) = ("f32".into(), "none".into())),
     ];
     let mut unseen = Vec::new();
     for (kind, what, lose) in losses {
@@ -196,6 +196,12 @@ fn a_lost_setting_is_seen() {
             unseen.push(format!("{what} lost in {kind}: {far:?}"));
         }
     }
+    let m = named("trial-turn-other-tree");
+    let mut i = Spot::of(&m, m.draw.drawn(0).unwrap()).unwrap();
+    let ran = solve_spot(&i, FlopDevice::Cpu).unwrap().outputs.solved_with;
+    i.run.storage = "f32".into();
+    let why = theta_api::datagen::solve::not_as_asked(&i, &i.view().unwrap(), &ran, "cpu").unwrap();
+    assert!(why.contains("storage"), "{why}");
     assert!(unseen.is_empty(), "not seen:\n{}", unseen.join("\n"));
 }
 
@@ -336,6 +342,10 @@ fn a_valuation_that_leaves_something_out_or_is_of_another_kind_is_refused() {
         d.payoff.model = Some(json!({"model": "fgs", "payouts": [3, 2, 1], "depth": 1, "depth_3way": 1}));
     });
     assert!(e.contains("tagged icm"), "{e}");
+    let e = refused("trial-fgs", &|d| d.payoff.model.as_mut().unwrap()["depth_rules"] = json!("auto"));
+    assert!(e.contains("depth_rules"), "{e}");
+    let e = refused("trial-fgs", &|d| d.payoff.ladder.as_mut().unwrap()[0] += 1.0);
+    assert!(e.contains("payoff.ladder says"), "{e}");
     let e = refused("trial-rake", &|d| d.rake.as_mut().unwrap().on_folds = false);
     assert!(e.contains("won by a fold"), "{e}");
 }

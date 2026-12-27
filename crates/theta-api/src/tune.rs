@@ -648,7 +648,7 @@ const BTN_OPEN: &str = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+
 /// A final table (ft6 / ft9 of results/batch_2026-12-14.md, in chips: BB 100, SB 50, no ante).
 fn table(players: usize) -> Value {
     let stacks = [1800, 1150, 2500, 1400, 950, 2100, 1650, 1200, 2300];
-    json!({"stacks": &stacks[..players], "big_blind": 100, "small_blind": 50})
+    json!({"stacks": &stacks[..players], "big_blind": 100, "small_blind": 50, "ante": 0})
 }
 
 fn payouts(players: usize) -> Value {

@@ -1,4 +1,4 @@
-$ theta --json nash --stacks 15,12,5 --blinds 1,0.5 --icm 50,30,20 --iterations 60
+$ theta --json nash --stacks 15,12,5 --blinds 1,0.5,0 --icm 50,30,20 --iterations 60
 exit: 0
 --- stdout
 {

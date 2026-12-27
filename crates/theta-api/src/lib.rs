@@ -644,7 +644,7 @@ mod tests {
 
     #[test]
     fn nash_options() {
-        let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 20});
+        let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20});
         let with = |extra: Value| {
             let mut args = base.clone();
             for (k, v) in extra.as_object().unwrap() {
@@ -710,7 +710,7 @@ mod tests {
         let td = theta_runtime::tempdir::TempDir::new("api-subtree");
         let file = td.join("subtree.hrcz");
         let arguments = json!({
-            "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
+            "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0,
             "engine": "monte_carlo", "threads": 1, "iterations": 3000, "rng_state": [9, 8, 7, 6],
             "postflop": {"type": "basic"}, "abstraction": "strict",
             "subtree": {"board": "As9c7h", "start": "R250, C", "ranges": ["KsAh, QQ, 8s7s:0.5, 65s", "AdQd, 99, 77, Ts8s"]},
@@ -773,7 +773,7 @@ mod tests {
         let text = "PokerStars Hand #1: Tournament #2, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET\n\
                     Table '2 1' 9-max Seat #1 is the button\n\
                     Seat 1: alpha (1500 in chips)\nSeat 3: bravo (2890 in chips)\nSeat 4: Hero (1210 in chips)\n\
-                    alpha: posts the ante 15\nbravo: posts small blind 75\nHero: posts big blind 150\n\
+                    alpha: posts the ante 15\nbravo: posts the ante 15\nHero: posts the ante 15\nbravo: posts small blind 75\nHero: posts big blind 150\n\
                     *** HOLE CARDS ***\nDealt to Hero [Ah Kd]\nalpha: raises 1335 to 1485 and is all-in\nbravo: folds\n\
                     Hero: calls 1045 and is all-in\n*** SUMMARY ***\n\n\nnot a hand, just some text\n";
         let out = call("import_hands", &json!({"text": text})).unwrap();
@@ -787,7 +787,7 @@ mod tests {
         assert_eq!(hand["players"][2]["cards"], "AhKd");
         assert_eq!((&hand["hero"], &hand["hero_hand"]), (&json!(2), &json!("AKo")));
         assert_eq!(hand["actions"][0], json!({"street": 0, "player": 0, "action": "raise", "amount": 1485.0, "all_in": true}));
-        assert_eq!(hand["nash"], json!({"stacks": [1500.0, 2890.0, 1210.0], "big_blind": 150.0, "small_blind": 75.0, "ante": 15.0, "moving_button": true}));
+        assert_eq!(hand["nash"], json!({"stacks": [1500.0, 2890.0, 1210.0], "big_blind": 150.0, "small_blind": 75.0, "ante": 15.0, "ante_type": "regular", "moving_button": true}));
         assert!(out.text.contains("1 hands imported, 0 rejected, 1 pieces of text not recognized"));
         // The setup goes straight into the solver.
         let mut args = hand["nash"].clone();
@@ -825,7 +825,7 @@ mod tests {
 
     #[test]
     fn nash_heads_up() {
-        let out = call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50})).unwrap();
+        let out = call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0})).unwrap();
         let ev = out.json["ev"].as_array().unwrap();
         assert!((ev[0].as_f64().unwrap() + ev[1].as_f64().unwrap() - 2000.0).abs() < 1e-9);
         let root = &out.json["nodes"][0];
@@ -834,7 +834,7 @@ mod tests {
         assert!(root["actions"][1]["range"].as_str().unwrap().starts_with("22+"));
         assert!(root["actions"][1].get("strategy").is_none(), "per-class numbers only with full=true");
         assert!(out.text.contains("SB to act"));
-        let full = call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "full": true, "iterations": 10})).unwrap();
+        let full = call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "full": true, "iterations": 10})).unwrap();
         assert_eq!(full.json["nodes"][0]["actions"][1]["strategy"].as_array().unwrap().len(), 169);
     }
 }

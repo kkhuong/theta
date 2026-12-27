@@ -25,6 +25,7 @@ generator's lines and shards are refused by their version; nothing converts them
 | No default of the program reaches the data | `tests/datagen_defaults.rs`: every default switched, the same lists |
 | A record solved again from itself gives the same outputs | `tests/datagen.rs`, `tests/datagen_v3.rs`; `resolve-check --percent 100` over records of every trial kind |
 | Stops and goes on; two workers' files together | A real worker killed in a solve, started again: no spot lost or made twice; two real workers' shards exported together and read by both trainers. `tests/datagen.rs` for the ways a stop can cut a file short |
+| Every kind goes through the whole program | Two real workers over all 18 trial kinds into a folder, validated and solved again whole; to be repeated on the program that is listed first |
 | The solver id is the same on every system | Shown for line ends, paths and order on Linux; a Mac and Windows are to be run |
 
 **Not judged by anything independent**: FGS's own valuation of the next hands (it comes from the preflop engine, which is held against HRC's
@@ -156,7 +157,9 @@ none left to a default; the poker game, the blinds, the ante and who pays it amo
 and `method_chosen`. `beside`: what the game does not read: seats, each player's own stack, who folded what, the range floor, a name for
 the bets, where the spot comes from, the draw, the tournament around it. `run`: how it is solved: algorithm, averaging weight (t^2, t^4),
 storage, rounding, iterations between checks, `target` (accuracy, of which gain, the cap) and `pot_worth`. `outputs`: the solve's raw
-numbers and the `fingerprint` of the game that was built, or `error` when it failed. `code`: what made it. Around them the mix and its
+numbers and the `fingerprint` of the game that was built, or `error` when it failed. The fingerprint is a file's
+(`Inputs::fingerprint`): it covers everything that changes an answer: the poker game, board, hands, tree, rake, what the ends pay and who
+folded. A record made before it did is another program's: re-solving it says so. `code`: what made it. Around them the mix and its
 recipe's hash, the number, block and slot, `tags`, `label_version`, the device (`gpu_refused`, `gpu_sums`, `gpu_kernel` for GPU solves), a
 machine class (never a host name), times, and `sha256`, always last. `inputs` and `run` alone are enough to solve it again.
 

@@ -163,13 +163,13 @@ fn scratch(dir: &theta_runtime::tempdir::TempDir, name: &str) -> String {
 fn hands() -> Vec<Value> {
     let rng = |s: u64| json!([s, s + 1, s + 2, s + 3]);
     vec![
-        json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
                "iterations": 4000, "rng_state": rng(11), "equity": {"model": "icm", "payouts": [50, 30, 20]},
                "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1]}}),
-        json!({"stacks": [2000, 1600, 1100], "big_blind": 100, "small_blind": 50, "ante": 10, "engine": "monte_carlo", "threads": 1,
+        json!({"stacks": [2000, 1600, 1100], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular", "engine": "monte_carlo", "threads": 1,
                "iterations": 3000, "rng_state": rng(21), "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "all-in"]},
                "postflop": {"type": "basic"}, "abstraction": "classes"}),
-        json!({"stacks": [2500, 2500], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        json!({"stacks": [2500, 2500], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
                "iterations": 3000, "rng_state": rng(31), "postflop": {"type": "basic"}, "abstraction": "balanced",
                "subtree": {"board": "Ks8d3c", "start": "R250, C", "ranges": ["22+, A2s+, KTo+, QJs", "22+, A2+, K2+, Q9+, JTs"]}}),
     ]
@@ -230,7 +230,7 @@ fn monte_carlo_parts_equal_the_whole_2() {
 #[test]
 fn enumerated_parts_equal_the_whole() {
     let mut rng = Random(0xabc_def0_1357);
-    let hand = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "iterations": 60,
+    let hand = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 60,
                       "equity": {"model": "icm", "payouts": [50, 30, 20]},
                       "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1]},
                       "detail": ["evs", "reach", "locks"], "display": "table_equity"});

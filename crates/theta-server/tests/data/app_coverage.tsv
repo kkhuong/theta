@@ -433,6 +433,7 @@ bubble_factors.stacks	app	icm.js
 bubble_factors.big_blind	app	icm.js
 bubble_factors.small_blind	app	bubble.js
 bubble_factors.ante	app	bubble.js
+bubble_factors.ante_type	app	bubble.js
 bubble_factors.skip_sb	app	bubble.js
 bubble_factors.moving_button	app	bubble.js
 bubble_factors.equity	app	icm.js
@@ -795,6 +796,7 @@ bubble_export.stacks	app	icm.js
 bubble_export.big_blind	app	icm.js
 bubble_export.small_blind	app	bubble.js
 bubble_export.ante	app	bubble.js
+bubble_export.ante_type	app	bubble.js
 bubble_export.skip_sb	app	bubble.js
 bubble_export.moving_button	app	bubble.js
 bubble_export.equity	app	icm.js

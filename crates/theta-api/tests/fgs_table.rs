@@ -12,7 +12,7 @@ use theta_preflop::compat::{self, Compat};
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::icm::{Payoffs, TableArgs};
 
-const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true, ante: Some(12.0), ante_type: theta_study::equity::AnteKind::Regular };
+const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true, ante: Some(12.0), ante_type: Some(theta_study::equity::AnteKind::Regular) };
 
 const PAYOUTS: [f64; 3] = [50.0, 30.0, 20.0];
 const POT: f64 = 300.0;
@@ -331,7 +331,7 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
                     let next = |order: &[usize]| {
                         let r = theta_api::call(
                             "nash",
-                            &json!({"stacks": order.iter().map(|&c| chips[c]).collect::<Vec<_>>(), "big_blind": 100, "small_blind": 50, "ante": 12, "iterations": 60, "equity": equity}),
+                            &json!({"stacks": order.iter().map(|&c| chips[c]).collect::<Vec<_>>(), "big_blind": 100, "small_blind": 50, "ante": 12, "ante_type": "regular", "iterations": 60, "equity": equity}),
                         )
                         .unwrap()
                         .json;
@@ -384,7 +384,7 @@ fn the_continuation_model_plays_a_dead_small_blind() {
         let (order, dead) = next_hand(&chips, false);
         assert!(dead);
         let value = |dead: bool| {
-            let args = json!({"stacks": order.iter().map(|&c| chips[c]).collect::<Vec<_>>(), "big_blind": 100, "small_blind": 50, "ante": 12,
+            let args = json!({"stacks": order.iter().map(|&c| chips[c]).collect::<Vec<_>>(), "big_blind": 100, "small_blind": 50, "ante": 12, "ante_type": "regular",
                 "skip_sb": dead, "iterations": 100, "equity": equity});
             theta_api::call("nash", &args).unwrap().json["ev"]
                 [order.iter().position(|&o| o == ip).unwrap()]

@@ -284,6 +284,10 @@ impl Drawn {
             }
             if let Some(m) = &p.model {
                 says_all(&p.kind, m)?;
+                let paid = m["payouts"].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect::<Vec<_>>());
+                if p.kind != "milestone" && paid.as_ref() != Some(ladder) {
+                    return Err(format!("payoff.ladder says {ladder:?}, payoff.model.payouts {paid:?}"));
+                }
             }
             if self.rake.is_some() {
                 return Err("rake goes with chips".into());
@@ -319,6 +323,9 @@ fn says_all(kind: &str, m: &Value) -> Result<(), String> {
     }
     if let Some(k) = needs.iter().find(|k| k.contains('.') || m[**k].is_null()) {
         return Err(format!("payoff.model {name} does not say its {k}: data name every setting"));
+    }
+    if !m["depth_rules"].is_null() {
+        return Err("payoff.model.depth_rules would win over the depth it names: leave it out".into());
     }
     if m["method"] == "auto" {
         return Err("payoff.model.method auto: name the method (de, hrc)".into());

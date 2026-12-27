@@ -115,6 +115,7 @@ impl CashPreset {
         };
         fill(args, "big_blind", json!(self.big_blind));
         fill(args, "small_blind", json!(self.small_blind));
+        fill(args, "ante", json!(0));
         fill(args, "straddle", json!(blinds));
         if let Some(rake) = self.rake {
             let equity = args.get("equity").cloned().unwrap_or(json!({"model": "chip_ev"}));

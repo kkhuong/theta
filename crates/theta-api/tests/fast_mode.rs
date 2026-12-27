@@ -109,5 +109,5 @@ fn nash_modes() {
     let mut it = base.clone();
     it["iterations"] = json!(theta_study::mode::FAST_ENUMERATED_ITERATIONS);
     assert_eq!(call("nash", &it)["ev"], quick["ev"]);
-    assert!(theta_api::call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "mode": "later"})).is_err());
+    assert!(theta_api::call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "mode": "later"})).is_err());
 }

@@ -17,6 +17,8 @@ pub struct FullAsk<'a> {
     pub build: Build<'a>,
     /// The same spot with nobody able to bet.
     pub checkdown: Build<'a>,
+    /// The fingerprint of the built game with its list (`save::fingerprint_of`).
+    pub fingerprint: &'a dyn Fn(&Game) -> String,
     pub pot: f64,
     /// By player: what the player has with the pot lost and with it won, no more chips put in, in what the ends pay. None: chips.
     pub worth: Option<[[f64; 2]; 2]>,
@@ -135,7 +137,7 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
     let clock = Clock(Some(theta_runtime::os::process_cpu_seconds()));
     // The GPU keeps f32 rows.
     let mut game = (a.build)(BuildOptions { compressed: a.device == FlopDevice::Cpu, ..SMALL })?;
-    let fingerprint = crate::save::fingerprint_of(&game);
+    let fingerprint = (a.fingerprint)(&game);
     game.set_fast_isomorphism(true);
     game.set_cfr_variant(a.variant);
     let evs = solve_built(game, &|| (a.checkdown)(SMALL), worth, a.pot, a.target_pct, a.max_iterations, Some(&mut trace), clock, a.device, Some(&mut gen))?;
@@ -266,6 +268,7 @@ mod tests {
                 device: FlopDevice::Cpu,
                 build: &|o| game(Some(self.bets), o),
                 checkdown: &|o| game(None, o),
+                fingerprint: &|_| String::new(),
                 pot: self.pot,
                 worth,
                 bunching: self.bunching.map_or("none".into(), |b| format!("{:?}", b.method()).to_lowercase()),

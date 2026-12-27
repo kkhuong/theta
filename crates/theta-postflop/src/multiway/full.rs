@@ -13,6 +13,8 @@ pub struct ManyAsk<'a> {
     pub build: Build<'a>,
     /// The same spot with nobody able to bet.
     pub checkdown: Build<'a>,
+    /// The fingerprint of the built game with its list (`save::fingerprint_of`).
+    pub fingerprint: &'a dyn Fn(&Game) -> String,
     /// The same spot paid in chips (used under prizes: the chip EV of the solved strategies).
     pub in_chips: Build<'a>,
     /// By player: what the player has with the pot lost and with it won, no more chips put in, in what the ends pay. None: chips.
@@ -83,7 +85,7 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
         Ok(g)
     };
     let mut g = build(a.build)?;
-    let fingerprint = super::save::fingerprint_of(&g);
+    let fingerprint = (a.fingerprint)(&g);
     let n = g.ctx.n;
     let pot = g.ctx.cfg.pot as f64 / g.ctx.cfg.chip as f64;
     let (lose, swing): (Vec<f64>, Vec<f64>) = match &a.worth {
@@ -244,6 +246,7 @@ mod tests {
             let f = solve_full(&ManyAsk {
                 build: &|| game(&cfg, &payoff),
                 checkdown: &|| game(&down, &payoff),
+                fingerprint: &|_| String::new(),
                 in_chips: &|| game(&cfg, &chips),
                 worth: prizes.then(|| (0..n).map(|p| [won_by((p + 1) % n)[p], won_by(p)[p]]).collect()),
                 bunching: "none".into(),

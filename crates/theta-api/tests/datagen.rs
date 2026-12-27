@@ -854,8 +854,10 @@ fn check_secret_reports_the_account_and_scope_without_the_token() {
 #[test]
 fn a_failed_upload_keeps_the_shard_for_the_next_run_and_redacts_errors() {
     let (work, scratch) = (TempDir::new("datagen-fw"), TempDir::new("datagen-fs"));
-    // Nothing listens on this port: every request fails.
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Whoever listens on this port hangs up at once: every request fails. (Held, so that no mock beside this test gets it.)
+    let deaf = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = deaf.local_addr().unwrap().port();
+    std::thread::spawn(move || deaf.incoming().for_each(drop));
     let mut bad = HubStore::new(format!("http://127.0.0.1:{port}"), "owner/x".into(), HfToken::new(TOKEN.into()).unwrap(), scratch.path().to_path_buf()).unwrap();
     bad.backoff = vec![];
     let e = bad.list("data").unwrap_err();

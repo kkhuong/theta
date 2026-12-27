@@ -262,7 +262,9 @@ fn main() {
     let held = errors(true, None);
     let trained = errors(false, None);
     let mut by_kind = serde_json::Map::new();
-    for k in ["srp3", "squeeze", "limp", "random"] {
+    // (`kind`: where a line's spots come from, as its recipe is tagged.)
+    let kinds: std::collections::BTreeSet<&str> = lines.iter().filter_map(|l| l["kind"].as_str()).collect();
+    for k in kinds {
         by_kind.insert(k.into(), errors(true, Some(k)));
     }
     eprintln!("held-out: {}", serde_json::to_string_pretty(&held).unwrap());

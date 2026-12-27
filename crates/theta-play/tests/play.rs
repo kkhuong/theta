@@ -20,7 +20,7 @@ fn dir() -> (
 }
 
 fn settings(stack: f64, iterations: u32) -> Settings {
-    serde_json::from_value(json!({"stack_bb": stack, "iterations": iterations})).unwrap()
+    serde_json::from_value(json!({"stack_bb": stack, "ante": "none", "iterations": iterations})).unwrap()
 }
 
 /// Plays `n` hands of the human seat by `policy`, returning the session.
@@ -994,7 +994,7 @@ fn finish(s: &mut Session, policy: &str) {
 fn tournament_levels_by_hands_and_antes_change() {
     let _dir = dir();
     let st = tourney(json!({"starting_stack": 3000, "level_hands": 2,
-        "levels": [{"sb": 10, "bb": 20}, {"sb": 15, "bb": 30, "ante": 30, "ante_type": "bb"}, {"sb": 25, "bb": 50, "ante": 5, "ante_type": "regular"}]}));
+        "levels": [{"sb": 10, "bb": 20, "ante": 0}, {"sb": 15, "bb": 30, "ante": 30, "ante_type": "bb"}, {"sb": 25, "bb": 50, "ante": 5, "ante_type": "regular"}]}));
     let mut s = Session::new(st, 5).unwrap();
     let mut seen = vec![];
     for _ in 0..6 {
@@ -1074,7 +1074,7 @@ fn tournament_levels_by_time_with_pause() {
 fn tournament_ends_when_a_player_busts() {
     let _dir = dir();
     let st = tourney(
-        json!({"starting_stack": 400, "level_hands": 50, "levels": [{"sb": 50, "bb": 100}]}),
+        json!({"starting_stack": 400, "level_hands": 50, "levels": [{"sb": 50, "bb": 100, "ante": 0}]}),
     );
     let mut s = Session::new(st, 8).unwrap();
     let mut hands = 0;

@@ -134,6 +134,15 @@ pub fn no_decision() -> Fault {
 }
 
 /// `field`: "big_blind", "small_blind" or "ante", as the operation names it.
+pub fn ante(field: &str) -> Fault {
+    say(
+        Code::Blinds,
+        "The ante is not said in full.",
+        "Give its size (0 for none) and, above 0, who posts it.",
+    )
+    .field(field)
+}
+
 pub fn blinds(field: &str) -> Fault {
     say(
         Code::Blinds,

@@ -395,3 +395,22 @@ fn index_entries_are_checked() {
     assert_eq!(list.len(), 1, "the same id is replaced");
     assert_eq!((list[0].depth, list[0].title.as_str()), (30.0, "U8 open"));
 }
+
+/// What a pack does not say of its ante stays open; a cash pack without one has none.
+#[test]
+fn an_ante_a_pack_does_not_state() {
+    let of = |meta: &[(&str, Value)]| {
+        let mut v = kk1_tree("octopi");
+        let m = v["meta"].as_object_mut().unwrap();
+        ["ante", "anteType", "bbAnte"].iter().for_each(|k| drop(m.shift_remove(*k)));
+        m.extend(meta.iter().map(|(k, x)| (k.to_string(), x.clone())));
+        let a = theta_library::sims::pack::Pack::from_json(&v, std::path::Path::new("octopi_cev_8max_25bb.json")).unwrap().unwrap().ante;
+        (a.kind, a.bb)
+    };
+    assert_eq!(of(&[]), (AnteKind::NotStated, 0.0));
+    assert_eq!(of(&[("model", json!("cash"))]), (AnteKind::None, 0.0));
+    assert_eq!(of(&[("ante", json!(0))]), (AnteKind::None, 0.0));
+    assert_eq!(of(&[("ante", json!(0.125))]), (AnteKind::NotStated, 0.125));
+    assert_eq!(of(&[("ante", json!(0.125)), ("anteType", json!("REGULAR"))]), (AnteKind::Each, 0.125));
+    assert_eq!(of(&[("bbAnte", json!(1)), ("model", json!("cash"))]), (AnteKind::BigBlind, 1.0));
+}
