@@ -99,8 +99,17 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 (spot.general, spot.payoffs) = (paid.is_some(), paid);
             }
             // A tree built anew has none of Theta's nodelocks (one of Pio's may lie at the same decision).
-            if !spot.locked.is_empty() && !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false) {
-                (spot.locked, spot.nodelocks) = Default::default();
+            // (A spot of Pio's algorithms is nodelocked by Pio's own locks: there only the decisions tell.)
+            if !spot.locked.is_empty() {
+                let gone = if thetas {
+                    !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false)
+                } else {
+                    let there = spot.engine.locked_paths().unwrap_or_default();
+                    spot.locked.iter().any(|p| !there.contains(p))
+                };
+                if gone {
+                    (spot.locked, spot.nodelocks) = Default::default();
+                }
             }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
             if let Ok(r) = spot_results(&mut spot) {
