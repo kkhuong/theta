@@ -70,6 +70,69 @@ fn classes(text: &str) -> Result<Vec<u16>, String> {
     Ok(t.class_combos.iter().map(|c| (c.iter().map(|&k| w[k as usize] as u64).sum::<u64>() / c.len() as u64) as u16).collect())
 }
 
+/// The game of a spot, as a hash: the same for two lines that are the same situation, however they are written. Numbers are read as
+/// numbers, ranges as weights per hand (hands the board blocks left out), a field that is null as one left out, folded players in
+/// any order; the board's cards in any order (all are dealt when the spot starts); suits swapped throughout are the same; names of
+/// seats and the number of seats are labels. The order of the players counts. Two players in chips play for the smaller stack.
+fn situation(d: &Drawn) -> Result<String, String> {
+    use serde_json::{json, Value};
+    fn plain(v: Value) -> Value {
+        match v {
+            Value::Number(n) => json!(n.as_f64().unwrap_or(f64::NAN) + 0.0),
+            Value::Array(a) => a.into_iter().map(plain).collect(),
+            Value::Object(m) => Value::Object(m.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k, plain(v))).collect()),
+            v => v,
+        }
+    }
+    let board = arrays::board_cards(&d.board)?;
+    let turned = |p: &[u8; 4], c: u8| (c / 4) * 4 + p[(c % 4) as usize];
+    // Of the 24 ways to name the suits, the one whose board and then whose ranges come first.
+    let perms = super::draw::suit_perms();
+    let boards: Vec<Vec<u8>> = perms
+        .iter()
+        .map(|p| {
+            let mut b: Vec<u8> = board.iter().map(|&c| turned(p, c)).collect();
+            b.sort_unstable();
+            b
+        })
+        .collect();
+    let first = boards.iter().min().expect("24 ways");
+    let ranges = perms
+        .iter()
+        .zip(&boards)
+        .filter(|(_, b)| *b == first)
+        .map(|(p, b)| {
+            let mut out = vec![vec![0u16; 1326]; d.players.len()];
+            for x in 0..52u8 {
+                for y in 0..x {
+                    let (tx, ty) = (turned(p, x), turned(p, y));
+                    if !b.contains(&tx) && !b.contains(&ty) {
+                        let (from, to) = (theta_postflop::cards::combo_index(x, y), theta_postflop::cards::combo_index(tx, ty));
+                        out.iter_mut().zip(&d.players).for_each(|(o, q)| o[to] = q.2[from]);
+                    }
+                }
+            }
+            out
+        })
+        .min()
+        .expect("one of the 24");
+    let chips = d.payoff.kind == "chip";
+    let mut behind: Vec<f64> = d.players.iter().map(|p| p.1).collect();
+    if chips && behind.len() == 2 {
+        behind = vec![behind[0].min(behind[1]); 2];
+    }
+    let mut folded: Vec<&str> = d.folded.iter().map(|f| f.range.as_str()).collect();
+    folded.sort_unstable();
+    let mut table = serde_json::to_value(&d.table).map_err(|e| e.to_string())?;
+    let t = table.as_object_mut().expect("a table");
+    t.remove("seats");
+    if chips {
+        ["stacks_bb", "places", "moving_button"].iter().for_each(|k| drop(t.remove(*k)));
+    }
+    let all = plain(json!({"board": first, "ranges": ranges, "behind": behind, "pot": d.pot_bb, "folded": folded, "table": table, "payoff": d.payoff, "rake": d.rake}));
+    Ok(super::mixes::sha256_hex(super::mixes::canonical_json(&all).as_bytes()))
+}
+
 impl ListDraw {
     pub fn check(&self) -> Result<(), String> {
         if self.version != "list-v1" || self.count == 0 || self.count > BLOCK_SIZE || self.block > u32::MAX as u64 || self.file_sha256.len() != 64 || !["public", "private"].contains(&self.visibility.as_str()) {
@@ -106,12 +169,13 @@ impl ListDraw {
         if list.len() as u64 != self.count {
             return Err(format!("{}: {} spots, the recipe says {}", path.display(), list.len(), self.count));
         }
-        // The same situation twice would be a copy that training and test could share.
+        // Every line is a spot (a bad one is found now, not after days), and none is there twice: a copy could be trained on
+        // and tested on.
         let mut seen: HashMap<String, usize> = HashMap::new();
-        for (i, l) in text.lines().enumerate() {
-            let v = serde_json::from_str(l).map_err(|e| format!("{} line {}: {e}", path.display(), i + 1))?;
-            if let Some(first) = seen.insert(super::mixes::canonical_json(&v), i + 1) {
-                return Err(format!("{}: line {} is line {first} again", path.display(), i + 1));
+        for (i, s) in list.iter().enumerate() {
+            let same = self.of(s, i as u64).and_then(|d| d.check().and_then(|_| situation(&d))).map_err(|e| format!("{} line {}: {e}", path.display(), i + 1))?;
+            if let Some(first) = seen.insert(same, i + 1) {
+                return Err(format!("{}: line {} is the situation of line {first} again", path.display(), i + 1));
             }
         }
         let list = Arc::new(list);
@@ -122,7 +186,11 @@ impl ListDraw {
     pub fn drawn(&self, n: u64) -> Result<Drawn, String> {
         let line = self.index(n).ok_or_else(|| format!("number {n} is not of this list: {} spots in block {}", self.count, self.block))?;
         let spots = self.spots()?;
-        let s = &spots[line as usize];
+        self.of(&spots[line as usize], line)
+    }
+
+    /// A line as a drawn spot.
+    fn of(&self, s: &Situation, line: u64) -> Result<Drawn, String> {
         Ok(Drawn {
             board: s.board.clone(),
             canonical_board: None,

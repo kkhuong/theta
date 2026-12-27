@@ -316,7 +316,66 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     m["recipe"]["draw"]["file_sha256"] = json!(sum);
     m["sha256"] = json!(mixes::recipe_sha(&m["recipe"]));
     let e = Spot::new(&mixes::parse(&json!({"mixes": [m]}).to_string()).unwrap()[0], first).unwrap_err();
-    assert!(e.contains("line 2 is line 1 again"), "{e}");
+    assert!(e.contains("line 2 is the situation of line 1 again"), "{e}");
+    // However it is written; and what makes another situation is another one.
+    let mut of = |a: &serde_json::Value, b: &serde_json::Value| {
+        let text = format!("{a}\n{b}\n");
+        let sum = mixes::sha256_hex(text.as_bytes());
+        std::fs::write(dir.path().join(format!("{sum}.jsonl")), &text).unwrap();
+        m["recipe"]["draw"]["file_sha256"] = json!(sum);
+        m["sha256"] = json!(mixes::recipe_sha(&m["recipe"]));
+        Spot::new(&mixes::parse(&json!({"mixes": [m]}).to_string()).unwrap()[0], first).map(|_| ())
+    };
+    let a = spot("Ks7d2c");
+    let with = |f: &dyn Fn(&mut serde_json::Value)| {
+        let mut b = a.clone();
+        f(&mut b);
+        b
+    };
+    let same: [(&str, &dyn Fn(&mut serde_json::Value)); 9] = [
+        ("20 for 20.0", &|b| (b["players"][0]["behind_bb"], b["payoff"]["stacks_bb"][0], b["payoff"]["ladder"][0]) = (json!(20), json!(20), json!(2))),
+        ("the range in another order", &|b| b["players"][0]["range"] = json!("K9s+,A2+,22+")),
+        ("a hand the board blocks", &|b| b["players"][1]["range"] = json!("55+,ATs+,KQo,Ks2h")),
+        ("the flop in another order", &|b| b["board"] = json!("7dKs2c")),
+        ("nobody folded, written out", &|b| b["folded"] = json!([])),
+        ("no rake, written out", &|b| b["rake"] = json!(null)),
+        ("a null left out", &|b| drop(b["payoff"].as_object_mut().unwrap().remove("model"))),
+        ("another seat", &|b| b["players"][1]["seat"] = json!("CO")),
+        ("other suits", &|b| b["board"] = json!("Kh7c2s")),
+    ];
+    for (what, f) in same {
+        let e = of(&a, &with(f)).expect_err(what);
+        assert!(e.contains("line 2 is the situation of line 1 again"), "{what}: {e}");
+    }
+    let suits = |board: &str, hand: &str| with(&|b| (b["board"], b["players"][0]["range"]) = (json!(board), json!(format!("QQ,{hand}"))));
+    assert!(of(&suits("Ks7d2c", "AsQs"), &suits("Kh7c2s", "AhQh")).unwrap_err().contains("again"), "suits swapped in board and ranges");
+    of(&suits("Ks7d2c", "AsQs"), &suits("Kh7c2s", "AsQs")).unwrap();
+    of(&suits("Ks7s2c", "AsQs"), &suits("Ks7d2c", "AsQs")).unwrap();
+    let other: [&dyn Fn(&mut serde_json::Value); 5] = [
+        &|b| (b["players"][0]["behind_bb"], b["payoff"]["stacks_bb"][0]) = (json!(20.5), json!(20.5)),
+        &|b| b["players"][0]["range"] = json!("22+,A2+"),
+        &|b| b["pot_bb"] = json!(6),
+        &|b| b["folded"] = json!([{"seat": "SB", "range": "72o"}]),
+        &|b| {
+            // The same two the other way round: who acts first counts.
+            let p = b["players"].as_array_mut().unwrap();
+            p.swap(0, 1);
+            b["payoff"]["stacks_bb"].as_array_mut().unwrap().swap(0, 1);
+        },
+    ];
+    for (k, f) in other.into_iter().enumerate() {
+        of(&a, &with(f)).unwrap_or_else(|e| panic!("{k}: {e}"));
+    }
+    // More seats than players left, and a line that is no spot: found when the list is read, by its number.
+    let e = of(&a, &with(&|b| b["table"]["seats"] = json!(6))).unwrap_err();
+    assert!(e.contains("line 2: table.seats Some(6) with 5 players left"), "{e}");
+    let e = of(&a, &with(&|b| b["players"][0]["range"] = json!("22+,XX"))).unwrap_err();
+    assert!(e.contains("line 2: "), "{e}");
+    // Nor may two recipes read one list.
+    let mut second = m.clone();
+    second["id"] = json!(9102);
+    let e = mixes::parse(&json!({"mixes": [m, second]}).to_string()).unwrap_err();
+    assert!(e.contains("mix 9102") && e.contains("is mix 9101's"), "{e}");
 }
 
 /// Everyone dealt in is still in the tournament, and the kinds of prizes are thresholds in order: a recipe, and a record, that

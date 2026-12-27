@@ -900,7 +900,27 @@ fn a_panic_in_a_solve_is_a_failed_record_and_the_slot_goes_on() {
     assert!(e.contains("3 spots in a row"), "{e}");
     assert_eq!(stored(hub.path()).len(), 3 + 4, "what was finished is stored");
     let st: worker::Status = serde_json::from_slice(&std::fs::read(hub.path().join("status/1-1-0.json")).unwrap()).unwrap();
-    assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("panics-failed")));
+    assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("solver-failed")));
+}
+
+/// A number that gives no spot is passed over and counted: it stops the slot neither now nor at the next start.
+#[test]
+fn a_number_without_a_spot_is_passed_over() {
+    let (work, hub) = (TempDir::new("datagen-nw"), TempDir::new("datagen-nh"));
+    let store = DryRunStore { root: hub.path().to_path_buf() };
+    // No spot of this recipe pays what its tags say.
+    let solves = std::sync::atomic::AtomicU64::new(0);
+    let solve = |i: &form::Spot| -> Result<Solved, String> {
+        solves.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        fake_solve(i)
+    };
+    let mut ms = mixes().to_vec();
+    let m = ms.iter_mut().find(|m| m.id() == 1).unwrap();
+    m.tags.payoff = "icm".into();
+    let e = worker::run(&opts(work.path(), 1, 1, 0, 1), &ms, blocks(), &store, &solve, "cpu").unwrap_err();
+    assert!(e.contains("3 spots in a row") && solves.into_inner() == 0, "{e}");
+    let st: worker::Status = serde_json::from_slice(&std::fs::read(work.path().join("status/1-1-0.json")).unwrap()).unwrap();
+    assert_eq!((st.skipped_by_reason.get("no spot"), st.next_number), (Some(&3), Some(16_777_216 + 3)));
 }
 
 /// A worker that stops on an error closes and uploads what it finished, and its status file says a code, not the text.
@@ -911,19 +931,22 @@ fn an_early_stop_stores_the_finished_records_and_the_status_has_no_paths() {
     let calls = std::sync::atomic::AtomicU64::new(0);
     let solve = |i: &form::Spot| -> Result<Solved, String> {
         let mut s = fake_solve(i)?;
-        if calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 2 {
+        // The third record is one its own check refuses, and from the fifth on every one.
+        if [2, 4, 5, 6].contains(&calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
             s.outputs.solved_with.algorithm = "another".into();
         }
         Ok(s)
     };
     let o = opts(work.path(), 1, 1, 0, 1);
     let e = worker::run(&o, mixes(), blocks(), &store, &solve, "cpu").unwrap_err();
-    assert!(e.contains("its validator refuses"), "{e}");
-    assert_eq!(stored(hub.path()).len(), 2);
+    assert!(e.contains("3 spots in a row"), "{e}");
+    let recs = stored(hub.path());
+    let failed: Vec<bool> = recs.iter().map(|r| r.1["error"].as_str().is_some_and(|e| e.starts_with("own check refused: ") && r.1["outputs"].is_null())).collect();
+    assert_eq!(failed, [false, false, true, false, true, true, true], "a refused record is a failed one, and the slot goes on");
     assert!(!work.path().join("mix-1/block-1/slot-0-of-1/partial.jsonl").exists());
     let status = std::fs::read_to_string(hub.path().join("status/1-1-0.json")).unwrap();
     let st: worker::Status = serde_json::from_str(&status).unwrap();
-    assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("own-check-failed")));
+    assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("solver-failed")));
     for (e, code) in [("LFS batch: HTTP 503: /home/x", "upload-http-503"), ("/home/x: no space", "upload-failed"), ("a: refused before upload: b", "upload-refused")] {
         assert_eq!(worker::error_code("upload", e), code);
     }

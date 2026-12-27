@@ -124,8 +124,9 @@ A new kind of spot is a recipe, not a new program.
   type by share (none, every player, the big blind before or after its blind), blinds, rake, and the payoff (at least as many players left as are dealt in): chips, ICM of one table or of a field, FGS, knockout or
   progressive bounties. Integers only, like the others.
 - **list-v1**: spots from a file, one JSON line each, such as real situations. The recipe pins the file's SHA-256 and count;
-  it names the one block whose numbers are its spots (in a second block they would be copies, one trained on and one tested on; a
-  situation twice in the file is refused too). The file stays out of the repository (`<sha256>.jsonl` in the folder THETA_DATAGEN_LISTS). `visibility` "private" keeps its
+  it names the one block whose numbers are its spots (in a second block they would be copies, one trained on and one tested on; and a
+  situation twice in the file is refused, however it is written: by the parsed spot, suits swapped throughout and seat names aside, the players'
+  order counted). Two recipes may not read one list. The file stays out of the repository (`<sha256>.jsonl` in the folder THETA_DATAGEN_LISTS). `visibility` "private" keeps its
   records on the machine: the worker refuses to start on a dataset, and the uploader refuses any shard whose header does not
   say public. Each line names its blinds, its ante and who pays it, and a payoff model names every setting it has; what is missing is
   refused, never filled in. A machine without the file can still check everything but the redraw.
@@ -256,7 +257,8 @@ draw, solve, record, own validation, append; close and upload the shard at `--sh
 status file every two minutes, uploaded with each shard and at least every `--status-upload-minutes`. End (STOP,
 limit, block done): close and upload the partial shard and the status. A failed upload keeps the shard in
 `ready/` for the next run. A stop on an error also closes and uploads what is finished. A solve that fails or panics is a
-record with `error`, and the slot goes on after it; three panics in a row stop the worker. The status file names an error by a
+record with `error`, and so is one the worker's own check refuses; the slot goes on after it. A number that gives no spot has no
+record: it is passed over and counted in the status ("no spot"). Three such faults of the program in a row stop the worker. The status file names an error by a
 short code (`upload-http-503`); its text, which can hold paths, is only in the worker's own output. Block, slot and S have no
 default anywhere: two machines with the same ones would make the same spots. A lock file stops two processes on one slot folder.
 

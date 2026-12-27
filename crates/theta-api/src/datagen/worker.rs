@@ -183,8 +183,9 @@ struct Run<'a> {
     device: String,
 }
 
-/// Solves that may panic one after another before the worker stops: more is a broken program, not a hard spot.
-const PANICS_IN_A_ROW: u32 = 3;
+/// Spots in a row the program may fail on by its own fault (a panic, a spot it cannot draw, a record its own check refuses) before
+/// the worker stops: more is a broken program, not a hard spot.
+const FAULTS_IN_A_ROW: u32 = 3;
 
 /// Why the loop ended early: the step (for the status file) and the whole text (for this machine).
 type Early = (&'static str, String);
@@ -322,6 +323,10 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     }
     if let Some(b) = mix.draw.only_block().filter(|b| *b != o.block) {
         return Err(format!("mix {} is a list, and its spots are in block {b} only: block {} would be the same spots again", o.mix, o.block));
+    }
+    if let super::mixes::Draw::List(d) = &mix.draw {
+        // The whole list is read and checked before anything is solved.
+        d.spots()?;
     }
     if mix.tags.visibility == "private" && !store.keeps_private() {
         return Err(format!("mix {} is private: its records stay on this machine (--dry-run DIR), never in {}", o.mix, store.describe()));
@@ -461,7 +466,7 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
     let partial = run.partial();
     let mut shard_started = now();
     let (mut last_status, mut last_upload, mut last_control) = (0.0, now(), f64::NEG_INFINITY);
-    let mut panics = 0u32;
+    let mut faults = 0u32;
     loop {
         let t = now();
         let remote_check = t - last_control >= o.control_seconds;
@@ -482,11 +487,35 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
         if blocks.reserved(o.mix, n).is_some() {
             continue;
         }
-        let (rec, panicked) = make_record(run, n, solve).map_err(|e| ("draw", e))?;
-        // The worker's own check: a refusal here is a bug in the worker (never written).
-        if let Err(r) = record::validate(&rec, mixes, blocks, &run.expect()) {
-            return Err(("own-check", format!("spot {n}: the worker made a record its validator refuses: {r}")));
-        }
+        // A fault of the program is written down and the slot goes on: stopping here, every restart would stop at this number.
+        let made_one = make_record(run, n, solve).and_then(|(mut rec, mut fault)| {
+            let check = |rec: &Record| record::validate(rec, mixes, blocks, &run.expect());
+            if let Err(r) = check(&rec) {
+                eprintln!("datagen: spot {n}: the worker made a record its validator refuses: {r}");
+                fault = true;
+                (rec.outputs, rec.error) = (None, Some(format!("own check refused: {r}")));
+                check(&rec).map_err(|r| format!("no record can be made of it: {r}"))?;
+            }
+            Ok((rec, fault))
+        });
+        let (rec, fault) = match made_one {
+            Ok((rec, fault)) => (Some(rec), fault),
+            Err(e) => {
+                // No spot, so no record: the number is passed over and counted.
+                eprintln!("datagen: spot {n} is passed over: {e}");
+                (None, true)
+            }
+        };
+        faults = if fault { faults + 1 } else { 0 };
+        let broken = (faults >= FAULTS_IN_A_ROW).then(|| ("solver", format!("{faults} spots in a row failed by the program's own fault, the last one {n}")));
+        let Some(rec) = rec else {
+            run.status.skipped_run += 1;
+            *run.status.skipped_by_reason.entry("no spot".into()).or_default() += 1;
+            match broken {
+                Some(b) => return Err(b),
+                None => continue,
+            }
+        };
         let reason = match (&rec.error, &rec.outputs) {
             (Some(why), _) => Some(why.split(':').next().unwrap_or("other").to_string()),
             (None, Some(o)) if !o.converged => Some("unconverged".to_string()),
@@ -501,9 +530,8 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
         shard::append_line(&partial, &line).map_err(|e| ("write", format!("{}: {e}", partial.display())))?;
         *made += 1;
         run.status.done_run += 1;
-        panics = if panicked { panics + 1 } else { 0 };
-        if panics >= PANICS_IN_A_ROW {
-            return Err(("panics", format!("the solver panicked on {panics} spots in a row, the last one {n}")));
+        if let Some(b) = broken {
+            return Err(b);
         }
         let size = std::fs::metadata(&partial).map(|m| m.len()).unwrap_or(0);
         if size >= o.shard_bytes || now() - shard_started >= o.shard_seconds {
@@ -546,7 +574,7 @@ pub fn region(rec: &Record) -> String {
 /// end the program it would come again at every start, and the slot would never get past it.
 fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<(Record, bool), String> {
     let mix = run.mix;
-    let spot = Spot::new(mix, n).map_err(|e| format!("spot {n}: {e}"))?;
+    let spot = std::panic::catch_unwind(|| Spot::new(mix, n)).unwrap_or_else(|_| Err("the draw panicked".into()))?;
     let started = now();
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let out = solve(&spot)?;

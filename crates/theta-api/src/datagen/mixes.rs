@@ -376,7 +376,14 @@ pub fn parse(text: &str) -> Result<Vec<Mix>, String> {
         if !["proposed", "open", "closed"].contains(&e.status.as_str()) {
             return Err(format!("mix {}: status {:?} (proposed, open or closed)", e.id, e.status));
         }
-        out.push(build(e)?);
+        let m = build(e)?;
+        // The same list under a second recipe: the same situations again, one copy to train on and one to test on.
+        if let Draw::List(d) = &m.draw {
+            if let Some(o) = out.iter().find(|o| matches!(&o.draw, Draw::List(x) if x.file_sha256 == d.file_sha256)) {
+                return Err(format!("mix {}: its list of spots ({}) is mix {}'s", m.id(), d.file_sha256, o.id()));
+            }
+        }
+        out.push(m);
     }
     Ok(out)
 }
