@@ -25,7 +25,7 @@ generator's lines and shards are refused by their version; nothing converts them
 | No default of the program reaches the data | `tests/datagen_defaults.rs`: every default switched, the same lists |
 | A record solved again from itself gives the same outputs | `tests/datagen.rs`, `tests/datagen_v3.rs`; `resolve-check --percent 100` over records of every trial kind |
 | Stops and goes on; two workers' files together | A real worker killed in a solve, started again: no spot lost or made twice; two real workers' shards exported together and read by both trainers. `tests/datagen.rs` for the ways a stop can cut a file short |
-| Every kind goes through the whole program | Two real workers over all 18 trial kinds into a folder, validated and solved again whole; to be repeated on the program that is listed first |
+| Every kind goes through the whole program | Real workers over all kinds of `fixtures/kinds.json` but the four-way flop, and of `fixtures/judge_kinds.json`: 55 records, none refused, each solved again from itself to the same bits (27 December, commit 5d850e315). The four-way flop went through on an earlier build |
 | The solver id is the same on every system | Shown for line ends, paths and order on Linux; a Mac and Windows are to be run |
 
 **Not judged by anything independent**: FGS's own valuation of the next hands (it comes from the preflop engine, which is held against HRC's
@@ -334,6 +334,10 @@ datasets against a mock with fixture status files, the token only to the hub, PK
 regions), `snake scripts/datagen/test_pod_check.sn`.
 
 ## Not done yet
+
+Owed before real data, not before the program lands: the first solver listed in `label_versions.json`, its id seen the same on Linux, a Mac
+and Windows; the four-way flop through the pipe and against the public operation on that program (20 minutes; `tests/datagen_public_call.rs`,
+ignored by default); a re-solve on Metal of records made on a CPU.
 
 A portable binary cached by solver id; the Colab notebook; the scheduled 1 % re-solve; GPU data solves (pre-flight gate).
 
