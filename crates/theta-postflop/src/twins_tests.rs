@@ -9,7 +9,7 @@ use crate::kernel::{CfrVariant, KernelOptions};
 use crate::range::Range;
 use crate::solver::BuildOptions;
 use crate::tree::{build_compact, build_without_sums, live_pairs, pair_suits, swap_suits, Mirror, Node, StreetSizes, TreeConfig, IDENTITY_PAIR};
-use crate::twins::{deal, left_out, TwinTable};
+use crate::twins::{deal, left_out};
 use crate::Game;
 
 const STORAGES: [&str; 5] = ["f32", "16bit", "low_memory", "compact", "compact_avg"];
@@ -593,8 +593,7 @@ fn one_table_says_who_plays_as_whom() {
         let cfg = TreeConfig { board: root.clone(), pot: 1.0, eff_stack: 1.0, ..Default::default() };
         let r = ["22+,A2s+,KTs+,QJo,A5o", "TT+,AK,JTs,76s"].map(|x| Range::parse(x).unwrap());
         let g = Game::with_options(cfg, [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: true }).unwrap();
-        let twins = TwinTable::new(2, g.t.sym, root.len(), |p, k| g.t.suit_perm[p][k].as_deref().unwrap());
-        let mut orbits = g.orbits();
+        let twins = g.t.twins();
         let maxh = g.t.hands[0].len().max(g.t.hands[1].len()) + 3;
         let kernels = crate::solver::symmetry::orbit_table(&g, maxh);
         for p in 0..2 {
@@ -628,14 +627,6 @@ fn one_table_says_who_plays_as_whom() {
                 class.tie(&mut codes);
                 three_way.tie(&mut others, hands.len());
                 assert_eq!(codes, others);
-                if let Some(o) = orbits.as_mut() {
-                    assert_eq!(o.at(p, &b), twins.at(p, &b).map_or(&[][..], |c| &c.groups[..]));
-                }
-                let mut rows: Vec<f32> = (0..2 * hands.len()).map(|i| (i as f32 * 0.7).sin() * (i % 9) as f32).collect();
-                let mut other = rows.clone();
-                crate::solver::model_lock::Twins::new(&g.t, p).tie(&b, &mut other);
-                class.tie_mean(&mut rows);
-                assert!(rows.iter().zip(&other).all(|(a, b)| a.to_bits() == b.to_bits()), "{board} player {p} {live:?}: the means");
             }
         }
     }

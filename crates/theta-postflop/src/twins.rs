@@ -17,7 +17,7 @@ use std::sync::Arc;
 use rayon::prelude::*;
 
 use crate::cards::{card_str, Card};
-use crate::tree::{board_pairs, live_pairs, pair_suits, swap_suits, Mirror, IDENTITY_PAIR};
+use crate::tree::{board_pairs, live_pairs, pair_suits, swap_suits, Mirror, Packed, IDENTITY_PAIR};
 
 /// The left-out cards of one deal that were walked on their own: entry `i` is the row of left-out card `i`, in its twin's
 /// frame (the hands still swapped, as the twin's own row is), or nothing where the twin's row stands for it.
@@ -180,7 +180,6 @@ pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror],
 }
 
 /// Who plays as whom among one seat's hands, under a set of suit swaps.
-#[cfg_attr(not(test), allow(dead_code))] // The next commit reads it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Class {
     hands: usize,
@@ -220,6 +219,7 @@ impl Class {
     }
 
     /// Each hand's first twin (itself: it has none before it), up to `len` hands: what the kernels read.
+    #[cfg_attr(not(test), allow(dead_code))] // The next commit reads it.
     pub fn first_twins(&self, len: usize) -> Vec<u32> {
         let mut first: Vec<u32> = (0..len as u32).collect();
         self.pairs.iter().for_each(|&(h, twin)| first[h as usize] = twin);
@@ -231,6 +231,12 @@ impl Class {
         for row in rows.chunks_exact_mut(self.hands.max(1)) {
             self.pairs.iter().for_each(|&(h, twin)| row[h as usize] = row[twin as usize]);
         }
+    }
+
+    /// Whether twins have one entry in each row of `rows`.
+    #[cfg_attr(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")), allow(dead_code))]
+    pub fn tied<T: PartialEq>(&self, rows: &[T]) -> bool {
+        rows.chunks_exact(self.hands.max(1)).all(|row| self.pairs.iter().all(|&(h, twin)| row[h as usize] == row[twin as usize]))
     }
 
     /// Twins get their mean in each row of `rows`.
@@ -246,7 +252,6 @@ impl Class {
 
 /// The twins of every seat at every decision of one tree. Made once: which swaps still hold depends only on the suits dealt since the
 /// starting board (`tree::live_pairs`), so there are few sets of them.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct TwinTable {
     sym: [bool; 6],
     root: usize,
@@ -278,5 +283,24 @@ impl TwinTable {
     pub(crate) fn at(&self, seat: usize, board: &[Card]) -> Option<&Class> {
         let live = live_pairs(&board[self.root..], &self.sym);
         (board.len() < 5 && live.contains(&true)).then(|| &**self.class(seat, &live))
+    }
+
+    /// After `regrets` and `sums` were rounded into 16-bit rows (each entry at random by its place): twins whose numbers were equal get
+    /// equal codes again, so that the rounding does not set apart what the solve had tied.
+    pub(crate) fn round_alike(&self, seat: usize, board: &[Card], pk: &mut Packed, regrets: &[f32], sums: &[f32]) {
+        fn go<T: Copy>(codes: &mut [T], from: &[f32], c: &Class) {
+            for (codes, from) in codes.chunks_exact_mut(c.hands.max(1)).zip(from.chunks_exact(c.hands.max(1))) {
+                for g in &c.groups {
+                    let first = g[0] as usize;
+                    if g.iter().all(|&h| from[h as usize].to_bits() == from[first].to_bits()) {
+                        g.iter().for_each(|&h| codes[h as usize] = codes[first]);
+                    }
+                }
+            }
+        }
+        if let Some(class) = self.at(seat, board) {
+            go(&mut pk.regrets, regrets, class);
+            go(&mut pk.strat, sums, class);
+        }
     }
 }
