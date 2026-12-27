@@ -289,20 +289,11 @@ fn a_hand_that_never_comes_is_no_refusal() {
     }
 }
 
-/// A saved solve whose settings are changed to such a spot is refused too, not read with values that are not numbers.
+/// With a nodelock too. (A saved pot goes on as the game its file says, so no call can put such hands on it.)
 #[test]
-fn a_saved_spot_and_a_nodelock() {
+fn a_nodelocked_spot() {
     let mut a = three("Kh7d2c5s9h", ["AK,A5s", "KQ,88", "QQ,JJ"], Some(aces()));
     a["locks"] = json!([{"line": "", "player": "SB", "strategy": {"x": "AK,A5s"}}]);
-    assert!(refused("postflop_solve_multiway", &a).contains("no three hands"));
-    let dir = theta_runtime::tempdir::TempDir::new("no-deal");
-    let file = dir.path().join("spot.theta");
-    let file = file.to_str().unwrap();
-    let mut good = three("Kh7d2c5s9h", ["AK,A5s", "KQ,88", "QQ,JJ"], None);
-    good["save"] = json!(file);
-    theta_api::call("postflop_solve_multiway", &good).unwrap();
-    let mut a = three("Kh7d2c5s9h", ["AK,A5s", "KQ,88", "QQ,JJ"], Some(aces()));
-    a["load"] = json!(file);
     assert!(refused("postflop_solve_multiway", &a).contains("no three hands"));
 }
 
