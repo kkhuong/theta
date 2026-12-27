@@ -157,7 +157,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                           changes: with result (that fingerprint) the answer says whether the form's spot is still the \
                           result's (stale: false) or not (stale: true), so an edited spot never sits beside an old answer \
                           unmarked.",
-            input_schema: cache::fingerprint_schema(),
+            input_schema: fingerprint_schema(),
         },
         Operation {
             name: "preflop_memory",
@@ -188,4 +188,16 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: tune::schema(),
         },
     ]
+}
+
+/// `spot_fingerprint`'s arguments.
+fn fingerprint_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["operation", "args"],
+        "properties": {
+            "operation": {"type": "string", "description": "The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report, postflop_patterns (any operation)."},
+            "args": {"type": "object", "description": "Its arguments, as a solve call or the spot form sends them."},
+            "result": {"type": "string", "description": "The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale)."},
+        }
+    })
 }

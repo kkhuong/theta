@@ -898,17 +898,6 @@ pub fn fingerprint_op(args: &Value) -> Result<Output, String> {
     Ok(Output { json: json!({"fingerprint": fingerprint, "stale": stale}), text })
 }
 
-pub fn fingerprint_schema() -> Value {
-    json!({
-        "type": "object", "additionalProperties": false, "required": ["operation", "args"],
-        "properties": {
-            "operation": {"type": "string", "description": "The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report, postflop_patterns (any operation)."},
-            "args": {"type": "object", "description": "Its arguments, as a solve call or the spot form sends them."},
-            "result": {"type": "string", "description": "The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale)."},
-        }
-    })
-}
-
 /// The key's line for a device that only `THETA_DEVICE` asks for: `gpu_only` must refuse what the GPU does not run, not
 /// answer from a CPU's solve, and an answer says where it was solved. Empty without the variable, so those keys stay as
 /// they were, and where the answer does not depend on it: a `device` argument decides before it. The flops of a hand with realization ask the variable alone, so
