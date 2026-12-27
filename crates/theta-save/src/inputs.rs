@@ -1081,6 +1081,31 @@ pub(crate) mod tests {
         }
     }
 
+    /// The raised level's amounts stay as they were typed, as the table's do; a hand's weight that cannot be is refused; and the settings of a file are the ones it
+    /// was made of, with the fingerprint of what was built or without.
+    #[test]
+    fn a_file_keeps_what_was_typed_and_its_fingerprint() {
+        let setup = HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0);
+        let level = fgs::NextLevel { at_depth: 1, big_blind: 20_000, small_blind: 10_000, ante: 7 };
+        let model = EquityModel::Fgs { payouts: vec![65.0, 35.0], bounty: None, depth: 2, depth_3way: 1, next_level: Some(level) };
+        let (rules, typed) = (rules(), [("next_level.ante".to_string(), 0.0701)]);
+        let made = Inputs::of(Parts { setup: &setup, model: &model, rules: Some(&rules), players_in_a_pot: 2, engine: Engine::MonteCarlo, start: None, groups: None, flop_values: None, typed: &typed }).unwrap();
+        assert_eq!(made.to_value().unwrap()["payoffs"]["next_level"]["ante"], json!(0.0701));
+
+        let weights = |w: f64| weights_of(&vec![(w, "AcAd".to_string())]);
+        assert!(weights(0.5).is_ok());
+        for bad in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+            assert!(weights(bad).is_err(), "{bad}");
+        }
+
+        for fingerprint in [json!("ab12"), Value::Null] {
+            let before = settings(json!({FINGERPRINT: fingerprint}));
+            let back = from_file(&mut json!({"settings": to_file(&before).unwrap()})).unwrap();
+            assert_eq!(back.get(FINGERPRINT), Some(&fingerprint).filter(|f| !f.is_null()));
+            assert_eq!(back[KEY], before[KEY]);
+        }
+    }
+
     #[test]
     fn a_field_left_out_or_unknown_is_named() {
         let whole = settings(json!({}))[KEY].clone();

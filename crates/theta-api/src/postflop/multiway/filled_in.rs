@@ -263,3 +263,82 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     inputs.as_typed(&call);
     Ok((inputs, warnings))
 }
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+
+    /// Three players on the river, with `more` over it.
+    pub fn call(more: Value) -> Value {
+        let mut v = json!({"board": "Kh9h5d2d3c", "pot": 12, "ante": 0, "bets": {"bet": [50], "allin": true}, "cap": 1, "bunching": "none",
+            "players": [{"stack": 20, "range": "QQ"}, {"stack": 35, "range": "JJ"}, {"stack": 60, "range": "TT"}]});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        v
+    }
+
+    /// The list of a call, and what the call is told.
+    fn list(more: Value) -> (Value, Vec<Value>) {
+        let (list, warnings) = filled_in(&call(more.clone()), None).unwrap_or_else(|e| panic!("{more}: {e}"));
+        (json!(list), warnings)
+    }
+
+    /// Every amount says how finely the hand is counted; but a rake's cap of a million chips and more, which is no cap.
+    #[test]
+    fn every_amount_is_looked_at() {
+        let finer = |more: Value| finer_than_hundredths(&call(more));
+        let capped = |cap: f64| json!({"fraction": 0.05, "cap": cap});
+        let raised = |big: f64| json!({"equity": {"model": "fgs", "payouts": [5, 3], "next_level": {"at_depth": 1, "big_blind": big, "small_blind": 1, "ante": 1}}});
+        for more in [json!({}), json!({"rake": capped(2.0)}), json!({"rake": capped(2e6 + 0.125)}), json!({"equity": {"model": "chip_ev", "rake": capped(2e6 + 0.125)}}), raised(2e6)] {
+            assert!(!finer(more.clone()), "{more}");
+        }
+        for more in [json!({"pot": 12.125}), json!({"round_to": 0.125}), json!({"others": [5.125]}), json!({"table_stacks": [5.125]}), json!({"caps": {"min_bet": 1.125}}), json!({"players": [{"stack": 9.125, "range": "QQ"}]}),
+            json!({"rake": capped(2.125)}), json!({"equity": {"model": "chip_ev", "rake": capped(2.125)}}), raised(2e6 + 0.125)] {
+            assert!(finer(more.clone()), "{more}");
+        }
+    }
+
+    /// Bets in steps of a third of a chip: counted in a multiple of three parts, a step that is not named is still a chip, and nothing is said of amounts that these parts hold.
+    #[test]
+    fn thirds_of_a_chip_are_counted_whole() {
+        let third = 1.0 / 3.0;
+        let (v, said) = list(json!({"caps": {"bet_increment": third}, "pot": 12.0 + third}));
+        assert_eq!((v["tree"]["parts_of_a_chip"].as_i64().unwrap() % 3, &v["tree"]["chip_unit"], said), (0, &json!(1.0), vec![]));
+        assert_eq!(list(json!({"round_to": third, "pot": 12.0 + 1e-7})).1.len(), 1);
+        let built = filled_in(&call(json!({"round_to": third, "caps": {"min_bet": 2.0 * third}})), None).unwrap().0.build(true, true).unwrap().cfg;
+        let part = built.chip / 3;
+        assert_eq!((built.chip % 3, built.pot, built.round_to, built.caps.min_bet, built.stacks), (0, 36 * part, part, Some(2 * part), vec![60 * part, 105 * part, 180 * part]));
+    }
+
+    /// What nobody said is filled in as the documents say: equal shares of the pot, no cap of the rake. A satellite's players at other tables count where there are any.
+    #[test]
+    fn what_is_left_out_is_filled_in() {
+        let (v, said) = list(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": [7]}));
+        assert_eq!((&v["payoffs"]["stacks"], &v["payoffs"]["behind"]), (&json!([24.0, 39.0, 64.0, 7.0]), &json!([20.0, 35.0, 60.0, 7.0])));
+        assert_eq!(said[0]["code"], "invested_not_given");
+        assert_eq!(list(json!({"rake": {"fraction": 0.05}})).0["rake"], json!({"fraction": 0.05, "cap": null, "on_folds": true}));
+        let seats = |elsewhere: Value| list(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100, "other_stacks": elsewhere}})).0["payoffs"]["model"].clone();
+        assert_eq!((&seats(json!([500]))["name"], &seats(json!([500]))["other_stacks"]), (&json!("mtt_icm"), &json!([500.0])));
+        assert_eq!(seats(json!([]))["name"], "icm");
+    }
+
+    /// A range is text or GTO Wizard's, and nothing beside it; a menu is for every street or for each.
+    #[test]
+    fn ranges_and_menus_are_read_or_refused() {
+        let mut aces = vec![0.0; 1326];
+        aces[theta_postflop::cards::combo_index(48, 49)] = 1.0;
+        assert_eq!(range_of(&json!({"range": {"gtow": {"combos": vec![1.0; 1326]}}}), 0).unwrap(), vec![1.0f32; 1326]);
+        for bad in [json!({"gtow": {"combos": aces}, "more": 1}), json!({"other": 1}), json!(5)] {
+            assert!(range_of(&json!({"range": bad}), 0).unwrap_err().contains("each player needs 'range'"));
+        }
+        let streets = |more: Value| {
+            let mut bets = json!({"flop": {"bet": [33]}, "river": {"bet": [75], "raise": [60]}});
+            bets.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            filled_in(&call(json!({"bets": bets})), None).map(|x| json!(x.0)["tree"]["bets"][0].clone())
+        };
+        let menus = streets(json!({})).unwrap();
+        assert_eq!((&menus[0]["bet"], &menus[1]["bet"], &menus[2]["raise"]), (&json!([33.0]), &json!([]), &json!([60.0])));
+        for every in [json!({"bet": [50]}), json!({"raise": [50]}), json!({"allin": true})] {
+            assert!(streets(every).unwrap_err().contains("not both"));
+        }
+    }
+}
