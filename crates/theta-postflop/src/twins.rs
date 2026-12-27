@@ -219,7 +219,6 @@ impl Class {
     }
 
     /// Each hand's first twin (itself: it has none before it), up to `len` hands: what the kernels read.
-    #[cfg_attr(not(test), allow(dead_code))] // The next commit reads it.
     pub fn first_twins(&self, len: usize) -> Vec<u32> {
         let mut first: Vec<u32> = (0..len as u32).collect();
         self.pairs.iter().for_each(|&(h, twin)| first[h as usize] = twin);

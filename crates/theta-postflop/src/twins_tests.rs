@@ -618,15 +618,17 @@ fn one_table_says_who_plays_as_whom() {
                 let class = twins.class(p, &live);
                 assert_eq!(class.first_twins(hands.len()), first_by_cards(hands, &live), "{board} player {p} {live:?}");
                 assert_eq!(twins.at(p, &b).is_some(), b.len() < 5 && live.contains(&true));
-                // The copies it stands beside.
-                let swaps: Vec<&[u32]> = (0..6).filter(|&k| live[k]).map(|k| g.t.suit_perm[p][k].as_deref().unwrap()).collect();
-                let three_way = crate::multiway::tree::Twins::new(&swaps);
-                assert_eq!(three_way.0, class.pairs);
-                let mut codes: Vec<u16> = (0..2 * hands.len()).map(|i| (i * 7919 % 65521) as u16).collect();
-                let mut others = codes.clone();
+                // The mean of a group goes to all of it, and the first twin's code.
+                let start: Vec<f32> = (0..2 * hands.len()).map(|i| (i as f32 * 0.7).sin() * (i % 9) as f32).collect();
+                let (mut means, mut codes, first) = (start.clone(), start.clone(), first_by_cards(hands, &live));
+                class.tie_mean(&mut means);
                 class.tie(&mut codes);
-                three_way.tie(&mut others, hands.len());
-                assert_eq!(codes, others);
+                for (i, (m, c)) in means.iter().zip(&codes).enumerate() {
+                    let (row, h) = (i / hands.len() * hands.len(), i % hands.len());
+                    let group: Vec<f64> = (0..hands.len()).filter(|&x| first[x] == first[h]).map(|x| start[row + x] as f64).collect();
+                    assert!((*m as f64 - group.iter().sum::<f64>() / group.len() as f64).abs() < 1e-6);
+                    assert_eq!(*c, start[row + first[h] as usize]);
+                }
             }
         }
     }

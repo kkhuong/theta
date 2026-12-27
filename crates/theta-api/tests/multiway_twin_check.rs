@@ -130,7 +130,7 @@ fn part(g: &mut Game, p: usize) {
         let Node::Action(a) = n else { return 0 };
         let mut done = 0;
         if a.player == p {
-            let pairs = a.twins.take().map_or(vec![], |t| t.0.clone());
+            let pairs = a.twins.take().map_or(vec![], |t| t.pairs.clone());
             let na = a.actions.len();
             a.update(|r, s| {
                 let row = if sums { s } else { r };
@@ -341,7 +341,7 @@ fn an_installed_best_response_beside_a_nodelock_is_worth_what_it_says() {
             let mut g = build(&args, true, PLAIN);
             (0..10).for_each(|_| g.iterate());
             let (pairs, na) = match &g.root {
-                Node::Action(a) => (a.twins.as_ref().unwrap().0.clone(), a.actions.len()),
+                Node::Action(a) => (a.twins.as_ref().unwrap().pairs.clone(), a.actions.len()),
                 _ => unreachable!(),
             };
             let mut mask = vec![false; 1326];
@@ -372,7 +372,7 @@ fn a_nodelock_that_parts_twins_is_refused_on_a_reduced_tree() {
         let (args, how) = (spot(n, "Ks8s4d7d", json!({"model": "chip_ev"})), How { packed, ..PLAIN });
         let mut g = build(&args, true, how);
         let Node::Action(a) = &g.root else { unreachable!() };
-        let (h, first) = a.twins.as_ref().unwrap().0[0];
+        let (h, first) = a.twins.as_ref().unwrap().pairs[0];
         let (h, first, na) = (g.ctx.hands[0][h as usize] as usize, g.ctx.hands[0][first as usize] as usize, a.actions.len());
         let only = |of: &[usize]| (0..1326).map(|c| of.contains(&c)).collect::<Vec<bool>>();
         let bets = |c: usize| (0..na).map(|i| (0..1326).map(|x| f32::from(u8::from((i == 0) == (x == c)))).collect()).collect::<Vec<Vec<f32>>>();

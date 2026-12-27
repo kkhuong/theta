@@ -325,37 +325,9 @@ pub fn board_sym_mask(board: &[crate::cards::Card], g: &crate::solver::Tables) -
 /// representative's value where the strategy is formed (a decision's children's values for the traverser).
 #[cfg(any(test, feature = "gpu", feature = "gpu-cubecl"))]
 pub fn orbit_table(game: &Game, maxh: usize) -> Vec<u32> {
-    let mut orb = vec![0u32; 2 * 64 * maxh];
-    for q in 0..2 {
-        let n = game.t.hands[q].len();
-        for mask in 0..64usize {
-            let row = &mut orb[(q * 64 + mask) * maxh..(q * 64 + mask + 1) * maxh];
-            for (h, x) in row.iter_mut().enumerate() {
-                *x = h as u32;
-            }
-            // The smallest index reachable by the swaps, to a fixed point (at most 6 elements per orbit).
-            loop {
-                let mut changed = false;
-                for k in 0..6 {
-                    if mask & 1 << k == 0 {
-                        continue;
-                    }
-                    let Some(pm) = game.t.suit_perm[q].get(k).and_then(|x| x.as_ref()) else { continue };
-                    for h in 0..n {
-                        let (a, b) = (row[h], row[pm[h] as usize]);
-                        let m = a.min(b);
-                        if row[h] != m || row[pm[h] as usize] != m {
-                            row[h] = m;
-                            row[pm[h] as usize] = m;
-                            changed = true;
-                        }
-                    }
-                }
-                if !changed {
-                    break;
-                }
-            }
-        }
-    }
-    orb
+    let row = |i: usize| {
+        let swaps: Vec<&[u32]> = (0..6).filter(|k| i >> k & 1 == 1).filter_map(|k| game.t.suit_perm[i / 64].get(k)?.as_deref()).collect();
+        crate::twins::Class::new(&swaps).first_twins(maxh)
+    };
+    (0..2 * 64).flat_map(row).collect()
 }

@@ -757,11 +757,7 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
         }
     }
     for t in sets {
-        let at = p.perm.len();
-        p.perm.extend(0..maxn);
-        for &(h, from) in &t.0 {
-            p.perm[at + h as usize] = from;
-        }
+        p.perm.extend(t.first_twins(maxn as usize));
     }
     // River contexts, then the folds' (every strength 0, the hands in their own order).
     let zero = vec![0u16; 1326];

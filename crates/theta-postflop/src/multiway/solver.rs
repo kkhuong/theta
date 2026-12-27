@@ -9,7 +9,8 @@ use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
-use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig, Twins};
+use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
+use crate::twins::TwinTable;
 use rayon::prelude::*;
 
 pub struct River {
@@ -612,27 +613,19 @@ impl Game {
     /// Give every decision of a reduced tree its suit twins (`tree::Twins`): the swaps that hold there are those the
     /// chance nodes reduce by (`tree::live_pairs`). Nothing on a tree without left-out cards.
     fn tie_twins(&mut self) {
-        type Seen = std::collections::HashMap<[bool; 6], Vec<Option<std::sync::Arc<Twins>>>>;
-        fn go(n: &mut Node, live: [bool; 6], perm: &[Vec<Vec<u32>>], seen: &mut Seen) {
+        fn go(n: &mut Node, live: [bool; 6], twins: &TwinTable) {
             match n {
                 Node::Action(a) => {
-                    let sets = seen.entry(live).or_insert_with(|| {
-                        perm.iter()
-                            .map(|p| {
-                                let t = Twins::new(&(0..6).filter(|&s| live[s]).map(|s| &p[s][..]).collect::<Vec<_>>());
-                                (!t.0.is_empty()).then(|| std::sync::Arc::new(t))
-                            })
-                            .collect()
-                    });
-                    a.twins = sets[a.player].clone();
-                    a.children.iter_mut().for_each(|c| go(c, live, perm, seen));
+                    let class = twins.class(a.player, &live);
+                    a.twins = (!class.pairs.is_empty()).then(|| class.clone());
+                    a.children.iter_mut().for_each(|c| go(c, live, twins));
                 }
                 Node::Chance(c) => {
                     let cards: Vec<Card> = c.cards.iter().copied().collect();
                     for (child, card) in c.children.iter_mut().zip(cards) {
                         let under = crate::tree::live_pairs(&[card], &live);
                         if under.contains(&true) {
-                            go(child, under, perm, seen);
+                            go(child, under, twins);
                         }
                     }
                 }
@@ -640,8 +633,9 @@ impl Game {
             }
         }
         if self.is_reduced() {
-            let live = crate::tree::board_pairs(&self.ctx.cfg.board, &self.ctx.cfg.iso_swaps);
-            go(&mut self.root, live, &self.ctx.perm, &mut Seen::new());
+            let (ctx, sym) = (&self.ctx, self.ctx.swaps());
+            let twins = TwinTable::new(ctx.n, sym, ctx.cfg.board.len(), |p, k| &ctx.perm[p][k]);
+            go(&mut self.root, sym, &twins);
         }
     }
 
@@ -1613,7 +1607,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
                 // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
                 let mut lead: Vec<usize> = (0..nh).collect();
-                for &(h, first) in a.twins.iter().flat_map(|t| &t.0) {
+                for &(h, first) in a.twins.iter().flat_map(|t| &t.pairs) {
                     let (h, first) = (h as usize, first as usize);
                     if locked[h] {
                         continue;
