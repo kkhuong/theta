@@ -878,14 +878,60 @@ pub fn solve_schema() -> Value {
     s
 }
 
-/// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
-fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
+/// The arguments of a `postflop_solve` call as its solve reads them.
+fn read_call(args: &Value) -> Result<SolveArgs, String> {
+    crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)
+}
+
+fn check_amounts(a: &SolveArgs) -> Result<(), String> {
     if !(a.pot > 0.0 && a.pot.is_finite()) || !(a.stack >= 0.0 && a.stack.is_finite()) {
         return Err(faults::pot_or_stack(a.pot).text("pot must be positive and stack at least 0"));
     }
     if a.stack == 0.0 && !a.estimate_only {
         return Err(said::stack().text("the effective stack must be positive"));
     }
+    Ok(())
+}
+
+/// The table a spot's ends are valued at and what they pay; None: chip EV.
+fn seat_and_pay(a: &SolveArgs) -> Result<(Option<icm::Seated>, Option<Arc<icm::Payoffs>>), String> {
+    let table = match (&a.inputs, &a.equity) {
+        (Some(i), _) => i.payoffs()?.map(|t| (t, vec![])),
+        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit)?),
+        (None, None) => None,
+    };
+    Ok(match table {
+        // (Chip EV has no table; what is wrong with its rake is said all the same.)
+        Some((t, w)) if matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. }) => (None, icm::Payoffs::build(t, w).map(|_| None)?),
+        Some((t, w)) => {
+            let t = resolved::through_a_file(&t)?;
+            (Some(t.clone()), Some(Arc::new(icm::Payoffs::build(t, w)?)))
+        }
+        None => (None, None),
+    })
+}
+
+/// The folded players and the method, where they count.
+fn folded_of(a: &SolveArgs) -> Result<Option<&Value>, String> {
+    Ok(match &a.bunching {
+        Some(b) if bunching::method(b)?.is_some() => Some(b),
+        _ => None,
+    })
+}
+
+/// The tree's settings and the ranges put into `e`, and the list of everything the spot is built from.
+fn read_inputs(e: &mut Engine, a: &SolveArgs, fast: bool, seated: Option<&icm::Seated>, bunching: Option<&Value>) -> Result<(TreeSetup, Arc<resolved::Inputs>), String> {
+    let tree = set_up_tree(e, a, fast)?;
+    let inputs = match &a.inputs {
+        Some(i) => i.clone(),
+        None => Arc::new(resolved::of(e, a, seated, bunching)?),
+    };
+    Ok((tree, inputs))
+}
+
+/// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
+fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
+    check_amounts(a)?;
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     // A file's spot is built from what the file has; a call's is filled in first (`resolved::of`), and built from that all the same.
     let of_a_file;
@@ -897,28 +943,12 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         None => a,
     };
-    let table = match (&a.inputs, &a.equity) {
-        (Some(i), _) => i.payoffs()?.map(|t| (t, vec![])),
-        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit)?),
-        (None, None) => None,
-    };
-    let (seated, payoffs) = match table {
-        // (Chip EV has no table; what is wrong with its rake is said all the same.)
-        Some((t, w)) if matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. }) => (None, icm::Payoffs::build(t, w).map(|_| None)?),
-        Some((t, w)) => {
-            let t = resolved::through_a_file(&t)?;
-            (Some(t.clone()), Some(Arc::new(icm::Payoffs::build(t, w)?)))
-        }
-        None => (None, None),
-    };
+    let (seated, payoffs) = seat_and_pay(a)?;
     if payoffs.is_some() && !fast {
         return Err("tournament payoffs (icm, mtt_icm, fgs, bounties, satellites) need algorithm \"theta\" (the default)".into());
     }
     // On (`Some`): the folded players and the method (`inputs::resolve` put them there); off, or not known: None.
-    let bunching = match &a.bunching {
-        Some(b) if bunching::method(b)?.is_some() => Some(b),
-        _ => None,
-    };
+    let bunching = folded_of(a)?;
     let exact_bunching = bunching::is(bunching, theta_postflop::bunching::BunchingMethod::Exact);
     if bunching.is_some() && !fast {
         return Err("bunching needs algorithm \"theta\" (the default): the Pio walks do not model it".into());
@@ -930,11 +960,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let mut e = Engine::new();
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
-    let TreeSetup { board, isomorphic } = set_up_tree(&mut e, a, fast)?;
-    let inputs = match &a.inputs {
-        Some(i) => i.clone(),
-        None => Arc::new(resolved::of(&mut e, a, seated.as_ref(), bunching)?),
-    };
+    let (TreeSetup { board, isomorphic }, inputs) = read_inputs(&mut e, a, fast, seated.as_ref(), bunching)?;
     let (tree, ranges) = inputs.tree()?;
     e.set_tree_inputs(tree, ranges);
     let board_len = board.split_whitespace().collect::<String>().len() / 2;
@@ -1924,7 +1950,7 @@ fn results_json(spot: &Spot) -> Value {
 }
 
 pub fn solve(args: &Value) -> Result<Output, String> {
-    let a: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
+    let a = read_call(args)?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     check_save(&a)?;
     // Default on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).

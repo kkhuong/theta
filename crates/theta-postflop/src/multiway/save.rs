@@ -332,6 +332,11 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     stored::header::end(&mut w, stored::header::MULTIWAY, &summary, offset, &dir, &game.notes.remarks)
 }
 
+/// [`fingerprint`] of a game that is not saved.
+pub fn fingerprint_of(game: &Game) -> String {
+    fingerprint(game, &decisions(&game.root, game.ctx.cfg.chip))
+}
+
 /// The game as it was built, in one number: SHA-256 over the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the
 /// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
 /// the ends pay is not in it (`settings.pot_worth`), as in the two-player file.

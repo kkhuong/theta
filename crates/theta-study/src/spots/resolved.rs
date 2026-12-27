@@ -331,6 +331,18 @@ impl Inputs {
         })
     }
 
+    /// The list of a `postflop_solve` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
+    pub fn of_call(args: &Value) -> Result<Inputs, String> {
+        let a = read_call(args)?;
+        if a.algorithm.as_deref().is_some_and(|x| x != "theta") {
+            return Err("the list of a call is of theta's own algorithm".into());
+        }
+        check_amounts(&a)?;
+        let (seated, _) = seat_and_pay(&a)?;
+        let (_, list) = read_inputs(&mut Engine::new(), &a, true, seated.as_ref(), folded_of(&a)?)?;
+        Ok(Arc::unwrap_or_clone(list))
+    }
+
     /// The game of the list, ready for its first iteration: what `postflop_solve` solves with theta's kernel, for programs that solve many. Its fingerprint is
     /// `theta_postflop::save::fingerprint_of`.
     pub fn game(&self, options: theta_postflop::solver::BuildOptions) -> Result<theta_postflop::Game, String> {
@@ -441,6 +453,7 @@ mod tests {
                 v["bets"] = json!({"oop": {"turn": {"bet": "66"}, "river": {"bet": "33,75", "donk": "20"}}, "ip": {"turn": {"bet": "50"}, "river": {"bet": "66"}}});
             }
             let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap_or_else(|e| panic!("{what}: {e}")).0;
+            assert_eq!(Inputs::of_call(&v).unwrap(), **spot.inputs.as_ref().unwrap(), "{what}");
             // (Through its text, as a file gives it back.)
             let list = Inputs::parse(&serde_json::from_str(&json!(**spot.inputs.as_ref().unwrap()).to_string()).unwrap()).unwrap();
             let mut game = list.game(theta_postflop::solver::BuildOptions::default()).unwrap();

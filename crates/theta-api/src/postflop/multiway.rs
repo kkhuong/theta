@@ -73,6 +73,36 @@ pub struct Parsed {
     pub inputs: inputs::Inputs,
 }
 
+impl Parsed {
+    /// Refuses a spot no hands can be dealt in.
+    fn check_deals(&self, bunching: Option<&Bunching>) -> Result<(), String> {
+        let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
+        let ranges: Vec<&[f32]> = self.ranges.iter().map(Vec::as_slice).collect();
+        theta_postflop::deals::check(&names, &ranges, &self.cfg.board, bunching)
+    }
+
+    /// The solve as `twins::tested` and `suits` ask about it.
+    fn asks(&self, kind: Kind, algorithm: Algorithm, packed: Option<bool>, low_memory: bool, bunching: bool) -> twins::Ask {
+        let payoff = if !self.chip_ev {
+            twins::Payoff::Tournament
+        } else if self.payoff.rake.is_some() {
+            twins::Payoff::Rake
+        } else {
+            twins::Payoff::Chips
+        };
+        twins::Ask { players: self.ranges.len(), kind, algorithm, packed, low_memory, payoff, bunching }
+    }
+
+    fn new_game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
+        theta_postflop::multiway::inputs::Spot { tree: &self.cfg, ranges: &self.ranges, payoff: &self.payoff }.game(kind, max_memory, compress)
+    }
+}
+
+/// Takes the folded players' cards out of the deck of a game that has not begun.
+fn count_folded(g: &mut Game, bunching: Option<&Bunching>) -> Result<(), String> {
+    bunching.map_or(Ok(()), |b| g.set_bunching(b.folded(), &|m| b.rho_mask(m)))
+}
+
 /// What the program adds to a call, which nobody can type: they would win over the spot the call names.
 #[derive(Default)]
 pub struct Beside {
@@ -181,9 +211,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         save_precision(&args)?;
         theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     }
-    let names: Vec<&str> = parsed.names.iter().map(String::as_str).collect();
-    let ranges: Vec<&[f32]> = parsed.ranges.iter().map(Vec::as_slice).collect();
-    theta_postflop::deals::check(&names, &ranges, &parsed.cfg.board, bunching)?;
+    parsed.check_deals(bunching)?;
     let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
     let aim = saving::Target::of(&args, beside.target.as_ref(), low_memory)?;
     let kind = match aim.evaluator.as_str() {
@@ -213,21 +241,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     let named = args.get("device").and_then(Value::as_str);
     let device = route::Device::asked(named)?;
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
-    let ask = twins::Ask {
-        players: parsed.ranges.len(),
-        kind,
-        algorithm,
-        packed: compress,
-        low_memory,
-        payoff: if !parsed.chip_ev {
-            twins::Payoff::Tournament
-        } else if parsed.payoff.rake.is_some() {
-            twins::Payoff::Rake
-        } else {
-            twins::Payoff::Chips
-        },
-        bunching: bunching.is_some(),
-    };
+    let ask = parsed.asks(kind, algorithm, compress, low_memory, bunching.is_some());
     suits::written_out(&mut parsed, &ask, max_mem, args.get("load").and_then(Value::as_str))?;
     let parsed = parsed;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
@@ -243,7 +257,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             Some(path) if args.get("compress").is_none_or(|c| c.is_null() || c == "auto") => theta_postflop::multiway::save::Index::read_file(path)?.meta["compressed"].as_bool(),
             _ => None,
         };
-        let new = |compress| theta_postflop::multiway::inputs::Spot { tree: &parsed.cfg, ranges: &parsed.ranges, payoff: &parsed.payoff }.game(kind, max_mem, compress);
+        let new = |compress| parsed.new_game(kind, max_mem, compress);
         let build = || match saved.map(|c| new(Some(c))) {
             Some(Ok(g)) => Ok(g),
             _ => new(compress),
@@ -260,9 +274,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             }
             g.set_last_iterate();
         }
-        if let Some(b) = bunching {
-            g.set_bunching(b.folded(), &|m| b.rho_mask(m))?;
-        }
+        count_folded(&mut g, bunching)?;
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
             let a = theta_postflop::multiway::tree::find_mut(&mut g.root, &l.line, parsed.cfg.chip)?;

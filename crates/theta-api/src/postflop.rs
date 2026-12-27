@@ -227,8 +227,18 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     multiway_of(args, None)
 }
 
-/// `file`: the game of a file and how it was solved, which win over what `args` name.
-fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::Target)>) -> Result<Output, String> {
+/// A call of `postflop_solve_multiway` as its solve reads it.
+struct Call {
+    /// With the files the arguments name read, nothing else changed (a save keeps these).
+    given: Value,
+    /// For `multiway`: without what is read here.
+    args: Value,
+    /// `bunching` as asked, and where it counts.
+    asked: Option<Value>,
+    bunching: Option<Value>,
+}
+
+fn read_call(args: &Value, of_a_file: bool) -> Result<Call, String> {
     if !args.is_object() {
         return Err("invalid arguments: an object".into());
     }
@@ -238,18 +248,10 @@ fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::T
         }
     }
     // Files the arguments name, read once: the solve and the save's settings see the same content.
-    let mut args = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
-    keep_loaded_fgs_depth(&mut args)?;
-    let args = &args;
+    let mut given = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
+    keep_loaded_fgs_depth(&mut given)?;
     // (A file's rake and caps are in its list: today's preset by that name is no matter of it.)
-    let mut a = if file.is_some() { args.clone() } else { with_cash(args)? };
-    if a.get("save").is_some_and(|s| !s.is_null()) {
-        // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
-        // rebuilds the game from them.
-        let mut settings = args.clone();
-        multiway::without_the_call(&mut settings);
-        a["save_settings"] = settings;
-    }
+    let mut a = if of_a_file { given.clone() } else { with_cash(&given)? };
     a.as_object_mut().unwrap().remove("cash");
     let asked = a.as_object_mut().unwrap().remove("bunching");
     a.as_object_mut().unwrap().remove("seats");
@@ -257,6 +259,19 @@ fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::T
         Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
         _ => None,
     };
+    Ok(Call { given, args: a, asked, bunching })
+}
+
+/// `file`: the game of a file and how it was solved, which win over what `args` name.
+fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::Target)>) -> Result<Output, String> {
+    let Call { given, args: mut a, asked, bunching } = read_call(args, file.is_some())?;
+    if a.get("save").is_some_and(|s| !s.is_null()) {
+        // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
+        // rebuilds the game from them.
+        let mut settings = given;
+        multiway::without_the_call(&mut settings);
+        a["save_settings"] = settings;
+    }
     let (inputs, target) = file.unzip();
     let beside = multiway::Beside { inputs, folds: bunching.clone(), target };
     let out = match bunching {
