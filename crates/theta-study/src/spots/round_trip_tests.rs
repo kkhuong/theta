@@ -1203,3 +1203,35 @@ fn a_tree_built_by_upi_is_not_saved_as_the_spots() {
         }
     }
 }
+
+/// A command that leaves the game as it is leaves the spot as it is: its pot of 10.5 (Pio's text says whole chips), what the prizes make of it, its file. One that
+/// only sets the pot of the next tree too (until 2026-12-27 the file had the worth of that pot, and was said to be paid otherwise).
+#[test]
+fn a_command_that_changes_nothing_leaves_the_spot() {
+    let d = theta_runtime::tempdir::TempDir::new("upi-reads");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    for icm in [false, true] {
+        for commands in ["show_node r:0", "calc_results", "set_pot 0 0 60", "set_eff_stack 7", "set_board As Kd 2c"] {
+            let mut a = request("f32", "full", "none", "cpu");
+            (a.pot, a.stack) = (10.5, 20.25);
+            if icm {
+                a.equity = serde_json::from_value(json!({"model": "icm", "payouts": [50, 30, 20]})).unwrap();
+                a.table = serde_json::from_value(json!({"stacks": [20.25, 90], "other_stacks": [40]})).unwrap();
+            }
+            let h = register(None, build_and_solve(&a, None).unwrap().0);
+            let shown = || {
+                let spot = get(&h).unwrap();
+                let mut spot = spot.lock().unwrap();
+                json!([spot.pot, spot.stack, spot.tree_stack, spot.board, results_json(&spot), read(&mut spot)])
+            };
+            let before = shown();
+            upi(&json!({"handle": h, "commands": commands})).unwrap();
+            assert_eq!(shown(), before, "{commands}, ICM {icm}");
+            save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
+            let open = load_spot(&file, false, None).unwrap();
+            assert!(open.file_notes.is_empty(), "{commands}, ICM {icm}: {:?}", open.file_notes);
+            assert_eq!(open.pot, 10.5);
+            spots().remove(&h);
+        }
+    }
+}

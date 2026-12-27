@@ -503,7 +503,10 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
         AnteType::BigBlindAnteFirst => "bb_ante_first",
         AnteType::BigBlindBlindFirst => "bb_blind_first",
     };
-    out.insert("ante_type".into(), json!(ante_type));
+    // (Nobody says who posts nothing: a call that raises the ante has to.)
+    if !theta_preflop::named::payer(&setup, &model).is_null() {
+        out.insert("ante_type".into(), json!(ante_type));
+    }
     let straddle = match setup.straddle {
         Straddle::Off => "off",
         Straddle::Single => "single",

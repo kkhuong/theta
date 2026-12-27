@@ -231,7 +231,7 @@ impl Save {
     pub fn spell_out(&mut self, setup: &HandSetup, model: &EquityModel) {
         let tree = |k: &str| self.settings.get(k).cloned().unwrap_or(Value::Null);
         self.game = json!({
-            "kind": "a hand before the flop, solved by sampling", "table": named::table(setup), "payoff": named::payoff(setup, model),
+            "kind": "a hand before the flop, solved by sampling", "table": named::table(setup, model), "payoff": named::payoff(setup, model),
             "tree": tree("treeconfig"), "bunching": "none", "method": self.game["method"].take(),
         });
         self.notes.tournament = named::tournament(setup, model, 0.0, false, &self.notes.tournament);

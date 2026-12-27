@@ -350,8 +350,8 @@ impl Inputs {
     /// payoffs take for nothing), or more chips put in than there are in the pot.
     fn fits(&self) -> Result<(), String> {
         let Some(t) = &self.payoffs else { return Ok(()) };
-        // (The tree's own amounts may be rounded to its bets' unit, the table's to the parts it counts.)
-        let near = self.tree.chip_unit.max(2.0 / t.parts_of_a_chip.max(1) as f64) + 1e-9;
+        // (The table's amounts are rounded to the parts it counts; what each put in may be typed, as 6.67 of 20.)
+        let near = 2.0 / t.parts_of_a_chip.max(1) as f64 + 1e-9;
         let stack = self.tree.stacks.iter().copied().fold(f64::INFINITY, f64::min);
         for (&s, who) in t.seats.iter().zip(["OOP", "IP"]) {
             let behind = t.behind.get(s).copied().unwrap_or(0.0);
@@ -360,7 +360,7 @@ impl Inputs {
             }
         }
         let put_in = t.stacks.iter().zip(&t.behind).map(|(a, b)| a - b);
-        if put_in.clone().any(|x| x < -near) || put_in.clone().sum::<f64>() > self.tree.pot + near {
+        if put_in.clone().any(|x| x < -near) || put_in.clone().sum::<f64>() > self.tree.pot + near.max(self.tree.pot / 100.0) {
             return Err(format!("the table's players put in {} and the pot is {}: their stacks are the chips behind and what each put into it", put_in.sum::<f64>(), self.tree.pot));
         }
         Ok(())
@@ -491,6 +491,7 @@ mod tests {
             assert!(e.contains(why), "{why}: {e}");
         };
         refused("less than the effective stack 200", &|v| v["tree"]["stacks"] = json!([200, 200]));
+        refused("less than the effective stack 200", &|v| (v["tree"]["stacks"], v["tree"]["chip_unit"]) = (json!([200, 200]), json!(100)));
         refused("the pot is 60", &|v| v["tree"]["pot"] = json!(60));
         refused("no pair of live hands can be dealt", &|v| v["hands"] = json!([[[1.0, "AcAd"]], [[1.0, "AcAh"]]]));
         refused("no pair of live hands can be dealt", &|v| {

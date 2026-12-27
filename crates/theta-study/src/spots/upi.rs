@@ -68,8 +68,11 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             spot.upi_touched = true;
             let thetas = spot.fast;
             let r = run(&mut spot.engine, thetas);
-            // The commands may have built, solved or loaded a tree: refresh what the node reports use.
-            if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
+            // The commands may have built, solved or loaded a tree: refresh what the node reports use. A spot whose game is still its list's keeps its own
+            // words: Pio's text has whole chips only, and the pot of the next tree (`set_pot`), which is not this one's.
+            let list = spot.inputs.clone();
+            let same = list.is_some_and(|i| i.still(&mut spot.engine).is_ok());
+            if let Ok((pot, stack, board)) = if same { Err(String::new()) } else { read_params(&mut spot.engine) } {
                 if pot > 0.0 {
                     (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }

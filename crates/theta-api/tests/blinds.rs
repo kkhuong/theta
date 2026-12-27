@@ -479,3 +479,46 @@ fn a_list_that_plays_the_next_hands_says_its_ante() {
         }
     }
 }
+
+/// A hand's arguments, taken from its file, say who posts an ante only where somebody did: with the ante raised there, the call is refused until it is said.
+#[test]
+fn a_hands_arguments_name_no_payer_of_nothing() {
+    std::env::set_var("THETA_CACHE", "off");
+    let d = theta_runtime::tempdir::TempDir::new("no-payer");
+    for format in ["theta", "hrcz"] {
+        let file = d.join(format!("x.{format}")).to_string_lossy().into_owned();
+        let hand = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1,
+            "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "save": file});
+        theta_api::call("nash", &hand).unwrap();
+        let args = theta_api::call("hand_config", &json!({"path": file})).unwrap().json["nash"].clone();
+        assert!(args["ante"] == 0.0 && args.get("ante_type").is_none(), "{format}: {args}");
+        let raised = with(&args, json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": {"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 1}}}));
+        for call in [with(&args, json!({"ante": 1})), raised] {
+            assert!(theta_api::call("nash", &call).unwrap_err().contains("ante_type"), "{format}: {call}");
+        }
+        if format == "theta" {
+            let (words, _) = meta(&file);
+            assert_eq!((&words["game"]["table"]["ante_type"], &words["tournament"]["ante_type"]), (&Value::Null, &Value::Null));
+        }
+    }
+}
+
+/// What each put into the pot is typed or divided by a page, and rounded: 6.67 three times in a pot of 20, a third of it to four places beside a stack of five.
+#[test]
+fn chips_put_in_may_be_rounded_by_hand() {
+    std::env::set_var("THETA_CACHE", "off");
+    let d = theta_runtime::tempdir::TempDir::new("put-in");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let icm = json!({"model": "icm", "payouts": [50, 30, 20]});
+    let pot = |stack: f64, put_in: f64| {
+        let mut a = with(&three(), json!({"equity": icm, "big_blind": 1, "small_blind": 0.5, "save": file}));
+        a["players"].as_array_mut().unwrap().iter_mut().for_each(|p| p["invested"] = json!(put_in));
+        a["players"][0]["stack"] = json!(stack);
+        a
+    };
+    for (stack, put_in) in [(22.125, 6.67), (22.33333, 6.6667)] {
+        theta_api::call("postflop_solve_multiway", &pot(stack, put_in)).unwrap_or_else(|e| panic!("{put_in}: {e}"));
+        theta_api::call("postflop_load_multiway", &json!({"file": file})).unwrap();
+    }
+    assert!(theta_api::call("postflop_solve_multiway", &pot(22.125, 7.0)).unwrap_err().contains("put in 21"));
+}

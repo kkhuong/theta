@@ -108,3 +108,5 @@ And a save asks the game that was built, not the settings of the next one: with 
 ## Step 14: a file says its ante
 
 The owner: an ante is never guessed. The calls do it since 56bdc25ef; a list does now. FGS, the continuation model and every hand before the flop refuse `ante` null (it was played as 0), and an ante above 0, now or at the raised level, without `ante_type`, by the field's name. `ante_type` is null where nobody said it and nothing is posted: "every_player" stood there, which nobody had said. No number changes. Test: `a_list_that_plays_the_next_hands_says_its_ante`.
+
+Three readers' finds on steps 13 and 14, mended in one commit: what each player put in may be rounded by hand (6.67 three times in a pot of 20; 1 % of the pot); a tree's stack may be two counted parts over what is behind, not a whole bet unit; after a `upi` command that leaves the game as it is the spot keeps its own pot (Pio's text has whole chips, so 10.5 was lost, and `set_pot` gave the file the worth of the next tree's pot); a hand's arguments and a file's words name no payer of an ante of 0.
