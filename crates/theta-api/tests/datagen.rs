@@ -851,6 +851,107 @@ fn check_secret_reports_the_account_and_scope_without_the_token() {
     assert!(!mock.seen.lock().unwrap().iter().any(|r| r.target.ends_with("/commit/main")), "the probe must never commit");
 }
 
+/// A server's answer longer than the 500 characters shown, its 500th byte inside a character, and the token across that place.
+#[test]
+fn a_long_error_page_is_cut_between_characters_and_after_the_token_is_taken_out() {
+    let answer = |page: String| {
+        let hub = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = hub.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut s in hub.incoming().flatten() {
+                if read_request(&mut s).is_some() {
+                    respond(&mut s, 404, "", &page);
+                }
+            }
+        });
+        let scratch = TempDir::new("datagen-long");
+        let mut store = HubStore::new(format!("http://127.0.0.1:{port}"), "owner/x".into(), HfToken::new(TOKEN.into()).unwrap(), scratch.path().to_path_buf()).unwrap();
+        store.backoff = vec![];
+        store.commit(&[], "x").unwrap_err()
+    };
+    let e = answer(format!("x{}", "\u{e9}".repeat(600)));
+    assert!(e.contains("HTTP 404") && e.ends_with('\u{e9}'), "{e}");
+    let e = answer(format!("{}{TOKEN}", "x".repeat(495)));
+    assert!(!e.contains(&TOKEN[..5]), "{e}");
+}
+
+/// A solve that panics is a failed record, and the slot goes on after it; three in a row are a broken program, which stops.
+#[test]
+fn a_panic_in_a_solve_is_a_failed_record_and_the_slot_goes_on() {
+    let (work, hub) = (TempDir::new("datagen-xw"), TempDir::new("datagen-xh"));
+    let store = DryRunStore { root: hub.path().to_path_buf() };
+    let calls = std::sync::atomic::AtomicU64::new(0);
+    let solve = |i: &form::Spot| -> Result<Solved, String> {
+        match calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+            1 | 4.. => panic!("no room in /srv/somebody/tree"),
+            _ => fake_solve(i),
+        }
+    };
+    let mut o = opts(work.path(), 1, 1, 0, 1);
+    o.max_spots = Some(3);
+    let s = worker::run(&o, mixes(), blocks(), &store, &solve, "cpu").unwrap();
+    assert_eq!((s.state.as_str(), s.made, s.skipped), ("limit", 3, 1));
+    let recs = stored(hub.path());
+    let error = |k: usize| recs[k].1["error"].as_str().unwrap_or("").to_string();
+    assert!(error(0).is_empty() && error(1).starts_with("solve panicked") && error(2).is_empty());
+    assert!(!recs[1].1.to_string().contains("somebody"));
+    o.max_spots = Some(100);
+    let e = worker::run(&o, mixes(), blocks(), &store, &solve, "cpu").unwrap_err();
+    assert!(e.contains("3 spots in a row"), "{e}");
+    assert_eq!(stored(hub.path()).len(), 3 + 4, "what was finished is stored");
+    let st: worker::Status = serde_json::from_slice(&std::fs::read(hub.path().join("status/1-1-0.json")).unwrap()).unwrap();
+    assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("solver-failed")));
+}
+
+/// A number that gives no spot is passed over and counted: it stops the slot neither now nor at the next start.
+#[test]
+fn a_number_without_a_spot_is_passed_over() {
+    let (work, hub) = (TempDir::new("datagen-nw"), TempDir::new("datagen-nh"));
+    let store = DryRunStore { root: hub.path().to_path_buf() };
+    // No spot of this recipe pays what its tags say.
+    let solves = std::sync::atomic::AtomicU64::new(0);
+    let solve = |i: &form::Spot| -> Result<Solved, String> {
+        solves.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        fake_solve(i)
+    };
+    let mut ms = mixes().to_vec();
+    let m = ms.iter_mut().find(|m| m.id() == 1).unwrap();
+    m.tags.payoff = "icm".into();
+    let e = worker::run(&opts(work.path(), 1, 1, 0, 1), &ms, blocks(), &store, &solve, "cpu").unwrap_err();
+    assert!(e.contains("3 spots in a row") && solves.into_inner() == 0, "{e}");
+    let st: worker::Status = serde_json::from_slice(&std::fs::read(work.path().join("status/1-1-0.json")).unwrap()).unwrap();
+    assert_eq!((st.skipped_by_reason.get("no spot"), st.next_number), (Some(&3), Some(16_777_216 + 3)));
+}
+
+/// A worker that stops on an error closes and uploads what it finished, and its status file says a code, not the text.
+#[test]
+fn an_early_stop_stores_the_finished_records_and_the_status_has_no_paths() {
+    let (work, hub) = (TempDir::new("datagen-ew"), TempDir::new("datagen-eh"));
+    let store = DryRunStore { root: hub.path().to_path_buf() };
+    let calls = std::sync::atomic::AtomicU64::new(0);
+    let solve = |i: &form::Spot| -> Result<Solved, String> {
+        let mut s = fake_solve(i)?;
+        // The third record is one its own check refuses, and from the fifth on every one.
+        if [2, 4, 5, 6].contains(&calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            s.outputs.solved_with.algorithm = "another".into();
+        }
+        Ok(s)
+    };
+    let o = opts(work.path(), 1, 1, 0, 1);
+    let e = worker::run(&o, mixes(), blocks(), &store, &solve, "cpu").unwrap_err();
+    assert!(e.contains("3 spots in a row"), "{e}");
+    let recs = stored(hub.path());
+    let failed: Vec<bool> = recs.iter().map(|r| r.1["error"].as_str().is_some_and(|e| e.starts_with("own check refused: ") && r.1["outputs"].is_null())).collect();
+    assert_eq!(failed, [false, false, true, false, true, true, true], "a refused record is a failed one, and the slot goes on");
+    assert!(!work.path().join("mix-1/block-1/slot-0-of-1/partial.jsonl").exists());
+    let status = std::fs::read_to_string(hub.path().join("status/1-1-0.json")).unwrap();
+    let st: worker::Status = serde_json::from_str(&status).unwrap();
+    assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("solver-failed")));
+    for (e, code) in [("LFS batch: HTTP 503: /home/x", "upload-http-503"), ("/home/x: no space", "upload-failed"), ("a: refused before upload: b", "upload-refused")] {
+        assert_eq!(worker::error_code("upload", e), code);
+    }
+}
+
 #[test]
 fn a_failed_upload_keeps_the_shard_for_the_next_run_and_redacts_errors() {
     let (work, scratch) = (TempDir::new("datagen-fw"), TempDir::new("datagen-fs"));
@@ -874,7 +975,7 @@ fn a_failed_upload_keeps_the_shard_for_the_next_run_and_redacts_errors() {
     let ready: Vec<PathBuf> = std::fs::read_dir(work.path().join("mix-1/block-1/slot-0-of-1/ready")).unwrap().flatten().map(|e| e.path()).collect();
     assert_eq!(ready.len(), 2);
     let st: worker::Status = serde_json::from_slice(&std::fs::read(work.path().join("status/1-1-0.json")).unwrap()).unwrap();
-    assert_eq!((st.state.as_str(), st.pending_shards), ("error", 2));
+    assert_eq!((st.state.as_str(), st.pending_shards, st.last_error.as_deref()), ("error", 2, Some("upload-failed")));
     // Fixed: the next run uploads them first, then goes on after them.
     std::fs::remove_file(hub.path().join("data")).unwrap();
     o.max_spots = Some(1);

@@ -276,6 +276,9 @@ impl Drawn {
             if stacks.len() < n || stacks[..n] != behind[..] || p.players_left != Some(stacks.len() as u32) {
                 return Err("payoff.stacks_bb must start with the players' chips behind and count players_left stacks".into());
             }
+            if t.seats.is_some_and(|s| s as usize > stacks.len()) {
+                return Err(format!("table.seats {:?} with {} players left: everyone dealt in is still in the tournament", t.seats, stacks.len()));
+            }
             if ladder.is_empty() || ladder.iter().any(|x| !(x.is_finite() && *x >= 0.0)) || stacks.iter().any(|x| !(x.is_finite() && *x > 0.0)) {
                 return Err("payoff: prizes at least 0 and stacks above 0".into());
             }

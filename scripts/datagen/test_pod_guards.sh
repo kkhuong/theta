@@ -9,6 +9,11 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 FAILS=0
 ok() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; FAILS=$((FAILS + 1)); }
+for v in MIX BLOCK SLOT OF; do
+  out=$(env THETA_DATAGEN_MIX=1 THETA_DATAGEN_BLOCK=1 THETA_DATAGEN_SLOT=0 THETA_DATAGEN_OF=2 "THETA_DATAGEN_$v=" THETA_DATAGEN_PLAN_ONLY=1 bash "$POD" 2>&1); code=$?
+  case "$code $out" in 11*"THETA_DATAGEN_$v must be a number"*) ok "no $v: refused" ;; *) bad "no $v: exit $code: $out" ;; esac
+done
+export THETA_DATAGEN_MIX=1 THETA_DATAGEN_BLOCK=1 THETA_DATAGEN_SLOT=0 THETA_DATAGEN_OF=2
 printf 'MemTotal: 64000000 kB\nMemAvailable:    2097152 kB\n' > "$T/low"
 printf 'MemTotal: 64000000 kB\nMemAvailable:   33554432 kB\n' > "$T/high"
 printf 'MemTotal: 64000000 kB\n' > "$T/none"
