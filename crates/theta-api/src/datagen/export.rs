@@ -4,14 +4,14 @@
 //! tournament net adds `tournament_features` (the payoffs' own value of the stacks after the hand). A net of another shape
 //! starts from the same record: per-combo values, the exact board, both ranges, every decision before the next card.
 //!
-//! A line is what `leafnet_data` (two players) and `leafnet3_data` (three) write, so today's trainers read it.
+//! The trainers read these lines and no others: each has the number of its form and says what it was made for (`made_for`).
 
 use super::arrays;
 use super::form::{Spot, View};
 use super::record::Record;
 use serde_json::{json, Value};
 use theta_preflop::hands::{combos, NUM_CLASSES};
-use theta_preflop::realize::leafnet::{icm_features, tournament_features, tournament_features_icm};
+use theta_preflop::realize::leafnet::{icm_features, LINE_FORM, tournament_features, tournament_features_icm};
 
 /// Each player's weight per hand class before the floor (the mean of a class's combos): the ranges a preflop solve hands to a net.
 /// The list has a hand outside the range at the floor (`beside.floor`): at the floor or under it is outside.
@@ -32,9 +32,6 @@ pub struct Labels {
 
 pub fn class_labels(r: &Record) -> Result<Labels, String> {
     let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
-    if o.level != "combo" {
-        return Err("class-level values: labels are the source's own".into());
-    }
     let (t, order, w) = (combos(), arrays::unblocked_combos(&arrays::board_cards(&v.board)?), &v.weights);
     let zero = || vec![vec![0.0; NUM_CLASSES]; v.weights.len()];
     let mut l = Labels { delta: zero(), checkdown: zero(), weight: zero() };
@@ -70,11 +67,11 @@ pub fn tour_features(s: &Spot, v: &View) -> Result<[[f64; 4]; 2], String> {
 /// One record as a trainer's line.
 pub fn trainer_line(r: &Record) -> Result<Value, String> {
     let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
-    let (l, ranges, run, b) = (class_labels(r)?, class_ranges(&v, r.spot.beside.floor), r.spot.run()?, &r.spot.beside);
+    let (l, ranges, run, b) = (class_labels(r)?, class_ranges(&v, r.spot.beside.floor), &r.spot.run, &r.spot.beside);
     let s = &o.solved_with;
     let list = r.spot.inputs.json();
     let mut line = json!({
-        "n": r.n, "mix": r.mix, "net": r.tags.net, "pot_players": v.weights.len(), "payoff": v.payoff, "start": v.street(), "flop": v.board,
+        "form": LINE_FORM, "n": r.n, "mix": r.mix, "net": r.tags.net, "pot_players": v.weights.len(), "payoff": v.payoff, "start": v.street(), "flop": v.board,
         "pot": v.pot, "spr": v.eff_stack() / v.pot, "delta": l.delta, "weight": l.weight, "checkdown": l.checkdown,
         "exploitability_pct": o.exploitability_pct, "iterations": o.iterations, "seconds": o.seconds,
         "blinds": [list["small_blind"], list["big_blind"]], "ante": v.ante.0, "ante_type": v.ante.1,
@@ -97,7 +94,7 @@ pub fn trainer_line(r: &Record) -> Result<Value, String> {
     (line["oop"], line["ip"]) = (json!(ranges[0]), json!(ranges[1]));
     let behind = [v.behind[0], v.behind[1]];
     if v.payoff == "icm" {
-        let kind = b.draw.as_ref().and_then(|d| d.provenance["tournament_kind"].as_str()).unwrap_or("tournament").to_string();
+        let kind = b.draw.provenance["tournament_kind"].as_str().unwrap_or("tournament").to_string();
         // The trainers read prizes as shares of what is paid.
         let sum: f64 = v.payouts.iter().sum();
         let payouts: Vec<f64> = v.payouts.iter().map(|x| x / sum).collect();

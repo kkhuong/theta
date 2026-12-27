@@ -39,7 +39,7 @@ pub fn mix(id: u32) -> &'static Mix {
 /// even share of the pot and the last one's `value` less (so chips still add up), the best responses half the target above
 /// them (`converged`), or three times the target.
 pub fn fake_outputs(i: &Spot, value: f64, converged: bool) -> Outputs {
-    let (v, s) = (i.view().unwrap(), i.run().unwrap());
+    let (v, s) = (i.view().unwrap(), &i.run);
     let order = arrays::unblocked_combos(&arrays::board_cards(&v.board).unwrap());
     let (n, k) = (order.len(), v.weights.len());
     let weights = &v.weights;
@@ -128,7 +128,6 @@ pub fn record_of(mx: &Mix, n: u64, spot: Spot) -> Record {
         machine: "test".into(),
         started: 1.0,
         finished: 2.0,
-        imported: None,
         sha256: String::new(),
     }
 }
@@ -147,7 +146,7 @@ pub fn edit_list(s: &mut Spot, f: impl FnOnce(&mut serde_json::Value)) {
 
 /// Another cap of the iterations and, where given, another accuracy (% of the pot).
 pub fn cut(s: &mut Spot, max_iterations: u32, accuracy_pct: Option<f64>) {
-    let t = &mut s.run.as_mut().unwrap().target;
+    let t = &mut s.run.target;
     (t.max_iterations, t.accuracy_pct) = (max_iterations, accuracy_pct.unwrap_or(t.accuracy_pct));
 }
 

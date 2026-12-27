@@ -16,11 +16,11 @@ use theta_postflop::solver::BuildOptions;
 /// pot-sized swing (`prize = v * (win - lose) / pot + lose`, `run.pot_worth`, [`form::PotWorth::lose_win`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Outputs {
-    /// "combo", or "class" (169 per player: imported class-level data, `ev` and `checkdown` only).
+    /// "combo": every value is one combo's.
     pub level: String,
     pub combo_order: String,
     pub n: usize,
-    /// The game that was solved, as built from `inputs`, in one number (`save::fingerprint_of`); empty: imported.
+    /// The game that was solved, as built from `inputs`, in one number (`save::fingerprint_of`).
     pub fingerprint: String,
     /// In the order of `inputs.hands`.
     pub players: Vec<PlayerOut>,
@@ -187,7 +187,7 @@ pub fn stalled(curve: &[(u32, f64)], iterations: u32) -> bool {
 
 /// Why a solve that ran with `got` is not the one asked for (None: it is). The GPU keeps f32 whatever the CPU keeps.
 pub fn not_as_asked(s: &Spot, v: &View, got: &SolvedWith, device: &str) -> Option<String> {
-    let Some(r) = &s.run else { return Some("nothing says how it was to be solved".into()) };
+    let r = &s.run;
     let gpu = device == "gpu";
     let same = [
         ("rules (THETA_COMPAT changes them)", s.inputs.rules(), got.rules.as_str()),
@@ -206,7 +206,7 @@ pub fn not_as_asked(s: &Spot, v: &View, got: &SolvedWith, device: &str) -> Optio
 pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
     s.solvable()?;
     let start = std::time::Instant::now();
-    let (v, r) = (s.view()?, s.run()?);
+    let (v, r) = (s.view()?, &s.run);
     // The values are in the units the record states: this machine must work out the same worth of the pot.
     let worth = s.inputs.pot_worth()?;
     if !form::same_worth(&r.pot_worth, &worth) {

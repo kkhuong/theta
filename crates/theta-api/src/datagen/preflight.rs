@@ -56,7 +56,7 @@ pub fn check(text: &str, in_history: &dyn Fn(&str) -> Option<bool>) -> Result<Ve
 fn self_checks() -> Vec<(String, bool, String)> {
     let b = super::blocks::Blocks::builtin();
     let reserved = b.reserved.iter().any(|r| r.from <= 9_000_000 && r.to >= 9_099_999);
-    let floor = super::mixes::builtin().iter().filter_map(|m| m.solve.as_ref()).all(|s| s.floor > 0.0);
+    let floor = super::mixes::builtin().iter().all(|m| m.solve.floor > 0.0);
     vec![
         ("self-reserved-range".into(), reserved, "blocks.json reserves 9,000,000-9,099,999".into()),
         ("self-floor-stored".into(), floor, "every solved mix states its floor; records store it (beside.floor; the list has every hand's weight after it)".into()),

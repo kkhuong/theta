@@ -1,5 +1,5 @@
-//! Trains the three-player leaf net (`theta_preflop::realize::leafnet3`) on the spots of theta-api's
-//! `leafnet3_data` and writes it as a theta data file (the heads-up trainer is `leafnet_train.rs`).
+//! Trains the three-player leaf net (`theta_preflop::realize::leafnet3`) on the three-player lines of
+//! `theta datagen export` (no others: `leafnet::refuse_other_kinds`) and writes it as a theta data file (the heads-up trainer is `leafnet_train.rs`).
 //!
 //!   cargo run --release -p theta-preflop --example leafnet3_train -- DATA.jsonl[,MORE.jsonl] OUT.tdat [EPOCHS] [NETS] [HIDDEN]
 //!
@@ -90,15 +90,15 @@ fn main() {
         lines.extend(
             file.lines()
                 .map_while(Result::ok)
-                .filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok())
-                .filter(|l| l.get("delta").is_some()),
+                .filter(|l| !l.trim().is_empty())
+                .map(|l| serde_json::from_str::<serde_json::Value>(&l).unwrap_or_else(|e| panic!("{path}: not a line of data: {e}"))),
         );
     }
     // A 3-way chip net: heads-up lines and ICM / FGS lines are refused.
-    if let Err(e) = theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 3, &["chip"]) {
+    let made_for = theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 3, &["chip"]).unwrap_or_else(|e| {
         eprintln!("{e}");
-        std::process::exit(2);
-    }
+        std::process::exit(2)
+    });
     let kind_path = std::env::var("LEAF3_KIND_DATA").unwrap_or("results/leafnet_2026-12-14/data_v2.jsonl".into());
     let kinds = kind_means(&kind_path);
     eprintln!("{} spots; kind means from {kind_path}: {} kinds", lines.len(), kinds.len());
@@ -273,7 +273,8 @@ fn main() {
     }
     let heldout_spots = lines.iter().filter(|l| l["n"].as_u64().unwrap_or(0) % 10 == 9).count();
     let meta = serde_json::json!({
-        "description": "theta's three-player leaf net: per hand class, postflop minus check-down value (share of the pot) of a three-way flop with chips behind, from exact single-flop 3-player solves of random spots (theta-api examples/leafnet3_data.rs)",
+        "description": "theta's three-player leaf net: per hand class, postflop minus check-down value (share of the pot) of a three-way flop with chips behind, from exact single-flop 3-player solves of random spots (theta datagen)",
+        "made_for": made_for,
         "players": 3,
         "data": data, "spots": lines.len(), "heldout_spots": heldout_spots, "rows": all.len(), "epochs": epochs, "hidden": hidden, "nets": n_nets,
         "tree": lines.first().map(|l| l["tree"].clone()).unwrap_or_default(),

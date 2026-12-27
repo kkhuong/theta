@@ -32,15 +32,13 @@ struct Read {
 }
 
 impl Read {
-    fn of(s: &Spot, o: &Outputs) -> Result<Read, Refusal> {
+    fn of(s: &Spot) -> Result<Read, Refusal> {
         let v = s.view().map_err(Refusal::Schema)?;
-        let worth = match s.run.as_ref().and_then(|r| r.pot_worth.as_ref()) {
+        let worth = match &s.run.pot_worth {
             Some(w) => w.lose_win().into_iter().map(|[lose, win]| (lose, win - lose)).collect(),
             None => vec![(0.0, v.pot); v.weights.len()],
         };
-        // (Imported data say themselves whether they reached their target.)
-        let target = s.run.as_ref().map_or(if o.converged { f64::INFINITY } else { 0.0 }, |r| r.target.accuracy_pct);
-        Ok(Read { v, worth, target })
+        Ok(Read { v, worth, target: s.run.target.accuracy_pct })
     }
 
     fn chips(&self) -> bool {
@@ -48,8 +46,8 @@ impl Read {
     }
 }
 
-pub fn check_outputs(s: &Spot, o: &Outputs, import: bool) -> Result<(), Refusal> {
-    let i = &Read::of(s, o)?;
+pub fn check_outputs(s: &Spot, o: &Outputs) -> Result<(), Refusal> {
+    let i = &Read::of(s)?;
     if o.players.len() != i.v.weights.len() {
         return Err(Refusal::Schema(format!("outputs for {} players, the list has {}", o.players.len(), i.v.weights.len())));
     }
@@ -58,9 +56,6 @@ pub fn check_outputs(s: &Spot, o: &Outputs, import: bool) -> Result<(), Refusal>
     }
     if o.converged && o.exploitability_pct > i.target * (1.0 + 1e-9) {
         return Err(Refusal::AboveTarget(format!("converged at {} % of the pot, target {} %", o.exploitability_pct, i.target)));
-    }
-    if import || o.level == "class" {
-        return class_level(i, o, import);
     }
     let board = arrays::board_cards(&i.v.board).map_err(Refusal::Schema)?;
     let order = arrays::unblocked_combos(&board);
@@ -317,29 +312,6 @@ fn twins(i: &Read, o: &Outputs, board: &[u8], order: &[usize]) -> Result<(), Ref
             let n = order.len();
             if let Some(k) = (0..s.len()).find(|&k| s[k].abs_diff(s[k / n * n + twin[k % n]]) > 655) {
                 return Err(Refusal::Twins(format!("after {:?}, {} plays {} {:.1} % of the time and its suit twin {:.1} %", d.line, arrays::combo_name(order[k % n]), d.actions[k / n], s[k] as f64 / 655.35, s[k / n * n + twin[k % n]] as f64 / 655.35)));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Imported class-level values: 169 per player, finite where the class is in the range and the board leaves it a combo.
-fn class_level(i: &Read, o: &Outputs, import: bool) -> Result<(), Refusal> {
-    if !import || o.level != "class" || o.n != 169 || !o.decisions.is_empty() {
-        return Err(Refusal::Schema("class-level outputs are for imported data only (169 per player, no decisions)".into()));
-    }
-    let t = combos();
-    let board = arrays::board_cards(&i.v.board).map_err(Refusal::Schema)?;
-    let open = |k: u16| !board.contains(&t.high[k as usize]) && !board.contains(&t.low[k as usize]);
-    for (p, po) in o.players.iter().enumerate() {
-        let w = &i.v.weights[p];
-        for (name, a) in [("ev", &po.ev), ("checkdown", &po.checkdown)] {
-            for (c, x) in arr(a, 169, name)?.iter().enumerate() {
-                let live: Vec<u16> = t.class_combos[c].iter().copied().filter(|&k| open(k)).collect();
-                let held = live.iter().any(|&k| w[k as usize] > 0.0);
-                if held && !x.is_finite() {
-                    return Err(Refusal::NanLabel(format!("player {p} {name} of class {c} (in the range) is not finite")));
-                }
             }
         }
     }

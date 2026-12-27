@@ -41,9 +41,7 @@ pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Value, St
         let spot = Spot::new(mix, n)?;
         let solve_at = |target: f64| {
             let mut s = spot.clone();
-            if let Some(r) = &mut s.run {
-                (r.target.max_iterations, r.target.accuracy_pct) = (o.max_iterations, target);
-            }
+            (s.run.target.max_iterations, s.run.target.accuracy_pct) = (o.max_iterations, target);
             solve::solve_spot(&s, o.device)
         };
         let reference = solve_at(o.reference)?;

@@ -337,6 +337,9 @@ impl Inputs {
         if a.algorithm.as_deref().is_some_and(|x| x != "theta") {
             return Err("the list of a call is of theta's own algorithm".into());
         }
+        if a.bunching.as_ref().is_some_and(|b| b["by_default"] == true && b["method"] != "none") {
+            return Err("bunching: name the method and the count (a solve that chooses its own may settle on another than the list would say)".into());
+        }
         check_amounts(&a)?;
         let (seated, _) = seat_and_pay(&a)?;
         let (_, list) = read_inputs(&mut Engine::new(), &a, true, seated.as_ref(), folded_of(&a)?)?;

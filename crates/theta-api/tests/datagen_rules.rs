@@ -120,7 +120,7 @@ fn labels_of_another_solver_or_of_a_changed_checkout_are_refused() {
     assert!(check(&trial, &Expect::default()).is_ok());
     assert_eq!(refusal(&trial, &TRAIN), "wrong_labels");
     let mut v: serde_json::Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
-    v["mixes"][1]["status"] = json!("open");
+    v["mixes"][0]["status"] = json!("open");
     let open = mixes::parse(&v.to_string()).unwrap();
     assert_eq!(validate_line(&line(&trial), &open, blocks(), &Expect::default()).unwrap_err().code(), "wrong_labels");
 }
@@ -159,7 +159,7 @@ fn symmetric(m: u32) -> u64 {
 }
 
 fn draw_board(m: u32, n: u64) -> String {
-    mix(m).draw.as_ref().unwrap().drawn(n).unwrap().board
+    mix(m).draw.drawn(n).unwrap().board
 }
 
 #[test]
@@ -246,7 +246,7 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     let spot = |board: &str| json!({"board": board, "pot_bb": 5.5, "players": [{"seat": "BB", "behind_bb": 20.0, "range": "22+,A2+,K9s+"}, {"seat": "BTN", "behind_bb": 31.5, "range": "55+,ATs+,KQo"}],
         "table": {"seats": 5, "ante": {"kind": "bb", "bb": 1.0}, "blinds": {"sb": 0.5, "bb": 1.0, "dead_sb": false, "straddle": null, "other_dead_bb": 0.0}, "stacks_bb": null, "places": null, "moving_button": false},
         "payoff": payoff});
-    let text = format!("{}\n{}\n", spot("Ks7d2c"), spot("Qh8h3d9s"));
+    let text = format!("{}\n{}\n", spot("Ks7d2c"), spot("Qh8h3d"));
     let sum = mixes::sha256_hex(text.as_bytes());
     // The recipe: a trial kind's, its draw the list.
     let kinds: serde_json::Value = serde_json::from_str(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
@@ -305,13 +305,13 @@ fn up_to_ten_players_read() {
         s.inputs = theta_api::datagen::form::List::parse(&l).unwrap();
         s.beside.players = (0..n).map(|p| theta_api::datagen::form::Person { seat: format!("S{p}"), ..s.beside.players[p % 2].clone() }).collect();
         s.beside.seats = Some(10);
-        s.run.as_mut().unwrap().target.accuracy_of = theta_api::datagen::form::accuracy_of(n, "chip").into();
+        s.run.target.accuracy_of = theta_api::datagen::form::accuracy_of(n, "chip").into();
         s.check().unwrap();
         let rec = record_of(mix(1), 33, s);
         assert!(rec.requires.contains(&format!("players:{n}")));
-        let record::Read::Record(back, unknown) = record::read_line(&line(&rec)).unwrap() else { panic!() };
+        let (back, unknown) = record::read_line(&line(&rec)).unwrap();
         assert!(unknown.is_empty() && back.spot.beside.players.len() == n && back.spot == rec.spot);
-        theta_api::datagen::facts::check_outputs(&back.spot, back.outputs.as_ref().unwrap(), false).unwrap_or_else(|e| panic!("{n}: {e}"));
+        theta_api::datagen::facts::check_outputs(&back.spot, back.outputs.as_ref().unwrap()).unwrap_or_else(|e| panic!("{n}: {e}"));
         assert!(rec.spot.solvable().is_err(), "{n} players at 16 bits");
     }
 }

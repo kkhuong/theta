@@ -77,12 +77,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let spots: u64 = args.first().and_then(|x| x.parse().ok()).unwrap_or(200);
     let (mut seen, mut leaf) = (Vec::new(), None);
-    for m in mixes::builtin().iter().filter(|m| m.draw.is_some()) {
-        let s = m.solve.as_ref().unwrap();
+    for m in mixes::builtin().iter() {
+        let s = &m.solve;
         leaf.get_or_insert(s);
         let mut f = Found::default();
         for n in 0..spots {
-            let d = m.draw.as_ref().unwrap().drawn(n).unwrap();
+            let d = m.draw.drawn(n).unwrap();
             if d.players.len() == 2 {
                 check(&d.board, d.pot_bb, d.players[0].1.min(d.players[1].1), s, &mut f);
             }

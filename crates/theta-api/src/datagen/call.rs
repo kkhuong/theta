@@ -154,9 +154,9 @@ mod tests {
     fn every_kind_is_a_call_the_operations_take() {
         theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
         assert!(!draw_v3::STAGES.is_empty());
-        for m in kinds().iter().chain(mixes::builtin()).filter(|m| m.draw.is_some()) {
-            let (s, e) = (m.solve.as_ref().unwrap(), m.engine.as_ref().unwrap());
-            let d = m.draw.as_ref().unwrap().drawn(3).unwrap();
+        for m in kinds().iter().chain(mixes::builtin()) {
+            let (s, e) = (&m.solve, &m.engine);
+            let d = m.draw.drawn(3).unwrap();
             let n = d.players.len();
             let (op, mut a) = call(&d, s, e).unwrap_or_else(|x| panic!("mix {}: {x}", m.id()));
             a.as_object_mut().unwrap().extend(run(n, s, e, 40).unwrap().as_object().unwrap().clone());
@@ -176,8 +176,8 @@ mod tests {
     fn a_setting_of_the_spot_is_a_setting_of_the_call() {
         let ms = kinds();
         let m = ms.iter().find(|m| m.tags.payoff == "icm" && m.tags.pot_players == 2 && m.tags.start == "flop").unwrap();
-        let d = m.draw.as_ref().unwrap().drawn(1).unwrap();
-        let of = |d: &Drawn| call(d, m.solve.as_ref().unwrap(), m.engine.as_ref().unwrap()).unwrap().1;
+        let d = m.draw.drawn(1).unwrap();
+        let of = |d: &Drawn| call(d, &m.solve, &m.engine).unwrap().1;
         let first = of(&d);
         let edits: [fn(&mut Drawn); 8] = [
             |d| d.table.ante.bb += 0.5,

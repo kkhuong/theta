@@ -11,7 +11,7 @@
 use super::blocks::{Blocks, Slot};
 use super::form::Spot;
 use super::hub::Store;
-use super::mixes::{Kind, Mix};
+use super::mixes::Mix;
 use super::record::{self, Expect, Record};
 use super::shard::{self, ShardName};
 use super::solve::Solved;
@@ -271,11 +271,9 @@ fn ready_shards(dir: &Path, o: &Options, kind: &str) -> Vec<ShardName> {
 /// Runs the worker until the block is done, a STOP, the limit, or an error.
 pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve: SolveFn, device: &str) -> Result<Summary, String> {
     let mix = super::mixes::find(mixes, o.mix).ok_or_else(|| format!("mix {} is not in mixes.json", o.mix))?;
-    match (mix.kind, mix.entry.status.as_str()) {
-        (Kind::Legacy, _) => return Err("mix 0 (legacy) is never generated again".into()),
-        (Kind::Import, _) => return Err(format!("mix {} is imported data (scripts/datagen/import_gtopen.sn), not solved by workers", o.mix)),
-        (_, "closed") => return Err(format!("mix {} is closed", o.mix)),
-        (_, "proposed") if !o.allow_proposed => return Err(format!("mix {} is only proposed (--allow-proposed for a trial)", o.mix)),
+    match mix.entry.status.as_str() {
+        "closed" => return Err(format!("mix {} is closed", o.mix)),
+        "proposed" if !o.allow_proposed => return Err(format!("mix {} is only proposed (--allow-proposed for a trial)", o.mix)),
         _ => {}
     }
     if mix.entry.status == "open" {
@@ -410,7 +408,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
         if o.stop_at.is_some_and(|s| t >= s) || o.max_spots.is_some_and(|m| made >= m) {
             break "limit";
         }
-        let Some(n) = slot.nth(i).filter(|&n| mix.draw.as_ref().is_some_and(|d| d.has(n))) else { break "finished" };
+        let Some(n) = slot.nth(i).filter(|&n| mix.draw.has(n)) else { break "finished" };
         run.status.next_number = Some(n);
         i += 1;
         if blocks.reserved(o.mix, n).is_some() {
@@ -514,7 +512,6 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
         machine: run.o.machine.clone(),
         started,
         finished: 0.0,
-        imported: None,
         sha256: String::new(),
     };
     match outcome {
@@ -534,7 +531,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
                 // back to f32 for wide ranges): kept as a failed record, never as labels.
                 rec.error = Some(format!("gpu sums: the solver used {:?}, GPU labels need split", out.gpu_sums));
             } else {
-                match super::facts::check_outputs(&rec.spot, &out.outputs, false) {
+                match super::facts::check_outputs(&rec.spot, &out.outputs) {
                     Ok(()) => rec.outputs = Some(out.outputs),
                     Err(r) => rec.error = Some(r.to_string()),
                 }

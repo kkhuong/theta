@@ -24,7 +24,7 @@ fn mixes() -> &'static [Mix] {
     mixes::builtin()
 }
 fn draw(m: u32, n: u64) -> Spot {
-    mix(m).draw.as_ref().unwrap().draw(n)
+    mix(m).draw.draw(n)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -33,12 +33,10 @@ fn draw(m: u32, n: u64) -> Spot {
 #[test]
 fn the_built_in_mixes_load_and_their_class_order_is_todays_strength_order() {
     // Mixes 6-8 are the int-v3 mixes (tests/datagen_v3.rs).
-    assert_eq!(mixes().len(), 9);
-    assert_eq!(mix(0).kind, mixes::Kind::Legacy);
-    assert_eq!(mix(5).kind, mixes::Kind::Import);
+    assert_eq!(mixes().iter().map(|m| m.id()).collect::<Vec<_>>(), [1, 2, 3, 4, 6, 7, 8]);
     let order = strength_order();
     for id in [1, 2, 3, 4, 6, 7, 8] {
-        assert_eq!(mix(id).draw.as_ref().unwrap().class_order(), order.as_slice(), "mix {id}");
+        assert_eq!(mix(id).draw.class_order(), order.as_slice(), "mix {id}");
     }
     // No mix is open before the pre-flight gate passes.
     if theta_api::datagen::preflight::run().is_err() {
@@ -53,15 +51,10 @@ fn an_edited_recipe_is_refused() {
     let e = mixes::parse(&edited).unwrap_err();
     assert!(e.contains("recipe edited"), "{e}");
     let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
-    v["mixes"][1]["recipe"]["solve"]["not_a_setting"] = json!(1);
-    v["mixes"][1]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][1]["recipe"]));
+    v["mixes"][0]["recipe"]["solve"]["not_a_setting"] = json!(1);
+    v["mixes"][0]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][0]["recipe"]));
     let e = mixes::parse(&v.to_string()).unwrap_err();
     assert!(e.contains("exactly the fields"), "{e}");
-    // An import without its licence attribution.
-    let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
-    v["mixes"][5]["recipe"]["source"].as_object_mut().unwrap().remove("attribution");
-    v["mixes"][5]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][5]["recipe"]));
-    assert!(mixes::parse(&v.to_string()).unwrap_err().contains("attribution"));
 }
 
 /// The numbers the fixture covers: 500 in a row from 0, and 500 spread over blocks 0-3.
@@ -187,7 +180,7 @@ fn a_good_record_passes() {
     for m in [1, 2, 3, 4] {
         let r = good_record(m, 16_777_216 + 5);
         let v = check(&r, &Expect { mix: Some(m), block: Some(1), slot: Some((0, 1)), ..Default::default() }).unwrap();
-        assert!(!v.failed && !v.unconverged && !v.legacy && v.n == 16_777_221, "mix {m}");
+        assert!(!v.failed && !v.unconverged && v.n == 16_777_221, "mix {m}");
     }
 }
 
@@ -242,7 +235,7 @@ fn refuses_inputs_that_do_not_redraw() {
         });
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         let mut r = good_record(m, 33);
-        r.spot.beside.draw.as_mut().unwrap().provenance["width_bp"][0] = json!(1);
+        r.spot.beside.draw.provenance["width_bp"][0] = json!(1);
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         // The ante, who pays it, a blind; how it is run.
         for (k, x) in [("ante", json!(0.5)), ("ante_type", json!("every_player")), ("small_blind", json!(0.25))] {
@@ -252,7 +245,7 @@ fn refuses_inputs_that_do_not_redraw() {
         }
         for f in [(|r| r.check_every += 1) as fn(&mut form::Run), |r| r.averaging = 4, |r| r.target.max_iterations += 1, |r| r.target.accuracy_of = "another".into(), |r| r.storage = "f32".into()] {
             let mut r = good_record(m, 33);
-            f(r.spot.run.as_mut().unwrap());
+            f(&mut r.spot.run);
             assert!(["redraw_mismatch", "settings"].contains(&refusal(&r, &Expect::default())));
         }
     }
@@ -300,7 +293,7 @@ fn refuses_non_finite_values_and_broken_invariants() {
 #[test]
 fn refuses_an_icm_checkdown_above_the_pot_and_a_nan_root_action_ev() {
     let mut r = good_record(2, 3);
-    let (v, [lose, win]) = (r.spot.view().unwrap(), r.spot.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win()[0]);
+    let (v, [lose, win]) = (r.spot.view().unwrap(), r.spot.run.pot_worth.as_ref().unwrap().lose_win()[0]);
     let (pot, swing, room) = (v.pot, win - lose, v.payouts[0] - win);
     assert!(room > 1e-3 * v.payouts[0], "this spot's winner of the pot is short of first prize ({win})");
     // Half-way between winning the pot and the whole prize pool: in the pool, above the pot.
@@ -345,9 +338,6 @@ fn refuses_the_wrong_mix() {
     (r.mix, r.tags) = (3, mix(3).tags.clone());
     r.mix_sha256 = mix(3).entry.sha256.clone();
     assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
-    let mut f = good_record(1, 3);
-    f.mix = 0;
-    assert_eq!(refusal(&f, &Expect::default()), "wrong_mix");
 }
 
 #[test]
@@ -368,27 +358,46 @@ fn refuses_malformed_records() {
     assert_eq!(refusal(&s, &Expect::default()), "schema");
 }
 
-fn legacy_line(n: u64, delta0: Value) -> String {
+/// Lines and shards of an older generator are refused in words, by their version.
+#[test]
+fn an_older_generators_lines_and_shards_are_refused_by_their_version() {
     let row = vec![0.01; 169];
-    json!({"n": n, "flop": "AcTc6d", "spr": 3.2, "pot": 10.0, "oop": vec![0.5; 169], "ip": vec![0.5; 169],
-        "delta": [vec![delta0; 169], row], "weight": [row, row], "checkdown": [row, row], "exploitability_pct": 1.9, "seconds": 3.0})
-    .to_string()
+    let old = json!({"n": 12, "flop": "AcTc6d", "spr": 3.2, "pot": 10.0, "oop": row, "ip": row, "delta": [row, row], "weight": [row, row], "checkdown": [row, row], "exploitability_pct": 1.9});
+    let e = check_line(&old.to_string(), &Expect::default()).unwrap_err();
+    assert!(e.code() == "schema" && e.to_string().contains("no schema: a line of an older generator"), "{e}");
+    for form in [1, 2] {
+        let e = check_line(&edited(&good_record(1, 3), |v| v["schema"] = json!(form)), &Expect::default()).unwrap_err();
+        assert!(e.code() == "schema" && e.to_string().contains(&format!("a record of form {form}, of an older generator")), "{e}");
+    }
+    let name = ShardName { kind: mix(1).tags.path(), mix: 1, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
+    let mut h = record::shard_header(mix(1), &name, "");
+    h["record_schema"] = json!(2);
+    let e = record::check_shard(Some(&h), Some(&name), mixes(), &Expect::default()).unwrap_err();
+    assert!(e.to_string().contains("a shard of record form 2, of an older generator"), "{e}");
 }
 
+/// A shard that does not say what it was made for, or says something else than its mix, is refused.
 #[test]
-fn legacy_lines_read_as_mix_0_and_keep_the_nan_and_reserved_refusals() {
-    let ok = check_line(&legacy_line(12, json!(0.02)), &Expect::default()).unwrap();
-    assert!(ok.legacy && ok.mix == 0 && ok.n == 12);
-    assert_eq!(check_line(&legacy_line(12, Value::Null), &Expect::default()).unwrap_err().code(), "nan_label");
-    assert_eq!(check_line(&legacy_line(9_000_001, json!(0.02)), &Expect::default()).unwrap_err().code(), "reserved");
-    assert_eq!(check_line(&legacy_line(12, json!(0.02)), &Expect { mix: Some(1), ..Default::default() }).unwrap_err().code(), "wrong_mix");
+fn a_shard_made_for_something_else_is_refused() {
+    let name = ShardName { kind: mix(1).tags.path(), mix: 1, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
+    let h = record::shard_header(mix(1), &name, "");
+    let code = |h: &Value| record::check_shard(Some(h), Some(&name), mixes(), &Expect::default()).map_err(|e| e.code());
+    assert_eq!(code(&h), Ok(()));
+    let mut none = h.clone();
+    none.as_object_mut().unwrap().remove("made_for");
+    assert_eq!(code(&none), Err("wrong_mix"));
+    for (k, v) in [("tree", json!("other bets")), ("ante", json!("none")), ("payoff", json!("icm")), ("engine", Value::Null)] {
+        let mut other = h.clone();
+        other["made_for"][k] = v;
+        assert_eq!(code(&other), Err("wrong_mix"), "{k}");
+    }
 }
 
 #[test]
 fn the_validate_command_counts_refusals_and_duplicates() {
     let dir = TempDir::new("datagen-validate");
     let p = dir.path().join("x.jsonl");
-    let lines = [line(&good_record(1, 3)), line(&good_record(1, 3)), line(&good_record(1, 9_000_000)), legacy_line(5, json!(0.0))];
+    let lines = [line(&good_record(1, 3)), line(&good_record(1, 3)), line(&good_record(1, 9_000_000)), line(&good_record(1, 5))];
     std::fs::write(&p, lines.join("\n") + "\n").unwrap();
     let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&p), &Expect::default()).unwrap_err();
     assert!(e.contains("2 accepted") && e.contains("duplicate: 1") && e.contains("reserved: 1"), "{e}");
@@ -404,19 +413,12 @@ fn the_validate_command_counts_refusals_and_duplicates() {
     shard::compress(&p, &z, &h).unwrap();
     let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).unwrap_err();
     assert!(e.contains("wrong_tags"), "{e}");
-    // Every header explains its arrays; an import's header carries the source's licence attribution.
+    // Every header explains its arrays.
     let h = header(1, &name, &p);
     assert!(h["label_schema"]["combo_order"].as_str().unwrap().contains("theta-cards-v1"));
     let mut h2 = h.clone();
     h2.as_object_mut().unwrap().remove("label_schema");
     assert_eq!(record::check_shard(Some(&h2), Some(&name), mixes(), &Expect::default()).unwrap_err().code(), "schema");
-    let iname = ShardName { kind: mix(5).tags.path(), mix: 5, block: 4, slot: 0, of: 1, first: 4 << 24, last: 4 << 24, count: 1 };
-    let ih = record::shard_header(mix(5), &iname, "");
-    assert!(ih["imported"]["attribution"].as_str().unwrap().contains("CC BY 4.0"));
-    record::check_shard(Some(&ih), Some(&iname), mixes(), &Expect::default()).unwrap();
-    let mut ih2 = ih.clone();
-    ih2.as_object_mut().unwrap().remove("imported");
-    assert_eq!(record::check_shard(Some(&ih2), Some(&iname), mixes(), &Expect::default()).unwrap_err().code(), "wrong_mix");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -547,13 +549,9 @@ fn the_worker_skips_reserved_numbers_and_keeps_failed_and_unconverged_solves() {
 }
 
 #[test]
-fn the_worker_refuses_legacy_imports_proposed_unlisted_blocks_and_the_gpu() {
+fn the_worker_refuses_proposed_mixes_unlisted_blocks_and_the_gpu() {
     let (work, hub) = (TempDir::new("datagen-xw"), TempDir::new("datagen-xh"));
     let store = DryRunStore { root: hub.path().to_path_buf() };
-    let e = worker::run(&opts(work.path(), 0, 1, 0, 1), mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
-    assert!(e.contains("legacy"), "{e}");
-    let e = worker::run(&opts(work.path(), 5, 1, 0, 1), mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
-    assert!(e.contains("imported"), "{e}");
     let mut o = opts(work.path(), 1, 1, 0, 1);
     o.allow_proposed = false;
     assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().contains("proposed"));
@@ -579,7 +577,7 @@ fn the_worker_refuses_legacy_imports_proposed_unlisted_blocks_and_the_gpu() {
     assert_eq!(rec["gpu_sums"], "f32");
     // An open mix needs the pre-flight gate.
     let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
-    v["mixes"][1]["status"] = json!("open");
+    v["mixes"][0]["status"] = json!("open");
     let opened = mixes::parse(&v.to_string()).unwrap();
     let mut o = opts(work.path(), 1, 1, 0, 1);
     o.allow_proposed = false;
@@ -966,7 +964,7 @@ fn every_mix_says_what_kind_of_data_it_is() {
     let t1 = &mix(1).tags;
     assert_eq!((t1.net.as_str(), t1.pot_players, t1.payoff.as_str(), t1.table_size.as_str()), ("flop-leaf", 2, "chip", "any"));
     assert_eq!(t1.path(), "flop-leaf/2p/chip");
-    assert!(t1.blinds.contains("not modelled"));
+    assert!(t1.blinds.contains("0.5 / 1 bb"));
     assert!(t1.device_policy.starts_with("cpu"));
     let t2 = &mix(2).tags;
     assert_eq!((t2.payoff.as_str(), t2.game.as_str(), t2.players_left), ("icm", "mtt", Some([3, 9])));
@@ -980,15 +978,15 @@ fn every_mix_says_what_kind_of_data_it_is() {
         }
         mixes::parse(&v.to_string()).unwrap_err()
     };
-    assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["pot_players"] = json!(3)).contains("want 2p chip"));
-    assert!(bad(&|v| v["mixes"][2]["recipe"]["tags"]["payoff"] = json!("chip")).starts_with("mix 2:"));
-    assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["game"] = json!("hu")).contains("heads-up matches"));
-    assert!(bad(&|v| v["mixes"][2]["recipe"]["tags"]["players_left"] = Value::Null).contains("players_left"));
-    assert!(bad(&|v| v["mixes"][2]["recipe"]["tags"]["players_left"] = json!([3, 8])).contains("the draw has"));
-    assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["spr"] = json!([1.0, 15.0])).contains("tags.spr"));
-    assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["table_size"] = json!("1")).contains("table_size"));
-    assert!(bad(&|v| { v["mixes"][1]["recipe"]["tags"].as_object_mut().unwrap().remove("ante"); }).contains("tags"));
-    assert!(bad(&|v| { v["mixes"][1]["recipe"]["tags"].as_object_mut().unwrap().remove("blinds"); }).contains("tags"));
+    assert!(bad(&|v| v["mixes"][0]["recipe"]["tags"]["pot_players"] = json!(3)).contains("want 2p chip"));
+    assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["payoff"] = json!("chip")).starts_with("mix 2:"));
+    assert!(bad(&|v| v["mixes"][0]["recipe"]["tags"]["game"] = json!("hu")).contains("heads-up matches"));
+    assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["players_left"] = Value::Null).contains("players_left"));
+    assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["players_left"] = json!([3, 8])).contains("the draw has"));
+    assert!(bad(&|v| v["mixes"][0]["recipe"]["tags"]["spr"] = json!([1.0, 15.0])).contains("tags.spr"));
+    assert!(bad(&|v| v["mixes"][0]["recipe"]["tags"]["table_size"] = json!("1")).contains("table_size"));
+    assert!(bad(&|v| { v["mixes"][0]["recipe"]["tags"].as_object_mut().unwrap().remove("ante"); }).contains("tags"));
+    assert!(bad(&|v| { v["mixes"][0]["recipe"]["tags"].as_object_mut().unwrap().remove("blinds"); }).contains("tags"));
 }
 
 #[test]
@@ -1011,14 +1009,6 @@ fn refuses_data_of_another_net() {
     assert_eq!(refusal(&good_record(1, 3), &net("flop-leaf/2p/icm")), "wrong_net");
     assert_eq!(refusal(&good_record(1, 3), &net("flop-leaf/3p/chip")), "wrong_net");
     assert_eq!(refusal(&good_record(1, 3), &net("turn-leaf/2p/chip")), "wrong_net");
-    let icm_line = {
-        let mut v: Value = serde_json::from_str(&legacy_line(12, json!(0.02))).unwrap();
-        v["icm"] = json!({"features": [], "payouts": [0.5, 0.3, 0.2]});
-        v.to_string()
-    };
-    assert_eq!(check_line(&icm_line, &net("flop-leaf/2p/chip")).unwrap_err().code(), "wrong_net");
-    assert!(check_line(&icm_line, &net("flop-leaf/2p/icm")).is_ok());
-    assert!(check_line(&legacy_line(12, json!(0.02)), &net("flop-leaf/2p/chip")).is_ok());
     assert!(NetSpec::parse("flop-leaf/two/chip").is_err());
     let name = ShardName { kind: mix(2).tags.path(), mix: 2, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
     let h = record::shard_header(mix(2), &name, "");
@@ -1072,15 +1062,15 @@ fn records_carry_their_complete_spot() {
         let (v, b, list) = (s.view().unwrap(), &s.beside, s.inputs.json());
         assert_eq!(b.players.iter().map(|p| p.seat.as_str()).collect::<Vec<_>>(), ["oop", "ip"]);
         // The list has the very weights the draw gives after the floor.
-        let floor = mx.solve.as_ref().unwrap().floor;
+        let floor = mx.solve.floor;
         for p in 0..2 {
             assert_eq!(v.weights[p], floored(&spot.range_format, &spot.ranges[p], floor).unwrap(), "mix {m}");
         }
         assert_eq!(b.floor, floor);
         assert_eq!((v.board.as_str(), b.canonical_board.as_deref().unwrap(), b.suit_perm.as_deref().unwrap()), (spot.board.as_str(), spot.canonical.as_str(), spot.suit_perm.as_str()));
         assert_eq!(v.pot, spot.pot_bb as f64);
-        assert_eq!(list["tree"]["bets"][0][0]["bet"], json!(mx.solve.as_ref().unwrap().bets.flop));
-        assert_eq!(b.draw.as_ref().unwrap().provenance, serde_json::to_value(&spot.provenance).unwrap());
+        assert_eq!(list["tree"]["bets"][0][0]["bet"], json!(mx.solve.bets.flop));
+        assert_eq!(b.draw.provenance, serde_json::to_value(&spot.provenance).unwrap());
         // The money is said, though no payoff here reads it.
         assert_eq!((&list["small_blind"], &list["big_blind"], &list["blinds_given"]), (&json!(0.5), &json!(1.0), &json!(true)));
         assert_eq!((&list["ante"], &list["ante_type"]), (&json!(1.0), &json!("big_blind_ante_first")));
@@ -1089,9 +1079,9 @@ fn records_carry_their_complete_spot() {
             assert_eq!((v.payoff.as_str(), v.others.len()), ("icm", t.others_centi.len()));
             assert_eq!(v.payouts, t.payout_weights.iter().map(|&w| w as f64).collect::<Vec<_>>());
             let top = v.payouts[0];
-            assert!(s.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win().iter().all(|[lose, win]| *lose >= 0.0 && win > lose && *win <= top * (1.0 + 1e-9)));
+            assert!(s.run.pot_worth.as_ref().unwrap().lose_win().iter().all(|[lose, win]| *lose >= 0.0 && win > lose && *win <= top * (1.0 + 1e-9)));
         } else {
-            assert!(v.payoff == "chip" && list["payoffs"].is_null() && list["rake"].is_null() && s.run.as_ref().unwrap().pot_worth.is_none());
+            assert!(v.payoff == "chip" && list["payoffs"].is_null() && list["rake"].is_null() && s.run.pot_worth.is_none());
         }
     }
 }
@@ -1177,9 +1167,9 @@ fn a_noisy_icm_record_is_solved_again_from_its_own_fields_and_matches() {
 /// A recipe that draws by class gives every combo of a class its class's weight.
 #[test]
 fn class_weights_go_to_every_combo_of_the_class() {
-    let d = mix(1).draw.as_ref().unwrap().drawn(16_777_216 + 11).unwrap();
+    let d = mix(1).draw.drawn(16_777_216 + 11).unwrap();
     assert_eq!(d.range_format, CLASS169);
-    assert_eq!(mix(3).draw.as_ref().unwrap().drawn(16_777_216 + 11).unwrap().range_format, COMBO1326);
+    assert_eq!(mix(3).draw.drawn(16_777_216 + 11).unwrap().range_format, COMBO1326);
     let (w, f) = (&d.players[0].2, floored(CLASS169, &d.players[0].2, 0.0).unwrap());
     let combos = theta_preflop::hands::combos();
     for k in 0..1326 {
@@ -1192,8 +1182,8 @@ fn class_weights_go_to_every_combo_of_the_class() {
 fn a_spot_without_its_ante_or_who_pays_it_is_refused() {
     let edited = |f: &dyn Fn(&mut Value)| {
         let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
-        f(&mut v["mixes"][2]["recipe"]);
-        v["mixes"][2]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][2]["recipe"]));
+        f(&mut v["mixes"][1]["recipe"]);
+        v["mixes"][1]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][1]["recipe"]));
         mixes::parse(&v.to_string()).map(|_| ())
     };
     edited(&|_| ()).unwrap();
@@ -1206,7 +1196,7 @@ fn a_spot_without_its_ante_or_who_pays_it_is_refused() {
     assert!(e.contains("say who pays it"), "{e}");
     assert!(edited(&|r| r["draw"]["stakes"]["ante"]["kind"] = json!("none")).unwrap_err().contains("a size with a payer"));
     // The draw itself, where a program changes it.
-    let mut d = mix(2).draw.as_ref().unwrap().drawn(5).unwrap();
+    let mut d = mix(2).draw.drawn(5).unwrap();
     d.table.ante.kind = String::new();
     assert!(form::Spot::of(mix(2), d).unwrap_err().contains("say who pays it"));
     // A record whose list leaves the ante open.

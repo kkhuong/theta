@@ -82,6 +82,7 @@
             "tournament": null,
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -110,7 +111,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "212608278f362d5155180bcfeb8881c4aa135a15f290a5200436a93b777b53ec"
+      "sha256": "a8724192c19cf15b0b951411f9c171ce800505e8365f9b74f997223d666ae3a1"
     },
     {
       "id": 9002,
@@ -201,6 +202,7 @@
             },
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -229,7 +231,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "f412405b9f2a39c3dee7c1fad7cc46ca481f7ec4108371d5a2555ef7d8b12164"
+      "sha256": "0094e6660e3438a61c298112a7418eae527da7d15660ad947f1a2b9759a1f643"
     },
     {
       "id": 9003,
@@ -320,6 +322,7 @@
             },
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -348,7 +351,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "8b2cf64053721dd9c77ab974b00577b65c35df7bed283af30a7a39793fae83bf"
+      "sha256": "f0e35975a003f6fb7a9303127e04647912b297b785f0f28a046462cb335d3380"
     },
     {
       "id": 9004,
@@ -439,6 +442,7 @@
             },
             "field": null,
             "depth": 1,
+            "depth_3way": 1,
             "bounty": null
           },
           "rake": null
@@ -467,7 +471,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "8d3cb6d52b87052c31e8d46e9ac4092b41f1335548b5c22397f3f636acf1bc8a"
+      "sha256": "c96626ead79ef55b6b64dd662fb7fb0cbd6a98802596b6b0679b6d5afae4bb1f"
     },
     {
       "id": 9005,
@@ -558,6 +562,7 @@
             },
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": {
               "kind": "knockout",
               "share_permille": 500
@@ -589,7 +594,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "338418b155a34e49bce407a6ea20ef30f1dbbb601f74116c6b090cf978858e37"
+      "sha256": "7e3592f713ed5a92b43a52d59dda31340b33e26a233ecc271529816928cc746c"
     },
     {
       "id": 9006,
@@ -680,6 +685,7 @@
             },
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": {
               "kind": "progressive",
               "share_permille": 500
@@ -711,7 +717,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "57cd2e3c7aa8d36df79ed99bacf873156e4d6665358d2d5453126b8bbfda80c7"
+      "sha256": "1ecf1112632fad3df1d26c3c5ae22f4272b6291fe3c4c5da0cf407109ac6d056"
     },
     {
       "id": 9007,
@@ -801,6 +807,7 @@
               "spread_permille": 1000
             },
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -829,7 +836,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "7ec314941a34f76552f1170f7f94f35b60fc3f844c3a2c61bf297297c751d532"
+      "sha256": "920d574182044a0a057dd31ec9b232754c7c97c3b1973ef366ef43db2145178f"
     },
     {
       "id": 9008,
@@ -912,6 +919,7 @@
             "tournament": null,
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": {
@@ -943,7 +951,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "f794c8eed3dc7103a04f4841d261b711ce34a94d309c01f1917198890b3c14a0"
+      "sha256": "8534f9a0e62af427a99c613ce05fec014df5ed7d226328d32e9a06623559d36d"
     },
     {
       "id": 9009,
@@ -1045,6 +1053,7 @@
             "tournament": null,
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -1073,7 +1082,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "e1c757cbac4eb832ef1a1ac608a962a7a9a9bcf200702a4f1668162e91c0981a"
+      "sha256": "463ff4563ff2b4b90a55df2977734bc0904af769b1ba5a4b3f98c1a36e42ae05"
     },
     {
       "id": 9010,
@@ -1173,6 +1182,7 @@
             "tournament": null,
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -1201,7 +1211,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "c264af2e62ec376032e9c662a74da7166279095cf0a6c0aeebb1676afe62e82b"
+      "sha256": "4ec89e4a0b8713161fe6a4e57f81989a41bd1ee19badddb73d1ebb0ab5e42641"
     },
     {
       "id": 9011,
@@ -1307,6 +1317,7 @@
             },
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -1335,7 +1346,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "84caf566be1ae6a4fe573b0030eba83ab600433ae17d05c6799699b16ef5e96c"
+      "sha256": "431f3eab6d967632036c00a66179f3afb208ad9abdf35eaaae32ab5993350d6f"
     },
     {
       "id": 9012,
@@ -1435,6 +1446,7 @@
             "tournament": null,
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -1463,7 +1475,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "c7e6433ac6f1f573857e203a8ed37823ca0665f35371ecacbaee483f89d472f0"
+      "sha256": "b65f95ef72490fc3cca2d182c44cfffe2e122da59989054a18e0aa8c996ac66d"
     },
     {
       "id": 9013,
@@ -1555,6 +1567,7 @@
             "tournament": null,
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -1583,7 +1596,7 @@
         "retry_max_iterations": 3000,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "ceeab2d1d16d67e6b8ed95cb5bfc98ecec3526e57aa965fd3cc10f0e14056996"
+      "sha256": "9a55b340683d4894ac9f6d6a8adb13a6140605647ba6d25fc04cc94896c7540e"
     },
     {
       "id": 9014,
@@ -1680,6 +1693,7 @@
             },
             "field": null,
             "depth": 1,
+            "depth_3way": 1,
             "bounty": null
           },
           "rake": null
@@ -1708,7 +1722,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "d2235fdc7f132a9aabe9f62ee7bdf807541ec1ace162bd42f74c334dc9360214"
+      "sha256": "7258e35df59c51499faebb8d77a3aa49c77229c71ff2215f889709ada8838e19"
     },
     {
       "id": 9015,
@@ -1810,6 +1824,7 @@
               "spread_permille": 1000
             },
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -1838,7 +1853,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "fb92b8957766e3cce5b6707e8b8c017f1d5e71421dbc86aa5fbaf7c8c333d3df"
+      "sha256": "17f143d61098b6fdad67c49102c538c85bde8d8fb92e2fa73fe652197286a233"
     },
     {
       "id": 9016,
@@ -1935,6 +1950,7 @@
             },
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": {
               "kind": "progressive",
               "share_permille": 500
@@ -1966,7 +1982,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "84d07dcc4dc75da230933215243641b02d111dcdaf0d90ac1cf97ad392866f7e"
+      "sha256": "314834ee8a7ad4bcf41059988c0a2c99a92abe5490a4f12e3a4e163b984cccee"
     },
     {
       "id": 9017,
@@ -2057,6 +2073,7 @@
             },
             "field": null,
             "depth": 1,
+            "depth_3way": 1,
             "bounty": null
           },
           "rake": null
@@ -2085,7 +2102,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "90e767184d78ef8d73c1015c840eb8a4e4b714a50e2b53ebbf4091f0856b813c"
+      "sha256": "57dd027b15eb8fdc8fb06000a949e68e4333a32aff819e06730e6b8475f41c38"
     },
     {
       "id": 9018,
@@ -2182,6 +2199,7 @@
             },
             "field": null,
             "depth": null,
+            "depth_3way": null,
             "bounty": null
           },
           "rake": null
@@ -2210,7 +2228,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "936bf69bc3e58ca6ab9064df47c02ced336d698742fcd859aa395df83ea5cce9"
+      "sha256": "f5fa62e891871e34c54ce4f903c73b047eccebfdb5532879743be3e67f0894c9"
     }
   ]
 }

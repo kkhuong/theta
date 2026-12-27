@@ -145,7 +145,7 @@ pub struct Rake {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     /// "invented" (drawn from shapes we made up), "tournament" (stacks, prizes or antes drawn from real tournaments), "live"
-    /// (a real situation from a list) or "import" (another project's data).
+    /// (a real situation from a list).
     pub kind: String,
     /// "public", or "private": the record never leaves the machine that made it (the uploader refuses it).
     pub visibility: String,
@@ -282,10 +282,46 @@ impl Drawn {
             if (p.kind == "icm") != p.model.is_none() {
                 return Err(format!("a {} payoff {} a model", p.kind, if p.kind == "icm" { "has not" } else { "needs" }));
             }
+            if let Some(m) = &p.model {
+                says_all(&p.kind, m)?;
+            }
             if self.rake.is_some() {
                 return Err("rake goes with chips".into());
             }
         }
         Ok(())
     }
+}
+
+/// A valuation of the kind its spot is filed under, with nothing left for the program to fill in: a default may change, data may not.
+fn says_all(kind: &str, m: &Value) -> Result<(), String> {
+    let name = m["model"].as_str().unwrap_or("?");
+    let bounty = !m["bounty"].is_null();
+    let of_the_kind = match kind {
+        "bounty" => bounty && ["icm", "mtt_icm", "fgs"].contains(&name),
+        "milestone" => name == "satellite" && !m["milestone"].is_null(),
+        other => name == other && !bounty,
+    };
+    if !of_the_kind {
+        return Err(format!("a {kind} payoff whose model is {name}{}", if bounty { " with a bounty" } else { "" }));
+    }
+    let mut needs: Vec<&str> = match name {
+        "fgs" => vec!["depth", "depth_3way"],
+        "mtt_icm" => vec!["method", "other_stacks", "other_bounty"],
+        "continuation" => vec!["players", "steps", "max_active"],
+        _ => vec![],
+    };
+    if !m["next_level"].is_null() && m["next_level"]["ante"].is_null() {
+        needs.push("next_level.ante");
+    }
+    if m["bounty"]["type"] == "progressive" && m["bounty"]["factor"].is_null() {
+        needs.push("bounty.factor");
+    }
+    if let Some(k) = needs.iter().find(|k| k.contains('.') || m[**k].is_null()) {
+        return Err(format!("payoff.model {name} does not say its {k}: data name every setting"));
+    }
+    if m["method"] == "auto" {
+        return Err("payoff.model.method auto: name the method (de, hrc)".into());
+    }
+    Ok(())
 }

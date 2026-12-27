@@ -641,46 +641,70 @@ impl Split {
     }
 }
 
-/// What kind of data a line is: (net, players who see the flop, payoff). A fleet record (`theta datagen`) names them in its
-/// `tags`, a line it exports in `net`, `pot_players` and `payoff`; a line from before the fleet is read by its shape: three
-/// ranges in `ranges` (leafnet3_data) is a 3-way pot, `tour` is fgs, `icm` is icm, anything else chip. What no net of today
-/// has seen (a spot that starts on the turn, rake, the folded players' cards out of the deck) stands in the first word.
-pub fn line_kind(line: &serde_json::Value) -> (String, u64, String) {
-    let has = |k: &str| line.get(k).is_some_and(|x| !x.is_null());
-    let mut net = "flop-leaf".to_string();
-    let (players, payoff) = if let Some(t) = line.get("tags").filter(|t| t.is_object()).or(Some(line).filter(|l| l["pot_players"].is_u64())) {
-        net = t["net"].as_str().unwrap_or("?").to_string();
-        (t["pot_players"].as_u64().unwrap_or(0), t["payoff"].as_str().unwrap_or("?").to_string())
-    } else {
-        let players = if line["ranges"].as_array().is_some_and(|r| r.len() == 3) { 3 } else { 2 };
-        (players, if has("tour") { "fgs" } else if has("icm") { "icm" } else { "chip" }.to_string())
-    };
-    if let Some(s) = line["start"].as_str().filter(|s| *s != "flop") {
-        net += &format!(" from the {s}");
+/// The form of a training line (`theta datagen export`). A line of another form, or without a number, is refused.
+pub const LINE_FORM: u64 = 1;
+
+/// What kind of data a line is, from what it says of itself (`made_for`): (net, players who see the flop, payoff). What no net of
+/// today has seen (a spot that starts on the turn, rake, the folded players' cards out of the deck) stands in the first word.
+/// Err: a line `theta datagen export` did not write.
+pub fn line_kind(line: &serde_json::Value) -> Result<(String, u64, String), String> {
+    if line["form"].as_u64() != Some(LINE_FORM) {
+        return Err(match &line["form"] {
+            serde_json::Value::Null => "it has no form number: a line of an older generator, whose data are not trained on any more".into(),
+            f => format!("it is of form {f}, this program reads form {LINE_FORM}"),
+        } + " (make the data with theta datagen worker and theta datagen export)");
     }
-    for k in ["rake", "bunching"] {
-        if has(k) {
-            net += &format!(" with {k}");
+    let m = &line["made_for"];
+    let word = |k: &str| m[k].as_str().map(str::to_string).ok_or_else(|| format!("made_for does not say its {k}"));
+    let (mut net, start, payoff, bunching) = (word("net")?, word("start")?, word("payoff")?, word("bunching")?);
+    let (Some(players), Some(rake)) = (m["pot_players"].as_u64(), m["rake"].as_bool()) else { return Err("made_for does not say its players or its rake".into()) };
+    if [&line["net"], &line["payoff"], &line["start"]] != [&m["net"], &m["payoff"], &m["start"]] || line["pot_players"] != m["pot_players"] {
+        return Err(format!("the line says {} {} {}, it was made for {m}", line["net"], line["pot_players"], line["payoff"]));
+    }
+    for (what, unseen) in [(format!(" from the {start}"), start != "flop"), (" with rake".into(), rake), (format!(" with bunching ({bunching})"), bunching != "none")] {
+        if unseen {
+            net += &what;
         }
     }
-    (net, players, payoff)
+    Ok((net, players, payoff))
 }
 
 /// Refuses data of another kind than the net being trained: a flop leaf net for `pot_players`-way pots that
-/// learns from `payoffs` (e.g. 3-way ICM lines fed to a heads-up chip net). Err names how many lines and the first.
-pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: u64, payoffs: &[&str]) -> Result<(), String> {
-    let bad: Vec<(&serde_json::Value, (String, u64, String))> =
-        lines.iter().map(|l| (l, line_kind(l))).filter(|(_, (net, p, pay))| net != "flop-leaf" || *p != pot_players || !payoffs.contains(&pay.as_str())).collect();
-    match bad.first() {
-        None => Ok(()),
-        Some((l, (net, p, pay))) => Err(format!(
-            "wrong_net: {} of {} lines are not data for this net (flop-leaf, {pot_players}-way pots, payoffs {}); the first: number {} is {net}, {p}-way pot, {pay}",
-            bad.len(),
-            lines.len(),
-            payoffs.join("/"),
-            l["n"]
-        )),
+/// learns from `payoffs` (e.g. 3-way ICM lines fed to a heads-up chip net), and lines made with other bets or other rules than
+/// the first one's. Err names how many lines and the first. Ok: what the lines were made for, for the net's own meta: the
+/// bets and rules they share, and every payoff method, ante and mix among them.
+pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: u64, payoffs: &[&str]) -> Result<serde_json::Value, String> {
+    let wrong = |what: &str, k: usize, i: usize, why: String| Err(format!("wrong_net: {k} of {} lines {what} (flop-leaf, {pot_players}-way pots, payoffs {}); the first: line {}, number {}: {why}", lines.len(), payoffs.join("/"), i + 1, lines[i]["n"]));
+    let bad: Vec<(usize, String)> = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| match line_kind(l) {
+            Err(why) => Some((i, why)),
+            Ok((net, p, pay)) if net != "flop-leaf" || p != pot_players || !payoffs.contains(&pay.as_str()) => Some((i, format!("{net}, {p}-way pot, {pay}"))),
+            Ok(_) => None,
+        })
+        .collect();
+    if let Some((i, why)) = bad.first() {
+        return wrong("are not data for this net", bad.len(), *i, why.clone());
     }
+    let Some(first) = lines.first() else { return Err("no lines of data".into()) };
+    for k in ["tree", "rules"] {
+        let of = |l: &serde_json::Value| l["made_for"][k].clone();
+        if !of(first).is_string() {
+            return wrong("do not say what they were made with", 1, 0, format!("made_for does not say its {k}"));
+        }
+        let other: Vec<usize> = (0..lines.len()).filter(|&i| of(&lines[i]) != of(first)).collect();
+        if let Some(&i) = other.first() {
+            return wrong(&format!("were made with another {k} than the first line's, and one net learns one"), other.len(), i, format!("{} beside {}", of(&lines[i]), of(first)));
+        }
+    }
+    let all = |f: &dyn Fn(&serde_json::Value) -> String| lines.iter().map(f).collect::<std::collections::BTreeSet<String>>();
+    let word = |v: &serde_json::Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    Ok(serde_json::json!({
+        "net": "flop-leaf", "pot_players": pot_players, "tree": first["made_for"]["tree"], "rules": first["made_for"]["rules"], "line_form": LINE_FORM,
+        "payoffs": all(&|l| word(&l["made_for"]["payoff"])), "methods": all(&|l| format!("{} {}", word(&l["made_for"]["model"]), word(&l["made_for"]["method"]))),
+        "antes": all(&|l| word(&l["made_for"]["ante_type"])), "mixes": all(&|l| word(&l["mix"])), "label_versions": all(&|l| word(&l["label_version"]["version"])),
+    }))
 }
 
 /// The position key of a spot line (the two ranges, to 1e-6).
@@ -716,10 +740,12 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
         let spr = (l["spr"].as_f64().unwrap_or(0.0) * 1e6).round() as i64;
         // A spot under tournament payouts (the ICM net's data) is another spot than the chip game
         // on the same ranges, SPR and flop.
-        let mut flop = match l.get("icm") {
-            Some(icm) => format!("{}|{icm}", l["flop"].as_str().unwrap_or("")),
-            None => l["flop"].as_str().unwrap_or("").to_string(),
-        };
+        let mut flop = l["flop"].as_str().unwrap_or("").to_string();
+        for k in ["icm", "tour"] {
+            if let Some(t) = l.get(k).filter(|t| !t.is_null()) {
+                flop = format!("{flop}|{k}|{t}|{}", l["pot"]);
+            }
+        }
         if is_sub(l) {
             flop = format!("{flop}|sub|{}", l["path"].as_str().unwrap_or(""));
         }
@@ -759,37 +785,83 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
 
 #[cfg(test)]
 mod tests {
-    /// A heads-up chip net refuses 3-way and ICM lines, by tags (fleet records) or by shape (older lines).
+    /// A line as `theta datagen export` writes it, of a two-player chip flop.
+    fn exported(n: u64) -> serde_json::Value {
+        serde_json::json!({"form": super::LINE_FORM, "n": n, "mix": 3, "net": "flop-leaf", "pot_players": 2, "payoff": "chip", "start": "flop", "oop": [], "ip": [], "label_version": {"version": 1},
+            "made_for": {"net": "flop-leaf", "pot_players": 2, "start": "flop", "payoff": "chip", "game": "any", "tree": "t", "rules": "fixed", "rake": false, "bunching": "none", "ante": 1.0, "ante_type": "big_blind_ante_first", "model": null, "method": null, "method_chosen": null}})
+    }
+
+    fn of(n: u64, players: u64, payoff: &str) -> serde_json::Value {
+        let mut l = exported(n);
+        for part in ["", "/made_for"] {
+            let p = l.pointer_mut(part).unwrap();
+            (p["pot_players"], p["payoff"]) = (players.into(), payoff.into());
+        }
+        l
+    }
+
+    /// Each net takes lines of its own kind, made with one bet tree and one set of rules, and says in its meta what they were made for.
     #[test]
     fn data_of_another_kind_is_refused() {
         use serde_json::json;
-        let hu_chip = json!({"n": 1, "oop": [], "ip": []});
-        let hu_icm = json!({"n": 2, "oop": [], "ip": [], "icm": {"features": []}});
-        let hu_fgs = json!({"n": 3, "oop": [], "ip": [], "tour": {"features": []}});
-        let three = json!({"n": 4, "ranges": [[], [], []]});
-        let tagged = |p: u64, pay: &str| json!({"n": 5, "tags": {"net": "flop-leaf", "pot_players": p, "payoff": pay}});
-        assert_eq!(super::line_kind(&three), ("flop-leaf".into(), 3, "chip".into()));
-        assert_eq!(super::line_kind(&hu_fgs).2, "fgs");
-        assert!(super::refuse_other_kinds(&[hu_chip.clone(), tagged(2, "chip")], 2, &["chip"]).is_ok());
-        for bad in [hu_icm.clone(), hu_fgs.clone(), three.clone(), tagged(3, "icm"), tagged(2, "icm")] {
-            let e = super::refuse_other_kinds(&[hu_chip.clone(), bad.clone()], 2, &["chip"]).unwrap_err();
-            assert!(e.starts_with("wrong_net: 1 of 2"), "{e}");
+        let refused = |l: serde_json::Value, players: u64, pays: &[&str]| super::refuse_other_kinds(&[of(1, players, pays[0]), l], players, pays).unwrap_err();
+        let m = super::refuse_other_kinds(&[exported(1), exported(2)], 2, &["chip"]).unwrap();
+        assert_eq!((&m["tree"], &m["antes"]), (&json!("t"), &json!(["big_blind_ante_first"])));
+        super::refuse_other_kinds(&[exported(1), of(2, 2, "icm")], 2, &["chip", "icm"]).unwrap();
+        super::refuse_other_kinds(&[of(1, 3, "chip")], 3, &["chip"]).unwrap();
+        for bad in [of(2, 2, "icm"), of(2, 2, "fgs"), of(2, 3, "chip"), of(2, 3, "icm")] {
+            assert!(refused(bad, 2, &["chip"]).starts_with("wrong_net: 1 of 2"));
         }
-        assert!(super::refuse_other_kinds(&[hu_chip.clone(), hu_icm.clone()], 2, &["chip", "icm"]).is_ok());
-        assert!(super::refuse_other_kinds(&[tagged(3, "chip"), three], 3, &["chip"]).is_ok());
-        assert!(super::refuse_other_kinds(&[hu_chip, tagged(2, "chip")], 3, &["chip"]).is_err());
-        let other_net = json!({"n": 6, "tags": {"net": "turn-leaf", "pot_players": 2, "payoff": "chip"}});
-        assert!(super::refuse_other_kinds(&[other_net], 2, &["chip"]).is_err());
-        // Lines the fleet exports: their own words first, and nothing no net has seen.
-        let line = |k: &str, v: serde_json::Value| {
-            let mut l = json!({"n": 7, "net": "flop-leaf", "pot_players": 2, "payoff": "chip", "start": "flop", "oop": [], "ip": []});
-            l[k] = v;
+        assert!(refused(exported(2), 3, &["chip"]).contains("2-way pot"));
+        for (k, v) in [("start", json!("turn")), ("net", json!("turn-leaf")), ("rake", json!(true)), ("bunching", json!("exact"))] {
+            let mut l = exported(2);
+            l["made_for"][k] = v.clone();
+            if l.get(k).is_some() {
+                l[k] = v;
+            }
+            assert!(refused(l, 2, &["chip", "icm", "fgs"]).contains("wrong_net"), "{k}");
+        }
+        for (k, v) in [("tree", json!("other bets")), ("rules", json!("hrc"))] {
+            let mut l = exported(2);
+            l["made_for"][k] = v;
+            assert!(refused(l, 2, &["chip"]).contains(&format!("another {k}")), "{k}");
+        }
+    }
+
+    /// A line of an older generator, or one that does not say what it was made for, is refused in words.
+    #[test]
+    fn lines_the_exporter_did_not_write_are_refused() {
+        use serde_json::json;
+        let refused = |l: serde_json::Value| super::refuse_other_kinds(&[l], 2, &["chip"]).unwrap_err();
+        assert!(refused(json!({"n": 1, "flop": "Kc9d5h", "oop": [], "ip": []})).contains("older generator"));
+        assert!(refused(json!({"n": 5, "tags": {"net": "flop-leaf", "pot_players": 2, "payoff": "chip"}})).contains("older generator"));
+        let mut l = exported(1);
+        l["form"] = json!(2);
+        assert!(refused(l).contains("form 2"));
+        for k in ["net", "pot_players", "start", "payoff", "tree", "rules", "rake", "bunching"] {
+            let mut l = exported(1);
+            l["made_for"].as_object_mut().unwrap().remove(k);
+            assert!(refused(l).contains("made_for does not say"), "{k}");
+        }
+        let mut l = exported(1);
+        l["payoff"] = json!("icm");
+        assert!(refused(l).contains("it was made for"));
+        assert!(super::refuse_other_kinds(&[], 2, &["chip"]).is_err());
+    }
+
+    /// The same ranges, SPR and flop for chips, under ICM and under FGS are three spots; each a second time is a repeat.
+    #[test]
+    fn a_split_keeps_spots_that_differ_only_in_what_they_pay() {
+        use serde_json::json;
+        let line = |n: u64, k: &str| {
+            let mut l = json!({"n": n, "oop": [1.0], "ip": [0.5], "spr": 2.0, "flop": "Kc9d5h", "pot": 10.0});
+            if !k.is_empty() {
+                l[k] = json!({"features": [[0.1], [0.2]]});
+            }
             l
         };
-        assert!(super::refuse_other_kinds(&[line("n", json!(8))], 2, &["chip"]).is_ok());
-        for (k, v) in [("start", json!("turn")), ("rake", json!({"pct": 5.0})), ("bunching", json!("exact")), ("payoff", json!("bounty")), ("pot_players", json!(4)), ("net", json!("turn-leaf"))] {
-            assert!(super::refuse_other_kinds(&[line(k, v)], 2, &["chip", "icm", "fgs"]).is_err(), "{k}");
-        }
+        let s = super::split(&[line(1, ""), line(2, "icm"), line(3, "tour"), line(4, "tour"), line(5, "")], |_| true);
+        assert_eq!((s.spots.len(), s.duplicates_dropped), (3, 2));
     }
 
     /// Chips (a linear value) and winner-take-all heads-up (ICM = chips) give features 0; the

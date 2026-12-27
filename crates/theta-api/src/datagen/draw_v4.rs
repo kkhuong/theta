@@ -83,6 +83,8 @@ pub struct PayV4 {
     pub field: Option<FieldV4>,
     /// fgs: hands played out before ICM.
     pub depth: Option<u64>,
+    /// fgs: three-way pots are played out below this depth.
+    pub depth_3way: Option<u64>,
     pub bounty: Option<BountyV4>,
 }
 
@@ -155,11 +157,11 @@ impl DrawV4 {
         let p = &self.payoff;
         let one_table = p.tournament.is_some();
         match p.kind.as_str() {
-            "chip" if !one_table && p.field.is_none() && p.depth.is_none() && p.bounty.is_none() => {}
-            "icm" if one_table != p.field.is_some() && p.depth.is_none() && p.bounty.is_none() => {}
-            "fgs" if one_table && p.field.is_none() && p.depth.is_some_and(|d| (1..=20).contains(&d)) && p.bounty.is_none() && t.order.is_some() => {}
-            "bounty" if one_table && p.field.is_none() && p.depth.is_none() && p.bounty.as_ref().is_some_and(|b| ["knockout", "progressive"].contains(&b.kind.as_str()) && b.share_permille > 0) => {}
-            k => return bad(format!("payoff {k:?}: chip alone; icm with a tournament or a field; fgs with a tournament, depth and table.order; bounty with a tournament and the bounty")),
+            "chip" if !one_table && p.field.is_none() && p.depth.is_none() && p.depth_3way.is_none() && p.bounty.is_none() => {}
+            "icm" if one_table != p.field.is_some() && p.depth.is_none() && p.depth_3way.is_none() && p.bounty.is_none() => {}
+            "fgs" if one_table && p.field.is_none() && p.depth.is_some_and(|d| (1..=20).contains(&d)) && p.depth_3way.is_some_and(|d| d <= 20) && p.bounty.is_none() && t.order.is_some() => {}
+            "bounty" if one_table && p.field.is_none() && p.depth.is_none() && p.depth_3way.is_none() && p.bounty.as_ref().is_some_and(|b| ["knockout", "progressive"].contains(&b.kind.as_str()) && b.share_permille > 0) => {}
+            k => return bad(format!("payoff {k:?}: chip alone; icm with a tournament or a field; fgs with a tournament, depth, depth_3way and table.order; bounty with a tournament and the bounty")),
         }
         if let Some(x) = &p.tournament {
             if x.players[0] < n.max(3) as u64 || x.players[1] > x.top_weights.len() as u64 || x.players[0] > x.players[1] || x.top_weights.contains(&0) || x.average_centi[0] == 0 || !ordered(x.average_centi, 1_000_000) || x.spread_permille > 3000 {
@@ -270,7 +272,7 @@ impl DrawV4 {
             Payoff { kind: "chip".into(), ladder: None, players_left: None, stacks_bb: None, model: None }
         } else {
             let mut model = match self.payoff.depth {
-                Some(d) => json!({"model": "fgs", "payouts": ladder, "depth": d}),
+                Some(d) => json!({"model": "fgs", "payouts": ladder, "depth": d, "depth_3way": self.payoff.depth_3way}),
                 None => json!({"model": "icm", "payouts": ladder}),
             };
             if let Some(b) = &self.payoff.bounty {

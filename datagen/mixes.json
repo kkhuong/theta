@@ -2,40 +2,6 @@
   "about": "Leaf-net data mixes: frozen recipes. A record is (mix, number). Never edit a recipe once a mix is open: its sha256 (over the canonical recipe, keys sorted) is checked on every load, so a changed recipe must become a new mix. `engine` and `label_version` are part of it: other solver settings, or a solver whose answers moved, are a new mix too. status (proposed, open, closed) and target_records may change. README.md beside this file.",
   "mixes": [
     {
-      "id": 0,
-      "name": "legacy",
-      "status": "closed",
-      "target_records": 0,
-      "recipe": {
-        "kind": "legacy",
-        "tags": {
-          "net": "flop-leaf",
-          "pot_players": 2,
-          "table_size": "any",
-          "payoff": "per-line",
-          "payoff_detail": {
-            "note": "chip lines, icm lines (an `icm` field) and fgs lines (a `tour` field: FGS depth 2 then ICM, BB ante 1bb posted first from the stack, blinds 0.5/1)"
-          },
-          "players_left": null,
-          "others_stacks": null,
-          "game": "any",
-          "ante": "none on the flop: a 10 bb pot of dead money, both players SPR x 10 bb behind (the preflop ante structure is the caller's; the flop values are shares of the pot)",
-          "blinds": "as leafnet_data drew it (not recorded)",
-          "spr": [0.6, 15.0],
-          "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
-          "solver": "leafnet_data (examples/leafnet_data.rs) before the fleet",
-          "device_policy": "cpu, or gpu with a `device` field",
-          "accuracy_target_pct": 2.0,
-          "label_schema": 0,
-          "start": "flop",
-          "source": "invented",
-          "visibility": "public"
-        },
-        "note": "leafnet_data's JSON lines from before the fleet (examples/leafnet_data.rs, f64 draw, n = its spot number, LEAFNET_OFFSET runs): read as mix 0, never generated again. No redraw check (their draw settings were not recorded)."
-      },
-      "sha256": "c47c2e509d28ee46cb196970cf51653c762a00fdf48574c338de2d933f912928"
-    },
-    {
       "id": 1,
       "name": "p2-chips-v1",
       "status": "proposed",
@@ -408,46 +374,6 @@
         "label_version": 1
       },
       "sha256": "552d3b539ad7e8e59da5c24954bcbde82369327a211d6df92d8bce1c2a19b8c3"
-    },
-    {
-      "id": 5,
-      "name": "gtopen-hu-import",
-      "status": "proposed",
-      "target_records": 0,
-      "recipe": {
-        "kind": "import",
-        "tags": {
-          "net": "flop-leaf",
-          "pot_players": 2,
-          "table_size": "2",
-          "payoff": "chip",
-          "payoff_detail": null,
-          "players_left": null,
-          "others_stacks": null,
-          "game": "cash",
-          "ante": "cash game: pot types (srp, 3bet, 4bet) as GTOpen draws them, with rake (rake_pct, rake_cap_bb per record)",
-          "blinds": "cash 0.5/1, small blind live (GTOpen's pot types); records state it",
-          "spr": [0.0, 1000.0],
-          "tree": "GTOpen menu lean-v2 (sizes are GTOpen's; not listed per record)",
-          "solver": "GTOpen solve-cli datagen (GPU DCFR), class-level values; imported, not solved by theta",
-          "device_policy": "as GTOpen's contributors ran it (header engine)",
-          "accuracy_target_pct": 0.5,
-          "label_schema": 3,
-          "start": "flop",
-          "source": "import",
-          "visibility": "public"
-        },
-        "record_schema": 3,
-        "source": {
-          "dataset": "MatthewPDingle/gtopen-leaf-values",
-          "revision": "cb2aaad3f",
-          "license": "CC BY 4.0",
-          "url": "https://huggingface.co/datasets/MatthewPDingle/gtopen-leaf-values",
-          "attribution": "GTOpen leaf values by MatthewPDingle and the GTOpen contributors (CC BY 4.0), https://github.com/MatthewPDingle/GTOpen; converted to theta's record v1 (class-level values: ev = value x pot, checkdown = eq x pot)."
-        },
-        "note": "GTOpen's heads-up flop values (data/), converted by scripts/datagen/import_gtopen.sn: class169 ranges, class-level outputs (level class: 169 per player, ev and checkdown only), the source's job and index in each record. Kept apart from theta's own mixes; a trainer opts in."
-      },
-      "sha256": "61f18f73fb715322f28c751f5a3e7c60bb1f2eedd8ecf9afcc2b5d4400dd0db8"
     },
     {
       "id": 6,

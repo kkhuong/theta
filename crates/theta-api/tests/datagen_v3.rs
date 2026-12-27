@@ -20,7 +20,7 @@ use theta_api::datagen::worker::{self, Options};
 use theta_runtime::tempdir::TempDir;
 
 fn draw(m: u32, n: u64) -> Spot {
-    mix(m).draw.as_ref().unwrap().draw(n)
+    mix(m).draw.draw(n)
 }
 fn ctx(m: u32, n: u64) -> SpotV3 {
     draw(m, n).v3.expect("an int-v3 spot")
@@ -83,7 +83,7 @@ fn the_v3_mixes_are_proposed_and_pin_their_data() {
             ),
             (name, "proposed", kind, record::SCHEMA)
         );
-        assert_eq!(m.draw.as_ref().unwrap().version(), "int-v3");
+        assert_eq!(m.draw.version(), "int-v3");
         assert_eq!(m.entry.recipe["draw"]["recipe"], recipe);
     }
     // An edited data file (here: the recipe's pin) is refused.
@@ -148,7 +148,7 @@ fn the_v3_draw_is_byte_identical_to_the_fixture() {
 fn the_v3_draw_keeps_the_v2_board_ranges_and_spr_and_the_old_mixes_unchanged() {
     // The board, ranges and SPR of an int-v3 mix are int-v2's under the same seed and parameters.
     let m = mix(6);
-    let d = m.draw.as_ref().unwrap();
+    let d = &m.draw;
     let mut v2: Value = mix(4).entry.recipe["draw"].clone();
     v2["seed"] = json!(6);
     let v2 = mixes::Draw::parse(&v2).unwrap();
@@ -586,7 +586,7 @@ fn the_icm_v3_inputs_say_which_model_values_them() {
     mtt.solvable().unwrap();
     // The method the solve uses and why, as a saved game names them.
     let m = model(&mtt);
-    assert_eq!((&m["name"], &m["method"]), (&json!("mtt_icm"), &json!("de_icm")), "{m}");
+    assert_eq!((&m["name"], &m["method"]), (&json!("mtt_icm"), &json!("de")), "{m}");
     assert!(m["method_chosen"].is_string());
     assert_eq!(mtt.view().unwrap().others.len() as u64, c.players_left - 2);
     // The table alone in place of the field is refused, and so is a stack of the table that differs from the context.
@@ -607,12 +607,12 @@ fn a_big_field_spot_solves_from_its_inputs() {
         .map(|i| Whole::new(mix(6), i).unwrap())
         .find(|i| i.beside.context.as_ref().is_some_and(|c| c.icm_model == MTT && c.players_left > 100) && i.view().unwrap().eff_stack() < 20.0)
         .expect("a shallow big-field spot");
-    let most = at_5.run.as_ref().unwrap().target.max_iterations;
+    let most = at_5.run.target.max_iterations;
     cut(&mut at_5, most, Some(5.0));
     let solved = theta_api::datagen::solve::solve_spot(&at_5, theta_postflop::realize::FlopDevice::Cpu).unwrap();
     let o = &solved.outputs;
     assert!(solved.device == "cpu" && o.converged && o.exploitability_pct <= 5.0 && o.tree_bytes > Some(0));
-    theta_api::datagen::facts::check_outputs(&at_5, o, false).unwrap();
+    theta_api::datagen::facts::check_outputs(&at_5, o).unwrap();
 }
 
 /// Every record of the ICM mix says what it was: stage, players left, payouts, every stack, the ICM model and the recipe's
@@ -635,7 +635,7 @@ fn an_icm_record_stores_the_whole_tournament() {
         assert_eq!(c["icm_model"], if left == c["seats_taken"].as_u64().unwrap() { MH } else { MTT });
         let (a, b) = (stacks[0], stacks[1]);
         assert_eq!(c["covering"], if a > b { "oop" } else if b > a { "ip" } else { "equal" });
-        assert!(i.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win().iter().all(|[lose, win]| win > lose && *lose >= 0.0 && *win <= ladder[0]));
+        assert!(i.run.pot_worth.as_ref().unwrap().lose_win().iter().all(|[lose, win]| win > lose && *lose >= 0.0 && *win <= ladder[0]));
         i.solvable().unwrap();
         *seen.entry((c["stage"].as_str().unwrap().into(), c["covering"].as_str().unwrap().into())).or_default() += 1;
         let back: Whole = serde_json::from_value(v).unwrap();
@@ -663,7 +663,7 @@ fn the_recorded_pot_worth_is_postflop_solves() {
             "equity": {"model": "mtt_icm", "method": "de", "payouts": w.payouts, "other_stacks": w.others},
             "table": {"stacks": w.behind}, "max_iterations": 10, "threads": 1, "device": "cpu", "cache": false,
         })).unwrap_or_else(|e| panic!("{}: {e}", c.stage)).json;
-        let (got, want) = (i.run.as_ref().unwrap().pot_worth.as_ref().unwrap().lose_win().iter().map(|[lose, win]| win - lose).sum::<f64>() / 2.0, out["pot_value"].as_f64().unwrap());
+        let (got, want) = (i.run.pot_worth.as_ref().unwrap().lose_win().iter().map(|[lose, win]| win - lose).sum::<f64>() / 2.0, out["pot_value"].as_f64().unwrap());
         assert!((got / want - 1.0).abs() < 1e-6, "{}, {} left: {got:e} vs {want:e}", c.stage, c.players_left);
         left.swap_remove(k);
         if left.is_empty() {
@@ -681,7 +681,7 @@ fn a_record_made_on_another_machine_passes_and_a_changed_one_does_not() {
     let good = good_record(6, n);
     check(&good).unwrap();
     let mut other = good.clone();
-    let worth = |r: &mut Record, f: &dyn Fn(&mut f64)| r.spot.run.as_mut().unwrap().pot_worth.as_mut().unwrap().won_by.iter_mut().flatten().for_each(f);
+    let worth = |r: &mut Record, f: &dyn Fn(&mut f64)| r.spot.run.pot_worth.as_mut().unwrap().won_by.iter_mut().flatten().for_each(f);
     worth(&mut other, &|x| *x *= 1.0 + 1e-14);
     assert_ne!(other.spot, good.spot);
     check(&other).unwrap();

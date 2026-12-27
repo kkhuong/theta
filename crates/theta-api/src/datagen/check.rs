@@ -171,10 +171,10 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
                 Ok(v) => v,
             };
             bump(entry, "validated");
-            if v.failed || v.legacy || !chosen(v.mix, v.n, o.per_10000) {
+            if v.failed || !chosen(v.mix, v.n, o.per_10000) {
                 continue;
             }
-            // Re-solved from the record's own complete spot alone (imports: class-level, not re-solved).
+            // Re-solved from the record's own complete spot alone.
             let rec: record::Record = serde_json::from_str(&line).map_err(|e| e.to_string())?;
             let Some(old) = rec.outputs.as_ref().filter(|x| x.level == "combo") else { continue };
             match solve(&rec.spot, &rec.device) {

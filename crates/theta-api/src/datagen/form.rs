@@ -9,7 +9,7 @@
 use super::call;
 use super::draw_v3::SpotV3;
 use super::drawn::{floored, DrawInfo, Drawn, Folded, Source, CLASS169, MAX_PLAYERS};
-use super::mixes::Mix;
+use super::mixes::{Mix, Tags};
 use crate::postflop::multiway::inputs as many;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -20,8 +20,7 @@ use theta_study::spots::resolved;
 pub struct Spot {
     pub inputs: List,
     pub beside: Beside,
-    /// None: imported data, solved elsewhere.
-    pub run: Option<Run>,
+    pub run: Run,
 }
 
 /// A file's list: of two players, or of three and more. They are told apart by how many players' hands they have.
@@ -122,14 +121,13 @@ pub struct Beside {
     pub other_dead: f64,
     /// A hand outside a player's range is in the list with this weight, so that it is priced too (0: such hands are left out).
     pub floor: f64,
-    /// A name for the bets ("realize-f33-t75-r-jam-cap2"; imports: the source's).
+    /// A name for the bets ("realize-f33-t75-r-jam-cap2").
     pub menu: String,
     /// Drawn boards: the canonical flop and the suits its c, d, h, s were dealt as.
     pub canonical_board: Option<String>,
     pub suit_perm: Option<String>,
     pub source: Source,
-    /// None: imported data.
-    pub draw: Option<DrawInfo>,
+    pub draw: DrawInfo,
     /// int-v3: the tournament around the spot, as drawn.
     pub context: Option<SpotV3>,
 }
@@ -203,22 +201,23 @@ pub fn same_worth(a: &Option<PotWorth>, b: &Option<PotWorth>) -> bool {
     close(&a.won_by, &b.won_by) && close(&a.all_in_won_by, &b.all_in_won_by)
 }
 
-/// A name for a recipe's bets.
+/// A name for a recipe's bets, every size in it.
 fn menu_of(s: &theta_preflop::realize::Settings) -> String {
     let b = &s.bets;
     let pcts = |v: &[f64]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("-");
-    format!("realize-f{}-t{}-r{}{}-cap{}", pcts(&b.flop), pcts(&b.turn), pcts(&b.river), if b.allin { "-jam" } else { "" }, b.cap)
+    let more = |name: &str, v: &[f64]| if v.is_empty() { String::new() } else { format!("-{name}{}", pcts(v)) };
+    format!("realize-f{}-t{}-r{}{}{}{}-cap{}", pcts(&b.flop), pcts(&b.turn), pcts(&b.river), more("raise", &b.raise), more("donk", &b.donk), if b.allin { "-jam" } else { "" }, b.cap)
 }
 
 impl Spot {
     /// Spot `n` of a mix, complete.
     pub fn new(mix: &Mix, n: u64) -> Result<Spot, String> {
-        Spot::of(mix, mix.draw.as_ref().ok_or("the mix has no draw")?.drawn(n)?)
+        Spot::of(mix, mix.draw.drawn(n)?)
     }
 
     /// The complete spot of a drawn spot under a mix: the list of its call.
     pub fn of(mix: &Mix, d: Drawn) -> Result<Spot, String> {
-        let (s, e) = (mix.solve.as_ref().ok_or("the mix is not solved by theta")?, mix.engine.as_ref().ok_or("the mix names no engine")?);
+        let (s, e) = (&mix.solve, &mix.engine);
         d.check()?;
         if theta_runtime::compat::name() != "fixed" {
             return Err(format!("this process solves by {} rules (THETA_COMPAT): the data's spots are of the fixed ones", theta_runtime::compat::name()));
@@ -228,6 +227,11 @@ impl Spot {
         }
         let (_, args) = call::call(&d, s, e)?;
         let inputs = if d.players.len() == 2 { List::Two(Box::new(resolved::Inputs::of_call(&args)?)) } else { List::Many(Box::new(many::Inputs::of_call(&args)?)) };
+        // The one setting no call can say.
+        let on_folds = inputs.json()["rake"]["on_folds"].as_bool();
+        if on_folds != d.rake.as_ref().map(|r| r.on_folds) {
+            return Err(format!("the spot's rake on pots won by a fold: {:?}, the program's list says {on_folds:?}", d.rake.map(|r| r.on_folds)));
+        }
         let run = Run {
             algorithm: e.algorithm.clone(),
             averaging: e.averaging,
@@ -242,6 +246,7 @@ impl Spot {
             },
             pot_worth: inputs.pot_worth()?,
         };
+        View::of(&inputs.json())?.filed_under(&mix.tags)?;
         let b = &d.table.blinds;
         let beside = Beside {
             players: d.players.iter().map(|p| Person { seat: p.0.clone(), behind: p.1 }).collect(),
@@ -255,25 +260,21 @@ impl Spot {
             canonical_board: d.canonical_board,
             suit_perm: d.suit_perm,
             source: Source { kind: mix.tags.source.clone(), visibility: mix.tags.visibility.clone() },
-            draw: Some(d.draw),
+            draw: d.draw,
             context: d.context,
         };
-        Ok(Spot { inputs, beside, run: Some(run) })
+        Ok(Spot { inputs, beside, run })
     }
 
     pub fn view(&self) -> Result<View, String> {
         View::of(&self.inputs.json())
     }
 
-    pub fn run(&self) -> Result<&Run, String> {
-        self.run.as_ref().ok_or_else(|| "an imported spot: solved elsewhere, nothing says how to solve it here".into())
-    }
-
     /// Whether these are the inputs `drawn` again: everything equal, except that what the pot is worth, which is worked out from
     /// the stacks and the prizes, may differ in its last digits. Above 10 players left it comes from DE-ICM's exponentials, whose
     /// last bit is the machine's own maths library's: a record made on a Mac is checked on Linux.
     pub fn same_spot(&self, drawn: &Spot) -> bool {
-        let (Some(a), Some(b)) = (&self.run, &drawn.run) else { return false };
+        let (a, b) = (&self.run, &drawn.run);
         same_worth(&a.pot_worth, &b.pot_worth) && Run { pot_worth: None, ..a.clone() } == Run { pot_worth: None, ..b.clone() } && self.inputs == drawn.inputs && self.beside == drawn.beside
     }
 
@@ -303,17 +304,16 @@ impl Spot {
                 return Err("beside.folded are not the players whose cards the list counts".into());
             }
         }
-        if let Some(r) = &self.run {
-            one_of("run.algorithm", &r.algorithm, &["dcfr", "dcfr+"])?;
-            one_of("run.storage", &r.storage, &["16-bit", "f32"])?;
-            if r.check_every == 0 || !(r.target.accuracy_pct >= 0.0) || r.target.max_iterations == 0 {
-                return Err("run: checks at least every iteration, an accuracy and a cap".into());
-            }
-            match &r.pot_worth {
-                None if v.payoff == "chip" => {}
-                Some(w) if v.payoff != "chip" && w.square() && w.won_by.len() == n => {}
-                w => return Err(format!("run.pot_worth of a {} spot of {n} players: {w:?}", v.payoff)),
-            }
+        let r = &self.run;
+        one_of("run.algorithm", &r.algorithm, &["dcfr", "dcfr+"])?;
+        one_of("run.storage", &r.storage, &["16-bit", "f32"])?;
+        if r.check_every == 0 || !(r.target.accuracy_pct >= 0.0) || r.target.max_iterations == 0 {
+            return Err("run: checks at least every iteration, an accuracy and a cap".into());
+        }
+        match &r.pot_worth {
+            None if v.payoff == "chip" => {}
+            Some(w) if v.payoff != "chip" && w.square() && w.won_by.len() == n => {}
+            w => return Err(format!("run.pot_worth of a {} spot of {n} players: {w:?}", v.payoff)),
         }
         if let Some(c) = &b.context {
             c.check(c.table_centi.len())?;
@@ -340,7 +340,7 @@ impl Spot {
     /// Whether this build can solve it, else why not. A record this build cannot solve can still be read.
     pub fn solvable(&self) -> Result<(), String> {
         self.check()?;
-        let (v, r) = (self.view()?, self.run()?);
+        let (v, r) = (self.view()?, &self.run);
         let n = v.weights.len();
         if !many::SOLVES.contains(&n) {
             return Err(format!("{n} players to the {}: this build solves 2 to 4", v.street()));
@@ -502,6 +502,12 @@ impl View {
             10 => "river",
             _ => "?",
         }
+    }
+
+    /// The tags a record is filed and trained by must be the list's own.
+    pub fn filed_under(&self, t: &Tags) -> Result<(), String> {
+        let (tags, list) = ((t.pot_players as usize, t.start.as_str(), t.payoff.as_str()), (self.weights.len(), self.street(), self.payoff.as_str()));
+        if tags == list { Ok(()) } else { Err(format!("tagged {tags:?} (players, street, payoff), the list is {list:?}")) }
     }
 
     /// What a reader has to know (`record::known`).

@@ -83,7 +83,7 @@ fn main() {
         .map(|i| {
             (
                 1_000_000 + i,
-                mix.draw.as_ref().unwrap().draw(1_000_000 + i),
+                mix.draw.draw(1_000_000 + i),
             )
         })
         .collect();

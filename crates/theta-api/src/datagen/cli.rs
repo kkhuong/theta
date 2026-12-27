@@ -26,9 +26,8 @@ pub fn mixes_cmd() -> Result<Output, String> {
 /// `theta datagen draw --mix M N [--count C]`: the spots, one canonical JSON line each.
 pub fn draw_cmd(mix: u32, n: u64, count: u64) -> Result<Output, String> {
     let m = mixes::find(mixes::builtin(), mix).ok_or(format!("mix {mix} is not in mixes.json"))?;
-    let d = m.draw.as_ref().ok_or("the legacy mix has no draw here")?;
     let spots: Vec<Value> = (n..n + count.max(1))
-        .map(|k| match d {
+        .map(|k| match &m.draw {
             mixes::Draw::V1(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
             mixes::Draw::V2(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
             mixes::Draw::V3(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
@@ -39,12 +38,12 @@ pub fn draw_cmd(mix: u32, n: u64, count: u64) -> Result<Output, String> {
     Ok(Output { json: Value::Array(spots), text })
 }
 
-/// `theta datagen validate FILE...`: every record (.jsonl or .jsonl.zst; legacy lines as mix 0); counts per
+/// `theta datagen validate FILE...`: every record (.jsonl or .jsonl.zst); counts per
 /// refusal. Err (exit 1) when any line is refused.
 pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String> {
     let (ms, b) = (mixes::builtin(), Blocks::builtin());
     let mut seen: HashSet<(u32, u64)> = HashSet::new();
-    let (mut ok, mut failed, mut unconverged, mut legacy) = (0u64, 0u64, 0u64, 0u64);
+    let (mut ok, mut failed, mut unconverged) = (0u64, 0u64, 0u64);
     let mut refused: BTreeMap<&'static str, u64> = BTreeMap::new();
     let mut examples: Vec<String> = Vec::new();
     // Records of kinds this build does not know, by reason; records with fields it does not know; spots it could not draw again.
@@ -78,11 +77,10 @@ pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String
                     ok += 1;
                     failed += u64::from(v.failed);
                     unconverged += u64::from(v.unconverged && !v.failed);
-                    legacy += u64::from(v.legacy);
                     let kind = mixes::find(ms, v.mix).map_or_else(String::new, |m| format!("mix {} ({})", v.mix, m.tags.path()));
                     let k = short.entry(kind).or_default();
                     *k = (k.0 + u64::from(v.failed || v.unconverged), k.1 + 1);
-                    not_redrawn += u64::from(!v.legacy && !v.redrawn);
+                    not_redrawn += u64::from(!v.redrawn);
                     v.unknown_fields.into_iter().for_each(|k| *extra_fields.entry(k).or_default() += 1);
                 }
                 Err(e) if e.passed_over() => *passed_over.entry(e.to_string()).or_default() += 1,
@@ -96,9 +94,9 @@ pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String
         }
     }
     let total_refused: u64 = refused.values().sum();
-    let json = json!({"accepted": ok, "failed_solves": failed, "unconverged": unconverged, "legacy": legacy, "refused": refused, "examples": examples,
+    let json = json!({"accepted": ok, "failed_solves": failed, "unconverged": unconverged, "refused": refused, "examples": examples,
                       "passed_over": passed_over, "unknown_fields": extra_fields, "above_target_by_kind": short.iter().map(|(k, v)| (k.clone(), json!({"above_target_or_failed": v.0, "of": v.1}))).collect::<serde_json::Map<_, _>>(), "not_redrawn": not_redrawn});
-    let mut text = format!("{ok} accepted ({failed} failed solves, {unconverged} unconverged, {legacy} legacy lines as mix 0); {total_refused} refused\n");
+    let mut text = format!("{ok} accepted ({failed} failed solves, {unconverged} unconverged); {total_refused} refused\n");
     for (k, v) in &refused {
         text += &format!("  {k}: {v}\n");
     }
@@ -112,7 +110,7 @@ pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String
         text += &format!("  {v} with a field this build does not know (left alone): {k}\n");
     }
     if not_redrawn > 0 {
-        text += &format!("  {not_redrawn} not drawn again here (imported, or from a list this machine has not)\n");
+        text += &format!("  {not_redrawn} not drawn again here (from a list this machine has not)\n");
     }
     for e in &examples {
         text += &format!("  {e}\n");
@@ -169,8 +167,7 @@ pub fn export_cmd(files: &[PathBuf], expect: &Expect, out: &std::path::Path) -> 
         for (i, line) in shard::read_lines(f)?.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
             let at = format!("{}:{}", f.display(), i + 1);
             let r = match record::read_line(line).and_then(|r| record::validate_line(line, ms, b, expect).map(|_| r)) {
-                Ok(record::Read::Record(r, _)) => r,
-                Ok(record::Read::Legacy(_)) => return Err(format!("{at}: a line from before the fleet is a trainer's line already")),
+                Ok((r, _)) => r,
                 Err(e) if e.passed_over() => {
                     passed_over += 1;
                     continue;
@@ -320,14 +317,6 @@ pub fn gpu_check_cmd() -> Result<Output, String> {
     Ok(Output { json: json!({"gpu": "ready"}), text: "PASS gpu: the flop solver can use the GPU\n".into() })
 }
 
-/// `theta datagen shard-header --mix M ...`: the header a shard of these numbers carries (importers use it).
-pub fn shard_header_cmd(mix: u32, block: u64, slot: u64, of: u64, first: u64, last: u64, count: u64, records_sha256: &str) -> Result<Output, String> {
-    let m = mixes::find(mixes::builtin(), mix).ok_or(format!("mix {mix} is not in mixes.json"))?;
-    let name = ShardName { kind: m.tags.path(), mix, block, slot, of, first, last, count };
-    let h = record::shard_header(m, &name, records_sha256);
-    Ok(Output { text: serde_json::to_string(&h).unwrap() + "\n", json: h })
-}
-
 /// `theta datagen preflight`: the gate; Err (exit 1) when any item fails.
 pub fn preflight_cmd() -> Result<Output, String> {
     match super::preflight::run() {
@@ -345,7 +334,7 @@ pub fn combo_order_cmd() -> Result<Output, String> {
 /// The mix datagen-ci solves: `mix` when given (tests and trials, proposed allowed), else the open drawn mix with
 /// the lowest id. None when no mix is open.
 pub fn ci_mix(mix: Option<u32>) -> Option<u32> {
-    mix.or_else(|| mixes::builtin().iter().filter(|m| m.entry.status == "open" && m.draw.is_some()).map(|m| m.id()).min())
+    mix.or_else(|| mixes::builtin().iter().filter(|m| m.entry.status == "open").map(|m| m.id()).min())
 }
 
 /// `theta datagen ci --run N`: one spot of the open mix in block `ci` (slot N mod 4,096 of 4,096: a slot a later run
