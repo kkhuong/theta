@@ -25,7 +25,7 @@ fn chosen(out: &Output, street: &str, player: &str, kind: &str) -> Vec<String> {
 /// Brute force: each size alone in its own solve; the size postflop_auto_sizing keeps has the highest OOP EV.
 #[test]
 fn toy_polar_spot_keeps_the_size_brute_force_finds() {
-    let spot = json!({"board": "Ks7d2c4h9s", "pot": 20, "stack": 40, "oop_range": "KK,QJs", "ip_range": "AK", "threads": 2, "accuracy": 0.1, "max_iterations": 2000});
+    let spot = json!({"board": "Ks7d2c4h9s", "pot": 20, "ante": 0, "stack": 40, "oop_range": "KK,QJs", "ip_range": "AK", "threads": 2, "accuracy": 0.1, "max_iterations": 2000});
     let out = run(&json!({"spot": spot, "bets": "33,75,150,a", "raises": "a", "max_bets": 1, "max_raises": 1, "rounds": 2, "allin": "choose"})).unwrap();
     let pick = chosen(&out, "river", "OOP", "bet");
     assert_eq!(pick.len(), 1, "{}", out.text);
@@ -73,7 +73,7 @@ fn toy_polar_spot_keeps_the_size_brute_force_finds() {
 /// (rich solve minus simplified solve) is within both solves' exploitability.
 #[test]
 fn near_sizes_simplify_within_the_tolerance() {
-    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 40, "threads": 2, "accuracy": 0.2, "max_iterations": 1500,
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "ante": 0, "stack": 40, "threads": 2, "accuracy": 0.2, "max_iterations": 1500,
                       "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s"});
     let out = run(&json!({"spot": spot, "bets": "70,75,80", "raises": "a", "max_bets": 2, "rounds": 1, "choose_raises": false, "single": [], "allin": "choose"})).unwrap();
     assert_eq!(chosen(&out, "river", "OOP", "bet").len(), 2, "{}", out.text);
@@ -99,7 +99,7 @@ fn near_sizes_simplify_within_the_tolerance() {
 /// and not counted: max_bets 2 still keeps one % size.
 #[test]
 fn river_is_single_size_with_the_all_in_beside_it() {
-    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 40, "threads": 2, "accuracy": 0.3, "max_iterations": 800,
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "ante": 0, "stack": 40, "threads": 2, "accuracy": 0.3, "max_iterations": 800,
                       "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s"});
     let out = run(&json!({"spot": spot, "bets": "33,75,125", "raises": "a", "max_bets": 2, "rounds": 1, "choose_raises": false})).unwrap();
     for who in ["OOP", "IP"] {
@@ -146,7 +146,7 @@ fn presets_hold_the_library_menus() {
 /// the pot after calling (40): r33 = 23.2, r55 = 32, r100 = 50, all-in 40.
 #[test]
 fn raise_sizes_against_a_bet() {
-    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 100, "threads": 2, "accuracy": 0.3, "max_iterations": 1500,
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "ante": 0, "stack": 100, "threads": 2, "accuracy": 0.3, "max_iterations": 1500,
                       "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s,65s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s"});
     let out = run(&json!({"spot": spot, "bets": "50", "raises": "33,55,100,a", "max_bets": 1, "max_raises": 1, "rounds": 1, "handle": "auto-raise-test", "allin": "choose"})).unwrap();
     let ip_raise = chosen(&out, "river", "IP", "raise");
@@ -190,7 +190,7 @@ fn raise_sizes_against_a_bet() {
 /// raises on the pot after calling), the all-in by the stack.
 #[test]
 fn classify_maps_actions_back_to_menu_sizes() {
-    let spot = json!({"board": "Kh7d2c5s9h", "pot": 600, "stack": 9000, "threads": 1, "max_iterations": 1, "storage": "f32",
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 600, "ante": 0, "stack": 9000, "threads": 1, "max_iterations": 1, "storage": "f32",
                       "oop_range": "AA,KK", "ip_range": "QQ,JJ", "bets": {"river": {"bet": "20,33,75,a", "raise": "33,55 | a"}}});
     let a: SolveArgs = crate::parse(&spot).unwrap();
     let (sp, _) = build_and_solve(&a, None).unwrap();
@@ -328,7 +328,7 @@ fn a_dropped_size_with_nothing_kept_goes_to_the_call() {
 /// EV, EQ and EQR are null, never a made-up number, and the decision before it is still read.
 #[test]
 fn a_player_with_no_hands_left_has_no_figures() {
-    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 40, "threads": 1, "max_iterations": 20, "storage": "f32", "device": "cpu",
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "ante": 0, "stack": 40, "threads": 1, "max_iterations": 20, "storage": "f32", "device": "cpu",
                       "oop_range": "AA,KK,QJs", "ip_range": "QQ,JJ,AKs", "bets": {"river": {"bet": "75", "raise": ""}}});
     let a: SolveArgs = crate::parse(&spot).unwrap();
     let (mut sp, _) = build_and_solve(&a, None).unwrap();
@@ -441,7 +441,7 @@ fn sizes_under_caps_are_the_trees() {
 /// of 30 allows none, so 20 stays and the 30 is the b50 cut down (it was named b20 until 2026-12-26).
 #[test]
 fn a_threshold_names_no_size_as_the_largest_bet() {
-    let spot = json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 90, "threads": 1, "max_iterations": 1, "storage": "f32", "allin_threshold": 0.67, "caps": {"max_bet": 30},
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 90, "threads": 1, "max_iterations": 1, "storage": "f32", "allin_threshold": 0.67, "caps": {"max_bet": 30},
                       "oop_range": "AA,KK", "ip_range": "QQ,JJ", "bets": {"river": {"bet": "20,50,a", "raise": "a"}}});
     let a: SolveArgs = crate::parse(&spot).unwrap();
     let (sp, _) = build_and_solve(&a, None).unwrap();

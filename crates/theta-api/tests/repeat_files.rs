@@ -19,13 +19,13 @@ fn with(mut a: Value, extra: Value) -> Value {
 }
 
 fn river() -> Value {
-    json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 150, "threads": 1, "accuracy": 0, "max_iterations": 20,
+    json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 150, "threads": 1, "accuracy": 0, "max_iterations": 20,
         "oop_range": "AA,KK,AK,KQ,QJ,JT,T9,98,76", "ip_range": "QQ,JJ,TT,AQ,KJ,KT,QJ,JT,87",
         "bets": {"river": {"bet": "75", "raise": "a"}}})
 }
 
 fn multiway() -> Value {
-    json!({"board": "KcQd7h4s2c", "pot": 30, "iterations": 20, "device": "cpu", "threads": 1, "bets": {"bet": [50], "raise": [], "allin": true},
+    json!({"board": "KcQd7h4s2c", "pot": 30, "ante": 0, "iterations": 20, "device": "cpu", "threads": 1, "bets": {"bet": [50], "raise": [], "allin": true},
         "players": [{"name": "BB", "stack": 40, "range": "KK,QQ,AK,65s"}, {"name": "CO", "stack": 40, "range": "AA,KK,AK,KQ"},
                     {"name": "BTN", "stack": 40, "range": "QQ,TT,AQ,KJ"}]})
 }

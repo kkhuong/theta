@@ -17,7 +17,7 @@ fn f(v: &Value) -> f64 {
 
 fn river(handle: &str) -> Value {
     json!({
-        "board": "Ks9d5c2h2d", "pot": 20, "stack": 40,
+        "board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40,
         "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
         "bets": {"river": {"bet": "50,100", "raise": "100"}},
         "threads": 2, "accuracy": 0.2, "max_iterations": 400, "handle": handle,

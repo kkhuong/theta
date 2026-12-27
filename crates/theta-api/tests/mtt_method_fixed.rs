@@ -27,12 +27,12 @@ fn preflop(left: usize, method: &str, file: &str) -> Value {
 }
 
 fn two_way(left: usize, method: &str, file: &str) -> Value {
-    call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 300, "stack": 850, "oop_range": "QQ+,AK,KQ,77", "ip_range": "TT+,AK,KJ,QJs", "bets": {"river": {"bet": "75", "raise": "a"}},
+    call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 300, "ante": 0, "stack": 850, "oop_range": "QQ+,AK,KQ,77", "ip_range": "TT+,AK,KJ,QJs", "bets": {"river": {"bet": "75", "raise": "a"}},
         "equity": equity(left, method), "table": {"stacks": [1850, 850], "other_stacks": [1500, 1200, 1000, 1700]}, "accuracy": 0, "max_iterations": 50, "threads": 1, "device": "cpu", "save": file}))
 }
 
 fn three_way(left: usize, method: &str, file: &str) -> Value {
-    call("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 300, "bets": {"bet": [50], "raise": [60], "allin": true}, "cap": 2, "iterations": 50, "threads": 1, "device": "cpu",
+    call("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 300, "ante": 0, "bets": {"bet": [50], "raise": [60], "allin": true}, "cap": 2, "iterations": 50, "threads": 1, "device": "cpu",
         "players": [{"name": "SB", "stack": 900, "range": "KK,QQ:0.5"}, {"name": "BB", "stack": 1900, "range": "AA,KJ"}, {"name": "CO", "stack": 1100, "range": "TT,22"}],
         "others": [1500, 1000, 1700], "equity": equity(left, method), "save": file}))
 }
@@ -223,9 +223,9 @@ fn stacks_a_billion_apart_are_refused_in_plain_words() {
         json!({"model": "mtt_icm", "payouts": [50, 30, 20], "other_stacks": others, "method": method})
     };
     let hand = |stacks: Value, eq: Value| json!({"stacks": stacks, "big_blind": 1e6, "small_blind": 5e5, "ante": 0, "equity": eq, "iterations": 5});
-    let two = |table: Value, eq: Value| json!({"board": "Kh7d2c5s9h", "pot": 2e6, "stack": 2e7, "oop_range": "QQ+", "ip_range": "TT+", "bets": {"river": {"bet": "75"}}, "equity": eq, "table": table, "max_iterations": 5, "device": "cpu"});
+    let two = |table: Value, eq: Value| json!({"board": "Kh7d2c5s9h", "pot": 2e6, "ante": 0, "stack": 2e7, "oop_range": "QQ+", "ip_range": "TT+", "bets": {"river": {"bet": "75"}}, "equity": eq, "table": table, "max_iterations": 5, "device": "cpu"});
     let three = |more: Value| {
-        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 3e6, "bets": {"bet": [50]}, "iterations": 5, "device": "cpu",
+        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 3e6, "ante": 0, "bets": {"bet": [50]}, "iterations": 5, "device": "cpu",
             "players": [{"name": "SB", "stack": 5e7, "range": "KK"}, {"name": "BB", "stack": 5e7, "range": "AA"}, {"name": "CO", "stack": 5e7, "range": "TT"}]});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         a

@@ -3,7 +3,7 @@
 // over a nodelocked spot leaves nothing of that spot, has its own seats, and its stack stays when the form is edited and the page
 // opened again.
 const spot = { board: 'Kh7d2c5s9h', pot: 10, stack: 30, oop: '99-22,A9s-A2s,KTs-K7s,QTs-Q8s', ip: 'AA-JJ,TT-22,AJs-A2s,KJs-K9s,QJs-Q9s', oopPos: 'BB', ipPos: 'CO', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['50', 'a'] }, threads: 2 };
-const put = (more) => { localStorage.setItem('theta.postflop.form', JSON.stringify({ ...spot, ...more })); localStorage.setItem('theta.postflop.handle', 'null'); };
+const put = (more) => { localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', ...spot, ...more })); localStorage.setItem('theta.postflop.handle', 'null'); };
 export function before() { put({}); localStorage.setItem('theta.postflop.simView', 'false'); }
 
 export default async function (t) {

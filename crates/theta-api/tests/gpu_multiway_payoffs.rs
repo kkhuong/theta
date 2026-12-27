@@ -173,7 +173,7 @@ fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
 #[test]
 fn auto_takes_a_large_tree_by_the_default_under_every_payoff() {
     let run = |equity: Value| {
-        let a = json!({"board": "Qh9c5d2s", "pot": 12, "iterations": 1, "check_every": 1, "device": "auto", "compress": false, "equity": equity,
+        let a = json!({"board": "Qh9c5d2s", "pot": 12, "ante": 0, "iterations": 1, "check_every": 1, "device": "auto", "compress": false, "equity": equity,
             "others": [20, 45, 110],
             "players": [{"name": "SB", "stack": 60, "range": "QQ,JT,A9s"}, {"name": "BB", "stack": 60, "range": "99,KQ,T8s"}, {"name": "CO", "stack": 60, "range": "AQ,55,KJs"}],
             "bets": {"turn": {"bet": [66], "raise": [], "allin": true}, "river": {"bet": [75], "raise": [], "allin": true}}, "cap": 2});

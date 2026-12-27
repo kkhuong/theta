@@ -13,7 +13,7 @@ fn call(op: &str, args: Value) -> Value {
 /// symmetry, the tree is built in full.
 fn turn(handle: &str) -> Value {
     let s = json!({
-        "board": "Ks9d5c2h", "pot": 20, "stack": 40,
+        "board": "Ks9d5c2h", "pot": 20, "ante": 0, "stack": 40,
         "oop_range": "AA-99,AK,KQ,QJs,JTs,T9s", "ip_range": "QQ-77,AK,KQ,KJs,QJs,JTs,98s",
         "bets": {"turn": {"bet": "50", "raise": "100"}, "river": {"bet": "50", "raise": "100"}},
         "threads": 2, "accuracy": 1.0, "max_iterations": 150, "handle": handle,

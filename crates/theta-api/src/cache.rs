@@ -58,6 +58,7 @@ use crate::Output;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use theta_study::spots::blinds;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use theta_runtime::files::{write_whole, Staged};
 
@@ -187,7 +188,10 @@ impl Cache {
     /// `args` may carry `cache: false`; `solve` never sees `cache`.
     pub fn through(&self, name: &str, args: &Value, solve: impl FnOnce(&Value) -> Result<Output, String>) -> Result<Output, String> {
         let Some(plan) = Plan::of(name, args) else {
-            let out = solve(&strip_cache_flag(args))?;
+            let mut out = solve(&strip_cache_flag(args))?;
+            if blinds::ante_unsaid(name, args) && !truthy(args.get("estimate_only")) && args.get("cache") != Some(&Value::Bool(false)) && out.json.is_object() {
+                out.json["not_cached"] = json!(blinds::ANTE_UNSAID);
+            }
             // (Said before the solve where it can be: [`through`].)
             return if pin_of(args).is_some() { Err(unkept(&out, "the cache does not answer this call")) } else { Ok(out) };
         };
@@ -695,6 +699,9 @@ fn bypass(name: &str, args: &Value) -> Option<String> {
     if let Some(k) = WRITES.iter().filter(|_| name == "nash").find(|k| given(k)) {
         return Some(format!("a call with {k} is not cached"));
     }
+    if blinds::ante_unsaid(name, args) {
+        return Some(blinds::ANTE_UNSAID.into());
+    }
     let ext = args["save"].as_str().map(extension_of).unwrap_or_default();
     (name == "postflop_solve" && !ext.is_empty() && ext != "theta").then(|| format!("a .{ext} file is not cached"))
 }
@@ -927,7 +934,7 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     let spot = if obj.get("spot").is_some_and(Value::is_object) { obj.get_mut("spot").and_then(Value::as_object_mut) } else { Some(&mut obj) };
     if let (Ok(_), Some(m)) = (&resolved, spot) {
         if name.starts_with("postflop_") && m.contains_key("pot") {
-            theta_study::spots::blinds::as_a_question(m);
+            blinds::as_a_question(m);
         }
         if m.contains_key("bunching") || m.contains_key("seats") {
             m.remove("seats");

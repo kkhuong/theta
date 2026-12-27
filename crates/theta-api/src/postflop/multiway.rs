@@ -215,6 +215,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = args.get("save").and_then(Value::as_str) {
         save_precision(&args)?;
+        theta_study::spots::blinds::for_a_file(parsed.inputs.blinds()?.ante)?;
         theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     }
     parsed.check_deals(bunching)?;

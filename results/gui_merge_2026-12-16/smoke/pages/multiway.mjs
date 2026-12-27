@@ -1,6 +1,6 @@
 // The 3-way page (#/multiway, js/multiway.js): a turn solved from the form, walked to a river card on the Sims screen, saved,
 // opened again from the file; a nodelock.
-const SMALL = { board: 'Kh7d2c5s', pot: 9, players: [{ pos: 'BB', stack: 20, range: 'AA,KQs,QJs,76s,99', put: '' }, { pos: 'CO', stack: 25, range: 'KK,AKs,JTs,A5s', put: '' }, { pos: 'BTN', stack: 30, range: '77,AQs,T9s,KJs', put: '' }],
+const SMALL = { anteType: 'none', board: 'Kh7d2c5s', pot: 9, players: [{ pos: 'BB', stack: 20, range: 'AA,KQs,QJs,76s,99', put: '' }, { pos: 'CO', stack: 25, range: 'KK,AKs,JTs,A5s', put: '' }, { pos: 'BTN', stack: 30, range: '77,AQs,T9s,KJs', put: '' }],
   bets: { flop: ['33', ''], turn: ['66', ''], river: ['66', ''] }, cap: 1, iterations: 60, bunching: 'auto', folded: null, posGuess: true };
 export async function before() { localStorage.setItem('theta.multiway.form', JSON.stringify(SMALL)); }
 export default async function (t) {

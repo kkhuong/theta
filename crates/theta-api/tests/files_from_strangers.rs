@@ -556,7 +556,7 @@ fn from_pio() {
 fn a_report() {
     let d = TempDir::new("strange-report");
     let path = d.join("report.theta").to_string_lossy().into_owned();
-    let request = json!({"spot": {"pot": 20, "stack": 60, "oop_range": "KK,A5s", "ip_range": "AA,99", "bets": {"flop": {"bet": "50"}, "turn": {"bet": "66"}, "river": {"bet": "66"}},
+    let request = json!({"spot": {"pot": 20, "ante": 0, "stack": 60, "oop_range": "KK,A5s", "ip_range": "AA,99", "bets": {"flop": {"bet": "50"}, "turn": {"bet": "66"}, "river": {"bet": "66"}},
         "max_iterations": 10, "threads": 1}, "flops": ["Kh9h5d", "As7d2c"], "device": "cpu"});
     let report = {
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());

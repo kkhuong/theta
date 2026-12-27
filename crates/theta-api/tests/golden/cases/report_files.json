@@ -33,7 +33,7 @@
   },
   {
    "op": "postflop_solve",
-   "args": {"board": "Ks7s2h5h", "pot": 100, "stack": 200, "oop_range": "AA,KK,K7s", "ip_range": "QQ-22,AQ", "max_iterations": 10, "accuracy": 0, "handle": "g-kind"},
+   "args": {"board": "Ks7s2h5h", "pot": 100, "stack": 200, "oop_range": "AA,KK,K7s", "ip_range": "QQ-22,AQ", "max_iterations": 10, "accuracy": 0, "ante": 0, "handle": "g-kind"},
    "quiet": true
   },
   {

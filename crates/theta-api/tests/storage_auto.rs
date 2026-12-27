@@ -6,7 +6,7 @@ use theta_runtime::tempdir::TempDir;
 
 /// A small turn (the compact storage's API test spot). No ante (the pot is dead money at the root).
 fn spot(extra: Value) -> Value {
-    let mut a = json!({"board": "Kh7d2c5s", "pot": 100, "stack": 150,
+    let mut a = json!({"board": "Kh7d2c5s", "pot": 100, "ante": 0, "stack": 150,
         "oop_range": "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s", "ip_range": "QQ-88,AQ,KQ,KJs,QJs,JTs",
         "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
         "threads": 2, "accuracy": 0.3, "max_iterations": 2000, "cache": false});

@@ -412,7 +412,7 @@ fn check(
     let players: Vec<Value> = (0..3)
         .map(|p| json!({"name": names[p], "stack": s.stacks[p], "range": s.ranges[p]}))
         .collect();
-    let args = json!({"board": s.board, "pot": 9.01, "players": players, "others": [20, 45, 110], "equity": m.equity, "bets": s.bets, "cap": 2, "round_to": 0.01});
+    let args = json!({"board": s.board, "pot": 9.01, "ante": 0, "players": players, "others": [20, 45, 110], "equity": m.equity, "bets": s.bets, "cap": 2, "round_to": 0.01});
     let p = theta_api::postflop::multiway::parse(&args).unwrap();
     let (behind, pot) = (p.payoff.behind.clone(), p.cfg.pot);
     let mut g = Game::new_with(

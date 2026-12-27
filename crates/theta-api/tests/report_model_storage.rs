@@ -16,7 +16,7 @@ fn f(v: &Value) -> f64 {
 /// Ranges wide enough that compact with the locks is well under f32 (on 25 hands it is not: a decision's bookkeeping).
 /// Bets on every street, so the model's locks and the 8-bit rows of the compact storage meet on the river.
 fn args(extra: Value) -> Value {
-    let mut spot = json!({"pot": 100, "stack": 200, "oop_range": "AA-77,AK,AQ,AJs,KQ,QJs,JTs,T9s", "ip_range": "AA-77,AK,AQ,AJ,KQs,QJs,JTs,98s",
+    let mut spot = json!({"pot": 100, "ante": 0, "stack": 200, "oop_range": "AA-77,AK,AQ,AJs,KQ,QJs,JTs,T9s", "ip_range": "AA-77,AK,AQ,AJ,KQs,QJs,JTs,98s",
         "bets": {"flop": {"bet": "75", "raise": "a"}, "turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
         "cap": 1, "accuracy": 1, "max_iterations": 1000, "settle": false, "threads": 2});
     for (k, v) in extra.as_object().unwrap() {
@@ -482,7 +482,7 @@ fn sizes_scaled_up_from_noise_are_said() {
 #[test]
 fn sizes_from_noise_on_later_streets_are_said() {
     let size = json!({"bet": "75", "raise": "a"});
-    let s = json!({"handle": "later", "board": "Kd8d4s2c", "pot": 5.5, "stack": 100, "oop_range": "TT+,AQs+,A5s-A4s,KQs,AKo", "ip_range": "QQ-88,AQs-AJs,KQs-KJs,QJs,JTs,T9s,AQo",
+    let s = json!({"handle": "later", "board": "Kd8d4s2c", "pot": 5.5, "ante": 0, "stack": 100, "oop_range": "TT+,AQs+,A5s-A4s,KQs,AKo", "ip_range": "QQ-88,AQs-AJs,KQs-KJs,QJs,JTs,T9s,AQo",
         "bets": {"turn": size, "river": size}, "cap": 2, "accuracy": 0.3, "max_iterations": 1000, "threads": 2});
     theta_api::call("postflop_solve", &s).unwrap();
     let play = |size: Value| {

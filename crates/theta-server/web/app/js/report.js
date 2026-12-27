@@ -12,7 +12,9 @@
 // outlives this dialog and a restart); Standard report sizes (the shared report bet menu). Tree: GTO Wizard's
 // library flop menu (sizes "gtow", the default), the standard sizes, or the Setup form's.
 //
-//   openReport({ spot, onPick(flop), pos })    pos { oop, ip } the positions, if known
+//   openReport({ spot, onPick(flop), pos, onUnit })    pos { oop, ip } the positions, if known; onUnit() when the switch bb / Chips was used
+//   reportUnit()                               'bb' (the default for every game, the owner 2026-12-26) or 'chips': how reports show amounts. The spot and
+//                                                 every answer are in the game's own chips
 //   reportPrefs(), reportArgs(spot, pref, flops)   the saved report settings and a report's arguments from them
 //                                                 (the Sims report page, simsreport.js, runs its reports with them)
 
@@ -25,10 +27,15 @@ import { isChanged } from './advancedmodel.js';
 import { REPORT_GROUPS, addBestSize, addReport, forPositions, lossText, notInBestSize, reportSettings } from './reportsettings.js';
 import { openPatterns } from './patterns.js';
 import { compareReports } from './simsreportmodel.js';
+import { unitOf } from './answerunit.js';
+import { unitSwitch } from './amountswitch.js';
 import { REASONS, COSTS, partWords } from './whymodel.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
 const DONE = [];
+
+export const reportUnit = () => (store.get('report.unit', 'bb') === 'chips' ? 'chips' : 'bb');
+export const setReportUnit = (unit) => store.set('report.unit', unit);
 
 /** The saved report settings (flop set, the tree's bet menu, accuracy, iteration cap, WHY). */
 export function reportPrefs(pos) {
@@ -43,6 +50,13 @@ export function reportPrefs(pos) {
   return forPositions(pref, pos);
 }
 
+/** A report's name in the queue (the server's own, in the page's unit). */
+export function labelOf(args) {
+  const flops = Array.isArray(args.flops) ? `${args.flops.length} flops` : args.flops;
+  const menu = { gtow: ' · GTO Wizard sizes', standard: ' · standard sizes' }[args.sizes] || '';
+  return `${amountsText(args.spot)} · ${flops}${menu}`;
+}
+
 /** postflop_report's arguments for a spot and the settings; the settle check stays on (the report default). */
 export function reportArgs(spot, pref, flops = pref.flops) {
   const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5 };
@@ -54,7 +68,13 @@ export function reportArgs(spot, pref, flops = pref.flops) {
   return addReport({ spot: s, flops, ...(pref.sizes !== 'spot' ? { sizes: pref.sizes } : {}), ...(pref.why ? { why: true } : {}) }, pref.more, pref.sizes);
 }
 
-export function openReport({ spot, onPick, pos = {} }) {
+/** "pot 5.5 bb, stack 97.5 bb": a spot's amounts in the page's unit. */
+function amountsText(spot) {
+  const { suffix, per } = unitOf(spot, reportUnit());
+  return `pot ${fmt.bb(spot?.pot / per)} ${suffix.trim()}, stack ${fmt.bb(spot?.stack / per)} ${suffix.trim()}`;
+}
+
+export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const pref = reportPrefs(pos);
   const d = h('dialog', { class: 'dlg', style: { width: 'min(1080px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body rp' });
@@ -83,6 +103,11 @@ export function openReport({ spot, onPick, pos = {} }) {
   const stopBtn = h('button', { type: 'button', class: 'btn', hidden: true, title: 'Stop the running report only; the next one in the queue then starts' }, 'STOP');
   const queueEl = h('div', { class: 'rp-queue small' });
   const takesEl = h('span', { class: 'small muted' });
+  const newEl = h('span');
+  const sayNew = () => { newEl.textContent = `New report: ${amountsText(spot)} (the Setup spot). `; };
+  sayNew();
+  let drawBest = null; // Best size on screen, drawn again in the other unit
+  let last = null; // the report on screen
   const estBtn = h('button', { type: 'button', class: 'btn' }, 'Estimate time');
   const whyBox = h('input', { type: 'checkbox', checked: !!pref.why });
   whyBox.addEventListener('change', () => { pref.why = whyBox.checked; saveP(); });
@@ -119,11 +144,11 @@ export function openReport({ spot, onPick, pos = {} }) {
   }
 
   clear(bodyEl,
-    h('p', { class: 'small muted' }, `Pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb, the ranges and model of the postflop form. Each flop is solved in turn with all threads; one tree in memory at a time.`),
+    h('div', { class: 'row', style: { alignItems: 'center', gap: '12px' } }, h('p', { class: 'small muted' }, 'The ranges, blinds and model of the postflop form. Each flop is solved in turn with all threads; one tree in memory at a time.'), unitSwitch(reportUnit(), (u) => { setReportUnit(u); sayNew(); if (drawBest) drawBest(); else if (last) drawResults(last); onUnit(); })),
     h('div', { class: 'grid4 rp-form' }, field('Flops', flopsSel), field('Tree', treeSel), field('Accuracy (% pot)', accIn), field('Max iterations (0 auto)', itIn)),
     h('label', { class: 'chk small', title: 'On every flop, also split why each kind of hand bets (value, bluff, denial, draw) at OOP\'s first decision and IP\'s after a check; adds a split per flop' }, whyBox, ' Explain the bets (WHY)'),
     advBox,
-    h('p', { class: 'small muted' }, `New report: pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb (the Setup spot). `, takesEl),
+    h('p', { class: 'small muted' }, newEl, takesEl),
     h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, patBtn, stopBtn, estEl),
     pb.el, queueEl, results);
   takes();
@@ -142,7 +167,8 @@ export function openReport({ spot, onPick, pos = {} }) {
   async function start() {
     if (job) return;
     try {
-      const r = await call('report_queue', { action: 'add', args: args() });
+      const a = args();
+      const r = await call('report_queue', { action: 'add', args: a, label: labelOf(a) });
       watching.add(r.id); saveWatch();
       toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
       refresh();
@@ -173,7 +199,7 @@ export function openReport({ spot, onPick, pos = {} }) {
         watching.delete(dn.id); saveWatch();
         if (!dn.ok) { toast(about('Report', problemOf(dn)), 'error'); continue; }
         const r = await call('report_queue', { action: 'result', id: dn.id });
-        if (!r.cancelled) { DONE.unshift({ label: `${new Date().toLocaleTimeString()}, ${r.flops?.length} flops, pot ${fmt.bb(r.spot?.pot)}, stack ${fmt.bb(r.spot?.stack)}`, report: r }); DONE.length = Math.min(DONE.length, 8); }
+        if (!r.cancelled) { DONE.unshift({ at: new Date().toLocaleTimeString(), report: r }); DONE.length = Math.min(DONE.length, 8); }
         shownId = dn.id;
         drawResults(r);
         hooks.onReport?.(r, args());
@@ -198,16 +224,20 @@ export function openReport({ spot, onPick, pos = {} }) {
     try {
       const r = await job.promise;
       const sizes = r.sizes || [];
-      clear(results,
+      drawBest = () => {
+        const { suffix, per } = (best.spot.equity?.model ?? 'chip_ev') === 'chip_ev' ? unitOf(best.spot, reportUnit()) : { suffix: '', per: 1 };
+        clear(results,
         h('h3', { class: 'sec-t' }, `Best size of ${String(r.player).toUpperCase()}'s first flop bet`),
         h('div', { class: 'row', style: { gap: '16px', flexWrap: 'wrap' } },
           h('dl', { class: 'kv' }, (r.best_mix || []).flatMap((m) => [h('dt', null, `${m.size}% best on`), h('dd', null, fmt.pct1(m.share))])),
-          h('dl', { class: 'kv' }, (r.one_size || []).flatMap((m) => [h('dt', null, `Always ${m.size}% loses`), h('dd', null, lossText(fmt.num(m.ev_loss, 3), best.spot))]))),
-        h('p', { class: 'small muted' }, `${r.unseparable} of ${r.flops?.length} flops: two or more sizes within the solves' combined exploitability (marked ≈): the solves cannot separate them.${notInBestSize(pref.more)}`),
+          h('dl', { class: 'kv' }, (r.one_size || []).flatMap((m) => [h('dt', null, `Always ${m.size}% loses`), h('dd', null, lossText(fmt.num(m.ev_loss / per, 3), best.spot, suffix.trim()))]))),
+        h('p', { class: 'small muted' }, `${r.unseparable} of ${r.flops?.length} flops: two or more sizes within the solves' combined exploitability (marked ≈): the solves cannot separate them. Each size: its EV against the best one${suffix ? `, in ${suffix.trim()}` : ', in prize money'}.${notInBestSize(pref.more)}`),
         h('div', { class: 'rp-scroll' }, h('table', { class: 'tbl rp-tbl' },
           h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'Best'), sizes.map((sz) => h('th', { class: 'num' }, `${sz}%`)))),
           h('tbody', null, (r.flops || []).map((x) => h('tr', null, h('td', { class: 'mono' }, x.flop), h('td', { class: 'num' }, `${x.best}%`),
-            sizes.map((sz) => { const e = x.sizes.find((y) => y.size === sz); const tie = x.tie.includes(sz); return h('td', { class: `num${sz === x.best ? ' rp-best' : ''}`, title: e ? `EV ${fmt.num(e.ev, 3)} (±${fmt.num(e.exploitability, 3)})` : '' }, e ? `${tie && sz !== x.best ? '≈ ' : ''}${fmt.signed(e.ev - x.best_ev, 2)}` : '–'); })))))));
+            sizes.map((sz) => { const e = x.sizes.find((y) => y.size === sz); const tie = x.tie.includes(sz); return h('td', { class: `num${sz === x.best ? ' rp-best' : ''}`, title: e ? `EV ${fmt.num(e.ev / per, 3)}${suffix} (±${fmt.num(e.exploitability / per, 3)})` : '' }, e ? `${tie && sz !== x.best ? '≈ ' : ''}${fmt.signed((e.ev - x.best_ev) / per, 2)}` : '–'); })))))));
+      };
+      drawBest();
     } catch (e) { toast(e, 'error'); } finally {
       job = null; runBtn.disabled = false; estBtn.disabled = false; sizeBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
@@ -215,9 +245,9 @@ export function openReport({ spot, onPick, pos = {} }) {
 
   let sortKey = null;
   let sortDir = -1;
-  let last = null;
   function drawResults(r) {
     last = r;
+    drawBest = null;
     const rows = r.flops || [];
     // Action columns from the rows (the same sizes on every flop).
     const keysOf = (get) => { const out = []; for (const x of rows) for (const a of get(x) || []) if (!out.some((o) => o.key === a.key)) out.push({ key: a.key, label: a.label }); return out; };
@@ -287,7 +317,7 @@ export function openReport({ spot, onPick, pos = {} }) {
       h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('div', null, legend(dOop, 'OOP'), legend(dIp, 'IP after a check')), csvBtn),
       agg ? h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
         segmented([['texture', 'By texture'], ['class', 'By hand class'], ...(agg.why?.oop || agg.why?.ip_after_check ? [['why', 'Insights']] : [])], groupBy, (v) => { groupBy = v; store.set('report.groupBy', v); drawResults(last); }, { label: 'Group by', small: true }),
-        DONE.filter((d) => d.report !== r).length ? h('label', { class: 'small muted row', style: { alignItems: 'center', gap: '4px' } }, 'Compare with', select([['', 'none'], ...DONE.filter((d) => d.report !== r).map((d, i) => [String(i), d.label])], compareWith == null ? '' : String(compareWith), (v) => { compareWith = v === '' ? null : Number(v); drawResults(last); })) : null) : null,
+        DONE.filter((d) => d.report !== r).length ? h('label', { class: 'small muted row', style: { alignItems: 'center', gap: '4px' } }, 'Compare with', select([['', 'none'], ...DONE.filter((d) => d.report !== r).map((d, i) => [String(i), `${d.at}, ${d.report.flops?.length} flops, ${amountsText(d.report.spot)}`])], compareWith == null ? '' : String(compareWith), (v) => { compareWith = v === '' ? null : Number(v); drawResults(last); })) : null) : null,
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
       h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows), unsureCount(rows)), skippedText(r) ? h('p', { class: 'small muted' }, skippedText(r)) : null, r.least_exact?.flop ? h('p', { class: 'small muted', title: weakerSide(r.least_exact)?.tip }, `Least exact flop by its weaker side${r.least_exact.against_model ? ' against the model' : ''}: ${r.least_exact.flop}, ${fmt.num(r.least_exact.exploitability_pct, 2)}% of the pot${weakerBeside(r.least_exact)}`) : null, h('div', { class: 'rp-scroll' }, flopTable),

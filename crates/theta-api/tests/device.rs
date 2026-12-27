@@ -19,14 +19,14 @@ fn f(v: &Value) -> f64 {
 const R: &str = "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s";
 
 fn river(device: &str) -> Value {
-    json!({"board": "Ks7d2c5h9s", "pot": 100, "stack": 150, "oop_range": R, "ip_range": R,
+    json!({"board": "Ks7d2c5h9s", "pot": 100, "ante": 0, "stack": 150, "oop_range": R, "ip_range": R,
            "bets": {"river": {"bet": "50,a", "raise": "a"}}, "cap": 2, "accuracy": 0, "max_iterations": 30,
            "check_every": 30, "threads": 2, "device": device, "cache": false})
 }
 
 /// A small flop report spot: one 75 % bet per street, raises all-in, cap 1, a fixed number of iterations.
 fn report_spot() -> Value {
-    json!({"pot": 100, "stack": 100, "oop_range": "AA,KK,QQ,JJ,AK,AQ,KQ,QJ,JT,T9s,98s", "ip_range": "AA,KK,TT,99,AK,AJ,KJ,QJ,J9s,87s",
+    json!({"pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,KK,QQ,JJ,AK,AQ,KQ,QJ,JT,T9s,98s", "ip_range": "AA,KK,TT,99,AK,AJ,KJ,QJ,J9s,87s",
            "bets": {"flop": {"bet": "75", "raise": "a"}, "turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
            "cap": 1, "accuracy": 0, "max_iterations": 20, "check_every": 20, "settle": false, "threads": 4})
 }
@@ -73,7 +73,7 @@ fn both_runs_a_turn_and_agrees_with_the_cpu() {
         return;
     }
     let turn = |device: &str, share: Option<f64>| {
-        let mut a = json!({"board": "Ks7d2c5h", "pot": 100, "stack": 150, "oop_range": R, "ip_range": R,
+        let mut a = json!({"board": "Ks7d2c5h", "pot": 100, "ante": 0, "stack": 150, "oop_range": R, "ip_range": R,
             "bets": {"turn": {"bet": "50,a", "raise": "a"}, "river": {"bet": "50,a", "raise": "a"}}, "cap": 2,
             "accuracy": 0, "max_iterations": 60, "check_every": 60, "threads": 4, "device": device, "cache": false});
         if let Some(x) = share {

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 fn args(seats: [usize; 3]) -> Value {
     let player = |name: &str, range: &str, seat: usize| json!({"name": name, "stack": 40, "range": range, "seat": seat});
     json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [player("A", "KK,QQ", seats[0]), player("B", "AA,AK", seats[1]), player("C", "TT,AQ", seats[2])],
         "table_stacks": [50, 50, 50, 50],
         "equity": {"model": "icm", "payouts": [50, 30, 20]},

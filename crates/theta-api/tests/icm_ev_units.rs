@@ -19,7 +19,7 @@ fn close(a: f64, b: f64, tol: f64) -> bool {
 }
 
 fn spot(handle: &str, equity: Value) -> Value {
-    json!({"handle": handle, "board": "Kh7d2c5s9h", "pot": 10, "stack": 20,
+    json!({"handle": handle, "board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "stack": 20,
         "oop_range": "QQ+,AK,KQ,K7,77,22,55,T8s,86s", "ip_range": "TT+,AK,KJ,KT,A9s+,QJs,JTs",
         "bets": {"river": {"bet": "75", "raise": "a"}}, "equity": equity,
         "table": {"stacks": [30, 30], "other_stacks": [40]}, "accuracy": 0.5, "max_iterations": 500, "threads": 1})

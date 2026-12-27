@@ -108,12 +108,12 @@ fn soak_memory_growth() {
         let mut ran = vec!["solve"];
         // A small solve, never closed: a river (about 0.3 MB) and, every other round, a turn (about 8 MB).
         if r % 2 == 0 {
-            call("postflop_solve", json!({"board": boards[r % boards.len()], "pot": 20 + (r % 7) as u32, "stack": 40,
+            call("postflop_solve", json!({"board": boards[r % boards.len()], "pot": 20 + (r % 7) as u32, "ante": 0, "stack": 40,
                                            "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
                                            "bets": {"river": {"bet": "50,100", "raise": "100"}}, "accuracy": 0.5, "max_iterations": 200,
                                            "handle": format!("soak-{r}")}));
         } else {
-            call("postflop_solve", json!({"board": "Ks7s2h5h", "pot": 100 + r as u32, "stack": 200,
+            call("postflop_solve", json!({"board": "Ks7s2h5h", "pot": 100 + r as u32, "ante": 0, "stack": 200,
                                            "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
                                            "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}}, "max_iterations": 40, "accuracy": 0,
                                            "handle": format!("soak-{r}")}));
@@ -135,7 +135,7 @@ fn soak_memory_growth() {
             ran.push("model");
             call("model_from_vault", json!({"db": db, "min_n": 1, "save": format!("soak {r}"), "overwrite": true}));
             ran.push("report");
-            call("postflop_report", json!({"spot": {"pot": 10 + r as u32, "stack": 10, "oop_range": "AA,KK,AK", "ip_range": "QQ,JJ,AQs",
+            call("postflop_report", json!({"spot": {"pot": 10 + r as u32, "ante": 0, "stack": 10, "oop_range": "AA,KK,AK", "ip_range": "QQ,JJ,AQs",
                                                      "accuracy": 10, "max_iterations": 10,
                                                      "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}},
                                             "flops": ["Kh7d2c"]}));

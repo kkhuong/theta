@@ -12,7 +12,7 @@ fn players(n: usize) -> Value {
 
 fn args(n: usize, algorithm: &str, iterations: u32) -> Value {
     json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 40, "players": players(n),
+        "board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players(n),
         "bets": {"bet": [50], "raise": [], "allin": true},
         "algorithm": algorithm, "compress": false, "isomorphism": false, "mccfr_samples": 2000,
         "iterations": iterations, "check_every": iterations, "threads": 1,

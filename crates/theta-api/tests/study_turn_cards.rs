@@ -7,7 +7,7 @@ use serde_json::json;
 fn operation_groups_a_solved_flop() {
     let r = theta_api::call(
         "postflop_solve",
-        &json!({"board": "9h8h4c", "pot": 10, "stack": 20, "oop_range": "AA,KK,99,88,44,AhKh,QhJh,T7s,65s", "ip_range": "AA,QQ,TT,AK,JTs,76s",
+        &json!({"board": "9h8h4c", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,99,88,44,AhKh,QhJh,T7s,65s", "ip_range": "AA,QQ,TT,AK,JTs,76s",
                 "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}},
                 "accuracy": 5, "max_iterations": 30}),
     )

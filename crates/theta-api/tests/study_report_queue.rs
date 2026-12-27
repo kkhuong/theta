@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use theta_study::report_queue::{is_idle, knows_paces, running_id};
 
 fn spot() -> Value {
-    json!({"pot": 10, "stack": 20, "oop_range": "AA,KK,QQ,AK,72o", "ip_range": "AA,KK,QQ,AK,JTs", "accuracy": 20, "max_iterations": 10})
+    json!({"pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,QQ,AK,72o", "ip_range": "AA,KK,QQ,AK,JTs", "accuracy": 20, "max_iterations": 10})
 }
 
 fn wait_idle() {
@@ -36,7 +36,7 @@ fn one_at_a_time_remove_stop_and_estimate() {
     assert!(estimate(json!(["Kh7d2c"]), false)["kind"].is_null());
 
     // Small in memory (one size a street, no raises) but asked for a tiny exploitability: it runs until stopped.
-    let slow = json!({"spot": {"pot": 10, "stack": 100, "oop_range": "22+,A2s+,KTs+,QTs+,JTs,ATo+,KJo+", "ip_range": "22+,A2s+,K9s+,Q9s+,J9s+,T9s,ATo+,KJo+", "accuracy": 0.0001, "max_iterations": 1000000, "threads": 2,
+    let slow = json!({"spot": {"pot": 10, "ante": 0, "stack": 100, "oop_range": "22+,A2s+,KTs+,QTs+,JTs,ATo+,KJo+", "ip_range": "22+,A2s+,K9s+,Q9s+,J9s+,T9s,ATo+,KJo+", "accuracy": 0.0001, "max_iterations": 1000000, "threads": 2,
                       "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}}},
                       "flops": ["Kh7d2c", "9c8c7c", "AsKd3c"], "refresh": true});
     // Four reports: the first runs until it is stopped (so the queue cannot empty behind this test's back on a slow

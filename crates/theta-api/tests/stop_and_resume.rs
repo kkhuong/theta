@@ -23,7 +23,7 @@ fn two_way_solves_stop_and_go_on() {
     let dir = TempDir::new("stop-and-resume");
     for storage in ["f32", "16bit", "compact", "compact_avg", "low"] {
         let spot = |n: u64, handle: &str| {
-            let mut a = json!({"board": "Ks7s2h5h", "pot": 100, "stack": 200, "oop_range": "AA,KQ,76s,55", "ip_range": "QQ,AK,JTs,98s",
+            let mut a = json!({"board": "Ks7s2h5h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "AA,KQ,76s,55", "ip_range": "QQ,AK,JTs,98s",
                 "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}}, "accuracy": 0, "threads": 2, "device": "cpu",
                 "max_iterations": n, "handle": handle});
             if storage == "low" { a["low_memory"] = json!(true) } else { a["storage"] = json!(storage) }
@@ -57,7 +57,7 @@ fn three_way_solves_stop_and_go_on() {
     let dir = TempDir::new("stop-and-resume-3");
     for compress in [false, true] {
         let spot = |n: u64| {
-            json!({"board": "Kc Qd 7h 4s", "pot": 30, "compress": compress, "threads": 2, "iterations": n, "check_every": 1000, "target_exploitability": 0,
+            json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "compress": compress, "threads": 2, "iterations": n, "check_every": 1000, "target_exploitability": 0,
                 "players": [{"name": "A", "stack": 100, "range": "KK,AQ,65s"}, {"name": "B", "stack": 80, "range": "AA,KJ,98s"}, {"name": "C", "stack": 60, "range": "TT,QJ,A4s"}],
                 "bets": {"bet": [50], "allin": true}, "cap": 1})
         };

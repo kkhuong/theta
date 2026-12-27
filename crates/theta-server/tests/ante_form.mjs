@@ -11,6 +11,7 @@ import { Node } from './small_page.mjs';
 const [jsDir] = process.argv.slice(2);
 const mod = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const [{ payoutSection }, { amountSwitch }, A, P, M] = await Promise.all(['payoutform.js', 'amountswitch.js', 'amounts.js', 'postflopform.js', 'multiwaymodel.js'].map(mod));
+const { asksAnte } = await mod('payouts.js');
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 
@@ -33,7 +34,8 @@ for (const [name, fresh] of Object.entries(PAGES)) {
         try {
           const p = page({ ...fresh(), model, anteType, ante, nextAnte, nextAnteType, amounts, bigBlind: 4, sb: 2 });
           eq(`${at}: who pays the raised one is asked`, !!p.by('Raised ante from'), model === 'fgs' && anteType === 'none');
-          eq(`${at}: no size`, p.text().includes('no size: not said'), !!anteType && anteType !== 'none' && !(ante > 0) && model !== 'fgs' && model !== 'continuation');
+          eq(`${at}: no size`, p.text().includes('needed: its size, or None'), !!anteType && anteType !== 'none' && !(ante > 0));
+          eq(`${at}: not chosen is no answer`, [p.text().includes('Not said'), (() => { try { asksAnte({ anteType, ante }); return 'taken'; } catch (e) { return e.arg; } })()], [false, anteType === 'none' || (anteType && ante > 0) ? 'taken' : 'ante']);
           drawn++;
         } catch (e) { bad.push(`${at}: ${e.stack.split('\n').slice(0, 2).join(' ')}`); }
       }
@@ -58,9 +60,9 @@ for (const [name, fresh] of Object.entries(PAGES)) {
   const g = { ...fresh(), model: 'chip' };
   const q = page(g);
   q.put('Ante', 'regular');
-  eq(`${name}: no size`, [q.text().includes('no size: not said'), A.sayBlinds(g, {}).ante], [true, undefined]);
+  eq(`${name}: no size`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {}).ante], [true, undefined]);
   q.put('Ante per player', '0.25');
-  eq(`${name}: a size`, [q.text().includes('no size: not said'), A.sayBlinds(g, {}).ante], [false, 0.25]);
+  eq(`${name}: a size`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {}).ante], [false, 0.25]);
 }
 eq('forms drawn', drawn, 2 * 5 * 5 * 3 * 3 * 3 * 2);
 if (bad.length) { console.error(`${bad.length} failures\n${bad.slice(0, 20).join('\n')}`); process.exit(1); }

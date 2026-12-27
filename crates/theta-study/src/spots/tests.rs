@@ -82,7 +82,7 @@ fn raise_level_lines() {
 #[test]
 fn compact_levers_follow_the_memory_limit() {
     let req = |memory_mb: f64| {
-        json!({"pot": 100, "stack": 300, "board": "Kh7d2c5s", "oop_range": "99-22,A9s-A2s,K9s-K7s,QJs,JTs,T9s,98s,87s,76s,A9o-A7o,KQo",
+        json!({"pot": 100, "ante": 0, "stack": 300, "board": "Kh7d2c5s", "oop_range": "99-22,A9s-A2s,K9s-K7s,QJs,JTs,T9s,98s,87s,76s,A9o-A7o,KQo",
                "ip_range": "TT+,AJs+,KQs,QJs,JTs,T9s,AQo+,KQo,55,44", "storage": "compact", "threads": 2, "memory_mb": memory_mb,
                "bets": {"turn": {"bet": "60"}, "river": {"bet": "50,120"}}})
     };
@@ -129,7 +129,7 @@ fn compact_levers_follow_the_memory_limit() {
 /// stack (37.71 puts in 37.71; UPI's `set_eff_stack` reads whole chips, 37, which only Pio's algorithms keep).
 #[test]
 fn all_in_with_a_fractional_stack() {
-    let req = json!({"board": "Kh7d2c", "pot": 6.1, "stack": 37.71, "oop_range": "AA,KK,AKs", "ip_range": "QQ,AK",
+    let req = json!({"board": "Kh7d2c", "pot": 6.1, "ante": 0, "stack": 37.71, "oop_range": "AA,KK,AKs", "ip_range": "QQ,AK",
                      "bets": {"flop": {"bet": "50,a"}, "turn": {"bet": "75,a"}, "river": {"bet": "75,a"}}, "max_iterations": 2, "threads": 1});
     let a: SolveArgs = crate::parse(&req).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
@@ -156,7 +156,7 @@ fn all_in_with_a_fractional_stack() {
 /// = 1325, pot after calling 1654; 527 + 0.55 x 1654 = 1436.7 -> 1437).
 #[test]
 fn bet_and_raise_names_and_street_totals() {
-    let req = json!({"board": "Ks7d2c4h9s", "pot": 600, "stack": 9000, "oop_range": "AA,KK,72o", "ip_range": "QQ,JJ,65s",
+    let req = json!({"board": "Ks7d2c4h9s", "pot": 600, "ante": 0, "stack": 9000, "oop_range": "AA,KK,72o", "ip_range": "QQ,JJ,65s",
                      "bets": {"river": {"bet": "33", "raise": "33 | 55"}}, "cap": 4, "max_iterations": 1, "threads": 1});
     let a: SolveArgs = crate::parse(&req).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
@@ -187,7 +187,7 @@ fn bet_and_raise_names_and_street_totals() {
 fn a_nan_ends_the_solve_with_an_error() {
     for storage in ["f32", "16bit"] {
         for before in [0, 20] {
-            let req = json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 200, "oop_range": "AA,KQs,JTs,55", "ip_range": "KK,AQs,T9s,44",
+            let req = json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "AA,KQs,JTs,55", "ip_range": "KK,AQs,T9s,44",
                 "storage": storage, "threads": 1, "max_iterations": before, "accuracy": 0.0, "device": "cpu"});
             let mut a: SolveArgs = crate::parse(&req).unwrap();
             a.build_only = before == 0;
@@ -209,7 +209,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
         return;
     }
     let spot = |board: &str, storage: &str, device: &str| -> (bool, u64, u64) {
-        let mut a: SolveArgs = crate::parse(&json!({"board": board, "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
+        let mut a: SolveArgs = crate::parse(&json!({"board": board, "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
             "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66", "raise": "a"}}, "storage": storage, "device": device, "threads": 2}))
         .unwrap();
         a.build_only = true;
@@ -237,7 +237,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
     }
     // The estimate alone, the figure beside it and the limit are of that tree too; so with exact bunching.
     let ask = |more: Value| {
-        let mut v = json!({"board": "KsKd5h", "pot": 100, "stack": 200, "oop_range": "22+,A2s+,K9s+,QTs+", "ip_range": "22+,A2s+,K9s+,QTs+",
+        let mut v = json!({"board": "KsKd5h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "22+,A2s+,K9s+,QTs+", "ip_range": "22+,A2s+,K9s+,QTs+",
             "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66", "raise": "a"}}, "threads": 2, "estimate_only": true});
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         let a: SolveArgs = crate::parse(&v).unwrap();
@@ -273,7 +273,7 @@ fn a_solve_that_a_model_builds_out_is_counted_built_out() {
     }
     let bytes = |after: storage::After, storage: &str, dead: Option<bool>| {
         let mut a: SolveArgs = crate::parse(&json!({
-            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
             "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}},
             "storage": storage, "device": "cpu", "threads": 1,
         }))
@@ -302,7 +302,7 @@ fn bunching_builds_the_rivers_out_at_once_and_off_keeps_them_merged() {
     }
     let solve = |bunching: Value, dead: Option<bool>| {
         let mut a: SolveArgs = crate::parse(&json!({
-            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
             "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}}, "bunching": bunching,
             "device": "cpu", "threads": 1, "max_iterations": 20, "accuracy": 0.0,
         }))
@@ -338,7 +338,7 @@ fn bunching_builds_the_rivers_out_at_once_and_off_keeps_them_merged() {
 fn the_automatic_variant_goes_with_every_storage() {
     let plan = |after: storage::After, storage: &str, variant: &str, mb: f64| {
         let mut a: SolveArgs = crate::parse(&json!({
-            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
+            "board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
             "bets": {"turn": {"bet": "33,66", "raise": "a"}, "river": {"bet": "33,66", "raise": "a"}},
             "storage": storage, "cfr_variant": variant, "device": "cpu", "threads": 1, "memory_mb": mb,
         }))
@@ -382,7 +382,7 @@ fn bunching_that_is_off_counts_the_merged_tree() {
     }
     let bytes = |bunching: Value| {
         let mut a: SolveArgs = crate::parse(&json!({
-            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
             "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}},
             "storage": "f32", "device": "cpu", "threads": 1, "bunching": bunching,
         }))
@@ -399,7 +399,7 @@ fn bunching_that_is_off_counts_the_merged_tree() {
 /// A small river, BB against BTN, a pot and a stack of 100.
 fn bb_against_btn(more: Value) -> Value {
     let mut a = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100,
+        "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0, "stack": 100,
         "oop_range": "KK,65s,AQ,T9s", "ip_range": "QQ,AJs,KJs,A5s",
         "bets": {"river": {"bet": "50,100"}},
         "seats": {"oop": "BB", "ip": "BTN"}, "big_blind": 5,
@@ -464,7 +464,7 @@ fn the_weaker_side_under_a_trusted_read() {
 /// `calc_results` over `upi` on a spot nodelocked by `postflop_lock`: the exploitability the spot itself shows (until 2026-12-25 a nodelocked hand could leave its row there).
 #[test]
 fn pios_text_agrees_on_a_nodelocked_spot() {
-    let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ,AJs", "bets": {"river": {"bet": "100"}}, "max_iterations": 40, "accuracy": 0, "threads": 1});
+    let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ,AJs", "bets": {"river": {"bet": "100"}}, "max_iterations": 40, "accuracy": 0, "threads": 1});
     let h = solve(&spot).unwrap().json["handle"].as_str().unwrap().to_string();
     let locked = lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 40, "accuracy": 0})).unwrap().json;
     let shown = locked["after"]["exploitability"].as_f64().unwrap();
@@ -479,7 +479,7 @@ fn pios_text_agrees_on_a_nodelocked_spot() {
 #[test]
 fn a_last_iterate_above_its_target_says_so() {
     let run = |more: Value| {
-        let mut a = json!({"board": "As 7d 2c 9h 4s", "pot": 100, "stack": 100, "oop_range": "AcAd,KcQc,JcTc", "ip_range": "AhKs,QsQd,8h8d", "cap": 1,
+        let mut a = json!({"board": "As 7d 2c 9h 4s", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AcAd,KcQc,JcTc", "ip_range": "AhKs,QsQd,8h8d", "cap": 1,
             "bets": {"river": {"bet": "100", "raise": []}}, "max_iterations": 20, "accuracy": 0.001, "threads": 1, "spike_guard": false, "settle": false});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         let out = solve(&a).unwrap();

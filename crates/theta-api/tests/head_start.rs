@@ -10,7 +10,7 @@ fn call(op: &str, args: &Value) -> Value {
 }
 
 fn turn_spot(stack: f64, bets: &str, handle: &str) -> Value {
-    json!({"board": "Kh7d2c5s", "pot": 20, "stack": stack, "threads": 2, "accuracy": 0.2, "handle": handle,
+    json!({"board": "Kh7d2c5s", "pot": 20, "ante": 0, "stack": stack, "threads": 2, "accuracy": 0.2, "handle": handle,
            "oop_range": "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs,T9s,98s,87s,76s,AKo-ATo,KQo-KJo",
            "ip_range": "QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs,T9s,98s,87s,AQo-ATo,KQo",
            "bets": {"turn": {"bet": bets, "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2})

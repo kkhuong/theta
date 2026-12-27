@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn a_model_leaves_no_threads_on_the_spot() {
         let h = "t-model-threads";
-        crate::spots::solve(&json!({"handle": h, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40, "oop_range": "AA-22,AK,KQ,QJ,JT", "ip_range": "AA-22,AK,KQ,QJ,T9",
+        crate::spots::solve(&json!({"handle": h, "board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40, "oop_range": "AA-22,AK,KQ,QJ,JT", "ip_range": "AA-22,AK,KQ,QJ,T9",
             "bets": {"river": {"bet": "50", "raise": "100"}}, "cap": 2, "accuracy": 1, "max_iterations": 50, "threads": 2}))
         .unwrap();
         let free = json!({"postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}});
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn a_short_cold_restart_is_reported() {
         let solve = |handle: &str| {
-            crate::spots::solve(&json!({"handle": handle, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40,
+            crate::spots::solve(&json!({"handle": handle, "board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40,
                 "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9,98", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9,87s",
                 "bets": {"river": {"bet": "50,100", "raise": "100"}}, "cap": 2, "accuracy": 0.2, "max_iterations": 400}))
             .unwrap();

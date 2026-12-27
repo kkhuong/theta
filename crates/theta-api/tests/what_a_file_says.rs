@@ -15,7 +15,7 @@ fn with(base: &Value, more: Value) -> Value {
 }
 
 fn river() -> Value {
-    json!({"board": "Ks7d2c4h9s", "pot": 100, "stack": 200, "oop_range": "AA,QQ", "ip_range": "JJ,TT", "bets": {"river": {"bet": "50", "raise": "50"}}, "max_iterations": 20, "accuracy": 0, "threads": 1, "device": "cpu"})
+    json!({"board": "Ks7d2c4h9s", "pot": 100, "ante": 0, "stack": 200, "oop_range": "AA,QQ", "ip_range": "JJ,TT", "bets": {"river": {"bet": "50", "raise": "50"}}, "max_iterations": 20, "accuracy": 0, "threads": 1, "device": "cpu"})
 }
 
 struct Files(theta_runtime::tempdir::TempDir);
@@ -73,7 +73,7 @@ fn every_bet_has_a_name_of_its_own_whatever_the_amounts() {
             if unit > stack {
                 continue;
             }
-            let spot = json!({"board": "Kh9h5d2d", "pot": pot, "stack": stack, "oop_range": "QQ,A5s", "ip_range": "AA,JJ", "chip_unit": unit, "max_iterations": 5, "accuracy": 0, "threads": 1, "device": "cpu",
+            let spot = json!({"board": "Kh9h5d2d", "pot": pot, "ante": 0, "stack": stack, "oop_range": "QQ,A5s", "ip_range": "AA,JJ", "chip_unit": unit, "max_iterations": 5, "accuracy": 0, "threads": 1, "device": "cpu",
                 "bets": {"turn": {"bet": "33.31,33.34,100,a"}, "river": {"bet": "50,100,a"}}});
             let name = format!("{pot} {stack} {unit}");
             let file = d.solved("x.theta", &spot);
@@ -213,7 +213,7 @@ fn damage_and_newer_names_are_told_apart() {
 #[test]
 fn a_solve_goes_on_by_the_method_of_its_file() {
     let d = Files::new("method");
-    let turn = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "max_iterations": 20, "accuracy": 0, "threads": 1, "device": "cpu"});
+    let turn = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+,AKs", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "max_iterations": 20, "accuracy": 0, "threads": 1, "device": "cpu"});
     let on = |file: &str| {
         let o = open(file).unwrap();
         let r = call("postflop_resolve", &json!({"handle": o["handle"], "max_iterations": 20, "accuracy": 0})).unwrap();

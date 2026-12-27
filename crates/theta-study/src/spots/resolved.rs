@@ -474,6 +474,11 @@ impl Inputs {
         Ok((self.tree.config()?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
     }
 
+    /// The same spot, its ante said.
+    pub fn with_ante(&self, blinds: Blinds) -> Inputs {
+        Inputs { ante: blinds.ante, ante_type: blinds.kind_of_a_list(), ..self.clone() }
+    }
+
     pub fn blinds(&self) -> Result<Blinds, String> {
         Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
     }
