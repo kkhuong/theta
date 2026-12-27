@@ -52,7 +52,7 @@ Theta does not know is refused by its name.
 
 | Field | What |
 |---|---|
-| `rules` | "fixed", or "hrc": HRC's own bugs reproduced. The file decides, not the program that opens it |
+| `rules` | "fixed", or "hrc": HRC's own bugs reproduced. The file decides, not the program that opens it. Its settings solved as a new call would not: where this Theta has other rules they come back with `rules`, and a call that names other rules than the program's is refused (`theta-study/src/rules.rs`; after the flop with tournament payoffs only, as chip EV has no such rules) |
 | `tree` | board, pot, `stacks` (what each player can still put in, chips; between two the smaller one for both); per player and street the bets, raises, later raises, donk bets (% of the pot; null: as the bets) and whether an all-in is always there; bets and raises per street, all-in rules, chip unit, caps, runout rules |
 | `hands` | OOP, IP: each weight with the hands that have it, by name. What is not there has none |
 | `rake` | null, or fraction, cap (chips, null: none), whether a pot won by a fold is raked |

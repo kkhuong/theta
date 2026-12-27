@@ -73,6 +73,12 @@ eq('heads-up', ['SB', 'BTN', 'BB', 'CO'].map((p) => seatOf(p, 2)), [0, 0, 1, -1]
 for (const dead of [false, true]) for (let n = 2; n <= 8; n++) for (let s = 0; s < n; s++) eq(`place ${s} of ${n}`, seatOf(positionOf(s, n, dead), n, dead), s);
 
 // A 4-handed preflop spot (100-chip big blind, big blind ante) after BTN raises and BB calls, chips after the line.
+{
+  const spot = { board: 'Kh7d2c5s9h', pot: 9, stack: 20, oop_range: 'AA', ip_range: 'KK', rules: 'hrc' };
+  const said = (s, was = null) => { const f = spotForm(was, solveSpotFields(s).fields); return [U.sayBlinds(f, {}).rules ?? null, f]; };
+  const [rules, f] = said(spot);
+  eq('the rules of a file', [rules, said({ ...spot, rules: undefined }, f)[0]], ['hrc', null]);
+}
 const equity = { model: 'fgs', payouts: [50, 30, 20], depth_rules: 'auto', depth_3way: 1, next_level: { at_depth: 2, big_blind: 200, small_blind: 100, ante: 200 } };
 const args = { big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_first', moving_button: true, equity };
 const line = { args, pot: 550, behind: [700, 1300], others: [900, 450], table: [900, 1300, 450, 700], seats: [3, 1], oop: 'AA', ip: 'KK', oopSeat: 'BB', ipSeat: 'BU' };

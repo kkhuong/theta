@@ -477,6 +477,11 @@ impl Inputs {
         Ok((self.tree.config()?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
     }
 
+    /// The rules, where they change what the ends pay; None: chip EV.
+    pub fn rules_of_payoffs(&self) -> Option<&str> {
+        self.payoffs.as_ref().map(|_| self.rules.as_str())
+    }
+
     /// The same spot, its ante said.
     pub fn with_ante(&self, blinds: Blinds) -> Inputs {
         Inputs { ante: blinds.ante, ante_type: blinds.kind_of_a_list(), ..self.clone() }

@@ -643,6 +643,10 @@ struct SolveArgs {
     ante: Option<f64>,
     #[serde(default)]
     ante_type: Option<crate::equity::AnteKind>,
+    /// This program's, or the call is refused (`crate::rules`).
+    #[serde(default, deserialize_with = "crate::rules::held_to")]
+    #[allow(dead_code)]
+    rules: (),
     #[serde(default)]
     accuracy: Option<f64>,
     #[serde(default)]

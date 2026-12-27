@@ -179,6 +179,11 @@ for (const method of ['separable', 'exact']) {
   const asked = M.requestFields(api({ bunching: { ...MODELS.bunching[1].bunching, method } }));
   eq(`${method} bunching in a file: marginal, and said`, [asked.fields.bunching, asked.note], ['auto', `bunching is marginal with three or more players (the file asks for ${method})`]);
 }
+// A file solved by other rules names them, and a solve from its form says so (the solver refuses it, theta-study rules.rs); another spot does not.
+{
+  const f = M.spotForm(null, M.requestFields({ ...deadSent, rules: 'hrc' }).fields);
+  eq('the rules of a file', [M.requestOf(f).rules, 'rules' in M.requestOf(M.spotForm(f, M.requestFields(deadSent).fields)), 'rules' in M.requestOf(M.freshForm())], ['hrc', false, false]);
+}
 eq('marginal bunching in a file: nothing to say', M.requestFields(MODELS.bunching[1]).note, null);
 const limped = form({ pot: 3, bunching: 'auto', folded: null, players: [{ ...PLAYERS[0], pos: 'SB' }, PLAYERS[1], PLAYERS[2]] });
 eq('an unraised pot without the BB: its cards stay random', P.foldsText(limped).replace(/\d+bb/, 'bb'), 'Folded: U8 U7 LJ HJ. 8-max charts, bb. Random cards: BB');

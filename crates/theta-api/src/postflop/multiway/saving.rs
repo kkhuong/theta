@@ -11,7 +11,9 @@ use theta_postflop::multiway::solver::Game;
 ///
 /// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
 /// (docs/reference/saves.md), and not read from an older one.
-pub(crate) const OF_THE_CALL: [&str; 14] = [
+pub(crate) const OF_THE_CALL: [&str; 15] = [
+    // (A file's list has its rules.)
+    "rules",
     "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
 ];
 

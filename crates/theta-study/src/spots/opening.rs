@@ -375,6 +375,10 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     out["stack"] = json!(spot.stack);
     out["board"] = json!(spot.board);
     out["spot"] = spot.spec.clone();
+    // (Under chip EV the rules change nothing after the flop.)
+    if let Some(rules) = spot.inputs.as_ref().and_then(|i| i.rules_of_payoffs()).and_then(crate::rules::of_a_file) {
+        out["spot"]["rules"] = rules;
+    }
     // The averaging weight of what was read or solved again, as run.cfr_variant of a solve; not where a .cfr does not say it.
     if let Some(v) = weight::named(&spot)? {
         out["cfr_variant"] = json!(v);

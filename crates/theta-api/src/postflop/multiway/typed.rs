@@ -37,6 +37,9 @@ pub(super) struct Call {
     table_stacks: Value,
     #[serde(default)]
     pub moving_button: Option<bool>,
+    /// This program's, or the call is refused.
+    #[serde(default, deserialize_with = "theta_study::rules::held_to")]
+    rules: (),
     /// `theta_study::spots::blinds`.
     #[serde(default)]
     small_blind: Value,

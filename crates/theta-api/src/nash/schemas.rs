@@ -128,6 +128,7 @@ pub(super) fn nash_schema() -> Value {
                                 pays it; whoever wins the main pot takes it (a walk included), it is raked with the \
                                 pot and the flop pot includes it. Not with the continuation model."
             },
+            "rules": theta_study::rules::schema(),
             "skip_sb": {"type": "boolean", "default": false, "description": "Dead small blind."},
             "moving_button": {
                 "type": "boolean", "default": false,

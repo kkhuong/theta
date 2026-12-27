@@ -562,6 +562,9 @@ const FROM_A_LATER_STREET: &str = "a postflop calculation: \"subtree\" has its b
 /// script's; of a file of HRC's, HRC's words are asked).
 fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, notes: &mut Vec<String>) -> Result<bool, String> {
     let (l, method) = (list.to_value()?, &settings[METHOD]);
+    if let Some(rules) = l["rules"].as_str().and_then(theta_study::rules::of_a_file) {
+        out.insert("rules".into(), rules);
+    }
     let word = |pairs: &[(&str, &str)], v: &Value| pairs.iter().find(|p| v == p.0).map(|p| json!(p.1));
     let monte_carlo = l["algorithm"] == "monte_carlo";
     out.insert("engine".into(), json!(if monte_carlo { "monte_carlo" } else { "enumerated" }));

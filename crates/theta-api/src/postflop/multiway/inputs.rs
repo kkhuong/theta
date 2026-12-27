@@ -165,6 +165,11 @@ impl Inputs {
         &self.rules
     }
 
+    /// As a two-player list's.
+    pub fn rules_of_payoffs(&self) -> Option<&str> {
+        self.payoffs.as_ref().map(|_| self.rules.as_str())
+    }
+
     /// The game. `depth_ruled`: for the words of the tournament alone (whether the call named FGS's depth).
     pub(super) fn build(self, isomorphism: bool, depth_ruled: bool) -> Result<Parsed, String> {
         let t = &self.tree;

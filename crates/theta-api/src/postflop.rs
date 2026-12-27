@@ -153,7 +153,10 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     if read.bunching.is_none() && spot["bunching"].is_null() {
         spot["bunching"] = json!("none");
     }
-    let settings = spot.clone();
+    let mut settings = spot.clone();
+    if let Some(rules) = read.rules_of_payoffs().and_then(theta_study::rules::of_a_file) {
+        settings["rules"] = rules;
+    }
     let m = spot.as_object_mut().unwrap();
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
     m.shift_remove("compress");

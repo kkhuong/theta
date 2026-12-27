@@ -287,6 +287,10 @@ pub struct NashArgs {
     pub(super) ante: Option<f64>,
     #[serde(default)]
     pub(super) ante_type: Option<AnteKind>,
+    /// This program's, or the call is refused (`theta_study::rules`).
+    #[serde(default, deserialize_with = "theta_study::rules::held_to")]
+    #[allow(dead_code)]
+    pub(super) rules: (),
     #[serde(default)]
     pub(super) straddle: StraddleKind,
     /// Splash pot in chips: dead money nobody pays, in the main pot from the start.

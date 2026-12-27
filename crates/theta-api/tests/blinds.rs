@@ -547,6 +547,7 @@ fn a_list_that_plays_the_next_hands_says_its_ante() {
 /// A hand's arguments, taken from its file, say who posts an ante only where somebody did: with the ante raised there, the call is refused until it is said.
 #[test]
 fn a_hands_arguments_name_no_payer_of_nothing() {
+    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
     std::env::set_var("THETA_CACHE", "off");
     let d = theta_runtime::tempdir::TempDir::new("no-payer");
     for format in ["theta", "hrcz"] {

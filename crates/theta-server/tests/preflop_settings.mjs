@@ -159,6 +159,8 @@ for (const [name, make, unit, chips, x] of [['tournament', tournament, 'bb', 100
     eq(`${name}, ${k} read back`, S.moreFrom({ ...args, engine }, { unit, chips }), more);
   }
 }
+// The rules of a file that was solved by others (amounts.js AMOUNTS): kept by the form, and said by its solve.
+for (const make of [tournament, cash]) eq('the rules of a file', S.moreFrom({ ...(await make({ engine: 'full', more: { rules: 'hrc' } })).args, engine: 'monte_carlo' }).rules, 'hrc');
 const plain = (await tournament({ model: 'icm' })).args;
 eq('nothing changed, nothing sent', ['algorithm', 'seed', 'bunching', 'device', 'runouts', 'sampling', 'memory_mb', 'postflop'].filter((k) => k in plain), []);
 eq('caps in chips', (await tournament({ ...FULL, model: 'chip', more: { maxTotal: 4.5, maxTotalPost: 2 } })).args.tree.max_bet_total, 450);
