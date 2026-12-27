@@ -319,7 +319,7 @@ pub struct Parts<'a> {
 
 impl Inputs {
     pub fn of_parts(p: Parts) -> Result<Inputs, String> {
-        Ok(Inputs {
+        let list = Inputs {
             version: VERSION,
             poker_game: theta_runtime::poker::GAME.into(),
             betting: theta_runtime::poker::BETTING.into(),
@@ -334,19 +334,49 @@ impl Inputs {
             rake: p.spot.rake.clone(),
             payoffs: p.payoffs,
             bunching: p.bunching,
-        })
+        };
+        list.fits()?;
+        Ok(list)
     }
 
-    /// The game of the list, ready for its first iteration: what `postflop_solve` solves with theta's kernel, for programs that solve many. Its fingerprint is
-    /// `theta_postflop::save::fingerprint_of`.
+    /// Refuses a table that is not the tree's: a player with less behind than the tree lets him put in (he would end with less than nothing, which the
+    /// payoffs take for nothing), or more chips put in than there are in the pot.
+    fn fits(&self) -> Result<(), String> {
+        let Some(t) = &self.payoffs else { return Ok(()) };
+        // (The tree's own amounts may be rounded to its bets' unit, the table's to the parts it counts.)
+        let near = self.tree.chip_unit.max(2.0 / t.parts_of_a_chip.max(1) as f64) + 1e-9;
+        let stack = self.tree.stacks.iter().copied().fold(f64::INFINITY, f64::min);
+        for (&s, who) in t.seats.iter().zip(["OOP", "IP"]) {
+            let behind = t.behind.get(s).copied().unwrap_or(0.0);
+            if behind + near < stack {
+                return Err(theta_runtime::fault::said::icm_stacks_short().text(format!("the table has {behind} behind for {who}, less than the effective stack {stack} of the tree")));
+            }
+        }
+        let put_in = t.stacks.iter().zip(&t.behind).map(|(a, b)| a - b);
+        if put_in.clone().any(|x| x < -near) || put_in.clone().sum::<f64>() > self.tree.pot + near {
+            return Err(format!("the table's players put in {} and the pot is {}: their stacks are the chips behind and what each put into it", put_in.sum::<f64>(), self.tree.pot));
+        }
+        Ok(())
+    }
+
+    /// The game of the list, ready for its first iteration, for programs that solve many: the tree, hands, rake, prizes and folded players of the game that
+    /// `postflop_solve` solves with theta's kernel. How it is solved is not in the list and not set here: the kernel, the averaging (`cfr_variant`), the
+    /// storage beyond `options`, the last iterate. Refused as a call is: also where no hands can be dealt.
     pub fn game(&self, options: theta_postflop::solver::BuildOptions) -> Result<theta_postflop::Game, String> {
         let (tree, ranges) = self.tree()?;
+        let folds = self.bunching()?;
+        let (names, weights) = (["OOP", "IP"], [&ranges[0].0[..], &ranges[1].0[..]]);
+        theta_postflop::deals::check_cards(&names, &weights, &tree.board, &bunching::folded_hands(folds.as_ref())?)?;
+        let tables = folds.map(|b| bunching::build(&b, &self.tree.board, false)).transpose()?.map(|b| b.0);
+        if let Some(b) = &tables {
+            theta_postflop::deals::check(&names, &weights, &tree.board, Some(&**b))?;
+        }
         let mut game = theta_postflop::inputs::Spot { tree, ranges, rake: self.rake.clone() }.game(options, None)?;
         if let Some(p) = self.paid()? {
             p.put_on(&mut game)?;
         }
-        if let Some(b) = self.bunching()? {
-            game.set_bunching(&*bunching::build(&b, &self.tree.board, false)?.0)?;
+        if let Some(b) = &tables {
+            game.set_bunching(b)?;
         }
         Ok(game)
     }
@@ -374,11 +404,20 @@ impl Inputs {
 
     /// Whether the engine `e` still has the game this list describes: raw commands (`upi`) may have changed it since, and its file would be of another.
     pub(super) fn still(&self, e: &mut Engine) -> Result<(), String> {
-        let (cfg, ranges) = e.tree_inputs();
-        let same_rake = e.with_game(|g| Rake::is_of(self.rake.as_ref(), g))?;
-        let what = if Tree::of(&cfg)? != self.tree {
+        // (The game itself, not the settings of the next one: a setting may be changed, the tree built, and the setting put back.)
+        let ranges = [range_of(&self.hands[0])?, range_of(&self.hands[1])?];
+        let (tree, same_hands, same_rake) = e.with_game(|g| {
+            let blocked = |i: usize| <[u8; 2]>::from(theta_postflop::cards::combo_cards(i)).iter().any(|c| g.cfg.board.contains(c));
+            let same_hands = (0..2).all(|p| {
+                let ours = ranges[p].0.iter().enumerate().filter(|(i, w)| **w > 0.0 && !blocked(*i)).count();
+                let is = |(&(a, b), w): (&(u8, u8), &f32)| ranges[p].0[theta_postflop::cards::combo_index(a, b)] == *w;
+                g.t.hands[p].len() == ours && g.t.hands[p].iter().zip(&g.t.weights[p]).all(is)
+            });
+            (Tree::of(&g.cfg), same_hands, Rake::is_of(self.rake.as_ref(), g))
+        })?;
+        let what = if tree? != self.tree {
             "tree settings"
-        } else if [hands_of(&ranges[0]), hands_of(&ranges[1])] != self.hands {
+        } else if !same_hands {
             "ranges"
         // (To the bit: the fingerprint is of the game's numbers, and opening builds the list's.)
         } else if !same_rake {
@@ -413,6 +452,7 @@ impl Inputs {
     }
 
     pub(super) fn payoffs(&self) -> Result<Option<icm::Seated>, String> {
+        self.fits()?;
         self.payoffs.as_ref().map(|t| seated(t, self.blinds()?, self.compat()?)).transpose()
     }
 
@@ -425,6 +465,45 @@ impl Inputs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a call refuses, a program that sets up its own spots is refused too: nothing is solved that cannot be.
+    #[test]
+    fn a_spot_of_a_programs_own_is_refused_as_a_call_is() {
+        let v = json!({"board": "Kh9h5d2d3c", "pot": 100, "stack": 150, "oop_range": "QQ", "ip_range": "AA", "bets": {"river": {"bet": "66"}}, "max_iterations": 1, "threads": 1, "device": "cpu",
+            "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 900], "other_stacks": [400]}});
+        let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0;
+        let list = json!(**spot.inputs.as_ref().unwrap());
+        let game = |change: &dyn Fn(&mut Value)| {
+            let mut v = list.clone();
+            change(&mut v);
+            Inputs::parse(&v).unwrap().game(Default::default()).map(|_| ())
+        };
+        game(&|_| ()).unwrap();
+        let refused = |why: &str, change: &dyn Fn(&mut Value)| {
+            let e = game(change).unwrap_err();
+            assert!(e.contains(why), "{why}: {e}");
+        };
+        refused("less than the effective stack 200", &|v| v["tree"]["stacks"] = json!([200, 200]));
+        refused("the pot is 60", &|v| v["tree"]["pot"] = json!(60));
+        refused("no pair of live hands can be dealt", &|v| v["hands"] = json!([[[1.0, "AcAd"]], [[1.0, "AcAh"]]]));
+        refused("no pair of live hands can be dealt", &|v| {
+            v["hands"] = json!([[[1.0, "AcAd"]], [[1.0, "QcQd"]]]);
+            v["bunching"] = json!({"folded": [[[1.0, "AcKc"]]], "method": "marginal", "counted": {"groups_of": 1, "deals": null}});
+        });
+        // The parts themselves.
+        let (tree, ranges) = Inputs::parse(&list).unwrap().tree().unwrap();
+        let mut own = theta_postflop::inputs::Spot { tree, ranges, rake: None };
+        own.ranges[0].0.iter_mut().for_each(|w| *w *= 1.5);
+        assert!(own.game(Default::default(), None).err().unwrap().contains("OOP has a hand with the weight 1.5"));
+        own.ranges[0].0.iter_mut().for_each(|w| *w /= 1.5);
+        let mut game = own.game(Default::default(), None).unwrap();
+        assert!(Rake { fraction: 1.5, cap: None, on_folds: true }.put_on(&mut game).is_err() && game.rake_fraction == 0.0);
+        let short = Parts {
+            spot: &theta_postflop::inputs::Spot { tree: { let mut t = own.tree.clone(); t.eff_stack = 200.0; t }, ..own.clone() },
+            rules: theta_preflop::compat::mode(), blinds: Inputs::parse(&list).unwrap().blinds().unwrap(), payoffs: Inputs::parse(&list).unwrap().payoffs, bunching: None,
+        };
+        assert!(Inputs::of_parts(short).unwrap_err().contains("less than the effective stack 200"));
+    }
 
     /// What a program builds from the list by itself is what a solve of the call builds: the same game, and after the same iterations the same bits.
     #[test]

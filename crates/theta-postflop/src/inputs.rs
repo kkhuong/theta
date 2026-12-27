@@ -279,10 +279,12 @@ impl Rake {
     }
 
     /// On a game before its first iteration.
-    pub fn put_on(&self, game: &mut Game) {
+    pub fn put_on(&self, game: &mut Game) -> Result<(), String> {
+        self.check()?;
         game.rake_fraction = self.fraction;
         game.rake_cap = self.cap.unwrap_or(1e9);
         game.rake_folds = self.on_folds;
+        Ok(())
     }
 }
 
@@ -296,6 +298,15 @@ pub fn plain(board: Vec<Card>, pot: f64, eff_stack: f64, sizes: [[pt::StreetSize
         allin_commit: [0.0; 3],
         runout: pt::RunoutSizes { rules: vec![] },
         pio_rounding: false,
+    }
+}
+
+/// Refuses hands' weights that are no share of a hand: below 0, above 1 (but for the last digits of a product of frequencies) or no number.
+pub(crate) fn weights(names: &[&str], ranges: &[&[f32]]) -> Result<(), String> {
+    let wrong = |r: &[f32]| r.iter().copied().find(|w| !(*w >= 0.0 && *w <= 1.0 + 1e-4));
+    match ranges.iter().zip(names).find_map(|(r, who)| Some((who, wrong(r)?))) {
+        Some((who, w)) => Err(format!("{who} has a hand with the weight {w}: 0 to 1")),
+        None => Ok(()),
     }
 }
 
@@ -313,13 +324,14 @@ impl Spot {
     /// `Game::with_dead_rivers` (None: by `THETA_DEAD_RIVERS`).
     pub fn game(&self, options: BuildOptions, dead_rivers: Option<bool>) -> Result<Game, String> {
         check(&self.tree)?;
+        weights(&["OOP", "IP"], &[&self.ranges[0].0, &self.ranges[1].0])?;
         self.rake.iter().try_for_each(Rake::check)?;
         let ranges = [&self.ranges[0], &self.ranges[1]];
         let mut game = match dead_rivers {
             Some(on) => Game::with_dead_rivers(self.tree.clone(), ranges, options, on),
             None => Game::with_options(self.tree.clone(), ranges, options),
         }?;
-        self.rake.iter().for_each(|r| r.put_on(&mut game));
+        self.rake.iter().try_for_each(|r| r.put_on(&mut game))?;
         Ok(game)
     }
 

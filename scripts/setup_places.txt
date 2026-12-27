@@ -12,7 +12,7 @@ crates/theta-api/src/postflop/multiway/filled_in.rs | table | 1 | setup | 3+ way
 crates/theta-api/src/postflop/multiway/filled_in.rs | tree | 1 | setup | 3+ way: what was typed, filled in
 crates/theta-api/src/postflop/multiway/inputs.rs | table | 1 | setup | 3+ way: chip EV, whose values need no blinds
 crates/theta-postflop/src/inputs.rs | game | 2 | setup | the game of a spot
-crates/theta-postflop/src/inputs.rs | rake | 3 | setup | the rake of the list
+crates/theta-postflop/src/inputs.rs | rake | 4 | setup | the rake of the list
 crates/theta-postflop/src/inputs.rs | tree | 2 | setup | the tree of the list, and one with bet sizes only
 crates/theta-postflop/src/multiway/inputs.rs | game | 1 | setup | 3+ way: the game of a pot
 crates/theta-postflop/src/multiway/inputs.rs | tree | 2 | setup | 3+ way: the tree of the list, and one with bet sizes only
@@ -21,13 +21,19 @@ crates/theta-study/src/spots/faults.rs | game | 1 | setup | an empty engine, ask
 crates/theta-study/src/spots.rs | bunching | 1 | setup | from the list
 crates/theta-study/src/spots.rs | game | 6 | setup | the build of every spot, its estimate
 crates/theta-study/src/spots.rs | payoffs | 5 | setup | from the list
-crates/theta-study/src/spots.rs | rake | 3 | setup | from the list
+crates/theta-study/src/spots.rs | rake | 5 | setup | from the list; put_on, of the prizes too
 crates/theta-study/src/spots.rs | tree | 7 | setup | what was typed, filled in (set_range, bet sizes); the tree from the list
 crates/theta-study/src/spots/aside.rs | game | 2 | setup | an empty engine while a spot is set aside; it comes back from its file
 crates/theta-study/src/spots/bunching.rs | bunching | 1 | setup | the folded players of the list
 crates/theta-study/src/spots/exploit.rs | trust | 2 | setup | trust the read: set on the open spot; the file has it with the numbers
 crates/theta-study/src/spots/icm.rs | payoffs | 1 | setup | what the ends of the list pay
 crates/theta-study/src/spots/resolved.rs | bunching | 1 | setup | the game of the list, for programs
+crates/theta-study/src/spots/resolved.rs | game | 1 | setup | the game of the list, for programs
+crates/theta-study/src/spots/resolved.rs | rake | 1 | setup | the game of the list, for programs: the prizes put on
+crates/theta-api/src/postflop/multiway.rs | game | 1 | setup | 3+ way: the game of the list, through Spot::game
+crates/theta-play/src/exact.rs | game | 1 | setup | Play: a street played exactly, through Spot::game
+crates/theta-postflop/src/realize.rs | game | 3 | setup | realization and the labels of the leaf net, through Spot::game
+crates/theta-postflop/src/realize3.rs | game | 2 | setup | the same for three players
 crates/theta-study/src/spots/resolved.rs | payoffs | 1 | setup | the game of the list, for programs
 crates/theta-study/src/spots/setup.rs | game | 1 | setup | the size of a player model, counted
 crates/theta-study/src/spots/setup.rs | tree | 6 | setup | what was typed, filled in; a .theta file's tree

@@ -1145,10 +1145,11 @@ fn a_model_on_a_small_file_changes_nothing_when_it_is_refused() {
 fn a_file_opens_with_the_rake_its_game_has() {
     let d = theta_runtime::tempdir::TempDir::new("rake-32");
     let file = d.join("x.theta").to_string_lossy().into_owned();
-    for (algorithm, fraction) in [(None, 0.05), (Some("pio_cfr"), f64::from(0.05f32))] {
+    // (0.03 as Pio reads it, 0.029999999329447746, needs a reader of numbers that is right to the last bit; 0.05 does not.)
+    for (algorithm, typed, fraction) in [(None, 0.05, 0.05), (Some("pio_cfr"), 0.05, f64::from(0.05f32)), (None, 0.03, 0.03), (Some("pio_cfr"), 0.03, f64::from(0.03f32))] {
         for cap in [None, Some(3.3)] {
             let mut a = request("f32", "full", "none", "cpu");
-            a.rake = Some(serde_json::from_value(json!({"fraction": 0.05, "cap": cap})).unwrap());
+            a.rake = Some(serde_json::from_value(json!({"fraction": typed, "cap": cap})).unwrap());
             if let Some(name) = algorithm {
                 (a.algorithm, a.device, a.storage) = (Some(name.into()), None, None);
             }
@@ -1161,12 +1162,42 @@ fn a_file_opens_with_the_rake_its_game_has() {
             };
             saved().unwrap();
             opens();
-            upi(&json!({"handle": h, "commands": format!("set_rake 0.05 {}", cap.unwrap_or(1e9))})).unwrap();
+            upi(&json!({"handle": h, "commands": format!("set_rake {typed} {}", cap.unwrap_or(1e9))})).unwrap();
             if algorithm.is_none() {
                 assert!(saved().unwrap_err().contains("changed this spot's rake"), "{cap:?}");
             } else {
                 saved().unwrap();
                 opens();
+            }
+            spots().remove(&h);
+        }
+    }
+}
+
+/// A setting changed by `upi`, the tree built with it, and the setting put back: the game is another than the list says, and is not saved as it (until
+/// 2026-12-27 the settings of the next tree were asked, and a file was written that did not open). Changed and put back with no tree built: the same game.
+#[test]
+fn a_tree_built_by_upi_is_not_saved_as_the_spots() {
+    let d = theta_runtime::tempdir::TempDir::new("upi-built");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    for (what, change, back) in [
+        ("tree settings", "set_cap 1", "set_cap 4"),
+        ("tree settings", "set_eff_stack 100", "set_eff_stack 200"),
+        ("ranges", "set_range IP AA", "set_range IP QQ+,AKs,T9s"),
+    ] {
+        for built in [true, false] {
+            let mut a = request("f32", "full", "none", "cpu");
+            a.cap = Some(4);
+            let h = register(None, build_and_solve(&a, None).unwrap().0);
+            for command in [change, "build_tree", back].into_iter().filter(|c| built || *c != "build_tree") {
+                upi(&json!({"handle": h, "commands": command})).unwrap();
+            }
+            let saved = save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false);
+            if built {
+                assert!(saved.as_ref().is_err_and(|e| e.contains(&format!("changed this spot's {what}"))), "{change}: {:?}", saved.err());
+            } else {
+                saved.unwrap();
+                load_spot(&file, false, None).unwrap();
             }
             spots().remove(&h);
         }

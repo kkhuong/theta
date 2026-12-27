@@ -22,14 +22,14 @@ kinds() {
     pending && /^#/ { next }
     pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
     /^ *\/\// { next }
-    /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|new_compressed|with_options|with_dead_rivers)\(/ || /build_tree"/ || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
+    /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|new_compressed|with_options|with_dead_rivers)\(/ || /build_tree"/ || /\.game\((Default::default\(\)|[A-Za-z_:]+), / || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
     /(^|[^A-Za-z_])TreeConfig \{/ && !/(struct|impl|for|->|let) ([a-z_]+::)*TreeConfig \{/ || /\.set_tree_inputs\(/ || /tree_config_mut\(/ || /TreeConfig::default\(/ || /"set_(pot|eff_stack|board|bet_sizes|cap|allin_threshold|range)[ "]/ { print FILENAME, "tree" }
     /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ || /\.payoff = / || /(^|[^_a-z.])set_payoffs\(/ || /Payoffs::(new|build|seat)\(/ { print FILENAME, "payoffs" }
     /\.(set_bunching|restore_bunching|set_bunching_effect)\(/ || /(^|[^_a-z])bunching::set\(/ { print FILENAME, "bunching" }
     /\.(set_trust|set_trust_level|clear_trust)\(/ { print FILENAME, "trust" }
     /(^|[^A-Za-z_])(McSolver|Solver)::(new|with_rules|with_postflop|with_subtree|from_tree)\(/ { print FILENAME, "hand" }
     /(^|[^A-Za-z_])HandSetup::new\(/ && FILENAME !~ /theta-preflop/ { print FILENAME, "table" }
-    /\.rake_(folds|fraction|cap)( = |\()/ || /(^|[^_a-z])set_rake[ (]/ { print FILENAME, "rake" }
+    /\.rake_(folds|fraction|cap)( = |\()/ || /(^|[^_a-z])set_rake[ (]/ || /\.put_on\(/ { print FILENAME, "rake" }
   ' "$@"
 }
 
@@ -55,9 +55,10 @@ fn others(e: &mut Engine) {
     bunching::set(b, board, e);
 }
 fn hand() { ThresholdSolver::new(a); let s = Solver::with_rules(b, HandSetup::new(c)); }
+fn own(s: Spot) { let g = s.game(options, None); r.put_on(&mut g); }
 X
   got=$(kinds "$T/a.rs" | sed 's/.* //' | tr '\n' ' ')
-  [ "$got" = "payoffs tree trust tree tree game rake payoffs bunching hand table " ] && echo "setup lines found, tests and comments not: ok" || { echo "self-test: $got"; exit 1; }
+  [ "$got" = "payoffs tree trust tree tree game rake payoffs bunching hand table game rake " ] && echo "setup lines found, tests and comments not: ok" || { echo "self-test: $got"; exit 1; }
   exit 0
 fi
 

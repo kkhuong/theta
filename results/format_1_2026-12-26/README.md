@@ -99,3 +99,8 @@ A file said nowhere that it is of no-limit hold'em; a later Theta that also solv
 - Which test notices: `theta-api/tests/poker_game.rs`, for each kind: known, other, missing, and the fingerprint computed from the file's own words.
 
 A reader's finds, the same night: the name was asked for after other words of the file, so a Badugi file with a new action code or a new version of the list was "damaged" or "unknown". `file_notes::needs`, which every file goes through first, asks for it now, and one of the two names is enough. And `postflop_solve_multiway` had `load`, which put a file's numbers into the game of the call: other folded players, other payouts and most other algorithms than the file's were not seen. It is gone; a saved pot goes on by `postflop_load_multiway` alone, as the game its file says.
+
+## Step 13: a program's own spots are refused as a call's are
+
+`resolved::Inputs::of_parts` and `Inputs::game` (for the generator of training data) took what a call refuses. Silent until now: a table with 150 behind under a tree of 200 (the payoffs took a final stack of -50 for 0), players who put more in than the pot has, two ranges no hands can be dealt from, a hand with the weight 1.5, a rake of 150 %. All are refused where the game is built, for two players and for more; the guard (`check-setup.sh`) counts `Spot::game` and `put_on` too.
+And a save asks the game that was built, not the settings of the next one: with `upi`, `set_cap 1`, `build_tree`, `set_cap 4` gave a file that did not open.

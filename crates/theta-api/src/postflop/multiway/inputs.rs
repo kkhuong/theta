@@ -157,6 +157,9 @@ impl Inputs {
         let valuation = Valuation::new(model, &setup)?;
         let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
         let put_in: i64 = seats.iter().map(|&s| setup.stacks[s] - behind[s]).sum();
+        if !chip_ev && put_in > cfg.pot + n as i64 {
+            return Err(format!("the table's players put in {} and the pot is {}", put_in as f64 / count as f64, cfg.pot as f64 / count as f64));
+        }
         let dead = (cfg.pot - if chip_ev { 0 } else { put_in }).max(0) as f64 / count as f64;
         let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
         theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named, blinds.ante);
