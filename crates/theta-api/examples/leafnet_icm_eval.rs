@@ -1,3 +1,5 @@
+//! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+//!
 //! How close the leaf nets come to exact flop solves under tournament payouts (ICM): test spots
 //! drawn as `leafnet_data` with LEAFNET_ICM=1 (other spot numbers than the training data), each
 //! solved exactly with ICM payoffs on FLOPS flops (`realize::flops`), the per-class values

@@ -214,7 +214,7 @@ pub fn solve_flop_evs_curve(
 /// Where a flop solve's time goes (process CPU seconds, so meaningful with one solver thread) and, when
 /// `snapshots` is set, the hand EVs at every exploitability check: what a solve stopped at that check would
 /// have returned (DCFR's averages do not depend on when the solve stops). For the training-data tools
-/// (`leafnet_data`, `datagen_probe`): the label noise of a stopping rule and the cost of each phase.
+/// (`solve_full`, `leafnet_data`): the label noise of a stopping rule and the cost of each phase.
 #[derive(Clone, Debug, Default)]
 pub struct FlopTrace {
     pub snapshots: bool,
@@ -228,7 +228,7 @@ pub struct FlopTrace {
     pub checkdown: f64,
     /// Reading the hand EVs.
     pub evs: f64,
-    /// Bytes of the bet tree's storage (`Game::memory_bytes`).
+    /// Bytes of the bet tree's storage (`Game::storage_bytes`).
     pub memory: usize,
     /// (iteration, exploitability in the returned units, the solve's result had it stopped there).
     pub at: Vec<(u32, f64, FlopEvs)>,
@@ -401,6 +401,10 @@ pub fn solve_flop_evs_on(
     }
 }
 
+mod full;
+pub use full::{solve_full, FlopFull, FullAsk, SolvedWith, StreetNode};
+pub(crate) use full::worth_something;
+
 #[cfg(test)]
 thread_local! {
     /// Tests: the next exploitability check of this thread reads NaN (a broken solve).
@@ -431,6 +435,16 @@ fn flop_gpu_start(game: &mut Game) -> Result<FlopGpu, String> {
 #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 fn flop_gpu_start(_: &mut Game) -> Result<FlopGpu, String> {
     Err("this theta was built without a GPU kernel (feature gpu on macOS, or gpu-cubecl)".into())
+}
+
+/// The terminal sums a run uses (`GpuRun::sums`).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+fn flop_gpu_sums(gpu: &FlopGpu) -> &'static str {
+    gpu.sums()
+}
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+fn flop_gpu_sums(gpu: &FlopGpu) -> &'static str {
+    match *gpu {}
 }
 
 /// `count` iterations on the GPU, then the strategy sums (and the iteration count) into the game for its readers.
@@ -495,17 +509,17 @@ fn solve_flop_evs_raked_with(
     target_pct: f64,
     max_iterations: u32,
     icm: Option<Payoff>,
-    mut trace: Option<&mut FlopTrace>,
+    trace: Option<&mut FlopTrace>,
     device: FlopDevice,
     rake: Option<FlopRake>,
-    mut gen: Option<&mut GenSolve>,
+    gen: Option<&mut GenSolve>,
 ) -> Result<FlopEvs, String> {
     if rake.is_some() && (icm.is_some() || device != FlopDevice::Cpu) {
         return Err("a raked flop is solved for chips on the CPU".into());
     }
     // Before the tree is built: a pot worth nothing to a player is refused.
     let worth = icm.map(|i| i.worth(pot)).transpose()?;
-    let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
+    let clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     // The GPU has no 16-bit storage: f32 rows (and strategy sums), still suit-isomorphic.
     let opts = match device {
@@ -524,10 +538,33 @@ fn solve_flop_evs_raked_with(
     if let Some(variant) = gen.as_ref().and_then(|g| g.variant) {
         game.set_cfr_variant(variant);
     }
+    let checkdown = || {
+        let mut check = flop_spot(board, pot, eff_stack, None, ranges.clone(), rake)?.game(SMALL, None)?;
+        icm.iter().try_for_each(|i| i.set(&mut check))?;
+        Ok(check)
+    };
+    solve_built(game, &checkdown, worth, pot, target_pct, max_iterations, trace, clock, device, gen)
+}
+
+/// The label solve of a game that is built and paid: iterations until the stop rule holds, then every hand's EV beside its check-down's. `checkdown`
+/// builds the same spot without a bet. `worth`: what the pot is worth to each player (None: chips).
+#[allow(clippy::too_many_arguments)]
+fn solve_built(
+    mut game: Game,
+    checkdown: &dyn Fn() -> Result<Game, String>,
+    worth: Option<[PotWorth; 2]>,
+    pot: f64,
+    target_pct: f64,
+    max_iterations: u32,
+    mut trace: Option<&mut FlopTrace>,
+    mut clock: Clock,
+    device: FlopDevice,
+    mut gen: Option<&mut GenSolve>,
+) -> Result<FlopEvs, String> {
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = worth.map_or(1.0, |w| (w[0].swing + w[1].swing) / 2.0 / pot);
     if let Some(t) = trace.as_deref_mut() {
-        t.memory = game.memory_bytes();
+        t.memory = game.storage_bytes();
     }
     clock.mark(&mut trace, |t| &mut t.build);
     // Opt-in (GenSolve): seed from a neighbouring spot's solve, then solve on to the same target from there.
@@ -555,18 +592,15 @@ fn solve_flop_evs_raked_with(
         evs.iter().map(|x| (x - lose) * k).collect()
     };
     // The check-down game's EVs. First when snapshots are wanted (each snapshot needs them).
-    let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<[Vec<f64>; 2], String> {
-        let mut check = flop_spot(board, pot, eff_stack, None, ranges.clone(), rake)?.game(SMALL, None)?;
+    let checked_down = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], Game), String> {
+        let mut check = checkdown()?;
         check.set_fast_isomorphism(true);
-        if let Some(i) = icm {
-            i.set(&mut check)?;
-        }
         let down = [0, 1].map(|p| in_chips(&check, p, &check.hand_evs_from_zero(p)));
         clock.mark(trace, |t| &mut t.checkdown);
-        Ok(down)
+        Ok((down, check))
     };
     let snapshots = trace.as_ref().is_some_and(|t| t.snapshots);
-    let mut early = if snapshots { Some(checkdown(&mut clock, &mut trace)?) } else { None };
+    let mut early = if snapshots { Some(checked_down(&mut clock, &mut trace)?) } else { None };
     // The hands' EVs from `post` (per player, `Game::hand_evs_from_zero`) and the check-down's (`checkdown`).
     let read = |game: &Game, post: &[Vec<f64>; 2], down: &[Vec<f64>; 2]| -> [Vec<(usize, f64, f64)>; 2] {
         [0, 1].map(|p| {
@@ -623,7 +657,7 @@ fn solve_flop_evs_raked_with(
             let on = if gpu.is_some() { "GPU" } else { "CPU" };
             return Err(format!("the {on} flop solve's exploitability at iteration {} is not a number ({expl})", game.iteration));
         }
-        if let Some(down) = &early {
+        if let Some((down, _)) = &early {
             let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_from_zero(p)));
             let hands = read(&game, &evs, down);
             if let Some(t) = trace.as_deref_mut() {
@@ -635,9 +669,9 @@ fn solve_flop_evs_raked_with(
             break;
         }
     }
-    let down = match early.take() {
+    let (down, check) = match early.take() {
         Some(x) => x,
-        None => checkdown(&mut clock, &mut trace)?,
+        None => checked_down(&mut clock, &mut trace)?,
     };
     let post_iterations = game.iteration - clock0;
     let post = post.unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_from_zero(p)));
@@ -645,14 +679,16 @@ fn solve_flop_evs_raked_with(
     clock.mark(&mut trace, |t| &mut t.evs);
     if let Some(g) = gen {
         if let Some(o) = g.subs.clone() {
-            if icm.is_some() {
+            if worth.is_some() {
                 return Err("subgame samples are read from chip solves only".into());
             }
             game.sync_isomorphic();
             g.samples = subgame_samples(&game, &o)?;
         }
+        g.gpu_sums = gpu.as_ref().map(flop_gpu_sums);
         if g.keep {
             g.game = Some(game);
+            g.check = Some(check);
         }
     }
     Ok(FlopEvs { hands, exploitability: expl / scale, iterations: post_iterations })
@@ -680,6 +716,9 @@ pub struct GenSolve {
     /// Another update rule than plain DCFR (None: `Game::iterate` as it is built). For labels that stand still under it: DCFR+ gets there
     /// (results/leafnet_satellites_2026-12-26/stuck).
     pub variant: Option<crate::kernel::CfrVariant>,
+    /// Out: the terminal sums a GPU solve used ("split" or "f32"; None on the CPU), and with `keep` the check-down game.
+    pub gpu_sums: Option<&'static str>,
+    pub check: Option<Game>,
     /// Out: the solved game (with `keep`), the warm start's report, the fine-game iterations the transfer ran
     /// (counted as cost; `FlopEvs::iterations` counts the solve's own), its CPU seconds, the subgame samples.
     pub game: Option<Game>,

@@ -115,7 +115,7 @@ fn initialize_list_and_call() {
 
     // A call returns the operation's JSON both as text and as structured content.
     let args =
-        json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20});
+        json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20});
     let called = client.result("tools/call", json!({"name": "nash", "arguments": args}));
     // Compared as text: parsing a float back can differ from the original in the last bit.
     let direct = theta_api::call("nash", &args).unwrap().json.to_string();
@@ -197,7 +197,7 @@ fn a_long_call_does_not_block_the_connection() {
         json!({"protocolVersion": "2025-06-18", "capabilities": {}}),
     );
 
-    let slow = json!({"stacks": [1500, 1400, 1300, 1200, 1100, 1000], "big_blind": 100, "small_blind": 50, "iterations": 300});
+    let slow = json!({"stacks": [1500, 1400, 1300, 1200, 1100, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 300});
     client.write(
         &json!({"jsonrpc": "2.0", "id": "slow", "method": "tools/call", "params": {"name": "nash", "arguments": slow}})
             .to_string(),

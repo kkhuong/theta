@@ -852,13 +852,13 @@ impl Game {
 
     /// Per-hand values of `p` at the root on the fast walk, summed over the opponent's
     /// reach-weighted compatible hands: best response (`br`) or the average strategy.
-    fn fast_values(&self, p: usize, br: bool) -> Vec<f32> {
+    pub(crate) fn fast_values(&self, p: usize, br: bool) -> Vec<f32> {
         let mut v = vec![0.0f32; self.t.hands[p].len()];
         fast::br_walk(&self.t, &self.root, p, &self.t.weights[1 - p], self.pay(), self.measure(!br), &mut v);
         v
     }
 
-    fn per_pair(&self, p: usize, v: &[f32]) -> f64 {
+    pub(crate) fn per_pair(&self, p: usize, v: &[f32]) -> f64 {
         v.iter()
             .zip(&self.t.weights[p])
             .map(|(&x, &w)| x as f64 * w as f64)
@@ -942,7 +942,7 @@ impl Game {
     }
 
     /// The same less the payoff table's zero.
-    fn stored_hand_evs(&self, p: usize, v: &[f32]) -> Vec<f64> {
+    pub(crate) fn stored_hand_evs(&self, p: usize, v: &[f32]) -> Vec<f64> {
         self.evs_of(p, v, |x| x)
     }
 

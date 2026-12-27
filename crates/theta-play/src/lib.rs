@@ -634,6 +634,16 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
     if !a.contains_key("stack_bb") && !a.contains_key("tournament") {
         return Err("invalid arguments: missing field `stack_bb` (big blinds, 10 to 200; or `tournament` for a match)".into());
     }
+    // Its ante is asked for too, never assumed.
+    let given = |k: &str| a.get(k).is_some_and(|v| !v.is_null());
+    if !given("tournament") {
+        if !given("ante") {
+            return Err("ante is not given: say none, online, live or custom (with ante_bb and ante_type)".into());
+        }
+        if a["ante"] == "custom" && !given("ante_bb") {
+            return Err("ante_bb is not given: a custom ante needs its size in big blinds (0 for none)".into());
+        }
+    }
     let seed = a
         .remove("seed")
         .and_then(|v| v.as_u64())

@@ -146,7 +146,16 @@ pub struct Spot<'a> {
 impl Spot<'_> {
     /// `compress`: as `Game::new_with`.
     pub fn game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
-        check(self.tree)?;
+        let (t, n) = (self.tree, self.tree.stacks.len());
+        check(t)?;
+        if t.pot <= 0 || t.chip <= 0 || t.stacks.iter().any(|s| *s < 0) {
+            return Err(format!("a pot of {} and stacks of {:?} in parts of 1/{} of a chip: they cannot be", t.pot, t.stacks, t.chip));
+        }
+        if [self.ranges.len(), t.menus.len(), t.sit_out.len()] != [n; 3] {
+            return Err(format!("{n} stacks, {} menus of bets, {} players' hands: one of each per player", t.menus.len(), self.ranges.len()));
+        }
+        let names: Vec<String> = (1..=n).map(|p| format!("player {p}")).collect();
+        crate::inputs::weights(&names.iter().map(String::as_str).collect::<Vec<_>>(), &self.ranges.iter().map(Vec::as_slice).collect::<Vec<_>>())?;
         Game::new_with(self.tree.clone(), self.ranges, self.payoff, kind, max_memory, compress)
     }
 }

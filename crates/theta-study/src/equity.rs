@@ -176,8 +176,9 @@ pub struct NextLevelArgs {
     pub at_depth: usize,
     pub big_blind: f64,
     pub small_blind: f64,
+    /// To be given (`spots::blinds::ante_is_said`).
     #[serde(default)]
-    pub ante: f64,
+    pub ante: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -206,9 +207,22 @@ impl EquityArgs {
             EquityArgs::Fgs { next_level: Some(l), .. } => vec![
                 ("next_level.big_blind".into(), l.big_blind),
                 ("next_level.small_blind".into(), l.small_blind),
-                ("next_level.ante".into(), l.ante),
+                ("next_level.ante".into(), l.ante.unwrap_or(0.0)),
             ],
             _ => Vec::new(),
+        }
+    }
+
+    /// Whether the model plays the next hands, with this hand's blinds and ante.
+    pub fn plays_next_hands(&self) -> bool {
+        matches!(self, EquityArgs::Fgs { .. } | EquityArgs::Continuation { .. })
+    }
+
+    /// The ante of FGS's raised level: None without such a level, Some(None) where it does not say.
+    pub fn raised_ante(&self) -> Option<Option<f64>> {
+        match self {
+            EquityArgs::Fgs { next_level: Some(l), .. } => Some(l.ante),
+            _ => None,
         }
     }
 
@@ -283,12 +297,12 @@ impl EquityArgs {
                 check_bounty(&bounty, 0.0)?;
                 let next_level = next_level
                     .map(|l| {
-                        check_table(&[], l.big_blind, l.small_blind, l.ante, 0.0, grain).map_err(|e| format!("next_level: {e}"))?;
+                        check_table(&[], l.big_blind, l.small_blind, l.ante.unwrap_or(0.0), 0.0, grain).map_err(|e| format!("next_level: {e}"))?;
                         Ok::<_, String>(theta_preflop::fgs::NextLevel {
                             at_depth: l.at_depth,
                             big_blind: grain.units(l.big_blind),
                             small_blind: grain.units(l.small_blind),
-                            ante: grain.units(l.ante),
+                            ante: grain.units(l.ante.unwrap_or(0.0)),
                         })
                     })
                     .transpose()?;
@@ -564,11 +578,11 @@ pub fn schema() -> Value {
                                         that matches counts (see the fgs_depth operation)."
                     },
                     "next_level": {
-                        "type": "object", "additionalProperties": false, "required": ["at_depth", "big_blind", "small_blind"],
+                        "type": "object", "additionalProperties": false, "required": ["at_depth", "big_blind", "small_blind", "ante"],
                         "description": "Blinds go up for the simulated hands from this depth on.",
                         "properties": {
                             "at_depth": {"type": "integer", "minimum": 1},
-                            "big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number", "default": 0}
+                            "big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number", "minimum": 0, "description": "0: none. Above 0, the call's ante_type says who posts it, also where the ante of this hand is 0."}
                         }
                     },
                     "bounty": bounty

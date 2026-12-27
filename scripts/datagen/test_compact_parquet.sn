@@ -1,0 +1,111 @@
+#!/usr/bin/env snake
+"""Tests of the Parquet compaction (scripts/datagen/compact_parquet.sn): every record's line is rebuilt from its Parquet row to
+the byte, for any number of players and with fields the script does not know; --check passes and catches a changed value; the
+float columns are BYTE_STREAM_SPLIT.
+
+  snake scripts/datagen/test_compact_parquet.sn
+"""
+import base64
+import importlib.machinery
+import importlib.util
+import json
+import os
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "compact_parquet.sn")
+loader = importlib.machinery.SourceFileLoader("compact_parquet", SCRIPT)
+spec = importlib.util.spec_from_loader("compact_parquet", loader)
+cp = importlib.util.module_from_spec(spec)
+loader.exec_module(cp)
+N = 1176
+
+
+def f32s(rng, n):
+    return base64.b64encode(struct.pack("<%df" % n, *[rng.uniform(-30, 40) for _ in range(n)])).decode()
+
+
+def u16s(rng, n, top):
+    return base64.b64encode(struct.pack("<%dH" % n, *[rng.randrange(top + 1) for _ in range(n)])).decode()
+
+
+def record(rng, n, players=2, failed=False):
+    """A record's line as the generator writes it (its own spelling of numbers: 1e-7, 40.0), arrays that do not matter included."""
+    prizes = n % 2 == 1
+    who = [{"seat": "S%d" % p, "behind_bb": 37.5, "range": u16s(rng, 1326, 10_000), "solver_range": f32s(rng, 1326), "lose": 0.1, "swing": 0.05} for p in range(players)]
+    r = {"schema": 3, "requires": ["start:flop", "players:%d" % players, "payoff:" + ("icm" if prizes else "chip")], "mix": 9, "n": n,
+         "inputs": {"board": "Kd9h5d", "players": who, "pot_bb": 10.0, "folded": [{"seat": "SB", "range": u16s(rng, 169, 10_000)}]},
+         "outputs": None, "error": "solve failed" if failed else None, "device": "cpu"}
+    if not failed:
+        nan = lambda: base64.b64encode(struct.pack("<%df" % N, *[float("nan") if k % 7 == 0 else rng.uniform(-3, 4) for k in range(N)])).decode()
+        r["outputs"] = {"level": "combo", "n": N, "players": [{"ev": nan(), "checkdown": nan(), "br": nan(), "snap": nan(), "chip_ev": nan() if prizes else None, "gain": 0.01} for _ in range(players)],
+                        "decisions": [{"line": l, "player": k % players, "actions": ["c", "b3.30", "b37.50"], "strategy": u16s(rng, 3 * N, 65_535), "action_ev": f32s(rng, 3 * N)} for k, l in enumerate(["", "c", "b3.30"])],
+                        "exploitability_pct": 0.31, "curve": [[20, 3.5], [40, 0.31]], "iterations": 40, "converged": n % 3 != 2, "variance_of_a_later_version": [f32s(rng, N)]}
+    line = json.dumps(r, separators=(",", ":")).replace("0.01}", "1e-7}")
+    return line[:-1] + ',"sha256":"%s"}' % ("ab" * 32)
+
+
+def write_shard(path, records):
+    import zstandard
+    header = json.dumps({"theta_shard": 1}).encode()
+    body = zstandard.ZstdCompressor(level=3).compress("".join(r + "\n" for r in records).encode())
+    with open(path, "wb") as f:
+        f.write(struct.pack("<II", 0x184D2A50, len(header)) + header + body)
+
+
+class Compaction(unittest.TestCase):
+    def setUp(self):
+        rng = random.Random(7)
+        self.records = [record(rng, 100 + k, players=2 + k % 3, failed=k == 4) for k in range(6)]
+        self.dir = tempfile.TemporaryDirectory()
+        self.shard = os.path.join(self.dir.name, "s.jsonl.zst")
+        self.out = os.path.join(self.dir.name, "o.parquet")
+        write_shard(self.shard, self.records)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_script(self, *args):
+        return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+
+    def test_every_record_is_rebuilt_from_its_row(self):
+        self.assertEqual(self.run_script(self.out, self.shard, "--all").returncode, 0)
+        import pyarrow.parquet as pq
+        t = pq.read_table(self.out)
+        self.assertEqual(t.num_rows, len(self.records))
+        for k, line in enumerate(self.records):
+            self.assertEqual(cp.line_of({c: t[c][k] for c in t.column_names}), line)
+        # The values are numbers in their columns: a list per player, a list per decision.
+        self.assertEqual([len(t["ev"][k].as_py() or []) for k in range(6)], [2, 3, 4, 2, 0, 4])
+        self.assertEqual([len(t["strategy"][0].as_py()), len(t["action_ev"][0].as_py()[2])], [3, 3 * N])
+        done = self.run_script("--check", self.out, self.shard, "--all")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_converged_only_and_a_changed_value_is_caught(self):
+        self.assertEqual(self.run_script(self.out, self.shard).returncode, 0)
+        import pyarrow.parquet as pq
+        self.assertEqual(pq.read_table(self.out).num_rows, sum(1 for r in map(json.loads, self.records) if r["outputs"] and r["outputs"]["converged"]))
+        self.assertEqual(self.run_script("--check", self.out, self.shard).returncode, 0)
+        first = json.loads(self.records[0])["outputs"]["decisions"][1]["action_ev"]
+        changed = [self.records[0].replace(first, f32s(random.Random(1), 3 * N))] + self.records[1:]
+        write_shard(self.shard, changed)
+        bad = self.run_script("--check", self.out, self.shard)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("not rebuilt", bad.stdout + bad.stderr)
+
+    def test_float_columns_are_byte_stream_split(self):
+        self.assertEqual(self.run_script(self.out, self.shard, "--all").returncode, 0)
+        import pyarrow.parquet as pq
+        meta = pq.ParquetFile(self.out).metadata.row_group(0)
+        enc = {meta.column(c).path_in_schema: meta.column(c).encodings for c in range(meta.num_columns)}
+        ev = [v for k, v in enc.items() if k.startswith("ev.")][0]
+        self.assertIn("BYTE_STREAM_SPLIT", ev)
+
+
+if __name__ == "__main__":
+    unittest.main()

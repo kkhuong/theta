@@ -15,7 +15,7 @@ fn edges(lines: &[Value], path: &str) -> Vec<String> {
 
 fn six_max(caller_extra: f64) -> Value {
     // Deep stacks (1000 bb) so that no size reaches the all-in threshold: the trees compare node for node.
-    json!({"stacks": [1000, 1000, 1000, 1000, 1000, 1000], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo",
+    json!({"stacks": [1000, 1000, 1000, 1000, 1000, 1000], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo",
            "tree": {"type": "general", "sizes_open_others": "3bb", "sizes_open_bu": "3bb", "sizes_open_sb": "3bb", "sizes_open_bb": "3bb",
                     "sizes_3bet_ip": "3x", "sizes_3bet_oop": "4x", "sizes_3bet_bb_vs_sb": null, "sizes_3bet_bb_vs_other": null,
                     "sizes_3bet_sb_vs_bb": null, "sizes_3bet_sb_vs_other": null, "sizes_4bet_ip": "2.2x", "sizes_4bet_oop": "2.5x",
@@ -50,14 +50,14 @@ fn raise_sizes_follow_the_action_in_the_tree() {
     let lo = o["lines"].as_array().unwrap();
     assert!(edges(lo, "[F, F]").contains(&"R2.5".to_string()), "{:?}", edges(lo, "[F, F]"));
     assert!(edges(lo, "[R3, C3, C3, F]").contains(&"R21".to_string()), "{:?}", edges(lo, "[R3, C3, C3, F]"));
-    assert!(theta_api::call("tree_preview", &json!({"nash": {"stacks": [100, 100], "big_blind": 1, "small_blind": 0.5, "tree": {"type": "general", "caller_extra": -1}}})).is_err());
+    assert!(theta_api::call("tree_preview", &json!({"nash": {"stacks": [100, 100], "big_blind": 1, "small_blind": 0.5, "ante": 0, "tree": {"type": "general", "caller_extra": -1}}})).is_err());
 }
 
 #[test]
 fn lines_the_solution_never_plays() {
     // Heads-up push or fold, 10 bb; the small blind locked to push AA a tenth of the time: the big
     // blind's decision is reached 6 x 0.1 / 1326 = 0.045 % of the time.
-    let args = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 50,
+    let args = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 50,
                       "locks": [{"node": 0, "action": 1, "range": "AA:0.1"}]});
     let r = call("nash", args);
     let nodes = r["nodes"].as_array().unwrap();
@@ -73,7 +73,7 @@ fn lines_the_solution_never_plays() {
     assert_eq!(bb["study"]["hook"]["flow"], "player_model");
     assert_eq!(bb["study"]["hook"]["seat"], 0);
     // Unlocked, the big blind faces a push about half the time: a strategy.
-    let free = call("nash", json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 50}));
+    let free = call("nash", json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 50}));
     let bb = free["nodes"].as_array().unwrap().iter().find(|n| n["type"] == "decision" && n["player"] == 1 && n["path"].as_str().unwrap().starts_with("[R")).unwrap().clone();
     assert!(bb["reached"].as_f64().unwrap() > 0.3, "{bb}");
     assert!(bb.get("not_a_strategy").is_none());
@@ -81,7 +81,7 @@ fn lines_the_solution_never_plays() {
 
 #[test]
 fn memory_check_before_a_preflop_build() {
-    let pf = call("preflop_memory", json!({"nash": {"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5}}));
+    let pf = call("preflop_memory", json!({"nash": {"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0}}));
     assert_eq!(pf["solve_on"], "cpu");
     assert_eq!(pf["gpu"]["used"], false);
     assert_eq!(pf["gpu"]["large_game_mode"], false);
@@ -89,7 +89,7 @@ fn memory_check_before_a_preflop_build() {
     let need = pf["ram"]["needed_bytes"].as_u64().unwrap();
     assert!(need > pf["ram"]["tables_bytes"].as_u64().unwrap(), "{pf}");
     // A Monte Carlo game: the tree is counted as estimate_only counts it.
-    let mc = json!({"stacks": [100, 100], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "3x", "all-in"]}});
+    let mc = json!({"stacks": [100, 100], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "3x", "all-in"]}});
     let m = call("preflop_memory", json!({"nash": mc.clone()}));
     let mut est = mc;
     est["estimate_only"] = json!(true);

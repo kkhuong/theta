@@ -31,6 +31,10 @@ export default async function (t) {
   await go('#/preflop');
   await until(() => t.button('Solve'));
   click('Final table', $('.presets'));
+  await sleep(200);
+  click('BB ante', $('.pane-l .seg[aria-label="Ante"]'));
+  await sleep(200);
+  t.input($$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'Ante'), '1');
   await sleep(300);
   click('Solve');
   check('preflop solve', await until(() => $$('.act-btn').length > 0, 90000), text('.solve-bar .err'));

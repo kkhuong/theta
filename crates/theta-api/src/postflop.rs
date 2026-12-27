@@ -157,7 +157,6 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let m = spot.as_object_mut().unwrap();
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
     m.shift_remove("compress");
-    m.insert("load".into(), json!(a.file));
     // The game, the tree's shape and the method are the file's, whatever was typed and whatever is the default by now.
     m.insert("board".into(), inputs["tree"]["board"].clone());
     m.insert("pot".into(), inputs["tree"]["pot"].clone());
@@ -195,7 +194,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("save", json!(a.save));
     put("save_precision", json!(a.save_precision));
     put("device", json!(a.device));
-    let mut out = multiway_of(&spot, Some((read, target)))?;
+    let mut out = multiway_of(&spot, Some((a.file.clone(), read, target)))?;
     out.json["file"] = json!(a.file);
     if !passed_over.is_empty() {
         passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
@@ -206,29 +205,22 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     Ok(out)
 }
 
-/// Solving on from a saved game (`load`): FGS without a `depth` of its own keeps the file's, which its numbers belong to
-/// (the automatic depth was 1 before 2026-12-24).
-fn keep_loaded_fgs_depth(args: &mut Value) -> Result<(), String> {
-    let equity = &args["equity"];
-    let Some(path) = args.get("load").and_then(Value::as_str) else { return Ok(()) };
-    if equity["model"] != "fgs" || (!equity["depth"].is_null() && equity["depth_rules"].is_null()) {
-        return Ok(());
-    }
-    let mut saved = theta_postflop::multiway::save::Index::read_file(path)?.settings().clone();
-    theta_study::equity::saved_fgs_depth(&mut saved);
-    if saved["equity"]["model"] == "fgs" {
-        args["equity"]["depth"] = saved["equity"]["depth"].clone();
-        args["equity"].as_object_mut().unwrap().remove("depth_rules");
-    }
-    Ok(())
-}
-
 pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     multiway_of(args, None)
 }
 
-/// `file`: the game of a file and how it was solved, which win over what `args` name.
-fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::Target)>) -> Result<Output, String> {
+/// A call of `postflop_solve_multiway` as its solve reads it.
+struct Call {
+    /// With the files the arguments name read, nothing else changed (a save keeps these).
+    given: Value,
+    /// For `multiway`: without what is read here.
+    args: Value,
+    /// `bunching` as asked, and where it counts.
+    asked: Option<Value>,
+    bunching: Option<Value>,
+}
+
+fn read_call(args: &Value, of_a_file: bool) -> Result<Call, String> {
     if !args.is_object() {
         return Err("invalid arguments: an object".into());
     }
@@ -238,18 +230,9 @@ fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::T
         }
     }
     // Files the arguments name, read once: the solve and the save's settings see the same content.
-    let mut args = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
-    keep_loaded_fgs_depth(&mut args)?;
-    let args = &args;
+    let given = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
     // (A file's rake and caps are in its list: today's preset by that name is no matter of it.)
-    let mut a = if file.is_some() { args.clone() } else { with_cash(args)? };
-    if a.get("save").is_some_and(|s| !s.is_null()) {
-        // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
-        // rebuilds the game from them.
-        let mut settings = args.clone();
-        multiway::without_the_call(&mut settings);
-        a["save_settings"] = settings;
-    }
+    let mut a = if of_a_file { given.clone() } else { with_cash(&given)? };
     a.as_object_mut().unwrap().remove("cash");
     let asked = a.as_object_mut().unwrap().remove("bunching");
     a.as_object_mut().unwrap().remove("seats");
@@ -257,8 +240,24 @@ fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::T
         Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
         _ => None,
     };
-    let (inputs, target) = file.unzip();
-    let beside = multiway::Beside { inputs, folds: bunching.clone(), target };
+    Ok(Call { given, args: a, asked, bunching })
+}
+
+/// `file`: the game of a file and how it was solved, which win over what `args` name.
+fn multiway_of(args: &Value, file: Option<(String, multiway::inputs::Inputs, multiway::Target)>) -> Result<Output, String> {
+    let Call { given, args: mut a, asked, bunching } = read_call(args, file.is_some())?;
+    if a.get("save").is_some_and(|s| !s.is_null()) {
+        // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
+        // rebuilds the game from them.
+        let mut settings = given;
+        multiway::without_the_call(&mut settings);
+        a["save_settings"] = settings;
+    }
+    let folds = bunching.clone();
+    let beside = match file {
+        Some((file, inputs, target)) => multiway::Beside { file: Some(file), inputs: Some(inputs), folds, target: Some(target) },
+        None => multiway::Beside { folds, ..Default::default() },
+    };
     let out = match bunching {
         None => {
             let mut out = multiway::solve_with(a, None, &beside)?;

@@ -36,6 +36,8 @@ rayon = "1"
 libm = "=0.2.16"
 # The solve cache's keys (src/cache.rs).
 sha2 = "0.10"
+# Leaf-net data fleet shards (src/datagen/shard.rs): zstd-compressed JSON lines; already used by theta-save.
+zstd = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [features]
@@ -48,6 +50,10 @@ gpu = ["theta-postflop/gpu", "theta-study/gpu", "theta-preflop/gpu"]
 gpu-cubecl = ["theta-postflop/gpu-cubecl", "theta-study/gpu-cubecl", "theta-preflop/gpu-cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda", "theta-study/gpu-cubecl-cuda", "theta-preflop/gpu-cubecl-cuda"]
 gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal", "theta-study/gpu-cubecl-metal", "theta-preflop/gpu-cubecl-metal"]
+
+[build-dependencies]
+# build.rs: the solver id of the leaf-net data fleet (src/datagen/source_id.rs).
+sha2 = "0.10"
 
 [dev-dependencies]
 # tests/fgs_depth.rs writes a .theta file as older versions did (its compressed directory).

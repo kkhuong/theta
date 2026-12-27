@@ -76,7 +76,17 @@ impl Game {
         Ok((eq, w))
     }
 
+    /// [`Self::node_hand_evs`]'s EVs less the payoff table's zero, as [`Self::hand_evs_from_zero`] gives the root's.
+    pub(crate) fn node_hand_evs_from_zero(&self, path: &str, player: usize) -> Result<Vec<f64>, String> {
+        Ok(self.node_values_through(path, player, false, false, |x| x)?.0)
+    }
+
     fn node_values_paid(&self, path: &str, player: usize, best_response: bool, chips: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.node_values_through(path, player, best_response, chips, |v| if chips { v } else { self.in_payoff_units(player, v) })
+    }
+
+    /// The walk of the readers above, each value through `units`.
+    fn node_values_through(&self, path: &str, player: usize, best_response: bool, chips: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), String> {
         let avg = !best_response;
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];
@@ -97,7 +107,7 @@ impl Game {
         }
         // Weights in the path's frame: bunching weights are suit-symmetric.
         let m = self.match_weights(player, opp, &v.board);
-        let ev = out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).map(|v| if chips { v } else { self.in_payoff_units(player, v) }).collect();
+        let ev = out.iter().zip(&m).map(|(&x, &d)| units(x as f64 / d)).collect();
         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
         Ok((ev, w))
     }

@@ -77,7 +77,7 @@ that pay nothing then count: 3.7 s for 2,000 left and 1,200 seats, on a busy 4-c
 
 ## Left
 
-- The spot generator for training data (branch `theta-datagen-draw-v3`) still refuses `mtt-icm`: its records keep the table's
+- (Done 2026-12-24, `results/datagen_mtt_icm_2026-12-23`.) The spot generator for training data (branch `theta-datagen-draw-v3`) still refuses `mtt-icm`: its records keep the table's
   stacks only, and the rest of the field has to be drawn and recorded first. No data was collected.
 - `leafnet::icm_features` and `tournament_features_icm` take any field size (they asked for 2^180 states with 180 players). Up
   to 10 players they are unchanged, so for a near-safe player there they still come from whole equities, right to about 1e-16

@@ -8,7 +8,7 @@ as HRC's import does and lists, per hand: site, hand and tournament number, date
 players in action order with stacks (and bounties), blinds and ante, the hero and his cards,
 all actions and boards, and under `nash` the arguments for the `nash` operation.
 
-    theta import hands.txt --json | jq '.hands[0].nash'      # {"stacks":[..],"big_blind":..,..}
+    theta import hands.txt --json | jq '.hands[0].nash'      # {"stacks":[..],"big_blind":.., "ante": 0,..}
 
 `theta_history` (crate theta-history, refactor phase 4; was `theta_preflop::history`) is a port of HRC's parsers, one per format, tried in HRC's order:
 
@@ -196,7 +196,7 @@ connection string. None of this has been run against a database.
 `CreatehandhistoriesHandler`): hands are dealt, every player follows the strategy the solved tree
 shows for his cards, and the hands are written in PokerStars format (`nX`; `nY` for cash games).
 
-    theta nash --stacks 1500,1200,490 --blinds 100,50,10 --icm 50,30,20 --engine mc --save hand.hrcz
+    theta nash --stacks 1500,1200,490 --blinds 100,50,10 --ante-type regular --icm 50,30,20 --engine mc --save hand.hrcz
     theta histories hand.hrcz --hands 100000 --batch 5000 --out hands.zip
     theta histories hand.hrcz --hands 3 --format cash --prefix 'bot_' --postfix ''
 

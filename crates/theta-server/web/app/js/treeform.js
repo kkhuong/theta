@@ -140,7 +140,7 @@ function scriptSettingsOf(script) {
 // ---------- HRC's settings files ----------
 
 /** A hand to hang the betting settings on: hand_config wants whole arguments. */
-const carrier = (args) => ({ stacks: [1500, 1500, 1500], big_blind: 100, small_blind: 50, engine: 'monte_carlo', ...args });
+const carrier = (args) => ({ stacks: [1500, 1500, 1500], big_blind: 100, small_blind: 50, ante: 0, engine: 'monte_carlo', ...args });
 
 /** `NAME = <json>;` statements of a settings file as an object. */
 function parseAssignments(text) {

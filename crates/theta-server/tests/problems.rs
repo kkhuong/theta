@@ -86,13 +86,13 @@ fn answers_say_what_is_wrong_beside_the_text() {
     let server = HttpServer::bind("127.0.0.1:0", false).unwrap();
     let addr = server.addr();
     let nash = |extra: Value| {
-        let mut v = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50});
+        let mut v = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0});
         for (k, x) in extra.as_object().unwrap() {
             v[k] = x.clone();
         }
         v
     };
-    let three = json!({"board": "Kh7d2c5s9h", "pot": 30, "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "players": [
+    let three = json!({"board": "Kh7d2c5s9h", "pot": 30, "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "ante": 0, "players": [
         {"stack": 60, "range": "AK"}, {"stack": 60, "range": "QQ"}, {"stack": 60, "range": "88"}]});
     let mut empty = three.clone();
     empty["equity"] = Value::Null;
@@ -338,10 +338,31 @@ fn answers_say_what_is_wrong_beside_the_text() {
         ),
         (
             "nash",
-            nash(json!({"ante": 5000})),
+            nash(json!({"ante": 5000, "ante_type": "regular"})),
             "stacks",
             "stacks",
             "nobody has a decision",
+        ),
+        (
+            "nash",
+            nash(json!({"ante": null})),
+            "blinds",
+            "ante",
+            "say the ante",
+        ),
+        (
+            "nash",
+            nash(json!({"ante": 5})),
+            "blinds",
+            "ante_type",
+            "say who posts it",
+        ),
+        (
+            "nash",
+            nash(json!({"equity": {"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 200, "small_blind": 100}}})),
+            "blinds",
+            "equity.next_level.ante",
+            "raised level",
         ),
         (
             "nash",
@@ -523,7 +544,7 @@ fn a_failed_job_keeps_what_was_said() {
         (Some("pot"), Some("stack"))
     );
     // Live sessions and the report queue keep theirs too.
-    let hand = json!({"stacks": [1000, 0, 1000], "big_blind": 100, "small_blind": 50});
+    let hand = json!({"stacks": [1000, 0, 1000], "big_blind": 100, "small_blind": 50, "ante": 0});
     let (_, l) = ask(addr, "POST", "/api/live", &hand);
     let live = format!("/api/live/{}", l["session"].as_str().unwrap());
     let said = |v: &Value| ["error", "code", "field", "plain", "fix"].map(|k| v[k].clone());

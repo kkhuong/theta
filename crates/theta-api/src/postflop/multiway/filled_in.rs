@@ -344,13 +344,14 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     if next_hands && !blinds.named {
         warnings.push(json!({"code": "blinds_not_given", "message": blinds::not_named()}));
     }
-    if next_hands && blinds.ante.is_none() {
-        warnings.push(json!({"code": "ante_not_given", "message": blinds::NO_ANTE}));
+    if next_hands {
+        let level = &args["equity"]["next_level"];
+        blinds.for_next_hands((!level.is_null()).then(|| level["ante"].as_f64()))?;
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
     let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
-    setup.ante_type = blinds.ante_type.into();
+    setup.ante_type = blinds.ante_type.unwrap_or_default().into();
     setup.moving_button = match args.get("moving_button").filter(|b| !b.is_null()) {
         Some(b) => b.as_bool().ok_or("'moving_button' is true or false")?,
         None => false,

@@ -259,7 +259,7 @@ fn item_of(d: &Value, id: String, replay: Option<&Value>) -> Option<Value> {
         "seat": seat, "villain": villain, "cards": d["cards"], "class": d["class"],
         "board": d["table"]["board"].as_str().unwrap_or(""),
         "pot_bb": pot.map_or(Value::Null, r3), "to_call_bb": to_call.map_or(Value::Null, r3), "behind_bb": f(&d["table"]["behind_bb"]).map_or(Value::Null, r3),
-        "big_blind": bb, "ante": replay.map_or(Value::Null, |r| r["ante"].clone()), "small_blind": replay.map_or(Value::Null, |r| r["small_blind"].clone()),
+        "big_blind": bb, "ante": replay.map_or(Value::Null, |r| r["ante"].clone()), "ante_type": replay.map_or(Value::Null, |r| r["ante_type"].clone()), "small_blind": replay.map_or(Value::Null, |r| r["small_blind"].clone()),
         "players": positions.len(),
         "line": line,
         "choices": mix.iter().map(|m| json!({"name": m.0, "kind": m.1})).collect::<Vec<_>>(),

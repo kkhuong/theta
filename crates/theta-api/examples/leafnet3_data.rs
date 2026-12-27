@@ -1,3 +1,5 @@
+//! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+//!
 //! Training data for the three-player leaf net (`theta_preflop::realize::leafnet3`): random three-way flop spots
 //! solved exactly with theta-postflop's 3-player mode (`realize3::solve_flop_evs3`), one flop each, written as
 //! JSON lines. Resumable: it counts the lines already in the file and goes on from there (the spot of line n

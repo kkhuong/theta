@@ -50,7 +50,11 @@ pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
     }
     let mut save = save.clone();
     if save.settings.get(inputs::KEY).is_none() {
-        save.settings[inputs::KEY] = crate::settings::inputs_of(&save.settings)?.to_value()?;
+        let list = crate::settings::inputs_of(&save.settings)?.to_value()?;
+        if let Some(own) = save.settings.get(inputs::FINGERPRINT).and_then(Value::as_str) {
+            save.settings[inputs::FINGERPRINT] = json!(theta_save::with_the_list(own, &list));
+        }
+        save.settings[inputs::KEY] = list;
     }
     if save.game.is_null() {
         let (setup, model) = crate::settings::hand_of(&save.settings)?;

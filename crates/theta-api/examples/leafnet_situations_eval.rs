@@ -1,3 +1,5 @@
+//! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+//!
 //! Leaf nets against the exact answers of `leafnet_situations`: per spot, player and net, how far the net is off. One JSON line each, so
 //! that a script can group, weigh and compare them (results/leafnet_satellites_2026-12-26/table.mjs).
 //!

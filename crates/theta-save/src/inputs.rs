@@ -40,6 +40,11 @@ pub(crate) fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
     Option::deserialize(d)
 }
 
+/// An ante is a number of chips, 0 for none: null is no ante of 0.
+fn said_ante<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Option::deserialize(d)?.ok_or_else(|| serde::de::Error::custom("table.ante is null: a hand before the flop says its ante, 0 for none"))
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Inputs {
@@ -74,8 +79,11 @@ struct Table {
     stacks: Vec<f64>,
     big_blind: f64,
     small_blind: f64,
+    #[serde(deserialize_with = "said_ante")]
     ante: f64,
-    ante_type: String,
+    /// Null where there is no ante, now or at a raised level.
+    #[serde(deserialize_with = "named")]
+    ante_type: Option<String>,
     straddle: String,
     /// Dead money in the pot before the deal.
     splash: f64,
@@ -412,7 +420,7 @@ fn table_of(setup: &HandSetup) -> Result<Table, String> {
         big_blind: chips(*big_blind),
         small_blind: chips(*small_blind),
         ante: chips(*ante),
-        ante_type: name_of(&ANTES, ante_type, "an ante")?,
+        ante_type: Some(name_of(&ANTES, ante_type, "an ante")?),
         straddle: name_of(&STRADDLES, straddle, "a straddle")?,
         splash: chips(*splash),
         dead_small_blind: *skip_sb,
@@ -429,7 +437,7 @@ fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, String> {
     let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(format!("{what}: {x} chips are too many")) });
     let stacks = t.stacks.iter().map(|&x| units("stacks", x)).collect::<Result<Vec<_>, _>>()?;
     let mut setup = HandSetup::new(stacks, units("big_blind", t.big_blind)?, units("small_blind", t.small_blind)?, units("ante", t.ante)?).with_compat(rules).with_grain(grain);
-    setup.ante_type = by_name(&ANTES, &t.ante_type, "ante_type")?;
+    setup.ante_type = t.ante_type.as_ref().map_or(Ok(AnteType::Regular), |k| by_name(&ANTES, k, "ante_type"))?;
     setup.straddle = by_name(&STRADDLES, &t.straddle, "straddle")?;
     setup.splash = units("splash", t.splash)?;
     setup.skip_sb = t.dead_small_blind;
@@ -770,6 +778,10 @@ impl Inputs {
         };
         let counted = made.payoffs.clone();
         in_full(&mut made, p.typed, p.setup.grain);
+        // (Nobody posts anything: that every player would is only what the engine has there.)
+        if !made.posts_an_ante() && p.setup.ante_type == AnteType::Regular {
+            made.table.ante_type = None;
+        }
         let (setup, model) = made.hand()?;
         if setup != *p.setup || payoffs_of(&model, &setup)? != counted {
             return Err("the hand cannot be written down as it is".into());
@@ -793,8 +805,16 @@ impl Inputs {
         Ok(list)
     }
 
+    /// There is an ante, now or at FGS's next level.
+    fn posts_an_ante(&self) -> bool {
+        self.table.ante > 0.0 || matches!(&self.payoffs, Payoffs::Fgs { next_level: Some(l), .. } if l.ante > 0.0)
+    }
+
     /// What no field says by itself.
     fn check(&self) -> Result<(), String> {
+        if self.table.ante_type.is_none() && self.posts_an_ante() {
+            return Err("table.ante_type is null: an ante says who posts it".into());
+        }
         let (setup, _) = self.hand()?;
         self.engine()?;
         self.grown()?;

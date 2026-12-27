@@ -1,0 +1,26 @@
+mix 1 p2-chips-v1: 300 trees, 11428216 decisions; with a doubled all-in: 0 trees, 0 decisions
+mix 2 p2-icm-v1: 300 trees, 12145016 decisions; with a doubled all-in: 0 trees, 0 decisions
+mix 3 p2-chips-v2: 300 trees, 11583752 decisions; with a doubled all-in: 0 trees, 0 decisions
+mix 4 p2-icm-v2: 300 trees, 10726104 decisions; with a doubled all-in: 0 trees, 0 decisions
+mix 6 p2-icm-v3: 300 trees, 11183456 decisions; with a doubled all-in: 0 trees, 0 decisions
+mix 7 p2-chips-v3: 300 trees, 11323944 decisions; with a doubled all-in: 0 trees, 0 decisions
+mix 8 p2-invented-v3: 300 trees, 11150720 decisions; with a doubled all-in: 0 trees, 0 decisions
+test_live.in.jsonl (23 different pots and stacks): 23 trees, 748680 decisions; with a doubled all-in: 0 trees, 0 decisions
+test_online.in.jsonl (48 different pots and stacks): 48 trees, 1755020 decisions; with a doubled all-in: 1 trees, 11488 decisions (first: pot 6.1, stack 7.31)
+train_live.in.jsonl (236 different pots and stacks): 236 trees, 8902592 decisions; with a doubled all-in: 2 trees, 22976 decisions (first: pot 7.9, stack 6.8)
+train_online.in.jsonl (500 different pots and stacks): 500 trees, 19552436 decisions; with a doubled all-in: 10 trees, 160832 decisions (first: pot 3.14, stack 9.94)
+known case: a turn, pot 5.375, stack 22.375, unit 0.0001, bets 33,75, raises 60, all-in: 1 trees, 2616 decisions; with a doubled all-in: 0 trees, 0 decisions
+known case: a turn, pot 5.375, stack 22.375, unit 0.01, bets 33,75, raises 60, all-in: 1 trees, 2616 decisions; with a doubled all-in: 0 trees, 0 decisions
+known case: a turn, pot 5.375, stack 22.375, unit 0.0001, bets 50, raises 50, all-in: 1 trees, 1168 decisions; with a doubled all-in: 0 trees, 0 decisions
+known case: a turn, pot 5.375, stack 22.375, unit 0.0001, bets 33,50,75,100, raises 50,100, all-in: 1 trees, 7476 decisions; with a doubled all-in: 0 trees, 0 decisions
+known case: a turn, pot 5.375, stack 22.375, unit 0.0001, bets 25,60,130, raises 33,55, all-in: 1 trees, 10372 decisions; with a doubled all-in: 1 trees, 144 decisions
+test_live.in.jsonl (23 different pots and stacks): 23 trees, 748680 decisions; with a doubled all-in: 0 trees, 0 decisions
+test_online.in.jsonl (48 different pots and stacks): 48 trees, 1755020 decisions; with a doubled all-in: 1 trees, 11488 decisions
+  pot and stack: [(6.1, 7.31)]
+  the first decision: [7.309999999999999, 7.309999999999999] put in, the missing part 8.881784197001252e-16, actions c b0
+train_live.in.jsonl (236 different pots and stacks): 236 trees, 8902592 decisions; with a doubled all-in: 2 trees, 22976 decisions
+  pot and stack: [(7.9, 6.8), (14.5, 13.4)]
+  the first decision: [6.799999999999999, 6.799999999999999] put in, the missing part 8.881784197001252e-16, actions c b0
+train_online.in.jsonl (500 different pots and stacks): 500 trees, 19552436 decisions; with a doubled all-in: 10 trees, 160832 decisions
+  pot and stack: [(3.14, 9.94), (5.12, 5.87), (5.35, 6.45), (5.42, 13.58), (5.55, 22.02), (5.88, 6.11), (6.1, 7.47), (6.12, 6.21), (6.3, 21.98), (12.58, 21.13)]
+  the first decision: [9.939999999999998, 9.939999999999998] put in, the missing part 1.7763568394002505e-15, actions c b0

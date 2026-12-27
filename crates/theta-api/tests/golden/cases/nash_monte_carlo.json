@@ -9,7 +9,7 @@
      20
     ],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "engine": "monte_carlo",
     "iterations": 20000,
     "seed": 7,

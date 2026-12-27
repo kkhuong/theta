@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Theta data fleet</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <h1>Theta data fleet</h1>
+  <div id="sub" class="sub">Loading…</div>
+  <div id="auth"></div>
+</header>
+<main>
+  <div id="filters" class="filters"></div>
+  <table id="groups"></table>
+  <h2>Mixes</h2>
+  <table id="mixes"></table>
+  <h2>Workers</h2>
+  <table id="workers"></table>
+  <h2>Re-solve check (1 %)</h2>
+  <table id="checks"></table>
+  <h2>Devices by region</h2>
+  <table id="regions" title="Records by SPR bucket / players in the pot / range size (% of combos) / payoff, and the device that solved them"></table>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

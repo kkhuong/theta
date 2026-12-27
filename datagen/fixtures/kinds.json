@@ -1,0 +1,2234 @@
+{
+  "about": "Trial recipes, one per kind of spot that data may be made of (scripts/datagen/pilot_kinds.mjs, tests/datagen_public_call.rs): each is a recipe and nothing else, so a kind to come needs no new program. Never data. Read with THETA_DATAGEN_MIXES.",
+  "mixes": [
+    {
+      "id": 9001,
+      "name": "trial-chip-wide",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "chip",
+          "payoff_detail": null,
+          "players_left": null,
+          "others_stacks": null,
+          "game": "any",
+          "ante": "none 0.0 bb, bb 1.0 bb, all 0.125 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 8.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9001,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 0,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [2000, 4000],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [1500, 3000],
+              "capped_permille": 300,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["none", 0, 300], ["bb", 1000, 400], ["all", 125, 300]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "chip",
+            "tournament": null,
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [33.0],
+            "turn": [75.0],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 2
+          },
+          "target_pct": 8.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.002,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 8.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "a8724192c19cf15b0b951411f9c171ce800505e8365f9b74f997223d666ae3a1"
+    },
+    {
+      "id": 9002,
+      "name": "trial-icm",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "icm",
+          "payoff_detail": {
+            "trial": "trial-icm"
+          },
+          "players_left": [4, 8],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "none 0.0 bb, bb 1.0 bb, all 0.125 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9002,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 700,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["none", 0, 300], ["bb", 1000, 400], ["all", 125, 300]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "icm",
+            "tournament": {
+              "players": [4, 8],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "0094e6660e3438a61c298112a7418eae527da7d15660ad947f1a2b9759a1f643"
+    },
+    {
+      "id": 9003,
+      "name": "trial-satellite",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "icm",
+          "payoff_detail": {
+            "trial": "trial-satellite"
+          },
+          "players_left": [5, 9],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9003,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 700,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "icm",
+            "tournament": {
+              "players": [5, 9],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [0, 0, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "f0e35975a003f6fb7a9303127e04647912b297b785f0f28a046462cb335d3380"
+    },
+    {
+      "id": 9004,
+      "name": "trial-fgs",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "4",
+          "payoff": "fgs",
+          "payoff_detail": {
+            "trial": "trial-fgs"
+          },
+          "players_left": [4, 4],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb, all 0.125 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9004,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 700,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 4,
+            "antes_permille": [["bb", 1000, 500], ["all", 125, 500]],
+            "blinds_milli": [500, 1000],
+            "order": ["CO", "BTN", "SB", "BB"]
+          },
+          "payoff": {
+            "kind": "fgs",
+            "tournament": {
+              "players": [4, 4],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": 1,
+            "depth_3way": 1,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "c96626ead79ef55b6b64dd662fb7fb0cbd6a98802596b6b0679b6d5afae4bb1f"
+    },
+    {
+      "id": 9005,
+      "name": "trial-knockout",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "bounty",
+          "payoff_detail": {
+            "trial": "trial-knockout"
+          },
+          "players_left": [4, 8],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9005,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 700,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "bounty",
+            "tournament": {
+              "players": [4, 8],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": {
+              "kind": "knockout",
+              "share_permille": 500
+            }
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "7e3592f713ed5a92b43a52d59dda31340b33e26a233ecc271529816928cc746c"
+    },
+    {
+      "id": 9006,
+      "name": "trial-progressive-turn",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "turn-leaf",
+          "pot_players": 2,
+          "start": "turn",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "bounty",
+          "payoff_detail": {
+            "trial": "trial-progressive-turn"
+          },
+          "players_left": [4, 8],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9006,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "turn",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 700,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "bounty",
+            "tournament": {
+              "players": [4, 8],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": {
+              "kind": "progressive",
+              "share_permille": 500
+            }
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "1ecf1112632fad3df1d26c3c5ae22f4272b6291fe3c4c5da0cf407109ac6d056"
+    },
+    {
+      "id": 9007,
+      "name": "trial-field-icm",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "icm",
+          "payoff_detail": {
+            "trial": "trial-field-icm"
+          },
+          "players_left": [60, 300],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9007,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 700,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "icm",
+            "tournament": null,
+            "field": {
+              "left": [60, 300],
+              "paid_permille": 150,
+              "average_centi": [1500, 3000],
+              "spread_permille": 1000
+            },
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "920d574182044a0a057dd31ec9b232754c7c97c3b1973ef366ef43db2145178f"
+    },
+    {
+      "id": 9008,
+      "name": "trial-rake",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "chip",
+          "payoff_detail": null,
+          "players_left": null,
+          "others_stacks": null,
+          "game": "any",
+          "ante": "none 0.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 4,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9008,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 0,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["none", 0, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "chip",
+            "tournament": null,
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": {
+            "pct_centi": 500,
+            "cap_centi": 100
+          }
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "8534f9a0e62af427a99c613ce05fec014df5ed7d226328d32e9a06623559d36d"
+    },
+    {
+      "id": 9009,
+      "name": "trial-3way-side-pots",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 3,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "10",
+          "payoff": "chip",
+          "payoff_detail": null,
+          "players_left": null,
+          "others_stacks": null,
+          "game": "any",
+          "ante": "none 0.0 bb, bb 1.0 bb, all 0.125 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 5.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "f32",
+          "rounding": "none",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9009,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 800,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [300, 600],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "CO",
+              "width_bp": [300, 500],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [200, 400],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [
+            {
+              "seat": "SB",
+              "plays_bp": [1000, 2500]
+            },
+            {
+              "seat": "LJ",
+              "plays_bp": [1000, 2500]
+            },
+            {
+              "seat": "HJ",
+              "plays_bp": [1000, 2500]
+            }
+          ],
+          "table": {
+            "seats": 10,
+            "antes_permille": [["none", 0, 300], ["bb", 1000, 400], ["all", 125, 300]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "chip",
+            "tournament": null,
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 5.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 5.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "463ff4563ff2b4b90a55df2977734bc0904af769b1ba5a4b3f98c1a36e42ae05"
+    },
+    {
+      "id": 9010,
+      "name": "trial-4way-turn",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "turn-leaf",
+          "pot_players": 4,
+          "start": "turn",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "9",
+          "payoff": "chip",
+          "payoff_detail": null,
+          "players_left": null,
+          "others_stacks": null,
+          "game": "any",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [0.6, 2.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 5.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "f32",
+          "rounding": "none",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9010,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "turn",
+          "pot_bb": 10,
+          "spr_centi": [60, 200],
+          "deeper_permille": 800,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "SB",
+              "width_bp": [150, 300],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BB",
+              "width_bp": [200, 350],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "CO",
+              "width_bp": [150, 250],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [150, 250],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [
+            {
+              "seat": "HJ",
+              "plays_bp": [1000, 2500]
+            }
+          ],
+          "table": {
+            "seats": 9,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "chip",
+            "tournament": null,
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 5.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 5.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "4ec89e4a0b8713161fe6a4e57f81989a41bd1ee19badddb73d1ebb0ab5e42641"
+    },
+    {
+      "id": 9011,
+      "name": "trial-3way-icm-bunching",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 3,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "icm",
+          "payoff_detail": {
+            "trial": "trial-3way-icm-bunching"
+          },
+          "players_left": [6, 6],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 5.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "f32",
+          "rounding": "none",
+          "check_every": 20,
+          "bunching": {
+            "method": "marginal",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9011,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 800,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [300, 600],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "CO",
+              "width_bp": [300, 500],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [200, 400],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [
+            {
+              "seat": "SB",
+              "plays_bp": [1000, 2500]
+            },
+            {
+              "seat": "HJ",
+              "plays_bp": [1000, 2500]
+            }
+          ],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": ["LJ", "HJ", "CO", "BTN", "SB", "BB"]
+          },
+          "payoff": {
+            "kind": "icm",
+            "tournament": {
+              "players": [6, 6],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 5.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 5.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "431f3eab6d967632036c00a66179f3afb208ad9abdf35eaaae32ab5993350d6f"
+    },
+    {
+      "id": 9012,
+      "name": "trial-turn-other-tree",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "turn-leaf",
+          "pot_players": 2,
+          "start": "turn",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "chip",
+          "payoff_detail": null,
+          "players_left": null,
+          "others_stacks": null,
+          "game": "any",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 1.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "marginal",
+            "samples": 200000
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9012,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "turn",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 0,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [
+            {
+              "seat": "SB",
+              "plays_bp": [1000, 2500]
+            },
+            {
+              "seat": "CO",
+              "plays_bp": [1000, 2500]
+            },
+            {
+              "seat": "HJ",
+              "plays_bp": [1000, 2500]
+            },
+            {
+              "seat": "LJ",
+              "plays_bp": [1000, 2500]
+            }
+          ],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "chip",
+            "tournament": null,
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [40.0, 120.0],
+            "river": [70.0],
+            "raise": [60.0],
+            "allin": true,
+            "cap": 2
+          },
+          "target_pct": 1.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 1.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "b65f95ef72490fc3cca2d182c44cfffe2e122da59989054a18e0aa8c996ac66d"
+    },
+    {
+      "id": 9013,
+      "name": "trial-river-exact-bunching",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "river-leaf",
+          "pot_players": 2,
+          "start": "river",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "chip",
+          "payoff_detail": null,
+          "players_left": null,
+          "others_stacks": null,
+          "game": "any",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 0.5,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "exact",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9013,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "river",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 0,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [
+            {
+              "seat": "SB",
+              "plays_bp": [1000, 2500]
+            },
+            {
+              "seat": "CO",
+              "plays_bp": [1000, 2500]
+            }
+          ],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "chip",
+            "tournament": null,
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [75.0],
+            "raise": [60.0],
+            "allin": true,
+            "cap": 2
+          },
+          "target_pct": 0.5,
+          "max_iterations": 1000,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 0.5,
+        "retry_max_iterations": 3000,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "9a55b340683d4894ac9f6d6a8adb13a6140605647ba6d25fc04cc94896c7540e"
+    },
+    {
+      "id": 9014,
+      "name": "trial-3way-fgs-river",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "river-leaf",
+          "pot_players": 3,
+          "start": "river",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "4",
+          "payoff": "fgs",
+          "payoff_detail": {
+            "trial": "trial-3way-fgs-river"
+          },
+          "players_left": [4, 4],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "f32",
+          "rounding": "none",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9014,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "river",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 800,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [300, 600],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "CO",
+              "width_bp": [300, 500],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [200, 400],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 4,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": ["CO", "BTN", "SB", "BB"]
+          },
+          "payoff": {
+            "kind": "fgs",
+            "tournament": {
+              "players": [4, 4],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": 1,
+            "depth_3way": 1,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "7258e35df59c51499faebb8d77a3aa49c77229c71ff2215f889709ada8838e19"
+    },
+    {
+      "id": 9015,
+      "name": "trial-4way-field-icm-flop",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 4,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "8",
+          "payoff": "icm",
+          "payoff_detail": {
+            "trial": "trial-4way-field-icm-flop"
+          },
+          "players_left": [60, 200],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [0.6, 1.2],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 8.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "f32",
+          "rounding": "none",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9015,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "flop",
+          "pot_bb": 10,
+          "spr_centi": [60, 120],
+          "deeper_permille": 800,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "SB",
+              "width_bp": [100, 160],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BB",
+              "width_bp": [120, 200],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "CO",
+              "width_bp": [100, 160],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [100, 160],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 8,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "icm",
+            "tournament": null,
+            "field": {
+              "left": [60, 200],
+              "paid_permille": 150,
+              "average_centi": [1500, 3000],
+              "spread_permille": 1000
+            },
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 8.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 8.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "17f143d61098b6fdad67c49102c538c85bde8d8fb92e2fa73fe652197286a233"
+    },
+    {
+      "id": 9016,
+      "name": "trial-3way-progressive",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "turn-leaf",
+          "pot_players": 3,
+          "start": "turn",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "bounty",
+          "payoff_detail": {
+            "trial": "trial-3way-progressive"
+          },
+          "players_left": [5, 8],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 5.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "f32",
+          "rounding": "none",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9016,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "turn",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 800,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [300, 600],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "CO",
+              "width_bp": [300, 500],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [200, 400],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "bounty",
+            "tournament": {
+              "players": [5, 8],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": {
+              "kind": "progressive",
+              "share_permille": 500
+            }
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 5.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 5.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "314834ee8a7ad4bcf41059988c0a2c99a92abe5490a4f12e3a4e163b984cccee"
+    },
+    {
+      "id": 9017,
+      "name": "trial-fgs-blind-first-dcfr-plus",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "turn-leaf",
+          "pot_players": 2,
+          "start": "turn",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "4",
+          "payoff": "fgs",
+          "payoff_detail": {
+            "trial": "trial-fgs-blind-first-dcfr-plus"
+          },
+          "players_left": [4, 4],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb_blind_first 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 3.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr+",
+          "averaging": 4,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9017,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "turn",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 700,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [400, 900],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [300, 700],
+              "capped_permille": 500,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 4,
+            "antes_permille": [["bb_blind_first", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": ["CO", "BTN", "SB", "BB"]
+          },
+          "payoff": {
+            "kind": "fgs",
+            "tournament": {
+              "players": [4, 4],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [500, 1000, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": 1,
+            "depth_3way": 1,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 3.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 3.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "57dd027b15eb8fdc8fb06000a949e68e4333a32aff819e06730e6b8475f41c38"
+    },
+    {
+      "id": 9018,
+      "name": "trial-3way-satellite-dcfr-plus",
+      "status": "proposed",
+      "target_records": 0,
+      "recipe": {
+        "kind": "solve",
+        "tags": {
+          "net": "river-leaf",
+          "pot_players": 3,
+          "start": "river",
+          "source": "invented",
+          "visibility": "public",
+          "table_size": "6",
+          "payoff": "icm",
+          "payoff_detail": {
+            "trial": "trial-3way-satellite-dcfr-plus"
+          },
+          "players_left": [5, 8],
+          "others_stacks": "log-normal around 10-30 bb",
+          "game": "mtt",
+          "ante": "bb 1.0 bb",
+          "blinds": "0.5 / 1.0 bb",
+          "spr": [1.0, 3.0],
+          "tree": "a small trial tree",
+          "solver": "theta-postflop",
+          "device_policy": "cpu",
+          "accuracy_target_pct": 2.0,
+          "label_schema": 3
+        },
+        "record_schema": 3,
+        "label_version": 1,
+        "engine": {
+          "algorithm": "dcfr+",
+          "averaging": 4,
+          "storage": "f32",
+          "rounding": "none",
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "draw": {
+          "version": "int-v4",
+          "seed": 9018,
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "street": "river",
+          "pot_bb": 10,
+          "spr_centi": [100, 300],
+          "deeper_permille": 800,
+          "deeper_by_permille": [1200, 2500],
+          "players": [
+            {
+              "seat": "BB",
+              "width_bp": [300, 600],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "CO",
+              "width_bp": [300, 500],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            },
+            {
+              "seat": "BTN",
+              "width_bp": [200, 400],
+              "capped_permille": 0,
+              "cap_bp": [50, 100]
+            }
+          ],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "combo_noise_permille": 0,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "folded": [],
+          "table": {
+            "seats": 6,
+            "antes_permille": [["bb", 1000, 1000]],
+            "blinds_milli": [500, 1000],
+            "order": null
+          },
+          "payoff": {
+            "kind": "icm",
+            "tournament": {
+              "players": [5, 8],
+              "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+              "kind_permille": [0, 0, 1000],
+              "average_centi": [1000, 3000],
+              "spread_permille": 1000
+            },
+            "field": null,
+            "depth": null,
+            "depth_3way": null,
+            "bounty": null
+          },
+          "rake": null
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [50.0],
+            "turn": [],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 1
+          },
+          "target_pct": 2.0,
+          "max_iterations": 200,
+          "min_frequency": 0.002,
+          "floor": 0.0,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 2.0,
+        "retry_max_iterations": 600,
+        "note": "A trial of one kind of spot: loose, small, never data."
+      },
+      "sha256": "f5fa62e891871e34c54ce4f903c73b047eccebfdb5532879743be3e67f0894c9"
+    }
+  ]
+}

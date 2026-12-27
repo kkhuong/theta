@@ -239,9 +239,15 @@ pub mod mangled {
 
     /// The `.theta` file `b` with the meta of its directory changed.
     pub fn meta(b: &[u8], change: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+        directory(b, change, |_| ())
+    }
+
+    /// And with what lies behind the meta there: the tree or its index.
+    pub fn directory(b: &[u8], change: impl FnOnce(&mut serde_json::Value), behind: impl FnOnce(&mut [u8])) -> Vec<u8> {
         let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
-        let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
+        let mut dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
         let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
+        behind(&mut dir[4 + n..]);
         let mut meta: serde_json::Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
         change(&mut meta);
         let meta = serde_json::to_vec(&meta).unwrap();
@@ -251,6 +257,15 @@ pub mod mangled {
         to.extend(dir);
         super::header::seal(&mut to);
         to
+    }
+
+    /// `b` with the fingerprint that opening it asked for (`answers::another`), for a test of what else is asked; None: it was refused for something else.
+    pub fn mended(b: &[u8], error: &str) -> Option<Vec<u8>> {
+        let here = error.split("its fingerprint is ").nth(1)?.get(..64)?.to_string();
+        Some(meta(b, |m| {
+            let at = if m["fingerprint"].is_string() { m } else { &mut m["settings"] };
+            at["fingerprint"] = here.into();
+        }))
     }
 
     /// One to three numbers of a JSON text are others now: too large, below zero, no number.

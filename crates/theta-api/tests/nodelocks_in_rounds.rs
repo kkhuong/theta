@@ -177,7 +177,7 @@ fn the_evs_count_only_the_final_game_with_or_without_nodelocks_in_rounds() {
     for on in [true, false] {
         for lock_after in [0, 5000] {
             let args = json!({
-                "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo",
+                "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo",
                 "iterations": 20000, "lock_after": lock_after, "seed": 3, "threads": 1, "cache": false,
                 "equity": {"model": "chip_ev"},
                 "postflop": {"type": "leafnet", "cache_dir": "", "nodelocks_in_rounds": on},

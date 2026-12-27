@@ -9,8 +9,11 @@ use super::{Parsed, PreflopValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use theta_postflop::bunching::Bunching;
 use theta_postflop::multiway::inputs::{Tree, NO_CAP};
 use theta_postflop::multiway::payoff::{PayoffModel, RakeRule};
+use theta_postflop::multiway::showdown::Kind;
+use theta_postflop::multiway::solver::{Algorithm, Game};
 use theta_postflop::multiway::tree::{EndKey, TreeConfig};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
@@ -95,6 +98,43 @@ impl Inputs {
         resolved::read(v)
     }
 
+    /// The list of a `postflop_solve_multiway` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
+    pub fn of_call(args: &Value) -> Result<Inputs, String> {
+        let call = crate::postflop::read_call(args, false)?;
+        let parsed = super::parse_with(&call.args, &super::Beside { folds: call.bunching, ..Default::default() })?;
+        parsed.check_deals(parsed.inputs.folded()?.as_deref())?;
+        Ok(parsed.inputs)
+    }
+
+    /// The players who folded, counted; None: they do not count.
+    fn folded(&self) -> Result<Option<Arc<Bunching>>, String> {
+        let Some(f) = &self.bunching else { return Ok(None) };
+        Ok(Some(crate::postflop_bunching::build(&f.argument()?, &self.tree.board, true)?.0))
+    }
+
+    /// The game of the list, ready for its first iteration: what `postflop_solve_multiway` solves, for programs that solve many. `compress`: as `Game::new_with`.
+    pub fn game(&self, algorithm: Algorithm, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
+        let mut parsed = self.clone().build(true, true)?;
+        let folded = self.folded()?;
+        parsed.check_deals(folded.as_deref())?;
+        let ask = parsed.asks(Kind::Fast, algorithm, compress, false, folded.is_some());
+        super::suits::written_out(&mut parsed, &ask, max_memory)?;
+        let mut game = parsed.new_game(Kind::Fast, max_memory, compress)?;
+        game.algorithm = algorithm;
+        super::count_folded(&mut game, folded.as_deref())?;
+        Ok(game)
+    }
+
+    /// The fingerprint a file of `game`, this list's, has.
+    pub fn fingerprint(&self, game: &Game) -> String {
+        theta_postflop::multiway::save::fingerprint_of(game, &json!(self))
+    }
+
+    /// What everybody has with the pot won, by who wins it, as a file says it (`settings.pot_worth`); null: chip EV.
+    pub fn pot_worth(&self) -> Result<Value, String> {
+        pot_worth(&self.clone().build(true, true)?)
+    }
+
     /// By player: 1326 weights.
     pub fn ranges(&self) -> Result<Vec<Vec<f32>>, String> {
         self.hands.iter().map(|h| Ok(resolved::range_of(h)?.0)).collect()
@@ -157,6 +197,13 @@ impl Inputs {
         let valuation = Valuation::new(model, &setup)?;
         let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
         let put_in: i64 = seats.iter().map(|&s| setup.stacks[s] - behind[s]).sum();
+        // (What each put in is typed, or a pot divided by a page: 6.67 three times in a pot of 20.)
+        if !chip_ev && put_in > cfg.pot + (cfg.pot / 100).max(n as i64) {
+            return Err(format!("the table's players put in {} and the pot is {}", put_in as f64 / count as f64, cfg.pot as f64 / count as f64));
+        }
+        if let Some(&s) = seats.iter().find(|&&s| setup.stacks[s] < behind[s]) {
+            return Err(format!("the table of the payoffs starts seat {s} with less than it has behind"));
+        }
         let dead = (cfg.pot - if chip_ev { 0 } else { put_in }).max(0) as f64 / count as f64;
         let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
         theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named, blinds.ante);
@@ -216,4 +263,42 @@ pub(super) fn paid_otherwise(said: &Value, p: &Parsed) -> Result<Option<String>,
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a program builds from the list of a call by itself is what the call solves: the same game (its save's fingerprint and what the pot is worth), and
+    /// after the same iterations the same EVs. With folded players, under prizes, for the next hands, and with a rake.
+    #[test]
+    fn a_game_of_the_list_is_the_one_a_call_solves() {
+        let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": [40]});
+        let fgs = json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table_stacks": [40, 20, 35, 60], "small_blind": 1, "big_blind": 2, "ante": 2, "ante_type": "bb_ante_first"});
+        for (what, more) in [
+            ("a rake", json!({"rake": {"fraction": 0.05, "cap": 3}})),
+            ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"}})),
+            ("prizes", icm),
+            ("the next hands", fgs),
+        ] {
+            let dir = theta_runtime::tempdir::TempDir::new("theta-list");
+            let path = dir.path().join("a.theta");
+            let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
+                {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 1}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 2}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 3}],
+                "iterations": 20, "target_exploitability": 0, "device": "cpu", "compress": false, "threads": 1, "save": path.to_str().unwrap()});
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let out = crate::postflop::multiway(&v).unwrap_or_else(|e| panic!("{what}: {e}")).json;
+            let file = theta_postflop::multiway::save::Index::read_file(path.to_str().unwrap()).unwrap();
+            let list = Inputs::of_call(&v).unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(json!(list), file.meta["settings"]["inputs"], "{what}");
+            let list = Inputs::parse(&serde_json::from_str(&json!(list).to_string()).unwrap()).unwrap();
+            assert_eq!(list.pot_worth().unwrap(), file.meta["settings"]["pot_worth"], "{what}");
+            let mut game = list.game(Algorithm::Dcfr, 2 << 30, Some(false)).unwrap();
+            assert_eq!(list.fingerprint(&game), file.meta["fingerprint"], "{what}");
+            (0..20).for_each(|_| game.iterate());
+            let ours = game.ev();
+            let theirs: Vec<f64> = out["players"].as_array().unwrap().iter().map(|p| p["ev"].as_f64().unwrap()).collect();
+            assert!(ours.iter().zip(&theirs).all(|(a, b)| (a - b).abs() < 1e-4), "{what}: {ours:?} {theirs:?}");
+        }
+    }
 }

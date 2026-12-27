@@ -286,7 +286,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         "game": named(game, settings),
         // How it is solved: what a solve that goes on goes by.
         "method": {"algorithm": game.algorithm.name(), "pruning": false, "answer": if game.last_iterate { "last iterate" } else { "average" }},
-        "fingerprint": fingerprint(game, &list),
+        "fingerprint": crate::save::with_the_list(&fingerprint(game, &list), &settings["inputs"]),
         // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24). `install` refuses a file without
         // it: a 3-way solve with suits reduced could be far from equilibrium and report a small gain.
         "suit_twins": "equal",
@@ -332,9 +332,14 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     stored::header::end(&mut w, stored::header::MULTIWAY, &summary, offset, &dir, &game.notes.remarks)
 }
 
+/// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
+pub fn fingerprint_of(game: &Game, list: &serde_json::Value) -> String {
+    crate::save::with_the_list(&fingerprint(game, &decisions(&game.root, game.ctx.cfg.chip)), list)
+}
+
 /// The game as it was built, in one number: SHA-256 over the poker game (`theta_runtime::poker`), the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the
-/// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
-/// the ends pay is not in it (`settings.pot_worth`), as in the two-player file.
+/// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), the pot, each player's stack, the parts of a chip that are counted (i64), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
+/// the ends pay is not in it (`settings.pot_worth`), as in the two-player file; what it is computed from is (`crate::save::with_the_list`).
 fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
@@ -351,6 +356,9 @@ fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
     }
     let (fraction, cap) = game.rake.map_or((0.0, 0.0), |r| (r.fraction, r.cap as f64 / c.chip as f64));
     h.update(crate::save::rake_in_a_fingerprint(fraction, cap, true));
+    // (A pot nobody can bet at has no decision to say it. A short stack's all-in call is just `c`: its chips stand in no decision. And pots are split and raked in whole parts of a chip.)
+    std::iter::once(&c.pot).chain(&c.stacks).for_each(|&s| h.update(crate::save::millionths(s as f64 / c.chip as f64)));
+    h.update(c.chip.to_le_bytes());
     for (line, a) in decisions {
         h.update(line);
         h.update([0, a.player as u8]);
@@ -623,7 +631,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         return Err("the decisions are not in the order of their chunks".into());
     }
     let list = decisions(&game.root, game.ctx.cfg.chip);
-    let here = fingerprint(game, &list);
+    let here = crate::save::with_the_list(&fingerprint(game, &list), &index.meta["settings"]["inputs"]);
     let paths: Vec<String> = list.into_iter().map(|(p, _)| p).collect();
     if paths.len() != index.paths.len() {
         return Err(theta_runtime::fault::said::file_tree().text(format!(
@@ -642,7 +650,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         return Err(theta_runtime::fault::said::file_version(Some(true)).text("the file has its hands in another order than this Theta: update Theta"));
     }
     if theirs != ours || index.meta["fingerprint"] != here {
-        return Err(theta_runtime::fault::said::file_tree().text("this Theta builds another game from the file's settings than the one it was solved on (its fingerprint differs)"));
+        return Err(theta_runtime::fault::said::file_tree().text(theta_runtime::answers::another("game", &here, &index.meta["fingerprint"])));
     }
     // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
     let no_sums = game.last_iterate;

@@ -22,6 +22,7 @@
 //! - [`x86_level`]: which x86-64 level a build targets, and `select_build`, which starts the x86-64-v3 build next to a
 //!   baseline one (on by default; `THETA_X86_LEVEL=baseline` turns it off; docs/PLATFORMS.md).
 
+pub mod answers;
 pub mod amount;
 pub mod cache;
 pub mod compat;

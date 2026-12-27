@@ -90,7 +90,7 @@ fn read_back(text: &str, setup: &HandSetup, actions: &[(usize, ActionKind, i64, 
     let hand = &import.hands[0];
     assert_eq!(hand.stacks(), setup.stacks, "{text}");
     let ante = setup.ante as f64 / 100.0;
-    assert_eq!(hand.ante_type, setup.ante_type, "{text}");
+    assert_eq!(hand.ante_type, (setup.ante > 0).then_some(setup.ante_type), "{text}");
     assert_eq!(
         hand.blind_chips,
         [

@@ -226,7 +226,6 @@
           "big_blind": 100.0,
           "small_blind": 50.0,
           "ante": 0.0,
-          "ante_type": "regular",
           "straddle": "off",
           "skip_sb": false,
           "moving_button": false,
@@ -316,7 +315,6 @@
           "big_blind": 100.0,
           "small_blind": 50.0,
           "ante": 0.0,
-          "ante_type": "regular",
           "straddle": "off",
           "skip_sb": false,
           "moving_button": false,
@@ -590,8 +588,10 @@
               "big_blind": 150.0,
               "small_blind": 75.0,
               "ante": 15.0,
+              "ante_type": "regular",
               "moving_button": true
             },
+            "ante_type": "regular",
             "text": "PokerStars Hand #200000000001: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET\nTable '3000000001 1' 9-max Seat #3 is the button\nSeat 1: alpha (1500 in chips)\nSeat 3: bravo (2890 in chips)\nSeat 4: Hero (1210 in chips)\nSeat 7: delta (3400 in chips)\nalpha: posts the ante 15\nbravo: posts the ante 15\nHero: posts the ante 15\ndelta: posts the ante 15\nHero: posts small blind 75\ndelta: posts big blind 150\n*** HOLE CARDS ***\nDealt to Hero [Ah Kd]\nalpha: folds\nbravo: raises 2725 to 2875 and is all-in\nHero: calls 1120 and is all-in\ndelta: folds\nUncalled bet (1680) returned to bravo\n*** FLOP *** [2c 7d 9h]\n*** TURN *** [2c 7d 9h] [Ks]\n*** RIVER *** [2c 7d 9h Ks] [3s]\n*** SHOW DOWN ***\nHero: shows [Ah Kd] (a pair of Kings)\nbravo: shows [Qc Qd] (a pair of Queens)\nHero collected 2600 from pot\n*** SUMMARY ***\nTotal pot 2600 | Rake 0\nBoard [2c 7d 9h Ks 3s]\nSeat 1: alpha folded before Flop (didn't bet)\nSeat 3: bravo (button) showed [Qc Qd] and lost with a pair of Queens\nSeat 4: Hero (small blind) showed [Ah Kd] and won (2600) with a pair of Kings\nSeat 7: delta (big blind) folded before Flop"
           }
         ],
@@ -730,8 +730,10 @@
               "big_blind": 150.0,
               "small_blind": 75.0,
               "ante": 15.0,
+              "ante_type": "regular",
               "moving_button": true
             },
+            "ante_type": "regular",
             "text": "PokerStars Hand #200000000001: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET\nTable '3000000001 1' 9-max Seat #3 is the button\nSeat 1: alpha (1500 in chips)\nSeat 3: bravo (2890 in chips)\nSeat 4: Hero (1210 in chips)\nSeat 7: delta (3400 in chips)\nalpha: posts the ante 15\nbravo: posts the ante 15\nHero: posts the ante 15\ndelta: posts the ante 15\nHero: posts small blind 75\ndelta: posts big blind 150\n*** HOLE CARDS ***\nDealt to Hero [Ah Kd]\nalpha: folds\nbravo: raises 2725 to 2875 and is all-in\nHero: calls 1120 and is all-in\ndelta: folds\nUncalled bet (1680) returned to bravo\n*** FLOP *** [2c 7d 9h]\n*** TURN *** [2c 7d 9h] [Ks]\n*** RIVER *** [2c 7d 9h Ks] [3s]\n*** SHOW DOWN ***\nHero: shows [Ah Kd] (a pair of Kings)\nbravo: shows [Qc Qd] (a pair of Queens)\nHero collected 2600 from pot\n*** SUMMARY ***\nTotal pot 2600 | Rake 0\nBoard [2c 7d 9h Ks 3s]\nSeat 1: alpha folded before Flop (didn't bet)\nSeat 3: bravo (button) showed [Qc Qd] and lost with a pair of Queens\nSeat 4: Hero (small blind) showed [Ah Kd] and won (2600) with a pair of Kings\nSeat 7: delta (big blind) folded before Flop"
           }
         ],

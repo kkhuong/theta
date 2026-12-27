@@ -140,19 +140,132 @@ fn next_hands() {
     let worth = |v: &Value| json!([v["game_value"], v["players"].as_array().map(|p| p.iter().map(|p| p["ev"].clone()).collect::<Vec<_>>())]);
     let says = |v: &Value| v["warnings"].to_string().contains("small_blind and big_blind are not given: the hands that follow are played at 0.5/1");
     for solve in [&two as &dyn Fn(f64, Value) -> Value, &three] {
-        let left_out = solve(1.0, json!({}));
-        let named = solve(1.0, json!({"small_blind": 0.5, "big_blind": 1}));
+        let left_out = solve(1.0, json!({"ante": 0}));
+        let named = solve(1.0, json!({"small_blind": 0.5, "big_blind": 1, "ante": 0}));
         assert!(says(&left_out) && !says(&named), "{} {}", left_out["warnings"], named["warnings"]);
         assert_eq!(worth(&left_out), worth(&named));
-        // The ante beside them: left out is said, 0 is an answer.
-        let ante = |x: f64| json!({"small_blind": 0.5, "big_blind": 1, "ante": x});
-        let no_ante = |v: &Value| v["warnings"].to_string().contains("no ante given: the hands that follow are played without one");
-        let none = solve(1.0, ante(0.0));
-        assert!(no_ante(&left_out) && no_ante(&named) && !no_ante(&none) && !says(&none), "{} {}", named["warnings"], none["warnings"]);
-        assert_eq!(worth(&none), worth(&named));
-        assert_ne!(worth(&solve(1.0, ante(1.0))), worth(&named));
-        assert_eq!(worth(&solve(100.0, json!({"small_blind": 50, "big_blind": 100}))), worth(&named));
-        assert_ne!(worth(&solve(1.0, json!({"small_blind": 1, "big_blind": 2}))), worth(&named));
+        // The ante beside them.
+        assert_ne!(worth(&solve(1.0, json!({"small_blind": 0.5, "big_blind": 1, "ante": 1, "ante_type": "regular"}))), worth(&named));
+        assert_eq!(worth(&solve(100.0, json!({"small_blind": 50, "big_blind": 100, "ante": 0}))), worth(&named));
+        assert_ne!(worth(&solve(1.0, json!({"small_blind": 1, "big_blind": 2, "ante": 0}))), worth(&named));
+    }
+}
+
+/// No guessing (the owner, 2026-12-26): wherever an ante changes the answer, a call that does not say it, or who posts it, is refused, by every way in; what is
+/// said in full is answered, and an ante of 0 needs no kind.
+#[test]
+fn nothing_about_an_ante_is_guessed() {
+    let without = |a: &Value, k: &str| {
+        let mut a = a.clone();
+        let (at, k) = k.rsplit_once('/').unwrap();
+        a.pointer_mut(at).unwrap().as_object_mut().unwrap().shift_remove(k).unwrap();
+        a
+    };
+    let level = json!({"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 2});
+    let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": level});
+    let say = json!({"small_blind": 0.5, "big_blind": 1, "ante": 1, "ante_type": "bb_blind_first", "equity": fgs.clone(), "bunching": "none"});
+    let two_fgs = with(&two(), with(&say, json!({"pot": 4, "stack": 10, "table": {"table_stacks": [20, 10, 14], "seats": [2, 0]}})));
+    let mut three_fgs = with(&three(), with(&say, json!({"pot": 4, "table_stacks": [20, 10, 14]})));
+    for (i, (seat, stack)) in [(1, 10), (2, 14), (0, 20)].into_iter().enumerate() {
+        (three_fgs["players"][i]["seat"], three_fgs["players"][i]["stack"]) = (json!(seat), json!(stack));
+    }
+    let nash = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first", "equity": fgs, "iterations": 5});
+    let inside = |k: &str, a: &Value| json!({k: a});
+    let mut small = with(&nash, json!({"engine": "monte_carlo", "iterations": 200, "threads": 1, "abstraction": "classes", "postflop": {"type": "off"}}));
+    small.as_object_mut().unwrap().shift_remove("equity");
+    let report = json!({"spot": without(&two_fgs, "/board"), "flops": ["Ks7d2c"]});
+    // The call, where its hand is, and whether it has a raised level.
+    let ways: Vec<(&str, Value, &str, bool)> = vec![
+        ("postflop_solve", two_fgs.clone(), "", true),
+        ("postflop_solve_multiway", three_fgs, "", true),
+        ("postflop_report", report, "/spot", true),
+        ("nash", nash.clone(), "", true),
+        ("nash", small, "", false),
+        ("hand_config", inside("nash", &nash), "/nash", true),
+        ("tree_preview", inside("nash", &nash), "/nash", true),
+        ("preflop_memory", inside("nash", &nash), "/nash", true),
+        ("bubble_factors", without(&nash, "/iterations"), "", true),
+    ];
+    for (op, full, at, raised) in &ways {
+        let said = |a: &Value, what: &str| {
+            let e = call(op, a).map(|_| "answered".to_string()).unwrap_or_else(|e| e);
+            assert!(e.contains(what), "{op}: {e} (wanted: {what})");
+        };
+        let mut none = full.clone();
+        none.pointer_mut(at).unwrap()["ante"] = Value::Null;
+        said(&none, "ante_type without ante");
+        said(&without(full, &format!("{at}/ante")), "ante_type without ante");
+        said(&without(&without(full, &format!("{at}/ante")), &format!("{at}/ante_type")), "say the ante");
+        let e = call(op, &without(full, &format!("{at}/ante_type"))).unwrap_err();
+        assert!(e.contains("an ante without ante_type") && ["regular", "bb_blind_first", "bb_ante_first"].iter().all(|k| e.contains(k)), "{op}: {e}");
+        // Without an ante now nobody needs to be named, except for the raised level's.
+        let mut now = without(full, &format!("{at}/ante_type"));
+        now.pointer_mut(at).unwrap()["ante"] = json!(0);
+        if *raised {
+            said(&now, "an ante at the raised level without ante_type");
+            said(&without(full, &format!("{at}/equity/next_level/ante")), "next_level.ante is not given");
+            now.pointer_mut(&format!("{at}/equity/next_level")).unwrap()["ante"] = json!(0);
+        }
+        if *op != "postflop_report" {
+            call(op, &now).unwrap_or_else(|e| panic!("{op}: {e}"));
+            call(op, full).unwrap_or_else(|e| panic!("{op}: {e}"));
+        }
+    }
+    // The continuation model plays the next hands too.
+    let more = json!({"equity": {"model": "continuation", "payouts": [50, 30, 20], "steps": 12}});
+    assert!(call("nash", &without(&without(&with(&nash, more.clone()), "/ante"), "/ante_type")).unwrap_err().contains("say the ante"));
+    assert!(call("postflop_solve", &without(&without(&with(&two_fgs, more), "/ante"), "/ante_type")).unwrap_err().contains("say the ante"));
+    // Chip EV after the flop: an ante left out stays "not given"; one without who paid it is refused, the file would have to guess.
+    for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
+        call(op, &a).unwrap();
+        assert!(call(op, &with(&a, json!({"ante": 1}))).unwrap_err().contains("an ante without ante_type"), "{op}");
+    }
+    // Play vs theta.
+    let play = |a: Value| call("play_new", &with(&json!({"time_ms": 100, "stateless": true, "seed": 1}), a)).map(|_| "answered".to_string()).unwrap_or_else(|e| e);
+    let levels = |l: Value| json!({"tournament": {"starting_stack": 1000, "level_hands": 5, "levels": [l]}});
+    for (a, what) in [
+        (json!({"stack_bb": 20}), "ante is not given"),
+        (json!({"stack_bb": 20, "ante": "custom"}), "ante_bb is not given"),
+        (json!({"stack_bb": 20, "ante": "custom", "ante_bb": 0.5}), "ante_bb without ante_type"),
+        (levels(json!({"sb": 10, "bb": 20})), "missing field `ante`"),
+        (levels(json!({"sb": 10, "bb": 20, "ante": 5})), "an ante without ante_type"),
+        (json!({"tournament": {"starting_stack": 1000, "level_hands": 5, "csv": "10,20"}}), "the ante is not given"),
+        (json!({"tournament": {"starting_stack": 1000, "level_hands": 5, "csv": "10,20,5"}}), "an ante without ante_type"),
+    ] {
+        let e = play(a.clone());
+        assert!(e.contains(what), "{a}: {e}");
+    }
+}
+
+/// No ante is an answer: 0 needs no payer, a saved hand or spot with it opens as a call and is solved again as it is, and a cash game says it by itself.
+#[test]
+fn no_ante_is_an_answer() {
+    let d = TempDir::new("no-ante");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let hand = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 200, "threads": 1, "abstraction": "classes", "save": at("hand.theta")});
+    call("nash", &hand).unwrap();
+    let setup = call("hand_config", &json!({"path": at("hand.theta")})).unwrap();
+    let mut again = setup["nash"].clone();
+    assert_eq!(again["ante"], 0.0, "{setup}");
+    again["iterations"] = json!(200);
+    call("nash", &again).unwrap_or_else(|e| panic!("{e}: {again}"));
+    let fgs = json!({"pot": 4, "stack": 10, "ante": 0, "small_blind": 0.5, "big_blind": 1, "bunching": "none", "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table": {"table_stacks": [20, 10, 14], "seats": [2, 0]}});
+    let first = call("postflop_solve", &with(&with(&two(), fgs), json!({"save": at("spot.theta")}))).unwrap();
+    let opened = call("postflop_load", &json!({"file": at("spot.theta"), "device": "cpu"})).unwrap();
+    let mut spot = opened["spot"].clone();
+    assert_eq!((spot["ante"].as_f64(), spot.get("ante_type")), (Some(0.0), None));
+    for (k, v) in [("max_iterations", json!(20)), ("accuracy", json!(0)), ("threads", json!(1))] {
+        spot[k] = v;
+    }
+    assert_eq!(call("postflop_solve", &spot).unwrap()["game_value"], first["game_value"]);
+    // A cash game's preset, before the flop and after it.
+    let mut cash = json!({"stacks": [300, 300, 300], "tree": {"type": "simple"}});
+    theta_study::cash::require("wa-1-3").unwrap().apply(&mut cash, false).unwrap();
+    assert_eq!((&cash["ante"], cash.get("ante_type")), (&json!(0), None));
+    call("hand_config", &json!({"nash": cash})).unwrap();
+    for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
+        let v = call(op, &with(&a, json!({"cash": "wa-1-3"}))).unwrap();
+        assert!(!v["warnings"].to_string().contains("ante"), "{op}: {}", v["warnings"]);
     }
 }
 
@@ -190,10 +303,10 @@ fn a_named_blind_is_another_question() {
         assert!(key(json!({})).get("big_blind").is_none(), "the key of every spot solved before is another");
         for base in [json!({}), fgs.clone()] {
             let of = |more: Value| key(with(&base, more));
-            let all = [of(json!({})), of(default.clone()), of(json!({"big_blind": 3})), of(json!({"ante": 0})), of(json!({"ante": 1})), of(json!({"ante": 1, "ante_type": "bb_blind_first"}))];
+            let all = [of(json!({})), of(default.clone()), of(json!({"big_blind": 3})), of(json!({"ante": 0})), of(json!({"ante": 1, "ante_type": "regular"})), of(json!({"ante": 1, "ante_type": "bb_blind_first"}))];
             assert!((0..all.len()).all(|i| !all[..i].contains(&all[i])), "{op}");
             assert_eq!(of(json!({"big_blind": 3})), of(json!({"small_blind": 1.5, "big_blind": 3})));
-            assert_eq!(of(json!({"ante": 1})), of(json!({"ante": 1.0, "ante_type": "regular"})));
+            assert_eq!(of(json!({"ante": 1, "ante_type": "regular"})), of(json!({"ante": 1.0, "ante_type": "regular"})));
         }
         // (Until 2026-12-26 a tenth of the pot: those answers are not found again.)
         assert_eq!(key(fgs.clone())["blinds_filled_in"], json!([0.5, 1]));
@@ -232,6 +345,28 @@ fn a_cached_answer_has_the_callers_words() {
         }
     }
     assert!(cached >= 2, "the cache answered {cached} times: this test asks nothing of it");
+    // An answer in the cache is none for a call that leaves something about its ante out.
+    let level = |a: f64| json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": {"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": a}});
+    let table = json!({"pot": 4, "stack": 10, "bunching": "none", "table": {"table_stacks": [20, 10, 14], "seats": [2, 0]}});
+    let mut seated = with(&three(), json!({"pot": 4, "bunching": "none", "table_stacks": [20, 10, 14]}));
+    for (i, (seat, stack)) in [(1, 10), (2, 14), (0, 20)].into_iter().enumerate() {
+        (seated["players"][i]["seat"], seated["players"][i]["stack"]) = (json!(seat), json!(stack));
+    }
+    let hand = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "iterations": 5});
+    for (op, a) in [("nash", hand), ("postflop_solve", with(&two(), table)), ("postflop_solve_multiway", seated)] {
+        for full in [json!({"ante": 1, "ante_type": "regular"}), json!({"ante": 0, "ante_type": "regular", "equity": level(2.0)}), json!({"ante": 0, "equity": level(0.0)})] {
+            let full = with(&a, full);
+            theta_api::call(op, &full).unwrap_or_else(|e| panic!("{op}: {e}"));
+            let again = theta_api::call(op, &full).unwrap().json;
+            assert!(again["cached"].is_object() || again["cached"] == true, "{op}: this test needs the answer in the cache");
+            for k in ["/ante_type", "/ante", "/equity/next_level/ante"] {
+                let (at, name) = k.rsplit_once('/').unwrap();
+                let mut less = full.clone();
+                let Some(_) = less.pointer_mut(at).and_then(|o| o.as_object_mut()).and_then(|o| o.shift_remove(name)) else { continue };
+                assert!(theta_api::call(op, &less).is_err(), "{op} without {k}: answered from the cache, {full}");
+            }
+        }
+    }
 }
 
 /// The ante beside them, under chip EV and ICM: the same answer and the same fingerprint, whatever it is; the list, the summary and the opened spot have it,
@@ -247,8 +382,8 @@ fn every_file_says_the_ante() {
             let mut first = None;
             for (typed, ante, kind) in [
                 (json!({}), Value::Null, Value::Null),
-                (json!({"ante": 0}), json!(0.0), json!("every_player")),
-                (json!({"ante": 0.125}), json!(0.125), json!("every_player")),
+                (json!({"ante": 0}), json!(0.0), Value::Null),
+                (json!({"ante": 0.125, "ante_type": "regular"}), json!(0.125), json!("every_player")),
                 (json!({"ante": 1, "ante_type": "bb_blind_first"}), json!(1.0), json!("big_blind_blind_first")),
                 (json!({"ante": 1.0 / 3.0, "ante_type": "bb_ante_first"}), json!(1.0 / 3.0), json!("big_blind_ante_first")),
             ] {
@@ -270,13 +405,14 @@ fn every_file_says_the_ante() {
                 call(load, &json!({"file": at("b.theta"), "device": "cpu"}))
             };
             let other = changed(&|i| (i["ante"], i["ante_type"]) = (json!(2.5), json!("every_player"))).unwrap();
-            assert_eq!((&other["spot"]["ante"], other["spot"].get("ante_type")), (&json!(2.5), None));
+            assert_eq!((&other["spot"]["ante"], &other["spot"]["ante_type"]), (&json!(2.5), &json!("regular")));
             for k in ["ante", "ante_type"] {
                 let e = changed(&|i| drop(i.as_object_mut().unwrap().shift_remove(k))).unwrap_err();
                 assert!(e.contains(&format!("`{k}`")), "{e}");
-                assert!(changed(&|i| i[k] = Value::Null).unwrap_err().contains("both, or null"));
+                assert!(changed(&|i| i[k] = Value::Null).unwrap_err().contains("ante_type"));
             }
             assert!(changed(&|i| i["ante_type"] = json!("regular")).unwrap_err().contains("no way to post an ante"));
+            assert!(changed(&|i| (i["ante"], i["ante_type"]) = (json!(1), Value::Null)).unwrap_err().contains("ante_type"));
         }
     }
 }
@@ -334,7 +470,109 @@ fn blinds_of_parts_of_a_chip() {
     for (op, a) in [("postflop_solve", &icm), ("postflop_solve_multiway", &three)] {
         let v = call(op, &with(a, thirds.clone())).unwrap();
         assert!(!v["warnings"].to_string().contains("was played as"), "{op}: {}", v["warnings"]);
-        let fgs = with(a, json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "small_blind": 1e-9, "big_blind": 1}));
+        let fgs = with(a, json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "small_blind": 1e-9, "big_blind": 1, "ante": 0}));
         assert!(call(op, &fgs).unwrap_err().contains("less than"), "{op}");
     }
+}
+
+/// A file whose answer goes by the ante says it: FGS, the continuation model and every hand before the flop refuse a list without it, by the field's name, and an
+/// ante, now or at the raised level, that nobody is said to post. (Until 2026-12-27 null was played as 0.) An ante of 0 needs no one to post it.
+#[test]
+fn a_list_that_plays_the_next_hands_says_its_ante() {
+    std::env::set_var("THETA_CACHE", "off");
+    let d = theta_runtime::tempdir::TempDir::new("list-ante");
+    let (file, other) = (d.join("x.theta").to_string_lossy().into_owned(), d.join("y.theta").to_string_lossy().into_owned());
+    let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": {"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 0}});
+    let next = json!({"small_blind": 0.5, "big_blind": 1, "ante": 0, "equity": fgs, "bunching": "none"});
+    let table = json!({"table": {"table_stacks": [130, 100, 140], "seats": [1, 2]}});
+    let seats = |mut a: Value| {
+        a["table_stacks"] = json!([20, 20, 20]);
+        a["players"].as_array_mut().unwrap().iter_mut().enumerate().for_each(|(i, p)| (p["stack"], p["seat"]) = (json!(20), json!((i + 1) % 3)));
+        a
+    };
+    let hand = |equity: Value| json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1, "equity": equity});
+    let mut cases = vec![("nash", "load", "path", hand(json!({"model": "chip_ev"}))), ("nash", "load", "path", hand(fgs.clone()))];
+    cases.push(("postflop_solve", "postflop_load", "file", with(&with(&two(), next.clone()), table)));
+    cases.push(("postflop_solve_multiway", "postflop_load_multiway", "file", seats(with(&three(), next))));
+    for (solve, open, key, mut args) in cases {
+        args["save"] = json!(file);
+        let model = args["equity"]["model"].clone();
+        theta_api::call(solve, &args).unwrap_or_else(|e| panic!("{solve}, {model}: {e}"));
+        let changed = |change: &dyn Fn(&mut Value, &mut Value)| {
+            let bytes = theta_runtime::stored::mangled::meta(&std::fs::read(&file).unwrap(), |m| {
+                let list = &mut m["settings"]["inputs"];
+                let mut payoffs = list["payoffs"].take();
+                change(if solve == "nash" { &mut list["table"] } else { list }, &mut payoffs);
+                m["settings"]["inputs"]["payoffs"] = payoffs;
+            });
+            std::fs::write(&other, bytes).unwrap();
+            theta_api::call(open, &json!({key: other})).map(|_| ())
+        };
+        changed(&|t, _| assert_eq!((&t["ante"], &t["ante_type"]), (&json!(0.0), &Value::Null), "{solve}, {model}")).unwrap();
+        let no_ante = changed(&|t, _| t["ante"] = Value::Null).unwrap_err();
+        assert!(no_ante.contains("ante") && no_ante.contains("0 for none"), "{solve}, {model}: {no_ante}");
+        let nobody = changed(&|t, _| t["ante"] = json!(1)).unwrap_err();
+        assert!(nobody.contains("ante_type"), "{solve}, {model}: {nobody}");
+        if model == "fgs" {
+            // (After the flop the model is a part of the table the ends are valued at.)
+            fn level(p: &mut Value) -> &mut Value {
+                let model = if p["model"].is_object() { &mut p["model"] } else { p };
+                &mut model["next_level"]["ante"]
+            }
+            let raised = changed(&|_, p| *level(p) = json!(1)).unwrap_err();
+            assert!(raised.contains("ante_type"), "{solve}: {raised}");
+            // The continuation model's list the same (its values take minutes: the list alone is read here).
+            if solve != "nash" {
+                let on = changed(&|t, p| {
+                    t["ante"] = Value::Null;
+                    let table = p.as_object_mut().unwrap();
+                    table["model"] = json!({"name": "continuation", "payouts": [50, 30, 20], "players": 3, "steps": 1, "max_active": 2});
+                });
+                assert!(on.unwrap_err().contains("0 for none"), "{solve}");
+            }
+        }
+    }
+}
+
+/// A hand's arguments, taken from its file, say who posts an ante only where somebody did: with the ante raised there, the call is refused until it is said.
+#[test]
+fn a_hands_arguments_name_no_payer_of_nothing() {
+    std::env::set_var("THETA_CACHE", "off");
+    let d = theta_runtime::tempdir::TempDir::new("no-payer");
+    for format in ["theta", "hrcz"] {
+        let file = d.join(format!("x.{format}")).to_string_lossy().into_owned();
+        let hand = json!({"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1,
+            "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "save": file});
+        theta_api::call("nash", &hand).unwrap();
+        let args = theta_api::call("hand_config", &json!({"path": file})).unwrap().json["nash"].clone();
+        assert!(args["ante"] == 0.0 && args.get("ante_type").is_none(), "{format}: {args}");
+        let raised = with(&args, json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1, "next_level": {"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 1}}}));
+        for call in [with(&args, json!({"ante": 1})), raised] {
+            assert!(theta_api::call("nash", &call).unwrap_err().contains("ante_type"), "{format}: {call}");
+        }
+        if format == "theta" {
+            let (words, _) = meta(&file);
+            assert_eq!((&words["game"]["table"]["ante_type"], &words["tournament"]["ante_type"]), (&Value::Null, &Value::Null));
+        }
+    }
+}
+
+/// What each put into the pot is typed or divided by a page, and rounded: 6.67 three times in a pot of 20, a third of it to four places beside a stack of five.
+#[test]
+fn chips_put_in_may_be_rounded_by_hand() {
+    std::env::set_var("THETA_CACHE", "off");
+    let d = theta_runtime::tempdir::TempDir::new("put-in");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let icm = json!({"model": "icm", "payouts": [50, 30, 20]});
+    let pot = |stack: f64, put_in: f64| {
+        let mut a = with(&three(), json!({"equity": icm, "big_blind": 1, "small_blind": 0.5, "save": file}));
+        a["players"].as_array_mut().unwrap().iter_mut().for_each(|p| p["invested"] = json!(put_in));
+        a["players"][0]["stack"] = json!(stack);
+        a
+    };
+    for (stack, put_in) in [(22.125, 6.67), (22.33333, 6.6667)] {
+        theta_api::call("postflop_solve_multiway", &pot(stack, put_in)).unwrap_or_else(|e| panic!("{put_in}: {e}"));
+        theta_api::call("postflop_load_multiway", &json!({"file": file})).unwrap();
+    }
+    assert!(theta_api::call("postflop_solve_multiway", &pot(22.125, 7.0)).unwrap_err().contains("put in 21"));
 }

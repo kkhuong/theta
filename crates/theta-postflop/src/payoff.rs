@@ -257,6 +257,27 @@ impl crate::Game {
         if zero == 0.0 { v } else { zero + v }
     }
 
+    /// Per-hand best-response value of `p` at the root against the opponent's average strategy, less the payoff table's zero
+    /// (as [`Self::hand_evs_from_zero`]). Each hand's EV under the average strategies is at most this: the gap is that
+    /// hand's share of the exploitability.
+    pub(crate) fn hand_br_values_from_zero(&self, p: usize) -> Vec<f64> {
+        self.stored_hand_evs(p, &self.fast_values(p, true))
+    }
+
+    /// [`Self::ev_fast`] less the payoff table's zero.
+    pub(crate) fn ev_from_zero(&self, p: usize) -> f64 {
+        self.per_pair(p, &self.fast_values(p, false))
+    }
+
+    /// [`Self::hand_evs_fast`] in chips whatever the payoffs (`set_icm` / `set_utility` set aside for the walk):
+    /// the chip EV of the strategies solved under a utility.
+    pub fn hand_chip_evs_fast(&mut self, p: usize) -> Vec<f64> {
+        let kept = self.payoff.take();
+        let evs = self.hand_evs_fast(p);
+        self.payoff = kept;
+        evs
+    }
+
     /// With bunching: the payoff table counts from losing the pot whatever that is worth (see the module comment). Called
     /// wherever the weights or the payoffs are set; nothing without both.
     pub(crate) fn count_payoffs_from_losing(&mut self) {

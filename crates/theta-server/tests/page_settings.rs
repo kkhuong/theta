@@ -95,7 +95,7 @@ fn my_hands_takes_every_setting() {
 
 #[test]
 fn a_match_takes_every_setting() {
-    let base = json!({"stack_bb": 20, "time_ms": 100, "stateless": true, "seed": 5});
+    let base = json!({"stack_bb": 20, "ante": "none", "time_ms": 100, "stateless": true, "seed": 5});
     for (k, more) in page("play") {
         let r = call("play_new", &with(&base, &more));
         assert!(r["hand"].is_object(), "{k}: {r}");

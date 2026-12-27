@@ -10,8 +10,7 @@
 //!   range strings (any key containing `range`), `null` = left out; without the fields that cannot change it
 //!   ([`IGNORED`]: threads, memory limits, progress, the save path, the session handle, ..);
 //! - a file named by the arguments counts by its content, not its name: it is read once and put into the arguments
-//!   (`theta_study::inputs::resolve`), and the key and the solve both use that reading. `postflop_solve_multiway`
-//!   with `load` (go on from a saved game) always solves;
+//!   (`theta_study::inputs::resolve`), and the key and the solve both use that reading;
 //! - for a preflop solve with `postflop: leafnet`, the contents of the nets in use (`THETA_LEAFNET*` can switch them
 //!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
@@ -693,9 +692,7 @@ fn bypass(name: &str, args: &Value) -> Option<String> {
     if truthy(args.get("estimate_only")) {
         return Some("estimate_only solves nothing".into());
     }
-    // `load` goes on from a saved game, which the key would hold by name only (and the file is as large as the game).
-    let writes = WRITES.iter().filter(|_| name == "nash");
-    if let Some(k) = writes.chain(["load"].iter()).find(|k| given(k)) {
+    if let Some(k) = WRITES.iter().filter(|_| name == "nash").find(|k| given(k)) {
         return Some(format!("a call with {k} is not cached"));
     }
     let ext = args["save"].as_str().map(extension_of).unwrap_or_default();
@@ -901,17 +898,6 @@ pub fn fingerprint_op(args: &Value) -> Result<Output, String> {
     Ok(Output { json: json!({"fingerprint": fingerprint, "stale": stale}), text })
 }
 
-pub fn fingerprint_schema() -> Value {
-    json!({
-        "type": "object", "additionalProperties": false, "required": ["operation", "args"],
-        "properties": {
-            "operation": {"type": "string", "description": "The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report, postflop_patterns (any operation)."},
-            "args": {"type": "object", "description": "Its arguments, as a solve call or the spot form sends them."},
-            "result": {"type": "string", "description": "The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale)."},
-        }
-    })
-}
-
 /// The key's line for a device that only `THETA_DEVICE` asks for: `gpu_only` must refuse what the GPU does not run, not
 /// answer from a CPU's solve, and an answer says where it was solved. Empty without the variable, so those keys stay as
 /// they were, and where the answer does not depend on it: a `device` argument decides before it. The flops of a hand with realization ask the variable alone, so
@@ -960,6 +946,13 @@ pub fn canonical(name: &str, args: &Value) -> Value {
                 }
             }
         }
+    }
+    // (Until 2026-12-26 left out was "regular", which the key of every hand without an ante says. With an ante above 0, now or at the raised level, a call that
+    // does not say who posts it is no question: it must not find the answer of one that does.)
+    let above = |v: &Value| v.as_f64() != Some(0.0);
+    let raised = obj.get("equity").map(|e| &e["next_level"]).filter(|l| !l.is_null()).is_some_and(|l| above(&l["ante"]));
+    if name == "nash" && !obj.contains_key("ante_type") && !raised && obj.get("ante").is_some_and(|a| !above(a)) {
+        obj.insert("ante_type".into(), json!("regular"));
     }
     // The FGS depth by its number: left out, "auto" and that number are one question.
     let mut args = Value::Object(obj);

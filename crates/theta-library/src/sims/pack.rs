@@ -106,6 +106,11 @@ fn check_order(meta: &Value, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// A pack's `model` that names a cash game, by the whole word.
+fn is_cash(model: &str) -> bool {
+    model.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "cash" || w == "cashgame")
+}
+
 impl Pack {
     /// Reads a pack. `Ok(None)`: the file is JSON of another kind (a folder of packs holds other
     /// files too).
@@ -161,7 +166,9 @@ impl Pack {
         } else {
             (Format::ChipEv, None)
         };
-        let ante = Ante::from_text(v["ante"].as_str().unwrap_or(""));
+        // (A cash game has none unless its pack says one.)
+        let said = v["ante"].as_str().unwrap_or("");
+        let ante = if said.trim().is_empty() && is_cash(&model) { Ante::NONE } else { Ante::from_text(said) };
         let source = Source::RangeLibrary;
         let mut nodes = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -266,7 +273,7 @@ impl Pack {
             .to_ascii_lowercase();
         let (format, stage) = if m["icm"].as_bool() == Some(true) || model.contains("icm") {
             (Format::Icm, Some(Stage::Other))
-        } else if model.contains("cash") {
+        } else if is_cash(&model) {
             (Format::Cash, None)
         } else {
             (Format::ChipEv, None)
@@ -275,20 +282,16 @@ impl Pack {
         let on_top = m["anteOnTop"]
             .as_bool()
             .unwrap_or(source == Source::OctopiPack);
-        let ante = if ante_type == "REGULAR" && m["ante"].as_f64().unwrap_or(0.0) > 0.0 {
-            Ante {
-                kind: AnteKind::Each,
-                bb: m["ante"].as_f64().unwrap_or(0.0),
-                on_top,
-            }
-        } else if m["bbAnte"].as_f64().unwrap_or(0.0) > 0.0 {
-            Ante {
-                kind: AnteKind::BigBlind,
-                bb: m["bbAnte"].as_f64().unwrap_or(0.0),
-                on_top,
-            }
-        } else {
-            Ante::NONE
+        let [each, of_bb] = ["ante", "bbAnte"].map(|k| m[k].as_f64());
+        let ante = |kind, bb| Ante { kind, bb, on_top };
+        let ante = match (each.filter(|x| *x > 0.0), of_bb.filter(|x| *x > 0.0)) {
+            (Some(x), _) if ante_type == "REGULAR" => ante(AnteKind::Each, x),
+            (_, Some(x)) => ante(AnteKind::BigBlind, x),
+            (Some(x), None) if ante_type.starts_with("BB_ANTE") => ante(AnteKind::BigBlind, x),
+            // (An ante, and not whose; or no word of one.)
+            (Some(x), None) => ante(AnteKind::NotStated, x),
+            (None, None) if each.is_none() && of_bb.is_none() && format != Format::Cash => ante(AnteKind::NotStated, 0.0),
+            (None, None) => Ante::NONE,
         };
         let mut nodes = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -731,5 +734,19 @@ mod tests {
         );
         assert_eq!(a.text(), "0.125bb each · on top");
         assert_eq!(Ante::from_text("no ante").text(), "No ante");
+        // What a text does not say.
+        for text in ["none", "None", "without ante", "0bb"] {
+            assert_eq!(Ante::from_text(text), Ante::NONE, "{text}");
+        }
+        for text in ["1 bb BB ante", "BB ante 1 bb", "1bb big blind ante", "BB ante, 1bb"] {
+            let a = Ante::from_text(text);
+            assert_eq!((a.kind, a.bb), (AnteKind::BigBlind, 1.0), "{text}");
+        }
+        assert!(is_cash("cash game") && is_cash("chip ev, cash") && !is_cash("cashless") && !is_cash("chipev"));
+        for (text, bb) in [("", 0.0), ("antes", 0.0), ("1 bb ante", 1.0), ("0.125 bb ante", 0.125), ("1 big blind ante", 1.0), ("1bb ante", 1.0), ("0.125bb ante, from the stack", 0.125)] {
+            let a = Ante::from_text(text);
+            assert_eq!((a.kind, a.bb), (AnteKind::NotStated, bb), "{text}");
+            assert!(a.text().contains("not stated"), "{}", a.text());
+        }
     }
 }

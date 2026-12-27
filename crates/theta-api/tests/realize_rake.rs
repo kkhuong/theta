@@ -16,7 +16,7 @@ fn nash(args: &Value) -> Value {
 fn measure_six_max_raked() {
     let rake: Vec<f64> = std::env::var("RAKE").unwrap_or("0.05,0.6".into()).split(',').map(|x| x.parse().unwrap()).collect();
     let args = json!({
-        "stacks": [100, 100, 100, 100, 100, 100], "big_blind": 1, "small_blind": 0.5,
+        "stacks": [100, 100, 100, 100, 100, 100], "big_blind": 1, "small_blind": 0.5, "ante": 0,
         "engine": "monte_carlo", "iterations": 3_000_000, "seed": 11, "threads": 0, "cache": false,
         "tree": {"type": "general"},
         "equity": {"model": "chip_ev", "rake": {"fraction": rake[0], "cap": rake[1], "type": "no_flop_no_drop"}},
@@ -36,7 +36,7 @@ fn measure_six_max_raked() {
 
 fn heads_up(postflop: Value) -> Value {
     json!({
-        "stacks": [25, 25], "big_blind": 1, "small_blind": 0.5,
+        "stacks": [25, 25], "big_blind": 1, "small_blind": 0.5, "ante": 0,
         "engine": "monte_carlo", "iterations": 20000, "seed": 3, "threads": 1, "cache": false,
         "tree": {"type": "general"},
         "equity": {"model": "chip_ev", "rake": {"fraction": 0.05, "cap": 10, "type": "no_flop_no_drop"}},

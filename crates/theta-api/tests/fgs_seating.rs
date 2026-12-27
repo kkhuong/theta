@@ -13,7 +13,7 @@ fn spot(table: Value) -> Value {
     json!({
         "pot": 400, "stack": 300, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s",
         "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "a"}}, "max_iterations": 30, "accuracy": 0, "threads": 2,
-        "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table": table, "big_blind": 100, "small_blind": 50, "ante": 10,
+        "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table": table, "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular",
     })
 }
 

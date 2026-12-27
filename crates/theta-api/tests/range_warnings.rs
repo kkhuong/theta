@@ -34,7 +34,7 @@ fn operations_return_range_warnings() {
     // Locks and the steps of a calculation.
     let out = theta_api::call(
         "nash",
-        &json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 20,
+        &json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 20,
                 "locks": [{"node": "", "action": 0, "range": "22+, J"}],
                 "steps": [{"set_strategy": {"node": "", "ranges": ["AA, AA", null]}},
                           {"lock": {"node": "", "action": 1, "range": "KQx"}}]}),

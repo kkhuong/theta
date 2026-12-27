@@ -1,0 +1,726 @@
+"""A judge of leaf-net records that shares no code with theta: numpy and the text of the record alone.
+
+  python3 scripts/datagen/judge.sn RECORDS.jsonl[.zst] ... [--iterations 600] [--out RESULT.json]
+  (on the Mac: snakeip numpy zstandard, then snake)
+
+It reads a record's list (`inputs`: board, hands, bets, stacks, prizes, who folded), builds the tree, ranks the hands, works out what
+every end pays (chips, rake, side pots; prizes by Malmuth and Harville's rule, summed for a table, integrated over arrival times for a
+field; knockout and progressive bounties) and holds the record's numbers against its own:
+
+- the decisions before the next card and their actions; what the pot is worth (run.pot_worth);
+- every hand's check-down value: the cards, the ranking, the weights, the side pots and the prizes, with no strategy in it;
+- a spot that starts on the river has its whole strategy in the record: every hand's EV and best response, every action's EV, the
+  gains and the stated accuracy are worked out from it;
+- a spot that starts before: the record's strategies before the next card are held and the judge solves the rest of the game itself, by
+  CFR+ over full tables of every deal; what is left is a game of its own, and what each range is worth in it is compared;
+- any spot is also solved from nothing. Two players in chips have one value for each range, so that has to agree; under prizes, and with
+  more players, a game has more than one equilibrium: the distance is given, and only one above 1 % of the pot is called a fault.
+
+What it does not judge says so: the next hands of FGS, folded players' cards counted by the marginal or separable way (approximations
+of theta's own), rake with three players. Ranges must be narrow (tables of every deal: some 40 hands each for two players on a
+flop, 15 for four on a river).
+"""
+import argparse, base64, io, itertools, json, math, sys, time
+from functools import lru_cache
+import numpy as np
+
+RANKS, SUITS = "23456789TJQKA", "cdhs"
+POT_SHARE = 1e-6
+
+
+def card(s):
+    return RANKS.index(s[0]) * 4 + SUITS.index(s[1])
+
+
+def cards(s):
+    return [card(s[i:i + 2]) for i in range(0, len(s), 2)]
+
+
+def strength(seven):
+    """A number that orders seven cards by their best five."""
+    ranks = sorted((c // 4 for c in seven), reverse=True)
+    count = {}
+    for r in ranks:
+        count[r] = count.get(r, 0) + 1
+
+    def straight(rs):
+        have = set(rs) | ({-1} if 12 in rs else set())
+        return next((top for top in range(12, 2, -1) if all(top - k in have for k in range(5))), None)
+
+    for s in range(4):
+        suited = sorted((c // 4 for c in seven if c % 4 == s), reverse=True)
+        if len(suited) >= 5:
+            top = straight(suited)
+            if top is not None:
+                return (8, top)
+            flush = (5, *suited[:5])
+            break
+    else:
+        flush = None
+    groups = sorted(count.items(), key=lambda x: (-x[1], -x[0]))
+    best, n = groups[0]
+    rest = lambda used, k: tuple([r for r in sorted(count, reverse=True) if r not in used][:k])
+    if n == 4:
+        return (7, best, *rest((best,), 1))
+    pairs = [r for r, k in groups[1:] if k >= 2]
+    if n == 3 and pairs:
+        return (6, best, max(pairs))
+    if flush:
+        return flush
+    top = straight(ranks)
+    if top is not None:
+        return (4, top)
+    if n == 3:
+        return (3, best, *rest((best,), 2))
+    if n == 2 and pairs:
+        low = max(pairs)
+        return (2, best, low, *rest((best, low), 1))
+    if n == 2:
+        return (1, best, *rest((best,), 3))
+    return (0, *rest((), 5))
+
+
+# ---------------------------------------------------------------- what the ends pay
+
+
+def malmuth_harville(stacks, prizes):
+    """Every player's prize money. First place by chips, second among the rest by chips, and so on."""
+    n = len(stacks)
+    if n <= 10:
+        @lru_cache(None)
+        def left(mask, place):
+            out = [0.0] * n
+            if place >= len(prizes) or not mask:
+                return tuple(out)
+            total = sum(stacks[i] for i in range(n) if mask >> i & 1)
+            for i in range(n):
+                if mask >> i & 1 and total > 0:
+                    p = stacks[i] / total
+                    out[i] += p * prizes[place]
+                    for j, v in enumerate(left(mask & ~(1 << i), place + 1)):
+                        out[j] += p * v
+            return tuple(out)
+        return list(left((1 << n) - 1, 0))
+    # A field: the same rule is a race in which player i arrives after an exponential time of rate s_i. A place is the number of others
+    # who came before; that number's distribution is built player by player at each time, and integrated over time.
+    s = np.array(stacks, float)
+    s = s / s.sum()
+    x, w = np.polynomial.legendre.leggauss(400)
+    # u = 1 - exp(-t): split so that both ends are seen.
+    out, k = np.zeros(n), len(prizes)
+    prize = np.zeros(n)
+    prize[:k] = prizes[:n]
+    edges = [0, 1, 4, 12, 40, 150, 600, 3000, 20000]
+    for a, b in zip(edges, edges[1:]):
+        t = (b - a) / 2 * x + (a + b) / 2
+        came = -np.expm1(-np.outer(t, s))
+        # dist[m]: m of all players have come; one player taken out again is a division, unstable: built from both sides instead.
+        m = min(k, n)
+        before = [np.zeros((len(t), m)) for _ in range(n + 1)]
+        before[0][:, 0] = 1
+        for i in range(n):
+            q = came[:, i:i + 1]
+            before[i + 1] = before[i] * (1 - q)
+            before[i + 1][:, 1:] += before[i][:, :-1] * q
+        # value[m]: the expected prize when m came before among the players looked at so far, walked back.
+        value = np.tile(prize[:m], (len(t), 1))
+        for i in range(n - 1, -1, -1):
+            rate = s[i] * np.exp(-t * s[i])
+            out[i] += (b - a) / 2 * np.sum(w * rate * np.sum(before[i] * value, axis=1))
+            q = came[:, i:i + 1]
+            up = np.zeros_like(value)
+            up[:, :-1] = value[:, 1:]
+            value = value * (1 - q) + up * q
+    return list(out)
+
+
+class Ends:
+    """What the players of the pot have when the hand ends with these stacks (chips: more than they had behind)."""
+
+    def __init__(self, l):
+        self.l, t = l, l["payoffs"]
+        n = len(l["hands"])
+        self.n, self.memo, self.why_not = n, {}, None
+        if t is None:
+            self.behind, self.chips = list(l["tree"]["stacks"]), True
+            return
+        self.chips, self.table, self.start, self.seats = False, list(t["behind"]), list(t["stacks"]), t["seats"]
+        self.behind = [self.table[s] for s in self.seats]
+        m = t["model"]
+        self.bounty, self.others = m.get("bounty"), list(m.get("other_stacks") or [])
+        if m["name"] not in ("icm", "mtt_icm"):
+            self.why_not = "the payoff model " + m["name"]
+        else:
+            self.prizes = m["payouts"]
+        if self.bounty and self.others:
+            self.why_not = "bounties in a field"
+
+    def __call__(self, final, busted_by):
+        """`final`: chips of the pot's players at the end; `busted_by[p]`: who won p's last chips."""
+        if self.chips:
+            return [f - b for f, b in zip(final, self.behind)]
+        key = (tuple(round(f, 6) for f in final), tuple(tuple(b) if b else None for b in busted_by))
+        if key not in self.memo:
+            self.memo[key] = self.value(final, busted_by)
+        return self.memo[key]
+
+    def value(self, final, busted_by):
+        table = list(self.table)
+        for p, s in enumerate(self.seats):
+            table[s] = final[p]
+        everyone = table + self.others
+        start = self.start + self.others
+        alive = [i for i, x in enumerate(everyone) if x > 1e-9]
+        out = [0.0] * len(everyone)
+        for i, v in zip(alive, malmuth_harville([everyone[i] for i in alive], self.prizes)):
+            out[i] = v
+        # Who busts in the same hand finishes by the chips the hand began with; equal ones share.
+        gone = sorted((i for i in range(len(everyone)) if everyone[i] <= 1e-9 and start[i] > 1e-9), key=lambda i: -start[i])
+        place, prize = len(alive), lambda k: self.prizes[k] if k < len(self.prizes) else 0.0
+        while gone:
+            same = [i for i in gone if abs(start[i] - start[gone[0]]) < 1e-9]
+            share = sum(prize(place + k) for k in range(len(same))) / len(same)
+            for i in same:
+                out[i] = share
+            place, gone = place + len(same), gone[len(same):]
+        if self.bounty:
+            b = self.bounty
+            heads = [b["amount"]] * len(everyone) if b["type"] == "knockout" else list(b["bounties"])
+            now = 1.0 if b["type"] == "knockout" else b["factor"]
+            left = sum(heads[i] for i in alive)
+            for p, winners in enumerate(busted_by):
+                for q in winners or []:
+                    share = heads[self.seats[p]] / len(winners)
+                    out[self.seats[q]] += now * share
+                    left += (1 - now) * share
+            chips = sum(everyone)
+            for i in alive:
+                out[i] += left * everyone[i] / chips
+        return [out[s] for s in self.seats]
+
+
+# ---------------------------------------------------------------- the tree
+
+
+class Node:
+    def __init__(self, kind, **k):
+        self.kind = kind
+        self.__dict__.update(k)
+
+
+class Spot:
+    def __init__(self, record):
+        self.r, l = record, record["inputs"]
+        self.l, t = l, l["tree"]
+        self.board = cards(t["board"])
+        self.n, self.pot, self.stacks = len(l["hands"]), t["pot"], list(t["stacks"])
+        self.ends = Ends(l)
+        self.why_not = self.ends.why_not
+        if l["rake"] and self.n > 2:
+            self.why_not = "rake with three players"
+        if l["bunching"] and l["bunching"]["method"] != "exact":
+            self.why_not = "folded players counted by the %s way" % l["bunching"]["method"]
+        self.hands, self.w = [], []
+        for hs in l["hands"]:
+            each = [(cards(h), w) for w, names in hs for h in names.split(" ")]
+            each = sorted((tuple(sorted(h, reverse=True)), w) for h, w in each if not set(h) & set(self.board))
+            self.hands.append([h for h, _ in each])
+            self.w.append(np.array([w for _, w in each]))
+        self.first = len(self.board) - 3
+        self.root = self.street(self.first, [0.0] * self.n, [False] * self.n, "")
+        self.checked = self.down(self.first)
+
+    def cents(self, x):
+        u = self.l["tree"]["chip_unit"]
+        return math.floor(x / u + 0.5) * u
+
+    def down(self, street):
+        """The same spot with nobody able to bet."""
+        return self.show(street, [0.0] * self.n, [False] * self.n)
+
+    def show(self, street, inv, folded):
+        return Node("show", level=street - self.first, inv=list(inv), folded=list(folded))
+
+    def next_street(self, street, inv, folded):
+        if sum(not f for f in folded) == 1:
+            return Node("fold", level=street - self.first, inv=list(inv), folded=list(folded))
+        able = [p for p in range(self.n) if not folded[p] and self.stacks[p] - inv[p] > 1e-9]
+        if street == 2 or len(able) < 2:
+            return self.show(street, inv, folded)
+        return Node("deal", level=street - self.first, child=self.street(street + 1, inv, folded, None))
+
+    def street(self, street, inv, folded, line):
+        order = [p for p in range(self.n) if not folded[p] and self.stacks[p] - inv[p] > 1e-9]
+        return self.act(street, inv, folded, order, line, 0, list(inv))
+
+    def act(self, street, inv, folded, to_act, line, bets, base):
+        """`to_act`: who still has to act; `base`: what everybody had in when the street began."""
+        live = [p for p in range(self.n) if not folded[p]]
+        if not to_act or len(live) == 1:
+            return self.next_street(street, inv, folded)
+        p, rest = to_act[0], to_act[1:]
+        high = max(inv)
+        facing, menu = high - inv[p] > 1e-9, self.l["tree"]["bets"][p][street]
+        add = lambda token: None if line is None else (token if not line else line + ":" + token)
+        out = []
+        go = lambda name, inv2, folded2, act2, bets2: out.append((name, self.act(street, inv2, folded2, act2, add(name), bets2, base)))
+        if facing:
+            go("f", inv, [f or q == p for q, f in enumerate(folded)], rest, bets)
+        paid = list(inv)
+        paid[p] = min(high, self.stacks[p])
+        go("c" if facing or self.n == 2 else "x", paid, folded, rest, bets)
+        others = [q for q in live if q != p]
+        # Nobody can put in more than some other player can match.
+        most = min(self.stacks[p], max(self.stacks[q] for q in others))
+        may_raise = bets < self.l["tree"]["bets_and_raises_per_street"] and most > high + 1e-9 and any(self.stacks[q] - inv[q] > 1e-9 for q in others)
+        if may_raise:
+            pot_now = self.pot + sum(paid)
+            sizes = menu["raise"] if facing else menu["bet"]
+            to = set()
+            for s in sizes:
+                x = self.cents(high + s / 100 * pot_now)
+                last = high - max([v for v in inv if v < high - 1e-9], default=high) if facing else 0.0
+                to.add(round(min(max(x, high + last if facing else x), most), 6))
+            if menu["allin"]:
+                to.add(round(most, 6))
+            for x in sorted(to):
+                now = list(inv)
+                now[p] = x
+                after = [(p + k) % self.n for k in range(1, self.n)]
+                act = [q for q in after if not folded[q] and self.stacks[q] - inv[q] > 1e-9]
+                amount = x - base[p]
+                go("b%.10g" % round(amount, 6), now, folded, act, bets + 1)
+        return Node("act", level=street - self.first, player=p, names=[a for a, _ in out], kids=[k for _, k in out], line=line)
+
+    # ------------------------------------------------------------ deals
+
+    def tables(self):
+        """Every deal of the hands (and of the cards to come): its weight and how the hands rank."""
+        n, start = self.n, len(self.board)
+        self.boards = [[tuple(self.board)]]
+        self.parent = [np.zeros(1, int)]
+        for _ in range(5 - start):
+            nxt, par = [], []
+            for i, b in enumerate(self.boards[-1]):
+                for c in range(52):
+                    if c not in b:
+                        nxt.append(b + (c,))
+                        par.append(i)
+            self.boards.append(nxt)
+            self.parent.append(np.array(par))
+        folded = self.folded()
+        deep, shape = len(self.boards) - 1, [len(h) for h in self.hands]
+        two = [[np.array([[0.0 if set(a) & set(b) else 1.0 for b in self.hands[q]] for a in self.hands[p]]) for q in range(n)] for p in range(n)]
+        apart = np.ones(shape)
+        for p, q in itertools.combinations(range(n), 2):
+            s = [1] * n
+            s[p], s[q] = shape[p], shape[q]
+            apart = apart * two[p][q].reshape(s)
+        left = 1.0
+        for k in range(deep):
+            left /= 52 - start - k - 2 * n - 2 * len(folded or [])
+        size = (len(self.boards[deep]), *shape)
+        self.J = np.empty(size)
+        self.rank = [np.zeros((size[0], shape[p]), int) for p in range(n)]
+        self.alive = [[np.array([[0.0 if set(h) & set(b) else 1.0 for h in self.hands[p]] for b in lv]) for p in range(n)] for lv in self.boards]
+        seen = {}
+        for i, b in enumerate(self.boards[deep]):
+            t = apart
+            for p in range(n):
+                s = [1] * n
+                s[p] = shape[p]
+                t = t * self.alive[deep][p][i].reshape(s)
+                for j, h in enumerate(self.hands[p]):
+                    if self.alive[deep][p][i, j]:
+                        key = (frozenset(b), h)
+                        if key not in seen:
+                            seen[key] = strength(b + h)
+            if folded:
+                t = t * self.unfolded(folded, b, t)
+            self.J[i] = t * left
+        order = {s: k + 1 for k, s in enumerate(sorted(set(seen.values())))}
+        for i, b in enumerate(self.boards[deep]):
+            for p in range(n):
+                for j, h in enumerate(self.hands[p]):
+                    if self.alive[deep][p][i, j]:
+                        self.rank[p][i, j] = order[seen[(frozenset(b), h)]]
+        # The weight of a deal at each level: the sum of what may still come.
+        self.at = [None] * deep + [self.J]
+        for lv in range(deep, 0, -1):
+            up = np.zeros((len(self.boards[lv - 1]), *shape))
+            np.add.at(up, self.parent[lv], self.at[lv])
+            self.at[lv - 1] = up
+
+    def folded(self):
+        b = self.l["bunching"]
+        if not b:
+            return None
+        return [[(frozenset(cards(h)), w) for w, names in hs for h in names.split(" ")] for hs in b["folded"]]
+
+    def unfolded(self, folded, board, t):
+        """For each deal of the players' hands: the weight of all the ways the folded players hold what they folded."""
+        dead, every = set(board), [frozenset(c) for c in itertools.combinations(range(52), 2)]
+        lists = [[(h, w) for h, w in f if not h & dead] for f in folded]
+        bits = lambda h: sum(1 << c for c in h)
+        out = np.zeros(t.shape)
+        if len(lists) == 1:
+            joint = [(bits(h), w) for h, w in lists[0]]
+        else:
+            joint = {}
+            for combo in itertools.product(*lists):
+                m = 0
+                for h, _ in combo:
+                    if m & bits(h):
+                        break
+                    m |= bits(h)
+                else:
+                    joint[m] = joint.get(m, 0.0) + math.prod(w for _, w in combo)
+            joint = list(joint.items())
+        masks, ws = np.array([m for m, _ in joint], dtype=np.uint64), np.array([w for _, w in joint])
+        for at in np.argwhere(t > 0):
+            held = np.uint64(sum(bits(self.hands[p][j]) for p, j in enumerate(at)))
+            out[tuple(at)] = ws[(masks & held) == 0].sum()
+        return out
+
+    # ------------------------------------------------------------ ends as tables
+
+    def paid(self, node, orders):
+        """What everybody gets at an end when the hands rank as `orders` (one number each, higher wins)."""
+        inv, folded, n = list(node.inv), node.folded, self.n
+        top = sorted(inv, reverse=True)
+        inv = [min(x, top[1]) for x in inv]
+        final = [b - i for b, i in zip(self.ends.behind, inv)]
+        busted = [None] * n
+        levels = sorted({i for i in inv if i > 0} | {0.0})
+        won_last = [None] * n
+        rake = 0.0
+        r = self.l["rake"]
+        if r:
+            rake = min(r["fraction"] * (self.pot + sum(inv)), r["cap"] if r["cap"] is not None else math.inf)
+        for k, lv in enumerate(levels):
+            low = levels[k - 1] if k else 0.0
+            amount = sum(min(i, lv) - min(i, low) for i in inv) + (self.pot - rake if k == 0 else 0.0)
+            can = [p for p in range(n) if not folded[p] and inv[p] >= lv - 1e-9]
+            if k == 0 and len(levels) > 1:
+                carry = amount
+                continue
+            if k == 1:
+                amount += carry
+            best = max(orders[p] for p in can)
+            win = [p for p in can if orders[p] == best]
+            if n == 2:
+                share = [amount / len(win)] * len(win)
+            else:
+                # Whole parts of a chip: what does not divide goes to the winner who put in least (theta's rule; the last to act of equals).
+                parts = self.l["tree"]["parts_of_a_chip"]
+                each, odd = divmod(round(amount * parts), len(win))
+                least = max(range(len(win)), key=lambda k: (-inv[win[k]], win[k]))
+                share = [(each + (odd if k == least else 0)) / parts for k in range(len(win))]
+            for p, x in zip(win, share):
+                final[p] += x
+            for p in range(n):
+                if inv[p] >= lv - 1e-9 and inv[p] <= lv + 1e-9:
+                    won_last[p] = win
+        if len(levels) == 1:
+            pass
+        for p in range(n):
+            if final[p] <= 1e-9 and inv[p] > 0:
+                busted[p] = won_last[p]
+        return self.ends(final, busted)
+
+    def utility(self, node):
+        """By player: the weight of each deal times what he gets, at the node's level."""
+        n = self.n
+        if node.kind == "fold":
+            v = self.paid(node, [0 if f else 1 for f in node.folded])
+            return [self.at[node.level] * x for x in v]
+        ranks = np.zeros(self.J.shape, int)
+        big = max(int(r.max()) for r in self.rank) + 1
+        grid = []
+        for p in range(n):
+            s = [1] * n
+            s[p] = len(self.hands[p])
+            grid.append(np.broadcast_to(self.rank[p].reshape(self.rank[p].shape[0], *s), self.J.shape))
+        live = [p for p in range(n) if not node.folded[p]]
+        # How the live hands compare, as one number: for each pair -1, 0, 1.
+        code = np.zeros(self.J.shape, int)
+        pairs = list(itertools.combinations(live, 2))
+        for a, b in pairs:
+            code = code * 3 + 1 + np.sign(grid[a] - grid[b])
+        tables = [np.zeros(3 ** len(pairs)) for _ in range(n)]
+        for c in np.unique(code[self.J > 0]):
+            # (Any deal with this comparison pays the same.)
+            at = tuple(np.argwhere((code == c) & (self.J > 0))[0])
+            v = self.paid(node, [int(grid[p][at]) if p in live else -1 for p in range(n)])
+            for p in range(n):
+                tables[p][c] = v[p]
+        out = [self.J * tables[p][code] for p in range(n)]
+        for lv in range(len(self.boards) - 1, node.level, -1):
+            up = [np.zeros(self.at[lv - 1].shape) for _ in range(n)]
+            for p in range(n):
+                np.add.at(up[p], self.parent[lv], out[p])
+            out = up
+        return out
+
+    def prepare(self, node):
+        if node.kind == "act":
+            shape = (len(self.boards[node.level]), len(self.hands[node.player]), len(node.kids))
+            node.regret, node.sum = np.zeros(shape), np.zeros(shape)
+            for k in node.kids:
+                self.prepare(k)
+        elif node.kind == "deal":
+            self.prepare(node.child)
+        else:
+            node.u = self.utility(node)
+
+    def end_value(self, u, p, reach):
+        letters = "abcd"[:self.n]
+        others = [q for q in range(self.n) if q != p]
+        return np.einsum("z%s,%s->z%s" % (letters, ",".join("z" + letters[q] for q in others), letters[p]), u[p], *[reach[q] for q in others], optimize=True)
+
+    def deal(self, reach, level):
+        return [r[self.parent[level + 1]] * a for r, a in zip(reach, self.alive[level + 1])]
+
+    def gather(self, v, level):
+        up = np.zeros((len(self.boards[level]), v.shape[1]))
+        np.add.at(up, self.parent[level + 1], v)
+        return up
+
+    def walk(self, node, p, reach, how, t=0):
+        """Player p's values by hand against the others' reach. how: "cfr" (the current strategy, regrets learnt), "avg", "best", "rest"."""
+        if node.kind in ("show", "fold"):
+            return self.end_value(node.u, p, reach)
+        if node.kind == "deal":
+            return self.gather(self.walk(node.child, p, self.deal(reach, node.level), how, t), node.level)
+        q = node.player
+        held = getattr(node, "fixed", None) is not None
+        if how == "cfr" and not held:
+            pos = np.maximum(node.regret, 0)
+            tot = pos.sum(2, keepdims=True)
+            s = np.where(tot > 0, pos / np.where(tot > 0, tot, 1), 1 / len(node.kids))
+        else:
+            s = self.average(node)
+        if q != p:
+            out = 0
+            for k, kid in enumerate(node.kids):
+                r = list(reach)
+                r[q] = reach[q] * s[:, :, k]
+                out = out + self.walk(kid, p, r, how, t)
+            return out
+        vals = []
+        for k, kid in enumerate(node.kids):
+            r = list(reach)
+            r[p] = reach[p] * s[:, :, k]
+            vals.append(self.walk(kid, p, r, how, t))
+        v = np.stack(vals, 2)
+        node.v = v
+        # ("best": free on every street; "rest": where nothing is held.)
+        if how == "best" or how == "rest" and not held:
+            return v.max(2)
+        got = (v * s).sum(2)
+        if how == "cfr" and not held:
+            node.regret = np.maximum(node.regret + v - got[:, :, None], 0)
+            node.sum += t * t * reach[p][:, :, None] * s
+        return got
+
+    def average(self, node):
+        if getattr(node, "fixed", None) is not None:
+            return node.fixed
+        tot = node.sum.sum(2, keepdims=True)
+        return np.where(tot > 0, node.sum / np.where(tot > 0, tot, 1), 1 / len(node.kids))
+
+    def start_reach(self):
+        return [w[None, :].copy() for w in self.w]
+
+    def norms(self):
+        letters = "abcd"[:self.n]
+        out = []
+        for p in range(self.n):
+            others = [q for q in range(self.n) if q != p]
+            out.append(np.einsum("%s,%s->%s" % (letters, ",".join(letters[q] for q in others), letters[p]), self.at[0][0], *[self.w[q] for q in others], optimize=True))
+        return out
+
+    def values(self, node, how):
+        """By player: every hand's value, and the mean over the range."""
+        out = []
+        for p in range(self.n):
+            v = self.walk(node, p, self.start_reach(), how)[0]
+            nm = self.norms()[p]
+            by_hand = np.where(nm > 0, v / np.where(nm > 0, nm, 1), np.nan)
+            out.append((by_hand, float((v * self.w[p]).sum() / (nm * self.w[p]).sum())))
+        return out
+
+
+# ---------------------------------------------------------------- a record against it
+
+
+def combo_index(h):
+    hi, lo = max(h), min(h)
+    return hi * (hi - 1) // 2 + lo
+
+
+def judge(r, iterations):
+    s = Spot(r)
+    said = {"mix": r["mix"], "n": r["n"], "players": s.n, "start": ["flop", "turn", "river"][s.first], "payoff": r["tags"]["payoff"], "hands": [len(h) for h in s.hands]}
+    if r["outputs"] is None:
+        return {**said, "not_judged": "a failed solve: " + str(r["error"])}
+    if s.why_not:
+        return {**said, "not_judged": s.why_not}
+    o = r["outputs"]
+    # The tree before the next card.
+    mine, theirs = {}, {d["line"]: (d["player"], d["actions"]) for d in o["decisions"]}
+    nodes = {}
+
+    def collect(node):
+        if node.kind == "act" and node.level == 0:
+            mine[node.line] = (node.player, node.names)
+            nodes[node.line] = node
+            for k in node.kids:
+                collect(k)
+
+    collect(s.root)
+    same = lambda a, b: a.keys() == b.keys() and all(a[k][0] == b[k][0] and [t if t[0] != "b" else "b%.10g" % float(t[1:]) for t in b[k][1]] == a[k][1] for k in a)
+    norm_line = lambda l: ":".join(t if not t.startswith("b") else "b%.10g" % float(t[1:]) for t in l.split(":")) if l else l
+    theirs = {norm_line(k): v for k, v in theirs.items()}
+    ends = []
+
+    def count(node):
+        ends.append(1) if node.kind in ("show", "fold") else [count(k) for k in (node.kids if node.kind == "act" else [node.child])]
+
+    count(s.root)
+    deals = math.prod(len(h) for h in s.hands) * math.prod(49 - k for k in range(2 - s.first))
+    if deals * len(ends) * s.n * 8 > 5e9:
+        return {**said, "not_judged": "%.0f GB of tables: the ranges are too wide" % (deals * len(ends) * s.n * 8 / 1e9)}
+    said["tree"] = "same" if same(mine, theirs) else "OTHER: mine %s, the record's %s" % (sorted(mine.items()), sorted(theirs.items()))
+    if said["tree"] != "same":
+        return said
+    s.tables()
+    pot = s.pot
+    # What the pot is worth.
+    lose, win = [0.0] * s.n, [pot] * s.n
+    if not s.ends.chips:
+        won = []
+        for w in range(s.n):
+            final = list(s.ends.behind)
+            final[w] += pot
+            won.append(s.ends(final, [None] * s.n))
+        theirs_w = r["run"]["pot_worth"]["won_by"]
+        lose, win = [won[(p + 1) % s.n][p] for p in range(s.n)], [won[p][p] for p in range(s.n)]
+        said["pot_worth_apart"] = max(abs(won[w][p] - theirs_w[w][p]) / (win[p] - lose[p]) for w in range(s.n) for p in range(s.n))
+    unit = [pot / (b - a) for a, b in zip(lose, win)]
+    order = [c for c in range(1326)]
+    board = set(s.board)
+    every = [(hi, lo) for hi in range(52) for lo in range(hi)]
+    order = [c for c, h in enumerate(every) if not set(h) & board]
+    place = {c: k for k, c in enumerate(order)}
+    idx = [np.array([place[combo_index(h)] for h in s.hands[p]]) for p in range(s.n)]
+    arr = lambda text: np.frombuffer(base64.b64decode(text), "<f4").astype(float)
+    apart = lambda p, mine_v, text: float(np.nanmax(np.abs((mine_v - lose[p]) * unit[p] - arr(text)[idx[p]]))) / pot
+    # Checked down: no strategy in it.
+    s.checked.u = s.utility(s.checked)
+    down = s.values(s.checked, "avg")
+    said["checkdown_apart"] = max(apart(p, down[p][0], o["players"][p]["checkdown"]) for p in range(s.n))
+    s.prepare(s.root)
+    for d in o["decisions"]:
+        node = nodes[norm_line(d["line"])]
+        f = np.frombuffer(base64.b64decode(d["strategy"]), "<u2").astype(float).reshape(len(d["actions"]), -1)[:, idx[d["player"]]]
+        node.fixed = (f / f.sum(0))[:, :].T[None]
+    ev = [arr(o["players"][p]["ev"])[idx[p]] for p in range(s.n)]
+
+    def solve(iterations):
+        t0 = time.time()
+        for t in range(1, iterations + 1):
+            for p in range(s.n):
+                s.walk(s.root, p, s.start_reach(), "cfr", t)
+            if t % 100 == 0 or t == iterations:
+                avg, best = s.values(s.root, "avg"), s.values(s.root, "rest")
+                gains = [(best[p][1] - avg[p][1]) * unit[p] / pot for p in range(s.n)]
+                if max(gains) < 5e-5:
+                    break
+        hand, whole = 0.0, 0.0
+        for p in range(s.n):
+            w = s.w[p] * s.norms()[p]
+            hand = max(hand, float(np.nansum(np.where(w > 0, w * np.abs((avg[p][0] - lose[p]) * unit[p] - ev[p]), 0)) / w.sum()) / pot)
+            whole = max(whole, abs((avg[p][1] - lose[p]) * unit[p] - o["players"][p]["ev_total"]) / pot)
+        return {"range_apart_pct": 100 * whole, "hand_apart_pct": 100 * hand, "largest_gain_pct": 100 * max(gains), "all_gains_pct": 100 * sum(gains), "iterations": t, "seconds": round(time.time() - t0, 1)}
+
+    # A river spot: the record has the whole strategy.
+    if s.first == 2:
+        avg, best = s.values(s.root, "avg"), s.values(s.root, "best")
+        said["ev_apart"] = max(apart(p, avg[p][0], o["players"][p]["ev"]) for p in range(s.n))
+        said["br_apart"] = max(apart(p, best[p][0], o["players"][p]["br"]) for p in range(s.n))
+        gains = [(best[p][1] - avg[p][1]) * unit[p] for p in range(s.n)]
+        said["gain_apart"] = max(abs(g - q["gain"]) for g, q in zip(gains, o["players"])) / pot
+        stated = sum(gains) / 2 if r["run"]["target"]["accuracy_of"] == "mean gain" else max(gains)
+        said["accuracy_pct"] = [100 * stated / pot, o["exploitability_pct"]]
+        root = o["decisions"][0]
+        p = root["player"]
+        for q in range(s.n):
+            s.walk(s.root, q, s.start_reach(), "avg")
+        nm = s.norms()[p]
+        a = arr(root["action_ev"]).reshape(len(root["actions"]), -1)[:, idx[p]]
+        m = (s.root.v[0] / nm[:, None] - lose[p]) * unit[p]
+        said["action_ev_apart"] = float(np.nanmax(np.abs(np.where(nm > 0, m.T - a, np.nan)))) / pot
+    else:
+        said["rest_solved"] = solve(iterations)
+        s.prepare(s.root)
+    for node in nodes.values():
+        node.fixed = None
+    said["solved_again"] = solve(iterations)
+    said["record_gains_pct"] = 100 * sum(q["gain"] for q in o["players"]) / pot
+    said["record_accuracy_pct"] = o["exploitability_pct"]
+    return said
+
+
+def verdict(j):
+    """None: agrees. The bars: f32 values (a few millionths of the pot, and of the strategies' 1 / 65,535 where they are used)."""
+    if "not_judged" in j:
+        return None
+    if j["tree"] != "same":
+        return "another tree"
+    for k, bar in [("pot_worth_apart", 1e-5), ("checkdown_apart", 1e-4), ("ev_apart", 2e-4), ("br_apart", 2e-4), ("gain_apart", 2e-4), ("action_ev_apart", 2e-4)]:
+        if j.get(k, 0.0) > bar:
+            return "%s %.2g of the pot" % (k, j[k])
+    # Two players in chips: two strategies, each within its gains of the best against the other, give ranges whose values differ by no
+    # more than all of the gains. Under prizes and with more players there is no such bound: 1 % of the pot, a guard against a fault alone.
+    for k in ["rest_solved", "solved_again"]:
+        x = j.get(k)
+        allowed = x and (x["all_gains_pct"] + j["record_gains_pct"] if j["players"] == 2 and j["payoff"] == "chip" else 1.0)
+        if x and x["range_apart_pct"] > allowed:
+            return "%s: the ranges' values are %.3f %% of the pot apart, %.3f allowed" % (k, x["range_apart_pct"], allowed)
+    return None
+
+
+def lines(path):
+    if path.endswith(".zst"):
+        import zstandard
+        with open(path, "rb") as f:
+            yield from io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(f, read_across_frames=True), encoding="utf8")
+    else:
+        with open(path) as f:
+            yield from f
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("records", nargs="+")
+    ap.add_argument("--iterations", type=int, default=600)
+    ap.add_argument("--out")
+    a = ap.parse_args()
+    all_, bad = [], 0
+    for path in a.records:
+        for line in lines(path):
+            if line.strip():
+                j = judge(json.loads(line), a.iterations)
+                j["verdict"] = verdict(j) or ("not judged" if "not_judged" in j else "agrees")
+                bad += j["verdict"] not in ("agrees", "not judged")
+                all_.append(j)
+                print(json.dumps(j), flush=True)
+    if a.out:
+        with open(a.out, "w") as f:
+            f.write("[\n" + ",\n".join(json.dumps(j) for j in all_) + "\n]\n")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

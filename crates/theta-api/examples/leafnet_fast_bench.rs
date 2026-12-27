@@ -1,3 +1,5 @@
+//! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+//!
 //! Measures the leaf-net generator's opt-in speed-ups (results/leafnet_fast_2026-12-21) against the cold solve, the
 //! reference: for each of `leafnet_data`'s spots FIRST..FIRST+COUNT (chip spots, taken like LEAFNET_WARM takes them:
 //! by flop, then stack-to-pot ratio), every variant of VARIANTS solves the same spot one after the other on the same

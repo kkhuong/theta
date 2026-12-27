@@ -39,6 +39,29 @@ fn guarded(line: &str) -> Result<String, String> {
     Ok(line.to_string())
 }
 
+/// The board, the pot, the stack and the tree's of the game that is there now: in the list's words where it is still the list's, else the game's own. Never
+/// Pio's text, which has whole chips only (a pot of 10.5 is 10), and the pot of the next tree after a `set_pot`.
+fn as_built(spot: &mut Spot) -> Result<(String, f64, f64, f64), String> {
+    if let Some(list) = spot.inputs.clone().filter(|i| i.still(&mut spot.engine).is_ok()) {
+        let a: SolveArgs = crate::parse(&spot.spec)?;
+        let (board, pot, stack) = list.typed(&a)?;
+        let tree = tree_stack(&SolveArgs { stack, ..a });
+        return Ok((board, pot, stack, tree));
+    }
+    spot.engine.with_game(|g| (g.cfg.board.iter().map(|&c| theta_postflop::cards::card_str(c)).collect(), g.cfg.pot, g.cfg.eff_stack, g.cfg.eff_stack))
+}
+
+/// What the ends of the game that is there pay: the list's prizes, or None, chips, also where Pio's command built a tree in the place of an ICM spot's.
+fn paid_now(spot: &mut Spot) -> Result<Option<Arc<icm::Payoffs>>, String> {
+    if !spot.engine.with_game(|g| g.payoff.is_some())? {
+        return Ok(None);
+    }
+    match (&spot.payoffs, &spot.inputs) {
+        (None, Some(i)) => Ok(i.paid()?.map(Arc::new)),
+        (p, _) => Ok(p.clone()),
+    }
+}
+
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -69,9 +92,26 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             let thetas = spot.fast;
             let r = run(&mut spot.engine, thetas);
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
-            if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
-                if pot > 0.0 {
-                    (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
+            if let Ok(now) = as_built(&mut spot) {
+                (spot.board, spot.pot, spot.stack, spot.tree_stack) = now;
+                let paid = paid_now(&mut spot)?;
+                spot.scale = paid.as_ref().map_or(Ok(spot.pot), |p| p.pot_value(spot.pot))?;
+                (spot.general, spot.payoffs) = (paid.is_some(), paid);
+            }
+            // A tree built anew has none of Theta's nodelocks (one of Pio's may lie at the same decision).
+            // (A spot of Pio's algorithms is nodelocked by Pio's own locks: there only the decisions tell.)
+            if !spot.locked.is_empty() {
+                if thetas {
+                    if !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false) {
+                        spot.locked.clear();
+                    }
+                } else {
+                    let there = spot.engine.locked_paths().unwrap_or_default();
+                    spot.locked.retain(|p| there.contains(p));
+                    spot.nodelocks.held.retain(|p| there.contains(p));
+                }
+                if spot.locked.is_empty() {
+                    (spot.locked, spot.nodelocks) = Default::default();
                 }
             }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.

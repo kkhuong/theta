@@ -34,6 +34,7 @@ Commands:
   fast-pack     Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so a tournament break's questions answer at once. ACTION: list, show, status, run, clear
   cache         The solve cache on disk (docs/USAGE.md, "Solve cache"): its size and place, or empty it
   models        Player models (docs/reference/models.md): list, show, copy, delete, or build one from VAULT
+  datagen       The leaf-net data fleet (theta/datagen/README.md, docs/USAGE.md "Leaf-net data fleet"): list the mixes, draw spots, validate records, run a worker
   tune          Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning")
   play          Play heads-up no-limit hold'em against theta in the terminal (Play vs theta; docs/reference/play.md). Moves: f (fold), x (check), c (call), b <bb> (bet or raise to that total), a (all-in), d (deal the next hand), r [hand] (review), s (session stats), p / u (pause / resume a tournament), q (quit). Study and sparring only
   version       Print the program's version: the number in version.txt when it was built (README, "Updates")

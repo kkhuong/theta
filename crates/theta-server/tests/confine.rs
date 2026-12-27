@@ -230,7 +230,7 @@ fn every_file_of_the_server_is_inside_its_root() {
     }
 
     // Operations, background jobs and live sessions refuse files outside.
-    let spot = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50});
+    let spot = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0});
     let (status, answer) = post(
         addr,
         "/api/hand_config",
@@ -270,7 +270,7 @@ fn every_file_of_the_server_is_inside_its_root() {
     let (status, _) = post(
         addr,
         "/api/live",
-        &json!({"stacks": [1000, 1000], "big_blind": 100, "engine": "monte_carlo", "work": outside.join("w.hrcz")}),
+        &json!({"stacks": [1000, 1000], "big_blind": 100, "ante": 0, "engine": "monte_carlo", "work": outside.join("w.hrcz")}),
     );
     // The same refusal as the operation's (it was 403 for jobs and live sessions, 400 for operations).
     assert_eq!(status, 400);
@@ -300,7 +300,7 @@ fn every_file_of_the_server_is_inside_its_root() {
         ),
         (
             "nash",
-            json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "postflop": {"type": "realization", "cache_dir": outside}}),
+            json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "postflop": {"type": "realization", "cache_dir": outside}}),
         ),
     ] {
         let (status, answer) = post(addr, &format!("/api/{op}"), &args);

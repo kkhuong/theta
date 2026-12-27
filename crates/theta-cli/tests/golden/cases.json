@@ -24,6 +24,21 @@
   ]
  },
  {
+  "name": "help_datagen",
+  "args": [
+   "datagen",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_datagen_worker",
+  "args": [
+   "datagen",
+   "worker",
+   "--help"
+  ]
+ },
+ {
   "name": "help_icm",
   "args": [
    "icm",
@@ -374,7 +389,7 @@
    "--stacks",
    "10,10",
    "--blinds",
-   "1,0.5",
+   "1,0.5,0",
    "--iterations",
    "50"
   ]
@@ -387,7 +402,7 @@
    "--stacks",
    "15,12,5",
    "--blinds",
-   "1,0.5",
+   "1,0.5,0",
    "--icm",
    "50,30,20",
    "--iterations",
@@ -567,6 +582,8 @@
    "play",
    "--stack",
    "20",
+   "--ante",
+   "none",
    "--seed",
    "3",
    "--time-ms",

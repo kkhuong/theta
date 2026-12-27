@@ -282,10 +282,11 @@ pub struct NashArgs {
     pub(super) stacks: Vec<f64>,
     pub(super) big_blind: f64,
     pub(super) small_blind: f64,
+    /// To be given, and with an ante above 0 who posts it ([`amounts::grain`] refuses the call otherwise).
     #[serde(default)]
-    pub(super) ante: f64,
+    pub(super) ante: Option<f64>,
     #[serde(default)]
-    pub(super) ante_type: AnteKind,
+    pub(super) ante_type: Option<AnteKind>,
     #[serde(default)]
     pub(super) straddle: StraddleKind,
     /// Splash pot in chips: dead money nobody pays, in the main pot from the start.

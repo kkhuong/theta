@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 /// The node plots of the enumerated engine, as data.
 #[test]
 fn node_plots() {
-    let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 30,
+    let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 30,
                       "equity": {"model": "icm", "payouts": [50, 30, 20]}});
     let with = |plots: Value| {
         let mut args = base.clone();

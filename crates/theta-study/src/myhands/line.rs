@@ -138,7 +138,7 @@ mod tests {
     /// A four-handed hand (CO, BTN, SB, BB; hero the last) at 100/200, everybody `stack`; `acts`: (player, action, amount).
     fn hand(stack: f64, acts: &[(usize, &str, f64)]) -> Value {
         json!({
-            "big_blind": 200, "small_blind": 100, "ante": 25,
+            "big_blind": 200, "small_blind": 100, "ante": 25, "ante_type": "regular",
             "players": (0..4).map(|_| json!({"stack": stack})).collect::<Vec<_>>(),
             "actions": acts.iter().map(|&(p, a, x)| json!({"street": 0, "player": p, "action": a, "amount": x, "all_in": false})).collect::<Vec<_>>(),
         })

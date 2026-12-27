@@ -1,9 +1,9 @@
-//! Trains the three-player leaf net (`theta_preflop::realize::leafnet3`) on the spots of theta-api's
-//! `leafnet3_data` and writes it as a theta data file (the heads-up trainer is `leafnet_train.rs`).
+//! Trains the three-player leaf net (`theta_preflop::realize::leafnet3`) on the three-player lines of
+//! `theta datagen export` (no others: `leafnet::refuse_other_kinds`) and writes it as a theta data file (the heads-up trainer is `leafnet_train.rs`).
 //!
 //!   cargo run --release -p theta-preflop --example leafnet3_train -- DATA.jsonl[,MORE.jsonl] OUT.tdat [EPOCHS] [NETS] [HIDDEN]
 //!
-//! Env: LEAF3_KIND_DATA (heads-up `leafnet_data` lines, default results/leafnet_2026-12-14/data_v2.jsonl): the
+//! Env: LEAF3_KIND_DATA (heads-up chip lines of `theta datagen export`; none: the baseline is 0): the
 //! "kind mean" baseline, what a preflop solve uses at three-way ends today: per role (last to act or not) and
 //! stack-to-pot class (< 1.5, < 4, more), the mean heads-up table of that kind. LEAF3_REPORT (a JSON file): the
 //! errors by spot kind and the per-spot list of the held-out spots.
@@ -48,15 +48,14 @@ fn bucket(spr: f64) -> usize {
     }
 }
 
-/// Per (last to act, SPR class): the mean heads-up delta table of the `leafnet_data` lines.
+/// Per (last to act, SPR class): the mean heads-up delta table of exported heads-up chip lines.
 fn kind_means(path: &str) -> std::collections::BTreeMap<(bool, usize), Vec<f64>> {
     let mut sums: std::collections::BTreeMap<(bool, usize), (Vec<f64>, f64)> = Default::default();
-    if let Ok(f) = std::fs::File::open(path) {
-        for l in std::io::BufReader::new(f).lines().map_while(Result::ok) {
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&l) else { continue };
-            if v.get("icm").is_some() || v.get("tour").is_some() {
-                continue;
-            }
+    if !path.is_empty() {
+        let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let lines: Vec<serde_json::Value> = text.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{path}: {e}"))).collect();
+        theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 2, &["chip"]).unwrap_or_else(|e| panic!("LEAF3_KIND_DATA {path}: {e}"));
+        for v in lines {
             let spr = v["spr"].as_f64().unwrap_or(1.0);
             for p in 0..2 {
                 let d = f64s(&v["delta"][p]);
@@ -71,7 +70,7 @@ fn kind_means(path: &str) -> std::collections::BTreeMap<(bool, usize), Vec<f64>>
             }
         }
     } else {
-        eprintln!("{path}: not found; the kind-mean baseline is 0");
+        eprintln!("LEAF3_KIND_DATA not given; the kind-mean baseline is 0");
     }
     sums.into_iter().map(|(k, (s, n))| (k, s.iter().map(|x| x / n.max(1.0)).collect())).collect()
 }
@@ -90,11 +89,16 @@ fn main() {
         lines.extend(
             file.lines()
                 .map_while(Result::ok)
-                .filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok())
-                .filter(|l| l.get("delta").is_some()),
+                .filter(|l| !l.trim().is_empty())
+                .map(|l| serde_json::from_str::<serde_json::Value>(&l).unwrap_or_else(|e| panic!("{path}: not a line of data: {e}"))),
         );
     }
-    let kind_path = std::env::var("LEAF3_KIND_DATA").unwrap_or("results/leafnet_2026-12-14/data_v2.jsonl".into());
+    // A 3-way chip net: heads-up lines and ICM / FGS lines are refused.
+    let made_for = theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 3, &["chip"]).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
+    let kind_path = std::env::var("LEAF3_KIND_DATA").unwrap_or_default();
     let kinds = kind_means(&kind_path);
     eprintln!("{} spots; kind means from {kind_path}: {} kinds", lines.len(), kinds.len());
     let mut all: Vec<Row> = lines
@@ -258,7 +262,9 @@ fn main() {
     let held = errors(true, None);
     let trained = errors(false, None);
     let mut by_kind = serde_json::Map::new();
-    for k in ["srp3", "squeeze", "limp", "random"] {
+    // (`kind`: where a line's spots come from, as its recipe is tagged.)
+    let kinds: std::collections::BTreeSet<&str> = lines.iter().filter_map(|l| l["kind"].as_str()).collect();
+    for k in kinds {
         by_kind.insert(k.into(), errors(true, Some(k)));
     }
     eprintln!("held-out: {}", serde_json::to_string_pretty(&held).unwrap());
@@ -268,7 +274,8 @@ fn main() {
     }
     let heldout_spots = lines.iter().filter(|l| l["n"].as_u64().unwrap_or(0) % 10 == 9).count();
     let meta = serde_json::json!({
-        "description": "theta's three-player leaf net: per hand class, postflop minus check-down value (share of the pot) of a three-way flop with chips behind, from exact single-flop 3-player solves of random spots (theta-api examples/leafnet3_data.rs)",
+        "description": "theta's three-player leaf net: per hand class, postflop minus check-down value (share of the pot) of a three-way flop with chips behind, from exact single-flop 3-player solves of random spots (theta datagen)",
+        "made_for": made_for,
         "players": 3,
         "data": data, "spots": lines.len(), "heldout_spots": heldout_spots, "rows": all.len(), "epochs": epochs, "hidden": hidden, "nets": n_nets,
         "tree": lines.first().map(|l| l["tree"].clone()).unwrap_or_default(),

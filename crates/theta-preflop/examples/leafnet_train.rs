@@ -1,9 +1,10 @@
-//! Trains the leaf net (`theta_preflop::realize::leafnet`) on the spots of `leafnet_data` and writes it as a
-//! theta data file.
+//! Trains the leaf net (`theta_preflop::realize::leafnet`) on the lines of `theta datagen export` and writes it as a
+//! theta data file. Lines of any other program are refused (they have no form number); so are lines made for another net, and
+//! lines made with two bet trees or two sets of rules.
 //!
 //!   cargo run --release -p theta-preflop --example leafnet_train -- DATA.jsonl OUT.tdat [EPOCHS] [NETS] [HIDDEN]
 //!
-//! With spots that carry tournament payouts (`icm` in the line, `leafnet_data` with LEAFNET_ICM=1)
+//! With spots that carry tournament payouts (`icm` in the line)
 //! it trains the ICM net (`leafnet::INPUTS_ICM` inputs: the two players' `icm_features` added; chip
 //! spots among the data get features 0).
 //!
@@ -189,7 +190,7 @@ fn main() {
     for (path, eval) in data.split(',').map(|p| (p, false)).chain(eval_only.split(',').filter(|p| !p.is_empty()).map(|p| (p, true))) {
         let file = std::io::BufReader::new(std::fs::File::open(path).expect("data"));
         let before = lines.len();
-        lines.extend(file.lines().map_while(Result::ok).filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok()));
+        lines.extend(file.lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str::<serde_json::Value>(&l).unwrap_or_else(|e| panic!("{path}: not a line of data: {e}"))));
         from_eval.extend(std::iter::repeat_n(eval, lines.len() - before));
     }
     // Subgame samples (`source: sub`, leafnet_data with LEAFNET_SUBS): trained on with LEAFNET_SUB_WEIGHT (1) times
@@ -216,7 +217,23 @@ fn main() {
     // of any valuation): FGS / MTT spots carry them (`tour.features`), ICM spots get them from their
     // table (`tournament_features_icm`), chip spots 0.
     let tour = std::env::var("LEAFNET_TOUR").is_ok_and(|v| v == "1");
-    let (icm, inputs) = net_inputs(&lines, tour).unwrap_or_else(|e| panic!("{e}"));
+    // LEAFNET_NET=chip|icm|tour names the net; without it, the data decides. Lines of another kind are refused (3-way
+    // pots always; ICM / FGS lines in a chip net; FGS lines in the ICM net, which reads `icm` only).
+    let (icm, _) = net_inputs(&lines, tour).unwrap_or_else(|e| panic!("{e}"));
+    let net = std::env::var("LEAFNET_NET").unwrap_or_else(|_| (if tour { "tour" } else if icm { "icm" } else { "chip" }).into());
+    let payoffs: &[&str] = match net.as_str() {
+        "chip" => &["chip"],
+        "icm" => &["chip", "icm"],
+        "tour" => &["chip", "icm", "fgs"],
+        other => panic!("LEAFNET_NET {other:?}: chip, icm or tour"),
+    };
+    let made_for = theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 2, payoffs).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
+    assert!(tour == (net == "tour"), "LEAFNET_NET=tour and LEAFNET_TOUR=1 go together");
+    let icm = net != "chip";
+    let inputs = if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS };
     let lines: Vec<(serde_json::Value, bool)> = split
         .spots
         .iter()
@@ -401,7 +418,7 @@ fn main() {
         "icm": icm,
         "tournament_features": tour,
         "data": portable_paths(data), "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden, "first_seed": first_seed,
-        "solver": "theta-realize defaults: flop 33%, turn 75%, river check / all-in, all-in the only raise, cap 2, 2% pot or 60 iterations, 16-bit, floor 0.002",
+        "made_for": made_for,
         "split": split.report(),
         "holdout_rms": held, "training_rms": trained, "checkdown_rms": zero, "linear_rms": linear,
         "holdout_icm_rms": icm_report,

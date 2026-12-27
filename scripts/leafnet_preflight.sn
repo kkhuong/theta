@@ -1,4 +1,6 @@
-"""Leaf-net pre-flight: checks before a data night (and before a train), so a wrong plan or bad data is caught
+"""Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+
+Leaf-net pre-flight: checks before a data night (and before a train), so a wrong plan or bad data is caught
 before hours of solving or a net trained on it.
 
   snake scripts/leafnet_preflight.sn plan  < PLAN          the planned workers (mac_data.sh writes PLAN; DRY=1 prints it)

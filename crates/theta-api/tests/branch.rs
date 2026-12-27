@@ -78,7 +78,7 @@ fn branch_options() {
     let dir = TempDir::new("branch");
     let viewer = dir.join("hand.hrcv");
     let hand = json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "tree": {
             "type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0],
             "allow_sb_complete": true,
@@ -142,7 +142,7 @@ fn viewer_save_views() {
     let (whole, viewer) = (dir.join("hand.hrcz"), dir.join("hand.hrcv"));
     let (whole, viewer) = (whole.to_str().unwrap(), viewer.to_str().unwrap());
     let hand = json!({
-        "stacks": [1500, 2500, 1800], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [1500, 2500, 1800], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "iterations": 4000, "seed": 3, "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb"], "allowed_flats_per_raise": [1, 1]},
         "locks": [{"node": 0, "action": 1, "range": "22+, A2s+"}],

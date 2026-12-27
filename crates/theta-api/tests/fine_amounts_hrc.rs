@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 fn hrc_mode_rounds_as_hrc_does() {
     std::env::set_var("THETA_COMPAT", "hrc");
     let solve = |ante: f64| -> Value {
-        let hand = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": ante, "iterations": 10, "full": true, "cache": false,
+        let hand = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": "regular", "iterations": 10, "full": true, "cache": false,
             "tree": {"type": "general", "sizes_open_bu": "2.125bb"}});
         theta_api::call("nash", &hand).unwrap().json
     };

@@ -1,0 +1,125 @@
+"""Compacts record shards (.jsonl.zst) into Parquet (zstd) for training: one row per record, any number of players.
+
+  snake scripts/datagen/compact_parquet.sn OUT.parquet SHARD.jsonl.zst... [--all]
+  snake scripts/datagen/compact_parquet.sn --check OUT.parquet SHARD.jsonl.zst...   (round trip: every line to the byte)
+
+Columns: mix, n, start (flop, turn, river), players, payoff, board, pot_bb, converged, exploitability_pct, iterations, device;
+the solve's arrays as numbers, a list per player of a value per combo: ev, checkdown, br, snap, chip_ev (f32; the combos the board
+leaves, theta-cards-v1 order); a list per decision before the next card: strategy (u16, 1/65,535) and action_ev (f32), both
+actions x combos; every other long array of the record as bytes (arrays); and line: the record's text with "@0", "@1", ... in
+the place of its arrays. So a record is rebuilt to the byte, its checksum with it, whatever fields it has: this script knows the
+arrays above by name and nothing else of the form. The float columns use Parquet's BYTE_STREAM_SPLIT encoding (lossless).
+
+Without --all: solves that reached their target only. Failed and unconverged solves are kept in the data, never trained on.
+"""
+import base64, json, re, struct, sys
+
+F32 = ["ev", "checkdown", "br", "snap", "chip_ev"]
+DECISION = {"strategy": "<u2", "action_ev": "<f4"}
+LONG = re.compile(r'"([A-Za-z0-9+/]{120,}={0,2})"')
+
+
+def read_shard(path):
+    """The lines of a shard, its header (a skippable frame) left out."""
+    import zstandard
+    raw = open(path, "rb").read()
+    off = 0
+    if len(raw) >= 8 and struct.unpack("<I", raw[:4])[0] == 0x184D2A50:
+        off = 8 + struct.unpack("<I", raw[4:8])[0]
+    text = zstandard.ZstdDecompressor().decompressobj().decompress(raw[off:]).decode()
+    return [l for l in text.splitlines() if l.strip()]
+
+
+def where(line):
+    """Where each "@k" of a line with its arrays taken out belongs: (column, the row's place in it)."""
+    out = {}
+    o = json.loads(line).get("outputs") or {}
+    for p, po in enumerate(o.get("players", [])):
+        for a in F32:
+            v = po.get(a)
+            if isinstance(v, str) and v.startswith("@"):
+                out[int(v[1:])] = (a, p)
+    for d, node in enumerate(o.get("decisions", [])):
+        for a in DECISION:
+            v = node.get(a)
+            if isinstance(v, str) and v.startswith("@"):
+                out[int(v[1:])] = (a, d)
+    return out
+
+
+def row_of(line, keep_all):
+    import numpy as np
+    r = json.loads(line)
+    o = r.get("outputs")
+    if o is not None and o.get("level") != "combo":
+        return None
+    if not keep_all and (o is None or not o["converged"]):
+        return None
+    arrays = []
+
+    def take(m):
+        arrays.append(base64.b64decode(m.group(1)))
+        return '"@%d"' % (len(arrays) - 1)
+
+    text = LONG.sub(take, line)
+    word = {w.split(":")[0]: w.split(":")[-1] for w in r["requires"]}
+    row = {"mix": r["mix"], "n": r["n"], "start": word["start"], "players": int(word["players"]), "payoff": word["payoff"],
+           "board": r["inputs"].get("board") or r["inputs"]["tree"]["board"], "pot_bb": r["inputs"].get("pot_bb") or r["inputs"]["tree"]["pot"],
+           "converged": bool(o and o["converged"]), "exploitability_pct": o["exploitability_pct"] if o else None, "iterations": o["iterations"] if o else None,
+           "device": r["device"], "line": text}
+    at = where(text)
+    for a in F32 + list(DECISION):
+        have = [(place, k) for k, (c, place) in at.items() if c == a]
+        kind = DECISION.get(a, "<f4")
+        row[a] = [np.frombuffer(arrays[k], dtype=kind) for _, k in sorted(have)] if have else None
+    row["arrays"] = [b for k, b in enumerate(arrays) if k not in at]
+    return row
+
+
+def line_of(row):
+    """The record's line again (the inverse of `row_of`); `row` as pyarrow scalars."""
+    text = row["line"].as_py()
+    at, rest = where(text), iter(row["arrays"].as_py())
+
+    def put(m):
+        k = int(m.group(1))
+        raw = next(rest) if k not in at else row[at[k][0]].values[at[k][1]].values.to_numpy(zero_copy_only=False).tobytes()
+        return '"%s"' % base64.b64encode(raw).decode()
+
+    return re.sub(r'"@(\d+)"', put, text)
+
+
+def schema():
+    import pyarrow as pa
+    each = lambda t: pa.list_(pa.list_(t))
+    return pa.schema([("mix", pa.uint32()), ("n", pa.uint64()), ("start", pa.string()), ("players", pa.uint8()), ("payoff", pa.string()), ("board", pa.string()),
+                      ("pot_bb", pa.float64()), ("converged", pa.bool_()), ("exploitability_pct", pa.float64()), ("iterations", pa.uint32()), ("device", pa.string())]
+                     + [(a, each(pa.float32())) for a in F32] + [("strategy", each(pa.uint16())), ("action_ev", each(pa.float32())),
+                      ("arrays", pa.list_(pa.binary())), ("line", pa.string())])
+
+
+def main():
+    import pyarrow as pa, pyarrow.parquet as pq
+    args = sys.argv[1:]
+    check, keep_all = "--check" in args, "--all" in args
+    args = [a for a in args if a not in ("--check", "--all")]
+    out, shards = args[0], args[1:]
+    lines = [l for s in shards for l in read_shard(s)]
+    data = [(l, r) for l in lines for r in [row_of(l, keep_all)] if r is not None]
+    if check:
+        t = pq.read_table(out)
+        if t.num_rows != len(data):
+            raise SystemExit("round trip: %d rows in Parquet, %d records" % (t.num_rows, len(data)))
+        for k, (l, r) in enumerate(data):
+            if line_of({c: t[c][k] for c in t.column_names}) != l:
+                raise SystemExit("round trip: the record of mix %s n %s is not rebuilt from its row" % (r["mix"], r["n"]))
+        print("round trip ok: %d rows" % t.num_rows)
+        return
+    table = pa.Table.from_pylist([r for _, r in data], schema=schema())
+    floats = [a + ".list.element.list.element" for a in F32 + ["action_ev"]]
+    pq.write_table(table, out, compression="zstd", use_dictionary=False, use_byte_stream_split=floats)
+    print("%s: %d rows" % (out, len(data)))
+
+
+if __name__ == "__main__":
+    main()

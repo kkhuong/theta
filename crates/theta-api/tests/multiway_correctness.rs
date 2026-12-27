@@ -355,6 +355,7 @@ fn rake_whole_pot_up_to_cap() {
 
 /// The table of [`spot`] with the players in these seats (the others in the rest, in order).
 fn seated(args: &mut Value, seats: [usize; 3]) {
+    args["ante"] = json!(0);
     let mut table = vec![0.0; 5];
     let mut others = [40.0, 25.0].into_iter();
     for (s, t) in table.iter_mut().enumerate() {
@@ -391,7 +392,7 @@ fn fgs_needs_the_seating() {
     let with = |key_: &str, v: Value| {
         let mut args = spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
         seated(&mut args, [4, 1, 2]);
-        args.as_object_mut().unwrap().extend([("big_blind", json!(10)), ("small_blind", json!(5)), ("ante", json!(2)), (key_, v)].map(|(k, v)| (k.to_string(), v)));
+        args.as_object_mut().unwrap().extend([("big_blind", json!(10)), ("small_blind", json!(5)), ("ante", json!(2)), ("ante_type", json!("regular")), (key_, v)].map(|(k, v)| (k.to_string(), v)));
         parse(&args).map(|p| p.payoff.table(&key([40.0, 40.0, 0.0], [false, false, true]), &mut Default::default()).unwrap())
     };
     let plain = with("moving_button", Value::Null).ok().unwrap();

@@ -99,7 +99,7 @@ pub(super) fn nash_schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["stacks", "big_blind", "small_blind"],
+        "required": ["stacks", "big_blind", "small_blind", "ante"],
         "properties": {
             "stacks": {
                 "type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 10,
@@ -108,11 +108,12 @@ pub(super) fn nash_schema() -> Value {
             },
             "big_blind": {"type": "number"},
             "small_blind": {"type": "number"},
-            "ante": {"type": "number", "default": 0},
+            "ante": {"type": "number", "minimum": 0, "description": "In chips; 0: none. It is never assumed."},
             "ante_type": {
-                "enum": ["regular", "bb_ante_first", "bb_blind_first"], "default": "regular",
+                "enum": ["regular", "bb_ante_first", "bb_blind_first"],
                 "description": "Who posts the ante: every player, or the big blind for the whole table, before \
-                                (bb_ante_first) or after (bb_blind_first) posting the blind."
+                                (bb_ante_first) or after (bb_blind_first) posting the blind. To be given with every \
+                                ante above 0, also where only equity.next_level has one."
             },
             "straddle": {
                 "enum": ["off", "single", "double", "button"], "default": "off",

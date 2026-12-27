@@ -489,6 +489,12 @@ enum Command {
         #[command(subcommand)]
         action: ModelsAction,
     },
+    /// The leaf-net data fleet (theta/datagen/README.md, docs/USAGE.md "Leaf-net data fleet"): list the mixes,
+    /// draw spots, validate records, run a worker.
+    Datagen {
+        #[command(subcommand)]
+        action: DatagenAction,
+    },
     /// Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning").
     Tune {
         /// The short profile (~15 s; what runs before the first solve).
@@ -516,16 +522,17 @@ enum Command {
         #[arg(long, default_value_t = 100.0)]
         stack: f64,
         /// Ante: none (blinds 0.5/1bb), online (0.125bb from each player), live (1bb big-blind ante,
-        /// posted after the blind); always from the stack. --ante-bb sets a custom one instead.
-        #[arg(long, default_value = "none")]
-        ante: String,
+        /// posted after the blind); always from the stack. --ante-bb sets a custom one instead. One of the two has to be
+        /// given, except with --structure and --resume.
+        #[arg(long, required_unless_present_any = ["ante_bb", "structure", "resume"])]
+        ante: Option<String>,
         /// Custom ante per poster in big blinds (with --ante-type and --ante-mode).
         #[arg(long)]
         ante_bb: Option<f64>,
         /// Custom ante: regular (both post), bb (BB ante, posted after the blind) or bb-ante-first (BB ante
-        /// before the blind; differs only when the big blind is short of blind + ante).
-        #[arg(long, default_value = "regular")]
-        ante_type: String,
+        /// before the blind; differs only when the big blind is short of blind + ante). Needed with an ante above 0.
+        #[arg(long)]
+        ante_type: Option<String>,
         /// Custom ante: from_stack or on_top.
         #[arg(long, default_value = "from_stack")]
         ante_mode: String,
@@ -637,10 +644,10 @@ enum PostflopAction {
         /// The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3.
         #[arg(long)]
         big_blind: Option<f64>,
-        /// The ante in chips (0: none; left out: not known). fgs and continuation play the next hands with it.
+        /// The ante in chips (0: none; left out: not known, which fgs and continuation refuse: they play the next hands with it).
         #[arg(long)]
         ante: Option<f64>,
-        /// Who posts the ante: regular (every player), bb-ante-first or bb-blind-first.
+        /// Who posts the ante, needed with one above 0: regular (every player), bb-ante-first or bb-blind-first.
         #[arg(long, requires = "ante")]
         ante_type: Option<String>,
         /// OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'.
@@ -955,7 +962,7 @@ struct NashArgs {
     /// Stacks in chips in action order, ending with the blinds (.., BU, SB, BB; heads-up SB, BB).
     #[arg(long, value_delimiter = ',', required = true)]
     stacks: Vec<f64>,
-    /// Big blind, small blind and optionally the ante, in chips (with --cash: the preset's).
+    /// Big blind, small blind and the ante, 0 for none, in chips (with --cash: the preset's, without an ante).
     #[arg(long, value_delimiter = ',', required_unless_present = "cash")]
     blinds: Vec<f64>,
     /// A live cash game: blinds, straddle, bet caps and rake from a preset (`wa-1-3`,
@@ -984,10 +991,10 @@ struct NashArgs {
     /// 3 = open, 3-bet, 4-bet). Then only calls and folds. Not in HRC.
     #[arg(long)]
     max_raises: Option<u32>,
-    /// Who pays the ante: everyone, or the big blind before or after posting the blind (the two BB orders
+    /// Who pays the ante, needed with every ante above 0: everyone, or the big blind before or after posting the blind (the two BB orders
     /// differ only when the big blind is short of blind + ante; live rooms post the blind first).
-    #[arg(long, value_parser = ["regular", "bb-ante-first", "bb-blind-first"], default_value = "regular")]
-    ante_type: String,
+    #[arg(long, value_parser = ["regular", "bb-ante-first", "bb-blind-first"])]
+    ante_type: Option<String>,
     /// Straddle: the first seat posts 2 big blinds (single), the second also 4 (double), or the button posts 2.
     #[arg(long, value_parser = ["off", "single", "double", "button"])]
     straddle: Option<String>,
@@ -1038,7 +1045,7 @@ struct NashArgs {
     /// With --fgs: three-way pots are followed up only while the depth is below this.
     #[arg(long, default_value_t = 1)]
     fgs_3way: usize,
-    /// With --fgs: blinds go up for the simulated hands: depth,big blind,small blind[,ante].
+    /// With --fgs: blinds go up for the simulated hands: depth,big blind,small blind,ante (0 for none; --ante-type says who posts it).
     #[arg(long, value_delimiter = ',')]
     fgs_next_level: Vec<f64>,
     /// With --icm: blinds move so that nobody misses one.
@@ -1267,8 +1274,8 @@ fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), String> {
 }
 
 fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
-    if !a.blinds.is_empty() && !(2..=3).contains(&a.blinds.len()) {
-        return Err("--blinds takes big blind, small blind and optionally the ante".into());
+    if !a.blinds.is_empty() && a.blinds.len() != 3 {
+        return Err("--blinds takes the big blind, the small blind and the ante (0 for none)".into());
     }
     if !a.rake.is_empty() && a.rake.len() != 2 {
         return Err("--rake takes the fraction and the cap".into());
@@ -1323,12 +1330,12 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
             }
             if !a.fgs_next_level.is_empty() {
                 let l = &a.fgs_next_level;
-                if !(3..=4).contains(&l.len()) {
-                    return Err("--fgs-next-level takes depth, big blind, small blind and optionally the ante".into());
+                if l.len() != 4 {
+                    return Err("--fgs-next-level takes depth, big blind, small blind and the ante (0 for none)".into());
                 }
                 equity["next_level"] = json!({
                     "at_depth": l[0] as usize, "big_blind": l[1], "small_blind": l[2],
-                    "ante": l.get(3).copied().unwrap_or(0.0),
+                    "ante": l[3],
                 });
             }
         }
@@ -1445,8 +1452,6 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         "frequency_locks": frequency_locks,
         "lock_after": a.lock_after,
         "stacks": a.stacks,
-        "ante": a.blinds.get(2).copied().unwrap_or(0.0),
-        "ante_type": a.ante_type.replace('-', "_"),
         "skip_sb": a.skip_sb,
         "moving_button": a.moving_button,
         "equity": equity,
@@ -1456,9 +1461,11 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         "trace": a.trace,
     });
     arguments.as_object_mut().unwrap().extend(extra);
-    if a.blinds.len() >= 2 {
-        arguments["big_blind"] = json!(a.blinds[0]);
-        arguments["small_blind"] = json!(a.blinds[1]);
+    if let [big, small, ante] = a.blinds[..] {
+        (arguments["big_blind"], arguments["small_blind"], arguments["ante"]) = (json!(big), json!(small), json!(ante));
+    }
+    if let Some(kind) = &a.ante_type {
+        arguments["ante_type"] = json!(kind.replace('-', "_"));
     }
     if let Some(straddle) = &a.straddle {
         arguments["straddle"] = json!(straddle);
@@ -1515,6 +1522,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
 
 fn run(cli: &Cli) -> Result<theta_api::Output, String> {
     match &cli.command {
+        Command::Datagen { action } => datagen(action),
         Command::Range { range, fill, slider, ranking } => {
             let mut args = json!({"range": range});
             if let Some(share) = fill {
@@ -1895,7 +1903,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 }
                 extra["tournament"] = t;
             }
-            play_terminal(*stack, ante, *ante_bb, ante_type, ante_mode, *time_ms, *seed, resume.as_deref(), extra)
+            play_terminal(*stack, ante.as_deref(), *ante_bb, ante_type.as_deref(), ante_mode, *time_ms, *seed, resume.as_deref(), extra)
         }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
@@ -2111,9 +2119,9 @@ fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Str
 #[allow(clippy::too_many_arguments)]
 fn play_terminal(
     stack: f64,
-    ante: &str,
+    ante: Option<&str>,
     ante_bb: Option<f64>,
-    ante_type: &str,
+    ante_type: Option<&str>,
     ante_mode: &str,
     time_ms: u64,
     seed: Option<u64>,
@@ -2124,9 +2132,14 @@ fn play_terminal(
     let first = match resume {
         Some(id) => theta_api::call("play_state", &json!({"session": id}))?,
         None => {
-            let mut args = json!({"stack_bb": stack, "ante": ante, "time_ms": time_ms});
+            let mut args = json!({"stack_bb": stack, "time_ms": time_ms});
             if let Some(a) = ante_bb {
-                args = json!({"stack_bb": stack, "ante": "custom", "ante_bb": a, "ante_type": ante_type.replace('-', "_"), "ante_mode": ante_mode, "time_ms": time_ms});
+                (args["ante"], args["ante_bb"], args["ante_mode"]) = (json!("custom"), json!(a), json!(ante_mode));
+                if let Some(kind) = ante_type {
+                    args["ante_type"] = json!(kind.replace('-', "_"));
+                }
+            } else if let Some(a) = ante {
+                args["ante"] = json!(a);
             }
             if let Some(s) = seed {
                 args["seed"] = json!(s);
@@ -2253,12 +2266,245 @@ fn main() {
     }
 }
 
+#[derive(Subcommand)]
+enum DatagenAction {
+    /// The built-in mixes (theta/datagen/mixes.json), blocks and reserved ranges.
+    Mixes,
+    /// What this program is built from, as records name it: the solver id (a hash of everything that can change a label), the commit, target, features and compiler, and the label version it is listed under.
+    Built,
+    /// The spots numbers N.. of a mix draw (one canonical JSON line each; the same on every machine).
+    Draw {
+        #[arg(long)]
+        mix: u32,
+        n: u64,
+        #[arg(long, default_value_t = 1)]
+        count: u64,
+    },
+    /// Check records (.jsonl or .jsonl.zst): schema (an older form is refused by its version), mix, what it was made for, reserved
+    /// numbers, block and slot, the spot redrawn, labels finite, accuracy target. Exit 1 when any is refused.
+    Validate {
+        files: Vec<std::path::PathBuf>,
+        #[arg(long)]
+        mix: Option<u32>,
+        #[arg(long)]
+        block: Option<u64>,
+        /// With --of: the slot every record must be.
+        #[arg(long, requires = "of")]
+        slot: Option<u64>,
+        #[arg(long, requires = "slot")]
+        of: Option<u64>,
+        /// The net being trained, as its dataset folder (e.g. flop-leaf/2p/chip): records and shards of another
+        /// net, pot size or payoff are refused (wrong_net).
+        #[arg(long)]
+        net: Option<String>,
+        /// Labels to train on: refuse failed solves and solves that stopped above their target.
+        #[arg(long)]
+        converged: bool,
+    },
+    /// Check the Hugging Face token (HF_TOKEN) and dataset (HF_DATASET): PASS / FAIL lines with the account and
+    /// the token's scope, a read of the file list and, with --write, a write probe that commits nothing. Never
+    /// prints the token.
+    CheckSecret {
+        #[arg(long)]
+        write: bool,
+        /// Scratch folder for the requests (default: the system's temporary folder).
+        #[arg(long)]
+        scratch: Option<std::path::PathBuf>,
+    },
+    /// The re-solve check: validate every record of the shards not checked before (see --previous) and re-solve
+    /// --percent of them with this build (--device: cpu, gpu, or other = the device that did not make the record);
+    /// writes the cumulative counts to --out (what the fleet page shows). Reads HF_DATASET with HF_TOKEN
+    /// (read-only is enough), or --dry-run DIR.
+    ResolveCheck {
+        #[arg(long, conflicts_with = "dry_run", required_unless_present = "dry_run")]
+        hub: bool,
+        #[arg(long)]
+        dry_run: Option<std::path::PathBuf>,
+        /// The last result (its list of checked shards is skipped and its counts carried on).
+        #[arg(long)]
+        previous: Option<std::path::PathBuf>,
+        #[arg(long)]
+        out: std::path::PathBuf,
+        #[arg(long, default_value_t = 1.0)]
+        percent: f64,
+        #[arg(long, default_value_t = 20)]
+        max_shards: usize,
+        /// Slack on top of the two solves' error bars (best response minus EV), % of the pot.
+        #[arg(long, default_value_t = 0.1)]
+        tolerance: f64,
+        #[arg(long)]
+        git_sha: Option<String>,
+        #[arg(long, default_value = "cpu")]
+        device: String,
+    },
+    /// datagen-ci (.github/workflows/ci.yml): one spot of the open mix in block ci (slot = --run), uploaded
+    /// through the validator with a status file; then one record of another block re-solved and compared within
+    /// the error bars. Exit 1 only when the re-solve disagrees or a step fails.
+    Ci {
+        #[arg(long)]
+        run: u64,
+        /// A mix to solve instead of the open one (trials; proposed allowed).
+        #[arg(long)]
+        mix: Option<u32>,
+        #[arg(long)]
+        work: std::path::PathBuf,
+        #[arg(long, conflicts_with = "dry_run", required_unless_present = "dry_run")]
+        hub: bool,
+        #[arg(long)]
+        dry_run: Option<std::path::PathBuf>,
+        #[arg(long)]
+        git_sha: Option<String>,
+        #[arg(long, default_value_t = 0.1)]
+        tolerance: f64,
+    },
+    /// The combo order of every per-combo array (datagen/combo_order.txt).
+    ComboOrder,
+    /// The pre-flight gate (datagen/preflight.json): exit 1 unless every item passes; no mix opens before.
+    Preflight,
+    /// The records of these shards (several workers' together) as the lines the trainers read, in the order of their
+    /// numbers: class values, weights and the nets' inputs, worked out without solving. Only solves within their target
+    /// (--all: every solve with labels); a number met twice is refused.
+    Export {
+        #[arg(required = true)]
+        files: Vec<std::path::PathBuf>,
+        #[arg(long)]
+        out: std::path::PathBuf,
+        /// As validate's: only records for this net.
+        #[arg(long)]
+        net: Option<String>,
+        #[arg(long)]
+        all: bool,
+    },
+    /// Exit 1 unless the flop solver can use a GPU here (GPU pods run it at start and stop when it fails).
+    GpuCheck,
+    /// Pilot step 1 (RECORD_V1_SPEC.md): --count spots of --mix (reserved numbers from 9,050,000) solved at the
+    /// --reference target and at each of --targets; time, iterations and per-combo drift per target to --out.
+    PilotTargets {
+        #[arg(long)]
+        mix: u32,
+        #[arg(long, default_value_t = 200)]
+        count: u64,
+        #[arg(long, value_delimiter = ',', default_value = "2,0.5,0.1,0.05")]
+        targets: Vec<f64>,
+        #[arg(long, default_value_t = 0.01)]
+        reference: f64,
+        #[arg(long, default_value_t = 20000)]
+        max_iterations: u32,
+        #[arg(long, default_value = "cpu")]
+        device: String,
+        #[arg(long)]
+        out: std::path::PathBuf,
+    },
+    /// Make records: slot K of S of block B, skipping what the dataset has, resuming a partial shard, uploading
+    /// shards (HF_DATASET with HF_TOKEN from the environment, or --dry-run DIR), writing status files; stops on
+    /// control/STOP or control/STOP-B-K (in the work folder or the dataset).
+    Worker {
+        #[arg(long)]
+        mix: u32,
+        #[arg(long)]
+        block: u64,
+        #[arg(long)]
+        slot: u64,
+        #[arg(long)]
+        of: u64,
+        /// Work folder (partial and waiting shards, status, local control files).
+        #[arg(long)]
+        work: std::path::PathBuf,
+        /// Upload to the Hugging Face dataset HF_DATASET (token: HF_TOKEN in the environment).
+        #[arg(long, conflicts_with = "dry_run", required_unless_present = "dry_run")]
+        hub: bool,
+        /// Write the shards and the commit plan into this folder instead of uploading.
+        #[arg(long)]
+        dry_run: Option<std::path::PathBuf>,
+        /// A machine class such as runpod-rtx4090 or mac-m3pro (never a host name).
+        #[arg(long, default_value = "unknown")]
+        machine: String,
+        #[arg(long, default_value = "cpu")]
+        device: String,
+        /// Refuse to start unless this program's checkout is at this commit (the program reads it itself).
+        #[arg(long)]
+        git_sha: Option<String>,
+        /// Run a mix that is only proposed (trials).
+        #[arg(long)]
+        allow_proposed: bool,
+        #[arg(long)]
+        max_spots: Option<u64>,
+        /// Stop at this time (unix seconds).
+        #[arg(long)]
+        stop_at: Option<f64>,
+        /// Close a shard at this many MB of JSON lines or after this many minutes.
+        #[arg(long, default_value_t = 400)]
+        shard_mb: u64,
+        #[arg(long, default_value_t = 60.0)]
+        shard_minutes: f64,
+        /// Upload the status file at least this often (it also goes with every shard).
+        #[arg(long, default_value_t = 30.0)]
+        status_upload_minutes: f64,
+        /// Look for a STOP in the dataset this often.
+        #[arg(long, default_value_t = 5.0)]
+        control_minutes: f64,
+    },
+}
+
+fn datagen(action: &DatagenAction) -> Result<theta_api::Output, String> {
+    use theta_api::datagen::cli;
+    match action {
+        DatagenAction::Mixes => cli::mixes_cmd(),
+        DatagenAction::Built => cli::built_cmd(),
+        DatagenAction::ResolveCheck { hub: _, dry_run, previous, out, percent, max_shards, tolerance, git_sha, device } => {
+            let target = match dry_run {
+                Some(d) => cli::Target::DryRun(d.clone()),
+                None => cli::Target::Hub,
+            };
+            cli::resolve_check_cmd(target, previous.clone(), out.clone(), *percent, *max_shards, *tolerance, cli::built_from(git_sha.as_deref())?.git, device)
+        }
+        DatagenAction::Ci { run, mix, work, hub: _, dry_run, git_sha, tolerance } => {
+            let target = match dry_run {
+                Some(d) => cli::Target::DryRun(d.clone()),
+                None => cli::Target::Hub,
+            };
+            cli::ci_cmd(*run, *mix, target, work.clone(), cli::built_from(git_sha.as_deref())?, *tolerance)
+        }
+        DatagenAction::ComboOrder => cli::combo_order_cmd(),
+        DatagenAction::Preflight => cli::preflight_cmd(),
+        DatagenAction::GpuCheck => cli::gpu_check_cmd(),
+        DatagenAction::PilotTargets { mix, count, targets, reference, max_iterations, device, out } => cli::pilot_targets_cmd(*mix, *count, targets.clone(), *reference, *max_iterations, device, out.clone()),
+        DatagenAction::CheckSecret { write, scratch } => cli::check_secret_cmd(scratch.clone().unwrap_or_else(|| std::env::temp_dir().join(format!("theta-datagen-check-{}", std::process::id()))), *write),
+        DatagenAction::Draw { mix, n, count } => cli::draw_cmd(*mix, *n, *count),
+        DatagenAction::Export { files, out, net, all } => {
+            let net = net.as_deref().map(theta_api::datagen::mixes::NetSpec::parse).transpose()?;
+            cli::export_cmd(files, &theta_api::datagen::record::Expect { net, converged: !all, ..Default::default() }, out)
+        }
+        DatagenAction::Validate { files, mix, block, slot, of, net, converged } => {
+            let net = net.as_deref().map(theta_api::datagen::mixes::NetSpec::parse).transpose()?;
+            let expect = theta_api::datagen::record::Expect { mix: *mix, block: *block, slot: slot.zip(*of), net, converged: *converged };
+            cli::validate_cmd(files, &expect)
+        }
+        DatagenAction::Worker { mix, block, slot, of, work, hub: _, dry_run, machine, device, git_sha, allow_proposed, max_spots, stop_at, shard_mb, shard_minutes, status_upload_minutes, control_minutes } => {
+            let mut o = theta_api::datagen::worker::Options::new(*mix, *block, *slot, *of, work.clone(), cli::built_from(git_sha.as_deref())?);
+            o.machine = machine.clone();
+            o.allow_proposed = *allow_proposed;
+            o.max_spots = *max_spots;
+            o.stop_at = *stop_at;
+            o.shard_bytes = shard_mb << 20;
+            o.shard_seconds = shard_minutes * 60.0;
+            o.status_upload_seconds = status_upload_minutes * 60.0;
+            o.control_seconds = control_minutes * 60.0;
+            let target = match dry_run {
+                Some(d) => cli::Target::DryRun(d.clone()),
+                None => cli::Target::Hub,
+            };
+            cli::worker_cmd(&o, target, device)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn nash(args: &[&str]) -> Result<Value, String> {
-        let mut argv = vec!["theta", "nash", "--stacks", "1000,1000,1000", "--blinds", "100,50"];
+        let mut argv = vec!["theta", "nash", "--stacks", "1000,1000,1000", "--blinds", "100,50,0"];
         argv.extend_from_slice(args);
         let Command::Nash(a) = Cli::try_parse_from(argv).map_err(|e| e.to_string())?.command else { unreachable!() };
         nash_arguments(&a)
@@ -2289,7 +2535,7 @@ mod tests {
         for (args, error) in [
             (&["--fgs", "2"][..], "--fgs needs --icm"),
             (&["--satellite", "2,100", "--fgs", "3"], "--fgs needs --icm"),
-            (&["--icm", "50,30,20", "--fgs-next-level", "2,200,100"], "--fgs-next-level needs --fgs"),
+            (&["--icm", "50,30,20", "--fgs-next-level", "2,200,100,0"], "--fgs-next-level needs --fgs"),
             (&["--mtt-others", "900,800"], "--mtt-others needs"),
             (&["--satellite", "2,100", "--rake", "0.05,3"], "--satellite takes neither"),
             (&["--satellite", "2,100", "--mystery", "100,4"], "--satellite takes neither"),
@@ -2315,7 +2561,7 @@ mod tests {
     fn ignored_flags_are_refused() {
         let parse = |args: &[&str]| Cli::try_parse_from(args.iter().copied()).map(|_| ()).map_err(|e| e.to_string());
         assert!(parse(&["theta", "postflop", "solve", "--board", "Ks7h2d", "--pot", "10", "--stack", "100", "--oop", "AA", "--ip", "KK", "--rake-cap", "3"]).is_err());
-        assert!(parse(&["theta", "nash", "--stacks", "1000,1000", "--blinds", "100,50", "--icm", "50,30", "--pko", "10,10", "--bounty", "5"]).is_err());
+        assert!(parse(&["theta", "nash", "--stacks", "1000,1000", "--blinds", "100,50,0", "--icm", "50,30", "--pko", "10,10", "--bounty", "5"]).is_err());
         let cli = Cli::try_parse_from(["theta", "bubble", "hand.hrcz", "--icm", "50,30,20"]).unwrap();
         assert!(run(&cli).unwrap_err().contains("either the file"));
     }

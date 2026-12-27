@@ -35,11 +35,12 @@ fn summary(out: &Value) -> Value {
 
 /// Load the file with its own settings and no more iterations.
 fn reload(path: &str) -> Value {
-    let index = Index::read_file(path).unwrap();
-    let mut args = index.settings().clone();
-    args["load"] = json!(path);
-    args["iterations"] = json!(index.iteration());
-    solve(args).unwrap()
+    go_on(path, 0)
+}
+
+/// And solve on.
+fn go_on(path: &str, more: u64) -> Value {
+    theta_api::call_uncached("postflop_load_multiway", &json!({"file": path, "iterations": more, "threads": 2})).unwrap().json
 }
 
 fn round_trip(extra: Value, name: &str) {
@@ -89,10 +90,8 @@ fn isomorphic_turn_reloads_identically_and_solves_on() {
     let mut more = args.clone();
     more["iterations"] = json!(30);
     more.as_object_mut().unwrap().remove("save");
-    let straight = solve(more.clone()).unwrap();
-    more["load"] = json!(path);
-    let resumed = solve(more).unwrap();
-    assert_eq!(summary(&straight), summary(&resumed));
+    let straight = solve(more).unwrap();
+    assert_eq!(summary(&straight), summary(&go_on(&path, 10)));
 }
 
 #[test]
@@ -113,16 +112,29 @@ fn strategy16_is_close() {
     assert!(full > 0);
 }
 
+/// A saved pot goes on as the game its file says: a call of its own cannot take its numbers for another one. (Until 2026-12-27 `postflop_solve_multiway` had
+/// `load`: with other folded players, other payouts or most other algorithms than the file's it went on without a word.)
 #[test]
-fn a_file_of_other_settings_is_refused() {
+fn a_call_cannot_take_a_files_numbers_for_another_game() {
     let dir = TempDir::new("multiway-save");
     let path = temp(&dir, "other.theta");
     let mut args = river(json!({"compress": false}));
     args["save"] = json!(path);
     solve(args).unwrap();
-    let mut other = river(json!({"compress": false, "bets": {"bet": [33, 75], "raise": [], "allin": false}}));
-    other["load"] = json!(path);
-    assert!(solve(other).is_err());
+    for (what, value) in [
+        ("lines", json!(["x"])),
+        ("bunching", json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}]})),
+        ("equity", json!({"model": "icm", "payouts": [50, 30, 20]})),
+        ("algorithm", json!("cfr+")),
+        ("bets", json!({"bet": [33, 75], "raise": [], "allin": false})),
+    ] {
+        let mut call = river(json!({"compress": false, "load": path}));
+        call[what] = value.clone();
+        assert!(theta_api::call("postflop_solve_multiway", &call).unwrap_err().contains("postflop_load_multiway"), "{what}");
+        assert!(solve(call).unwrap_err().contains("postflop_load_multiway"), "{what}");
+        let own = theta_api::call("postflop_load_multiway", &json!({"file": path, what: value}));
+        assert_eq!(own.is_ok(), what == "lines", "{what}: {:?}", own.err());
+    }
 }
 
 /// A low-memory solve (no strategy sums, the answer is the last iterate) saves and reloads: f32 and 16-bit storage
@@ -146,18 +158,14 @@ fn low_memory_saves_and_reloads() {
     }
 }
 
-/// Averages weighted by t^4 (`dcfr-g4`): the save keeps the algorithm in its settings, a solve goes on under it only, and the
+/// Averages weighted by t^4 (`dcfr-g4`): the save keeps the algorithm in its settings, a solve goes on under it, and the
 /// halves of a stopped solve give the solve that never stopped.
 #[test]
-fn a_save_of_another_averaging_weight_does_not_mix() {
+fn a_save_goes_on_with_its_own_averaging_weight() {
     let dir = TempDir::new("multiway-save");
     let path = temp(&dir, "g4.theta");
     solve(river(json!({"compress": false, "algorithm": "dcfr-g4", "save": path}))).unwrap();
-    let on = |algorithm: &str| solve(river(json!({"compress": false, "algorithm": algorithm, "load": path, "iterations": 100, "target_exploitability": 0})));
     let whole = solve(river(json!({"compress": false, "algorithm": "dcfr-g4", "iterations": 100, "target_exploitability": 0}))).unwrap();
-    assert_eq!(summary(&on("dcfr-g4").unwrap()), summary(&whole));
-    assert!(on("dcfr").unwrap_err().contains("do not mix"));
-    let default = temp(&dir, "g2.theta");
-    solve(river(json!({"compress": false, "save": default}))).unwrap();
-    assert!(solve(river(json!({"compress": false, "algorithm": "dcfr-g4", "load": default, "iterations": 100}))).unwrap_err().contains("do not mix"));
+    let on = theta_api::call_uncached("postflop_load_multiway", &json!({"file": path, "iterations": 40, "target_exploitability": 0, "threads": 2})).unwrap().json;
+    assert_eq!((summary(&on), &on["algorithm"]), (summary(&whole), &whole["algorithm"]));
 }

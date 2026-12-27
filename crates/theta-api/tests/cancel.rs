@@ -44,7 +44,7 @@ fn run(operation: &str, args: &Value, stop_at: Option<&'static str>) -> (Result<
 
 fn monte_carlo() -> Value {
     json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0]},
         "postflop": {"type": "basic"}, "abstraction": "classes", "iterations": 0,
     })
@@ -110,7 +110,7 @@ fn a_sampling_that_is_stopped_keeps_its_result() {
 #[test]
 fn the_enumerated_engine_can_be_stopped_before_it_iterates() {
     let hand = json!({
-        "stacks": [1500, 1200, 900, 2000], "big_blind": 100, "small_blind": 50, "ante": 10, "iterations": 3,
+        "stacks": [1500, 1200, 900, 2000], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular", "iterations": 3,
         "equity": {"model": "icm", "payouts": [50, 30, 20]},
     });
     let (out, phases) = run("nash", &hand, None);
@@ -123,7 +123,7 @@ fn the_enumerated_engine_can_be_stopped_before_it_iterates() {
     }
     // A Future Game Simulation values the end nodes while the tree is built, and stops with it.
     let fgs = json!({
-        "stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "iterations": 1,
+        "stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 1,
         "equity": {"model": "fgs", "payouts": [65, 35], "depth": 2},
     });
     let (out, phases) = run("nash", &fgs, Some("tree"));

@@ -1,0 +1,106 @@
+#!/usr/bin/env snake
+"""Tests of the pod's secret check (scripts/gpu-cloud/datagen_pod.sh --check-secret) against a local mock of the
+Hugging Face API: PASS / FAIL lines only, the token never in the output or a URL, the placeholder refused.
+
+  snake scripts/datagen/test_pod_check.sn
+"""
+import http.server
+import json
+import os
+import subprocess
+import threading
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+POD = os.path.join(os.path.dirname(HERE), "gpu-cloud", "datagen_pod.sh")
+TOKEN = "hf_" + "podTOKEN987654321"  # split: a fake token, kept out of the secret scan
+SEEN = []
+
+
+class Hub(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        SEEN.append((self.command, self.path, self.headers.get("Authorization", "")))
+        if self.headers.get("Authorization") != "Bearer " + TOKEN:
+            return self.reply(401, {"error": "unauthorized"})
+        if self.path == "/api/whoami-v2":
+            return self.reply(200, {"name": "owner", "auth": {"accessToken": {"fineGrained": {"scoped": [{"entity": {"type": "dataset", "name": "owner/data"}, "permissions": ["repo.content.read", "repo.write"]}]}}}})
+        if self.path == "/api/datasets/owner/data/tree/main":
+            return self.reply(200, [{"type": "file", "path": "README.md"}])
+        self.reply(404, {})
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(n)
+        SEEN.append((self.command, self.path, self.headers.get("Authorization", ""), body))
+        if self.path == "/api/datasets/owner/data/preupload/main" and self.headers.get("Authorization") == "Bearer " + TOKEN:
+            json.loads(body)
+            return self.reply(200, {"files": [{"path": "control/write-probe.txt", "uploadMode": "regular"}]})
+        self.reply(403, {})
+
+
+class PodCheck(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = http.server.HTTPServer(("127.0.0.1", 0), Hub)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.endpoint = "http://127.0.0.1:%d" % cls.srv.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def run_check(self, token, **env):
+        e = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/tmp"), "HF_ENDPOINT": self.endpoint, "HF_DATASET": "owner/data", "THETA_DATAGEN_WRITE_PROBE": "1"}
+        if token is not None:
+            e["HF_TOKEN"] = token
+        e.update(env)
+        p = subprocess.run(["bash", POD, "--check-secret"], env=e, capture_output=True, text=True, timeout=60)
+        return p.returncode, p.stdout + p.stderr
+
+    def test_a_good_token_passes_and_is_never_printed(self):
+        SEEN.clear()
+        code, out = self.run_check(TOKEN)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(TOKEN, out)
+        for line in out.strip().splitlines():
+            self.assertRegex(line, r"^(PASS|FAIL|THETA-DATAGEN-SECRET) ")
+        self.assertIn("PASS whoami: account owner; scoped to dataset owner/data", out)
+        self.assertIn("PASS scope: includes dataset owner/data", out)
+        self.assertIn("PASS read: owner/data lists 1 top-level entries", out)
+        self.assertIn("PASS write probe", out)
+        self.assertTrue(all(TOKEN not in s[1] for s in SEEN))
+        self.assertFalse(any("/commit/" in s[1] for s in SEEN))
+
+    def test_placeholder_empty_and_wrong_tokens_fail(self):
+        for tok, why in [("{{ RUNPOD_SECRET_HF_TOKEN }}", "unexpanded"), ("", "empty"), (None, "empty"), ("abc_123456789", "hf_")]:
+            code, out = self.run_check(tok)
+            self.assertNotEqual(code, 0, out)
+            self.assertIn("FAIL HF_TOKEN", out)
+            self.assertIn(why, out)
+            self.assertIn("THETA-DATAGEN-SECRET FAIL", out)
+
+    def test_a_token_scoped_elsewhere_fails_the_scope_line(self):
+        code, out = self.run_check(TOKEN, THETA_DATAGEN_EXPECT_REPO="kkhuong/theta")
+        self.assertNotEqual(code, 0)
+        self.assertIn("FAIL scope: dataset kkhuong/theta", out)
+        self.assertNotIn(TOKEN, out)
+
+    def test_a_rejected_token_fails_without_echoing_it(self):
+        code, out = self.run_check("hf_wrongTOKEN000000")
+        self.assertNotEqual(code, 0)
+        self.assertIn("FAIL whoami: HTTP 401", out)
+        self.assertNotIn("hf_wrongTOKEN000000", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

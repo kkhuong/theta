@@ -7,6 +7,7 @@ export function before(t) {
   localStorage.setItem('theta.preflop.view', '"classic"');
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('cash'));
+  localStorage.setItem('theta.preflop.tForm', JSON.stringify({ anteMode: 'bb', ante: 1 }));
 }
 export default async function (t) {
   const { $, $$, text, go, until, check, click, sleep, input, WEB } = t;
