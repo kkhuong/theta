@@ -3,6 +3,7 @@
 // file); Continue (the last spots and the recent files: the desktop app's Open Recent list, with the autosaves of the
 // Sims folder, or this browser's); Favourites (Library spots) and the tournaments set up in the Quick MTT form.
 
+import { inChips, shown } from './amounts.js';
 import { h, clear, store, kv, problemEl } from './ui.js';
 import { recent } from './files.js';
 import { fs } from './api.js';
@@ -49,7 +50,7 @@ export function homePage() {
     }
     const pf = store.get('postflop.form', null);
     if (pf?.board) {
-      rows.push(row({ title: `Postflop ${pf.board}`, sub: kv(['Pot', `${pf.pot}bb`], ['Behind', `${pf.stack}bb`], ['Model', pf.model === 'icm' ? 'ICM' : 'cEV']), right: 'Last spot', href: '#/postflop' }));
+      rows.push(row({ title: `Postflop ${pf.board}`, sub: kv(['Pot', `${shown(pf, pf.pot)}${inChips(pf) ? ' chips' : 'bb'}`], ['Behind', `${shown(pf, pf.stack)}${inChips(pf) ? ' chips' : 'bb'}`], ['Model', pf.model === 'icm' ? 'ICM' : 'cEV']), right: 'Last spot', href: '#/postflop' }));
     }
     let files = [];
     try { files = (await recent.shown()).filter((e) => e.kind !== 'multiway'); } catch { files = []; }

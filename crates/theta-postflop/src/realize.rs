@@ -4,9 +4,10 @@
 //! arguments, so that theta-preflop does not depend on this crate; theta-api passes this to
 //! theta-preflop as its flop solver (refactor phase 2; it was theta-realize's `solve_flops`).
 
+use crate::inputs::{Rake, Spot};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::{Game, StreetSizes, TreeConfig};
+use crate::{Game, StreetSizes};
 use theta_payout::mtt_de::PotWorth;
 
 /// The bet tree of a flop: the same for both players and every street's raises, bets in % of the
@@ -45,6 +46,16 @@ pub(crate) fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
     let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), reraise: vec![], donk: donk.clone(), allin: bets.allin };
     let one = [street(&bets.flop), street(&bets.turn), street(&bets.river)];
     [one.clone(), one]
+}
+
+/// The spot every solve here is, with `bets` or (None) checked down, for the solves and for what they are estimated to take. In hundredths of a big blind.
+pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&FlopBets>, ranges: [Range; 2], rake: Option<FlopRake>) -> Result<Spot, String> {
+    let (menus, cap) = bets.map_or((Default::default(), 0), |b| (sizes(b), b.cap));
+    Ok(Spot {
+        tree: crate::inputs::plain(crate::cards::parse_board(board)?, pot, eff_stack, menus, cap, 0.01),
+        ranges,
+        rake: rake.map(|r| Rake { fraction: r.fraction, cap: Some(r.cap), on_folds: true }),
+    })
 }
 
 /// Solves the heads-up flop `board` (pot and effective stack in big blinds, `ranges`: 1326 combo
@@ -492,19 +503,10 @@ fn solve_flop_evs_raked_with(
     if rake.is_some() && (icm.is_some() || device != FlopDevice::Cpu) {
         return Err("a raked flop is solved for chips on the CPU".into());
     }
-    let set_rake = |g: &mut Game| {
-        if let Some(r) = rake {
-            g.rake_fraction = r.fraction;
-            g.rake_cap = r.cap;
-            g.rake_folds = true;
-        }
-    };
     // Before the tree is built: a pot worth nothing to a player is refused.
     let worth = icm.map(|i| i.worth(pot)).transpose()?;
     let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
-    let board = crate::cards::parse_board(board)?;
-    let base = TreeConfig { board, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, ..Default::default() };
     // The GPU has no 16-bit storage: f32 rows (and strategy sums), still suit-isomorphic.
     let opts = match device {
         FlopDevice::Cpu => SMALL,
@@ -514,9 +516,8 @@ fn solve_flop_evs_raked_with(
         FlopDevice::Cpu => crate::dead_rivers::on_cpu(),
         FlopDevice::Gpu => crate::dead_rivers::on_gpu(),
     };
-    let mut game = Game::with_dead_rivers(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts, dead_rivers)?;
+    let mut game = flop_spot(board, pot, eff_stack, Some(bets), ranges.clone(), rake)?.game(opts, Some(dead_rivers))?;
     game.set_fast_isomorphism(true);
-    set_rake(&mut game);
     if let Some(i) = icm {
         i.set(&mut game)?;
     }
@@ -555,9 +556,8 @@ fn solve_flop_evs_raked_with(
     };
     // The check-down game's EVs. First when snapshots are wanted (each snapshot needs them).
     let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<[Vec<f64>; 2], String> {
-        let mut check = Game::with_options(base.clone(), [&ranges[0], &ranges[1]], SMALL)?;
+        let mut check = flop_spot(board, pot, eff_stack, None, ranges.clone(), rake)?.game(SMALL, None)?;
         check.set_fast_isomorphism(true);
-        set_rake(&mut check);
         if let Some(i) = icm {
             i.set(&mut check)?;
         }
@@ -809,8 +809,7 @@ fn subgame_samples(game: &Game, o: &SubOptions) -> Result<Vec<SubSample>, String
                 r
             };
             let rr = [crate::range::Range(combo_reach(0)), crate::range::Range(combo_reach(1))];
-            let cfg = TreeConfig { board: crate::cards::parse_board(&board)?, pot: node_pot, eff_stack: behind, cap: 0, chip_unit: 0.01, ..Default::default() };
-            let mut check = Game::with_options(cfg, [&rr[0], &rr[1]], SMALL)?;
+            let mut check = flop_spot(&board, node_pot, behind, None, rr, None)?.game(SMALL, None)?;
             check.set_fast_isomorphism(true);
             let mut hands: [Vec<(usize, f64, f64, f64)>; 2] = [Vec::new(), Vec::new()];
             let mut gain = 0.0;
@@ -910,7 +909,7 @@ mod tests {
             let icm = FlopIcm { behind: [20.0, 32.0], others: others.clone(), payouts: payouts.clone() };
             let (pot, eff) = (6.0, 20.0);
             let mut game = Game::new(
-                TreeConfig { sizes: sizes(&bets()), board: crate::cards::parse_board("Kh7d2c").unwrap(), pot, eff_stack: eff, cap: 1, ..Default::default() },
+                crate::TreeConfig { sizes: sizes(&bets()), board: crate::cards::parse_board("Kh7d2c").unwrap(), pot, eff_stack: eff, cap: 1, ..Default::default() },
                 [&Range::parse("AA,72o").unwrap(), &Range::parse("KK,QJs").unwrap()],
             )
             .unwrap();

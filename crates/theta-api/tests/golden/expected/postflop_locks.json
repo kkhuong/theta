@@ -117,7 +117,7 @@
           "iterate_ms": "<masked>",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         },
         "root": {
@@ -915,7 +915,7 @@
         "  Bet 20 (100%)           6.4%   EV 13.295",
         "OOP 235.0 combos, EV 10.118, equity 0.528   IP 227.0 combos, EV 9.882, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {
@@ -1063,20 +1063,6 @@
               }
             }
           ]
-        },
-        "run": {
-          "iterations": 0,
-          "total_iterations": 77,
-          "elapsed_ms": "<masked>",
-          "target_exploitability_pct": 0.5,
-          "converged": true,
-          "cancelled": false,
-          "estimate": null,
-          "device": "cpu",
-          "device_note": null,
-          "checks": [],
-          "check_times": "<masked>",
-          "iterate_ms": "<masked>"
         },
         "node": {
           "path": "r:0:c",
@@ -1831,6 +1817,20 @@
               }
             }
           }
+        },
+        "run": {
+          "iterations": 0,
+          "total_iterations": 77,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.5,
+          "converged": true,
+          "cancelled": false,
+          "estimate": null,
+          "device": "cpu",
+          "device_note": null,
+          "checks": [],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         }
       },
       "text": [
@@ -2907,25 +2907,6 @@
             }
           ]
         },
-        "run": {
-          "iterations": 10,
-          "total_iterations": 20,
-          "elapsed_ms": "<masked>",
-          "target_exploitability_pct": 0.5,
-          "converged": true,
-          "cancelled": false,
-          "estimate": null,
-          "device": "cpu",
-          "device_note": null,
-          "checks": [
-            {
-              "iteration": 10,
-              "exploitability_pct": 0.390633665
-            }
-          ],
-          "check_times": "<masked>",
-          "iterate_ms": "<masked>"
-        },
         "node": {
           "path": "r:0",
           "line": [],
@@ -3708,6 +3689,25 @@
               }
             }
           }
+        },
+        "run": {
+          "iterations": 10,
+          "total_iterations": 20,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.5,
+          "converged": true,
+          "cancelled": false,
+          "estimate": null,
+          "device": "cpu",
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 0.390633665
+            }
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         }
       },
       "text": [
@@ -4689,20 +4689,6 @@
             }
           ]
         },
-        "run": {
-          "iterations": 0,
-          "total_iterations": 20,
-          "elapsed_ms": "<masked>",
-          "target_exploitability_pct": 0.5,
-          "converged": false,
-          "cancelled": false,
-          "estimate": null,
-          "device": "cpu",
-          "device_note": null,
-          "checks": [],
-          "check_times": "<masked>",
-          "iterate_ms": "<masked>"
-        },
         "node": {
           "path": "r:0:c",
           "line": [
@@ -5442,6 +5428,20 @@
               }
             }
           }
+        },
+        "run": {
+          "iterations": 0,
+          "total_iterations": 20,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.5,
+          "converged": false,
+          "cancelled": false,
+          "estimate": null,
+          "device": "cpu",
+          "device_note": null,
+          "checks": [],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         }
       },
       "text": [

@@ -936,7 +936,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 2,
         "flops_by_storage": {
@@ -1552,7 +1552,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 2,
         "flops_by_storage": {

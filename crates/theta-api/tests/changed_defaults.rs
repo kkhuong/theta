@@ -27,7 +27,7 @@ fn two_players() -> Vec<(&'static str, Value)> {
         ("the fine chip unit", with(json!({"pot": 5.5, "stack": 11.25}))),
         ("rake on folds", with(json!({"rake": {"fraction": 0.05}}))),
         ("the blinds and depth of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay}, "table": seated}))),
-        ("the small blind of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay, "depth": 1}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2], "big_blind": 20}}))),
+        ("the small blind of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay, "depth": 1}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20}))),
         ("the ICM method", with(json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3]}, "other_bounty": 3}, "table": {"other_stacks": [400]}}))),
         ("the bounty's factor", with(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15]}}, "table": {"stacks": [200, 900], "other_stacks": [400]}}))),
         ("the steps of the continuation model", with(json!({"equity": {"model": "continuation", "payouts": [60, 40]}}))),
@@ -42,7 +42,7 @@ fn said_by_the_call() -> Vec<(&'static str, Value, Value)> {
     let spr = |low: f64| json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "runout_bets": [{"street": "river", "spr": [low, null], "oop": {"bet": "25"}, "ip": {"bet": "25"}}]});
     let fgs = |level: Value, kind: &str| {
         json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "equity": {"model": "fgs", "payouts": pay, "depth": 3, "next_level": level},
-            "table": {"table_stacks": [400, 200, 900, 30], "seats": [1, 2], "big_blind": 20, "small_blind": 10, "ante": 20, "ante_type": kind}})
+            "table": {"table_stacks": [400, 200, 900, 30], "seats": [1, 2]}, "ante": 20, "ante_type": kind, "big_blind": 20, "small_blind": 10})
     };
     let rake = |cap: Value| json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "rake": {"fraction": 0.05, "cap": cap}});
     vec![
@@ -149,7 +149,7 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
         ("fine chips and limits", json!({"pot": 30.5, "round_to": 0.25, "allin_threshold": 0.3, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 2.5}})),
         ("ICM with a bounty that grows", four(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15, 5, 8]}}, "others": [50]}))),
         ("a tournament with other tables", json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3, 2]}, "other_bounty": 3}, "others": [70]})),
-        ("FGS, its next level and three in a pot", json!({"players": seats, "table_stacks": [65, 40, 90], "blinds": {"big_blind": 8, "small_blind": 4, "ante": 2, "ante_type": "bb_blind_first"},
+        ("FGS, its next level and three in a pot", json!({"players": seats, "table_stacks": [65, 40, 90], "big_blind": 8, "small_blind": 4, "ante": 2, "ante_type": "bb_blind_first",
             "equity": {"model": "fgs", "payouts": pay, "depth": 2, "depth_3way": 1, "next_level": {"at_depth": 2, "big_blind": 16, "small_blind": 8, "ante": 4}}})),
         ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+"}], "method": "marginal"}})),
         ("a turn", json!({"board": "Kc Qd 7h 4s", "iterations": 4})),
@@ -214,7 +214,7 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
             }
         }
     }
-    let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).filter(|p| *p != "/payoffs/blinds_given").collect(); // (Words only.)
+    let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).filter(|p| *p != "/blinds_given").collect(); // (Words only.)
     let asked = asked.len();
     assert!(left.is_empty() && unused.is_empty(), "{asked} fields; not refused without:\n{}\nnot used:\n{}", left.join("\n"), unused.iter().map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
 }
@@ -233,7 +233,7 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     let before = mode();
     set(Compat::Hrc);
     let spot = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "max_iterations": 10, "accuracy": 0,
-        "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2], "big_blind": 20}, "save": file});
+        "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "save": file});
     call("postflop_solve", &spot).unwrap();
     let read = |f: &str| call("postflop_load", &json!({"file": f, "handle": "z", "device": "cpu"}));
     let numbers = |v: &Value| json!([v["game_value"], v["exploitability"], v["root"]]);

@@ -44,6 +44,9 @@ pub(crate) fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
 #[serde(deny_unknown_fields)]
 pub struct Inputs {
     version: u32,
+    /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
+    poker_game: String,
+    betting: String,
     /// "fixed", or "hrc": HRC's own bugs reproduced.
     rules: String,
     /// "monte_carlo" (what files hold), "fictitious_play" or "cfr_plus" (every deal enumerated).
@@ -753,6 +756,8 @@ impl Inputs {
         tree.players_in_a_pot = tree.players_in_a_pot.min(p.setup.players());
         let mut made = Inputs {
             version: VERSION,
+            poker_game: theta_runtime::poker::GAME.into(),
+            betting: theta_runtime::poker::BETTING.into(),
             rules: name_of(&RULES, &p.setup.compat, "rules")?,
             algorithm: algorithm.into(),
             table: table_of(p.setup)?,
@@ -782,6 +787,7 @@ impl Inputs {
         if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
             return Err(said::file_version(Some(n > u64::from(VERSION))).text(format!("what the hand is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
         }
+        theta_runtime::poker::solved(v)?;
         let list = Inputs::deserialize(v).map_err(|e| said::file_unreadable("This file").text(format!("what the hand is built from: {e}")))?;
         list.check().map_err(|e| said::file_unreadable("This file").text(format!("what the hand is built from: {e}")))?;
         Ok(list)

@@ -112,6 +112,14 @@ eq('parse: 1.5K and commas', T.parseBlinds('1,500/3K(3,000)'), { sb: 1500, bb: 3
 eq('parse: blinds of 0.5 and 1', T.parseBlinds('0.5(0.125)/1(0.125)'), { sb: 0.5, bb: 1, ante: 0.125, anteKind: 'all' });
 eq('stacks in blinds of 0.5 and 1 stay as typed', T.tableChips({ unit: 'bb', bb: 1, players: 3, stacks: [12.5, 40.125, 0.4] }), [12.5, 40.125, 0.4]);
 eq('and at the other tables', T.fieldChips({ unit: 'bb', bb: 1, fieldText: '12.5, 0.4' }), [12.5, 0.4]);
+{
+  // There and back, and what goes into the solve on the way.
+  const f = { unit: 'chips', bb: 300, players: 3, stacks: [10000, 12345, 1], avg: 7777, fieldText: '10000\n333' };
+  T.switchUnit(f, 'bb');
+  eq('10,000 chips of 300 in big blinds', [T.tableChips(f), T.fieldChips(f), T.shownStack(f.stacks[0]), T.shownText(f.fieldText)], [[10000, 12345, 1], [10000, 333], 33.333333, '33.333333\n1.11']);
+  T.switchUnit(f, 'chips');
+  eq('and back', [f.stacks, f.avg, f.fieldText], [[10000, 12345, 1], 7777, '10000\n333']);
+}
 eq('in chips', T.tableChips({ unit: 'bb', bb: 5000, players: 2, stacks: [12.5, 40.125] }), [62500, 200625]);
 const asked = []; const stub = (a) => { asked.push(a); return { other_stacks: a.stacks }; };
 eq('generated stacks keep parts of a blind of 1', await T.generated(stub, { stacks: [12.5, 40.12], bb: 1, left: 20, average: 25.5 }), [12.5, 40.12]);

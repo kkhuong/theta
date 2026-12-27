@@ -131,7 +131,7 @@ eq('stop: cancelled has no label', M.stopLabel({ run: { cancelled: true, stopped
 eq('stop: no run (an opened tree)', M.stopLabel({ exploitability_pct: 0.3 }), null);
 
 // A file solved in chips: its amounts are chips, not big blinds; the next spot is in big blinds again.
-eq('a big blind of 100', [{ seats: { big_blind: 100 } }, { table: { big_blind: 100 } }, { blinds: { big_blind: 1 } }, {}].map(M.chipsABlind), [100, 100, null, null]);
+eq('a big blind of 100', [{ big_blind: 100 }, { big_blind: 1 }, {}].map(M.chipsABlind), [100, null, null]);
 M.setAmountUnit('chips');
 eq('amounts in chips', [M.bb(2500), M.signed(-12.5), M.bare(M.bb(2500)), M.bare(M.signed(3))], ['2500 chips', '−12.50 chips', '2500', '+3.00']);
 M.setAmountUnit();

@@ -16,7 +16,7 @@
 
 import { run } from './api.js';
 import { h, fmt, field, num, text, select, segmented, button, toast, named } from './ui.js';
-import { defaultQuick, exact, generated, formFromSpotFile, requestOf, resizeTable, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
+import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
 const money = (x) => (x == null || !Number.isFinite(x) ? '–' : fmt.num(x, x >= 1000 || Number.isInteger(x) ? 0 : 2));
@@ -147,8 +147,8 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     } catch (e) { fieldInfo.textContent = e.message; fieldInfo.classList.add('err'); }
   }
   const fieldSeg = segmented([['average', 'Average stack'], ['list', 'Field\'s stacks']], f.fieldMode, (v) => { f.fieldMode = v; onChange(); redraw(); }, { small: true, label: 'Field' });
-  const avgIn = named('equity.other_stacks.average equity.other_stacks', num(f.avg, { min: 0, label: `Average stack (${unit})`, onInput: (v) => { f.avg = v; onChange(); } }));
-  const fieldArea = h('textarea', { class: 'mono qt-field', rows: 3, spellcheck: 'false', 'aria-label': 'Stacks of the field', placeholder: `The other tables' stacks in ${unit}, one per line or separated by commas` }, f.fieldText || '');
+  const avgIn = named('equity.other_stacks.average equity.other_stacks', num(shownStack(f.avg), { min: 0, label: `Average stack (${unit})`, onInput: (v) => { f.avg = v; onChange(); } }));
+  const fieldArea = h('textarea', { class: 'mono qt-field', rows: 3, spellcheck: 'false', 'aria-label': 'Stacks of the field', placeholder: `The other tables' stacks in ${unit}, one per line or separated by commas` }, shownText(f.fieldText));
   fieldArea.addEventListener('input', () => {
     f.fieldText = fieldArea.value;
     // A pasted field sets players left: the table plus the stacks listed.
@@ -175,12 +175,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   // ---------- the table ----------
   const unitSeg = segmented([['chips', 'Chips'], ['bb', 'Big blinds']], unit, (v) => {
     if (v === f.unit) return;
-    const bb = Number(f.bb) || 1;
-    const conv = (x) => exact(v === 'bb' ? x / bb : x * bb);
-    f.stacks = f.stacks.map((x) => conv(Number(x)));
-    f.avg = conv(Number(f.avg) || 0);
-    try { f.fieldText = parseStacks(f.fieldText).map(conv).join('\n'); } catch { /* keep the text */ }
-    f.unit = v; onChange(); redraw();
+    switchUnit(f, v); onChange(); redraw();
   }, { small: true, label: 'Stacks in' });
   const players = select(Array.from({ length: MAX_SEATS - 1 }, (_, k) => [k + 2, `${k + 2}-handed`]), f.players, (v) => {
     // Seats are counted back from the BB, so the stacks keep their positions from the BB: a shorter table loses its
@@ -198,7 +193,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     const hint = h('span', { class: 'qt-bb small faint' });
     const showHint = () => { hint.textContent = unit === 'chips' ? `${fmt.num(bbOf(Number(f.stacks[i])), 1)}bb` : ''; };
     showHint();
-    const input = named(`stacks.${i}`, num(f.stacks[i], { min: 0, label: `${l} stack (${unit})`, onInput: (v) => { f.stacks[i] = v; showHint(); onChange(); } }));
+    const input = named(`stacks.${i}`, num(shownStack(f.stacks[i]), { min: 0, label: `${l} stack (${unit})`, onInput: (v) => { f.stacks[i] = v; showHint(); onChange(); } }));
     return { pos: l, input, hint };
   });
   const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Every player'], ['none', 'None']], f.anteKind, (v) => { f.anteKind = v; if (v === 'bb' && !(Number(f.ante) > 0)) f.ante = f.bb; onChange(); redraw(); }, { small: true, label: 'Ante' });

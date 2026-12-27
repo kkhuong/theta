@@ -2,6 +2,7 @@
 // or, for the ones that take long, through jobs; files through fs.
 
 import { make, GRACE } from './holders.js';
+import { inView } from './answerunit.js';
 import { OFFLINE, Problem, problemOf, written } from './problem.js';
 
 /** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
@@ -50,18 +51,20 @@ export async function schemaOf(name) {
 
 /** Runs an operation and resolves to {result, text}. Rejects with ApiError, or a Problem when its file was not written. */
 export function call(name, args, { signal } = {}) {
-  return request('api/' + encodeURIComponent(name), { ...json(args), signal }).then((body) => { written(body.result); return body; });
+  return request('api/' + encodeURIComponent(name), { ...json(args), signal }).then((body) => { written(body.result); inView(name, args, body.result); return body; });
 }
 
 /** The same, resolving to the result alone. */
 export const run = (name, args, options) => call(name, args, options).then((body) => body.result);
 
+/** The question of each job, for the unit of its answer. */
+const started = new Map();
 /** Background jobs (theta_api::control): start one, ask where it stands, stop it, forget it. */
 export const jobs = {
-  start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(args)).then((body) => body.job),
+  start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(args)).then((body) => { started.set(body.job, [name, args]); return body.job; }),
   status: async (id) => {
     const s = await request(`api/jobs/${id}`);
-    if (s.state === 'done') try { written(s.result); } catch (e) { jobs.forget(id); throw e; }
+    if (s.state === 'done') try { written(s.result); inView(...(started.get(id) || ['', null]), s.result); started.delete(id); } catch (e) { jobs.forget(id); throw e; }
     return s;
   },
   cancel: (id) => request(`api/jobs/${id}/cancel`, { method: 'POST' }),

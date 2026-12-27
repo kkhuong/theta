@@ -97,7 +97,7 @@ pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> R
     usize::try_from(depth).map_err(|_| format!("the depth rules give a depth of {depth}"))
 }
 
-/// Who posts the ante (`ante_type` of `nash`, of a postflop spot's `table` and of the 3-way solver's `blinds`).
+/// Who posts the ante (`ante_type` of `nash` and of every postflop spot).
 #[derive(Deserialize, serde::Serialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AnteKind {

@@ -1,6 +1,7 @@
 // theta app: the Postflop page's Advanced settings, as data (advancedmodel.js says how one is described): what each sends
 // to postflop_solve, its default, its limits, and with which other setting it has no effect. The reasons are held to the
 // server by tests/postflop_settings.rs: what the form lets through is solved, what it stops is refused or changes nothing.
+import { blindOf, shown, stepOf } from './amounts.js';
 import { isTournament } from './payouts.js';
 
 /** The groups, in order: id, title. */
@@ -65,10 +66,10 @@ export const POSTFLOP_SETTINGS = [
     help: 'Live cap: the most one player can put in on a street' },
   // The server's own rounding is to whole chips, or to 0.01 when a first bet would move by more than 3 %; a form in big blinds
   // always says 0.01. A spot that did not say it keeps the server's rule: blank here.
-  { key: 'chipUnit', arg: 'chip_unit', group: 'tree', label: 'Round bets to', kind: 'num', def: 0.01, always: true, blank: 'whole, or 0.01', unit: 'bb', min: 0.0001, max: 100, chips: true, defText: () => '0.01',
-    help: 'Every bet total is a multiple of this. GTO Wizard: 0.05. Blank: whole big blinds unless that moves a first bet',
+  { key: 'chipUnit', arg: 'chip_unit', group: 'tree', label: 'Round bets to', kind: 'num', def: 0.01, always: true, blank: 'whole, or 0.01', unit: 'bb', min: 0.0001, chips: true, step: true, defText: (f) => String(shown(f, stepOf(blindOf(f)))),
+    help: 'Every bet total is a multiple of this. GTO Wizard: 0.05. Blank: whole chips unless that moves a first bet',
     read: (a, chips) => (a.chip_unit != null ? Number((a.chip_unit / chips).toPrecision(10)) : chips > 1 ? Number((1 / chips).toPrecision(10)) : '') },
-  { key: 'runoutBets', arg: 'runout_bets', group: 'tree', label: 'Sizes by runout', kind: 'json', def: '',
+  { key: 'runoutBets', arg: 'runout_bets', group: 'tree', label: 'Sizes by runout', kind: 'json', def: '', lines: true,
     off: (f) => (cards(f) === 5 ? 'the river is dealt' : ''),
     placeholder: '[{"street": "river", "cards": "4h 9s", "oop": {"bet": "75"}, "ip": {"bet": "33"}}]',
     help: 'A list of rules: other bets on some turn or river cards, lines or SPRs. The first rule that fits counts' },

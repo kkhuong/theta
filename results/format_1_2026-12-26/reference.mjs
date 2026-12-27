@@ -59,12 +59,12 @@ const two = {
   'low memory': { ...sized, low_memory: true }, '16 bits': { ...sized, storage: '16bit' }, 'compact': { ...sized, storage: 'compact' }, 'compact with sums': { ...sized, storage: 'compact_avg' }, 'pcfr+': { ...sized, cfr_variant: 'pcfr+' },
   'pio': { ...sized, board: 'Kh9h5d2d3c', algorithm: 'pio_cfr' },
   'marginal': { ...sized, bunching: { folded } }, 'exact': { ...sized, bunching: { folded, method: 'exact' } }, 'separable': { ...sized, bunching: { folded, method: 'separable' } },
-  'charts': { ...sized, bunching: { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 20 } }, 'charts by seats': { ...sized, seats: { oop: 'BB', ip: 'BTN', big_blind: 10 } },
+  'charts': { ...sized, bunching: { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 20 } }, 'charts by seats': { ...sized, seats: { oop: 'BB', ip: 'BTN'}, big_blind: 10 },
   'icm': { ...sized, equity: { model: 'icm', payouts: pay }, table: { other_stacks: [400] } }, 'bounty without a factor': { ...sized, equity: { model: 'icm', payouts: pay, bounty: { type: 'progressive', bounties: [10, 20, 15] } }, table: { stacks: [200, 900], other_stacks: [400] } },
   'mtt icm': { ...sized, equity: { model: 'mtt_icm', payouts: pay, other_stacks: Array(120).fill(300) }, table: { other_stacks: [400] } },
   'mtt icm, few left': { ...sized, equity: { model: 'mtt_icm', payouts: pay, other_stacks: [300, 500] }, table: { other_stacks: [400] } },
   'satellite': { ...sized, equity: { model: 'satellite', seats: 2, seat_value: 100 }, table: { other_stacks: [400, 100] } },
-  'fgs without blinds': { ...sized, ...three, equity: { model: 'fgs', payouts: pay } }, 'fgs, big blind only': { ...sized, equity: { model: 'fgs', payouts: pay }, table: { ...three.table, big_blind: 20 } },
+  'fgs without blinds': { ...sized, ...three, equity: { model: 'fgs', payouts: pay } }, 'fgs, big blind only': { ...sized, equity: { model: 'fgs', payouts: pay }, table: { ...three.table}, big_blind: 20 },
   'fgs of two': { ...sized, equity: { model: 'fgs', payouts: [60, 40] } }, // (Its 60 steps for three players take minutes.)
   'continuation of two': { ...sized, equity: { model: 'continuation', payouts: [60, 40] } }, 'continuation of three, 6 steps': { ...sized, ...three, equity: { model: 'continuation', payouts: pay, steps: 6 } },
 };

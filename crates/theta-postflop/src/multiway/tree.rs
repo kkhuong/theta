@@ -117,12 +117,12 @@ impl Act {
     }
 }
 
-/// `u` units in chips of `chip` units (a power of ten), without trailing zeros.
+/// `u` units in chips of `chip` units, without trailing zeros, six decimals at most.
 pub fn fmt_units(u: i64, chip: i64) -> String {
     if u % chip == 0 {
         format!("{}", u / chip)
     } else {
-        let s = format!("{:.*}", chip.ilog10() as usize, u as f64 / chip as f64);
+        let s = format!("{:.*}", chip.ilog10().min(6) as usize, u as f64 / chip as f64);
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     }
 }

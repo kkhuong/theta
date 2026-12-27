@@ -108,7 +108,7 @@
           "stopped_by": "target",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         },
         "root": {
@@ -927,7 +927,7 @@
         "  All-in 60               0.0%   EV 23.823",
         "OOP 237.0 combos, EV 10.019, equity 0.523   IP 229.0 combos, EV 9.981, equity 0.477",
         "EQR (EV as a share of the pot / (equity x P)): OOP 95.8% (P 20)   IP 104.6% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {

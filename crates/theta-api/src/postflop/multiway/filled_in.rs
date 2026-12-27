@@ -1,6 +1,8 @@
 //! A call with 3+ players read into the full list of its inputs ([`super::inputs`]): the only place here that knows a default.
 
+use super::amounts::{parts_of_steps, whole};
 use super::*;
+use theta_study::spots::blinds::{self, Blinds};
 
 /// The amounts of chips of a call that the engine keeps in whole units, by name.
 pub(super) fn amounts(args: &Value) -> Result<Vec<(String, f64)>, String> {
@@ -22,7 +24,6 @@ pub(super) fn amounts(args: &Value) -> Result<Vec<(String, f64)>, String> {
     let equity = &args["equity"];
     let parts = [
         ("caps", &args["caps"], &["max_bet", "max_bet_total", "bet_increment", "min_bet"][..]),
-        ("blinds", &args["blinds"], &["big_blind", "small_blind", "ante"]),
         ("next_level", &equity["next_level"], &["big_blind", "small_blind", "ante"]),
         ("rake", &args["rake"], &["cap"]),
         ("rake", &equity["rake"], &["cap"]),
@@ -32,6 +33,12 @@ pub(super) fn amounts(args: &Value) -> Result<Vec<(String, f64)>, String> {
             // A rake cap of a million chips is no cap: it does not say how finely the hand is counted.
             add(&format!("{part}.{k}"), num(v, k)?.filter(|x| part != "rake" || *x < 1e6));
         }
+    }
+    // Chips are counted as finely as the blinds need where the next hands are played, and only there.
+    if equity["model"] == "fgs" {
+        let blinds = Blinds::of(args)?;
+        out.extend([("big_blind".into(), blinds.big), ("small_blind".into(), blinds.small)]);
+        out.extend(blinds.ante.map(|x| ("ante".into(), x)));
     }
     Ok(out)
 }
@@ -226,8 +233,11 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         }
     }
     theta_study::spots::resolved::countable(given.iter().map(|x| x.1.abs()), grain)?;
-    let warnings = theta_study::equity::rounding_warnings(&given, grain);
-    let units = |chips: f64| grain.units(chips);
+    let parts = parts_of_steps(args, &given, grain)?;
+    let count = grain.per_chip() * parts;
+    let unheld: Vec<_> = given.into_iter().filter(|(_, x)| parts == 1 || !whole(x * count as f64)).collect();
+    let mut warnings = theta_study::equity::rounding_warnings(&unheld, grain);
+    let units = |chips: f64| if parts == 1 { grain.units(chips) } else { (chips * count as f64).round() as i64 };
     let n = players.len();
     if !(2..=4).contains(&n) {
         return Err("2 to 4 players".into());
@@ -272,7 +282,7 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         allin_threshold: num(args, "allin_threshold")?.unwrap_or(0.0),
         caps,
         round_to: units(num(args, "round_to")?.unwrap_or(1.0)).max(1),
-        chip: grain.per_chip(),
+        chip: count,
         sit_out,
         iso_swaps: [false; 6],
     };
@@ -326,20 +336,21 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         }
         None => None,
     };
-    let blinds = args.get("blinds").cloned().unwrap_or(json!({}));
-    let bb = units(num(&blinds, "big_blind")?.unwrap_or(1.0));
-    let sb = units(num(&blinds, "small_blind")?.unwrap_or(grain.chips(bb) / 2.0));
-    let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
-    if bb <= 0 || sb < 0 || ante < 0 {
-        return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: a big blind above 0, a small blind and an ante of at least 0"));
+    if args.as_object().is_some_and(|a| a.contains_key("blinds")) {
+        return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: small_blind, big_blind, ante and ante_type are given by themselves, beside pot"));
+    }
+    let blinds = Blinds::of(args)?;
+    let next_hands = matches!(model, EquityModel::Fgs { .. });
+    if next_hands && !blinds.named {
+        warnings.push(json!({"code": "blinds_not_given", "message": blinds::not_named()}));
+    }
+    if next_hands && blinds.ante.is_none() {
+        warnings.push(json!({"code": "ante_not_given", "message": blinds::NO_ANTE}));
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
-    let mut setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode()).with_grain(grain);
-    if let Some(kind) = blinds.get("ante_type").filter(|k| !k.is_null()) {
-        let kind: theta_study::equity::AnteKind = serde_json::from_value(kind.clone()).map_err(|e| format!("blinds.ante_type: {e}"))?;
-        setup.ante_type = kind.into();
-    }
+    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+    setup.ante_type = blinds.ante_type.into();
     setup.moving_button = match args.get("moving_button").filter(|b| !b.is_null()) {
         Some(b) => b.as_bool().ok_or("'moving_button' is true or false")?,
         None => false,
@@ -350,6 +361,6 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         None => (format!("Seat {}", at + 1), "table.table_stacks".into()),
     })?;
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
-    let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds_given: !blinds["big_blind"].is_null(), rake, folds };
+    let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
     Ok((inputs::Inputs::of(read)?, warnings))
 }

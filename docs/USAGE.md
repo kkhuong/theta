@@ -611,10 +611,14 @@ back, with the same numbers, the next time their handle is used.
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
+- **Blinds and ante** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own. `ante`, 0 for none, and `ante_type`, `nash`'s; left out: not known): 1/3, 3/5 and 2500/5000 are given as they are, with every other
+  amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV and ICM they change no answer (the ante's chips are in the pot already). FGS and the continuation
+  model play the next hands at them (and say so where they, or the ante, are not given; `ante: 0` is an answer), and `seats` reads the depth of its charts by them. The same fields stand at the top of
+  `postflop_solve_multiway` and in the `spot` of every operation that takes one.
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
-  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
-  `big_blind` / `small_blind` / `ante` for FGS. A progressive bounty's `bounties` are then in the order OOP, IP, others.
+  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks). The blinds
+  and the ante are the spot's. A progressive bounty's `bounties` are then in the order OOP, IP, others.
   **FGS and the continuation model need the seating** with three or more players at the table, because they play the next hands and the blinds move
   on from where everyone sits (below); without it the solve is refused.
   Every terminal's end state is valued once by theta-preflop (the same valuation as preflop) and the engine solves the
@@ -632,7 +636,7 @@ back, with the same numbers, the next time their handle is used.
 
       theta --json call postflop_solve '{"board":"Ks8d4c2h7s","pot":450,"stack":500,"oop_range":"22+,A2s+,KTs+","ip_range":"22+,A2+,K9+",
         "bets":{"river":{"bet":"75,a","raise":"a"}},"equity":{"model":"fgs","payouts":[50,30,20]},
-        "table":{"table_stacks":[500,700,400,500],"seats":[3,1],"big_blind":100,"small_blind":50,"ante":12.5}}'
+        "table":{"table_stacks":[500,700,400,500],"seats":[3,1]},"small_blind":50,"big_blind":100,"ante":12.5}'
 
   With `table_stacks`, `bounties` are in its order, and `stacks` can be left out. With two players at the table nothing
   is needed: IP is the button and small blind, OOP the big blind. `ante_type` (`bb_blind_first`, `bb_ante_first`) and
@@ -652,7 +656,7 @@ back, with the same numbers, the next time their handle is used.
   token `b7.50`.
 - **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-preflop's semantics: sizes above
-  a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7.
+  a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
 
 - **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
   weaker, so high cards stay in the deck a little more often). Name the folded players' folding ranges and every
@@ -681,9 +685,9 @@ back, with the same numbers, the next time their handle is used.
 
   `seats` says where the players of typed ranges sat, and the charts give the rest:
 
-      "seats":{"oop":"BB","ip":"BTN","big_blind":100}                      // the spot's chips per big blind (or "depth_bb":20)
+      "seats":{"oop":"BB","ip":"BTN"},"small_blind":50,"big_blind":100       // the spot's own blinds (or in seats "depth_bb":20)
       "seats":{"oop":"CO","ip":"BTN","players":6,"depth_bb":40,"pot_type":"3bet"}
-      "seats":{"in_pot":["SB","BB","BTN"],"big_blind":100}                 // 3 players
+      "seats":{"in_pot":["SB","BB","BTN"]},"small_blind":50,"big_blind":100  // 3 players
 
   The stacks before the flop (behind plus an even share of the pot) pick the chart. `players` is the pot's players and
   `table.other_stacks` when those are given, else 8 (9 with U9 in the pot). `pot_type` `auto` reads the pot: up to 2bb a player
@@ -1692,7 +1696,7 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
     cargo run --release -p theta-api --example multiway_bench_eval -- spot.json   # times the showdown evaluators
 
 A player's `range` is text or `{"gtow": {file, line, actor}}`. `bunching` and `seats` are section 9's (three `{"gtow"}` ranges at one
-closed line, or `"seats":{"in_pot":["CO","BTN","BB"],"big_blind":1}`, turn it on by themselves); multiway
+closed line, or `"seats":{"in_pot":["CO","BTN","BB"]}` with `big_blind`, turn it on by themselves); multiway
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
 the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`. A `method` of
 `exact` or `separable` (2-player methods) is solved with `marginal` too, on the CPU and the GPU; the answer's `bunching.method` says `marginal`. A spot in which
@@ -1743,8 +1747,8 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   `caps: {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1, "min_bet": null, "max_bet_total": null}`
   with section 7's meaning (Washington: bet + 3 raises, $300 max wager).
 - **Tournaments:** `equity` exactly as for `nash` (section 6); `others` (stacks of the seats not in the hand) or
-  `table_stacks` + each player's `seat` (`fgs` needs these; with `blinds`: `big_blind`, `small_blind`, `ante`, `ante_type`, and
-  `moving_button`, for the next hands); bounty lists in table order. Example:
+  `table_stacks` + each player's `seat` (`fgs` needs these; with `small_blind`, `big_blind`, `ante`, `ante_type` and
+  `moving_button` for the next hands); bounty lists in table order. Example:
   `"equity": {"model": "icm", "payouts": [40,25,15,10,6,4], "bounty": {"type": "progressive", "bounties": [10,10,10,10,10,10]}},
   "others": [20, 15, 50]`. EVs are then in the payout unit.
 - **Node locks:** `locks: [{"line": "x-b3", "player": "CO", "strategy": {"x": "AA,KK", "b9": "QQ"}, "combos": null,

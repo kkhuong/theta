@@ -101,13 +101,14 @@ pub(crate) fn rake_in_a_fingerprint(fraction: f64, cap: f64, folds: bool) -> [u8
 }
 
 /// The game as it was built, in one number that is the same on every machine and in every version (docs/reference/saves.md): SHA-256 over, in this
-/// order, the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake ([`rake_in_a_fingerprint`]), and per decision in file order its path, the
+/// order, the poker game (`theta_runtime::poker`), the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake ([`rake_in_a_fingerprint`]), and per decision in file order its path, the
 /// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. Amounts of chips are whole millionths (i64): how a
 /// program adds up a third of a blind changes no game. What the ends pay is not
 /// in it: tournament values come from functions whose last bit differs between machines.
 fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) -> String {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
+    h.update(theta_runtime::poker::in_a_fingerprint());
     game.cfg.board.iter().for_each(|&c| h.update(crate::cards::card_str(c)));
     h.update([0]);
     for p in 0..2 {
@@ -130,6 +131,12 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
         });
     }
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// [`fingerprint`] of a game that is not saved.
+pub fn fingerprint_of(game: &Game) -> String {
+    let inst = instances(game);
+    fingerprint(game, &decisions(game, &inst))
 }
 
 /// The line below `line` after `name`.

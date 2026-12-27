@@ -877,7 +877,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 2,
         "flops_by_storage": {
@@ -1016,7 +1016,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (77%), Air (9%), Draws (7%).",
         "  IP's checks come mostly from Middle and weak pairs (63%), Overpair / top pair (14%), Air (12%).",
         "2 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  least exact flop by its weaker side: As8s3d, 0.08% of the pot (weaker side: out of position, 0.09%)",
         "  all            OOP: Check 3%, Bet 50% 97% | IP after check: Check 56%, Bet 50% 21%, All-in 23%",
@@ -2893,7 +2893,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 1,
         "flops_by_storage": {
@@ -3032,7 +3032,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (77%), Air (9%), Draws (8%).",
         "  IP's checks come mostly from Middle and weak pairs (91%), Air (8%), Overpair / top pair (1%).",
         "1 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): As8s3d",
         "  least exact flop by its weaker side: As8s3d, 0.08% of the pot (weaker side: out of position, 0.09%)",
         "  all            OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
@@ -4063,7 +4063,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 2,
         "flops_by_storage": {
@@ -4212,7 +4212,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (79%), Middle and weak pairs (16%), Draws (2%).",
         "  IP's checks come mostly from Middle and weak pairs (39%), Overpair / top pair (39%), Air (12%).",
         "2 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  least exact flop by its weaker side: As8s3d, 1.54% of the pot (weaker side: in position, 1.86%)",
         "  all            OOP: Check 16%, Bet 33% 67%, Bet 75% 16% | IP after check: Check 95%, Bet 33% 4%, Bet 75% 1%, All-in 0%",
@@ -4807,7 +4807,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 1,
         "flops_by_storage": {
@@ -4945,7 +4945,7 @@
         "  IP (after a check) bets b50 35% of the time (35% in all); checks 65% of the time.",
         "  IP's checks come mostly from Middle and weak pairs (48%), Overpair / top pair (21%), Overcards / high card (16%).",
         "1 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c",
         "  least exact flop by its weaker side against the model: Kh7d2c, 0.00% of the pot",
         "  all            OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
@@ -5053,7 +5053,7 @@
         "unseparable": 0,
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "narrow_fold_flops": null
       },
@@ -5063,7 +5063,7 @@
         "  always 33.0%: loses 0.081 a hand",
         "  always 100.0%: loses 0.000 a hand",
         "  0 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {
@@ -5124,7 +5124,7 @@
         "unseparable": 1,
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "narrow_fold_flops": null
       },
@@ -5134,7 +5134,7 @@
         "  always 50.0%: loses 0.000 a hand",
         "  always 100.0%: loses 0.001 a hand",
         "  1 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     }
   ]

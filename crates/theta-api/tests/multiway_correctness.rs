@@ -391,11 +391,7 @@ fn fgs_needs_the_seating() {
     let with = |key_: &str, v: Value| {
         let mut args = spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
         seated(&mut args, [4, 1, 2]);
-        args["blinds"] = json!({"big_blind": 10, "small_blind": 5, "ante": 2});
-        match key_ {
-            "ante_type" => args["blinds"]["ante_type"] = v,
-            _ => args[key_] = v,
-        }
+        args.as_object_mut().unwrap().extend([("big_blind", json!(10)), ("small_blind", json!(5)), ("ante", json!(2)), (key_, v)].map(|(k, v)| (k.to_string(), v)));
         parse(&args).map(|p| p.payoff.table(&key([40.0, 40.0, 0.0], [false, false, true]), &mut Default::default()).unwrap())
     };
     let plain = with("moving_button", Value::Null).ok().unwrap();
@@ -417,9 +413,9 @@ fn negative_amounts_are_refused() {
     let mut a = base.clone();
     a["players"][0]["invested"] = json!(-5);
     bad.push(a);
-    for blinds in [json!({"big_blind": -1}), json!({"big_blind": 0}), json!({"big_blind": 2, "small_blind": -1}), json!({"big_blind": 2, "ante": -0.5})] {
+    for blinds in [json!({"big_blind": -1}), json!({"big_blind": 0}), json!({"big_blind": 2, "small_blind": -1}), json!({"big_blind": 2, "ante": -0.5}), json!({"small_blind": 1}), json!({"blinds": {"big_blind": 2}})] {
         let mut a = base.clone();
-        a["blinds"] = blinds;
+        a.as_object_mut().unwrap().extend(blinds.as_object().unwrap().clone());
         bad.push(a);
     }
     for args in bad {

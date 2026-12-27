@@ -210,7 +210,7 @@ pub struct Estimate {
     /// Hands of OOP and IP that miss the board.
     pub hands: [usize; 2],
     /// Peak resident bytes with f32 storage (`Game::new`) and 16-bit storage
-    /// (`Game::new_compressed`).
+    /// (`BuildOptions::compressed`).
     pub bytes_uncompressed: u64,
     pub bytes_compressed: u64,
     /// The same for the suit-isomorphic build (`Game::with_options`, `BuildOptions::default()`;

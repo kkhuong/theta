@@ -74,3 +74,26 @@ The words of a file are counted before they are read as values (`stored::words`,
 A third reader's points: a changed bounty or folded hands opened without a word (`all_in_won_by`; `settings.results` for three and more too); a solve that went on took today's target, checks, samples and guard (`settings.target`); one uncapped rake had two fingerprints; raises of 0.01 % without a limit overflowed the stack, with two players also; every stretch of solving was an entry of its own in `solved_with`, as the free memory was part of it.
 A solve that goes on looks at its accuracy as its file says (`settings.target`: `check_every`, `check_timing`, the spike guard; two players too), and a step typed for the first solve holds when it is solved on. A note on opening no longer takes the place of the comparison of the results.
 Not done: solving 5 and more; an `averaging` field of its own (`method.algorithm` says it); turns of four players beyond one small file.
+
+## Step 11: one setup for every program
+
+The tree, hands and rake of the list lie in the engine's crate now (`theta-postflop/src/inputs.rs`, three and more `multiway/inputs.rs`), each with one function that checks and builds the game. A solve, a file, the flops of realization and of the
+leaf nets' labels (two players and three), the size by which their device is chosen, and Play's turns and rivers all go through it. `scripts/setup_places.txt` has no setup of its own left but the parked `.cfr`; Play before the flop and on it is a matrix
+game, no postflop spot, and is listed as that. A program that solves many spots of its own: `resolved::Parts` -> `Inputs::of_parts` -> `Inputs::game`, `save::fingerprint_of` (`a_game_of_the_list_is_the_one_a_call_solves`).
+
+What was compared: `theta-play/tests/setup_bits.rs` (by hand, release, one thread, Linux x86-64), recorded twice before and once after: flops with chips, rake, ICM, a value curve, turn subgames, three players, the devices' sizes, Play's turns and rivers.
+The same bytes. Times: no part slower (a flop of 3 s 3 s, Play's river built in 0.02 to 0.04 ms as before; single runs on a shared machine, not a benchmark).
+
+One number changed on purpose: PioSolver's `set_rake` reads 32-bit numbers, so 5 % was 0.05000000074505806 in a two-player solve and 0.05 with three. Theta's kernel has the list's number now: a pot of 100 with 5 % and no cap gives OOP 40.93996487, was 40.93998525.
+Raked two-player files have another fingerprint for it. Pio's own algorithms keep Pio's number. The other 106 reference spots are the same to the bit.
+Every raked spot whose cap does not bind can move in its last digits like this: the two rakes differ by 0.00000007 chips in a pot of 100, and rounding sends two unfinished solves (20 iterations here, 3 % from the end) different ways.
+Solved on, both numbers meet, which is the proof that the new one is no error: OOP after 20 / 200 / 2,000 / 20,000 iterations 40.93996 / 41.93601 / 41.95369 / 41.952748 with 0.05 and 40.93999 / 41.94145 / 41.95360 / 41.952744 with the old number; the last two are 0.000004 apart where the solve is 0.00007 chips from the end.
+A spot of Pio's own algorithms is solved with the 32-bit number, so its list says that one (`Rake::as_pio_reads`), and a save compares the game's rake with the list's to the bit: after a `set_rake` through `upi` a file of Theta's kernel was written that never opened (`a_file_opens_with_the_rake_its_game_has`).
+
+## Step 12: the poker game's name
+
+A file said nowhere that it is of no-limit hold'em; a later Theta that also solves PLO could not have told its files from today's. Two fields in every list, in the summary and in the fingerprint: `poker_game` "holdem", `betting` "no_limit" (`theta-runtime/src/poker.rs`).
+- Who else reads it: the three readers of a list (two players, more, before the flop) and the three fingerprints. The `.cfr` settings file and the API's calls have nothing new.
+- What would be silent: another game's file read as hold'em. So the name is looked at before the list is read, the answer names the game ("This Theta does not solve PLO4") and says the file is whole. A missing name is refused by the field's name.
+- What moves: every fingerprint, once. The 108 reference spots are the same to the bit; the 48 files are recorded again.
+- Which test notices: `theta-api/tests/poker_game.rs`, for each kind: known, other, missing, and the fingerprint computed from the file's own words.

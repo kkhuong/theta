@@ -29,7 +29,7 @@ fn models() -> Vec<(&'static str, Value)> {
 /// `device`'s arguments for one model. Preflop order LJ HJ CO BTN SB BB; SB, BB and CO see the flop.
 fn spot(equity: &Value, device: &str) -> Value {
     json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": 300, "check_every": 300, "threads": 2, "device": device, "compress": false,
-        "table_stacks": [20, 45, 60, 110, 40, 25], "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 1}, "equity": equity,
+        "table_stacks": [20, 45, 60, 110, 40, 25], "big_blind": 1, "small_blind": 0.5, "ante": 1, "equity": equity,
         "players": [{"name": "SB", "stack": 40, "seat": 4, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"},
             {"name": "BB", "stack": 25, "seat": 5, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
             {"name": "CO", "stack": 60, "seat": 2, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
