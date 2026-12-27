@@ -432,6 +432,7 @@ impl Game {
         }
         let pieces: Vec<Piece> = if batched && self.t.bunching.as_deref().is_none_or(|b| b.method == crate::bunching::BunchingMethod::Marginal) {
             // Many pieces per walk (`fast::why_walk`); the same numbers as the piece walks.
+            let hmask = fast::why_walk::masks(&self.t, p);
             orbits
                 .par_chunks(WHY_BATCH)
                 .flat_map_iter(|batch| {
@@ -441,18 +442,17 @@ impl Game {
                         members.extend(m.iter().map(|&j| j as u32));
                         off.push(members.len());
                     }
-                    let (mmask, hmask) = fast::why_walk::masks(&self.t, p, &members);
-                    let cols = fast::why_walk::Cols { members: &members, off: &off, mmask: &mmask, hmask: &hmask };
+                    let cols = fast::why_walk::Cols::new(&self.t, p, members.clone(), &off, &hmask);
                     let k = batch.len();
                     let r: Vec<f32> = members.iter().map(|&j| reach_o[j as usize]).collect();
                     let mut b = vec![0f32; k * np];
-                    fast::why_walk::walk(&self.t, &a.children[base], p, &cols, &r, pay, &mut b);
+                    fast::why_walk::walk(&self.t, &a.children[base], p, &cols, &r, pay, &self.apart, &mut b);
                     let (rows, folded): (Vec<Vec<f32>>, Vec<Option<Vec<f32>>>) = (0..nr)
                         .map(|q| {
                             let rk: Vec<f32> = members.iter().map(|&j| reach_o[j as usize] * sigma_o[q * no + j as usize]).collect();
                             let walk = |node: &Node| {
                                 let mut out = vec![0f32; k * np];
-                                fast::why_walk::walk(&self.t, node, p, &cols, &rk, pay, &mut out);
+                                fast::why_walk::walk(&self.t, node, p, &cols, &rk, pay, &self.apart, &mut out);
                                 out
                             };
                             (walk(after(q)), folds[q].map(walk))

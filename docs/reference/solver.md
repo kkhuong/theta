@@ -1534,4 +1534,5 @@ read-back, an old file. A compact save made before the tie, or one with separabl
 exploitability (solve it again to improve it). `Game::left_out_walks` counts such cards: more after a check than before it
 means matching hands were played differently. The swap tables, the cards of every deal and the bunching weights of twin
 boards are checked when a game is built, before a file goes into it and when bunching is set (`Game::verify_twins`); a
-mismatch is an error. Not measured this way yet: "trust the read", WHY's batched pieces, and 3-way pots.
+mismatch is an error. Since 2026-12-25 pots with three and four players are measured this way too, since 2026-12-27 "trust the read" (the read's
+and the free villain's reach each on its own) and WHY's batched pieces.

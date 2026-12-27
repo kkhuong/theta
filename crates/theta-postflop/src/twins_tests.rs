@@ -294,6 +294,53 @@ fn parted_twins_with_skipped_cards() {
     }
 }
 
+/// WHY with twins apart: the batched walk gives the piece walks' split, and a hand's gain is the one it has with every suit written out. Tied, no
+/// left-out card is walked on its own.
+#[test]
+fn why_is_measured_as_twins_play() {
+    for (board, storage, extra) in [("Ks7s2c4c", "f32", "chips"), ("8s6s5s2s", "16bit", "icm"), ("7s7d2c2h", "compact", "marginal"), ("Ks7s2s", "f32", "marginal"), ("Ks7s2c4c", "skipped", "chips")] {
+        let skipped = storage == "skipped";
+        let mut g = game(board, if skipped { "f32" } else { storage }, extra, !skipped);
+        g.set_fast_isomorphism(skipped);
+        (0..5).for_each(|_| g.iterate());
+        let split = |g: &Game, path: &str, pieces: bool| {
+            let a = g.strategy_at(path).unwrap().0;
+            let groups = vec![0; g.t.hands[1 - a].len()];
+            if pieces { g.why_by_pieces(path, None, None, &groups) } else { g.why(path, None, None, &groups) }.unwrap()
+        };
+        split(&g, "r:0", false);
+        assert_eq!(g.left_out_walks(), 0, "{board} {storage}: tied twins are read from each other");
+        part(&mut g);
+        for path in ["r:0", "r:0:c"] {
+            let before = g.left_out_walks();
+            let said = split(&g, path, false);
+            assert!(g.left_out_walks() > before, "{board} {storage} {path}: went unnoticed");
+            let reference = split(&g, path, true);
+            let mut full = game(board, if skipped { "f32" } else { storage }, extra, !skipped);
+            full.set_fast_isomorphism(skipped);
+            (0..5).for_each(|_| full.iterate());
+            part(&mut full);
+            if skipped {
+                full.sync_isomorphic();
+                full.set_fast_isomorphism(false);
+            } else {
+                full.expand_isomorphic();
+            }
+            let truly = split(&full, path, false);
+            let unit = if g.payoff.is_some() { 100.0 } else { g.cfg.pot };
+            let mut checked = 0;
+            for h in (0..said.gain.len()).filter(|&h| truly.gain[h].is_finite()) {
+                assert!((said.gain[h] - truly.gain[h]).abs() < 1e-4 * unit, "{board} {storage} {path} hand {h}: gains {}, with every suit written out {}", said.gain[h], truly.gain[h]);
+                for (x, y) in said.parts[h].iter().zip(&reference.parts[h]) {
+                    assert!((x - y).abs() < 1e-4 * unit, "{board} {storage} {path} hand {h}: a part of {x}, {y} piece by piece");
+                }
+                checked += 1;
+            }
+            assert!(checked > 5, "{board} {storage} {path}: {checked}");
+        }
+    }
+}
+
 /// A file whose twins differ (an old solve) shows the true number when it is opened.
 #[test]
 fn an_opened_file_shows_its_true_gain() {

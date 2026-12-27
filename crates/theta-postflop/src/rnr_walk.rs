@@ -13,13 +13,15 @@
 //! The arithmetic of a hero decision is `walk`'s, step for step, so that `p = 0` is the
 //! unlocked solve and `p = 1` the locked solve (tests in `solver/rnr.rs`). 16-bit storage and
 //! the fast isomorphism are not supported here (`Game::set_trust` refuses or turns them off);
-//! a reduced (isomorphic) tree is fine: its mirrors are summed by `chance_sum` as in `walk`.
+//! a reduced (isomorphic) tree is fine: its mirrors are summed by `chance_sum` as in `walk`, and the two walks that measure
+//! ask first whether suit twins come to the deal alike, in each block (`left_out_cards`), as `br_walk` does.
 
 use rayon::prelude::*;
 
 use super::super::rnr::Alt;
-use super::{add_incentives, average_into, average_of, chance_sum, fold_terminal, no_reach, regret_match_into, showdown_terminal, Buf, Discount, Own, Pay, Tables};
-use crate::tree::Node;
+use super::{add_incentives, average_into, average_of, chance_sum, fold_terminal, no_reach, opponent_swap, regret_match_into, showdown_terminal, Buf, Discount, Measure, Own, Pay, Tables};
+use crate::tree::{ChanceNode, Node};
+use crate::twins::left_out;
 
 /// The opponent reach of `trav` at a terminal: the two blocks summed (`k = 2`) or the one.
 fn summed(reach_o: &[f32], n_o: usize) -> Buf {
@@ -60,6 +62,17 @@ fn deal_opp(g: &Tables, trav: usize, c: u8, reach_o: &[f32]) -> Buf {
         }
     }
     ro
+}
+
+/// At a deal of a measuring walk for `trav`: the left-out cards whose twin does not stand for them, each valued by
+/// `walk(the twin's place, the reach)` (`twins::left_out`). Every block of `reach_o` is an opponent of its own: the two types of
+/// villain play apart from here on, so two that part twins the opposite way are not alike, whatever their sum.
+fn left_out_cards(g: &Tables, trav: usize, ch: &ChanceNode, reach_o: &[f32], apart: &std::sync::atomic::AtomicU64, walk: impl Fn(usize, &[f32]) -> Buf + Sync) -> Own<Buf> {
+    if ch.mirrors.is_empty() {
+        return Own::NONE;
+    }
+    let blocks: Vec<&[f32]> = reach_o.chunks_exact(g.hands[1 - trav].len()).collect();
+    left_out(&blocks, |_, k| opponent_swap(g, trav, k), ch.mirrors.iter().copied(), apart, |m, swapped| walk(m.rep, &swapped.concat()))
 }
 
 fn chance_children(alt: &Alt) -> &[Alt] {
@@ -312,9 +325,10 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
 }
 
 /// The hero's values against the two villain types at their AVERAGE strategies (`reach_o` in
-/// two blocks): his own average strategy (`br = false`) or his best response (`br = true`,
-/// locked hero hands keep their lock), as `br_walk`.
-pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: usize, reach_o: &[f32], pay: Pay<'_>, br: bool, out: &mut [f32]) {
+/// two blocks): his own average strategy (`how.avg`) or his best response
+/// (locked hero hands keep their lock), as `br_walk`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
     let pruned = !matches!(node, Node::Action(a) if a.player == hero);
     if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
         out.fill(0.0);
@@ -327,14 +341,20 @@ pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: u
         (Node::Chance(ch), Alt::Chance(kids)) => {
             let n = out.len();
             let mut cfv = Buf::new(ch.cards.len() * n);
-            ch.par_children(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| {
+            let one = |c: u8, child: crate::rivers::Child<'_>, ak: &Alt, reach_o: &[f32], row: &mut [f32]| {
                 let ro = deal_opp(g, hero, c, reach_o);
-                child.with(|child| hero_values(g, child, ak, hero, &ro, pay.deal(c), br, row));
+                child.with(|child| hero_values(g, child, ak, hero, &ro, pay.deal(c), how, row));
                 for &h in &g.card_hands[hero][c as usize] {
                     row[h as usize] = 0.0;
                 }
+            };
+            ch.par_children(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| one(c, child, ak, reach_o, row));
+            let own = left_out_cards(g, hero, ch, reach_o, how.apart, |rep, ro| {
+                let mut row = Buf::new(n);
+                one(ch.cards[rep], ch.child(rep), &kids[rep], ro, &mut row);
+                row
             });
-            let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors, &Own::NONE);
+            let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors, &own);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -347,13 +367,13 @@ pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: u
             let par = a.board.len() < crate::kernel::split_below() && n_act > 1;
             let mut cfv = Buf::new(n_act * nt);
             if p == hero {
-                let run = |(row, (child, ak)): (&mut [f32], (&Node, &Alt))| hero_values(g, child, ak, hero, reach_o, pay, br, row);
+                let run = |(row, (child, ak)): (&mut [f32], (&Node, &Alt))| hero_values(g, child, ak, hero, reach_o, pay, how, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(kids.par_iter())).for_each(run);
                 } else {
                     cfv.chunks_mut(nt).zip(a.children.iter().zip(kids.iter())).for_each(run);
                 }
-                combine_own(a, &cfv, n, nt, br, out);
+                combine_own(a, &cfv, n, nt, !how.avg, out);
             } else {
                 let mut s_read = Buf::new(n_act * n);
                 average_of(a, n, &mut s_read);
@@ -367,7 +387,7 @@ pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: u
                         row[n + h] = s_free[k * n + h] * reach_o[n + h];
                     }
                 }
-                let run = |(row, ((child, r), ak)): (&mut [f32], ((&Node, &[f32]), &Alt))| hero_values(g, child, ak, hero, r, pay, br, row);
+                let run = |(row, ((child, r), ak)): (&mut [f32], ((&Node, &[f32]), &Alt))| hero_values(g, child, ak, hero, r, pay, how, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(reach.par_chunks(2 * n)).zip(kids.par_iter())).for_each(run);
                 } else {
@@ -380,9 +400,10 @@ pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: u
     }
 }
 
-/// The free villain's values against the hero's average strategy: his own average (`br =
-/// false`) or a best response with no lock anywhere of his (`br = true`).
-pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, villain: usize, reach_o: &[f32], pay: Pay<'_>, br: bool, out: &mut [f32]) {
+/// The free villain's values against the hero's average strategy: his own average
+/// (`how.avg`) or a best response with no lock anywhere of his.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, villain: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
     let pruned = !matches!(node, Node::Action(a) if a.player == villain);
     if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
         out.fill(0.0);
@@ -395,14 +416,20 @@ pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, vill
         (Node::Chance(ch), Alt::Chance(kids)) => {
             let n = out.len();
             let mut cfv = Buf::new(ch.cards.len() * n);
-            ch.par_children(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| {
+            let one = |c: u8, child: crate::rivers::Child<'_>, ak: &Alt, reach_o: &[f32], row: &mut [f32]| {
                 let ro = deal_opp(g, villain, c, reach_o);
-                child.with(|child| villain_values(g, child, ak, villain, &ro, pay.deal(c), br, row));
+                child.with(|child| villain_values(g, child, ak, villain, &ro, pay.deal(c), how, row));
                 for &h in &g.card_hands[villain][c as usize] {
                     row[h as usize] = 0.0;
                 }
+            };
+            ch.par_children(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| one(c, child, ak, reach_o, row));
+            let own = left_out_cards(g, villain, ch, reach_o, how.apart, |rep, ro| {
+                let mut row = Buf::new(n);
+                one(ch.cards[rep], ch.child(rep), &kids[rep], ro, &mut row);
+                row
             });
-            let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors, &Own::NONE);
+            let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors, &own);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -415,13 +442,13 @@ pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, vill
             let par = a.board.len() < crate::kernel::split_below() && n_act > 1;
             let mut cfv = Buf::new(n_act * nt);
             if p == villain {
-                let run = |(row, (child, ak)): (&mut [f32], (&Node, &Alt))| villain_values(g, child, ak, villain, reach_o, pay, br, row);
+                let run = |(row, (child, ak)): (&mut [f32], (&Node, &Alt))| villain_values(g, child, ak, villain, reach_o, pay, how, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(kids.par_iter())).for_each(run);
                 } else {
                     cfv.chunks_mut(nt).zip(a.children.iter().zip(kids.iter())).for_each(run);
                 }
-                if br {
+                if !how.avg {
                     out.copy_from_slice(&cfv[..nt]);
                     for row in cfv[nt..].chunks_exact(nt) {
                         for (o, &c) in out.iter_mut().zip(row) {
@@ -441,7 +468,7 @@ pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, vill
                         *r *= b;
                     }
                 }
-                let run = |(row, ((child, r), ak)): (&mut [f32], ((&Node, &[f32]), &Alt))| villain_values(g, child, ak, villain, r, pay, br, row);
+                let run = |(row, ((child, r), ak)): (&mut [f32], ((&Node, &[f32]), &Alt))| villain_values(g, child, ak, villain, r, pay, how, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(reach.par_chunks(n)).zip(kids.par_iter())).for_each(run);
                 } else {

@@ -9,7 +9,7 @@ use theta_api::postflop::multiway::{parse, solve};
 use theta_postflop::bunching::{Bunching, BunchingMethod, Counting};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{build_without_sums, Algorithm, Game};
-use theta_postflop::multiway::tree::Node;
+use theta_postflop::multiway::tree::{Lock, Node};
 use theta_postflop::multiway::twins::{tested, Ask, Payoff};
 
 const NAMES: [&str; 4] = ["SB", "BB", "CO", "BTN"];
@@ -227,14 +227,18 @@ fn a_flop_is_measured_through_both_deals() {
 /// Solves whose writers forgot to keep twins equal, nothing else touched: what they report is true, however far the twins have gone apart.
 #[test]
 fn solves_without_the_tie_report_what_they_give_up() {
-    for (n, packed) in [(2, false), (3, false), (3, true), (4, false), (4, true)] {
-        let (args, how) = (spot(n, "7s7h7d2c", icm()), How { packed, ..PLAIN });
+    let chips = || json!({"model": "chip_ev"});
+    for (n, packed, equity, bunching) in
+        [(2, false, icm(), false), (3, false, icm(), false), (3, true, icm(), false), (3, false, chips(), false), (3, true, chips(), true), (4, false, icm(), false), (4, true, icm(), false), (4, true, chips(), true)]
+    {
+        let what = format!("{n} players, 16-bit {packed}, {}, bunching {bunching}", equity["model"]);
+        let (args, how) = (spot(n, "7s7h7d2c", equity), How { packed, bunching, ..PLAIN });
         let mut g = build(&args, true, how);
         untie(&mut g.root);
-        (0..400).for_each(|_| g.iterate());
-        let said = is_true(&format!("{n} players, 16-bit {packed}"), &args, &g, how);
-        eprintln!("{n} players, 16-bit {packed}: {said:.4} %, twins up to {:.3} apart, {} cards walked", twin_gap(&g).0, g.left_out_walks());
-        assert!(g.left_out_walks() > 0, "{n} players, 16-bit {packed}: went unnoticed");
+        (0..if n == 4 { 100 } else { 400 }).for_each(|_| g.iterate());
+        let said = is_true(&what, &args, &g, how);
+        eprintln!("{what}: {said:.4} %, twins up to {:.3} apart, {} cards walked", twin_gap(&g).0, g.left_out_walks());
+        assert!(g.left_out_walks() > 0, "{what}: went unnoticed");
     }
 }
 
@@ -345,12 +349,60 @@ fn an_installed_best_response_beside_a_nodelock_is_worth_what_it_says() {
                 mask[g.ctx.hands[0][if second { h } else { first } as usize] as usize] = true;
             }
             let last: Vec<Vec<f32>> = (0..na).map(|i| vec![f32::from(u8::from(i + 1 == na)); 1326]).collect();
-            g.lock("", 0, &last, &mask).unwrap();
+            // (`Game::lock` refuses it: put there by hand.)
+            assert!(g.lock("", 0, &last, &mask).is_err());
+            let Node::Action(a) = &mut g.root else { unreachable!() };
+            let hands = &g.ctx.hands[0];
+            let row = |i: usize| hands.iter().map(move |_| f32::from(u8::from(i + 1 == na)));
+            a.lock = Some(Box::new(Lock { mask: hands.iter().map(|&c| mask[c as usize]).collect(), strategy: (0..na).flat_map(row).collect() }));
             part(&mut g, parted);
             let said = g.install_best_response(0);
             let is = written_out(&args, &g, PLAIN).ev()[0];
             assert!((said - is).abs() < 1e-4, "{n} players, the second twin locked {second}: {said} said, {is} written out");
         }
+    }
+}
+
+/// A nodelock on a reduced tree: on one of two twins, or on both with other rows, it is refused and nothing changes; on both alike it is
+/// taken, and the gain is the real game's. On the full tree any is taken. A file with a refused one is not opened into a reduced tree.
+#[test]
+fn a_nodelock_that_parts_twins_is_refused_on_a_reduced_tree() {
+    use theta_postflop::multiway::save;
+    for (n, packed) in [(3, false), (3, true), (4, false), (4, true)] {
+        let (args, how) = (spot(n, "Ks8s4d7d", json!({"model": "chip_ev"})), How { packed, ..PLAIN });
+        let mut g = build(&args, true, how);
+        let Node::Action(a) = &g.root else { unreachable!() };
+        let (h, first) = a.twins.as_ref().unwrap().0[0];
+        let (h, first, na) = (g.ctx.hands[0][h as usize] as usize, g.ctx.hands[0][first as usize] as usize, a.actions.len());
+        let only = |of: &[usize]| (0..1326).map(|c| of.contains(&c)).collect::<Vec<bool>>();
+        let bets = |c: usize| (0..na).map(|i| (0..1326).map(|x| f32::from(u8::from((i == 0) == (x == c)))).collect()).collect::<Vec<Vec<f32>>>();
+        let alike = bets(1326);
+        g.lock("", 0, &alike, &only(&[h, first])).unwrap();
+        let locked = |g: &Game| match &g.root {
+            Node::Action(a) => a.lock.as_ref().map(|l| (l.mask.clone(), l.strategy.clone())),
+            _ => None,
+        };
+        let taken = locked(&g);
+        for (rows, mask) in [(&alike, only(&[h])), (&alike, only(&[first])), (&bets(h), only(&[h, first]))] {
+            let e = g.lock("", 0, rows, &mask).expect_err("a lock that parts twins");
+            assert!(e.contains("every suit"), "{e}");
+            assert!(taken.is_some() && locked(&g) == taken, "the lock before it is gone");
+        }
+        (0..60).for_each(|_| g.iterate());
+        let mut full = written_out(&args, &g, how);
+        full.lock("", 0, &alike, &only(&[h, first])).unwrap();
+        let (said, truly) = (g.exploitability().1, full.exploitability().1);
+        assert!(said.iter().zip(&truly).all(|(a, b)| (a - b).abs() < 2e-4) && g.left_out_walks() == 0, "{n} players: {said:?} said, {truly:?} written out");
+        full.lock("", 0, &alike, &only(&[h])).unwrap();
+        // The same in a file (no public call writes one).
+        let Node::Action(a) = &mut g.root else { unreachable!() };
+        let place = g.ctx.hands[0].iter().position(|&c| c as usize == h).unwrap();
+        a.lock.as_mut().unwrap().mask[place] = false;
+        let mut file = std::io::Cursor::new(vec![]);
+        save::save(&g, &json!({}), &mut file, save::Options::default()).unwrap();
+        file.set_position(0);
+        let e = save::install(&mut build(&args, true, how), &mut file).err().expect("a file whose lock parts twins");
+        assert!(e.contains("every suit"), "{e}");
     }
 }
 

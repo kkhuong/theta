@@ -654,6 +654,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
     let no_sums = game.last_iterate;
+    let hands_at = game.ctx.hands.clone();
     let mut paths = paths.into_iter();
     let (mut read, mut chunk) = (vec![].into_iter(), 0);
     for_each_decision(&mut game.root, &mut |a| {
@@ -727,7 +728,10 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         if let Some(acc) = d.acc {
             a.acc = acc;
         }
-        a.lock = d.lock.map(Box::new);
+        a.lock = None;
+        if let Some(l) = d.lock {
+            a.set_lock(l, &path, &hands_at[a.player])?;
+        }
         // Rows re-encoded in 16 bits are dithered hand by hand.
         a.tie();
         Ok(())

@@ -186,6 +186,15 @@ impl Twins {
         Twins(low.iter().enumerate().filter(|&(h, &l)| h as u32 != l).map(|(h, &l)| (h as u32, l)).collect())
     }
 
+    /// The first hand `lock` treats unlike its twin (and the twin), to the bit: one of the two locked alone, or to another row.
+    pub fn parted_by(&self, lock: &Lock) -> Option<(u32, u32)> {
+        let nh = lock.mask.len();
+        self.0.iter().copied().find(|&(h, twin)| {
+            let (h, t) = (h as usize, twin as usize);
+            lock.mask[h] != lock.mask[t] || lock.strategy.chunks_exact(nh).any(|row| row[h].to_bits() != row[t].to_bits())
+        })
+    }
+
     /// Copy the twins' entries in each row of `nh` hands.
     pub fn tie<T: Copy>(&self, rows: &mut [T], nh: usize) {
         for row in rows.chunks_exact_mut(nh) {
@@ -393,6 +402,25 @@ impl ActionNode {
     /// Whether hand `h` of the acting player is nodelocked here.
     pub fn locked(&self, h: usize) -> bool {
         self.lock.as_ref().is_some_and(|l| l.mask[h])
+    }
+
+    /// Puts a nodelock here (`line`), in place of an earlier one. Refused, nothing changed, where it plays suit twins apart on a
+    /// reduced tree (`twins`): the tie would teach one of the two what the other learned, and the rest of the tree
+    /// would be solved as if both were held.
+    pub(super) fn set_lock(&mut self, lock: Lock, line: &str, hands: &[u16]) -> Result<(), String> {
+        if let Some((h, twin)) = self.twins.as_ref().and_then(|t| t.parted_by(&lock)) {
+            let name = |h: u32| {
+                let (a, b) = crate::multiway::showdown::combo_cards_table()[hands[h as usize] as usize];
+                format!("{}{}", crate::cards::card_str(b), crate::cards::card_str(a))
+            };
+            return Err(format!(
+                "the lock at '{line}' does not treat {} as {}, and this tree solves one suit for both: build it with every suit (isomorphism off)",
+                name(h),
+                name(twin)
+            ));
+        }
+        self.lock = Some(Box::new(lock));
+        Ok(())
     }
 
     fn apply_lock(&self, out: &mut [f32]) {

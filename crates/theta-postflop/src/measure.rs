@@ -20,7 +20,7 @@ impl Game {
     /// How many left-out cards the measuring walks of this game (exploitability, EVs) have valued on their own, all told: 0 while
     /// matching hands (suit twins) play alike and every left-out card is read from its twin. Read before and after a check:
     /// more after means the strategy treats matching hands differently, and the check measured it with every suit written
-    /// out, which is what it gives up in the real game. Not counted yet: "trust the read" (`trust_readout`) and WHY's batched pieces.
+    /// out, which is what it gives up in the real game.
     pub fn left_out_walks(&self) -> u64 {
         self.apart.load(std::sync::atomic::Ordering::Relaxed)
     }

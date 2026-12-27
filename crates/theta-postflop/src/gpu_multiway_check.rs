@@ -522,7 +522,7 @@ pub(crate) enum LockAt {
 }
 
 /// Locks the decisions of `at` for the combos `mask` picks. `pure`: 0 % and 100 % (one action always); else each hand's
-/// own mix of all actions. The rows go by the line too, so that a lock on another decision than its own shows. Every lock is made by
+/// own mix of all actions, by its ranks (suit twins alike: a reduced tree takes no other). The rows go by the line too, so that a lock on another decision than its own shows. Every lock is made by
 /// `Game::lock`, as a caller's.
 pub(crate) fn lock_game(g: &mut Game, at: LockAt, mask: &dyn Fn(usize) -> bool, pure: bool) {
     use crate::multiway::tree::Node;
@@ -550,9 +550,11 @@ pub(crate) fn lock_game(g: &mut Game, at: LockAt, mask: &dyn Fn(usize) -> bool, 
         LockAt::Player(q) => *player == q,
     });
     let mask: Vec<bool> = (0..1326).map(mask).collect();
+    let cc = crate::multiway::showdown::combo_cards_table();
+    let ranks = |c: usize| (cc[c].0 / 4) as usize * 13 + (cc[c].1 / 4) as usize;
     for (line, player, na) in found {
         let k = line.bytes().fold(7usize, |k, b| (k * 31 + b as usize) % 10_007);
-        let of = |a: usize, c: usize| if pure { f32::from(u8::from(a == k % na)) } else { 1.0 + ((a * 7 + c + k) % 5) as f32 };
+        let of = |a: usize, c: usize| if pure { f32::from(u8::from(a == k % na)) } else { 1.0 + ((a * 7 + ranks(c) + k) % 5) as f32 };
         let rows: Vec<Vec<f32>> = (0..na).map(|a| (0..1326).map(|c| of(a, c)).collect()).collect();
         g.lock(&line, player, &rows, &mask).unwrap();
     }
@@ -609,7 +611,7 @@ pub(crate) fn check_locks(solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) 
         ("turn, the first street", &|| turn_small().game(false), LockAt::Street, &half, false),
         ("turn, a player everywhere", &|| turn_small().game(false), LockAt::Player(0), &all, false),
         ("reduced turn, both suit twins", &|| turn_iso().game(false), LockAt::Street, &ranks, false),
-        ("reduced turn, one suit twin", &|| turn_iso().game(false), LockAt::First, &one_twin, true),
+        ("turn with suit twins, one of two", &|| turn_iso().game_full(), LockAt::First, &one_twin, true),
         ("river ICM", &|| pays::river_icm().game(false), LockAt::First, &half, false),
         ("river, bounties", &|| pays::river_pko().game(false), LockAt::Player(1), &half, true),
         ("turn, bunching", &|| bunched(&turn_small(), 5), LockAt::First, &half, true),
