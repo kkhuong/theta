@@ -7,14 +7,15 @@ Usage: theta datagen [OPTIONS] <COMMAND>
 
 Commands:
   mixes          The built-in mixes (theta/datagen/mixes.json), blocks and reserved ranges
+  built          What this program is built from, as records name it: the solver id (a hash of everything that can change a label), the commit, target, features and compiler, and the label version it is listed under
   draw           The spots numbers N.. of a mix draw (one canonical JSON line each; the same on every machine)
-  validate       Check records (.jsonl or .jsonl.zst; leafnet_data's lines as mix 0): schema, mix, reserved numbers, block and slot, the spot redrawn, labels finite, accuracy target. Exit 1 when any is refused
+  validate       Check records (.jsonl or .jsonl.zst): schema (an older form is refused by its version), mix, what it was made for, reserved numbers, block and slot, the spot redrawn, labels finite, accuracy target. Exit 1 when any is refused
   check-secret   Check the Hugging Face token (HF_TOKEN) and dataset (HF_DATASET): PASS / FAIL lines with the account and the token's scope, a read of the file list and, with --write, a write probe that commits nothing. Never prints the token
   resolve-check  The re-solve check: validate every record of the shards not checked before (see --previous) and re-solve --percent of them with this build (--device: cpu, gpu, or other = the device that did not make the record); writes the cumulative counts to --out (what the fleet page shows). Reads HF_DATASET with HF_TOKEN (read-only is enough), or --dry-run DIR
   ci             datagen-ci (.github/workflows/ci.yml): one spot of the open mix in block ci (slot = --run), uploaded through the validator with a status file; then one record of another block re-solved and compared within the error bars. Exit 1 only when the re-solve disagrees or a step fails
   combo-order    The combo order of every per-combo array (datagen/combo_order.txt)
   preflight      The pre-flight gate (datagen/preflight.json): exit 1 unless every item passes; no mix opens before
-  shard-header   The header of a shard of these numbers (one JSON line), for importers
+  export         The records of these shards (several workers' together) as the lines the trainers read, in the order of their numbers: class values, weights and the nets' inputs, worked out without solving. Only solves within their target (--all: every solve with labels); a number met twice is refused
   gpu-check      Exit 1 unless the flop solver can use a GPU here (GPU pods run it at start and stop when it fails)
   pilot-targets  Pilot step 1 (RECORD_V1_SPEC.md): --count spots of --mix (reserved numbers from 9,050,000) solved at the --reference target and at each of --targets; time, iterations and per-combo drift per target to --out
   worker         Make records: slot K of S of block B, skipping what the dataset has, resuming a partial shard, uploading shards (HF_DATASET with HF_TOKEN from the environment, or --dry-run DIR), writing status files; stops on control/STOP or control/STOP-B-K (in the work folder or the dataset)

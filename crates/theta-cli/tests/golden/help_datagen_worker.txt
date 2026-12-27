@@ -29,7 +29,7 @@ Options:
       --device <DEVICE>
           [default: cpu]
       --git-sha <GIT_SHA>
-          The build's git commit (or `auto`; default THETA_GIT_SHA)
+          Refuse to start unless this program's checkout is at this commit (the program reads it itself)
       --allow-proposed
           Run a mix that is only proposed (trials)
       --max-spots <MAX_SPOTS>
