@@ -457,14 +457,15 @@ fn state3(g: &Game3, h: &mut H) {
     f64s(&g.best_response(), h);
 }
 
-/// A lock of the root decision: a pure action (the other lines go unreached) or random rows.
-fn lock3(g: &mut Game3, r: &mut Rng, h: &mut H) -> String {
+/// A lock of the root decision: a pure action (the other lines go unreached) or random rows. On a reduced tree, which takes no lock that
+/// tells suit twins apart, every hand of the same two ranks gets the row drawn for the first of them.
+fn lock3(g: &mut Game3, r: &mut Rng) -> String {
     let (player, acts) = match &g.root {
         mt::Node::Action(a) => (a.player, a.actions.len()),
         _ => return "no decision".into(),
     };
     let pure = r.chance(0.6).then(|| r.below(acts));
-    let st: Vec<Vec<f32>> = (0..acts)
+    let mut st: Vec<Vec<f32>> = (0..acts)
         .map(|a| {
             (0..1326)
                 .map(|_| {
@@ -477,9 +478,17 @@ fn lock3(g: &mut Game3, r: &mut Rng, h: &mut H) -> String {
         })
         .collect();
     let all = r.chance(0.5);
-    let mask: Vec<bool> = (0..1326).map(|_| all || r.chance(0.6)).collect();
-    let done = g.lock("", player, &st, &mask);
-    format!("{done:?}").hash(h);
+    let mut mask: Vec<bool> = (0..1326).map(|_| all || r.chance(0.6)).collect();
+    if g.is_reduced() {
+        let mut first = std::collections::HashMap::new();
+        for (a, b) in (0..52).flat_map(|b| (0..b).map(move |a| (a, b))) {
+            let c = combo_index(a, b);
+            let from = *first.entry((a >> 2, b >> 2)).or_insert(c);
+            mask[c] = mask[from];
+            st.iter_mut().for_each(|row| row[c] = row[from]);
+        }
+    }
+    g.lock("", player, &st, &mask).unwrap();
     format!("lock pure {pure:?} all {all}")
 }
 
@@ -612,13 +621,13 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
         }
     }
     if r.chance(0.35) {
-        text += &format!(" [{}]", lock3(&mut g, r, &mut h));
+        text += &format!(" [{}]", lock3(&mut g, r));
     }
     let its = if cards == 5 { 3 } else { 2 };
     (0..its).for_each(|_| g.iterate());
     state3(&g, &mut h);
     if r.chance(0.35) {
-        text += &format!(" [then {}]", lock3(&mut g, r, &mut h));
+        text += &format!(" [then {}]", lock3(&mut g, r));
         (0..its).for_each(|_| g.iterate());
         g.unlock("").unwrap();
     }
