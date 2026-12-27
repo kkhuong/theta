@@ -106,6 +106,11 @@ fn check_order(meta: &Value, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// A pack's `model` that names a cash game, by the whole word.
+fn is_cash(model: &str) -> bool {
+    model.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "cash" || w == "cashgame")
+}
+
 impl Pack {
     /// Reads a pack. `Ok(None)`: the file is JSON of another kind (a folder of packs holds other
     /// files too).
@@ -163,7 +168,7 @@ impl Pack {
         };
         // (A cash game has none unless its pack says one.)
         let said = v["ante"].as_str().unwrap_or("");
-        let ante = if said.trim().is_empty() && model.contains("cash") { Ante::NONE } else { Ante::from_text(said) };
+        let ante = if said.trim().is_empty() && is_cash(&model) { Ante::NONE } else { Ante::from_text(said) };
         let source = Source::RangeLibrary;
         let mut nodes = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -268,7 +273,7 @@ impl Pack {
             .to_ascii_lowercase();
         let (format, stage) = if m["icm"].as_bool() == Some(true) || model.contains("icm") {
             (Format::Icm, Some(Stage::Other))
-        } else if model.contains("cash") {
+        } else if is_cash(&model) {
             (Format::Cash, None)
         } else {
             (Format::ChipEv, None)
@@ -730,7 +735,15 @@ mod tests {
         assert_eq!(a.text(), "0.125bb each · on top");
         assert_eq!(Ante::from_text("no ante").text(), "No ante");
         // What a text does not say.
-        for (text, bb) in [("", 0.0), ("antes", 0.0), ("1bb ante", 1.0), ("0.125bb ante, from the stack", 0.125)] {
+        for text in ["none", "None", "without ante", "0bb"] {
+            assert_eq!(Ante::from_text(text), Ante::NONE, "{text}");
+        }
+        for text in ["1 bb BB ante", "BB ante 1 bb", "1bb big blind ante", "BB ante, 1bb"] {
+            let a = Ante::from_text(text);
+            assert_eq!((a.kind, a.bb), (AnteKind::BigBlind, 1.0), "{text}");
+        }
+        assert!(is_cash("cash game") && is_cash("chip ev, cash") && !is_cash("cashless") && !is_cash("chipev"));
+        for (text, bb) in [("", 0.0), ("antes", 0.0), ("1 bb ante", 1.0), ("0.125 bb ante", 0.125), ("1 big blind ante", 1.0), ("1bb ante", 1.0), ("0.125bb ante, from the stack", 0.125)] {
             let a = Ante::from_text(text);
             assert_eq!((a.kind, a.bb), (AnteKind::NotStated, bb), "{text}");
             assert!(a.text().contains("not stated"), "{}", a.text());

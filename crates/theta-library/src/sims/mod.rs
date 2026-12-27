@@ -184,9 +184,14 @@ impl Ante {
     /// player, on top of the stack", "no ante"). What it does not say is not stated: no text, or an ante without who pays it ("1bb ante").
     pub fn from_text(text: &str) -> Ante {
         let t = text.to_ascii_lowercase();
-        if t.contains("no ante") {
+        let words: Vec<&str> = t.split_whitespace().map(|w| w.trim_matches([',', '.', ':', ';', '(', ')'])).collect();
+        if t.contains("no ante") || t.contains("without ante") || t.contains("without an ante") || words.contains(&"none") {
             return Ante::NONE;
         }
+        // (After a number they are its unit: "1 bb ante" does not say who pays.)
+        let after_a_number = |i: usize| i > 0 && words[i - 1].parse::<f64>().is_ok();
+        let big_blind = |i: usize| matches!(words[i], "bb" | "bba") || (words[i] == "big" && words.get(i + 1).is_some_and(|w| w.starts_with("blind")));
+        let the_big_blind = (0..words.len()).any(|i| big_blind(i) && !after_a_number(i));
         let sizes: Vec<f64> = t.split(|c: char| !(c.is_ascii_digit() || c == '.')).filter_map(|w| w.parse::<f64>().ok()).collect();
         let bb = sizes.iter().copied().find(|x| *x > 0.0).unwrap_or(0.0);
         if bb == 0.0 && !sizes.is_empty() {
@@ -194,7 +199,7 @@ impl Ante {
         }
         let kind = if t.contains("each") || t.contains("every") || t.contains("regular") {
             AnteKind::Each
-        } else if t.split_whitespace().any(|w| w.trim_matches(',') == "bb" || w == "bba") || t.contains("big blind") {
+        } else if the_big_blind {
             AnteKind::BigBlind
         } else {
             AnteKind::NotStated

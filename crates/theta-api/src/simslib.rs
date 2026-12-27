@@ -331,6 +331,9 @@ fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
         }
     };
     if e.ante.on_top {
+        if e.ante.kind == AnteKind::NotStated && e.ante.bb > 0.0 {
+            notes.push(format!("The pack's ante comes on top of the stacks: they are {}bb without it. Add it to the stacks of whoever posts it.", e.depth));
+        }
         match e.ante.kind {
             AnteKind::Each => stacks.iter_mut().for_each(|s| *s += e.ante.bb),
             AnteKind::BigBlind => stacks[n - 1] += e.ante.bb,

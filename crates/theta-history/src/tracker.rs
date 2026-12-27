@@ -336,7 +336,7 @@ pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, Str
     for row in rows {
         let mut found = None;
         for &site in hem2_sites(row.pokersite_id) {
-            match parser(site).parse(&row.handhistory, &mut state) {
+            match crate::antes::settled(parser(site).parse(&row.handhistory, &mut state)) {
                 Ok(hand) => {
                     found = Some(hand);
                     break;
@@ -408,7 +408,7 @@ pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Result<Converted, Strin
     for row in rows {
         let found = pt4_sites(row.id_site)
             .iter()
-            .find_map(|&site| parser(site).parse(&row.history, &mut state).ok());
+            .find_map(|&site| crate::antes::settled(parser(site).parse(&row.history, &mut state)).ok());
         let Some(mut hand) = found else {
             log.push_str(&format!(
                 "Failed to parse hand (PT4 site id: {}):\n",
