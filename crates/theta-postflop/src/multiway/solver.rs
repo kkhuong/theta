@@ -894,7 +894,9 @@ impl Game {
     }
 
     /// Lock the decision at `line` for player `player`'s hands in `mask` (per hand) to `strategy`
-    /// (per action, per combo index 0..1326: weights, normalised per combo). Replaces an earlier lock.
+    /// (per action, per combo index 0..1326: weights, normalised per combo). Replaces an earlier lock. On a reduced tree suit twins have
+    /// to get the same (an error, nothing changed, where they do not), and a decision after a card that stands for
+    /// left-out ones is locked after those too: a lock on one such card alone needs the tree with every suit.
     pub fn lock(&mut self, line: &str, player: usize, strategy: &[Vec<f32>], mask: &[bool]) -> Result<(), String> {
         let hands = self.ctx.hands[player].clone();
         let a = crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?;
@@ -927,8 +929,7 @@ impl Game {
                 st[i * nh + h] = strategy[i][c as usize] / total;
             }
         }
-        a.lock = Some(Box::new(crate::multiway::tree::Lock { mask: m, strategy: st }));
-        Ok(())
+        a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)
     }
 
     /// Remove the lock at `line`: its hands learn again from where the regrets are.

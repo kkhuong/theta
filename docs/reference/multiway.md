@@ -375,7 +375,7 @@ report leaves such flops out and lists them (`skipped_flops`).
   isomorphism the values agree to 7 decimals for the first iterations, and to 1e-3 later (a full tree does not hold its
   twins together, and f32 rounding moves them). Flop trees (the flop benchmark's tree): monotone Ks8s4s 3.5x fewer decisions and
   memory (850k -> 245k decisions), two-tone Ks8s4d 1.7x, rainbow Ks8d4c ~1x. Off with node
-  locks and MCCFR; `lines` through a mirrored card name its representative.
+  locks (the engine refuses one that treats suit twins differently on a reduced tree) and MCCFR; `lines` through a mirrored card name its representative.
 - Regrets and strategy sums are 16-bit by default (`compress`: i16 regrets and u16 strategy sums with one scale per
   decision, as postflop-solver; half the memory of the solver state, same speed; on the river benchmark it converged
   as well as f32: max gain 0.26% vs 0.29% of the pot after 250 iterations, EVs within 0.006 bb), or f32

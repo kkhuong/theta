@@ -107,7 +107,7 @@ answer rightly without it.
 | Any one player's twins set apart by hand: 2, 3 and 4 players, f32, 16 bits, low memory, low memory in 16 bits, chips / ICM / bounties, with and without bunching: EVs, gain (both ways), best response and every hand's EV are the real game's; before the plant no card is walked on its own | failed |
 | The same through both deals of a flop, 3 and 4 players | failed |
 | All four of a rank on the turn (24 orders of the suits), 2, 3 and 4 players in every storage, parted by hand; and on the river, where nothing is left out | - |
-| Solves whose writers never tie (2, 3, 4 players; f32 and 16 bits; 400 iterations): the reported gain is true and the count is not zero | failed (the count) |
+| Solves whose writers never tie (2, 3, 4 players; f32 and 16 bits; 400 iterations, 100 with four players since 2026-12-27): the reported gain is true and the count is not zero | failed (the count) |
 | Every kind of solve on the list (864): twins equal to the bit, no card walked on its own, the real game's numbers | - |
 | A best response written against twins that part is worth what it says; also where one of the responder's own twins is nodelocked, the first or the second | failed |
 | Five plants in the swap tables, weights and deals, for 2, 3 and 4 players: refused | no check |
@@ -136,6 +136,37 @@ When twins part, a check costs up to a full tree's.
 ## Open
 
 1. **For the owner:** a solve nobody tested, whose full tree does not fit in memory: solve it reduced and say so (as now), or refuse it? It can only happen with the evaluators `general` and `brute`, made for checking the fast one.
-2. `Game::lock` on a reduced tree can part twins (one hand locked, its twin not). The answers are measured rightly now. theta-api never does it (locks build the full tree).
-3. Step 1.5 also names the 2-way "trust the read" and WHY walks. Not looked at here.
+2. (Done 2026-12-27, below.) `Game::lock` on a reduced tree can part twins.
+3. (Done 2026-12-27, below.) The 2-way "trust the read" and WHY walks.
 4. Not run: the GPU kernels on real cards. None changed; the CPU measures their answers.
+
+## 2026-12-27: trust the read, WHY, nodelocks (the rest of steps 1.5 and 1.6)
+
+- **Trust the read** (`rnr_walk::hero_values`, `villain_values`): `twins::left_out` with two opponents for the hero, the read and the free villain.
+- **WHY's batched walk** (`why_walk::walk`): the same check over the batch's few hands. A batch holds only hands with reach, so a left-out card is walked with the hands renamed,
+  not with the reach moved.
+- **`multiway::Game::lock`** refuses a nodelock that locks one of two twins, or both to different rows, on a reduced tree: the tie would teach the free one what the locked one learned. The
+  same for a nodelock in a file. The full tree takes any. theta-api is not touched: it builds the full tree when a call has locks.
+- Not refused, and in `lock`'s description: a lock below one of several interchangeable cards also holds below the left-out ones.
+
+**No solve Theta does today was found to report too good an accuracy**: twins are tied, and no left-out card was walked on its own in any solve that was not set apart on purpose.
+
+| Test | With the check off |
+|---|---|
+| `a_trusted_read_is_measured_as_twins_play`: twins of the hero, the read, the free villain or all three set apart, ICM and chip EV, separable bunching | failed: 0.02986 reported, 0.03018 true |
+| `why_is_measured_as_twins_play`: five boards; f32, 16 bits, compact, skipped cards; chips, ICM, marginal bunching | failed: a gain of 159.66, 158.99 true (pot 1000) |
+| `a_nodelock_that_parts_twins_is_refused_on_a_reduced_tree`: 3 and 4 players, f32 and 16 bits, and a file | failed: taken |
+| `solves_without_the_tie_report_what_they_give_up`: now also chip EV and bunching, 3 and 4 players | failed on the count of cards walked. The gains alone would not have shown it: at most 0.002 % apart (3-way ICM, 16 bits: 0.0207 reported, 0.0226 true) |
+
+**Cost.** 4-core cloud machine, nothing else running, release builds, medians of 9 with the order turned each time. 3-way: `ISO=1 cpu_speed 3way Ks7s2c4c STORAGE 40 30` (pot 9, no ante modelled, 97.5 behind),
+"without" is the same code with `Ctx::left_out` switched off. 2-way: Ks7s2c4c, pot 1000, 4500 behind, f32, "without" is main at e0cac0a46.
+
+| | Without, ms | With, ms | |
+|---|---|---|---|
+| 3-way accuracy check, f32 | 85.94 | 86.05 | +0.1 % |
+| 3-way accuracy check, 16 bits | 83.15 | 83.74 | +0.7 % |
+| 3-way iteration, f32 / 16 bits (runs no check: the noise) | 58.92 / 64.87 | 59.31 / 65.39 | +0.7 / +0.8 % |
+| Trust the read, all its numbers | 24.81 | 24.39 | -1.7 % |
+| WHY at the first decision | 258.7 | 257.7 | -0.4 % |
+
+The same bits with and without, in every row.

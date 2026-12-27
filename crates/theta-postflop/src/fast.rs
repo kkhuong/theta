@@ -883,11 +883,11 @@ fn chance_sum(
     own: &Own<Buf>,
 ) -> Vec<f64> {
     let mut sum = vec![0.0f64; n];
-    chance_sum_into(g, trav, |i| &cfv[i * n..(i + 1) * n], cfv.len() / n, reps, mirrors, own, &mut sum);
+    chance_sum_into(g, trav, |i| &cfv[i * n..(i + 1) * n], cfv.len() / n, reps, mirrors, |i| own.row(i).map(|r| &r[..]), &mut sum);
     sum
 }
 
-/// `chance_sum` into `sum` (overwritten), the child rows given by `row(i)` for `i < rows`.
+/// `chance_sum` into `sum` (overwritten), the child rows given by `row(i)` for `i < rows`, the left-out cards' own by `own(i)`.
 #[allow(clippy::too_many_arguments)]
 fn chance_sum_into<'r>(
     g: &Tables,
@@ -896,7 +896,7 @@ fn chance_sum_into<'r>(
     rows: usize,
     reps: Option<&[Option<(usize, usize)>]>,
     mirrors: &[Mirror],
-    own: &Own<Buf>,
+    own: impl Fn(usize) -> Option<&'r [f32]>,
     sum: &mut [f64],
 ) {
     sum.fill(0.0);
@@ -909,7 +909,7 @@ fn chance_sum_into<'r>(
                 }
             }
             Some((j, pair)) => {
-                let twin = own.row(left).map_or(row(j), |r| r);
+                let twin = own(left).unwrap_or_else(|| row(j));
                 left += 1;
                 let perm = g.suit_perm[trav][pair].as_ref().unwrap();
                 for (s, &q) in sum.iter_mut().zip(perm) {
@@ -919,7 +919,7 @@ fn chance_sum_into<'r>(
         }
     }
     for (i, m) in mirrors.iter().enumerate() {
-        let twin = own.row(left + i).map_or(row(m.rep), |r| r);
+        let twin = own(left + i).unwrap_or_else(|| row(m.rep));
         let perm = g.suit_perm[trav][m.pair as usize].as_ref().expect("mirror of an asymmetric range");
         for (s, &q) in sum.iter_mut().zip(perm) {
             *s += twin[q as usize] as f64;

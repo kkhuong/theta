@@ -254,12 +254,12 @@ impl Game {
             ro.extend(w.iter().map(|&x| x * a));
             ro.extend(w.iter().map(|&x| x * b));
             let mut out = vec![0.0f32; self.t.hands[hero].len()];
-            rnr_walk::hero_values(&self.t, &self.root, &t.alt, hero, &ro, pay, br, &mut out);
+            rnr_walk::hero_values(&self.t, &self.root, &t.alt, hero, &ro, pay, self.measure(!br), &mut out);
             self.per_pair(hero, &out)
         };
         let villain_at = |br: bool| {
             let mut out = vec![0.0f32; self.t.hands[villain].len()];
-            rnr_walk::villain_values(&self.t, &self.root, &t.alt, villain, &self.t.weights[hero], pay, br, &mut out);
+            rnr_walk::villain_values(&self.t, &self.root, &t.alt, villain, &self.t.weights[hero], pay, self.measure(!br), &mut out);
             self.per_pair(villain, &out)
         };
         let ev_vs_read = hero_at(1.0, 0.0, false);
@@ -493,16 +493,18 @@ mod tests {
         g
     }
 
+    type EachRow<'a> = dyn FnMut((usize, bool), &mut [f32], &[u32]) + 'a;
+
     /// Calls `f(regrets, twin)` on the rows of every turn decision with suit twins (`twin[h]`: hand `h` with the suits swapped),
-    /// the free villain's too.
-    fn twin_rows(g: &mut Game, f: &mut dyn FnMut(&mut [f32], &[u32])) {
-        fn go(t: &crate::solver::Tables, n: &mut Node, free: &mut Alt, f: &mut dyn FnMut(&mut [f32], &[u32])) {
+    /// the free villain's too. `f` hears whose rows they are: the player, and whether he is the free villain.
+    fn twin_rows(g: &mut Game, f: &mut EachRow) {
+        fn go(t: &crate::solver::Tables, n: &mut Node, free: &mut Alt, f: &mut EachRow) {
             if let (Node::Action(a), Alt::Action { regrets, strat_sum, children }) = (n, free) {
                 let a = &mut **a;
                 for k in (0..6).filter(|&k| t.sym[k]) {
                     let twin = t.suit_perm[a.player][k].as_ref().unwrap();
-                    for rows in [&mut a.regrets[..], &mut a.strat_sum[..], regrets, strat_sum] {
-                        rows.chunks_exact_mut(twin.len()).for_each(|r| f(r, twin));
+                    for (i, rows) in [&mut a.regrets[..], &mut a.strat_sum[..], regrets, strat_sum].into_iter().enumerate() {
+                        rows.chunks_exact_mut(twin.len()).for_each(|r| f((a.player, i > 1), r, twin));
                     }
                 }
                 a.children.iter_mut().zip(children).for_each(|(c, x)| go(t, c, x, f));
@@ -514,7 +516,7 @@ mod tests {
     /// One of each two twins gets rows a rounding error higher: what the separable sweep does now and then, at iterations that
     /// differ from machine to machine.
     fn nudge(g: &mut Game) {
-        twin_rows(g, &mut |r, twin| {
+        twin_rows(g, &mut |_, r, twin| {
             for h in (0..r.len()).filter(|&h| h < twin[h] as usize) {
                 r[h] *= 1.0 + 2.0 * f32::EPSILON;
             }
@@ -551,7 +553,7 @@ mod tests {
         for spot in [("AsTs6d3d", 12.0, true, 1, 0.3), ("KsKh4d7c", 25.0, false, 0, 0.7)] {
             let mut g = trusted_with_bunching(spot, 1000);
             let mut apart = 0.0f32;
-            twin_rows(&mut g, &mut |r, twin| apart = r.iter().zip(twin).fold(apart, |m, (x, &q)| m.max((x - r[q as usize]).abs())));
+            twin_rows(&mut g, &mut |_, r, twin| apart = r.iter().zip(twin).fold(apart, |m, (x, &q)| m.max((x - r[q as usize]).abs())));
             let said = g.trust_readout().unwrap();
             let full = written_out(g, trusted_with_bunching(spot, 0));
             assert!(!full.is_isomorphic());
@@ -561,6 +563,39 @@ mod tests {
                 assert!((x - y).abs() < 1e-5, "{spot:?}: {x} reported, {y} on the full tree");
             }
             assert_eq!(apart, 0.0, "{spot:?}: suit twins apart");
+        }
+    }
+
+    /// Suit twins set apart by hand, of the hero, of the read or of the free villain alone, or of all three: every number of the
+    /// readout is the one the answer has with every suit written out. Tied, no left-out card is walked on its own.
+    #[test]
+    fn a_trusted_read_is_measured_as_twins_play() {
+        for spot in [("AsTs6d3d", 12.0, true, 1, 0.3), ("KsKh4d7c", 25.0, false, 0, 0.7)] {
+            let (hero, villain) = (spot.3, 1 - spot.3);
+            for parted in [vec![(hero, false)], vec![(villain, false)], vec![(villain, true)], vec![(hero, false), (villain, false), (villain, true)]] {
+                let mut g = trusted_with_bunching(spot, 40);
+                let before = g.left_out_walks();
+                g.trust_readout().unwrap();
+                assert_eq!(g.left_out_walks(), before, "{spot:?}: tied twins are read from each other");
+                // The free villain's go the other way round than the read's.
+                let mut row = 0;
+                twin_rows(&mut g, &mut |who, r, twin| {
+                    row += 1;
+                    if parted.contains(&who) {
+                        for h in (0..r.len()).filter(|&h| (h < twin[h] as usize) != who.1 && h != twin[h] as usize) {
+                            r[h] *= [0.05, 1.0, 20.0][row % 3];
+                        }
+                    }
+                });
+                let said = g.trust_readout().unwrap();
+                assert!(g.left_out_walks() > before, "{spot:?}, {parted:?}: went unnoticed");
+                let truly = written_out(g, trusted_with_bunching(spot, 0)).trust_readout().unwrap();
+                println!("{spot:?} {parted:?}: {:.6} reported, {:.6} true", said.exploitability, truly.exploitability);
+                let all = |r: &super::TrustReadout| [r.exploitability, r.ev_vs_read, r.ev_vs_free, r.ev_vs_mix, r.villain_best, r.gap_hero, r.gap_read, r.gap_free];
+                for (i, (x, y)) in all(&said).into_iter().zip(all(&truly)).enumerate() {
+                    assert!((x - y).abs() < 3e-5, "{spot:?}, {parted:?}, number {i}: {x} reported, {y} on the full tree");
+                }
+            }
         }
     }
 }

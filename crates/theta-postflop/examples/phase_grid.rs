@@ -291,7 +291,8 @@ fn three(case: usize) -> (String, u64) {
         sit_out: vec![false; 3],
         iso_swaps: [false; 6],
     };
-    let iso = (b + d + packed as usize).is_multiple_of(2);
+    // (The nodelock below tells suits apart: `Game::lock` takes it on the full tree alone.)
+    let iso = (b + d + packed as usize).is_multiple_of(2) && !model.contains("lock");
     if iso {
         cfg.iso_swaps = range_swaps(&cfg, &ranges);
     }
