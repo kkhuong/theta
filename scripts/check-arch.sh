@@ -24,10 +24,11 @@
 #  10 windows     what works on macOS and Linux and fails on Windows (scripts/check-windows.sh --rules)
 #  11 setup       a postflop spot given its tree, rake, payoffs, bunching or trust outside the one setup (scripts/check-setup.sh,
 #                 scripts/setup_places.txt: the places that still do may only get fewer)
+#  12 desktop     the desktop app's lock file out of date (scripts/check-desktop-lock.sh)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
-# Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo. Group 8 runs scripts/check_unsafe.py with snake
+# Plain bash 3.2 / grep / awk / sed (macOS and Linux); builds nothing (group 12 asks cargo, which needs no network). Group 8 runs scripts/check_unsafe.py with snake
 # (python3 where snake is not installed: CI).
 set -u
 STRICT=0
@@ -405,8 +406,16 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_SETUP"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP)"
+# ---------------------------------------------------------------------------------------------
+say "== 12 desktop: the desktop app's lock file (scripts/check-desktop-lock.sh) =="
+bash scripts/check-desktop-lock.sh | sed 's/^/  [ ] /' > "$TMPL"
+N_LOCK=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_LOCK"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"
