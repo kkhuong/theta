@@ -346,7 +346,8 @@ fn two_players(d: &mut Dice, spot: &Spot) {
     list.rake.iter_mut().for_each(|r| r.on_folds = spot.on_folds);
     let game = list.game(Default::default()).unwrap_or_else(|e| panic!("{e}: {v}"));
 
-    fn walk(node: &Node, reach: f64, f: &mut dyn FnMut(&Node, f64, [f64; 2], [bool; 2])) {
+    type End<'a> = &'a mut dyn FnMut(&Node, f64, [f64; 2], [bool; 2]);
+    fn walk(node: &Node, reach: f64, f: End) {
         match node {
             Node::Action(a) => {
                 let k = a.children.len() as f64;
