@@ -1310,3 +1310,24 @@ fn a_spot_shows_the_game_that_is_there() {
     load_spot(&file, false, None).unwrap();
     spots().remove(&h);
 }
+
+/// A nodelock on a spot of Pio's algorithms is one of Pio's: a command that only reads leaves it, a tree built anew does not have it.
+#[test]
+fn a_reading_command_keeps_a_nodelock_of_pios_algorithms() {
+    let mut a = request("f32", "full", "none", "cpu");
+    (a.algorithm, a.device, a.storage) = (Some("pio_cfr".into()), None, None);
+    let h = register(None, build_and_solve(&a, None).unwrap().0);
+    lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+    let state = || {
+        let spot = get(&h).unwrap();
+        let spot = spot.lock().unwrap();
+        (spot.locked.clone(), spot.nodelocks.held.clone(), spot.nodelocks.stale.clone())
+    };
+    let before = state();
+    assert_eq!(before.0.len(), 1);
+    upi(&json!({"handle": h, "commands": "show_node r:0"})).unwrap();
+    assert_eq!(state(), before);
+    upi(&json!({"handle": h, "commands": "build_tree"})).unwrap();
+    assert!(state().0.is_empty());
+    spots().remove(&h);
+}

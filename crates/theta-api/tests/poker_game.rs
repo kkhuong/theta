@@ -100,7 +100,8 @@ fn the_fingerprint_is_what_the_format_says() {
             }
             h.update([0; 17]);
             if weights.len() > 2 {
-                // Each stack, and the parts of a chip.
+                // The pot, each stack, and the parts of a chip.
+                h.update(10_000_000i64.to_le_bytes());
                 (0..weights.len()).for_each(|_| h.update(20_000_000i64.to_le_bytes()));
                 h.update(m["settings"]["inputs"]["tree"]["parts_of_a_chip"].as_i64().unwrap().to_le_bytes());
             }
@@ -115,9 +116,11 @@ fn the_fingerprint_is_what_the_format_says() {
                 h.update(if weights.len() == 2 { "c\0" } else { "x\0" });
                 line += if p == 0 { "x" } else { "-x" };
             }
-            // The game's own in hex, then what the list says beside: nothing here (chip EV, nobody known to have folded).
+            // The game's own in hex, then what the list says beside: here its tree alone (chip EV, nobody known to have folded).
             let own = h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>();
-            sha2::Sha256::digest(own + "{}").iter().map(|b| format!("{b:02x}")).collect::<String>()
+            // (The bet settings: theta_runtime::answers says them in bytes, saves.md how.)
+            let list = theta_runtime::answers::of_a_list(&json!({"tree": m["settings"]["inputs"]["tree"]}));
+            sha2::Sha256::digest([own.as_bytes(), &list].concat()).iter().map(|b| format!("{b:02x}")).collect::<String>()
         };
         assert_eq!(m["fingerprint"], print("holdem\0no_limit\0"), "{op}");
         assert_ne!(print("holdem\0no_limit\0"), print("plo4\0pot_limit\0"));

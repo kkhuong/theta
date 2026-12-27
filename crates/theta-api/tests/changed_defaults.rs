@@ -162,6 +162,8 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
         // The short stack only calls: no decision says how much.
         ("a short stack that only calls", json!({"bets": {"bet": [], "raise": [], "allin": false}, "players": [{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 50, "range": "AA,KJ"},
             {"name": "CO", "stack": 100, "range": "TT,22", "bets": {"bet": [], "raise": [], "allin": true}}]})),
+        // Nobody can bet: there is no decision.
+        ("a short stack and a pot nobody bets at", json!({"bets": {"bet": [50]}, "players": [{"name": "SB", "stack": 0, "invested": 10, "range": "KK,QQ"}, {"name": "BB", "stack": 0, "invested": 10, "range": "AA,KJ"}, {"name": "CO", "stack": 100, "range": "TT,22"}]})),
         ("four, a short one", four(json!({"iterations": 4}))),
     ];
     let read = |f: &str| {
@@ -207,7 +209,7 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
         let (mut all, mut kind) = (vec![], String::new());
         with_inputs(&file, &other, |v| {
             places(v, "", &mut all);
-            kind = format!("{} {} {}", v["payoffs"]["model"]["name"], v["hands"].as_array().unwrap().len(), what.starts_with("a short stack"));
+            kind = format!("{} {} {}", v["payoffs"]["model"]["name"], v["hands"].as_array().unwrap().len(), what);
         });
         for place in all {
             let (parent, name) = place.rsplit_once('/').unwrap();
