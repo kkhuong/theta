@@ -3,7 +3,7 @@
 //!
 //!   cargo run --release -p theta-preflop --example leafnet3_train -- DATA.jsonl[,MORE.jsonl] OUT.tdat [EPOCHS] [NETS] [HIDDEN]
 //!
-//! Env: LEAF3_KIND_DATA (heads-up `leafnet_data` lines, default results/leafnet_2026-12-14/data_v2.jsonl): the
+//! Env: LEAF3_KIND_DATA (heads-up chip lines of `theta datagen export`; none: the baseline is 0): the
 //! "kind mean" baseline, what a preflop solve uses at three-way ends today: per role (last to act or not) and
 //! stack-to-pot class (< 1.5, < 4, more), the mean heads-up table of that kind. LEAF3_REPORT (a JSON file): the
 //! errors by spot kind and the per-spot list of the held-out spots.
@@ -48,15 +48,14 @@ fn bucket(spr: f64) -> usize {
     }
 }
 
-/// Per (last to act, SPR class): the mean heads-up delta table of the `leafnet_data` lines.
+/// Per (last to act, SPR class): the mean heads-up delta table of exported heads-up chip lines.
 fn kind_means(path: &str) -> std::collections::BTreeMap<(bool, usize), Vec<f64>> {
     let mut sums: std::collections::BTreeMap<(bool, usize), (Vec<f64>, f64)> = Default::default();
-    if let Ok(f) = std::fs::File::open(path) {
-        for l in std::io::BufReader::new(f).lines().map_while(Result::ok) {
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&l) else { continue };
-            if v.get("icm").is_some() || v.get("tour").is_some() {
-                continue;
-            }
+    if !path.is_empty() {
+        let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let lines: Vec<serde_json::Value> = text.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{path}: {e}"))).collect();
+        theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 2, &["chip"]).unwrap_or_else(|e| panic!("LEAF3_KIND_DATA {path}: {e}"));
+        for v in lines {
             let spr = v["spr"].as_f64().unwrap_or(1.0);
             for p in 0..2 {
                 let d = f64s(&v["delta"][p]);
@@ -71,7 +70,7 @@ fn kind_means(path: &str) -> std::collections::BTreeMap<(bool, usize), Vec<f64>>
             }
         }
     } else {
-        eprintln!("{path}: not found; the kind-mean baseline is 0");
+        eprintln!("LEAF3_KIND_DATA not given; the kind-mean baseline is 0");
     }
     sums.into_iter().map(|(k, (s, n))| (k, s.iter().map(|x| x / n.max(1.0)).collect())).collect()
 }
@@ -99,7 +98,7 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(2)
     });
-    let kind_path = std::env::var("LEAF3_KIND_DATA").unwrap_or("results/leafnet_2026-12-14/data_v2.jsonl".into());
+    let kind_path = std::env::var("LEAF3_KIND_DATA").unwrap_or_default();
     let kinds = kind_means(&kind_path);
     eprintln!("{} spots; kind means from {kind_path}: {} kinds", lines.len(), kinds.len());
     let mut all: Vec<Row> = lines
