@@ -253,8 +253,16 @@ impl Draw {
     /// Whether spot `n` exists (a list ends; the other draws do not).
     pub fn has(&self, n: u64) -> bool {
         match self {
-            Draw::List(d) => d.index(n) < d.count,
+            Draw::List(d) => d.index(n).is_some(),
             _ => true,
+        }
+    }
+
+    /// The one block a list's spots are in (the other draws: any block, each with spots of its own).
+    pub fn only_block(&self) -> Option<u64> {
+        match self {
+            Draw::List(d) => Some(d.block),
+            _ => None,
         }
     }
 

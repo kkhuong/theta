@@ -5,6 +5,8 @@ Harville by recursion for a table, by an integral over arrival times for a field
 exactly) and holds the record against that. Recipes: `datagen/fixtures/judge_kinds.json`, narrow ranges (9 to 36 hands), blinds 0.5 / 1 with the
 antes drawn (none, 1 bb by the big blind before its blind, or 0.125 bb by every player). 41 records, none disagrees. `judge.json` has every number. Repeated on the program after tonight's
 round (commit 5d850e315): 21 records, one of each recipe but the three-way flop, none disagrees.
+The records were made when ten recipes still said 6 seats with 4 or 5 players left; the recipes now say as many seats as the fewest players left. The
+seats are a label beside the game there: the same numbers draw the same cards, ranges, stacks and prizes.
 
 - **What the pot is worth, check-downs**: no strategy in them; they check cards, weights, ranking, side pots, prizes.
 - **EV, best response, gains**: spots that start on the river have the whole strategy in the record, so everything the record says of it is
