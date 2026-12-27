@@ -102,7 +102,7 @@ c_fmt() { # every changed .rs file should be rustfmt-clean. WARN only until thet
   local f files=() bad
   for f in $(printf '%s\n' "$changed" | grep '\.rs$'); do [ -f "$tree/$f" ] && files+=("$tree/$f"); done
   [ ${#files[@]} -gt 0 ] || { echo "no changed .rs files"; return 0; }
-  command -v rustfmt >/dev/null || { echo "SKIP no rustfmt"; return 99; }
+  rustfmt --version >/dev/null 2>&1 || { echo "SKIP no rustfmt"; return 99; }
   # rustfmt also walks `mod` children: keep only the changed files
   bad=$(rustfmt --check --color never --edition 2021 "${files[@]}" 2>/dev/null | sed -n 's/^Diff in \(.*\):[0-9]*:$/\1/p' | sort -u \
         | while read -r f; do printf '%s\n' "$changed" | grep -qxF "${f#$tree/}" && echo "${f#$tree/}"; done)

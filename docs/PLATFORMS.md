@@ -89,6 +89,7 @@ What it does per system and GPU:
 **The compiler** is named in `theta/rust-toolchain.toml`: 1.101.0, for every build (yours, CI's, the desktop app's, the GPU pods'). With rustup nothing is to be done: the first `cargo` in the folder fetches it.
 Rust from a system's package manager does not read that file: 1.97.1 or newer builds (`rust-version`), older is refused. 1.97.0 itself builds wrong code from right Rust in some settings: an ante of 0 was refused in
 incremental builds. `crates/theta-runtime/tests/compiler.rs` runs that case in nine settings with the compiler at hand, and fails where a workflow or a script names another version.
+Targets belong to one version: those added to another toolchain (for `cross-check.sh`, `check-mac-gpu.sh --type-check`, `build-x86-v3.sh --target`) are added again with `rustup target add TARGET`, run inside `theta/`.
 
 Then, in the `theta` directory:
 
