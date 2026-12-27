@@ -144,11 +144,11 @@ fn a_spot_that_cannot_be_is_refused_before_it_is_solved() {
     }
 }
 
-/// A raw command after the solve: its file would be of another game than its list says, and never open.
+/// A raw command after the solve that changes the game: its file would be of another than its list says, and never open. (A setting for the next tree changes none.)
 #[test]
 fn a_spot_a_raw_command_changed_is_not_saved_as_the_one_before() {
     let d = Files::new("raw-command");
-    for (command, word) in [("set_rake 0.1 5", "rake"), ("set_range IP KK", "ranges"), ("set_pot 0 0 60", "tree settings")] {
+    for (command, word) in [("set_rake 0.1 5", "rake"), ("set_range IP KK\nbuild_tree", "ranges"), ("set_pot 0 0 60\nbuild_tree", "tree settings")] {
         let spot = call("postflop_solve", &river()).unwrap();
         call("upi", &json!({"handle": spot["handle"], "commands": command})).unwrap();
         let e = call("postflop_save", &json!({"handle": spot["handle"], "save": d.at("x.theta")})).unwrap_err();

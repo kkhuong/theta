@@ -34,7 +34,7 @@ pub struct Inputs {
     /// Chips: 0 for none, null where nobody said. As the blinds: words where no next hand is played.
     #[serde(deserialize_with = "named")]
     pub ante: Option<f64>,
-    /// "every_player", "big_blind_ante_first" or "big_blind_blind_first"; null as `ante`.
+    /// "every_player", "big_blind_ante_first" or "big_blind_blind_first"; null where nothing is posted and nobody said who would.
     #[serde(deserialize_with = "named")]
     ante_type: Option<String>,
     tree: Tree,
@@ -192,8 +192,15 @@ pub struct Hand {
 pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let Blinds { small: small_blind, big: big_blind, .. } = blinds;
-    let ante = blinds.ante.unwrap_or(0.0);
     super::blinds::checked(small_blind, big_blind)?;
+    if let Model::Fgs { .. } | Model::Continuation { .. } = &t.model {
+        blinds.plays_on(match &t.model {
+            Model::Fgs { next_level: Some(l), .. } => Some(l.ante),
+            _ => None,
+        })?;
+    }
+    // (Nobody said it: no hand is played with it.)
+    let ante = blinds.ante.unwrap_or(0.0);
     let n = t.stacks.len();
     let amounts = || t.behind.iter().chain(&t.stacks).chain([&big_blind, &small_blind, &ante]);
     // (Plain ICM, a satellite with a target stack too, takes everybody left, the other tables too: a call may give them as `table.other_stacks`.)
@@ -514,7 +521,7 @@ mod tests {
             ("a rake", json!({"rake": {"fraction": 0.05, "cap": 3.3}})),
             ("a rake without a cap", json!({"rake": {"fraction": 0.05}})),
             ("prizes and a bounty", json!({"equity": icm, "table": {"stacks": [200, 900], "other_stacks": [400]}})),
-            ("the next hands", json!({"equity": fgs, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "ante": 3})),
+            ("the next hands", json!({"equity": fgs, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "ante": 3, "ante_type": "regular"})),
             ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"}})),
             ("caps, a donk bet, fine chips", json!({"pot": 5.5, "stack": 21.25, "chip_unit": 0.01, "caps": {"max_bet": 9, "min_bet": 1}, "allin_threshold": 0.2, "bets": {"river": {"oop": {"bet": "33,75", "donk": "20"}, "ip": {"bet": "66"}}}})),
         ] {

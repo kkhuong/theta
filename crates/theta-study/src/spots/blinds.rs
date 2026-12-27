@@ -74,10 +74,13 @@ impl Blinds {
     pub fn of_a_list(small: f64, big: f64, given: bool, ante: Option<f64>, kind: &Option<String>) -> Result<Blinds, String> {
         checked(small, big)?;
         let kind = kind.as_ref().map(|k| KINDS.into_iter().find(|a| ante_type((*a).into()) == k).ok_or_else(|| format!("no way to post an ante: {k}"))).transpose()?;
-        if ante.is_some() != kind.is_some() {
-            return Err("ante and ante_type: both, or null for an ante nobody gave".into());
-        }
-        Blinds { small, big, named: given, ante: None, ante_type: None }.with_ante(ante, kind)
+        let list = Blinds { small, big, named: given, ante: None, ante_type: None }.with_ante(ante, kind);
+        list.map_err(|e| said::file_unreadable("This file").text(format!("the list's ante and ante_type: {e}")))
+    }
+
+    /// Of a list whose payoffs play the next hands ([`Self::for_next_hands`]): an ante nobody said is no ante of 0, and an amount says who posts it.
+    pub fn plays_on(self, next_level: Option<f64>) -> Result<(), String> {
+        self.for_next_hands(next_level.map(Some)).map_err(|e| said::file_unreadable("This file").text(format!("the list's payoffs play the next hands: {e}")))
     }
 
     /// The big blind for a file's summary: null where nobody named it.
@@ -85,9 +88,9 @@ impl Blinds {
         self.named.then_some(self.big)
     }
 
-    /// `ante_type` as a list has it: null where nobody gave an ante.
+    /// `ante_type` as a list has it: null where nobody said who posts it, as nothing is posted.
     pub fn kind_of_a_list(self) -> Option<String> {
-        self.ante.map(|_| ante_type(self.ante_type.unwrap_or_default().into()).into())
+        self.ante_type.map(|k| ante_type(k.into()).into())
     }
 
     /// Into the spot a file gives back: the list's where the call named them. Filled-in ones are left out there, as they were in the call: named, they

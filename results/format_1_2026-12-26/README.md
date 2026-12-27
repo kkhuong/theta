@@ -104,3 +104,7 @@ A reader's finds, the same night: the name was asked for after other words of th
 
 `resolved::Inputs::of_parts` and `Inputs::game` (for the generator of training data) took what a call refuses. Silent until now: a table with 150 behind under a tree of 200 (the payoffs took a final stack of -50 for 0), players who put more in than the pot has, two ranges no hands can be dealt from, a hand with the weight 1.5, a rake of 150 %. All are refused where the game is built, for two players and for more; the guard (`check-setup.sh`) counts `Spot::game` and `put_on` too.
 And a save asks the game that was built, not the settings of the next one: with `upi`, `set_cap 1`, `build_tree`, `set_cap 4` gave a file that did not open.
+
+## Step 14: a file says its ante
+
+The owner: an ante is never guessed. The calls do it since 56bdc25ef; a list does now. FGS, the continuation model and every hand before the flop refuse `ante` null (it was played as 0), and an ante above 0, now or at the raised level, without `ante_type`, by the field's name. `ante_type` is null where nobody said it and nothing is posted: "every_player" stood there, which nobody had said. No number changes. Test: `a_list_that_plays_the_next_hands_says_its_ante`.
