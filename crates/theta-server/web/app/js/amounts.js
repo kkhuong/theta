@@ -115,12 +115,5 @@ export function takeGame(f, game, step) {
   if (game.increment > 0) f[step] = game.increment;
 }
 
-/** The form with every amount in big blinds, for what counts in them (flop reports). */
-export function inBigBlinds(form) {
-  const f = { ...structuredClone(form), amounts: 'bb' };
-  setBlinds(f, { sb: exact(smallOf(f) / blindOf(f)), bigBlind: 1 });
-  return f;
-}
-
 /** Shows the spot of the question `args` in the unit of the form (simsmodel.js): by the question's own blinds, whatever the form has by now. */
 export const showIn = (f, args) => setView({ unit: unitText(f), big: args?.big_blind, payouts: !!args?.equity && args.equity.model !== 'chip_ev' });

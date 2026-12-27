@@ -58,7 +58,7 @@ export const addBestSize = (args, more = {}, sizes = 'spot') => {
   delete a.cache; // Its flops are reports with an answer of their own each: `refresh` is for them, and this operation has no other cache.
   return a;
 };
-/** What Best size says a size loses a hand: big blinds, or under a payout model prize money. */
-export const lossText = (loss, spot) => `${loss} ${(spot?.equity?.model ?? 'chip_ev') === 'chip_ev' ? 'bb' : 'in prize money'} a hand`;
+/** What Best size says a size loses a hand: in the page's unit (`unit`: bb or chips), or under a payout model prize money. */
+export const lossText = (loss, spot, unit = 'bb') => `${loss} ${(spot?.equity?.model ?? 'chip_ev') === 'chip_ev' ? unit : 'in prize money'} a hand`;
 /** Best size solves both players at equilibrium: said where the report's settings have a player model. */
 export const notInBestSize = (more = {}) => (more.villain ? ` Both players play the equilibrium here: Best size does not take the player model (${more.villain}).` : '');

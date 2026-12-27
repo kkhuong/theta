@@ -19,10 +19,11 @@
 
 import { run } from './api.js';
 import { h, clear, toast } from './ui.js';
-import { modelLine, reportPrefs, reportArgs } from './report.js';
+import { unitSwitch } from './amountswitch.js';
+import { labelOf, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
-import { bb, pct, cardText, postflopNode, postflopSteps, isCard, boardCards } from './simsmodel.js';
+import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard, boardCards } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
@@ -50,7 +51,7 @@ const keyOf = (a) => (a.raw?.allin || a.kind === 'allin' ? 'allin' : a.kind === 
 export function createReports(o) {
   const { screen = null, host = null, pos = { oop: 'OOP', ip: 'IP' }, info = {}, model = 'chip' } = o;
   const handle = () => (typeof o.handle === 'function' ? o.handle() : o.handle);
-  const ctx = { pos, stack: info.stack, pot0: info.pot, model };
+  const ctx = { pos, stack: info.stack, pot0: info.pot, model, get unit() { return reportUnit(); } };
   let flopRaw = null; // the flop report (postflop_report's answer, or the rows so far)
   let request = null;
   const turns = {}; // { flop: turn doc }
@@ -111,6 +112,13 @@ export function createReports(o) {
     const street = kind === 'flop' ? 'FLOP' : kind === 'turn' ? 'TURN' : 'RIVER';
     if (screen) screen.overlay(el, { street });
     else if (host && el.parentNode !== host) clear(host, el);
+  }
+  /** The flop report again, in the unit of now. (Turn and river reports are read from the tree, in the page's.) */
+  function redraw() {
+    if (cur?.kind !== 'flop') return;
+    // (The rows of a running one come again within a second.)
+    if (!cur.doc?.partial) cur.doc = flopDoc();
+    draw();
   }
   function flopDoc() {
     return flopRaw ? fromFlopReport(flopRaw, ctx) : null;
@@ -202,7 +210,7 @@ export function createReports(o) {
     let args;
     try { args = reportArgs(o.spot(), reportPrefs(pos), set); } catch (e) { toast(e, 'error'); return; }
     try {
-      const r = await run('report_queue', { action: 'add', args });
+      const r = await run('report_queue', { action: 'add', args, label: labelOf(args) });
       running = { id: r.id, args, progress: null };
       toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
       clearInterval(poll);
@@ -375,6 +383,7 @@ export function createReports(o) {
     }
     if (isFlop) {
       out.push(h('span', { class: 'sm-grow' }));
+      out.push(unitSwitch(reportUnit(), (u) => { setReportUnit(u); redraw(); }));
       const have = doc && !doc.partial ? doc.rows.length : 0;
       const opts = (have ? [['cur', `${have} solved`, 'The flops of this report']] : []).concat(SETS.map(([id, t, n]) => [id, t, `${n} flops standing for all 22,100`]));
       if (set == null) set = have ? 'cur' : reportPrefs(pos).flops;
@@ -397,13 +406,16 @@ export function createReports(o) {
     return bar;
   }
 
+  /** The head over EVs: with their unit, or prize money. */
+  const evHead = (doc) => (model === 'icm' ? 'EV (prizes)' : `EV (${(doc.unit ?? unitSuffix()).trim()})`);
+
   /** The Flops / Cards tab: a column per suit pattern or card group, a mix bar per row. */
   function columns(doc, rows, D, who, side) {
     const total = doc.rows.reduce((s, x) => s + x.w, 0) || 1;
     const sorted = (list) => sortRows(list, v.sort, { side, who, metric: v.metric });
     const arrow = (key) => (v.sort.key === key ? (v.sort.dir > 0 ? ' ↓' : ' ↑') : '');
     const sortBy = (key) => { v.sort = { key, dir: v.sort.key === key ? -v.sort.dir : 1 }; draw(); };
-    const mName = v.metric === 'ev' ? 'EV' : v.metric === 'eq' ? 'EQ' : 'EQR';
+    const mName = v.metric === 'ev' ? evHead(doc) : v.metric === 'eq' ? 'EQ' : 'EQR';
     const unit = doc.kind === 'flop' ? 'Flop' : 'Card';
     const cols = columnsOf(doc, rows);
     return h('div', { class: 'sr-cols' }, cols.map((col) => {
@@ -443,7 +455,7 @@ export function createReports(o) {
         h('tr', { class: 'sr-th1' }, h('th', { colspan: 3, class: 'sr-edge' }), h('th', { colspan: D.acts.length }, actor), h('th', { colspan: 3, class: 'sr-edgel' }, pos.oop), h('th', { colspan: 3, class: 'sr-edgel' }, pos.ip)),
         h('tr', null, h('th', { class: 'sr-l' }, doc.kind === 'flop' ? 'Texture' : 'Group'), h('th', null, doc.kind === 'flop' ? 'Flops' : 'Cards'), h('th', { class: 'sr-edge sr-mixcol' }),
           D.acts.map((a) => h('th', { title: a.label }, h('i', { class: 'sm-dot', style: { background: a.color } }), a.short)),
-          ['EV', 'EQ', 'EQR', 'EV', 'EQ', 'EQR'].map((t, i) => h('th', { class: i % 3 === 0 ? 'sr-edgel' : '' }, t)))),
+          [evHead(doc), 'EQ', 'EQR', evHead(doc), 'EQ', 'EQR'].map((t, i) => h('th', { class: i % 3 === 0 ? 'sr-edgel' : '' }, t)))),
       h('tbody', null, groups.map((g) => {
         const a = average(g.rows, doc);
         const warn = a.unsettled ? `Includes ${a.unsettled} unsettled ${a.unsettled === 1 ? 'flop' : 'flops'}` : '';
@@ -509,6 +521,7 @@ export function createReports(o) {
       for (const [k, x] of Object.entries(st.river || {})) if (x?.kind === 'river' && Array.isArray(x.rows)) rivers[k] = x;
     },
     setFlop: (r, req) => { flopRaw = r; request = req; set = null; changed(); if (cur?.kind === 'flop') { cur.doc = flopDoc(); draw(); } },
+    redraw,
     get open() { return cur?.kind || null; },
     close,
     dispose: () => { clearInterval(poll); },
