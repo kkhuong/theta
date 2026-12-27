@@ -195,3 +195,31 @@ fn a_typed_third_is_in_the_file_as_typed() {
         assert_eq!(opened["players"][0]["ev"], solved["players"][0]["ev"]);
     }
 }
+
+/// A file, or a call, with folded players and a board that is no flop is refused, as is a file of rules nobody knows (until 2026-12-27 the first ended in a
+/// panic, and the second opened under chip EV).
+#[test]
+fn a_short_board_and_unknown_rules_are_refused() {
+    let dir = theta_runtime::tempdir::TempDir::new("short-board");
+    let at = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+    let folds = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"});
+    let two = json!({"board": "Kh9h5d2d8s", "pot": 12, "stack": 20, "ante": 0, "oop_range": "QQ+", "ip_range": "JJ,TT", "bets": {"river": {"bet": "50", "raise": ""}}, "max_iterations": 2, "device": "cpu", "bunching": folds, "save": at("two.theta")});
+    let three = with(&spot(), &[("equity", Value::Null), ("bunching", folds), ("save", json!(at("three.theta")))]);
+    for (op, v, load, file) in [("postflop_solve", &two, "postflop_load", "two.theta"), ("postflop_solve_multiway", &three, "postflop_load_multiway", "three.theta")] {
+        theta_api::call(op, v).unwrap();
+        let whole = std::fs::read(at(file)).unwrap();
+        let opened = |field: &str, value: &str| {
+            std::fs::write(at("changed.theta"), theta_runtime::stored::mangled::meta(&whole, |m| *m["settings"]["inputs"].pointer_mut(field).unwrap() = json!(value))).unwrap();
+            theta_api::call(load, &json!({"file": at("changed.theta")})).map(|_| ())
+        };
+        opened("/tree/board", "Kh9h5d2d8s").unwrap();
+        for board in ["", "Kh", "Kh9h", "Kh9h5d2d8s3c"] {
+            assert!(opened("/tree/board", board).unwrap_err().contains("3 to 5"), "{op}: {board}");
+            let mut call = v.clone();
+            call["board"] = json!(board);
+            theta_api::call(op, &call).map(|_| ()).unwrap_err();
+        }
+        assert!(opened("/tree/board", "K\u{e9}h").unwrap_err().contains("bad board"), "{op}");
+        assert!(opened("/rules", "zz").unwrap_err().contains("zz"), "{op}");
+    }
+}

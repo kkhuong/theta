@@ -1003,6 +1003,9 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
     let method = if multiway { BunchingMethod::Marginal } else { method };
     let counting = counting(v)?;
     let cards = parse_board(board)?;
+    if !(3..=5).contains(&cards.len()) {
+        return Err(theta_runtime::fault::said::board("The board has the wrong number of cards.").text(format!("bunching: the board '{board}' has {} cards: 3 to 5", cards.len())));
+    }
     // Three players and more: the long solves keep the finer count (and the numbers of their older saves).
     let counting = if multiway && counting == Counting::Auto && f.len() > 3 { Counting::Sampled(theta_postflop::bunching::DEFAULT_SAMPLES) } else { counting };
     let ranges: Vec<Range> = f.iter().map(|x| x.1.clone()).collect();

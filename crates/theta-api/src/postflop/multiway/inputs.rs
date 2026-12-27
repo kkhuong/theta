@@ -112,6 +112,7 @@ impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         let list: Inputs = resolved::read(v)?;
         theta_study::spots::blinds::of_a_file(list.ante)?;
+        resolved::board_and_rules(&list.tree.board, &list.rules)?;
         Ok(list)
     }
 

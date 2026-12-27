@@ -325,6 +325,17 @@ pub fn rules_of(rules: &str) -> Result<theta_preflop::betting::Compat, String> {
     }
 }
 
+/// Refuses a file's list whose board is none of a flop, a turn or a river, or whose rules are none this Theta knows (also under chip EV, where they
+/// change nothing).
+pub fn board_and_rules(board: &str, rules: &str) -> Result<(), String> {
+    let unreadable = |e: String| theta_runtime::fault::said::file_unreadable("This file").text(e);
+    rules_of(rules).map_err(|e| unreadable(format!("what the spot is built from: rules: {e}")))?;
+    match theta_postflop::cards::parse_board(board).map_err(unreadable)?.len() {
+        3..=5 => Ok(()),
+        n => Err(unreadable(format!("what the spot is built from: the board '{board}' has {n} cards: 3 to 5"))),
+    }
+}
+
 /// A spot for a program that sets up its own: the engine's values, everything said. No default is asked, no call is read.
 pub struct Parts<'a> {
     pub spot: &'a theta_postflop::inputs::Spot,
@@ -428,6 +439,7 @@ impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         let list: Inputs = read(v)?;
         super::blinds::of_a_file(list.ante)?;
+        board_and_rules(&list.tree.board, &list.rules)?;
         Ok(list)
     }
 
