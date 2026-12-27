@@ -253,8 +253,16 @@ impl Draw {
     /// Whether spot `n` exists (a list ends; the other draws do not).
     pub fn has(&self, n: u64) -> bool {
         match self {
-            Draw::List(d) => d.index(n) < d.count,
+            Draw::List(d) => d.index(n).is_some(),
             _ => true,
+        }
+    }
+
+    /// The one block a list's spots are in (the other draws: any block, each with spots of its own).
+    pub fn only_block(&self) -> Option<u64> {
+        match self {
+            Draw::List(d) => Some(d.block),
+            _ => None,
         }
     }
 
@@ -368,7 +376,14 @@ pub fn parse(text: &str) -> Result<Vec<Mix>, String> {
         if !["proposed", "open", "closed"].contains(&e.status.as_str()) {
             return Err(format!("mix {}: status {:?} (proposed, open or closed)", e.id, e.status));
         }
-        out.push(build(e)?);
+        let m = build(e)?;
+        // The same list under a second recipe: the same situations again, one copy to train on and one to test on.
+        if let Draw::List(d) = &m.draw {
+            if let Some(o) = out.iter().find(|o| matches!(&o.draw, Draw::List(x) if x.file_sha256 == d.file_sha256)) {
+                return Err(format!("mix {}: its list of spots ({}) is mix {}'s", m.id(), d.file_sha256, o.id()));
+            }
+        }
+        out.push(m);
     }
     Ok(out)
 }

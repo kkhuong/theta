@@ -261,7 +261,7 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     let kinds: serde_json::Value = serde_json::from_str(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
     let mut m = kinds["mixes"].as_array().unwrap().iter().find(|m| m["recipe"]["tags"]["payoff"] == "icm" && m["recipe"]["tags"]["pot_players"] == 2).unwrap().clone();
     m["id"] = json!(9101);
-    m["recipe"]["draw"] = json!({"version": "list-v1", "file_sha256": sum, "count": 2, "visibility": "private"});
+    m["recipe"]["draw"] = json!({"version": "list-v1", "file_sha256": sum, "count": 2, "block": 1, "visibility": "private"});
     let t = &mut m["recipe"]["tags"];
     (t["source"], t["visibility"], t["players_left"], t["table_size"]) = (json!("live"), json!("private"), json!([5, 5]), json!("5"));
     m["sha256"] = json!(mixes::recipe_sha(&m["recipe"]));
@@ -270,12 +270,13 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     assert_eq!(theta_api::datagen::draw_list::BLOCK_SIZE, blocks().block_size);
     // Without the file: no spot, but its records can be read.
     std::fs::write(dir.path().join(format!("{sum}.jsonl")), &text).unwrap();
-    assert!(Spot::new(mx, 0).unwrap_err().contains("not here"));
+    let first = blocks().range(1).0;
+    assert!(Spot::new(mx, first).unwrap_err().contains("not here"));
     std::env::set_var("THETA_DATAGEN_LISTS", dir.path());
-    let i = Spot::new(mx, 0).unwrap();
+    let i = Spot::new(mx, first).unwrap();
     assert_eq!((i.beside.source.kind.as_str(), i.beside.source.visibility.as_str(), i.view().unwrap().payouts[3]), ("live", "private", 0.5));
     let work = TempDir::new("datagen-listw");
-    let mut o = Options::new(9101, 0, 0, 1, work.path().to_path_buf(), built());
+    let mut o = Options::new(9101, 1, 0, 1, work.path().to_path_buf(), built());
     (o.allow_proposed, o.status_upload_seconds) = (true, 1e9);
     let hub = TempDir::new("datagen-listh");
     let store = DryRunStore { root: hub.path().to_path_buf() };
@@ -296,6 +297,113 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     }
     let e = worker::run(&o, &ms, blocks(), &Away(DryRunStore { root: hub.path().to_path_buf() }), &solve, "cpu").unwrap_err();
     assert!(e.contains("private"), "{e}");
+    // In another block the same situations would come again under other numbers: no such spot, no such worker, no such record.
+    for n in [0, first + 2, blocks().range(2).0] {
+        assert!(!mx.draw.has(n) && Spot::new(mx, n).unwrap_err().contains("not of this list"), "{n}");
+    }
+    let again = TempDir::new("datagen-lista");
+    let mut o = Options::new(9101, 2, 0, 1, again.path().to_path_buf(), built());
+    o.allow_proposed = true;
+    let e = worker::run(&o, &ms, blocks(), &store, &solve, "cpu").unwrap_err();
+    assert!(e.contains("in block 1 only"), "{e}");
+    let mut copy = record_of(mx, first, i);
+    (copy.n, copy.block) = (blocks().range(2).0, 2);
+    assert_eq!(record::validate(&copy, &ms, blocks(), &Expect::default()).unwrap_err().code(), "redraw_mismatch");
+    // Nor may the file hold a situation twice.
+    let twice = format!("{}\n{}\n", spot("Ks7d2c"), spot("Ks7d2c"));
+    let sum = mixes::sha256_hex(twice.as_bytes());
+    std::fs::write(dir.path().join(format!("{sum}.jsonl")), &twice).unwrap();
+    m["recipe"]["draw"]["file_sha256"] = json!(sum);
+    m["sha256"] = json!(mixes::recipe_sha(&m["recipe"]));
+    let e = Spot::new(&mixes::parse(&json!({"mixes": [m]}).to_string()).unwrap()[0], first).unwrap_err();
+    assert!(e.contains("line 2 is the situation of line 1 again"), "{e}");
+    // However it is written; and what makes another situation is another one.
+    let mut of = |a: &serde_json::Value, b: &serde_json::Value| {
+        let text = format!("{a}\n{b}\n");
+        let sum = mixes::sha256_hex(text.as_bytes());
+        std::fs::write(dir.path().join(format!("{sum}.jsonl")), &text).unwrap();
+        m["recipe"]["draw"]["file_sha256"] = json!(sum);
+        m["sha256"] = json!(mixes::recipe_sha(&m["recipe"]));
+        Spot::new(&mixes::parse(&json!({"mixes": [m]}).to_string()).unwrap()[0], first).map(|_| ())
+    };
+    let a = spot("Ks7d2c");
+    let with = |f: &dyn Fn(&mut serde_json::Value)| {
+        let mut b = a.clone();
+        f(&mut b);
+        b
+    };
+    let same: [(&str, &dyn Fn(&mut serde_json::Value)); 9] = [
+        ("20 for 20.0", &|b| (b["players"][0]["behind_bb"], b["payoff"]["stacks_bb"][0], b["payoff"]["ladder"][0]) = (json!(20), json!(20), json!(2))),
+        ("the range in another order", &|b| b["players"][0]["range"] = json!("K9s+,A2+,22+")),
+        ("a hand the board blocks", &|b| b["players"][1]["range"] = json!("55+,ATs+,KQo,Ks2h")),
+        ("the flop in another order", &|b| b["board"] = json!("7dKs2c")),
+        ("nobody folded, written out", &|b| b["folded"] = json!([])),
+        ("no rake, written out", &|b| b["rake"] = json!(null)),
+        ("a null left out", &|b| drop(b["payoff"].as_object_mut().unwrap().remove("model"))),
+        ("another seat", &|b| b["players"][1]["seat"] = json!("CO")),
+        ("other suits", &|b| b["board"] = json!("Kh7c2s")),
+    ];
+    for (what, f) in same {
+        let e = of(&a, &with(f)).expect_err(what);
+        assert!(e.contains("line 2 is the situation of line 1 again"), "{what}: {e}");
+    }
+    let suits = |board: &str, hand: &str| with(&|b| (b["board"], b["players"][0]["range"]) = (json!(board), json!(format!("QQ,{hand}"))));
+    assert!(of(&suits("Ks7d2c", "AsQs"), &suits("Kh7c2s", "AhQh")).unwrap_err().contains("again"), "suits swapped in board and ranges");
+    of(&suits("Ks7d2c", "AsQs"), &suits("Kh7c2s", "AsQs")).unwrap();
+    of(&suits("Ks7s2c", "AsQs"), &suits("Ks7d2c", "AsQs")).unwrap();
+    let other: [&dyn Fn(&mut serde_json::Value); 5] = [
+        &|b| (b["players"][0]["behind_bb"], b["payoff"]["stacks_bb"][0]) = (json!(20.5), json!(20.5)),
+        &|b| b["players"][0]["range"] = json!("22+,A2+"),
+        &|b| b["pot_bb"] = json!(6),
+        &|b| b["folded"] = json!([{"seat": "SB", "range": "72o"}]),
+        &|b| {
+            // The same two the other way round: who acts first counts.
+            let p = b["players"].as_array_mut().unwrap();
+            p.swap(0, 1);
+            b["payoff"]["stacks_bb"].as_array_mut().unwrap().swap(0, 1);
+        },
+    ];
+    for (k, f) in other.into_iter().enumerate() {
+        of(&a, &with(f)).unwrap_or_else(|e| panic!("{k}: {e}"));
+    }
+    // More seats than players left, and a line that is no spot: found when the list is read, by its number.
+    let e = of(&a, &with(&|b| b["table"]["seats"] = json!(6))).unwrap_err();
+    assert!(e.contains("line 2: table.seats Some(6) with 5 players left"), "{e}");
+    let e = of(&a, &with(&|b| b["players"][0]["range"] = json!("22+,XX"))).unwrap_err();
+    assert!(e.contains("line 2: "), "{e}");
+    // Nor may two recipes read one list.
+    let mut second = m.clone();
+    second["id"] = json!(9102);
+    let e = mixes::parse(&json!({"mixes": [m, second]}).to_string()).unwrap_err();
+    assert!(e.contains("mix 9102") && e.contains("is mix 9101's"), "{e}");
+}
+
+/// Everyone dealt in is still in the tournament, and the kinds of prizes are thresholds in order: a recipe, and a record, that
+/// says otherwise is refused.
+#[test]
+fn a_table_has_no_more_seats_than_players_left_and_prize_kinds_are_in_order() {
+    fixed_rules();
+    let kinds: serde_json::Value = serde_json::from_str(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
+    let m = kinds["mixes"].as_array().unwrap().iter().find(|m| m["id"] == 9002).unwrap().clone();
+    let parsed = |f: &dyn Fn(&mut serde_json::Value)| {
+        let mut m = m.clone();
+        f(&mut m["recipe"]);
+        m["sha256"] = json!(mixes::recipe_sha(&m["recipe"]));
+        mixes::parse(&json!({"mixes": [m]}).to_string())
+    };
+    let ms = parsed(&|_| {}).unwrap();
+    let e = parsed(&|r| (r["draw"]["table"]["seats"], r["tags"]["table_size"]) = (json!(6), json!("6"))).unwrap_err();
+    assert!(e.contains("6 are dealt in"), "{e}");
+    for k in [json!([800, 500, 1000]), json!([500, 1000, 900]), json!([500, 1000, 1001])] {
+        let e = parsed(&|r| r["draw"]["payoff"]["tournament"]["kind_permille"] = k.clone()).unwrap_err();
+        assert!(e.contains("thresholds"), "{e}");
+    }
+    let mut spot = Spot::new(&ms[0], 0).unwrap();
+    let v = spot.view().unwrap();
+    spot.beside.seats = Some((v.behind.len() + v.others.len()) as u32);
+    spot.check().unwrap();
+    spot.beside.seats = spot.beside.seats.map(|s| s + 1);
+    assert!(spot.check().unwrap_err().contains("still in the tournament"));
 }
 
 /// Records of any table size read: the lists are as long as the pot has players.

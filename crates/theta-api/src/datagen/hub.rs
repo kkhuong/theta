@@ -369,8 +369,9 @@ impl HubStore {
 
     fn json_ok(&self, r: Response, what: &str) -> Result<serde_json::Value, String> {
         if !(200..300).contains(&r.status) {
-            let t = r.text();
-            return Err(self.token.redact(&format!("{what}: HTTP {}: {}", r.status, &t[..t.len().min(500)])));
+            // Redacted before it is cut, by characters: no half of the token, and no cut inside a character.
+            let t: String = self.token.redact(&r.text()).chars().take(500).collect();
+            return Err(format!("{what}: HTTP {}: {t}", r.status));
         }
         serde_json::from_slice(&r.body).map_err(|e| format!("{what}: {e}"))
     }
