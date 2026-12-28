@@ -548,3 +548,27 @@ fn an_untested_mix_on_matching_suits_says_so() {
         assert!(!warnings.contains("matching suits") && !text.contains("matching suits"), "{board} {prune}: {warnings}");
     }
 }
+
+/// A variant no GPU has is solved on the CPU's own (reduced) tree, also where device both cannot take the bunching and the GPU would be the faster:
+/// until 2026-12-28 exact bunching hid the variant, the GPU stayed chosen and the CPU solved the tree written out for it.
+#[test]
+fn a_variant_for_the_cpu_keeps_its_tree_whatever_else_both_refuses() {
+    device::PRETEND_GPU.with(|p| p.set(true));
+    let answer = |device: &str, more: Value| {
+        let mut a = json!({"board": "Ks8s4d7d", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,AKs", "ip_range": "QQ,JJ,AQs", "device": device, "cap": 1,
+            "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}}, "settle": false, "max_iterations": 10, "threads": 1,
+            "bunching": {"folded": [{"seat": "U8", "range": "22+,A2s+,KTs+"}], "method": "exact"}});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let r = solve(&a).unwrap().json;
+        (r["isomorphic"] == true, r["run"]["estimate"]["device"].as_str().unwrap().to_string(), r["run"]["device"].as_str().unwrap().to_string())
+    };
+    for device in ["both", "gpu", "auto"] {
+        // (The stand-in chooses the GPU: without a variant of the CPU's its tree is the full one.)
+        let (reduced, chosen, _) = answer(device, json!({}));
+        assert!(!reduced && chosen == "gpu", "{device}: {chosen}");
+        for more in [json!({"cfr_variant": "pcfr+"}), json!({"prune": true})] {
+            assert_eq!(answer(device, more.clone()), (true, "cpu".into(), "cpu".into()), "{device} {more}");
+        }
+    }
+    device::PRETEND_GPU.with(|p| p.set(false));
+}
