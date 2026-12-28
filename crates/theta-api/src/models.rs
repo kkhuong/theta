@@ -71,7 +71,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_play_as_model",
-            description: "Play as model on a solved heads-up postflop spot (theta's kernel): lock a player model's postflop \
+            description: "Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop \
                           tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) \
                           onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to \
                           the model's number, on the size nearest its usual size), then solve again. The model is one entry in \

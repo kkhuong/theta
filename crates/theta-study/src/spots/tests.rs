@@ -181,7 +181,7 @@ fn bet_and_raise_names_and_street_totals() {
 }
 
 
-/// A heads-up solve whose values stop being numbers ends with an error, at the start and midway, f32 and 16-bit: never
+/// A 2-way solve whose values stop being numbers ends with an error, at the start and midway, f32 and 16-bit: never
 /// with a result, whatever the target.
 #[test]
 fn a_nan_ends_the_solve_with_an_error() {

@@ -114,7 +114,7 @@ fn main() {
             let s = shrink(&spot2::Spec2::random(r.seed), |s| s.smaller(), spot2::run);
             show(r, s.text(), spot2::run(&s));
         }
-        done("heads-up", out, t0.elapsed().as_secs_f64());
+        done("2-way", out, t0.elapsed().as_secs_f64());
     }
     if players != "2" {
         let t0 = std::time::Instant::now();

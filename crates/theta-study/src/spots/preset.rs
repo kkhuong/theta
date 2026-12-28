@@ -1,6 +1,6 @@
 //! `tree_preset`: whole tree settings by name, filled into a solve's arguments where they do not give them.
 //!
-//! `"gtow_library"`: GTO Wizard's library trees for heads-up single-raised pots (8-max MTT library, BTN vs BB at
+//! `"gtow_library"`: GTO Wizard's library trees for 2-way single-raised pots (8-max MTT library, BTN vs BB at
 //! 40bb, read 2026-12-17..19; `results/gtow_suite_2026-12-20/`, `fixtures/gtow/README.md`):
 //!
 //! - flop: OOP checks, donks b33 or all-in; IP bets b20 / b33 / b55 / b83 / b125 / all-in; OOP raises 33 % / 55 %

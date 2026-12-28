@@ -1,6 +1,6 @@
 //! HRC's "Pio export" of a preflop spot (`PioexportHandler`, with its job
 //! `PioExportJob`, obfuscated `eL`): what a postflop solver needs to go on
-//! from a heads-up pot of a solved hand.
+//! from a 2-way pot of a solved hand.
 //!
 //! The export describes the moment the flop is dealt with exactly two
 //! players left, both with chips: the pot, each player's stack and the

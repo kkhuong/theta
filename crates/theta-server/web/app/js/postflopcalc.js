@@ -9,7 +9,7 @@
 //                                                                              (add_postflop_data)
 //   averagesWarning(ctx)     a note element when the hand's postflop decisions lack averages, or null
 //
-// The heads-up exact "Flop after Call" of the preflop page stays the quick way to a flop; this is
+// The 2-way exact "Flop after Call" of the preflop page stays the quick way to a flop; this is
 // HRC's Monte Carlo way (multiway, bunching).
 
 import { run as call } from './api.js';

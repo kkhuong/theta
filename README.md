@@ -12,7 +12,7 @@ computer: a desktop app, a web app, the command line, or AI agents.
 | **Preflop** | Push/fold and full raise/call trees for any number of players. ChipEV, ICM, MTT ICM over the whole field, and FGS (Future Game Simulation). |
 | **Tournaments** | Regular antes and BB antes (blind or ante posted first), knockout and progressive bounties, satellites (equal seats, bubble prizes). |
 | **Cash games** | Rake with cap (no flop no drop, GG-style or always), straddles, bet caps and live presets. |
-| **Postflop** | Exact heads-up and 3-way solves with Pio-style trees and node locking. EV, EQ and EQR per combo, per class and per range, the way GTO Wizard shows them. |
+| **Postflop** | Exact 2-way and 3-way solves with Pio-style trees and node locking. EV, EQ and EQR per combo, per class and per range, the way GTO Wizard shows them. |
 | **Fast mode** | Fast answers on a tournament break (about 1.5 % of the pot within a minute, the accuracy always shown, Exact for the full solve), and fast packs solved overnight that answer at once. |
 | **Study** | Flop reports by texture or hand class with bet-size sweeps, equity graphs and buckets, range and nut advantage, blockers, a trainer that grades your answers in EV lost. |
 | **Exploits** | Best response to a strategy, "trust the read" (how far to exploit against a read vs the worst case), and WHY a bet gains (value, bluff, denial, draw). |
@@ -171,7 +171,7 @@ feature: [docs/DEVICES.md](docs/DEVICES.md). The measurements: [results/device_c
     theta nash ... --engine mc --iterations 100000000                    # any preflop tree, any number of players
     theta nash ... --cash wa-1-3                                         # a live cash game (rake, bet caps)
     theta range "22+, A2s+, KTo+"                                        # range size and notation
-    theta postflop --help                                                # heads-up postflop solves
+    theta postflop --help                                                # 2-way postflop solves
     theta play --stack 100 --ante live                                   # play heads-up against Theta Solver
     theta-website                                                         # the web app at http://127.0.0.1:8787/
 
@@ -704,5 +704,5 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 
 ## Credits and licence
 
-Theta Solver grew out of pie-rs (a port of HoldemResources Calculator 4.1), hiros-rs (a heads-up postflop solver
+Theta Solver grew out of pie-rs (a port of HoldemResources Calculator 4.1), hiros-rs (a 2-way postflop solver
 modelled on PioSOLVER 3) and the solving techniques of postflop-solver (b-inary). Licence: AGPL-3.0-or-later.

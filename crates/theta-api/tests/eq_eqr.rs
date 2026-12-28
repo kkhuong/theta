@@ -176,7 +176,7 @@ fn eqr_follows_its_definition() {
                 }
             }
         }
-        // Heads-up on a river (no rake): the two ranges' EVs (theta's: chips put in since the root
+        // 2-way on a river (no rake): the two ranges' EVs (theta's: chips put in since the root
         // spent) add up to the starting pot at every node, when weighted by reach x matchups.
         let sum = f(&n["players"]["oop"]["values"]["ev"]) + f(&n["players"]["ip"]["values"]["ev"]);
         assert!((sum - 20.0).abs() < 1e-6, "{line}: range EVs add up to {sum}");

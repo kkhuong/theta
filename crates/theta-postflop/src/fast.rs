@@ -1340,7 +1340,7 @@ mod tests {
         }
     }
 
-    /// A NaN payoff on one line shows in the heads-up exploitability, f32 and 16-bit, at the start and midway. The
+    /// A NaN payoff on one line shows in the 2-way exploitability, f32 and 16-bit, at the start and midway. The
     /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
     /// and a stop rule `exploitability <= target` was met.
     #[test]

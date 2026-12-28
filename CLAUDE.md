@@ -59,6 +59,10 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   never answered as if there were fewer players; file formats hold 9. A new multiway feature is tested at 3 and 4 players, and its
   payoffs and rules, which cost nothing, up to 9 against a brute-force count. How 5 or more players will be solved is open (CPU, GPU, neural
   networks, a mix): keep the game (rules, cards, payoffs, saves, API) apart from the method that solves it, so that another method can take its place.
+- **2-way is not heads-up** (decided by the owner 2026-12-28). "2-way": two players left in the pot, however many were dealt in (BTN against BB at a
+  full table). "Heads-up": a game with only two dealt in, the small blind on the button and in position after the flop (Play, push/fold for two,
+  `[SB, BB]`). Write the one that is meant, in the app, operations, docs, errors and comments. Dated records (`results/`, `docs/research`) and
+  Pio's own wording (theta-pio) stay as they are.
 - **Safety layer first, then speed** (decided by the owner 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
   start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).

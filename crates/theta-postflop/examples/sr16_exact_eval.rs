@@ -1,5 +1,5 @@
 //! BUGS.md rows 7 and 8 (results/sr16_exact_2026-12-22): the 16-bit storage's stochastic rounding with the dither
-//! added in f32 (the default) against the exact rounding (`THETA_EXACT_DITHER`, `tree::sr16_exact`), heads-up and
+//! added in f32 (the default) against the exact rounding (`THETA_EXACT_DITHER`, `tree::sr16_exact`), 2-way and
 //! 3-way; and the 3-way rows rounded to nearest (the default) against stochastically (`THETA_MULTIWAY_STOCHASTIC`).
 //!
 //!   cargo run --release -p theta-postflop --example sr16_exact_eval -- hu SPOT ITERATIONS     (turn_srp, flop_mono)

@@ -260,7 +260,7 @@ export async function openDialog({ kind }) {
 
 /**
  * Which page a file belongs to: "preflop" (.hrcz, .hrcv, .json, a preflop .theta), "postflop"
- * (a heads-up postflop .theta; a .cfr, whose refusal is said there) or "multiway" (a multiway .theta, read with
+ * (a 2-way postflop .theta; a .cfr, whose refusal is said there) or "multiway" (a multiway .theta, read with
  * postflop_load_multiway: the 3-way page).
  */
 export async function kindOf(path) {

@@ -1,7 +1,7 @@
 //! `postflop_patterns` against direct solves: a small sweep (four flops, a few iterations) read again by hand with
 //! `postflop_solve` and `postflop_node`, so the grouping (which flop and which card is in which class) and the
 //! aggregation (weights, frequencies, EV, EQ and EQR) are checked against the solver's own numbers. No ante: a
-//! synthetic heads-up spot, pot 10, stack 20.
+//! synthetic 2-way spot, pot 10, stack 20.
 
 use serde_json::{json, Value};
 

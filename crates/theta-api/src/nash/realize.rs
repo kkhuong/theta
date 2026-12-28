@@ -1,7 +1,7 @@
 //! `nash` with `postflop: {"type": "realization"}`: the Monte Carlo solver with exact postflop
 //! values at the flop (theta-preflop `realize`, flops solved by theta-postflop). The tree has no betting after the flop; before the final
 //! sampling, `rounds` times: sample, compute the realization tables from the ranges reached
-//! (exact heads-up postflop solves), give them to the solver and forget the strategy sums.
+//! (exact 2-way postflop solves), give them to the solver and forget the strategy sums.
 
 use super::McOptions;
 use serde_json::{json, Value};
@@ -332,7 +332,7 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
             }
         }
         text.push_str(&format!(
-            "realization round {round}: {} heads-up ends {} ({:.1}% of the flops seen), {} postflop solves, \
+            "realization round {round}: {} 2-way ends {} ({:.1}% of the flops seen), {} postflop solves, \
              sampling {:.1} s, tables {:.1} s{}{}\n",
             report.solved,
             if r.settings.leafnet { "valued by the leaf net" } else { "solved exactly" },

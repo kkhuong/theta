@@ -1,7 +1,7 @@
 //! How far the flop values theta uses under FGS are from flop solves with FGS payoffs
 //! (results/leafnet_fgs_2026-12-20). For each case (an 8-max tournament spot, BB ante 1bb posted
 //! first from the stack), the Monte Carlo preflop solver is run under FGS with the chip leaf net
-//! (two rounds), and the most frequent heads-up ends that see a flop with chips behind are taken
+//! (two rounds), and the most frequent 2-way ends that see a flop with chips behind are taken
 //! with the ranges that reach them. Each end is solved on FLOPS flops three times:
 //!
 //! - **FGS-exact**: terminals paid the FGS value of the stacks after the hand

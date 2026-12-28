@@ -1,13 +1,13 @@
 # The leaf net: learned flop values for preflop solving
 
-`nash` with `postflop: {"type": "leafnet"}` (Monte Carlo engine) values every heads-up pot that sees a flop with chips
+`nash` with `postflop: {"type": "leafnet"}` (Monte Carlo engine) values every 2-way pot that sees a flop with chips
 behind by a small neural net instead of exact flop solves (`postflop: {"type": "realization"}`) or the bucket model
 (`basic`, the default). It is **opt-in and experimental**: it stays so unless it beats the bucket model against Octopi
 (section "Validation").
 
 ## What it predicts
 
-For a heads-up end of the preflop tree (the two ranges that reach it, the stack-to-pot ratio, who is out of position)
+For a 2-way end of the preflop tree (the two ranges that reach it, the stack-to-pot ratio, who is out of position)
 it predicts, per player and hand class, the class's postflop value minus its check-down value as a share of the pot:
 exactly the table an exact realization solve gives (`theta_preflop::realize::Solved::delta`), which the Monte Carlo solver adds
 to the showdown value of every deal ending there (theta-preflop's `realize`, `docs/USAGE.md` §8). The rest of the
@@ -40,7 +40,7 @@ solves); theta's bias is measured below the same way (mean net minus truth over 
 **Old generator: its lines are refused by the trainers; use `theta datagen` ([datagen/README.md](../../datagen/README.md)).** The nets of today were
 trained on them; the text stays as their record.
 
-Random heads-up spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with realization's
+Random 2-way spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with realization's
 default tree and accuracy (flop 33 %, turn 75 %, river check / all-in, all-in the only raise, cap 2, 2 % of the pot or
 60 iterations, 16-bit, floor 0.002): both ranges the top 6-65 % of hands by all-in equity, sometimes capped (the top
 2-10 % removed: a caller's range), with noisy weights and a mixed edge; SPR log-uniform from 0.6 to 15. One flop per
@@ -133,7 +133,7 @@ stack-off rule; theta trains on ICM solves directly):
   others' stacks log-normal around an average of 8-60 big blinds. The line gains `icm` (features, kind, stacks,
   payouts). The trainer trains the ICM net (33 inputs) whenever its data has such lines, the chip spots alongside
   with features 0, and reports the held-out ICM spots' error against the chip net and the check-down.
-- **In a solve**: each heads-up end's features come from the stacks at the end and the payouts
+- **In a solve**: each 2-way end's features come from the stacks at the end and the payouts
   (`realize::end_icm_features`); the net's shares are put into the units the Monte Carlo solver applies (it scales
   every player of an end by the first player's swing, so player `i`'s values are scaled by `s_i / s_0`).
 - **Shipped model** (`data/leafnet_icm.tdat`): 100 ICM spots plus the chip net's 204, 5 nets x 48 hidden.
@@ -145,7 +145,7 @@ stack-off rule; theta trains on ICM solves directly):
 
 Under FGS (and MTT ICM, bounties) theta used to value a flop with the chip net, its shares applied as shares of the
 pot's prize-money swing: off by 19 % of the swing against flop solves paid the FGS value of the stacks after the
-hand (results/leafnet_fgs_2026-12-20: 28 heads-up ends of 8-max 20-40bb FGS spots). Realization's chip solves,
+hand (results/leafnet_fgs_2026-12-20: 28 2-way ends of 8-max 20-40bb FGS spots). Realization's chip solves,
 applied the same way, were off by 13 %. A pot that goes postflop can bust a player, and then there is no next hand.
 The tournament net prices that under any valuation:
 
@@ -202,19 +202,19 @@ The tournament net prices that under any valuation:
 ## The three-player net
 
 Ends where **three players** see the flop with chips behind (open + flat + big blind, called squeezes, limped pots)
-used to take the kind means: the mean table of the solved or net-valued heads-up ends of the same role and stack-to-pot
+used to take the kind means: the mean table of the solved or net-valued 2-way ends of the same role and stack-to-pot
 class, which ignores the third player. `three_way: true` (on `postflop: leafnet` or `realization`) values them with the
 three-player net instead (`crates/theta-preflop/src/realize/leafnet3.rs`; idea from GTOpen PR #268, Apache-2.0,
 re-implemented in this design, no code copied). Experimental and opt-in; chip EV only (tournament models keep the kind
 means there); four-way ends keep the kind means.
 
-- **Target**: per player and class, postflop minus check-down value as a share of the pot, as the heads-up net. A
+- **Target**: per player and class, postflop minus check-down value as a share of the pot, as the 2-way net. A
   net that outputs zero is exactly the check-down (the plain solve); the three range means are corrected to add up to
   zero (chips only move between the three players). The ends' report source is `leafnet3`.
 - **Inputs** (`leafnet3::rows3`, 45 per row): the class's hand features, its all-in equity against each opponent
   and their product, its place in its own range, the three ranges' widths and strengths, the stack-to-pot ratio and
   each opponent's stack relative to the player's, the position (first, middle, last after the flop), and the
-  **heads-up net's value of the class against each opponent alone** (a prior from theta's two-way knowledge; the net
+  **2-way net's value of the class against each opponent alone** (a prior from theta's two-way knowledge; the net
   learns the three-way correction). Flop-blind: one random flop per training spot, so it learns the mean over flops.
 - **Labels** (`theta-api/examples/leafnet3_data.rs`, `theta_postflop::realize3::solve_flop_evs3`): exact three-way
   single-flop solves, flop 33 % (and all-in), turn and river check or all-in, raises all-in only, cap 2, 3 % of the

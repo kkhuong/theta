@@ -1,7 +1,7 @@
 //! The GPU kernels on the random spots: every kernel this build and machine has (Metal's breadth-first and subtree kernels,
 //! CubeCL; the 3-way Metal and CubeCL solvers), one iteration against the reference's own from the same state, then a solve
 //! judged by the reference. `THETA_GPU_TEST=1` makes a missing CubeCL device an error; `THETA_FUZZ_SEEDS` sets how many spots
-//! (default 40 heads-up, 40 for 3 players).
+//! (default 40 2-way, 40 for 3 players).
 
 use super::super::game::RNode;
 use super::super::multi::RNode3;
@@ -154,7 +154,7 @@ fn random_spots_on_every_gpu_kernel() {
             }
         }
     }
-    finish("heads-up GPU fuzz", &t, &bad);
+    finish("2-way GPU fuzz", &t, &bad);
 }
 
 type Run3 = Box<dyn Fn(&mut crate::multiway::solver::Game, u32) -> Result<(), String>>;
