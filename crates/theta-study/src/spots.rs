@@ -2705,6 +2705,8 @@ mod cfr_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod inputs_tests;
+#[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]
 mod pio_lock_tests;
