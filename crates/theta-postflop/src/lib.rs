@@ -42,6 +42,8 @@ pub mod realize;
 /// The device of the label and realization flop solves (the shared decision, classes label/ and realize/).
 pub mod flop_device;
 pub mod realize3;
+/// The one solve-and-stop loop.
+pub mod run;
 /// The compact storage's shared river subtrees: one shape per river deal, each card's rows.
 pub mod rivers;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
