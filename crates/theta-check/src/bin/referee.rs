@@ -1,4 +1,4 @@
-//! referee: exact heads-up postflop solves of the BB calling a CO open, for each solver's ranges, over a flop set.
+//! referee: exact 2-way postflop solves of the BB calling a CO open, for each solver's ranges, over a flop set.
 //!
 //!   referee <ranges.json> <flops.json> <scenario: octopi|gtow> <out.jsonl> [first flop index] [last flop index]
 //!

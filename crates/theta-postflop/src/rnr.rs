@@ -602,7 +602,7 @@ mod tests {
                 let said = g.trust_readout().unwrap();
                 assert!(said.apart > 0, "{spot:?}, {parted:?}: went unnoticed");
                 // As the app's loop reads it: the average is the trust game's, and what the check walked is told with it.
-                let (now, both) = (g.gains(Rule::TWO_PLAYERS, true), said.gains(g.gains(Rule::TWO_PLAYERS, true)));
+                let (now, both) = (g.gains(Rule::TWO_WAY, true), said.gains(g.gains(Rule::TWO_WAY, true)));
                 assert_eq!((both.average, both.gain[hero], both.apart), (said.exploitability, said.gap_hero, now.apart + said.apart), "{spot:?}, {parted:?}");
                 let truly = written_out(g, trusted_with_bunching(spot, 0)).trust_readout().unwrap();
                 println!("{spot:?} {parted:?}: {:.6} reported, {:.6} true", said.exploitability, truly.exploitability);

@@ -414,7 +414,7 @@ fn main() {
         serde_json::json!({"icm_net": n, "chip_net": c, "checkdown": z})
     });
     let meta = serde_json::json!({
-        "description": if icm { "theta's ICM leaf net: per hand class, postflop minus check-down value (share of what the pot is worth to the player in prize money) of a heads-up flop under tournament payouts, from exact single-flop ICM solves of random spots (and chip spots, ICM features 0)" } else { "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a heads-up flop, from theta-realize's exact single-flop solves of random spots" },
+        "description": if icm { "theta's ICM leaf net: per hand class, postflop minus check-down value (share of what the pot is worth to the player in prize money) of a 2-way flop under tournament payouts, from exact single-flop ICM solves of random spots (and chip spots, ICM features 0)" } else { "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a 2-way flop, from theta-realize's exact single-flop solves of random spots" },
         "icm": icm,
         "tournament_features": tour,
         "data": portable_paths(data), "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden, "first_seed": first_seed,

@@ -1,6 +1,6 @@
 //! One three-way flop of equity realization: the 3-player mode ([`crate::multiway`]) solved with a small bet
 //! tree, and every hand's postflop EV next to its check-down EV (the same flop without bets), for the
-//! three-player leaf net (theta-preflop `realize::leafnet3`, results/leafnet3_2026-12-20). The heads-up
+//! three-player leaf net (theta-preflop `realize::leafnet3`, results/leafnet3_2026-12-20). The 2-way
 //! counterpart is [`crate::realize::solve_flop_evs`]. Chip EV only; plain arguments, so theta-preflop does not
 //! depend on this crate.
 

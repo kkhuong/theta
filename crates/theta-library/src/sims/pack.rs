@@ -13,7 +13,7 @@
 //!   order); `nodes` keyed by name, each `{line, actor, actions: [{code, size, allin, freq}], f:
 //!   [[169 % per action]], reach?: [169 shares]}`. Postflop and skipped nodes are left out.
 //!
-//! Every pack becomes entries: one per heads-up decision of its tree (first in, vs a limp, vs an
+//! Every pack becomes entries: one per 2-way decision of its tree (first in, vs a limp, vs an
 //! open, vs 3-, 4- and 5-bets; multiway lines are left out), read-only, source labelled.
 
 use super::line::{self, Kind};
@@ -473,7 +473,7 @@ impl Pack {
         parts.join(" · ")
     }
 
-    /// The Library's entries of the pack: its heads-up decisions. Their ids name the pack by its file
+    /// The Library's entries of the pack: its 2-way decisions. Their ids name the pack by its file
     /// name; [`super::store::Catalog`] renames them by the path inside the reference folder.
     pub fn entries(&self) -> Vec<Entry> {
         let tree = self.tree_text();

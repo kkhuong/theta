@@ -190,7 +190,7 @@ tree plays the mixture. At a decision the mixture is the two types weighted by h
 
 with `R_type` the product of that type's strategies above, so the end nodes receive exactly `p·R_read + (1−p)·R_free`.
 A class's value never depends on its own player's reach, so the values are exact wherever they are linear in each
-opponent's reach (heads-up pots, fold wins, the three-way tables; chip EV and ICM alike).
+opponent's reach (2-way pots, fold wins, the three-way tables; chip EV and ICM alike).
 
 - The free type learns with the solver's own algorithm (Fictitious Play or CFR+) on its own strategy, step state and
   regrets, from its own continuation values: the bottom-up pass keeps one extra EV slot per ruled seat, the top-down
@@ -211,7 +211,7 @@ opponent's reach (heads-up pots, fold wins, the three-way tables; chip EV and IC
 ## Play as model after the flop
 
 `postflop_play_as_model {handle, model, player, aggressor, streets, off, accuracy, max_iterations}` on a solved
-heads-up spot of theta's kernel. GUI: Postflop page, Play as model box; the model is the first chip of the locks bar,
+2-way spot of theta's kernel. GUI: Postflop page, Play as model box; the model is the first chip of the locks bar,
 and a click on it drops trust the read down over the grid (× or Esc close it).
 
 - Every decision of `player` (`theta_postflop::solver::model_lock`) is put in its kind (the postflop table above;

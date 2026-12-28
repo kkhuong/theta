@@ -1,4 +1,4 @@
-//! The reference for 3 layers (2 to 4 work): the same independence rules as the heads-up reference (`game`, `solve`).
+//! The reference for 3 layers (2 to 4 work): the same independence rules as the 2-way reference (`game`, `solve`).
 //!
 //! Shared with the engine: the game definition (board, hand lists and weights, the explicit betting tree with each
 //! terminal's investments and folds, rake, locks). Its own: the recursion over explicit nodes, the regret and strategy

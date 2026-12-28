@@ -1,7 +1,7 @@
 //! Scratch vectors of the 3-player walks: one allocation per scratch (the dealt reaches of every player of a
 //! chance child in one buffer instead of a vector each, the 16-bit rows decoded without a second copy).
 //!
-//! A per-thread free list (as the heads-up kernel's `fast::Buf`) was measured in refactor phase 2
+//! A per-thread free list (as the 2-way kernel's `fast::Buf`) was measured in refactor phase 2
 //! (results/refactor_phase2_2026-12-16): at most 1 % less CPU on the standard 3-way spots and 2-3 MB more peak
 //! memory on the small ones (the buffers each rayon thread keeps), so it is not used: the program's allocator
 //! (mimalloc) serves these sizes from its own per-thread caches.

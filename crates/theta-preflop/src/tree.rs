@@ -651,7 +651,7 @@ fn is_donk_bet(pos: &Position) -> bool {
 }
 
 /// Settings shared by both postflop configurations. Each pair is
-/// `[heads-up, multiway]`.
+/// `[2-way, multiway]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PostflopCommon {
     /// All-in is added as a size when the stack-to-pot ratio is at most this (always if negative).
@@ -679,7 +679,7 @@ impl Default for PostflopCommon {
 }
 
 /// HRC's "Simple" postflop configuration (`postflop_basic.js`). Pot
-/// fractions are in percent; each pair is `[heads-up, multiway]`.
+/// fractions are in percent; each pair is `[2-way, multiway]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BasicPostflop {
     /// Geometric sizing hints, used when nothing more specific applies.
@@ -707,7 +707,7 @@ impl Default for BasicPostflop {
 }
 
 /// HRC's "General" postflop configuration (`postflop_general.js`). Each
-/// pair is `[heads-up, multiway]`; a missing size falls back to the street
+/// pair is `[2-way, multiway]`; a missing size falls back to the street
 /// before, and finally to the flop bet.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeneralPostflop {
@@ -808,7 +808,7 @@ fn sizes_of(list: &Option<PostflopSizings>, pos: &Position) -> Option<Vec<i64>> 
     list.as_ref().map(|sizes| sizes.at(pos))
 }
 
-const PAIR: [&str; 2] = ["[0] (heads-up)", "[1] (multiway)"];
+const PAIR: [&str; 2] = ["[0] (2-way)", "[1] (multiway)"];
 
 impl GeneralPostflop {
     fn low_spr(&self, pos: &Position, idx: usize) -> Vec<i64> {

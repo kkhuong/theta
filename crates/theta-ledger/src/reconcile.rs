@@ -295,11 +295,11 @@ pub fn reconcile(
     Ok(rep)
 }
 
-/// The tree a heads-up line was made with when its version names none (`theta-label-version` 5ff2f35).
+/// The tree a 2-way line was made with when its version names none (`theta-label-version` 5ff2f35).
 pub const HEADS_UP_TREE: &str = "f33_t75_r-_jam_cap2";
 
 /// A label version as a canonical string. An object `{"rounding", "target_pct", "max_iterations", "engine_commit"}` becomes
-/// `rounding=nearest target_pct=2 max_iterations=60 tree=f33_t75_r-_jam_cap2` (fixed key order, `tree` compared as text; a missing key is `?`, except a missing tree on a HEADS-UP line (it has `"oop"` and `"ip"`), which is `f33_t75_r-_jam_cap2`; numbers as numbers, so 2 and
+/// `rounding=nearest target_pct=2 max_iterations=60 tree=f33_t75_r-_jam_cap2` (fixed key order, `tree` compared as text; a missing key is `?`, except a missing tree on a 2-WAY line (it has `"oop"` and `"ip"`), which is `f33_t75_r-_jam_cap2`; numbers as numbers, so 2 and
 /// 2.0 agree) and its `engine_commit` (string or null) is returned beside it: the commit is reported but is not part of the
 /// comparison. Any other JSON value (a plain string, a number) is its own text.
 pub fn canonical_version(v: &serde_json::Value, heads_up: bool) -> (String, Option<String>) {
@@ -314,7 +314,7 @@ pub fn canonical_version(v: &serde_json::Value, heads_up: bool) -> (String, Opti
                 }
                 Some(other) => other.to_string(),
             };
-            // A missing tree is the heads-up default for heads-up lines only; for 3-way lines (and dataset versions) it stays "?".
+            // A missing tree is the 2-way default for 2-way lines only; for 3-way lines (and dataset versions) it stays "?".
             let tree = match o.get("tree") {
                 None | Some(Value::Null) if heads_up => HEADS_UP_TREE.to_string(),
                 _ => field("tree"),

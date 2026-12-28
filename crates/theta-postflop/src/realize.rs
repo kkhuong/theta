@@ -1,5 +1,5 @@
 //! One flop of equity realization (theta-preflop's `realize`, which values the flop of its Monte
-//! Carlo preflop solver with exact postflop solves): a heads-up flop solved with a small bet tree,
+//! Carlo preflop solver with exact postflop solves): a 2-way flop solved with a small bet tree,
 //! and every hand's postflop EV next to its check-down EV (the same game without bets). Plain
 //! arguments, so that theta-preflop does not depend on this crate; theta-api passes this to
 //! theta-preflop as its flop solver (refactor phase 2; it was theta-realize's `solve_flops`).
@@ -58,7 +58,7 @@ pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&Flo
     })
 }
 
-/// Solves the heads-up flop `board` (pot and effective stack in big blinds, `ranges`: 1326 combo
+/// Solves the 2-way flop `board` (pot and effective stack in big blinds, `ranges`: 1326 combo
 /// weights per player, out of position first) with `bets`, 20 iterations at a time until the
 /// exploitability is at most `target_pct` % of the pot or `max_iterations` are done, and reads
 /// every hand's EV; then the same game without bets (the check-down) for the check-down EVs.
@@ -629,7 +629,7 @@ fn solve_built(
         // Under ICM or a curve every player's labels are shares of its own swing: the stop rule holds each player's gain
         // in those units to the target (the mean, in $ of the mean swing, let the smaller-swing player's labels be off by
         // more). `expl` stays in the units of `target` ($ of the mean swing).
-        let now = game.gains(Rule::TWO_PLAYERS, false);
+        let now = game.gains(Rule::TWO_WAY, false);
         expl = match worth {
             Some(w) => {
                 let own = [0, 1].map(|p| now.gain[p] * pot / w[p].swing);

@@ -1,16 +1,16 @@
 //! The three-player leaf net: learned values of flops that three players see with chips behind (open + flat +
 //! big blind, called squeezes, limped pots), so a preflop solve can value its three-way ends without the averages of
-//! the heads-up ends ("kind means") it uses otherwise. Design, data and accuracy: results/leafnet3_2026-12-20.
+//! the 2-way ends ("kind means") it uses otherwise. Design, data and accuracy: results/leafnet3_2026-12-20.
 //!
 //! The idea is GTOpen's three-player leaf net (github.com/MatthewPDingle/GTOpen PR #268, Apache-2.0): a flop-blind
 //! student that learns a **correction on top of the check-down** (so a net that outputs zero is exactly the plain
-//! check-down solve), taught by flop-aware values. This is theta's own design, the heads-up net's
+//! check-down solve), taught by flop-aware values. This is theta's own design, the 2-way net's
 //! ([`super::leafnet`]) extended to three players:
 //!
-//! - one row per player and hand class (as the heads-up net, not GTOpen's one 517-input row per spot): the class's
+//! - one row per player and hand class (as the 2-way net, not GTOpen's one 517-input row per spot): the class's
 //!   [`super::features`] against the first opponent's range, its all-in equity against each opponent and their
 //!   product, where it sits in its own range, the three ranges' widths and strengths, each seat's chips behind as a
-//!   share of the pot, the player's position (first, middle, last to act after the flop), and the **heads-up net's
+//!   share of the pot, the player's position (first, middle, last to act after the flop), and the **2-way net's
 //!   value of the class against each opponent alone** (the "teacher" prior: what theta already knows about each
 //!   two-way fight; the three-way net learns how the third player changes it);
 //! - the target is the class's postflop minus check-down value, as a share of the pot, from exact single-flop
@@ -42,8 +42,8 @@ fn strength(compat: Compat) -> &'static [f64] {
     STRENGTH[usize::from(compat.is_hrc())].get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES], compat))
 }
 
-/// The heads-up net's value of every class of `own` against `opp` alone (share of the pot), at the two players'
-/// stack-to-pot ratio, `oop` when `own` acts first of the two. Zero when the heads-up net is unavailable.
+/// The 2-way net's value of every class of `own` against `opp` alone (share of the pot), at the two players'
+/// stack-to-pot ratio, `oop` when `own` acts first of the two. Zero when the 2-way net is unavailable.
 pub fn heads_up_prior(own: &[f64], opp: &[f64], spr: f64, oop: bool, compat: Compat) -> Vec<f64> {
     match leafnet::shipped() {
         Ok(net) => net.predict_rows(&leafnet::rows(own, opp, spr, oop, compat)).into_iter().map(|y| (y as f64).clamp(-1.0, 1.0)).collect(),

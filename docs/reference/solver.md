@@ -387,7 +387,7 @@ with, and betting on all four streets: HRC's two postflop tree configurations, "
 sizes, donk-bet rules, forced check-down by number of players, all-in thresholds), selected with
 `--postflop basic|general --postflop-settings '{...}'`. Settings carry the scripts' names in
 lower case, e.g. `{"postflop_geo":[[50,100],[75]],"postflop_force_checkdown_after":[3,2,1]}`;
-each is a pair `[heads-up, multiway]`.
+each is a pair `[2-way, multiway]`.
 
 HRC seeds each thread randomly, so the comparison runs its classes on one thread from a fixed
 generator state (`re/harness/run_mc.sh`, `compare_mc.py`); the port then deals the same cards
@@ -1181,7 +1181,7 @@ after that many bets) still work alongside them.
 
 ## Postflop trees: raise sizes by raise level
 
-theta's heads-up postflop tree (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
+theta's 2-way postflop tree (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
 `set_bet_sizes`) takes per player and street a bet list, a donk list and raise sizes **by raise level** (2026-12-17).
 Level 1 is the first raise of the street (facing its opening bet), level 2 the re-raise, level 3 the raise after
 that, ...; the deepest level given repeats for every level below it in the tree. One list (the only form before) is

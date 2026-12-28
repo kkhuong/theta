@@ -88,7 +88,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 | 2 | `theta-hrc` | HRC's files on top of theta-save: the `.hrcz` / `.hrcv` container, HRC's `settings.json`, save files of either format and `convert`, the viewer, HRC's edits of a saved hand, `HrcSave` (a solver that continues a saved hand), HRC's data files (`structures.json`, `htmlexport.template`), the FGS depth rules of HRC's preferences (`fgsdepth`), the port's side of the HRC comparisons (examples, replay tests). HRC-exact behaviour inside the engines (`THETA_COMPAT=hrc`) is an engine option, not this crate's |
 | 2 | `theta-script` | HRC's tree-building scripts: runs an HRC JavaScript sizing script (QuickJS, sandboxed) and hands theta-preflop's tree builder its `CustomRules`, with HRC's argument and result conversions. Its own crate beside theta-hrc (check-arch counts it as part of theta-hrc's layer); used by theta-api |
 | 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader (a PHH reader is designed in its README) |
-| 3 Services | `theta-study` | The heads-up postflop sessions (`spots`: open spots, solve, nodes, locks, save / load, UPI, exploit tools), the `equity` argument, flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands, the study modes (Fast / Default, `mode`) and fast packs (`packs`) |
+| 3 Services | `theta-study` | The 2-way postflop sessions (`spots`: open spots, solve, nodes, locks, save / load, UPI, exploit tools), the `equity` argument, flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands, the study modes (Fast / Default, `mode`) and fast packs (`packs`) |
 | 3 | `theta-play` | Play vs theta: rules, sessions, the bot (blueprint, safe re-solving), tournaments, hand grading. Usable alone (website) |
 | 4 Interfaces | `theta-api` | Operation registry: names, schemas, docs, validation, sessions, cache, JSON |
 | 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-tracker` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, HRC's tracker import program |
@@ -137,7 +137,7 @@ report cache and Play's blueprints and solves, expiry for idle per-session locks
 running operation are `theta_runtime::control`.
 
 The API audit (refactor phase 6, 2026-12-17; [results](../results/refactor_phase6_api_2026-12-17/README.md)) moved
-the heads-up postflop session layer (theta-api `postflop.rs` and `postflop/`: open spots, solve, nodes, locks, save /
+the 2-way postflop session layer (theta-api `postflop.rs` and `postflop/`: open spots, solve, nodes, locks, save /
 load, UPI, the exploit tools, play as model, the equity model, bunching) into theta-study's `spots`, with what it
 needs (the `equity` argument, the cash presets, GTO Wizard ranges); the build hooks went to `theta_runtime::control`.
 The study services now solve on those sessions directly; `theta_study::host` is left for other operations through the

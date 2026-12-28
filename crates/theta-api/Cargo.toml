@@ -16,7 +16,7 @@ theta-play = { path = "../theta-play" }
 theta-history = { path = "../theta-history" }
 # Flop reports, My Hands, line stats, quizzes, player models, the review of imported hands.
 theta-study = { path = "../theta-study" }
-# theta-pio: the program's physical memory reading (src/nash/montecarlo.rs) and the UPI tests (the heads-up postflop
+# theta-pio: the program's physical memory reading (src/nash/montecarlo.rs) and the UPI tests (the 2-way postflop
 # sessions, theta-study `spots`, use its command interpreter).
 theta-pio = { path = "../theta-pio" }
 # The same theta-postflop theta-pio uses; named here for its `gpu` feature (theta-study `spots/engine.rs`, which theta-study's `gpu` turns on) and as

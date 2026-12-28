@@ -43,7 +43,7 @@ pub(crate) struct Results {
     pub ev: [f64; 2],
     pub mes: [f64; 2],
     pub exploitability: f64,
-    /// What a target is held against (`Rule::TWO_PLAYERS`; Pio's algorithms: `exploitability`).
+    /// What a target is held against (`Rule::TWO_WAY`; Pio's algorithms: `exploitability`).
     pub held: f64,
     /// The two gains whose average `exploitability` is (OOP, IP).
     pub gain: [f64; 2],
@@ -481,7 +481,7 @@ impl Engine {
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
         let pool = self.solve_pool(threads)?;
         apply_split();
-        let (now, trust, depth) = self.game(|g| pool.install(|| (g.gains(Rule::TWO_PLAYERS, true), g.trust_readout(), 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot)))?;
+        let (now, trust, depth) = self.game(|g| pool.install(|| (g.gains(Rule::TWO_WAY, true), g.trust_readout(), 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot)))?;
         let of = |now: &Gains| Results { ev: [now.ev[0], now.ev[1]], mes: [now.best[0], now.best[1]], exploitability: now.average, held: now.number(), gain: [now.gain[0], now.gain[1]] };
         // "Trust the read" (postflop/exploit.rs): convergence is the trust game's gap.
         if let Some(t) = trust {

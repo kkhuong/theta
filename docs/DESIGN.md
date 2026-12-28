@@ -18,8 +18,8 @@ Solving the same 8-max 20bb ChipEV spot (`poker-coach/reports/experiments/octopi
 | Part | Source | Strength | Limit |
 |---|---|---|---|
 | Preflop, multiway | theta-core (from pie-rs, HRC-style Monte Carlo) | 8-max preflop, 100M hands in ~4 min | postflop is an abstraction: 1024/256/256 buckets, one bet size |
-| Postflop, heads-up, exact | theta-postflop (from hiros-rs, Pio-style DCFR) | full trees, Pio's commands | matches postflop-solver to 0.01–0.07% pot on 4 spots; 3x slower |
-| Reference | postflop-solver (`vendor/`, b-inary, AGPL-3.0, stopped 2023-10) | exact heads-up postflop, well tested | no preflop |
+| Postflop, 2-way, exact | theta-postflop (from hiros-rs, Pio-style DCFR) | full trees, Pio's commands | matches postflop-solver to 0.01–0.07% pot on 4 spots; 3x slower |
+| Reference | postflop-solver (`vendor/`, b-inary, AGPL-3.0, stopped 2023-10) | exact 2-way postflop, well tested | no preflop |
 | Ideas | robopoker (`vendor/`, MIT) | MCCFR + card abstraction research code | research grade |
 | Ideas | GTOpen (`vendor/`, Apache-2.0, MatthewPDingle) | 2–9-handed preflop lab with Leafnet, exact HU postflop, study views | own engine design; ideas re-implemented (CLAUDE.md, `NOTICE`) |
 
@@ -30,13 +30,13 @@ crates (with credit in the file header).
 
 ## Plan
 
-1. **Cross-check** (`crates/theta-check`): solve the same heads-up spots in hiros and postflop-solver; game value,
+1. **Cross-check** (`crates/theta-check`): solve the same 2-way spots in hiros and postflop-solver; game value,
    exploitability, per-hand EVs and strategies must agree. Until this passes, hiros numbers are unverified.
 2. **Referee**: the disputed spots (BB vs the CO open, SB first in, 20bb). Take each solver's preflop ranges, solve a set
    of representative flops exactly, and measure which hands make money. That says whose blind ranges are closer.
 3. **Realisation table**: from many exact hiros solves, how much of its equity each hand class realises by position,
    pot type and stack-to-pot ratio.
-4. **theta preflop**: pie's multiway Monte Carlo preflop with the realisation table (heads-up) in place of the bucket
+4. **theta preflop**: pie's multiway Monte Carlo preflop with the realisation table (2-way) in place of the bucket
    abstraction; multiway pots keep pie's model until there is something better.
 5. **Benchmarks**: every theta result checked against Octopi and GTOW where they agree, and reported where they don't.
 

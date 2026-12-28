@@ -869,7 +869,7 @@ pub(super) fn step(
     let after = rows(g, rg);
     let mut s = Solver3::new(rg, variant);
     let unit = scale(spec);
-    // The engine keeps a deal's 1 / (cards that can come) out of the regrets below it (as heads-up, `spot2::step`).
+    // The engine keeps a deal's 1 / (cards that can come) out of the regrets below it (as 2-way, `spot2::step`).
     let deal: Vec<f64> = (0..rg.nodes.len())
         .map(|i| {
             (rg.board.len()..rg.board_len[i])
@@ -974,7 +974,7 @@ pub(super) fn frequencies(rg: &RefGame3, prof: &Profile3, r: &mut Report) -> boo
 }
 
 pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &mut Report) {
-    // As heads-up (`spot2::judge`): the error of subtracting colliding hands grows with the share that collides.
+    // As 2-way (`spot2::judge`): the error of subtracting colliding hands grows with the share that collides.
     let all: f64 = rg.weights.iter().map(|w| w.iter().sum::<f64>()).product();
     let left: f64 = rg.deals().iter().map(|h| rg.deal_weight(h)).sum();
     let bar = scale(spec) * (1e-6 + 1e-7 * all / left);
@@ -1354,7 +1354,7 @@ fn extra(
             });
         }
         Extra3::Converge => {
-            // No guarantee for 3 players: measured. A heads-up or checked-to-the-end game must get there.
+            // No guarantee for 3 players: measured. A 2-way or checked-to-the-end game must get there.
             if mccfr || spec.cfg.board.len() < 5 || spec.prizes.is_some() || spec.folded.is_some() {
                 return;
             }

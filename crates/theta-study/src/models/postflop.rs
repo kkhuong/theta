@@ -1,5 +1,5 @@
 //! Play as model (the fitting; theta-api's `postflop_play_as_model` runs it on an open spot): a player model's postflop tendencies locked onto every decision of one player
-//! of a solved heads-up spot (theta's kernel), after GTOpen's "Play as model"
+//! of a solved 2-way spot (theta's kernel), after GTOpen's "Play as model"
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0; docs/using_gtopen.md; ideas only).
 //!
 //! Each decision of the player is put in its kind (`crate::models::STATS`):

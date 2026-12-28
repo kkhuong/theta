@@ -3,7 +3,7 @@ name = "theta-check"
 license = "AGPL-3.0-or-later"
 version.workspace = true
 edition.workspace = true
-description = "hiros vs postflop-solver on fixed heads-up spots"
+description = "hiros vs postflop-solver on fixed 2-way spots"
 # Links postflop-solver (AGPL-3.0): a local test harness, never distributed.
 publish = false
 

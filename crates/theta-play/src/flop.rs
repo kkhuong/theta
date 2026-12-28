@@ -300,7 +300,7 @@ impl FlopGame {
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration % every == 0 || self.game.iteration == max_iter {
-                ex = self.game.gains(Rule::TWO_PLAYERS).held()?;
+                ex = self.game.gains(Rule::TWO_WAY).held()?;
                 checked = Some(self.game.iteration);
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
@@ -320,7 +320,7 @@ impl FlopGame {
         }
         // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
         if checked != Some(self.game.iteration) {
-            ex = self.game.gains(Rule::TWO_PLAYERS).held()?;
+            ex = self.game.gains(Rule::TWO_WAY).held()?;
         }
         Ok(ex)
     }

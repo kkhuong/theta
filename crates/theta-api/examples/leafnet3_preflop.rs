@@ -115,7 +115,7 @@ fn main() {
     let mut three: Vec<Spot> = realize::spots(&on).unwrap().into_iter().filter(|s| s.players.len() == 3).collect();
     three.sort_by(|a, b| b.frequency.total_cmp(&a.frequency));
     three.truncate(ends);
-    // The kind means the net run's own heads-up ends give at its three-way ends (what it would use without the net).
+    // The kind means the net run's own 2-way ends give at its three-way ends (what it would use without the net).
     let stub = |_: &realize::FlopRequest| -> Result<realize::FlopEvs, String> { Err("leaf nets only".into()) };
     let kind_settings = Settings { leafnet: true, ..Default::default() };
     let (_, _, kind_tables) = realize::compute(&on, &kind_settings, 3, None, &Tables::new(), &stub, &mut |_| {}).expect("kind means");

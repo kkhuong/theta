@@ -39,10 +39,10 @@ use theta_preflop::tuning;
 /// The smallest win a path other than the CPU needs (and twice the noise, if more).
 pub const DEVICE_MARGIN: f64 = 0.05;
 
-/// The format-3 device table (theta_runtime::device classes); heads-up classes are `solve/2/...`.
+/// The format-3 device table (theta_runtime::device classes); 2-way classes are `solve/2/...`.
 const KNOB: &str = "device";
 
-/// The class of a calibration spot: heads-up postflop_solve, its board's street, the full tree's size, and its legacy
+/// The class of a calibration spot: 2-way postflop_solve, its board's street, the full tree's size, and its legacy
 /// feature read as payoff, bunching and storage (chipev | payoffs | exact | marginal | payoffs_marginal, `-lowmem` | `-compact` | `-16bit`).
 pub(super) fn spot_class(cards: usize, full_tree_bytes: u64, feature: &str) -> theta_runtime::device::Class {
     let (base, storage) = feature.split_once('-').unwrap_or((feature, "f32"));

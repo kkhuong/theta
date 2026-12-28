@@ -2682,7 +2682,7 @@ mod tests {
         solve("river_growing", river_growing, 60, false, 0.2);
     }
 
-    /// Opponents' mass in a few heavy combos over near-zero weights (the case where f32 sums steered heads-up solves
+    /// Opponents' mass in a few heavy combos over near-zero weights (the case where f32 sums steered 2-way solves
     /// elsewhere): every terminal, then a solve judged by the shared check (with its CPU perturbation band).
     #[test]
     fn gpu3_cubecl_terminals_match_the_cpu_stress() {

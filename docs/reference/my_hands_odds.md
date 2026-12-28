@@ -6,7 +6,7 @@ How `my_hands` computes the ODDS block and the WHY comparisons of an opened hand
 1.52.0 (e41e18efe). Re-implemented in theta (`crates/theta-study/src/myhands.rs`, `crates/theta-postflop/src/why.rs`);
 no code copied (results/gtopen_port_2026-12-20).
 
-Heads-up pots after the flop only, as the rest of My hands' postflop review. Amounts are the hand's own (the chips as
+2-way pots after the flop only, as the rest of My hands' postflop review. Amounts are the hand's own (the chips as
 it was played, in bb); values are the solve's (the hero's exact combo, the solve's average strategy).
 
 ## The money at a decision

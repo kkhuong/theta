@@ -3,7 +3,7 @@ name = "theta-study"
 license = "AGPL-3.0-or-later"
 version = "0.1.0"
 edition = "2021"
-description = "Study services: flop reports, My Hands, line stats, quizzes, player models, the review of imported hands. Layer 3: engines, compatibility crates and theta-runtime, no theta-api. The heads-up postflop sessions (spots) are here"
+description = "Study services: flop reports, My Hands, line stats, quizzes, player models, the review of imported hands. Layer 3: engines, compatibility crates and theta-runtime, no theta-api. The 2-way postflop sessions (spots) are here"
 
 [dependencies]
 theta-preflop = { path = "../theta-preflop" }
