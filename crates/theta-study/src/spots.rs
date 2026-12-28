@@ -33,7 +33,7 @@ mod head_start;
 pub mod ladder;
 pub mod icm;
 pub mod storage;
-mod weight;
+pub(crate) mod weight;
 use weight::kernel_options;
 mod resolve;
 mod saving;
@@ -870,7 +870,7 @@ pub fn solve_schema() -> Value {
             "cfr_variant": {"type": "string", "enum": ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "auto",
                             "description": "With algorithm theta (CPU): the CFR variant. auto: t^4 (dcfr-g4) on turns and on flops with an SPR of 1 or more (stack / pot); t^2 (dcfr) on flops with an SPR under 1 and on rivers, and on every flop in HRC mode (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with, where its file says it. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
-                      "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly."},
+                      "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Always off with cfr_variant linear, which converges far more slowly with it (the answer's warnings say so where you asked for it). Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
@@ -1336,6 +1336,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             a.stack, tree_stack_of(a.stack)
         ));
     }
+    warnings.extend((weight::prune_of(a) != a.prune).then(|| weight::LINEAR_NEVER_PRUNES.to_string()));
     warnings.extend(notes::of_the_mix(&spot)?);
     Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
 }
@@ -1443,7 +1444,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "device", json!(a.device));
     opt(m, "gpu_share", json!(a.gpu_share));
     opt(m, "cfr_variant", json!(a.cfr_variant));
-    opt(m, "prune", json!(a.prune));
+    opt(m, "prune", json!(weight::prune_of(a)));
     opt(m, "low_memory", json!(a.low_memory));
     opt(m, "storage", json!(a.storage));
     opt(m, "mode", json!(a.mode));
@@ -2845,9 +2846,11 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     // (Before anything is built: without its settings a .cfr was compared with an empty session's tree and called damaged, until 2026-12-26.)
     let mut meta = Some(cfr_settings(path)?);
     let built = meta.as_ref().and_then(weight::noted);
+    let mut unpruned = None;
     if let Some(m) = &mut meta {
         without_machine(&mut m["spot"]);
         weight::keep(&mut m["spot"], built.filter(|g| *g > 0));
+        unpruned = weight::prune_as_run(&mut m["spot"]);
     }
     if resolve_again {
         let meta = meta.unwrap_or_default();
@@ -2862,7 +2865,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, None), || resolve::named(&meta))? };
         let a = SolveArgs { saved: true, again, ..crate::parse(&spec)? };
         let mut spot = build_and_solve(&a, None)?.0;
-        spot.file_notes.extend(lost);
+        spot.file_notes.extend(lost.into_iter().chain(unpruned));
         return Ok(spot);
     }
     let mut e = Engine::new();
@@ -2944,6 +2947,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pace: None, rule: Rule::default(), pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
+    spot.file_notes.extend(unpruned);
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     // Theta's own measure, as after a .theta: Pio's `calc_results` counts chips, knows no bunching weights and has three decimals of a chip (until
     // 2026-12-26 a pot of 5.5 solved to 0.008 % said 0.000 %).

@@ -1512,6 +1512,27 @@ reads a left-out card through its mirror with `fast::twin_child`, so either tree
 another tree (board, ranges, pots, menus, cards) whichever side is merged. Details and measurements:
 results/dead_rivers_gpu_2026-12-23.
 
+## Linear averaging runs without pruning (2026-12-28)
+
+`cfr_variant` `linear` never prunes, whatever the call says (decided by the owner 2026-12-28). A call that asks for `prune` with it is solved without, its
+`warnings` say so, and the spot's settings say `prune` false. A file solved with both before that day opens as it is, says so in `file_info.notes`, and
+solves on without (`changes` in its next file). One rule decides it, where options enter a game: `KernelOptions::as_run`; tests and measurements of the mix
+ask for it by name (`Game::prune_linear_all_the_same`).
+
+Why: a skipped action's regret stands still until the tree is walked in full (every 10th iteration), and linear averaging keeps negative regrets
+whole, so such an action comes back late. Accuracy in % of the pot, f32, CPU, pot 1000, 2500 behind (no ante or blinds: the pot is dead money), one
+bet of 75 % a street and all in on the river:
+
+| Turn, ranges | Iterations | with prune | without |
+|---|---|---|---|
+| Ks8s4d7d, narrow | 1,500 / 6,000 | 0.40 / 0.81 | 0.0054 / 0.0017 |
+| Ks8s4d7d, wide | 1,500 / 6,000 | 0.0072 / 0.0098 | 0.0043 / 0.0010 |
+| KsKh4d7c, narrow | 1,500 / 6,000 | 4.2 / 3.2 | 0.057 / 0.014 |
+| KsKh4d7c, wide | 1,500 / 6,000 | 0.030 / 0.0049 | 0.011 / 0.0025 |
+
+Narrow: AA,AKs,QJs,99 against KK,AQs,JTs,88; wide: 22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+ against 33+,A5s+,KTs+,QJs,AJo+,KQo. On KsKh4d7c, narrow, the tree with every suit written out gives the
+same figures: matching suits are not the cause.
+
 ## Suit twins (2026-12-24)
 
 A suit-isomorphic tree reads a left-out card through its twin with the hands' suits swapped, which is exact only while

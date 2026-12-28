@@ -620,7 +620,6 @@ back, with the same numbers, the next time their handle is used.
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
   Matching suits are solved once with every option, also where that mix of options has no test yet; the answer's `warnings` then name it.
-  They also say it where a mix converges very slowly, on any board (`cfr_variant` linear with `prune`: leave `prune` off).
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
 - **Blinds and ante** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own. `ante`, 0 for none, and `ante_type`, `nash`'s): 1/3, 3/5 and 2500/5000 are given as they are, with every other
   amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV and ICM they change no answer (the ante's chips are in the pot already). FGS and the continuation
@@ -1361,7 +1360,7 @@ is refused (multiway). `dcfr-pf` (postflop-solver's schedule) needs
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
 no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
-work per iteration on a turn but slows convergence below 0.1 %; off by default. Not with `linear`: linear CFR keeps
+work per iteration on a turn but slows convergence below 0.1 %; off by default. Never with `linear` (switched off since 2026-12-28, and the answer says so; docs/reference/solver.md): linear CFR keeps
 negative regrets, a skipped action's stands still between revisits, and small rivers were still 0.3-6 % of the pot from
 equilibrium after 3000 iterations (`results/reference_fuzz_2026-12-23`). Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.

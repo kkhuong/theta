@@ -107,5 +107,14 @@ pub(super) fn of_the_mix(spot: &super::Spot) -> Result<Option<String>, String> {
     if !spot.fast {
         return Ok(None);
     }
-    spot.engine.with_game(|g| note(&Ask::of(g)))
+    let ask = spot.engine.with_game(|g| Ask::of(g))?;
+    #[cfg(test)]
+    let ask = PRETEND_UNTESTED.with(|p| p.get()).map_or(ask, |v| Ask { method: theta_postflop::support::Method::Two(v), ..ask });
+    Ok(note(&ask))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The mix as if it had been solved by this variant: one no test has solved.
+    pub(super) static PRETEND_UNTESTED: std::cell::Cell<Option<theta_postflop::kernel::CfrVariant>> = const { std::cell::Cell::new(None) };
 }
