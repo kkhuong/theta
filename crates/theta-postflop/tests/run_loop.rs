@@ -72,7 +72,7 @@ impl Solve for Tape {
         Ok(self.now())
     }
     fn frequencies(&mut self, settle: &Settle) -> Option<Vec<Vec<f64>>> {
-        self.sparse.is_none_or(|(n, cap)| (self.done % n == 0 || self.done == cap) && settle.due(self.done)).then(|| self.root())
+        self.sparse.is_none_or(|(n, cap)| (self.done.is_multiple_of(n) || self.done == cap) && settle.due(self.done)).then(|| self.root())
     }
     fn next_change(&self, from: u64) -> Option<u64> {
         self.unlocks.iter().copied().filter(|&u| u >= from).min()
@@ -170,7 +170,7 @@ fn many(t: &mut Tape, l: &Limits, every: u64, most: u64) -> Seen {
         let it = t.done;
         let check = match next_check {
             Some(n) => it >= n || it == cap,
-            None => it % every == 0 || it == l.cap,
+            None => it.is_multiple_of(every) || it == l.cap,
         };
         if check {
             let pct = t.now();
@@ -200,7 +200,7 @@ fn play(t: &mut Tape, l: &Limits, every: u64, settle: &mut Settle) -> Seen {
     let (mut now, mut checked) = (f64::NAN, None);
     while t.done < l.cap {
         t.step(1, false);
-        if t.done % every == 0 || t.done == l.cap {
+        if t.done.is_multiple_of(every) || t.done == l.cap {
             now = t.now();
             checked = Some(t.done);
             if settle.on() && settle.due(t.done) {
