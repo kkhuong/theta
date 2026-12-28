@@ -1590,12 +1590,14 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
 /// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
 fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
-    let storage = spot["storage"].as_str().unwrap_or("auto");
-    if storage == "16bit" {
-        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, else compact_avg, else compact, whichever fits) or raise memory_mb".into());
-    }
-    let sums = !(storage.starts_with("compact") || spot["low_memory"] == true);
-    (partly_trusted(vm) && !sums).then(|| "villain_model: trust below 1 needs the average strategies: storage f32 without low_memory".into())
+    use theta_postflop::support::{refusal, Ask, Method, Rows, Solver};
+    let (rows, sums) = match spot["storage"].as_str().unwrap_or("auto") {
+        "16bit" => (Rows::Sixteen, true),
+        s if s.starts_with("compact") => (Rows::Compact, false),
+        _ => (Rows::F32, spot["low_memory"] != true),
+    };
+    let method = Method::Two(theta_postflop::kernel::CfrVariant::DcfrPlus);
+    refusal(&Ask { rows, sums, method, locks: true, trust: partly_trusted(vm), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
 }
 
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's

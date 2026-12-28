@@ -5,11 +5,16 @@ use crate::solver::average;
 use crate::tree::Node;
 use crate::Game;
 
-/// Whether some decision of `game` has a lock, frozen hands or is locked (`subtree_plan::lock_entry` is Some).
+/// Whether decision `a` has a lock, frozen hands or is locked (`subtree_plan::lock_entry` is Some).
+pub fn is_locked(a: &crate::tree::ActionNode) -> bool {
+    a.locked || a.extra.as_deref().is_some_and(|e| e.lock.is_some() || e.frozen.is_some())
+}
+
+/// Whether some decision of `game` is locked ([`is_locked`]).
 pub fn has_locks(game: &Game) -> bool {
     fn walk(n: &Node) -> bool {
         match n {
-            Node::Action(a) => a.locked || a.extra.as_deref().is_some_and(|e| e.lock.is_some() || e.frozen.is_some()) || a.children.iter().any(walk),
+            Node::Action(a) => is_locked(a) || a.children.iter().any(walk),
             Node::Chance(c) => c.built_children().iter().any(walk),
             _ => false,
         }

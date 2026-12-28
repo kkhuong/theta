@@ -27,7 +27,7 @@
 //! Supported: what the subtree kernel runs, with its rows wrapping the game's own arenas (f32 with sums, low_memory,
 //! the compact storage's 8-bit rows since 2026-12-19) and at least two units. With 8-bit rows, a row the CPU updates
 //! keeps its scale in its node and a GPU row in the GPU's scale buffer; a re-split moves them across
-//! (`SubtreeSolver::write_back_keeping`, `load_scales`). Refused with the reason (`split_refusal`, `SplitRun::new`): no Metal device, a tree the
+//! (`SubtreeSolver::write_back_keeping`, `load_scales`). Refused with the reason (`support::refusal`, `SplitRun::new`): no Metal device, a tree the
 //! subtree kernel refuses (exact bunching), node locks and 16-bit storage (device gpu runs both), one unit only. Where the GPU copied
 //! rows (an arena under one 16 KB page), the top tree's rows go into its copies after each top walk, and every row at a
 //! re-split.
@@ -41,33 +41,13 @@ use rayon::prelude::*;
 use crate::cards::Card;
 use crate::gpu_subtree::SubtreeSolver;
 use crate::solver::UnitWalker;
+use crate::support::{refusal, Ask, Solver};
 use crate::tree::Node;
 use crate::Game;
 
 /// The calibration's bisection: the share's range and the iterations it takes (2 to 1 + `STEPS`).
 const RANGE: (f32, f32) = (0.05, 0.95);
 const STEPS: u32 = 7;
-
-/// Why `game` cannot be split between the CPU and the GPU, checked without building anything (`SplitRun::new` may
-/// still refuse: one unit only, copied rows).
-pub fn split_refusal(game: &Game) -> Option<String> {
-    if !SubtreeSolver::available() {
-        return Some("no Metal device".into());
-    }
-    if crate::locks::has_locks(game) {
-        return Some("node locks are not on the CPU+GPU split (device gpu runs them)".into());
-    }
-    // What this module's own CPU half can hold, whatever the subtree kernel takes: the top walk and the CPU's units
-    // update f32 rows (with sums or last iterate) and the compact storage's 8-bit river rows (last iterate). A 16-bit
-    // decision keeps its sums packed, which the top walk would never add to.
-    if game.is_compressed() {
-        return Some("storage 16bit is not on the CPU+GPU split (device gpu runs it)".into());
-    }
-    if game.has_compact_sums() {
-        return Some("compact storage with strategy sums (compact_avg) is not on the CPU+GPU split (it runs on the CPU)".into());
-    }
-    crate::gpu_kernel::subtree_unsupported(game).map(|w| format!("the CPU+GPU split needs the subtree kernel: {w}"))
-}
 
 /// A solve whose units are split between the GPU and the CPU each pass (module comment).
 pub struct SplitRun {
@@ -106,8 +86,11 @@ impl SplitRun {
     /// Puts `game` on the GPU's subtree kernel and splits its units: `gpu_share` the GPU's fraction of the work (in
     /// (0, 1); `None`: calibrated in the first iterations), `cpu_threads` the CPU's threads (0: rayon's pool as it is).
     pub fn new(game: &mut Game, gpu_share: Option<f32>, cpu_threads: usize) -> Result<SplitRun, String> {
-        if let Some(why) = split_refusal(game) {
-            return Err(why);
+        if !SubtreeSolver::available() {
+            return Err("no Metal device".into());
+        }
+        if let Some(why) = refusal(&Ask::of(game), Solver::Split) {
+            return Err(why.text);
         }
         if let Some(s) = gpu_share {
             if !(s > 0.0 && s < 1.0) {
@@ -116,9 +99,6 @@ impl SplitRun {
         }
         // The full tree: the CPU's top walk here sums a chance node's children itself, without a reduced tree's
         // left-out cards.
-        if crate::locks::has_locks(game) {
-            return Err("node locks are not on the CPU+GPU split (device gpu runs them)".into());
-        }
         let gpu = SubtreeSolver::with_isomorphism(game, false)?;
         if gpu.units() < 2 {
             return Err("the tree is one unit for the subtree kernel: nothing to split (use the GPU or the CPU)".into());
@@ -916,7 +896,7 @@ mod tests {
             eprintln!("no Metal device: skipped");
             return;
         }
-        let list: Vec<_> = crate::bunching_spots::spots(true).into_iter().filter(|s| split_refusal(&s.make(false)).is_none()).collect();
+        let list: Vec<_> = crate::bunching_spots::spots(true).into_iter().filter(|s| refusal(&Ask::of(&s.make(false)), Solver::Split).is_none()).collect();
         assert!(list.len() >= 8, "the split takes {} of the spots", list.len());
         crate::bunching_spots::agrees_with_the_cpu(&list, &mut |g, iters| {
             let mut s = SplitRun::new(g, Some(0.5), 0)?;
@@ -945,7 +925,7 @@ mod tests {
         // sums (no GPU kernel does, also with the default options). f32, low_memory and compact are accepted.
         let mut g = turn_in("16bit");
         assert!(g.is_compressed() && crate::gpu_kernel::subtree_unsupported(&g).is_none());
-        assert!(split_refusal(&g).unwrap().contains("16bit"));
+        assert!(refusal(&Ask::of(&g), Solver::Split).unwrap().text.contains("16bit"));
         assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("16bit"));
         let mut g = turn_in("compact_avg");
         assert!(g.is_compact() && g.has_compact_sums());
@@ -953,7 +933,7 @@ mod tests {
         assert!(SubtreeSolver::new(&mut g).err().unwrap().contains("compact_avg"));
         assert!(crate::gpu::GpuSolver::new(&mut g).err().unwrap().contains("compact_avg"));
         for storage in ["f32", "li", "compact"] {
-            assert_eq!(split_refusal(&turn_in(storage)), None, "{storage}");
+            assert_eq!(refusal(&Ask::of(&turn_in(storage)), Solver::Split), None, "{storage}");
         }
         // A small river (its arena under one 16 KB page: the GPU copies the rows, and the split keeps the copies in
         // step): runs, and agrees with the CPU after 200 iterations within the GPU paths' bar.

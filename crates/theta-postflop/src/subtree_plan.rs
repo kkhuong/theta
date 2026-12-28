@@ -9,6 +9,7 @@
 //! are the **top** nodes. One pass (one traverser) walks every unit in its own workgroup, then the top tree in one
 //! workgroup that reads each unit root's value row as a leaf.
 
+use crate::support::{keeps_reduced, refusal, Ask, Solver};
 use crate::tree::{Node, Showdown};
 use crate::Game;
 
@@ -70,15 +71,6 @@ pub fn lock_entry(a: &crate::tree::ActionNode, n: usize) -> Option<Vec<f32>> {
         }
     }
     Some(e)
-}
-
-/// Why the GPU kernels cannot run a decision's extras: per-action incentives (theta-pio's `set_incentives_node`) are
-/// CPU-only. None: it runs (locks included, [`lock_entry`]).
-pub fn decision_refusal(a: &crate::tree::ActionNode) -> Option<String> {
-    if a.player > 1 {
-        return Some("the GPU kernels: two players".into());
-    }
-    a.incentives().filter(|v| v.iter().any(|&x| x != 0.0)).map(|_| "incentives (set_incentives_node) run on the CPU".to_string())
 }
 
 /// One node of a pre-order table (the whole tree, or the top tree: top nodes and unit roots). `kp`: kind | player << 8
@@ -205,44 +197,6 @@ pub fn best_cut(kids: &[Vec<u32>], terms: &[usize], size: &[u32], cap: usize) ->
 
 pub use crate::payoff::terminal_coefs;
 
-/// Whether `game` solves in the last-iterate mode on the GPU (DCFR+ without sums: low_memory, the compact storage), or
-/// DCFR with sums (the default options); any other kernel option runs on the CPU only.
-pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
-    use crate::kernel::{CfrVariant, KernelOptions};
-    let o = game.kernel_options();
-    if game.regret_hold().is_some() {
-        return Err("regrets kept whole from an iteration on (set_regret_hold) run on the CPU only".into());
-    }
-    // Storage compact_avg: no GPU kernel reads or writes the sums beside the 8-bit rows (the API runs it on the CPU).
-    if game.has_compact_sums() {
-        return Err("compact storage with strategy sums (compact_avg) runs on the CPU only".into());
-    }
-    let li = game.is_last_iterate() || o.last_iterate || (game.is_compact() && !game.has_compact_sums());
-    if li {
-        if o.variant != CfrVariant::DcfrPlus || o.prune.is_some() {
-            return Err(format!(
-                "the GPU runs the last iterate with dcfr+ and no pruning only (variant {}{} runs on the CPU)",
-                o.variant.name(),
-                if o.prune.is_some() { ", pruning" } else { "" }
-            ));
-        }
-        return Ok(true);
-    }
-    // DCFR under any averaging weight: the kernels take the sums' factor as a number (`averaging.rs`).
-    if o.variant.averaging().is_none() || o != (KernelOptions { variant: o.variant, ..Default::default() }) {
-        return Err(format!("the GPU runs dcfr, dcfr-g3 and dcfr-g4 (or dcfr+ with low_memory) only (variant {} or pruning runs on the CPU)", o.variant.name()));
-    }
-    Ok(false)
-}
-
-/// Checks that the subtree kernel supports `game` and readies it (isomorphic tree expanded, a parked last-iterate game
-/// unparked, a pending restart of the averages applied). Returns whether it runs the last-iterate mode (DCFR+ without
-/// sums). The reason when it does not: compact or 16-bit storage, exact or separable bunching, the trust-the-read game, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
-/// 1326 hands.
-pub fn prepare(game: &mut Game) -> Result<bool, String> {
-    prepare_rows8(game, false)
-}
-
 pub use crate::solver::symmetry::{board_sym_mask, orbit_table};
 
 /// Rows per player in [`hand_perms`]: one per suit pair (`tree::SUIT_PAIRS`), then the identity
@@ -267,74 +221,36 @@ pub fn hand_perms(game: &Game, maxh: usize) -> Vec<u32> {
     perm
 }
 
-/// [`prepare`] for a backend that reads the compact storage's 8-bit rows (`rows8`: [`PlanOptions::rows8`]). Its shared
-/// river subtrees (lever 2 of `THETA_COMPACT_LEVERS`) are built for good (`Game::unshare_rivers`: the cut needs every
-/// river node of its own); its trimmed rows (lever 1, the river rows without the hands the board blocks) are read in
-/// place through `Plan::lt8`.
-pub fn prepare_rows8(game: &mut Game, rows8: bool) -> Result<bool, String> {
-    prepare_with(game, rows8, false)
-}
-
-/// [`prepare_rows8`], keeping a suit-isomorphic (reduced) tree as it is when `keep_reduced` (a backend that reads the
-/// chance nodes' left-out cards, `Plan::mir`).
-pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<bool, String> {
-    prepare_full(game, rows8, false, keep_reduced, false)
-}
-
-/// Why a GPU kernel cannot take `game`'s bunching (None: it can, or there is none). Marginal weights run on every
-/// kernel and storage (`Plan::mq`); exact ones on the kernels with a direct terminal loop (`exact`), not in 16-bit
-/// storage; the separable model on the CPU only.
-pub fn bunching_refusal(game: &Game, exact: bool) -> Option<String> {
-    use crate::bunching::BunchingMethod as M;
-    match game.bunching()?.method {
-        M::Marginal => None,
-        M::Separable => Some("separable bunching runs on the CPU (the GPU has the marginal and exact methods)".into()),
-        M::Exact if !exact => Some("exact bunching is not on the subtree kernel".into()),
-        // Untested together on any GPU kernel (theta-study refuses it too, `sixteen_refusal`).
-        M::Exact if game.is_compressed() => Some("16-bit storage with exact bunching runs on the CPU".into()),
-        M::Exact => None,
-    }
-}
-
 /// Whether `game` has exact bunching: its terminals are a direct loop over the full tree's board matrices (no split
 /// sums, no reduced tree).
 pub fn exact_bunching(game: &Game) -> bool {
     game.bunching().is_some_and(|b| b.method == crate::bunching::BunchingMethod::Exact)
 }
 
-/// [`prepare_with`] for a backend that also reads exact bunching's weights (`bunching`: the CubeCL kernel's direct
-/// terminal loop over [`bunching_tables`]); marginal weights need nothing of the backend's `prepare` (`Plan::mq`), the
-/// separable model is refused ([`bunching_refusal`]). `rows16`: the backend reads the 16-bit storage's rows
-/// ([`PlanOptions::rows16`]).
+/// Why kernel `on` cannot take `game`, asked once, before anything of the game changes; else whether it solves in the last-iterate mode
+/// (DCFR+ without sums: low memory, the compact storage).
+pub fn takes(game: &Game, on: Solver) -> Result<bool, String> {
+    // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
+    if let Some(why) = tiny_compatible_mass(game) {
+        return Err(why);
+    }
+    let ask = Ask::of(game);
+    refusal(&ask, on).map_or(Ok(!ask.sums), |r| Err(r.text))
+}
+
+/// Checks that subtree kernel `on` (`support`: Metal's, CubeCL's or the split) takes `game` and readies it: a parked last-iterate game
+/// unparked, a pending restart of the averages applied, the compact storage's shared river subtrees (lever 2 of `THETA_COMPACT_LEVERS`)
+/// built for good (`Game::unshare_rivers`: the cut needs every river node of its own; its trimmed rows, lever 1, are read in place through
+/// `Plan::lt8`), and the tree written out unless `on` reads a reduced one's left-out cards (`Plan::mir`) and `keep_reduced`. Returns whether
+/// it runs the last-iterate mode.
 ///
 /// A 16-bit tree stays reduced as every other (2026-12-25). Its rows are rounded at random, and a reduced tree reads left-out cards
 /// through suit twins, so twins must get one code: both encoders draw a hand's rounding at its first twin's place ([`orbit_table`]),
 /// which gives the codes of the CPU (`Game::tie_suit_twins`, called here for rows that come in with twins apart: nothing on the device
 /// would bring them together again). What comes back is checked: `Game::check_twin_codes`, in `gpu_kernel::GpuRun`.
-pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
-    // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
-    if let Some(why) = tiny_compatible_mass(game) {
-        return Err(why);
-    }
-    // Node locks need f32 rows: the CPU refuses them on 16-bit storage (`lock_strategy`), and so does every GPU
-    // kernel, whatever storage the kernel itself accepts (gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu).
-    if game.is_compressed() && crate::locks::has_locks(game) {
-        return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
-    }
-    // No sums beside such rows since 2026-12-24: the kernels read and write both. (theta-study never asks for it.)
-    if game.is_compressed() && (game.is_last_iterate() || game.kernel_options().last_iterate) {
-        return Err("the last iterate of 16-bit storage runs on the CPU (its rows hold no sums)".into());
-    }
-    if (game.is_compressed() && !rows16) || (game.is_compact() && !rows8) {
-        return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
-    }
-    if let Some(why) = bunching_refusal(game, bunching) {
-        return Err(why);
-    }
-    if game.trust().is_some() {
-        return Err("the trust-the-read game runs on the CPU".into());
-    }
-    let li = last_iterate_mode(game)?;
+pub fn prepare(game: &mut Game, on: Solver, keep_reduced: bool) -> Result<bool, String> {
+    let keep_reduced = keep_reduced && keeps_reduced(game.bunching().map(|b| b.method), on);
+    let li = takes(game, on)?;
     // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`:
     // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
     game.unpark_last_iterate();
@@ -830,9 +746,6 @@ impl Plan {
             let nk = kids_of[v].len() as u32;
             match node {
                 Node::Action(a) => {
-                    if let Some(why) = decision_refusal(a) {
-                        return Err(why);
-                    }
                     g.kp = ACTION | (a.player as u32) << 8 | nk << 16;
                     // A reduced tree: the suit swaps this decision's board keeps (`lc`'s low bits; a decision has no
                     // sweep layout), whose orbits its children's values are read through (`Plan::orb`).
@@ -1184,7 +1097,7 @@ impl Plan {
 }
 
 /// Exact bunching's tables for a backend that runs the terminals as a direct loop over the opponent's hands
-/// ([`prepare_full`] with `bunching`; the CubeCL kernel, 2026-12-21). `None` for a game without bunching.
+/// (the CubeCL kernel, 2026-12-21). `None` for a game without bunching.
 #[derive(Clone, Debug, Default)]
 pub struct BunchingTables {
     /// Per terminal in the plan's pre-order (`order`'s index; u32::MAX elsewhere): its board's matrix index.

@@ -654,7 +654,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
         let mut open = opening::open(&file, false, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false, false).unwrap();
         open.device = Device { gpu: true, ..Device::default() };
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
-        assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("node locks need f32")), "{:?}", open.device.solve_note);
+        assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("16bit cannot be nodelocked")), "{:?}", open.device.solve_note);
     }
     // Where f32 fits nothing is said.
     let open = load_native(&file, false, Some("cpu")).unwrap();

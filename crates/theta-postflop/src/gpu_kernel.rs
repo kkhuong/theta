@@ -198,19 +198,12 @@ pub struct GpuRun {
     failed: Option<String>,
 }
 
-/// Why the subtree kernel cannot run `game` (exact or separable bunching, the trust-the-read game), checked without building anything (its
-/// `new` may still refuse later, for a tree whose threadgroup would not fit). Locks run on it (theta-gpu-parity), and
-/// the 16-bit storage since 2026-12-21 (the breadth-first kernel refuses it, so a 16-bit tree takes the subtree kernel
-/// wherever it fits).
+/// Why the subtree kernel cannot run `game` (`support`), checked without building anything (its `new` may still refuse later, for a tree
+/// whose threadgroup would not fit).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub fn subtree_unsupported(game: &Game) -> Option<String> {
-    if let Some(why) = crate::subtree_plan::bunching_refusal(game, false) {
-        Some(why)
-    } else if game.trust().is_some() {
-        Some("the trust-the-read game is not on the subtree kernel".into())
-    } else {
-        None
-    }
+    use crate::support::{refusal, Ask, Solver};
+    refusal(&Ask::of(game), Solver::MetalSubtree).map(|r| r.text)
 }
 
 /// Where the breadth-first kernel measured faster than the subtree kernel alone: ranges under `MIN_SUBTREE_HANDS`
@@ -513,8 +506,9 @@ impl GpuRun {
     /// `start` with `budget` bytes for the breadth-first kernel's working rows (None: no limit) and `room` for whichever kernel runs.
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn start_with_budget(game: &mut Game, budget: Option<u64>, room: Option<u64>) -> Result<GpuRun, String> {
-        let (refusal, mut note) = match subtree_unsupported(game) {
-            Some(why) => (Some(why), None),
+        let unfit = subtree_unsupported(game);
+        let (refusal, mut note) = match &unfit {
+            Some(why) => (Some(why.clone()), None),
             None => match subtree_slower(game) {
                 Some(slower) => match breadth_first_fits(game, budget) {
                     Ok(()) => (Some(slower), None),
@@ -543,7 +537,7 @@ impl GpuRun {
             Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
             Err(e) => {
                 // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
-                if refusal.is_some() && subtree_unsupported(game).is_none() {
+                if refusal.is_some() && unfit.is_none() {
                     if let Ok(s) = SubtreeSolver::new_within(game, room).map_err(drop).and_then(|s| if crate::subtree_plan::split_sums_required() && !s.split_sums() { Err(()) } else { Ok(s) }) {
                         return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")), failed: None });
                     }
@@ -798,7 +792,7 @@ mod tests {
         let mut g = game(board, OOP, IP);
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start(&mut g).err().unwrap();
-        assert!(e.contains("separable bunching runs on the CPU"), "{e}");
+        assert!(e.contains("separable bunching is not on the GPU"), "{e}");
         // Marginal bunching: the routing of the same tree without it (a turn: breadth-first; no room: the subtree kernel).
         for (budget, kernel) in [(None, Kernel::BreadthFirst), (Some(0), Kernel::Subtree)] {
             let turn = "Ks 7d 2c 5h";
@@ -961,7 +955,7 @@ mod cubecl_tests {
         assert!(g.is_compressed());
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
-        assert!(e.contains("16-bit storage with exact bunching"), "{e}");
+        assert!(e.contains("16bit with exact bunching"), "{e}");
         // Marginal bunching runs in both storages.
         for mut g in [game(board), crate::tree::build_16bit(|| game(board))] {
             g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Marginal).unwrap()).unwrap();

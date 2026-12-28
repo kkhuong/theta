@@ -619,6 +619,8 @@ back, with the same numbers, the next time their handle is used.
   whose suits do not swap when only dead-card rivers are left out (before 2026-12-23 it was `false` there).
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
+  Matching suits are solved once with every option, also where that mix of options has no passed test; the answer's `warnings` then name it
+  (today: `cfr_variant` linear with `prune`).
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
 - **Blinds and ante** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own. `ante`, 0 for none, and `ante_type`, `nash`'s): 1/3, 3/5 and 2500/5000 are given as they are, with every other
   amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV and ICM they change no answer (the ante's chips are in the pot already). FGS and the continuation

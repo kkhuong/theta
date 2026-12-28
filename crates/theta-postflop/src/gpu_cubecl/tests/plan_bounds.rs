@@ -20,8 +20,7 @@ fn built(g: Game, units: Option<usize>, tg: usize) -> Built {
 
 fn built_with(mut g: Game, units: Option<usize>, tier: Option<(usize, usize)>, tg: usize) -> Built {
     // As `with_variant`: a suit-isomorphic tree stays reduced except with exact bunching.
-    let keep_reduced = !subtree_plan::exact_bunching(&g);
-    let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
+    let li = subtree_plan::prepare(&mut g, Solver::Cubecl, true).unwrap();
     let order = subtree_plan::preorder(&g);
     let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li, Some(128), tier, 0).unwrap();
     let hpt = plan.maxh.div_ceil(tg);
@@ -56,7 +55,7 @@ fn a_16_bit_tree_stays_reduced_for_every_kernel() {
         assert_eq!(g.check_twin_codes().is_err(), untied);
         let (mut before, mut after) = (vec![], vec![]);
         codes(&g.root, &mut before);
-        subtree_plan::prepare_full(&mut g, true, true, true, false).unwrap();
+        subtree_plan::prepare(&mut g, Solver::MetalSubtree, true).unwrap();
         codes(&g.root, &mut after);
         assert!(g.is_isomorphic() && g.is_compressed());
         assert_eq!(g.check_twin_codes(), Ok(()));
