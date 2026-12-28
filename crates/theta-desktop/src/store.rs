@@ -106,13 +106,8 @@ pub fn clean_name(name: &str) -> String {
             .trim_end()
             .to_string();
     }
-    // Names Windows keeps for devices.
-    let upper = cleaned.to_ascii_uppercase();
-    let device = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
-        || ((upper.starts_with("COM") || upper.starts_with("LPT"))
-            && upper.len() == 4
-            && upper.as_bytes()[3].is_ascii_digit());
-    if cleaned.is_empty() || device {
+    // Names Windows keeps for devices, whatever follows a dot ("con.v2").
+    if cleaned.is_empty() || theta_runtime::files::name_problem(&cleaned).is_some() {
         "Sim".to_string()
     } else {
         cleaned
@@ -279,6 +274,8 @@ mod tests {
         assert_eq!(clean_name("  \n\t "), "Sim");
         assert_eq!(clean_name("CON"), "Sim");
         assert_eq!(clean_name("lpt1"), "Sim");
+        assert_eq!(clean_name("con.v2"), "Sim");
+        assert_eq!(clean_name("NUL .theta"), "Sim");
         assert_eq!(clean_name("COMMON"), "COMMON");
         assert_eq!(
             clean_name("report.v2"),

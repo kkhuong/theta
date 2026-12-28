@@ -378,13 +378,14 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
     let numbered = |s: &str| {
         s.strip_prefix("COM")
             .or_else(|| s.strip_prefix("LPT"))
-            .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+            // (COM¹, COM² and COM³ are ports too)
+            .is_some_and(|n| n.chars().count() == 1 && n.contains(|c: char| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³')))
     };
     if name.contains(|c: char| {
         c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
     }) {
         Some("none of < > : \" / \\ | ? * in a file name")
-    } else if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered(&stem) {
+    } else if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered(&stem) {
         Some("Windows keeps this name for a device")
     } else if name.ends_with(['.', ' ']) {
         Some("a file name cannot end with a dot or a space")
@@ -681,6 +682,8 @@ mod tests {
             "CON",
             "nul.json",
             "Com1.theta",
+            "com².theta",
+            "conin$.theta",
             "end.",
             "end ",
         ] {
