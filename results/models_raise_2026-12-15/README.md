@@ -1,5 +1,7 @@
 # Raise corrections in player models (stream W32, 2026-12-15)
 
+> Made with the scaled fit, the only one until 2026-12-28. The default since then lets the hands that lose least change first (docs/reference/models.md, results/model_fit_ev_2026-12-28); `fit: "scale"` gives these numbers again.
+
 After GTOpen's measured raise corrections (github.com/MatthewPDingle/GTOpen, Apache-2.0: PR #223, v1.43.0,
 docs/raise_corrections.md; read for behaviour only, theta's own code). Reference: [docs/reference/models.md](../../docs/reference/models.md)
 "Raise corrections". Task guide: docs/USAGE.md §19.

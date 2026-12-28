@@ -1,5 +1,7 @@
 # Player models (stream W27 "models", 2026-12-15)
 
+> Made with the scaled fit, the only one until 2026-12-28. The default since then lets the hands that lose least change first (docs/reference/models.md, results/model_fit_ev_2026-12-28); `fit: "scale"` gives these numbers again.
+
 GTOpen-style player models for theta (github.com/MatthewPDingle/GTOpen, Apache-2.0; docs/using_gtopen.md,
 docs/model_evidence.md, docs/player_types.md, docs/technical_reference.md read for behaviour only; theta's own code).
 Reference: [docs/reference/models.md](../../docs/reference/models.md). Task guide: docs/USAGE.md §19.

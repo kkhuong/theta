@@ -1,5 +1,7 @@
 # Play as model: the parallel lock walk (2026-12-22)
 
+> Made with the scaled fit, the only one until 2026-12-28. The default since then lets the hands that lose least change first (docs/reference/models.md, results/model_fit_ev_2026-12-28); `fit: "scale"` gives these numbers again.
+
 `Game::lock_player_with` (theta-postflop `model_lock.rs`), which fits and locks a player model onto every decision of
 one player (`postflop_play_as_model`, theta-study `models::postflop::lock_model`), walked the tree on one thread: about
 90 % of play as model's time. It now walks each deal's subtree on rayon's threads; the model function is `Fn + Sync`

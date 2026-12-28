@@ -1,5 +1,7 @@
 # Reports against a player model: fitted to the average, sizes from noise, memory with the nodelocks (2026-12-24)
 
+> Made with the scaled fit, the only one until 2026-12-28. The default since then lets the hands that lose least change first (docs/reference/models.md, results/model_fit_ev_2026-12-28); `fit: "scale"` gives these numbers again.
+
 Branch `theta-report-model-fit`, from `theta-report-model-16bit` 66222e1f. Approved by the owner on 2026-12-24.
 
 **It must land after, or together with, `theta-dead-rivers-test-bars-1223`** ("Landing order" below).
