@@ -945,7 +945,7 @@
       },
       "text": [
         "g-upi: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.125  IP 9.875 chips  exploitable for 0.0245 chips (0.122% of the pot; weaker side: in position, 0.155%) after 96 iterations",
+        "EV OOP 10.125  IP 9.875 chips  exploitable for 0.0245 chips (0.122% of the pot on average; weaker side: in position, 0.155%) after 96 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",

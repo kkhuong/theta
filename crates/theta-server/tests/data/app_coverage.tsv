@@ -671,7 +671,7 @@ postflop_lock.frequency.frequency	app	postflop.js
 postflop_lock.partial	app	nodelock.js
 postflop_lock.unlock	app	postflop.js
 postflop_lock.accuracy	app	postflop.js
-postflop_lock.accuracy_of	app	stoprule.js
+postflop_lock.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
 postflop_lock.max_iterations	app	postflop.js
 postflop_lock.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_lock.hands	app	postflop.js
@@ -1032,14 +1032,14 @@ postflop_trust.hero	app	postflop.js
 postflop_trust.trust	app	postflop.js
 postflop_trust.sweep	app	postflop.js
 postflop_trust.accuracy	app	postflop.js
-postflop_trust.accuracy_of	app	stoprule.js
+postflop_trust.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
 postflop_trust.max_iterations	app	postflop.js
 postflop_trust.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_trust.threads	out	Settings has the thread count for every run
 postflop_resolve	app	postflop.js#postflop_resolve
 postflop_resolve.handle	app	postflop.js
 postflop_resolve.accuracy	app	postflop.js
-postflop_resolve.accuracy_of	app	stoprule.js
+postflop_resolve.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
 postflop_resolve.max_iterations	app	postflop.js
 postflop_resolve.from_start	app	postflop.js
 postflop_resolve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
@@ -1058,7 +1058,7 @@ postflop_ladder.leak	app	postflop.js
 postflop_ladder.steps	app	postflop.js
 postflop_ladder.earlier_at_theory	app	laddermodel.js
 postflop_ladder.accuracy	app	postflop.js
-postflop_ladder.accuracy_of	app	stoprule.js
+postflop_ladder.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
 postflop_ladder.max_iterations	app	postflop.js
 postflop_ladder.save_to	out	the steps stay open and are saved with the tree
 postflop_ladder.keep_trees	out	the steps stay open and are saved with the tree
@@ -1161,7 +1161,7 @@ postflop_play_as_model.aggressor	app	models.js
 postflop_play_as_model.streets	app	pagesettings.js#streets
 postflop_play_as_model.off	app	models.js
 postflop_play_as_model.accuracy	app	pagesettings.js#accuracy
-postflop_play_as_model.accuracy_of	app	stoprule.js
+postflop_play_as_model.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
 postflop_play_as_model.max_iterations	app	pagesettings.js#max_iterations
 postflop_play_as_model.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_play_as_model.dir	out	the models folder is fixed in the app

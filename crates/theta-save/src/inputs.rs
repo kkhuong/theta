@@ -282,8 +282,9 @@ pub struct FlopValues {
     pub flops: usize,
     pub bets: FlopBets,
     pub target_pct: f64,
-    /// As in a postflop file's `target`; a file from before it (2026-12-28) was solved by the mean.
-    #[serde(default = "before")]
+    /// As in a postflop file's `target`. By the mean, the rule of every file from before it (2026-12-28), it is not written: those versions of Theta
+    /// open the file then, and read what it is.
+    #[serde(default = "before", skip_serializing_if = "is_before")]
     pub accuracy_of: Rule,
     pub max_iterations: u32,
     pub min_frequency: f64,
@@ -302,6 +303,10 @@ pub struct FlopValues {
 
 fn before() -> Rule {
     Rule::BEFORE
+}
+
+fn is_before(rule: &Rule) -> bool {
+    *rule == Rule::BEFORE
 }
 
 /// The leaf nets behind the flop values.
@@ -1032,6 +1037,18 @@ pub(crate) mod tests {
     pub(crate) fn settings(mut more: Value) -> Value {
         more[KEY] = list(&HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0), &EquityModel::ChipEv { rake: None }, &rules()).to_value().unwrap();
         more
+    }
+
+    /// Flop solves by the mean name no rule: Theta from before the setting (2026-12-28), which refuses a name it does not know, opens the file.
+    #[test]
+    fn flop_values_name_their_rule_only_where_it_is_new() {
+        for rule in [Rule::Average, Rule::Worst] {
+            let settings = theta_preflop::realize::Settings { accuracy_of: rule, ..Default::default() };
+            let values = FlopValues::of(&settings, 2, Some(100), false, None);
+            let written = serde_json::to_value(&values).unwrap();
+            assert_eq!(written.get(Rule::KEY), (rule == Rule::Worst).then(|| json!("largest gain")).as_ref());
+            assert_eq!(serde_json::from_value::<FlopValues>(written).unwrap(), values);
+        }
     }
 
     /// Every kind of table, payoffs and rules comes back from the list, through its text, as it went in: to the bit.

@@ -196,13 +196,13 @@ export function stopLabel(r) {
   const parts = (xs) => xs.filter(Boolean).join('\n');
   if (by === 'settled') {
     return { label: 'Settled', kind: 'settled',
-      tip: parts([moved, `${num(reached, 2)}% of the pot`, weakerSide(r)?.text, st?.floor_pct != null ? `Floor ${num(st.floor_pct)}%` : null, target != null ? `Target ${num(target)}%${ruleWords(run.accuracy_of)}` : null, `${num(run.iterations, 0)} it`]) };
+      tip: parts([moved, `${num(reached, 2)}% of the pot on average`, weakerSide(r)?.text, st?.floor_pct != null ? `Floor ${num(st.floor_pct)}%` : null, target != null ? `Target ${num(target)}%${ruleWords(run.accuracy_of)}` : null, `${num(run.iterations, 0)} it`]) };
   }
   if (by === 'target') {
     // Still moving: the early check ran and the first decisions moved more than its band at the target (amber).
     const moving = !!st?.early && st.settled === false && st.movement_pp != null && st.movement_pp > st.band_pp;
     return { label: 'Target', kind: moving ? 'moving' : 'target',
-      tip: parts([`${num(reached, 2)}% of the pot`, weakerSide(r)?.text, target != null ? `Target ${num(target)}%${ruleWords(run.accuracy_of)}` : null, st?.early ? moved : null, `${num(run.iterations, 0)} it`]) };
+      tip: parts([`${num(reached, 2)}% of the pot on average`, weakerSide(r)?.text, target != null ? `Target ${num(target)}%${ruleWords(run.accuracy_of)}` : null, st?.early ? moved : null, `${num(run.iterations, 0)} it`]) };
   }
   return null;
 }

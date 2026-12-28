@@ -1429,7 +1429,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
             "rounds": rounds,
         }));
         text_rows.push(format!(
-            "{} {}: EV lost vs the rich tree OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot); rich exploitability {:.2}% pot{}",
+            "{} {}: EV lost vs the rich tree OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot); rich exploitability {:.2}% pot on average{}",
             STREET_NAMES[*street], stage, lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, rich.exploitability_pct,
             crate::worst_gain::beside(&rich.sides, 2)
         ));
@@ -1523,7 +1523,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         ));
     }
     text.push_str(&format!(
-        "EV lost vs the rich tree: OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot)\nexploitability: rich {:.2}% pot{}, simplified {:.2}% pot{}; {:.0} s; handle {}\n",
+        "EV lost vs the rich tree: OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot)\nexploitability on average: rich {:.2}% pot{}, simplified {:.2}% pot{}; {:.0} s; handle {}\n",
         lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, first_rich.exploitability_pct, crate::worst_gain::beside(&first_rich.sides, 2),
         simple.fig.exploitability_pct, crate::worst_gain::beside(&simple.fig.sides, 2), total_s, json["handle"].as_str().unwrap_or("")
     ));

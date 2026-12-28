@@ -1466,6 +1466,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if unlocked > 0 {
         out["model_warning"] = json!(format!("the player model has no number for any decision of its player on {unlocked} of {} flops: nothing is nodelocked there", rows.len()));
     }
+    if let Some(w) = crate::spots::weight::prune_as_run(&mut a.spot.clone()) {
+        out["prune_warning"] = json!(w);
+    }
     if let Some((mut game, tournament)) = in_words.into_inner().flatten() {
         game["board"] = json!("each of the flops");
         out["game"] = game;
@@ -1907,7 +1910,12 @@ fn report_text(v: &Value) -> String {
     let least = &v["least_exact"];
     if let (Some(flop), Some(pct)) = (least["flop"].as_str(), least["exploitability_pct"].as_f64()) {
         let against = if least["against_model"] == true { " against the model" } else { "" };
-        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot{}\n", crate::worst_gain::beside(least, 2)));
+        let held = if v[Rule::KEY] == json!(Rule::Worst) { least["worst_gain"]["gain_pct"].as_f64().unwrap_or(pct) } else { pct };
+        let above = match v["spot"]["accuracy"].as_f64().filter(|t| *t > 0.0 && held > *t) {
+            Some(target) => format!(", above the target {target} %{}", crate::accuracy::words(&v[Rule::KEY])),
+            None => String::new(),
+        };
+        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot on average{}{}\n", crate::worst_gain::beside(least, 2), above));
     }
     let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
     if !kinds.is_empty() {
@@ -1916,7 +1924,7 @@ fn report_text(v: &Value) -> String {
     if let Some(note) = v["storage_note"].as_str() {
         s.push_str(&format!("  note: {note}\n"));
     }
-    for w in ["model_warning", "size_warning"].iter().filter_map(|k| v[*k].as_str()) {
+    for w in ["model_warning", "size_warning", "prune_warning"].iter().filter_map(|k| v[*k].as_str()) {
         s.push_str(&format!("  warning: {w}\n"));
     }
     if let Some(t) = crate::spots::faults::skipped_text(v) {

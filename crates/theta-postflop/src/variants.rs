@@ -96,7 +96,7 @@ impl Game {
     /// Changing it mid-solve keeps the regrets and sums and the iteration count continues, except between the DCFR
     /// averaging weights (`dcfr`, `dcfr-g3`, `dcfr-g4`): the averages then start again (`averaging.rs`).
     pub fn set_cfr_variant(&mut self, v: crate::kernel::CfrVariant) {
-        self.kernel.opts.variant = v;
+        self.kernel.opts = crate::kernel::KernelOptions { variant: v, ..self.kernel.opts }.as_run();
     }
 
     /// From iteration `from` on, keep positive regrets whole instead of discounting them (`None`, the default: DCFR's
@@ -115,7 +115,14 @@ impl Game {
     /// Regret-based pruning in `iterate` (`None`: off, the default). Exploitability and every
     /// reader still walk the whole tree.
     pub fn set_pruning(&mut self, p: Option<crate::kernel::Pruning>) {
-        self.kernel.opts.prune = p;
+        self.kernel.opts = crate::kernel::KernelOptions { prune: p, ..self.kernel.opts }.as_run();
+    }
+
+    /// Linear averaging with the pruning `p`, which nothing else can ask for (`KernelOptions::as_run`): for tests and measurements of the mix.
+    #[doc(hidden)]
+    pub fn prune_linear_all_the_same(&mut self, p: crate::kernel::Pruning) {
+        self.set_cfr_variant(crate::kernel::CfrVariant::Linear);
+        self.kernel.opts.prune = Some(p);
     }
 
     /// What the predictive variants keep between iterations (`save`).
@@ -139,7 +146,8 @@ impl Game {
     /// Set every kernel option at once (`set_cfr_variant` + `set_pruning` + last iterate).
     /// `last_iterate` (forced by `ireg-prm+`) frees the strategy sums: the answer is then the
     /// current strategy (E3). Turning it off again starts the sums from zero.
-    pub fn set_kernel_options(&mut self, mut o: KernelOptions) {
+    pub fn set_kernel_options(&mut self, o: KernelOptions) {
+        let mut o = o.as_run();
         // The compact storage holds no sums anywhere (`tree::build_compact`): always the last iterate, unless it was
         // given sums (`enable_compact_sums`, storage compact_avg).
         o.last_iterate |= o.variant.last_iterate_only() || (self.is_compact() && !self.compact_sums);

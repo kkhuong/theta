@@ -23,3 +23,12 @@ pub fn of_a_row(r: &Value) -> f64 {
     let again = &r["villain_model"]["solved_again"];
     worse(r) + if again.is_object() { worse(again) } else { 0.0 }
 }
+
+/// Every solve of a report stopped with each player within `accuracy`.
+pub fn arrived(report: &Value, accuracy: f64, what: &str) {
+    for r in report["flops"].as_array().unwrap() {
+        for solve in [r, &r["villain_model"]["solved_again"]].into_iter().filter(|s| s.is_object()) {
+            assert!(worse(solve) <= accuracy, "{what} {}: each player within {accuracy} %: {r}", r["flop"]);
+        }
+    }
+}

@@ -672,8 +672,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     edit.commit(&mut spot);
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
-    spot.stop_by(a.accuracy_of);
-    let mut run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
+    let mut run = spot.solve_by(a.accuracy_of, |s| run_solver(s, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle)))?;
     if max_iterations == 0 {
         spot.nodelocks.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
@@ -690,6 +689,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         after["game_value"]["ip"].as_f64().unwrap_or(0.0),
         node_text(&node)
     );
+    if let Some(why) = crate::accuracy::not_reached(&run) {
+        text.push_str(&format!("\n{why}"));
+    }
     if let Some(line) = crate::spike_guard::run_text(&run) {
         text.push_str(&format!("\n{line}"));
     }
@@ -776,8 +778,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
         }
     }
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
-    spot.stop_by(a.accuracy_of);
-    let run = if changed.is_empty() { Value::Null } else { run_solver(spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))? };
+    let run = if changed.is_empty() { Value::Null } else { spot.solve_by(a.accuracy_of, |s| run_solver(s, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle)))? };
     if !changed.is_empty() && max_iterations == 0 {
         // The strategy sums still hold what the undone nodelocks wrote: the shown strategies are the old ones.
         spot.nodelocks.stale = Some(format!("{} without a solve (max_iterations 0): the strategies shown are from before; solve again", if a.unlock_all { "unlocked" } else { "nodelock edit undone" }));

@@ -398,6 +398,15 @@ pub struct KernelOptions {
     pub last_iterate: bool,
 }
 
+impl KernelOptions {
+    /// What runs of these options, wherever they enter a game or a kernel: linear averaging without pruning (the owner, 2026-12-28), as with it a
+    /// solve takes far longer to the same answer (docs/reference/solver.md, "Linear averaging runs without pruning"). For a test of the mix
+    /// itself: `Game::prune_linear_all_the_same`.
+    pub fn as_run(self) -> KernelOptions {
+        KernelOptions { prune: self.prune.filter(|_| self.variant != CfrVariant::Linear), ..self }
+    }
+}
+
 /// Counters of the last iterations (`Kernel::stats`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KernelStats {
@@ -424,7 +433,7 @@ pub struct Kernel {
 
 impl Kernel {
     pub fn new(opts: KernelOptions) -> Kernel {
-        Kernel { opts, ..Default::default() }
+        Kernel { opts: opts.as_run(), ..Default::default() }
     }
 
     /// Pruning counters since the last call (then reset).

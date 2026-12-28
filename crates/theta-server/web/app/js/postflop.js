@@ -364,7 +364,7 @@ export function postflopPage() {
         showProblem(formErr, left, formBody);
         toast(left, 'error');
       }
-      toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable${weakerBeside(r)}`));
+      toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(r)}`));
       await go('r:0');
       if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...r, range_warnings: null })); }
     } catch (e) {
@@ -426,7 +426,7 @@ export function postflopPage() {
     // What the new run does not say (its size, the folds counted) is the spot's, as before.
     const said = Object.fromEntries(Object.entries(r?.run || {}).filter(([, v]) => v != null));
     const { accuracy_warning: _rw, settle_warning: _rs, last_iterate_note: _rl, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
-    solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.num(n.results.exploitability_pct, 2)}% of the pot${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
+    solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.num(n.results.exploitability_pct, 2)}% of the pot on average${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
     showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
   }
 
@@ -553,7 +553,7 @@ export function postflopPage() {
     const elapsed = (Date.now() - started) / 1000;
     const est = p.estimate;
     let t = p.status || '';
-    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
+    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable on average${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
     if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
     t += `, ${fmtSec(elapsed)}`;
     if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
@@ -1095,7 +1095,7 @@ export function postflopPage() {
       lockCompare = null; // the last nodelock's: this solve may be without it
       solveTick++;
       locks.solved();
-      toast('Solved again');
+      toast(stopText(solveInfo) || 'Solved again');
       await go(path);
     } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
   }
@@ -1131,7 +1131,7 @@ export function postflopPage() {
       trustState.level = r.trust ?? 1;
       trustState.hero = r.hero || trustState.hero;
       await locks.refresh();
-      toast(level == null ? 'Trust the read: off' : `Trust ${Math.round((r.trust ?? 0) * 100)}%: ${r.hero} plays this level now`);
+      toast(level == null ? 'Trust the read: off' : `Trust ${Math.round((r.trust ?? 0) * 100)}%: ${r.hero} plays this level now${stopText(solveInfo) ? `. ${stopText(solveInfo)}` : ''}`);
       await go(path);
     } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
   }
@@ -1316,7 +1316,7 @@ export function postflopPage() {
       for (const fp of r.frozen || []) await locks.record(fp, null, solveNow);
       await locks.record(lockedPath, beforeLock, solveNow);
       if (solveNow) locks.solved();
-      toast(extra.unlock ? (solveNow ? 'Unlocked; solved again' : 'Unlocked: Re-solve when ready') : solveNow ? 'Nodelocked; solved again' : 'Nodelocked: Re-solve when ready');
+      toast(`${extra.unlock ? 'Unlocked' : 'Nodelocked'}${!solveNow ? ': Re-solve when ready' : stopText(solveInfo) ? `. ${stopText(solveInfo)}` : '; solved again'}`);
       await go(path);
     } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
   }

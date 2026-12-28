@@ -914,7 +914,7 @@
       },
       "text": [
         "g-levels: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.135  IP 9.865 chips  exploitable for 0.0298 chips (0.149% of the pot; weaker side: in position, 0.162%) after 233 iterations",
+        "EV OOP 10.135  IP 9.865 chips  exploitable for 0.0298 chips (0.149% of the pot on average; weaker side: in position, 0.162%) after 233 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -4341,7 +4341,7 @@
       },
       "text": [
         "g-plain: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.148  IP 9.852 chips  exploitable for 0.0162 chips (0.081% of the pot; weaker side: in position, 0.123%) after 187 iterations",
+        "EV OOP 10.148  IP 9.852 chips  exploitable for 0.0162 chips (0.081% of the pot on average; weaker side: in position, 0.123%) after 187 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -6009,7 +6009,7 @@
       },
       "text": [
         "g-same: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.148  IP 9.852 chips  exploitable for 0.0162 chips (0.081% of the pot; weaker side: in position, 0.123%) after 187 iterations",
+        "EV OOP 10.148  IP 9.852 chips  exploitable for 0.0162 chips (0.081% of the pot on average; weaker side: in position, 0.123%) after 187 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -7758,7 +7758,7 @@
       },
       "text": [
         "g-commit: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.156  IP 9.844 chips  exploitable for 0.0173 chips (0.086% of the pot; weaker side: in position, 0.105%) after 333 iterations",
+        "EV OOP 10.156  IP 9.844 chips  exploitable for 0.0173 chips (0.086% of the pot on average; weaker side: in position, 0.105%) after 333 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",

@@ -590,7 +590,7 @@ back, with the same numbers, the next time their handle is used.
   still win by switching to the best response, is within `accuracy`. `"mean gain"`: when the average of the two is, the rule until 2026-12-28; it takes fewer iterations and one
   player can be up to twice as far off (what it costs: `results/stop_rule_2026-12-28`). One name with the same two words in every operation that solves a 2-way pot (two players left in the hand, however many were dealt in):
   `postflop_solve`, `postflop_lock`, `postflop_ladder`, `postflop_trust`, `postflop_resolve`, `postflop_play_as_model` (these five go on by the spot's own rule where the call
-  names none), `postflop_auto_sizing`, `my_hands`, `play_new`, in the `spot` of `postflop_report`, `postflop_patterns` and `postflop_best_size`, and in `nash` under
+  names none, as the app does; one that names another changes the spot's, and its file's, only when it iterates), `postflop_auto_sizing`, `my_hands`, `play_new`, in the `spot` of `postflop_report`, `postflop_patterns` and `postflop_best_size`, and in `nash` under
   `postflop: {"type": "realization"}`; on the command line `--accuracy-of largest-gain` or `mean-gain`. `run.accuracy_of` and a file's `settings.target.accuracy_of` say which rule a
   solve stopped by; a file from before the setting says the mean. It is not part of the game: a spot's fingerprint is the same by either rule. Three and more players always stop by
   the largest gain. **Pio's** algorithms (`algorithm` other than theta) and text commands (`upi`) stop by the average whatever is set, as Pio does, and their answers say so.
@@ -620,7 +620,6 @@ back, with the same numbers, the next time their handle is used.
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
   Matching suits are solved once with every option, also where that mix of options has no test yet; the answer's `warnings` then name it.
-  They also say it where a mix converges very slowly, on any board (`cfr_variant` linear with `prune`: leave `prune` off).
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
 - **Blinds and ante** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own. `ante`, 0 for none, and `ante_type`, `nash`'s): 1/3, 3/5 and 2500/5000 are given as they are, with every other
   amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV and ICM they change no answer (the ante's chips are in the pot already). FGS and the continuation
@@ -1361,7 +1360,7 @@ is refused (multiway). `dcfr-pf` (postflop-solver's schedule) needs
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
 no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
-work per iteration on a turn but slows convergence below 0.1 %; off by default. Not with `linear`: linear CFR keeps
+work per iteration on a turn but slows convergence below 0.1 %; off by default. Never with `linear` (switched off since 2026-12-28, and the answer says so; docs/reference/solver.md): linear CFR keeps
 negative regrets, a skipped action's stands still between revisits, and small rivers were still 0.3-6 % of the pot from
 equilibrium after 3000 iterations (`results/reference_fuzz_2026-12-23`). Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
@@ -2671,7 +2670,8 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
 - **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, worst_gain, target_pct,
   accuracy_of, reached (by the gain it names), stopped_by (target / time / iterations / cancelled / recovered), simplified, text, exact_available,
   default_from_cache}` (and `unstable: true` when the spike guard flagged the solve),
-  and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot`. Postflop it is the solve's
+  and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot on average (weaker side: BB, 1.5%)`, and where the solve ended above its target
+  `(iteration limit reached before the target 0.5 % for each player)`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
   average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
@@ -2775,8 +2775,9 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   a new run gives; with more threads it is an equivalent run of that seed (another run differs by sampling noise
   only). `cache.provenance` says which: `{seed, deals, runouts, threads, repeatable}`. For a fresh sample change the
   `seed` or pass `cache: false`; benchmarks that time repeated runs must do so too.
-- **The two stop rules share answers** (`accuracy_of`): one kept by `"largest gain"` also answers the same call by `"mean gain"`; the other way round only where the larger gain
-  happened to be within the accuracy too (in a report: on every flop). The answer says by which rule it was solved.
+- **The two stop rules share answers** (`accuracy_of`): one kept by `"largest gain"` that reached the accuracy also answers the same call by `"mean gain"`; the other way round only where the larger gain
+  happened to be within the accuracy too (in a report: on every flop). The answer says the rule asked for, which it meets. A solve that ran to its limit answers its own rule only, and a
+  call with `save` solves, so that its file says how its solve stopped. (The open spot of a served answer, saved later with `postflop_save`, names the rule asked for.)
 - **Spot fingerprint** (`spot_fingerprint`): the spot a solving call's arguments describe, as 16 hex digits, normalised
   as the cache key is but without what only sets the solving or the output (accuracy, `accuracy_of`, iterations, `mode`, seed,
   algorithm, threads, files, detail). A front end keeps the fingerprint of the arguments it solved with and asks again

@@ -919,7 +919,7 @@
       },
       "text": [
         "g-river: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.125  IP 9.875 chips  exploitable for 0.0245 chips (0.122% of the pot; weaker side: in position, 0.155%) after 96 iterations",
+        "EV OOP 10.125  IP 9.875 chips  exploitable for 0.0245 chips (0.122% of the pot on average; weaker side: in position, 0.155%) after 96 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -5283,7 +5283,7 @@
       },
       "text": [
         "g-turn: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",

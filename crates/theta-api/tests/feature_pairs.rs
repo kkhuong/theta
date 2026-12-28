@@ -111,13 +111,10 @@ fn reports_under_fgs_agree_on_every_device() {
                 }
             }
         }
-        let stopped = fgs_report(None, "gpu", model);
-        assert!(on_gpu(&stopped) >= 1, "{}", stopped["run_device"]);
-        for r in stopped["flops"].as_array().unwrap() {
-            let again = &r["villain_model"]["solved_again"];
-            for solve in [r, again].into_iter().filter(|s| s.is_object()) {
-                assert!(ev_bound::worse(solve) <= 0.2, "model {model} {}: each player within the accuracy: {r}", r["flop"]);
-            }
+        for device in ["gpu", "both"] {
+            let stopped = fgs_report(None, device, model);
+            assert!(on_gpu(&stopped) >= 1, "{device}: {}", stopped["run_device"]);
+            ev_bound::arrived(&stopped, 0.2, &format!("FGS, {device}, model {model}"));
         }
     }
 }

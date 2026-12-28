@@ -409,7 +409,7 @@
       },
       "text": [
         "g-save: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -772,7 +772,7 @@
       },
       "text": [
         "g-loaded: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -1643,7 +1643,7 @@
       },
       "text": [
         "g-small: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -2318,7 +2318,7 @@
       },
       "text": [
         "g-res: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
