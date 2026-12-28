@@ -82,7 +82,8 @@ fn the_gpu_loop_stops_where_the_cpu_loop_does() {
     // (last iterate, target %, most iterations, checks every)
     for (last, target, iterations, every) in [
         (false, Some(0.5), 300, 10),
-        // A limit that is no check point, and one the target does not reach.
+        // No iteration at all, a limit that is no check point, and one the target does not reach.
+        (false, Some(0.5), 0, 10),
         (false, None, 47, 10),
         (false, Some(1e-6), 60, 25),
         // The last iterate, with the spike guard; a target it meets, and a limit it may stand high at.

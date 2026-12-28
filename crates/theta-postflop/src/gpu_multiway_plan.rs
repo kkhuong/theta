@@ -29,9 +29,12 @@
 
 use crate::cards::Card;
 use crate::multiway::payoff::code_of;
+use crate::multiway::run::{Check, Outcome, Plan};
 use crate::multiway::showdown::Route;
 use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{ActionNode, Node};
+use crate::run::{Now, Solve};
+use crate::settle::{Settle, SettleConfig};
 
 /// Every index of the kernels in range, before the first launch.
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
@@ -1169,92 +1172,93 @@ pub(crate) fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) 
     ))
 }
 
-/// The solve loop of `multiway::run::run` on a GPU backend: iterate, measure every player's gain every `plan.every`
-/// iterations from the backend's own values, stop at the target or the count, with the spike guard; then write the
+/// A backend's solve as the solve loop takes it. Its own word is not enough to call a spot solved, see [`run`].
+struct OnGpu<'a, S: ?Sized> {
+    s: &'a mut S,
+    game: &'a mut Game,
+    plan: &'a Plan,
+    norm: Vec<Vec<f64>>,
+    /// Whether it iterated: before that `game` holds the answer.
+    ran: bool,
+    /// The last measurement: every player's EV and gain, and the largest gain.
+    last: (Vec<f64>, Vec<f64>),
+    worst: f64,
+    on_check: &'a mut dyn FnMut(&Check),
+}
+
+impl<S: Solver3 + ?Sized> OnGpu<'_, S> {
+    /// The CPU's measurement of the strategies written back, against the backend's largest gain.
+    fn on_the_cpu(&mut self) -> Result<(), String> {
+        self.last = self.game.exploitability();
+        let gpu = std::mem::replace(&mut self.worst, largest_gain(&self.last.0, &self.last.1)?);
+        if self.ran { agree(gpu, self.worst, stakes(self.game), self.s.iteration()) } else { Ok(()) }
+    }
+}
+
+impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
+    type Fault = String;
+    fn iterations(&self) -> u64 {
+        self.s.iteration() as u64
+    }
+    /// As many a call as the backend takes: nothing is read between them.
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+        self.ran = true;
+        let (mut left, most) = (n as u32, self.s.most_per_call().max(1));
+        while left > 0 {
+            let now = left.min(most);
+            self.s.iterate(now)?;
+            left -= now;
+        }
+        Ok(())
+    }
+    fn measure(&mut self) -> Result<f64, String> {
+        self.worst = 0.0;
+        if self.ran {
+            self.last = self.s.exploitability(self.game, &self.norm)?;
+            self.worst = largest_gain(&self.last.0, &self.last.1)?;
+        }
+        if self.worst == 0.0 {
+            self.s.write_back(self.game)?;
+            self.on_the_cpu()?;
+        }
+        Ok(100.0 * self.worst / self.plan.pot)
+    }
+    fn next_change(&self, from: u64) -> Option<u64> {
+        self.plan.next_unlock(from)
+    }
+    fn change(&mut self) -> Result<(), String> {
+        self.plan.unlocks(self.s.iteration()).try_for_each(|line| self.game.unlock(line))?;
+        self.s.relock(self.game)
+    }
+    fn progress(&mut self, now: &Now) {
+        if let Some(pct) = now.checked {
+            (self.on_check)(&Check { iteration: now.iterations as u32, max_gain: self.worst, max_gain_pct_pot: pct });
+        }
+    }
+}
+
+/// `multiway::run::run` on a GPU backend: the same loop, every player's gain from the backend's own values; then write the
 /// state back. `cpu_final`: the returned EVs and gains are measured again by the CPU from the written-back game (f64
 /// terminal sums; costs about two CPU iterations), else the last GPU measurement. Timed unlocks (`plan.unlock_at`) lift the
-/// lock in `game` and on the backend before the same iteration as the CPU's loop.
+/// lock in `game` and on the backend before the same iteration as the CPU's run.
 ///
 /// A backend whose commands failed may return zeros, stale values or NaN, so its own word is not enough to call a
 /// spot solved: gains that are not finite are an error, a largest gain of exactly 0 (a failed evaluation, or a tree
 /// without decisions) counts only once the CPU measures the same, and with `cpu_final` a final gain far above the
 /// backend's is an error too.
-pub fn run<S: Solver3 + ?Sized>(
-    s: &mut S,
-    game: &mut Game,
-    plan: &crate::multiway::run::Plan,
-    cpu_final: bool,
-    on_check: &mut dyn FnMut(&crate::multiway::run::Check),
-) -> Result<crate::multiway::run::Outcome, String> {
-    use crate::convergence::Limit;
-    use crate::multiway::run::{Check, Outcome};
-    let norm: Vec<Vec<f64>> = (0..3).map(|p| game.norm(p)).collect();
-    let every = plan.every.max(1);
-    let (mut ev, mut gain) = (vec![], vec![]);
-    let mut guard = plan.new_guard();
-    let mut cap = plan.iterations;
-    let mut next_check: Option<u32> = None;
-    let t0 = std::time::Instant::now();
-    while s.iteration() < cap {
-        // The iterations up to the next check, as many a call as the backend takes: nothing is read between them.
-        let now = s.iteration();
-        let mut lifted = false;
-        for line in plan.unlocks(now) {
-            game.unlock(line)?;
-            lifted = true;
-        }
-        if lifted {
-            s.relock(game)?;
-            guard = plan.new_guard();
-        }
-        let stop = next_check.unwrap_or((now / every + 1) * every).max(now + 1).min(cap);
-        let stop = if next_check.is_none() && now < plan.iterations { stop.min(plan.iterations) } else { stop };
-        let stop = plan.next_unlock(now).map_or(stop, |u| stop.min(u));
-        s.iterate((stop - now).min(s.most_per_call().max(1)))?;
-        let it = s.iteration();
-        let check = match next_check {
-            Some(n) => it >= n || it == cap,
-            None => it.is_multiple_of(every) || it == plan.iterations,
-        };
-        if check {
-            (ev, gain) = s.exploitability(game, &norm)?;
-            let mut worst = largest_gain(&ev, &gain)?;
-            if worst == 0.0 {
-                s.write_back(game)?;
-                (ev, gain) = game.exploitability();
-                worst = largest_gain(&ev, &gain)?;
-                agree(0.0, worst, stakes(game), it)?;
-            }
-            let pct = 100.0 * worst / plan.pot;
-            on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
-            guard.record(it as u64, pct);
-            let pending = plan.unlock_pending(it);
-            if plan.stop_at_target && pct <= plan.target_pct && !pending {
-                break;
-            }
-            if guard.settled() && !pending {
-                break;
-            }
-            if it >= cap && guard.extend(Limit::Iterations, it as u64, t0.elapsed().as_secs_f64(), plan.iterations as u64, None) {
-                cap = u32::try_from(guard.iteration_cap(cap as u64)).unwrap_or(u32::MAX);
-            }
-            if guard.extending() {
-                next_check = Some(it.saturating_add(guard.spacing(every as u64) as u32));
-            }
-        }
-    }
-    s.write_back(game)?;
-    if cpu_final || ev.is_empty() {
-        let measured = if ev.is_empty() { None } else { Some(largest_gain(&ev, &gain)?) };
-        (ev, gain) = game.exploitability();
-        let worst = largest_gain(&ev, &gain)?;
-        if let Some(gpu) = measured {
-            agree(gpu, worst, stakes(game), s.iteration())?;
+pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
+    let norm = (0..3).map(|p| game.norm(p)).collect();
+    let mut g = OnGpu { s, game, plan, norm, ran: false, last: (vec![], vec![]), worst: 0.0, on_check };
+    let ended = crate::run::solve(&mut g, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
+    if g.ran {
+        g.s.write_back(g.game)?;
+        if cpu_final {
+            g.on_the_cpu()?;
         }
     }
     // No root values: the backend measured them in f32 (or the CPU did through `exploitability`), so a caller asking
     // for hand EVs walks the written-back game once more.
-    Ok(Outcome { ev, gain, guard: guard.finish(s.iteration() as u64, t0.elapsed().as_secs_f64(), false), root_values: vec![] })
+    Ok(Outcome { ev: g.last.0, gain: g.last.1, guard: ended.guard, root_values: vec![] })
 }
 
 /// The solve loop against backends that fail without saying so (no GPU needed).

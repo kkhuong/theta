@@ -1,10 +1,13 @@
-//! The solve loop of the 3-player mode: iterate (or sample, MCCFR) until the iteration count or the target,
-//! measure every player's best-response gain every `every` iterations, lift timed locks. theta-api's
+//! A run of the mode for 3 and more players, by the one solve loop (`crate::run`): iterate (or sample, MCCFR) until the iteration
+//! count or the target, measure every player's best-response gain every `every` iterations, lift timed locks. theta-api's
 //! `postflop_solve_multiway` formats what this returns. With the spike guard on (`Plan::guard`; the low-memory
 //! last iterate) an iteration limit that arrives while the largest gain spikes is extended (`crate::convergence`).
 
 use super::solver::{Algorithm, Game};
-use crate::convergence::{Guard, GuardConfig, GuardReport, Limit};
+use crate::convergence::{GuardConfig, GuardReport};
+use crate::run::{self, Grid, Limits, Now, Solve};
+use crate::settle::{Settle, SettleConfig};
+use theta_runtime::gains::Gains;
 
 /// What to run.
 #[derive(Clone, Debug)]
@@ -20,8 +23,8 @@ pub struct Plan {
     pub pot: f64,
     /// MCCFR: sampled deals per player per "iteration".
     pub mccfr_samples: usize,
-    /// `(iteration, line)`: lift the lock at `line` when the game reaches the iteration (the target waits for it:
-    /// `unlock_pending`).
+    /// `(iteration, line)`: lift the lock at `line` when the game reaches the iteration. The target waits for it: until then
+    /// the solve answers the locked game, which reaches the target on its own.
     pub unlock_at: Vec<(u32, String)>,
     /// The spike guard (on for the low-memory last iterate; `GuardConfig::for_last_iterate`).
     pub guard: GuardConfig,
@@ -34,21 +37,15 @@ impl Plan {
         self.unlock_at.iter().filter(move |&&(u, _)| u == it && u < self.iterations).map(|(_, line)| line.as_str())
     }
 
-    /// The iteration of the next timed unlock after `it`, if one is still to come.
-    pub fn next_unlock(&self, it: u32) -> Option<u32> {
-        self.unlock_at.iter().map(|&(u, _)| u).filter(|&u| u > it && u < self.iterations).min()
+    /// The iteration of the first timed unlock at or after `from`, if one is still to come.
+    pub fn next_unlock(&self, from: u64) -> Option<u64> {
+        self.unlock_at.iter().filter(|&&(u, _)| u as u64 >= from && u < self.iterations).map(|&(u, _)| u as u64).min()
     }
 
-    /// Whether a timed unlock is still to come at iteration `it`. The loops do not stop on the target before it: until
-    /// then the solve answers the locked game, which reaches the target on its own.
-    pub fn unlock_pending(&self, it: u32) -> bool {
-        self.unlock_at.iter().any(|&(u, _)| u >= it && u < self.iterations)
-    }
-
-    /// The spike guard of a run, new at the start and at every lift: the checks before a lift measured another game, and
-    /// the gain's jump after it is no spike.
-    pub fn new_guard(&self) -> Guard {
-        Guard::new(self.guard, if self.stop_at_target { self.target_pct } else { 0.0 })
+    /// The loop's limits. The checks are at the multiples of `every`, also where the run goes on with a solve.
+    pub fn limits(&self) -> Limits<'static> {
+        let target = self.stop_at_target.then_some(self.target_pct);
+        Limits { guard: self.guard, ..Limits::new(self.iterations as u64, target, Grid::Multiples(self.every.max(1) as u64)) }
     }
 }
 
@@ -66,10 +63,9 @@ pub struct Check {
 pub struct Outcome {
     pub ev: Vec<f64>,
     pub gain: Vec<f64>,
-    /// The checks and what the spike guard did.
+    /// The checks (since the last lift) and what the spike guard did.
     pub guard: GuardReport,
-    /// Each player's root values under the average strategies at the end (`Gains::root`, from the
-    /// last check, made at the final iteration; empty if it was not): `Game::hand_evs_from` gives the hand EVs
+    /// Each player's root values under the average strategies at the end (`Gains::root`; empty where a GPU solved): `Game::hand_evs_from` gives the hand EVs
     /// without another walk.
     pub root_values: Vec<Vec<f32>>,
 }
@@ -89,64 +85,57 @@ fn mccfr_seed(done: u32) -> u64 {
     (z ^ (z >> 31)).max(1)
 }
 
-/// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
-pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
-    let every = plan.every.max(1);
-    // The last check, and its iteration.
-    let mut last = None;
-    let mut rng = mccfr_seed(g.iterations);
-    let mut guard = plan.new_guard();
-    let mut cap = plan.iterations;
-    // While the guard extends the run: the iteration of the next check (checks twice as close).
-    let mut next_check: Option<u32> = None;
-    let t0 = std::time::Instant::now();
-    while g.iterations < cap {
-        for line in plan.unlocks(g.iterations) {
-            g.unlock(line)?;
-            guard = plan.new_guard();
+/// The game as the solve loop takes it.
+struct Cpu<'a> {
+    g: &'a mut Game,
+    plan: &'a Plan,
+    rng: u64,
+    /// The last measurement.
+    last: Option<Gains>,
+    on_check: &'a mut dyn FnMut(&Check),
+}
+
+impl Solve for Cpu<'_> {
+    type Fault = String;
+    fn iterations(&self) -> u64 {
+        self.g.iterations as u64
+    }
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+        for _ in 0..n {
+            if self.g.algorithm == Algorithm::Mccfr {
+                // One "iteration" = `mccfr_samples` sampled deals per player.
+                let done = self.g.iterations;
+                self.g.mccfr(self.plan.mccfr_samples, &mut self.rng)?;
+                self.g.iterations = done + 1;
+            } else {
+                self.g.iterate();
+            }
         }
-        if g.algorithm == Algorithm::Mccfr {
-            // One "iteration" = `mccfr_samples` sampled deals per player.
-            let done = g.iterations;
-            g.mccfr(plan.mccfr_samples, &mut rng)?;
-            g.iterations = done + 1;
-        } else {
-            g.iterate();
-        }
-        let check = match next_check {
-            Some(n) => g.iterations >= n || g.iterations == cap,
-            None => g.iterations % every == 0 || g.iterations == plan.iterations,
-        };
-        if check {
-            let now = g.gains();
-            // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
-            // this one test covers the root values too.
-            let worst = now.held()?;
-            last = Some((g.iterations, now));
-            let pct = 100.0 * worst / plan.pot;
-            on_check(&Check { iteration: g.iterations, max_gain: worst, max_gain_pct_pot: pct });
-            guard.record(g.iterations as u64, pct);
-            let pending = plan.unlock_pending(g.iterations);
-            if plan.stop_at_target && pct <= plan.target_pct && !pending {
-                break;
-            }
-            if guard.settled() && !pending {
-                break;
-            }
-            if g.iterations >= cap && guard.extend(Limit::Iterations, g.iterations as u64, t0.elapsed().as_secs_f64(), plan.iterations as u64, None) {
-                cap = u32::try_from(guard.iteration_cap(cap as u64)).unwrap_or(u32::MAX);
-            }
-            if guard.extending() {
-                next_check = Some(g.iterations.saturating_add(guard.spacing(every as u64) as u32));
-            }
+        Ok(())
+    }
+    fn measure(&mut self) -> Result<f64, String> {
+        // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
+        // this one test covers the root values too.
+        let now = self.last.insert(self.g.gains());
+        Ok(100.0 * now.held()? / self.plan.pot)
+    }
+    fn next_change(&self, from: u64) -> Option<u64> {
+        self.plan.next_unlock(from)
+    }
+    fn change(&mut self) -> Result<(), String> {
+        self.plan.unlocks(self.g.iterations).try_for_each(|line| self.g.unlock(line))
+    }
+    fn progress(&mut self, now: &Now) {
+        if let (Some(pct), Some(last)) = (now.checked, &self.last) {
+            (self.on_check)(&Check { iteration: now.iterations as u32, max_gain: last.number(), max_gain_pct_pot: pct });
         }
     }
-    let (at, last) = match last {
-        Some(x) => x,
-        None => (g.iterations, g.gains()),
-    };
-    last.held()?;
-    // Not checked at the final iteration (the loop always checks there; kept safe): no values to reuse.
-    let root_values = if at == g.iterations { last.root } else { vec![] };
-    Ok(Outcome { ev: last.ev, gain: last.gain, guard: guard.finish(g.iterations as u64, t0.elapsed().as_secs_f64(), false), root_values })
+}
+
+/// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
+pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
+    let mut s = Cpu { rng: mccfr_seed(g.iterations), g, plan, last: None, on_check };
+    let ended = run::solve(&mut s, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
+    let last = s.last.expect("the loop measures what it returns");
+    Ok(Outcome { ev: last.ev, gain: last.gain, guard: ended.guard, root_values: last.root })
 }
