@@ -1,5 +1,5 @@
 //! `solver::cfr` over a 3-player river or turn subtree in three phases, so its terminals are valued several at a time
-//! (`lanes.rs`), as `solver/fast`'s `river.rs` does heads-up: every decision's strategy and reaches on the way down,
+//! (`lanes.rs`), as `solver/fast`'s `river.rs` does 2-way: every decision's strategy and reaches on the way down,
 //! then the terminals (grouped by kernel, several at a time), then values and updates on the way up. The operations
 //! at each decision and terminal, and their numbers, are `cfr_node`'s, so the bits are too
 //! (`river_phases_give_the_recursive_bits`).

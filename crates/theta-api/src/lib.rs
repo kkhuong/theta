@@ -278,7 +278,7 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_solve",
-            description: "Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (flop, turn or \
+            description: "Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop, turn or \
                           river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet \
                           sizes per street and player (% of the pot, raises % of the pot after calling, \"a\" all-in, donk \
                           bets, cap, all-in threshold). Iterates until every player's mistake is within accuracy % of the pot (or their average: \
@@ -332,7 +332,7 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_load",
-            description: "Open a saved heads-up postflop tree (.theta) for postflop_node and the others; with resolve, solve it again \
+            description: "Open a saved 2-way postflop tree (.theta) for postflop_node and the others; with resolve, solve it again \
                           from its settings for the exact tree.",
             input_schema: postflop::load_schema(),
         },

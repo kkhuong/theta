@@ -1,17 +1,17 @@
 //! CPU postflop benchmark of results/cpu_speed_2026-12-23: one spot, a fixed number of iterations, then exploitability
 //! checks, timed apart (`iterate_s`: every iteration; `first_s`: the first, which also
-//! touches the tree's memory for the first time), and a fingerprint of the stored regrets and strategy sums (heads-up: the f32 ones), every hand's EV and the check's numbers.
+//! touches the tree's memory for the first time), and a fingerprint of the stored regrets and strategy sums (2-way: the f32 ones), every hand's EV and the check's numbers.
 //!
 //!   cargo run --release -p theta-postflop --example cpu_speed -- hu    BOARD f32|16bit|li|compact ITERATIONS CHECKS
 //!   cargo run --release -p theta-postflop --example cpu_speed -- 3way  BOARD f32|16bit ITERATIONS CHECKS
 //!   cargo run --release -p theta-postflop --example cpu_speed -- 3icm  BOARD f32|16bit ITERATIONS CHECKS
 //!
-//! Heads-up: BB (OOP) against a BTN open, suit-isomorphic, no ante (the pot is dead money): pot 1000, 2000 behind on
+//! 2-way: BB (OOP) against a BTN open, suit-isomorphic, no ante (the pot is dead money): pot 1000, 2000 behind on
 //! the turn and river (bets 33 / 75 % and all-in), 3500 on the flop (bet 75 % and all-in); raises all-in only, cap 2.
 //! 3-way: BB, CO, BTN; pot 9 (2.5 bb each, SB 0.5 dead, 1 bb ante by the BB on top), 97.5 behind on the turn and river
 //! (bet 50 % and all-in, cap 2), on the flop bet 50 %, cap 1, narrow ranges. 3icm: 21 / 16 / 31 behind at a final
 //! table of six (others 20 / 15 / 50), payouts 40 / 25 / 15 / 10 / 6 / 4 (Malmuth-Harville).
-//! `ISO=1`: 3-way with suits reduced, as solves are (heads-up always is).
+//! `ISO=1`: 3-way with suits reduced, as solves are (2-way always is).
 //! `BOARD@X` puts X pots behind instead (2-way: X x 1000; 3way and 3icm: 9 X bb for every player), as in `Kh7d2c5s@0.5`.
 //! Threads: `RAYON_NUM_THREADS`. Prints one JSON line.
 

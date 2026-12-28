@@ -1,4 +1,4 @@
-// theta app: the postflop study flow (heads-up, exact). Left: the spot builder (board picker,
+// theta app: the postflop study flow (2-way, exact). Left: the spot builder (board picker,
 // pot and stack in big blinds, both ranges with the range editor / paste / a preflop solve,
 // bet-size presets, rake and cash presets, chip EV or ICM, accuracy) with the tree's memory
 // shown live and asked about before a big solve. Middle: board + line breadcrumb, the actions,

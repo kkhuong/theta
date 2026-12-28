@@ -1,7 +1,7 @@
 $ theta --help
 exit: 0
 --- stdout
-theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)
+theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact 2-way postflop (Pio-style)
 
 Usage: theta [OPTIONS] <COMMAND>
 
@@ -19,13 +19,13 @@ Commands:
   subtree-from  Create a postflop calculation from a decision of a saved hand
   import        Read a hand-history file: the hands with stacks in action order, blinds and the hero's cards
   review        Review the hero's push-or-fold decisions in a hand-history file against Nash ranges (HRC's Quick Analyze)
-  pio-export    HRC's Pio export: a heads-up pot at the flop of a saved hand, as JSON for a postflop solver
+  pio-export    HRC's Pio export: a 2-way pot at the flop of a saved hand, as JSON for a postflop solver
   histories     Play hands from a solved Monte Carlo hand and write them as PokerStars hand histories
   line-stats    Sample the lines below a decision of a solved Monte Carlo hand: results per action, c-bet and probe frequencies
   bunching      The cards left in the deck after the actions that lead to a node (HRC's "Bunching" tab)
   bubble        HRC's bubble factors: what losing an all-in costs against what winning it gains, for every pair of players
   json-export   HRC's "Export to JSON" of a saved Monte Carlo hand or a viewer save: settings, equity and one file per decision
-  postflop      Heads-up postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*)
+  postflop      2-way postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*)
   gtow-range    A range from GTO Wizard: --text, --combos (a file of 1326 numbers), or --file with --line and --actor
   upi           Run PioSOLVER UPI commands read from stdin (or --commands), as theta-upi does, through the API
   call          Run any operation with JSON arguments, as the HTTP API and MCP server do

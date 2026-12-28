@@ -1,4 +1,4 @@
-// What stopping by each player's mistake ("largest gain") costs against stopping by their average ("mean gain"), two players.
+// What stopping by each player's mistake ("largest gain") costs against stopping by their average ("mean gain"), 2-way pots.
 //
 //   cargo build --release -p theta-cli
 //   node results/stop_rule_2026-12-28/measure.mjs target/release/theta > rows.tsv        measure (about 10 minutes on 4 cores)

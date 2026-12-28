@@ -1,4 +1,4 @@
-//! Where a 3-player solve runs (`device`: "cpu", "gpu", "auto"), as `gpu_kernel` routes heads-up solves: Metal on
+//! Where a 3-player solve runs (`device`: "cpu", "gpu", "auto"), as `gpu_kernel` routes 2-way solves: Metal on
 //! macOS (`gpu_multiway`), CubeCL off macOS (`gpu_multiway_cubecl`: CUDA; wgpu only where the device passes the
 //! double-float probe `gpu_df_cube::df_refusal`), else the CPU with the reason in the returned note. `auto` follows this
 //! machine's measurement of the solve's class (`theta tune`; [`class`]: street, size by decisions, payoff, storage), and a stated
@@ -137,7 +137,7 @@ pub fn backend() -> &'static str {
 }
 
 /// The GPU's refusal of this game, `None` when it can run: what the plan refuses, then the device, found as for
-/// heads-up solves (`gpu_kernel::family`, so `THETA_GPU_KERNEL` applies, and its device check).
+/// 2-way solves (`gpu_kernel::family`, so `THETA_GPU_KERNEL` applies, and its device check).
 pub fn gpu_refusal(game: &Game) -> Option<String> {
     crate::gpu_multiway_plan::unsupported(game).or_else(device_refusal)
 }
@@ -200,7 +200,7 @@ pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
 /// When the GPU fails during the solve (the device's error, work it never wrote, values that are not numbers, or a
 /// final gain the CPU measures far above the GPU's: `gpu_multiway_plan::run`), the game may hold part of a GPU solve,
 /// so `restart` builds it again from the start (the caller's construction: arguments, setup, save) and the CPU solves
-/// that, with the reason in `note` and `gpu_failure`; under `GpuOnly` the failure is an error. As heads-up solves do
+/// that, with the reason in `note` and `gpu_failure`; under `GpuOnly` the failure is an error. As 2-way solves do
 /// (theta-study `after_gpu_failure`).
 pub fn solve(
     game: &mut Game,

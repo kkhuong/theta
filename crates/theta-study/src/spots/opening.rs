@@ -1,4 +1,4 @@
-//! Opening a `.theta` file of a heads-up spot: the one way in, for `postflop_load`, a spot read back after it was set aside (`Spot::reload`),
+//! Opening a `.theta` file of a 2-way spot: the one way in, for `postflop_load`, a spot read back after it was set aside (`Spot::reload`),
 //! a ladder's copy and the solve cache's answers (packs and reports among them).
 //!
 //! **The order** (docs/reference/saves.md): read what the file says of how it was built ([`theta_postflop::save::Built`]); build that; put

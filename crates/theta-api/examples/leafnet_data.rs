@@ -1,6 +1,6 @@
 //! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
 //!
-//! Training data for the learned flop values (`theta_preflop::realize::leafnet`): random heads-up flop
+//! Training data for the learned flop values (`theta_preflop::realize::leafnet`): random 2-way flop
 //! spots solved exactly, one flop each, written as JSON lines. Resumable: it leaves out the
 //! spot numbers already in the file (a spot depends only on its number).
 //!

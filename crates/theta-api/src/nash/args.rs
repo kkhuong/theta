@@ -808,7 +808,7 @@ impl TreeArgs {
     }
 }
 
-/// Betting after the flop (Monte Carlo engine). Pairs are `[heads-up, multiway]`.
+/// Betting after the flop (Monte Carlo engine). Pairs are `[2-way, multiway]`.
 #[derive(Deserialize, Default)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum PostflopArgs {
@@ -857,8 +857,8 @@ pub(super) enum PostflopArgs {
         #[serde(default = "d_nodelocks_in_rounds")]
         nodelocks_in_rounds: bool,
     },
-    /// As `Realization`, with the heads-up flops valued by the learned flop values
-    /// (theta-preflop `realize::leafnet`) instead of solves: instant; every heads-up end is valued.
+    /// As `Realization`, with the 2-way flops valued by the learned flop values
+    /// (theta-preflop `realize::leafnet`) instead of solves: instant; every 2-way end is valued.
     Leafnet {
         #[serde(default = "d_realize_rounds")]
         rounds: usize,

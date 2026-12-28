@@ -1,4 +1,4 @@
-//! Study tools on solved heads-up postflop spots (GTO Wizard / PioSOLVER style), built on the
+//! Study tools on solved 2-way postflop spots (GTO Wizard / PioSOLVER style), built on the
 //! public reports of `postflop_node` and `postflop_solve` (no access to the engine itself):
 //!
 //! - `hand_categories`: every combo's made hand and draws on a board (theta-preflop's

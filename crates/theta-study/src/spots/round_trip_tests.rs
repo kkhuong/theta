@@ -1,6 +1,6 @@
 //! (docs/reference/saves.md, for the rules. A file is opened on another person's computer.)
 //!
-//! Saved and opened again, every way a heads-up spot can be (docs/reference/saves.md): each storage x tree x bunching method, solved on the CPU or a
+//! Saved and opened again, every way a 2-way spot can be (docs/reference/saves.md): each storage x tree x bunching method, solved on the CPU or a
 //! GPU, opened for every device, read, and solved on. A new storage, tree shape, bunching method or default adds its row here.
 //!
 //! - **Read:** the answers of the open spot, to the bit.

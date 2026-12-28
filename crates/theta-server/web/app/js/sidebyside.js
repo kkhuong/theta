@@ -1,5 +1,5 @@
 // theta app: side-by-side grids. The strategy grid of the player to act and, beside it, another
-// player's range at the same node (the opponent heads-up; any player who still has a range in a
+// player's range at the same node (the opponent 2-way; any player who still has a range in a
 // multiway preflop spot, chosen from a menu). Hover is synchronised both ways: AKs on one grid
 // outlines AKs on the other, and the hand panel follows. The toggle ("Side by side") sits in the
 // main grid's toolbar; the pages switch it with V too. Remembered in this browser.

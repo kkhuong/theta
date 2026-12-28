@@ -9,11 +9,11 @@ const POSTFLOP_SYNTAX: &str = "Postflop sizings, comma separated: \"75%\" of the
      to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \
      \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing.";
 
-/// A `[heads-up, multiway]` pair.
+/// A `[2-way, multiway]` pair.
 fn pair(items: Value, default: Value, title: &str, description: &str) -> Value {
     json!({
         "type": "array", "minItems": 2, "maxItems": 2, "items": items, "default": default,
-        "title": title, "description": format!("{description} A pair [heads-up, multiway]."),
+        "title": title, "description": format!("{description} A pair [2-way, multiway]."),
     })
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn postflop_schema() -> Value {
                         is checked down (HRC's \"Off - Postflop is checked down\"). basic is HRC's \"Simple - Basic \
                         settings to control Postflop betting\", general its \"Advanced - Detailed settings to control \
                         Postflop betting\"; their settings carry the names of HRC's script variables in lower case, \
-                        most of them a pair [heads-up, multiway]. Which hands share a strategy after the flop is set \
+                        most of them a pair [2-way, multiway]. Which hands share a strategy after the flop is set \
                         by abstraction.",
         "default": {"type": "off"},
         "oneOf": [
@@ -188,10 +188,10 @@ mod tests {
 fn leafnet_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["type"], "title": "Leaf net (learned flop values, experimental)",
-        "description": "As realization, but each heads-up pot that sees a flop with chips behind is valued by theta's leaf net \
+        "description": "As realization, but each 2-way pot that sees a flop with chips behind is valued by theta's leaf net \
                         (a small neural net trained on theta's own exact single-flop solves of random spots; \
-                        docs/reference/leafnet.md) instead of solves: instant, every heads-up end is valued; pots of three or \
-                        more take the mean of the heads-up ends of their kind. Opt-in: the bucket model (basic) stays the default.",
+                        docs/reference/leafnet.md) instead of solves: instant, every 2-way end is valued; pots of three or \
+                        more take the mean of the 2-way ends of their kind. Opt-in: the bucket model (basic) stays the default.",
         "properties": {
             "type": {"const": "leafnet"},
             "rounds": {"type": "integer", "minimum": 0, "default": 2, "description": "Times the tables are computed from the current preflop ranges."},
@@ -200,8 +200,8 @@ fn leafnet_schema() -> Value {
             "nodelocks_in_rounds": {"type": "boolean", "default": super::realize::NODELOCKS_IN_ROUNDS_DEFAULT,
                                     "description": "With preflop nodelocks (locks, frequency_locks): put them on before the first round (after lock_after deals, then reset), so each flop is valued with the ranges of the nodelocked game. Off: the rounds play the game without the nodelocks, which go on for the final sampling only, so the flop values ignore them."},
             "average": {"type": "boolean", "default": false, "description": "Each round's table is the average of the rounds so far (round r weighted r)."},
-            "three_way": {"type": "boolean", "default": false, "description": "Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the heads-up ends of their kind. Experimental (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."},
-            "icm": {"type": "boolean", "description": "Left out: the net for the equity model, so under payouts (icm, satellite, mtt_icm, fgs, bounties) the tournament leaf net, and under chip EV or where prize money is linear in chips (two players without other tables, or one prize; no bounties or fgs) the chip net; the answer names it (leaf_net) and warns how far it is off. true: the tournament net (refused under chip EV). false: the chip net also under payouts, which it does not know (31 % of the pot's prize money off in satellites). The tournament net values the heads-up ends, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, \"The tournament net\")."},
+            "three_way": {"type": "boolean", "default": false, "description": "Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the 2-way ends of their kind. Experimental (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."},
+            "icm": {"type": "boolean", "description": "Left out: the net for the equity model, so under payouts (icm, satellite, mtt_icm, fgs, bounties) the tournament leaf net, and under chip EV or where prize money is linear in chips (two players without other tables, or one prize; no bounties or fgs) the chip net; the answer names it (leaf_net) and warns how far it is off. true: the tournament net (refused under chip EV). false: the chip net also under payouts, which it does not know (31 % of the pot's prize money off in satellites). The tournament net values the 2-way ends, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, \"The tournament net\")."},
         }
     })
 }
@@ -212,11 +212,11 @@ fn realization_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["type"], "title": "Realization (exact postflop)",
         "description": "Monte Carlo engine, also with a tree script (its postflop functions are then not used): no \
                         betting after the flop in the tree; a pot that two players see the flop of with chips behind \
-                        is valued by exact heads-up postflop solves (theta-postflop) on a weighted set of flops, with \
+                        is valued by exact 2-way postflop solves (theta-postflop) on a weighted set of flops, with \
                         the ranges the preflop solution brings there. Each hand class gets its postflop EV minus its \
                         check-down EV (share of the pot); the solve runs again with these values, rounds times, then \
-                        the final sampling. Pots of three or more players, and heads-up ends reached less often than min_frequency, take \
-                        the mean table of the solved heads-up ends of the same kind (out of position or last to act, \
+                        the final sampling. Pots of three or more players, and 2-way ends reached less often than min_frequency, take \
+                        the mean table of the solved 2-way ends of the same kind (out of position or last to act, \
                         stack-to-pot class). Chip EV is exact; \
                         other equity models use the share of the pot in the model's units (linearised).",
         "properties": {
@@ -255,7 +255,7 @@ fn realization_schema() -> Value {
                       "description": "Every combo enters the solved ranges with at least this weight, so that hands \
                                       that do not reach the end yet still get a postflop value."},
             "max_spots": {"type": "integer", "minimum": 0, "default": 16,
-                          "description": "At most this many heads-up ends are solved per round, the most frequent; \
+                          "description": "At most this many 2-way ends are solved per round, the most frequent; \
                                           the others take the mean table of their kind."},
             "damping": {"type": "number", "minimum": 0, "maximum": 0.95, "default": 0,
                         "description": "From the second round on, each end's table is (1 - damping) x the new one + damping x \
@@ -272,7 +272,7 @@ fn realization_schema() -> Value {
             "three_way": {"type": "boolean", "default": false,
                           "description": "Value the pots three players see the flop of with chips behind with the \
                                           three-player leaf net (learned from exact three-way flop solves; chip EV only) \
-                                          instead of the mean of the heads-up ends of their kind. Experimental \
+                                          instead of the mean of the 2-way ends of their kind. Experimental \
                                           (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."},
             "tournament": {"type": "boolean", "default": false,
                            "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): each flop solve pays its \

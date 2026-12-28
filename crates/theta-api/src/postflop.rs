@@ -1,4 +1,4 @@
-//! Heads-up postflop through the API: the sessions themselves (open spots, solve, nodes, locks, save / load, UPI, the
+//! 2-way postflop through the API: the sessions themselves (open spots, solve, nodes, locks, save / load, UPI, the
 //! exploit tools, play as model) are theta-study's `spots` (refactor phase 6); theta-api lists the operations,
 //! dispatches them and keeps the 3-player mode's JSON (`multiway`).
 
@@ -18,7 +18,7 @@ pub(crate) use theta_study::spots::{
 };
 use theta_study::spots as hu;
 
-// The heads-up operations: theta-study's, wrapped in theta-api's `Output`.
+// The 2-way operations: theta-study's, wrapped in theta-api's `Output`.
 pub(crate) fn solve(args: &Value) -> Result<Output, String> {
     hu::solve(args).map(Output::from)
 }

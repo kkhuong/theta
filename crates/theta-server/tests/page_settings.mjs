@@ -230,7 +230,7 @@ shared.set('theta.holders', JSON.stringify({ 'file:5': ['gone'] }));
 await plain.hold('file:5');
 eq('without locks every window counts as alive', [await lets(plain, 'file:5'), await plain.sweep()], [false, []]);
 
-// When a two-player solve is exact enough: one setting, in every call that takes it, and never over one the call names.
+// When a 2-way solve is exact enough: one setting, in every call that takes it, and never over one the call names.
 const S = await load('stoprule.js');
 const { settings: kept2, stopRule } = await load('settings.js');
 eq('each player is the default', stopRule(), 'largest gain');

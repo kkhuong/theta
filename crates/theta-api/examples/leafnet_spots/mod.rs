@@ -1,7 +1,7 @@
 //! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
 //!
 //! The spot sampler shared by `leafnet_data` (training data) and `leafnet_icm_eval` (accuracy
-//! against exact ICM solves): random preflop ranges, tournaments around a heads-up pot, and the
+//! against exact ICM solves): random preflop ranges, tournaments around a 2-way pot, and the
 //! ICM flop solver.
 
 use theta_preflop::hands::NUM_CLASSES;
@@ -234,13 +234,13 @@ pub fn numbers_in(path: &str) -> std::collections::HashSet<usize> {
 }
 
 /// What decides a label's value besides its spot; every data and truth line carries it as `label_version`:
-/// - `rounding`: the 16-bit rounding of the store that solved it. Heads-up solves pass
+/// - `rounding`: the 16-bit rounding of the store that solved it. 2-way solves pass
 ///   `theta_postflop::tree::rounding_name()`, 3-way solves `theta_postflop::multiway::tree::rounding_name()` (their
-///   store ignores the heads-up setting), so it is the caller's to say;
+///   store ignores the 2-way setting), so it is the caller's to say;
 /// - `target_pct`, `max_iterations`: the stop rule; `accuracy_of`: what the target is held against, left out for the mean (every line until
 ///   2026-12-28 of a solve for chips);
 /// - `tree`: the bet menu (`theta_preflop::realize::Bets::name` of `settings.bets`, which must be the menu solved: a
-///   3-way caller fills it in). Heads-up lines without it used `realize::FIRST_LABEL_TREE`;
+///   3-way caller fills it in). 2-way lines without it used `realize::FIRST_LABEL_TREE`;
 /// - `engine_commit`: what THETA_ENGINE_COMMIT named when the program was built (a stale binary then cannot claim the
 ///   checkout's commit); null when the build did not say.
 #[allow(dead_code)]
@@ -324,7 +324,7 @@ pub fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
 }
 
 
-/// LEAFNET_ICM=1: a tournament around the heads-up pot (`FlopIcm`: stacks behind, the other
+/// LEAFNET_ICM=1: a tournament around the 2-way pot (`FlopIcm`: stacks behind, the other
 /// players' stacks, payouts) and its kind, drawn from `rng`. Kinds: a final table (everyone
 /// paid, top-heavy), its bubble (one fewer paid), a satellite (equal seats for all but one or
 /// two) and winner-take-all (ICM = chips: features 0).

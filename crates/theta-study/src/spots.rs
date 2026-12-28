@@ -1,4 +1,4 @@
-//! The heads-up postflop sessions (moved from theta-api's `postflop.rs` in refactor phase 6, so that the study services
+//! The 2-way postflop sessions (moved from theta-api's `postflop.rs` in refactor phase 6, so that the study services
 //! solve without a host): solve a spot, read any node, lock a node and solve again, save and load the tree, and run any
 //! PioSOLVER UPI command. theta-api lists these operations and dispatches them here.
 //!
@@ -828,7 +828,7 @@ pub fn solve_schema() -> Value {
                              "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
                              "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."},
             "tree_preset": {"type": "string", "enum": preset::NAMES,
-                            "description": "Whole tree settings by name, filled in where the call does not give them. \"gtow_library\": GTO Wizard's library trees for heads-up single-raised pots (flop b33 donk and b20/b33/b55/b83/b125 bets, turn b20/b50 leads and b20-b200 bets, raises 33/55 % then all-in, all-in threshold 0.65, cap 4, min-raise) with GTO Wizard's river sizes by the river's starting SPR as runout_bets rules (two sizes per player per band; GTO Wizard picks one per runout). The call's bets, cap, allin_commit and caps.min_bet win; its runout_bets rules come first."},
+                            "description": "Whole tree settings by name, filled in where the call does not give them. \"gtow_library\": GTO Wizard's library trees for 2-way single-raised pots (flop b33 donk and b20/b33/b55/b83/b125 bets, turn b20/b50 leads and b20-b200 bets, raises 33/55 % then all-in, all-in threshold 0.65, cap 4, min-raise) with GTO Wizard's river sizes by the river's starting SPR as runout_bets rules (two sizes per player per band; GTO Wizard picks one per runout). The call's bets, cap, allin_commit and caps.min_bet win; its runout_bets rules come first."},
             "chip_unit": {"type": "number", "exclusiveMinimum": 0,
                           "description": "Bet and raise totals are rounded to the nearest multiple of this many chips (default 1, whole chips as Pio; 0.01 when a size would otherwise move). GTO Wizard rounds its amounts to 0.05bb: 5 at 100 chips per bb reproduces its raises exactly."},
             "runout_bets": {"type": ["array", "object"],

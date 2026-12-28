@@ -1,4 +1,4 @@
-//! theta-check: solve the same heads-up spot in hiros and in postflop-solver and compare.
+//! theta-check: solve the same 2-way spot in hiros and in postflop-solver and compare.
 //!
 //! Tree (both engines): on every street each player may bet the listed % of the pot or (if `allin`) go all-in;
 //! facing a bet the only raise is all-in. No donk restriction. Chips are integers (postflop-solver's unit), so pots

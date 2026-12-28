@@ -10,7 +10,7 @@
 //! - `gpu`: every flop on the GPU, one after another (measured by `measure_flop_paths` only: both users of these classes
 //!   run a GPU choice as one GPU worker beside the CPU workers, so tune races `cpu` and `workers`).
 //!
-//! **Rule**: as the heads-up classes (`device.rs`): a warm-up, at least 3 runs each, interleaved; a path other than the
+//! **Rule**: as the 2-way classes (`device.rs`): a warm-up, at least 3 runs each, interleaved; a path other than the
 //! CPU must beat it by max(5 %, twice the noise) and agree with it on every flop: every hand's postflop EV within the
 //! CPU's own one-step spread (`one_step_spread`: what one more CPU iteration moves the answer; the owner's data rule,
 //! so GPU labels are only used where they are as precise as the CPU's) and within 2 % of the pot (the label bar; the

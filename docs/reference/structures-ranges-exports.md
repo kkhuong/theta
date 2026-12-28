@@ -117,7 +117,7 @@ they are written is not checked.
 |---|---|---|
 | All-in equity of two or three ranges: frequency of each showdown outcome, each player's equity, and the equity of one hand class against the other ranges | `pk` (`RangeEquityCalculator`), shown by `dN` and `dp` | `theta_preflop::rangetools`, operation `equity` |
 | Filling a range to a share of hands by a ranking: the slider and the percent field of the range editor | `pK` (`RankedRangeFiller`), `pL`, `aq` | `theta_preflop::rangetools::RankedFiller`, operation `range` with `fill` |
-| "Pio export": a heads-up pot at the flop as JSON for a postflop solver | `PioexportHandler`, `eL` (`PioExportJob`) | `theta_preflop::spot`, `theta_library::spot`, operation `pio_export`, `pio_export` of `nash` |
+| "Pio export": a 2-way pot at the flop as JSON for a postflop solver | `PioexportHandler`, `eL` (`PioExportJob`) | `theta_preflop::spot`, `theta_library::spot`, operation `pio_export`, `pio_export` of `nash` |
 
 **Equity.** `theta equity A B [C] [--by-hand]`: `equities` per range, `outcomes` by HRC's labels
 (`12`: the first range's hand is best, the second's is second; `11`: split; three-way `111` to

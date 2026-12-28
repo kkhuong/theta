@@ -1,5 +1,5 @@
 //! Files other days' thetas wrote (`data/saves/<day>`, made by `make.mjs` there) open for ever and give what the program that wrote them read; and
-//! the 3-way and 4-way saves of today go through a round trip in every storage. The heads-up ones do in theta-study's `round_trip_tests`, with the
+//! the 3-way and 4-way saves of today go through a round trip in every storage. The 2-way ones do in theta-study's `round_trip_tests`, with the
 //! devices; a preflop hand's in `native_saves.rs`, `golden_formats.rs` and `mc_load_seed.rs`. docs/reference/saves.md lists what belongs where.
 
 use serde_json::{json, Value};

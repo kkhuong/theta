@@ -1,11 +1,11 @@
-# When a two-player solve stops: every player's mistake, or the average of the two (2026-12-28)
+# When a 2-way solve stops: every player's mistake, or the average of the two (2026-12-28)
 
 The owner's decision (2026-12-27): every solve stops when every player's mistake is within the accuracy, two players too, and the old rule stays as a choice.
 The setting is `accuracy_of`: `"largest gain"` (the default) or `"mean gain"` (docs/USAGE.md, "When it is exact enough").
 
 ## What it costs
 
-32 two-player spots (11 flops, 11 turns, 10 rivers; 16 for chips, 8 raked, 8 with ICM; 18 in f32, 14 in 16 bits; stacks 1.5 to 10 pots), each solved to 0.5 % and to 0.3 % of
+32 2-way spots (11 flops, 11 turns, 10 rivers; 16 for chips, 8 raked, 8 with ICM; 18 in f32, 14 in 16 bits; stacks 1.5 to 10 pots), each solved to 0.5 % and to 0.3 % of
 the pot by both rules, everything else as a plain call of `postflop_solve`. CPU, 4 cores (Xeon 2.3 GHz), release build, one run each. No antes beyond the pot given.
 
 | Target | Solves that stop at the same check | Iterations more: median, worst, all together | Time more (solves of 0.2 s and up): median, worst |

@@ -91,7 +91,7 @@ fn the_last_iterate_is_the_answer_on_16_bit_rows() {
     }
 }
 
-/// The predictive variants' state between iterations is in an exact save (heads-up): a loaded solve goes on with the
+/// The predictive variants' state between iterations is in an exact save (2-way): a loaded solve goes on with the
 /// same bits. Before, its next iteration predicted nothing.
 #[test]
 fn a_saved_predictive_solve_goes_on_as_if_never_saved() {

@@ -219,7 +219,7 @@ fn multiway_game_as_theta() {
     assert!(loaded["bunching"].is_object(), "bunching is rebuilt from the file");
     let more = call("postflop_load_multiway", json!({"file": file, "iterations": 10}));
     assert_eq!(more["iterations"], 50);
-    // The heads-up loader names the right operation.
+    // The 2-way loader names the right operation.
     let e = theta_api::call("postflop_load", &json!({"file": file})).unwrap_err();
     assert!(e.contains("postflop_load_multiway"), "{e}");
 }

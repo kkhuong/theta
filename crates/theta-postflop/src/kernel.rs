@@ -133,7 +133,7 @@ pub enum CfrVariant {
     #[default]
     Dcfr,
     /// `Dcfr` with averaging weights `t^3` / `t^4` in place of `t^2` (results/averaging_weight_2026-12-23; the idea of
-    /// raising it on heads-up flops and turns: GTOpen 1.66.1, re-implemented).
+    /// raising it on 2-way flops and turns: GTOpen 1.66.1, re-implemented).
     DcfrG3,
     DcfrG4,
     DcfrPf,
