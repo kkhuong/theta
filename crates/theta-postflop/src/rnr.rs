@@ -138,11 +138,8 @@ impl Game {
         if !(0.0..=1.0).contains(&p) || !p.is_finite() {
             return Err(format!("trust {p}: between 0 and 1"));
         }
-        if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().text("trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit)"));
-        }
-        if self.last_iterate || self.is_compact() {
-            return Err("trust the read needs the average strategies: solve again without low_memory, with f32 storage".into());
+        if self.is_compressed() || self.last_iterate || self.is_compact() {
+            return Err(theta_runtime::fault::said::storage_lock().text(crate::support::TRUST_NEEDS_SUMS));
         }
         if self.t.fast_iso {
             self.sync_isomorphic();

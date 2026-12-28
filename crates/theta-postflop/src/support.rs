@@ -188,12 +188,12 @@ pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
     }
     // Both engines, the CPU too.
     if rows == R::Sixteen && two && locks && !split {
-        return no(A::Storage, "storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), or with low_memory or storage \"compact_avg\", which take no more memory than 16bit");
+        return no(A::Storage, NO_LOCKS_IN_16_BITS);
     }
     match (method, on) {
         (Method::Two(v), S::Cpu) => {
             if trust && (rows != R::F32 || !sums) {
-                return no(A::Storage, "trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" and without low_memory (raise memory_mb if it does not fit)");
+                return no(A::Storage, TRUST_NEEDS_SUMS);
             }
             if (rows == R::Compact || rows == R::CompactSums || !sums) && !v.clips_regrets() {
                 return no(A::Method, &format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", v.name()));
@@ -268,6 +268,10 @@ pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
     }
 }
 
+pub(crate) const NO_LOCKS_IN_16_BITS: &str = "storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), \
+    or with low_memory or storage \"compact_avg\", which take no more memory than 16bit";
+pub(crate) const TRUST_NEEDS_SUMS: &str = "trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" and without low_memory \
+    (raise memory_mb if it does not fit)";
 const HOLD: &str = "regrets kept whole from an iteration on (set_regret_hold, hold_from) run on the CPU only";
 
 /// Whether `on` solves a suit-reduced tree as it is (false: it writes every suit out first).

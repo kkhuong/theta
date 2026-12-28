@@ -1298,7 +1298,7 @@ impl Game {
     /// For a caller that solves on before it locks.
     pub fn can_lock(&self, path: &str) -> Result<(usize, usize), String> {
         if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().text("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), or with low_memory, which takes as much memory as 16bit"));
+            return Err(theta_runtime::fault::said::storage_lock().text(crate::support::NO_LOCKS_IN_16_BITS));
         }
         let (player, n_act, packed8) = match self.walk_path(path)?.node {
             Node::Action(a) => (a.player, a.actions.len(), a.packed.as_deref().is_some_and(|p| p.is_fp8())),

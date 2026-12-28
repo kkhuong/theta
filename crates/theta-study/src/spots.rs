@@ -748,6 +748,7 @@ use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
+use theta_postflop::support::{keeps_reduced, refusal, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -954,7 +955,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     // On (`Some`): the folded players and the method (`inputs::resolve` put them there); off, or not known: None.
     let bunching = folded_of(a)?;
-    let exact_bunching = bunching::is(bunching, theta_postflop::bunching::BunchingMethod::Exact);
     if bunching.is_some() && !fast {
         return Err("bunching needs algorithm \"theta\" (the default): the Pio walks do not model it".into());
     }
@@ -1027,30 +1027,41 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
         }
         let board_cards = board.split_whitespace().collect::<String>().len() / 2;
-        // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
-        let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
+        // What the solve is made of, for the list of what each solver can do (theta-postflop `support`); `gpu`: where a GPU would run it.
+        let made_of = Ask {
+            rows: match storage {
+                Storage::F32 => Rows::F32,
+                Storage::Sixteen => Rows::Sixteen,
+                Storage::Compact => Rows::Compact,
+                Storage::CompactAvg => Rows::CompactSums,
+            },
+            sums: !kernel.last_iterate,
+            method: Method::Two(kernel.variant),
+            prune: kernel.prune.is_some(),
+            payoff: if payoffs.is_some() { Payoff::Tournament } else { Payoff::Chips },
+            bunching: bunching.and_then(|b| bunching::method(b).ok().flatten()),
+            ..Ask::PLAIN
+        };
+        let gpu = if requested == "both" { Solver::Split } else { Solver::Cubecl };
+        let refused = |about| refusal(&made_of, gpu).filter(|r| r.about == about).map(|r| r.text);
         // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
         // with exact bunching and on device both (the CPU+GPU split), which expand it (CubeCL too since 2026-12-22, 16 bits since 2026-12-25).
-        let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, device::keeps_reduced_trees());
+        let gpu_reduced = isomorphic && keeps_reduced(made_of.bunching, gpu);
         let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, freed: cost.freed, asks: requested != "cpu", limit_mb };
         let gpu_need = counted.need(gpu_reduced, requested == "both");
         // What names the class: the tree's size, not this process's memory for it.
         let size = |reduced| theta_postflop::estimate::size_bytes(device::gpu_tree_bytes(&est, reduced) as u64, est.hands, board_cards, est.threads);
-        // The 16-bit storage on the GPU: its tree and the working rows; where the GPU cannot take it, the CPU with the reason.
-        let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
         // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
-        let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)".to_string()));
-        let cpu_why = cpu_why.or_else(|| {
+        let cpu_why = refused(About::Storage).or_else(|| {
             device::gpu_locks_why((gpu_need.bytes + cost.held) as f64, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
         });
         let mut device = choose_device(
             if cpu_why.is_some() { Some("cpu") } else if a.opened.is_some() { Some(requested.as_str()) } else { a.device.as_deref() },
             fast,
-            bunching,
+            &made_of,
             size(gpu_reduced),
             limit_mb,
             board_cards,
-            payoffs.is_some(),
             counted.storage(),
             gpu_need,
             cost.held,
@@ -1074,15 +1085,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             device.again.full_bytes = size(false);
             device.again.needs[1] = counted.need_expanded();
         }
-        let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
-        if !sums_on_gpu && !li_on_gpu {
-            let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact)";
+        if let Some(why) = refused(About::Method) {
             if let Some(d) = asked.filter(|_| strict) {
                 return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
             }
-            let again = device::Again { gpu_why: Some(why.into()), ..device.again.clone() };
+            let again = device::Again { gpu_why: Some(why.clone()), ..device.again.clone() };
             if device.gpu {
-                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, warning: asked.and_then(|_| device::loud(&why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
             }
             device.again = again;
         }

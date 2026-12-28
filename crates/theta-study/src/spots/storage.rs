@@ -13,6 +13,7 @@
 //!   fitted to the solved strategy: the average where it fits, the last strategy only where nothing else does.
 
 use theta_postflop::estimate::{self, memory, Estimate, model_lock_bytes, trusted_read_bytes};
+use theta_postflop::support::{self, refusal, Method, Rows, Solver};
 use theta_postflop::tree::{CompactLevers, TreeCount};
 
 /// What the caller does with the solves of this thread afterwards, which the automatic storage must allow
@@ -233,17 +234,17 @@ pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_
     // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
     let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers()?, levers_bytes.map(|b| (b + ask.beside).max(ask.least)), limit_mb);
     let compact_avg_bytes = memory(unmerged, est.hands, board_len, est.threads, estimate::Storage::CompactSums).total() + lock_bytes;
-    let variant_ok = match ask.variant {
-        Some(v) => CfrVariant::parse(v)?.clips_regrets(),
-        None => true,
-    };
+    // What the CPU can do in each storage with what comes afterwards. (DCFR+ where the call names no variant: the compact storages' own.)
+    let method = Method::Two(ask.variant.map_or(Ok(CfrVariant::DcfrPlus), CfrVariant::parse)?);
+    let trust = matches!(after, After::TrustedRead(_));
+    let can = |rows, sums| ask.fast && refusal(&support::Ask { rows, sums, method, locks: after.player().is_some(), trust, ..support::Ask::PLAIN }, Solver::Cpu).is_none();
     let options = Options {
         bytes: [if ask.low_memory { low_memory_bytes } else { f32_bytes } + lock_bytes, sixteen_bytes, compact_avg_bytes, compact_bytes - ask.beside.min(compact_bytes)]
             .map(|b| (b + ask.beside).max(ask.least)),
-        sixteen_ok: ask.fast && !ask.low_memory && after == After::Any,
+        sixteen_ok: !ask.low_memory && can(Rows::Sixteen, true),
         // No GPU kernel keeps its sums: not where the GPU is required.
-        compact_avg_ok: ask.fast && variant_ok && !ask.low_memory && !ask.gpu_required && matches!(after, After::Nodelocks(_)),
-        compact_ok: ask.fast && variant_ok && !matches!(after, After::TrustedRead(_)) && ask.opened != Some(true),
+        compact_avg_ok: !ask.low_memory && !ask.gpu_required && matches!(after, After::Nodelocks(_)) && can(Rows::CompactSums, true),
+        compact_ok: ask.opened != Some(true) && can(Rows::Compact, false),
     };
     let fits = |s: Storage| options.bytes[s as usize] as f64 / 1e6 <= limit_mb;
     let asked = ask.asked.filter(|&s| ask.opened.is_none() || fits(s));

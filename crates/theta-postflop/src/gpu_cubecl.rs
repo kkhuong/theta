@@ -2082,7 +2082,7 @@ impl CubeclSolver {
         let back = GivesBack::new(&client);
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
         // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
-        // bunching (its terminals' matrices are the full tree's). theta-study's `gpu_solves_reduced` counts that as the full tree.
+        // bunching (its terminals' matrices are the full tree's). `support::keeps_reduced` counts that as the full tree.
         let exact = subtree_plan::exact_bunching(game);
         let li = subtree_plan::prepare(game, Solver::Cubecl, true)?;
         let mirrors = game.is_isomorphic();
