@@ -836,7 +836,7 @@ at the node, before and after):
 - `freeze_line: true` also locks every decision on the way to this one (both players) at its current strategy, so
   both ranges arrive as solved (`frozen` in the result lists them); `fit` chooses how a `frequency` lock reaches its
   number (on the river a hand that nothing in the other range beats never folds, with any fit; `fit` then says what was
-  asked, what was reached and why): `"ev"` (default: least EV loss), `"scale"` (every hand's frequency of the action scaled by one factor,
+  asked, what was reached, the nearest there is and why): `"ev"` (default: least EV loss), `"scale"` (every hand's frequency of the action scaled by one factor,
   the other actions in proportion; a hand that never took the action still does not when the frequency goes down)
   or `"exploit"` (least exploitable: the solve finds the way to the number that gives the other player the least: a
   price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
