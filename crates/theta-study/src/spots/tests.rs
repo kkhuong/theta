@@ -561,7 +561,7 @@ fn linear_runs_without_prune_and_says_so() {
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         a
     };
-    let sentence = weight::LINEAR_NEVER_PRUNES;
+    let sentence = "prune is off for linear: with it a solve converges far more slowly";
     let (with, without) = (solve(&args(json!({"prune": true}))).unwrap(), solve(&args(json!({"prune": false}))).unwrap());
     assert_eq!(with.json["exploitability"], without.json["exploitability"]);
     assert!(with.json["warnings"].to_string().contains(sentence) && with.text.contains(sentence), "{}", with.json["warnings"]);
@@ -571,7 +571,7 @@ fn linear_runs_without_prune_and_says_so() {
     assert!(spot.spec["prune"] == false && spot.engine.with_game(|g| g.kernel_options().prune.is_none()).unwrap());
     // An older file: solved on with pruning, which only its own name brings back, and saved with the settings of its call.
     spot.engine.with_game(|g| {
-        g.prune_linear_all_the_same(Default::default());
+        g.prune_all_the_same(Default::default());
         (0..40).for_each(|_| g.iterate());
     }).unwrap();
     spot.spec["prune"] = json!(true);
@@ -622,4 +622,49 @@ fn a_variant_for_the_cpu_keeps_its_tree_whatever_else_both_refuses() {
         }
     }
     device::PRETEND_GPU.with(|p| p.set(false));
+}
+
+/// Default on the handle of a Fast solve goes on with it, and warns of all that a new solve would, once: a variant that does not prune, a mix without a
+/// test, the payoffs, the folded players. Until 2026-12-28 it warned of nothing.
+#[test]
+fn going_on_from_a_fast_solve_keeps_its_warnings() {
+    notes::PRETEND_UNTESTED.with(|p| p.set(Some(theta_postflop::kernel::CfrVariant::IregPrmPlus)));
+    let call = |mode: &str, handle: &str, prune: bool| {
+        solve(&json!({"board": "Ks8s4d7d", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,AKs", "ip_range": "QQ,JJ,AQs", "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}},
+            "settle": false, "cfr_variant": "linear", "prune": prune, "device": "cpu", "threads": 1, "mode": mode, "handle": handle, "accuracy": if mode == "fast" { 5.0 } else { 0.05 },
+            "bunching": {"folded": [{"seat": "U8", "range": "22+,A2s+,KTs+"}], "method": "marginal"}})).unwrap()
+    };
+    let (fast, new) = (call("fast", "went-on", true), call("default", "new", true));
+    let on = call("default", "went-on", true);
+    assert!(on.json["run"]["continued_from"].is_u64(), "{}", on.json["run"]);
+    assert_eq!(on.json["warnings"].as_array().unwrap().len(), 2, "{}", on.json["warnings"]);
+    assert_eq!(on.json["warnings"], new.json["warnings"]);
+    assert_eq!(on.json["warnings"], fast.json["warnings"]);
+    assert_eq!(on.json["run"]["bunching"], new.json["run"]["bunching"]);
+    assert_eq!(on.text.matches("warning: ").count(), 2, "{}", on.text);
+    // Only who asked for prune is told: the same question without it goes on with the same solve.
+    call("fast", "unasked", true);
+    let on = call("default", "unasked", false);
+    assert!(on.json["run"]["continued_from"].is_u64() && !on.json["warnings"].to_string().contains("prune"), "{}", on.json["warnings"]);
+    notes::PRETEND_UNTESTED.with(|p| p.set(None));
+    // An estimate alone says it too.
+    let e = solve(&json!({"board": "Ks8s4d7d", "pot": 10, "stack": 20, "oop_range": "AA", "ip_range": "QQ", "cfr_variant": "iro-prm+", "prune": true, "estimate_only": true})).unwrap();
+    assert!(e.json["warnings"][0] == "prune is off for iro-prm+, which skips no actions" && e.text.contains("warning: prune is off"), "{}", e.json["warnings"]);
+}
+
+/// The operations that solve many spots say it once, and their spot is as it ran.
+#[test]
+fn reports_patterns_and_auto_sizing_say_that_linear_does_not_prune() {
+    let spot = json!({"pot": 10, "ante": 0, "stack": 10, "oop_range": "AA,KK", "ip_range": "QQ,JJ", "bets": {"flop": {"bet": "75"}, "turn": {"bet": ""}, "river": {"bet": ""}},
+        "cfr_variant": "linear", "prune": true, "accuracy": 5, "settle": false, "bunching": "none", "threads": 2});
+    let args = json!({"spot": spot, "flops": ["Ks8s4d"], "device": "cpu"});
+    let mut river = spot.clone();
+    river["board"] = json!("Ks8s4d7d2c");
+    river["bets"] = json!({"river": {"bet": "75"}});
+    let answers = [crate::postflop::report(&args).unwrap(), crate::patterns::run(&args).unwrap(), auto_sizing::run(&json!({"spot": river, "streets": ["river"], "bets": [50, 100], "rounds": 1})).unwrap()];
+    for (r, which) in answers.iter().zip(["report", "patterns", "auto sizing"]) {
+        assert_eq!(r.json["prune_warning"], "prune is off for linear: with it a solve converges far more slowly", "{which}");
+        assert_eq!(r.text.matches("warning: prune is off for linear").count(), 1, "{which}: {}", r.text);
+    }
+    assert!(answers[0].json["spot"]["prune"] == false && answers[1].json["report"]["spot"]["prune"] == false);
 }

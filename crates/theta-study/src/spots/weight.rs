@@ -18,26 +18,26 @@ fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
     CfrVariant::automatic(cards, pot, stack)
 }
 
-/// Said where linear averaging was asked to prune, by a call or by a file solved so before 2026-12-28.
-pub(crate) const LINEAR_NEVER_PRUNES: &str = "prune is off for linear: with it a solve converges far more slowly";
-
-/// Whether `variant` (by name) was asked to prune and does not: the engine's rule (`KernelOptions::as_run`).
-fn prunes_in_vain(variant: Option<&str>, prune: Option<bool>) -> bool {
-    let asked = |v| KernelOptions { variant: v, prune: Some(Default::default()), last_iterate: false };
-    prune == Some(true) && variant.and_then(|v| CfrVariant::parse(v).ok()).is_some_and(|v| asked(v).as_run().prune.is_none())
+/// What is said where `variant` (by name) was asked to prune, by a call or by a file, and does not: the engine's rule (`KernelOptions::as_run`).
+fn prunes_in_vain(variant: Option<&str>, prune: Option<bool>) -> Option<String> {
+    let variant = CfrVariant::parse(variant.filter(|_| prune == Some(true))?).ok()?;
+    let runs = KernelOptions { variant, prune: Some(Default::default()), last_iterate: false }.as_run();
+    runs.prune.is_none().then(|| match variant {
+        CfrVariant::Linear => "prune is off for linear: with it a solve converges far more slowly".into(),
+        v => format!("prune is off for {}, which skips no actions", v.name()),
+    })
 }
 
-/// A call's `prune` as it runs, for the spot's settings.
-pub(super) fn prune_of(a: &SolveArgs) -> Option<bool> {
-    a.prune.map(|p| p && !prunes_in_vain(a.cfr_variant.as_deref(), a.prune))
+/// The same of a call.
+pub(super) fn asked_in_vain(a: &SolveArgs) -> Option<String> {
+    prunes_in_vain(a.cfr_variant.as_deref(), a.prune)
 }
 
 /// Settings `spec` with `prune` as it runs; what to say where they asked for more.
 pub(crate) fn prune_as_run(spec: &mut Value) -> Option<String> {
-    prunes_in_vain(spec["cfr_variant"].as_str(), spec["prune"].as_bool()).then(|| {
-        spec["prune"] = json!(false);
-        LINEAR_NEVER_PRUNES.into()
-    })
+    let said = prunes_in_vain(spec["cfr_variant"].as_str(), spec["prune"].as_bool())?;
+    spec["prune"] = json!(false);
+    Some(said)
 }
 
 /// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.

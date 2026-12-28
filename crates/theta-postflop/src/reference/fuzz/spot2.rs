@@ -1689,11 +1689,7 @@ fn converge(spec: &Spec2, g: &mut Game, rg: &RefGame, r: &mut Report) {
     // 8- and 16-bit rows and the last iterate of plain variants are not promised to get there.
     // IREG-PRM+ is known not to converge on turns and is not offered (results/experiments_2026-12-14.md, E2).
     let promised = matches!(spec.storage, Storage::F32 | Storage::Bits16)
-        && spec.variant != CfrVariant::IregPrmPlus
-        // Pruning freezes a skipped action's regret nine iterations in ten. DCFR halves negative regrets and the floored
-        // variants have none, so the action comes back; linear CFR keeps them, and with pruning can stand at a few % of
-        // the pot for thousands of iterations (README, finding 9: measured, left open; both options are off by default).
-        && !(spec.prune && spec.variant == CfrVariant::Linear);
+        && spec.variant != CfrVariant::IregPrmPlus;
     if !promised {
         return;
     }

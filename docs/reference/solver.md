@@ -1517,7 +1517,7 @@ results/dead_rivers_gpu_2026-12-23.
 `cfr_variant` `linear` never prunes, whatever the call says (decided by the owner 2026-12-28). A call that asks for `prune` with it is solved without, its
 `warnings` say so, and the spot's settings say `prune` false. A file solved with both before that day opens as it is, says so in `file_info.notes`, and
 solves on without (`changes` in its next file). One rule decides it, where options enter a game: `KernelOptions::as_run`; tests and measurements of the mix
-ask for it by name (`Game::prune_linear_all_the_same`).
+ask for it by name (`Game::prune_all_the_same`). `iro-prm+` never skipped an action; since that day it says so the same way.
 
 Why: a skipped action's regret stands still until the tree is walked in full (every 10th iteration), and linear averaging keeps negative regrets
 whole, so such an action comes back late. Accuracy in % of the pot, f32, CPU, pot 1000, 2500 behind (no ante or blinds: the pot is dead money), one

@@ -48,7 +48,7 @@ fn all_of_them() -> bool {
     std::env::var("THETA_EVERY_COMBINATION").is_ok_and(|v| v == "1")
 }
 
-/// Every combination, two players. (Linear averaging prunes nowhere: `KernelOptions::as_run`.)
+/// Every combination, two players. (Some variants never prune: `KernelOptions::as_run`.)
 fn every() -> impl Iterator<Item = [usize; 9]> {
     (0..SIZES.iter().product()).map(|mut k: usize| {
         SIZES.map(|n| {
@@ -57,7 +57,7 @@ fn every() -> impl Iterator<Item = [usize; 9]> {
             i
         })
     })
-    .filter(|i| !(VARIANTS[i[1]] == CfrVariant::Linear && i[7] == 1))
+    .filter(|i| i[7] == 0 || KernelOptions { variant: VARIANTS[i[1]], prune: Some(Pruning::default()), last_iterate: false }.as_run().prune.is_some())
 }
 
 /// The number of a combination among all of them.
@@ -178,27 +178,30 @@ fn only_an_untested_mix_on_a_reduced_tree_is_noted() {
     assert!(every().all(|i| note(&ask_at(i)).is_none()));
 }
 
-/// Linear averaging runs without pruning however the options come in, to the bit; by its own name the mix is still there to measure.
+/// Linear averaging and `iro-prm+` run without pruning however the options come in, to the bit; by name the mix is still there to measure, and for
+/// `iro-prm+` it is the same solve (it never skipped anything).
 #[test]
-fn linear_never_prunes_by_accident() {
-    let plain = [0, VARIANTS.iter().position(|v| *v == CfrVariant::Linear).unwrap(), 0, 0, 0, 0, 0, 0, 0];
-    let with = KernelOptions { variant: CfrVariant::Linear, prune: Some(Pruning::default()), last_iterate: false };
-    let solve = |options: &dyn Fn(&mut Game), by: Option<KernelOptions>| {
-        let mut g = game(&ask_at(plain), "Ks8s4d7d", 0).unwrap();
-        g.set_kernel_options(KernelOptions::default());
-        options(&mut g);
-        let mut k = crate::kernel::Kernel::new(by.unwrap_or_default());
-        (0..60).for_each(|_| if by.is_some() { g.iterate_with(&mut k) } else { g.iterate() });
-        (g.kernel_options().prune.is_some(), g.strategy_at("r:0").unwrap().1.iter().map(|x| x.to_bits()).collect::<Vec<_>>())
-    };
-    let is = solve(&|g| g.set_cfr_variant(CfrVariant::Linear), None);
-    assert!(!is.0);
-    assert_eq!(solve(&|g| g.set_kernel_options(with), None), is);
-    assert_eq!(solve(&|g| { g.set_pruning(with.prune); g.set_cfr_variant(CfrVariant::Linear) }, None), is);
-    assert_eq!(solve(&|g| { g.set_cfr_variant(CfrVariant::Linear); g.set_pruning(with.prune) }, None), is);
-    assert_eq!(solve(&|_| (), Some(with)).1, is.1);
-    let all_the_same = solve(&|g| g.prune_linear_all_the_same(Pruning::default()), None);
-    assert!(all_the_same.0 && all_the_same.1 != is.1);
+fn some_variants_never_prune() {
+    for variant in [CfrVariant::Linear, CfrVariant::IroPrmPlus] {
+        let plain = [0, VARIANTS.iter().position(|v| *v == variant).unwrap(), 0, 0, 0, 0, 0, 0, 0];
+        let with = KernelOptions { variant, prune: Some(Pruning::default()), last_iterate: false };
+        let solve = |options: &dyn Fn(&mut Game), by: Option<KernelOptions>| {
+            let mut g = game(&ask_at(plain), "Ks8s4d7d", 0).unwrap();
+            g.set_kernel_options(KernelOptions::default());
+            options(&mut g);
+            let mut k = crate::kernel::Kernel::new(by.unwrap_or_default());
+            (0..60).for_each(|_| if by.is_some() { g.iterate_with(&mut k) } else { g.iterate() });
+            (g.kernel_options().prune.is_some(), g.strategy_at("r:0").unwrap().1.iter().map(|x| x.to_bits()).collect::<Vec<_>>())
+        };
+        let is = solve(&|g| g.set_cfr_variant(variant), None);
+        assert!(!is.0);
+        assert_eq!(solve(&|g| g.set_kernel_options(with), None), is);
+        assert_eq!(solve(&|g| { g.set_pruning(with.prune); g.set_cfr_variant(variant) }, None), is);
+        assert_eq!(solve(&|g| { g.set_cfr_variant(variant); g.set_pruning(with.prune) }, None), is);
+        assert_eq!(solve(&|_| (), Some(with)).1, is.1);
+        let by_name = solve(&|g| { g.set_cfr_variant(variant); g.prune_all_the_same(Pruning::default()) }, None);
+        assert!(by_name.0 && (by_name.1 == is.1) == (variant == CfrVariant::IroPrmPlus), "{}", variant.name());
+    }
 }
 
 /// Which combinations each solver takes, held to a record: their number and a sum over which they are. The kernels ask the list, so they cannot

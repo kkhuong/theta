@@ -399,11 +399,12 @@ pub struct KernelOptions {
 }
 
 impl KernelOptions {
-    /// What runs of these options, wherever they enter a game or a kernel: linear averaging without pruning (the owner, 2026-12-28), as with it a
-    /// solve takes far longer to the same answer (docs/reference/solver.md, "Linear averaging runs without pruning"). For a test of the mix
-    /// itself: `Game::prune_linear_all_the_same`.
+    /// What runs of these options, wherever they enter a game or a kernel. Linear averaging runs without pruning (the owner, 2026-12-28), as with it a
+    /// solve takes far longer to the same answer (docs/reference/solver.md, "Linear averaging runs without pruning"); the scale-invariant variants
+    /// never pruned (they play a shifted strategy). For a test of such a mix: `Game::prune_all_the_same`.
     pub fn as_run(self) -> KernelOptions {
-        KernelOptions { prune: self.prune.filter(|_| self.variant != CfrVariant::Linear), ..self }
+        let prunes = self.variant != CfrVariant::Linear && self.variant.si().is_none();
+        KernelOptions { prune: self.prune.filter(|_| prunes), ..self }
     }
 }
 

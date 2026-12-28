@@ -13,7 +13,7 @@
 use std::time::Instant;
 
 use theta_postflop::cards::parse_board;
-use theta_postflop::kernel::{CfrVariant, Kernel, KernelOptions, Pruning};
+use theta_postflop::kernel::{CfrVariant, KernelOptions, Pruning};
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetSizes, TreeConfig};
@@ -85,7 +85,11 @@ fn run(name: &str, opts: KernelOptions) -> ([(u32, f64); 2], f64, f64, f64) {
     };
     let compressed = std::env::var("THETA_KB_COMPRESS").is_ok_and(|v| v == "1");
     let mut g = Game::with_options(cfg, [&o, &i], BuildOptions { compressed, isomorphic: true }).unwrap();
-    let mut k = Kernel::new(opts);
+    g.set_kernel_options(opts);
+    // (`linear/prune` too, which a solve does not run: `KernelOptions::as_run`.)
+    if let Some(p) = opts.prune {
+        g.prune_all_the_same(p);
+    }
     let mut secs = 0.0;
     let mut hit = [(0u32, f64::NAN); 2];
     let (mut dec, mut pr, mut term) = (0u64, 0u64, 0u64);
@@ -93,10 +97,10 @@ fn run(name: &str, opts: KernelOptions) -> ([(u32, f64); 2], f64, f64, f64) {
     while g.iteration < max {
         let t0 = Instant::now();
         for _ in 0..5 {
-            g.iterate_with(&mut k);
+            g.iterate();
         }
         secs += t0.elapsed().as_secs_f64();
-        let s = k.take_stats();
+        let s = g.kernel_stats();
         dec += s.decisions;
         pr += s.pruned;
         term += s.terminals;

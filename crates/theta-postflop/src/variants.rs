@@ -114,15 +114,15 @@ impl Game {
     }
 
     /// Regret-based pruning in `iterate` (`None`: off, the default). Exploitability and every
-    /// reader still walk the whole tree.
+    /// reader still walk the whole tree. Not taken by a variant that never prunes (`KernelOptions::as_run`), and such a variant takes it off for good:
+    /// it stays off when another variant follows.
     pub fn set_pruning(&mut self, p: Option<crate::kernel::Pruning>) {
         self.kernel.opts = crate::kernel::KernelOptions { prune: p, ..self.kernel.opts }.as_run();
     }
 
-    /// Linear averaging with the pruning `p`, which nothing else can ask for (`KernelOptions::as_run`): for tests and measurements of the mix.
+    /// The pruning `p` with the variant set before, also one that nothing else lets prune (`KernelOptions::as_run`): for tests and measurements.
     #[doc(hidden)]
-    pub fn prune_linear_all_the_same(&mut self, p: crate::kernel::Pruning) {
-        self.set_cfr_variant(crate::kernel::CfrVariant::Linear);
+    pub fn prune_all_the_same(&mut self, p: crate::kernel::Pruning) {
         self.kernel.opts.prune = Some(p);
     }
 

@@ -182,6 +182,8 @@ struct FastRun {
     done: u64,
     tree: Value,
     estimate: Option<Value>,
+    /// `run.bunching`: how the folded players counted, and what it warns of.
+    bunching: Value,
 }
 
 /// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
@@ -870,7 +872,7 @@ pub fn solve_schema() -> Value {
             "cfr_variant": {"type": "string", "enum": ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "auto",
                             "description": "With algorithm theta (CPU): the CFR variant. auto: t^4 (dcfr-g4) on turns and on flops with an SPR of 1 or more (stack / pot); t^2 (dcfr) on flops with an SPR under 1 and on rivers, and on every flop in HRC mode (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with, where its file says it. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
-                      "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Always off with cfr_variant linear, which converges far more slowly with it (the answer's warnings say so where you asked for it). Exploitability is still measured exactly."},
+                      "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Always off with cfr_variant linear, which converges far more slowly with it, and with iro-prm+, which skips no actions (the answer's warnings say so where you asked for it). Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
@@ -1327,17 +1329,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
     if quick && run.get("spike_guard").is_none() {
-        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
+        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned(), bunching: run["bunching"].clone() });
     }
-    let mut warnings = spot.payoffs.as_ref().map(|p| p.warnings.clone()).unwrap_or_default();
-    if !fast && a.stack >= 1.0 && a.stack.fract() != 0.0 {
-        warnings.push(format!(
-            "stack {}: Pio's algorithms build whole chips (UPI's set_eff_stack), so the all-in is {}; give amounts in smaller units or use algorithm \"theta\" for the exact stack",
-            a.stack, tree_stack_of(a.stack)
-        ));
-    }
-    warnings.extend((weight::prune_of(a) != a.prune).then(|| weight::LINEAR_NEVER_PRUNES.to_string()));
-    warnings.extend(notes::of_the_mix(&spot)?);
+    let warnings = notes::warnings(&spot, a)?;
     Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
 }
 
@@ -1444,7 +1438,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "device", json!(a.device));
     opt(m, "gpu_share", json!(a.gpu_share));
     opt(m, "cfr_variant", json!(a.cfr_variant));
-    opt(m, "prune", json!(weight::prune_of(a)));
+    opt(m, "prune", json!(a.prune.map(|p| p && weight::asked_in_vain(a).is_none())));
     opt(m, "low_memory", json!(a.low_memory));
     opt(m, "storage", json!(a.storage));
     opt(m, "mode", json!(a.mode));
@@ -1981,7 +1975,7 @@ pub fn solve(args: &Value) -> Result<Output, String> {
     let (mut spot, mut info) = build_and_solve(&a, Some(&handle))?;
     if a.estimate_only {
         let e = &info["estimate"];
-        let text = format!(
+        let mut text = format!(
             "{} nodes, {:.0} MB ({:.0} MB compressed; limit {}), about {:.1} s ({:.1} to {:.1} s) for {} iterations on {} threads{}{}",
             e["nodes"], e["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6, e["memory_bytes_compressed"].as_f64().unwrap_or(0.0) / 1e6,
             e["memory_limit"].as_u64().map(|b| format!("{:.0} MB", b as f64 / 1e6)).unwrap_or("none".into()),
@@ -1993,7 +1987,12 @@ pub fn solve(args: &Value) -> Result<Output, String> {
                 _ => String::new(),
             }
         );
-        return Ok(Output { json: json!({"estimate_only": true, "estimate": info["estimate"]}), text });
+        let mut json = json!({"estimate_only": true, "estimate": info["estimate"]});
+        if let Some(w) = weight::asked_in_vain(&a) {
+            text.push_str(&format!("\nwarning: {w}"));
+            json["warnings"] = json!([w]);
+        }
+        return Ok(Output { json, text });
     }
     if !simplified.is_null() {
         info["run"]["simplified"] = simplified;
@@ -2121,6 +2120,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
     spot.rule = a.accuracy_of.unwrap_or_default();
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
     run["continued_from"] = json!(b.done);
+    run["bunching"] = b.bunching;
     let before = std::mem::replace(&mut spot.spec, spec_of(a));
     // (An ante the call does not say was told by a save since: the spot keeps it.)
     for k in ["ante", "ante_type"] {
@@ -2128,7 +2128,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
             spot.spec[k] = told.clone();
         }
     }
-    let info = json!({"tree": b.tree, "run": run, "warnings": []});
+    let info = json!({"tree": b.tree, "run": run, "warnings": notes::warnings(&spot, a)?});
     finish_solve(spot, a, handle.to_string(), &info).map(Some)
 }
 
