@@ -3,7 +3,7 @@
 
 use super::{bunching, engine};
 use theta_postflop::bunching::BunchingMethod;
-use theta_postflop::support::{refusal, About, Ask, Payoff, Solver};
+use theta_postflop::support::{refusal, refusal_about, About, Ask, Payoff, Solver};
 use serde_json::Value;
 
 /// The device of a fast-kernel spot: the GPU (feature `gpu`, macOS), the CPU, or both on one solve, and why not the
@@ -302,7 +302,7 @@ pub(super) fn choose_device(
     // Both: the GPU's reasons first, then the split engine's own (auto may pick both from the tuning file, after the caller's check of the
     // device asked for). A variant no GPU has is the caller's, after the choice.
     let gpu_why = why_not.clone();
-    let split = refusal(ask, Solver::Split).filter(|r| r.about != About::Method).map(|r| r.text).or_else(both_refusal);
+    let split = [About::Storage, About::Bunching].into_iter().find_map(|about| refusal_about(ask, Solver::Split, about)).or_else(both_refusal);
     let cx = theta_runtime::device::Context {
         gpu_worth_telling: requested != "cpu" && gpu_worth_telling(),
         gpu_built: engine::gpu_built(),
@@ -310,7 +310,7 @@ pub(super) fn choose_device(
         warn_on_refusal: fast,
         required: REQUIRED.with(|r| r.get()),
         // THETA_TUNE=off (tests, benchmarks): Metal's built-in rule (exact bunching); no other kernel without a measurement.
-        builtin: (ask.bunching == Some(BunchingMethod::Exact) && cfg!(all(feature = "gpu", target_os = "macos"))).then_some(theta_runtime::device::Choice::Gpu),
+        builtin: (ask.bunching == Some(BunchingMethod::Exact) && (cfg!(all(feature = "gpu", target_os = "macos")) || pretend_gpu())).then_some(theta_runtime::device::Choice::Gpu),
         share: gpu_share,
         unmeasured: None,
     };
@@ -379,17 +379,12 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
 /// it lacks, probed only when the GPU is unusable), the build, Pio's algorithms, separable bunching, memory.
 fn gpu_why_not(fast: bool, ask: &Ask, limit_mb: f64, need: GpuNeed, held: u64) -> Option<String> {
     let gpu_mb = (need.bytes + held) as f64 / 1e6;
-    let unusable = !engine::gpu_built() || !gpu_available_cached();
-    if let Some(why) = unusable.then(gpu_unused_reason).flatten() {
-        Some(why)
-    } else if !engine::gpu_built() {
-        Some(format!("this theta was built without the GPU ({})", gpu_build_hint()))
-    } else if !gpu_available_cached() {
-        Some(engine::gpu_unavailable_reason())
+    if !gpu_ready() {
+        gpu_unready_reason()
     } else if !fast {
         Some("Pio's algorithms run on the CPU".into())
-    } else if let Some(r) = refusal(ask, Solver::Cubecl).filter(|r| r.about == About::Bunching) {
-        Some(r.text)
+    } else if let Some(why) = refusal_about(ask, Solver::Cubecl, About::Bunching) {
+        Some(why)
     } else if gpu_mb > limit_mb {
         Some(format!("a GPU run needs about {gpu_mb:.0} MB with the tree, over the memory limit {limit_mb:.0} MB"))
     } else {
@@ -438,7 +433,20 @@ fn gpu_available_cached() -> bool {
 
 /// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
 pub fn gpu_ready() -> bool {
-    engine::gpu_built() && gpu_available_cached()
+    pretend_gpu() || engine::gpu_built() && gpu_available_cached()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The choice of the device as on a machine whose GPU is the faster for exact bunching (a solve that then starts it finds none).
+    pub(super) static PRETEND_GPU: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn pretend_gpu() -> bool {
+    #[cfg(test)]
+    return PRETEND_GPU.with(|p| p.get());
+    #[cfg(not(test))]
+    false
 }
 
 /// The GPU this build would use: its name, API and driver as one text, and whether it is a software GPU (Mesa

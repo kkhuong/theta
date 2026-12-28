@@ -755,7 +755,7 @@ use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
-use theta_postflop::support::{keeps_reduced, refusal, untested, About, Ask, Method, Payoff, Rows, Solver};
+use theta_postflop::support::{keeps_reduced, refusal_about, untested, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -1051,7 +1051,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             ..Ask::PLAIN
         };
         let gpu = if requested == "both" { Solver::Split } else { Solver::Cubecl };
-        let refused = |about| refusal(&made_of, gpu).filter(|r| r.about == about).map(|r| r.text);
+        let refused = |about| refusal_about(&made_of, gpu, about);
         // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
         // with exact bunching and on device both (the CPU+GPU split), which expand it (CubeCL too since 2026-12-22, 16 bits since 2026-12-25).
         let gpu_reduced = isomorphic && keeps_reduced(made_of.bunching, gpu);

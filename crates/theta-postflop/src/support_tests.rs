@@ -8,7 +8,7 @@ use crate::kernel::{CfrVariant, KernelOptions, Pruning};
 use crate::multiway::{self, showdown::Kind, solver::Algorithm};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::support::{refusal, untested, About, Ask, Method, Payoff, Rows, Solver};
+use crate::support::{refusal, refusal_about, untested, About, Ask, Method, Payoff, Rows, Solver};
 use crate::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, StreetSizes, TreeConfig};
 use crate::Game;
 
@@ -151,6 +151,17 @@ fn the_list_says_what_the_two_player_solvers_say() {
         }
         let _ = &mut g;
     });
+}
+
+/// A reason is found whatever else is in the way: the variant's is the same on the split as on the GPU, beside any storage and bunching.
+#[test]
+fn no_reason_hides_another() {
+    for ask in every().map(ask_at) {
+        let gpus = [Solver::Split, Solver::MetalSubtree, Solver::MetalBreadth, Solver::Cubecl];
+        let of = gpus.map(|on| refusal_about(&ask, on, About::Method));
+        let alone = Ask { rows: if ask.sums { Rows::F32 } else { Rows::Compact }, bunching: None, locks: false, trust: false, bonus: false, ..ask };
+        assert!(of.iter().all(|r| *r == of[0]) && of[0] == refusal(&alone, Solver::Cubecl).map(|r| r.text), "{ask:?}: {of:?}");
+    }
 }
 
 /// "The GPU", where nobody knows yet which kernel runs, is what CubeCL's takes: exactly what one of the two Metal kernels takes.

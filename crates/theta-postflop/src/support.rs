@@ -173,12 +173,23 @@ impl Ask {
     }
 }
 
-/// Why solver `on` cannot run `ask` (`None`: it can): the first rule that holds. Asked once per solve.
+/// Why solver `on` cannot run `ask` (`None`: it can): the first reason there is. Asked once per solve.
 pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
+    refusals(ask, on).into_iter().next()
+}
+
+/// The reason that lies in the part `about`, whatever else is in the way: for a caller that treats the parts differently. (The first reason of all
+/// can hide it: exact bunching on the split hid the variant until 2026-12-28.)
+pub fn refusal_about(ask: &Ask, on: Solver, about: About) -> Option<String> {
+    refusals(ask, on).into_iter().find(|r| r.about == about).map(|r| r.text)
+}
+
+/// Every reason, by rank.
+fn refusals(ask: &Ask, on: Solver) -> Vec<Reason> {
     use {About as A, Algorithm as M, BunchingMethod as B, Solver as S};
     // (No payoff is refused anywhere: a new one does not compile until it is named here.)
     let Ask { players, rows, sums, method, prune, hold, payoff: Payoff::Chips | Payoff::Rake | Payoff::Tournament, bunching, locks, trust, bonus, evaluator, reduced } = *ask;
-    let first = |rules: &[(bool, About, &str)]| rules.iter().find(|r| r.0).map(|r| Reason { about: r.1, text: r.2.into() });
+    let those = |rules: &[(bool, About, &str)]| rules.iter().filter(|r| r.0).map(|r| Reason { about: r.1, text: r.2.into() }).collect();
     let (f32s, sixteen, compact, with_sums) = match rows {
         Rows::F32 => (true, false, false, false),
         Rows::Sixteen => (false, true, false, false),
@@ -192,13 +203,13 @@ pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
     };
     let split = on == S::Split;
     match (method, on) {
-        (Method::Two(v), S::Cpu) => first(&[
+        (Method::Two(v), S::Cpu) => those(&[
             (players != 2, A::Players, "this engine takes two players"),
             (sixteen && locks, A::Storage, NO_LOCKS_IN_16_BITS),
             (trust && !(f32s && sums), A::Storage, TRUST_NEEDS_SUMS),
             ((compact || !sums) && !v.clips_regrets(), A::Method, &format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", v.name())),
         ]),
-        (Method::Two(v), S::MetalSubtree | S::MetalBreadth | S::Cubecl | S::Split) => first(&[
+        (Method::Two(v), S::MetalSubtree | S::MetalBreadth | S::Cubecl | S::Split) => those(&[
             (players != 2, A::Players, "this engine takes two players"),
             (locks && split, A::Extras, "node locks are not on the CPU+GPU split (device gpu runs them)"),
             (locks && sixteen, A::Storage, NO_LOCKS_IN_16_BITS),
@@ -218,14 +229,14 @@ pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
             // (No sums beside such rows since 2026-12-24: the kernels read and write both. theta-study never asks for it.)
             (sixteen && !sums, A::Storage, "the last iterate of storage 16bit runs on the CPU only (its rows hold no sums)"),
         ]),
-        (Method::Many(a), S::ManyCpu) => first(&[
+        (Method::Many(a), S::ManyCpu) => those(&[
             (!(2..=4).contains(&players), A::Players, "this engine takes two to four players"),
             (a == M::Mccfr && !f32s, A::Storage, "MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb"),
             (a == M::Mccfr && !sums, A::Storage, "low_memory needs a full-width algorithm (not mccfr)"),
             (a == M::Mccfr && bunching.is_some(), A::Bunching, "MCCFR does not model bunching: use a full-width algorithm (dcfr)"),
             (a == M::Mccfr && reduced, A::Method, "MCCFR needs a tree without suit isomorphism"),
         ]),
-        (Method::Many(a), S::ManyGpu) => first(&[
+        (Method::Many(a), S::ManyGpu) => those(&[
             (players != 3, A::Players, &format!("{players} players: the 3-way GPU kernel has 3 (2 and 4 run on the CPU)")),
             (evaluator != Kind::Fast, A::Extras, &format!("evaluator {evaluator:?} runs on the CPU")),
             (match a {
@@ -234,7 +245,7 @@ pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
             }, A::Method, &format!("algorithm {} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)", a.name())),
             (hold, A::Method, HOLD),
         ]),
-        (Method::Two(_), S::ManyCpu | S::ManyGpu) | (Method::Many(_), _) => first(&[(true, A::Method, "the schedule of the other engine")]),
+        (Method::Two(_), S::ManyCpu | S::ManyGpu) | (Method::Many(_), _) => those(&[(true, A::Method, "the schedule of the other engine")]),
     }
 }
 
