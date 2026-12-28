@@ -280,13 +280,13 @@ mod tests {
             let want = want * a.t.weights[root.player][0] as f64;
             assert!((s / want - 1.0).abs() < 1e-4, "{s} vs {want}");
         }
-        // The same through `solve_with`, whose iteration count starts after the restart.
+        // The same by the solve loop, whose iteration count starts after the restart.
         let mut a = game("Kh7d2c5s9h", false);
-        a.solve_with(opts(CfrVariant::Dcfr), 0.0, 10, 40).unwrap();
-        let r = a.solve_with(opts(CfrVariant::DcfrG4), 0.0, 10, 30).unwrap();
+        crate::two_way::solve(&mut a, opts(CfrVariant::Dcfr), 0.0, 40).unwrap();
+        let r = crate::two_way::solve(&mut a, opts(CfrVariant::DcfrG4), 0.0, 30).unwrap();
         assert_eq!((r.iterations, a.iteration, a.averaging()), (30, 40, 4));
         // The same options go on without a restart.
-        a.solve_with(opts(CfrVariant::DcfrG4), 0.0, 10, 30).unwrap();
+        crate::two_way::solve(&mut a, opts(CfrVariant::DcfrG4), 0.0, 30).unwrap();
         assert_eq!(a.iteration, 70);
     }
 

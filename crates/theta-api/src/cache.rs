@@ -34,6 +34,8 @@
 //! says which (`cache.provenance`: seed, deals, runouts, threads, `repeatable`). A call that
 //! wants a fresh sample changes `seed` or passes `cache: false`.
 //!
+//! The rule a solve stops by (`accuracy_of`) is in the key, and an answer of the other rule serves where it is as exact as asked (`rules`).
+//!
 //! Not cached: `cache: false`, `estimate_only`, calls with other files to write (`nash`
 //! `save_viewer` / `export` / `json_export` / `pio_export`), failures and cancelled runs. `postflop_report`'s
 //! `refresh: true` solves again and replaces the entry.
@@ -58,6 +60,7 @@ use crate::Output;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use theta_runtime::gains::Rule;
 use theta_study::spots::blinds;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use theta_runtime::files::{write_whole, Staged};
@@ -197,7 +200,7 @@ impl Cache {
         };
         let key = self.key(name, &plan.args);
         if !plan.refresh {
-            if let Some(hit) = self.lookup(name, &key, &plan) {
+            if let Some((hit, key)) = self.find(name, &key, &plan) {
                 // A pack that asks for an answer the cache had keeps it from now on.
                 if let Some(Err(e)) = plan.pin.as_ref().map(|pack| self.keep_for(&key, pack)) {
                     return Err(unkept(&hit, &e));
@@ -310,20 +313,7 @@ impl Cache {
     pub fn answer(&self, name: &str, args: &Value) -> Option<Output> {
         let plan = Plan::of(name, args)?;
         let key = self.key(name, &plan.args);
-        self.lookup(name, &key, &plan)
-    }
-
-    /// Whether the cache has a current answer to a call (same version, build and mode), without reading it.
-    pub fn has(&self, name: &str, args: &Value) -> bool {
-        let Some(plan) = Plan::of(name, args) else { return false };
-        let key = self.key(name, &plan.args);
-        let Ok(bytes) = std::fs::read(self.entry(&key)) else { return false };
-        let Ok(entry) = serde_json::from_slice::<Value>(&bytes) else { return false };
-        entry["format"] == FORMAT
-            && entry["version"] == self.version.as_str()
-            && entry["build"] == self.build.as_str()
-            && entry["compat"] == theta_preflop::compat::name()
-            && entry["artifact"].as_str().is_none_or(|ext| self.artifact(&key, ext).is_file())
+        Some(self.find(name, &key, &plan)?.0)
     }
 
     /// Removes the entries pinned for `pack`; returns how many.
@@ -354,7 +344,8 @@ impl Cache {
         json!(packs.into_iter().map(|(p, (n, b))| json!({"pack": p, "entries": n, "bytes": b})).collect::<Vec<_>>())
     }
 
-    fn lookup(&self, name: &str, key: &str, plan: &Plan) -> Option<Output> {
+    /// `other_rule`: `key` is of the other rule than the one asked for.
+    fn lookup(&self, name: &str, key: &str, plan: &Plan, other_rule: Option<Rule>) -> Option<Output> {
         let path = self.entry(key);
         let bytes = std::fs::read(&path).ok()?;
         let entry: Value = match serde_json::from_slice::<Value>(&bytes).ok().and_then(|mut e| {
@@ -384,6 +375,9 @@ impl Cache {
             self.remove(key);
             return None;
         }
+        if other_rule.is_some_and(|asked| !rules::serves(asked, &entry["json"])) {
+            return None;
+        }
         let artifact = entry["artifact"].as_str().map(|ext| self.artifact(key, ext));
         if let Some(a) = &artifact {
             let whole = sha256_of_file(a).ok().is_some_and(|sum| entry["artifact_sum"].as_str() == Some(sum.as_str()));
@@ -404,6 +398,9 @@ impl Cache {
             return None;
         }
         let mut json = entry["json"].clone();
+        if let Some(asked) = other_rule {
+            rules::say(name, &plan.args, asked, &mut json);
+        }
         if plan.keeps_tree {
             let file = artifact.as_ref()?.to_string_lossy().to_string();
             let mut load = json!({"file": file});
@@ -416,6 +413,10 @@ impl Cache {
             }
             let opened = theta_study::spots::load_cached(&load).ok()?;
             json["handle"] = opened.json["handle"].clone();
+            // (Solved on, it stops by the rule asked for.)
+            if let (Some(rule), Some(h)) = (other_rule, json["handle"].as_str()) {
+                theta_study::spots::stop_by(h, rule).ok()?;
+            }
             // The answer is of the solve, what is open may be held rounded.
             if let Some(note) = opened.json.get("storage_note") {
                 json["storage_note"] = note.clone();
@@ -531,12 +532,6 @@ impl Cache {
             return Ok(());
         }
         write_whole(&pin, pack).map_err(|e| e.to_string())
-    }
-
-    /// Pins the answer the cache has to a call for `pack`, without solving. An error where it has none.
-    pub fn pin(&self, name: &str, args: &Value, pack: &str) -> Result<(), String> {
-        let plan = Plan::of(name, args).filter(|_| self.has(name, args)).ok_or("the solve cache has no answer to this call")?;
-        self.keep_for(&self.key(name, &plan.args), pack)
     }
 
     /// Whether a store of `key` is under way: its entry lies beside its place (`Staged`) until the tree is in its own.
@@ -826,8 +821,9 @@ fn age_text(stored_at: u64) -> String {
 /// Arguments that say how far, how fast or how a spot is solved, or what the answer shows, not which spot it is: left
 /// out of [`spot_fingerprint`] (with [`IGNORED`] and [`WRITES`]). An argument not listed here counts as part of the
 /// spot (a new one makes results look stale rather than current).
-const NOT_THE_SPOT: [&str; 31] = [
+const NOT_THE_SPOT: [&str; 32] = [
     "accuracy",
+    "accuracy_of",
     "storage",
     "spike_guard",
     "spike_grace",
@@ -870,7 +866,7 @@ const NOT_THE_SPOT: [&str; 31] = [
 pub fn spot_fingerprint(name: &str, args: &Value) -> String {
     // Filtered, not removed in place: the map keeps its order, and `remove` would move its last key (the canonical
     // order is sorted).
-    let canon: Map<String, Value> = match canonical(name, args) {
+    let canon: Map<String, Value> = match rules::without_the_rule(canonical(name, args)) {
         Value::Object(m) => m.into_iter().filter(|(k, _)| !NOT_THE_SPOT.contains(&k.as_str()) && !WRITES.contains(&k.as_str())).collect(),
         _ => Map::new(),
     };
@@ -961,6 +957,7 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     if name == "nash" && !obj.contains_key("ante_type") && !raised && obj.get("ante").is_some_and(|a| !above(a)) {
         obj.insert("ante_type".into(), json!("regular"));
     }
+    rules::name_the_default(name, &mut obj);
     // The FGS depth by its number: left out, "auto" and that number are one question.
     let mut args = Value::Object(obj);
     theta_study::equity::name_fgs_depth(&mut args);
@@ -994,6 +991,7 @@ fn normalise(v: &Value, key: &str) -> Value {
 #[cfg(test)]
 mod tests;
 
+mod rules;
 mod sums;
 pub use sums::rounding_identity;
 use sums::{sha256_hex, sha256_of_file, unique};

@@ -20,20 +20,67 @@ pub fn worst_gain(gains: &[f64]) -> Result<f64, String> {
     Ok(gains.iter().copied().fold(0.0, f64::max))
 }
 
-/// Which number a solve's target is held against.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which number a solve's target is held against: the setting `accuracy_of` of a 2-way solve, by the same words in a call,
+/// an answer and a file. Pots with more players always stop by [`Rule::Worst`], and Pio's algorithms by [`Rule::Average`], as Pio does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Rule {
     /// The mean of the players' gains.
+    #[serde(rename = "mean gain")]
     Average,
     /// The largest gain of a player.
+    #[serde(rename = "largest gain")]
     Worst,
 }
 
+/// The rule where a call names none.
+impl Default for Rule {
+    fn default() -> Rule {
+        Rule::TWO_WAY
+    }
+}
+
 impl Rule {
-    /// The rule of every 2-way solve, two players left in the pot, however many were dealt in: BTN against BB at a full table as
-    /// well as a heads-up game (only two dealt in, the small blind on the button). The one place that says it. Pots with more players
-    /// stop by [`Rule::Worst`].
-    pub const TWO_WAY: Rule = Rule::Average;
+    /// The rule of every 2-way solve that names none (the owner, 2026-12-27), two players left in the pot, however many were dealt in: BTN against
+    /// BB at a full table as well as a heads-up game (only two dealt in, the small blind on the button). The one place that says it. Pots with
+    /// more players stop by [`Rule::Worst`].
+    pub const TWO_WAY: Rule = Rule::Worst;
+    /// The setting's name, in every call, answer and file.
+    pub const KEY: &'static str = "accuracy_of";
+    /// The rule of what was solved before the setting existed (until 2026-12-28): a file or a session that names none.
+    pub const BEFORE: Rule = Rule::Average;
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Rule::Average => "mean gain",
+            Rule::Worst => "largest gain",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Rule, String> {
+        [Rule::Average, Rule::Worst].into_iter().find(|r| r.name() == s).ok_or_else(|| format!("accuracy_of is \"largest gain\" (every player's mistake within the accuracy) or \"mean gain\" (the average of the two), not {s:?}"))
+    }
+
+    /// The rule `args` name under [`Rule::KEY`]; None where they name none.
+    pub fn named(args: &serde_json::Value) -> Result<Option<Rule>, String> {
+        match &args[Rule::KEY] {
+            serde_json::Value::Null => Ok(None),
+            serde_json::Value::String(s) => Rule::parse(s).map(Some),
+            other => Rule::parse(&other.to_string()).map(Some),
+        }
+    }
+}
+
+/// How exact a solve has to be: `pct` % of the pot, held against `rule`'s number. A bare number is held by the default rule.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Target {
+    pub pct: f64,
+    pub rule: Rule,
+}
+
+impl From<f64> for Target {
+    fn from(pct: f64) -> Target {
+        Target { pct, rule: Rule::default() }
+    }
 }
 
 /// What one accuracy check says of the strategies a solve has now: one entry per player, any number of players.
@@ -57,13 +104,40 @@ pub struct Gains {
     pub apart: u64,
 }
 
+/// How exact a solve ended: both numbers, whichever it stopped by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reached {
+    /// The mean of the players' gains.
+    pub average: f64,
+    /// The largest gain of a player; None where nobody measured it (chips without rake under [`Rule::Average`]).
+    pub largest: Option<f64>,
+}
+
+impl Reached {
+    /// The same as % of `pot`.
+    pub fn pct_of(self, pot: f64) -> Reached {
+        let pct = |x: f64| x / pot * 100.0;
+        Reached { average: pct(self.average), largest: self.largest.map(pct) }
+    }
+}
+
 impl Gains {
     /// The rule's number; NaN where a gain it needs is none.
     pub fn number(&self) -> f64 {
         match self.rule {
             Rule::Average => self.average,
-            Rule::Worst => self.gain.iter().copied().fold(if self.gain.is_empty() { f64::NAN } else { 0.0 }, max64),
+            Rule::Worst => self.largest().unwrap_or(f64::NAN),
         }
+    }
+
+    /// The largest gain of a player, at least 0; None where the players' values were not walked (`gain` is empty).
+    pub fn largest(&self) -> Option<f64> {
+        (!self.gain.is_empty()).then(|| self.gain.iter().copied().fold(0.0, max64))
+    }
+
+    /// Both numbers of a check, for who shows them.
+    pub fn reached(&self) -> Reached {
+        Reached { average: self.average, largest: self.largest() }
     }
 
     /// The number to hold against a target. An error where it is not finite, so no loop can take a broken solve for a solved one.
@@ -92,6 +166,20 @@ pub fn max64(a: f64, b: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A call, an answer and a file say the rule in the same words, and a word nobody knows is an error, never the default.
+    #[test]
+    fn a_rule_is_one_word_everywhere() {
+        for r in [Rule::Average, Rule::Worst] {
+            assert_eq!((Rule::parse(r.name()), serde_json::to_value(r).unwrap()), (Ok(r), serde_json::json!(r.name())));
+            assert_eq!(serde_json::from_value::<Rule>(serde_json::json!(r.name())).unwrap(), r);
+            assert_eq!(Rule::named(&serde_json::json!({"accuracy_of": r.name()})), Ok(Some(r)));
+        }
+        assert_eq!(Rule::named(&serde_json::json!({"accuracy": 1})), Ok(None));
+        for bad in [serde_json::json!("average"), serde_json::json!(1)] {
+            assert!(Rule::named(&serde_json::json!({"accuracy_of": bad})).unwrap_err().contains("largest gain"));
+        }
+    }
 
     #[test]
     fn a_broken_gain_is_an_error_wherever_it_stands() {

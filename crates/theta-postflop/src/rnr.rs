@@ -150,11 +150,8 @@ impl Game {
         if !(0.0..=1.0).contains(&p) || !p.is_finite() {
             return Err(format!("trust {p}: between 0 and 1"));
         }
-        if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().text("trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit)"));
-        }
-        if self.last_iterate || self.is_compact() {
-            return Err("trust the read needs the average strategies: solve again without low_memory, with f32 storage".into());
+        if self.is_compressed() || self.last_iterate || self.is_compact() {
+            return Err(theta_runtime::fault::said::storage_lock().text(crate::support::TRUST_NEEDS_SUMS));
         }
         if self.t.fast_iso {
             self.sync_isomorphic();
@@ -602,7 +599,7 @@ mod tests {
                 let said = g.trust_readout().unwrap();
                 assert!(said.apart > 0, "{spot:?}, {parted:?}: went unnoticed");
                 // As the app's loop reads it: the average is the trust game's, and what the check walked is told with it.
-                let (now, both) = (g.gains(Rule::TWO_WAY, true), said.gains(g.gains(Rule::TWO_WAY, true)));
+                let (now, both) = (g.gains(Rule::Average, true), said.gains(g.gains(Rule::Average, true)));
                 assert_eq!((both.average, both.gain[hero], both.apart), (said.exploitability, said.gap_hero, now.apart + said.apart), "{spot:?}, {parted:?}");
                 let truly = written_out(g, trusted_with_bunching(spot, 0)).trust_readout().unwrap();
                 println!("{spot:?} {parted:?}: {:.6} reported, {:.6} true", said.exploitability, truly.exploitability);

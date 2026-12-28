@@ -185,8 +185,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     meta["target"] = json!({
         "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(accuracy)),
         "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(cards))),
-        // The solve stops when the players' mean gain is within the target (labels of the nets: when each player's is).
-        "accuracy_of": "mean gain",
+        // What the last solve held it against (`Rule`).
+        "accuracy_of": spot.stops_by(),
         "time_limit_s": theirs("time_limit").or(fast.then(|| json!(crate::mode::FAST_TIME_LIMIT_S))),
     });
     if let Some(p) = &spot.payoffs {

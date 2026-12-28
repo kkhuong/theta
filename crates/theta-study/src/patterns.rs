@@ -85,7 +85,7 @@ pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
-            "spot": {"type": "object", "description": "The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75)."},
+            "spot": {"type": "object", "description": "The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, accuracy_of, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75)."},
             "flops": {"description": "The flops: \"flops44\" (default, 44 weighted flops standing for all 22100), \"quick\" (13), \"subsetN\" (e.g. \"subset95\": N of the 1,755 strategically different flops in proportion to weight), \"flops1755\" (all of them), or a list [\"Kh7d2c\", ...] or [[flop, weight], ...]. As postflop_report."},
             "limit": {"type": "integer", "description": "Only the first N flops."},
             "sizes": {"type": "string", "enum": ["spot", "standard", "gtow"], "default": "spot", "description": "The bet menu, as postflop_report's sizes."},
@@ -628,7 +628,7 @@ fn flop_level(a: &Args) -> Result<Value, String> {
             })
             .collect::<Vec<_>>());
     }
-    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "skipped_flops", "run_device", "cancelled"] {
+    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "skipped_flops", "run_device", "cancelled", "prune_warning"] {
         if let Some(v) = rep.get(k).filter(|v| !v.is_null()) {
             out[k] = v.clone();
         }
@@ -966,8 +966,10 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
     if !narrow.is_empty() {
         out["narrow_fold_flops"] = json!(narrow);
     }
-    if let Some(v) = rep.get("skipped_flops") {
-        out["skipped_flops"] = v.clone();
+    for k in ["skipped_flops", "prune_warning"] {
+        if let Some(v) = rep.get(k) {
+            out[k] = v.clone();
+        }
     }
     out["cancelled"] = json!(cancelled);
     out["next"] = json!(if river {
@@ -1033,6 +1035,9 @@ pub fn text(v: &Value) -> String {
     }
     if let Some(t) = crate::spots::faults::skipped_text(v) {
         s.push_str(&format!("{t}\n"));
+    }
+    if let Some(w) = v["prune_warning"].as_str() {
+        s.push_str(&format!("warning: {w}\n"));
     }
     let cell = |row: &Value, side: &str, ks: &[String]| -> String {
         ks.iter()

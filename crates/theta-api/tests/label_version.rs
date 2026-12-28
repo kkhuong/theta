@@ -20,6 +20,9 @@ fn label_version_names_the_rounding_of_the_store_that_solved_it() {
     for v in [&hu, &three] {
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
+        // (The rule only where it is not the one every line before 2026-12-28 was solved by.)
+        keys.retain(|k| *k != "accuracy_of");
+        assert_eq!(v["accuracy_of"].as_str(), Some(settings.accuracy_of.name()).filter(|r| *r != "mean gain"));
         assert_eq!(keys, ["engine_commit", "max_iterations", "rounding", "target_pct", "tree"]);
         assert_eq!(v["target_pct"].as_f64(), Some(0.3));
         assert_eq!(v["max_iterations"].as_u64(), Some(200));

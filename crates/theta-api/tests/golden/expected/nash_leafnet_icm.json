@@ -963,6 +963,7 @@
               "cap": 2
             },
             "target_pct": 2.0,
+            "accuracy_of": "largest gain",
             "max_iterations": 60,
             "min_frequency": 0.002,
             "floor": 0.002,
@@ -2179,6 +2180,7 @@
               "cap": 2
             },
             "target_pct": 2.0,
+            "accuracy_of": "largest gain",
             "max_iterations": 60,
             "min_frequency": 0.002,
             "floor": 0.002,

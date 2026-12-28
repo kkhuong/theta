@@ -94,7 +94,7 @@ the current solve's tree, theta solves the current street again from its start (
   when they come, and the smaller tree converges within the budget (at 100bb with preflop ranges a turn solve went
   from 40 iterations and 25% of the pot exploitable in 2.6 s to 121 iterations and 1.1% in 2.2 s). A tree over 1.5 GB
   falls back to one size per street (`coarse`).
-- **Budget**: iterate until 0.5% of the pot exploitability (checked every 10 iterations) or 85% of `time_ms` (default
+- **Budget**: iterate until each player's mistake is within 0.5% of the pot (`accuracy_of` of `play_new`: `"mean gain"` holds the average of the two to it, as sessions from before 2026-12-28 go on doing; the preflop blueprint stops by the same rule; checked every 10 iterations) or 85% of `time_ms` (default
   3,000 ms, at most 10,000), or exactly `iterations` iterations when that is set (reproducible play: with it, the same
   seed gives the same game, tested).
 - theta **samples** its action from its mixed strategy for its hand with the session's random numbers. A move the

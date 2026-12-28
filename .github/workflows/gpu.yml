@@ -86,7 +86,7 @@ jobs:
       # builds.
       - name: Saves and memory counts with a GPU
         timeout-minutes: 20
-        run: THETA_TEST_PACKAGE=theta-study bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized
+        run: THETA_TEST_PACKAGE=theta-study bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized a_gpu_that_fails
       # The answer of a suit-reduced CubeCL solve, written out on the full tree.
       - name: Suit twins on the CubeCL kernel
         timeout-minutes: 15
@@ -247,7 +247,7 @@ jobs:
       - name: Saves and memory counts with a GPU
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'program' }}
         timeout-minutes: 30
-        run: THETA_TEST_PACKAGE=theta-study bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized
+        run: THETA_TEST_PACKAGE=theta-study bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized a_gpu_that_fails
       - name: sqlite3 (a golden case makes a database with it)
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'program' }}
         run: choco install sqlite --no-progress -y

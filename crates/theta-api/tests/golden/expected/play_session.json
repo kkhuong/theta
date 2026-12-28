@@ -19,6 +19,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",
@@ -211,6 +212,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",
@@ -437,6 +439,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",
@@ -694,6 +697,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",
@@ -873,6 +877,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",
@@ -1077,6 +1082,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",
@@ -1279,6 +1285,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",
@@ -1521,6 +1528,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 1.0,
             "ante_type": "bb",

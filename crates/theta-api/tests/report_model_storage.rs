@@ -2,6 +2,7 @@
 //! one that takes the model's nodelocks and keeps the average it is fitted to (compact_avg, else compact with a note; not 16-bit), and a storage that cannot hold the report is refused
 //! before anything is solved. CPU only. No ante (the pot is dead money).
 
+mod ev_bound;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -95,14 +96,8 @@ fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
     let y = run(&extra(None)).0.unwrap()["flops"][0].clone();
     assert_eq!(y["storage"], "f32");
     let (ev, want) = (f(&x["oop"]["ev"]), f(&y["oop"]["ev"]));
-    let errors: f64 = [x, &y]
-        .iter()
-        .map(|r| {
-            f(&r["exploitability_pct"])
-                + f(&r["villain_model"]["solved_again"]["exploitability_pct"])
-        })
-        .sum();
-    // In % of the pot (100 chips): the four solves' own accuracy, 1.2 at most.
+    // In % of the pot (100 chips): the four solves' own accuracy by the worse player (`ev_bound`), 1.2 at most.
+    let errors = ev_bound::of_a_row(x) + ev_bound::of_a_row(&y);
     assert!(
         (ev - want).abs() < errors,
         "{ev} in compact_avg, {want} in f32 ({errors})"
@@ -213,11 +208,11 @@ fn a_storage_that_cannot_be_locked_is_refused_before_solving() {
             args(json!({"storage": "16bit"})),
             "storage 16bit cannot be nodelocked",
         ),
-        (partly(json!({"storage": "compact"})), "trust below 1 needs"),
-        (partly(json!({"low_memory": true})), "trust below 1 needs"),
+        (partly(json!({"storage": "compact"})), "needs the average strategies"),
+        (partly(json!({"low_memory": true})), "needs the average strategies"),
         (
             partly(json!({"storage": "compact_avg"})),
-            "trust below 1 needs",
+            "needs the average strategies",
         ),
         (args(json!({"algorithm": "pio_cfr"})), "theta's kernel"),
         (with(json!({"model": "no such model"})), "no such model"),

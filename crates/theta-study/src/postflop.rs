@@ -17,6 +17,7 @@
 use theta_runtime::control::{self, Control};
 use crate::Output;
 use serde::Deserialize;
+use theta_runtime::gains::Rule;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -901,7 +902,7 @@ pub fn report_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
-            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick."},
+            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), accuracy_of (\"largest gain\": each flop stops when both players' mistakes are within the accuracy; \"mean gain\": when their average is), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick."},
             "flops": {"description": "\"flops44\" (default: 44 flops weighted to stand for all 22100), \"quick\" (13 of them), \"flops1755\" (every strategically different flop, weighted), \"subsetN\" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. \"subset47\", \"subset95\", \"subset184\": theta's own subsets), or a list of flops [\"Kh7d2c\", ...] (weight 1 each) or [[flop, weight], ...]."},
             "limit": {"type": "integer", "description": "Only the first N flops (the heaviest first for flops44)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory."},
@@ -1008,6 +1009,7 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
         return Err("spot: leave out board (the report sets each flop)".into());
     }
     m.entry("accuracy").or_insert(json!(1.5));
+    m.entry(Rule::KEY).or_insert(json!(Rule::default()));
     // Each flop stops at the target only once its first decisions have settled (crate::settle), so the cap is
     // only a safety net: REPORT_SETTLE_MAX_ITERATIONS iterations and REPORT_FLOP_SECONDS seconds a flop. Without the
     // check, the old fixed 300.
@@ -1131,7 +1133,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let _solving = theta_runtime::tuning::solving();
     // The files the spot names are read once, for every flop and for the key below.
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
-    let spot = report_spot(&a)?;
+    let mut spot = report_spot(&a)?;
+    let unpruned = crate::spots::weight::prune_as_run(&mut spot);
+    let spot = spot;
     let asked = flop_list(&a)?;
     let n_asked = asked.len();
     // The device asked for too: the report says where its flops were solved.
@@ -1180,6 +1184,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
         if let Some(v) = cache().get(key.as_str()) {
             let mut v = v;
             v["cached"] = json!(true);
+            // One answer serves whoever asked for prune and whoever did not (the key holds what runs): the warning is this call's.
+            match &unpruned {
+                Some(w) => v["prune_warning"] = json!(w),
+                None => drop(v.as_object_mut().and_then(|o| o.remove("prune_warning"))),
+            }
             let text = report_text(&v);
             return Ok(Output { json: v, text });
         }
@@ -1455,6 +1464,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
     rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
     out["flops_by_storage"] = json!(by_storage);
+    // (As the spots' own answers say it: Pio's algorithms stop by the average.)
+    out[Rule::KEY] = match spot["algorithm"].as_str() {
+        None | Some("theta") => spot[Rule::KEY].clone(),
+        Some(_) => json!(Rule::Average),
+    };
     out["least_exact"] = crate::worst_gain::least_exact(&rows);
     let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
     if last > 0 {
@@ -1468,6 +1482,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let unlocked = rows.iter().filter(|r| r["villain_model"]["model"]["decisions"] == 0).count();
     if unlocked > 0 {
         out["model_warning"] = json!(format!("the player model has no number for any decision of its player on {unlocked} of {} flops: nothing is nodelocked there", rows.len()));
+    }
+    if let Some(w) = unpruned {
+        out["prune_warning"] = json!(w);
     }
     if let Some((mut game, tournament)) = in_words.into_inner().flatten() {
         game["board"] = json!("each of the flops");
@@ -1594,12 +1611,14 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
 /// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
 fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
-    let storage = spot["storage"].as_str().unwrap_or("auto");
-    if storage == "16bit" {
-        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, else compact_avg, else compact, whichever fits) or raise memory_mb".into());
-    }
-    let sums = !(storage.starts_with("compact") || spot["low_memory"] == true);
-    (partly_trusted(vm) && !sums).then(|| "villain_model: trust below 1 needs the average strategies: storage f32 without low_memory".into())
+    use theta_postflop::support::{refusal, Ask, Method, Rows, Solver};
+    let (rows, sums) = match spot["storage"].as_str().unwrap_or("auto") {
+        "16bit" => (Rows::Sixteen, true),
+        s if s.starts_with("compact") => (Rows::Compact, false),
+        _ => (Rows::F32, spot["low_memory"] != true),
+    };
+    let method = Method::Two(theta_postflop::kernel::CfrVariant::DcfrPlus);
+    refusal(&Ask { rows, sums, method, locks: true, trust: partly_trusted(vm), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
 }
 
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
@@ -1909,7 +1928,12 @@ fn report_text(v: &Value) -> String {
     let least = &v["least_exact"];
     if let (Some(flop), Some(pct)) = (least["flop"].as_str(), least["exploitability_pct"].as_f64()) {
         let against = if least["against_model"] == true { " against the model" } else { "" };
-        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot{}\n", crate::worst_gain::beside(least, 2)));
+        let held = if v[Rule::KEY] == json!(Rule::Worst) { least["worst_gain"]["gain_pct"].as_f64().unwrap_or(pct) } else { pct };
+        let above = match v["spot"]["accuracy"].as_f64().filter(|t| *t > 0.0 && held > *t) {
+            Some(target) => format!(", above the target {target} %{}", crate::accuracy::words(&v[Rule::KEY])),
+            None => String::new(),
+        };
+        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot on average{}{}\n", crate::worst_gain::beside(least, 2), above));
     }
     let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
     if !kinds.is_empty() {
@@ -1921,7 +1945,7 @@ fn report_text(v: &Value) -> String {
     if let Some(note) = v["villain_model"]["note"].as_str() {
         s.push_str(&format!("  note: {note}\n"));
     }
-    for w in ["model_warning", "size_warning"].iter().filter_map(|k| v[*k].as_str()) {
+    for w in ["model_warning", "size_warning", "prune_warning"].iter().filter_map(|k| v[*k].as_str()) {
         s.push_str(&format!("  warning: {w}\n"));
     }
     if let Some(t) = crate::spots::faults::skipped_text(v) {

@@ -21,7 +21,7 @@ fn round(solver: &McSolver, settings: &Settings, file: Option<RoundFile>) -> (Ta
         // Values with every bit in use, that depend on the ranges.
         let sum: f64 = r.ranges[0].iter().zip(&r.ranges[1]).enumerate().map(|(c, (&a, &b))| f64::from(a + b) / (c as f64 + 3.7)).sum();
         let hands = |p: usize| (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, r.pot * (sum + c as f64).sin().abs() / 3.0, r.pot / 7.0)).collect();
-        Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.01, iterations: 7 })
+        Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.01, largest_gain: Some(0.012), iterations: 7 })
     };
     let (_, report, tables) = compute(solver, settings, 1, file, &Tables::new(), &stub, &mut |_| {}).unwrap();
     let solves = calls.into_inner();
@@ -44,6 +44,10 @@ fn a_saved_solve_counts_only_for_the_inputs_it_was_made_from() {
     // Other flop settings: the file's solves are not these.
     let other = Settings { max_iterations: 5, ..settings.clone() };
     assert_eq!(round(&s, &other, file(false)).1, 6);
+    // Nor are those that stopped by the other rule.
+    round(&s, &settings, file(true));
+    let mean = Settings { accuracy_of: theta_runtime::gains::Rule::Average, ..settings.clone() };
+    assert_eq!(round(&s, &mean, file(false)).1, 6);
     // Other ranges: a repeatable run solves again; with several threads they are the sampling noise of one question.
     round(&s, &settings, file(true));
     s.run(3000);

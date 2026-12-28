@@ -128,7 +128,7 @@ pub fn predict3(net: &LeafNet, spot: &Spot, compat: Compat) -> Solved {
             }
         }
     }
-    Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; k], postflop: vec![0.0; k], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }
+    Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; k], postflop: vec![0.0; k], exploitability_pct: 0.0, largest_gain_pct: None, iterations: 0, seconds: 0.0 }
 }
 
 /// The three-player net: the file named by `THETA_LEAFNET3`, else the one theta ships (`data/leafnet3.tdat`).

@@ -44,6 +44,7 @@ exit: 0
     "total_iterations": 20,
     "elapsed_ms": "<masked>",
     "target_exploitability_pct": 0.5,
+    "accuracy_of": "largest gain",
     "converged": true,
     "cancelled": false,
     "estimate": {
@@ -83,11 +84,13 @@ exit: 0
     "checks": [
       {
         "iteration": 10,
-        "exploitability_pct": 0.561402484
+        "exploitability_pct": 0.561402484,
+        "largest_gain_pct": 0.944333503
       },
       {
         "iteration": 20,
-        "exploitability_pct": 0.0753114282
+        "exploitability_pct": 0.0753114282,
+        "largest_gain_pct": 0.127256915
       }
     ],
     "check_times": "<masked>",

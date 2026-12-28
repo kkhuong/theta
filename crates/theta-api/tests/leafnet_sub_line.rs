@@ -35,7 +35,7 @@ fn a_subgame_line_from_a_real_solve() {
         assert_eq!((l["source"].as_str(), l["n"].as_u64(), l["parent"].as_u64()), (Some("sub"), Some(7), Some(7)));
         assert_eq!(l["label_version"], spots::label_version(theta_postflop::tree::rounding_name(), &settings));
         assert_eq!(l["board"].as_str().map(str::len), Some(8));
-        assert_eq!(l["within_bar"].as_bool(), Some(l["exploitability_pct"].as_f64().unwrap() <= 2.0));
+        assert_eq!(l["within_bar"].as_bool(), Some(l[if settings.accuracy_of == theta_runtime::gains::Rule::Worst { "largest_gain_pct" } else { "exploitability_pct" }].as_f64().unwrap() <= 2.0));
         for p in 0..2 {
             for key in ["delta", "weight", "checkdown"] {
                 assert_eq!(l[key][p].as_array().map(Vec::len), Some(NUM_CLASSES), "{key}");

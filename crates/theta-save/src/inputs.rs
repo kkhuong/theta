@@ -7,6 +7,7 @@
 
 use crate::{groups, line};
 use serde::{Deserialize, Deserializer, Serialize};
+use theta_runtime::gains::Rule;
 use serde_json::Value;
 use theta_preflop::abstraction::AbstractionSet;
 use theta_preflop::betting::{Action, AnteType, Compat, HandSetup, Rake as Raked, RakeType, Straddle};
@@ -281,6 +282,10 @@ pub struct FlopValues {
     pub flops: usize,
     pub bets: FlopBets,
     pub target_pct: f64,
+    /// As in a postflop file's `target`. By the mean, the rule of every file from before it (2026-12-28), it is not written: those versions of Theta
+    /// open the file then, and read what it is.
+    #[serde(default = "before", skip_serializing_if = "is_before")]
+    pub accuracy_of: Rule,
     pub max_iterations: u32,
     pub min_frequency: f64,
     pub floor: f64,
@@ -294,6 +299,14 @@ pub struct FlopValues {
     /// The leaf nets; null: none used.
     #[serde(deserialize_with = "named")]
     pub nets: Option<Nets>,
+}
+
+fn before() -> Rule {
+    Rule::BEFORE
+}
+
+fn is_before(rule: &Rule) -> bool {
+    *rule == Rule::BEFORE
 }
 
 /// The leaf nets behind the flop values.
@@ -332,14 +345,14 @@ impl FlopValues {
     /// `s` taken apart by name: a setting added to the rounds does not compile until the file has it.
     pub fn of(s: &theta_preflop::realize::Settings, rounds: usize, round_iterations: Option<u64>, nodelocks_in_rounds: bool, nets: Option<Nets>) -> FlopValues {
         let theta_preflop::realize::Settings {
-            flops, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, smooth, average, leafnet, leafnet_icm, tournament, leafnet3,
+            flops, bets, target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average, leafnet, leafnet_icm, tournament, leafnet3,
         } = s.clone();
         let theta_preflop::realize::Bets { flop, turn, river, raise, donk, allin, cap } = bets;
         FlopValues {
             kind: if leafnet { "leafnet" } else { "realization" }.into(),
             rounds, round_iterations, nodelocks_in_rounds, flops,
             bets: FlopBets { flop, turn, river, raise, donk, allin, cap },
-            target_pct, max_iterations, min_frequency, floor, damping, max_spots, smooth, average,
+            target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average,
             icm: leafnet_icm, tournament, three_way: leafnet3, nets,
         }
     }
@@ -1024,6 +1037,18 @@ pub(crate) mod tests {
     pub(crate) fn settings(mut more: Value) -> Value {
         more[KEY] = list(&HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0), &EquityModel::ChipEv { rake: None }, &rules()).to_value().unwrap();
         more
+    }
+
+    /// Flop solves by the mean name no rule: Theta from before the setting (2026-12-28), which refuses a name it does not know, opens the file.
+    #[test]
+    fn flop_values_name_their_rule_only_where_it_is_new() {
+        for rule in [Rule::Average, Rule::Worst] {
+            let settings = theta_preflop::realize::Settings { accuracy_of: rule, ..Default::default() };
+            let values = FlopValues::of(&settings, 2, Some(100), false, None);
+            let written = serde_json::to_value(&values).unwrap();
+            assert_eq!(written.get(Rule::KEY), (rule == Rule::Worst).then(|| json!("largest gain")).as_ref());
+            assert_eq!(serde_json::from_value::<FlopValues>(written).unwrap(), values);
+        }
     }
 
     /// Every kind of table, payoffs and rules comes back from the list, through its text, as it went in: to the bit.

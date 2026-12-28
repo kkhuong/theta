@@ -43,10 +43,18 @@ pub(crate) struct Results {
     pub ev: [f64; 2],
     pub mes: [f64; 2],
     pub exploitability: f64,
-    /// What a target is held against (`Rule::TWO_WAY`; Pio's algorithms: `exploitability`).
-    pub held: f64,
     /// The two gains whose average `exploitability` is (OOP, IP).
     pub gain: [f64; 2],
+}
+
+impl Results {
+    /// What a target is held against by `rule`; NaN where a number it needs is none. (Not below 0: rounding can put a gain there.)
+    pub fn held(&self, rule: Rule) -> f64 {
+        match rule {
+            Rule::Average => self.exploitability,
+            Rule::Worst => self.gain.into_iter().fold(0.0, theta_runtime::gains::max64),
+        }
+    }
 }
 
 /// `show_node`: what kind of node a path names.
@@ -152,7 +160,6 @@ impl Engine {
             }
         }
         r.gain = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]];
-        r.held = r.exploitability;
         Ok(r)
     }
 
@@ -481,8 +488,8 @@ impl Engine {
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
         let pool = self.solve_pool(threads)?;
         apply_split();
-        let (now, trust, depth) = self.game(|g| pool.install(|| (g.gains(Rule::TWO_WAY, true), g.trust_readout(), 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot)))?;
-        let of = |now: &Gains| Results { ev: [now.ev[0], now.ev[1]], mes: [now.best[0], now.best[1]], exploitability: now.average, held: now.number(), gain: [now.gain[0], now.gain[1]] };
+        let (now, trust, depth) = self.game(|g| pool.install(|| (g.gains(Rule::Average, true), g.trust_readout(), 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot)))?;
+        let of = |now: &Gains| Results { ev: [now.ev[0], now.ev[1]], mes: [now.best[0], now.best[1]], exploitability: now.average, gain: [now.gain[0], now.gain[1]] };
         // "Trust the read" (postflop/exploit.rs): convergence is the trust game's gap.
         if let Some(t) = trust {
             let mut gaps = [t.gap_hero; 2];

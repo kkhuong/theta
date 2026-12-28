@@ -7,6 +7,7 @@
 use super::SolveArgs;
 use serde_json::{json, Value};
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
+use theta_postflop::support::{refusal, Ask, Method, Solver};
 
 /// What `cfr_variant` auto runs in a solve with averages. HRC mode keeps t^2 on every flop, as before 2026-12-24.
 fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
@@ -15,6 +16,28 @@ fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
         return CfrVariant::Dcfr;
     }
     CfrVariant::automatic(cards, pot, stack)
+}
+
+/// What is said where `variant` (by name) was asked to prune, by a call or by a file, and does not: the engine's rule (`KernelOptions::as_run`).
+fn prunes_in_vain(variant: Option<&str>, prune: Option<bool>) -> Option<String> {
+    let variant = CfrVariant::parse(variant.filter(|_| prune == Some(true))?).ok()?;
+    let runs = KernelOptions { variant, prune: Some(Default::default()), last_iterate: false }.as_run();
+    runs.prune.is_none().then(|| match variant {
+        CfrVariant::Linear => "prune is off for linear: with it a solve converges far more slowly".into(),
+        v => format!("prune is off for {}, which skips no actions", v.name()),
+    })
+}
+
+/// The same of a call.
+pub(super) fn asked_in_vain(a: &SolveArgs) -> Option<String> {
+    prunes_in_vain(a.cfr_variant.as_deref(), a.prune)
+}
+
+/// Settings `spec` with `prune` as it runs; what to say where they asked for more.
+pub(crate) fn prune_as_run(spec: &mut Value) -> Option<String> {
+    let said = prunes_in_vain(spec["cfr_variant"].as_str(), spec["prune"].as_bool())?;
+    spec["prune"] = json!(false);
+    Some(said)
 }
 
 /// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.
@@ -30,14 +53,15 @@ pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptio
     if variant == CfrVariant::IregPrmPlus {
         return Err("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant".into());
     }
-    if low && !variant.clips_regrets() {
-        return Err(format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", variant.name()));
+    if let Some(why) = refusal(&Ask { sums: !low, method: Method::Two(variant), ..Ask::PLAIN }, Solver::Cpu) {
+        return Err(why.text);
     }
     Ok(KernelOptions {
         variant,
         prune: a.prune.unwrap_or(false).then(Default::default),
         last_iterate: low || variant.last_iterate_only(),
-    })
+    }
+    .as_run())
 }
 
 /// The weight a spot's settings run (`cfr_variant`, else the automatic one); None: another variant, no averages, or Pio's

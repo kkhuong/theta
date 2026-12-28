@@ -9,7 +9,8 @@
 //   HRC_FGS_RULES           HRC's depth rules: '2,4,3;5,7,2;2,10,1' (min players, max players, depth)
 
 import { run } from './api.js';
-import { settings } from './settings.js';
+import { settings, stopRule } from './settings.js';
+import { STOP_RULE_HELP, STOP_RULES } from './stoprule.js';
 import { h, clear, field, num, text, select, segmented, button, dialog, toast, showProblem } from './ui.js';
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
@@ -147,6 +148,8 @@ export async function openSettings(section = null) {
   const autosave = num(settings.get('autosaveMinutes'), { min: 1, max: 120, step: 1, label: 'Write the working file every (minutes)' });
   let mode = settings.get('studyMode') === 'fast' ? 'fast' : 'default';
   const modeSeg = segmented([['default', 'Default', 'Exact solves (0.5 % of the pot postflop), as always'], ['fast', 'Fast', 'Fast answers for a tournament break: about 1.5 % of the pot or 60 s, a simpler tree where needed']], mode, (v) => { mode = v; }, { label: 'Study mode' });
+  let rule = stopRule();
+  const ruleSeg = segmented(STOP_RULES, rule, (v) => { rule = v; }, { label: 'Accuracy holds for' });
   let unit = settings.get('equityDisplay');
   const unitSeg = segmented([['base', 'Prize money', 'In the prizes\' unit ($)'], ['table', 'Table equity %', 'The prizes still in play as 100%'], ['prizes', 'Regular prizes %', 'Share of all the regular prizes']], unit, (v) => { unit = v; }, { label: 'Tournament equity as' });
   const leave = h('input', { type: 'checkbox', checked: settings.get('confirmLeave') !== false });
@@ -164,6 +167,7 @@ export async function openSettings(section = null) {
     settings.set('confirmLeave', leave.checked);
     settings.set('preflopEqr', pfEqr.checked);
     settings.set('studyMode', mode);
+    settings.set('accuracyOf', rule);
     ranges.save();
     structures.save();
   });
@@ -172,6 +176,7 @@ export async function openSettings(section = null) {
     h('section', { class: 'sh-sec', 'data-section': 'general' },
       h('h3', { class: 'sec-t' }, 'Study mode'),
       field('Mode', modeSeg, 'Fast: postflop stops at about 1.5 % of the pot or after 60 s (fewer bet sizes when the full tree would take longer), preflop runs fewer iterations; every answer says how accurate it is, and Exact solves it fully. Spots of a fast pack answer at once. Default: today\'s exact solves. Remembered on this device.'),
+      field('Accuracy holds for', ruleSeg, STOP_RULE_HELP),
       h('h3', { class: 'sec-t' }, 'Performance'),
       h('div', { class: 'grid2' }, field('Threads for solves', threads, '0: every core of the machine'), field('Working file every (min)', autosave, 'A full tree being solved is written to its working file this often')),
       h('h3', { class: 'sec-t' }, 'Display'),

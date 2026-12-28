@@ -122,7 +122,7 @@ export const POSTFLOP_SETTINGS = [
     options: [AVERAGING[0],
       ...[...AVERAGING.slice(1), ['dcfr-pf', 'DCFR, postflop-solver\'s'], ['linear', 'Linear'], ['dcfr+', 'DCFR+'], ['pcfr+', 'PCFR+'], ['pdcfr+', 'PDCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['sapdcfr+', 'SAPDCFR+'], ['iro-prm+', 'IRO-PRM+']].map(([v, l]) => [v, l, null, variantOff(v)])],
     help: 'How iterations are weighted. A higher power usually takes fewer iterations to the same accuracy, but more on some polar rivers. t², t³ and t⁴ run on the GPU too, the others on the CPU' },
-  { key: 'prune', arg: 'prune', group: 'how', label: 'Skip dead actions', kind: 'select', def: 'off', how: true, off: pio, ...bool('prune'), options: onOff('On', 'Off'),
+  { key: 'prune', arg: 'prune', group: 'how', label: 'Skip dead actions', kind: 'select', def: 'off', how: true, off: (f) => pio(f) || ({ linear: 'linear converges far more slowly with it', 'iro-prm+': 'IRO-PRM+ skips no actions' }[f.variant] || ''), ...bool('prune'), options: onOff('On', 'Off'),
     help: '8 to 16 % less work on a turn, slower for a very accurate solve; CPU' },
   { key: 'isomorphic', arg: 'isomorphic', group: 'how', label: 'Merge equal suits', kind: 'select', def: 'on', how: true, ...bool('isomorphic'), options: onOff('On', 'Off'),
     off: (f) => pio(f) || (cards(f) === 5 ? 'a river has no cards to come' : ''),

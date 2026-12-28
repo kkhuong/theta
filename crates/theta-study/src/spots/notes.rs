@@ -93,8 +93,43 @@ pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
 /// A `.cfr` says none of it (its 16-bit strategies are gone on from as they always were).
 pub(super) fn file_info(spot: &Spot) -> Result<Value, String> {
     let mut info = spot.engine.with_game(|g| g.notes.told())?;
+    // What its last solve held the accuracy against (a file from before the setting: the mean).
+    info[Rule::KEY] = json!(spot.stops_by());
     if !spot.file_notes.is_empty() {
         info["notes"] = json!(spot.file_notes);
     }
     Ok(info)
+}
+
+/// What the answer of `a`, solved in `spot`, warns of beside its device and its bunching: of a new solve, and of one that a Default call goes on with
+/// from a Fast one (until 2026-12-28 that one said none of it).
+pub(super) fn warnings(spot: &Spot, a: &SolveArgs) -> Result<Vec<String>, String> {
+    let mut said = spot.payoffs.as_ref().map(|p| p.warnings.clone()).unwrap_or_default();
+    if !spot.fast && a.stack >= 1.0 && a.stack.fract() != 0.0 {
+        said.push(format!(
+            "stack {}: Pio's algorithms build whole chips (UPI's set_eff_stack), so the all-in is {}; give amounts in smaller units or use algorithm \"theta\" for the exact stack",
+            a.stack, tree_stack_of(a.stack)
+        ));
+    }
+    said.extend(weight::asked_in_vain(a));
+    said.extend(of_the_mix(spot)?);
+    Ok(said)
+}
+
+/// What `spot`'s mix of options has to say for itself (theta-postflop `support::note`), of a new solve and of an opened file.
+pub(super) fn of_the_mix(spot: &super::Spot) -> Result<Option<String>, String> {
+    use theta_postflop::support::{note, Ask};
+    if !spot.fast {
+        return Ok(None);
+    }
+    let ask = spot.engine.with_game(|g| Ask::of(g))?;
+    #[cfg(test)]
+    let ask = PRETEND_UNTESTED.with(|p| p.get()).map_or(ask, |v| Ask { method: theta_postflop::support::Method::Two(v), ..ask });
+    Ok(note(&ask))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The mix as if it had been solved by this variant: one no test has solved.
+    pub(super) static PRETEND_UNTESTED: std::cell::Cell<Option<theta_postflop::kernel::CfrVariant>> = const { std::cell::Cell::new(None) };
 }

@@ -26,8 +26,11 @@
 //   studyMode         'default' (exact solves, the default) or 'fast' (fast answers for a tournament break: looser
 //                     accuracy, a simpler tree where needed, the accuracy reached shown, an Exact button);
 //                     remembered per device (this browser). docs/GUI.md, "Fast mode and Default mode"
+//   accuracyOf        when a 2-way solve is exact enough: 'largest gain' (each player's mistake within the accuracy,
+//                     the default) or 'mean gain' (their average); in every call through stoprule.js
 
 import { store } from './ui.js';
+import { keptIn, LARGEST, MEAN } from './stoprule.js';
 
 export const DEFAULTS = {
   autosaveMinutes: 5,
@@ -44,7 +47,12 @@ export const DEFAULTS = {
   libraryReference: [],
   preflopEqr: false,
   studyMode: 'default',
+  accuracyOf: LARGEST,
 };
+
+/** By which rule 2-way solves stop (`accuracy_of`). */
+export const stopRule = () => (settings.get('accuracyOf') === MEAN ? MEAN : LARGEST);
+keptIn(stopRule);
 
 /** The study mode as the API takes it (`mode` of postflop_solve and nash). */
 export const studyMode = () => (settings.get('studyMode') === 'fast' ? 'fast' : 'default');

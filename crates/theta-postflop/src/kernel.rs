@@ -398,18 +398,14 @@ pub struct KernelOptions {
     pub last_iterate: bool,
 }
 
-/// What `Game::solve_with` did.
-#[derive(Clone, Debug)]
-pub struct SolveReport {
-    pub iterations: u32,
-    /// Exploitability of the average strategies, % of the pot (exact best responses).
-    pub exploitability_pct: f64,
-    /// Seconds iterating and seconds measuring exploitability.
-    pub iterate_secs: f64,
-    pub check_secs: f64,
-    /// The checks (iterations of this solve, % of the pot) and what the spike guard did
-    /// (`crate::convergence`).
-    pub guard: crate::convergence::GuardReport,
+impl KernelOptions {
+    /// What runs of these options, wherever they enter a game or a kernel. Linear averaging runs without pruning (the owner, 2026-12-28), as with it a
+    /// solve takes far longer to the same answer (docs/reference/solver.md, "Linear averaging runs without pruning"); the scale-invariant variants
+    /// never pruned (they play a shifted strategy). For a test of such a mix: `Game::prune_all_the_same`.
+    pub fn as_run(self) -> KernelOptions {
+        let prunes = self.variant != CfrVariant::Linear && self.variant.si().is_none();
+        KernelOptions { prune: self.prune.filter(|_| prunes), ..self }
+    }
 }
 
 /// Counters of the last iterations (`Kernel::stats`).
@@ -438,7 +434,7 @@ pub struct Kernel {
 
 impl Kernel {
     pub fn new(opts: KernelOptions) -> Kernel {
-        Kernel { opts, ..Default::default() }
+        Kernel { opts: opts.as_run(), ..Default::default() }
     }
 
     /// Pruning counters since the last call (then reset).

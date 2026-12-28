@@ -379,6 +379,7 @@ mod tests {
     use super::*;
     use crate::range::Range;
     use crate::subtree_plan::{self as sp, Plan, PlanOptions};
+    use crate::support::{refusal, Ask, Solver};
     use crate::tree::{StreetSizes, TreeConfig};
     use crate::Game;
 
@@ -457,7 +458,7 @@ mod tests {
             for rows in ROWS {
                 for reduced in [false, true] {
                     let mut g = game(&c, range, rows, reduced);
-                    let li = sp::prepare_full(&mut g, true, true, true, true).unwrap();
+                    let li = sp::prepare(&mut g, Solver::Cubecl, true).unwrap();
                     let order = sp::preorder(&g);
                     let bound = Lens::bound(&run_of(&est, &c, rows, reduced, Weights::None));
                     let maxh = est.hands[0].max(est.hands[1]);
@@ -481,14 +482,14 @@ mod tests {
     }
 
     /// A bonus on an action is refused, with the reason, by the plan of the subtree kernels in every storage, low memory and compact among them, and
-    /// by what the breadth-first kernel asks (`decision_refusal`): a GPU chosen by name does not run it without a word. Needs no GPU.
+    /// by what the breadth-first kernel asks (`support::refusal`): a GPU chosen by name does not run it without a word. Needs no GPU.
     #[test]
     fn a_bonus_is_refused_in_every_storage() {
         for rows in ROWS {
             for reduced in [false, true] {
                 let mut g = game(&cfg("Kh 7d 2c 5s", 200.0, &[75.0], &[], 1), SOME, rows, reduced);
                 let plan = |g: &mut Game| {
-                    let li = sp::prepare_full(g, true, true, true, true)?;
+                    let li = sp::prepare(g, Solver::Cubecl, true)?;
                     let o = PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(8), tier: None, row: 0 };
                     Plan::build(g, &sp::preorder(g), o).map(|_| ())
                 };
@@ -496,8 +497,7 @@ mod tests {
                 g.set_incentives("r:0:c", Some(vec![0.0, 1.0, 0.0])).unwrap();
                 let why = plan(&mut g).unwrap_err();
                 assert!(why.contains("incentives") && why.contains("CPU"), "{rows:?} {reduced}: {why}");
-                let asked = sp::preorder(&g).iter().filter_map(|x| if let crate::tree::Node::Action(a) = x.0 { sp::decision_refusal(a) } else { None }).count();
-                assert_eq!(asked, 1, "{rows:?} {reduced}");
+                assert!(refusal(&Ask::of(&g), Solver::MetalBreadth).is_some(), "{rows:?} {reduced}");
                 g.set_incentives("r:0:c", None).unwrap();
                 assert_eq!(plan(&mut g), Ok(()), "{rows:?} {reduced}, without it again");
             }

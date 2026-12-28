@@ -206,7 +206,7 @@ pub fn window_band(snaps: &[&Snapshot], window: usize, span: f64, smooth: usize)
     Some(band * 100.0)
 }
 
-/// The default check spacing of theta's solve loop (theta-study's `run_solver_with`): after `iteration` iterations
+/// The default check spacing of theta's solve loop (theta-study's `pace`): after `iteration` iterations
 /// the next check comes a quarter of them later, 10 to 50.
 pub fn spacing(iteration: u64) -> u64 {
     (iteration / 4).clamp(10, 50)

@@ -358,7 +358,7 @@ impl LeafNet {
                 delta[i][c] = (y as f64).clamp(-3.0, 3.0);
             }
         }
-        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }
+        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, largest_gain_pct: None, iterations: 0, seconds: 0.0 }
     }
 
     /// Inputs per row: [`INPUTS`] (chip net), [`INPUTS_ICM`] (ICM net) or [`INPUTS_TOUR`]
@@ -380,7 +380,7 @@ impl LeafNet {
                 delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
         }
-        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }
+        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, largest_gain_pct: None, iterations: 0, seconds: 0.0 }
     }
 
     /// The ensemble's mean prediction for one row (already built by [`rows`]).
@@ -424,7 +424,7 @@ impl LeafNet {
                 delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
         }
-        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }
+        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, largest_gain_pct: None, iterations: 0, seconds: 0.0 }
     }
 
     /// Sets every weight and bias below the smallest normal f32 (1.2e-38) to 0 (GTOpen PR #227's

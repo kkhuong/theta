@@ -19,6 +19,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 0.125,
             "ante_type": "regular",
@@ -220,6 +221,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 0.125,
             "ante_type": "regular",
@@ -421,6 +423,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 0.125,
             "ante_type": "regular",
@@ -820,6 +823,7 @@
           "duplicate": false,
           "resolve": "resolve",
           "tournament": null,
+          "accuracy_of": "largest gain",
           "ante_played": {
             "ante_bb": 0.5,
             "ante_type": "bb",

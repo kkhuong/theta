@@ -62,6 +62,8 @@ Options:
           With --in-pot: the players dealt in, 2 to 9 (default 8)
       --accuracy <ACCURACY>
           Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5)
+      --accuracy-of <ACCURACY_OF>
+          What the accuracy is held against: largest-gain (every player's mistake) or mean-gain (the average of the two, the rule until 2026-12-28) [possible values: largest-gain, mean-gain]
       --max-iterations <MAX_ITERATIONS>
           Stop after this many iterations (default 2000 on a flop, 1200 on a turn or river)
       --mode <MODE>

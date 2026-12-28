@@ -709,6 +709,8 @@ Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more th
 - No `/` assumptions: a `/` in any path or id that reaches output or goldens breaks Windows (use the masks).
 - `THETA_GPU_TEST_DEVICE="wgpu<spirv> llvmpipe"` (words of the runtime's and the device's name) fails theta-postflop's CubeCL tests on
   any other device, or on none: set it in a job that must not pass by skipping.
+- `THETA_EVERY_COMBINATION=1` makes theta-postflop's `support_tests` go through every mix of options a solver takes instead of every two together
+  (all 78 on a GPU kernel here: `--lib --features gpu -- features_solve_together_on_every_gpu_kernel` on a Mac).
 - GPU tests have time limits on lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
   `ci-branch.sh --prefix gpu` early.
 - Regenerate generated files after the last change, never hand-merge them: `docs/operations.md`

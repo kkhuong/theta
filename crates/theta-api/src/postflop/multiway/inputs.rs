@@ -136,7 +136,7 @@ impl Inputs {
         let folded = self.folded()?;
         parsed.check_deals(folded.as_deref())?;
         let ask = parsed.asks(Kind::Fast, algorithm, compress, false, folded.is_some());
-        super::suits::written_out(&mut parsed, &ask, max_memory)?;
+        super::suits::written_out(&mut parsed, &ask, compress, max_memory)?;
         let mut game = parsed.new_game(Kind::Fast, max_memory, compress)?;
         game.algorithm = algorithm;
         super::count_folded(&mut game, folded.as_deref())?;

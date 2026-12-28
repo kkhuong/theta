@@ -6,7 +6,7 @@
 
 use crate::inputs::{Rake, Spot};
 use crate::range::Range;
-use crate::solver::{BuildOptions, Rule};
+use crate::solver::{BuildOptions, Target};
 use crate::{Game, StreetSizes};
 use theta_payout::mtt_de::PotWorth;
 
@@ -32,8 +32,14 @@ pub struct FlopEvs {
     /// Per player (0 out of position), per hand of its range on the board in the solver's order:
     /// the combo (theta-cards' combo index), its postflop EV and its check-down EV, in chips.
     pub hands: [Vec<(usize, f64, f64)>; 2],
-    /// Exploitability of the postflop solve (chips) when it stopped, and its iterations.
+    /// Exploitability of the postflop solve (chips) when it stopped, whatever it stopped by: for chips the mean of the two best-response
+    /// gains; under a tournament payoff the larger, each in chips of the player's own pot-sized swing.
     pub exploitability: f64,
+    /// What the target was held against ([`Target::rule`]; a tournament payoff: the larger gain by either rule), in the same units.
+    pub held: f64,
+    /// The larger gain, in the same units; None: nobody measured it (chips without rake by the mean).
+    pub largest: Option<f64>,
+    /// Its iterations.
     pub iterations: u32,
 }
 
@@ -60,7 +66,7 @@ pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&Flo
 
 /// Solves the 2-way flop `board` (pot and effective stack in big blinds, `ranges`: 1326 combo
 /// weights per player, out of position first) with `bets`, 20 iterations at a time until the
-/// exploitability is at most `target_pct` % of the pot or `max_iterations` are done, and reads
+/// gains are within `target` (% of the pot, and by which rule) or `max_iterations` are done, and reads
 /// every hand's EV; then the same game without bets (the check-down) for the check-down EVs.
 /// Both games are built 16-bit and suit-isomorphic, with the fast isomorphism; the solve splits its
 /// work over the threads of the rayon pool it is called in.
@@ -70,10 +76,10 @@ pub fn solve_flop_evs(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None, None, FlopDevice::Cpu, None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, None, None, FlopDevice::Cpu, None)
 }
 
 /// Tournament payouts for [`solve_flop_evs_icm`]: the two players' stacks behind at the flop
@@ -203,12 +209,12 @@ pub fn solve_flop_evs_curve(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
     curve: &FlopCurve,
 ) -> Result<FlopEvs, String> {
     let curve = curve_checked(curve, pot, eff_stack)?;
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), None, FlopDevice::Cpu, None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Curve(&curve)), None, FlopDevice::Cpu, None)
 }
 
 /// Where a flop solve's time goes (process CPU seconds, so meaningful with one solver thread) and, when
@@ -230,7 +236,7 @@ pub struct FlopTrace {
     pub evs: f64,
     /// Bytes of the bet tree's storage (`Game::storage_bytes`).
     pub memory: usize,
-    /// (iteration, exploitability in the returned units, the solve's result had it stopped there).
+    /// (iteration, what the target is held against in the returned units, the solve's result had it stopped there).
     pub at: Vec<(u32, f64, FlopEvs)>,
     /// Under ICM or a value curve: each player's best-response gain at the last check, in chips of its own pot-sized swing
     /// (the units of its labels). The solve stops when the larger is within the target.
@@ -245,13 +251,13 @@ pub fn solve_flop_evs_curve_traced(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
     curve: &FlopCurve,
     trace: &mut FlopTrace,
 ) -> Result<FlopEvs, String> {
     let curve = curve_checked(curve, pot, eff_stack)?;
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), Some(trace), FlopDevice::Cpu, None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Curve(&curve)), Some(trace), FlopDevice::Cpu, None)
 }
 
 /// [`solve_flop_evs_icm`] recording a [`FlopTrace`].
@@ -262,12 +268,12 @@ pub fn solve_flop_evs_icm_traced(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
     icm: &FlopIcm,
     trace: &mut FlopTrace,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), Some(trace), FlopDevice::Cpu, None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Icm(icm)), Some(trace), FlopDevice::Cpu, None)
 }
 
 /// The curve [`solve_flop_evs_curve`] solves with: validated, stacks a rounding below the effective stack lifted to it,
@@ -322,7 +328,7 @@ impl Payoff<'_> {
 /// (postflop - check-down) / pot is the player's gain as a share of what the pot is worth to him
 /// in prize money (the leaf net's ICM target, `theta_preflop::realize::leafnet`). The
 /// exploitability is the larger of the two players' best-response gains, each in chips of its own pot-sized swing (the
-/// units of its labels); the solve stops when it is within `target_pct` of the pot.
+/// units of its labels); the solve stops when it is within `target` of the pot.
 #[allow(clippy::too_many_arguments)]
 pub fn solve_flop_evs_icm(
     board: &str,
@@ -330,11 +336,11 @@ pub fn solve_flop_evs_icm(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
     icm: &FlopIcm,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), None, FlopDevice::Cpu, None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Icm(icm)), None, FlopDevice::Cpu, None)
 }
 
 /// Where a flop solve runs: theta's CPU kernel (16-bit storage, the default) or the GPU (`device: "gpu"`'s kernel,
@@ -378,10 +384,11 @@ pub fn solve_flop_evs_on(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
     payoff: FlopPayoff,
 ) -> Result<FlopSolved, String> {
+    let target = target.into();
     let curve;
     let p = match payoff {
         FlopPayoff::Chips => None,
@@ -392,7 +399,7 @@ pub fn solve_flop_evs_on(
         }
     };
     let solve = |device| {
-        let evs = solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, p, None, device, None)?;
+        let evs = solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target, max_iterations, p, None, device, None)?;
         Ok::<_, String>(FlopSolved { evs, device, gpu_refused: None })
     };
     match solve(device) {
@@ -465,14 +472,14 @@ fn solve_flop_evs_with(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: Target,
     max_iterations: u32,
     icm: Option<Payoff>,
     trace: Option<&mut FlopTrace>,
     device: FlopDevice,
     gen: Option<&mut GenSolve>,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, icm, trace, device, None, gen)
+    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target, max_iterations, icm, trace, device, None, gen)
 }
 
 /// Rake of a cash game's flop ([`solve_flop_evs_raked`]): a fraction of the whole pot, at most `cap` big blinds per hand
@@ -492,11 +499,11 @@ pub fn solve_flop_evs_raked(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
     rake: FlopRake,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None, None, FlopDevice::Cpu, Some(rake), None)
+    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, None, None, FlopDevice::Cpu, Some(rake), None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -506,7 +513,7 @@ fn solve_flop_evs_raked_with(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: Target,
     max_iterations: u32,
     icm: Option<Payoff>,
     trace: Option<&mut FlopTrace>,
@@ -543,7 +550,7 @@ fn solve_flop_evs_raked_with(
         icm.iter().try_for_each(|i| i.set(&mut check))?;
         Ok(check)
     };
-    solve_built(game, &checkdown, worth, pot, target_pct, max_iterations, trace, clock, device, gen)
+    solve_built(game, &checkdown, worth, pot, target, max_iterations, trace, clock, device, gen)
 }
 
 /// The label solve of a game that is built and paid: iterations until the stop rule holds, then every hand's EV beside its check-down's. `checkdown`
@@ -554,7 +561,7 @@ fn solve_built(
     checkdown: &dyn Fn() -> Result<Game, String>,
     worth: Option<[PotWorth; 2]>,
     pot: f64,
-    target_pct: f64,
+    target: Target,
     max_iterations: u32,
     mut trace: Option<&mut FlopTrace>,
     mut clock: Clock,
@@ -582,7 +589,7 @@ fn solve_built(
     }
     // The DCFR clock after a warm start: the stop rule counts the iterations run from here.
     let clock0 = game.iteration;
-    let target = target_pct / 100.0 * pot * scale;
+    let (rule, target) = (target.rule, target.pct / 100.0 * pot * scale);
     // A game's EVs of player `p` as `Game::hand_evs_from_zero` gives them, in chips of a pot-sized swing (as they are
     // without ICM). The value of losing the pot is counted from the zero of that game's payoffs too: both are the same small
     // difference from a prize where the player is almost sure of it, and nothing cancels.
@@ -608,7 +615,8 @@ fn solve_built(
             game.t.hands[p].iter().zip(post.iter().zip(&down[p])).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), x, y)).collect()
         })
     };
-    let mut expl = f64::INFINITY;
+    // What the target is held against, and what the answer calls its exploitability (chips: the mean gain, whatever the rule).
+    let (mut held, mut expl, mut larger) = (f64::INFINITY, f64::INFINITY, None);
     // The hand EVs the last check walked (`Gains::root`, where it walked them), reused at the end.
     let mut post: Option<[Vec<f64>; 2]> = None;
     // On the GPU: the payoffs are set, so the kernel reads them.
@@ -629,41 +637,42 @@ fn solve_built(
         // Under ICM or a curve every player's labels are shares of its own swing: the stop rule holds each player's gain
         // in those units to the target (the mean, in $ of the mean swing, let the smaller-swing player's labels be off by
         // more). `expl` stays in the units of `target` ($ of the mean swing).
-        let now = game.gains(Rule::TWO_WAY, false);
-        expl = match worth {
+        let now = game.gains(rule, false);
+        (held, expl, larger) = match worth {
             Some(w) => {
                 let own = [0, 1].map(|p| now.gain[p] * pot / w[p].swing);
                 if let Some(t) = trace.as_deref_mut() {
                     t.gaps = own;
                 }
-                theta_runtime::gains::max64(own[0], own[1]) * scale
+                let larger = theta_runtime::gains::max64(own[0], own[1]) * scale;
+                (larger, larger, Some(larger))
             }
-            None => now.held()?,
+            None => (now.held()?, now.average, now.largest()),
         };
         post = (!now.root.is_empty()).then(|| [0, 1].map(|p| game.stored_hand_evs(p, &now.root[p])));
         if let Some(g) = gen.as_deref_mut() {
-            g.curve.push((game.iteration - clock0, expl / scale));
+            g.curve.push((game.iteration - clock0, held / scale));
         }
         clock.mark(&mut trace, |t| &mut t.check);
         #[cfg(test)]
         if POISON_CHECK.with(|n| n.replace(false)) {
-            expl = f64::NAN;
+            held = f64::NAN;
         }
         // A gain that is not a number (a broken GPU step, NaN regrets) never passes the stop rule silently nor makes a
         // label: the solve is refused with the reason (a GPU solve then runs on the CPU, `solve_flop_evs_on`).
-        if !expl.is_finite() {
+        if !held.is_finite() {
             let on = if gpu.is_some() { "GPU" } else { "CPU" };
-            return Err(format!("the {on} flop solve's exploitability at iteration {} is not a number ({expl})", game.iteration));
+            return Err(format!("the {on} flop solve's exploitability at iteration {} is not a number ({held})", game.iteration));
         }
         if let Some((down, _)) = &early {
             let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_from_zero(p)));
             let hands = read(&game, &evs, down);
             if let Some(t) = trace.as_deref_mut() {
-                t.at.push((game.iteration - clock0, expl / scale, FlopEvs { hands, exploitability: expl / scale, iterations: game.iteration - clock0 }));
+                t.at.push((game.iteration - clock0, held / scale, FlopEvs { hands, exploitability: expl / scale, held: held / scale, largest: larger.map(|x| x / scale), iterations: game.iteration - clock0 }));
             }
             clock.mark(&mut trace, |t| &mut t.evs);
         }
-        if expl <= target {
+        if held <= target {
             break;
         }
     }
@@ -689,7 +698,7 @@ fn solve_built(
             g.check = Some(check);
         }
     }
-    Ok(FlopEvs { hands, exploitability: expl / scale, iterations: post_iterations })
+    Ok(FlopEvs { hands, exploitability: expl / scale, held: held / scale, largest: larger.map(|x| x / scale), iterations: post_iterations })
 }
 
 /// Iterations between exploitability checks of a flop solve (the stop rule's cadence).
@@ -724,7 +733,7 @@ pub struct GenSolve {
     pub warm_iterations: u32,
     pub warm_seconds: f64,
     pub samples: Vec<SubSample>,
-    /// Out: every exploitability check as (iterations run since the seed, exploitability in the returned units).
+    /// Out: every exploitability check as (iterations run since the seed, what the target is held against in the returned units).
     pub curve: Vec<(u32, f64)>,
 }
 
@@ -752,8 +761,9 @@ pub struct SubSample {
     /// node's pot (they add up to it over a matched pair, as a flop solve's do to its pot).
     pub hands: [Vec<(usize, f64, f64, f64)>; 2],
     /// The subgame's own exploitability under the flop solve's average strategies (chips; the mean best-response
-    /// gain of the two players against the reaches at the node).
+    /// gain of the two players against the reaches at the node), and the larger of the two gains.
     pub exploitability: f64,
+    pub largest_gain: f64,
 }
 
 /// [`solve_flop_evs`] / [`solve_flop_evs_icm`] / [`solve_flop_evs_curve`] (by `icm` / `curve`, at most one) with the
@@ -765,7 +775,7 @@ pub fn solve_flop_evs_gen(
     eff_stack: f64,
     bets: &FlopBets,
     ranges: [&[f32]; 2],
-    target_pct: f64,
+    target: impl Into<Target>,
     max_iterations: u32,
     icm: Option<&FlopIcm>,
     curve: Option<&FlopCurve>,
@@ -781,7 +791,7 @@ pub fn solve_flop_evs_gen(
         }
         (None, None) => None,
     };
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, payoff, None, FlopDevice::Cpu, Some(gen))
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, payoff, None, FlopDevice::Cpu, Some(gen))
 }
 
 /// The flop lines of `game` that end in a turn deal (paths to the chance node).
@@ -849,7 +859,7 @@ fn subgame_samples(game: &Game, o: &SubOptions) -> Result<Vec<SubSample>, String
             let mut check = flop_spot(&board, node_pot, behind, None, rr, None)?.game(SMALL, None)?;
             check.set_fast_isomorphism(true);
             let mut hands: [Vec<(usize, f64, f64, f64)>; 2] = [Vec::new(), Vec::new()];
-            let mut gain = 0.0;
+            let (mut gain, mut largest_gain) = (0.0, 0.0f64);
             for p in 0..2 {
                 let (ev, w) = game.node_hand_values(&path, p, false)?;
                 let (br, _) = game.node_hand_values(&path, p, true)?;
@@ -868,9 +878,10 @@ fn subgame_samples(game: &Game, o: &SubOptions) -> Result<Vec<SubSample>, String
                     // the node's pot: add back what he has put in.
                     hands[p].push((c, reach[p][h] as f64, ev[h] + invested[p], down_of.get(&c).copied().unwrap_or(f64::NAN)));
                 }
-                gain += if den > 0.0 { num / den } else { 0.0 };
+                let own = if den > 0.0 { num / den } else { 0.0 };
+                (gain, largest_gain) = (gain + own, largest_gain.max(own));
             }
-            out.push(SubSample { path, board, pot: node_pot, behind, hands, exploitability: gain / 2.0 });
+            out.push(SubSample { path, board, pot: node_pot, behind, hands, exploitability: gain / 2.0, largest_gain });
         }
     }
     Ok(out)

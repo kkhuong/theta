@@ -41,6 +41,9 @@ fn spot_fingerprint_is_the_spot_not_the_solving() {
         spot_fingerprint("nash", &v)
     };
     assert_eq!(n(json!({"iterations": 50, "seed": 7})), n(json!({})));
+    let flops = |rule: Value| n(json!({"postflop": {"type": "realization", "accuracy_of": rule}}));
+    assert_eq!(flops(json!("mean gain")), flops(json!("largest gain")), "how exact the flop solves are");
+    assert_eq!(flops(json!("mean gain")), n(json!({"postflop": {"type": "realization"}})), "as a result kept before the setting has it");
     assert_ne!(n(json!({"engine": "monte_carlo"})), n(json!({})));
     assert_ne!(n(json!({"ante": 0})), n(json!({})));
     assert_ne!(n(json!({"stacks": [1000, 1000, 900]})), n(json!({})));
@@ -156,10 +159,10 @@ fn a_reader_leaves_a_store_under_way_alone() {
     std::fs::write(&staged, "its entry").unwrap();
     let plan = Plan::of("postflop_solve", &args).unwrap();
     let key = cache.key("postflop_solve", &plan.args);
-    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && tree.exists() && entry.exists());
+    assert!(cache.lookup("postflop_solve", &key, &plan, None).is_none() && tree.exists() && entry.exists());
     // No store: a damaged answer goes, as before.
     std::fs::remove_file(&staged).unwrap();
-    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && !tree.exists() && !entry.exists());
+    assert!(cache.lookup("postflop_solve", &key, &plan, None).is_none() && !tree.exists() && !entry.exists());
 }
 
 #[test]
@@ -564,4 +567,118 @@ fn a_file_larger_than_the_cache_is_not_copied() {
     assert!(out.json["saved"].is_object() && std::fs::metadata(&file).unwrap().len() > 1000);
     let left: Vec<_> = std::fs::read_dir(&cache.dir).unwrap().flatten().map(|e| e.file_name()).filter(|n| n != "river.theta").collect();
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// The two stop rules share their answers as far as they are as exact as asked: one by the largest gain answers a call by the mean; one by the mean
+/// answers a call by the largest gain where that gain is within the accuracy too, and else the call is solved. What is given says the rule asked for,
+/// which it meets, and the spot it opens goes on by it. A call that saves a file solves: the file says how its solve stopped.
+#[test]
+fn an_answer_of_the_other_rule_serves_where_it_is_as_exact() {
+    let (td, cache) = temp_cache("rules");
+    let solves = Cell::new(0);
+    let solve = |a: &Value| {
+        solves.set(solves.get() + 1);
+        crate::call_uncached("postflop_solve", a)
+    };
+    let (mean, largest) = ("mean gain", "largest gain");
+    let mut served = [0, 0];
+    for (i, accuracy) in [8.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.5].into_iter().enumerate() {
+        let by = |rule: &str, pot: u32| {
+            json!({"board": "Ks7s2h5h9c", "pot": pot, "ante": 0, "stack": 150, "oop_range": "AA,QQ,JTs,A5s", "ip_range": "KK,JJ,AQs,87s", "handle": format!("rules-{i}-{pot}"),
+                   "bets": {"river": {"bet": [75]}}, "accuracy": accuracy, "check_every": 2, "threads": 1, "accuracy_of": rule})
+        };
+        let ask = |a: &Value| {
+            let before = solves.get();
+            let has = cache.has("postflop_solve", a);
+            let out = cache.through("postflop_solve", a, solve).unwrap().json;
+            assert_eq!((has, out["cached"] == true), (solves.get() == before, solves.get() == before), "what `has` says is what is given");
+            out
+        };
+        assert_eq!(spot_fingerprint("postflop_solve", &by(mean, 100)), spot_fingerprint("postflop_solve", &by(largest, 100)));
+        let first = ask(&by(mean, 100));
+        assert!(first["exploitability_pct"].as_f64().unwrap() <= accuracy && first["run"]["accuracy_of"] == mean, "{first}");
+        let within = first["worst_gain"]["gain_pct"].as_f64().unwrap() <= accuracy;
+        let strict = ask(&by(largest, 100));
+        assert_eq!(strict["cached"] == true, within, "{accuracy} %: {}", first["worst_gain"]);
+        assert!(strict["worst_gain"]["gain_pct"].as_f64().unwrap() <= accuracy);
+        assert_eq!(strict["run"]["accuracy_of"], largest, "the rule asked for");
+        served[usize::from(within)] += 1;
+        let on = crate::call_uncached("postflop_resolve", &json!({"handle": strict["handle"], "max_iterations": 0})).unwrap().json;
+        assert_eq!(on["run"]["accuracy_of"], largest, "the spot goes on by the rule asked for");
+        // The other way round, on a spot of its own.
+        let strict = ask(&by(largest, 101));
+        assert!(strict["cached"].is_null());
+        assert!(cache.has("postflop_solve", &by(largest, 101)), "{accuracy} %: not kept: {strict}");
+        let given = ask(&by(mean, 101));
+        assert_eq!((&given["cached"], &given["run"]["accuracy_of"]), (&json!(true), &json!(mean)), "{accuracy} %, always, as the solve arrived: {}", strict["run"]);
+        // Asked with a file: solved, and the file says the rule asked for.
+        let mut to_a_file = by(mean, 101);
+        let file = td.join(format!("{i}.theta")).to_string_lossy().into_owned();
+        to_a_file["save"] = json!(file);
+        assert!(ask(&to_a_file)["cached"].is_null());
+        assert_eq!(crate::call_uncached("postflop_load", &json!({"file": file})).unwrap().json["file_info"]["accuracy_of"], mean);
+    }
+    assert!(served[0] > 0 && served[1] > 0, "both cases met: {served:?}");
+}
+
+/// A solve by the largest gain that ran to its limit serves no call by the mean: in a storage without averages it may have been within the accuracy by
+/// the mean and moved away again (0.563 % given, asked for 0.3 %, where a solve by the mean stops at 0.271 %; the reviewer's spots, 2026-12-28).
+#[test]
+fn a_solve_that_did_not_arrive_serves_no_call_of_the_other_rule() {
+    let river = |bet: Value| json!({"river": {"bet": bet, "raise": ["a"]}});
+    let (mut missed, mut spots) = (0, vec![]);
+    for (board, storage, limit) in [("Ks9d5c2h2d", json!({"low_memory": true}), 200), ("Ks7s2h5h9c", json!({"storage": "compact"}), 700)] {
+        let mut spot = json!({"board": board, "pot": 100, "ante": 0, "stack": 150, "oop_range": "AA,KQ,JT,98s", "ip_range": "KK,99,QJs,A5s",
+                          "bets": river(json!([75, 150])), "accuracy": 0.3, "max_iterations": limit, "threads": 1});
+        spot.as_object_mut().unwrap().extend(storage.as_object().unwrap().clone());
+        spots.push(spot);
+    }
+    for (i, spot) in spots.iter().enumerate() {
+        let (_td, cache) = temp_cache(&format!("limit-{i}"));
+        let ask = |rule: &str| {
+            let mut a = spot.clone();
+            a["accuracy_of"] = json!(rule);
+            cache.through("postflop_solve", &a, |a| crate::call_uncached("postflop_solve", a)).unwrap().json
+        };
+        let strict = ask("largest gain");
+        let mean = ask("mean gain");
+        println!("{}: strict {} after {}, mean {} after {}, cached {}", spot["board"], strict["exploitability_pct"], strict["run"]["iterations"], mean["exploitability_pct"], mean["run"]["iterations"], mean["cached"]);
+        assert_eq!(mean["cached"] == true, strict["run"]["converged"] == true, "{i}");
+        assert!(mean["exploitability_pct"].as_f64().unwrap() <= 0.3, "{i}: {}", mean["exploitability_pct"]);
+        missed += usize::from(strict["run"]["converged"] == false);
+    }
+    assert!(missed > 0, "a solve that ran to its limit is met");
+}
+
+/// A report by the mean serves one by the largest gain only where every flop, and every solve against a player model, is within the accuracy, and the
+/// other way round only where their averages are.
+#[test]
+fn a_report_of_the_other_rule_serves_by_every_flop() {
+    use theta_runtime::gains::Rule;
+    // (A row, and its solve against the model.)
+    let row = |mean: f64, worst: f64| json!({"exploitability_pct": mean, "worst_gain": {"gain_pct": worst}});
+    let against = |mut r: Value, model: Value| {
+        r["villain_model"] = json!({"solved_again": model});
+        r
+    };
+    let report = |flops: &[Value]| json!({"accuracy_of": "x", "spot": {"accuracy": 1.5, "accuracy_of": "x"}, "flops": flops});
+    for (mut answer, worst, mean) in [
+        (report(&[row(0.9, 1.0), row(1.4, 1.5)]), true, true),
+        (report(&[row(0.9, 1.0), row(1.4, 1.6)]), false, true),
+        (report(&[row(0.9, 1.0), row(1.6, 1.7)]), false, false),
+        (report(&[against(row(0.9, 1.0), row(1.4, 1.6))]), false, true),
+        (report(&[against(row(0.9, 1.0), row(1.6, 1.7))]), false, false),
+        (report(&[]), false, false),
+        (report(&[json!({})]), false, false),
+        (json!({"flops": [row(0.1, 0.1)]}), false, false),
+    ] {
+        assert_eq!((rules::serves(Rule::Worst, &answer), rules::serves(Rule::Average, &answer)), (worst, mean), "{answer}");
+        if answer["spot"].is_object() {
+            rules::say("postflop_report", &json!({"spot": {}}), Rule::Average, &mut answer);
+            assert_eq!((&answer["accuracy_of"], &answer["spot"]["accuracy_of"]), (&json!("mean gain"), &json!("mean gain")));
+        }
+    }
+    let args = json!({"spot": {"pot": 5, "accuracy": 1.5}});
+    let by = |r: &str| spot_fingerprint("postflop_report", &rules::by("postflop_report", &args, Rule::parse(r).unwrap()));
+    assert_eq!((by("mean gain"), by("largest gain")), (spot_fingerprint("postflop_report", &args), spot_fingerprint("postflop_report", &args)));
 }

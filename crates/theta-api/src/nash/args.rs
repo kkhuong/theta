@@ -825,6 +825,8 @@ pub(super) enum PostflopArgs {
         bets: Option<theta_preflop::realize::Bets>,
         #[serde(default = "d_realize_target")]
         target_pct: f64,
+        #[serde(default)]
+        accuracy_of: theta_runtime::gains::Rule,
         #[serde(default = "d_realize_max_iterations")]
         max_iterations: u32,
         #[serde(default = "d_realize_min_frequency")]
@@ -996,6 +998,7 @@ impl PostflopArgs {
                 rounds,
                 bets,
                 target_pct,
+                accuracy_of,
                 max_iterations,
                 min_frequency,
                 floor,
@@ -1014,6 +1017,7 @@ impl PostflopArgs {
                         flops: *flops,
                         bets: bets.clone().unwrap_or_default(),
                         target_pct: *target_pct,
+                        accuracy_of: *accuracy_of,
                         max_iterations: *max_iterations,
                         min_frequency: *min_frequency,
                         floor: *floor,

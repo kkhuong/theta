@@ -230,8 +230,8 @@ export function buildResult(result, ctx = {}) {
 
   const stat = (value, label, tip) => (value == null ? null : { value, label, tip });
   const strip = [
-    stat(pctPot(rich.exploitability_pct), 'Exploitability, full menu', `Exploitability of the solve with the full menu, % of the pot${weakerBeside(rich)}`),
-    stat(pctPot(simple.exploitability_pct), 'Exploitability, chosen', `Exploitability of the solve with the chosen sizes, % of the pot${weakerBeside(simple)}`),
+    stat(pctPot(rich.exploitability_pct), 'Exploitability, full menu', `Exploitability of the solve with the full menu, % of the pot, on average${weakerBeside(rich)}`),
+    stat(pctPot(simple.exploitability_pct), 'Exploitability, chosen', `Exploitability of the solve with the chosen sizes, % of the pot, on average${weakerBeside(simple)}`),
     num(rich.nodes) != null && num(simple.nodes) != null ? { value: `${nodes(rich.nodes)} → ${nodes(simple.nodes)}`, label: 'Tree nodes', tip: 'Nodes of the first full-menu tree and of the simplified tree' } : null,
     stat(seconds(result.seconds), 'Time', 'Time of the whole run'),
   ].filter(Boolean);

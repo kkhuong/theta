@@ -57,6 +57,7 @@ use crate::arena::BlockRef;
 use crate::gpu_submit::{command_buffer, commit, Submitted};
 use crate::gpu::{buffer, shareable, slice, wrap, zeros, Buffer, Pipeline};
 use crate::subtree_plan::{self, Plan, PlanOptions, FOLD};
+use crate::support::Solver;
 pub use crate::subtree_plan::Cut;
 use crate::tree::Node;
 use crate::Game;
@@ -1016,7 +1017,7 @@ impl SubtreeSolver {
         // Which games, the pre-order tree, the cut and every table: the host side shared with the CubeCL kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
         // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
-        let li = subtree_plan::prepare_full(game, true, true, keep_reduced, false)?;
+        let li = subtree_plan::prepare(game, Solver::MetalSubtree, keep_reduced)?;
         // A reduced tree: the twins' rows pass through one more threadgroup row (`MRrow`).
         let mirrors = game.is_isomorphic();
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;

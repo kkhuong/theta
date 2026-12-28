@@ -42,6 +42,8 @@ pub mod realize;
 /// The device of the label and realization flop solves (the shared decision, classes label/ and realize/).
 pub mod flop_device;
 pub mod realize3;
+/// The one solve-and-stop loop.
+pub mod run;
 /// The compact storage's shared river subtrees: one shape per river deal, each card's rows.
 pub mod rivers;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -141,8 +143,18 @@ pub mod settle;
 pub mod simd;
 pub mod solver;
 pub mod tree;
+/// What each solver can do: one list for the kernels, theta-study and theta-api.
+pub mod support;
+#[cfg(test)]
+mod support_tests;
 /// Suit twins: what a reduced tree reads through a suit swap, checked by whoever reads it.
 pub(crate) mod twins;
+#[cfg(test)]
+extern crate self as theta_postflop;
+/// A 2-way game solved by the loop, as the tests in `tests/` do.
+#[cfg(test)]
+#[path = "../tests/common/two_way.rs"]
+mod two_way;
 #[cfg(test)]
 mod twins_tests;
 /// Warm start from a coarse solve: a lighter tree's regrets and strategy sums mapped onto the full tree.

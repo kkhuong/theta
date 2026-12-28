@@ -25,6 +25,7 @@
 //! [`describe`] adds what every mode call returns: `mode` and `accuracy` (the exploitability reached, as a share
 //! of the pot, and a sentence for people).
 
+use theta_runtime::gains::Rule;
 use serde_json::{json, Map, Value};
 
 /// Fast: stop when exploitability is at most this % of the pot (the owner: "about 1-2 %").
@@ -200,7 +201,7 @@ fn digits(pct: f64) -> usize {
 
 /// Adds `mode` and `accuracy` to the result of a mode call (`json`, `text` as the operation returned them).
 ///
-/// `accuracy` = `{exploitability_pct, target_pct, reached, stopped_by, text, exact_available, default_from_cache}`
+/// `accuracy` = `{exploitability_pct (the average), worst_gain, target_pct, accuracy_of (what the target is held against), reached, stopped_by, text, exact_available, default_from_cache}`
 /// (and `unstable: true` when the spike guard flagged the solve, crate::spike_guard):
 /// postflop from the solve's exploitability (a share of the pot; under a tournament model of what the pot is
 /// worth); `nash` (enumerated) from the largest exploitability of a player as a share of the pot before the
@@ -244,6 +245,9 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
         }
     });
     let mut text = accuracy_text(pct);
+    if pct.is_finite() {
+        text.push_str(" on average");
+    }
     let of = |k: &str| out.get(k).cloned().unwrap_or(Value::Null);
     let sides = json!({"exploitability_pct": pct, "worst_gain": of("worst_gain"), "weaker_side": of("weaker_side")});
     if pct.is_finite() {
@@ -252,12 +256,9 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
     if let Some(s) = run.get("simplified").filter(|s| !s.is_null()) {
         text.push_str(&format!(" (simpler tree: {})", s.get("text").and_then(Value::as_str).unwrap_or("fewer sizes")));
     }
-    if stopped == "settled" {
-        // The early stop (crate::settle "early"): the first decisions settled under the floor before the target.
-        text.push_str(&format!(" (settled before the target {} %)", target.map_or("?".into(), |t| format!("{t}"))));
-    }
-    if stopped == "time" {
-        text.push_str(&format!(" (time limit reached before the target {} %)", target.map_or("?".into(), |t| format!("{t}"))));
+    // A limit, a cancel or the early stop (crate::settle "early": the first decisions settled under the floor) came first.
+    if let Some(why) = crate::accuracy::not_reached(&run) {
+        text.push_str(&format!(" ({why})"));
     }
     // The spike guard's flag (crate::spike_guard; the text answer has its own line).
     let unstable = run.get("accuracy_warning").is_some_and(Value::is_object);
@@ -266,7 +267,13 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
     m.insert("worst_gain".into(), sides["worst_gain"].clone());
     m.insert("weaker_side".into(), sides["weaker_side"].clone());
     m.insert("target_pct".into(), json!(target));
-    m.insert("reached".into(), json!(target.is_some_and(|t| pct <= t)));
+    // By the number the solve stops by (an answer from before the setting: the mean).
+    let held = match run.get(Rule::KEY).and_then(Value::as_str) {
+        Some(r) if r == Rule::Worst.name() => sides["worst_gain"]["gain_pct"].as_f64().unwrap_or(f64::NAN),
+        _ => pct,
+    };
+    m.insert(Rule::KEY.into(), run.get(Rule::KEY).cloned().unwrap_or(json!(Rule::BEFORE)));
+    m.insert("reached".into(), json!(target.is_some_and(|t| held <= t)));
     m.insert("stopped_by".into(), json!(stopped));
     m.insert("simplified".into(), run.get("simplified").cloned().unwrap_or(Value::Null));
     if unstable {

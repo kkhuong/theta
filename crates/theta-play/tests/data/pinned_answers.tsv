@@ -1,8 +1,15 @@
 # Written by the test of the same name with PINS_UPDATE=1 (Linux x86-64). Do not edit by hand.
 play/exact/street2/coarse-true/settle-false	iterations=60	snapshots=0	pct=7.72170676804609e-1	ev0=2.1871351455840656e2	ev1=2.8128648200901546e2	strategies=08390b32b38651fe
+play/exact/street2/coarse-true/settle-false/largest-gain	iterations=60	snapshots=0	pct=7.72170676804609e-1	ev0=2.1871351455840656e2	ev1=2.8128648200901546e2	largest=8.557113845665583e-1	strategies=08390b32b38651fe
 play/exact/street3/coarse-false/settle-false	iterations=60	snapshots=0	pct=4.978537870308514e-1	ev0=2.0397150858752545e2	ev1=2.960284997109367e2	strategies=86d14265ae7011de
+play/exact/street3/coarse-false/settle-false/largest-gain	iterations=70	snapshots=0	pct=4.0119939616199646e-1	ev0=2.0411116016180978e2	ev1=2.958888447480864e2	largest=4.6038795570228785e-1	strategies=1e7c1fa23789aac6
 play/exact/street3/coarse-false/settle-true	iterations=150	snapshots=9	pct=1.2906600007077032e-1	ev0=2.044825229894322e2	ev1=2.95517467583618e2	strategies=c7ece02144d27273
+play/exact/street3/coarse-false/settle-true/largest-gain	iterations=150	snapshots=9	pct=1.2906600007077032e-1	ev0=2.044825229894322e2	ev1=2.95517467583618e2	largest=1.443303153273064e-1	strategies=c7ece02144d27273
 play/exact/street3/coarse-true/settle-false	iterations=47	snapshots=0	pct=5.412049478888662e-1	ev0=2.0135106289868247e2	ev1=2.986489313813641e2	strategies=48647dfa9298eb05
+play/exact/street3/coarse-true/settle-false/largest-gain	iterations=47	snapshots=0	pct=5.412049478888662e-1	ev0=2.0135106289868247e2	ev1=2.986489313813641e2	largest=5.562264841623176e-1	strategies=48647dfa9298eb05
 play/matrix/street1/settle-false	iterations=36	snapshots=0	exploitability=4.044971720377589e0	ev0=2.980232141755757e2	ev1=2.0197678779468202e2	strategies=c77306690e9f7d75
+play/matrix/street1/settle-false/largest-gain	iterations=36	snapshots=0	exploitability=4.044971720377589e0	ev0=2.980232141755757e2	ev1=2.0197678779468202e2	largest=4.345755722313584e0	strategies=c77306690e9f7d75
 play/matrix/street1/settle-true	iterations=272	snapshots=12	exploitability=1.1039043225738965e-1	ev0=2.976321669407895e2	ev1=2.0236783646432977e2	strategies=891ef2a519ff69d8
+play/matrix/street1/settle-true/largest-gain	iterations=272	snapshots=12	exploitability=1.1039043225738965e-1	ev0=2.976321669407895e2	ev1=2.0236783646432977e2	largest=1.2132938853480368e-1	strategies=891ef2a519ff69d8
 play/matrix/street3/settle-false	iterations=30	snapshots=0	exploitability=8.485650121624758e0	ev0=2.9591430832065925e2	ev1=2.0408570028647262e2	strategies=3885a20cc57dfb48
+play/matrix/street3/settle-false/largest-gain	iterations=30	snapshots=0	exploitability=8.485650121624758e0	ev0=2.9591430832065925e2	ev1=2.0408570028647262e2	largest=1.0310755053153343e1	strategies=3885a20cc57dfb48

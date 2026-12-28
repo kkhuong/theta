@@ -6,6 +6,8 @@
 
 #![cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 
+mod ev_bound;
+
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -92,17 +94,13 @@ fn bet_after_check(row: &Value) -> f64 {
         .sum()
 }
 
-/// Two reports of the same question. Each row's EVs within every accuracy its two solves stopped at on both sides (the
+/// Two reports of the same question. Each row's EVs within every accuracy its two solves stopped at on both sides, by the worse player (`ev_bound`) (the
 /// first solve decides how the model's numbers are fitted, the second the answer), + 0.2 % of the pot for f32.
 fn agree(a: &Value, b: &Value, what: &str) {
     assert_eq!(flops_of(a), flops_of(b), "{what}: flop order");
     for (x, y) in rows(a).iter().zip(rows(b)) {
         assert_eq!(x["weight"], y["weight"]);
-        let err = |r: &Value| {
-            f(&r["exploitability_pct"])
-                + f(&r["villain_model"]["solved_again"]["exploitability_pct"])
-        };
-        let bound = err(x) + err(y) + 0.2;
+        let bound = ev_bound::of_a_row(x) + ev_bound::of_a_row(y) + 0.2;
         assert!(
             bound < 1.6,
             "{what} {}: solved to the accuracy, {bound}",
@@ -479,14 +477,16 @@ fn the_cpu_worker_stays_on_the_cpu_where_auto_picks_the_gpu() {
 }
 
 /// Either player as the model, chip EV, rake and ICM, a model that leaves decisions free and one that fixes them all (the
-/// cases the tests above leave out, not every combination): the CPU, the GPU and both give the same EVs within the accuracy they stopped at, and the model's player bets as
+/// cases the tests above leave out, not every combination): the CPU, the GPU and both give the same EVs within the accuracy they stopped at (ICM: after as many iterations), and the model's player bets as
 /// often as the model says in the solve against him, on the GPU too.
 #[test]
 fn every_seat_and_payoff_agrees_on_every_device() {
     if !gpu() {
         return;
     }
-    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 220], "other_stacks": [90, 300]}});
+    // (Prizes: a number of iterations, as no accuracy bounds the EVs there: `ev_bound`. 120 of them: early on the rounding of f32 still sends the devices
+    // different ways, and they meet. Metal against the CPU, IP's EV: 0.297 % of the pot apart after 60, 0.021 % after 120, 0.011 % after 480.)
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 220], "other_stacks": [90, 300]}, "accuracy": 0, "max_iterations": 120});
     let rake = json!({"rake": {"fraction": 0.05, "cap": 8}});
     let (free, fixed) = (leaves_decisions_free(), fixes_every_decision());
     for (what, extra, player, model) in [
@@ -507,6 +507,15 @@ fn every_seat_and_payoff_agrees_on_every_device() {
             report(&a)
         };
         let what = format!("{what}, {} as {player}", model["name"]);
+        if what.starts_with("ICM") {
+            // Its stop by the accuracy, which the comparison leaves out.
+            for device in ["gpu", "both"] {
+                let mut a = small(device, model.clone());
+                (a["villain_model"]["player"], a["flops"]) = (json!(player), json!(["Kh7d2c", "QsQd6h", "9s8s4d"]));
+                (a["spot"]["equity"], a["spot"]["table"]) = (extra["equity"].clone(), extra["table"].clone());
+                ev_bound::arrived(&report(&a), f(&a["spot"]["accuracy"]), &format!("{what}, {device}"));
+            }
+        }
         let (cpu, gpu, both) = (of("cpu"), of("gpu"), of("both"));
         assert!(
             f(&both["run_device"]["flops_by_device"]["gpu"]) >= 1.0,
@@ -523,11 +532,7 @@ fn every_seat_and_payoff_agrees_on_every_device() {
         for r in [&gpu, &both] {
             assert_eq!(flops_of(&cpu), flops_of(r), "{what}");
             for (x, y) in rows(&cpu).iter().zip(rows(r)) {
-                let err = |v: &Value| {
-                    f(&v["exploitability_pct"])
-                        + f(&v["villain_model"]["solved_again"]["exploitability_pct"])
-                };
-                let bound = err(x) + err(y) + 0.2;
+                let bound = 0.2 + if what.starts_with("ICM") { 0.0 } else { ev_bound::of_a_row(x) + ev_bound::of_a_row(y) };
                 for p in ["oop", "ip"] {
                     let gap = (f(&x[p]["ev"]) - f(&y[p]["ev"])).abs() / worth;
                     println!(

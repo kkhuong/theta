@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// The plan of `game` (after `subtree_plan::prepare_full`; `order` its pre-order) and exact bunching's tables, a
+/// The plan of `game` (after `subtree_plan::prepare`; `order` its pre-order) and exact bunching's tables, a
 /// terminal's board matrix in its record's `roff` (unused by terminals otherwise).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool, parallel: Option<usize>, tier: Option<(usize, usize)>, row: usize) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {

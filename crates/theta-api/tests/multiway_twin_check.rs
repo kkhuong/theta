@@ -1,6 +1,6 @@
 //! The suit check of the multiway solver (results/twin_check_multiway_2026-12-25): a gain measured on a tree with suits reduced is the gain of
 //! the same answer with every suit written out, whether or not suit twins play alike, for 2, 3 and 4 players; and every kind of solve that
-//! `twins::tested` lets use the reduction is solved here. No ante in any spot: the dead money is the pot.
+//! `support::untested` lets use the reduction is solved here. No ante in any spot: the dead money is the pot.
 
 mod iso_true;
 use iso_true::{bounty, expand, icm, twin_gap, worst};
@@ -10,7 +10,7 @@ use theta_postflop::bunching::{Bunching, BunchingMethod, Counting};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{build_without_sums, Algorithm, Game};
 use theta_postflop::multiway::tree::{Lock, Node};
-use theta_postflop::multiway::twins::{tested, Ask, Payoff};
+use theta_postflop::support::{untested, Ask, Method, Payoff, Rows};
 
 const NAMES: [&str; 4] = ["SB", "BB", "CO", "BTN"];
 const RANGES: [&str; 4] = ["AA,KQ,QJ,99", "QJ,JT,77,AJ", "AQ,QT,88", "KK,AJ,T9"];
@@ -254,7 +254,7 @@ fn solves_without_the_tie_report_what_they_give_up() {
     }
 }
 
-/// Every kind of solve `tested` lets use the reduction: twins equal to the bit after a few iterations, no card walked on its own, and the numbers those of the
+/// Every kind of solve `support::untested` lets use the reduction: twins equal to the bit after a few iterations, no card walked on its own, and the numbers those of the
 /// full tree. (The list and this test go through the same values: what is on it has been solved.)
 #[test]
 fn every_solve_on_the_list_is_tested() {
@@ -265,8 +265,9 @@ fn every_solve_on_the_list_is_tested() {
             let algorithm = Algorithm::parse(name).unwrap();
             for payoff in [Payoff::Chips, Payoff::Rake, Payoff::Tournament] {
                 for (packed, low_memory, bunching) in (0..8).map(|b| (b & 1 > 0, b & 2 > 0, b & 4 > 0)) {
-                    let ask = Ask { players, kind: Kind::Fast, algorithm, packed: Some(packed), low_memory, payoff, bunching };
-                    if tested(&ask).is_err() {
+                    let rows = if packed { Rows::Sixteen } else { Rows::F32 };
+                    let ask = Ask { players, rows, sums: !low_memory, method: Method::Many(algorithm), payoff, bunching: bunching.then_some(BunchingMethod::Marginal), ..Ask::PLAIN };
+                    if untested(&ask).is_some() {
                         refused += 1;
                         continue;
                     }

@@ -70,7 +70,7 @@ fn game(board: &str, storage: &str, extra: &str, iso: bool) -> Game {
 }
 
 /// Sets twins apart as a careless writer would: before the river, every third hand's rows move one action on.
-fn part(g: &mut Game) {
+pub(crate) fn part(g: &mut Game) {
     fn turn<T: Copy>(row: &mut [T], k: usize) {
         if row.is_empty() {
             return;

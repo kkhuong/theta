@@ -2,6 +2,7 @@
 //! Long matches (self-play, fixed bots) are `#[ignore]`d: `cargo test --release -p theta-play
 //! --test play -- --ignored --nocapture` (results/play_2026-12-14.md).
 
+use theta_runtime::gains::{Rule, Target};
 use serde_json::json;
 use theta_play::session::{Session, Settings, HUMAN, THETA};
 use theta_play::{auto_move, rules::Move};
@@ -212,6 +213,11 @@ use theta_play::exact::{size_pct, ExactGame};
 use theta_play::rules::{AnteType, Structure, Table};
 use theta_play::tree::Step;
 
+/// The matrix game alone, without the settled-root check.
+fn solve_matrix(g: &mut theta_preflop::play_matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, String> {
+    theta_play::solve::run(g, target, rule, most, deadline, every, &mut theta_postflop::settle::Settle::new(theta_postflop::settle::SettleConfig::OFF))
+}
+
 /// A river spot: 20bb stacks checked to the river (seat 0 on the button, seat 1 out of position).
 fn river_root() -> Table {
     let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
@@ -280,15 +286,47 @@ fn a_nan_payoff_ends_the_solve_with_an_error() {
     let (root, r) = (river_root(), wide());
     let mut exact = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
     assert!(break_first_fold(&mut exact.game.root));
-    assert!(exact.solve(0.1, 200, None).unwrap_err().contains("the exploitability is NaN"));
-    assert_eq!(exact.game.iteration, 10);
+    for (rule, what) in [(Rule::Average, "the exploitability is NaN"), (Rule::Worst, "a player's best-response gain (2 of 2) is NaN")] {
+        let e = exact.solve(Target { pct: 0.1, rule }, 200, None).unwrap_err();
+        assert!(e.contains(what), "{e}");
+    }
+    assert_eq!(exact.game.iteration, 20, "each at its first check");
+    // A share of no pot is no number either: it ran to the limit and returned it until 2026-12-28.
+    let mut none = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
+    none.game.cfg.pot = 0.0;
+    assert!(none.solve(0.1, 200, None).unwrap_err().contains("not a finite number"));
+    assert_eq!(none.game.iteration, 10);
     let menu = Menu { bets: vec![0.75], raises: vec![0.6], cap: 2 };
     let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_: &Table| 0.0);
     let mut flop = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
     flop.game.nodes.iter_mut().filter(|n| n.player.is_none()).for_each(|n| n.pot = f64::NAN);
-    assert!(flop.solve_settled(0.1, 200, None, 4, &mut Settle::new(SettleConfig::OFF)).unwrap_err().contains("the exploitability is NaN"));
-    assert!(flop.game.solve(0.1, 200, None, 4).is_err());
+    assert!(theta_play::solve::run(&mut flop, 0.1, Rule::Average, 200, None, 4, &mut Settle::new(SettleConfig::OFF)).unwrap_err().contains("the exploitability is NaN"));
+    assert!(solve_matrix(&mut flop.game, 0.1, Rule::Average, 200, None, 4).is_err());
     assert_eq!(flop.game.iteration, 8);
+}
+
+/// A street that was solved, nodelocked and solved on: the averages start again, so the count goes back under the loop. The answer is that of the same
+/// iterations by hand; and with the limit reached already nothing starts again, for nothing would follow.
+#[test]
+fn a_street_solves_on_after_a_nodelock() {
+    let (root, r) = (river_root(), wide());
+    let new = || {
+        let mut g = ExactGame::build(&root, [&r, &r], &[], true).unwrap();
+        (0..25).for_each(|_| g.game.iterate());
+        let mut s = g.strategy("r:0").unwrap();
+        s.reverse();
+        g.game.lock_strategy("r:0", &s, None).unwrap();
+        g
+    };
+    let (mut a, mut b) = (new(), new());
+    let now = a.solve(Target { pct: 0.0, rule: Rule::Worst }, 43, None).unwrap();
+    while b.game.iteration < 43 || b.game.iteration == 25 {
+        b.game.iterate();
+    }
+    let pct = |g: &ExactGame| g.game.gains(Rule::Worst, false).reached().pct_of(g.game.cfg.pot);
+    assert_eq!((a.game.iteration, now, a.game.ev_fast()), (43, pct(&b), b.game.ev_fast()));
+    let (mut a, b) = (new(), new());
+    assert_eq!((a.solve(Target { pct: 0.0, rule: Rule::Worst }, 25, None).unwrap(), a.game.iteration), (pct(&b), 25));
 }
 
 #[test]
@@ -296,7 +334,7 @@ fn resolving_with_the_blueprints_sizes_reproduces_it() {
     let root = river_root();
     let r = wide();
     let mut a = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
-    let ex_a = a.solve(0.1, 2000, None).unwrap();
+    let ex_a = a.solve(0.1, 2000, None).unwrap().average;
     // OOP (seat 1) bets 75% (1000 into... pot 500: 375); theta (seat 0) answers.
     let bet = Step {
         seat: 1,
@@ -314,7 +352,7 @@ fn resolving_with_the_blueprints_sizes_reproduces_it() {
     let mut b = ExactGame::build(&root, [&r, &r], &[(1, false, pct)], false).unwrap();
     let s_root = a.strategy("r:0").unwrap();
     b.game.lock_strategy("r:0", &s_root, None).unwrap();
-    let ex_b = b.solve(0.1, 2000, None).unwrap();
+    let ex_b = b.solve(0.1, 2000, None).unwrap().average;
     let pb = b.path(&line).unwrap();
     // River equilibria are not unique hand by hand (indifferent hands mix either way), so
     // compare what is: the reply's action frequencies over the range and the game value.
@@ -359,7 +397,7 @@ fn an_off_tree_size_is_solved_exactly() {
     assert!(a.path(&line).is_none());
     let (raise, pct) = size_pct(&root, 260);
     let mut b = ExactGame::build(&root, [&r, &r], &[(1, raise, pct)], false).unwrap();
-    let ex = b.solve(0.3, 2000, None).unwrap();
+    let ex = b.solve(0.3, 2000, None).unwrap().average;
     let p = b.path(&line).expect("the exact size is in the new tree");
     assert!(ex < 0.5, "exploitability {ex}% of the pot");
     // theta's (IP) defence against 52% sits between its defence against 33% and 75%.
@@ -457,12 +495,12 @@ fn depth_limited_flop_against_the_full_tree() {
             &|t: &Table| tree::leaf_discount(t, FLOP_DISCOUNT),
         );
         let mut f = FlopGame::new(root.board(), [&ranges[0], &ranges[1]], tr, 1).unwrap();
-        let ex_dl = f.game.solve(pot * 0.005, 1000, None, 10).unwrap();
+        let ex_dl = solve_matrix(&mut f.game, pot * 0.005, Rule::Average, 1000, None, 10).unwrap().average;
         let dl_ms = t0.elapsed().as_millis();
         let mut full = ExactGame::build(&root, [&ranges[0], &ranges[1]], &[], false).unwrap();
         let mb = full.game.memory_bytes() >> 20;
         let t1 = std::time::Instant::now();
-        let ex_full = full.solve(0.3, 2000, None).unwrap();
+        let ex_full = full.solve(0.3, 2000, None).unwrap().average;
         let full_ms = t1.elapsed().as_millis();
         let v_full = full.game.ev_fast();
         for seat in [0usize, 1] {
@@ -732,11 +770,11 @@ mod safe {
         let xmove = Move::RaiseTo(x);
         // The full game, with the off-tree size: solved exactly as the reference.
         let mut g = game(&root, build(&root, &[(vec![], xmove)]), ranges);
-        g.game.solve(pot * 0.0002, 4000, None, 50).unwrap();
+        solve_matrix(&mut g.game, pot * 0.0002, Rule::Average, 4000, None, 50).unwrap();
         let v_star = g.game.ev()[HUMAN];
         // The blueprint: the same game without the size.
         let mut b = game(&root, build(&root, &[]), ranges);
-        b.game.solve(pot * 0.0005, 4000, None, 50).unwrap();
+        solve_matrix(&mut b.game, pot * 0.0005, Rule::Average, 4000, None, 50).unwrap();
         let gx = g.tree.moves[0].iter().position(|m| *m == xmove).unwrap();
         let gx_node = g.game.nodes[0].children[gx];
         // The nearest in-tree size (by ratio) for translation and the unsafe range.
@@ -837,7 +875,7 @@ mod safe {
             } else {
                 2000
             };
-            m.solve(pot * 0.0005, cap, None, 50).unwrap();
+            solve_matrix(&mut m, pot * 0.0005, Rule::Average, cap, None, 50).unwrap();
             (m, t0.elapsed().as_millis())
         };
         for (name, kind, tr) in [
@@ -1304,7 +1342,7 @@ fn a_deadline_between_checks_measures_the_answer() {
             break;
         }
         let mut g = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
-        let ex = g.solve(0.0, 100_000, Some(Instant::now() + Duration::from_millis(ms))).unwrap();
+        let ex = g.solve(0.0, 100_000, Some(Instant::now() + Duration::from_millis(ms))).unwrap().average;
         let true_ex = g.game.exploitability_fast().0 / g.game.cfg.pot * 100.0;
         let it = g.game.iteration;
         assert_eq!(ex.to_bits(), true_ex.to_bits(), "exact: stopped at {it}");
@@ -1318,7 +1356,7 @@ fn a_deadline_between_checks_measures_the_answer() {
         let mut g = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
         let mut off = Settle::new(SettleConfig::OFF);
         let end = Instant::now() + Duration::from_millis(ms);
-        let ex = g.solve_settled(0.0, 100_000, Some(end), 4, &mut off).unwrap();
+        let ex = theta_play::solve::run(&mut g, 0.0, Rule::Average, 100_000, Some(end), 4, &mut off).unwrap().average;
         let it = g.game.iteration;
         assert_eq!(ex.to_bits(), g.game.exploitability().to_bits(), "matrix: stopped at {it}");
         matrix += (it > 4 && !it.is_multiple_of(4)) as u32;

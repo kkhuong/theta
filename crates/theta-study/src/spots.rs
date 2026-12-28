@@ -26,13 +26,14 @@ mod engine;
 pub mod exploit;
 pub(crate) mod faults;
 use theta_runtime::fault::said;
+use theta_runtime::gains::Rule;
 use theta_postflop::check_timing::CheckTiming;
 mod head_start;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
 pub mod icm;
 pub mod storage;
-mod weight;
+pub(crate) mod weight;
 use weight::kernel_options;
 mod resolve;
 mod saving;
@@ -68,6 +69,11 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod setup;
 pub use setup::model_lock_bytes;
+mod solving;
+use solving::run_solver_loop;
+mod stop_rule;
+pub use stop_rule::stop_by;
+use stop_rule::{fast_question, is_fast};
 use setup::{configure, set_up_tree, TreeSetup};
 mod upi;
 pub use upi::{upi, upi_schema};
@@ -162,6 +168,8 @@ struct Spot {
     inputs: Option<Arc<resolved::Inputs>>,
     /// How the solve of the file it was opened from ran (`pace`).
     pace: Option<pace::Pace>,
+    /// What its solves hold their accuracy against, as asked ([`Spot::stops_by`]).
+    rule: Rule,
 }
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
@@ -176,6 +184,8 @@ struct FastRun {
     done: u64,
     tree: Value,
     estimate: Option<Value>,
+    /// `run.bunching`: how the folded players counted, and what it warns of.
+    bunching: Value,
 }
 
 /// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
@@ -650,6 +660,8 @@ struct SolveArgs {
     #[serde(default)]
     accuracy: Option<f64>,
     #[serde(default)]
+    accuracy_of: Option<Rule>,
+    #[serde(default)]
     max_iterations: Option<u64>,
     #[serde(default)]
     check_every: Option<u64>,
@@ -748,6 +760,7 @@ use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
+use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -846,7 +859,8 @@ pub fn solve_schema() -> Value {
                        "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for chip EV or tournament payoffs, without bunching or with method marginal or exact (separable: the CPU) (the suit-isomorphic tree as the CPU builds it; the full tree with exact bunching or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with exact bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, lowmem / compact / 16bit, nodelocks; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the CPU (nodelocked: the device of the same tree without nodelocks), and run.device_note says so. A solve after postflop_lock or postflop_play_as_model is chosen again, for its nodelocked class. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills the blinds, rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
-            "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
+            "accuracy_of": crate::accuracy::schema(),
+            "accuracy": {"type": "number", "description": "Stop when both players' mistakes (accuracy_of) are at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
             "max_iterations": {"type": "integer", "description": "Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
             "check_timing": {"type": "string", "enum": ["predict", "fixed"], "description": "Without check_every: predict (the default, else THETA_CHECK_TIMING) leaves out the checks before the target the exploitability trend predicts (the same stopping check or a later one, never an earlier one); fixed checks after every chunk of a quarter of the iterations, 10 to 50 (as before 2026-12-22)."},
@@ -860,7 +874,7 @@ pub fn solve_schema() -> Value {
             "cfr_variant": {"type": "string", "enum": ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "auto",
                             "description": "With algorithm theta (CPU): the CFR variant. auto: t^4 (dcfr-g4) on turns and on flops with an SPR of 1 or more (stack / pot); t^2 (dcfr) on flops with an SPR under 1 and on rivers, and on every flop in HRC mode (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with, where its file says it. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
-                      "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly."},
+                      "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Always off with cfr_variant linear, which converges far more slowly with it, and with iro-prm+, which skips no actions (the answer's warnings say so where you asked for it). Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
@@ -954,7 +968,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     // On (`Some`): the folded players and the method (`inputs::resolve` put them there); off, or not known: None.
     let bunching = folded_of(a)?;
-    let exact_bunching = bunching::is(bunching, theta_postflop::bunching::BunchingMethod::Exact);
     if bunching.is_some() && !fast {
         return Err("bunching needs algorithm \"theta\" (the default): the Pio walks do not model it".into());
     }
@@ -1027,30 +1040,42 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
         }
         let board_cards = board.split_whitespace().collect::<String>().len() / 2;
-        // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
-        let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
+        // What the solve is made of, for the list of what each solver can do (theta-postflop `support`); `gpu`: where a GPU would run it.
+        let theta_postflop::kernel::KernelOptions { variant, prune, last_iterate } = kernel;
+        let made_of = Ask {
+            rows: match storage {
+                Storage::F32 => Rows::F32,
+                Storage::Sixteen => Rows::Sixteen,
+                Storage::Compact => Rows::Compact,
+                Storage::CompactAvg => Rows::CompactSums,
+            },
+            sums: !last_iterate,
+            method: Method::Two(variant),
+            prune: prune.is_some(),
+            payoff: if payoffs.is_some() { Payoff::Tournament } else { Payoff::Chips },
+            bunching: bunching.and_then(|b| bunching::method(b).ok().flatten()),
+            ..Ask::PLAIN
+        };
+        let gpu = if requested == "both" { Solver::Split } else { Solver::Cubecl };
+        let refused = |about| refusal_about(&made_of, gpu, about);
         // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
         // with exact bunching and on device both (the CPU+GPU split), which expand it (CubeCL too since 2026-12-22, 16 bits since 2026-12-25).
-        let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, device::keeps_reduced_trees());
+        let gpu_reduced = isomorphic && keeps_reduced(made_of.bunching, gpu);
         let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, freed: cost.freed, asks: requested != "cpu", limit_mb };
         let gpu_need = counted.need(gpu_reduced, requested == "both");
         // What names the class: the tree's size, not this process's memory for it.
         let size = |reduced| theta_postflop::estimate::size_bytes(device::gpu_tree_bytes(&est, reduced) as u64, est.hands, board_cards, est.threads);
-        // The 16-bit storage on the GPU: its tree and the working rows; where the GPU cannot take it, the CPU with the reason.
-        let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
         // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
-        let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)".to_string()));
-        let cpu_why = cpu_why.or_else(|| {
+        let cpu_why = refused(About::Storage).or_else(|| {
             device::gpu_locks_why((gpu_need.bytes + cost.held) as f64, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
         });
         let mut device = choose_device(
             if cpu_why.is_some() { Some("cpu") } else if a.opened.is_some() { Some(requested.as_str()) } else { a.device.as_deref() },
             fast,
-            bunching,
+            &made_of,
             size(gpu_reduced),
             limit_mb,
             board_cards,
-            payoffs.is_some(),
             counted.storage(),
             gpu_need,
             cost.held,
@@ -1074,15 +1099,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             device.again.full_bytes = size(false);
             device.again.needs[1] = counted.need_expanded();
         }
-        let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
-        if !sums_on_gpu && !li_on_gpu {
-            let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact)";
+        if let Some(why) = refused(About::Method) {
             if let Some(d) = asked.filter(|_| strict) {
                 return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
             }
-            let again = device::Again { gpu_why: Some(why.into()), ..device.again.clone() };
+            let again = device::Again { gpu_why: Some(why.clone()), ..device.again.clone() };
             if device.gpu {
-                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, warning: asked.and_then(|_| device::loud(&why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
             }
             device.again = again;
         }
@@ -1170,7 +1193,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, inputs: Some(inputs), payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, rule: a.accuracy_of.unwrap_or_default(), inputs: Some(inputs), payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1281,7 +1304,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, inputs: Some(inputs),
+        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, rule: a.accuracy_of.unwrap_or_default(), inputs: Some(inputs),
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
@@ -1308,15 +1331,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
     if quick && run.get("spike_guard").is_none() {
-        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
+        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned(), bunching: run["bunching"].clone() });
     }
-    let mut warnings = spot.payoffs.as_ref().map(|p| p.warnings.clone()).unwrap_or_default();
-    if !fast && a.stack >= 1.0 && a.stack.fract() != 0.0 {
-        warnings.push(format!(
-            "stack {}: Pio's algorithms build whole chips (UPI's set_eff_stack), so the all-in is {}; give amounts in smaller units or use algorithm \"theta\" for the exact stack",
-            a.stack, tree_stack_of(a.stack)
-        ));
-    }
+    let warnings = notes::warnings(&spot, a)?;
     Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
 }
 
@@ -1412,6 +1429,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "ante", json!(a.ante));
     opt(m, "ante_type", json!(a.ante_type));
     opt(m, "accuracy", json!(a.accuracy));
+    // (Not `accuracy_of`: `Spot::rule` has it and a file's `target` says it. An older Theta refuses a name it does not know here.)
     opt(m, "max_iterations", json!(a.max_iterations));
     opt(m, "algorithm", json!(a.algorithm));
     opt(m, "isomorphic", json!(a.isomorphic));
@@ -1422,7 +1440,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "device", json!(a.device));
     opt(m, "gpu_share", json!(a.gpu_share));
     opt(m, "cfr_variant", json!(a.cfr_variant));
-    opt(m, "prune", json!(a.prune));
+    opt(m, "prune", json!(a.prune.map(|p| p && weight::asked_in_vain(a).is_none())));
     opt(m, "low_memory", json!(a.low_memory));
     opt(m, "storage", json!(a.storage));
     opt(m, "mode", json!(a.mode));
@@ -1444,7 +1462,7 @@ fn saved_meta(mut meta: Value) -> Value {
     meta
 }
 
-/// Iterates until exploitability is at most `accuracy`% of the pot, `max` more iterations are
+/// Iterates until the number the spot stops by ([`Spot::stops_by`]) is at most `accuracy`% of the pot, `max` more iterations are
 /// done, or the operation is cancelled. Reports progress between chunks.
 fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>, handle: Option<&str>) -> Result<Value, String> {
     // Looks and the spike guard as the spot's solve had them.
@@ -1471,25 +1489,6 @@ struct RunLimits {
     spike_grace: Option<f64>,
     /// `settle` (crate::settle; None: off).
     settle: Option<Value>,
-}
-
-/// Whether the call asks for Fast mode (crate::mode).
-fn is_fast(a: &SolveArgs) -> Result<bool, String> {
-    Ok(match a.mode.as_deref() {
-        None => false,
-        Some(m) => crate::mode::Mode::parse(m)? == crate::mode::Mode::Fast,
-    })
-}
-
-/// A spec without what only the mode decides: the question a Default call of the same spot asks.
-fn fast_question(spec: &Value) -> Value {
-    let mut q = spec.clone();
-    if let Some(m) = q.as_object_mut() {
-        for k in ["mode", "accuracy", "time_limit", "check_every"] {
-            m.remove(k);
-        }
-    }
-    q
 }
 
 /// Seconds theta's estimate gives a solve of `a` to `accuracy` (the tree is counted, not built).
@@ -1623,289 +1622,6 @@ fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, 
     Ok(run)
 }
 
-/// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
-fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, gpu_failed: Option<String>) -> Result<Value, Stopped> {
-    use theta_postflop::convergence::{Ending, Guard, Limit, State};
-    use theta_postflop::check_timing::CheckPlan;
-    use theta_postflop::settle::Settle;
-    let RunLimits { accuracy, max, check_every, ref check_timing, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
-    let control = theta_runtime::control::current();
-    // Whether another solve of this process overlaps this one (device::observe_solve learns only from lone solves).
-    let ticket = device::SolveTicket::start();
-    let started = Instant::now();
-    let mut done = start_at;
-    let mut timed_out = false;
-    let mut cancelled = false;
-    let mut results = spot_results(spot)?;
-    // Chip EV: a share of the pot. A tournament model: a share of what the two players' stacks are worth.
-    let scale = spot.scale;
-    let target = accuracy.max(0.0) / 100.0 * scale;
-    // The spike guard (crate::spike_guard): on by default when the answer is the last iterate. Its checks are
-    // this loop's (`done` counts from `start_at`), so a continued run's checks follow on.
-    let last_iterate = spot.fast && spot.engine.last_iterate();
-    let typed = json!({"check_every": check_every, "check_timing": check_timing, "spike_guard": spike_guard, "spike_grace": spike_grace});
-    let pace = pace::Pace::of(&typed, spot.pace.as_ref(), last_iterate)?;
-    let mut guard = Guard::new(crate::spike_guard::config(last_iterate, Some(pace.spike_guard), Some(pace.spike_grace))?, accuracy.max(0.0));
-    // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
-    let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
-    let tracked: Vec<String> = if settle.on() { tracked_decisions(spot, settle.config.early) } else { vec![] };
-    // When to check (theta_postflop::check_timing): the plain spacing stays the grid of chunks; the plan leaves out
-    // grid points before the predicted target. A call's own `check_every` and the settled-root check (its window
-    // needs the checks) keep every grid point; `check_timing: "fixed"` (or THETA_CHECK_TIMING=fixed) forces it.
-    let own_spacing = matches!(pace.check_every, pace::Every::Iterations(_));
-    let timing = if own_spacing || settle.on() { CheckTiming::Fixed } else { CheckTiming::parse(Some(&pace.check_timing))? };
-    let mut plan = CheckPlan::new(timing, accuracy.max(0.0));
-    let grid = |done: u64| pace.check_every.after(done);
-    // Iterations past the last check (the results are then those of the last check).
-    let mut stale = false;
-    let mut stopped_early = false;
-    let mut target_at: Option<u64> = None;
-    // Per check: [iterations, ms since the start, ms spent iterating (the checks' exploitability walks left out)].
-    let mut timeline: Vec<Value> = Vec::new();
-    let mut iterate_ms = 0.0f64;
-    // The limits now: `max` and `time_limit`, unless the guard extends them.
-    let (mut cap, mut clock) = (max, time_limit);
-    let mut est: Option<Value> = None;
-    let seats = bunching::two_seats(&spot.spec);
-    let report = |done: u64, cap: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>, guard: &Guard, settle: &Settle, warning: Option<Value>| {
-        if let Some(p) = control.as_ref().and_then(|c| c.progress.clone()) {
-            let ms = started.elapsed().as_millis() as u64;
-            let pct = r.exploitability / scale * 100.0;
-            let mut m = json!({
-                "phase": "postflop", "building": false, "handle": handle,
-                "status": format!("Iteration {done}: exploitable for {pct:.3}% of the pot"),
-                "deals": done, "total": cap, "fraction": if cap > 0 { (done as f64 / cap as f64).min(1.0) } else { 1.0 },
-                "elapsed_ms": ms, "deals_per_second": if ms > 0 { done as f64 * 1000.0 / ms as f64 } else { 0.0 },
-                "iterations": done, "exploitability": r.exploitability, "exploitability_pct": pct,
-                "ev": r.ev, "done": finished, "cancelled": cancelled, "estimate": est,
-                // The last 100 checks (all of them are in the result): a report per chunk must stay small.
-                "checks": crate::spike_guard::checks_json(&guard.checks()[guard.checks().len().saturating_sub(100)..]),
-                "checks_total": guard.checks().len(),
-            });
-            crate::worst_gain::put(&mut m, r.gain, scale, &seats);
-            m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot{}", crate::worst_gain::beside(&m, 3)));
-            if let Some(s) = guard.state() {
-                m["convergence"] = json!(s.name());
-            }
-            if let Some(e) = guard.extension() {
-                m["spike_guard"] = json!({"limit": e.limit.name(), "at_iteration": e.at_iteration, "max_iterations": e.max_iterations, "max_seconds": e.max_secs});
-            }
-            if let Some(w) = warning {
-                m["accuracy_warning"] = w;
-            }
-            if let Some(v) = settle.last().filter(|_| settle.on()) {
-                m["settle"] = json!({"settled": v.settled, "movement_pp": v.movement_pp});
-            }
-            p(&m);
-        }
-    };
-    // The GPU or both, when the spot was built for it (node locks on the GPU; a refusal, or a lock under device both,
-    // moves it to the CPU, with the reason).
-    let (mut gpu, mut both) = if gpu_failed.is_some() {
-        spot.device.solve_note = gpu_failed;
-        (None, None)
-    } else if spot.fast && max > 0 {
-        device::start(spot)?
-    } else {
-        (None, None)
-    };
-    let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
-    while done < cap && !(done > 0 && results.held <= target && settle.may_stop_at_target()) {
-        if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
-            cancelled = true;
-            break;
-        }
-        if done > start_at && clock.is_some_and(|t| started.elapsed().as_secs_f64() >= t) {
-            // The clock ran out: the guard keeps going through a spike (once), else stop.
-            if guard.extend(Limit::Time, done, started.elapsed().as_secs_f64(), max, time_limit) {
-                cap = guard.iteration_cap(cap);
-                clock = guard.time_cap(time_limit);
-            } else {
-                timed_out = true;
-                break;
-            }
-        }
-        let chunk = guard.spacing(grid(done)).min(cap - done);
-        let after = done + chunk;
-        // The spike guard needs dense checks before a limit: the last quarter of the iteration or the time limit.
-        if guard.config.on && (after.saturating_mul(4) >= cap.saturating_mul(3) || clock.is_some_and(|t| started.elapsed().as_secs_f64() >= 0.75 * t)) {
-            plan.dense();
-        }
-        // A check at the limit, while the guard extends, and where the plan says (a cancel or the clock running out
-        // during the chunk also make it one, below).
-        let planned = after >= cap || guard.extending() || plan.due(after, after + guard.spacing(grid(after)));
-        if est.is_none() {
-            // The estimate is in the first progress report, before any iteration.
-            est = memory.clone();
-            report(done, cap, &results, false, false, &est, &guard, &settle, None);
-        }
-        let iter_started = Instant::now();
-        let step = if let Some(b) = both.as_mut() {
-            spot.engine.both_iterate(b, chunk)
-        } else if let Some(g) = gpu.as_mut() {
-            spot.engine.gpu_iterate(g, chunk, planned)
-        } else if spot.fast {
-            spot.engine.fast_iterate(chunk, spot.threads)
-        } else {
-            spot.engine.iterate(chunk)
-        };
-        iterate_ms += iter_started.elapsed().as_secs_f64() * 1000.0;
-        if gpu.is_some() || both.is_some() {
-            step.map_err(Stopped::GpuFailed)?;
-        } else {
-            step?;
-        }
-        let check = planned || control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) || clock.is_some_and(|t| started.elapsed().as_secs_f64() >= t);
-        if !check {
-            // Not a check: the next chunk (the progress report keeps the last check's numbers).
-            done = after;
-            stale = true;
-            report(done, cap, &results, false, false, &est, &guard, &settle, None);
-            continue;
-        }
-        if !planned {
-            // The GPU's rows into the game for the check (the chunk left them on the GPU; both syncs every chunk).
-            if let Some(g) = gpu.as_mut() {
-                spot.engine.gpu_sync(g).map_err(Stopped::GpuFailed)?;
-            }
-        }
-        stale = false;
-        results = spot_results(spot)?;
-        // The CPU's own check of the strategy the GPU left: a number, or the rows hold something that is none.
-        if (gpu.is_some() || both.is_some()) && !(results.exploitability.is_finite() && results.ev.iter().all(|x| x.is_finite())) {
-            return Err(Stopped::GpuFailed(format!("its strategy's exploitability is not a number ({})", results.exploitability)));
-        }
-        // Once per check: a NaN or an infinity ends the solve with an error, never with a result.
-        let v = [results.ev[0], results.ev[1], results.mes[0], results.mes[1], results.exploitability, results.held, spot.gaps[0], spot.gaps[1]];
-        theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v)?;
-        done = after;
-        let state = guard.record(done, results.held / scale * 100.0);
-        plan.measured(guard.checks(), guard.spacing(grid(done)));
-        timeline.push(json!([done, (started.elapsed().as_secs_f64() * 1000.0).round(), iterate_ms.round()]));
-        if settle.on() {
-            let freqs = tracked.iter().map(|p| decision_frequencies(spot, p)).collect();
-            settle.record(done, freqs, state == State::Spike);
-            if target_at.is_none() && results.held <= target {
-                target_at = Some(done);
-            }
-        }
-        report(done, cap, &results, false, false, &est, &guard, &settle, None);
-        if guard.settled() {
-            break;
-        }
-        // The early stop (crate::settle "early"): settled under the floor, before the target.
-        if results.held > target && settle.stop_early(results.held / scale * 100.0) {
-            stopped_early = true;
-            break;
-        }
-        // The iteration limit in a spike: the guard keeps going (once).
-        if done >= cap && results.held > target && guard.extend(Limit::Iterations, done, started.elapsed().as_secs_f64(), max, time_limit) {
-            cap = guard.iteration_cap(cap);
-            clock = guard.time_cap(time_limit);
-        }
-    }
-    if let Some(g) = gpu.take() {
-        spot.engine.gpu_finish(g).map_err(Stopped::GpuFailed)?;
-    }
-    // Both: the share it ran at and why it calibrated or clamped, before the run is handed back.
-    let both_info = both.as_ref().map(device::both_info);
-    if let Some(b) = both.take() {
-        spot.engine.both_finish(b).map_err(Stopped::GpuFailed)?;
-    }
-    if stale {
-        // Stopped between checks (a cancel just after a chunk): the answer's numbers are those of its strategy.
-        results = spot_results(spot)?;
-    }
-    let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
-    let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
-    report(done, cap, &results, true, cancelled, &est, &guard, &settle, warning.clone());
-    spot.results = results;
-    spot.iterations = spot.engine.iteration().unwrap_or(spot.iterations + done - start_at);
-    let mut run = json!({
-        "iterations": done,
-        "total_iterations": spot.iterations,
-        "elapsed_ms": started.elapsed().as_millis() as u64,
-        "target_exploitability_pct": accuracy,
-        "converged": results.held <= target,
-        "cancelled": cancelled,
-        // Also where no iteration ran (max_iterations 0): the storage the tree is in.
-        "estimate": est.or(memory),
-        "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
-        "device_note": spot.device.solve_note.as_ref().or(spot.device.current().note.as_ref()),
-        "checks": crate::spike_guard::checks_json(&gr.checks),
-        "check_times": timeline,
-        "iterate_ms": iterate_ms.round(),
-    });
-    engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
-    // A nodelocked solve counts for its own class (`device::start`), never for the open spot's; asked for by name it has none.
-    if spot.fast && !cancelled && (spot.device.now.is_some() || !spot.engine.has_nodelocks()?) {
-        let (used, tuned) = device::solve_threads(spot.threads);
-        let representative = device::representative(used, tuned, ticket.alone());
-        device::observe_solve(spot.device.current(), on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
-    }
-    // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
-    let device_warning = spot.device.solve_note.as_deref().and_then(|n| device::loud(n.trim_start_matches("solved on the CPU: "))).or_else(|| spot.device.current().warning.clone());
-    if let Some(w) = device_warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
-        run["device_warning"] = json!(w);
-        device::warn_once(w);
-    }
-    // The CFR variant (and so the averaging weight) the solve ran.
-    if let Some(v) = weight::named(spot)? {
-        run["cfr_variant"] = json!(v);
-    }
-    if let Some((share, note, units)) = both_info {
-        run["gpu_share"] = json!((share as f64 * 1000.0).round() / 1000.0);
-        run["gpu_units"] = json!({"gpu": units.0, "all": units.1});
-        if let Some(n) = note {
-            run["device_note"] = json!(match run["device_note"].as_str() {
-                Some(before) => format!("{before}; {n}"),
-                None => n,
-            });
-        }
-    }
-    if let Some(x) = crate::spike_guard::extension_json(&gr) {
-        run["spike_guard"] = x;
-    }
-    if let Some(w) = warning {
-        run["accuracy_warning"] = w;
-    }
-    let at_target = !timed_out && results.held <= target && settle.may_stop_at_target();
-    if settle.on() {
-        let sr = settle.report();
-        run["settle"] = crate::settle::run_json(&sr, &tracked, target_at, stopped_early);
-        // With the early stop the target ends a solve that is still moving: no limit did, so nothing is flagged.
-        if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled && !(settle.config.early && at_target)) {
-            run["settle_warning"] = w;
-        }
-    }
-    // Only a run with a clock, or with the early stop, says why it stopped (a Default run's answer stays as it was).
-    if time_limit.is_some() || settle.config.early {
-        if let Some(t) = time_limit {
-            run["time_limit_s"] = json!(t);
-        }
-        run["stopped_by"] = json!(if cancelled {
-            "cancelled"
-        } else if stopped_early {
-            "settled"
-        } else if timed_out {
-            "time"
-        } else if at_target {
-            "target"
-        } else if gr.ending == Some(Ending::Recovered) {
-            "recovered"
-        } else {
-            "iterations"
-        });
-    }
-    if run["iterations"].as_u64() > Some(0) {
-        spot.last_iterate_note = notes::last_iterate(spot, &run)?;
-        if let Some(note) = &spot.last_iterate_note {
-            run["last_iterate_note"] = json!(note);
-        }
-    }
-    Ok(run)
-}
-
 /// Game values and exploitability now: the fast walk for a fast spot (it knows terminal
 /// payoffs and nodelocks), Pio's `calc_results` otherwise. That text counts what the hands of a nodelock on part of a range
 /// could win too, which no solve can take away: the fast walk on such a spot of Pio's algorithms as well.
@@ -1969,7 +1685,7 @@ pub fn solve(args: &Value) -> Result<Output, String> {
     let (mut spot, mut info) = build_and_solve(&a, Some(&handle))?;
     if a.estimate_only {
         let e = &info["estimate"];
-        let text = format!(
+        let mut text = format!(
             "{} nodes, {:.0} MB ({:.0} MB compressed; limit {}), about {:.1} s ({:.1} to {:.1} s) for {} iterations on {} threads{}{}",
             e["nodes"], e["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6, e["memory_bytes_compressed"].as_f64().unwrap_or(0.0) / 1e6,
             e["memory_limit"].as_u64().map(|b| format!("{:.0} MB", b as f64 / 1e6)).unwrap_or("none".into()),
@@ -1981,7 +1697,12 @@ pub fn solve(args: &Value) -> Result<Output, String> {
                 _ => String::new(),
             }
         );
-        return Ok(Output { json: json!({"estimate_only": true, "estimate": info["estimate"]}), text });
+        let mut json = json!({"estimate_only": true, "estimate": info["estimate"]});
+        if let Some(w) = weight::asked_in_vain(&a) {
+            text.push_str(&format!("\nwarning: {w}"));
+            json["warnings"] = json!([w]);
+        }
+        return Ok(Output { json, text });
     }
     if !simplified.is_null() {
         info["run"]["simplified"] = simplified;
@@ -2040,6 +1761,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
         text.push_str(&format!("\nstorage {st}: {}", est["storage_reason"].as_str().unwrap_or("")));
     }
     text.push_str(&bunching::run_text(&info["run"]["bunching"]));
+    if let Some(why) = crate::accuracy::not_reached(&info["run"]) {
+        text.push_str(&format!("\n{why}"));
+    }
     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
         text.push_str(&format!("\n{line}"));
     }
@@ -2103,8 +1827,10 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
         spike_grace: a.spike_grace,
         settle: a.settle.clone(),
     };
+    spot.rule = a.accuracy_of.unwrap_or_default();
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
     run["continued_from"] = json!(b.done);
+    run["bunching"] = b.bunching;
     let before = std::mem::replace(&mut spot.spec, spec_of(a));
     // (An ante the call does not say was told by a save since: the spot keeps it.)
     for k in ["ante", "ante_type"] {
@@ -2112,14 +1838,14 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
             spot.spec[k] = told.clone();
         }
     }
-    let info = json!({"tree": b.tree, "run": run, "warnings": []});
+    let info = json!({"tree": b.tree, "run": run, "warnings": notes::warnings(&spot, a)?});
     finish_solve(spot, a, handle.to_string(), &info).map(Some)
 }
 
 fn results_text(spot: &Spot, handle: &str) -> String {
     let r = &spot.results;
     format!(
-        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot{}{}) after {} iterations",
+        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot on average{}{}) after {} iterations",
         spot.board,
         spot.pot,
         spot.stack,
@@ -2830,9 +2556,11 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     // (Before anything is built: without its settings a .cfr was compared with an empty session's tree and called damaged, until 2026-12-26.)
     let mut meta = Some(cfr_settings(path)?);
     let built = meta.as_ref().and_then(weight::noted);
+    let mut unpruned = None;
     if let Some(m) = &mut meta {
         without_machine(&mut m["spot"]);
         weight::keep(&mut m["spot"], built.filter(|g| *g > 0));
+        unpruned = weight::prune_as_run(&mut m["spot"]);
     }
     if resolve_again {
         let meta = meta.unwrap_or_default();
@@ -2847,7 +2575,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, None), || resolve::named(&meta))? };
         let a = SolveArgs { saved: true, again, ..crate::parse(&spec)? };
         let mut spot = build_and_solve(&a, None)?.0;
-        spot.file_notes.extend(lost);
+        spot.file_notes.extend(lost.into_iter().chain(unpruned));
         return Ok(spot);
     }
     let mut e = Engine::new();
@@ -2890,6 +2618,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     if let Some(m) = meta.as_ref().filter(|_| solved.is_some()) {
         cfr_tree::check(&e, m, path)?;
     }
+    let stopped_by = meta.as_ref().map(|m| Rule::named(&m["target"]).map(|r| r.unwrap_or(Rule::BEFORE))).transpose()?;
     let (pot, stack, board) = read_params(&mut e)?;
     // The pot and the stack the tree was built with: Pio's text has whole chips only (a pot of 7.5 read as 0), and its `show_effective_stack` is the
     // most anyone can put in (100 of 250 with one bet of 100).
@@ -2927,10 +2656,15 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pace: None, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
+    let mut spot = Spot { engine: e, pace: None, rule: Rule::default(), pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
+    spot.file_notes.extend(unpruned);
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     // Theta's own measure, as after a .theta: Pio's `calc_results` counts chips, knows no bunching weights and has three decimals of a chip (until
     // 2026-12-26 a pot of 5.5 solved to 0.008 % said 0.000 %).
+    // As its solve stopped; a .cfr from before the setting, and one with no settings of Theta's, says nothing.
+    if let Some(r) = stopped_by {
+        spot.rule = r;
+    }
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)

@@ -8,6 +8,7 @@
 //! Record again: `PINS_UPDATE=1 cargo test --profile fast-test -p theta-study --test pinned_answers`.
 
 use serde_json::{json, Value};
+use theta_runtime::gains::Rule;
 use theta_study::spots;
 
 #[path = "../../theta-postflop/tests/common/pins.rs"]
@@ -32,7 +33,7 @@ fn the_apps_loop() {
     let base = json!({"board": "Ks7s2c4c", "pot": 100, "stack": 250, "oop_range": "TT+,AQs+,AQo+,KQs,A5s", "ip_range": "99+,AJs+,KQs,AKo,87s",
         "bets": {"turn": {"bet": "75", "raise": "60,a"}, "river": {"bet": "75", "raise": "60,a"}}, "device": "cpu", "threads": 2, "accuracy": 0.5});
     let icm = json!({"model": "icm", "payouts": [50.0, 30.0, 20.0]});
-    for (name, more) in [
+    let cases = [
         ("f32-fixed", json!({"check_timing": "fixed"})),
         ("f32-every-7", json!({"check_every": 7})),
         ("f32-settle", json!({"settle": true})),
@@ -46,15 +47,21 @@ fn the_apps_loop() {
         ("compact_avg", json!({"storage": "compact_avg"})),
         ("full-tree", json!({"isomorphic": false})),
         ("pio", json!({"algorithm": "original_pio", "accuracy": 1.0, "max_iterations": 100})),
-    ] {
+    ];
+    // By both rules. The rows of the mean are those from before the setting (until 2026-12-28): it answers to the bit as then.
+    for ((name, more), rule) in cases.iter().flat_map(|c| [Rule::Average, Rule::Worst].map(|r| (c, r))) {
+        let name = &format!("{name}{}", if rule == Rule::Average { "" } else { "/largest-gain" });
         let handle = format!("pin-{name}");
         let mut args = base.clone();
         let m = args.as_object_mut().unwrap();
         m.extend(more.as_object().unwrap().clone());
         m.insert("handle".into(), json!(handle));
+        m.insert(Rule::KEY.into(), json!(rule));
         let out = spots::solve(&args).unwrap_or_else(|e| panic!("{name}: {e}")).json;
         let run = &out["run"];
         assert_eq!(run["device"], "cpu", "{name}");
+        // Pio's algorithms stop by the average whatever is asked, and say so.
+        assert_eq!(run[Rule::KEY], json!(if name.starts_with("pio") { Rule::Average } else { rule }), "{name}");
         let mut row = Row::new(&format!("study/{name}"));
         row.count("iterations", run["iterations"].as_u64().unwrap()).count("checks", run["checks"].as_array().unwrap().len() as u64);
         row.text("converged", run["converged"].to_string()).text("reduced", out["isomorphic"].to_string());

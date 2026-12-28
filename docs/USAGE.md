@@ -439,7 +439,7 @@ ends keep the kind means; four-way ends always do.
 - Settings: `flops` per spot (default 8, drawn by weight from 44 flop classes; 44 = all), `rounds` (2),
   `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
   solves: `{"flop":[33],"turn":[75],"river":[],"raise":[],"allin":true,"cap":2}` by default, % of the pot),
-  `target_pct` (2) / `max_iterations` (60) per solve, `min_frequency` (0.002) and `max_spots` (16): the
+  `target_pct` (2, held against `accuracy_of`: `"largest gain"` or `"mean gain"`, as `postflop_solve`'s; with `tournament` always the larger) / `max_iterations` (60) per solve, `min_frequency` (0.002) and `max_spots` (16): the
   most frequent 2-way ends solved per round, the rest take the mean table of their kind; `damping` (0: each
   round's table is `(1 - damping) * new + damping * previous`); `average` (false; true: each round's table is the
   average of all rounds' so far, round r weighted r, and each round solves another draw of flops, so the average
@@ -572,7 +572,7 @@ back, with the same numbers, the next time their handle is used.
   chips; 0.01 when a size would otherwise move). GTO Wizard computes raises as exact % (33 % / 55 % of the pot after
   calling) and rounds to 0.05bb: `chip_unit: 5` at 100 chips per bb, with those %, rebuilds its turn raises to the chip
   (the 33.19 % fitted to one node missed eight by up to 0.07bb).
-- **Stopping:** `accuracy` (exploitability in % of the pot; default 0.05 on a flop, 0.5 on a turn or a river: decided
+- **Stopping:** `accuracy` (% of the pot, held against what `accuracy_of` names, below; default 0.05 on a flop, 0.5 on a turn or a river: decided
   2026-12-20, results/flop_target_2026-12-20; Fast mode 1.5), `max_iterations` (2000 on a flop, 1200 on a turn or a river: decided 2026-12-20), `time_limit`
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
@@ -586,12 +586,20 @@ back, with the same numbers, the next time their handle is used.
   `iterations`, `exploitability_pct`, `weaker_side`, `worst_gain` and `ev` after every check; cancelling returns the tree as it is.
 - **Result:** `game_value` (each player's chips of the pot), `exploitability` / `exploitability_pct`, `weaker_side`, `worst_gain`, `best_response`,
   `iterations`, and `root`: the node report below.
-- **Accuracy, and the weaker side:** a 2-way solve stops when the average of the two players' gains (`exploitability`) is at the target. What a player could still gain by
+- **When it is exact enough** (`accuracy_of`; the owner, 2026-12-27): `"largest gain"` (the default): the solve stops when *each* player's mistake, what that player could
+  still win by switching to the best response, is within `accuracy`. `"mean gain"`: when the average of the two is, the rule until 2026-12-28; it takes fewer iterations and one
+  player can be up to twice as far off (what it costs: `results/stop_rule_2026-12-28`). One name with the same two words in every operation that solves a 2-way pot (two players left in the hand, however many were dealt in):
+  `postflop_solve`, `postflop_lock`, `postflop_ladder`, `postflop_trust`, `postflop_resolve`, `postflop_play_as_model` (these five go on by the spot's own rule where the call
+  names none, as the app does; one that names another changes the spot's, and its file's, only when it iterates), `postflop_auto_sizing`, `my_hands`, `play_new`, in the `spot` of `postflop_report`, `postflop_patterns` and `postflop_best_size`, and in `nash` under
+  `postflop: {"type": "realization"}`; on the command line `--accuracy-of largest-gain` or `mean-gain`. `run.accuracy_of` and a file's `settings.target.accuracy_of` say which rule a
+  solve stopped by; a file from before the setting says the mean. It is not part of the game: a spot's fingerprint is the same by either rule. Three and more players always stop by
+  the largest gain. **Pio's** algorithms (`algorithm` other than theta) and text commands (`upi`) stop by the average whatever is set, as Pio does, and their answers say so.
+- **Accuracy, and the weaker side:** `exploitability` is the average of the two players' gains, by whichever rule the solve stops. What a player could still gain by
   switching is left open by the *other* player's strategy, so an answer names both: `weaker_side` `{player, gain_pct}`, whose strategy is the less exact, and `worst_gain`
   `{player, gain, gain_pct}`, who could still win that much against it (at most twice the average); each with `seat` where the spot names its seats. BTN could still gain 0.55%:
   `0.30% of the pot (weaker side: BB, 0.55%)`, in the texts and the app; nothing in brackets where both are as exact to the digits shown. The unit is that of `exploitability`
   (payout units under ICM); nodelocks are kept; with "trust the read" the sides are the hero and the villain, his read and his free play weighed by the trust. A report names its
-  `least_exact` flop, against a player model by the solve against it (`against_model`). Solves with 3 or more players stop on the largest gain. Why: `docs/design/two_way_accuracy_2026-12-25.md`.
+  `least_exact` flop, against a player model by the solve against it (`against_model`). Why the average is what `exploitability` names: `docs/design/two_way_accuracy_2026-12-25.md`.
 - **Algorithm:** `algorithm: "theta"` (default) is theta's fast DCFR kernel; `"auto"`, `"v4_small"`, `"pio_cfr"`, ...
   are PioSOLVER's algorithms as theta-upi emulates them (the same numbers as the `theta-upi` program).
 - **Memory: the suit-isomorphic tree** (`isomorphic`, default true, algorithm `"theta"` only): a turn or river card
@@ -611,6 +619,7 @@ back, with the same numbers, the next time their handle is used.
   whose suits do not swap when only dead-card rivers are left out (before 2026-12-23 it was `false` there).
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
+  Matching suits are solved once with every option, also where that mix of options has no test yet; the answer's `warnings` then name it.
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
 - **Blinds and ante** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own. `ante`, 0 for none, and `ante_type`, `nash`'s): 1/3, 3/5 and 2500/5000 are given as they are, with every other
   amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV and ICM they change no answer (the ante's chips are in the pot already). FGS and the continuation
@@ -656,7 +665,7 @@ back, with the same numbers, the next time their handle is used.
   40 bounty makes IP call wider (tested in `crates/theta-api/tests/postflop_solver.rs`). Node, action and hand EVs
   (`postflop_node`) are in the model's units too (`ev_units: "payout"`), like game values, gains and strategies
   (`units: "payouts"`). Exploitability is then reported as a % of `pot_value`, what the pot is worth in $
-  (half of each player's value of winning it over losing it), and `accuracy` stops on that.
+  (half of each player's value of winning it over losing it), and `accuracy` stops on the gains as a % of that.
 - **Exact sizes:** Pio puts whole chips in the pot. theta does too while that keeps every size within 3%; otherwise
   (small pots in bb, e.g. 75% of a pot of 10) it builds the tree in hundredths of a chip, so the bet is 7.50 and its
   token `b7.50`.
@@ -1329,9 +1338,9 @@ on a whole decision or on chosen combos, with solving continuing after a lock ch
 bounties) with per-player exploitability.
 
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
-`iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr-g3` /
+`iterate`; or `Game::iterate_with` with a `kernel::Kernel`; CPU kernel only, except `dcfr-g3` /
 `dcfr-g4` and `dcfr+` for the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
-theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
+theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1` (not with `linear`);
 `postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4`, t^4, on turns and on flops with an SPR of 1 or more; `dcfr`, t^2, on flops with an SPR under 1 and on rivers; `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The solver is DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count; 2-way solves that start on the turn average with t^4 (since 2026-12-24: about 9 % less time
@@ -1353,7 +1362,7 @@ is refused (multiway). `dcfr-pf` (postflop-solver's schedule) needs
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
 no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
-work per iteration on a turn but slows convergence below 0.1 %; off by default. Not with `linear`: linear CFR keeps
+work per iteration on a turn but slows convergence below 0.1 %; off by default. Never with `linear` (switched off since 2026-12-28, and the answer says so; docs/reference/solver.md): linear CFR keeps
 negative regrets, a skipped action's stands still between revisits, and small rivers were still 0.3-6 % of the pot from
 equilibrium after 3000 iterations (`results/reference_fuzz_2026-12-23`). Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
@@ -1473,14 +1482,14 @@ spike_pct, best_pct, best_iteration, grace_iterations, grace_seconds, ending `re
 stops anyway and flags the answer: `accuracy_warning` (top level and `run`) `{kind: "spike", exploitability_pct,
 best_exploitability_pct, best_iteration, limit, grace_iterations, grace_seconds}`, `accuracy.unstable: true`, a
 warning line in the text answer and the app's **Unstable** badge. `spike_grace: 0` only detects and flags. Every solve
-returns its checks (`run.checks`: `[{iteration, exploitability_pct}]`, this run's iterations) and their times
+returns its checks (`run.checks`: `[{iteration, exploitability_pct, largest_gain_pct}]`: the average and the larger gain, this run's iterations) and their times
 (`run.check_times`: `[iterations, ms since the start, ms spent iterating]` per check, `run.iterate_ms` the total
 without the checks' exploitability walks: time to an accuracy and ms per iteration from one run); the job progress has
 the last 100 of them (`checks_total` counts all), with `convergence` (the latest check's state, guard on) and `spike_guard` while extending. A solve that
 meets no spike at a limit (and every solve that reaches its target) runs exactly as without the guard, bit for bit.
 `postflop_solve_multiway` has the same arguments (on by default with `low_memory`; under a tournament model only the
 relative tests apply), with `spike_guard` and `accuracy_warning` in its result. theta-postflop: `convergence`
-(`Monitor`, `Guard`), `Game::solve_guarded`.
+(`Monitor`, `Guard`), `run::Limits::guard`.
 
 **Check timing** (2026-12-22, `results/check_timing_2026-12-22/README.md`). A check (the exploitability walk, on a GPU
 solve also the copy of the rows back to the CPU) changes nothing in the solve but costs time, and only a check can end
@@ -1528,7 +1537,7 @@ solves send). The other way round from `true`: the solve stops at its accuracy t
 player's first decision after a check and every decision one step after those (the answers to the first bets and
 raises; at most 12), each action's share of the range within `band_pp` (**2**) percentage points over the last half
 of the solve (`span` 0.5, at least 3 checks), after at least `min_iterations` (100), not in a spike; and (2)
-exploitability is at most `floor_pct` (**0.5 %** of the pot, Default mode's target): the minimum accuracy an early
+the gain `accuracy_of` names is at most `floor_pct` (**0.5 %** of the pot, Default mode's target): the minimum accuracy an early
 stop always has, so a settled solve never stops while still far from an equilibrium. A floor at or under the target
 never stops a solve early: at the app's default 0.5 % (and Fast's 1.5 %) the target always comes first, and the early
 stop shortens only stricter solves (measured: 20-47 % fewer iterations at 0.05-0.1 % on turns and a 3-bet flop,
@@ -2660,10 +2669,11 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   deals** instead of 1,000,000, unless `iterations` is given. The equity model (ICM, MTT ICM, FGS depth, bounties)
   is never changed: the mode changes how far the solver runs, not the question. Fictitious play does not converge
   evenly: measured 1.6 % of the pot on an 8-max MTT ICM spot (0.33 % at 300), 0.45 % on 6-max 25bb chip EV.
-- **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, target_pct,
-  reached, stopped_by (target / time / iterations / cancelled / recovered), simplified, text, exact_available,
+- **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, worst_gain, target_pct,
+  accuracy_of, reached (by the gain it names), stopped_by (target / time / iterations / cancelled / recovered), simplified, text, exact_available,
   default_from_cache}` (and `unstable: true` when the spike guard flagged the solve),
-  and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot`. Postflop it is the solve's
+  and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot on average (weaker side: BB, 1.5%)`, and where the solve ended above its target
+  `(iteration limit reached before the target 0.5 % for each player)`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
   average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
@@ -2767,8 +2777,11 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   a new run gives; with more threads it is an equivalent run of that seed (another run differs by sampling noise
   only). `cache.provenance` says which: `{seed, deals, runouts, threads, repeatable}`. For a fresh sample change the
   `seed` or pass `cache: false`; benchmarks that time repeated runs must do so too.
+- **The two stop rules share answers** (`accuracy_of`): one kept by `"largest gain"` that reached the accuracy also answers the same call by `"mean gain"`; the other way round only where the larger gain
+  happened to be within the accuracy too (in a report: on every flop). The answer says the rule asked for, which it meets. A solve that ran to its limit answers its own rule only, and a
+  call with `save` solves, so that its file says how its solve stopped. (The open spot of a served answer, saved later with `postflop_save`, names the rule asked for.)
 - **Spot fingerprint** (`spot_fingerprint`): the spot a solving call's arguments describe, as 16 hex digits, normalised
-  as the cache key is but without what only sets the solving or the output (accuracy, iterations, `mode`, seed,
+  as the cache key is but without what only sets the solving or the output (accuracy, `accuracy_of`, iterations, `mode`, seed,
   algorithm, threads, files, detail). A front end keeps the fingerprint of the arguments it solved with and asks again
   after each edit of its form; with `result` (that fingerprint) the answer says `stale: true` when the form's spot is
   no longer the result's. The app's Preflop and Postflop pages mark such a result ("The spot in the form has changed
@@ -3081,8 +3094,8 @@ detects).
 changed on 2026-12-20, 9611a39; also target, iteration cap, engine commit). A dataset can be created with an opaque
 **label version** string (`init DS --ver STR`, or `LEDGER_VERSION=STR` on the first worker); every lease records it, and
 asking for another version of an existing dataset is an error: a new label version is a new dataset (new `LEDGER_DATASET`).
-The version is an object `{"rounding", "target_pct", "max_iterations", "tree", "engine_commit"}`; reconcile turns it into a canonical string
-(`rounding=nearest target_pct=2 max_iterations=60 tree=f33_t75_r-_jam_cap2`, fixed key order) and compares on those four (`tree` as plain
+The version is an object `{"rounding", "target_pct", "accuracy_of", "max_iterations", "tree", "engine_commit"}`; reconcile turns it into a canonical string
+(`rounding=nearest target_pct=2 max_iterations=60 tree=f33_t75_r-_jam_cap2`, fixed key order; then ` accuracy_of=largest gain` on 2-way lines that say it: without it a solve stopped by the mean gain, as all did until 2026-12-28) and compares on those (`tree` as plain
 text; a missing tree is `f33_t75_r-_jam_cap2` on 2-way lines, those with `"oop"` and `"ip"`, and `?` on 3-way lines; name the
 tree in a dataset's `--ver` object); `engine_commit` is reported
 (per commit line counts) but a different commit alone is no conflict. A plain string is its own version, a missing field

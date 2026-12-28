@@ -277,11 +277,133 @@ fn a_file_names_what_ran() {
         assert_eq!((&m["method"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
     }
     let target = |m: Value| m["settings"]["target"].clone();
-    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": "mean gain", "time_limit_s": crate::mode::FAST_TIME_LIMIT_S,
+    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": Rule::default(), "time_limit_s": crate::mode::FAST_TIME_LIMIT_S,
         "check_every": {"part_of_those_done": 0.25, "least": 10, "most": 50}, "check_timing": "predict", "spike_guard": false, "spike_grace": 0.25}));
     assert_eq!(target(meta(json!({})))["time_limit_s"], Value::Null);
     let icm = meta(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}}));
     assert_eq!((&icm["game"]["effective_stack"], &icm["game"]["table"]["stacks"]), (&json!(200.0), &json!([200.0, 900.0, 400.0])));
+}
+
+/// A file says by which rule its solve stopped, an opened spot goes on by it until a call names the other, and the rule is no part of the game: the
+/// fingerprint is the same. A file from before the setting says the mean. Pio's algorithms stop by the mean whatever was asked, and say so.
+#[test]
+fn a_file_says_by_which_rule_it_stopped() {
+    let d = theta_runtime::tempdir::TempDir::new("stop-rule");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let index = || theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
+    let mut games = vec![];
+    for (asked, algorithm, told) in [(Rule::Average, "theta", Rule::Average), (Rule::Worst, "theta", Rule::Worst), (Rule::Worst, "pio_cfr", Rule::Average)] {
+        let a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10, "accuracy_of": asked, "algorithm": algorithm});
+        let (mut spot, info) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
+        assert_eq!(info["run"]["accuracy_of"], json!(told), "{algorithm}");
+        save_spot(&mut spot, &file, false).unwrap();
+        let meta = index();
+        assert_eq!(meta["settings"]["target"]["accuracy_of"], json!(told), "{algorithm}");
+        assert_eq!(meta["settings"]["spot"].get("accuracy_of"), None, "{algorithm}: Theta before the setting refuses a file with a name it does not know there");
+        if algorithm == "theta" {
+            games.push((meta["game"].clone(), meta["fingerprint"].clone()));
+        }
+        let mut open = load_spot(&file, false, None).unwrap();
+        assert_eq!((open.stops_by(), notes::file_info(&open).unwrap()["accuracy_of"].clone()), (told, json!(told)));
+        let run = |s: &mut Spot| run_solver(s, 0.5, 10, None, None).unwrap()["accuracy_of"].clone();
+        assert_eq!(run(&mut open), json!(told), "goes on as before");
+        // The other rule by name, and the next file says that one.
+        let other = if asked == Rule::Worst { Rule::Average } else { Rule::Worst };
+        open.stop_by(Some(other));
+        let now = if algorithm == "theta" { other } else { Rule::Average };
+        assert_eq!(run(&mut open), json!(now));
+        save_spot(&mut open, &file, false).unwrap();
+        assert_eq!(index()["settings"]["target"]["accuracy_of"], json!(now));
+        assert_eq!(index()["settings"]["spot"].get("accuracy_of"), None, "{algorithm}, solved on");
+    }
+    assert!(games[0] == games[1] && games[0].1.is_string(), "the game does not know the rule: {games:?}");
+}
+
+/// The rule in a spot and its file changes with a solve, not with a call that names another one and iterates nothing: every operation that takes it.
+#[test]
+fn a_file_changes_its_rule_only_with_a_solve() {
+    let d = theta_runtime::tempdir::TempDir::new("stop-rule-kept");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10, "accuracy_of": "mean gain"});
+    let (mut spot, _) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
+    save_spot(&mut spot, &file, false).unwrap();
+    let says = |h: &str| {
+        let again = d.join("again.theta").to_string_lossy().into_owned();
+        save_spot(&mut get(h).unwrap().lock().unwrap(), &again, false).unwrap();
+        file_rule(&again)
+    };
+    let model = json!({"name": "robot", "postflop": {"any": {"stab": 0.5, "cbet": 0.5, "lead": 0.5, "fold_to_bet": 0.4, "raise_vs_bet": 0.1, "fold_to_raise": 0.5, "reraise": 0.1}}});
+    let nodelock = |n: u32| json!({"line": "check", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": n});
+    type Op = fn(&Value) -> Result<Output, String>;
+    let (lock, model_on): (Op, Op) = (lock::lock, as_model::run);
+    let trust: Op = |a| exploit::call("postflop_trust", a).unwrap();
+    let resolve: Op = |a| exploit::call("postflop_resolve", a).unwrap();
+    for (what, op, args, solves) in [
+        ("unlock, not solved", lock, json!({"line": "check", "unlock": true, "max_iterations": 0}), false),
+        ("nodelock, not solved", lock, nodelock(0), false),
+        ("undo, not solved", lock, json!({"undo": true, "max_iterations": 0}), false),
+        ("trust off", trust, json!({}), false),
+        ("solve on by nothing", resolve, json!({"max_iterations": 0}), false),
+        ("a model, not solved", model_on, json!({"model": model, "player": "ip", "max_iterations": 0}), false),
+        ("nodelock", lock, nodelock(5), true),
+        ("solve on", resolve, json!({"max_iterations": 5}), true),
+    ] {
+        let h = register(None, load_spot(&file, false, None).unwrap());
+        if what.starts_with("undo") {
+            let mut first = nodelock(0);
+            first["handle"] = json!(h);
+            lock(&first).unwrap();
+        }
+        let mut args = args;
+        (args["handle"], args["accuracy_of"]) = (json!(h), json!("largest gain"));
+        op(&args).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(says(&h), if solves { "largest gain" } else { "mean gain" }, "{what}");
+        spots().remove(&h);
+    }
+}
+
+/// The same where a call starts the spot's count again: a solve against a model that iterates as often as the spot's own did, in every storage, for prizes
+/// and with a variant of its own, and a trusted read with no iterations at all.
+#[test]
+fn a_count_that_starts_again_hides_no_solve_and_makes_none() {
+    let d = theta_runtime::tempdir::TempDir::new("stop-rule-count");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    // (It leaves decisions free, so the answer to it is a solve.)
+    let model = json!({"name": "b", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}});
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [40, 60], "other_stacks": [30]}});
+    for more in [json!({}), json!({"low_memory": true}), json!({"storage": "compact"}), json!({"storage": "compact_avg"}), icm, json!({"cfr_variant": "pcfr+"})] {
+        for (what, solves) in [("model", true), ("trust", false)] {
+            // (A trusted read needs the averages in f32.)
+            if what == "trust" && (more["low_memory"] == true || more["storage"].is_string()) {
+                continue;
+            }
+            let mut a = json!({"board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40, "oop_range": "AA,KQ,JT,98s", "ip_range": "KK,99,QJs,A5s",
+                               "bets": {"river": {"bet": [50, 100], "raise": [100]}}, "accuracy": 0, "max_iterations": 10, "threads": 1, "accuracy_of": "mean gain"});
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let (spot, _) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
+            assert_eq!(spot.iterations, 10);
+            let h = register(None, spot);
+            let run = if solves {
+                let out = as_model::run(&json!({"handle": h, "player": "ip", "accuracy": 0, "max_iterations": 10, "accuracy_of": "largest gain", "model": model})).unwrap();
+                out.json["run"].clone()
+            } else {
+                lock::lock(&json!({"handle": h, "line": "check", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": 0})).unwrap();
+                exploit::call("postflop_trust", &json!({"handle": h, "trust": 0.5, "max_iterations": 0, "accuracy_of": "largest gain"})).unwrap().unwrap().json
+            };
+            let spot = get(&h).unwrap();
+            let mut spot = spot.lock().unwrap();
+            // What makes the case: the count says nothing of what ran.
+            assert_eq!(spot.iterations, if solves { 10 } else { 0 }, "{what} {more}: {run}");
+            save_spot(&mut spot, &file, false).unwrap();
+            assert_eq!(file_rule(&file), if solves { "largest gain" } else { "mean gain" }, "{what} {more}");
+            drop(spot);
+            spots().remove(&h);
+        }
+    }
+}
+
+fn file_rule(file: &str) -> Value {
+    theta_postflop::save::Index::read(&mut std::fs::File::open(file).unwrap()).unwrap().meta["settings"]["target"]["accuracy_of"].clone()
 }
 
 /// A file of strategies goes into every storage, also the only one that fits, whatever storage they were solved in (fast packs are such files).
@@ -621,7 +743,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
         let mut open = opening::open(&file, false, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false, false).unwrap();
         open.device = Device { gpu: true, ..Device::default() };
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
-        assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("node locks need f32")), "{:?}", open.device.solve_note);
+        assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("16bit cannot be nodelocked")), "{:?}", open.device.solve_note);
     }
     // Where f32 fits nothing is said.
     let open = load_native(&file, false, Some("cpu")).unwrap();

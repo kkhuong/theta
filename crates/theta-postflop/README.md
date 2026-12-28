@@ -89,8 +89,7 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
 `Game::set_cfr_variant(CfrVariant)`, `set_pruning(Option<Pruning>)` (or `set_kernel_options(KernelOptions { variant,
 prune })`, read back with `kernel_options()`) make `iterate()` use them; `kernel_stats()` counts pruned actions and
 `kernel_extra_bytes()` the predictions' memory. `Game::iterate_with(&mut Kernel)` does the same with a caller-held
-`kernel::Kernel`; `Game::solve_with(opts, target_pct, every, max_iters) -> SolveReport` iterates until the exploitability
-(exact best response, never pruned) is at most `target_pct` % of the pot. `KernelOptions::default()` (DCFR, no
+`kernel::Kernel`. To solve to a target (exact best response, never pruned), give the game to the solve loop (`run`, below). `KernelOptions::default()` (DCFR, no
 pruning) is the plain DCFR kernel, same bits (tests `generic_walk_with_dcfr_is_iterate`,
 `game_options_drive_iterate`). The GPU (`gpu`) runs the default options, `dcfr-g3` / `dcfr-g4` and DCFR+ for the last iterate (below) and
 refuses the others; the Pio walks run their own algorithms and ignore these options. Keep one `Kernel` per game for the
@@ -124,12 +123,16 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
 - `KernelOptions::last_iterate` (experiment E3): no strategy sums (half the solver state; `tree::build_without_sums`
   builds without them); every reader uses the regret match of the regrets, `Game::park_last_iterate` moves them
   into the sums slot for the `strat_sum` readers (UPI, saves) and `iterate` moves them back. Best with `dcfr+`.
+- `run` (2026-12-28): the one solve-and-stop loop. A `run::Solve` says how to iterate and how to measure (any engine, device and
+  number of players), `run::Limits` when to stop and when to check, `run::solve` runs it: the app's 2-way
+  solves (theta-study `spots/solving.rs`), `multiway::run` (CPU and GPU), `realize3` and Play's (theta-play `solve`) go through it.
+  `realize` has its own.
 - `convergence` (2026-12-18): the spike guard of the last-iterate modes. `Monitor` classifies each exploitability
   check (at target / converging / plateau / spike: robust statistics on log exploitability against log iteration,
   Theil–Sen trend, MAD spread, modified z-score, plus a 2x relative and an absolute rise over the recent best);
   `Guard` is the stop paths' policy (a limit in a spike: grace of `grace` x the limit, checks twice as close, stop
-  back in band; still spiking: `AccuracyWarning`). `Game::solve_with` turns it on for the last-iterate modes,
-  `Game::solve_guarded` takes the settings; `multiway::run::run` has `Plan::guard`. Tests on synthetic and real
+  back in band; still spiking: `AccuracyWarning`). The solve loop takes its settings
+  (`run::Limits::guard`), `multiway::run::run` in `Plan::guard`. Tests on synthetic and real
   check histories (`tests/convergence_histories.rs`, `tests/spike_guard.rs`).
 - `Pruning { threshold, unreached, revisit, warmup }` (regret-based pruning, Brown & Sandholm; the Libratus /
   Pluribus practice): at the traverser's decisions, an action no hand plays (regret-matched probability 0, regret
@@ -137,7 +140,7 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   the node are ignored by that test (their value there is estimated from the walked actions and their regrets are
   frozen for the iteration). Every `revisit`-th iteration (default 10) walks everything, nothing is pruned before
   `warmup` (10). Only the update walk prunes: exploitability, EVs and every reader walk the whole tree, so a target
-  `solve_with` reports is met by the average strategy. Deterministic (same bits on any thread count, test
+  a solve reports is met by the average strategy. Deterministic (same bits on any thread count, test
   `variants_converge_and_pruning_is_deterministic`). Measured: 8-16 % fewer terminal evaluations per iteration on
   the turn, iterations to 0.3 % within +-5 %; slower convergence below 0.1 % (river to 0.05 %: 290 vs 165
   iterations; `revisit: 5` 195). An option, off by default.
@@ -460,7 +463,7 @@ CPU walks the few top nodes (`top_walk`), with every unit root as a leaf (the GP
 `gpu_share` is the GPU's fraction of the units' terminal work; units are dealt largest first to the side with the
 lower load per share. `None` calibrates: iterations 2-8 bisect the share by whether the CPU, having walked its units, still waits
 for the GPU (more than 0.1 ms or 5 % of its time: the share goes down, else up); fixed from iteration 9. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
-`split_refusal(&game)` checks without building. Refused: no Metal device, what the subtree kernel refuses (exact
+`support::refusal(&Ask::of(&game), Solver::Split)` checks without building. Refused: no Metal device, what the subtree kernel refuses (exact
 bunching, locks, 16-bit), one unit. Compact storage runs too: 8-bit top rows are decoded, updated and encoded by the
 CPU's top walk. Rows the CPU updates keep their scales in the nodes (`write_back_keeping`); a re-split loads every row
 into the GPU's buffers (`load_from_game`); copied rows (an arena under one 16 KB page) get the top rows after each top
@@ -483,8 +486,8 @@ Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over
 
 The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
 CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan (SPIR-V) through its wgpu runtime on Linux and Windows, or on a Mac its own Metal
-runtime (no wgpu in a Mac build since 2026-12-24). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
-it takes, suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
+runtime (no wgpu in a Mac build since 2026-12-24). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare` (which games
+it takes, by the one list `support.rs`; suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
 (node and top tables, sweep layouts, terminal coefficients via `terminal_coefs`, the reduced tree's mirror tables).
 `CubeclSolver::new(&mut game)`, `iterate(n)`, `sync_strategy_sums`, `finish` (each returns the device's error, if any);
 rows go to the device and back in chunks of at most 32 MB. Tests: `gpu_cubecl` (against the CPU and native Metal) and

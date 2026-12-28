@@ -49,7 +49,7 @@ fn main() {
     let t0 = Instant::now();
     let mut e = ExactGame::build(&t, [&ranges[0], &ranges[1]], &[], false).unwrap();
     let build_s = t0.elapsed().as_secs_f64();
-    let ex = e.solve(0.5, 2000, None).unwrap();
+    let ex = e.solve(0.5, 2000, None).unwrap().average;
     let total_s = t0.elapsed().as_secs_f64();
     println!(
         "{{\"street\":\"{street}\",\"build_s\":{build_s:.4},\"total_s\":{total_s:.4},\"iterations\":{},\"exploitability_pct\":{ex:.5},\"memory_mb\":{}}}",

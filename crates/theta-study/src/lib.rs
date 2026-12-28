@@ -20,6 +20,7 @@
 //!   spots solved ahead of time into the solve cache;
 //! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
 
+pub mod accuracy;
 pub mod best_size;
 pub mod cash;
 pub mod defaults;

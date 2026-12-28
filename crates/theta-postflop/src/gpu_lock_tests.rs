@@ -332,7 +332,7 @@ fn a_16_bit_lock_is_refused_as_on_the_cpu() {
                 g.set_compression(true);
             }
             let e = run(&mut g, 5).expect_err(&format!("{name}, {how}: a 16-bit lock must be refused"));
-            assert!(e.contains("16-bit"), "{name}, {how}: {e}");
+            assert!(e.contains("16bit"), "{name}, {how}: {e}");
             eprintln!("{name}, {how}: refused ({e})");
         }
     }
@@ -348,7 +348,7 @@ fn a_16_bit_last_iterate_is_refused() {
         g.set_compression(true);
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
         let e = run(&mut g, 5).expect_err(&format!("{name}: a 16-bit last iterate must be refused"));
-        assert!(e.contains("16-bit"), "{name}: {e}");
+        assert!(e.contains("16bit"), "{name}: {e}");
     }
 }
 

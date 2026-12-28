@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use theta_postflop::kernel::CfrVariant;
 use theta_postflop::multiway::{self, solver::Algorithm};
 use theta_postflop::realize::{self, FlopDevice, FlopFull, FullAsk};
-use theta_postflop::solver::BuildOptions;
+use theta_postflop::solver::{BuildOptions, Target};
 
 /// The outputs of one solve. Arrays are base64 little-endian f32 (strategies u16 in 1/65,535), one value per combo the board
 /// does not block, in the theta-cards-v1 combo order ([`arrays`]): 1,176 on a flop, 1,128 on a turn, 1,081 on a river; NaN for
@@ -232,7 +232,7 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
                 pot: v.pot,
                 worth: worth.map(|w| [w[0], w[1]]),
                 bunching,
-                target_pct,
+                target: Target { pct: target_pct, rule: form::rule_of(r, 2, &v.payoff).ok_or("run: accuracy_of")? },
                 max_iterations,
                 check_every,
                 variant: variant.ok_or_else(unknown)?,

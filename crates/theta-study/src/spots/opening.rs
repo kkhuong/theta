@@ -56,10 +56,13 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     let inputs = Some(Arc::new(inputs));
     // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
     weight::as_solved(&mut spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.meta["storage"].as_str().unwrap_or_default())).map_err(|e| format!("{path}: {e}"))?;
+    let unpruned = weight::prune_as_run(&mut spec);
     without_machine(&mut spec);
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
     }
+    // A solve goes on by the rule it was solved by; a file from before the setting names none, or the mean.
+    let stopped_by = Rule::named(&meta["target"]).map_err(|e| said::file_unreadable(path).text(format!("{path}: {e}")))?.unwrap_or(Rule::BEFORE);
     if resolve_again {
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
@@ -89,19 +92,19 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
                 resolve::named(&own).into_iter().chain(bonuses).chain(trust).collect()
             })?
         };
-        let a = SolveArgs { saved: true, again, inputs, ..a };
+        let a = SolveArgs { saved: true, again, inputs, accuracy_of: Some(stopped_by), ..a };
         let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
         let mut spot = with_storage_for(after, || build_and_solve(&a, None))?.0;
         spot.spec = settings;
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
         spot.file_notes.extend(passed_over);
-        spot.file_notes.extend(lost);
+        spot.file_notes.extend(lost.into_iter().chain(unpruned));
         return Ok(spot);
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
-    let a = SolveArgs { inputs, ..a };
+    let a = SolveArgs { inputs, accuracy_of: Some(stopped_by), ..a };
     let full = !index.strategies_only();
     let mut built = index.built().map_err(|e| format!("{path}: {e}"))?;
     let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };
@@ -139,6 +142,10 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         let why = "it does not fit the memory limit here";
         spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "storage", was, now, why))?;
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
+    }
+    if let Some(why) = unpruned {
+        spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "pruning", "on", "off", &why))?;
+        spot.file_notes.push(why);
     }
     spot.pace = Some(pace::Pace::of_file(&meta["target"], path, built.anywhere || was == now, spot.fast && spot.engine.last_iterate())?);
     spot.file_notes.extend(passed_over);
@@ -387,9 +394,10 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     }
     out["file_info"] = file_info(&spot)?;
     let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
-    if let Some(w) = &spot.nodelocks.guessed {
-        out["warnings"] = json!([w]);
-        text.push_str(&format!("\nwarning: {w}"));
+    let warnings: Vec<String> = spot.nodelocks.guessed.clone().into_iter().chain(super::notes::of_the_mix(&spot)?).collect();
+    if !warnings.is_empty() {
+        warnings.iter().for_each(|w| text.push_str(&format!("\nwarning: {w}")));
+        out["warnings"] = json!(warnings);
     }
     out["root"] = root;
     register(Some(handle), spot);

@@ -47,6 +47,7 @@
           "total_iterations": 80,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.0,
+          "accuracy_of": "largest gain",
           "converged": false,
           "cancelled": false,
           "estimate": {
@@ -86,35 +87,43 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 6.27284991
+              "exploitability_pct": 6.27284991,
+              "largest_gain_pct": 9.36480102
             },
             {
               "iteration": 20,
-              "exploitability_pct": 1.72396132
+              "exploitability_pct": 1.72396132,
+              "largest_gain_pct": 2.78644298
             },
             {
               "iteration": 30,
-              "exploitability_pct": 0.548044751
+              "exploitability_pct": 0.548044751,
+              "largest_gain_pct": 0.89328895
             },
             {
               "iteration": 40,
-              "exploitability_pct": 0.235624598
+              "exploitability_pct": 0.235624598,
+              "largest_gain_pct": 0.395462013
             },
             {
               "iteration": 50,
-              "exploitability_pct": 0.12187572
+              "exploitability_pct": 0.12187572,
+              "largest_gain_pct": 0.202913875
             },
             {
               "iteration": 62,
-              "exploitability_pct": 0.0706800711
+              "exploitability_pct": 0.0706800711,
+              "largest_gain_pct": 0.115196457
             },
             {
               "iteration": 77,
-              "exploitability_pct": 0.0348428747
+              "exploitability_pct": 0.0348428747,
+              "largest_gain_pct": 0.0551162665
             },
             {
               "iteration": 80,
-              "exploitability_pct": 0.0309058229
+              "exploitability_pct": 0.0309058229,
+              "largest_gain_pct": 0.0499302952
             }
           ],
           "check_times": "<masked>",
@@ -400,7 +409,7 @@
       },
       "text": [
         "g-save: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -485,7 +494,8 @@
         "file_info": {
           "contents": "full",
           "solved_with": "<masked>",
-          "solve_id": "<masked>"
+          "solve_id": "<masked>",
+          "accuracy_of": "largest gain"
         },
         "root": {
           "path": "r:0",
@@ -762,7 +772,7 @@
       },
       "text": [
         "g-loaded: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -1355,7 +1365,8 @@
         "file_info": {
           "contents": "strategy",
           "solved_with": "<masked>",
-          "solve_id": "<masked>"
+          "solve_id": "<masked>",
+          "accuracy_of": "largest gain"
         },
         "root": {
           "path": "r:0",
@@ -1632,7 +1643,7 @@
       },
       "text": [
         "g-small: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -2029,7 +2040,8 @@
         "cfr_variant": "dcfr-g4",
         "file_info": {
           "contents": "full",
-          "solved_with": "<masked>"
+          "solved_with": "<masked>",
+          "accuracy_of": "largest gain"
         },
         "root": {
           "path": "r:0",
@@ -2306,7 +2318,7 @@
       },
       "text": [
         "g-res: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot on average; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",

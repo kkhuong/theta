@@ -28,7 +28,8 @@ button), and locking a range at a decision so the other players adapt (`Solver::
 
 ## How it is checked
 
-**When a solve stops:** 2-way on the average of the two players' gains, 3+ way on the worst player's. Why, what was given up and when to look at it again:
+**When a solve stops:** when each player's gain is within the accuracy, any number of players; 2-way also on the average of the two where `accuracy_of` says `"mean gain"`
+(every 2-way solve until 2026-12-28; what the change costs: `results/stop_rule_2026-12-28`). The thoughts before it:
 [design note](../design/two_way_accuracy_2026-12-25.md).
 
 Against HRC itself, not just against poker sense. `re/harness` runs HRC's own classes
@@ -1511,13 +1512,34 @@ reads a left-out card through its mirror with `fast::twin_child`, so either tree
 another tree (board, ranges, pots, menus, cards) whichever side is merged. Details and measurements:
 results/dead_rivers_gpu_2026-12-23.
 
+## Linear averaging runs without pruning (2026-12-28)
+
+`cfr_variant` `linear` never prunes, whatever the call says (decided by the owner 2026-12-28). A call that asks for `prune` with it is solved without, its
+`warnings` say so, and the spot's settings say `prune` false. A file solved with both before that day opens as it is, says so in `file_info.notes`, and
+solves on without (`changes` in its next file). One rule decides it, where options enter a game: `KernelOptions::as_run`; tests and measurements of the mix
+ask for it by name (`Game::prune_all_the_same`). `iro-prm+` never skipped an action; since that day it says so the same way.
+
+Why: a skipped action's regret stands still until the tree is walked in full (every 10th iteration), and linear averaging keeps negative regrets
+whole, so such an action comes back late. Accuracy in % of the pot, f32, CPU, pot 1000, 2500 behind (no ante or blinds: the pot is dead money), one
+bet of 75 % a street and all in on the river:
+
+| Turn, ranges | Iterations | with prune | without |
+|---|---|---|---|
+| Ks8s4d7d, narrow | 1,500 / 6,000 | 0.40 / 0.81 | 0.0054 / 0.0017 |
+| Ks8s4d7d, wide | 1,500 / 6,000 | 0.0072 / 0.0098 | 0.0043 / 0.0010 |
+| KsKh4d7c, narrow | 1,500 / 6,000 | 4.2 / 3.2 | 0.057 / 0.014 |
+| KsKh4d7c, wide | 1,500 / 6,000 | 0.030 / 0.0049 | 0.011 / 0.0025 |
+
+Narrow: AA,AKs,QJs,99 against KK,AQs,JTs,88; wide: 22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+ against 33+,A5s+,KTs+,QJs,AJo+,KQo. On KsKh4d7c, narrow, the tree with every suit written out gives the
+same figures: matching suits are not the cause.
+
 ## Suit twins (2026-12-24)
 
 A suit-isomorphic tree reads a left-out card through its twin with the hands' suits swapped, which is exact only while
 suit twins play alike at the decisions above the deal. The compact storage's 8-bit river rows round by hand index, so
 twins get different noise, and the solve amplified it: the strategies drifted to a worse answer and the reported
 exploitability did not show it (worst found: 0.66 % of the pot reported, 2.28 % on the full tree). Every step of the
-kernel (`Game::iterate`, `iterate_with`, so `solve_with` too) now gives twins the mean of their regrets and
+kernel (`Game::iterate`, `iterate_with`) now gives twins the mean of their regrets and
 sums at the flop and turn decisions of such a tree (`Game::tie_suit_twins`, no measurable time), in every
 `cfr_variant`, with and without the memory levers, and in `compact_avg`. 16-bit storage had the same fault only with its
 regrets rounded at random (`THETA_STOCHASTIC_ROUNDING=1`, not the default) and is tied there too. The GPU kernels already

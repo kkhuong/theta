@@ -634,7 +634,8 @@
               "raise": ""
             }
           },
-          "settle": false
+          "settle": false,
+          "accuracy_of": "largest gain"
         },
         "in_short": {
           "oop": {
@@ -787,6 +788,7 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "accuracy_of": "largest gain",
         "least_exact": {
           "flop": "Kh7d2c",
           "exploitability_pct": 0.122014524,
@@ -917,7 +919,7 @@
         "  IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overpair / top pair (11%).",
         "2 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
-        "  least exact flop by its weaker side: Kh7d2c, 0.12% of the pot (weaker side: out of position, 0.20%)",
+        "  least exact flop by its weaker side: Kh7d2c, 0.12% of the pot on average (weaker side: out of position, 0.20%)",
         "  all            OOP: Check 2%, Bet 50% 98% | IP after check: Check 55%, Bet 50% 45%",
         "  high A         OOP: Check 0%, Bet 50% 100% | IP after check: Check 41%, Bet 50% 59%",
         "  high K         OOP: Check 3%, Bet 50% 97% | IP after check: Check 69%, Bet 50% 31%",

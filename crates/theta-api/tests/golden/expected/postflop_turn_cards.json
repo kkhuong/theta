@@ -47,6 +47,7 @@
           "total_iterations": 10,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 10.0,
+          "accuracy_of": "largest gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -86,7 +87,8 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 5.32530178
+              "exploitability_pct": 5.32530178,
+              "largest_gain_pct": 7.87593956
             }
           ],
           "check_times": "<masked>",
@@ -312,7 +314,7 @@
       },
       "text": [
         "g-flop: 9h8h4c pot 10 stack 20",
-        "EV OOP 8.929  IP 1.071 chips  exploitable for 0.5325 chips (5.325% of the pot; weaker side: in position, 7.876%) after 10 iterations",
+        "EV OOP 8.929  IP 1.071 chips  exploitable for 0.5325 chips (5.325% of the pot on average; weaker side: in position, 7.876%) after 10 iterations",
         "",
         "r:0",
         "OOP to act on 9h8h4c, pot 10, to call 0",

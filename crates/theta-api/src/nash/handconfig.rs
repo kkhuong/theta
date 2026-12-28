@@ -631,8 +631,10 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
     if let Some(values) = list.flop_values() {
         let mut v = l["flop_values"].as_object().cloned().unwrap_or_default();
         v.shift_remove("nets");
+        // (A file by the mean names no rule, and a call that names none solves by the largest gain.)
+        v.insert(theta_runtime::gains::Rule::KEY.into(), json!(values.accuracy_of));
         // (The settings of exact solves are not the leaf nets', and the other way round.)
-        let others: &[&str] = if values.kind == "leafnet" { &["flops", "bets", "target_pct", "max_iterations", "min_frequency", "floor", "damping", "max_spots", "smooth", "tournament"] } else { &["icm"] };
+        let others: &[&str] = if values.kind == "leafnet" { &["flops", "bets", "target_pct", "accuracy_of", "max_iterations", "min_frequency", "floor", "damping", "max_spots", "smooth", "tournament"] } else { &["icm"] };
         others.iter().for_each(|k| drop(v.shift_remove(*k)));
         out.insert("postflop".into(), Value::Object(v));
         if values.nets.is_some() && !super::leafnet::are_these(values) {
@@ -875,6 +877,27 @@ mod tests {
         assert!(h.ante_type == AnteType::BigBlindAnteFirst && h.straddle == Straddle::Button && h.moving_button && !h.skip_sb);
         let h = hand(&json!({"stacks": [30, 25.5, 18], "big_blind": 1.5, "small_blind": 0.4, "ante": 0, "skip_sb": true}));
         assert!(h.skip_sb && !h.moving_button && h.ante_type == AnteType::Regular && h.straddle == Straddle::Off && h.splash == 0);
+    }
+
+    /// A file whose flops were solved exactly gives arguments that solve them by the same rule: the mean too, which the file does not name and a call
+    /// that names none is not solved by. The leaf nets' have no such setting.
+    #[test]
+    fn flops_are_solved_again_by_the_rule_of_the_file() {
+        use theta_runtime::gains::Rule;
+        use theta_save::inputs::FlopValues;
+        let a = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "tree": {"type": "simple"}, "postflop": {"type": "basic"}});
+        let hand = super::super::called::called(&mut NashArgs::deserialize(&a).unwrap()).unwrap();
+        for (leafnet, rule) in [(false, Rule::Average), (false, Rule::Worst), (true, Rule::Average)] {
+            let settings = theta_preflop::realize::Settings { accuracy_of: rule, leafnet, ..Default::default() };
+            let values = FlopValues::of(&settings, 2, Some(1000), false, None);
+            let list = hand.list(None, None, Some(values)).unwrap();
+            let mut out = Map::new();
+            from_the_list(&list, &json!({}), &mut out, &mut vec![]).unwrap();
+            assert_eq!(out["postflop"].get(Rule::KEY), (!leafnet).then(|| json!(rule)).as_ref(), "{out:?}");
+            let mut again = a.clone();
+            again["postflop"] = out["postflop"].clone();
+            NashArgs::deserialize(&again).unwrap();
+        }
     }
 
     /// Arguments, to settings, to arguments: the same hand.

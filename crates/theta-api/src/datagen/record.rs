@@ -404,7 +404,7 @@ pub fn label_schema() -> Value {
         "outputs.players[].snap": "EV per combo at the check nearest half the iterations (outputs.snap_iteration)",
         "outputs.players[].chip_ev": "under prizes: chip EV per combo of the same strategies",
         "outputs.players[].gain": "the player's best-response gain, in the units of ev",
-        "outputs.exploitability_pct": "% of the pot; 2-way chips: the mean of the two gains; else the largest",
+        "outputs.exploitability_pct": "% of the pot; the largest of the players' gains, or with run.target.accuracy_of \"mean gain\" (two players for chips, records until 2026-12-28) their mean",
         "outputs.decisions[]": "every decision before the next card: line (actions so far, joined by ':'), player, strategy (u16) and action_ev, both action-major (actions x combos)",
         "outputs.solved_with": "the settings the solved game says it ran with; run: the settings asked for",
     })

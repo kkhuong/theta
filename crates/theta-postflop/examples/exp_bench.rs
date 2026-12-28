@@ -74,6 +74,7 @@ fn parse(c: &str) -> KernelOptions {
             _ => panic!("option {p}"),
         }
     }
+    assert_eq!(o.as_run().prune.is_some(), o.prune.is_some(), "{c}: {} never prunes", variant.name());
     o
 }
 

@@ -84,6 +84,7 @@ their names' bytes, each the name, a 0 and the value, then `}`; a field that is 
 | `version`, `algorithm` | the form of the list; how a hand is solved |
 | `poker_game`, `betting`, `hands`, `rake`, `table` | the game's own fingerprint has every field of them, as built (`tree` and `start` are in both: bet settings that give the same decisions still give two fingerprints) |
 | `blinds_given`, `method_chosen` | words |
+| `accuracy_of` of `flop_values` | how exact the flop solves are, no part of the hand (a postflop file's `target` is outside the list) |
 | nodelocks, bonuses for actions, a trusted read, iterations | not in the list: they are of the solve, and the file names them (`settings.locked`, `incentives`, `trusted_read`). Two files of one game may differ in them, and their answers do |
 | `rules` | under chip EV after the flop, where they change nothing |
 | `small_blind`, `big_blind`, `ante`, `ante_type`, `payoffs.moving_button` | after the flop, but for FGS and the continuation model, which play the next hands; `ante_type` also there, and before the flop, where no ante is above 0 |

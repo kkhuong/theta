@@ -4,14 +4,32 @@
 //! locked to the strategy it actually played, iterated until 0.5% of the pot or the time budget.
 
 use crate::rules::{other, Move, Table};
+use crate::solve;
 use crate::tree::Step;
 use theta_postflop::cards::{all_combos, card_str, Card};
 use theta_postflop::inputs::{plain, Spot};
 use theta_postflop::range::Range;
 use theta_postflop::settle::{Settle, SettleConfig};
 use theta_postflop::tree::{Action, Node, StreetSizes};
-use theta_postflop::solver::Rule;
+use theta_runtime::gains::{Reached, Rule, Target};
 use theta_postflop::Game;
+
+/// A target in % of the pot.
+impl solve::Game for ExactGame {
+    fn iteration(&self) -> u32 {
+        self.game.iteration
+    }
+    fn iterate(&mut self) {
+        self.game.iterate();
+    }
+    fn check(&self, rule: Rule) -> Result<(f64, Reached), String> {
+        let (pot, gains) = (self.game.cfg.pot, self.game.gains(rule, false));
+        Ok((gains.held()? / pot * 100.0, gains.reached().pct_of(pot)))
+    }
+    fn first_decisions(&self) -> Vec<Vec<f64>> {
+        self.tracked().iter().map(|p| self.frequencies(p)).collect()
+    }
+}
 
 pub struct ExactGame {
     pub game: Game,
@@ -213,16 +231,16 @@ impl ExactGame {
         card_str(c)
     }
 
-    /// Iterate to `target_pct` of the pot, `max_iter` or the deadline; returns the
-    /// exploitability as % of the pot; an error where it is not a number.
+    /// Iterate to `target` (% of the pot, and by which rule), `max_iter` or the deadline; returns
+    /// how exact it is as % of the pot; an error where that is not a number.
     pub fn solve(
         &mut self,
-        target_pct: f64,
+        target: impl Into<Target>,
         max_iter: u32,
         deadline: Option<std::time::Instant>,
-    ) -> Result<f64, String> {
+    ) -> Result<Reached, String> {
         self.solve_settled(
-            target_pct,
+            target,
             max_iter,
             deadline,
             &mut Settle::new(SettleConfig::OFF),
@@ -234,41 +252,18 @@ impl ExactGame {
     /// spacing, [`Settle::due`]). Off, the same solve as `solve`.
     pub fn solve_settled(
         &mut self,
-        target_pct: f64,
+        target: impl Into<Target>,
         max_iter: u32,
         deadline: Option<std::time::Instant>,
         settle: &mut Settle,
-    ) -> Result<f64, String> {
-        let pot = self.game.cfg.pot;
-        let mut ex = f64::NAN;
-        let mut checked = None;
-        let tracked = if settle.on() { self.tracked() } else { vec![] };
-        while self.game.iteration < max_iter {
-            self.game.iterate();
-            if self.game.iteration.is_multiple_of(10) || self.game.iteration == max_iter {
-                ex = self.game.gains(Rule::TWO_WAY, false).held()? / pot * 100.0;
-                checked = Some(self.game.iteration);
-                let it = self.game.iteration as u64;
-                if settle.on() && settle.due(it) {
-                    settle.record(
-                        it,
-                        tracked.iter().map(|p| self.frequencies(p)).collect(),
-                        false,
-                    );
-                }
-                if ex <= target_pct && settle.settled() {
-                    break;
-                }
-            }
-            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-                break;
-            }
+    ) -> Result<Reached, String> {
+        let target = target.into();
+        // A nodelock after a solve starts the averages again, which moves the count back: before the loop counts. Not where the limit is reached
+        // already: nothing would be iterated after it, and the averages are the answer.
+        if self.game.iteration < max_iter {
+            self.game.settle();
         }
-        // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
-        if checked != Some(self.game.iteration) {
-            ex = self.game.gains(Rule::TWO_WAY, false).held()? / pot * 100.0;
-        }
-        Ok(ex)
+        solve::run(self, target.pct, target.rule, max_iter, deadline, 10, settle)
     }
 
     /// The settled-root check's decisions: the street's first decision and, where it is one, the other

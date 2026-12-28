@@ -3,6 +3,7 @@
 
 use super::{bunching, engine};
 use theta_postflop::bunching::BunchingMethod;
+use theta_postflop::support::{refusal, refusal_about, About, Ask, Payoff, Solver};
 use serde_json::Value;
 
 /// The device of a fast-kernel spot: the GPU (feature `gpu`, macOS), the CPU, or both on one solve, and why not the
@@ -279,11 +280,10 @@ fn both_refusal() -> Option<String> {
 pub(super) fn choose_device(
     requested: Option<&str>,
     fast: bool,
-    bunching: Option<&Value>,
+    ask: &Ask,
     full_tree_bytes: u64,
     limit_mb: f64,
     board_cards: usize,
-    payoffs: bool,
     storage: &str,
     need: GpuNeed,
     held: u64,
@@ -293,19 +293,16 @@ pub(super) fn choose_device(
         return Err(format!("gpu_share {x}: between 0 and 1"));
     }
     let requested = requested_device(requested);
-    let exact = bunching::is(bunching, BunchingMethod::Exact);
     // The class (theta_runtime::device::Class): 2-way postflop_solve, the tree's street and size, chip EV or a
     // tournament payoff, the bunching (marginal weights are one multiplication per hand and terminal, but not the same one on
     // either device: 1.6x an iteration on an M3 Pro's CPU, 1.15x on its GPU, results/device_choice_2026-12-25), the storage.
-    let method = [BunchingMethod::Marginal, BunchingMethod::Exact, BunchingMethod::Separable].into_iter().find(|m| bunching::is(bunching, *m));
-    let class = solve_class(board_cards, full_tree_bytes, payoffs, method, storage, false);
+    let class = solve_class(board_cards, full_tree_bytes, ask.payoff == Payoff::Tournament, ask.bunching, storage, false);
     // Explicit CPU solves need no GPU probe (recorded under their class too: real data for auto).
-    let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, bunching, limit_mb, need, held) };
-    // Both: the GPU's reasons first, then the split engine's own (the 16-bit storage's here too: auto may pick both from
-    // the tuning file, after the caller's check of the device asked for).
-    let sixteen = storage == "16bit";
+    let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, ask, limit_mb, need, held) };
+    // Both: the GPU's reasons first, then the split engine's own (auto may pick both from the tuning file, after the caller's check of the
+    // device asked for). A variant no GPU has is the caller's, after the choice.
     let gpu_why = why_not.clone();
-    let split = sixteen.then(|| sixteen_refusal(false, true)).flatten().or_else(|| if exact { Some("exact bunching is not on the split engine (device gpu runs it)".into()) } else { both_refusal() });
+    let split = [About::Storage, About::Bunching].into_iter().find_map(|about| refusal_about(ask, Solver::Split, about)).or_else(both_refusal);
     let cx = theta_runtime::device::Context {
         gpu_worth_telling: requested != "cpu" && gpu_worth_telling(),
         gpu_built: engine::gpu_built(),
@@ -313,7 +310,7 @@ pub(super) fn choose_device(
         warn_on_refusal: fast,
         required: REQUIRED.with(|r| r.get()),
         // THETA_TUNE=off (tests, benchmarks): Metal's built-in rule (exact bunching); no other kernel without a measurement.
-        builtin: (exact && cfg!(all(feature = "gpu", target_os = "macos"))).then_some(theta_runtime::device::Choice::Gpu),
+        builtin: (ask.bunching == Some(BunchingMethod::Exact) && (cfg!(all(feature = "gpu", target_os = "macos")) || pretend_gpu())).then_some(theta_runtime::device::Choice::Gpu),
         share: gpu_share,
         unmeasured: None,
     };
@@ -366,7 +363,7 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
         let need = (beside + run.bytes + a.held + locks) as f64 / 1e6;
         (need > a.limit_mb).then(|| format!("the GPU needs the tree, its working rows and the nodelocks, about {need:.0} MB, over the memory limit {:.0} MB", a.limit_mb))
     });
-    let refusals = Refusals { gpu, split: Some(NO_LOCKS_ON_SPLIT.into()) };
+    let refusals = Refusals { gpu, split: refusal(&Ask { locks: true, ..Ask::PLAIN }, Solver::Split).map(|r| r.text) };
     let cx = Context {
         gpu_worth_telling: gpu_worth_telling(),
         gpu_built: engine::gpu_built(),
@@ -378,23 +375,16 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
     Ok(Device { gpu: d.choice.uses_gpu(), both: None, note: d.note, warning: d.warning, class: Some(d.class), tree_bytes: bytes, room: run.room(a.limit_mb, a.held + locks), metal: run.metal, now: None, solve_note: None, ..own.clone() })
 }
 
-const NO_LOCKS_ON_SPLIT: &str = "node locks are not on the CPU+GPU split (device gpu runs them)";
-
 /// Why the GPU cannot run this 2-way spot (None: it can): the hardware's own line first (which GPU is there and what
 /// it lacks, probed only when the GPU is unusable), the build, Pio's algorithms, separable bunching, memory.
-fn gpu_why_not(fast: bool, bunching: Option<&Value>, limit_mb: f64, need: GpuNeed, held: u64) -> Option<String> {
+fn gpu_why_not(fast: bool, ask: &Ask, limit_mb: f64, need: GpuNeed, held: u64) -> Option<String> {
     let gpu_mb = (need.bytes + held) as f64 / 1e6;
-    let unusable = !engine::gpu_built() || !gpu_available_cached();
-    if let Some(why) = unusable.then(gpu_unused_reason).flatten() {
-        Some(why)
-    } else if !engine::gpu_built() {
-        Some(format!("this theta was built without the GPU ({})", gpu_build_hint()))
-    } else if !gpu_available_cached() {
-        Some(engine::gpu_unavailable_reason())
+    if !gpu_ready() {
+        gpu_unready_reason()
     } else if !fast {
         Some("Pio's algorithms run on the CPU".into())
-    } else if bunching::is(bunching, BunchingMethod::Separable) {
-        Some("separable bunching is not on the GPU (methods \"marginal\" and \"exact\" are)".into())
+    } else if let Some(why) = refusal_about(ask, Solver::Cubecl, About::Bunching) {
+        Some(why)
     } else if gpu_mb > limit_mb {
         Some(format!("a GPU run needs about {gpu_mb:.0} MB with the tree, over the memory limit {limit_mb:.0} MB"))
     } else {
@@ -443,7 +433,20 @@ fn gpu_available_cached() -> bool {
 
 /// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
 pub fn gpu_ready() -> bool {
-    engine::gpu_built() && gpu_available_cached()
+    pretend_gpu() || engine::gpu_built() && gpu_available_cached()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The choice of the device as on a machine whose GPU is the faster for exact bunching (a solve that then starts it finds none).
+    pub(super) static PRETEND_GPU: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn pretend_gpu() -> bool {
+    #[cfg(test)]
+    return PRETEND_GPU.with(|p| p.get());
+    #[cfg(not(test))]
+    false
 }
 
 /// The GPU this build would use: its name, API and driver as one text, and whether it is a software GPU (Mesa
@@ -569,34 +572,9 @@ pub(super) fn merges_dead_rivers(requested: &str) -> bool {
     }
 }
 
-/// Whether a GPU run solves a suit-isomorphic tree reduced, as built: not with exact bunching (`exact`), on device both or on a kernel
-/// that expands it (`kernel_keeps`: [`keeps_reduced_trees`]). The 16-bit storage does since 2026-12-25.
-pub(super) fn gpu_solves_reduced(exact: bool, requested: &str, kernel_keeps: bool) -> bool {
-    kernel_keeps && !exact && requested != "both"
-}
-
 /// The f32 tree a GPU run holds, in bytes: what the memory check and the device class go by.
 pub(super) fn gpu_tree_bytes(est: &theta_postflop::estimate::Estimate, reduced: bool) -> usize {
     (if reduced { est.bytes_isomorphic } else { est.bytes_uncompressed }) as usize
-}
-
-/// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
-/// 2026-12-21, results/gpu_cubecl_storage_2026-12-21): with exact bunching (`exact`: neither subtree kernel takes it
-/// with 16-bit rows; the marginal weights run) or on device both (the split engine walks the top tree on the CPU in f32).
-pub(super) fn sixteen_refusal(exact: bool, both: bool) -> Option<String> {
-    if exact {
-        Some("storage 16bit with exact bunching runs on the CPU kernel only".into())
-    } else if both {
-        Some("storage 16bit is not on the CPU+GPU split (device gpu runs it)".into())
-    } else {
-        None
-    }
-}
-
-/// Whether the GPU kernel solves a suit-isomorphic tree as it is: every kernel since 2026-12-22 (CubeCL expanded it
-/// before), within [`gpu_solves_reduced`]'s exceptions.
-pub(super) fn keeps_reduced_trees() -> bool {
-    true
 }
 
 /// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
@@ -752,7 +730,7 @@ mod tests {
     }
 
     /// The size a GPU run is checked with, on a monotone flop (reduced: well under the full tree): the reduced tree's
-    /// where the kernel solves it so, the full tree's on a kernel that expands it, on device both and with exact bunching.
+    /// where the kernel solves it so, the full tree's on device both and with exact bunching.
     #[test]
     fn a_gpu_run_is_sized_on_the_tree_it_builds() {
         let mut cfg = theta_postflop::tree::TreeConfig { board: theta_postflop::cards::parse_board("Kh 7h 2h").unwrap(), pot: 100.0, eff_stack: 200.0, cap: 1, ..Default::default() };
@@ -765,12 +743,10 @@ mod tests {
         let est = theta_postflop::estimate::estimate(&cfg, [&r, &r], 1, 1.0).unwrap();
         let (reduced, full) = (est.bytes_isomorphic as usize, est.bytes_uncompressed as usize);
         assert!(reduced < full * 3 / 4, "{reduced} of {full}");
-        let size = |exact, requested: &str, keeps| gpu_tree_bytes(&est, gpu_solves_reduced(exact, requested, keeps));
-        assert_eq!(size(false, "gpu", true), reduced, "a GPU");
-        assert_eq!(size(false, "auto", true), reduced, "auto");
-        assert_eq!(size(false, "gpu", false), full, "a kernel that expands it");
-        assert_eq!(size(false, "both", true), full, "device both");
-        assert_eq!(size(true, "gpu", true), full, "exact bunching");
+        let size = |bunching, on| gpu_tree_bytes(&est, theta_postflop::support::keeps_reduced(bunching, on));
+        assert_eq!(size(None, Solver::Cubecl), reduced, "a GPU");
+        assert_eq!(size(None, Solver::Split), full, "device both");
+        assert_eq!(size(Some(BunchingMethod::Exact), Solver::Cubecl), full, "exact bunching");
     }
 
     /// A river with marginal bunching on a Mac: 96 MB counted, 143 held in every run (2026-12-26). The rest is what counting six folded players' cards leaves in the process.

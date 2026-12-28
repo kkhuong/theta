@@ -26,10 +26,12 @@ use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::payoff::icm_equity;
 use theta_postflop::range::Range;
 use theta_postflop::realize::{self, FlopBets, FlopIcm, FlopRake};
-use theta_postflop::solver::{BuildOptions, Rule};
+use theta_postflop::solver::{BuildOptions, Rule, Target};
 use theta_postflop::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
 
+#[path = "common/two_way.rs"]
+mod two_way;
 #[path = "common/pins.rs"]
 mod pins;
 use pins::{Hash, Row, Table};
@@ -131,22 +133,32 @@ fn measures(row: &mut Row, g: &Game) {
     row.text("values", h.text());
 }
 
-/// `Game::solve_with`: stops at the target, or at the count with the spike guard for a last iterate.
+/// Every solve by both rules. The rows of the mean are those from before the setting (until 2026-12-28): it answers to the bit as then.
+fn by_both<T: Copy>(x: T) -> [(T, Rule); 2] {
+    [Rule::Average, Rule::Worst].map(|r| (x, r))
+}
+
+fn name(rule: Rule) -> &'static str {
+    if rule == Rule::Average { "" } else { "/largest-gain" }
+}
+
+/// The solve loop on two players: stops at the target, or at the count with the spike guard for a last iterate. (The rows are named by
+/// the engine's own loop of before 2026-12-28.)
 #[test]
-fn two_players_solve_with() {
+fn two_players_solve() {
     let mut t = Table::open(FILE, "2way/solve_with");
-    for (storage, extra) in [
+    for ((storage, extra), rule) in [
         ("f32", "chips"), ("16bit", "chips"), ("low_memory", "chips"), ("compact", "chips"), ("compact_avg", "chips"),
         ("f32", "rake"), ("f32", "icm"), ("f32", "marginal"), ("f32", "separable"), ("f32", "exact"), ("f32", "nodelock"),
         // Pairs that meet nowhere else in the table.
         ("16bit", "icm"), ("16bit", "marginal"), ("low_memory", "icm"), ("low_memory", "nodelock"), ("compact", "marginal"), ("compact_avg", "separable"),
-    ] {
+    ].into_iter().flat_map(by_both) {
         let mut g = two(TURN, storage, extra);
         assert!(g.is_isomorphic(), "{storage} {extra}: a reduced tree");
         // (The loop reads a gain in payout units as if it were chips: under ICM the pot is worth about 4.4 of the 100 paid out,
         // so its 0.02 "%" is 0.2, 4.6 % of that.)
-        let r = g.solve_with(options(storage), if extra == "icm" { 0.02 } else { 1.0 }, 10, 200).unwrap();
-        let mut row = Row::new(&format!("2way/solve_with/{storage}/{extra}"));
+        let r = two_way::solve(&mut g, options(storage), Target { pct: if extra == "icm" { 0.02 } else { 1.0 }, rule }, 200).unwrap();
+        let mut row = Row::new(&format!("2way/solve_with/{storage}/{extra}{}", name(rule)));
         row.count("iterations", r.iterations as u64).count("checks", r.guard.checks.len() as u64).num("pct", r.exploitability_pct);
         measures(&mut row, &g);
         row.text("strategies", strategies(&g));
@@ -190,15 +202,15 @@ fn realize_flops() {
     let (board, r) = ("Ks7s2c", [&a[..], &b[..]]);
     let icm = FlopIcm { behind: [25.0, 30.0], others: vec![40.0, 9.0], payouts: vec![50.0, 30.0, 20.0] };
     let rake = FlopRake { fraction: 0.05, cap: 1.0 };
-    for (name, x) in [
-        ("chips", realize::solve_flop_evs(board, 10.0, 25.0, &bets, r, 1.0, 200)),
-        ("icm", realize::solve_flop_evs_icm(board, 10.0, 25.0, &bets, r, 1.0, 200, &icm)),
-        ("rake", realize::solve_flop_evs_raked(board, 10.0, 25.0, &bets, r, 1.0, 200, rake)),
-    ] {
+    for ((what, x), rule) in [Rule::Average, Rule::Worst].into_iter().flat_map(|rule| { let to = Target { pct: 1.0, rule }; [
+        ("chips", realize::solve_flop_evs(board, 10.0, 25.0, &bets, r, to, 200)),
+        ("icm", realize::solve_flop_evs_icm(board, 10.0, 25.0, &bets, r, to, 200, &icm)),
+        ("rake", realize::solve_flop_evs_raked(board, 10.0, 25.0, &bets, r, to, 200, rake)),
+    ].map(|x| (x, rule)) }) {
         let x = x.unwrap();
         let mut h = Hash::default();
         x.hands.iter().flatten().for_each(|&(c, p, d)| [c as u64, p.to_bits(), d.to_bits()].into_iter().for_each(|v| h.add(v)));
-        let mut row = Row::new(&format!("realize/2way/{name}"));
+        let mut row = Row::new(&format!("realize/2way/{what}{}", name(rule)));
         row.count("iterations", x.iterations as u64).num("exploitability", x.exploitability).text("values", h.text());
         t.row(row);
     }

@@ -10,11 +10,14 @@
 
 use crate::rules::{Move, Structure, Table};
 use crate::session::THETA;
+use crate::solve;
 use crate::tree::{self, StreetTree};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
+use theta_postflop::settle::{Settle, SettleConfig};
 use theta_preflop::hands::{class_of_cards, NUM_CLASSES};
 use theta_preflop::play_matrix::{MGame, Matrix};
+use theta_runtime::gains::{Reached, Rule};
 use theta_runtime::registry::{self, Limits, Registry};
 
 /// The out-of-position player's lost share of its equity when the flop comes (deep stacks).
@@ -27,7 +30,10 @@ pub struct Blueprint {
     pub game: MGame,
     /// The table it was built from (structure, button seat 0).
     pub root: Table,
+    /// The mean of the two players' gains, chips.
     pub exploitability: f64,
+    /// The larger of the two; None: a blueprint of the mean.
+    pub largest_gain: Option<f64>,
     pub iterations: u32,
 }
 
@@ -37,13 +43,19 @@ struct Stored {
     structure: Structure,
     iterations: u32,
     exploitability: f64,
+    #[serde(default)]
+    largest_gain: Option<f64>,
     /// Average strategy of every decision, actions x 169.
     strategies: Vec<Vec<f32>>,
 }
 
-fn key(s: &Structure) -> String {
+fn key(s: &Structure, rule: Rule) -> String {
     use sha2::{Digest, Sha256};
-    let text = serde_json::to_string(&(VERSION, s, PREFLOP_DISCOUNT)).unwrap();
+    let mut text = serde_json::to_string(&(VERSION, s, PREFLOP_DISCOUNT)).unwrap();
+    // (Files from before the setting are of the mean, and keep their name.)
+    if rule != Rule::BEFORE {
+        text += rule.name();
+    }
     let d = Sha256::digest(text.as_bytes());
     d.iter().take(10).map(|b| format!("{b:02x}")).collect()
 }
@@ -108,8 +120,10 @@ fn memory() -> &'static Blueprints {
 
 /// The blueprint of a structure: from memory, from disk, or solved now (about a second); an error where that solve
 /// breaks down.
-pub fn blueprint(s: &Structure) -> Result<Arc<Blueprint>, String> {
-    let k = key(s);
+///
+/// Each rule has its own: the strategies of one are the start of every range after the flop.
+pub fn blueprint(s: &Structure, rule: Rule) -> Result<Arc<Blueprint>, String> {
+    let k = key(s, rule);
     let mem = memory();
     if let Some(b) = mem.get(&k) {
         return Ok(b.clone());
@@ -123,22 +137,23 @@ pub fn blueprint(s: &Structure) -> Result<Arc<Blueprint>, String> {
         .filter(|st: &Stored| {
             st.version == VERSION && st.structure == *s && st.strategies.len() == tree.nodes.len()
         });
-    let (iterations, exploitability) = if let Some(st) = stored {
+    let (iterations, now) = if let Some(st) = stored {
         for (i, strat) in st.strategies.into_iter().enumerate() {
             if !strat.is_empty() {
                 game.set_average(i, &strat);
             }
         }
-        (st.iterations, st.exploitability)
+        (st.iterations, Reached { average: st.exploitability, largest: st.largest_gain })
     } else {
         // Target: 0.05% of the big blind... in chips of a 100-chip big blind, 0.1 chip.
         let target = s.big_blind as f64 * 0.001;
-        let ex = game.solve(target, 3000, None, 100)?;
+        let ex = solve::run(&mut game, target, rule, 3000, None, 100, &mut Settle::new(SettleConfig::OFF))?;
         let st = Stored {
             version: VERSION,
             structure: s.clone(),
             iterations: game.iteration,
-            exploitability: ex,
+            exploitability: ex.average,
+            largest_gain: ex.largest,
             strategies: (0..tree.nodes.len())
                 .map(|i| {
                     if tree.nodes[i].player.is_some() {
@@ -161,7 +176,8 @@ pub fn blueprint(s: &Structure) -> Result<Arc<Blueprint>, String> {
         tree,
         game,
         root,
-        exploitability,
+        exploitability: now.average,
+        largest_gain: now.largest,
         iterations,
     });
     mem.insert(k, b.clone(), 0);
