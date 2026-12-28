@@ -281,11 +281,11 @@ fn a_nan_payoff_ends_the_solve_with_an_error() {
     let (root, r) = (river_root(), wide());
     let mut exact = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
     assert!(break_first_fold(&mut exact.game.root));
-    for (rule, what) in [(Rule::Average, "the exploitability is NaN"), (Rule::Worst, "best-response gain (1 of 2) is NaN")] {
+    for (rule, what) in [(Rule::Average, "the exploitability is NaN"), (Rule::Worst, "a player's best-response gain (2 of 2) is NaN")] {
         let e = exact.solve(Target { pct: 0.1, rule }, 200, None).unwrap_err();
         assert!(e.contains(what), "{e}");
     }
-    assert_eq!(exact.game.iteration, 10);
+    assert_eq!(exact.game.iteration, 20, "each at its first check");
     let menu = Menu { bets: vec![0.75], raises: vec![0.6], cap: 2 };
     let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_: &Table| 0.0);
     let mut flop = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
