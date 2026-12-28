@@ -385,9 +385,10 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     }
     out["file_info"] = file_info(&spot)?;
     let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
-    if let Some(w) = &spot.nodelocks.guessed {
-        out["warnings"] = json!([w]);
-        text.push_str(&format!("\nwarning: {w}"));
+    let warnings: Vec<String> = spot.nodelocks.guessed.clone().into_iter().chain(super::notes::of_the_mix(&spot)?).collect();
+    if !warnings.is_empty() {
+        warnings.iter().for_each(|w| text.push_str(&format!("\nwarning: {w}")));
+        out["warnings"] = json!(warnings);
     }
     out["root"] = root;
     register(Some(handle), spot);

@@ -8,7 +8,7 @@ use crate::kernel::{CfrVariant, KernelOptions, Pruning};
 use crate::multiway::{self, showdown::Kind, solver::Algorithm};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::support::{refusal, refusal_about, untested, About, Ask, Method, Payoff, Rows, Solver};
+use crate::support::{refusal, refusal_about, slow, untested, About, Ask, Method, Payoff, Rows, Solver};
 use crate::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, StreetSizes, TreeConfig};
 use crate::Game;
 
@@ -16,18 +16,21 @@ const ROWS: [(Rows, bool); 6] = [(Rows::F32, true), (Rows::F32, false), (Rows::S
 const PAYOFFS: [Payoff; 3] = [Payoff::Chips, Payoff::Rake, Payoff::Tournament];
 const BUNCHING: [Option<BunchingMethod>; 4] = [None, Some(BunchingMethod::Marginal), Some(BunchingMethod::Exact), Some(BunchingMethod::Separable)];
 
-/// `ireg-prm+`, the last one, is offered nowhere (theta-study refuses it: it does not converge on turns).
-const VARIANTS: usize = CfrVariant::ALL.len() - 1;
+/// By name, those `untested` passes: a new one is tested once it is here (`every_variant_is_solved_here_or_said_to_be_untested`).
+const VARIANTS: [CfrVariant; 13] = {
+    use CfrVariant::*;
+    [Dcfr, DcfrG3, DcfrG4, DcfrPf, Linear, DcfrPlus, PcfrPlus, PdcfrPlus, SapcfrPlus, ApcfrPlus, ApdcfrPlus, SapdcfrPlus, IroPrmPlus]
+};
 
 /// How many values each part of a two-player ask has, in the order of [`ask_at`].
-const SIZES: [usize; 9] = [ROWS.len(), VARIANTS, PAYOFFS.len(), BUNCHING.len(), 2, 2, 2, 2, 2];
+const SIZES: [usize; 9] = [ROWS.len(), VARIANTS.len(), PAYOFFS.len(), BUNCHING.len(), 2, 2, 2, 2, 2];
 
 fn ask_at(i: [usize; 9]) -> Ask {
     let (rows, sums) = ROWS[i[0]];
     Ask {
         rows,
         sums,
-        method: Method::Two(CfrVariant::ALL[i[1]]),
+        method: Method::Two(VARIANTS[i[1]]),
         payoff: PAYOFFS[i[2]],
         bunching: BUNCHING[i[3]],
         locks: i[4] == 1,
@@ -153,6 +156,34 @@ fn the_list_says_what_the_two_player_solvers_say() {
     });
 }
 
+#[test]
+fn every_variant_is_solved_here_or_said_to_be_untested() {
+    for v in CfrVariant::ALL {
+        assert_eq!(untested(&Ask { method: Method::Two(v), ..Ask::PLAIN }).is_none(), VARIANTS.contains(&v), "{}", v.name());
+    }
+}
+
+/// Which combinations each solver takes, held to a record: their number and a sum over which they are. The kernels ask the list, so they cannot
+/// be asked about it; these are the answers of the kernels' own functions, the last time they had some (761516f4f: every combination compared).
+/// That what is taken is solved right: `features_solve_together_on_every_gpu_kernel`, and here that a plan can be laid out for it.
+#[test]
+fn the_gpus_take_what_they_took() {
+    let taken = |on| every().enumerate().filter(|(_, i)| refusal(&ask_at(*i), on).is_none()).fold((0, 0u64), |(n, sum), (k, _)| (n + 1, sum.wrapping_mul(0x100000001b3) ^ k as u64));
+    let is = [Solver::MetalSubtree, Solver::MetalBreadth, Solver::Cubecl, Solver::Split].map(|on| (on, taken(on)));
+    assert_eq!(is, RECORD, "a solver takes more or less than it did: if that is meant, solve it on each kernel, then change the record");
+}
+const RECORD: [(Solver, (usize, u64)); 4] = [
+    (Solver::MetalSubtree, (78, 4654616275216195220)),
+    (Solver::MetalBreadth, (90, 11831274211444646858)),
+    (Solver::Cubecl, (108, 2039765990444708382)),
+    (Solver::Split, (30, 14408443215246785624)),
+];
+
+/// Pruned DCFR in f32 with exact bunching, on trips: always among the solves below. Until 2026-12-23 a hand that did not reach a skipped action
+/// learned from a made-up value (`variants.rs`); with that put back, 16 of the 1,344 pruned combinations without lock, read or bonus come out
+/// wrong, this one among them.
+const PRUNED: [usize; 9] = [0, 0, 0, 2, 0, 0, 0, 1, 0];
+
 /// A reason is found whatever else is in the way: the variant's is the same on the split as on the GPU, beside any storage and bunching.
 #[test]
 fn no_reason_hides_another() {
@@ -183,7 +214,8 @@ impl multiway::payoff::EndValue for Chips {
     }
 }
 
-/// The same for three and four players (and two, by that engine): its GPU plan, and Monte Carlo on the CPU.
+/// The same for three and four players (and two, by that engine): Monte Carlo on the CPU asks for itself. The GPU plan asks the list, so for it the
+/// number taken is the record (its own rules said the same of each of these games at 761516f4f).
 #[test]
 #[cfg_attr(miri, ignore = "hundreds of trees")]
 fn the_list_says_what_the_solvers_for_more_players_say() {
@@ -376,11 +408,14 @@ fn off(ask: &Ask, says: Said, is: Said) -> f64 {
 /// Features together on the CPU, on turns with matching suits: every two; or, `some` (n, k), each n-th combination from the k-th on, and with all of
 /// them every two on flops.
 fn on_the_cpu(some: Option<(usize, usize)>) {
-    // (What is known to go wrong is on `untested`; once none of it does, it comes off.)
-    let (known, can): (Vec<_>, Vec<_>) = every().filter(|&i| refusal(&ask_at(i), Solver::Cpu).is_none()).partition(|&i| untested(&ask_at(i)).is_some());
+    // (What is known to be too slow is `slow`; once none of it is, that goes.)
+    let (known, can): (Vec<_>, Vec<_>) = every().filter(|&i| refusal(&ask_at(i), Solver::Cpu).is_none()).partition(|&i| slow(&ask_at(i)));
     let of = |v: &[[usize; 9]]| some.map(|(n, k)| v.iter().copied().skip(k).step_by(n).collect::<Vec<_>>());
-    let list = of(&can).unwrap_or_else(|| pairs(&can));
-    eprintln!("{} of {} combinations are on the list, {} solved here; {} known to go wrong", can.len() + known.len(), every().count(), list.len(), known.len());
+    let mut list = of(&can).unwrap_or_else(|| pairs(&can));
+    if !list.contains(&PRUNED) {
+        list.push(PRUNED);
+    }
+    eprintln!("{} of {} combinations are on the list, {} solved here; {} known to be slow", can.len() + known.len(), every().count(), list.len(), known.len());
     let run = |g: &mut Game, n| {
         (0..n).for_each(|_| g.iterate());
         Ok(())
@@ -390,7 +425,7 @@ fn on_the_cpu(some: Option<(usize, usize)>) {
         if some == Some((1, 0)) {
             bad.extend(wrong(&pairs(&can), &FLOPS, &run, true));
         }
-        assert!(known.is_empty() || !wrong(&known, &TURNS, &run, true).is_empty(), "mended: take them off `support::untested`");
+        assert!(known.is_empty() || !wrong(&known, &TURNS, &run, true).is_empty(), "none is slow any more: take `support::slow` out");
     }
     bad.iter().for_each(|b| eprintln!("WRONG {b}"));
     assert!(bad.is_empty(), "{} of {} wrong, the first: {}", bad.len(), list.len(), bad[0]);
