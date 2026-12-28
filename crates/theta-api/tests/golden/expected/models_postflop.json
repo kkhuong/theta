@@ -2000,24 +2000,24 @@
           "target_exploitability_pct": 0.5,
           "accuracy_of": "largest gain",
           "converged": true,
-          "exploitability_pct": 1.47987103e-6,
+          "exploitability_pct": 1.47913843e-6,
           "cancelled": false,
           "device": "cpu",
           "exact_best_response": true
         },
         "results": {
           "game_value": {
-            "oop": 5.48633633,
-            "ip": 14.513664
+            "oop": 5.48599684,
+            "ip": 14.5140035
           },
           "best_response": {
-            "oop": 5.48633659,
-            "ip": 14.513664
+            "oop": 5.48599712,
+            "ip": 14.5140035
           },
-          "exploitability": 2.95974207e-7,
-          "exploitability_pct": 1.47987103e-6,
+          "exploitability": 2.95827686e-7,
+          "exploitability_pct": 1.47913843e-6,
           "gain": {
-            "oop": 2.56706342e-7,
+            "oop": 2.86010719e-7,
             "ip": 0.0
           },
           "units": "chips",
@@ -2027,12 +2027,12 @@
           "isomorphic": false,
           "worst_gain": {
             "player": "oop",
-            "gain": 2.56706342e-7,
-            "gain_pct": 1.28353171e-6
+            "gain": 2.86010719e-7,
+            "gain_pct": 1.4300536e-6
           },
           "weaker_side": {
             "player": "ip",
-            "gain_pct": 1.28353171e-6
+            "gain_pct": 1.4300536e-6
           }
         }
       },

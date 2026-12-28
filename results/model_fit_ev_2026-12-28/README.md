@@ -16,7 +16,8 @@ both, and the hero's EV against each is compared (% of the pot).
 |---|---|---|---|---|---|
 | bets 60 % of the time | 47 | ev | 1.28 | 28 | 97.1 |
 | the same | 47 | scale (the numbers of 2026-12-24) | 0.57 | 17 | 10.5 |
-| folds to a bet or raise 70 % | 19 | folds (the default) | 0.79 | 8 | 8.4 |
+| folds to a bet or raise 70 % | 19 | folds (the default: a fold against the best of call and raise) | 0.81 | 8 | 8.6 |
+| the same | 19 | an earlier form: a fold against what the hand's own mix is worth (`fold_own_mix.txt`) | 0.79 | 8 | 8.4 |
 | the same | 19 | an earlier form: raises held first, calls alone compared with the fold | 1.42 | 11 | 10.5 |
 | the same | 19 | scale | 0.69 | 6 | 5.8 |
 

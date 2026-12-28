@@ -363,7 +363,7 @@ pub struct Decision<'a> {
 }
 
 /// The locked rows of a decision with a number for folds. First the folds (`t_fold` of the range): the hands that lose least by folding
-/// fold first, a hand's loss being what it goes on with is worth over the fold (its own mix; a hand that always folds: the call); where the
+/// fold first, a hand's loss being the best it can go on with (the call or a raise, on `size` where told) over the fold; where the
 /// model folds less than the solve the best of the folding hands come back first. Then the raises (`t_agg`), scaled by one factor within
 /// what goes on ([`scale`]), on `size`, else as the solve spreads each hand's.
 pub fn fit_folds(d: &Decision<'_>, t_agg: Option<f64>, t_fold: f64, size: Option<usize>) -> Vec<f32> {
@@ -383,8 +383,9 @@ pub fn fit_folds(d: &Decision<'_>, t_agg: Option<f64>, t_fold: f64, size: Option
     let kept = |h: usize| d.kept.get(h).copied().unwrap_or(false);
     let raised: Vec<f64> = (0..nh).map(|h| bets.iter().map(|&i| s(i, h)).sum()).collect();
     let on = |h: usize| raised[h] + s(call, h);
-    let worth_on = |h: usize| if on(h) > HARDLY { bets.iter().chain([&call]).filter(|&&i| s(i, h) > 0.0).map(|&i| s(i, h) * ev(i, h)).sum::<f64>() / on(h) } else { ev(call, h) };
-    let loss: Vec<f64> = (0..nh).map(|h| worth_on(h) - ev(fold, h)).collect();
+    // Not what its own mix is worth: a raise that is not converged there would make a hand that calls at a gain fold.
+    let best = |h: usize| bets.iter().filter(|&&i| size.is_none_or(|p| p == i)).map(|&i| ev(i, h)).fold(ev(call, h), f64::max);
+    let loss: Vec<f64> = (0..nh).map(|h| best(h) - ev(fold, h)).collect();
     let played: Vec<f64> = (0..nh).map(|h| s(fold, h)).collect();
     let room: Vec<f64> = (0..nh).map(|h| !kept(h) as u8 as f64).collect();
     let folded = place(&w, &played, &room, &loss, &played, &d.worth.twin, d.band, t_fold * total);
@@ -646,6 +647,15 @@ pub fn lock_model(
     if short.0 > 0 {
         let of = |x: f64| (x * 1e4).round() / 1e4;
         info["never_folds"] = json!({"decisions": short.0, "at": short.2, "asked": of(short.3), "reached": of(short.3 - short.1 as f64), "why": NEVER_FOLDS});
+    }
+    // (A street's own number beside one of "any": each profile adds up by itself.)
+    let over: Vec<String> = met.iter().filter_map(|&(street, kind)| {
+        let (agg_key, fold_key, _) = keys_of(kind);
+        let (agg, fold) = (stat(street, agg_key)?.0, stat(street, fold_key?)?.0);
+        (agg + fold > 1.0 + 1e-3).then(|| format!("{street}: {} {:.0} % and {agg_key} {:.0} % are more than 100 %, the raises get what the folds leave", fold_key.unwrap_or(""), fold * 100.0, agg * 100.0))
+    }).collect();
+    if !over.is_empty() {
+        info["over_100"] = json!(over.join("; "));
     }
     Ok(info)
 }
