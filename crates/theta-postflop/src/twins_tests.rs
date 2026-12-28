@@ -8,7 +8,7 @@ use crate::cards::{card_str, parse_board, Card};
 use crate::kernel::{CfrVariant, KernelOptions};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::tree::{build_compact, build_without_sums, Mirror, Node, StreetSizes, TreeConfig, IDENTITY_PAIR};
+use crate::tree::{build_compact, build_without_sums, live_pairs, pair_suits, swap_suits, Mirror, Node, StreetSizes, TreeConfig, IDENTITY_PAIR};
 use crate::twins::{deal, left_out};
 use crate::Game;
 
@@ -561,4 +561,77 @@ fn measure_verify() {
         let check = ms(&mut || g.verify_twins().unwrap());
         println!("{board} {extra}\tbuild {build:.2} ms\tverify {check:.3} ms\t{:.1} %", 100.0 * check / build);
     }
+}
+
+/// The first twin of every hand of `hands` under the swaps `live`, from the cards alone: the lowest place of a hand that the swaps lead to.
+fn first_by_cards(hands: &[(Card, Card)], live: &[bool; 6]) -> Vec<u32> {
+    let sorted = |(a, b): (Card, Card)| (a.min(b), a.max(b));
+    let first = |&hand: &(Card, Card)| {
+        let mut group = vec![sorted(hand)];
+        let mut at = 0;
+        while at < group.len() {
+            for pair in (0..6).filter(|&k| live[k]).map(|k| pair_suits(k as u8)) {
+                let twin = sorted((swap_suits(group[at].0, pair), swap_suits(group[at].1, pair)));
+                if !group.contains(&twin) {
+                    group.push(twin);
+                }
+            }
+            at += 1;
+        }
+        hands.iter().position(|&h| group.contains(&sorted(h))).unwrap() as u32
+    };
+    hands.iter().map(first).collect()
+}
+
+/// `TwinTable` names each hand's first twin as the cards themselves do, on every texture, at every deal below it and, for the kernels' table,
+/// under every set of swaps.
+#[test]
+fn one_table_says_who_plays_as_whom() {
+    let mut met = std::collections::BTreeSet::new();
+    for board in ["7c7d7h", "7s7h7d", "KsKd5h", "Kh9h5d", "Ks7d2c", "Qh7h5h", "Ks7s2c4c", "Kh9h5h2h", "Kh9h5d2d", "KsKd2c4h", "KsKd7s7d", "KcKdKhKs", "KcKd7h7s", "KcKs7d7h", "Ks9d5h2c"] {
+        let root = parse_board(board).unwrap();
+        let cfg = TreeConfig { board: root.clone(), pot: 1.0, eff_stack: 1.0, ..Default::default() };
+        let r = ["22+,A2s+,KTs+,QJo,A5o", "TT+,AK,JTs,76s"].map(|x| Range::parse(x).unwrap());
+        let g = Game::with_options(cfg, [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: true }).unwrap();
+        let twins = g.t.twins();
+        let maxh = g.t.hands[0].len().max(g.t.hands[1].len()) + 3;
+        let kernels = crate::solver::symmetry::orbit_table(&g, maxh);
+        for p in 0..2 {
+            let hands = &g.t.hands[p];
+            for mask in 0..64usize {
+                let live = std::array::from_fn(|k| mask >> k & 1 == 1 && g.t.suit_perm[p][k].is_some());
+                let row = &kernels[(p * 64 + mask) * maxh..][..maxh];
+                assert_eq!(row[..hands.len()], first_by_cards(hands, &live), "{board} player {p} swaps {mask:06b}");
+                assert!((hands.len()..maxh).all(|h| row[h] == h as u32));
+            }
+            let mut boards = vec![root.clone()];
+            for _ in root.len()..5 {
+                let last = boards.clone();
+                boards.extend(last.iter().flat_map(|b| (0..52).filter(|c| !b.contains(c)).map(|c| b.iter().copied().chain([c]).collect())));
+            }
+            // (Boards with the same suits dealt have the same twins: one of each.)
+            let mut seen = std::collections::HashSet::new();
+            boards.retain(|b| seen.insert((b.len(), live_pairs(&b[root.len()..], &g.t.sym))));
+            for b in boards {
+                let live = live_pairs(&b[root.len()..], &g.t.sym);
+                met.insert(live);
+                let class = twins.class(p, &live);
+                assert_eq!(class.first_twins(hands.len()), first_by_cards(hands, &live), "{board} player {p} {live:?}");
+                assert_eq!(twins.at(p, &b).is_some(), b.len() < 5 && live.contains(&true));
+                // The mean of a group goes to all of it, and the first twin's code.
+                let start: Vec<f32> = (0..2 * hands.len()).map(|i| (i as f32 * 0.7).sin() * (i % 9) as f32).collect();
+                let (mut means, mut codes, first) = (start.clone(), start.clone(), first_by_cards(hands, &live));
+                class.tie_mean(&mut means);
+                class.tie(&mut codes);
+                for (i, (m, c)) in means.iter().zip(&codes).enumerate() {
+                    let (row, h) = (i / hands.len() * hands.len(), i % hands.len());
+                    let group: Vec<f64> = (0..hands.len()).filter(|&x| first[x] == first[h]).map(|x| start[row + x] as f64).collect();
+                    assert!((*m as f64 - group.iter().sum::<f64>() / group.len() as f64).abs() < 1e-6);
+                    assert_eq!(*c, start[row + first[h] as usize]);
+                }
+            }
+        }
+    }
+    // Every set that can hold together: none, one swap (six), two apart (three), three suits (four), all four.
+    assert_eq!(met.len(), 15, "{met:?}");
 }

@@ -30,7 +30,7 @@ impl Ctx {
     }
 
     /// The swaps the tree was reduced by: those that keep the starting board and every range.
-    fn swaps(&self) -> [bool; 6] {
+    pub(super) fn swaps(&self) -> [bool; 6] {
         board_pairs(&self.cfg.board, &self.cfg.iso_swaps)
     }
 

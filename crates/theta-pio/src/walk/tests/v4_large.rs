@@ -1022,17 +1022,7 @@ fn v4_large_raw_lane_uses_vrsqrtps() {
             }));
             (a, a_pio)
         };
-        let g = Tables {
-            hands: [vec![oop], vec![ip]],
-            weights: [vec![1.0], vec![1.0]],
-            same: [vec![-1], vec![-1]],
-            card_hands: [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]],
-            suit_perm: [vec![], vec![]],
-            sym: [false; 6],
-            root_cards: 5,
-            fast_iso: false,
-            bunching: None,
-        };
+        let g = Tables::of_hands([vec![oop], vec![ip]]);
         v4l_update(
             &mut a,
             &mut a_pio,
@@ -1147,17 +1137,7 @@ fn v4_large_wide_lane_splits_on_width() {
             }));
             (a, a_pio)
         };
-        let g = Tables {
-            hands: [vec![oop], vec![(3, 2)]],
-            weights: [vec![1.0], vec![1.0]],
-            same: [vec![-1], vec![-1]],
-            card_hands: [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]],
-            suit_perm: [vec![], vec![]],
-            sym: [false; 6],
-            root_cards: 5,
-            fast_iso: false,
-            bunching: None,
-        };
+        let g = Tables::of_hands([vec![oop], vec![(3, 2)]]);
         let cols: Vec<Vec<f64>> = vals.iter().map(|&v| vec![f64::from(v)]).collect();
         v4l_update_wide(&mut a, &mut a_pio, &cols, &g, &[1.0], 1.0, &[1.0]);
         a.strat_sum[0].to_bits()

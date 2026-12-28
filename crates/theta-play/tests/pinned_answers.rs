@@ -1,0 +1,90 @@
+//! Play's two solve loops as they answer today (results/cleanup_2026-12-25): the exact re-solve of a turn or river
+//! (`ExactGame::solve_settled`, a theta-postflop game) and the matrix game of a flop (`FlopGame::solve_settled`, and
+//! `MGame::solve` under it). The table and how it is compared: theta-postflop `tests/pinned_answers.rs`.
+//!
+//! Not here: a deadline that falls between two checks (`play.rs`, `a_deadline_between_checks_measures_the_answer`).
+//!
+//! Record again: `PINS_UPDATE=1 cargo test --profile fast-test -p theta-play --test pinned_answers`.
+
+use theta_play::exact::ExactGame;
+use theta_play::flop::FlopGame;
+use theta_play::rules::{AnteType, Move, Structure, Table as Hand};
+use theta_play::tree::{self, Menu};
+use theta_postflop::range::Range;
+use theta_postflop::settle::{Settle, SettleConfig};
+
+#[path = "../../theta-postflop/tests/common/pins.rs"]
+mod pins;
+use pins::{Hash, Row, Table};
+
+const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/pinned_answers.tsv");
+
+/// A 2.5bb open called, 20bb deep, no ante, checked down to `street` (1 the flop, 3 the river).
+fn hand(street: usize) -> Hand {
+    let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
+    let s = Structure { stack: 2000, small_blind: 50, big_blind: 100, ante: 0, ante_type: AnteType::None };
+    let mut t = Hand::new(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")]);
+    t.apply(Move::RaiseTo(250)).unwrap();
+    t.apply(Move::Call).unwrap();
+    while t.street < street {
+        t.apply(Move::Check).unwrap();
+        t.apply(Move::Check).unwrap();
+    }
+    t
+}
+
+fn ranges() -> [Vec<f32>; 2] {
+    ["22+,A8s+,KTs+,QJs,JTs,AJo+", "55+,A5s+,K9s+,QTs+,T9s,98s,ATo+,KQo"].map(|r| Range::parse(r).unwrap().0)
+}
+
+/// The settled-root check off, or on with a window short enough for these solves.
+fn settle(on: bool) -> Settle {
+    Settle::new(if on { SettleConfig::default_for(false) } else { SettleConfig::OFF })
+}
+
+#[test]
+fn play_loops() {
+    let mut t = Table::open(FILE, "play");
+    let r = ranges();
+    // (street, coarse menu, settled-root check, target % of the pot, most iterations)
+    for (street, coarse, settled, target, most) in [(3, false, false, 0.5, 400), (3, false, true, 0.5, 400), (2, true, false, 1.0, 100), (3, true, false, 0.0, 47)] {
+        let mut g = ExactGame::build(&hand(street), [&r[0], &r[1]], &[], coarse).unwrap();
+        let mut s = settle(settled);
+        let pct = g.solve_settled(target, most, None, &mut s);
+        let mut row = Row::new(&format!("play/exact/street{street}/coarse-{coarse}/settle-{settled}"));
+        row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("pct", pct).nums("ev", &g.game.ev_fast());
+        let mut h = Hash::default();
+        for p in ["r:0", "r:0:c"] {
+            let (_, st) = g.game.strategy_at(p).unwrap();
+            st.iter().for_each(|x| h.add(x.to_bits() as u64));
+        }
+        t.row({
+            row.text("strategies", h.text());
+            row
+        });
+    }
+    let menu = Menu { bets: vec![0.33, 0.75], raises: vec![0.6], cap: 2 };
+    for (street, settled, target, most) in [(1, false, 5.0, 300), (1, true, 5.0, 300), (3, false, 0.0, 30)] {
+        let root = hand(street);
+        let tr = tree::build(&root, &|t: &Hand| tree::postflop_menu(t, &menu), &[], &|_: &Hand| 0.0);
+        let mut g = FlopGame::new(root.board(), [&r[0], &r[1]], tr, 1).unwrap();
+        let mut s = settle(settled);
+        let ex = g.solve_settled(target, most, None, 4, &mut s);
+        let mut row = Row::new(&format!("play/matrix/street{street}/settle-{settled}"));
+        row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("exploitability", ex).nums("ev", &g.game.ev());
+        let mut h = Hash::default();
+        for p in g.tracked() {
+            g.game.average(g.game.node_at(&p)).iter().for_each(|x| h.add(x.to_bits() as u64));
+        }
+        row.text("strategies", h.text());
+        // The loop under it, without the settled-root check: the same solve.
+        if !settled {
+            let tr = tree::build(&root, &|t: &Hand| tree::postflop_menu(t, &menu), &[], &|_: &Hand| 0.0);
+            let mut plain = FlopGame::new(root.board(), [&r[0], &r[1]], tr, 1).unwrap();
+            let again = plain.game.solve(target, most, None, 4);
+            assert_eq!((again.to_bits(), plain.game.iteration), (ex.to_bits(), g.game.iteration), "MGame::solve and FlopGame::solve_settled");
+        }
+        t.row(row);
+    }
+    t.done();
+}

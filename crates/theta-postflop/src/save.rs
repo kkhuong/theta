@@ -1019,7 +1019,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 }
 
 /// One saved decision into a node's own rows (its arenas), so a loaded game keeps the built layout.
-fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision, twins: &mut Option<crate::solver::Orbits>) {
+fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision, twins: Option<&crate::twins::TwinTable>) {
     a.locked = d.locked;
     a.set_strategy_lock(d.lock.take());
     a.set_frozen(d.frozen.take());
@@ -1084,7 +1084,7 @@ fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision, twins: &mut Opt
 }
 
 /// Regrets and sums into a decision with sums, in its storage.
-fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32], twins: &mut Option<crate::solver::Orbits>) {
+fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32], twins: Option<&crate::twins::TwinTable>) {
     let (player, board) = (a.player, a.board);
     match a.packed.as_deref_mut() {
         None => {
@@ -1093,7 +1093,7 @@ fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32], twins: &
         }
         Some(pk) => {
             pk.store(r, s);
-            if let Some(t) = twins.as_mut().filter(|_| !pk.is_fp8()) {
+            if let Some(t) = twins.filter(|_| !pk.is_fp8()) {
                 t.round_alike(player, &board, pk, r, s);
             }
         }
@@ -1194,7 +1194,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut chunk = 0usize;
     let mut failed: Option<String> = None;
-    let mut twins = game.orbits();
+    let twins = game.tied_twins();
     let mut kept: Vec<(Vec<f32>, Vec<f32>)> = Vec::new();
     let mut free: Vec<Free<Vec<f32>>> = Vec::new();
     for_each_decision(game, &mut |a| {
@@ -1225,7 +1225,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         }
         kept.push((std::mem::take(&mut d.pred), std::mem::take(&mut d.acc)));
         free.push(d.free.take());
-        install_one(a, d, &mut twins);
+        install_one(a, d, twins.as_deref());
     });
     if let Some(e) = failed {
         return Err(e);

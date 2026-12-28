@@ -26,7 +26,6 @@ pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
 #[path = "symmetry.rs"]
 pub(crate) mod symmetry;
-pub(crate) use symmetry::Orbits;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
 #[path = "measure.rs"]
 mod measure;
@@ -146,6 +145,8 @@ pub struct Tables {
     /// The suit pairs (`tree::SUIT_PAIRS`) under whose swap the starting problem maps onto itself: both ranges the
     /// starting board and the menus (`tree::Builder::problem_pairs`). `tree::live_pairs` says which of them a later node keeps.
     pub sym: [bool; 6],
+    /// Who plays as whom under those swaps (`Tables::twins`).
+    pub(crate) twins: std::sync::OnceLock<std::sync::Arc<crate::twins::TwinTable>>,
     /// Cards of the starting board: a node's `board[root_cards..]` were dealt in the tree.
     pub root_cards: usize,
     /// Suit isomorphism in the fast DCFR (`Game::set_fast_isomorphism`).
@@ -155,6 +156,23 @@ pub struct Tables {
 }
 
 impl Tables {
+    /// For tests of one update rule: these hands at weight 1 on a full board, no card removal and no suit swaps.
+    #[doc(hidden)]
+    pub fn of_hands(hands: [Vec<(Card, Card)>; 2]) -> Tables {
+        Tables {
+            weights: [0, 1].map(|p| vec![1.0; hands[p].len()]),
+            same: [0, 1].map(|p| vec![-1; hands[p].len()]),
+            card_hands: [0, 1].map(|_| vec![vec![]; NUM_CARDS]),
+            suit_perm: [vec![], vec![]],
+            sym: [false; 6],
+            twins: Default::default(),
+            root_cards: 5,
+            fast_iso: false,
+            bunching: None,
+            hands,
+        }
+    }
+
     /// `Tables::sym`.
     pub fn sym_pairs(&self) -> [bool; 6] {
         self.sym
@@ -296,6 +314,7 @@ impl Game {
                 card_hands,
                 suit_perm,
                 sym,
+                twins: Default::default(),
                 root_cards,
                 fast_iso: false,
                 bunching: None,
@@ -1054,7 +1073,7 @@ impl Game {
             r32: crate::arena::Arena<f32>,
             s32: crate::arena::Arena<f32>,
         }
-        fn walk(n: &mut Node, on: bool, ar: &mut Arenas, twins: &mut Option<symmetry::Orbits>) {
+        fn walk(n: &mut Node, on: bool, ar: &mut Arenas, twins: Option<&crate::twins::TwinTable>) {
             match n {
                 Node::Action(a) => {
                     if on && a.packed.is_none() {
@@ -1104,8 +1123,8 @@ impl Game {
             r32: crate::arena::Arena::with_capacity(k32),
             s32: crate::arena::Arena::with_capacity(k32),
         };
-        let mut twins = self.orbits();
-        walk(&mut self.root, on, &mut ar, &mut twins);
+        let twins = self.tied_twins();
+        walk(&mut self.root, on, &mut ar, twins.as_deref());
     }
 
     /// Whether `set_compression(true)` is in effect.

@@ -182,7 +182,7 @@ Scripts (all in `scripts/`):
   and phase 2's A/B on real x86 hardware ("x86_64: AVX2 and FMA").
 - CI: `.github/workflows/ci.yml`, the root workflow of github.com/kkhuong/theta (pushed from the monorepo's theta/
   with `git subtree` after each merge; `gh run list -R kkhuong/theta` shows the runs). Jobs: `test` (five targets,
-  each in three shards since 2026-12-18: cargo-nextest partitions of the fast-test suite, 75 minutes each, because
+  each in three shards since 2026-12-18: cargo-nextest partitions of the fast-test suite, 100 minutes each, because
   the whole suite in one job passed 90 minutes on the 4-vCPU Windows and Intel macOS runners; shard 1 adds the
   doctests, check-docs, check-arch and the smoke test; every shard fails when its tests leave a file in the checkout),
   `windows-first` (the tests that meet Windows itself, before the shards get to them),

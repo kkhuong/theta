@@ -12,11 +12,12 @@
 //! Nothing here knows how many players there are: reaches, hands and swap tables come as lists, one entry per seat.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use rayon::prelude::*;
 
 use crate::cards::{card_str, Card};
-use crate::tree::{board_pairs, live_pairs, pair_suits, swap_suits, Mirror, IDENTITY_PAIR};
+use crate::tree::{board_pairs, live_pairs, pair_suits, swap_suits, Mirror, Packed, IDENTITY_PAIR};
 
 /// The left-out cards of one deal that were walked on their own: entry `i` is the row of left-out card `i`, in its twin's
 /// frame (the hands still swapped, as the twin's own row is), or nothing where the twin's row stands for it.
@@ -176,4 +177,129 @@ pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror],
         }
     }
     Ok(())
+}
+
+/// Who plays as whom among one seat's hands, under a set of suit swaps.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Class {
+    hands: usize,
+    /// The hands of each group of two or more: its first twin (the lowest hand), then as the swaps lead from there.
+    pub(crate) groups: Vec<Vec<u32>>,
+    /// `(hand, its first twin)` for every hand that is not the first of its group, by hand: no copied hand is a source.
+    pub pairs: Vec<(u32, u32)>,
+}
+
+impl Class {
+    /// `swaps`: each takes every hand to the hand with two suits swapped.
+    pub fn new(swaps: &[&[u32]]) -> Class {
+        let hands = swaps.first().map_or(0, |q| q.len());
+        let (mut seen, mut groups, mut pairs) = (vec![false; hands], vec![], vec![]);
+        for h in 0..hands {
+            if std::mem::replace(&mut seen[h], true) {
+                continue;
+            }
+            let mut group = vec![h as u32];
+            let mut at = 0;
+            while at < group.len() {
+                for q in swaps {
+                    let twin = q[group[at] as usize];
+                    if !std::mem::replace(&mut seen[twin as usize], true) {
+                        group.push(twin);
+                    }
+                }
+                at += 1;
+            }
+            if group.len() > 1 {
+                pairs.extend(group[1..].iter().map(|&t| (t, h as u32)));
+                groups.push(group);
+            }
+        }
+        pairs.sort_unstable();
+        Class { hands, groups, pairs }
+    }
+
+    /// Each hand's first twin (itself: it has none before it), up to `len` hands: what the kernels read.
+    pub fn first_twins(&self, len: usize) -> Vec<u32> {
+        let mut first: Vec<u32> = (0..len as u32).collect();
+        self.pairs.iter().for_each(|&(h, twin)| first[h as usize] = twin);
+        first
+    }
+
+    /// Twins get the first twin's entry in each row of `rows` (actions x hands). The way for codes: a rounded mean would lean one way.
+    pub fn tie<T: Copy>(&self, rows: &mut [T]) {
+        for row in rows.chunks_exact_mut(self.hands.max(1)) {
+            self.pairs.iter().for_each(|&(h, twin)| row[h as usize] = row[twin as usize]);
+        }
+    }
+
+    /// Whether twins have one entry in each row of `rows`.
+    #[cfg_attr(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")), allow(dead_code))]
+    pub fn tied<T: PartialEq>(&self, rows: &[T]) -> bool {
+        rows.chunks_exact(self.hands.max(1)).all(|row| self.pairs.iter().all(|&(h, twin)| row[h as usize] == row[twin as usize]))
+    }
+
+    /// Twins get their mean in each row of `rows`.
+    pub fn tie_mean(&self, rows: &mut [f32]) {
+        for row in rows.chunks_exact_mut(self.hands.max(1)) {
+            for g in &self.groups {
+                let mean = g.iter().map(|&h| row[h as usize] as f64).sum::<f64>() / g.len() as f64;
+                g.iter().for_each(|&h| row[h as usize] = mean as f32);
+            }
+        }
+    }
+}
+
+/// The twins of every seat at every decision of one tree. Made once: which swaps still hold depends only on the suits dealt since the
+/// starting board (`tree::live_pairs`), so there are few sets of them.
+pub(crate) struct TwinTable {
+    sym: [bool; 6],
+    root: usize,
+    sets: Vec<([bool; 6], Vec<Arc<Class>>)>,
+}
+
+impl TwinTable {
+    /// `sym`: the swaps of the starting board of `root` cards; `swap(seat, k)`: the seat's swap table for each of them.
+    pub(crate) fn new<'a>(seats: usize, sym: [bool; 6], root: usize, swap: impl Fn(usize, usize) -> &'a [u32]) -> TwinTable {
+        let mut sets: Vec<([bool; 6], Vec<Arc<Class>>)> = vec![];
+        for suits in 0..16u8 {
+            // (Card `s` is of suit `s`.)
+            let dealt: Vec<Card> = (0..4).filter(|s| suits >> s & 1 == 1).collect();
+            let live = live_pairs(&dealt, &sym);
+            if sets.iter().all(|s| s.0 != live) {
+                let class = |p| Arc::new(Class::new(&(0..6).filter(|&k| live[k]).map(|k| swap(p, k)).collect::<Vec<_>>()));
+                sets.push((live, (0..seats).map(class).collect()));
+            }
+        }
+        TwinTable { sym, root, sets }
+    }
+
+    /// `seat`'s twins while the swaps `live` hold.
+    pub(crate) fn class(&self, seat: usize, live: &[bool; 6]) -> &Arc<Class> {
+        &self.sets.iter().find(|s| s.0 == *live).expect("a set of swaps some deal leaves").1[seat]
+    }
+
+    /// `seat`'s twins at its decision on `board`, or `None` where no swap holds or no card is dealt any more (a river).
+    pub(crate) fn at(&self, seat: usize, board: &[Card]) -> Option<&Class> {
+        let live = live_pairs(&board[self.root..], &self.sym);
+        (board.len() < 5 && live.contains(&true)).then(|| &**self.class(seat, &live))
+    }
+
+    /// After `regrets` and `sums` were rounded into 16-bit rows (each entry at random by its place): twins whose numbers were equal get
+    /// equal codes again, so that the rounding does not set apart what the solve had tied.
+    pub(crate) fn round_alike(&self, seat: usize, board: &[Card], pk: &mut Packed, regrets: &[f32], sums: &[f32]) {
+        fn go<T: Copy>(codes: &mut [T], from: &[f32], c: &Class) {
+            for (codes, from) in codes.chunks_exact_mut(c.hands.max(1)).zip(from.chunks_exact(c.hands.max(1))) {
+                for g in &c.groups {
+                    let first = g[0] as usize;
+                    if g.iter().all(|&h| from[h as usize].to_bits() == from[first].to_bits()) {
+                        g.iter().for_each(|&h| codes[h as usize] = codes[first]);
+                    }
+                }
+            }
+        }
+        if let Some(class) = self.at(seat, board) {
+            go(&mut pk.regrets, regrets, class);
+            go(&mut pk.strat, sums, class);
+        }
+    }
 }

@@ -336,6 +336,7 @@ mod proofs {
             card_hands: [vec![], vec![]],
             suit_perm: [vec![], vec![]],
             sym: [false; 6],
+            twins: Default::default(),
             root_cards: 5,
             fast_iso: false,
             bunching: None,

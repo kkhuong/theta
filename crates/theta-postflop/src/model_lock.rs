@@ -10,7 +10,7 @@
 //! are suit-symmetric where the tree is, so the reduced tree stays exact without expanding it.
 
 use super::{fast, Game};
-use crate::tree::{child_id, Node, NodeLock};
+use crate::tree::{child_id, live_pairs, Node, NodeLock};
 use rayon::prelude::*;
 
 /// What the function sees of one decision.
@@ -85,7 +85,7 @@ impl Game {
         let weights = self.t.weights[player].clone();
         // Rows rounded to 8 bits give suit twins different noise: the model is fitted to their mean, so the locks treat
         // twins alike and the tree stays reduced (`expand_if_asymmetric` below). f32 rows are alike by themselves.
-        let twins = (self.reduced && self.is_compact()).then(|| Twins::new(&self.t, player));
+        let twins = (self.reduced && self.is_compact()).then_some(&self.t);
         let w = Walk { player, hands: &hands, skip, f, parallel, twins };
         let mut out = ModelLocks { locked: Vec::new(), notes: Vec::new() };
         w.walk(&mut self.root, &weights, 1.0, "r:0".to_string(), &mut Vec::new(), &mut out)?;
@@ -141,57 +141,7 @@ struct Walk<'a, 'f, T> {
     /// Deals' subtrees on rayon's threads (false: one thread, the reference the tests compare with).
     parallel: bool,
     /// Suit twins get the mean of their rows (a reduced tree in a storage that rounds).
-    twins: Option<Twins<'a>>,
-}
-
-/// The suit twins of one player's hands: the orbits (two hands or more) under each set of live swaps, found once.
-struct Twins<'a> {
-    t: &'a super::Tables,
-    player: usize,
-    orbits: [std::sync::OnceLock<Vec<Vec<u32>>>; 64],
-}
-
-impl<'a> Twins<'a> {
-    fn new(t: &'a super::Tables, player: usize) -> Twins<'a> {
-        Twins { t, player, orbits: std::array::from_fn(|_| std::sync::OnceLock::new()) }
-    }
-
-    /// Gives the twins at a decision on `board` the mean of their rows (`rows`: actions x hands).
-    fn tie(&self, board: &[u8], rows: &mut [f32]) {
-        let live = crate::tree::live_pairs(&board[self.t.root_cards..], &self.t.sym);
-        let n = self.t.hands[self.player].len();
-        let set = (0..6).filter(|&k| live[k]).map(|k| 1usize << k).sum::<usize>();
-        let orbits = self.orbits[set].get_or_init(|| {
-            let mut seen = vec![false; n];
-            let mut out = Vec::new();
-            for h in 0..n {
-                if std::mem::replace(&mut seen[h], true) {
-                    continue;
-                }
-                let mut orbit = vec![h as u32];
-                let mut at = 0;
-                while at < orbit.len() {
-                    for k in (0..6).filter(|&k| live[k]) {
-                        let q = self.t.suit_perm[self.player][k].as_ref().expect("a swap of the problem")[orbit[at] as usize];
-                        if !std::mem::replace(&mut seen[q as usize], true) {
-                            orbit.push(q);
-                        }
-                    }
-                    at += 1;
-                }
-                if orbit.len() > 1 {
-                    out.push(orbit);
-                }
-            }
-            out
-        });
-        for row in rows.chunks_exact_mut(n) {
-            for o in orbits {
-                let mean = (o.iter().map(|&h| row[h as usize] as f64).sum::<f64>() / o.len() as f64) as f32;
-                o.iter().for_each(|&h| row[h as usize] = mean);
-            }
-        }
-    }
+    twins: Option<&'a super::Tables>,
 }
 
 impl<T: Send> Walk<'_, '_, T> {
@@ -214,7 +164,8 @@ impl<T: Send> Walk<'_, '_, T> {
                         avg.iter_mut().for_each(|x| *x = 1.0 / n_act as f32);
                     }
                     if let Some(t) = &self.twins {
-                        t.tie(&a.board, &mut avg);
+                        // (Rivers too, where a swap still holds.)
+                        t.twins().class(player, &live_pairs(&a.board[t.root_cards..], &t.sym)).tie_mean(&mut avg);
                     }
                 }
                 if a.player == player && n_act >= 2 && !(self.skip)(&path) {
