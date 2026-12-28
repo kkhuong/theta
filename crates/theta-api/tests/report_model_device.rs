@@ -484,8 +484,9 @@ fn every_seat_and_payoff_agrees_on_every_device() {
     if !gpu() {
         return;
     }
-    // (Prizes: a number of iterations, as no accuracy bounds the EVs there: `ev_bound`.)
-    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 220], "other_stacks": [90, 300]}, "accuracy": 0, "max_iterations": 60});
+    // (Prizes: a number of iterations, as no accuracy bounds the EVs there: `ev_bound`. 120 of them: early on the rounding of f32 still sends the devices
+    // different ways, and they meet. Metal against the CPU, IP's EV: 0.297 % of the pot apart after 60, 0.021 % after 120, 0.011 % after 480.)
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 220], "other_stacks": [90, 300]}, "accuracy": 0, "max_iterations": 120});
     let rake = json!({"rake": {"fraction": 0.05, "cap": 8}});
     let (free, fixed) = (leaves_decisions_free(), fixes_every_decision());
     for (what, extra, player, model) in [
