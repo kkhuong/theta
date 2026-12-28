@@ -6,6 +6,8 @@
 
 #![cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 
+mod ev_bound;
+
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -92,17 +94,13 @@ fn bet_after_check(row: &Value) -> f64 {
         .sum()
 }
 
-/// Two reports of the same question. Each row's EVs within every accuracy its two solves stopped at on both sides (the
+/// Two reports of the same question. Each row's EVs within every accuracy its two solves stopped at on both sides, by the worse player (`ev_bound`) (the
 /// first solve decides how the model's numbers are fitted, the second the answer), + 0.2 % of the pot for f32.
 fn agree(a: &Value, b: &Value, what: &str) {
     assert_eq!(flops_of(a), flops_of(b), "{what}: flop order");
     for (x, y) in rows(a).iter().zip(rows(b)) {
         assert_eq!(x["weight"], y["weight"]);
-        let err = |r: &Value| {
-            f(&r["exploitability_pct"])
-                + f(&r["villain_model"]["solved_again"]["exploitability_pct"])
-        };
-        let bound = err(x) + err(y) + 0.2;
+        let bound = ev_bound::of_a_row(x) + ev_bound::of_a_row(y) + 0.2;
         assert!(
             bound < 1.6,
             "{what} {}: solved to the accuracy, {bound}",
@@ -523,11 +521,7 @@ fn every_seat_and_payoff_agrees_on_every_device() {
         for r in [&gpu, &both] {
             assert_eq!(flops_of(&cpu), flops_of(r), "{what}");
             for (x, y) in rows(&cpu).iter().zip(rows(r)) {
-                let err = |v: &Value| {
-                    f(&v["exploitability_pct"])
-                        + f(&v["villain_model"]["solved_again"]["exploitability_pct"])
-                };
-                let bound = err(x) + err(y) + 0.2;
+                let bound = ev_bound::of_a_row(x) + ev_bound::of_a_row(y) + 0.2;
                 for p in ["oop", "ip"] {
                     let gap = (f(&x[p]["ev"]) - f(&y[p]["ev"])).abs() / worth;
                     println!(

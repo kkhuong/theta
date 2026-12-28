@@ -6,6 +6,7 @@
 //!
 //! Antes: none on the spots themselves (the pot is dead money); the FGS hands to come post 1 / 0.5 and no ante.
 
+mod ev_bound;
 mod iso_true;
 use iso_true::*;
 use serde_json::{json, Value};
@@ -34,7 +35,11 @@ fn fgs_spot(depth: Option<u32>) -> Value {
 }
 
 fn fgs_report(depth: Option<u32>, device: &str, model: bool) -> Value {
-    let mut a = json!({"spot": fgs_spot(depth), "flops": ["Ks7s2s", "9d6d3c", "QsQd6h"], "refresh": true, "lead_raise": "", "device": device});
+    report_of(fgs_spot(depth), device, model)
+}
+
+fn report_of(spot: Value, device: &str, model: bool) -> Value {
+    let mut a = json!({"spot": spot, "flops": ["Ks7s2s", "9d6d3c", "QsQd6h"], "refresh": true, "lead_raise": "", "device": device});
     if model {
         a["villain_model"] = json!({"player": "ip", "model": {"name": "bettor", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}}});
     }
@@ -69,8 +74,8 @@ fn reports_under_fgs_take_the_seats_and_the_automatic_depth() {
     }
 }
 
-/// The same reports on the GPU and shared with it: each EV within what the solves' accuracies allow (their exploitabilities
-/// added up, plus 0.2 % of the pot's worth for f32, as `report_model_device`).
+/// The same reports on the GPU and shared with it: each EV within what the solves' accuracies allow (the worse player's
+/// gain of every solve added up: `ev_bound` says why that and not the average; plus 0.2 % of the pot's worth for f32, as `report_model_device`).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 #[test]
 fn reports_under_fgs_agree_on_every_device() {
@@ -104,13 +109,7 @@ fn reports_under_fgs_agree_on_every_device() {
                 .zip(other["flops"].as_array().unwrap())
             {
                 assert_eq!(x["flop"], y["flop"]);
-                let err = |r: &Value| {
-                    f(&r["exploitability_pct"])
-                        + r["villain_model"]["solved_again"]["exploitability_pct"]
-                            .as_f64()
-                            .unwrap_or(0.0)
-                };
-                let bound = err(x) + err(y) + 0.2;
+                let bound = ev_bound::of_a_row(x) + ev_bound::of_a_row(y) + 0.2;
                 assert!(
                     bound < 1.2,
                     "{}: solved to the accuracy, {bound}",
@@ -124,6 +123,37 @@ fn reports_under_fgs_agree_on_every_device() {
                     );
                     assert!(gap <= bound, "model {model} {} {p}: {x} and {y}", x["flop"]);
                 }
+            }
+        }
+    }
+}
+
+/// The same reports with a fixed number of iterations and no accuracy to stop at: the devices do the same work, so what is left between them is the
+/// rounding of f32, 0.2 % of the pot's worth at most, whatever the solves' own accuracy. A gap in the test above that is not here is one of
+/// where each device stopped.
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+#[test]
+fn reports_under_fgs_agree_iteration_by_iteration() {
+    if !theta_study::spots::gpu_ready() {
+        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no GPU");
+        eprintln!("no GPU: skipped");
+        return;
+    }
+    let mut spot = fgs_spot(None);
+    (spot["accuracy"], spot["max_iterations"]) = (json!(0), json!(60));
+    let mut one = spot.clone();
+    (one["board"], one["max_iterations"]) = (json!("Ks7s2s"), json!(0));
+    let worth = f(&call("postflop_solve", &one)["pot_value"]) / 100.0;
+    for model in [false, true] {
+        let (cpu, gpu) = (report_of(spot.clone(), "cpu", model), report_of(spot.clone(), "gpu", model));
+        for (x, y) in cpu["flops"].as_array().unwrap().iter().zip(gpu["flops"].as_array().unwrap()) {
+            assert_eq!((&x["flop"], &x["device"], &y["device"]), (&y["flop"], &json!("cpu"), &json!("gpu")));
+            let ran = |r: &Value| (r["iterations"].clone(), r["villain_model"]["solved_again"]["iterations"].clone());
+            assert_eq!(ran(x), ran(y), "{}: the same iterations", x["flop"]);
+            for p in ["oop", "ip"] {
+                let gap = (f(&x[p]["ev"]) - f(&y[p]["ev"])).abs() / worth;
+                println!("model {model} {} {p}, {:?} iterations: gap {gap:.4} % (worse player {:.3} and {:.3} %)", x["flop"], ran(x), ev_bound::of_a_row(x), ev_bound::of_a_row(y));
+                assert!(gap <= 0.2, "model {model} {} {p}: {x} and {y}", x["flop"]);
             }
         }
     }
