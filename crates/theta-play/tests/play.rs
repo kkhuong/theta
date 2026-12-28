@@ -305,6 +305,30 @@ fn a_nan_payoff_ends_the_solve_with_an_error() {
     assert_eq!(flop.game.iteration, 8);
 }
 
+/// A street that was solved, nodelocked and solved on: the averages start again, so the count goes back under the loop. The answer is that of the same
+/// iterations by hand; and with the limit reached already nothing starts again, for nothing would follow.
+#[test]
+fn a_street_solves_on_after_a_nodelock() {
+    let (root, r) = (river_root(), wide());
+    let new = || {
+        let mut g = ExactGame::build(&root, [&r, &r], &[], true).unwrap();
+        (0..25).for_each(|_| g.game.iterate());
+        let mut s = g.strategy("r:0").unwrap();
+        s.reverse();
+        g.game.lock_strategy("r:0", &s, None).unwrap();
+        g
+    };
+    let (mut a, mut b) = (new(), new());
+    let now = a.solve(Target { pct: 0.0, rule: Rule::Worst }, 43, None).unwrap();
+    while b.game.iteration < 43 || b.game.iteration == 25 {
+        b.game.iterate();
+    }
+    let pct = |g: &ExactGame| g.game.gains(Rule::Worst, false).reached().pct_of(g.game.cfg.pot);
+    assert_eq!((a.game.iteration, now, a.game.ev_fast()), (43, pct(&b), b.game.ev_fast()));
+    let (mut a, b) = (new(), new());
+    assert_eq!((a.solve(Target { pct: 0.0, rule: Rule::Worst }, 25, None).unwrap(), a.game.iteration), (pct(&b), 25));
+}
+
 #[test]
 fn resolving_with_the_blueprints_sizes_reproduces_it() {
     let root = river_root();

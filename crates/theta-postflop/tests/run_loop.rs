@@ -23,6 +23,9 @@ struct Tape {
     slow: Vec<(u64, f64)>,
     /// Cancelled from this iteration on.
     cancel: Option<u64>,
+    /// Cancelled by who hears that this iteration is done.
+    cancel_when_told: Option<u64>,
+    told: bool,
     /// As Play records the root: only at (multiples of this, this) and when due.
     sparse: Option<(u64, u64)>,
     fails_at: Option<u64>,
@@ -54,7 +57,7 @@ impl Tape {
         vec![vec![f, 1.0 - f]]
     }
     fn cancel_now(&self) -> bool {
-        self.cancel.is_some_and(|c| self.done >= c)
+        self.told || self.cancel.is_some_and(|c| self.done >= c)
     }
 }
 
@@ -86,6 +89,7 @@ impl Solve for Tape {
     }
     fn progress(&mut self, now: &Now) {
         self.progress.push((now.iterations, now.checked.map(f64::to_bits)));
+        self.told |= self.cancel_when_told.is_some_and(|c| now.iterations >= c);
     }
 }
 
@@ -366,8 +370,56 @@ fn the_edges() {
 fn a_clock_stops_inside_a_stretch_of_checks_and_measures_what_it_returns() {
     let l = Limits { clock: Some(0.4), stretch: 1, ..Limits::new(1000, Some(0.0), Grid::Multiples(10)) };
     let mut t = Tape { pct: (0..=1000).map(|i| 1000.0 - i as f64).collect(), slow: vec![(37, 0.5)], ..flat(0.0) };
-    assert_eq!(run(&mut t, &l), Ok((37, Why::Time, 963.0)));
+    let e = solve(&mut t, &l, &mut Settle::new(SettleConfig::OFF)).unwrap();
+    assert_eq!((e.iterations, e.why, e.reached), (37, Why::Time, 963.0));
     assert_eq!(t.measured, [10, 20, 30, 37]);
+    // The clock alone makes it a check: told and listed as one, not a number taken at the end.
+    assert_eq!(e.guard.checks.last().map(|c| (c.iteration, c.pct)), Some((37, 963.0)));
+    assert_eq!(t.progress.last(), Some(&(37, Some(963f64.to_bits()))));
+}
+
+/// A steady fall: with predicted checks the loop leaves most of them out.
+fn steady() -> Tape {
+    Tape { pct: (0..=2000).map(|i| 100.0 / (i as f64 + 1.0)).collect(), lifted: vec![0.5], ..flat(0.0) }
+}
+
+/// A cancel that comes after a stretch without a check, from who was just told of it: nothing is checked any more, and the number is that of the
+/// strategy returned all the same.
+#[test]
+fn a_cancel_between_two_checks_measures_what_it_returns() {
+    let grid = |d: u64| spacing(d);
+    let l = Limits { timing: CheckTiming::Predict, ..Limits::new(1000, Some(0.12), Grid::Steps(&grid)) };
+    let mut whole = steady();
+    run(&mut whole, &l).unwrap();
+    let between: Vec<u64> = whole.progress.iter().filter(|p| p.1.is_none()).map(|p| p.0).collect();
+    assert!(between.len() > 3, "{:?}", whole.progress);
+    for at in between {
+        let mut t = Tape { cancel_when_told: Some(at), ..steady() };
+        assert_eq!(run(&mut t, &l), Ok((at, Why::Cancelled, 100.0 / (at as f64 + 1.0))));
+        assert_eq!((t.measured.last(), t.progress.last()), (Some(&at), Some(&(at, None))));
+    }
+}
+
+/// What was seen before a change of the game says nothing of the game after it.
+#[test]
+fn a_change_of_the_game_starts_the_looking_anew() {
+    // Predicted checks: the next grid point after it is looked at, however far off the next look was.
+    let grid = |d: u64| spacing(d);
+    let l = Limits { timing: CheckTiming::Predict, ..Limits::new(1000, None, Grid::Steps(&grid)) };
+    let l = Limits { target: Some(0.12), ..l };
+    let mut whole = steady();
+    run(&mut whole, &l).unwrap();
+    let (skipped, after) = whole.progress.windows(2).find(|w| w[0].1.is_none() && w[1].1.is_none()).map(|w| (w[0].0, w[1].0)).unwrap();
+    let mut t = Tape { unlocks: vec![skipped + 1], ..steady() };
+    run(&mut t, &l).unwrap();
+    let next = t.progress.iter().find(|p| p.0 > skipped + 1).unwrap();
+    assert_eq!(*next, (after, Some(0.5f64.to_bits())), "{:?}", t.progress);
+    // The settled root: three checks of the new game, not two of the old one and one of the new.
+    let config = SettleConfig { window: 3, span: 0.0, min_iterations: 0, ..SettleConfig::default_for(false) };
+    let mut settle = Settle::new(config);
+    let mut t = Tape { unlocks: vec![100], ..flat(0.5) };
+    let e = solve(&mut t, &Limits::new(1000, Some(1.0), Grid::Multiples(10)), &mut settle).unwrap();
+    assert_eq!((e.iterations, e.why, settle.snapshots()[0].iteration), (130, Why::Target, 110));
 }
 
 /// The clock runs out in a spike: the guard goes on, and says how that ended.

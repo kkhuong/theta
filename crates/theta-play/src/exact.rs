@@ -258,6 +258,11 @@ impl ExactGame {
         settle: &mut Settle,
     ) -> Result<Reached, String> {
         let target = target.into();
+        // A nodelock after a solve starts the averages again, which moves the count back: before the loop counts. Not where the limit is reached
+        // already: nothing would be iterated after it, and the averages are the answer.
+        if self.game.iteration < max_iter {
+            self.game.settle();
+        }
         solve::run(self, target.pct, target.rule, max_iter, deadline, 10, settle)
     }
 
