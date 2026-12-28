@@ -916,7 +916,7 @@ pub fn report_schema() -> Value {
                                              "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
                                              "trust": {"type": "number", "minimum": 0, "maximum": 1},
-                                             "fit": {"type": "string", "enum": ["ev", "scale"], "default": "ev", "description": "As postflop_play_as_model's."},
+                                             "fit": {"type": "string", "enum": ["folds", "ev", "scale"], "default": "folds", "description": "As postflop_play_as_model's."},
                                              "dir": {"type": "string"}}},
             "lead_raise": {"type": "string", "default": REPORT_LEAD_RAISE, "description": "IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. \"\": the spot's tree as given."},
             "standard_sizes": {"type": "boolean", "default": false, "description": "Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none). The same as sizes \"standard\"."},
@@ -1435,7 +1435,8 @@ pub fn report(args: &Value) -> Result<Output, String> {
         _ => {}
     }
     if let Some(vm) = a.villain_model.as_ref().filter(|v| !v.is_null()) {
-        out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned(), "fit": crate::models::postflop::Fit::parse(&vm["fit"])?.name()});
+        out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned(), "fit": crate::models::postflop::Fit::parse(&vm["fit"])?.name(),
+                                       "note": "the farther a told rate is from the solve's own, the rougher the numbers: which hands make up the difference is settled less by the solve"});
     }
     // Flops whose first decisions had not settled when the cap stopped their solve (crate::settle).
     if rows.iter().any(|r| r.get("settled").is_some()) {
@@ -1915,6 +1916,9 @@ fn report_text(v: &Value) -> String {
         s.push_str(&format!("  storage: {}\n", kinds.join(", ")));
     }
     if let Some(note) = v["storage_note"].as_str() {
+        s.push_str(&format!("  note: {note}\n"));
+    }
+    if let Some(note) = v["villain_model"]["note"].as_str() {
         s.push_str(&format!("  note: {note}\n"));
     }
     for w in ["model_warning", "size_warning"].iter().filter_map(|k| v[*k].as_str()) {

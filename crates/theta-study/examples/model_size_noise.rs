@@ -9,8 +9,9 @@
 //!   cargo run --release -p theta-study --example model_size_noise -- CASES.json OUT.tsv [ID ...]
 //!     (results/report_model_fit_2026-12-24: cases.json, chip EV cases with one size a street; LOOSE=0.3 TIGHT=0.1 % of the pot,
 //!     TOLD=0.6, THIN=0.01)
-//!     FIT=ev: by smallest EV loss, the default since 2026-12-28 (results/model_fit_ev_2026-12-28); else scale, as the first results.
-//!     FOLD=0.7: how often the player folds to a bet or raise is told instead (no sizes; the EVs against the fits only).
+//!     FIT=ev: by smallest EV loss (results/model_fit_ev_2026-12-28); else scaled: the default for bets, and what the first results have.
+//!     FOLD=0.7: how often the player folds to a bet or raise is told instead (no sizes; the EVs against the fits only). FIT=ev there: `fit_folds`, the default
+//!     for folds.
 //!   OUT.tsv: id, path, board cards, reach, size (% of the pot), solved share DCFR, DCFR+, fitted share of the bets DCFR, DCFR+
 
 use serde_json::Value;
@@ -22,7 +23,7 @@ use theta_postflop::solver::model_lock::ModelNode;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetSizes, TreeConfig};
 use theta_postflop::Game;
-use theta_study::models::postflop::{fit, fit_ev, Decision};
+use theta_study::models::postflop::{fit, fit_ev, fit_folds, Decision};
 
 fn env(name: &str, default: f64) -> f64 {
     std::env::var(name)
@@ -110,7 +111,7 @@ fn fitted(
             return None;
         }
         let rows = match band {
-            Some(band) => fit_ev(&Decision { avg, reach, groups: &groups, worth: &(n.worth)(), band, kept: &[] }, None, Some(folds), None),
+            Some(band) => fit_folds(&Decision { avg, reach, groups: &groups, worth: &(n.worth)(), band, kept: &[] }, None, folds, None),
             None => fit(avg, reach, reach.len(), &groups, None, Some(folds), None, &[]),
         };
         return Some((rows, vec![]));

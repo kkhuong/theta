@@ -100,7 +100,7 @@ fn main() {
             .num_threads(threads)
             .build()
             .unwrap();
-        for (r, fit) in (0..repeats).flat_map(|r| [(r, Fit::Scale), (r, Fit::Ev)]) {
+        for (r, fit) in (0..repeats).flat_map(|r| [(r, Fit::Scale), (r, Fit::Folds), (r, Fit::Ev)]) {
             unlock_model(&mut g, 1, &|_| false);
             let t = Instant::now();
             let info = pool

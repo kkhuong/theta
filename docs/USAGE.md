@@ -3016,9 +3016,10 @@ algorithms differ by; it runs on the CPU only: with `device` `gpu` the flop is s
 `low_memory` does): the model bets as often, but other hands and sizes. `storage_note`, and `villain_model.fitted_to` in the row, say
 so. Every row names its `storage`, the report counts them in `flops_by_storage` (measured: results/report_model_fit_2026-12-24).
 
-**Which hands make up the numbers.** The ones that lose least by it (`fit: "ev"`, since 2026-12-28): a player who folds too much folds
-his worst calls first, combo by combo, so blockers count. `fit: "scale"` in `villain_model` or `postflop_play_as_model` changes every hand
-by one factor, as all reports before that date did. Details: docs/reference/models.md.
+**Which hands make up the numbers.** A player who folds too much folds the hands that lose least by it first, combo by combo, so blockers
+count (`fit: "folds"`, since 2026-12-28); bets and raises change by one factor for every hand. `fit: "scale"` in `villain_model` or
+`postflop_play_as_model` does that to the folds too, as all reports before that date did; `"ev"` puts bets on the EV as well. The farther
+a told rate is from the solve's own, the rougher the numbers. Details: docs/reference/models.md.
 
 **Give the model a `bet_size_pct`.** A model that says how often a player bets but not how big takes the sizes from the solve, scaled up. A
 size the solve takes 0.05 % of the time is solver noise, and scaled up it can decide the EV (deep, an all-in of ten times the pot).

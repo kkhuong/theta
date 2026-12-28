@@ -13,10 +13,14 @@ pub(super) fn model_note(meta: &Value) -> Option<String> {
     let locks = meta[RAW].as_array().map_or(0, Vec::len);
     match (&meta[MODEL], meta.get(MODEL).is_some()) {
         (Value::Object(m), _) => {
-            let how = if m["fit"] == "scale" { "scaled, every hand by one factor (fit scale)" } else { "fitted by the smallest EV loss (fit ev)" };
+            let how = match m["fit"].as_str() {
+                Some("scale") => "scaled, every hand by one factor (fit scale)",
+                Some("ev") => "fitted by the smallest EV loss (fit ev)",
+                _ => "fitted so that the hands that lose least by it fold first (fit folds)",
+            };
             Some(format!("{} plays as a player model here, its frequencies {how}: they are held as saved, also when the spot is solved on", m["player"].as_str().unwrap_or("one player")))
         }
-        (_, false) if locks > 0 => Some(format!("{locks} decision(s) are held as saved, by a player model or by PioSolver commands, also when the spot is solved on. A model of a file from before 2026-12-28 was scaled, every hand by one factor (fit scale); put it on again for the hands that lose least to change first")),
+        (_, false) if locks > 0 => Some(format!("{locks} decision(s) are held as saved, by a player model or by PioSolver commands, also when the spot is solved on. A model of a file from before 2026-12-28 was scaled, every hand by one factor (fit scale); put it on again for the hands that lose least to fold first")),
         _ => None,
     }
 }

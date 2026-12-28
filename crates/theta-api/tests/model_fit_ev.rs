@@ -1,4 +1,4 @@
-//! Play as model by smallest EV loss (theta-study models/postflop.rs, `fit_ev`; the owner, 2026-12-28: "yes like fold bad hands first",
+//! Play as model: folds by smallest EV loss (theta-study models/postflop.rs, `fit_folds`), bets too by name (`fit_ev`; the owner, 2026-12-28: "yes like fold bad hands first",
 //! "but obviously blockers and unblockers consideration also important").
 
 use serde_json::{json, Value};
@@ -13,6 +13,8 @@ fn f(v: &Value) -> f64 {
 }
 
 fn solve(handle: &str, more: Value) -> f64 {
+    // From nothing: an open spot of that name would give the solve a head start, and other averages.
+    let _ = theta_api::call("postflop_close", &json!({"handle": handle}));
     let mut a = json!({
         "board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "stack": 20, "handle": handle,
         "oop_range": "KK,99,77,A7,A5s,QJ,JT,K9,KT,T8s,86s,66,44,33", "ip_range": "AK,KQ,99,QJ,T9,87s,A5s,86s,JT,KJ",
@@ -69,21 +71,21 @@ fn check_folds(handle: &str, line: &str, player: &str, more: &Value, asked: &[f6
         let band = solve(handle, more.clone());
         let (kinds, before) = at(handle, line);
         let fold = kinds.iter().position(|k| k == "fold").unwrap();
-        let call = kinds.iter().position(|k| k == "call").unwrap();
         let info = play(handle, player, json!({"fold_to_bet": want, "raise_vs_bet": 0.0}), None);
-        assert_eq!(info["fit"], "ev");
+        assert_eq!(info["fit"], "folds");
         let (_, after) = at(handle, line);
         let what = format!("{handle} {player} {line} asked {want}");
         match info["never_folds"]["asked"].as_f64() {
             Some(_) => assert!(share(&after, fold) < want, "{what}"),
             None => assert!((share(&after, fold) - want).abs() < 1e-4, "{what}: {}", share(&after, fold)),
         }
-        let loss = |h: &str| before[h].ev[call] - before[h].ev[fold];
+        // What the hand goes on with at its best, over the fold.
+        let loss = |h: &str| (0..kinds.len()).filter(|&k| k != fold).map(|k| before[h].ev[k]).fold(f64::NEG_INFINITY, f64::max) - before[h].ev[fold];
         for (x, a) in &after {
             for (y, b) in &after {
                 let ((lx, ly), (fx, fy)) = ((loss(x), loss(y)), (a.strategy[fold], b.strategy[fold]));
                 // (EVs within the solve's accuracy go by its frequencies.)
-                if lx > band * 1.01 && lx > ly + 1e-4 && ly.is_finite() {
+                if lx > band * 1.01 && lx > ly + band && ly.is_finite() {
                     assert!(fx <= fy + 1e-4, "{what}: {x} loses {lx} by folding and folds {fx}, {y} loses {ly} and folds {fy} (band {band})");
                 }
             }
@@ -125,7 +127,31 @@ fn a_nit_does_not_fold_top_set() {
     call("postflop_close", json!({"handle": "mf-nit"}));
 }
 
-/// Bets: the share asked is met, and a bet given up or taken up costs the least.
+/// Folds and raises told together: both are met, the raises are scaled within what goes on, and bets stay those of the scaled fit.
+#[test]
+fn folds_first_then_raises_scaled_within_what_goes_on() {
+    let after = |stats: Value, fit: Option<&str>, line: &str, player: &str| {
+        solve("mf-both", json!({}));
+        play("mf-both", player, stats, fit);
+        at("mf-both", line)
+    };
+    let both = json!({"fold_to_bet": 0.6, "raise_vs_bet": 0.1, "stab": 0.7});
+    let (kinds, hands) = after(both.clone(), None, "check, bet 50", "oop");
+    let k = |x: &str| kinds.iter().position(|a| a == x).unwrap();
+    assert!((share(&hands, k("fold")) - 0.6).abs() < 1e-4 && (share(&hands, k("raise")) - 0.1).abs() < 1e-4, "{} {}", share(&hands, k("fold")), share(&hands, k("raise")));
+    // One factor: of two hands that both raised in the solve, the shares of what goes on keep their proportion.
+    solve("mf-both", json!({}));
+    let before = at("mf-both", "check, bet 50").1;
+    let part = |h: &Hand| h.strategy[k("raise")] / (h.strategy[k("raise")] + h.strategy[k("call")]);
+    let factors: Vec<f64> = hands.iter().filter(|(n, h)| h.strategy[k("fold")] < 0.99 && part(&before[*n]) > 0.05).map(|(n, h)| part(h) / part(&before[n])).collect();
+    assert!(factors.len() > 3 && factors.iter().all(|x| (x - factors[0]).abs() < 1e-3), "{factors:?}");
+    // Nobody has bet: the default is the scaled fit, to the bit.
+    let bets = |fit| after(both.clone(), fit, "check", "ip").1.into_iter().map(|(n, h)| (n, h.strategy)).collect::<Vec<_>>();
+    assert_eq!(bets(None), bets(Some("scale")));
+    call_close("mf-both");
+}
+
+/// Bets by EV loss (`fit` "ev"): the share asked is met, and a bet given up or taken up costs the least.
 #[test]
 fn bets_by_the_same_measure() {
     for want in [0.05, 0.3, 0.9] {
@@ -136,7 +162,7 @@ fn bets_by_the_same_measure() {
         // One size, so that what a bet is worth is one number.
         let mut stats = model(json!({"stab": want}));
         stats["postflop"]["any"]["bet_size_pct"] = json!({"value": 50, "evidence": "estimated"});
-        call("postflop_play_as_model", json!({"handle": "mf-bet", "model": stats, "player": "ip", "max_iterations": 0}));
+        call("postflop_play_as_model", json!({"handle": "mf-bet", "model": stats, "player": "ip", "fit": "ev", "max_iterations": 0}));
         let (_, after) = at("mf-bet", "check");
         let betting: f64 = bets.iter().map(|&k| share(&after, k)).sum();
         assert!((betting - want).abs() < 1e-4, "{want}: {betting}");
@@ -211,7 +237,7 @@ fn the_bluff_that_leaves_more_folds_bets_first() {
     let own = 1.0 - share(&before, kinds.iter().position(|k| k == "check").unwrap());
     let mut m = model(json!({"stab": (own + 1.0) / 2.0}));
     m["postflop"]["any"]["bet_size_pct"] = json!({"value": 50, "evidence": "estimated"});
-    call("postflop_play_as_model", json!({"handle": "mf-bluff", "model": m, "player": "ip", "max_iterations": 0}));
+    call("postflop_play_as_model", json!({"handle": "mf-bluff", "model": m, "player": "ip", "fit": "ev", "max_iterations": 0}));
     let after = bets(&at("mf-bluff", "check").1, &kinds);
     let mut apart = 0;
     for (x, bx) in &after {
@@ -237,7 +263,7 @@ fn call_close(handle: &str) {
 fn a_saved_spot_keeps_its_model_as_it_was_fitted() {
     let d = theta_runtime::tempdir::TempDir::new("model-fit");
     let rows = |h: &str| at(h, "check, bet 50").1.into_iter().map(|(k, x)| (k, x.strategy)).collect::<Vec<_>>();
-    for fit in ["ev", "scale"] {
+    for fit in ["folds", "ev", "scale"] {
         solve("mf-save", json!({"small_blind": 0.5, "big_blind": 1}));
         play("mf-save", "oop", json!({"fold_to_bet": 0.7, "raise_vs_bet": 0.04}), Some(fit));
         let was = rows("mf-save");

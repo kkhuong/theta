@@ -53,7 +53,7 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "description": "0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
             "dir": {"type": "string", "description": "The models folder."},
-            "fit": {"type": "string", "enum": ["ev", "scale"], "default": "ev", "description": "How the model's numbers are put on the solved strategy. ev: the hands that lose least by it change first, each combo by its own EVs against the other range (blockers count); where two EVs are closer than the solve's own accuracy, the hands it plays that way more often itself first. scale: every hand by one factor (the only way until 2026-12-28). With both, a hand nothing in the other range beats never folds on the river."},
+            "fit": {"type": "string", "enum": ["folds", "ev", "scale"], "default": "folds", "description": "How the model's numbers are put on the solved strategy. folds: the folds go to the hands that lose least by folding, each combo by its own EVs against the other range (blockers count; where two EVs are closer than the solve's own accuracy, the hands it folds more often itself first), then raises are scaled within what goes on, and bets by one factor for every hand. ev: bets and raises by smallest EV loss too; not the default, as an action the solve never takes has no settled EV. scale: every hand by one factor, folds too (the only way until 2026-12-28). With all, a hand nothing in the other range beats never folds on the river."},
         }
     })
 }
