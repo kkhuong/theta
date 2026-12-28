@@ -38,7 +38,8 @@ fn two_players_one_setting_at_a_time() {
     };
     type Of = fn(&mut StreetSizes) -> &mut f64;
     let menus: [(&str, Of); 5] = [("a bet", |s| &mut s.bet[1]), ("a raise", |s| &mut s.raise[0]), ("a re-raise", |s| &mut s.reraise[0][0]), ("a later one", |s| &mut s.reraise[1][0]), ("a donk bet", |s| &mut s.donk.as_mut().unwrap()[0])];
-    let caps: [(&str, fn(&mut TreeConfig) -> &mut Option<f64>); 4] = [("max_bet", |t| &mut t.caps.max_bet), ("max_bet_total", |t| &mut t.caps.max_bet_total), ("bet_increment", |t| &mut t.caps.bet_increment), ("min_bet", |t| &mut t.caps.min_bet)];
+    type Cap = fn(&mut TreeConfig) -> &mut Option<f64>;
+    let caps: [(&str, Cap); 4] = [("max_bet", |t| &mut t.caps.max_bet), ("max_bet_total", |t| &mut t.caps.max_bet_total), ("bet_increment", |t| &mut t.caps.bet_increment), ("min_bet", |t| &mut t.caps.min_bet)];
     for x in NEVER {
         for (what, of) in menus {
             for (p, s) in (0..2).flat_map(|p| (0..3).map(move |s| (p, s))) {
@@ -110,7 +111,7 @@ fn many_players_one_setting_at_a_time() {
             }
         }
         refused("a menu too few", "one of each per player", &|t| drop(t.menus.pop()));
-        refused("one too few who may sit out", "one of each per player", &|t| drop(t.sit_out.pop()));
+        refused("one too few who may sit out", "one of each per player", &|t| t.sit_out.truncate(n - 1));
     }
 }
 
