@@ -400,6 +400,8 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
         out["warnings"] = json!(warnings);
     }
     out["root"] = root;
-    register(Some(handle), spot);
+    let model = spot.nodelocks.model.clone();
+    let handle = register(Some(handle), spot);
+    super::as_model::opened(&handle, model.as_ref());
     Ok(Output { json: out, text })
 }

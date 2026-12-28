@@ -9,7 +9,7 @@ use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use theta_runtime::registry::{Limits, Registry};
-use crate::models::postflop::{lock_model, Fit, player_index, unlock_model};
+use crate::models::postflop::{lock_model, Fit, player_index, unlock_model, NEVER_FOLDS};
 
 type Models = Registry<String, Value>;
 
@@ -28,6 +28,22 @@ pub fn chip(handle: &str) -> Value {
 /// The player (0 OOP, 1 IP) a model is locked onto, if any.
 pub fn player(handle: &str) -> Option<usize> {
     models().peek(handle).and_then(|v| v["player_index"].as_u64()).map(|p| p as usize)
+}
+
+/// A file opened as `handle` with a player model on it (`saving::MODEL`: whose, by which fit).
+pub(super) fn opened(handle: &str, of_file: Option<&Value>) {
+    let Some(m) = of_file else { return };
+    let Some(Ok(p)) = m["player"].as_str().map(player_index) else { return };
+    models().insert(handle.to_string(), json!({"player": m["player"], "player_index": p, "model": Value::Null, "fit": m["fit"], "from_file": true}), 0);
+}
+
+/// A model put on, for the same call again, which must change nothing.
+pub(super) struct Put {
+    /// What was asked, with the user's own nodelocks and incentives.
+    asked: Value,
+    /// The solve after it (null: none was asked), and the results it left: others mean that something ran since.
+    run: Value,
+    results: Value,
 }
 
 pub fn forget(handle: &str) {
@@ -83,7 +99,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         };
         let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
-        spot.nodelocks.model = None;
+        (spot.nodelocks.model, spot.nodelocks.put) = (None, None);
         let run = spot.solve_by(rule, |s| run_solver(s, accuracy, max_iterations, check_every, Some(&handle)))?;
         return Ok(Output { text: format!("model off: {removed} decisions unlocked"), json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
     }
@@ -96,8 +112,39 @@ pub fn run(args: &Value) -> Result<Output, String> {
         s => Some(player_index(s)?),
     };
     let streets: Option<Vec<String>> = args.get("streets").and_then(|v| serde_json::from_value(v.clone()).ok());
-    if let Some(old) = player(&handle) {
+    let asked = json!({"model": profile, "player": p, "fit": how.name(), "aggressor": aggressor, "streets": streets, "locks": user_locks, "incentives": spot.nodelocks.incentives});
+    let before = player(&handle);
+    let who = if p == 0 { "OOP" } else { "IP" };
+    if let (Some(_), Some(put), None) = (before, &spot.nodelocks.put, &spot.nodelocks.stale) {
+        if put.asked == asked && put.results == results_json(&spot) {
+            let done = max_iterations == 0 || put.run["exact_best_response"] == true
+                || (put.run["converged"] == true && put.run["target_exploitability_pct"].as_f64().is_some_and(|x| x <= accuracy) && args.get("accuracy_of").is_none());
+            let mut run = put.run.clone();
+            if done {
+                if run.is_object() {
+                    run["iterations"] = json!(0);
+                }
+            } else {
+                run = spot.solve_by(rule, |s| solve_against(s, p, accuracy, max_iterations, check_every, &handle))?;
+                let results = results_json(&spot);
+                spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
+            }
+            let text = format!("{who} plays as {} already: its decisions stay as they are{}", profile["name"].as_str().unwrap_or("model"), if done { "" } else { "; solved again" });
+            return Ok(Output { json: json!({"handle": handle, "model": chip(&handle), "run": run, "results": results_json(&spot)}), text });
+        }
+    }
+    // A model on the spot goes off and the spot is solved without it first: the strategies here answer that model, and its player's are
+    // its own numbers. (What "off" does, so that a new number gives what "off" and then it would.)
+    let mut without = Value::Null;
+    if let Some(old) = before {
         spot.engine.with_game(|g| unlock_model(g, old, &|path: &str| user_locks.iter().any(|l| l == path)))?;
+        forget(&handle);
+        (spot.nodelocks.model, spot.nodelocks.put) = (None, None);
+        let most = if max_iterations > 0 { max_iterations } else { spot.default_max_iterations() };
+        without = spot.solve_by(rule, |s| run_solver(s, accuracy, most, check_every, Some(&handle)))?;
+        if without["cancelled"] == true {
+            return Err("cancelled: the model that was on is off, the new one is not on".into());
+        }
     }
     let first_street = spot.board.len() / 2;
     let keep = |path: &str| user_locks.iter().any(|l| l == path);
@@ -111,18 +158,31 @@ pub fn run(args: &Value) -> Result<Output, String> {
         info["warning"] = json!("the model has no number for any decision of its player here: nothing is nodelocked");
     }
     let info = info;
-    let who = if p == 0 { "OOP" } else { "IP" };
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
     spot.nodelocks.model = (locked > 0).then(|| json!({"player": who, "fit": how.name()}));
     let run = if max_iterations > 0 { spot.solve_by(rule, |s| solve_against(s, p, accuracy, max_iterations, check_every, &handle))? } else { Value::Null };
+    let results = results_json(&spot);
+    spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
     let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
-    for w in ["warning", "size_warning"].iter().filter_map(|k| info[*k].as_str()) {
+    for w in ["warning", "size_warning", "over_100"].iter().filter_map(|k| info[*k].as_str()) {
         text.push_str(&format!("\nwarning: {w}"));
     }
-    Ok(Output { json: json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)}), text })
+    if let Some(n) = info.get("never_folds") {
+        let pct = |k: &str| n[k].as_f64().unwrap_or(0.0) * 100.0;
+        text.push_str(&format!("\nwarning: {} decision(s) fold less than the model's number, at worst {:.1} % of {:.1} % ({}): {NEVER_FOLDS}", n["decisions"], pct("reached"), pct("asked"), n["at"].as_str().unwrap_or("")));
+    }
+    let mut json = json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)});
+    if without.is_object() {
+        text.push_str("\nthe model that was on went off first, and the spot was solved without it");
+        if without["converged"] == false {
+            text.push_str(" (stopped before its accuracy: the new model is fitted on that)");
+        }
+        json["solved_without"] = without;
+    }
+    Ok(Output { json, text })
 }
 
 
@@ -139,6 +199,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
         Ok(()) => {
             spot.results = spot_results(spot)?;
             spot.last_iterate_note = None; // (the solve before it; this answer is exact)
+            spot.nodelocks.stale = None;
             spot.engine.release_pool();
             let pct = spot.results.exploitability / spot.scale * 100.0;
             Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,

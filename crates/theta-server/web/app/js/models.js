@@ -383,6 +383,9 @@ export function playAsModelSection(opts) {
     try {
       const args = off ? { handle, off: true } : adv.send({ handle, model: pref.model, player: pref.player, aggressor: pref.aggressor });
       const r = await opts.runJobFn('postflop_play_as_model', args);
+      const short = r?.model?.never_folds;
+      if (short) toast(`${short.decisions} decision${short.decisions === 1 ? '' : 's'} fold${short.decisions === 1 ? 's' : ''} less than the model's number: ${short.why}`);
+      if (r?.model?.over_100) toast(r.model.over_100);
       if (r) { toast(off ? 'Model off' : `${r.model.player} plays as ${r.model.model}: ${r.model.decisions} decisions locked`); opts.onDone?.(r); }
     } catch (e) { toast(e, 'error'); }
   }

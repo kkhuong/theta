@@ -111,6 +111,8 @@ pub(super) struct Book {
     pub(super) stale: Option<String>,
     /// The player model on the spot, for its file: {"player": "OOP", "fit": "ev"} (`as_model`).
     pub(super) model: Option<Value>,
+    /// The call that put it on (`as_model::Put`), for the same call again; none for a file's model.
+    pub(super) put: Option<super::as_model::Put>,
     /// A `.cfr` that did not say which hands were nodelocked: what was taken for them (`cfr_locks`), said on opening.
     pub(super) guessed: Option<String>,
     /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.

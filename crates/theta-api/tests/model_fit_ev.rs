@@ -314,3 +314,96 @@ fn a_reduced_tree_in_a_rounded_storage_stays_reduced() {
     }
     call_close("mf-twins");
 }
+
+/// `postflop_play_as_model` with a solve after it, as the app calls it.
+fn put_on(handle: &str, player: &str, stats: Value) -> Value {
+    call("postflop_play_as_model", json!({"handle": handle, "model": model(stats), "player": player, "accuracy": 0.1, "max_iterations": 1000}))
+}
+
+fn mixes(handle: &str, line: &str) -> BTreeMap<String, Vec<f64>> {
+    at(handle, line).1.into_iter().map(|(h, x)| (h, x.strategy)).collect()
+}
+
+/// A model with another number is fitted on the solve without a model, not on the other player's answer to the first (kings with a jack
+/// called, ace-king folded); the same one again changes nothing.
+#[test]
+fn another_number_gives_what_off_and_on_gives() {
+    let nit = |fold: f64| json!({"raise_vs_bet": 0.03, "fold_to_bet": fold});
+    let both = |h: &str| (mixes(h, "bet 50"), mixes(h, ""));
+    solve("mf-again", json!({}));
+    put_on("mf-again", "ip", nit(0.1));
+    let r = put_on("mf-again", "ip", nit(0.7));
+    assert!(r["solved_without"].is_object(), "{r}");
+    let again = both("mf-again");
+    solve("mf-again", json!({}));
+    put_on("mf-again", "ip", nit(0.1));
+    call("postflop_play_as_model", json!({"handle": "mf-again", "off": true, "accuracy": 0.1, "max_iterations": 1000}));
+    put_on("mf-again", "ip", nit(0.7));
+    assert_eq!(again, both("mf-again"), "off and on");
+    // And the hands of the model put on once, in the same order.
+    solve("mf-again", json!({}));
+    let r = put_on("mf-again", "ip", nit(0.7));
+    let once = both("mf-again");
+    let fold = |x: &BTreeMap<String, Vec<f64>>, rank: &str| x.iter().filter(|h| h.0.starts_with(&rank[..1]) && h.0[2..].starts_with(&rank[1..])).map(|h| h.1[at("mf-again", "bet 50").0.iter().position(|k| k == "fold").unwrap()]).sum::<f64>();
+    assert!(fold(&once.0, "AK") < fold(&once.0, "KJ") && fold(&again.0, "AK") < fold(&again.0, "KJ"), "{once:?} {again:?}");
+    let second = put_on("mf-again", "ip", nit(0.7));
+    assert_eq!(once, both("mf-again"), "pressed twice");
+    assert_eq!((&r["results"], &r["model"]), (&second["results"], &second["model"]));
+    // A nodelock taken off in between: put on in full again.
+    call("postflop_lock", json!({"handle": "mf-again", "unlock_all": true, "accuracy": 0.1, "max_iterations": 1000}));
+    put_on("mf-again", "ip", nit(0.7));
+    let k = at("mf-again", "bet 50");
+    assert!((share(&k.1, k.0.iter().position(|k| k == "fold").unwrap()) - 0.7).abs() < 1e-4);
+    call_close("mf-again");
+}
+
+/// A file with a model on it: the opened spot knows it, for the chip, the quiz, "off" and the next model.
+#[test]
+fn an_opened_file_knows_its_model() {
+    let d = theta_runtime::tempdir::TempDir::new("model-file");
+    let file = d.join("m.theta").to_string_lossy().into_owned();
+    solve("mf-file", json!({"small_blind": 0.5, "big_blind": 1}));
+    put_on("mf-file", "oop", json!({"fold_to_bet": 0.0, "raise_vs_bet": 0.0}));
+    call("postflop_save", json!({"handle": "mf-file", "save": file}));
+    let open = || {
+        let _ = theta_api::call("postflop_close", &json!({"handle": "mf-file"}));
+        call("postflop_load", json!({"file": file, "handle": "mf-file"}));
+    };
+    let folds = |line: &str| { let (k, h) = at("mf-file", line); share(&h, k.iter().position(|k| k == "fold").unwrap()) };
+    open();
+    let m = call("postflop_locks", json!({"handle": "mf-file"}))["model"].clone();
+    assert_eq!((&m["player"], &m["player_index"], &m["fit"]), (&json!("OOP"), &json!(0), &json!("folds")), "{m}");
+    assert!(folds("check, bet 50") < 1e-6);
+    // The quiz grades the model's player by what a choice loses, not by how often the model takes it.
+    let q = call("postflop_quiz", json!({"handle": "mf-file", "line": "check, bet 50", "hand": "3d3c", "action": "call"}));
+    assert!(q["grade"]["verdict"] != "best" && f(&q["grade"]["ev_loss"]) > 1.0 && q["note"].is_string(), "{q}");
+    // Another player's model takes its place.
+    put_on("mf-file", "ip", json!({"fold_to_bet": 0.5, "raise_vs_bet": 0.0}));
+    assert!((folds("bet 50") - 0.5).abs() < 1e-4 && folds("check, bet 50") > 0.05, "{}", folds("check, bet 50"));
+    open();
+    let r = call("postflop_play_as_model", json!({"handle": "mf-file", "off": true, "accuracy": 0.1, "max_iterations": 1000}));
+    assert!(f(&r["removed"]) > 0.0 && folds("check, bet 50") > 0.05);
+    assert!(call("postflop_locks", json!({"handle": "mf-file"}))["model"].is_null());
+    call_close("mf-file");
+}
+
+/// The loss is the best a hand can go on with over the fold, not its own mix: where a hand also raises at a loss that the solve has not
+/// put right yet, it folded always while a hand that gains less by calling never did.
+#[test]
+fn a_raise_that_is_not_converged_does_not_make_a_call_fold() {
+    let spot = |more: Value| {
+        let mut a = json!({"pot": 20, "stack": 40, "accuracy": 0, "max_iterations": 150, "bets": {"river": {"bet": "120", "raise": "a"}}});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a
+    };
+    // (KdQh: 3.6 worse off for a fold, -2.4 by its own mix, a pair of threes -1.8.)
+    let bunched = spot(json!({"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20},
+        "oop_range": "AA,JJ,TT,33,AK,AJ,AT,A9,A4s,KJ,KT,Q9s,J9s,T8s,98,97s,87s,76s,65s",
+        "ip_range": "AA,KK,QQ,88,77,66,55,44,33,AK,AQ,A8,KQ,KJ,K9,K8s,QJ,QT,Q9s,JT,98,97s,86s,76s,65s"}));
+    check_folds("mf-best", "bet 120", "ip", &bunched, &[0.35, 0.5, 0.6, 0.8]);
+    // (7h6h: 3.3 worse off for a fold, -24 by its own mix.)
+    let rounded = spot(json!({"board": "TcJdQhKs2d", "storage": "compact_avg", "oop_range": "QQ,88,66,44,AK,A9,KJ,K8s,Q9s,J9s,98,76s,65s",
+        "ip_range": "KK,JJ,99,88,A7,KJ,K9,K8s,Q9s,JT,J9s,87s,86s,76s"}));
+    check_folds("mf-best", "check, bet 120", "oop", &rounded, &[0.35, 0.5, 0.6, 0.8]);
+    call_close("mf-best");
+}

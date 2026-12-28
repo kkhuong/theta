@@ -222,8 +222,9 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   than the solve, the hands worth least fold first and those that lose most by it last; to fold less, the best of the
   folding hands come back first. It goes combo by combo (never the 169 classes), each by its own EVs against the other
   player's range without its two cards, bunching weights included: that is where blockers and unblockers come in, with no
-  score of their own. A hand's loss is what it goes on with in the solve (its own mix of calls and raises; the call for a
-  hand that always folds) over the fold. Raises are then scaled by one factor within what goes on; where nobody has bet
+  score of their own. A hand's loss is the best it can go on with (the call or a raise; on the model's size where it has
+  one) over the fold, not what its own mix is worth: a losing raise that the solve has not put right yet would make a hand fold that
+  gains by a call. Raises are then scaled by one factor within what goes on; where nobody has bet
   yet, bets are scaled as with `scale`.
   - *Near-ties.* A bluff-catcher the solve mixes is worth nearly the same called and folded, and its order by EV would be
     the solve's noise. Where a hand's two EVs are closer than what the solve leaves the worse-off player to gain per hand
@@ -247,6 +248,11 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   many decisions, and for the worst what was asked and reached. The same rule holds for every fit of `postflop_lock`, the
   exploit ladder and the app's *Set frequencies*. It does not hold for a nodelock written for exact hands, nor for
   `nash`'s `frequency_locks` (Monte Carlo): those are HRC's, and after the flop a bucket of hands plays as one.
+- **Another number.** With a model on the spot already, that one goes off and the spot is solved without it before the new one is
+  fitted (`solved_without`): the strategies on screen are the other player's answer to the old numbers. So a new number gives what
+  `off` and then the new one gives. The same model put on twice changes nothing.
+- An opened file with a model on it knows whose it is and by which fit (`model.from_file` in `postflop_locks`; its name and numbers are
+  not in the file): the quiz, trust the read, `off` and the next model go by it.
 - A decision without a number for it stays free (it adapts). The user's own node locks are left as they are.
 - Then the spot is solved again (`max_iterations` 0: lock only, `postflop_resolve` later): where the model fixes every
   decision, the other player's exact best response in one walk; where it leaves one free, the other player's regrets
