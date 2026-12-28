@@ -527,7 +527,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             // the rest's share from above; the other actions keep their proportions.
             let now: f64 = (0..NUM_COMBOS).filter(|&i| forced(i).is_none()).map(|i| weight(i) * strat[k][i].max(0.0)).sum::<f64>() / free.max(1e-12);
             for i in 0..NUM_COMBOS {
-                if !(weight(i) > 0.0) || forced(i).is_some() {
+                if weight(i) <= 0.0 || forced(i).is_some() {
                     continue;
                 }
                 let old = strat[k][i].clamp(0.0, 1.0);

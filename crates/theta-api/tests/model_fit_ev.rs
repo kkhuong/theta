@@ -267,7 +267,7 @@ fn a_saved_spot_keeps_its_model_as_it_was_fitted() {
         solve("mf-save", json!({"small_blind": 0.5, "big_blind": 1}));
         play("mf-save", "oop", json!({"fold_to_bet": 0.7, "raise_vs_bet": 0.04}), Some(fit));
         let was = rows("mf-save");
-        let file = d.join(&format!("{fit}.theta")).to_string_lossy().into_owned();
+        let file = d.join(format!("{fit}.theta")).to_string_lossy().into_owned();
         call("postflop_save", json!({"handle": "mf-save", "save": file}));
         call_close("mf-save");
         let r = call("postflop_load", json!({"file": file, "handle": "mf-save"}));

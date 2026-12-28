@@ -21,7 +21,7 @@ pub fn unbeaten(board: &[u8], mine: &[(u8, u8)], theirs: impl Iterator<Item = ((
     };
     // Strongest first: the first one that shares no card says it.
     let sorted = |mut v: Vec<(u32, u64)>| {
-        v.sort_unstable_by(|x, y| y.0.cmp(&x.0));
+        v.sort_unstable_by_key(|x| std::cmp::Reverse(x.0));
         v
     };
     let live = |(a, b): (u8, u8)| (bit(a) | bit(b)) & on_board == 0;
@@ -67,7 +67,7 @@ mod tests {
             let free = |h: (u8, u8)| !b.contains(&h.0) && !b.contains(&h.1);
             // Weights that leave most hands out, a different set per board; and a range nobody meets.
             for keep in [1usize, 7, 400, usize::MAX] {
-                let w = |i: usize| if keep != usize::MAX && i % keep == 0 { 1e-9 } else { 0.0 };
+                let w = |i: usize| if keep != usize::MAX && i.is_multiple_of(keep) { 1e-9 } else { 0.0 };
                 let got = unbeaten(&b, &hands, hands.iter().enumerate().map(|(i, &h)| (h, w(i))));
                 for (i, &h) in hands.iter().enumerate() {
                     let meets = |j: usize| free(hands[j]) && hands[j].0 != h.0 && hands[j].0 != h.1 && hands[j].1 != h.0 && hands[j].1 != h.1;
