@@ -231,7 +231,9 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
     side: the little the solve plays on the other is not converged.
   - The hand at the border (with its suit twins) is mixed, so that the number is met. An action a hand never took is worth
     what its best play after it gives.
-  - Cost: about 5 iterations of the solve (results/model_fit_ev_2026-12-28).
+  - Cost: about 5 iterations of the solve. Where the solve hardly ever takes the action the model is told to take, its EVs are not
+    settled by the equilibrium, and another solve of the same spot can give another range and another answer, more so than with
+    `scale` (measured: results/model_fit_ev_2026-12-28).
 - **`fit: "scale"`** (the only way until 2026-12-28; every older result was made with it): each hand's bet-or-raise share is scaled
   by one factor until the range bets the model's share (going up, each hand's not-betting share shrinks by one factor),
   all of it on the size nearest the model's usual size; then the fold share of what does not raise, likewise. Hands keep

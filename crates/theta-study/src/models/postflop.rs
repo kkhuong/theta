@@ -96,7 +96,7 @@ pub struct SizeGuess {
 
 /// Sizes the range takes less often than this in the solve are solver noise: two solves of one spot by different algorithms
 /// give them fitted shares more than 2x apart in 35 to 69 % of the turn decisions, 25 % at 3 to 5 %, 8 % at 5 to 7.5 %
-/// (results/report_model_fit_2026-12-24, "Sizes from noise").
+/// (results/report_model_fit_2026-12-24, "Sizes from noise"; with the scaled fit: under [`Fit::Ev`] it misses more, results/model_fit_ev_2026-12-28).
 pub const THIN_SHARE: f64 = 0.03;
 
 /// They matter where the fit puts this much of the spot's pot (%) in with them, at a decision of its first street or on all the

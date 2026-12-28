@@ -102,7 +102,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`model_delete`](#model_delete) | Player models: delete a saved profile (presets cannot be deleted). |
 | [`model_from_vault`](#model_from_vault) | Player models: build a profile from VAULT (the owner's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). |
 | [`preflop_trust`](#preflop_trust) | Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a hand of the enumerated engine (nash arguments under hand, with models on seats) where each modelled seat other than the hero plays its model with probability trust and otherwise adapts freely. sweep solves the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, and gives the hero's EV against the reads, the mixture and adapting seats (and the worst case heads-up in chip EV) at each. |
-| [`postflop_play_as_model`](#postflop_play_as_model) | Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to the model's number, on the size nearest its usual size; on the river a hand nothing in the other range beats never folds), then solve again. |
+| [`postflop_play_as_model`](#postflop_play_as_model) | Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the hands that lose least change first, down to the model's number, on the size nearest its usual size; on the river a hand nothing in the other range beats never folds), then solve again. |
 
 ## range
 
@@ -2149,6 +2149,7 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 | `player` | "oop" \| "ip" |  | `"ip"` | Who plays as the model. |
 | `aggressor` | "oop" \| "ip" \| "none" |  | `"none"` | The preflop raiser. |
 | `trust` | number |  |  |  |
+| `fit` | "ev" \| "scale" |  | `"ev"` | As postflop_play_as_model's. |
 | `dir` | string |  |  |  |
 
 
@@ -2716,7 +2717,7 @@ Trust the read before the flop (restricted Nash response, after GTOpen's preflop
 
 ## postflop_play_as_model
 
-Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to the model's number, on the size nearest its usual size; on the river a hand nothing in the other range beats never folds), then solve again. The model is one entry in postflop_locks (model) and is the read of postflop_trust. off removes it.
+Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the hands that lose least change first, down to the model's number, on the size nearest its usual size; on the river a hand nothing in the other range beats never folds), then solve again. The model is one entry in postflop_locks (model) and is the read of postflop_trust. off removes it.
 
 `theta --json call postflop_play_as_model '{..}'` · `POST /api/postflop_play_as_model` · MCP tool `postflop_play_as_model`
 
@@ -2732,3 +2733,4 @@ Play as model on a solved 2-way postflop spot (theta's kernel): lock a player mo
 | `max_iterations` | integer |  |  | 0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `dir` | string |  |  | The models folder. |
+| `fit` | "ev" \| "scale" |  | `"ev"` | How the model's numbers are put on the solved strategy. ev: the hands that lose least by it change first, each combo by its own EVs against the other range (blockers count); where two EVs are closer than the solve's own accuracy, the hands it plays that way more often itself first. scale: every hand by one factor (the only way until 2026-12-28). With both, a hand nothing in the other range beats never folds on the river. |

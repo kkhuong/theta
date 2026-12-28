@@ -10,6 +10,7 @@
 //!     (results/report_model_fit_2026-12-24: cases.json, chip EV cases with one size a street; LOOSE=0.3 TIGHT=0.1 % of the pot,
 //!     TOLD=0.6, THIN=0.01)
 //!     FIT=ev: by smallest EV loss, the default since 2026-12-28 (results/model_fit_ev_2026-12-28); else scale, as the first results.
+//!     FOLD=0.7: how often the player folds to a bet or raise is told instead (no sizes; the EVs against the fits only).
 //!   OUT.tsv: id, path, board cards, reach, size (% of the pot), solved share DCFR, DCFR+, fitted share of the bets DCFR, DCFR+
 
 use serde_json::Value;
@@ -102,6 +103,18 @@ fn fitted(
     repair: Repair,
     band: Option<f64>,
 ) -> Option<(Vec<f32>, Vec<Size>)> {
+    let folds = env("FOLD", -1.0);
+    if folds >= 0.0 {
+        let groups: Vec<u8> = n.tokens.iter().map(|t| match t.as_str() { "f" => 2, "c" => 1, _ => 0 }).collect();
+        if !groups.contains(&2) {
+            return None;
+        }
+        let rows = match band {
+            Some(band) => fit_ev(&Decision { avg, reach, groups: &groups, worth: &(n.worth)(), band, kept: &[] }, None, Some(folds), None),
+            None => fit(avg, reach, reach.len(), &groups, None, Some(folds), None, &[]),
+        };
+        return Some((rows, vec![]));
+    }
     if n.line
         .iter()
         .any(|x| x.2 == n.board_len && x.1.starts_with('b'))
@@ -249,7 +262,8 @@ fn main() {
                     .collect(),
             );
             drop(g);
-            for repair in [Repair::None, Repair::OneSize(thin), Repair::RangeMix] {
+            let repairs = if env("FOLD", -1.0) >= 0.0 { vec![Repair::None] } else { vec![Repair::None, Repair::OneSize(thin), Repair::RangeMix] };
+            for repair in repairs {
                 let mut m = game(c, plus);
                 theta_postflop::save::install(&mut m, &mut std::io::Cursor::new(&file)).unwrap();
                 m.lock_player_with(p, &|_| false, &|n, avg, reach| {
