@@ -19,6 +19,10 @@ same check. Iterations repeat exactly; the times are one run each and good to so
 **What the average hid:** at its stop the two players' mistakes were 0.17 % of the pot apart in the median and 0.76 % at worst (target 0.5 %; 0.09 % and 0.41 % at 0.3 %). The
 larger mistake was above the target in the solves that now go on: up to 1.62 times it (JsTs8h, ICM: 0.81 % and 0.05 % at a target of 0.5 %).
 
+**Not in the table: storages without averages** (`low_memory`, `compact`). Their last iterate goes up and down, and the larger mistake is under the target more rarely than the
+average: on a small river (As7d2c9h4s, three hands a side) the average was under 0.5 % at 6 of 400 looks and the larger mistake at none in 20,000 iterations. Such a solve can run to
+its limit where it used to stop; it says so, with the storages that get nearer.
+
 By street, payoff and storage: [table.md](table.md). Every solve: [rows.tsv](rows.tsv). Again: `measure.mjs` (its head says how).
 
 ## What the change touches (the list of CLAUDE.md)

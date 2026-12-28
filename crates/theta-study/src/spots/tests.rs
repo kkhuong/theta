@@ -520,8 +520,9 @@ fn a_last_iterate_above_its_target_says_so() {
     assert_eq!(out["run"]["exact_best_response"], true, "{}", out["run"]);
     assert_eq!(out["results"].get("last_iterate_note"), None);
     spots().remove(&h);
-    // Stopped because it had settled, as asked.
-    let (h, note) = run(json!({"low_memory": true, "settle": "early", "accuracy": 0.000001, "max_iterations": 20000}));
+    // Stopped because it had settled, as asked. (A floor of its own: this last iterate goes round and never has both players' mistakes within the
+    // default 0.5 % at once, only their average, now and then.)
+    let (h, note) = run(json!({"low_memory": true, "settle": {"early": true, "floor_pct": 2}, "accuracy": 0.000001, "max_iterations": 20000}));
     let settled = get(&h).unwrap().lock().unwrap().iterations;
     assert!(note.is_none() && settled < 20000, "{note:?} after {settled}");
     spots().remove(&h);
