@@ -71,6 +71,7 @@ mod setup;
 pub use setup::model_lock_bytes;
 mod stop_rule;
 pub use stop_rule::stop_by;
+use stop_rule::{fast_question, is_fast};
 use setup::{configure, set_up_tree, TreeSetup};
 mod upi;
 pub use upi::{upi, upi_schema};
@@ -1494,25 +1495,6 @@ struct RunLimits {
     spike_grace: Option<f64>,
     /// `settle` (crate::settle; None: off).
     settle: Option<Value>,
-}
-
-/// Whether the call asks for Fast mode (crate::mode).
-fn is_fast(a: &SolveArgs) -> Result<bool, String> {
-    Ok(match a.mode.as_deref() {
-        None => false,
-        Some(m) => crate::mode::Mode::parse(m)? == crate::mode::Mode::Fast,
-    })
-}
-
-/// A spec without what only the mode decides: the question a Default call of the same spot asks.
-fn fast_question(spec: &Value) -> Value {
-    let mut q = spec.clone();
-    if let Some(m) = q.as_object_mut() {
-        for k in ["mode", "accuracy", "accuracy_of", "time_limit", "check_every"] {
-            m.remove(k);
-        }
-    }
-    q
 }
 
 /// Seconds theta's estimate gives a solve of `a` to `accuracy` (the tree is counted, not built).

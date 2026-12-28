@@ -1,4 +1,4 @@
-//! By which rule the solves of an open spot stop (`accuracy_of`, `theta_runtime::gains::Rule`).
+//! By which rule the solves of an open spot stop (`accuracy_of`, `theta_runtime::gains::Rule`), and what of a call only says when to stop.
 
 use super::*;
 
@@ -23,4 +23,23 @@ impl Spot {
             }
         }
     }
+}
+
+/// Whether the call asks for Fast mode (crate::mode).
+pub(super) fn is_fast(a: &SolveArgs) -> Result<bool, String> {
+    Ok(match a.mode.as_deref() {
+        None => false,
+        Some(m) => crate::mode::Mode::parse(m)? == crate::mode::Mode::Fast,
+    })
+}
+
+/// A spec without what only the mode decides: the question a Default call of the same spot asks.
+pub(super) fn fast_question(spec: &Value) -> Value {
+    let mut q = spec.clone();
+    if let Some(m) = q.as_object_mut() {
+        for k in ["mode", "accuracy", "accuracy_of", "time_limit", "check_every"] {
+            m.remove(k);
+        }
+    }
+    q
 }
