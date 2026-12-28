@@ -1,0 +1,128 @@
+//! Where the app's solves stop and what they say of it, at the edges: a target met exactly, every word of `stopped_by`, a solve that has arrived already.
+
+use super::super::*;
+use std::sync::atomic::AtomicBool;
+use theta_runtime::control::{under, Control};
+
+fn river() -> Value {
+    json!({"board": "Ks7s2c4c9h", "pot": 100, "stack": 250, "oop_range": "TT+,AQs+,AQo+,KQs,A5s,87s", "ip_range": "99+,AJs+,KQs,AKo,87s,QJs",
+        "bets": {"river": {"bet": "50,100", "raise": "60,a"}}, "device": "cpu", "threads": 1, "ante": 0, "check_every": 10})
+}
+
+fn with(more: Value) -> Value {
+    let mut a = river();
+    a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    a
+}
+
+/// The answer to `args`; `at`: told of every word of progress, it can cancel or let time pass.
+fn answer(args: &Value, at: impl Fn(&Value, &AtomicBool) + Send + Sync + 'static) -> Value {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c = cancel.clone();
+    let out = under(Control { cancel, progress: Some(Arc::new(move |m: &Value| at(m, &c))) }, || solve(args)).unwrap().json;
+    close(&json!({"handle": out["handle"]})).unwrap();
+    out
+}
+
+fn quiet(_: &Value, _: &AtomicBool) {}
+
+/// A target is held against the gain in the pot's own unit, by either rule. As % of the pot the same two numbers can round to the other side of it.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn a_target_met_exactly_stops_the_solve() {
+    let (mut met, mut missed) = (0, 0);
+    for i in 0..60 {
+        let rule = [Rule::Average, Rule::Worst][i % 2];
+        let args = |accuracy: f64, max: u64| with(json!({"pot": 90.0 + 1.37 * i as f64, "accuracy": accuracy, "max_iterations": max, "accuracy_of": rule}));
+        let at20 = answer(&args(0.0, 20), quiet);
+        let gain = if rule == Rule::Average { &at20["exploitability"] } else { &at20["worst_gain"]["gain"] }.as_f64().unwrap();
+        let worth = at20["pot_value"].as_f64().unwrap();
+        let pct = gain / worth * 100.0;
+        for accuracy in [pct.next_down(), pct, pct.next_up()] {
+            let arrived = gain <= accuracy / 100.0 * worth;
+            if arrived == (pct <= accuracy) {
+                continue;
+            }
+            let run = &answer(&args(accuracy, 30), quiet)["run"];
+            assert_eq!(run["iterations"], if arrived { 20 } else { 30 }, "{gain} of {worth}, to {accuracy} %");
+            *if arrived { &mut met } else { &mut missed } += 1;
+        }
+    }
+    assert!(met > 0 && missed > 0, "both sides of the bound: {met}, {missed}");
+}
+
+/// Every way a solve ends, by the word its answer has for it (said where a call has a clock or the early stop).
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn an_answer_says_why_its_solve_stopped() {
+    let says = |more: Value, at: fn(&Value, &AtomicBool)| {
+        let out = answer(&with(more), at);
+        let run = &out["run"];
+        (run["stopped_by"].as_str().map(String::from), run["iterations"].as_u64().unwrap(), run["converged"] == true, run["cancelled"] == true)
+    };
+    let some = |s: &str| Some(s.to_string());
+    let hour = 3600.0;
+    assert_eq!(says(json!({"accuracy": 1e9}), quiet), (None, 10, true, false), "a plain call says nothing");
+    assert_eq!(says(json!({"accuracy": 1e9, "time_limit": hour}), quiet), (some("target"), 10, true, false));
+    assert_eq!(says(json!({"accuracy": 0, "max_iterations": 25, "time_limit": hour}), quiet), (some("iterations"), 25, false, false));
+    assert_eq!(says(json!({"accuracy": 0, "max_iterations": 0, "time_limit": hour}), quiet), (some("iterations"), 0, false, false));
+    assert_eq!(says(json!({"accuracy": 0, "time_limit": 1e-6}), quiet), (some("time"), 10, false, false), "one stretch is always done");
+    // Both at once: the check the clock forces meets the target.
+    assert_eq!(says(json!({"accuracy": 1e9, "time_limit": 1e-6}), quiet), (some("target"), 10, true, false));
+    let cancel_at_20: fn(&Value, &AtomicBool) = |m, c| if m["iterations"].as_u64() == Some(20) { c.store(true, Ordering::Relaxed) };
+    assert_eq!(says(json!({"accuracy": 0, "time_limit": hour}), cancel_at_20), (some("cancelled"), 20, false, true));
+    // Settled: early, under its floor; and not yet, with the target met at every check: the limit stops it.
+    let early = says(json!({"accuracy": 0, "settle": {"early": true, "floor_pct": 50, "band_pp": 50, "min_iterations": 0}, "max_iterations": 500}), quiet);
+    assert!(early.0 == some("settled") && early.1 < 500 && !early.2, "{early:?}");
+    let unsettled = json!({"accuracy": 1e9, "settle": {"min_iterations": 1000}, "max_iterations": 40, "time_limit": hour});
+    assert_eq!(says(unsettled, quiet), (some("iterations"), 40, true, false), "the target is met, and it does not stop there");
+    // A last iterate at a limit in a spike: over in time, not over, cancelled meanwhile. (Which limits meet one: the first that do.)
+    // The turn of theta-postflop's tests/spike_guard.rs, whose last iterate spikes.
+    let (range, bets) = ("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s", json!({"bet": "75,a", "raise": "75,a"}));
+    let spiky = |max: u64, grace: f64| json!({"board": "Kh7h2h5d", "stack": 150, "oop_range": range, "ip_range": range, "bets": {"turn": bets, "river": bets}, "cap": 2,
+        "low_memory": true, "accuracy": 0, "max_iterations": max, "spike_grace": grace, "time_limit": hour});
+    let mut seen = std::collections::BTreeSet::new();
+    for max in (60..=300).step_by(10) {
+        if seen.len() == 3 {
+            break;
+        }
+        for grace in [0.0, 1.0] {
+            let out = answer(&with(spiky(max, grace)), quiet);
+            let (run, ending) = (&out["run"], out["run"]["spike_guard"]["ending"].as_str().unwrap_or("none"));
+            let word = match ending {
+                "recovered" => "recovered",
+                _ => "iterations",
+            };
+            assert_eq!(run["stopped_by"], word, "limit {max}, grace {grace}: {ending}");
+            if seen.insert(ending.to_string()) && ending == "recovered" {
+                let out = answer(&with(spiky(max, grace)), move |m, c| if m["iterations"].as_u64() == Some(max) { c.store(true, Ordering::Relaxed) });
+                let r = &out["run"];
+                assert_eq!((r["stopped_by"].as_str(), r["spike_guard"]["ending"].as_str()), (Some("cancelled"), Some("cancelled")), "{r}");
+                assert_eq!(r["iterations"], max, "{r}");
+            }
+        }
+    }
+    assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["grace_exhausted", "none", "recovered"]);
+}
+
+/// A solve that has arrived: one that goes on where it stopped does nothing, one from a file (a count of its own) is looked at after a first stretch.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn a_solve_that_has_arrived_goes_no_further_than_its_first_look() {
+    let dir = theta_runtime::tempdir::TempDir::new("arrived");
+    let path = dir.path().join("a.theta").display().to_string();
+    let first = solve(&with(json!({"mode": "fast", "handle": "arrived", "accuracy": 0.5, "time_limit": 3600}))).unwrap().json;
+    let done = first["run"]["iterations"].as_u64().unwrap();
+    save(&json!({"handle": "arrived", "save": path})).unwrap();
+    let on = solve(&with(json!({"handle": "arrived", "mode": "default", "accuracy": 0.5}))).unwrap().json;
+    assert_eq!((on["run"]["continued_from"].as_u64(), on["run"]["iterations"].as_u64(), on["run"]["checks"].as_array().unwrap().len()), (Some(done), Some(done), 0), "{}", on["run"]);
+    for k in ["exploitability", "game_value", "gain"] {
+        assert_eq!(on[k], first[k]);
+    }
+    let h = load(&json!({"file": path, "handle": "arrived-file"})).unwrap().json["handle"].as_str().unwrap().to_string();
+    let run = run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.5, 100, None, None).unwrap();
+    assert_eq!((run["iterations"].as_u64(), run["total_iterations"].as_u64(), run["converged"].as_bool()), (Some(10), Some(done + 10), Some(true)), "{run}");
+    for h in ["arrived", &h] {
+        close(&json!({"handle": h})).unwrap();
+    }
+}

@@ -2,6 +2,10 @@
 
 use super::*;
 
+#[cfg(test)]
+#[path = "stop_tests.rs"]
+mod stop_tests;
+
 /// An open spot's solves stop by `rule` from now on (the solve cache: an answer solved by the other rule).
 pub fn stop_by(handle: &str, rule: Rule) -> Result<(), String> {
     get(handle)?.lock().unwrap().stop_by(Some(rule));
