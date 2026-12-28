@@ -16,7 +16,8 @@ pub enum Solver {
     MetalBreadth,
     /// Takes what the two Metal kernels take together: "the GPU", where it is not known yet which kernel runs.
     Cubecl,
-    /// The CPU and the GPU on one solve.
+    /// The CPU and the GPU on one solve. The CPU's half updates f32 rows and the compact storage's 8-bit river rows; a 16-bit decision keeps
+    /// its sums packed, which its walk of the top tree would never add to.
     Split,
     /// The engine for two to four players.
     ManyCpu,
@@ -270,6 +271,7 @@ pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
 const HOLD: &str = "regrets kept whole from an iteration on (set_regret_hold, hold_from) run on the CPU only";
 
 /// Whether `on` solves a suit-reduced tree as it is (false: it writes every suit out first).
-pub fn keeps_reduced(ask: &Ask, on: Solver) -> bool {
-    on == Solver::Cpu || on == Solver::ManyCpu || on != Solver::Split && ask.bunching != Some(BunchingMethod::Exact)
+pub fn keeps_reduced(bunching: Option<BunchingMethod>, on: Solver) -> bool {
+    // (Exact bunching's weights are read per dealt board; the split's top walk sums a deal's children without left-out cards.)
+    matches!(on, Solver::Cpu | Solver::ManyCpu) || on != Solver::Split && bunching != Some(BunchingMethod::Exact)
 }

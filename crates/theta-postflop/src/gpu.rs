@@ -39,6 +39,7 @@ use objc2_metal::{
 
 use crate::arena::BlockRef;
 use crate::gpu_submit::{command_buffer, commit, CommandBuffer, Submitted};
+use crate::support::Solver;
 use crate::tree::Node;
 use crate::Game;
 
@@ -1517,25 +1518,8 @@ impl GpuSolver {
     }
 
     fn build(game: &mut Game, share: bool, keep_reduced: bool) -> Result<GpuSolver, String> {
-        // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
-        if let Some(why) = crate::subtree_plan::tiny_compatible_mass(game) {
-            return Err(why);
-        }
-        // Node locks need f32 rows, as on the CPU (kept apart from the storage refusal below).
-        if game.is_compressed() && crate::locks::has_locks(game) {
-            return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
-        }
-        if game.is_compressed() {
-            return Err("the GPU has f32 and compact storage only (16-bit runs on the CPU)".into());
-        }
-        if let Some(why) = crate::subtree_plan::bunching_refusal(game, true) {
-            return Err(why);
-        }
+        let li = crate::subtree_plan::takes(game, Solver::MetalBreadth)?;
         let (exact, marginal) = (crate::subtree_plan::exact_bunching(game), game.bunching().is_some_and(|b| b.method == crate::bunching::BunchingMethod::Marginal));
-        if game.trust().is_some() {
-            return Err("the trust-the-read game runs on the CPU".into());
-        }
-        let li = last_iterate_mode(game)?;
         // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`:
         // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
         game.unpark_last_iterate();
@@ -1667,9 +1651,6 @@ impl GpuSolver {
                     kind[v] = ACTION;
                     player[v] = a.player as u32;
                     nch[v] = a.children.len() as u32;
-                    if let Some(why) = crate::subtree_plan::decision_refusal(a) {
-                        return Err(why);
-                    }
                     if let Some(e) = crate::subtree_plan::lock_entry(a, n[a.player] as usize) {
                         if a.packed.is_some() {
                             return Err("a lock on an 8-bit row (the compact storage locks f32 rows only)".into());
@@ -2680,9 +2661,9 @@ impl GpuSolver {
     }
 }
 
-// A terminal's coefficients (`terminal_coefs`) and which mode the GPU runs (`last_iterate_mode`): the subtree
+// A terminal's coefficients (`terminal_coefs`): the subtree
 // kernels' host side, shared by every GPU kernel (`subtree_plan`).
-pub(crate) use crate::subtree_plan::{last_iterate_mode, terminal_coefs};
+pub(crate) use crate::subtree_plan::terminal_coefs;
 
 /// The breadth-first kernel's bounds layer: its tables against its buffers' lengths, before any command runs.
 mod bounds;

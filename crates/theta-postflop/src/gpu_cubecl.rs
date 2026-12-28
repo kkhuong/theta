@@ -32,6 +32,7 @@ pub use cubecl::__private::Runtime;
 use crate::subtree_plan::{self, Cut, Plan, PlanOptions};
 use crate::Game;
 use crate::subtree_plan::bounds;
+use crate::support::Solver;
 
 /// The plan, the shape and `bounds::check` for a solver.
 mod setup;
@@ -2064,7 +2065,7 @@ impl CubeclSolver {
     /// Flatten `game` onto the client's device: chip EV or a utility table, node locks, marginal or exact bunching, in f32
     /// storage with or without strategy sums, compact storage (last iterate) or 16-bit storage (without locks or exact
     /// bunching).
-    /// Everything else is refused with the reason (`subtree_plan::prepare_full`).
+    /// Everything else is refused with the reason (`support::refusal`).
     pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
         // A runtime may panic on a buffer it cannot make: an error here, so that the CPU solves.
         cubecl_memory::once_more(&client, || no_panic(|| Self::with_options(client.clone(), game, None)))
@@ -2083,7 +2084,7 @@ impl CubeclSolver {
         // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
         // bunching (its terminals' matrices are the full tree's). theta-study's `gpu_solves_reduced` counts that as the full tree.
         let exact = subtree_plan::exact_bunching(game);
-        let li = subtree_plan::prepare_full(game, true, true, !exact, true)?;
+        let li = subtree_plan::prepare(game, Solver::Cubecl, true)?;
         let mirrors = game.is_isomorphic();
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();

@@ -139,18 +139,15 @@ fn the_list_says_what_the_two_player_solvers_say() {
         assert_eq!(built.is_err(), says.is_some(), "{ask:?}: the list {says:?}, the engine {:?}", built.err());
         let Ok(mut g) = built else { return };
         assert_eq!(Ask::of(&g), ask);
+        // What the list lets onto a subtree kernel can be laid out for it.
         #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
-        {
+        for on in [Solver::MetalSubtree, Solver::Cubecl] {
             use crate::subtree_plan as sp;
-            let bonus = sp::preorder(&g).iter().any(|n| matches!(n.0, crate::tree::Node::Action(a) if sp::decision_refusal(a).is_some()));
-            for (on, exact) in [(Solver::MetalSubtree, false), (Solver::Cubecl, true)] {
-                let kernel = sp::prepare_full(&mut g, true, true, true, exact).err().or(bonus.then(|| "a bonus".into()));
-                assert_eq!(kernel.is_some(), refusal(&ask, on).is_some(), "{ask:?} on {on:?}: the kernel {kernel:?}");
-            }
-            let breadth = ask.rows == Rows::Sixteen || sp::bunching_refusal(&g, true).is_some() || ask.trust || sp::last_iterate_mode(&g).is_err() || bonus;
-            assert_eq!(breadth, refusal(&ask, Solver::MetalBreadth).is_some(), "{ask:?} on the breadth-first kernel");
-            let split = ask.locks || ask.rows == Rows::Sixteen || sp::bunching_refusal(&g, false).is_some() || ask.trust || sp::last_iterate_mode(&g).is_err() || bonus;
-            assert_eq!(split, refusal(&ask, Solver::Split).is_some(), "{ask:?} on both");
+            let plan = sp::prepare(&mut g, on, true).and_then(|li| {
+                let o = sp::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(8), tier: None, row: 0 };
+                sp::Plan::build(&g, &sp::preorder(&g), o).map(|_| ())
+            });
+            assert_eq!(plan.is_err(), refusal(&ask, on).is_some(), "{ask:?} on {on:?}: {plan:?}");
         }
         let _ = &mut g;
     });

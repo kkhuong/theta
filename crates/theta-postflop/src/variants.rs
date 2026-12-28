@@ -1342,12 +1342,9 @@ mod tests {
                 g
             };
             let (mut a, mut b) = (new(None), new(Some(9)));
-            #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
-            {
-                let mode = |g: &Game| crate::subtree_plan::last_iterate_mode(g);
-                assert!(mode(&b).is_err_and(|w| w.contains("set_regret_hold")), "{opts:?}: the GPU would solve without it");
-                assert!(!mode(&a).is_err_and(|w| w.contains("set_regret_hold")));
-            }
+            let gpu = |g: &Game| crate::support::refusal(&crate::support::Ask::of(g), crate::support::Solver::Cubecl);
+            assert!(gpu(&b).is_some_and(|w| w.text.contains("set_regret_hold")), "{opts:?}: the GPU would solve without it");
+            assert!(gpu(&a).is_none_or(|w| !w.text.contains("set_regret_hold")));
             for _ in 0..8 {
                 a.iterate();
                 b.iterate();
