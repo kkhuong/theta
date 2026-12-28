@@ -17,7 +17,7 @@ use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetCaps, StreetSizes, TreeConfig};
 use theta_postflop::Game;
-use theta_study::models::postflop::{lock_model, unlock_model};
+use theta_study::models::postflop::{lock_model, unlock_model, Fit};
 
 fn sizes(bet: &[f64], raise: &[&[f64]], donk: Option<&[f64]>, allin: bool) -> StreetSizes {
     StreetSizes {
@@ -100,16 +100,16 @@ fn main() {
             .num_threads(threads)
             .build()
             .unwrap();
-        for r in 0..repeats {
+        for (r, fit) in (0..repeats).flat_map(|r| [(r, Fit::Scale), (r, Fit::Ev)]) {
             unlock_model(&mut g, 1, &|_| false);
             let t = Instant::now();
             let info = pool
-                .install(|| lock_model(&mut g, 1, &profile, Some(1), None, 3, &|_| false))
+                .install(|| lock_model(&mut g, 1, &profile, Some(1), None, 3, &|_| false, fit))
                 .unwrap();
             let s = t.elapsed().as_secs_f64();
             println!(
                 "{}",
-                serde_json::json!({"threads": threads, "repeat": r, "seconds": s, "decisions": info["decisions"], "free": info["free"]})
+                serde_json::json!({"threads": threads, "repeat": r, "fit": fit.name(), "seconds": s, "decisions": info["decisions"], "free": info["free"]})
             );
         }
     }

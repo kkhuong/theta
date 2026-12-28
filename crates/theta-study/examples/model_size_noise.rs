@@ -9,6 +9,7 @@
 //!   cargo run --release -p theta-study --example model_size_noise -- CASES.json OUT.tsv [ID ...]
 //!     (results/report_model_fit_2026-12-24: cases.json, chip EV cases with one size a street; LOOSE=0.3 TIGHT=0.1 % of the pot,
 //!     TOLD=0.6, THIN=0.01)
+//!     FIT=ev: by smallest EV loss, the default since 2026-12-28 (results/model_fit_ev_2026-12-28); else scale, as the first results.
 //!   OUT.tsv: id, path, board cards, reach, size (% of the pot), solved share DCFR, DCFR+, fitted share of the bets DCFR, DCFR+
 
 use serde_json::Value;
@@ -20,7 +21,7 @@ use theta_postflop::solver::model_lock::ModelNode;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetSizes, TreeConfig};
 use theta_postflop::Game;
-use theta_study::models::postflop::fit;
+use theta_study::models::postflop::{fit, fit_ev, Decision};
 
 fn env(name: &str, default: f64) -> f64 {
     std::env::var(name)
@@ -99,6 +100,7 @@ fn fitted(
     reach: &[f32],
     told: f64,
     repair: Repair,
+    band: Option<f64>,
 ) -> Option<(Vec<f32>, Vec<Size>)> {
     if n.line
         .iter()
@@ -130,7 +132,13 @@ fn fitted(
     };
     let solved: Vec<f64> = bets.iter().map(|&i| share(avg, i)).collect();
     let now: f64 = solved.iter().sum();
-    let mut rows = fit(avg, reach, nh, &groups, Some(told), None, None, &[]);
+    // `band`: by EV loss, closer EVs being one to the solve.
+    let worth = band.map(|_| (n.worth)());
+    let fit = |size: Option<usize>| match (&worth, band) {
+        (Some(worth), Some(band)) => fit_ev(&Decision { avg, reach, groups: &groups, worth, band, kept: &[] }, Some(told), None, size),
+        _ => fit(avg, reach, nh, &groups, Some(told), None, size, &[]),
+    };
+    let mut rows = fit(None);
     if bets.len() < 2 || total <= 0.0 || told <= now {
         return Some((rows, vec![]));
     }
@@ -141,7 +149,7 @@ fn fitted(
                 let most = (0..bets.len())
                     .max_by(|&a, &b| solved[a].total_cmp(&solved[b]).then(b.cmp(&a)))
                     .unwrap();
-                rows = fit(avg, reach, nh, &groups, Some(told), None, Some(bets[most]), &[]);
+                rows = fit(Some(bets[most]));
             }
         }
         Repair::RangeMix => {
@@ -213,9 +221,11 @@ fn main() {
                 Default::default(),
             )
             .unwrap();
+            let by_ev = std::env::var("FIT").is_ok_and(|x| x == "ev");
+            let band = by_ev.then(|| g.gains(theta_runtime::gains::Rule::Worst, true).gain.iter().fold(0.0f64, |m, &x| m.max(x)));
             let range: f64 = g.t.weights[p].iter().map(|&x| x as f64).sum();
             let look = |n: &ModelNode, avg: &[f32], reach: &[f32]| {
-                let sizes = fitted(n, avg, reach, told, Repair::None)
+                let sizes = fitted(n, avg, reach, told, Repair::None, band)
                     .map(|x| x.1)
                     .unwrap_or_default();
                 (
@@ -243,7 +253,7 @@ fn main() {
                 let mut m = game(c, plus);
                 theta_postflop::save::install(&mut m, &mut std::io::Cursor::new(&file)).unwrap();
                 m.lock_player_with(p, &|_| false, &|n, avg, reach| {
-                    (fitted(n, avg, reach, told, repair).map(|x| x.0), ())
+                    (fitted(n, avg, reach, told, repair, band).map(|x| x.0), ())
                 })
                 .unwrap();
                 m.restart_cold_hero(1 - p).unwrap();

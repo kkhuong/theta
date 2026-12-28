@@ -9,8 +9,10 @@
 //!   acted yet on this street, `stab` otherwise;
 //! - facing one bet: `fold_to_bet`, `raise_vs_bet`; facing a raise: `fold_to_raise`, `reraise`.
 //!
-//! The model's numbers for the street (else its `any`) are fitted onto the solved strategy by
-//! scaling (W23's "scale" fit): every hand's betting share is scaled by one factor until the
+//! The model's numbers for the street (else its `any`) are fitted onto the solved strategy. By default ([`Fit::Ev`], since
+//! 2026-12-28; the owner: "yes like fold bad hands first", "but obviously blockers and unblockers consideration also
+//! important") the hands that lose least by it change first, combo by combo ([`fit_ev`]). Until then, and still by name
+//! ([`Fit::Scale`]), by scaling (W23's "scale" fit), where top set folded as gladly as any other hand that called: every hand's betting share is scaled by one factor until the
 //! player's range bets the model's share (up: each hand's not-betting share by one factor), all
 //! of it on the size nearest the model's usual size (% of the pot); then the fold share of what
 //! does not raise likewise. A decision the model has no number for stays free (it adapts).
@@ -244,6 +246,182 @@ pub fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f
     out
 }
 
+/// How the model's numbers are put on the solved strategy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    /// The hands that lose least change first ([`fit_ev`]).
+    Ev,
+    /// Every hand by one factor ([`fit`]).
+    Scale,
+}
+
+impl Fit {
+    pub fn parse(v: &Value) -> Result<Fit, String> {
+        match v {
+            Value::Null => Ok(Fit::Ev),
+            Value::String(s) if s == "ev" => Ok(Fit::Ev),
+            Value::String(s) if s == "scale" => Ok(Fit::Scale),
+            other => Err(format!("fit {other}: \"ev\" (the hands that lose least change first) or \"scale\" (every hand by one factor)")),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Fit::Ev => "ev",
+            Fit::Scale => "scale",
+        }
+    }
+}
+
+/// Up to this much of the time a hand has not taken an action: an average over the iterations is never exactly 0, and the proportions
+/// among such rests say nothing.
+const HARDLY: f64 = 1e-3;
+
+/// Moves `amount` (in range weight) of the hands' `mass` in the order they lose least by it: how much of each hand moves. `loss`: EV lost by
+/// moving; `already`: how often the solve plays the hand where it moves to; `band`: the solve's own accuracy in the same units. Hands
+/// that gain by moving come first; then those whose two EVs the solve cannot tell apart (`|loss| <= band`), the ones it moves
+/// more often itself first (their order by EV would be its noise); then the others, the smallest loss first. A hand that meets nobody
+/// comes last. Suit twins move together; the group at the border in part, so that the amount is met.
+fn move_least_loss(w: &[f64], mass: &[f64], loss: &[f64], already: &[f64], twin: &[u32], band: f64, amount: f64) -> Vec<f64> {
+    let nh = w.len();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut of = vec![usize::MAX; nh];
+    for h in (0..nh).filter(|&h| w[h] > 0.0 && mass[h] > 0.0) {
+        let t = twin[h] as usize;
+        if of[t] == usize::MAX {
+            of[t] = groups.len();
+            groups.push(Vec::new());
+        }
+        groups[of[t]].push(h);
+    }
+    let mean = |g: &[usize], x: &[f64]| g.iter().map(|&h| x[h]).sum::<f64>() / g.len() as f64;
+    let mut order: Vec<(u8, f64, f64, usize)> = groups
+        .iter()
+        .enumerate()
+        .map(|(i, g)| {
+            let l = mean(g, loss);
+            match () {
+                _ if l.is_nan() => (3, 0.0, 0.0, i),
+                _ if l < -band => (0, l, 0.0, i),
+                _ if l <= band => (1, -mean(g, already), l, i),
+                _ => (2, l, 0.0, i),
+            }
+        })
+        .collect();
+    order.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)).then(x.2.total_cmp(&y.2)).then(x.3.cmp(&y.3)));
+    let mut left = amount;
+    let mut moved = vec![0.0; nh];
+    for (.., i) in order {
+        if left <= 0.0 {
+            break;
+        }
+        let have: f64 = groups[i].iter().map(|&h| w[h] * mass[h]).sum();
+        let share = (left / have).min(1.0);
+        groups[i].iter().for_each(|&h| moved[h] = mass[h] * share);
+        left -= have * share;
+    }
+    moved
+}
+
+/// How often each hand plays one way (`now`, of at most `room`) for the range to play it `target` of the time (range weight), by smallest EV
+/// loss. A hand whose EVs are further apart than the solve's accuracy starts wholly on its better side: what little the solve plays on the
+/// other is not converged, and would have it fold beside a worse hand that calls. From there the range moves to the target.
+#[allow(clippy::too_many_arguments)]
+fn place(w: &[f64], now: &[f64], room: &[f64], loss: &[f64], played: &[f64], twin: &[u32], band: f64, target: f64) -> Vec<f64> {
+    let mut x: Vec<f64> = (0..w.len()).map(|h| if loss[h] > band { 0.0 } else if loss[h] < -band { room[h] } else { now[h].min(room[h]) }).collect();
+    let have: f64 = w.iter().zip(&x).map(|(w, x)| w * x).sum();
+    if target > have {
+        let mass: Vec<f64> = room.iter().zip(&x).map(|(r, x)| r - x).collect();
+        let moved = move_least_loss(w, &mass, loss, played, twin, band, target - have);
+        x.iter_mut().zip(&moved).for_each(|(x, m)| *x += m);
+    } else {
+        let back: Vec<f64> = loss.iter().map(|l| -l).collect();
+        let other: Vec<f64> = played.iter().map(|p| 1.0 - p).collect();
+        let moved = move_least_loss(w, &x, &back, &other, twin, band, have - target);
+        x.iter_mut().zip(&moved).for_each(|(x, m)| *x -= m);
+    }
+    x
+}
+
+/// What [`fit_ev`] knows of a decision beside the model's numbers.
+pub struct Decision<'a> {
+    /// The solved strategy (actions x hands), the player's reach, and `groups[i]`: 0 bet or raise, 1 check or call, 2 fold.
+    pub avg: &'a [f32],
+    pub reach: &'a [f32],
+    pub groups: &'a [u8],
+    pub worth: &'a theta_postflop::solver::model_lock::Worth,
+    /// EVs this close are the same to the solve (`worth`'s units).
+    pub band: f64,
+    /// The hands that never fold (empty: none).
+    pub kept: &'a [bool],
+}
+
+/// The locked rows of a decision by smallest EV loss. First how often the range bets or raises (`t_agg`): bets given up by the hands that
+/// lose least by it, or taken up by them, each hand's bets on `size`, else as the solve spreads that hand's (a hand that hardly bets: as it
+/// spreads the range's). Then, of what does not bet, the folds (`t_fold`) in the same way: calls that lose least by a fold fold first, and
+/// where the model folds less than the solve the best of the folding hands come back first. Hands whose two EVs the solve cannot tell apart
+/// keep its mix where the target does not need them.
+pub fn fit_ev(d: &Decision<'_>, t_agg: Option<f64>, t_fold: Option<f64>, size: Option<usize>) -> Vec<f32> {
+    let (k, nh) = (d.groups.len(), d.reach.len());
+    let w: Vec<f64> = {
+        let w: Vec<f64> = d.reach.iter().map(|&x| x.max(0.0) as f64).collect();
+        if w.iter().sum::<f64>() > 0.0 { w } else { vec![1.0; nh] }
+    };
+    let total: f64 = w.iter().sum();
+    let s = |i: usize, h: usize| d.avg[i * nh + h].max(0.0) as f64;
+    let ev = |i: usize, h: usize| d.worth.ev[i * nh + h];
+    let of = |g: u8| (0..k).filter(|&i| d.groups[i] == g).collect::<Vec<usize>>();
+    let (bets, calls, folds) = (of(0), of(1), of(2));
+    let sum = |is: &[usize], h: usize| is.iter().map(|&i| s(i, h)).sum::<f64>();
+    let kept = |h: usize| d.kept.get(h).copied().unwrap_or(false);
+    // Where a hand's bets go.
+    let range: Vec<f64> = bets.iter().map(|&i| (0..nh).map(|h| w[h] * s(i, h)).sum::<f64>()).collect();
+    let range_bets: f64 = range.iter().sum();
+    let spread = |j: usize, h: usize| match size {
+        Some(p) => (bets[j] == p) as u8 as f64,
+        None => {
+            let own = sum(&bets, h);
+            if own > HARDLY { s(bets[j], h) / own } else if range_bets > 0.0 { range[j] / range_bets } else { (j == 0) as u8 as f64 }
+        }
+    };
+    let ev_bet = |h: usize| (0..bets.len()).filter(|&j| spread(j, h) > 0.0).map(|j| spread(j, h) * ev(bets[j], h)).sum::<f64>();
+    let ev_call = |h: usize| calls.first().map_or(f64::NEG_INFINITY, |&i| ev(i, h));
+    let ev_fold = |h: usize| if kept(h) { f64::NEG_INFINITY } else { folds.first().map_or(f64::NEG_INFINITY, |&i| ev(i, h)) };
+    let ev_rest = |h: usize| if ev_call(h).is_nan() { f64::NAN } else { ev_call(h).max(ev_fold(h)) };
+    let each = |f: &dyn Fn(usize) -> f64| (0..nh).map(f).collect::<Vec<f64>>();
+    // Bets and raises.
+    let mut agg = each(&|h| sum(&bets, h).min(1.0));
+    if let (Some(t), false) = (t_agg, bets.is_empty()) {
+        let loss = each(&|h| ev_rest(h) - ev_bet(h));
+        agg = place(&w, &agg, &vec![1.0; nh], &loss, &agg, &d.worth.twin, d.band, t * total);
+    }
+    // Folds, of what does not bet.
+    let rest = each(&|h| 1.0 - agg[h]);
+    let mut fold = each(&|h| {
+        let (f, c) = (sum(&folds, h), sum(&calls, h));
+        rest[h] * if folds.is_empty() || kept(h) { 0.0 } else if f + c > HARDLY { f / (f + c) } else { (ev_fold(h) > ev_call(h)) as u8 as f64 }
+    });
+    if let (Some(t), false) = (t_fold, folds.is_empty()) {
+        let room = each(&|h| if kept(h) { 0.0 } else { rest[h] });
+        let loss = each(&|h| ev_call(h) - ev(folds[0], h));
+        fold = place(&w, &fold, &room, &loss, &each(&|h| sum(&folds, h)), &d.worth.twin, d.band, t * total);
+    }
+    let mut out = vec![0f32; k * nh];
+    for h in 0..nh {
+        for (j, &i) in bets.iter().enumerate() {
+            out[i * nh + h] = (agg[h] * spread(j, h)) as f32;
+        }
+        let f = fold[h].clamp(0.0, rest[h]);
+        if let Some(&i) = folds.first() {
+            out[i * nh + h] = f as f32;
+        }
+        if let Some(&i) = calls.first().or(folds.first()) {
+            out[i * nh + h] += (rest[h] - f) as f32;
+        }
+    }
+    out
+}
+
 /// Why a number of folds was not reached (every tool's answer that aims at one).
 pub const NEVER_FOLDS: &str = "on the river a hand that nothing in the other player's range beats never folds";
 
@@ -259,12 +437,15 @@ pub fn lock_model(
     streets: Option<&[String]>,
     first_street: usize,
     keep: &(dyn Fn(&str) -> bool + Sync),
+    how: Fit,
 ) -> Result<Value, String> {
     let post = profile["postflop"].clone();
     let stat = |street: &str, name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
     let root_pot = game.cfg.pot;
     let hands = [game.t.hands[p].clone(), game.t.hands[1 - p].clone()];
     let range: f64 = game.t.weights[p].iter().map(|&x| x.max(0.0) as f64).sum();
+    // EVs closer than what the solve leaves the worse-off player to gain per hand are one to it.
+    let band = if how == Fit::Ev { game.gains(theta_runtime::gains::Rule::Worst, true).gain.iter().fold(0.0f64, |m, &g| m.max(g)) } else { 0.0 };
     // The fit of one decision, on many threads at once (theta-postflop walks the deals in parallel): it keeps no
     // counters, its tally goes in the note and is counted below in walk order.
     let f = |n: &theta_postflop::solver::model_lock::ModelNode, avg: &[f32], reach: &[f32]| -> (Option<Vec<f32>>, Tally) {
@@ -294,7 +475,11 @@ pub fn lock_model(
         } else {
             Vec::new()
         };
-        let rows = fit(avg, reach, nh, &groups, t_agg.as_ref().map(|x| x.0), t_fold.as_ref().map(|x| x.0), size, &kept);
+        let (agg, fold) = (t_agg.as_ref().map(|x| x.0), t_fold.as_ref().map(|x| x.0));
+        let rows = match how {
+            Fit::Ev => fit_ev(&Decision { avg, reach, groups: &groups, worth: &(n.worth)(), band, kept: &kept }, agg, fold, size),
+            Fit::Scale => fit(avg, reach, nh, &groups, agg, fold, size, &kept),
+        };
         // How far short of the model's folds they leave it.
         let short = match &t_fold {
             Some(t) if (0..nh).any(|h| kept.get(h) == Some(&true) && reach[h] > 0.0) => {
@@ -385,7 +570,8 @@ pub fn lock_model(
     }
     let who = if p == 0 { "OOP" } else { "IP" };
     let mut info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": notes.locked.len(), "free": free,
-                      "aggressor": aggressor.map(|a| if a == 0 { "OOP" } else { "IP" }), "by_kind": by_kind, "evidence": evidence});
+                      "aggressor": aggressor.map(|a| if a == 0 { "OOP" } else { "IP" }), "by_kind": by_kind, "evidence": evidence,
+                          "fit": how.name(), "frequencies": "the model's, not the solve's"});
     let stake: f64 = later.values().map(|x| x[0]).sum();
     if !named.is_empty() || stake >= THIN_LATER_STAKE_PCT {
         let mut noise = json!({"decisions": named});
@@ -458,6 +644,45 @@ pub fn unlock_model(game: &mut Game, p: usize, keep: &dyn Fn(&str) -> bool) -> u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A tree with its suit twins left out and the same tree written out in full get the same nodelocks: twins fold together, and the
+    /// border falls on the same hands.
+    #[test]
+    fn a_reduced_tree_and_the_full_one_are_fitted_alike() {
+        use theta_postflop::cards::parse_board;
+        use theta_postflop::range::Range;
+        use theta_postflop::solver::BuildOptions;
+        for board in ["Kh7d2c5h", "9s8s4d4s"] {
+            let build = || {
+                let mut cfg = theta_postflop::tree::TreeConfig { board: parse_board(board).unwrap(), pot: 20.0, eff_stack: 40.0, cap: 2, ..Default::default() };
+                for sizes in cfg.sizes.iter_mut().flatten() {
+                    sizes.bet = vec![50.0];
+                    sizes.raise = vec![100.0];
+                }
+                let range = |r: &str| Range::parse(r).unwrap();
+                let (oop, ip) = (range("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s"), range("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s"));
+                let mut g = Game::with_options(cfg, [&oop, &ip], BuildOptions { compressed: false, isomorphic: true }).unwrap();
+                (0..80).for_each(|_| g.iterate());
+                g
+            };
+            let (mut reduced, mut full) = (build(), build());
+            full.expand_isomorphic();
+            let v = |x: f64| json!({"value": x, "evidence": "estimated"});
+            let profile = json!({"name": "m", "kind": "custom", "postflop": {"any": {"fold_to_bet": v(0.75), "raise_vs_bet": v(0.05), "stab": v(0.35), "cbet": v(0.35), "lead": v(0.1)}}});
+            for g in [&mut reduced, &mut full] {
+                lock_model(g, 1, &profile, None, None, board.len() / 2, &|_| false, Fit::Ev).unwrap();
+            }
+            let mut seen = 0;
+            for path in ["r:0:c", "r:0:b10", "r:0:c:b10:c:2s:c", "r:0:c:b10:c:2d:b20", "r:0:c:c:Ac:b10", "r:0:c:c:As:b10"] {
+                let (Ok((p, a)), Ok((_, b))) = (reduced.strategy_at(path), full.strategy_at(path)) else { continue };
+                assert_eq!(p, 1);
+                seen += 1;
+                let worst = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+                assert!(worst < 2e-3, "{board} {path}: {worst}");
+            }
+            assert!(seen >= 4, "{board}: {seen} decisions compared");
+        }
+    }
 
     #[test]
     fn kinds_of_decisions() {

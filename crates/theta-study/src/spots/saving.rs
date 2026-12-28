@@ -5,6 +5,21 @@ use serde_json::{json, Value};
 
 /// The key of the decisions that commands of PioSolver's locked, in a `.theta`'s settings.
 pub(super) const RAW: &str = "locked_by_commands";
+/// The player model whose nodelocks the file holds: {"player", "fit"}, null for none. Files from before 2026-12-28 do not say.
+pub(super) const MODEL: &str = "played_as_model";
+
+/// What whoever opens a file is told of the nodelocks of a player model in it: they are held as they are saved, by whichever fit.
+pub(super) fn model_note(meta: &Value) -> Option<String> {
+    let locks = meta[RAW].as_array().map_or(0, Vec::len);
+    match (&meta[MODEL], meta.get(MODEL).is_some()) {
+        (Value::Object(m), _) => {
+            let how = if m["fit"] == "scale" { "scaled, every hand by one factor (fit scale)" } else { "fitted by the smallest EV loss (fit ev)" };
+            Some(format!("{} plays as a player model here, its frequencies {how}: they are held as saved, also when the spot is solved on", m["player"].as_str().unwrap_or("one player")))
+        }
+        (_, false) if locks > 0 => Some(format!("{locks} decision(s) are held as saved, by a player model or by PioSolver commands, also when the spot is solved on. A model of a file from before 2026-12-28 was scaled, every hand by one factor (fit scale); put it on again for the hands that lose least to change first")),
+        _ => None,
+    }
+}
 
 /// Whether a save path asks for theta's native format: `.theta` or no extension (Pio's `.cfr` otherwise).
 pub(super) fn native_path(path: &str) -> bool {
@@ -211,6 +226,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         // Lines as every file writes them (`theta_postflop::line`; the sidecar of a .cfr has Pio's).
         // Decisions locked otherwise than by Theta's nodelock (PioSolver's commands): their locks are in the records; the names, for whoever cannot use those.
         meta[RAW] = json!(spot.engine.locked_paths()?.into_iter().filter(|p| !spot.locked.contains(p)).collect::<Vec<_>>());
+        // A player model's nodelocks are among those: who plays as one and how its numbers were fitted (never its name: it may be somebody's).
+        meta[MODEL] = spot.nodelocks.model.clone().unwrap_or(Value::Null);
         for k in ["locked", "held", RAW] {
             let list: Vec<String> = serde_json::from_value(meta[k].take()).map_err(|e| format!("{k}: {e}"))?;
             meta[k] = json!(list.iter().map(|p| theta_postflop::line::to_file(p)).collect::<Result<Vec<_>, _>>()?);

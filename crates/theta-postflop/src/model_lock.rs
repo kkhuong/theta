@@ -9,8 +9,8 @@
 //! for its suit twins too; the rows are derived from the decision's own strategy and reach, which
 //! are suit-symmetric where the tree is, so the reduced tree stays exact without expanding it.
 
-use super::{fast, Game};
-use crate::tree::{child_id, live_pairs, Node, NodeLock};
+use super::{fast, Game, Tables};
+use crate::tree::{child_id, live_pairs, ActionNode, Node, NodeLock};
 use rayon::prelude::*;
 
 /// What the function sees of one decision.
@@ -28,11 +28,23 @@ pub struct ModelNode<'a> {
     pub board: &'a [u8],
     /// The other player's reach (his hands' order), for what his range can hold here.
     pub other: &'a [f32],
+    /// What each action is worth to each hand here ([`Worth`]): asked only where a fit needs it, as it walks the tree below.
+    pub worth: &'a dyn Fn() -> Worth,
     /// The actions before it in the tree: (player, token, board length when taken).
     pub line: &'a [(usize, String, usize)],
     /// The share of the runouts the deals before it stand for (1 before any deal; a card built for its suit twins counts for
     /// them too).
     pub runouts: f64,
+}
+
+/// What the actions of a decision are worth to the player's hands, combo by combo: against the other player's range without the two
+/// cards held (and with the bunching weights), both playing on as solved. A hand that never takes an action has no play of its own after
+/// it: there its best one counts (as `postflop_exploit`'s values).
+pub struct Worth {
+    /// actions x hands (action-major), in the solver's units per hand dealt, up to one constant; NaN for a hand that meets nobody.
+    pub ev: Vec<f64>,
+    /// Each hand's first suit twin here (itself: none). Twins have the same `ev`, whether or not the tree is reduced.
+    pub twin: Vec<u32>,
 }
 
 /// The model's answer at one decision: the rows to lock (`actions x hands`, action-major; `None` leaves it free)
@@ -89,10 +101,13 @@ impl Game {
         let other = self.t.weights[1 - player].clone();
         // Rows rounded to 8 bits give suit twins different noise: the model is fitted to their mean, so the locks treat
         // twins alike and the tree stays reduced (`expand_if_asymmetric` below). f32 rows are alike by themselves.
-        let twins = (self.reduced && self.is_compact()).then_some(&self.t);
-        let w = Walk { player, hands: &hands, skip, f, parallel, twins };
         let mut out = ModelLocks { locked: Vec::new(), notes: Vec::new() };
-        w.walk(&mut self.root, [&weights, &other], 1.0, "r:0".to_string(), &mut Vec::new(), &mut out)?;
+        // (The walk changes the tree and reads the rest of the game, its payoffs and bunching weights.)
+        let mut root = std::mem::replace(&mut self.root, Node::Fold { folder: 0, pot: 0.0, invested: [0.0; 2] });
+        let w = Walk { game: self, player, hands: &hands, skip, f, parallel, tie: self.reduced && self.is_compact() };
+        let walked = w.walk(&mut root, [&weights, &other], 1.0, "r:0".to_string(), &mut Vec::new(), &mut out);
+        self.root = root;
+        walked?;
         if !out.locked.is_empty() {
             self.t.fast_iso = false;
             self.expand_if_asymmetric();
@@ -138,6 +153,8 @@ impl Game {
 
 /// One `lock_player_with` walk: what stays the same at every node.
 struct Walk<'a, 'f, T> {
+    /// The game without its tree (`root` is out while it is walked).
+    game: &'a Game,
     player: usize,
     hands: &'a [(u8, u8)],
     skip: &'a (dyn Fn(&str) -> bool + Sync),
@@ -145,10 +162,43 @@ struct Walk<'a, 'f, T> {
     /// Deals' subtrees on rayon's threads (false: one thread, the reference the tests compare with).
     parallel: bool,
     /// Suit twins get the mean of their rows (a reduced tree in a storage that rounds).
-    twins: Option<&'a super::Tables>,
+    tie: bool,
 }
 
 impl<T: Send> Walk<'_, '_, T> {
+    /// [`Worth`] at the decision `a` of the player: a walk of the tree below it, which has none of the walk's locks yet (it locks from
+    /// the top).
+    fn worth(&self, a: &ActionNode, avg: &[f32], reach: &[f32], other: &[f32]) -> Worth {
+        let (g, p) = (self.game, self.player);
+        let nh = reach.len();
+        let mut other = other.to_vec();
+        for &c in a.board.iter() {
+            g.t.card_hands[1 - p][c as usize].iter().for_each(|&h| other[h as usize] = 0.0);
+        }
+        let m = g.match_weights(p, &other, &a.board);
+        let mut ev = vec![f64::NAN; a.children.len() * nh];
+        let mut row = vec![0f32; nh];
+        for (i, child) in a.children.iter().enumerate() {
+            let out = &mut ev[i * nh..(i + 1) * nh];
+            fast::br_walk(&g.t, child, p, &other, g.pay_at(&a.board), g.measure(true), &mut row);
+            out.iter_mut().zip(row.iter().zip(&m)).for_each(|(o, (&x, &d))| *o = if d > 0.0 { x as f64 / d } else { f64::NAN });
+            let never = |h: usize| avg[i * nh + h] <= 0.0 && reach[h] > 0.0;
+            if matches!(child, Node::Action(_) | Node::Chance(_)) && (0..nh).any(never) {
+                fast::br_walk(&g.t, child, p, &other, g.pay_at(&a.board), g.measure(false), &mut row);
+                (0..nh).filter(|&h| never(h) && m[h] > 0.0).for_each(|h| out[h] = row[h] as f64 / m[h]);
+            }
+        }
+        // Twins to the bit: rows of twins differ in their last digits, which would set one before the other.
+        let class = twin_class(&g.t, p, &a.board);
+        for row in ev.chunks_exact_mut(nh) {
+            for t in &class.groups {
+                let mean = t.iter().map(|&h| row[h as usize]).sum::<f64>() / t.len() as f64;
+                t.iter().for_each(|&h| row[h as usize] = mean);
+            }
+        }
+        Worth { ev, twin: class.first_twins(nh) }
+    }
+
     /// Walks `n` (at `path`, after `line`) with the player's reach and the other's, `both`, on a share `runouts` of the runouts, appending to `out`
     /// in walk order.
     fn walk(&self, n: &mut Node, both: [&[f32]; 2], runouts: f64, path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
@@ -167,7 +217,8 @@ impl<T: Send> Walk<'_, '_, T> {
                     } else {
                         avg.iter_mut().for_each(|x| *x = 1.0 / n_act as f32);
                     }
-                    if let Some(t) = &self.twins {
+                    if self.tie {
+                        let t = &self.game.t;
                         // (Rivers too, where a swap still holds.)
                         t.twins().class(a.player, &live_pairs(&a.board[t.root_cards..], &t.sym)).tie_mean(&mut avg);
                     }
@@ -176,7 +227,7 @@ impl<T: Send> Walk<'_, '_, T> {
                     // The player's reach, without hands the board blocks.
                     let hands = self.hands;
                     let r: Vec<f32> = (0..nh).map(|h| if a.board.contains(&hands[h].0) || a.board.contains(&hands[h].1) { 0.0 } else { reach[h] }).collect();
-                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), board: &a.board, other, line, runouts };
+                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), board: &a.board, other, worth: &|| self.worth(a, &avg, &r, other), line, runouts };
                     let (rows, note) = (self.f)(&node, &avg, &r);
                     out.notes.push(note);
                     if let Some(mut st) = rows {
@@ -248,6 +299,11 @@ impl<T: Send> Walk<'_, '_, T> {
         }
         Ok(())
     }
+}
+
+/// The suit twins among `player`'s hands on `board`.
+fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t crate::twins::Class {
+    t.twins().class(player, &live_pairs(&board[t.root_cards..], &t.sym))
 }
 
 /// Every suit permutation but the identity made of the swaps in `sym` (`tree::SUIT_PAIRS`): the twins of a path.

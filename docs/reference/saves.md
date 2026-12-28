@@ -147,6 +147,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | a trusted read: who trusts, how much, the free villain's regrets and averages (of a small file his averages: its accuracy is measured against them) | `trusted_read`, records | **no, said** |
 | the inner counters of Pio's v4 algorithms (`auto`, `v4_large`, `v4_small`) | **no, said** | **no, said** |
 | what `upi` commands set besides | **no, said**; such a spot is not set aside for want of memory | **no, said** |
+| who plays as a player model and how it was fitted (since 2026-12-28): said on opening; its nodelocks stay as saved, also when the spot is solved on | `played_as_model` | no |
 | the undo list of nodelocks, the name of a player model | no: they change no answer | no |
 
 | Three or more | In the file |

@@ -155,6 +155,8 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     spot.locked = lines("locked")?;
     spot.nodelocks.held = lines("held")?;
     spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
+    spot.nodelocks.model = meta[saving::MODEL].is_object().then(|| meta[saving::MODEL].clone());
+    spot.file_notes.extend(saving::model_note(&meta));
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     let mut ladders = meta["ladders"].clone();
     saving::ladder_lines(&mut ladders, &own)?;

@@ -8,7 +8,7 @@ use crate::Output;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use theta_runtime::registry::{Limits, Registry};
-use crate::models::postflop::{lock_model, player_index, unlock_model};
+use crate::models::postflop::{lock_model, Fit, player_index, unlock_model};
 
 type Models = Registry<String, Value>;
 
@@ -53,12 +53,13 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "description": "0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
             "dir": {"type": "string", "description": "The models folder."},
+            "fit": {"type": "string", "enum": ["ev", "scale"], "default": "ev", "description": "How the model's numbers are put on the solved strategy. ev: the hands that lose least by it change first, each combo by its own EVs against the other range (blockers count); where two EVs are closer than the solve's own accuracy, the hands it plays that way more often itself first. scale: every hand by one factor (the only way until 2026-12-28). With both, a hand nothing in the other range beats never folds on the river."},
         }
     })
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
-    crate::models::only(args, &["handle", "model", "player", "aggressor", "streets", "off", "accuracy", "max_iterations", "check_every", "dir"])?;
+    crate::models::only(args, &["handle", "model", "player", "aggressor", "streets", "off", "accuracy", "max_iterations", "check_every", "dir", "fit"])?;
     let handle = args["handle"].as_str().ok_or("missing field `handle`")?.to_string();
     let spot = get(&handle)?;
     let mut spot = spot.lock().unwrap();
@@ -79,12 +80,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
         };
         let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
+        spot.nodelocks.model = None;
         let run = run_solver(&mut spot, accuracy, max_iterations, check_every, Some(&handle))?;
         return Ok(Output { text: format!("model off: {removed} decisions unlocked"), json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
     }
     let profile = resolve(args.get("model").ok_or("model: a name or a profile")?, args.get("dir").and_then(Value::as_str))?;
     crate::models::must_play(&profile, "postflop")?;
     let p = player_index(args.get("player").and_then(Value::as_str).ok_or("player: oop or ip")?)?;
+    let how = Fit::parse(&args["fit"])?;
     let aggressor = match args.get("aggressor").and_then(Value::as_str).unwrap_or("none") {
         "none" => None,
         s => Some(player_index(s)?),
@@ -95,7 +98,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let first_street = spot.board.len() / 2;
     let keep = |path: &str| user_locks.iter().any(|l| l == path);
-    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep));
+    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep, how));
     // No solve follows that would let the threads go: an open spot keeps none between calls.
     if max_iterations == 0 || !matches!(info, Ok(Ok(_))) {
         spot.engine.release_pool();
@@ -109,6 +112,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
+    spot.nodelocks.model = (locked > 0).then(|| json!({"player": who, "fit": how.name()}));
     let run = if max_iterations > 0 { solve_against(&mut spot, p, accuracy, max_iterations, check_every, &handle)? } else { Value::Null };
     let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
@@ -174,8 +178,10 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
     let mut a = json!({"handle": handle, "model": v.get("model").cloned().ok_or("villain_model.model")?,
                        "player": v.get("player").cloned().unwrap_or(json!("ip")), "aggressor": v.get("aggressor").cloned().unwrap_or(json!("none")),
                        "accuracy": accuracy, "max_iterations": max_iterations});
-    if let Some(d) = v.get("dir") {
-        a["dir"] = d.clone();
+    for k in ["dir", "fit"] {
+        if let Some(x) = v.get(k) {
+            a[k] = x.clone();
+        }
     }
     let r = run(&a)?.json;
     let mut out = json!({"model": r["model"]});

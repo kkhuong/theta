@@ -916,6 +916,7 @@ pub fn report_schema() -> Value {
                                              "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
                                              "trust": {"type": "number", "minimum": 0, "maximum": 1},
+                                             "fit": {"type": "string", "enum": ["ev", "scale"], "default": "ev", "description": "As postflop_play_as_model's."},
                                              "dir": {"type": "string"}}},
             "lead_raise": {"type": "string", "default": REPORT_LEAD_RAISE, "description": "IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. \"\": the spot's tree as given."},
             "standard_sizes": {"type": "boolean", "default": false, "description": "Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none). The same as sizes \"standard\"."},
@@ -1434,7 +1435,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         _ => {}
     }
     if let Some(vm) = a.villain_model.as_ref().filter(|v| !v.is_null()) {
-        out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned()});
+        out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned(), "fit": crate::models::postflop::Fit::parse(&vm["fit"])?.name()});
     }
     // Flops whose first decisions had not settled when the cap stopped their solve (crate::settle).
     if rows.iter().any(|r| r.get("settled").is_some()) {
@@ -1580,6 +1581,7 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
         return Err("villain_model: play as model needs theta's kernel (algorithm \"theta\", the default)".into());
     }
     model_player(vm).map_err(|e| format!("villain_model: {e}"))?;
+    crate::models::postflop::Fit::parse(&vm["fit"]).map_err(|e| format!("villain_model: {e}"))?;
     let profile = crate::models::resolve(vm.get("model").unwrap_or(&Value::Null), vm.get("dir").and_then(Value::as_str));
     profile.and_then(|p| crate::models::must_play(&p, "postflop")).map_err(|e| format!("villain_model: {e}"))?;
     if let Some(who) = vm.get("aggressor").and_then(Value::as_str).filter(|x| *x != "none") {

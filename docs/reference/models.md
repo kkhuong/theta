@@ -217,10 +217,27 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
 - Every decision of `player` (`theta_postflop::solver::model_lock`) is put in its kind (the postflop table above;
   `aggressor` is the preflop raiser, `none`: every first bet is a stab) and gets the model's numbers for that street,
   else `any`.
-- **Fit** (W23's "scale" fit, from the solved strategy and the player's reach): each hand's bet-or-raise share is scaled
+- **Fit** (`fit: "ev"`, the default since 2026-12-28; the owner: "yes like fold bad hands first", "but obviously blockers
+  and unblockers consideration also important"): the hands that lose least by a change change first. To fold more than the
+  solve, the calls worth least fold first and the hands that lose most by folding last; to fold less, the best of the
+  folding hands come back first; bets, raises, c-bets, stabs and leads likewise. It goes combo by combo (never the 169
+  classes), each by its own EVs against the other player's range without its two cards, bunching weights included: that is
+  where blockers and unblockers come in, with no score of their own. First how often the range bets or raises, then how
+  often the rest folds. Bets go on the size nearest the model's usual size; without one, as the solve spreads that hand's
+  bets, or the range's where the hand hardly ever bets.
+  - *Near-ties.* A bluff-catcher the solve mixes is worth nearly the same called and folded, and its order by EV would be
+    the solve's noise. Where a hand's two EVs are closer than what the solve leaves the worse-off player to gain per hand
+    (its own accuracy), the hands the solve folds more often fold first. Hands further apart start wholly on their better
+    side: the little the solve plays on the other is not converged.
+  - The hand at the border (with its suit twins) is mixed, so that the number is met. An action a hand never took is worth
+    what its best play after it gives.
+  - Cost: about 5 iterations of the solve (results/model_fit_ev_2026-12-28).
+- **`fit: "scale"`** (the only way until 2026-12-28; every older result was made with it): each hand's bet-or-raise share is scaled
   by one factor until the range bets the model's share (going up, each hand's not-betting share shrinks by one factor),
   all of it on the size nearest the model's usual size; then the fold share of what does not raise, likewise. Hands keep
-  the solved strategy's order of preference; the locks are suit-symmetric, so a suit-isomorphic tree stays reduced.
+  the solved strategy's order of preference, but a strong hand folds as readily as any other that calls: a nit's 70 %
+  had top set fold 45 % of the time where the solve never folds it.
+- With both the locks are suit-symmetric, so a suit-isomorphic tree stays reduced.
 - **Hands that never fold** (`theta_postflop::unbeaten`): on the river a hand that nothing the other player may hold there
   (weight above 0) beats does not fold, whatever the model's number; a tie counts as unbeaten, so the nuts never fold and
   nobody folds where the board plays. The other hands make up for it. Where they cannot, `model.never_folds` says at how
