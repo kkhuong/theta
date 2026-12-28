@@ -168,7 +168,7 @@ impl Kind {
 }
 
 /// The Library's name of a decision: title ("BTN vs BB"), the line in words ("BTN open to 2bb"),
-/// the seat to act, the other player of a heads-up line and the kind.
+/// the seat to act, the other player of a 2-way line and the kind.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpotName {
     pub title: String,

@@ -1,7 +1,7 @@
 //! Double-float arithmetic for CubeCL kernels (feature `gpu-cubecl`): a value as the unevaluated sum `hi + lo` of two
 //! f32 (about 48 significant bits), for GPU sums where f32 loses what matters (terminal values whose inclusion-exclusion
 //! cancels, opponents' mass in a few blocked combos). The Metal kernels' twin is `gpu_df.metal`; the names are the
-//! same on both sides and stay stable (the 3-way terminal kernel `gpu_multiway_cubecl` uses them, the heads-up CubeCL
+//! same on both sides and stay stable (the 3-way terminal kernel `gpu_multiway_cubecl` uses them, the 2-way CubeCL
 //! terminal will).
 //!
 //! The error-free transformations need IEEE f32 arithmetic in program order: no fast math (CubeCL kernels have none

@@ -11,6 +11,7 @@ use super::super::averaging::DEFAULT;
 use super::super::{Discount, Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
+use crate::solver::Rule;
 use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
@@ -1165,8 +1166,8 @@ impl Game {
     /// `exploitability_fast`) or `max_iters` iterations. Chip EV (with a utility the check is
     /// in utility units, as `exploitability_fast`). The spike guard (`crate::convergence`) is on
     /// for the last-iterate modes (`opts.last_iterate`, a last-iterate-only variant, the compact
-    /// storage) and off otherwise: [`Game::solve_guarded`] chooses.
-    pub fn solve_with(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32) -> SolveReport {
+    /// storage) and off otherwise: [`Game::solve_guarded`] chooses. An error where the exploitability is not a number.
+    pub fn solve_with(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32) -> Result<SolveReport, String> {
         let last_iterate = opts.last_iterate || opts.variant.last_iterate_only() || (self.is_compact() && !self.compact_sums);
         self.solve_guarded(opts, target_pct, every, max_iters, crate::convergence::GuardConfig::for_last_iterate(last_iterate))
     }
@@ -1176,7 +1177,7 @@ impl Game {
     /// in the band of the recent best or at the target, and flags the answer if the grace runs out
     /// (`SolveReport::guard`). Without a spike at the limit the iterations are those of the loop
     /// without the guard.
-    pub fn solve_guarded(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32, guard: crate::convergence::GuardConfig) -> SolveReport {
+    pub fn solve_guarded(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32, guard: crate::convergence::GuardConfig) -> Result<SolveReport, String> {
         use crate::convergence::{Guard, Limit};
         let mut k = Kernel::new(opts);
         let (mut ti, mut tm) = (0.0, 0.0);
@@ -1195,7 +1196,7 @@ impl Game {
                 self.iterate_with(&mut k);
             }
             let t1 = std::time::Instant::now();
-            e = 100.0 * self.exploitability_fast().0 / self.cfg.pot;
+            e = 100.0 * self.gains(Rule::TWO_WAY, false).held()? / self.cfg.pot;
             tm += t1.elapsed().as_secs_f64();
             ti += (t1 - t0).as_secs_f64();
             let done = (self.iteration - start) as u64;
@@ -1208,7 +1209,7 @@ impl Game {
             }
         }
         let done = self.iteration - start;
-        SolveReport { iterations: done, exploitability_pct: e, iterate_secs: ti, check_secs: tm, guard: g.finish(done as u64, ti + tm, false) }
+        Ok(SolveReport { iterations: done, exploitability_pct: e, iterate_secs: ti, check_secs: tm, guard: g.finish(done as u64, ti + tm, false) })
     }
 }
 
@@ -1461,7 +1462,7 @@ mod tests {
         // has its own test on a river.
         for v in CfrVariant::ALL.into_iter().filter(|&v| v != CfrVariant::IregPrmPlus) {
             let mut g = turn();
-            let r = g.solve_with(KernelOptions { variant: v, prune: None, last_iterate: false }, 1.0, 10, 400);
+            let r = g.solve_with(KernelOptions { variant: v, prune: None, last_iterate: false }, 1.0, 10, 400).unwrap();
             let (it, e) = (r.iterations, r.exploitability_pct);
             println!("{}: {it} iterations, {e:.3}% pot", v.name());
             assert!(e <= 1.0, "{} did not reach 1% pot: {e}", v.name());
@@ -1520,11 +1521,11 @@ mod tests {
     #[test]
     fn new_variants_agree_with_dcfr_at_convergence() {
         let mut d = river();
-        assert!(d.solve_with(KernelOptions::default(), 0.05, 10, 2000).exploitability_pct <= 0.05);
+        assert!(d.solve_with(KernelOptions::default(), 0.05, 10, 2000).unwrap().exploitability_pct <= 0.05);
         let ev = d.ev_fast();
         for v in [CfrVariant::SapcfrPlus, CfrVariant::ApcfrPlus, CfrVariant::ApdcfrPlus, CfrVariant::SapdcfrPlus, CfrVariant::IroPrmPlus] {
             let mut g = river();
-            let r = g.solve_with(KernelOptions { variant: v, prune: None, last_iterate: false }, 0.05, 10, 3000);
+            let r = g.solve_with(KernelOptions { variant: v, prune: None, last_iterate: false }, 0.05, 10, 3000).unwrap();
             assert!(r.exploitability_pct <= 0.05, "{}: {}", v.name(), r.exploitability_pct);
             let e = g.ev_fast();
             // Two 0.05 %-pot equilibria: values within 0.2 % of the pot.
@@ -1543,7 +1544,7 @@ mod tests {
         }
         let (o, i) = (Range::parse("KK,65s").unwrap(), Range::parse("QQ").unwrap());
         let mut g = Game::with_options(cfg, [&o, &i], crate::solver::BuildOptions::default()).unwrap();
-        let r = g.solve_with(KernelOptions { variant: CfrVariant::IregPrmPlus, prune: None, last_iterate: false }, 0.01, 10, 400);
+        let r = g.solve_with(KernelOptions { variant: CfrVariant::IregPrmPlus, prune: None, last_iterate: false }, 0.01, 10, 400).unwrap();
         assert!(r.exploitability_pct <= 0.01, "{}", r.exploitability_pct);
         assert!(g.is_last_iterate());
     }
@@ -1554,7 +1555,7 @@ mod tests {
     #[test]
     fn last_iterate_mode_halves_storage_and_agrees() {
         let mut d = river();
-        d.solve_with(KernelOptions::default(), 0.05, 10, 2000);
+        d.solve_with(KernelOptions::default(), 0.05, 10, 2000).unwrap();
         let full = d.storage_bytes();
         let ev = d.ev_fast();
         let mut g = river();
@@ -1562,7 +1563,7 @@ mod tests {
         g.set_kernel_options(o);
         assert!(g.is_last_iterate());
         assert_eq!(2 * g.storage_bytes(), full);
-        let r = g.solve_with(o, 0.05, 10, 3000);
+        let r = g.solve_with(o, 0.05, 10, 3000).unwrap();
         assert!(r.exploitability_pct <= 0.05, "{}", r.exploitability_pct);
         let e = g.ev_fast();
         for p in 0..2 {
@@ -1646,7 +1647,7 @@ mod tests {
     fn apcfr_plus_on_compressed_storage() {
         let mut g = turn();
         g.set_compression(true);
-        let e = g.solve_with(KernelOptions { variant: CfrVariant::ApcfrPlus, prune: None, last_iterate: false }, 1.0, 10, 400).exploitability_pct;
+        let e = g.solve_with(KernelOptions { variant: CfrVariant::ApcfrPlus, prune: None, last_iterate: false }, 1.0, 10, 400).unwrap().exploitability_pct;
         assert!(e <= 1.0, "{e}");
     }
 
@@ -1672,7 +1673,7 @@ mod tests {
     fn pcfr_plus_on_compressed_storage() {
         let mut g = turn();
         g.set_compression(true);
-        let e = g.solve_with(KernelOptions { variant: CfrVariant::PcfrPlus, prune: Some(Pruning::default()), last_iterate: false }, 1.0, 10, 400).exploitability_pct;
+        let e = g.solve_with(KernelOptions { variant: CfrVariant::PcfrPlus, prune: Some(Pruning::default()), last_iterate: false }, 1.0, 10, 400).unwrap().exploitability_pct;
         assert!(e <= 1.0, "{e}");
     }
 }

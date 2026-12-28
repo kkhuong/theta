@@ -1,6 +1,6 @@
 // theta app: My hands (operation my_hands, as a job). Drop or paste hand histories; the hero's
 // decisions are checked against theta's solves: preflop push / call decisions of short stacks
-// against push/fold Nash (ICM with payouts), heads-up postflop decisions against exact flop solves
+// against push/fold Nash (ICM with payouts), 2-way postflop decisions against exact flop solves
 // (the solve cache keeps them). Left: the file and the settings. Middle: Mistakes (worst first, bb
 // cost), Leaks (by street, spot, line, hand, position), You vs the solve (stats on the same
 // decisions), Trend (loss by day). Right: the hand replay (← → step, N next mistake, Open in
@@ -120,9 +120,9 @@ export function myHandsPage() {
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Check against'),
         field('Payouts (ICM), 1st first', h('input', { type: 'text', class: 'mono', value: pref.payouts, placeholder: 'empty: chip EV', oninput: (e) => { pref.payouts = e.target.value; save(); } })),
         h('div', { class: 'grid2' }, field('Push/fold up to (bb)', num(pref.maxPush, { min: 1, step: 1, onInput: (v) => { pref.maxPush = v; save(); } })), field('Postflop spots', num(pref.maxPost, { min: 0, step: 1, onInput: (v) => { pref.maxPost = v; save(); } }))),
-        h('label', { class: 'chk small' }, postBox, ' Solve heads-up flops (exact; cached)'),
+        h('label', { class: 'chk small' }, postBox, ' Solve 2-way flops (exact; cached)'),
         h('label', { class: 'chk small', title: 'With payouts, each flop is solved under ICM with the hand\'s stacks, and postflop losses are prize money (shown in big blinds at what the pot is worth). Off: postflop in chip EV.' }, icmBox, ' Postflop under ICM (with payouts)'),
-        h('p', { class: 'small faint' }, 'Preflop: push, call and overcall decisions of short stacks against push/fold Nash. Postflop: heads-up pots, each flop solved with a small tree; the ranges are assumed from the preflop line (top shares by position), not solved.'))),
+        h('p', { class: 'small faint' }, 'Preflop: push, call and overcall decisions of short stacks against push/fold Nash. Postflop: 2-way pots, each flop solved with a small tree; the ranges are assumed from the preflop line (top shares by position), not solved.'))),
     h('div', { class: 'solve-bar' }, err, pb.el, h('div', { class: 'row' }, runBtn, stopBtn)));
   left.querySelector('.pane-body').append(h('div', { class: 'sec' }, adv.el));
 
@@ -165,7 +165,7 @@ export function myHandsPage() {
     if (!result) {
       clear(centerBody, h('div', { class: 'empty' }, h('h2', null, 'Check your decisions against theta'),
         h('ol', null, h('li', null, 'Drop a hand-history file (PokerStars, GG, Winamax, iPoker and more) or paste hands.'),
-          h('li', null, 'Review: short-stack push and call decisions against push/fold Nash; heads-up postflop decisions against exact flop solves.'),
+          h('li', null, 'Review: short-stack push and call decisions against push/fold Nash; 2-way postflop decisions against exact flop solves.'),
           h('li', null, 'Read the mistakes worst first, the leaks they add up to, and replay each hand.'))));
       clear(sideBody, h('p', { class: 'small muted' }, 'Pick a hand to replay it.'));
       return;

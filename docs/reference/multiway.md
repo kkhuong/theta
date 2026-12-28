@@ -143,7 +143,7 @@ about 12 MB of tables and code). Wall time on a loaded machine is longer. A real
 
 ## Reading the results
 
-- **Exploitability, per player.** Heads-up, one exploitability number says how far a solution is from a Nash
+- **Exploitability, per player.** 2-way, one exploitability number says how far a solution is from a Nash
   equilibrium. Three-handed there is no such guarantee (below), so theta reports for each player
   `best_response_gain`: how much that player alone would win by switching to its best response while the other two
   keep their strategies (exact, in chips or $). All three small (a few tenths of a percent of the pot) means no
@@ -178,7 +178,7 @@ about 12 MB of tables and code). Wall time on a loaded machine is longer. A real
 ## Saving (`.theta`)
 
 `"save": "spot.theta"` writes theta's native save after the solve (`src/save.rs`; the same container as the
-preflop and heads-up `.theta` files, header flag 2, meta `"kind": "multiway"`): the arguments the game was solved
+preflop and 2-way `.theta` files, header flag 2, meta `"kind": "multiway"`): the arguments the game was solved
 from (`settings`: board, players and ranges, bets, caps, rake, payoff model, locks; theta-api adds its own keys such as
 `cash` and `bunching`, passed as `save_settings`), then every decision in `tree::walk` order with its path, player,
 actions and hands, its regrets and strategy sums (f32, or the 16-bit storage as it is: both exact), predictive-CFR+
@@ -192,7 +192,7 @@ and shape (a suit-isomorphic tree is stored as built: the same list rebuilds the
 numbers and the iteration count, then iterates `iterations` more: the same strategies, values and gains
 as the solve that wrote it, bit for bit, and solving on gives what solving on in memory gives. From Rust:
 `save::save(game, settings, writer, options)`, `save::install(game, reader)`, `save::Index::read` (meta, paths,
-`settings()`, `iteration()`), `save::file_kind(path)` (0 preflop, 1 heads-up, 2 multiway). theta-api:
+`settings()`, `iteration()`), `save::file_kind(path)` (0: preflop, 1: 2-way, 2: multiway). theta-api:
 `postflop_solve_multiway` with `save` / `save_precision`, and `postflop_load_multiway {file, iterations: more,
 lines, hand_evs, save}` (docs/USAGE.md section 10). Tests: `tests/save.rs` (f32, 16-bit storage, a lock, an
 isomorphic turn that also solves on, strategy16 within 1e-3, a file of other settings refused).
@@ -230,7 +230,7 @@ benchmarked against it:
   has `accuracy_warning` (and `spike_guard` says what it did).
 - `dcfr-pf`: postflop-solver's schedule (alpha 1.5, beta 0.5, gamma 3 counted from the last power of 4, i.e. the
   strategy sums restart at iterations 4, 16, 64, 256, ...). On turn_srp3 it needs ~25% fewer iterations (max gain
-  0.90% vs 1.16% of the pot at 120 iterations; river_srp3 0.47% vs 0.63% at 150, equal at 250), but on the heads-up
+  0.90% vs 1.16% of the pot at 120 iterations; river_srp3 0.47% vs 0.63% at 150, equal at 250), but on the 2-way
   river toy of the tests it stalls at 0.66% of the pot where DCFR reaches 0.015%
   (`results/engine2_2026-12-14.md`), so it is an option, not the default.
 
@@ -306,7 +306,7 @@ one thread: 70-90 % of an iteration is the terminal kernels (most of it showdown
 then 3-way all-ins, `sweep_u`), the rest the walk (regret matching, 16-bit decode and encode, dealing). Since then, with
 the same bits as before:
 
-- The kernel of a terminal (`Terminal::route`: heads-up, two-way with the payoff by class, sweep, ICM paths) depends
+- The kernel of a terminal (`Terminal::route`: 2-way, two-way with the payoff by class, sweep, ICM paths) depends
   only on its payoff table, the folds and the traverser, so the game works it out once per (payoff table, traverser)
   (`Ctx::routes`, `[pay * n + traverser]`) instead of testing separability and reading the payoff cells at every
   evaluation. Other engines on the same game (a GPU plan) can read their payoff cells from it.
@@ -315,7 +315,7 @@ the same bits as before:
   `two_way` runs its constant payoffs (folds) through a copy without class lookups.
 - A best-response check (`Game::exploitability`) computes the average-strategy values and the best responses in one
   walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
-  evaluated once. `Game::exploitability_values` also returns the root values, from which `hand_evs_from` gives the hand
+  evaluated once. `Game::gains` also returns the root values, from which `hand_evs_from` gives the hand
   EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
 - River and turn subtrees are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
   on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same
@@ -336,7 +336,7 @@ counting up to three folded players, sampled beyond; the dev-dependency keeps th
 build time), and the model is theta-postflop's `Marginal`: per board `B` the weight `rho(B)`, per player and hand
 `q(h) = rho(B + h) / rho(B)`; a terminal scales the opponents' reaches by `q` and the traverser's values by
 `rho(B) q(h)` (time about 1.2x). The interactions between the cards of different live hands are left out:
-heads-up that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
+2-way that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
 check-down, one folded player) A's EV change is 0.0109 chips vs 0.0123 by the definition (pot 30). The JSON
 interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching. The 3-player GPU kernels (Metal, CubeCL) take it since 2026-12-24: the same
 weights in a table, one block per board and player (`gpu_multiway_plan`'s `mq`), read by the terminal kernels and, with ICM, bounties or FGS, by
@@ -445,7 +445,7 @@ compensated f32 (`THETA_GPU3_DF=0`), because it fails the double-float probe (`r
   the pot; best-response gains are real (installing the BR earns them);
 - a 3-way turn solve (chance node, card removal across streets) gives the same values and gains with the
   brute-force evaluator, for chip EV and for ICM;
-- a third player who folds at once leaves the heads-up game: equal to theta-postflop to ~1e-6 chips; a 2-player
+- a third player who folds at once leaves the 2-way game: equal to theta-postflop to ~1e-6 chips; a 2-player
   solve equals theta-postflop's;
 - a player all-in preflop (0 behind) never acts and contests only the main pot;
 - side pots, uncalled bets, ties (exact stacks, `busted_by`); rake 10% capped, uncontested pots raked,

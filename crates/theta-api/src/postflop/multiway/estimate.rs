@@ -23,7 +23,7 @@ pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
     let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
     let speedup = if e.work > 1e6 { (0.75 * cores).max(1.0) } else { 1.0 };
     // This machine's one-thread postflop speed against the M3 Pro the model was fitted on (`theta tune`, measured
-    // on first use; 1 untuned), as the heads-up estimate (theta-study spots) does since 2026-12-18.
+    // on first use; 1 untuned), as the 2-way estimate (theta-study spots) does since 2026-12-18.
     let tuned = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
     let scale = tuned.unwrap_or(1.0);
     let mut out = json!({

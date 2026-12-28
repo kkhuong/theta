@@ -14,7 +14,7 @@ use theta_preflop::mc::{mask_range, Buckets, ClassBuckets, McSolver, NodeKind, R
 use theta_preflop::tree::{BasicPostflop, CheckNode, CheckRules, GeneralPostflop, PostflopRules, PostflopSizings, TreeRules};
 use serde_json::Value;
 
-/// Postflop settings carry the names of HRC's scripts; each is a pair [heads-up, multiway].
+/// Postflop settings carry the names of HRC's scripts; each is a pair [2-way, multiway].
 fn postflop_rules(input: &Value) -> PostflopRules {
     let Some(postflop) = input.get("postflop") else { return PostflopRules::Off };
     let s = &postflop["settings"];

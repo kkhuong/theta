@@ -1,11 +1,11 @@
 //! Trains the three-player leaf net (`theta_preflop::realize::leafnet3`) on the three-player lines of
-//! `theta datagen export` (no others: `leafnet::refuse_other_kinds`) and writes it as a theta data file (the heads-up trainer is `leafnet_train.rs`).
+//! `theta datagen export` (no others: `leafnet::refuse_other_kinds`) and writes it as a theta data file (the 2-way trainer is `leafnet_train.rs`).
 //!
 //!   cargo run --release -p theta-preflop --example leafnet3_train -- DATA.jsonl[,MORE.jsonl] OUT.tdat [EPOCHS] [NETS] [HIDDEN]
 //!
-//! Env: LEAF3_KIND_DATA (heads-up chip lines of `theta datagen export`; none: the baseline is 0): the
+//! Env: LEAF3_KIND_DATA (2-way chip lines of `theta datagen export`; none: the baseline is 0): the
 //! "kind mean" baseline, what a preflop solve uses at three-way ends today: per role (last to act or not) and
-//! stack-to-pot class (< 1.5, < 4, more), the mean heads-up table of that kind. LEAF3_REPORT (a JSON file): the
+//! stack-to-pot class (< 1.5, < 4, more), the mean 2-way table of that kind. LEAF3_REPORT (a JSON file): the
 //! errors by spot kind and the per-spot list of the held-out spots.
 //!
 //! Rows: every player and hand class of every spot (inputs `leafnet3::rows3`, target the class's postflop minus
@@ -13,7 +13,7 @@
 //! when its number `n % 10 == 9` (every spot draws its own three ranges, so a held-out spot shares no position with
 //! training). The report gives, on the held-out spots, the weighted RMS error per class (share of the pot) and the
 //! error of each player's whole-range value (|range-weighted mean difference|) for: the check-down (a delta of 0),
-//! the kind means, the mean of the heads-up net's two pairwise values, and the net. Adam, minibatches of 512.
+//! the kind means, the mean of the 2-way net's two pairwise values, and the net. Adam, minibatches of 512.
 
 use rayon::prelude::*;
 use std::io::BufRead;
@@ -29,7 +29,7 @@ struct Row {
     /// Spot index, player, class.
     spot: usize,
     player: usize,
-    /// The baselines: kind mean, mean of the two heads-up priors.
+    /// The baselines: kind mean, mean of the two 2-way priors.
     kind: f32,
     prior: f32,
 }
@@ -48,7 +48,7 @@ fn bucket(spr: f64) -> usize {
     }
 }
 
-/// Per (last to act, SPR class): the mean heads-up delta table of exported heads-up chip lines.
+/// Per (last to act, SPR class): the mean 2-way delta table of exported 2-way chip lines.
 fn kind_means(path: &str) -> std::collections::BTreeMap<(bool, usize), Vec<f64>> {
     let mut sums: std::collections::BTreeMap<(bool, usize), (Vec<f64>, f64)> = Default::default();
     if !path.is_empty() {
@@ -93,7 +93,7 @@ fn main() {
                 .map(|l| serde_json::from_str::<serde_json::Value>(&l).unwrap_or_else(|e| panic!("{path}: not a line of data: {e}"))),
         );
     }
-    // A 3-way chip net: heads-up lines and ICM / FGS lines are refused.
+    // A 3-way chip net: 2-way lines and ICM / FGS lines are refused.
     let made_for = theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 3, &["chip"]).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2)

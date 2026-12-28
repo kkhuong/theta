@@ -18,6 +18,7 @@
 //! what it put in since the root. They sum to the dead pot at the root (zero-sum).
 
 use rayon::prelude::*;
+use theta_runtime::gains::{Gains, Rule};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Term {
@@ -513,14 +514,17 @@ impl MGame {
         })
     }
 
+    /// What the average strategies give up now, in chips; the EVs (a second walk per player) only where the rule needs them.
+    pub fn gains(&self, rule: Rule) -> Gains {
+        let best = [0, 1].map(|t| self.best_response(t));
+        let ev = if rule == Rule::Worst { self.ev().to_vec() } else { vec![] };
+        let gain = ev.iter().zip(best).map(|(e, b)| b - e).collect();
+        Gains { rule, ev, best: best.to_vec(), gain, average: (best[0] + best[1] - self.dead()) / 2.0, root: vec![], apart: 0 }
+    }
+
     /// Exploitability in chips: half the sum of both best-response gains.
     pub fn exploitability(&self) -> f64 {
-        let n = self.pair_weight();
-        let br: [f64; 2] = [0, 1].map(|t| {
-            let v = self.values(0, t, &self.init[1 - t], true);
-            v.iter().zip(&self.init[t]).map(|(a, b)| (*a as f64) * (*b as f64)).sum::<f64>() / n
-        });
-        (br[0] + br[1] - self.dead()) / 2.0
+        self.gains(Rule::Average).average
     }
 
     /// `t`'s best-response value per hand pair against the other player's average strategies
@@ -586,14 +590,14 @@ impl MGame {
     }
 
     /// Iterate until the exploitability is at most `target` chips, `max_iter` iterations or the
-    /// deadline; checks every `every` iterations. Returns the exploitability of the strategy it ends with.
-    pub fn solve(&mut self, target: f64, max_iter: u32, deadline: Option<std::time::Instant>, every: u32) -> f64 {
+    /// deadline; checks every `every` iterations. Returns the exploitability of the strategy it ends with; an error where it is not a number.
+    pub fn solve(&mut self, target: f64, max_iter: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<f64, String> {
         let mut ex = f64::INFINITY;
         let mut checked = None;
         while self.iteration < max_iter {
             self.iterate();
             if self.iteration % every == 0 || self.iteration == max_iter {
-                ex = self.exploitability();
+                ex = self.gains(Rule::TWO_WAY).held()?;
                 checked = Some(self.iteration);
                 if ex <= target {
                     break;
@@ -605,9 +609,9 @@ impl MGame {
         }
         // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
         if checked != Some(self.iteration) {
-            ex = self.exploitability();
+            ex = self.gains(Rule::TWO_WAY).held()?;
         }
-        ex
+        Ok(ex)
     }
 }
 
@@ -637,7 +641,7 @@ mod tests {
         let mut between = 0;
         for us in 1..400 {
             let mut g = toy();
-            let ex = g.solve(0.0, 100_000, Some(std::time::Instant::now() + std::time::Duration::from_micros(us)), 50);
+            let ex = g.solve(0.0, 100_000, Some(std::time::Instant::now() + std::time::Duration::from_micros(us)), 50).unwrap();
             between += (g.iteration > 50 && !g.iteration.is_multiple_of(50)) as u32;
             assert_eq!(ex.to_bits(), g.exploitability().to_bits(), "stopped at {}", g.iteration);
         }
@@ -647,7 +651,7 @@ mod tests {
     #[test]
     fn toy_river_converges_to_the_known_equilibrium() {
         let mut g = toy();
-        let ex = g.solve(1e-4, 5000, None, 50);
+        let ex = g.solve(1e-4, 5000, None, 50).unwrap();
         assert!(ex < 1e-3, "exploitability {ex}");
         // Pot 2, bet 1: bluffs are 1/4 of the betting range -> air bets 1/3; the caller calls 2/3.
         let s0 = g.average(0);

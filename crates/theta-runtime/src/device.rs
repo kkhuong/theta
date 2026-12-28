@@ -2,7 +2,7 @@
 //! handoff GPU_EVERYWHERE_PLAN.md section 2): which device runs a piece of work (the CPU, the GPU, both on one solve,
 //! or a GPU worker beside the CPU workers of a batch), and why not the one asked for.
 //!
-//! The pure parts live here so every path calls the same code: heads-up `postflop_solve` (theta-study), flop
+//! The pure parts live here so every path calls the same code: 2-way `postflop_solve` (theta-study), flop
 //! reports, leaf-net labels, the realization rounds' flop solves, later theta-play (which never uses theta-api) and
 //! preflop. The engines give what only they know (whether the GPU is there, and why a spot cannot run on it) as a
 //! [`Refusals`]; the tuning file gives the measurements ([`crate::tuning::tuned`]). Called once per solve or batch,
@@ -195,7 +195,7 @@ impl Class {
 pub const PREFLOP_PATHS: [&str; 3] = ["preflop.mc", "preflop.nash", "preflop.fgs"];
 
 /// The format-3 classes a format-2 `postflop.device` key (`street/size/feature[-storage]`, feature chipev | payoffs |
-/// exact) stands for: heads-up `postflop_solve` (`solve/2/...`). `chipev` → chipev/none, `payoffs` → icm/none,
+/// exact) stands for: 2-way `postflop_solve` (`solve/2/...`). `chipev` → chipev/none, `payoffs` → icm/none,
 /// `exact` → exact bunching with **either** payoff (format 2's exact class was chosen for exact bunching whatever the
 /// payoff, so both keep the choice); no suffix → f32. Empty: not a format-2 key.
 pub fn legacy_classes(key2: &str) -> Vec<String> {
@@ -423,7 +423,7 @@ pub struct Context {
     pub warn_on_refusal: bool,
     /// The device asked for must run, or the decision is an error (`gpu_only`, a batch's GPU worker).
     pub required: bool,
-    /// `THETA_TUNE=off` without a measurement: the built-in choice (Metal with exact bunching for heads-up; None:
+    /// `THETA_TUNE=off` without a measurement: the built-in choice (Metal with exact bunching for 2-way; None:
     /// the CPU).
     pub builtin: Option<Choice>,
     /// What auto takes for a class nobody measured on this machine, and why, for the note; None: the CPU. Only where
@@ -728,8 +728,8 @@ impl Decision {
 }
 
 /// The device fields of an answer's `run` block, the same on every path: `device`, `device_note`, `device_warning`,
-/// `gpu_kernel`, `gpu_failure`, `gpu_share`, `workers` (heads-up `postflop_solve` writes the same names). Each is
-/// written only when it has a value, as heads-up does.
+/// `gpu_kernel`, `gpu_failure`, `gpu_share`, `workers` (2-way `postflop_solve` writes the same names). Each is
+/// written only when it has a value, as 2-way does.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RunDevice {
     /// "cpu", "gpu", "both" or "workers".

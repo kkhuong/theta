@@ -21,6 +21,7 @@ pub(crate) mod rnr;
 #[path = "node_values.rs"]
 mod node_values;
 pub use rnr::TrustReadout;
+pub use theta_runtime::gains::{Gains, Rule};
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
@@ -590,69 +591,40 @@ impl Game {
             .sum()
     }
 
+    /// Whether the f64 walks cannot answer: a 16-bit tree has no f32 strategy sums, with fast isomorphism the skipped runouts are
+    /// stale until `sync_isomorphic`, and they know no bunching. The fast walk does then.
+    fn only_fast(&self) -> bool {
+        self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some()
+    }
+
+    /// Root values per hand of `p` on the f64 walk.
+    fn f64_values(&self, p: usize, mode: Mode) -> Vec<f64> {
+        let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
+        values(&self.t, &self.root, p, &self.t.weights[1 - p], mode, rake, true, false, &self.apart)
+    }
+
+    /// The same per hand pair, both players.
+    fn f64_per_pair(&self, mode: Mode) -> [f64; 2] {
+        let n = self.pair_weight();
+        [0, 1].map(|p| self.f64_values(p, mode).iter().zip(&self.t.weights[p]).map(|(x, &w)| x * w as f64).sum::<f64>() / n)
+    }
+
     /// Expected payoff per player under both average strategies.
     /// With rake unset the two numbers sum to the pot. Rake leaves that sum short by the rake.
     pub fn ev(&self) -> [f64; 2] {
-        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
-        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
+        if self.only_fast() {
             return self.ev_fast();
         }
-        let n = self.pair_weight();
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let mut out = [0.0; 2];
-        for p in 0..2 {
-            let v = values(
-                &self.t,
-                &self.root,
-                p,
-                &self.t.weights[1 - p],
-                Mode::Average,
-                rake,
-                true,
-                false,
-                &self.apart,
-            );
-            out[p] = v
-                .iter()
-                .zip(&self.t.weights[p])
-                .map(|(x, &w)| x * w as f64)
-                .sum::<f64>()
-                / n;
-        }
-        out
+        self.f64_per_pair(Mode::Average)
     }
 
     /// Per-hand EV of player `p` at the root under the average strategies (chips, per hand pair).
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
-        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
-        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
+        if self.only_fast() {
             return self.hand_evs_fast(p);
         }
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let v = values(
-            &self.t,
-            &self.root,
-            p,
-            &self.t.weights[1 - p],
-            Mode::Average,
-            rake,
-            true,
-            false,
-            &self.apart,
-        );
         let norm = fold_values(&self.t, p, &self.t.weights[1 - p], 1.0);
-        v.iter()
-            .zip(&norm)
-            .map(|(x, n)| if *n > 0.0 { x / n } else { 0.0 })
-            .collect()
+        self.f64_values(p, Mode::Average).iter().zip(&norm).map(|(x, n)| if *n > 0.0 { x / n } else { 0.0 }).collect()
     }
 
     /// Replace `player`'s average strategy with a pure best response.
@@ -733,36 +705,10 @@ impl Game {
 
     /// Best-response values per player and exploitability (chips; mean of the two gains).
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
-        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
-        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
+        if self.only_fast() {
             return self.exploitability_fast();
         }
-        let n = self.pair_weight();
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let mut br = [0.0; 2];
-        for p in 0..2 {
-            let v = values(
-                &self.t,
-                &self.root,
-                p,
-                &self.t.weights[1 - p],
-                Mode::BestResponse,
-                rake,
-                true,
-                false,
-                &self.apart,
-            );
-            br[p] = v
-                .iter()
-                .zip(&self.t.weights[p])
-                .map(|(x, &w)| x * w as f64)
-                .sum::<f64>()
-                / n;
-        }
+        let br = self.f64_per_pair(Mode::BestResponse);
         // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake,
         // so the gap is measured against that sum rather than the starting pot.
         let base = if self.rake_fraction == 0.0 && self.rake_cap == 0.0 {
@@ -885,63 +831,44 @@ impl Game {
             / self.pair_weight()
     }
 
-    /// `exploitability` on the fast f32 walk (`fast.rs`): (mean gain of the two best responses,
-    /// best-response values). Chip EV: same definition as `exploitability`, agreeing to about
-    /// 1e-6 of the pot. With a utility (`set_icm`), the game is general-sum: the first number is
-    /// the mean of `exploitability_per_player`, in utility units.
-    pub fn exploitability_fast(&self) -> (f64, [f64; 2]) {
-        self.exploitability_fast_evs().0
-    }
-
-    /// [`Self::exploitability_fast`] and, in a game with a utility (`set_utility` / `set_icm`), whose check walks
-    /// both players' values under the average strategies anyway, the per-hand EVs [`Self::hand_evs_fast`] would
-    /// return for each player (the same walks, so the same numbers); None in a chip game.
-    pub fn exploitability_fast_evs(&self) -> ((f64, [f64; 2]), Option<[Vec<f64>; 2]>) {
+    /// What the average strategies give up now, on the fast f32 walk (`fast.rs`), which knows every payoff, storage, bunching and
+    /// nodelock ("trust the read": `TrustReadout::gains`). In chips, or the units of the utility (`set_utility` / `set_icm`: a
+    /// general-sum game). One walk per player for the best responses and one for the EVs, the second only where `evs` asks or the
+    /// rule needs it: unraked chips sum to the pot, so there the average gain comes from the best responses alone.
+    pub fn gains(&self, rule: Rule, evs: bool) -> Gains {
+        let before = self.left_out_walks();
         let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
-        if self.payoff.is_some() {
-            // `exploitability_per_player` without walking the best responses a second time (the same walks and the
-            // same arithmetic, so the same numbers; 4 walks instead of 6 per check, results/datagen_fast_2026-12-20).
-            let values = [0, 1].map(|p| self.fast_values(p, false));
-            let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
-            let evs = [0, 1].map(|p| self.hand_evs_of(p, &values[p]));
-            return (((gap[0] + gap[1]) / 2.0, [0, 1].map(|p| self.in_payoff_units(p, br[p]))), Some(evs));
-        }
-        // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake.
-        // With bunching the per-street weights are approximate (separable model, sampled or grouped
-        // counting), so the payoffs need not sum to exactly the pot: measure against the EV sum.
-        let base = if self.rake_fraction == 0.0 && self.rake_cap == 0.0 && self.t.bunching.is_none() {
-            self.cfg.pot
+        // Rake leaves the EVs' sum short of the pot; with bunching the per-street weights are approximate (separable model,
+        // sampled or grouped counting), so the payoffs need not sum to exactly the pot: measure against the EVs' sum.
+        let sums_to_pot = self.payoff.is_none() && self.rake_fraction == 0.0 && self.rake_cap == 0.0 && self.t.bunching.is_none();
+        let root = if evs || rule == Rule::Worst || !sums_to_pot { vec![self.fast_values(0, false), self.fast_values(1, false)] } else { vec![] };
+        let ev: Vec<f64> = root.iter().enumerate().map(|(p, v)| self.per_pair(p, v)).collect();
+        let gain: Vec<f64> = ev.iter().zip(br).map(|(e, b)| b - e).collect();
+        let average = if self.payoff.is_some() {
+            (gain[0] + gain[1]) / 2.0
         } else {
-            let ev = self.ev_fast();
-            ev[0] + ev[1]
+            (br[0] + br[1] - if sums_to_pot { self.cfg.pot } else { ev[0] + ev[1] }) / 2.0
         };
-        (((br[0] + br[1] - base) / 2.0, br), None)
+        let units = |v: &[f64]| v.iter().enumerate().map(|(p, &x)| self.in_payoff_units(p, x)).collect();
+        Gains { rule, ev: units(&ev), best: units(&br), gain, average, root, apart: self.left_out_walks() - before }
     }
 
-    /// In a game with a utility (`set_utility` / `set_icm`): each player's best-response gain in its own utility units and
-    /// the per-hand EVs **less the payoff table's zero** (`TerminalTable::zero`: a player's EV may differ from it in the
-    /// 12th digit only), from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
-    pub fn exploitability_fast_gaps(&self) -> Option<([f64; 2], [Vec<f64>; 2])> {
-        self.payoff.as_ref()?;
-        let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
-        let values = [0, 1].map(|p| self.fast_values(p, false));
-        let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
-        Some((gap, [0, 1].map(|p| self.stored_hand_evs(p, &values[p]))))
+    /// The average gain ([`Self::gains`]) and each player's best-response value. Chip EV: `exploitability` to about 1e-6 of the pot.
+    pub fn exploitability_fast(&self) -> (f64, [f64; 2]) {
+        let g = self.gains(Rule::Average, false);
+        (g.average, [g.best[0], g.best[1]])
     }
 
-    /// [`Self::hand_evs_fast`] less the payoff table's zero, as [`Self::exploitability_fast_gaps`] gives them.
+    /// [`Self::hand_evs_fast`] less the payoff table's zero (`TerminalTable::zero`: a player's EV may differ from it in the 12th
+    /// digit only).
     pub(crate) fn hand_evs_from_zero(&self, p: usize) -> Vec<f64> {
         self.stored_hand_evs(p, &self.fast_values(p, false))
     }
 
-    /// Each player's best-response gain over the average strategies (own units: chips, or the
-    /// utility of `set_utility` / `set_icm`). Zero for both at a Nash equilibrium.
+    /// Each player's best-response gain over the average strategies ([`Self::gains`]). Zero for both at a Nash equilibrium.
     pub fn exploitability_per_player(&self) -> [f64; 2] {
-        [0, 1].map(|p| {
-            let br = self.per_pair(p, &self.fast_values(p, true));
-            let ev = self.per_pair(p, &self.fast_values(p, false));
-            br - ev
-        })
+        let g = self.gains(Rule::Average, true);
+        [g.gain[0], g.gain[1]]
     }
 
     /// Expected payoff per player under both average strategies, per hand pair (fast walk; own
@@ -952,11 +879,11 @@ impl Game {
 
     /// Per-hand EV of `p` at the root under the average strategies (fast walk; own units).
     pub fn hand_evs_fast(&self, p: usize) -> Vec<f64> {
-        self.hand_evs_of(p, &self.fast_values(p, false))
+        self.hand_evs_from(p, &self.fast_values(p, false))
     }
 
-    /// Per-hand EVs of `p` from its values `v` under the average strategies (`fast_values(p, false)`).
-    fn hand_evs_of(&self, p: usize, v: &[f32]) -> Vec<f64> {
+    /// `hand_evs_fast` from `p`'s root values of a check (`Gains::root`) of the game as it is now: the same numbers without another walk.
+    pub fn hand_evs_from(&self, p: usize, v: &[f32]) -> Vec<f64> {
         self.evs_of(p, v, |x| self.in_payoff_units(p, x))
     }
 

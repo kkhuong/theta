@@ -2,7 +2,7 @@
 //! the game was solved from (tree, ranges, payoff model, rake, caps, bunching, locks: whatever
 //! `json::solve_with` rebuilds the same `Game` from), then every decision's numbers,
 //! zstd-compressed in chunks with an index. The same container as theta-save's preflop `.theta`
-//! and theta-postflop's heads-up one, kind 2.
+//! and theta-postflop's 2-way one, kind 2.
 //!
 //! ```text
 //! header (64 bytes, kind 2), the summary, the user's notes: `theta_runtime::stored::header`
@@ -78,7 +78,7 @@ impl Default for Options {
     }
 }
 
-/// The header flag of a `.theta` file (0 preflop, 1 heads-up postflop, 2 multiway), or None when
+/// The header flag of a `.theta` file (0: preflop, 1: 2-way postflop, 2: multiway), or None when
 /// the file is not one.
 pub fn file_kind(path: impl AsRef<std::path::Path>) -> Option<u16> {
     let mut head = [0u8; 12];
@@ -371,7 +371,7 @@ fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// How the records lie in the file, in the file's own words (as the heads-up file's `layout`).
+/// How the records lie in the file, in the file's own words (as the 2-way file's `layout`).
 fn layout(game: &Game, precision: Precision) -> Value {
     let hands: Vec<String> = game.ctx.hands.iter().map(|h| h.iter().map(|&c| crate::cards::combo_str(crate::cards::combo_cards(c as usize))).collect::<Vec<_>>().join(" ")).collect();
     let numbers = match precision {
@@ -393,7 +393,7 @@ fn layout(game: &Game, precision: Precision) -> Value {
     })
 }
 
-/// The game in words, defaults too, for a reader who does not know theta's (as the heads-up file's). Nothing opens a file by it.
+/// The game in words, defaults too, for a reader who does not know theta's (as the 2-way file's). Nothing opens a file by it.
 fn named(game: &Game, settings: &Value) -> Value {
     let c = &game.ctx.cfg;
     let chips = |u: i64| u as f64 / c.chip as f64;

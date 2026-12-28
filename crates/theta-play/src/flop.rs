@@ -7,6 +7,7 @@
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
 use theta_postflop::settle::Settle;
+use theta_postflop::solver::Rule;
 use theta_preflop::play_matrix::{MGame, Matrix};
 
 pub const FLOP_DISCOUNT: f64 = 0.06;
@@ -282,7 +283,7 @@ impl FlopGame {
 
     /// Iterates to `target` (chips) as `MGame::solve` does (a check every `every` iterations, `max_iter`, the
     /// deadline), with the settled-root check (theta_postflop::settle): the target stops the solve only once
-    /// `settle` says the first decisions have settled. Returns the exploitability in chips.
+    /// `settle` says the first decisions have settled. Returns the exploitability in chips; an error where it is not a number.
     // A zero `every` is a caller's mistake: `%` stops on it, `is_multiple_of` would skip every check.
     #[allow(clippy::manual_is_multiple_of)]
     pub fn solve_settled(
@@ -292,14 +293,14 @@ impl FlopGame {
         deadline: Option<std::time::Instant>,
         every: u32,
         settle: &mut Settle,
-    ) -> f64 {
+    ) -> Result<f64, String> {
         let tracked = if settle.on() { self.tracked() } else { vec![] };
         let mut ex = f64::INFINITY;
         let mut checked = None;
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration % every == 0 || self.game.iteration == max_iter {
-                ex = self.game.exploitability();
+                ex = self.game.gains(Rule::TWO_WAY).held()?;
                 checked = Some(self.game.iteration);
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
@@ -319,9 +320,9 @@ impl FlopGame {
         }
         // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
         if checked != Some(self.game.iteration) {
-            ex = self.game.exploitability();
+            ex = self.game.gains(Rule::TWO_WAY).held()?;
         }
-        ex
+        Ok(ex)
     }
 
     /// The settled-root check's decisions as game paths: this game's first decision and, where it is one, the

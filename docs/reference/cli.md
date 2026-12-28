@@ -17,7 +17,7 @@ Add `--json` to any command for one JSON object on stdout; errors go to stderr w
     theta ranges my_ranges.json --add "6max/UTG open" "22+, ATs+"     # a saved-ranges file
     theta review hands.txt --icm 50,30,20               # the hero's push/fold decisions against Nash ranges
     theta histories hand.hrcz --hands 1000 --out h.zip  # play hands from a solved tree, PokerStars format
-    theta pio-export hand.hrcz --node "R250, C150"      # a heads-up pot at the flop, for a postflop solver
+    theta pio-export hand.hrcz --node "R250, C150"      # a 2-way pot at the flop, for a postflop solver
     theta line-stats hand.hrcz --node 'R250, C' --board As9c7h   # results per action and c-bet, probe, .. frequencies
     theta bunching hand.hrcz --node 3 --action 1        # cards left in the deck after the folds before an action
     theta bubble --stacks 1500,1200,490 --icm 50,30,20  # bubble factors of every pair of players (or: theta bubble hand.hrcz)

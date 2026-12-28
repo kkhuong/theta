@@ -37,7 +37,7 @@ pub mod multiway;
 pub mod inputs;
 /// How many raises a street can hold.
 pub mod raises;
-/// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
+/// One 2-way flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
 pub mod realize;
 /// The device of the label and realization flop solves (the shared decision, classes label/ and realize/).
 pub mod flop_device;

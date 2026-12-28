@@ -68,7 +68,7 @@ pub struct Outcome {
     pub gain: Vec<f64>,
     /// The checks and what the spike guard did.
     pub guard: GuardReport,
-    /// Each player's root values under the average strategies at the end (`Game::exploitability_values`, from the
+    /// Each player's root values under the average strategies at the end (`Gains::root`, from the
     /// last check, made at the final iteration; empty if it was not): `Game::hand_evs_from` gives the hand EVs
     /// without another walk.
     pub root_values: Vec<Vec<f32>>,
@@ -92,8 +92,8 @@ fn mccfr_seed(done: u32) -> u64 {
 /// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
 pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
     let every = plan.every.max(1);
-    let (mut ev, mut gain, mut root_values) = (vec![], vec![], vec![]);
-    let mut checked_at = None;
+    // The last check, and its iteration.
+    let mut last = None;
     let mut rng = mccfr_seed(g.iterations);
     let mut guard = plan.new_guard();
     let mut cap = plan.iterations;
@@ -118,11 +118,11 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
             None => g.iterations % every == 0 || g.iterations == plan.iterations,
         };
         if check {
-            (ev, gain, root_values) = g.exploitability_values();
-            checked_at = Some(g.iterations);
+            let now = g.gains();
             // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
             // this one test covers the root values too.
-            let worst = theta_runtime::gains::worst_gain(&gain)?;
+            let worst = now.held()?;
+            last = Some((g.iterations, now));
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: g.iterations, max_gain: worst, max_gain_pct_pot: pct });
             guard.record(g.iterations as u64, pct);
@@ -141,14 +141,12 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
             }
         }
     }
-    if ev.is_empty() {
-        (ev, gain, root_values) = g.exploitability_values();
-        checked_at = Some(g.iterations);
-        theta_runtime::gains::worst_gain(&gain)?;
-    }
-    if checked_at != Some(g.iterations) {
-        // Not checked at the final iteration (the loop always checks there; kept safe): no values to reuse.
-        root_values.clear();
-    }
-    Ok(Outcome { ev, gain, guard: guard.finish(g.iterations as u64, t0.elapsed().as_secs_f64(), false), root_values })
+    let (at, last) = match last {
+        Some(x) => x,
+        None => (g.iterations, g.gains()),
+    };
+    last.held()?;
+    // Not checked at the final iteration (the loop always checks there; kept safe): no values to reuse.
+    let root_values = if at == g.iterations { last.root } else { vec![] };
+    Ok(Outcome { ev: last.ev, gain: last.gain, guard: guard.finish(g.iterations as u64, t0.elapsed().as_secs_f64(), false), root_values })
 }

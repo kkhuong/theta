@@ -1,4 +1,4 @@
-//! The heads-up betting tree rebuilt from its documentation (`TreeConfig`, `StreetSizes`, `StreetCaps`,
+//! The 2-way betting tree rebuilt from its documentation (`TreeConfig`, `StreetSizes`, `StreetCaps`,
 //! docs/reference/solver.md), compared decision by decision with the tree the engine built: which bets are offered,
 //! who acts, what is in the pot at the end. Written from the documented rules, not from `tree::Builder`. Runout rules
 //! (`TreeConfig::runout`) are not modelled.

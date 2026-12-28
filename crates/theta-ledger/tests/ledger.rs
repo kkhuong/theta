@@ -674,7 +674,7 @@ fn label_version_object_form_string_form_and_missing() {
         Some(r#"{"max_iterations":60,"engine_commit":"aaa","target_pct":2,"rounding":"nearest"}"#),
     )
     .unwrap();
-    let canon = "rounding=nearest target_pct=2 max_iterations=60 tree=?"; // these lines are not heads-up (no oop/ip) and name no tree
+    let canon = "rounding=nearest target_pct=2 max_iterations=60 tree=?"; // these lines are not 2-way (no oop/ip) and name no tree
     assert_eq!(l.state().datasets["hu"].ver.as_deref(), Some(canon));
     l.define_dataset_v("hu", 0, None, Some(canon)).unwrap(); // the canonical string names the same version
     assert!(l
@@ -749,7 +749,7 @@ fn label_version_tree_is_compared_as_text_and_missing_depends_on_players() {
         None => "{\"rounding\":\"nearest\",\"target_pct\":2.0,\"max_iterations\":60,\"engine_commit\":null}".to_string(),
     }
     };
-    // Heads-up lines carry "oop" and "ip"; 3-way lines do not.
+    // 2-way lines carry "oop" and "ip"; 3-way lines do not.
     let hu = |n: u64, tree: Option<&str>| {
         format!(
             "{{\"n\":{n},\"oop\":[],\"ip\":[],\"label_version\":{}}}\n",
@@ -767,7 +767,7 @@ fn label_version_tree_is_compared_as_text_and_missing_depends_on_players() {
         hu(0, Some(hu_tree)), // same tree: a plain duplicate
         hu(1, Some(hu_tree)),
         hu(1, Some("f33_t75_r75_cap3")), // different tree: a version conflict
-        hu(2, None), // missing on a heads-up line: the heads-up default, same as n=0
+        hu(2, None), // missing on a 2-way line: the 2-way default, same as n=0
         hu(3, Some("f33_t75_r75_cap3")), // only another tree: stale
     ]
     .concat();
@@ -785,10 +785,10 @@ fn label_version_tree_is_compared_as_text_and_missing_depends_on_players() {
     assert_eq!(r.version_conflicts.len(), 1);
     assert_eq!(r.version_conflicts[0].0, 1);
     assert_eq!(r.stale, vec![3]);
-    assert_eq!(r.newly_done, 3, "0, 1 and 2 (heads-up default tree)");
+    assert_eq!(r.newly_done, 3, "0, 1 and 2 (2-way default tree)");
     assert_eq!(r.by_version[&hu_ver], 3);
-    // 3-way: a missing tree is "?" and never the heads-up default, so it is not the dataset's version ("three" says the
-    // heads-up tree text here only to prove the point).
+    // 3-way: a missing tree is "?" and never the 2-way default, so it is not the dataset's version ("three" says the
+    // 2-way tree text here only to prove the point).
     let text3 = [three(0, Some(hu_tree)), three(1, None)].concat();
     std::fs::write(t.file("three.jsonl"), text3).unwrap();
     let r3 = reconcile(
@@ -807,7 +807,7 @@ fn label_version_tree_is_compared_as_text_and_missing_depends_on_players() {
     assert_eq!(
         r3.stale,
         vec![1],
-        "the 3-way line without a tree is tree=?, not the heads-up default"
+        "the 3-way line without a tree is tree=?, not the 2-way default"
     );
     assert_eq!(r3.newly_done, 1);
 }

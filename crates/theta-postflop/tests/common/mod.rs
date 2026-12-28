@@ -1,4 +1,4 @@
-//! An independent referee for heads-up postflop games: f64, hand against hand, no code shared with the engine's
+//! An independent referee for 2-way postflop games: f64, hand against hand, no code shared with the engine's
 //! walks, payoffs or evaluator. It reads only the engine's average strategies (`Game::strategy_at`) and the action
 //! names (`Game::children_at`); the money comes from the names (`b120` = that player has put in 120 since the root),
 //! the cards from the 52-card deck, the hand ranks from its own evaluator. So a reader, a storage, a reduced tree or

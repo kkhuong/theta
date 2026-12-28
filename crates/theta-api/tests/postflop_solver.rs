@@ -1,4 +1,4 @@
-//! Heads-up postflop through the JSON API (`postflop_*`, `upi`): small river and turn spots that
+//! 2-way postflop through the JSON API (`postflop_*`, `upi`): small river and turn spots that
 //! solve in well under a second, checked against theta-upi run directly.
 
 use theta_runtime::tempdir::TempDir;

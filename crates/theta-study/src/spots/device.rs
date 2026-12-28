@@ -293,7 +293,7 @@ pub(super) fn choose_device(
         return Err(format!("gpu_share {x}: between 0 and 1"));
     }
     let requested = requested_device(requested);
-    // The class (theta_runtime::device::Class): heads-up postflop_solve, the tree's street and size, chip EV or a
+    // The class (theta_runtime::device::Class): 2-way postflop_solve, the tree's street and size, chip EV or a
     // tournament payoff, the bunching (marginal weights are one multiplication per hand and terminal, but not the same one on
     // either device: 1.6x an iteration on an M3 Pro's CPU, 1.15x on its GPU, results/device_choice_2026-12-25), the storage.
     let class = solve_class(board_cards, full_tree_bytes, ask.payoff == Payoff::Tournament, ask.bunching, storage, false);
@@ -375,7 +375,7 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
     Ok(Device { gpu: d.choice.uses_gpu(), both: None, note: d.note, warning: d.warning, class: Some(d.class), tree_bytes: bytes, room: run.room(a.limit_mb, a.held + locks), metal: run.metal, now: None, solve_note: None, ..own.clone() })
 }
 
-/// Why the GPU cannot run this heads-up spot (None: it can): the hardware's own line first (which GPU is there and what
+/// Why the GPU cannot run this 2-way spot (None: it can): the hardware's own line first (which GPU is there and what
 /// it lacks, probed only when the GPU is unusable), the build, Pio's algorithms, separable bunching, memory.
 fn gpu_why_not(fast: bool, ask: &Ask, limit_mb: f64, need: GpuNeed, held: u64) -> Option<String> {
     let gpu_mb = (need.bytes + held) as f64 / 1e6;

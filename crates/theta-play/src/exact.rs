@@ -10,6 +10,7 @@ use theta_postflop::inputs::{plain, Spot};
 use theta_postflop::range::Range;
 use theta_postflop::settle::{Settle, SettleConfig};
 use theta_postflop::tree::{Action, Node, StreetSizes};
+use theta_postflop::solver::Rule;
 use theta_postflop::Game;
 
 pub struct ExactGame {
@@ -213,13 +214,13 @@ impl ExactGame {
     }
 
     /// Iterate to `target_pct` of the pot, `max_iter` or the deadline; returns the
-    /// exploitability as % of the pot.
+    /// exploitability as % of the pot; an error where it is not a number.
     pub fn solve(
         &mut self,
         target_pct: f64,
         max_iter: u32,
         deadline: Option<std::time::Instant>,
-    ) -> f64 {
+    ) -> Result<f64, String> {
         self.solve_settled(
             target_pct,
             max_iter,
@@ -237,7 +238,7 @@ impl ExactGame {
         max_iter: u32,
         deadline: Option<std::time::Instant>,
         settle: &mut Settle,
-    ) -> f64 {
+    ) -> Result<f64, String> {
         let pot = self.game.cfg.pot;
         let mut ex = f64::NAN;
         let mut checked = None;
@@ -245,7 +246,7 @@ impl ExactGame {
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration.is_multiple_of(10) || self.game.iteration == max_iter {
-                ex = self.game.exploitability_fast().0 / pot * 100.0;
+                ex = self.game.gains(Rule::TWO_WAY, false).held()? / pot * 100.0;
                 checked = Some(self.game.iteration);
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
@@ -265,9 +266,9 @@ impl ExactGame {
         }
         // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
         if checked != Some(self.game.iteration) {
-            ex = self.game.exploitability_fast().0 / pot * 100.0;
+            ex = self.game.gains(Rule::TWO_WAY, false).held()? / pot * 100.0;
         }
-        ex
+        Ok(ex)
     }
 
     /// The settled-root check's decisions: the street's first decision and, where it is one, the other

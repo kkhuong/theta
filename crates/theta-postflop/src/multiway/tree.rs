@@ -9,7 +9,7 @@
 //!
 //! Storage (refactor phase 2): node bodies, action and child lists are in the tree's [`NodeArena`]
 //! (`Built::nodes`), the regrets and strategy sums (f32 or 16-bit) are rows of per-tree [`Arena`]s, as in the
-//! heads-up mode (`crate::arena`), instead of a heap allocation per node and per vector.
+//! 2-way mode (`crate::arena`), instead of a heap allocation per node and per vector.
 //!
 //! All-ins for less than a full raise follow TDA rule 49A: a player who has acted may raise again only when facing at least
 //! the last full raise, whether one all-in or several together put it there.
@@ -217,7 +217,7 @@ impl Packed {
         b
     }
 
-    /// Encode a decision's regrets and sums. By default (BUGS.md row 8; owner decision 2026-12-22) as the heads-up
+    /// Encode a decision's regrets and sums. By default (BUGS.md row 8; owner decision 2026-12-22) as the 2-way
     /// rows: `THETA_STOCHASTIC_ROUNDING`'s mode (the sums stochastically,
     /// the regrets too with `all`) and `THETA_EXACT_DITHER`; to nearest with `THETA_MULTIWAY_STOCHASTIC=0`
     /// (`set_stochastic_rounding(false)`).
@@ -227,7 +227,7 @@ impl Packed {
     }
 
     /// `store` with the rounding given: `mode` as `tree::stochastic_mode` (0 nearest, 1 all stochastic, 2 the sums
-    /// stochastic), `exact` the full dither (`tree::sr16_exact`). The stochastic rows use the heads-up rows' seed and
+    /// stochastic), `exact` the full dither (`tree::sr16_exact`). The stochastic rows use the 2-way rows' seed and
     /// dither (`tree::dither_seed`, `tree::dither`): reproducible on any thread count.
     pub fn store_with(&mut self, regrets: &[f32], strat: &[f32], mode: u8, exact: bool) {
         let rmax = regrets.iter().fold(0f32, |m, x| m.max(x.abs()));
@@ -252,7 +252,7 @@ impl Packed {
 }
 
 /// How [`Packed::store`] rounds, in the names of `crate::tree::rounding_name`: to nearest unless the 3-player
-/// stochastic rounding is on ([`stochastic_rounding`]), then the heads-up tree's mode. tests/multiway_rounding.rs
+/// stochastic rounding is on ([`stochastic_rounding`]), then the 2-way tree's mode. tests/multiway_rounding.rs
 /// holds the name to what the store does.
 pub fn rounding_name() -> &'static str {
     if stochastic_rounding() { crate::tree::rounding_name() } else { "nearest" }
@@ -262,7 +262,7 @@ pub fn rounding_name() -> &'static str {
 static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
 /// Whether the 3-player 16-bit rows round stochastically (`Packed::store`). On by default (owner decision 2026-12-22;
-/// BUGS.md row 8: to nearest is the rounding that stalled heads-up 16-bit solves at 0.3-0.65 % of the pot).
+/// BUGS.md row 8: to nearest is the rounding that stalled 2-way 16-bit solves at 0.3-0.65 % of the pot).
 /// `THETA_MULTIWAY_STOCHASTIC` = `0` / `off` / `false` rounds to nearest (the old answers).
 pub fn stochastic_rounding() -> bool {
     let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
@@ -690,7 +690,7 @@ impl<'a> Builder<'a> {
         for &c in &s.board {
             used |= 1 << c;
         }
-        // The heads-up tree's rule: swaps that fix the starting board and every range, and touch no card dealt since.
+        // The 2-way tree's rule: swaps that fix the starting board and every range, and touch no card dealt since.
         let root = self.cfg.board.len();
         let live = crate::tree::live_pairs(&s.board[root..], &crate::tree::board_pairs(&s.board[..root], &self.cfg.iso_swaps));
         let swaps: Vec<usize> = (0..6).filter(|&sw| live[sw]).collect();
@@ -702,7 +702,7 @@ impl<'a> Builder<'a> {
                 None => cards.push(c),
             }
         }
-        // The lists right after the body, then each child's subtree (depth-first pre-order, as the heads-up builder).
+        // The lists right after the body, then each child's subtree (depth-first pre-order, as the 2-way builder).
         let (cards_s, iso) = (self.nodes.seq(cards.iter().copied()), self.nodes.seq(iso));
         let mut children = self.nodes.reserve_seq::<Node>(cards.len());
         for &c in &cards {
@@ -1037,8 +1037,8 @@ mod packed_rounding_tests {
     }
 
     /// BUGS.md row 8: a 3-player 16-bit row rounds its sums to nearest, so a hand whose sum is 0.3 of a step below
-    /// its decision's largest stores 0 every time and stops learning (the stall heads-up 16-bit solves had before
-    /// 2026-12-20). With stochastic rounding (mode 2, the heads-up default; exact dither or not) the row's mean code is
+    /// its decision's largest stores 0 every time and stops learning (the stall 2-way 16-bit solves had before
+    /// 2026-12-20). With stochastic rounding (mode 2, the 2-way default; exact dither or not) the row's mean code is
     /// 0.3 within 5 standard errors.
     #[test]
     fn small_sums_survive_with_stochastic_rounding() {
@@ -1067,7 +1067,7 @@ mod packed_rounding_tests {
         assert_eq!(p.regrets[0], -32767);
     }
 
-    /// On by default: `store` rounds as the heads-up rows unless `THETA_MULTIWAY_STOCHASTIC` turns it off.
+    /// On by default: `store` rounds as the 2-way rows unless `THETA_MULTIWAY_STOCHASTIC` turns it off.
     #[test]
     fn store_rounds_stochastically_by_default() {
         if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_some() {

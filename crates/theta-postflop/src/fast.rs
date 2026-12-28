@@ -1340,7 +1340,7 @@ mod tests {
         }
     }
 
-    /// A NaN payoff on one line shows in the heads-up exploitability, f32 and 16-bit, at the start and midway. The
+    /// A NaN payoff on one line shows in the 2-way exploitability, f32 and 16-bit, at the start and midway. The
     /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
     /// and a stop rule `exploitability <= target` was met.
     #[test]
@@ -1366,6 +1366,7 @@ mod tests {
                 assert!(g.exploitability_fast().0.is_finite());
                 assert!(break_first_fold(&mut g.root));
                 assert!(g.exploitability_fast().0.is_nan(), "16-bit {compressed}, after {before}: {}", g.exploitability_fast().0);
+                assert!(g.gains(crate::solver::Rule::Worst, false).held().is_err() && g.solve_with(Default::default(), 1.0, 10, 20).is_err(), "a loop goes on");
                 for _ in 0..10 {
                     g.iterate();
                 }

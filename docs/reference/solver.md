@@ -387,7 +387,7 @@ with, and betting on all four streets: HRC's two postflop tree configurations, "
 sizes, donk-bet rules, forced check-down by number of players, all-in thresholds), selected with
 `--postflop basic|general --postflop-settings '{...}'`. Settings carry the scripts' names in
 lower case, e.g. `{"postflop_geo":[[50,100],[75]],"postflop_force_checkdown_after":[3,2,1]}`;
-each is a pair `[heads-up, multiway]`.
+each is a pair `[2-way, multiway]`.
 
 HRC seeds each thread randomly, so the comparison runs its classes on one thread from a fixed
 generator state (`re/harness/run_mc.sh`, `compare_mc.py`); the port then deals the same cards
@@ -1181,7 +1181,7 @@ after that many bets) still work alongside them.
 
 ## Postflop trees: raise sizes by raise level
 
-theta's heads-up postflop tree (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
+theta's 2-way postflop tree (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
 `set_bet_sizes`) takes per player and street a bet list, a donk list and raise sizes **by raise level** (2026-12-17).
 Level 1 is the first raise of the street (facing its opening bet), level 2 the re-raise, level 3 the raise after
 that, ...; the deepest level given repeats for every level below it in the tree. One list (the only form before) is
@@ -1531,8 +1531,8 @@ responses, EVs, node EVs) compares the opponent's reach with itself under the sw
 (`twins::left_out`). Equal to the bit: the twin's row is read, as before. Different: the left-out card is walked on its
 own, so the number is the one the strategy has with every suit written out, whoever wrote it: a solve, a GPU after its
 read-back, an old file. A compact save made before the tie, or one with separable bunching, now opens with its true
-exploitability (solve it again to improve it). `Game::left_out_walks` counts such cards: more after a check than before it
-means matching hands were played differently. The swap tables, the cards of every deal and the bunching weights of twin
+exploitability (solve it again to improve it). `Gains::apart` says how many such cards a check walked ("trust the read":
+`TrustReadout::apart`); more than 0 means matching hands were played differently. The swap tables, the cards of every deal and the bunching weights of twin
 boards are checked when a game is built, before a file goes into it and when bunching is set (`Game::verify_twins`); a
 mismatch is an error. Since 2026-12-25 pots with three and four players are measured this way too, since 2026-12-27 "trust the read" (the read's
 and the free villain's reach each on its own) and WHY's batched pieces.

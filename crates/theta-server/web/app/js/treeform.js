@@ -69,7 +69,7 @@ function sizingsInUse(bet, mc) {
   if (bet.tree === 'simple') bet.simple.preflop_sizes.forEach((t, i) => { if (t && t !== 'all-in') out.preflop.push([t, `${RAISES[i]} sizing`]); });
   if (bet.tree === 'general') for (const [group, list] of GENERAL_SIZES) for (const [k, name] of list) { if (bet.general[k]) out.preflop.push([bet.general[k], `${group}: ${name}`]); }
   if (mc && bet.tree !== 'script' && bet.post === 'general') {
-    for (const [k, v] of Object.entries(bet.generalPost)) if (Array.isArray(v) && (typeof v[0] === 'string' || typeof v[1] === 'string')) v.forEach((t, i) => { if (t) out.postflop.push([t, `${k.replace('postflop_', '').replace(/_/g, ' ')} (${i ? 'multiway' : 'heads-up'})`]); });
+    for (const [k, v] of Object.entries(bet.generalPost)) if (Array.isArray(v) && (typeof v[0] === 'string' || typeof v[1] === 'string')) v.forEach((t, i) => { if (t) out.postflop.push([t, `${k.replace('postflop_', '').replace(/_/g, ' ')} (${i ? 'multiway' : '2-way'})`]); });
   }
   return out;
 }
@@ -312,11 +312,11 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
       ta, h('div', { class: 'fld-l' }, 'Script settings'), grid);
   }
 
-  /** The heads-up / multiway table of one postflop variant, from its schema. */
+  /** The 2-way / multiway table of one postflop variant, from its schema. */
   function postTable(type, values) {
     const def = variantOf(schema.properties.postflop, type);
     const rows = [];
-    const names = ['heads-up', 'multiway'];
+    const names = ['2-way', 'multiway'];
     for (const [key, spec] of Object.entries(def)) {
       if (key === 'type' || key === 'postflop_allow_donk_prev_aggression' || POST_SKIP.includes(key)) continue;
       const title = spec.title || key;
@@ -358,7 +358,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
       }
       rows.push(h('tr', { title: spec.description || '' }, h('th', { scope: 'row' }, title), cells.map((c) => h('td', null, c))));
     }
-    return h('div', { class: 'bt-table' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Setting'), h('th', null, 'Heads-up'), h('th', null, 'Multiway'))), h('tbody', null, rows)),
+    return h('div', { class: 'bt-table' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Setting'), h('th', null, '2-way'), h('th', null, 'Multiway'))), h('tbody', null, rows)),
       type === 'general' ? h('details', { class: 'bt-help' }, h('summary', null, 'Sizing syntax'), h('p', { class: 'small muted' }, SYNTAX.postflop)) : null);
   }
 

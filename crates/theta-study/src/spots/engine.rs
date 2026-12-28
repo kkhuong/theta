@@ -43,6 +43,8 @@ pub(crate) struct Results {
     pub ev: [f64; 2],
     pub mes: [f64; 2],
     pub exploitability: f64,
+    /// What a target is held against (`Rule::TWO_WAY`; Pio's algorithms: `exploitability`).
+    pub held: f64,
     /// The two gains whose average `exploitability` is (OOP, IP).
     pub gain: [f64; 2],
 }
@@ -150,6 +152,7 @@ impl Engine {
             }
         }
         r.gain = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]];
+        r.held = r.exploitability;
         Ok(r)
     }
 
@@ -207,6 +210,7 @@ impl Engine {
 // `Session::with_game`: the fast DCFR kernel (`Game::iterate`), its exploitability, terminal
 // payoffs (ICM, bounties), strategy locks, live bet caps and the estimate before building.
 
+use theta_pio::theta_postflop::solver::{Gains, Rule};
 use theta_pio::theta_postflop::{self as tp, Game};
 
 pub(crate) use tp::estimate::Estimate;
@@ -477,30 +481,17 @@ impl Engine {
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
         let pool = self.solve_pool(threads)?;
         apply_split();
-        let (r, gaps, depth) = self.game(|g| {
-            let depth = 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot;
-            pool.install(|| {
-                let ev = g.ev_fast();
-                // "Trust the read" (postflop/exploit.rs): convergence is the trust game's gap.
-                if let Some(t) = g.trust_readout() {
-                    let (_, br) = g.exploitability_fast();
-                    let mut gaps = [0.0; 2];
-                    gaps[t.hero] = t.gap_hero;
-                    gaps[1 - t.hero] = t.gap_read;
-                    // The average is of the hero's gain and the villain's, his read's and his free play's weighed by the trust.
-                    let mut gain = [t.gap_hero; 2];
-                    gain[1 - t.hero] = 2.0 * t.exploitability - t.gap_hero;
-                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps, None);
-                }
-                let (e, br) = g.exploitability_fast();
-                let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
-                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps, Some(depth))
-            })
-        })?;
-        if let Some(depth) = depth {
-            crate::worst_gain::one_strategy(r.ev, r.mes, r.gain, depth)?;
+        let (now, trust, depth) = self.game(|g| pool.install(|| (g.gains(Rule::TWO_WAY, true), g.trust_readout(), 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot)))?;
+        let of = |now: &Gains| Results { ev: [now.ev[0], now.ev[1]], mes: [now.best[0], now.best[1]], exploitability: now.average, held: now.number(), gain: [now.gain[0], now.gain[1]] };
+        // "Trust the read" (postflop/exploit.rs): convergence is the trust game's gap.
+        if let Some(t) = trust {
+            let mut gaps = [t.gap_hero; 2];
+            gaps[1 - t.hero] = t.gap_read;
+            return Ok((of(&t.gains(now)), gaps));
         }
-        Ok((r, gaps))
+        let r = of(&now);
+        crate::worst_gain::one_strategy(r.ev, r.mes, r.gain, depth)?;
+        Ok((r, r.gain))
     }
 
     /// Storage compact_avg: strategy sums on the compact tree just built (`Game::enable_compact_sums`).

@@ -20,7 +20,7 @@
 //!    ranges, for a given number of rounds (theta-api's `nash` with `postflop: realization`).
 //!
 //! Ends reached less often than `min_frequency`, and ends with three or more players who see a flop
-//! with chips behind, take the frequency-weighted mean table of the solved heads-up ends of the same
+//! with chips behind, take the frequency-weighted mean table of the solved 2-way ends of the same
 //! kind: out of position (not last to act after the flop) or last to act, and stack-to-pot class
 //! (documented fallback: theta-multiway's 3-way flop trees are too large to solve per preflop spot
 //! in this budget). Without any solved end of that kind, the end keeps the check-down value.
@@ -136,7 +136,7 @@ impl Default for Bets {
     }
 }
 
-/// [`Bets::name`] of the tree every leaf-net label used before labels named theirs (heads-up; also today's default).
+/// [`Bets::name`] of the tree every leaf-net label used before labels named theirs (2-way; also today's default).
 pub const FIRST_LABEL_TREE: &str = "f33_t75_r-_jam_cap2";
 
 impl Bets {
@@ -184,7 +184,7 @@ pub struct Settings {
     /// one only). Damps the swings between rounds (fictitious-play style averaging).
     #[serde(default)]
     pub damping: f64,
-    /// At most this many heads-up ends are solved per round (the most frequent); the others take the
+    /// At most this many 2-way ends are solved per round (the most frequent); the others take the
     /// mean table of their kind.
     #[serde(default = "d_max_spots")]
     pub max_spots: usize,
@@ -197,11 +197,11 @@ pub struct Settings {
     /// then solves a different draw of flops ([`flops_for_round`]), so the average covers more.
     #[serde(default)]
     pub average: bool,
-    /// Value the heads-up ends with the learned flop values ([`leafnet`]) instead of solving them:
-    /// instant, so every heads-up end is valued (`max_spots` and `min_frequency` do not apply).
+    /// Value the 2-way ends with the learned flop values ([`leafnet`]) instead of solving them:
+    /// instant, so every 2-way end is valued (`max_spots` and `min_frequency` do not apply).
     #[serde(default)]
     pub leafnet: bool,
-    /// With `leafnet` and plain ICM payouts (no bounties): value the heads-up ends with the ICM
+    /// With `leafnet` and plain ICM payouts (no bounties): value the 2-way ends with the ICM
     /// leaf net ([`leafnet::shipped_icm`], fed each end's [`leafnet::icm_features`]) instead of
     /// the chip net. Left out of the settings' JSON when off, so earlier caches stay valid.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -213,7 +213,7 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "is_false")]
     pub tournament: bool,
     /// Value the ends where three players see the flop with chips behind with the three-player leaf net
-    /// ([`leafnet3`]) instead of the mean tables of the heads-up ends of their kind. Chip EV only (under a tournament
+    /// ([`leafnet3`]) instead of the mean tables of the 2-way ends of their kind. Chip EV only (under a tournament
     /// model those ends keep the kind means). Experimental, opt-in; left out of the settings' JSON when off (earlier
     /// caches stay valid).
     #[serde(default, skip_serializing_if = "is_false")]
@@ -224,7 +224,7 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
-/// The tournament around a heads-up end for the ICM leaf net: its [`leafnet::icm_features`]
+/// The tournament around a 2-way end for the ICM leaf net: its [`leafnet::icm_features`]
 /// (out of position first), from the stacks at the end and the payouts; `None` unless the
 /// equity model is plain ICM (no bounties).
 pub fn end_icm_features(solver: &McSolver, spot: &Spot) -> Result<Option<[f64; 2]>, String> {
@@ -286,7 +286,7 @@ fn swing_factor(solver: &McSolver, spot: &Spot) -> f64 {
     pot / swing
 }
 
-/// What the stacks after a heads-up end are worth under the solve's equity model, as a function
+/// What the stacks after a 2-way end are worth under the solve's equity model, as a function
 /// of the out-of-position player's stack (the in-position player holds the rest of the two
 /// players' chips; everyone else's stack as at the end): the payoffs of a flop solved with
 /// tournament values (theta-postflop's `realize::FlopCurve`, the same fields). Big blinds and
@@ -326,7 +326,7 @@ impl EndCurve {
 /// Points of an [`end_curve`] (besides losing and winning the pot exactly).
 pub const CURVE_POINTS: usize = 33;
 
-/// The value curve of the heads-up end `spot` under `solver`'s equity model: `points` stacks of
+/// The value curve of the 2-way end `spot` under `solver`'s equity model: `points` stacks of
 /// the out-of-position player after the hand, evenly spaced from `behind - E` to
 /// `behind + pot + E` (E the effective stack) plus `behind` and `behind + pot`, each valued as an
 /// end of the hand by [`crate::nash::Valuation::end`] (prizes, bounties and the next hands as the
@@ -360,7 +360,7 @@ pub fn end_curve_with(
     value_curve(setup, valuation, &state.stacks, [oop, ip], state.pot(), points)
 }
 
-/// The value curve of a heads-up pot of `pot` chips between seats `players` (out of position
+/// The value curve of a 2-way pot of `pot` chips between seats `players` (out of position
 /// first) of `setup`'s hand, everyone's stack behind in `stacks` (chips): what [`end_curve`]
 /// computes for an end of a tree, for any table (the leaf net's training spots). `None` when a
 /// player outside the pot has no chips.
@@ -507,7 +507,7 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
     Ok(out)
 }
 
-/// The postflop result of one heads-up spot.
+/// The postflop result of one 2-way spot.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Solved {
     /// Per `players` entry: postflop minus check-down EV per class, shares of the pot.
@@ -540,7 +540,7 @@ fn pf_classes() -> Vec<usize> {
     out
 }
 
-/// One flop of a heads-up spot to solve, in the postflop solver's player order (0 out of
+/// One flop of a 2-way spot to solve, in the postflop solver's player order (0 out of
 /// position).
 #[derive(Clone, Debug)]
 pub struct FlopRequest {
@@ -587,7 +587,7 @@ pub type FlopSolver<'a> = &'a (dyn Fn(&FlopRequest) -> Result<FlopEvs, String> +
 /// 4.0 GB in a whole 8-max 20bb run, two stay well under it.
 pub const FLOPS_AT_ONCE: usize = 2;
 
-/// One flop's solve of a heads-up spot, in the postflop solver's player order (0 out of position):
+/// One flop's solve of a 2-way spot, in the postflop solver's player order (0 out of position):
 /// per player and hand class, the range weight of its combos on the board and the
 /// weight-times-EV sums (postflop and check-down, chips).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -604,7 +604,7 @@ pub struct FlopSolve {
     pub iterations: u32,
 }
 
-/// The two solved ranges of a heads-up spot (the postflop solver's order: out of position first;
+/// The two solved ranges of a 2-way spot (the postflop solver's order: out of position first;
 /// 1326 combo weights each) and the index in `players` of each.
 fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Vec<f32>; 2], [usize; 2]) {
     let classes = pf_classes();
@@ -613,7 +613,7 @@ fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Vec<f32>; 2], [usize; 2])
     ([range(seat_of[0]), range(seat_of[1])], seat_of)
 }
 
-/// Solves a heads-up spot on each of `flops` with `solver` (FLOPS_AT_ONCE at a time, each on every
+/// Solves a 2-way spot on each of `flops` with `solver` (FLOPS_AT_ONCE at a time, each on every
 /// core).
 pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Vec<FlopSolve>, String> {
     solve_flops_with(spot, flops, settings, solver, None)
@@ -829,7 +829,7 @@ pub fn aggregate(spot: &Spot, solves: &[FlopSolve], weights: &[f64], seconds: f6
     Solved { delta, checkdown_class: share, noise, checkdown, postflop, exploitability_pct: expl_sum, iterations, seconds }
 }
 
-/// Solves a heads-up spot on `flops` with `solver` and returns its per-class realization.
+/// Solves a 2-way spot on `flops` with `solver` and returns its per-class realization.
 pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Solved, String> {
     solve_heads_up_with(spot, flops, settings, solver, None)
 }
@@ -1182,7 +1182,7 @@ pub fn compute(
         warning = Some(w.to_string());
     }
     let mut postflop_solves = 0;
-    // The most frequent heads-up ends first, at most `max_spots` of them.
+    // The most frequent 2-way ends first, at most `max_spots` of them.
     let mut wanted: Vec<usize> = (0..spots.len())
         .filter(|&i| spots[i].players.len() == 2 && (settings.leafnet || spots[i].frequency >= settings.min_frequency))
         .collect();
@@ -1244,7 +1244,7 @@ pub fn compute(
             prize[i] = in_prize;
         }
         progress(&format!(
-            "realization round {round}: {} heads-up ends valued by the leaf net (ranges {ranges_seconds:.2} s, net {:.2} s on {threads} threads)",
+            "realization round {round}: {} 2-way ends valued by the leaf net (ranges {ranges_seconds:.2} s, net {:.2} s on {threads} threads)",
             wanted.len(),
             t_net.elapsed().as_secs_f64()
         ));
@@ -1558,7 +1558,7 @@ mod tests {
         assert!((r.exploitability_pct - 1.0).abs() < 1e-12, "0.04 chips of a pot of 4");
         assert_eq!(r.iterations, 80);
         assert!(r.noise[0][aks].abs() < 1e-12, "the same value on every flop");
-        // Three players: not a heads-up spot.
+        // Three players: not a 2-way spot.
         let mut three = s.clone();
         three.players.push(3);
         assert!(solve_heads_up(&three, &[("Kc9d5h".into(), 1.0)], &settings, &stub).is_err());
@@ -1630,7 +1630,7 @@ mod tests {
         assert!(kinds > 0, "ends valued by kind means");
     }
 
-    /// A heads-up end's tournament value curve agrees with the end's own values where the pot is
+    /// A 2-way end's tournament value curve agrees with the end's own values where the pot is
     /// won or lost outright (the same valuation), and its swings are the end's; chip EV has none.
     #[test]
     fn end_curve_matches_the_end_values() {
@@ -1664,7 +1664,7 @@ mod tests {
 
     /// `leafnet3` values every three-way end with the three-player net (here a net of zero weights, from
     /// THETA_LEAFNET3): each gets the source "leafnet3" and a zero table, the check-down, so a zero net is the plain
-    /// solve; the heads-up ends and their kind means are untouched (none solved here: they stay check-down).
+    /// solve; the 2-way ends and their kind means are untouched (none solved here: they stay check-down).
     #[test]
     fn three_player_net_values_the_three_way_ends() {
         use crate::betting::HandSetup;
@@ -1693,7 +1693,7 @@ mod tests {
             assert!(tables[&e.path].iter().flatten().all(|&x| x == 0.0));
             assert!(e.postflop.iter().all(|&x| x == 0.0));
         }
-        // Off: the three-way ends are check-down (no heads-up end solved, so no kind mean either).
+        // Off: the three-way ends are check-down (no 2-way end solved, so no kind mean either).
         let off = Settings { max_spots: 0, ..Default::default() };
         let (_, report, _) = compute(&solver, &off, 1, None, &Tables::new(), &stub, &mut |_| {}).unwrap();
         assert!(report.ends.iter().all(|e| e.source == "check-down"));
