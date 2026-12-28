@@ -667,4 +667,14 @@ fn reports_patterns_and_auto_sizing_say_that_linear_does_not_prune() {
         assert_eq!(r.text.matches("warning: prune is off for linear").count(), 1, "{which}: {}", r.text);
     }
     assert!(answers[0].json["spot"]["prune"] == false && answers[1].json["report"]["spot"]["prune"] == false);
+    // From memory the answer is one for both who ask for prune and who don't; the warning is only the first's.
+    let mut unasked = args.clone();
+    unasked["spot"]["prune"] = json!(false);
+    for run in [crate::postflop::report, crate::patterns::run] {
+        let quiet = run(&unasked).unwrap();
+        assert!(quiet.json["prune_warning"].is_null() && !quiet.text.contains("prune is off"), "{}", quiet.text);
+        let told = run(&args).unwrap();
+        assert!(told.json["prune_warning"].is_string() && told.text.matches("warning: prune is off for linear").count() == 1, "{}", told.text);
+    }
+    assert!(crate::postflop::report(&unasked).unwrap().json["cached"] == true);
 }

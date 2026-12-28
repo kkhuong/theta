@@ -1175,6 +1175,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
         if let Some(v) = cache().get(key.as_str()) {
             let mut v = v;
             v["cached"] = json!(true);
+            // One answer serves whoever asked for prune and whoever did not (the key holds what runs): the warning is this call's.
+            match &unpruned {
+                Some(w) => v["prune_warning"] = json!(w),
+                None => drop(v.as_object_mut().and_then(|o| o.remove("prune_warning"))),
+            }
             let text = report_text(&v);
             return Ok(Output { json: v, text });
         }
