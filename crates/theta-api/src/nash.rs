@@ -311,7 +311,7 @@ pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result
         run.gpu_kernel = Some("metal-nash3".into());
     }
     if let Some(w) = &run.device_warning {
-        // On stderr once per process, as heads-up does.
+        // On stderr once per process, as 2-way does.
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| eprintln!("theta: {w}"));
     }

@@ -20,7 +20,7 @@ Sections marked *(in progress)* describe features being built; their arguments m
 6. [Payout models: ChipEV, ICM, MTT ICM, FGS, bounties, satellites](#6-payout-models)
 7. [Cash games: rake, straddles, bet caps](#7-cash-games)
 8. [Multiway Monte Carlo with postflop play](#8-multiway-monte-carlo-with-postflop-play)
-9. [Heads-up postflop solving](#9-heads-up-postflop-solving)
+9. [2-way postflop solving](#9-2-way-postflop-solving)
 10. [Multiway postflop solving](#10-multiway-postflop-solving)
 11. [GTO Wizard ranges](#11-gto-wizard-ranges)
 12. [Saved hands, exports and analysis](#12-saved-hands-exports-and-analysis)
@@ -397,7 +397,7 @@ gap 2.72 points per action with 6 averaged, smoothed rounds, 2.66 with 8 against
 against Octopi's 66-69 %), although the exact postflop values are right (BB realizes 0.72 vs a CO open, as in the
 referee) and theta's BB is then close to a best response to its own ranges (results/realize2_2026-12-14). Use the
 bucket model (`basic`) for study. How it works: the tree has no betting after the flop, and a pot that two players see the flop of with chips behind is valued by
-exact heads-up postflop solves (theta-postflop) with the ranges the preflop solution brings there: each hand class gets
+exact 2-way postflop solves (theta-postflop) with the ranges the preflop solution brings there: each hand class gets
 its postflop EV minus its check-down EV as a share of the pot (its equity realization). The preflop solve runs,
 the values are computed from its ranges, and it runs again, `rounds` times, then the final `iterations` deals. Works
 with a tree script too (its postflop functions are then not used).
@@ -410,8 +410,8 @@ with a tree script too (its postflop functions are then not used).
     #   {"flops":8,"rounds":6,"average":true,"smooth":0.5,"max_spots":8,"round_iterations":30000000}
 
 **Learned flop values** (`postflop: {"type": "leafnet"}`, CLI `--postflop leafnet`; experimental, opt-in): the same
-rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on realization's own exact
-single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
+rounds, with every 2-way end valued by theta's leaf net (a small neural net trained on realization's own exact
+single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every 2-way
 end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
 uses another net. Under a tournament model (ICM, satellites, MTT ICM, FGS, bounties) the **tournament leaf
 net** is used by itself (since 2026-12-26; before, only with `icm: true`): trained on exact flop solves under tournament payoffs and given each end's payoff pressure, read off
@@ -429,7 +429,7 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
 **Three-way flops** (`three_way: true` with `postflop: leafnet` or `realization`; experimental, opt-in, chip EV only):
 ends where three players see the flop with chips behind (open + flat + big blind, called squeezes, limped pots) are
 valued by the **three-player leaf net** (trained on exact three-way flop solves of theta-postflop's 3-player mode;
-[reference](reference/leafnet.md#the-three-player-net)) instead of the mean table of the heads-up ends of their kind.
+[reference](reference/leafnet.md#the-three-player-net)) instead of the mean table of the 2-way ends of their kind.
 Those solves round stacks and the pot to 0.01 bb, and each hand's value is net of that rounded stack.
 No net ships yet: `THETA_LEAFNET3=file.tdat` names one (results/leafnet3_2026-12-20). Under a tournament model those
 ends keep the kind means; four-way ends always do.
@@ -440,7 +440,7 @@ ends keep the kind means; four-way ends always do.
   `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
   solves: `{"flop":[33],"turn":[75],"river":[],"raise":[],"allin":true,"cap":2}` by default, % of the pot),
   `target_pct` (2) / `max_iterations` (60) per solve, `min_frequency` (0.002) and `max_spots` (16): the
-  most frequent heads-up ends solved per round, the rest take the mean table of their kind; `damping` (0: each
+  most frequent 2-way ends solved per round, the rest take the mean table of their kind; `damping` (0: each
   round's table is `(1 - damping) * new + damping * previous`); `average` (false; true: each round's table is the
   average of all rounds' so far, round r weighted r, and each round solves another draw of flops, so the average
   covers more of the 44: the fixed point of "tables from ranges, ranges from tables"); `smooth` (0-1, default 0:
@@ -470,7 +470,7 @@ ends keep the kind means; four-way ends always do.
 - The output has `realization.rounds[]`: per end its players, pot, SPR, frequency, where its table came from
   (`solved`, `cached`, `kind mean`, `kind mean (multiway)`, `check-down`), and per player the check-down and postflop
   share of the pot and `R`.
-- Pots of three or more players take the mean tables of the solved heads-up ends (out of position or last to act,
+- Pots of three or more players take the mean tables of the solved 2-way ends (out of position or last to act,
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
 - **Tournament payoffs** (`tournament: true`, 2026-12-20; ICM, MTT ICM, FGS, bounties): each flop solve pays its
   terminals what the solve's own equity model says the stacks after the hand are worth (under FGS: the simulated
@@ -486,9 +486,9 @@ ends keep the kind means; four-way ends always do.
 
 Reference: [solver reference](reference/solver.md), "Monte Carlo engine" and "Card abstractions".
 
-## 9. Heads-up postflop solving
+## 9. 2-way postflop solving
 
-Exact heads-up postflop solving (no card abstraction), Pio-style trees, theta-postflop's DCFR engine. Every front end
+Exact 2-way postflop solving (no card abstraction), Pio-style trees, theta-postflop's DCFR engine. Every front end
 has it: operations `postflop_solve`, `postflop_node`, `postflop_lock`, `postflop_locks`, `postflop_save`,
 `postflop_load`, `postflop_close` and `upi` (CLI `theta postflop ...` and `theta upi`, HTTP, MCP).
 
@@ -548,7 +548,7 @@ back, with the same numbers, the next time their handle is used.
   from GTO Wizard reads (`fixtures/gtow/k72_exact/`); `results/gtow_exact_trees_2026-12-19/` solves GTOW's Ks7d2c4h
   turn root on its own tree.
 - **Tree presets** (`tree_preset`, 2026-12-20): `"tree_preset": "gtow_library"` builds GTO Wizard's library tree for
-  a heads-up single-raised pot on any board: flop b33 donk and b20 / b33 / b55 / b83 / b125 c-bets, turn b20 / b50
+  a 2-way single-raised pot on any board: flop b33 donk and b20 / b33 / b55 / b83 / b125 c-bets, turn b20 / b50
   leads and b20 / b33 / b55 / b83 / b125 / b200 bets, raises 33 % / 55 % then all-in, the all-in threshold 0.65 on
   the flop and turn, cap 4, the min-raise, and on the river GTO Wizard's sizes by the river's starting SPR (two per
   player per band, as `runout_bets` rules with `spr`; GTO Wizard picks one of them per runout):
@@ -1453,7 +1453,7 @@ Two switches, **off by default** until the owner decides (2026-12-22, results/sr
 `THETA_EXACT_DITHER=1` (`tree::set_exact_dither`) rounds with every bit of the random number (the default adds it in
 f32, so near a row's largest entry only 8-9 of its bits count and a code steps up about 1/512 of a code too often;
 docs/BUGS.md row 7), on the CPU, Metal and CubeCL alike; `THETA_MULTIWAY_STOCHASTIC=1`
-(`multiway::tree::set_stochastic_rounding`) makes 3-way 16-bit solves round as heads-up ones do (the mode above), not
+(`multiway::tree::set_stochastic_rounding`) makes 3-way 16-bit solves round as 2-way ones do (the mode above), not
 to nearest (row 8).
 
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
@@ -1693,7 +1693,7 @@ schema, algorithm and limits; it was the crate theta-multiway until refactor pha
 abstraction: every combo is its own hand and card removal between all players (folded ones included) is exact.
 Unequal stacks with side pots, rake, live bet caps, node locks, and every payout model of section 6 (ChipEV, ICM, MTT
 ICM, FGS, knockout and progressive bounties) through theta-preflop's hand-end valuation. Algorithm: Discounted CFR over
-vectors of hands (as the heads-up engine), with an exact three-way showdown evaluation; external-sampling MCCFR is
+vectors of hands (as the 2-way engine), with an exact three-way showdown evaluation; external-sampling MCCFR is
 available for comparison (`"algorithm": "mccfr"`).
 
 Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that fills `rake` and `caps`, section 7);
@@ -1786,7 +1786,7 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   per-hand-class `classes` (strategy and EV) and each player's `ev` at the node; `lines`: the same full report for each path given in `"lines": ["x-x-x-/Ah-b4"]` (any
   street); `convergence`, `iterations`, `seconds`, `cpu_seconds`, `memory_mb`.
 
-**Reading the exploitability.** Heads-up, CFR converges to a Nash equilibrium and one exploitability number says how far
+**Reading the exploitability.** 2-way, CFR converges to a Nash equilibrium and one exploitability number says how far
 away it is. With three players there is no such guarantee: CFR's average strategies converge to a coarse correlated
 equilibrium, which need not be a Nash equilibrium. theta therefore reports, **per player, how much that player would
 gain by switching to a best response while the other two keep their strategies** (computed exactly). Small numbers
@@ -1866,7 +1866,7 @@ depth, from two kinds of source (`theta_library::sims`):
   file is missing is listed as not downloaded. `favourites.json` in the same folder keeps the favourites of every source.
 - **Reference** (read-only, never copied into theta): folders the user names, read in place: Range Library packs
   (`{src, depth, model, ante, nodes}` with the 2 %-step encoding) and saved GTO Wizard / Octopi preflop trees (`kk/1`).
-  Every heads-up decision of a pack is an entry (first in, vs a limp, vs an open, vs 3-, 4- and 5-bets); of several
+  Every 2-way decision of a pack is an entry (first in, vs a limp, vs an open, vs 3-, 4- and 5-bets); of several
   saves of the same run only the newest is listed. Labelled by source (Range Library, GTOW pack, Octopi pack), no
   exploitability ("—"), the ante as the pack has it (GTO Wizard posts from the stack, Octopi on top).
 
@@ -1908,7 +1908,7 @@ The server's confinement applies: the reference folders must be inside its root 
 | Line statistics (VPIP, c-bet, ...) by playing the solution | `line_stats` (`theta line-stats`), `line_stats_control` |
 | Cards left after a line (bunching) | `bunching` (`theta bunching`) |
 | Hand histories from a solution | `hand_histories` (`theta histories`) |
-| A heads-up flop for a postflop solver | `pio_export` (`theta pio-export`) |
+| A 2-way flop for a postflop solver | `pio_export` (`theta pio-export`) |
 | HRC's JSON export | `json_export` (`theta json-export`) |
 | Rebuild the arguments of a saved hand | `hand_config` |
 | Rename, duplicate | `rename_hand`, `duplicate_hand` |
@@ -1960,7 +1960,7 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
       theta --json call my_hands '{"path":"hands.txt","payouts":[50,30,20]}'                          # postflop under ICM
       theta --json call my_hands '{"path":"hands.txt","payouts":[50,30,20],"postflop_icm":false}'     # postflop in chip EV
 
-- Postflop: heads-up pots that reach the flop with chips behind (at most `max_postflop`, the most recent first).
+- Postflop: 2-way pots that reach the flop with chips behind (at most `max_postflop`, the most recent first).
   The flop is solved exactly through the solve cache with a small tree (flop 50 %, turn 70 %, river 70 %, raises
   all-in; over the memory limit, one flop size and check or all-in after; `accuracy` default 1.5, `max_iterations`
   200 as the time budget) with ranges ASSUMED from the preflop line
@@ -2132,7 +2132,7 @@ is big. While it runs: progress, elapsed and remaining time, Stop (`Esc`). Then:
   height the hand's weight; the legend gives each action's frequency, combos and EV, and a click on an action shows
   it alone (`1`–`9` with the grid focused, `0` all); `H` switches the height, `C` copies the range or an action's
   range as HRC, Pio or GTO Wizard text; hover a hand for its actions and combos on the right, click to pin it;
-- where a call closes the preflop betting heads-up with chips behind (cash and full trees), a "Flop after Call …"
+- where a call closes the preflop betting 2-way with chips behind (cash and full trees), a "Flop after Call …"
   button opens Postflop with the pot, the effective stack and both players' ranges of that line (OOP and IP set by
   position, the rake carried over);
 - on the right: node locking (Set a frequency: the hands with the largest EV gain take the action first, the last
@@ -2328,7 +2328,7 @@ on to see how the other player adapted.
 - **Breadcrumb branching** (Postflop): the ▾ after a past step lists the other actions of that decision; picking one
   takes that line instead.
 - **Side by side** (`V`, in the grid toolbar): another player's range beside the strategy grid (the opponent
-  heads-up; preflop multiway, pick the player), hover synchronised between the two grids.
+  2-way; preflop multiway, pick the player), hover synchronised between the two grids.
 - **Combos** display (grid menu): each cell split into its combos (2x2 suited, 3x2 pairs, 4x3 offsuit), each drawn
   with its own strategy and weight, so suit and blocker effects show at a glance; the hand panel lists every combo
   with its strategy bar, weight and EV (preflop every combo of a class is the same).
@@ -2371,7 +2371,7 @@ Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.
 
 **One thread setting.** Every parallel part of theta takes its thread count from one place
 (`theta_preflop::resources`): the enumerated and Monte Carlo preflop solvers, end valuation, FGS, DE-ICM, hand reviews,
-hand histories and line statistics, the heads-up postflop kernels, theta-upi and the multiway solver.
+hand histories and line statistics, the 2-way postflop kernels, theta-upi and the multiway solver.
 
 | Setting | Where | Meaning |
 |---|---|---|
@@ -3078,7 +3078,7 @@ changed on 2026-12-20, 9611a39; also target, iteration cap, engine commit). A da
 asking for another version of an existing dataset is an error: a new label version is a new dataset (new `LEDGER_DATASET`).
 The version is an object `{"rounding", "target_pct", "max_iterations", "tree", "engine_commit"}`; reconcile turns it into a canonical string
 (`rounding=nearest target_pct=2 max_iterations=60 tree=f33_t75_r-_jam_cap2`, fixed key order) and compares on those four (`tree` as plain
-text; a missing tree is `f33_t75_r-_jam_cap2` on heads-up lines, those with `"oop"` and `"ip"`, and `?` on 3-way lines; name the
+text; a missing tree is `f33_t75_r-_jam_cap2` on 2-way lines, those with `"oop"` and `"ip"`, and `?` on 3-way lines; name the
 tree in a dataset's `--ver` object); `engine_commit` is reported
 (per commit line counts) but a different commit alone is no conflict. A plain string is its own version, a missing field
 "unknown". `init --ver` accepts the object's JSON text or the canonical string. Output lines carry their version in a field (default `label_version`; `reconcile --ver-key NAME` picks another); lines

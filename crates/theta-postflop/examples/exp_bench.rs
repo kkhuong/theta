@@ -1,5 +1,5 @@
 //! Experiments E2 / E3 / E4 (results/experiments_2026-12-14.md): convergence trajectories of the
-//! fast kernel's CFR variants on the heads-up spot suite, chip EV and ICM.
+//! fast kernel's CFR variants on the 2-way spot suite, chip EV and ICM.
 //!
 //!   cargo run --release -p theta-postflop --example exp_bench -- SPOT CONFIGS MAX_ITERS EVERY [REPEATS]
 //!

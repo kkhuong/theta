@@ -1,7 +1,7 @@
 $ theta pio-export --help
 exit: 0
 --- stdout
-HRC's Pio export: a heads-up pot at the flop of a saved hand, as JSON for a postflop solver
+HRC's Pio export: a 2-way pot at the flop of a saved hand, as JSON for a postflop solver
 
 Usage: theta pio-export [OPTIONS] <FILE>
 

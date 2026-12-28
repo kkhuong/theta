@@ -3,7 +3,7 @@
 //! Monte Carlo hand (`bunching.from_preflop`). theta-api provides it (`theta_api` installs its host before the first
 //! operation runs).
 //!
-//! The heads-up postflop sessions themselves are theta-study's ([`crate::spots`], refactor phase 6): a flop report,
+//! The 2-way postflop sessions themselves are theta-study's ([`crate::spots`], refactor phase 6): a flop report,
 //! the turn cards and the reports' villain model solve on them directly and need no host.
 //!
 //! [`call`] runs an operation as `theta_api::call` does (solve cache, model names inlined, thread budget).

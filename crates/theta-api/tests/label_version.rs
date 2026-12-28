@@ -1,6 +1,6 @@
 //! The leaf-net generators' `label_version` (examples/leafnet_spots): the field names other tools read (the spot
-//! ledger, the trainers), and the rounding of the store that solved the spot, heads-up or 3-way.
-//! One test in its own binary: the heads-up rounding setting is process-wide.
+//! ledger, the trainers), and the rounding of the store that solved the spot, 2-way or 3-way.
+//! One test in its own binary: the 2-way rounding setting is process-wide.
 
 #[path = "../examples/leafnet_spots/mod.rs"]
 #[allow(dead_code)]
@@ -13,7 +13,7 @@ fn label_version_names_the_rounding_of_the_store_that_solved_it() {
     let hu = spots::label_version(theta_postflop::tree::rounding_name(), &settings);
     let three = spots::label_version(theta_postflop::multiway::tree::rounding_name(), &settings);
     assert_eq!(hu["rounding"], "stochastic_sums");
-    // The 3-way store rounds as the heads-up rows by default (THETA_MULTIWAY_STOCHASTIC=0: nearest).
+    // The 3-way store rounds as the 2-way rows by default (THETA_MULTIWAY_STOCHASTIC=0: nearest).
     assert_eq!(three["rounding"], if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_none() { "stochastic_sums" } else { three["rounding"].as_str().unwrap() });
     theta_postflop::multiway::tree::set_stochastic_rounding(false);
     assert_eq!(spots::label_version(theta_postflop::multiway::tree::rounding_name(), &settings)["rounding"], "nearest");

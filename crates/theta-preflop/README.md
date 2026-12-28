@@ -28,14 +28,14 @@ real flop solves are theta-api's `tests/realize.rs`).
 
 theta's Monte Carlo solver can play after the flop with a card abstraction (1024/256/256 buckets) and simple bet
 rules. That model is harsh on the player out of position: on 8-max 20bb ChipEV the blinds defend less than Octopi and
-GTO Wizard (results/octopi20_2026-12-14). `realize` values the flop with exact heads-up solving instead, the way
+GTO Wizard (results/octopi20_2026-12-14). `realize` values the flop with exact 2-way solving instead, the way
 equity-realization ("EQR") preflop models work:
 
 1. The preflop tree is built without betting after the flop (`PostflopRules::Off`): a pot that sees a flop is a
    showdown on the dealt board ("check-down").
 2. `spots(solver)` lists the ends where two or more players see a flop with chips behind, with the ranges that reach
    them (per hand class, the product of each player's average action probabilities on the way) and how often.
-3. `solve_heads_up(spot, flops, settings, flop_solver)` solves a heads-up end exactly on a weighted set of flops
+3. `solve_heads_up(spot, flops, settings, flop_solver)` solves a 2-way end exactly on a weighted set of flops
    (`flops(n)`: n draws, in proportion to their weight, from the 44 flop classes of theta's referee set, 22,100 flops
    in all) with a small bet tree (`Bets`, default: flop 33 %, turn 75 %, river check or all-in, all-in as the only
    raise, two bets per street), two flops at a time (`FLOPS_AT_ONCE`), each on every core. The flop solves are the
@@ -48,7 +48,7 @@ equity-realization ("EQR") preflop models work:
    of a class is `R = postflop / check-down`.
 4. `compute(solver, settings, round, cache, previous, flop_solver, progress)` builds `mc::realization::Realization`
    for the whole tree: solved ends get their tables; ends reached less often than `min_frequency`, and pots of three
-   or more players, get the frequency-weighted mean table of the solved heads-up ends of the same kind (out of
+   or more players, get the frequency-weighted mean table of the solved 2-way ends of the same kind (out of
    position or last to act, stack-to-pot class < 1.5 / < 4 / more). The solver adds, per deal, to each player's
    showdown value
 
@@ -69,7 +69,7 @@ equity-realization ("EQR") preflop models work:
    older `~/.cache/theta/realize` there on first use), keyed by the hand, tree, equity model and settings: `key_of`, `cache_path`): a
    repeat run reads them and samples only the final round.
 6. `realize::leafnet`: learned flop values (`postflop: {"type": "leafnet"}`), a small MLP ensemble trained on exact
-   single-flop solves that values every heads-up end instantly ([docs/reference/leafnet.md](../../docs/reference/leafnet.md);
+   single-flop solves that values every 2-way end instantly ([docs/reference/leafnet.md](../../docs/reference/leafnet.md);
    the shipped net is `data/leafnet.tdat`).
 
 ### Limits
@@ -82,7 +82,7 @@ equity-realization ("EQR") preflop models work:
   theta's BB is within about 2 points of hands of the exact model's best response). The rest is a different
   equilibrium: the blinds jam more and flat less (SB raises 1 % instead of Octopi's 20 %), and Octopi's own BB calls
   lose 0.02-0.3bb with about 6 % of hands under exact postflop play.
-- Heads-up ends only are solved exactly. Three-way pots use the heads-up kind means: 3-way flop trees are too large to
+- 2-way ends only are solved exactly. Three-way pots use the 2-way kind means: 3-way flop trees are too large to
   solve per preflop spot (BB / CO / BTN at 20bb: 5.9 GB and about 13 CPU-minutes per iteration with one size per
   street; 1.2 GB and 3 CPU-minutes with a bet-or-all-in flop). About 10 % of the flops seen at the end.
 - A small bet tree and a sample of flops: the tables carry the error of both (a 4-flop check, BB vs a 30 % range at
@@ -95,7 +95,7 @@ equity-realization ("EQR") preflop models work:
 
 ### Examples and tests
 
-- theta-api `examples/realize_probe.rs`: times one heads-up solve (BETS, FLOOR, TARGET in the environment).
+- theta-api `examples/realize_probe.rs`: times one 2-way solve (BETS, FLOOR, TARGET in the environment).
 - theta-api `examples/realize_smoothcheck.rs <ranges.json> <octopi|gtow|theta> <per-flop.json> [flops]`: the
   BB-vs-CO referee spot on the 44 flops (per-flop results cached in the JSON file), R per player and per class, the
   BB's calls that lose, and the error of n-flop draws (raw and smoothed) against all 44 (results/realize2_2026-12-14).

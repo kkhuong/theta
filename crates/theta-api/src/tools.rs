@@ -1,7 +1,7 @@
 //! The range tools and the export for postflop solvers: range against range
 //! equity for two or three ranges (HRC's equity view), filling a range by a
 //! ranking (the range editor's slider and percent field), and the "Pio
-//! export" of a heads-up pot at the flop. The arithmetic is in
+//! export" of a 2-way pot at the flop. The arithmetic is in
 //! `theta_preflop::rangetools` and `theta_preflop::spot`.
 
 use theta_hrc::HrcSave;

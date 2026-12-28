@@ -201,7 +201,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   strategy grid with its legend. Right: the hand panel (actions, combos), node locking (set a frequency — filled
   by EV — or paint an action's hands with the range editor; locks listed, unlock all; EV change since the lock),
   the ranges of every player who has acted, the equity table, replies before/after a lock; "Flop after Call …" opens
-  Postflop with the pot, stack, both ranges and the folded players' ranges of a line that reaches the flop heads-up.
+  Postflop with the pot, stack, both ranges and the folded players' ranges of a line that reaches the flop 2-way.
   **Stale result** (2026-12-17, `app/js/stale.js`, `spot_fingerprint`): after an edit of the spot (a field, Tournament ->
   Cash, push/fold -> full tree, a seat's model) the result on screen is compared with the form; when the spot is no
   longer the one solved, a line under the Solve bar says so and the page root gets `data-stale="true"` (accuracy,

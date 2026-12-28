@@ -13,7 +13,7 @@
 //! - `vault`: a profile from the owner's VAULT hand database (read-only);
 //! - `preflop`: models on seats of the enumerated preflop engine (`nash` `models`), locked or
 //!   with trust the read (`preflop_trust`);
-//! - `postflop`: play as model on a heads-up postflop spot (`postflop_play_as_model`) and the
+//! - `postflop`: play as model on a 2-way postflop spot (`postflop_play_as_model`) and the
 //!   reports' `villain_model`.
 //!
 //! Refactor phase 4 moved the models out of theta-api; the operations (`model_*`, `preflop_trust`,

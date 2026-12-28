@@ -1,7 +1,7 @@
 //! The 3-way 16-bit store against its name in records (`multiway::tree::rounding_name`): with the 3-player stochastic
-//! rounding off (`THETA_MULTIWAY_STOCHASTIC=0`), whatever the heads-up tree's setting is, the store keeps the nearest
-//! steps and says "nearest"; on (the default), it takes the heads-up tree's name and to-nearest bits only under "nearest".
-//! One test in its own binary: the heads-up setting is process-wide.
+//! rounding off (`THETA_MULTIWAY_STOCHASTIC=0`), whatever the 2-way tree's setting is, the store keeps the nearest
+//! steps and says "nearest"; on (the default), it takes the 2-way tree's name and to-nearest bits only under "nearest".
+//! One test in its own binary: the 2-way setting is process-wide.
 
 use theta_postflop::multiway::tree::{rounding_name, set_stochastic_rounding, stochastic_rounding, Packed};
 use theta_postflop::tree;
@@ -31,7 +31,7 @@ fn the_multiway_store_rounds_to_nearest_under_every_heads_up_setting() {
     if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_none() {
         assert!(stochastic_rounding(), "3-player stochastic rounding is the default");
     }
-    // On: the name follows the heads-up setting; the bits are nearest only under "nearest".
+    // On: the name follows the 2-way setting; the bits are nearest only under "nearest".
     set_stochastic_rounding(true);
     for (name, set) in settings {
         set();

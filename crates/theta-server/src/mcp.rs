@@ -120,7 +120,7 @@ fn initialize(params: &Value) -> Value {
                          Ranges use HRC notation (\"22+, A2s+, KTo+, 76s:0.5\"). Decisions are named by the actions \
                          that lead to them (\"\" is the first, \"R250, C\" a later one). File paths are relative to the \
                          server's root directory. Results of large trees are large: pass nodes {\"depth\": 0} for the \
-                         summary and the first decision, and open the decisions you need. Heads-up postflop, exact (Pio-style): \
+                         summary and the first decision, and open the decisions you need. 2-way postflop, exact (Pio-style): \
                          postflop_solve returns a handle; postflop_node reads any node by action line (\"check, bet 33, \
                          call, Ah\"), postflop_lock node-locks and solves again, upi runs any PioSOLVER command. \
                          Each tool returns one JSON object.",

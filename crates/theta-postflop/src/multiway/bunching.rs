@@ -4,11 +4,11 @@
 //!
 //! The weights come from a caller's `rho(dead cards)` (theta-postflop's
 //! `bunching::Bunching::rho_mask`: exact counting up to three folded players, sampled beyond;
-//! theta-api builds it), so this crate keeps no dependency on the heads-up engine. Model:
+//! theta-api builds it), so this crate keeps no dependency on the 2-way engine. Model:
 //! theta-postflop's `BunchingMethod::Marginal`, per board `B` the weight `rho(B)` and per player
 //! and hand `q(h) = rho(B + h) / rho(B)`; a terminal weights the opponents' reaches by `q`, and
 //! the traverser's values by `rho(B) q(h)`. The interactions between the cards of different
-//! live hands are left out (heads-up they move per-hand EVs by about 5 % of the bunching effect:
+//! live hands are left out (2-way they move per-hand EVs by about 5 % of the bunching effect:
 //! theta-postflop's README, results/bunching_2026-12-14.md). Chance nodes keep their
 //! `1 / (cards left)`. Only the full-width DCFR walks (`iterate` and the readers) use it, not
 //! `mccfr`.

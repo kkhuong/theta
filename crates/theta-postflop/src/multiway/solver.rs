@@ -11,6 +11,7 @@ use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
 use crate::twins::TwinTable;
+use theta_runtime::gains::{Gains, Rule};
 use rayon::prelude::*;
 
 pub struct River {
@@ -326,7 +327,7 @@ pub(super) struct Disc {
 pub enum Algorithm {
     /// Discounted CFR (alpha 1.5, beta 0, gamma 2): the HU engine's choice.
     Dcfr,
-    /// `Dcfr` with the averages weighted by t^3 / t^4 in place of t^2 (off unless asked; the heads-up `CfrVariant`s of the
+    /// `Dcfr` with the averages weighted by t^3 / t^4 in place of t^2 (off unless asked; the 2-way `CfrVariant`s of the
     /// same names, results/averaging_weight_2026-12-23).
     DcfrG3,
     DcfrG4,
@@ -724,7 +725,7 @@ impl Game {
     pub fn iterate(&mut self) {
         self.iterations += 1;
         let t = self.iterations as f32;
-        // x^1.5 as x * sqrt(x): IEEE-exact on every OS (no C library `pow`), as the heads-up kernel.
+        // x^1.5 as x * sqrt(x): IEEE-exact on every OS (no C library `pow`), as the 2-way kernel.
         let ta = { let x = (t - 1.0).max(0.0); x * x.sqrt() };
         let lin = (t - 1.0) / t;
         let base = Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false, hat: 1.0, pred_step: 1.0, adaptive: None, inst: 1.0, sums: !self.last_iterate };
@@ -844,19 +845,11 @@ impl Game {
         self.reported(self.net(Mode::Best))
     }
 
-    /// (EV, best-response gain) per player: `ev()` and `best_response()` in one walk per player (`values_both`:
-    /// the terminals, which the two share, evaluated once; the same numbers, bit for bit).
-    pub fn exploitability(&self) -> (Vec<f64>, Vec<f64>) {
-        let (ev, gain, _) = self.exploitability_values();
-        (ev, gain)
-    }
-
-    /// `exploitability`, and each player's root values (net) under the average strategies that it computed on the way
-    /// (`hand_evs_from` turns them into `hand_evs` without another walk while the game is unchanged).
-    pub fn exploitability_values(&self) -> (Vec<f64>, Vec<f64>, Vec<Vec<f32>>) {
-        let mut ev = vec![];
-        let mut br = vec![];
-        let mut values = vec![];
+    /// What the average strategies give up now: `ev()` and `best_response()` in one walk per player (`values_both`: the terminals,
+    /// which the two share, evaluated once; the same numbers, bit for bit). `hand_evs_from` makes the hands' EVs of `Gains::root`.
+    pub fn gains(&self) -> Gains {
+        let before = self.left_out_walks();
+        let (mut ev, mut br, mut root) = (vec![], vec![], vec![]);
         for p in 0..self.ctx.n {
             let nh = self.ctx.hands[p].len();
             let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
@@ -864,10 +857,17 @@ impl Game {
             let norm = self.norm(p);
             ev.push(self.per_deal_norm(p, &avg, &norm));
             br.push(self.per_deal_norm(p, &best, &norm));
-            values.push(avg);
+            root.push(avg);
         }
-        let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        (self.reported(ev), gain, values)
+        let gain: Vec<f64> = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
+        let average = gain.iter().sum::<f64>() / gain.len() as f64;
+        Gains { rule: Rule::Worst, ev: self.reported(ev), best: self.reported(br), gain, average, root, apart: self.left_out_walks() - before }
+    }
+
+    /// (EV, best-response gain) per player ([`Self::gains`]).
+    pub fn exploitability(&self) -> (Vec<f64>, Vec<f64>) {
+        let g = self.gains();
+        (g.ev, g.gain)
     }
 
     /// `exploitability` as two walks (`ev()` then `best_response()`): the reference of `values_both`'s test.
@@ -985,7 +985,7 @@ impl Game {
         self.hand_evs_from(p, &self.root_values(p, Mode::Avg))
     }
 
-    /// `hand_evs` from player `p`'s root values under the average strategies (`exploitability_values` of the game
+    /// `hand_evs` from player `p`'s root values under the average strategies (`Gains::root` of the game
     /// as it is now: the same numbers, without walking the tree again).
     pub fn hand_evs_from(&self, p: usize, v: &[f32]) -> Vec<f64> {
         let norm = self.norm(p);
@@ -1163,7 +1163,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     // hands together). The traverser's decisions below still learn while it reaches them itself: DCFR discounts
     // their regrets and adds its own reach times its current strategy to their strategy sums, whatever the
     // opponents' reach. Returning here (as until 2026-12-23) left them frozen at stale or uniform averages that the
-    // best responses exploit: the heads-up walks' `fast::zero_opponent` (results/b200_stall_2026-12-23), for 3 ways
+    // best responses exploit: the 2-way walks' `fast::zero_opponent` (results/b200_stall_2026-12-23), for 3 ways
     // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
     if reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
         out.fill(0.0);
@@ -1657,7 +1657,7 @@ where
 /// The average strategy: at a decision of another player, the strategy is added divided by the reach of the players
 /// sampled here that are neither the traverser nor the actor. The decision is reached with probability (its player's
 /// own reach) x (theirs) x (the cards'), and the average must weigh each iteration by the player's own reach only:
-/// heads-up there is no third player (the classic unweighted update), with three or four the division takes theirs
+/// 2-way there is no third player (the classic unweighted update), with three or four the division takes theirs
 /// out. Until 2026-12-22 it was the unweighted update for any number of players, so a 3-way average was weighted by
 /// the third player's reach at each iteration (a line the third player took more often late counted more).
 fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach: [f32; 4], rng: &mut dyn FnMut() -> f64) -> f32 {
@@ -1832,7 +1832,7 @@ mod nan_tests {
 }
 
 /// Decisions below a line some opponent no longer reaches (results/multiway_zero_reach_2026-12-23): the walk must keep
-/// updating the traverser's own decisions there (regret discount, own reach into the strategy sums), as the heads-up
+/// updating the traverser's own decisions there (regret discount, own reach into the strategy sums), as the 2-way
 /// walks do since results/b200_stall_2026-12-23. Before, `cfr` returned at any node where an opponent had no reach,
 /// the traverser's own decisions included, so their averages stayed where they were (here: uniform) and the best
 /// responses read them.

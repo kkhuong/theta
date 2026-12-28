@@ -88,6 +88,18 @@ fn written_out(args: &Value, g: &Game, how: How) -> Game {
     full
 }
 
+/// `Game::gains` says to the bit what every reader of its own says; the left-out cards it walked.
+fn gains_are_the_old_numbers(what: &str, g: &Game) -> u64 {
+    let same = |x: &[f64], y: &[f64], of: &str| assert!(x.len() == y.len() && x.iter().zip(y).all(|(x, y)| x.to_bits() == y.to_bits()), "{what}, {of}: {x:?} and {y:?}");
+    let (now, (ev, gain)) = (g.gains(), g.exploitability_two_walks());
+    same(&now.ev, &ev, "EVs");
+    same(&now.gain, &gain, "gains");
+    same(&now.best, &g.best_response(), "best responses");
+    same(&[now.held().unwrap()], &[theta_runtime::gains::worst_gain(&gain).unwrap()], "the worst");
+    (0..g.ctx.n).for_each(|p| same(&g.hand_evs_from(p, &now.root[p]), &g.hand_evs(p), "hand EVs"));
+    now.apart
+}
+
 /// Everything `g` measures of its answer is what the answer measures with every suit written out. Returns the reported gain, % of the pot's worth.
 fn is_true(what: &str, args: &Value, g: &Game, how: How) -> f64 {
     let full = written_out(args, g, how);
@@ -170,10 +182,10 @@ fn twins_set_apart_by_hand_are_measured_as_they_play() {
                 let mut g = build(&args, true, how);
                 (0..10).for_each(|_| g.iterate());
                 is_true(&format!("{what}: before"), &args, &g, how);
-                assert_eq!(g.left_out_walks(), 0, "{what}: equal twins are read from each other");
+                assert_eq!((gains_are_the_old_numbers(&what, &g), g.left_out_walks()), (0, 0), "{what}: equal twins are read from each other");
                 part(&mut g, p);
                 let said = is_true(&what, &args, &g, how);
-                assert!(g.left_out_walks() > 0, "{what}: went unnoticed");
+                assert!(gains_are_the_old_numbers(&what, &g) > 0, "{what}: went unnoticed");
                 eprintln!("{what}: {said:.3} %, {} left-out cards walked on their own", g.left_out_walks());
             }
         }

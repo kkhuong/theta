@@ -1,12 +1,12 @@
 //! One flop of equity realization (theta-preflop's `realize`, which values the flop of its Monte
-//! Carlo preflop solver with exact postflop solves): a heads-up flop solved with a small bet tree,
+//! Carlo preflop solver with exact postflop solves): a 2-way flop solved with a small bet tree,
 //! and every hand's postflop EV next to its check-down EV (the same game without bets). Plain
 //! arguments, so that theta-preflop does not depend on this crate; theta-api passes this to
 //! theta-preflop as its flop solver (refactor phase 2; it was theta-realize's `solve_flops`).
 
 use crate::inputs::{Rake, Spot};
 use crate::range::Range;
-use crate::solver::BuildOptions;
+use crate::solver::{BuildOptions, Rule};
 use crate::{Game, StreetSizes};
 use theta_payout::mtt_de::PotWorth;
 
@@ -58,7 +58,7 @@ pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&Flo
     })
 }
 
-/// Solves the heads-up flop `board` (pot and effective stack in big blinds, `ranges`: 1326 combo
+/// Solves the 2-way flop `board` (pot and effective stack in big blinds, `ranges`: 1326 combo
 /// weights per player, out of position first) with `bets`, 20 iterations at a time until the
 /// exploitability is at most `target_pct` % of the pot or `max_iterations` are done, and reads
 /// every hand's EV; then the same game without bets (the check-down) for the check-down EVs.
@@ -609,7 +609,7 @@ fn solve_built(
         })
     };
     let mut expl = f64::INFINITY;
-    // The hand EVs the last check walked (games with payoffs: `exploitability_fast_evs`), reused at the end.
+    // The hand EVs the last check walked (`Gains::root`, where it walked them), reused at the end.
     let mut post: Option<[Vec<f64>; 2]> = None;
     // On the GPU: the payoffs are set, so the kernel reads them.
     let mut gpu = match device {
@@ -629,20 +629,18 @@ fn solve_built(
         // Under ICM or a curve every player's labels are shares of its own swing: the stop rule holds each player's gain
         // in those units to the target (the mean, in $ of the mean swing, let the smaller-swing player's labels be off by
         // more). `expl` stays in the units of `target` ($ of the mean swing).
-        match (worth, game.exploitability_fast_gaps()) {
-            (Some(w), Some((gap, evs))) => {
-                let own = [0, 1].map(|p| gap[p] * pot / w[p].swing);
+        let now = game.gains(Rule::TWO_WAY, false);
+        expl = match worth {
+            Some(w) => {
+                let own = [0, 1].map(|p| now.gain[p] * pot / w[p].swing);
                 if let Some(t) = trace.as_deref_mut() {
                     t.gaps = own;
                 }
-                (expl, post) = (if own.iter().any(|x| x.is_nan()) { f64::NAN } else { own[0].max(own[1]) * scale }, Some(evs));
+                theta_runtime::gains::max64(own[0], own[1]) * scale
             }
-            _ => {
-                let ((e, _), evs) = game.exploitability_fast_evs();
-                theta_runtime::gains::all_finite("the exploitability", &[e])?;
-                (expl, post) = (e, evs);
-            }
-        }
+            None => now.held()?,
+        };
+        post = (!now.root.is_empty()).then(|| [0, 1].map(|p| game.stored_hand_evs(p, &now.root[p])));
         if let Some(g) = gen.as_deref_mut() {
             g.curve.push((game.iteration - clock0, expl / scale));
         }

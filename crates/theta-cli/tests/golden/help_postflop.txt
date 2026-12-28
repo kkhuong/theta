@@ -1,7 +1,7 @@
 $ theta postflop --help
 exit: 0
 --- stdout
-Heads-up postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*)
+2-way postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*)
 
 Usage: theta postflop [OPTIONS] <COMMAND>
 

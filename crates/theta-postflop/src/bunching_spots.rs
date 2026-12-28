@@ -274,9 +274,8 @@ pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&m
                     failed.push(format!("{what}: written out in full"));
                     break;
                 }
-                let before = g.left_out_walks();
-                let gain = g.exploitability_per_player();
-                let walks = g.left_out_walks() - before;
+                let now = g.gains(crate::solver::Rule::Average, true);
+                let (gain, walks) = (now.gain, now.apart);
                 eprintln!("{what}: iteration {}, exploitability {:.4}, {walks} left-out cards walked on their own", g.iteration, gain[0] + gain[1]);
                 if walks != 0 || !gain[0].is_finite() || !gain[1].is_finite() {
                     failed.push(format!("{what}: iteration {}: {walks} left-out cards walked on their own, exploitability {gain:?}", g.iteration));

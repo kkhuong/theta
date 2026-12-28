@@ -23,7 +23,7 @@ use crate::hands::combos;
 
 /// The extra boards of one deal and the hand strengths on them, per street of the last
 /// decision before the showdown (0 preflop, 1 flop, 2 turn). A strength is evaluated when a
-/// showdown first needs it (most showdowns are heads-up: two players of the table).
+/// showdown first needs it (most showdowns are 2-way: two players of the table).
 pub(super) struct Runouts {
     rng: Rng,
     /// Extra boards per street (`runouts - 1`).

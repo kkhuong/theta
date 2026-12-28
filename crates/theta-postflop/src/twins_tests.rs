@@ -11,6 +11,7 @@ use crate::solver::BuildOptions;
 use crate::tree::{build_compact, build_without_sums, live_pairs, pair_suits, swap_suits, Mirror, Node, StreetSizes, TreeConfig, IDENTITY_PAIR};
 use crate::twins::{deal, left_out};
 use crate::Game;
+use theta_runtime::gains::Rule;
 
 const STORAGES: [&str; 5] = ["f32", "16bit", "low_memory", "compact", "compact_avg"];
 const EXTRAS: [&str; 7] = ["chips", "rake", "icm", "marginal", "separable", "exact", "nodelock"];
@@ -199,6 +200,26 @@ fn every_storage_without_the_tie_reports_what_it_gives_up() {
     assert!(drifted >= 3, "twins drift apart in most storages");
 }
 
+/// `Game::gains` says to the bit what every reader of its own says, whatever it is asked for; the left-out cards it walked.
+fn gains_are_the_old_numbers(g: &Game, what: &str) -> u64 {
+    let same = |x: &[f64], y: &[f64], of: &str| assert!(x.len() == y.len() && x.iter().zip(y).all(|(x, y)| x.to_bits() == y.to_bits()), "{what}, {of}: {x:?} and {y:?}");
+    let all = g.gains(Rule::Worst, false);
+    let (average, best) = g.exploitability_fast();
+    same(&[all.average], &[average], "the average");
+    same(&all.best, &best, "best responses");
+    same(&all.ev, &g.ev_fast(), "EVs");
+    same(&all.gain, &g.exploitability_per_player(), "gains");
+    same(&[all.held().unwrap()], &[theta_runtime::gains::worst_gain(&all.gain).unwrap()], "the worst");
+    (0..2).for_each(|p| same(&g.hand_evs_from(p, &all.root[p]), &g.hand_evs_fast(p), "hand EVs"));
+    for evs in [false, true] {
+        let x = g.gains(Rule::Average, evs);
+        same(&[x.held().unwrap()], &[average], "the average alone");
+        assert!(x.ev.is_empty() || (x.ev == all.ev && x.gain == all.gain && x.root == all.root), "{what}");
+        assert!(!evs || x.ev.len() == 2, "{what}: EVs asked for");
+    }
+    all.apart
+}
+
 /// Every storage under every payout and bunching method, on turns of every kind.
 #[test]
 fn parted_twins_are_measured_with_every_suit_written_out() {
@@ -214,11 +235,9 @@ fn parted_twins_are_measured_with_every_suit_written_out() {
                 let mut g = game(board, storage, extra, true);
                 dead += usize::from(g.has_dead_rivers());
                 (0..10).for_each(|_| g.iterate());
-                g.exploitability_fast();
-                assert_eq!(g.left_out_walks(), 0, "{what}: tied twins are read from each other");
+                assert_eq!(gains_are_the_old_numbers(&g, &what), 0, "{what}: tied twins are read from each other");
                 part(&mut g);
-                g.exploitability_fast();
-                assert!(g.left_out_walks() > 0, "{what}: parted twins are seen");
+                assert!(gains_are_the_old_numbers(&g, &what) > 0, "{what}: parted twins are seen");
                 // Compact trees share river subtrees: paths into them need them built.
                 g.unshare_rivers();
                 let left_out = match g.root { Node::Action(ref a) => first_left_out(&a.children[0]), _ => None }.unwrap();

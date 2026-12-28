@@ -5,7 +5,7 @@
 //!   push/fold Nash ranges at the hand's stacks, blinds and antes (`review_hands`, HRC's Quick
 //!   Analyze), with ICM when `payouts` are given, else chip EV. Deeper preflop decisions are
 //!   counted in the stats but not graded (no full-tree solve per hand).
-//! - Postflop, heads-up pots that reach the flop with both players behind: the flop is solved
+//! - Postflop, 2-way pots that reach the flop with both players behind: the flop is solved
 //!   exactly (`postflop_solve` through the solve cache, a small tree, `accuracy` and
 //!   `max_iterations` as the time budget) with ranges assumed from the preflop line (`ranges`:
 //!   top shares by position and pot type, overridable), and the hero's line is followed through the
@@ -89,7 +89,7 @@ pub fn schema() -> Value {
             "path": {"type": "string"},
             "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down: preflop push/fold decisions are graded with ICM (loss in prize units, loss_bb in big blinds at what the hand's blinds and antes are worth in prizes, prizes_per_bb). Default chip EV."},
             "max_push_bb": {"type": "number", "default": 15, "description": "Grade preflop push/call decisions up to this effective stack (bb)."},
-            "postflop": {"type": "boolean", "default": true, "description": "Solve heads-up flops and grade the hero's postflop decisions."},
+            "postflop": {"type": "boolean", "default": true, "description": "Solve 2-way flops and grade the hero's postflop decisions."},
             "max_postflop": {"type": "integer", "default": 12, "description": "At most this many postflop spots are solved (the most recent hands first)."},
             "accuracy": {"type": "number", "default": 1.5, "description": "Postflop solves: % of the pot."},
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
@@ -286,7 +286,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // Short-stack preflop decisions that were no push and no call of one: reason -> hands.
     let mut not_push_fold: BTreeMap<&str, usize> = BTreeMap::new();
     for &k in &order {
-        if a.postflop.unwrap_or(true) && postflop_done < max_post && heads_up_flop(&hands[k]).is_some() {
+        if a.postflop.unwrap_or(true) && postflop_done < max_post && two_way_flop(&hands[k]).is_some() {
             // A line without an assumed range is not graded (and uses none of the budget).
             if let Err(e) = flop_roles(&a, &hands[k]) {
                 notes.push(format!("{}: postflop not graded: {e}", hands[k]["id"].as_str().unwrap_or("")));
@@ -349,11 +349,11 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 }));
             }
         }
-        // Postflop, heads-up.
+        // Postflop, 2-way.
         if post_ok[k] {
             match postflop_review(&a, h, hero, &pf, &mut stats, &mut solve_stats) {
                 Ok((list, said)) => {
-                    let why = match heads_up_flop(h).map(|two| folded_charts(h, &pf, two)) {
+                    let why = match two_way_flop(h).map(|two| folded_charts(h, &pf, two)) {
                         _ if a.bunching.is_some() => "asked for",
                         Some(Err(why)) => why,
                         _ => "",
@@ -487,9 +487,9 @@ fn antes(h: &Value) -> Vec<f64> {
         .collect()
 }
 
-/// The two players who see the flop heads-up with chips behind, with the hero among them:
+/// The two players who see the flop 2-way with chips behind, with the hero among them:
 /// (oop, ip) in the hand's player indexes.
-fn heads_up_flop(h: &Value) -> Option<(usize, usize)> {
+fn two_way_flop(h: &Value) -> Option<(usize, usize)> {
     let hero = h["hero"].as_u64()? as usize;
     let n = h["players"].as_array()?.len();
     let pf = preflop(h);
@@ -514,7 +514,7 @@ fn heads_up_flop(h: &Value) -> Option<(usize, usize)> {
 
 /// The flop's two players' roles (OOP, IP), an error naming the player whose line has no range.
 fn flop_roles(a: &Args, h: &Value) -> Result<(&'static str, &'static str), String> {
-    let (oop, ip) = heads_up_flop(h).ok_or("not a heads-up flop")?;
+    let (oop, ip) = two_way_flop(h).ok_or("not a 2-way flop")?;
     let n = h["players"].as_array().map_or(0, |p| p.len());
     let pf = preflop(h);
     let role = |i: usize| -> Result<&'static str, String> {
@@ -528,7 +528,7 @@ fn flop_roles(a: &Args, h: &Value) -> Result<(&'static str, &'static str), Strin
     Ok((role(oop)?, role(ip)?))
 }
 
-/// The folded players of a hand that saw the flop heads-up, as postflop_solve's `bunching`: theta's 8-max charts for the
+/// The folded players of a hand that saw the flop 2-way, as postflop_solve's `bunching`: theta's 8-max charts for the
 /// hand's preflop line, at the depth of the shorter of the two left. An error says why the charts know none of the folds.
 fn folded_charts(h: &Value, pf: &Preflop, two: (usize, usize)) -> Result<Value, &'static str> {
     if theta_preflop::compat::hrc() { Err("HRC mode") } else { charts_of_line(h, pf, two) }
@@ -620,7 +620,7 @@ fn postflop_review(
     if let Some(reason) = h["not_solvable"].as_str() {
         return Err(reason.into());
     }
-    let (oop, ip) = heads_up_flop(h).ok_or("not a heads-up flop")?;
+    let (oop, ip) = two_way_flop(h).ok_or("not a 2-way flop")?;
     let bb = h["big_blind"].as_f64().unwrap_or(1.0);
     let n = h["players"].as_array().map_or(0, |p| p.len());
     let antes = antes(h);
@@ -1275,7 +1275,7 @@ fn loudness(a: &Value) -> f64 {
     }
 }
 
-/// The other player of a heads-up pot.
+/// The other player of a 2-way pot.
 fn other_of(hero: usize, oop: usize, ip: usize) -> usize {
     if hero == oop { ip } else { oop }
 }
@@ -1595,14 +1595,14 @@ mod tests {
                    "skip_sb": skip_sb, "board": ["Ks7d2c"], "actions": actions})
         };
         // Four players with a small blind: CO, BTN, SB, BB.
-        assert_eq!(heads_up_flop(&hand(4, false, 1, 3)), Some((3, 1)), "BB before BTN");
-        assert_eq!(heads_up_flop(&hand(4, false, 2, 3)), Some((2, 3)), "SB before BB");
-        assert_eq!(heads_up_flop(&hand(4, false, 0, 1)), Some((0, 1)), "CO before BTN");
-        assert_eq!(heads_up_flop(&hand(2, false, 0, 1)), Some((1, 0)), "heads-up the BB is out of position");
+        assert_eq!(two_way_flop(&hand(4, false, 1, 3)), Some((3, 1)), "BB before BTN");
+        assert_eq!(two_way_flop(&hand(4, false, 2, 3)), Some((2, 3)), "SB before BB");
+        assert_eq!(two_way_flop(&hand(4, false, 0, 1)), Some((0, 1)), "CO before BTN");
+        assert_eq!(two_way_flop(&hand(2, false, 0, 1)), Some((1, 0)), "heads-up the BB is out of position");
         // Without one: HJ, CO, BTN, BB.
-        assert_eq!(heads_up_flop(&hand(4, true, 2, 3)), Some((3, 2)), "BB before BTN");
-        assert_eq!(heads_up_flop(&hand(4, true, 1, 2)), Some((1, 2)), "CO before BTN");
-        assert_eq!(heads_up_flop(&hand(4, true, 0, 3)), Some((3, 0)), "BB before HJ");
+        assert_eq!(two_way_flop(&hand(4, true, 2, 3)), Some((3, 2)), "BB before BTN");
+        assert_eq!(two_way_flop(&hand(4, true, 1, 2)), Some((1, 2)), "CO before BTN");
+        assert_eq!(two_way_flop(&hand(4, true, 0, 3)), Some((3, 0)), "BB before HJ");
         let names = |n, skip| (0..n).map(|i| position_name(i, n, skip)).collect::<Vec<_>>();
         assert_eq!(names(4, false), ["CO", "BTN", "SB", "BB"]);
         assert_eq!(names(4, true), ["HJ", "CO", "BTN", "BB"]);

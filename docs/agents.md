@@ -2,7 +2,7 @@
 
 theta is an open-source poker solver. Preflop comes from a port of HoldemResources Calculator (HRC) 4.1.0:
 ranges and equities, ICM, hand evaluation, Nash solving (push/fold, raise/call trees, Monte Carlo
-with postflop play), saved hands (`.hrcz`) and hand histories. Heads-up postflop is solved exactly with a Pio-style
+with postflop play), saved hands (`.hrcz`) and hand histories. 2-way postflop is solved exactly with a Pio-style
 DCFR engine (`postflop_*` operations, and `upi` for any PioSOLVER command). This guide is for AI agents (Claude
 and others) and for programs that call it: how to connect, the conventions every operation shares,
 and worked calls. The argument list of every operation is in [operations.md](operations.md), which
@@ -186,7 +186,7 @@ the reason (`run.device_note`, a report's `run_device.why`), and `run.device` / 
 ran. `tune` with `{"show": true}` lists them. For
 benchmarks, `THETA_TUNE=off` gives the built-in defaults.
 
-**Heads-up postflop.** Solve with `postflop_solve` (board, `pot`, `stack`, `oop_range`, `ip_range`, `bets`), keep
+**2-way postflop.** Solve with `postflop_solve` (board, `pot`, `stack`, `oop_range`, `ip_range`, `bets`), keep
 the `handle` it returns, then read nodes with `postflop_node` (`line`: `"check, bet 33, call, Ah"` or a Pio path),
 lock with `postflop_lock` (results compare before and after), and `postflop_close` when done (each open spot holds
 its tree in memory, or on disk once the open spots pass their budget `THETA_OPEN_SOLVES_MB`: a handle stays valid and is
@@ -326,7 +326,7 @@ with, under `nash`, the arguments to solve it; add an `equity` model and pass th
 `review_hands` (`{"path": "hands.txt", "payouts": [50, 30, 20]}`) checks the hero's push/fold
 decisions against Nash ranges.
 
-**From a saved hand**: `pio_export` (a heads-up pot at the flop, for a postflop solver),
+**From a saved hand**: `pio_export` (a 2-way pot at the flop, for a postflop solver),
 `line_stats`, `bunching`, `hand_histories`, `json_export`, `subtree_from` (solve from the flop on
 a board), `hand_config` (the `nash` arguments that rebuild a saved hand).
 

@@ -3,7 +3,7 @@
 //! from the engine's state, and by exact properties (money conserved, frequencies sum to 1, saves reload to the same
 //! bits, same bits on any thread count, isomorphic = full tree). A failing spot is shrunk to a small one.
 //!
-//! `spot2` heads-up, `spot3` the multiway solver (2 to 4 players, mostly 3), `tree2` / `tree3` the betting trees rebuilt from their
+//! `spot2` 2-way, `spot3` the multiway solver (2 to 4 players, mostly 3), `tree2` / `tree3` the betting trees rebuilt from their
 //! documentation, `model` the reference's ICM, bounties and bunching weights.
 
 pub mod gen;

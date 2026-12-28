@@ -40,7 +40,7 @@ export async function openAbout() {
     width: 560,
     body: [
       h('div', { class: 'brand about-brand' }, ...wordmark()),
-      h('p', null, h('b', null, 'theta'), ': an open-source poker solver (AGPL-3.0). Preflop with ICM and FGS from a port of HoldemResources Calculator\'s engines, exact heads-up postflop solving, play and study tools. Every calculation runs in theta-website on this machine.'),
+      h('p', null, h('b', null, 'theta'), ': an open-source poker solver (AGPL-3.0). Preflop with ICM and FGS from a port of HoldemResources Calculator\'s engines, exact 2-way postflop solving, play and study tools. Every calculation runs in theta-website on this machine.'),
       h('dl', { class: 'kv sh-about' }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
       h('p', { class: 'small muted' }, 'Not a product of, and not endorsed by, the makers of HoldemResources Calculator, PioSOLVER or GTO Wizard.'),
     ],

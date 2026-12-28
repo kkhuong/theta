@@ -149,7 +149,7 @@ fn method_name(m: BunchingMethod) -> String {
 
 /// The `bunching` a spot without one is solved with, from its unresolved arguments: both ranges read from one saved GTO
 /// Wizard tree at one line, which ends the preflop betting with only these two left, so the line's folds are the folded
-/// players ([`NOBODY`]: a heads-up line). None: who folded is not known. HRC mode and the Pio algorithms promise other
+/// players ([`NOBODY`]: a 2-way line). None: who folded is not known. HRC mode and the Pio algorithms promise other
 /// programs' numbers: never.
 pub(crate) fn from_ranges(spot: &Value) -> Option<Value> {
     if !may_default(spot) {

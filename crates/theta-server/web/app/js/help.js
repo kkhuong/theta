@@ -98,7 +98,7 @@ export const TOPICS = {
   pio: {
     title: 'Pio export',
     text: [
-      'Writes a heads-up postflop spot (pot, stacks, both ranges as they reach the flop, and what the final stacks are worth under the equity model) as a file PioSolver can start from.',
+      'Writes a 2-way postflop spot (pot, stacks, both ranges as they reach the flop, and what the final stacks are worth under the equity model) as a file PioSolver can start from.',
       'It needs a pot with exactly two players and chips behind on the flop: pick a decision after a raise and a call.',
     ],
   },
@@ -142,7 +142,7 @@ export const TOPICS = {
     text: [
       'Looks at every hand in which you went all-in, called an all-in or folded to one, with at most 3 players in the pot and stacks within the limit you set, and compares your play with the push-or-fold equilibrium for those stacks under ICM.',
       'EQ diff is what your play won or lost against the alternative, in percent of the prize pool. A small negative number is a close spot; a large one is a real mistake.',
-      'My hands also grades heads-up postflop decisions against exact flop solves.',
+      'My hands also grades 2-way postflop decisions against exact flop solves.',
     ],
   },
 };
