@@ -748,7 +748,7 @@ use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
-use theta_postflop::support::{keeps_reduced, refusal, About, Ask, Method, Payoff, Rows, Solver};
+use theta_postflop::support::{keeps_reduced, refusal, untested, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -1325,6 +1325,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             "stack {}: Pio's algorithms build whole chips (UPI's set_eff_stack), so the all-in is {}; give amounts in smaller units or use algorithm \"theta\" for the exact stack",
             a.stack, tree_stack_of(a.stack)
         ));
+    }
+    if fast {
+        if let Some(what) = spot.engine.with_game(|g| Some(Ask::of(g)).filter(|ask| ask.reduced).and_then(|ask| untested(&ask)))? {
+            warnings.push(format!("matching suits were solved once, which has not passed a test together with {what}"));
+        }
     }
     Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
 }

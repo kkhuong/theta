@@ -955,7 +955,7 @@ mod cubecl_tests {
         assert!(g.is_compressed());
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
-        assert!(e.contains("16-bit storage with exact bunching"), "{e}");
+        assert!(e.contains("16bit with exact bunching"), "{e}");
         // Marginal bunching runs in both storages.
         for mut g in [game(board), crate::tree::build_16bit(|| game(board))] {
             g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Marginal).unwrap()).unwrap();

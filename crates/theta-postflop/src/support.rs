@@ -142,7 +142,8 @@ impl Ask {
             trust: game.trust().is_some(),
             bonus,
             evaluator: Kind::Fast,
-            reduced: game.is_isomorphic(),
+            // (A rainbow board leaves cards out too, dead-card rivers: no suit stands for another there.)
+            reduced: game.is_isomorphic() && game.t.sym.contains(&true),
         }
     }
 
@@ -172,99 +173,68 @@ impl Ask {
     }
 }
 
-/// Why solver `on` cannot run `ask` (`None`: it can). Asked once per solve.
+/// Why solver `on` cannot run `ask` (`None`: it can): the first rule that holds. Asked once per solve.
 pub fn refusal(ask: &Ask, on: Solver) -> Option<Reason> {
-    use {About as A, BunchingMethod as B, Rows as R, Solver as S};
+    use {About as A, Algorithm as M, BunchingMethod as B, Solver as S};
     // (No payoff is refused anywhere: a new one does not compile until it is named here.)
     let Ask { players, rows, sums, method, prune, hold, payoff: Payoff::Chips | Payoff::Rake | Payoff::Tournament, bunching, locks, trust, bonus, evaluator, reduced } = *ask;
-    let no = |about, text: &str| Some(Reason { about, text: text.into() });
-    let two = !matches!(on, S::ManyCpu | S::ManyGpu);
+    let first = |rules: &[(bool, About, &str)]| rules.iter().find(|r| r.0).map(|r| Reason { about: r.1, text: r.2.into() });
+    let (f32s, sixteen, compact, with_sums) = match rows {
+        Rows::F32 => (true, false, false, false),
+        Rows::Sixteen => (false, true, false, false),
+        Rows::Compact => (false, false, true, false),
+        Rows::CompactSums => (false, false, true, true),
+    };
+    let (exact, separable) = match bunching {
+        None | Some(B::Marginal) => (false, false),
+        Some(B::Exact) => (true, false),
+        Some(B::Separable) => (false, true),
+    };
     let split = on == S::Split;
-    match method {
-        Method::Two(_) if two && players == 2 => {}
-        Method::Many(_) if on == S::ManyCpu && (2..=4).contains(&players) || on == S::ManyGpu && players == 3 => {}
-        Method::Many(_) if on == S::ManyGpu => return no(A::Players, &format!("{players} players: the 3-way GPU kernel has 3 (2 and 4 run on the CPU)")),
-        _ => return no(A::Players, &format!("{players} players: 2, or 3 and 4 by the engine for more")),
-    }
-    // Both engines, the CPU too.
-    if rows == R::Sixteen && two && locks && !split {
-        return no(A::Storage, NO_LOCKS_IN_16_BITS);
-    }
     match (method, on) {
-        (Method::Two(v), S::Cpu) => {
-            if trust && (rows != R::F32 || !sums) {
-                return no(A::Storage, TRUST_NEEDS_SUMS);
-            }
-            if (rows == R::Compact || rows == R::CompactSums || !sums) && !v.clips_regrets() {
-                return no(A::Method, &format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", v.name()));
-            }
-            None
-        }
-        (Method::Two(v), _) => {
-            if locks && split {
-                return no(A::Extras, "node locks are not on the CPU+GPU split (device gpu runs them)");
-            }
-            if rows == R::CompactSums {
-                return no(A::Storage, "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)");
-            }
-            if rows == R::Sixteen && bunching == Some(B::Exact) {
-                return no(A::Storage, "storage 16bit with exact bunching runs on the CPU only");
-            }
-            if rows == R::Sixteen && split {
-                return no(A::Storage, "storage 16bit is not on the CPU+GPU split (device gpu runs it)");
-            }
-            if rows == R::Sixteen && on == S::MetalBreadth {
-                return no(A::Storage, "storage 16bit is not on the breadth-first kernel (the subtree kernel runs it)");
-            }
-            match bunching {
-                Some(B::Separable) => return no(A::Bunching, "separable bunching is not on the GPU (methods \"marginal\" and \"exact\" are)"),
-                Some(B::Exact) if split => return no(A::Bunching, "exact bunching is not on the CPU+GPU split (device gpu runs it)"),
-                Some(B::Exact) if on == S::MetalSubtree => return no(A::Bunching, "exact bunching is not on the subtree kernel"),
-                None | Some(B::Marginal | B::Exact) => {}
-            }
-            if trust {
-                return no(A::Extras, "trust the read runs on the CPU only");
-            }
-            if bonus {
-                return no(A::Extras, "bonuses on actions (incentives, set_incentives_node) run on the CPU only");
-            }
-            if hold {
-                return no(A::Method, HOLD);
-            }
+        (Method::Two(v), S::Cpu) => first(&[
+            (players != 2, A::Players, "this engine takes two players"),
+            (sixteen && locks, A::Storage, NO_LOCKS_IN_16_BITS),
+            (trust && !(f32s && sums), A::Storage, TRUST_NEEDS_SUMS),
+            ((compact || !sums) && !v.clips_regrets(), A::Method, &format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", v.name())),
+        ]),
+        (Method::Two(v), S::MetalSubtree | S::MetalBreadth | S::Cubecl | S::Split) => first(&[
+            (players != 2, A::Players, "this engine takes two players"),
+            (locks && split, A::Extras, "node locks are not on the CPU+GPU split (device gpu runs them)"),
+            (locks && sixteen, A::Storage, NO_LOCKS_IN_16_BITS),
+            (with_sums, A::Storage, "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)"),
+            (sixteen && exact, A::Storage, "storage 16bit with exact bunching runs on the CPU only"),
+            (sixteen && split, A::Storage, "storage 16bit is not on the CPU+GPU split (device gpu runs it)"),
+            (sixteen && on == S::MetalBreadth, A::Storage, "storage 16bit is not on the breadth-first kernel (the subtree kernel runs it)"),
+            (separable, A::Bunching, "separable bunching is not on the GPU (methods \"marginal\" and \"exact\" are)"),
+            (exact && split, A::Bunching, "exact bunching is not on the CPU+GPU split (device gpu runs it)"),
+            (exact && on == S::MetalSubtree, A::Bunching, "exact bunching is not on the subtree kernel"),
+            (trust, A::Extras, "trust the read runs on the CPU only"),
+            (bonus, A::Extras, "bonuses on actions (incentives, set_incentives_node) run on the CPU only"),
+            (hold, A::Method, HOLD),
             // DCFR under any averaging weight (the kernels take the sums' factor as a number, `averaging.rs`), or DCFR+ for the last iterate.
-            if prune || if sums { v.averaging().is_none() } else { v != CfrVariant::DcfrPlus } {
-                let (what, pruning) = (v.name(), if prune { " with pruning" } else { "" });
-                return no(A::Method, &format!("the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact, none with pruning: cfr_variant {what}{pruning} runs on the CPU here"));
-            }
+            (prune || if sums { v.averaging().is_none() } else { v != CfrVariant::DcfrPlus }, A::Method, &format!(
+                "the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact, none with pruning: cfr_variant {}{} runs on the CPU here", v.name(), if prune { " with pruning" } else { "" })),
             // (No sums beside such rows since 2026-12-24: the kernels read and write both. theta-study never asks for it.)
-            (rows == R::Sixteen && !sums).then(|| Reason { about: A::Storage, text: "the last iterate of storage 16bit runs on the CPU only (its rows hold no sums)".into() })
-        }
-        (Method::Many(Algorithm::Mccfr), S::ManyCpu) => {
-            if rows != R::F32 {
-                return no(A::Storage, "MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb");
-            }
-            if !sums {
-                return no(A::Storage, "low_memory needs a full-width algorithm (not mccfr)");
-            }
-            if bunching.is_some() {
-                return no(A::Bunching, "MCCFR does not model bunching: use a full-width algorithm (dcfr)");
-            }
-            if reduced { no(A::Method, "MCCFR needs a tree without suit isomorphism") } else { None }
-        }
-        (Method::Many(_), S::ManyCpu) => None,
-        (Method::Many(a), _) => {
-            use Algorithm as M;
-            if evaluator != Kind::Fast {
-                return no(A::Extras, &format!("evaluator {evaluator:?} runs on the CPU"));
-            }
-            match a {
-                M::Dcfr | M::DcfrG3 | M::DcfrG4 | M::DcfrPf | M::CfrPlus | M::Linear | M::Vanilla | M::DcfrPlus => {}
-                M::Mccfr | M::PcfrPlus | M::SapcfrPlus | M::ApcfrPlus | M::ApdcfrPlus => {
-                    return no(A::Method, &format!("algorithm {} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)", a.name()));
-                }
-            }
-            if hold { no(A::Method, HOLD) } else { None }
-        }
+            (sixteen && !sums, A::Storage, "the last iterate of storage 16bit runs on the CPU only (its rows hold no sums)"),
+        ]),
+        (Method::Many(a), S::ManyCpu) => first(&[
+            (!(2..=4).contains(&players), A::Players, "this engine takes two to four players"),
+            (a == M::Mccfr && !f32s, A::Storage, "MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb"),
+            (a == M::Mccfr && !sums, A::Storage, "low_memory needs a full-width algorithm (not mccfr)"),
+            (a == M::Mccfr && bunching.is_some(), A::Bunching, "MCCFR does not model bunching: use a full-width algorithm (dcfr)"),
+            (a == M::Mccfr && reduced, A::Method, "MCCFR needs a tree without suit isomorphism"),
+        ]),
+        (Method::Many(a), S::ManyGpu) => first(&[
+            (players != 3, A::Players, &format!("{players} players: the 3-way GPU kernel has 3 (2 and 4 run on the CPU)")),
+            (evaluator != Kind::Fast, A::Extras, &format!("evaluator {evaluator:?} runs on the CPU")),
+            (match a {
+                M::Dcfr | M::DcfrG3 | M::DcfrG4 | M::DcfrPf | M::CfrPlus | M::Linear | M::Vanilla | M::DcfrPlus => false,
+                M::Mccfr | M::PcfrPlus | M::SapcfrPlus | M::ApcfrPlus | M::ApdcfrPlus => true,
+            }, A::Method, &format!("algorithm {} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)", a.name())),
+            (hold, A::Method, HOLD),
+        ]),
+        (Method::Two(_), S::ManyCpu | S::ManyGpu) | (Method::Many(_), _) => first(&[(true, A::Method, "the schedule of the other engine")]),
     }
 }
 
@@ -274,14 +244,22 @@ pub(crate) const TRUST_NEEDS_SUMS: &str = "trust the read needs the average stra
     (raise memory_mb if it does not fit)";
 const HOLD: &str = "regrets kept whole from an iteration on (set_regret_hold, hold_from) run on the CPU only";
 
-/// What of `ask` no test has solved on a suit-reduced tree, in words; `None`: all of it.
+/// What of `ask` no test has solved right on a suit-reduced tree, in words; `None`: all of it is tested. Such a solve takes the reduced tree all
+/// the same and its answer says so (the owner, 2026-12-27).
 ///
-/// Two to four players: **everything this passes is solved by a test** (theta-api `multiway_twin_check.rs` goes through all of it with twins that
-/// play alike; twins set apart it measures for each number of players and storage, not for every combination). A new schedule or evaluator does
-/// not compile until it is named here, and named tested it is.
+/// Two players: `support_tests::features_solve_together_on_reduced_trees` solves every combination on the CPU, and
+/// `features_solve_together_on_every_gpu_kernel` on the kernels of the machine it runs on. What they find wrong is named here until it is mended.
+/// Two to four players by their engine: theta-api `multiway_twin_check.rs` goes through all of it with twins that play alike; twins set apart
+/// it measures for each number of players and storage, not for every combination. A new schedule or evaluator does not compile until it is
+/// named here, and named tested it is.
 pub fn untested(ask: &Ask) -> Option<String> {
     use Algorithm as M;
-    let Method::Many(algorithm) = ask.method else { return None };
+    let algorithm = match ask.method {
+        Method::Many(a) => a,
+        // (1.5 to 5 % of the pot after 6,000 iterations, 2026-12-28. The trusted read has a walk of its own, without pruning.)
+        Method::Two(CfrVariant::Linear) if ask.prune && !ask.trust => return Some("cfr_variant linear with prune".into()),
+        Method::Two(_) => return None,
+    };
     if !(2..=4).contains(&ask.players) {
         return Some(format!("{} players", ask.players));
     }

@@ -8,7 +8,7 @@ use crate::kernel::{CfrVariant, KernelOptions, Pruning};
 use crate::multiway::{self, showdown::Kind, solver::Algorithm};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::support::{refusal, About, Ask, Method, Payoff, Rows, Solver};
+use crate::support::{refusal, untested, About, Ask, Method, Payoff, Rows, Solver};
 use crate::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, StreetSizes, TreeConfig};
 use crate::Game;
 
@@ -76,7 +76,7 @@ fn game(ask: &Ask, board: &str, k: usize) -> Result<Game, String> {
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: 2500.0, cap: 1, ..Default::default() };
     for p in 0..2 {
         for st in 0..3 {
-            cfg.sizes[p][st] = StreetSizes { bet: vec![75.0], allin: st == 2, ..Default::default() };
+            cfg.sizes[p][st] = StreetSizes { bet: if cfg.board.len() == 3 && st == 1 { vec![] } else { vec![75.0] }, allin: st == 2, ..Default::default() };
         }
     }
     let r = ["AA,AKs,QJs,99", "KK,AQs,JTs,88"].map(|x| Range::parse(x).unwrap());
@@ -227,4 +227,222 @@ fn the_list_says_what_the_solvers_for_more_players_say() {
 
 fn multiway_plan_says(g: &multiway::solver::Game) -> Option<String> {
     crate::gpu_multiway_plan::unsupported(g)
+}
+
+// ---------------------------------------------------------------- the generated test
+
+/// Two suits twice each, three of a suit (two ways), four, two pairs of suits alike, trips.
+const TURNS: [&str; 6] = ["Ks8s4d7d", "Ks7s2s4d", "8s6s5s2c", "8s6s5s2s", "KsKh4d7c", "7s7h7d2c"];
+const FLOPS: [&str; 2] = ["Ks8s4d", "9s7s5s"];
+
+/// Combinations of `asks` (by value of each part) in which every two values that go together somewhere meet twice.
+fn pairs(asks: &[[usize; 9]]) -> Vec<[usize; 9]> {
+    let two = |i: &[usize; 9]| -> Vec<[usize; 4]> { (0..9).flat_map(|a| (a + 1..9).map(move |b| (a, b))).map(|(a, b)| [a, i[a], b, i[b]]).collect() };
+    let mut left: std::collections::HashMap<[usize; 4], usize> = asks.iter().flat_map(two).map(|p| (p, 2)).collect();
+    let (mut out, mut x) = (vec![], 88172645463325252u64);
+    while !left.is_empty() {
+        // The best of some drawn at random, one of which has a pair that is missing.
+        let missing = *left.keys().min().unwrap();
+        let mut draw = |only: bool| loop {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let i = asks[x as usize % asks.len()];
+            if !only || i[missing[0]] == missing[1] && i[missing[2]] == missing[3] {
+                return i;
+            }
+        };
+        let some: Vec<_> = (0..40).map(|n| draw(n == 0)).collect();
+        let best = some.into_iter().max_by_key(|i| two(i).iter().filter(|p| left.contains_key(*p)).count()).unwrap();
+        for p in two(&best) {
+            if let Some(n) = left.get_mut(&p) {
+                *n -= 1;
+                if *n == 0 {
+                    left.remove(&p);
+                }
+            }
+        }
+        out.push(best);
+    }
+    out
+}
+
+/// What a game says of its answer, in shares of what the pot is worth: EVs and gains.
+type Said = ([f64; 2], [f64; 2]);
+
+fn said(g: &Game) -> Said {
+    let unit = if g.payoff.is_some() { 8.0 } else { g.cfg.pot };
+    let (ev, gain) = match g.trust_readout() {
+        Some(r) => ([r.ev_vs_read, r.ev_vs_free], [r.exploitability; 2]),
+        None => (g.ev_fast(), g.exploitability_per_player()),
+    };
+    (ev.map(|x| x / unit), gain.map(|x| x / unit))
+}
+
+fn apart(a: Said, b: Said) -> f64 {
+    (0..2).map(|p| (a.0[p] - b.0[p]).abs().max((a.1[p] - b.1[p]).abs())).fold(0.0, f64::max)
+}
+
+/// Solves the combinations `list` on `boards` with `run` and returns what is wrong. A solve on the suit-reduced tree is right when no left-out card had to be
+/// walked on its own, what it reports is what its answer has with every suit written out, it converges, and its EVs are those of the same game
+/// (payoff, folded cards, locks, read, bonus) solved plainly: f32, DCFR, the full tree. One answer for every storage and method.
+fn wrong(list: &[[usize; 9]], boards: &[&str], run: &(dyn Fn(&mut Game, u32) -> Result<(), String> + Sync), parallel: bool) -> Vec<String> {
+    use rayon::prelude::*;
+    use std::collections::HashMap;
+    let started = std::time::Instant::now();
+    // Three settings of each game: the board and what an ask does not tell apart.
+    let setting = |i: &[usize; 9]| {
+        let part = i[2] + 3 * (i[3] + 4 * (i[4] + 2 * (i[5] + 2 * i[6])));
+        let v = (i[0] + i[1] + i[7] + i[8]) % 3;
+        (part, v, boards[(part + 5 * v) % boards.len()], part * 5 + v * 7)
+    };
+    let short = if boards == FLOPS { 3 } else { 1 };
+    let mut games: Vec<_> = list.iter().map(|i| (setting(i), *i)).collect();
+    games.sort();
+    games.dedup_by_key(|g| (g.0 .0, g.0 .1));
+    let truth: HashMap<(usize, usize), Said> = games.par_iter().map(|((part, v, board, k), i)| {
+        let ask = Ask { reduced: false, ..ask_at([0, 0, i[2], i[3], i[4], i[5], i[6], 0, 0]) };
+        let mut g = game(&ask, board, *k).unwrap();
+        (0..1200 / short).for_each(|_| g.iterate());
+        ((*part, *v), said(&g))
+    }).collect();
+    eprintln!("{} games solved plainly, {:.0} s", truth.len(), started.elapsed().as_secs_f64());
+    let one = |i: &[usize; 9]| -> Result<[f64; 2], String> {
+        let (ask, (part, v, board, k)) = (ask_at(*i), setting(i));
+        let what = |why: String| format!("{ask:?} on {board}, setting {k}: {why}");
+        let mut g = game(&ask, board, k).map_err(what)?;
+        if !g.is_isomorphic() {
+            return Err(what("the tree is not reduced".into()));
+        }
+        let is = truth[&(part, v)];
+        let (mut says, mut done) = (said(&g), 0);
+        for more in [300, 1200, 4500].map(|n| n / short) {
+            run(&mut g, more).map_err(what)?;
+            (says, done) = (said(&g), done + more);
+            if off(&ask, says, is) <= 1.0 {
+                break;
+            }
+        }
+        if g.left_out_walks() > 0 {
+            return Err(what(format!("{} left-out cards walked on their own", g.left_out_walks())));
+        }
+        // (Written out, a free player starts again from the read: rnr.rs measures that one.)
+        let mut two_trees = 0.0;
+        if !ask.trust {
+            g.unshare_rivers();
+            g.expand_isomorphic();
+            assert!(!g.is_isomorphic());
+            two_trees = apart(says, said(&g));
+            if two_trees > 2e-5 {
+                return Err(what(format!("says {says:?}, written out {:?}", said(&g))));
+            }
+        }
+        let far = off(&ask, says, is);
+        if far > 1.0 {
+            return Err(what(format!("after {done} iterations EVs and gains {says:?}, solved plainly {is:?}")));
+        }
+        Ok([two_trees, far])
+    };
+    let results: Vec<_> = if parallel { list.par_iter().map(one).collect() } else { list.iter().map(one).collect() };
+    let most = results.iter().flatten().fold([0.0f64; 2], |m, r| std::array::from_fn(|i| m[i].max(r[i])));
+    eprintln!("{} combinations, {:.0} s, {} of them wrong; the others at most {:.1e} of the pot between what is reported and written out, {:.2} of the bar from the plain solve",
+        list.len(), started.elapsed().as_secs_f64(), results.iter().filter(|r| r.is_err()).count(), most[0], most[1]);
+    results.into_iter().filter_map(Result::err).collect()
+}
+
+/// How far `says` is from the plain solve's `is`, 1 the most there may be. Gains: 0.4 % of the pot (forgetting the folded cards costs 0.8 % on these
+/// turns), 1 % for the last iterate, which goes on moving (in the compact storage it stays about 0.5 % from the answer). A bonus is not in the
+/// gains the readers give, so with one they say nothing. EVs: the same, and 1 % where two right answers can have different ones (tournament
+/// payoffs, a bonus: not a game of what one wins the other loses).
+fn off(ask: &Ask, says: Said, is: Said) -> f64 {
+    let most = |s: Said| s.1[0].max(s.1[1]);
+    let bar = if ask.sums { 0.004 } else { 0.01 };
+    let ev = (0..2).map(|p| (says.0[p] - is.0[p]).abs()).fold(0.0, f64::max);
+    let gain = if ask.bonus { 0.0 } else { (most(says) - most(is)) / bar };
+    gain.max(ev / if ask.bonus || ask.payoff == Payoff::Tournament { 0.01 } else { bar })
+}
+
+/// Features together on the CPU, on turns with matching suits: every two; or, `some` (n, k), each n-th combination from the k-th on, and with all of
+/// them every two on flops.
+fn on_the_cpu(some: Option<(usize, usize)>) {
+    // (What is known to go wrong is on `untested`; once none of it does, it comes off.)
+    let (known, can): (Vec<_>, Vec<_>) = every().filter(|&i| refusal(&ask_at(i), Solver::Cpu).is_none()).partition(|&i| untested(&ask_at(i)).is_some());
+    let of = |v: &[[usize; 9]]| some.map(|(n, k)| v.iter().copied().skip(k).step_by(n).collect::<Vec<_>>());
+    let list = of(&can).unwrap_or_else(|| pairs(&can));
+    eprintln!("{} of {} combinations are on the list, {} solved here; {} known to go wrong", can.len() + known.len(), every().count(), list.len(), known.len());
+    let run = |g: &mut Game, n| {
+        (0..n).for_each(|_| g.iterate());
+        Ok(())
+    };
+    let mut bad = wrong(&list, &TURNS, &run, true);
+    if let Some(known) = of(&known) {
+        if some == Some((1, 0)) {
+            bad.extend(wrong(&pairs(&can), &FLOPS, &run, true));
+        }
+        assert!(known.is_empty() || !wrong(&known, &TURNS, &run, true).is_empty(), "mended: take them off `support::untested`");
+    }
+    bad.iter().for_each(|b| eprintln!("WRONG {b}"));
+    assert!(bad.is_empty(), "{} of {} wrong, the first: {}", bad.len(), list.len(), bad[0]);
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "hundreds of solves")]
+fn features_solve_together_on_reduced_trees() {
+    on_the_cpu(all_of_them().then_some((1, 0)));
+}
+
+#[test]
+#[ignore = "nightly: thousands of solves (ci.yml runs the nightly_ tests on its schedule)"]
+fn nightly_every_combination_solves_on_reduced_trees() {
+    // A fifth a night, all of them in five; at once (about an hour): the test above with THETA_EVERY_COMBINATION=1.
+    let day = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs() as usize / 86_400;
+    on_the_cpu(Some((5, day % 5)));
+}
+
+/// The test above sees a solver that lets suit twins part, and one that forgets the rake or the folded cards.
+#[test]
+#[cfg_attr(miri, ignore = "dozens of solves")]
+fn a_solver_that_forgets_a_feature_is_seen() {
+    let on = |bunching, payoff| [0usize, 0, payoff, bunching, 0, 0, 0, 0, 0];
+    let wrongs = |i, run: &(dyn Fn(&mut Game, u32) -> Result<(), String> + Sync)| wrong(&[i], &TURNS, run, true).pop().unwrap_or_default();
+    let solve = |g: &mut Game, n| (0..n).for_each(|_| g.iterate());
+    let plant = wrongs(on(0, 2), &|g, n| { solve(g, n); crate::twins_tests::part(g); Ok(()) });
+    assert!(plant.contains("walked on their own"), "{plant}");
+    let plant = wrongs(on(0, 1), &|g, n| {
+        let rake = std::mem::take(&mut g.rake_fraction);
+        solve(g, n);
+        g.rake_fraction = rake;
+        Ok(())
+    });
+    assert!(plant.contains("solved plainly"), "{plant}");
+    let plant = wrongs(on(1, 0), &|g, n| {
+        let folded = g.t.bunching.take();
+        solve(g, n);
+        g.t.bunching = folded;
+        Ok(())
+    });
+    assert!(plant.contains("solved plainly"), "{plant}");
+}
+
+/// The same on every GPU kernel here. (The split solves the tree written out.)
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU drivers cannot run under Miri")]
+fn features_solve_together_on_every_gpu_kernel() {
+    use crate::each_device::{devices, iterate_on, TestDevice};
+    use theta_runtime::device::Kernel;
+    for d in devices() {
+        let on = match d {
+            TestDevice::Gpu(Kernel::MetalSubtree) => Solver::MetalSubtree,
+            TestDevice::Gpu(Kernel::MetalBf) => Solver::MetalBreadth,
+            TestDevice::Gpu(Kernel::Cubecl) => Solver::Cubecl,
+            _ => continue,
+        };
+        // (Exact bunching has the tree written out for a GPU: `keeps_reduced`.)
+        let can: Vec<_> = every().filter(|&i| i[3] != 2 && [on, Solver::Cpu].iter().all(|&s| refusal(&ask_at(i), s).is_none())).collect();
+        let list = if all_of_them() { can.clone() } else { pairs(&can) };
+        eprintln!("{on:?}: {} combinations are on the list, {} solved here", can.len(), list.len());
+        let bad = wrong(&list, &TURNS, &|g, n| iterate_on(d, g, n), false);
+        assert!(bad.is_empty(), "{on:?}: {} of {} wrong: {bad:#?}", bad.len(), list.len());
+    }
 }

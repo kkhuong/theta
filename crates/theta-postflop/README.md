@@ -460,7 +460,7 @@ CPU walks the few top nodes (`top_walk`), with every unit root as a leaf (the GP
 `gpu_share` is the GPU's fraction of the units' terminal work; units are dealt largest first to the side with the
 lower load per share. `None` calibrates: iterations 2-8 bisect the share by whether the CPU, having walked its units, still waits
 for the GPU (more than 0.1 ms or 5 % of its time: the share goes down, else up); fixed from iteration 9. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
-`split_refusal(&game)` checks without building. Refused: no Metal device, what the subtree kernel refuses (exact
+`support::refusal(&Ask::of(&game), Solver::Split)` checks without building. Refused: no Metal device, what the subtree kernel refuses (exact
 bunching, locks, 16-bit), one unit. Compact storage runs too: 8-bit top rows are decoded, updated and encoded by the
 CPU's top walk. Rows the CPU updates keep their scales in the nodes (`write_back_keeping`); a re-split loads every row
 into the GPU's buffers (`load_from_game`); copied rows (an arena under one 16 KB page) get the top rows after each top
@@ -483,8 +483,8 @@ Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over
 
 The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
 CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan (SPIR-V) through its wgpu runtime on Linux and Windows, or on a Mac its own Metal
-runtime (no wgpu in a Mac build since 2026-12-24). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
-it takes, suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
+runtime (no wgpu in a Mac build since 2026-12-24). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare` (which games
+it takes, by the one list `support.rs`; suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
 (node and top tables, sweep layouts, terminal coefficients via `terminal_coefs`, the reduced tree's mirror tables).
 `CubeclSolver::new(&mut game)`, `iterate(n)`, `sync_strategy_sums`, `finish` (each returns the device's error, if any);
 rows go to the device and back in chunks of at most 32 MB. Tests: `gpu_cubecl` (against the CPU and native Metal) and
