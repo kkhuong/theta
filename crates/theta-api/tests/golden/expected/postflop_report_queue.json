@@ -779,7 +779,7 @@
               }
             }
           },
-          "accuracy_of": "mean gain",
+          "accuracy_of": "largest gain",
           "settle": true,
           "time_limit": "<masked>"
         },
@@ -943,7 +943,7 @@
         "flops_by_storage": {
           "f32": 2
         },
-        "accuracy_of": "mean gain",
+        "accuracy_of": "largest gain",
         "least_exact": {
           "flop": "As8s3d",
           "exploitability_pct": 0.102908272,
@@ -1397,7 +1397,7 @@
               }
             }
           },
-          "accuracy_of": "mean gain",
+          "accuracy_of": "largest gain",
           "settle": true,
           "time_limit": "<masked>"
         },
@@ -1561,7 +1561,7 @@
         "flops_by_storage": {
           "f32": 2
         },
-        "accuracy_of": "mean gain",
+        "accuracy_of": "largest gain",
         "least_exact": {
           "flop": "As8s3d",
           "exploitability_pct": 0.102908272,

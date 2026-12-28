@@ -412,6 +412,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). The final sampling has iterations deals. |
 | `bets` | object |  |  | Bet tree of the postflop solves, both players: sizes in % of the pot. |
 | `target_pct` | number |  | `2.0` | Each postflop solve stops at this exploitability (% of the pot) ... |
+| `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What target_pct is held against in each postflop solve for chips (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Under a tournament model (tournament) it is always the larger. |
 | `max_iterations` | integer |  | `60` | ... or after this many iterations. |
 | `min_frequency` | number |  | `0.002` | Ends reached in fewer deals than this share are not solved: they take the mean table of the solved ends with the same role (in or out of position) and stack-to-pot class. |
 | `floor` | number |  | `0.002` | Every combo enters the solved ranges with at least this weight, so that hands that do not reach the end yet still get a postflop value. |
@@ -943,6 +944,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). The final sampling has iterations deals. |
 | `bets` | object |  |  | Bet tree of the postflop solves, both players: sizes in % of the pot. |
 | `target_pct` | number |  | `2.0` | Each postflop solve stops at this exploitability (% of the pot) ... |
+| `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What target_pct is held against in each postflop solve for chips (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Under a tournament model (tournament) it is always the larger. |
 | `max_iterations` | integer |  | `60` | ... or after this many iterations. |
 | `min_frequency` | number |  | `0.002` | Ends reached in fewer deals than this share are not solved: they take the mean table of the solved ends with the same role (in or out of position) and stack-to-pot class. |
 | `floor` | number |  | `0.002` | Every combo enters the solved ranges with at least this weight, so that hands that do not reach the end yet still get a postflop value. |
@@ -1294,7 +1296,7 @@ HRC's import from a Hold'em Manager 2 or PokerTracker 4 database, without the da
 
 ## postflop_solve
 
-Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (flop, turn or river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet sizes per street and player (% of the pot, raises % of the pot after calling, "a" all-in, donk bets, cap, all-in threshold). Iterates until exploitability is at most accuracy % of the pot or max_iterations. Returns the game value of each player (chips of the pot), exploitability (the average of the two players' gains, which the solve stops on), weaker_side (the player whose strategy is the less exact, and how much the other could still win against it), worst_gain (that other player), the root's strategy (actions, frequencies, EVs, a 13x13 grid) and a handle: postflop_node, postflop_lock, postflop_save and upi take it. The spot stays in memory until postflop_close.
+Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (flop, turn or river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet sizes per street and player (% of the pot, raises % of the pot after calling, "a" all-in, donk bets, cap, all-in threshold). Iterates until every player's mistake is within accuracy % of the pot (or their average: accuracy_of) or max_iterations. Returns the game value of each player (chips of the pot), exploitability (the average of the two players' gains), weaker_side (the player whose strategy is the less exact, and how much the other could still win against it), worst_gain (that other player), the root's strategy (actions, frequencies, EVs, a 13x13 grid) and a handle: postflop_node, postflop_lock, postflop_save and upi take it. The spot stays in memory until postflop_close.
 
 `theta --json call postflop_solve '{..}'` · `POST /api/postflop_solve` · MCP tool `postflop_solve`
 
@@ -1319,7 +1321,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" \| "both" |  | `"auto"` | gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for chip EV or tournament payoffs, without bunching or with method marginal or exact (separable: the CPU) (the suit-isomorphic tree as the CPU builds it; the full tree with exact bunching or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with exact bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, lowmem / compact / 16bit, nodelocks; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the CPU (nodelocked: the device of the same tree without nodelocks), and run.device_note says so. A solve after postflop_lock or postflop_play_as_model is chosen again, for its nodelocked class. run.device is where the solve ran. |
 | `gpu_share` | number |  |  | device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used. |
 | `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills the blinds, rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
-| `accuracy` | number |  |  | Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5). |
+| `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What the accuracy is held against with two players. "largest gain": the solve stops when every player's mistake is within the accuracy (what the player could still win by switching to the best response). "mean gain": it stops when the average of the two is, as every solve did until 2026-12-28: fewer iterations, and one player's mistake can then be up to twice the accuracy. The answer always has both numbers (exploitability_pct is the average, worst_gain the largest). Pio's own algorithms and its text commands stop by the average whatever is set here, as Pio does; pots with three and more players by the largest gain. |
+| `accuracy` | number |  |  | Stop when both players' mistakes (accuracy_of) are at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5). |
 | `max_iterations` | integer |  |  | Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  | Measure exploitability every this many iterations (default: adaptive, 10 to 50). |
 | `check_timing` | "predict" \| "fixed" |  |  | Without check_every: predict (the default, else THETA_CHECK_TIMING) leaves out the checks before the target the exploitability trend predicts (the same stopping check or a later one, never an earlier one); fixed checks after every chunk of a quarter of the iterations, 10 to 50 (as before 2026-12-22). |
@@ -1554,6 +1557,7 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. |
 | `partial` | boolean |  | `false` | Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
 | `unlock` | boolean |  | `false` | Unlock the node instead. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
 | `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  |  | Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
@@ -2125,7 +2129,7 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `spot` | object | yes |  | postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick. |
+| `spot` | object | yes |  | postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), accuracy_of ("largest gain": each flop stops when both players' mistakes are within the accuracy; "mean gain": when their average is), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick. |
 | `flops` | any |  |  | "flops44" (default: 44 flops weighted to stand for all 22100), "quick" (13 of them), "flops1755" (every strategically different flop, weighted), "subsetN" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. "subset47", "subset95", "subset184": theta's own subsets), or a list of flops ["Kh7d2c", ...] (weight 1 each) or [[flop, weight], ...]. |
 | `limit` | integer |  |  | Only the first N flops (the heaviest first for flops44). |
 | `estimate_only` | boolean |  | `false` | Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory. |
@@ -2164,6 +2168,7 @@ Review the hero's decisions in hand histories against theta's solves (My Hands):
 | `max_push_bb` | number |  | `15` | Grade preflop push/call decisions up to this effective stack (bb). |
 | `postflop` | boolean |  | `true` | Solve heads-up flops and grade the hero's postflop decisions. |
 | `max_postflop` | integer |  | `12` | At most this many postflop spots are solved (the most recent hands first). |
+| `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What the accuracy is held against with two players. "largest gain": the solve stops when every player's mistake is within the accuracy (what the player could still win by switching to the best response). "mean gain": it stops when the average of the two is, as every solve did until 2026-12-28: fewer iterations, and one player's mistake can then be up to twice the accuracy. The answer always has both numbers (exploitability_pct is the average, worst_gain the largest). Pio's own algorithms and its text commands stop by the average whatever is set here, as Pio does; pots with three and more players by the largest gain. |
 | `accuracy` | number |  | `1.5` | Postflop solves: % of the pot. |
 | `max_iterations` | integer |  | `200` | Postflop solves: iterations at most (the time budget). |
 | `ranges` | object |  |  | Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet. |
@@ -2255,6 +2260,7 @@ Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with
 | `max_bets` | integer |  | `2` | Bet sizes kept per slot (all-in counts as one). |
 | `max_raises` | integer |  | `1` | First-raise sizes kept per slot (all-in counts as one). |
 | `rounds` | integer |  | `2` | Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What the accuracy is held against with two players. "largest gain": the solve stops when every player's mistake is within the accuracy (what the player could still win by switching to the best response). "mean gain": it stops when the average of the two is, as every solve did until 2026-12-28: fewer iterations, and one player's mistake can then be up to twice the accuracy. The answer always has both numbers (exploitability_pct is the average, worst_gain the largest). Pio's own algorithms and its text commands stop by the average whatever is set here, as Pio does; pots with three and more players by the largest gain. |
 | `accuracy` | number |  |  | Every solve's target, % of the pot (default: the spot's, else 0.5). |
 | `max_iterations` | integer |  |  |  |
 | `min_use` | number |  | `0.002` | Sizes used less than this share of the slot's decisions are dropped before any measure. |
@@ -2270,7 +2276,7 @@ Study patterns of one spot family for agents: how c-bet (and lead) frequency and
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `spot` | object | yes |  | The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75). |
+| `spot` | object | yes |  | The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, accuracy_of, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75). |
 | `flops` | any |  |  | The flops: "flops44" (default, 44 weighted flops standing for all 22100), "quick" (13), "subsetN" (e.g. "subset95": N of the 1,755 strategically different flops in proportion to weight), "flops1755" (all of them), or a list ["Kh7d2c", ...] or [[flop, weight], ...]. As postflop_report. |
 | `limit` | integer |  |  | Only the first N flops. |
 | `sizes` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The bet menu, as postflop_report's sizes. |
@@ -2436,6 +2442,7 @@ Exploit view of a solved heads-up postflop spot (theta's kernel): at a decision,
 | `hero` | "oop" \| "ip" |  |  | Who exploits. Default: the player with no locks (the other one's locks are the read). |
 | `trust` | number \| null |  |  | How far to trust the read: 1 maximal exploit, 0 equilibrium. Without trust and sweep: the dial is turned off (the plain locked game). |
 | `sweep` | boolean \| array of number |  |  | true for the levels 1, 0.9, 0.8, 0.7, 0.5, 0.25, 0, or a list of levels: each is solved in turn, warm-started from the last, and its readout kept. The spot ends at the last level. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
 | `accuracy` | number |  | `0.5` | Solve each level until the trust game's exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  | `1000` | Iterations at most per level (0: set the level only). |
 | `check_every` | integer |  |  |  |
@@ -2451,6 +2458,7 @@ Solve an open postflop spot further as it stands (its locks and trust level): af
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
 | `accuracy` | number |  | `0.5` | Until exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  | `1000` |  |
 | `check_every` | integer |  |  |  |
@@ -2487,6 +2495,7 @@ Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if thi
 | `leak` | "overfold" \| "overcall" \| "underbluff" \| "passive" |  | `"overfold"` | overfold: calls become folds, lowest call EV over the fold first (GTO Wizard's overfold ladder). overcall: folds become calls, highest call EV first. underbluff: bets and raises with the least equity become checks (folds facing a bet). passive: bets and raises become checks or calls, the smallest EV gain of the bet first (100 points: never bets or raises here). |
 | `steps` | array of number |  | `[5,10,20]` | Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied). |
 | `earlier_at_theory` | boolean |  | `true` | Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
 | `accuracy` | number |  | `0.5` | Each step solves until exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  |  | Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river. |
 | `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>. |
@@ -2526,6 +2535,7 @@ Play vs theta: start a heads-up no-limit hold'em session against theta (study an
 | `ante_mode` | "from_stack" \| "on_top" |  | `"from_stack"` | custom: from_stack: the ante comes out of stack_bb; on_top: it is added to it. |
 | `time_ms` | integer |  | `10000` | theta's thinking budget per decision (100 to 10000 ms). |
 | `iterations` | integer |  |  | Fixed solver iterations per postflop solve instead of time: reproducible play. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What the accuracy is held against with two players. "largest gain": the solve stops when every player's mistake is within the accuracy (what the player could still win by switching to the best response). "mean gain": it stops when the average of the two is, as every solve did until 2026-12-28: fewer iterations, and one player's mistake can then be up to twice the accuracy. The answer always has both numbers (exploitability_pct is the average, worst_gain the largest). Pio's own algorithms and its text commands stop by the average whatever is set here, as Pio does; pots with three and more players by the largest gain. |
 | `first_button` | "human" \| "theta" |  | `"human"` |  |
 | `duplicate` | boolean |  | `false` | Deal each deck twice with the cards swapped (lower variance). |
 | `seed` | integer |  |  | Random seed of the deals and theta's choices (default: from the clock). |
@@ -2726,6 +2736,7 @@ Play as model on a solved heads-up postflop spot (theta's kernel): lock a player
 | `aggressor` | "oop" \| "ip" \| "none" |  | `"none"` | Who made the last raise before the spot's first street (the preflop raiser): his first bet there is a c-bet, the other's a lead. none: every first bet is a stab. |
 | `streets` | array of ("flop" \| "turn" \| "river") |  |  | Only these streets (default: all). |
 | `off` | boolean |  | `false` | Remove the model's locks (the player's own node locks stay). |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
 | `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  |  | 0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |

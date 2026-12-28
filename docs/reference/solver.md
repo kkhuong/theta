@@ -28,7 +28,8 @@ button), and locking a range at a decision so the other players adapt (`Solver::
 
 ## How it is checked
 
-**When a solve stops:** 2-way on the average of the two players' gains, 3+ way on the worst player's. Why, what was given up and when to look at it again:
+**When a solve stops:** when each player's gain is within the accuracy, any number of players; 2-way also on the average of the two where `accuracy_of` says `"mean gain"`
+(every 2-way solve until 2026-12-28; what the change costs: `results/stop_rule_2026-12-28`). The thoughts before it:
 [design note](../design/two_way_accuracy_2026-12-25.md).
 
 Against HRC itself, not just against poker sense. `re/harness` runs HRC's own classes

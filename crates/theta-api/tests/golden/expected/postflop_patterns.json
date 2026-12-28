@@ -706,7 +706,7 @@
                 "raise": ""
               }
             },
-            "accuracy_of": "mean gain"
+            "accuracy_of": "largest gain"
           },
           "size_menu": null
         },

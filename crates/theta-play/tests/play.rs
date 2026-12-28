@@ -2,7 +2,7 @@
 //! Long matches (self-play, fixed bots) are `#[ignore]`d: `cargo test --release -p theta-play
 //! --test play -- --ignored --nocapture` (results/play_2026-12-14.md).
 
-use theta_runtime::gains::Rule;
+use theta_runtime::gains::{Rule, Target};
 use serde_json::json;
 use theta_play::session::{Session, Settings, HUMAN, THETA};
 use theta_play::{auto_move, rules::Move};
@@ -281,7 +281,10 @@ fn a_nan_payoff_ends_the_solve_with_an_error() {
     let (root, r) = (river_root(), wide());
     let mut exact = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
     assert!(break_first_fold(&mut exact.game.root));
-    assert!(exact.solve(0.1, 200, None).unwrap_err().contains("the exploitability is NaN"));
+    for (rule, what) in [(Rule::Average, "the exploitability is NaN"), (Rule::Worst, "best-response gain (1 of 2) is NaN")] {
+        let e = exact.solve(Target { pct: 0.1, rule }, 200, None).unwrap_err();
+        assert!(e.contains(what), "{e}");
+    }
     assert_eq!(exact.game.iteration, 10);
     let menu = Menu { bets: vec![0.75], raises: vec![0.6], cap: 2 };
     let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_: &Table| 0.0);

@@ -73,6 +73,8 @@ is the weaker one; could the villain, the hero's. **Nodelocks** are kept: a gain
 - PioSolver-style text commands stay as they are, to the byte: other programs read them.
 - A saved file: if the worst gain is written, it is named, with the player, and older files open without it.
 
+**2026-12-27: decided otherwise by the owner.** Two-player solves stop when each player's gain is within the accuracy (`accuracy_of: "largest gain"`), and the average stays as a choice (`"mean gain"`). `exploitability` is still the average. The measurement asked for below: `results/stop_rule_2026-12-28`.
+
 ## When to look at it again
 
 Any of these is a reason:

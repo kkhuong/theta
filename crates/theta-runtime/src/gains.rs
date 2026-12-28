@@ -32,10 +32,10 @@ pub enum Rule {
     Worst,
 }
 
-/// The rule where a call names none: the one place that says it.
+/// The rule where a call names none (the owner, 2026-12-27): the one place that says it.
 impl Default for Rule {
     fn default() -> Rule {
-        Rule::Average
+        Rule::Worst
     }
 }
 

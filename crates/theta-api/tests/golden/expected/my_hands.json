@@ -79,7 +79,7 @@
                 },
                 "cap": 2,
                 "accuracy": 10.0,
-                "accuracy_of": "mean gain",
+                "accuracy_of": "largest gain",
                 "max_iterations": 15,
                 "small_blind": 100.0,
                 "big_blind": 200.0,

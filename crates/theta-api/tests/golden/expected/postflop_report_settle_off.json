@@ -635,7 +635,7 @@
             }
           },
           "settle": false,
-          "accuracy_of": "mean gain"
+          "accuracy_of": "largest gain"
         },
         "in_short": {
           "oop": {
@@ -788,7 +788,7 @@
         "flops_by_storage": {
           "f32": 2
         },
-        "accuracy_of": "mean gain",
+        "accuracy_of": "largest gain",
         "least_exact": {
           "flop": "Kh7d2c",
           "exploitability_pct": 0.122014524,

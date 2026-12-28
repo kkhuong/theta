@@ -36,6 +36,8 @@ Options:
           Tournament: level length in hands
       --resolve <RESOLVE>
           How theta answers bet sizes its solve lacks: resolve (safe, default), refined, unsafe
+      --accuracy-of <ACCURACY_OF>
+          When theta's solves are exact enough: largest-gain (every player's mistake within the target) or mean-gain (their average) [possible values: largest-gain, mean-gain]
   -h, --help
           Print help
 --- stderr
