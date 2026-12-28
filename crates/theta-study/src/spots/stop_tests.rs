@@ -126,3 +126,41 @@ fn a_solve_that_has_arrived_goes_no_further_than_its_first_look() {
         close(&json!({"handle": h})).unwrap();
     }
 }
+
+/// A GPU that fails at the start, midway, at the last iteration or when its rows come back for a check: nothing of its rows is in the answer, which is the CPU's
+/// to the bit and says so; where the GPU was required it is an error. (`theta-api/tests/gpu.rs` has the same for Metal, whole calls.)
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+#[test]
+fn a_gpu_that_fails_leaves_nothing_in_the_answer() {
+    use theta_postflop::gpu_fault::{inject, Fault::*};
+    if !gpu_ready() {
+        eprintln!("no GPU: skipped");
+        return;
+    }
+    for more in [json!({}), json!({"low_memory": true})] {
+        let args = |device: &str| {
+            let mut a = with(json!({"accuracy": 0, "max_iterations": 40, "device": device}));
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            a
+        };
+        let failing = |skip: u32, fault, device: &str| {
+            inject(Some((skip, fault)));
+            let r = solve(&args(device));
+            assert_eq!(inject(None), None, "never reached: {fault:?} after {skip}");
+            r.map(|o| o.json)
+        };
+        let cpu = answer(&args("cpu"), quiet);
+        assert_eq!(answer(&args("gpu"), quiet)["run"]["device"], "gpu");
+        for (skip, fault) in [(0, Error), (0, Silent), (2, LateError), (2, Silent), (3, Error), (1, CopyBack)] {
+            let r = failing(skip, fault, "gpu").unwrap_or_else(|e| panic!("{fault:?} after {skip}: {e}"));
+            let run = &r["run"];
+            assert_eq!((&run["device"], run["iterations"].as_u64(), &run["gpu_failure"]["device"]), (&json!("cpu"), Some(40), &json!("gpu")), "{fault:?} after {skip}: {run}");
+            for k in ["game_value", "exploitability", "best_response", "gain", "iterations"] {
+                assert_eq!(r[k], cpu[k], "{fault:?} after {skip}: {k}");
+            }
+            assert_eq!(run["checks"], cpu["run"]["checks"]);
+            close(&json!({"handle": r["handle"]})).unwrap();
+        }
+        assert!(failing(1, Silent, "gpu_only").unwrap_err().contains("the GPU failed during the solve"));
+    }
+}
