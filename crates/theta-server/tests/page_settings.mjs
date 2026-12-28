@@ -135,6 +135,9 @@ eq('rare and cheap', verdicts([0.01, 0.99], [199.5, 200], 0, 1), ['close', 0.5])
 eq('the best one', verdicts([0, 1], [null, 200], 1, 1), ['best', 0]);
 eq('cheap goes by the pot in the EVs\' own unit', [postflopDeal({ hands: always, pot: 300, pot_value: 4 }, []).closeLoss, postflopDeal({ hands: always, pot: 300 }, []).closeLoss], [0.04, 3]);
 
+eq('a nodelocked call that loses is no best play', verdicts([0, 1, 0], [0, -5, 7], 1, 0.15, true), ['mistake', 12]);
+eq('nor a call the nodelock leaves out a mistake where it is best', verdicts([1, 0], [0, 4], 1, 0.15, true), ['best', 0]);
+
 // A hand of the quiz comes as often as it is dealt against the other range, not by the player's own reach alone.
 const often = (deal, is) => { const real = Math.random; let n = 0; try { for (let i = 0; i < 1000; i++) { Math.random = () => (i + 0.5) / 1000; n += is(deal()) ? 1 : 0; } } finally { Math.random = real; } return n; };
 const two = { hands: [{ ...hand('AhKh', 1, 1), ev_weight: 1, strategy: [1] }, { ...hand('7h7d', 1, 1), ev_weight: 4, strategy: [1] }] };

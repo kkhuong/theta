@@ -571,7 +571,8 @@ export function preflopPage() {
       const eqr = bdata || !preflopEqrShown() ? null : node.eq?.eqr?.[k] ?? null;
       return { w, s, aev, ev, aevBest, eq, eqr };
     });
-    quizData = needsBoard(d) && !bdata ? null : { cells, deco, who: seats[node.player], unit, dealt: dealtAt(spot, htree, node, last.nodes) };
+    const fixed = !!nodelockText(node) || !!spot?.args?.models?.seats?.[seats[node.player]]; // (the mix is typed in: the quiz grades by EV)
+    quizData = needsBoard(d) && !bdata ? null : { cells, deco, fixed, who: seats[node.player], unit, dealt: dealtAt(spot, htree, node, last.nodes) };
     if (quizData && cells.some((c) => c && c.aev?.some((v) => v != null))) actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     const sel = () => (isolated.length === 1 ? isolated[0] : null);
     const first = acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first';
@@ -1044,8 +1045,8 @@ export function preflopPage() {
   let quizData = null;
   function quiz() {
     if (!quizData) return;
-    const { cells, deco, who, unit: u, dealt } = quizData;
-    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt), unit: u });
+    const { cells, deco, fixed, who, unit: u, dealt } = quizData;
+    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt), unit: u, fixed });
   }
 
   /** What the hand tools (handtools.js) need to know about the page; see its header. */

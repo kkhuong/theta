@@ -1554,10 +1554,11 @@ export function postflopPage() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const at = node;
     const asked = { ...at, hands: await valued(at.hands || [], () => run('postflop_exploit', { handle, line: path })) };
+    const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
     if (node !== at) return;
     const deco = decoOf(node);
     const where = `${node.player} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
-    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board });
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board, fixed: !!node.locked || (!!model && model.player === node.player) });
   }
 
   /** The spot of the form without its board: what a flop report solves on every flop. */

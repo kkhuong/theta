@@ -664,17 +664,19 @@ pub fn quiz_schema() -> Value {
 /// Grades a choice: the frequency the solver gives it, the EV loss against the best action,
 /// and a verdict ("best": an action with the top EV played 5%+, or any action played 50%+;
 /// "good" (played 25%+), "ok" (5-25%), "close" (rare but costs < 1% of the pot), "mistake").
-fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64) -> Value {
+/// `fixed`: the decision is nodelocked, or its player plays as a model. Its mix is what was typed in, not an answer: the EV
+/// alone judges ("best", "close", "mistake"). The same rules as the app's trainer.js.
+fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) -> Value {
     let best = (0..evs.len()).filter(|&k| evs[k].is_finite()).max_by(|&x, &y| evs[x].partial_cmp(&evs[y]).unwrap()).unwrap_or(0);
     let mix_ev: f64 = strategy.iter().zip(evs).filter(|(_, e)| e.is_finite()).map(|(s, e)| s * e).sum();
     let loss = if evs[chosen].is_finite() && evs[best].is_finite() { (evs[best] - evs[chosen]).max(0.0) } else { 0.0 };
     let f = strategy[chosen];
     let top = loss <= 1e-9;
-    let verdict = if top && f >= 0.05 || f >= 0.5 {
+    let verdict = if fixed && top || !fixed && (top && f >= 0.05 || f >= 0.5) {
         "best"
-    } else if f >= 0.25 {
+    } else if !fixed && f >= 0.25 {
         "good"
-    } else if f >= 0.05 {
+    } else if !fixed && f >= 0.05 {
         "ok"
     } else if pot > 0.0 && loss < 0.01 * pot {
         "close"
@@ -760,7 +762,10 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
             evs = crate::spots::best_values(h, path, &combo_name(i))?;
         }
         // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
-        let g = grade(&strategy, &evs, k, n["pot_value"].as_f64().or_else(|| n["pot"].as_f64()).unwrap_or(0.0));
+        // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
+        let modelled = n["handle"].as_str().and_then(crate::spots::as_model::player).is_some_and(|m| (m == 0) == (p == "oop"));
+        let fixed = n["locked"] == json!(true) || modelled;
+        let g = grade(&strategy, &evs, k, n["pot_value"].as_f64().or_else(|| n["pot"].as_f64()).unwrap_or(0.0), fixed);
         text = format!(
             "{}\nYou: {} -> {} (solver plays it {:.0}%, EV loss {:.2}). Solver: {}",
             text,
@@ -773,6 +778,9 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
         out["strategy"] = json!(strategy.iter().map(|x| round(*x, 4)).collect::<Vec<_>>());
         out["action_ev"] = json!(evs.iter().map(|x| round(*x, 3)).collect::<Vec<_>>());
         out["grade"] = g;
+        if fixed {
+            out["note"] = json!("this decision is nodelocked or played as a model: the choice is graded by its EV loss alone, not by the mix");
+        }
     }
     Ok(Output { json: out, text })
 }
@@ -1951,12 +1959,12 @@ mod tests {
 
     #[test]
     fn grading_rules() {
-        let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0);
+        let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0, false);
         assert_eq!(g["verdict"], "mistake");
         assert_eq!(g["ev_loss"], 2.0);
-        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0)["verdict"], "close");
-        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0)["verdict"], "best");
-        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0)["verdict"], "ok");
+        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false)["verdict"], "close");
+        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false)["verdict"], "best");
+        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false)["verdict"], "ok");
     }
 
     /// A report against a model is shared, but not for a partly trusted read.

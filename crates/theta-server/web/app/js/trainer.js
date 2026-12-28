@@ -3,32 +3,34 @@
 // your EV loss and a verdict; Space or Enter deals the next. The session score (hands, verdicts,
 // total EV lost) is kept in this browser.
 //
-//   openTrainer({ title, deal: () => hand | null, unit, board })
+//   openTrainer({ title, deal: () => hand | null, unit, board, fixed })   fixed: the decision is nodelocked, or its player plays as a model
 //   hand: { label, cards?: "AhKh" | null, note, actions: decorated actions, strategy: [per action index],
 //           aev: [per action index], closeLoss: EV under which a rare action counts as "close" }
 //
 // Verdicts (the same rules as the postflop_quiz operation): best (an action with the top EV played
 // 5%+, or any action played 50%+), good (25%+), ok (5-25%), close (rarer, but loses less than
 // closeLoss: 1% of the pot postflop), mistake. An action without an EV is no free one: rarely played, it is a mistake (postflop.js gives
-// the hands of a quiz the value of actions the solve never plays, frequencies.js `valued`).
+// the hands of a quiz the value of actions the solve never plays, frequencies.js `valued`). At a `fixed` decision the mix is what was typed
+// in, not an answer: the EV alone judges (best, close, mistake).
 
 import { h, clear, fmt, icon, ICONS, store } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { dealtOf } from './simsmodel.js';
 
-export function grade(strategy, aev, chosen, closeLoss) {
+export function grade(strategy, aev, chosen, closeLoss, fixed = false) {
   let best = 0;
   for (let i = 1; i < aev.length; i++) if ((aev[i] ?? -Infinity) > (aev[best] ?? -Infinity)) best = i;
   const known = aev[chosen] != null && aev[best] != null;
   const loss = known ? Math.max(0, aev[best] - aev[chosen]) : 0;
   const f = strategy[chosen] ?? 0;
+  if (fixed) return { best, loss, known, frequency: f, verdict: !known ? 'mistake' : loss <= 1e-9 ? 'best' : loss < closeLoss ? 'close' : 'mistake' };
   const verdict = (known && loss <= 1e-9 && f >= 0.05) || f >= 0.5 ? 'best' : f >= 0.25 ? 'good' : f >= 0.05 ? 'ok' : known && loss < closeLoss ? 'close' : 'mistake';
   return { best, loss, known, frequency: f, verdict };
 }
 
-const VERDICT = { best: 'Best', good: 'Good: the solver mixes it', ok: 'OK: the solver plays it sometimes', close: 'Close: rare, but it costs little', mistake: 'Mistake' };
+const VERDICT = { best: 'Best', good: 'Good: the solver mixes it', ok: 'OK: the solver plays it sometimes', close: 'Close: it costs little', mistake: 'Mistake' };
 
-export function openTrainer({ title, deal, unit = 'bb', board = '' }) {
+export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = false }) {
   const score = store.get('trainer.score', { hands: 0, best: 0, good: 0, ok: 0, close: 0, mistake: 0, loss: 0 });
   const d = h('dialog', { class: 'dlg', style: { width: 'min(620px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body tr' });
@@ -57,7 +59,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '' }) {
   }
   function choose(i) {
     if (answered || !hand) return;
-    const g = grade(hand.strategy, hand.aev, i, hand.closeLoss ?? 0);
+    const g = grade(hand.strategy, hand.aev, i, hand.closeLoss ?? 0, fixed);
     answered = { chosen: i, ...g };
     score.hands += 1;
     score[g.verdict] += 1;
@@ -79,7 +81,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '' }) {
       if (answered && answered.chosen === a.index) b.classList.add('tr-chosen');
       return b;
     }));
-    const parts = [head, h('p', { class: 'small muted' }, answered ? '' : 'What do you do? Click an action or press 1–9.'), acts];
+    const parts = [head, h('p', { class: 'small muted' }, answered ? (fixed ? 'This decision is nodelocked or played as a model: your choice is graded by EV, not by the mix.' : '') : 'What do you do? Click an action or press 1–9.'), acts];
     if (answered) {
       const v = answered.verdict;
       parts.push(h('div', { class: `tr-verdict tr-${v}` }, h('b', null, VERDICT[v]),
