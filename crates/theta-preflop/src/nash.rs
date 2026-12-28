@@ -355,6 +355,16 @@ impl Valuation {
         self.fgs.as_ref()?.device_block()
     }
 
+    /// FGS's values of the next hands, for a file ([`fgs::known`]).
+    pub fn next_hands(&self) -> Option<fgs::known::Known> {
+        self.fgs.as_ref()?.known()
+    }
+
+    /// How many future hands FGS has simulated for this hand (0 where all of them were known).
+    pub fn simulated(&self) -> usize {
+        self.fgs.as_ref().map_or(0, |f| f.simulated())
+    }
+
     /// Equity of each player before the hand.
     pub fn start(&self, setup: &HandSetup) -> Result<Vec<f64>, String> {
         match &self.fgs {

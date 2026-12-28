@@ -906,6 +906,7 @@ impl Calculator {
                             v,
                         );
                     }
+                    self.simulated.fetch_add(items.len(), std::sync::atomic::Ordering::Relaxed);
                     let mut s = run.lock();
                     s.hands += items.len() as u64;
                     s.batches += 1;

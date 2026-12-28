@@ -176,6 +176,18 @@ a hand the board blocks. A file made with others is refused in words. The tables
 | `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form. **Nothing opens or solves by it** |
 | `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing sampled since the strategies were last reset or changed). Chip EV: chips times `parts_of_a_chip` / 100 (so chips, for a hand counted in 1/100); else the prizes' unit. The values at the ends, the regrets and the sums of values are in the same unit: plain chips would move one end in eight by a rounding of the single precision they are stored in. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
 
+**The values of FGS's next hands** (`next_hands`, at the top of the file's words; absent: there are none, or an older Theta wrote the file). What every hand that can follow this one is worth to each player, to the bit, as the solve had it: opening the file simulates none of them again.
+
+| Field of `next_hands` | What |
+|---|---|
+| `at`, `length`, `unpacked`, `hands` | the place of its zstd frame (behind the chunks), its bytes there and unpacked, how many hands |
+| `worked_out_from` | all that the values depend on: `method` (the number of the way they are worked out, `theta_preflop::fgs::known::METHOD`), `rules`, `parts_of_a_chip`; in those parts `stacks`, `big_blind`, `small_blind`, `ante`, `next_level`; `ante_type`, `straddle`, `dead_small_blind`, `moving_button`, `bet_caps`, `payouts`, `depth`, `depth_3way` |
+| `sha256` | of `worked_out_from` as it is written there, then of the unpacked frame |
+
+The frame, per hand in 64-bit little-endian words: players, 1 where nobody posts the small blind, the number of words of the bounties; the stacks (i64, parts of a chip); the bounties (f64: none, one amount, or one per seat and the factor); the values (f64). As byte planes: every first byte of the words, then every second, ...
+Only the hands right after this one are there: nothing asks for a later one once they are known. They are used where `worked_out_from` is what this Theta would work them out from, whatever computed them (processor or GPU); else, or where they are damaged, they are worked out again and `file_info.notes` says so and why.
+A file without them opens as ever and has them once it is saved again. An older Theta opens a file with them, names the field (`file_info.not_known_here`) and works them out. A viewer save and an `.hrcz` have none.
+
 ## What cannot be changed later
 
 A new field, model, storage or kind can always be added. A new program gives a file without it the value it had when there was none, written down in the reader and not taken from the defaults. What an older program does with a field it does not know:

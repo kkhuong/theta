@@ -387,6 +387,8 @@ simple postflop bet rules.
   A `.theta` file holds everything the hand was built from, defaults too (`settings.inputs`, [theta-format.md](reference/theta-format.md)):
   it opens as the same hand in a later Theta, and `hand_config` with its `path` gives the call that solves it again. Where this Theta
   values the stacks or the ends of the hand otherwise than the file, `load` says so with both numbers (`file_info.notes`).
+  Under FGS the file also holds what the next hands are worth, so it opens without simulating them again. A `.theta` from before 2026-12-28 and an
+  `.hrcz` do not: opening one takes as long as FGS took (minutes at a full table, depth 2); save it as `.theta` once and it is quick from then on.
   A whole-hand save names how its flops were valued (`engine.flopvalues`: `off`, `leafnet` or `realization`). A hand
   solved with flops checked down can be sampled more, also after a strategy reset. A leafnet or realization hand
   cannot: the file does not hold the flop values, so more sampling would check every flop down. Solve it again instead.

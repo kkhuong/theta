@@ -31,7 +31,10 @@ pub mod viewer;
 
 use edit::PostflopData;
 use std::io::{Read, Seek, Write};
+use theta_preflop::betting::HandSetup;
+use theta_preflop::fgs::known::{differences, worked_out_from, Known};
 use theta_preflop::mc::{buckets_of, Buckets, McSolver, NodeKind, Rng, Sampling};
+use theta_preflop::nash::EquityModel;
 use theta_save::{Body, Save};
 
 /// HRC's side of a [`Save`]: its files, its viewer saves, its edits and a solver from a saved hand.
@@ -137,8 +140,11 @@ fn solver(
     let (setup, model) = settings::hand_of(&save.settings)?;
     save.check_rows(setup.players())?;
     let subtree = settings::subtree_of(&save.settings, setup.players())?;
+    let (known, mut told) = next_hands(save, &setup, &model);
+    let from_the_file = known.is_some();
+    let tree = save.tree()?;
     let (mut solver, map) =
-        McSolver::from_tree(setup, model, &save.tree()?, abstraction, sampling, rng).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
+        theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, abstraction, sampling, rng)).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
             Some(_) => format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"),
             None => e,
         })?;
@@ -213,10 +219,26 @@ fn solver(
         }
     }
     solver.notes = save.notes.clone();
-    let mut told = Vec::new();
     if save.settings.get(theta_save::inputs::KEY).is_some() {
         told.extend(compare::starts(&solver, &save.equities("eqpre"))?);
         told.extend(ends.told(&solver));
     }
+    if from_the_file && solver.valuation.simulated() > 0 {
+        told.push("The file does not have all of its values of the next hands (FGS): the missing ones were worked out again.".into());
+    }
     Ok((solver, told))
+}
+
+/// FGS's values of the next hands the file holds, where they are this hand's; else what is said of them, and they are worked out again.
+fn next_hands(save: &Save, setup: &HandSetup, model: &EquityModel) -> (Option<std::sync::Arc<Known>>, Vec<String>) {
+    let why = match &save.next_hands {
+        None => return (None, Vec::new()),
+        Some(Ok(known)) => match worked_out_from(setup, model) {
+            Some(here) if here == known.from => return (Some(known.clone()), Vec::new()),
+            Some(here) => format!("belong to another setup or way of working them out (another {})", differences(&here, &known.from).join(", ")),
+            None => "belong to another hand: this one is not valued by FGS".into(),
+        },
+        Some(Err(why)) => format!("cannot be read ({why})"),
+    };
+    (None, vec![format!("The values of the next hands (FGS) in the file {why}. They were not used, but worked out again.")])
 }

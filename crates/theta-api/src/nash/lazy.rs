@@ -270,5 +270,5 @@ fn small_save(file: &Lazy) -> (Save, BTreeMap<usize, usize>) {
             SavedNode { parent: node.parent.and_then(|p| new_id.get(&p).copied()), actions: node.actions.clone(), body }
         })
         .collect();
-    (Save { settings: file.viewer.settings.clone(), state: file.viewer.state.clone(), nodes, notes: Default::default(), game: Value::Null }, new_id)
+    (Save { settings: file.viewer.settings.clone(), state: file.viewer.state.clone(), nodes, notes: Default::default(), game: Value::Null, next_hands: None }, new_id)
 }

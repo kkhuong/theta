@@ -14,6 +14,7 @@ pub mod groups;
 pub mod inputs;
 pub mod line;
 pub mod native;
+pub mod next_hands;
 pub mod report;
 pub mod setup;
 
@@ -88,6 +89,8 @@ pub struct Save {
     pub notes: Notes,
     /// The game in words ([`theta_preflop::named`]), Null where nobody spelled it out.
     pub game: Value,
+    /// FGS's values of the next hands, or why those in the file cannot be read; None: there are none (an `.hrcz` has no place for them).
+    pub next_hands: next_hands::Kept,
 }
 
 /// `pX`: kind in the low byte, then street (3 bits), all-in (1 bit) and
@@ -219,7 +222,7 @@ impl Save {
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
         // (The id before the copy: every later save of this solver is of the same solve.)
         solver.notes.id.get();
-        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null };
+        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null, next_hands: solver.valuation.next_hands().map(|k| Ok(k.into())) };
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
         save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver, save.settings.get(inputs::KEY).unwrap_or(&Value::Null)));

@@ -28,6 +28,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 pub mod gpu;
+pub mod known;
 pub mod review;
 
 const N: usize = NUM_CLASSES;
@@ -1388,6 +1389,8 @@ pub struct Calculator {
     mode: FgsMode,
     /// The device's part of the breadth-first valuation (`None`: all of it on the CPU).
     gpu: Option<std::sync::Arc<gpu::Run>>,
+    /// Future hands simulated so far ([`Self::simulated`]).
+    simulated: std::sync::atomic::AtomicUsize,
 }
 
 impl Calculator {
@@ -1399,7 +1402,7 @@ impl Calculator {
         next_level: Option<NextLevel>,
     ) -> Result<Self, String> {
         tables(template.compat)?;
-        Ok(Calculator {
+        let made = Calculator {
             payouts,
             depth,
             depth_3way,
@@ -1410,7 +1413,10 @@ impl Calculator {
             stopped: if STOP.with(|stop| stop.borrow().is_some()) { STOPPED } else { crate::interrupt::STOPPED },
             mode: mode(),
             gpu: gpu::current(),
-        })
+            simulated: Default::default(),
+        };
+        made.take_known();
+        Ok(made)
     }
 
     fn setup_at(&self, depth: usize, stacks: &[i64], skip_sb: bool) -> HandSetup {
@@ -1619,6 +1625,7 @@ impl Calculator {
         }
         let values = Self::checked((0..n).map(|p| solver.value(p, 0)).collect())?;
         self.cache[depth].lock().unwrap().insert(key, values.clone());
+        self.simulated.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(values)
     }
 

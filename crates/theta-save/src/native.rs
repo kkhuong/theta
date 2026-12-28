@@ -4,6 +4,7 @@
 //! ```text
 //! header (64 bytes, kind 0), the summary, the user's notes: `theta_runtime::stored::header`
 //! chunks: zstd frames, one after the other behind the summary
+//! FGS's values of the next hands, where there are some: one zstd frame ([`crate::next_hands`])
 //! directory: one zstd frame:
 //!     meta length u32 | meta (JSON) | tree | chunk table | node index
 //! ```
@@ -524,6 +525,12 @@ impl Save {
                 index.extend(len.to_le_bytes());
             }
         }
+        let known = self.next_hands.as_ref().and_then(|k| k.as_ref().ok());
+        if let Some((stored, words)) = known.map(|k| crate::next_hands::packed(k, offset)).transpose()?.flatten() {
+            writer.write_all(&stored).map_err(failed)?;
+            offset += stored.len() as u64;
+            meta[crate::next_hands::KEY] = words;
+        }
         let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
         let mut directory = Vec::with_capacity(
             meta.len() + chunk_table.len() + index.len() + 64 * self.nodes.len(),
@@ -544,6 +551,7 @@ impl Save {
         // Unpacked, and as numbers beside that: said before any of it is.
         let raw: u64 = index.chunks.iter().map(|c| u64::from(c.2)).sum();
         stored::fits(raw.saturating_mul(2), ": load with lazy and nodes shows it decision by decision without loading it")?;
+        let next_hands = crate::next_hands::read(&index.meta[crate::next_hands::KEY], &mut reader);
         let mut nodes = std::mem::take(&mut index.tree);
         // All chunks, read in order and decoded side by side.
         let failed = |e: std::io::Error| format!("the file ends early: {e}");
@@ -569,7 +577,7 @@ impl Save {
                 .ok_or_else(|| format!("node {id} points outside its chunk"))?;
             read_record(node, record).map_err(|e| format!("node {id}: {e}"))?;
         }
-        Ok(Save { notes: Notes { remarks: index.remarks.unwrap_or_default(), ..Notes::read(&index.meta) }, game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
+        Ok(Save { notes: Notes { remarks: index.remarks.unwrap_or_default(), ..Notes::read(&index.meta) }, game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes, next_hands })
     }
 }
 
@@ -764,6 +772,7 @@ mod tests {
             }],
             notes: Notes::default(),
             game: Value::Null,
+            next_hands: None,
         };
         for precision in [Precision::F32, Precision::Strategy16] {
             let back = round_trip(&save, precision);
@@ -805,6 +814,7 @@ mod tests {
             }],
             notes: Notes::default(),
             game: Value::Null,
+            next_hands: None,
         };
         let (a, b) = (save(1), save(2));
         std::thread::scope(|scope| {
