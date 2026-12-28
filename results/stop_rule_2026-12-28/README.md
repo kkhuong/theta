@@ -19,9 +19,16 @@ same check. Iterations repeat exactly; the times are one run each and good to so
 **What the average hid:** at its stop the two players' mistakes were 0.17 % of the pot apart in the median and 0.76 % at worst (target 0.5 %; 0.09 % and 0.41 % at 0.3 %). The
 larger mistake was above the target in the solves that now go on: up to 1.62 times it (JsTs8h, ICM: 0.81 % and 0.05 % at a target of 0.5 %).
 
-**Not in the table: storages without averages** (`low_memory`, `compact`). Their last iterate goes up and down, and the larger mistake is under the target more rarely than the
-average: on a small river (As7d2c9h4s, three hands a side) the average was under 0.5 % at 6 of 400 looks and the larger mistake at none in 20,000 iterations. Such a solve can run to
-its limit where it used to stop; it says so, with the storages that get nearer.
+**Storages without averages** (`low_memory`, `compact`), whose last iterate goes up and down, were measured apart: 12 usual spots (3 flops, 5 turns, 4 rivers, chips), to 0.5 %, both
+storages, the operation's own limits and spike guard (`last_iterate.mjs`, `last_iterate.tsv`). Of the 24 solves none ran to its limit and none was flagged as unstable. 19 stopped at
+the same look, 3 needed 25 % more iterations (all `low_memory` flops), 2 stopped a look earlier (the looks are planned by the number that is held); all together +1 % iterations and
++1 % time. By the average, the larger mistake at the stop was above 0.5 % once (QsQd6h: 0.65 %). It can go wrong all the same: on a toy river (As7d2c9h4s, three hands a side,
+asked for 0.000001 % with the early stop at 0.5 %) the average was under 0.5 % at 6 of 400 looks and the larger mistake at none in 20,000 iterations. Such a solve says so
+(`run.last_iterate_note`), with the storages that get nearer.
+
+**Under tournament prizes the accuracy bounds a player's own mistake, not the EVs.** One solve under FGS (QsQd6h, against a player model, CPU) stopped after 50 and after 400
+iterations: the larger mistakes were under 0.2 % of the pot, and the in-position player's EV was 1.5 % apart; the other one can be indifferent between plays that are worth very
+different prizes to him. For chips the EVs of two solves are at most the two larger mistakes apart (`theta-api/tests/ev_bound`).
 
 By street, payoff and storage: [table.md](table.md). Every solve: [rows.tsv](rows.tsv). Again: `measure.mjs` (its head says how).
 

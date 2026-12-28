@@ -477,14 +477,15 @@ fn the_cpu_worker_stays_on_the_cpu_where_auto_picks_the_gpu() {
 }
 
 /// Either player as the model, chip EV, rake and ICM, a model that leaves decisions free and one that fixes them all (the
-/// cases the tests above leave out, not every combination): the CPU, the GPU and both give the same EVs within the accuracy they stopped at, and the model's player bets as
+/// cases the tests above leave out, not every combination): the CPU, the GPU and both give the same EVs within the accuracy they stopped at (ICM: after as many iterations), and the model's player bets as
 /// often as the model says in the solve against him, on the GPU too.
 #[test]
 fn every_seat_and_payoff_agrees_on_every_device() {
     if !gpu() {
         return;
     }
-    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 220], "other_stacks": [90, 300]}});
+    // (Prizes: a number of iterations, as no accuracy bounds the EVs there: `ev_bound`.)
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 220], "other_stacks": [90, 300]}, "accuracy": 0, "max_iterations": 60});
     let rake = json!({"rake": {"fraction": 0.05, "cap": 8}});
     let (free, fixed) = (leaves_decisions_free(), fixes_every_decision());
     for (what, extra, player, model) in [
@@ -521,7 +522,7 @@ fn every_seat_and_payoff_agrees_on_every_device() {
         for r in [&gpu, &both] {
             assert_eq!(flops_of(&cpu), flops_of(r), "{what}");
             for (x, y) in rows(&cpu).iter().zip(rows(r)) {
-                let bound = ev_bound::of_a_row(x) + ev_bound::of_a_row(y) + 0.2;
+                let bound = 0.2 + if what.starts_with("ICM") { 0.0 } else { ev_bound::of_a_row(x) + ev_bound::of_a_row(y) };
                 for p in ["oop", "ip"] {
                     let gap = (f(&x[p]["ev"]) - f(&y[p]["ev"])).abs() / worth;
                     println!(

@@ -1,11 +1,14 @@
-//! How far apart the EVs of two solves of one 2-way spot may be, by how exact each is.
+//! How far apart the EVs of two solves of one 2-way spot may be, by how exact each is: **for chips only**.
 //!
 //! Solve A leaves the players the gains a1 and a2 (what each could still win by a best response), and v is what the game is worth to the first. The
-//! first player's best response wins at least v against anybody: EV(A) + a1 >= v. The second's likewise: EV(A) - a2 <= v. So EV(A) lies in
-//! [v - a1, v + a2], EV(B) in [v - b1, v + b2], and the two are at most max(a1 + b2, a2 + b1) apart: **the larger gain of each, added up**. The averages do
-//! not bound it: a1 + b2 can be twice their sum. (By the rule until 2026-12-28 they were near enough; a solve that stops when the larger gain is within the
-//! accuracy says the right number itself.) Exact for chips without rake and for a player whose play is given; rake and tournament prizes are nearly
-//! so, and the callers' allowance for f32 takes that up.
+//! first player's best response wins at least v against anybody: EV(A) + a1 >= v. What one wins the other loses, so the second's says
+//! EV(A) - a2 <= v. EV(A) lies in [v - a1, v + a2], EV(B) in [v - b1, v + b2], and the two are at most max(a1 + b2, a2 + b1) apart: the **larger
+//! gain of each, added up**. The averages do not bound it: a1 + b2 can be twice their sum. (Rake is nearly so.)
+//!
+//! **Under tournament prizes no gain bounds it.** A player can be indifferent between two plays that are worth very different prizes to the other: what
+//! the two lose in a clash goes to the rest of the table. Measured (`feature_pairs`, `two_stops_of_one_solve`): one solve under FGS stopped after 50 and
+//! after 62 iterations, on the CPU both times, has IP's EV 0.88 % of the pot apart with the larger gains adding up to 0.30 %. There devices are compared
+//! after the same number of iterations, where only the rounding of f32 is between them.
 #![allow(dead_code)]
 
 use serde_json::Value;

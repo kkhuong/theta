@@ -6,7 +6,6 @@
 
 #![cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 
-mod ev_bound;
 use serde_json::{json, Value};
 
 fn call(op: &str, args: Value) -> Value {
@@ -177,7 +176,7 @@ fn report_with_a_gpu_worker() {
                 assert_eq!(a["exploitability_pct"], b["exploitability_pct"]);
             }
             "gpu" => {
-                let bound = ev_bound::worse(a) + ev_bound::worse(b) + 0.2;
+                let bound = f(&a["exploitability_pct"]) + f(&b["exploitability_pct"]) + 0.2;
                 for p in ["oop", "ip"] {
                     let (x, y) = (f(&a[p]["ev"]), f(&b[p]["ev"]));
                     assert!((x - y).abs() <= bound, "{} {p}: cpu {x} gpu {y}, bound {bound} (% of the pot 100)", a["flop"]);
