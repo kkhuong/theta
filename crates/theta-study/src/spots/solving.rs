@@ -86,7 +86,8 @@ impl Solve for Running<'_> {
 
     fn iterate(&mut self, n: u64, then_check: bool) -> Result<(), Stopped> {
         if !self.begun {
-            // The estimate is in the first progress report, before any iteration.
+            // The estimate is in the first progress report, before any iteration. (Until 2026-12-28 a solve without one, after a nodelock, a resolve, a
+            // trusted read or a player model, said its last word again before every stretch.)
             self.begun = true;
             self.est = self.memory.clone();
             self.report(self.max, &[], None, None, None, None, None);

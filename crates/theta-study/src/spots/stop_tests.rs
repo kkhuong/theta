@@ -224,3 +224,36 @@ fn a_solve_goes_on_after_every_change_as_the_same_iterations_do() {
         }
     }
 }
+
+/// Fast cancelled under its target but unsettled: with the settled root required, Default goes on from there although the target is met, and stops
+/// once it has settled.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn a_solve_that_goes_on_waits_for_the_settled_root() {
+    let args = |more: Value| {
+        let mut a = with(json!({"handle": "waits", "accuracy": 1e9, "settle": {"min_iterations": 50, "band_pp": 100}}));
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (c, progress) = (cancel.clone(), move |m: &Value| if m["iterations"].as_u64() == Some(10) { cancel.store(true, Ordering::Relaxed) });
+    let fast = under(Control { cancel: c, progress: Some(Arc::new(progress)) }, || solve(&args(json!({"mode": "fast", "time_limit": 3600})))).unwrap().json;
+    let run = &fast["run"];
+    assert_eq!((run["iterations"].as_u64(), run["converged"].as_bool(), run["settle"]["settled"].as_bool()), (Some(10), Some(true), Some(false)), "{run}");
+    let on = solve(&args(json!({"mode": "default"}))).unwrap().json;
+    let run = &on["run"];
+    assert_eq!((run["continued_from"].as_u64(), run["iterations"].as_u64(), run["settle"]["settled"].as_bool()), (Some(10), Some(50), Some(true)), "{run}");
+    close(&json!({"handle": "waits"})).unwrap();
+}
+
+/// Who cancels knows that the solve is not done: no word that it has not settled. One that ran into its limit says it.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn a_cancelled_solve_has_no_settle_warning() {
+    let args = with(json!({"accuracy": 0, "max_iterations": 40, "settle": {"min_iterations": 1000}}));
+    let limit = answer(&args, quiet)["run"].clone();
+    assert_eq!((limit["cancelled"].as_bool(), limit["settle_warning"]["limit"].as_str()), (Some(false), Some("iterations")), "{limit}");
+    let run = answer(&args, |m, c| if m["iterations"].as_u64() == Some(20) { c.store(true, Ordering::Relaxed) })["run"].clone();
+    assert_eq!((run["cancelled"].as_bool(), run["iterations"].as_u64(), run["settle"]["settled"].as_bool()), (Some(true), Some(20), Some(false)), "{run}");
+    assert!(run.get("settle_warning").is_none(), "{run}");
+}
