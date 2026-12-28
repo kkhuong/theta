@@ -299,3 +299,18 @@ fn a_file_from_before_opens_with_its_scaled_model() {
     }
     call_close("mf-old");
 }
+
+/// In a storage that rounds, suit twins have different rounding noise: the fit takes their mean, so that a reduced tree stays reduced. (For
+/// a day it did not, whichever fit: a report took 1129 MB of a planned 605.)
+#[test]
+fn a_reduced_tree_in_a_rounded_storage_stays_reduced() {
+    for storage in ["f32", "compact", "compact_avg"] {
+        for fit in ["folds", "ev", "scale"] {
+            solve("mf-twins", json!({"board": "Js8s4d2s", "storage": storage, "bets": {"turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
+                                     "oop_range": "AA-88,AKs,KQs,QJs,T9s", "ip_range": "AA-99,AQs,KJs,JTs,98s", "accuracy": 2}));
+            let r = call("postflop_play_as_model", json!({"handle": "mf-twins", "model": "station", "player": "ip", "max_iterations": 0, "fit": fit}));
+            assert_eq!(r["results"]["isomorphic"], true, "{storage} {fit}: the tree was written out in full");
+        }
+    }
+    call_close("mf-twins");
+}

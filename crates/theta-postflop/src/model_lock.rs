@@ -102,9 +102,11 @@ impl Game {
         // Rows rounded to 8 bits give suit twins different noise: the model is fitted to their mean, so the locks treat
         // twins alike and the tree stays reduced (`expand_if_asymmetric` below). f32 rows are alike by themselves.
         let mut out = ModelLocks { locked: Vec::new(), notes: Vec::new() };
+        // Asked of the tree, so before it is out: without the twins tied a rounded storage's nodelocks need the full tree, twice the memory.
+        let tie = self.reduced && self.is_compact();
         // (The walk changes the tree and reads the rest of the game, its payoffs and bunching weights.)
         let mut root = std::mem::replace(&mut self.root, Node::Fold { folder: 0, pot: 0.0, invested: [0.0; 2] });
-        let w = Walk { game: self, player, hands: &hands, skip, f, parallel, tie: self.reduced && self.is_compact() };
+        let w = Walk { game: self, player, hands: &hands, skip, f, parallel, tie };
         let walked = w.walk(&mut root, [&weights, &other], 1.0, "r:0".to_string(), &mut Vec::new(), &mut out);
         self.root = root;
         walked?;
