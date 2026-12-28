@@ -8,6 +8,8 @@ mod amounts;
 mod estimate;
 /// What a spot is built from, everything filled in: what a file holds.
 pub mod inputs;
+#[cfg(test)]
+mod inputs_tests;
 mod filled_in;
 mod suits;
 mod typed;
