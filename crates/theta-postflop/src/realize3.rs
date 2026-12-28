@@ -7,9 +7,11 @@
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::showdown::Kind;
 use crate::multiway::inputs::{plain, Spot};
-use crate::multiway::solver::Algorithm;
+use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
 use crate::realize::FlopBets;
+use crate::run::{self, Grid, Limits};
+use crate::settle::{Settle, SettleConfig};
 use crate::support::{untested, Ask, Method, Rows};
 use std::sync::Arc;
 
@@ -66,6 +68,34 @@ fn payoff(pot: f64, behind: [f64; 3]) -> Result<PayoffModel, String> {
     PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], behind.iter().map(|&s| units(s)).collect(), units(pot), None, UNIT)
 }
 
+/// The flop as the solve loop takes it.
+struct Flop<'a> {
+    game: &'a mut Game,
+    pot: f64,
+    /// Before every iteration, so a data run can pause in the middle of a solve.
+    between: &'a dyn Fn(),
+    /// The largest gain at the last check (chips).
+    gain: f64,
+}
+
+impl run::Solve for Flop<'_> {
+    type Fault = String;
+    fn iterations(&self) -> u64 {
+        self.game.iterations as u64
+    }
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+        for _ in 0..n {
+            (self.between)();
+            self.game.iterate();
+        }
+        Ok(())
+    }
+    fn measure(&mut self) -> Result<f64, String> {
+        self.gain = self.game.gains().held()?;
+        Ok(100.0 * self.gain / self.pot)
+    }
+}
+
 /// Solves the three-way flop `board` (pot and each player's chips behind in big blinds, postflop order; `ranges`:
 /// 1326 combo weights per player) with `bets` for every player (16-bit state, suit isomorphism), checking every
 /// `every` iterations until the largest best-response gain is at most `target_pct` % of the pot or
@@ -89,24 +119,11 @@ pub fn solve_flop_evs3(
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let pay = payoff(pot, behind)?;
     let mut game = Spot { tree: &config(&cards, pot, behind, Some(bets)), ranges: &ranges, payoff: &pay }.game(Kind::Fast, max_memory, Some(true))?;
-    // Our own loop (not `run::run`): `between` runs before every iteration, so a data run can pause mid-solve.
-    let mut checks = Vec::new();
-    let every = every.max(1);
-    let mut exploitability = f64::INFINITY;
-    while game.iterations < max_iterations {
-        between();
-        game.iterate();
-        if game.iterations % every == 0 || game.iterations == max_iterations {
-            exploitability = game.gains().held()?;
-            checks.push((game.iterations, 100.0 * exploitability / pot));
-            if 100.0 * exploitability / pot <= target_pct {
-                break;
-            }
-        }
-    }
-    if !exploitability.is_finite() {
-        exploitability = game.gains().held()?;
-    }
+    let mut flop = Flop { game: &mut game, pot, between, gain: f64::NAN };
+    let limits = Limits::new(max_iterations as u64, Some(target_pct), Grid::Multiples(every.max(1) as u64));
+    let ended = run::solve(&mut flop, &limits, &mut Settle::new(SettleConfig::OFF))?;
+    let exploitability = flop.gain;
+    let checks = ended.guard.checks.iter().map(|c| (c.iteration as u32, c.pct)).collect();
     let iterations = game.iterations;
     let post: Vec<Vec<f64>> = (0..3).map(|p| game.hand_evs(p)).collect();
     let memory_bytes = game.memory_bytes;
