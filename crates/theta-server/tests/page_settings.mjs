@@ -230,5 +230,23 @@ shared.set('theta.holders', JSON.stringify({ 'file:5': ['gone'] }));
 await plain.hold('file:5');
 eq('without locks every window counts as alive', [await lets(plain, 'file:5'), await plain.sweep()], [false, []]);
 
+// When a two-player solve is exact enough: one setting, in every call that takes it, and never over one the call names.
+const S = await load('stoprule.js');
+const { settings: kept2, stopRule } = await load('settings.js');
+eq('each player is the default', stopRule(), 'largest gain');
+kept2.set('accuracyOf', 'mean gain');
+eq('the saved setting', [stopRule(), S.ruleNow()], ['mean gain', 'mean gain']);
+kept2.set('accuracyOf', 'something of a later Theta');
+eq('a word nobody knows is the default', stopRule(), 'largest gain');
+for (const op of ['postflop_solve', 'postflop_lock', 'postflop_ladder', 'postflop_trust', 'postflop_resolve', 'postflop_play_as_model', 'postflop_auto_sizing', 'my_hands', 'play_new']) {
+  eq(op, S.withStopRule(op, { a: 1 }, 'mean gain'), { a: 1, accuracy_of: 'mean gain' });
+}
+for (const op of ['postflop_report', 'postflop_patterns', 'postflop_best_size']) eq(op, S.withStopRule(op, { spot: { pot: 1 } }, 'mean gain'), { spot: { pot: 1, accuracy_of: 'mean gain' } });
+eq('exact flop solves of a preflop hand', S.withStopRule('nash', { postflop: { type: 'realization' } }, 'mean gain').postflop, { type: 'realization', accuracy_of: 'mean gain' });
+for (const [op, args] of [['nash', { postflop: { type: 'leafnet' } }], ['nash', {}], ['postflop_node', { handle: 'h' }], ['postflop_solve_multiway', { pot: 1 }]]) eq(`${op} takes none`, S.withStopRule(op, args, 'mean gain'), args);
+eq('the call goes first', S.withStopRule('postflop_solve', { accuracy_of: 'mean gain' }, 'largest gain').accuracy_of, 'mean gain');
+const both = { exploitability_pct: 0.3, worst_gain: { gain_pct: 0.55 } };
+eq('the number held', [S.heldPct(both, 'largest gain'), S.heldPct(both, 'mean gain'), S.heldPct({ exploitability_pct: 0.3 }, 'largest gain')], [0.55, 0.3, 0.3]);
+
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

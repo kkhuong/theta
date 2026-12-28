@@ -3,6 +3,7 @@
 
 import { make, GRACE } from './holders.js';
 import { inView } from './answerunit.js';
+import { ruleNow, withStopRule } from './stoprule.js';
 import { OFFLINE, Problem, problemOf, written } from './problem.js';
 
 /** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
@@ -51,7 +52,7 @@ export async function schemaOf(name) {
 
 /** Runs an operation and resolves to {result, text}. Rejects with ApiError, or a Problem when its file was not written. */
 export function call(name, args, { signal } = {}) {
-  return request('api/' + encodeURIComponent(name), { ...json(args), signal }).then((body) => { written(body.result); inView(name, args, body.result); return body; });
+  return request('api/' + encodeURIComponent(name), { ...json(withStopRule(name, args, ruleNow())), signal }).then((body) => { written(body.result); inView(name, args, body.result); return body; });
 }
 
 /** The same, resolving to the result alone. */
@@ -61,7 +62,7 @@ export const run = (name, args, options) => call(name, args, options).then((body
 const started = new Map();
 /** Background jobs (theta_api::control): start one, ask where it stands, stop it, forget it. */
 export const jobs = {
-  start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(args)).then((body) => { started.set(body.job, [name, args]); return body.job; }),
+  start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(withStopRule(name, args, ruleNow()))).then((body) => { started.set(body.job, [name, args]); return body.job; }),
   status: async (id) => {
     const s = await request(`api/jobs/${id}`);
     if (s.state === 'done') try { written(s.result); inView(...(started.get(id) || ['', null]), s.result); started.delete(id); } catch (e) { jobs.forget(id); throw e; }
@@ -91,7 +92,7 @@ export const update = {
  */
 export const live = {
   /** Starts a session from `nash` arguments (or, Monte Carlo, from { path, work }); resolves to its id at once. */
-  create: (args) => request('api/live', json(args)).then((body) => body.session),
+  create: (args) => request('api/live', json(withStopRule('nash', args, ruleNow()))).then((body) => body.session),
   status: (id) => request(`api/live/${id}`),
   /** { steps, wait, view }: with wait the answer is the status after the steps, with view also `result`. */
   steps: (id, body) => request(`api/live/${id}/steps`, json(body)),

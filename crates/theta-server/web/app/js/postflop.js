@@ -39,7 +39,8 @@ import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { fillByEv, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
 import { helpLink } from './help.js';
-import { settings, studyMode } from './settings.js';
+import { settings, stopRule, studyMode } from './settings.js';
+import { heldPct, STOP_RULES } from './stoprule.js';
 import { deviceLabel } from './devicelabel.js';
 import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
@@ -207,6 +208,7 @@ export function postflopPage() {
         payoutSection({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
+        field('Accuracy holds for', segmented(STOP_RULES, stopRule(), (v) => { settings.set('accuracyOf', v); }, { label: 'Accuracy holds for', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
           : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { f.accuracy = v ?? ''; save(); } })),
@@ -560,9 +562,10 @@ export function postflopPage() {
     let frac = p.fraction ?? null;
     // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
     const target = studyMode() === 'fast' && !job?.exact ? 1.5 : accuracyOf();
-    if (p.exploitability_pct > 0 && target > 0) {
-      const start = Math.max(p.exploitability_pct, startPct ??= p.exploitability_pct * 1.0001);
-      frac = Math.max(frac || 0, Math.min(1, Math.log(start / p.exploitability_pct) / Math.log(start / target)));
+    const held = heldPct(p, p.accuracy_of);
+    if (held > 0 && target > 0) {
+      const start = Math.max(held, startPct ??= held * 1.0001);
+      frac = Math.max(frac || 0, Math.min(1, Math.log(start / held) / Math.log(start / target)));
     }
     pb.set(frac, t);
     const mini = progressBar();
@@ -1222,7 +1225,8 @@ export function postflopPage() {
         h('dl', { class: 'kv' },
           h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} ${unitOf()}`),
           h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} ${unitOf()}`),
-          h('dt', null, 'Exploitable'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
+          h('dt', null, 'Exploitable, average'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
+          r.worst_gain?.gain_pct != null ? [h('dt', null, 'Exploitable, worst player'), h('dd', { title: 'The larger of the two mistakes: what one player could still win by switching to the best response' }, `${fmt.num(r.worst_gain.gain_pct, 3)}% of the pot`)] : null,
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),
           fileHolds(solveInfo) ? [h('dt', null, 'File'), h('dd', null, fileHolds(solveInfo))] : null,

@@ -140,6 +140,7 @@ nash.postflop.bets.donk	app	preflopsettings.js
 nash.postflop.bets.allin	app	preflopsettings.js
 nash.postflop.bets.cap	app	preflopsettings.js#cap
 nash.postflop.target_pct	app	preflopsettings.js#target_pct
+nash.postflop.accuracy_of	app	stoprule.js
 nash.postflop.max_iterations	app	preflopsettings.js#max_iterations
 nash.postflop.min_frequency	app	preflopsettings.js#min_frequency
 nash.postflop.floor	app	preflopsettings.js#floor
@@ -552,6 +553,7 @@ postflop_solve.device	app	postflopsettings.js
 postflop_solve.gpu_share	app	postflopsettings.js
 postflop_solve.cash	app	postflopform.js#cashGame
 postflop_solve.accuracy	app	postflop.js
+postflop_solve.accuracy_of	app	stoprule.js
 postflop_solve.max_iterations	app	postflop.js
 postflop_solve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_solve.check_timing	out	the check interval changes only the speed of the solve; the server picks it
@@ -669,6 +671,7 @@ postflop_lock.frequency.frequency	app	postflop.js
 postflop_lock.partial	app	nodelock.js
 postflop_lock.unlock	app	postflop.js
 postflop_lock.accuracy	app	postflop.js
+postflop_lock.accuracy_of	app	stoprule.js
 postflop_lock.max_iterations	app	postflop.js
 postflop_lock.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_lock.hands	app	postflop.js
@@ -914,6 +917,7 @@ my_hands.max_push_bb	app	myhands.js
 my_hands.postflop	app	myhands.js
 my_hands.max_postflop	app	myhands.js
 my_hands.accuracy	app	pagesettings.js#accuracy
+my_hands.accuracy_of	app	stoprule.js
 my_hands.max_iterations	app	pagesettings.js#max_iterations
 my_hands.ranges	app	pagesettings.js
 my_hands.threads	out	Settings has the thread count for every run
@@ -960,6 +964,7 @@ postflop_auto_sizing.max_bets	app	autosizingmodel.js
 postflop_auto_sizing.max_raises	app	autosizingmodel.js
 postflop_auto_sizing.rounds	app	pagesettings.js#rounds
 postflop_auto_sizing.accuracy	out	the form's accuracy and iterations go with the spot
+postflop_auto_sizing.accuracy_of	app	stoprule.js
 postflop_auto_sizing.max_iterations	out	the form's accuracy and iterations go with the spot
 postflop_auto_sizing.min_use	app	pagesettings.js#min_use
 postflop_auto_sizing.handle	out	the chosen tree opens under a new name
@@ -1027,12 +1032,14 @@ postflop_trust.hero	app	postflop.js
 postflop_trust.trust	app	postflop.js
 postflop_trust.sweep	app	postflop.js
 postflop_trust.accuracy	app	postflop.js
+postflop_trust.accuracy_of	app	stoprule.js
 postflop_trust.max_iterations	app	postflop.js
 postflop_trust.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_trust.threads	out	Settings has the thread count for every run
 postflop_resolve	app	postflop.js#postflop_resolve
 postflop_resolve.handle	app	postflop.js
 postflop_resolve.accuracy	app	postflop.js
+postflop_resolve.accuracy_of	app	stoprule.js
 postflop_resolve.max_iterations	app	postflop.js
 postflop_resolve.from_start	app	postflop.js
 postflop_resolve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
@@ -1051,6 +1058,7 @@ postflop_ladder.leak	app	postflop.js
 postflop_ladder.steps	app	postflop.js
 postflop_ladder.earlier_at_theory	app	laddermodel.js
 postflop_ladder.accuracy	app	postflop.js
+postflop_ladder.accuracy_of	app	stoprule.js
 postflop_ladder.max_iterations	app	postflop.js
 postflop_ladder.save_to	out	the steps stay open and are saved with the tree
 postflop_ladder.keep_trees	out	the steps stay open and are saved with the tree
@@ -1074,6 +1082,7 @@ play_new.iterations	app	pagesettings.js#iterations
 play_new.first_button	app	pagesettings.js#first_button
 play_new.duplicate	app	pagesettings.js#duplicate
 play_new.seed	app	playmodel.js
+play_new.accuracy_of	app	stoprule.js
 play_new.resolve	app	pagesettings.js#resolve
 play_new.tournament	app	playmodel.js
 play_new.tournament.preset	out	the form sends the levels it shows
@@ -1152,6 +1161,7 @@ postflop_play_as_model.aggressor	app	models.js
 postflop_play_as_model.streets	app	pagesettings.js#streets
 postflop_play_as_model.off	app	models.js
 postflop_play_as_model.accuracy	app	pagesettings.js#accuracy
+postflop_play_as_model.accuracy_of	app	stoprule.js
 postflop_play_as_model.max_iterations	app	pagesettings.js#max_iterations
 postflop_play_as_model.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_play_as_model.dir	out	the models folder is fixed in the app
