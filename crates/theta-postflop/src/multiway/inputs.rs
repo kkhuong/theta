@@ -176,4 +176,17 @@ mod tests {
         let back = Tree::of(&config).config(&|x| Ok((x * 100.0).round() as i64), true).unwrap();
         assert_eq!(format!("{back:?}"), format!("{config:?}"));
     }
+
+    #[test]
+    fn sizes_that_cannot_be_are_refused() {
+        let with = |bet: f64, raise: f64, allin_threshold: f64| {
+            let menu = || StreetMenu { bet: vec![bet], raise: vec![raise], allin: true };
+            let tree = plain(parse_board("Kh9h5d2d7c").unwrap(), 1_000, vec![2_000; 3], [menu(), menu(), menu()], 2, 100, [false; 6]);
+            check(&TreeConfig { allin_threshold, ..tree })
+        };
+        with(50.0, 60.0, 0.2).unwrap();
+        for (bet, raise, threshold) in [(-50.0, 60.0, 0.2), (0.0, 60.0, 0.2), (50.0, f64::INFINITY, 0.2), (50.0, 60.0, -0.1), (50.0, 60.0, f64::NAN)] {
+            assert!(with(bet, raise, threshold).is_err(), "{bet} {raise} {threshold}");
+        }
+    }
 }

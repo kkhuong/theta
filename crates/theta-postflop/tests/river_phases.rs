@@ -10,7 +10,7 @@ use theta_postflop::kernel::{
     phases_from_env, set_phase_rows, set_phases, PHASES_DEFAULT, PHASE_ROWS,
 };
 
-/// Short spots (`phase_bits`' text says what each is): heads-up rivers and turns with each of the 12 variants, the four
+/// Short spots (`phase_bits`' text says what each is): 2-way rivers and turns with each of the 12 variants, the four
 /// storages, one small flop; 3-way rivers and turns with each of the 10 algorithms, both kernel kinds. No 3-way flop: those
 /// take minutes.
 const SEEDS: [u64; 30] = [

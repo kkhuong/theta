@@ -282,11 +282,11 @@ mod tests {
         }
         // The same through `solve_with`, whose iteration count starts after the restart.
         let mut a = game("Kh7d2c5s9h", false);
-        a.solve_with(opts(CfrVariant::Dcfr), 0.0, 10, 40);
-        let r = a.solve_with(opts(CfrVariant::DcfrG4), 0.0, 10, 30);
+        a.solve_with(opts(CfrVariant::Dcfr), 0.0, 10, 40).unwrap();
+        let r = a.solve_with(opts(CfrVariant::DcfrG4), 0.0, 10, 30).unwrap();
         assert_eq!((r.iterations, a.iteration, a.averaging()), (30, 40, 4));
         // The same options go on without a restart.
-        a.solve_with(opts(CfrVariant::DcfrG4), 0.0, 10, 30);
+        a.solve_with(opts(CfrVariant::DcfrG4), 0.0, 10, 30).unwrap();
         assert_eq!(a.iteration, 70);
     }
 

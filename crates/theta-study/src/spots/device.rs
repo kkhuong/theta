@@ -294,7 +294,7 @@ pub(super) fn choose_device(
     }
     let requested = requested_device(requested);
     let exact = bunching::is(bunching, BunchingMethod::Exact);
-    // The class (theta_runtime::device::Class): heads-up postflop_solve, the tree's street and size, chip EV or a
+    // The class (theta_runtime::device::Class): 2-way postflop_solve, the tree's street and size, chip EV or a
     // tournament payoff, the bunching (marginal weights are one multiplication per hand and terminal, but not the same one on
     // either device: 1.6x an iteration on an M3 Pro's CPU, 1.15x on its GPU, results/device_choice_2026-12-25), the storage.
     let method = [BunchingMethod::Marginal, BunchingMethod::Exact, BunchingMethod::Separable].into_iter().find(|m| bunching::is(bunching, *m));
@@ -380,7 +380,7 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
 
 const NO_LOCKS_ON_SPLIT: &str = "node locks are not on the CPU+GPU split (device gpu runs them)";
 
-/// Why the GPU cannot run this heads-up spot (None: it can): the hardware's own line first (which GPU is there and what
+/// Why the GPU cannot run this 2-way spot (None: it can): the hardware's own line first (which GPU is there and what
 /// it lacks, probed only when the GPU is unusable), the build, Pio's algorithms, separable bunching, memory.
 fn gpu_why_not(fast: bool, bunching: Option<&Value>, limit_mb: f64, need: GpuNeed, held: u64) -> Option<String> {
     let gpu_mb = (need.bytes + held) as f64 / 1e6;

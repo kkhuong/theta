@@ -1,4 +1,4 @@
-//! my_hands (myhands.rs): preflop push/fold grading, heads-up postflop grading through exact flop
+//! my_hands (myhands.rs): preflop push/fold grading, 2-way postflop grading through exact flop
 //! solves, mistakes, leaks, stats and the replay data.
 
 use serde_json::json;

@@ -245,7 +245,7 @@ fn tiny_river_solve_matches_brute_force_solve() {
 }
 
 /// (a) A third player who folds at once (and holds a combo nobody else can hold) leaves the
-/// heads-up game of the other two: same values as theta-postflop.
+/// 2-way game of the other two: same values as theta-postflop.
 #[test]
 fn folded_third_player_equals_heads_up_theta_postflop() {
     let oop = "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs";
@@ -283,7 +283,7 @@ fn folded_third_player_equals_heads_up_theta_postflop() {
     }
     let hev = h.ev();
     let (hx, _) = h.exploitability();
-    eprintln!("multiway ev {ev:?} gain {gain:?}; heads-up ev {hev:?} exploitability {hx}");
+    eprintln!("multiway ev {ev:?} gain {gain:?}; 2-way ev {hev:?} exploitability {hx}");
     assert!(ev[0].abs() < 1e-6, "the folder loses nothing postflop: {}", ev[0]);
     // Both solvers are within ~0.1% pot of equilibrium; the values must agree to that.
     assert!((ev[1] - hev[0]).abs() < 0.3, "OOP {} vs {}", ev[1], hev[0]);
@@ -797,7 +797,7 @@ fn isomorphism_same_values() {
     }
 }
 
-/// Two players: the same game as theta-postflop's heads-up solver (values within the solvers' accuracy).
+/// Two players: the same game as theta-postflop's 2-way solver (values within the solvers' accuracy).
 #[test]
 fn heads_up_equals_theta_postflop() {
     let oop = "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs";

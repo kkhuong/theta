@@ -210,3 +210,17 @@ pub const ANTE_UNSAID: &str = "the call does not say its ante (ante, 0 for none)
 pub fn ante_unsaid(name: &str, args: &Value) -> bool {
     matches!(name, "postflop_solve" | "postflop_solve_multiway") && args["ante"].is_null() && !args["cash"].is_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A blind that the call names is the call's, its cash game named or not.
+    #[test]
+    fn a_blind_that_is_named_wins_over_the_cash_games() {
+        let of = |v: Value| Blinds::of(&v).map(|b| (b.small, b.big)).unwrap();
+        assert_eq!(of(json!({"cash": "wa-1-3"})), (1.0, 3.0));
+        assert_eq!(of(json!({"cash": "wa-1-3", "big_blind": 10})).1, 10.0);
+        assert_eq!(of(json!({"cash": "wa-1-3", "small_blind": 2, "big_blind": 10})), (2.0, 10.0));
+    }
+}

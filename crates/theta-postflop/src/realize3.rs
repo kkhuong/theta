@@ -1,6 +1,6 @@
 //! One three-way flop of equity realization: the 3-player mode ([`crate::multiway`]) solved with a small bet
 //! tree, and every hand's postflop EV next to its check-down EV (the same flop without bets), for the
-//! three-player leaf net (theta-preflop `realize::leafnet3`, results/leafnet3_2026-12-20). The heads-up
+//! three-player leaf net (theta-preflop `realize::leafnet3`, results/leafnet3_2026-12-20). The 2-way
 //! counterpart is [`crate::realize::solve_flop_evs`]. Chip EV only; plain arguments, so theta-preflop does not
 //! depend on this crate.
 
@@ -105,8 +105,7 @@ pub fn solve_flop_evs3(
         between();
         game.iterate();
         if game.iterations % every == 0 || game.iterations == max_iterations {
-            let (_, gain) = game.exploitability();
-            exploitability = theta_runtime::gains::worst_gain(&gain)?;
+            exploitability = game.gains().held()?;
             checks.push((game.iterations, 100.0 * exploitability / pot));
             if 100.0 * exploitability / pot <= target_pct {
                 break;
@@ -114,7 +113,7 @@ pub fn solve_flop_evs3(
         }
     }
     if !exploitability.is_finite() {
-        exploitability = theta_runtime::gains::worst_gain(&game.exploitability().1)?;
+        exploitability = game.gains().held()?;
     }
     let iterations = game.iterations;
     let post: Vec<Vec<f64>> = (0..3).map(|p| game.hand_evs(p)).collect();

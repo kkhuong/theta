@@ -1,5 +1,5 @@
 //! Learned flop values ("leaf net"): a small neural net that predicts what realization's exact
-//! flop solves give, so a preflop solve can value heads-up flops without solving them.
+//! flop solves give, so a preflop solve can value 2-way flops without solving them.
 //!
 //! The idea is GTOpen's leaf net (github.com/MatthewPDingle/GTOpen, Apache-2.0: an ensemble of
 //! two-hidden-layer MLPs trained on exact flop solves, docs/technical_reference.md "Preflop
@@ -37,7 +37,7 @@ pub const INPUTS_ICM: usize = INPUTS + 2;
 /// player, then of the other (4 each).
 pub const INPUTS_TOUR: usize = INPUTS + 8;
 
-/// How a tournament valuation bends a heads-up flop's risks, from any value function of the
+/// How a tournament valuation bends a 2-way flop's risks, from any value function of the
 /// hand's end (`value(p, s)`: player `p`'s value when out of position ends the hand with `s`, the
 /// two players' chips adding up; ICM, MTT ICM, FGS, bounties: [`super::EndCurve::value_at`]).
 /// Per player (out of position first), with `s_p` what the pot is worth to the player (winning
@@ -96,7 +96,7 @@ pub fn tournament_features_icm(pot: f64, behind: [f64; 2], others: &[f64], payou
     tournament_features(pot, behind, |p, s| value(p, [s.max(0.0), (total - s).max(0.0)]))
 }
 
-/// How tournament payouts bend a heads-up flop's risks, per player (out of position first):
+/// How tournament payouts bend a 2-way flop's risks, per player (out of position first):
 /// `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's
 /// ICM value, `E` the effective stack behind: what winning the stacks behind adds over what
 /// losing them costs, in log. 0 in a chip game (and with one payout); negative where losing
@@ -411,7 +411,7 @@ impl LeafNet {
         out
     }
 
-    /// Per player of a heads-up spot (in `players` order) and class: the predicted postflop minus
+    /// Per player of a 2-way spot (in `players` order) and class: the predicted postflop minus
     /// check-down value, share of the pot, as an exact solve's [`Solved`] would hold it.
     pub fn predict(&self, spot: &Spot, compat: Compat) -> Solved {
         let spr = spot.spr();
@@ -516,7 +516,7 @@ impl LeafNet {
 
 /// The nets this process values flops with, by their contents (each net's weights and scales hashed): a part of every
 /// cache key whose answer a net made. The nets can change without the program changing (`THETA_LEAFNET`, `_ICM`, `_TOUR`,
-/// `THETA_LEAFNET3`; the three-player net also reads the chip net, for its heads-up prior).
+/// `THETA_LEAFNET3`; the three-player net also reads the chip net, for its 2-way prior).
 pub fn identity() -> String {
     let name = |net: Result<Option<&LeafNet>, String>| match net {
         Ok(Some(n)) => n.fingerprint(),
@@ -670,7 +670,7 @@ pub fn line_kind(line: &serde_json::Value) -> Result<(String, u64, String), Stri
 }
 
 /// Refuses data of another kind than the net being trained: a flop leaf net for `pot_players`-way pots that
-/// learns from `payoffs` (e.g. 3-way ICM lines fed to a heads-up chip net), and lines made with other bets or other rules than
+/// learns from `payoffs` (e.g. 3-way ICM lines fed to a 2-way chip net), and lines made with other bets or other rules than
 /// the first one's. Err names how many lines and the first. Ok: what the lines were made for, for the net's own meta: the
 /// bets and rules they share, and every payoff method, ante and mix among them.
 pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: u64, payoffs: &[&str]) -> Result<serde_json::Value, String> {

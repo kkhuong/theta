@@ -368,7 +368,7 @@ fn multiway_flop_isomorphism_same_values() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
-/// S20, 3-way: a turn that pairs the flop (2c on Ks7h2d) makes no twins there either. Unlike heads-up, the ranges are
+/// S20, 3-way: a turn that pairs the flop (2c on Ks7h2d) makes no twins there either. Unlike 2-way, the ranges are
 /// compared with the board's cards still in them, so ranges with 22 and A2s took the shortcut too.
 #[test]
 fn three_way_turns_that_pair_the_flop_keep_both_suits() {

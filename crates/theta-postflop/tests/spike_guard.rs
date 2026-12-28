@@ -44,7 +44,7 @@ fn mid_spike(r: &SolveReport) -> bool {
 fn solve(compact: bool, cap: u32, guard: bool) -> SolveReport {
     let mut g = toy(compact);
     g.set_kernel_options(LI);
-    g.solve_guarded(LI, TARGET, 10, cap, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) })
+    g.solve_guarded(LI, TARGET, 10, cap, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) }).unwrap()
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn a_solve_that_reaches_its_target_is_unchanged() {
     let run = |guard: bool| {
         let mut g = toy(false);
         g.set_kernel_options(LI);
-        let r = g.solve_guarded(LI, 1.0, 10, 2000, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) });
+        let r = g.solve_guarded(LI, 1.0, 10, 2000, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) }).unwrap();
         (r.iterations, r.exploitability_pct.to_bits(), r.guard.checks, g.ev_fast().map(f64::to_bits))
     };
     let (a, b) = (run(false), run(true));

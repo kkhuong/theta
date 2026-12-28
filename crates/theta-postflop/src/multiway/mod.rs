@@ -6,7 +6,7 @@
 //!
 //! - `tree`: multiway betting tree with side-pot-aware sizing, all-in runouts, live caps. Node bodies,
 //!   action and child lists are in the tree's node arena and the regrets / strategy sums are rows of the
-//!   engine's arenas (`crate::arena`), as in the heads-up mode.
+//!   engine's arenas (`crate::arena`), as in the 2-way mode.
 //! - `payoff`: side pots, rake and the hand-end valuation.
 //! - `showdown`: terminal values with exact card removal (O(n * 52) chip-EV path, O(n^2) general path,
 //!   brute force for tests and 4-way); sums in f64.

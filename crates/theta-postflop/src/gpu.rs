@@ -45,7 +45,7 @@ use crate::Game;
 /// Threads per threadgroup of the prefix-sum terminal kernel (`PS_TG` in the shader).
 const PS_TG: usize = 128;
 
-/// The split terminal sums' Metal source (`XSUM` defined by the host), for both heads-up kernels.
+/// The split terminal sums' Metal source (`XSUM` defined by the host), for both 2-way kernels.
 pub(crate) const SPLIT_METAL: &str = concat!(include_str!("gpu_df.metal"), "\n", include_str!("gpu_split_sums.metal"));
 
 const SHADER: &str = r#"

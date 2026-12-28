@@ -203,41 +203,7 @@ pub fn best_cut(kids: &[Vec<u32>], terms: &[usize], size: &[u32], cap: usize) ->
     best.map(|b| b.1).unwrap_or_else(|| cut(kids, terms, size, 1, cap))
 }
 
-/// A terminal's coefficients for each traverser, as fast.rs's `Pay`: a fold `[u, 0, 0, 0]` (the traverser's value of
-/// it), a showdown `[0, cw, cl, cm]` (value = cw * W + cl * L + cm * matched). Chip EV with rake, or the game's utility
-/// table (ICM, bounties, ...). Other nodes: zeros.
-pub fn terminal_coefs(game: &Game, node: &Node) -> [[f32; 4]; 2] {
-    let rake = |pot: f64, inv: [f64; 2]| ((2.0 * inv[0].min(inv[1]) + pot) * game.rake_fraction).min(game.rake_cap);
-    let mut coef = [[0f32; 4]; 2];
-    for (trav, c) in coef.iter_mut().enumerate() {
-        *c = match node {
-            Node::Fold { folder, pot, invested } => {
-                let u = if let Some(t) = &game.payoff {
-                    t.fold(trav, *folder, *pot, *invested)
-                } else if *folder == trav {
-                    -invested[trav]
-                } else {
-                    let paid = if game.rake_folds { rake(*pot, *invested) } else { 0.0 };
-                    pot + invested[1 - trav] - paid
-                };
-                [u as f32, 0.0, 0.0, 0.0]
-            }
-            Node::Showdown { pot, invested, .. } => match &game.payoff {
-                Some(t) => {
-                    let [w, l, tie] = t.showdown(trav, *pot, *invested);
-                    [0.0, (w - tie) as f32, (l - tie) as f32, tie as f32]
-                }
-                None => {
-                    let pot = pot - rake(*pot, *invested);
-                    let a = pot / 2.0 + invested[trav];
-                    [0.0, a as f32, -a as f32, (pot / 2.0) as f32]
-                }
-            },
-            _ => [0.0; 4],
-        };
-    }
-    coef
-}
+pub use crate::payoff::terminal_coefs;
 
 /// Whether `game` solves in the last-iterate mode on the GPU (DCFR+ without sums: low_memory, the compact storage), or
 /// DCFR with sums (the default options); any other kernel option runs on the CPU only.

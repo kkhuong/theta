@@ -695,4 +695,35 @@ mod tests {
         let three = ends(&Payoffs::new(&equity(json!([50, 30, 20]), 12), &table, BLINDS, 100.0, 1000.0, None).unwrap());
         assert_eq!(three, preflop(model(&[50.0, 30.0, 20.0], 12), &hand(&[2050.0, 1500.0, 1050.0]), &[2000.0, 1500.0, 1000.0], [2, 0]));
     }
+
+    /// A table is counted as finely as its finest amount needs, the effective stack too where no player has it. Stacks that cannot be are refused.
+    #[test]
+    fn every_amount_of_the_table_says_how_finely_it_is_counted() {
+        let finer = |more: Value| {
+            let mut v = json!({"pot": 100, "stack": 1000, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [1000, 2000], "other_stacks": [500]}});
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            finer_than_hundredths(&v)
+        };
+        assert!(!finer(json!({})));
+        for more in [json!({"pot": 100.125}), json!({"stack": 999.875}), json!({"chip_unit": 0.125}), json!({"table": {"stacks": [1000.125, 2000]}}), json!({"table": {"stacks": [1000, 2000], "other_stacks": [0.125]}})] {
+            assert!(finer(more.clone()), "{more}");
+        }
+        for bad in [-5.0, f64::NAN, f64::INFINITY] {
+            let e = Payoffs::new(&json!({"model": "icm", "payouts": [50, 30, 20]}), &loose(&[bad]), BLINDS, 100.0, 1000.0, None).err().unwrap();
+            assert!(e.contains("at least 0"), "{bad}: {e}");
+        }
+    }
+
+    /// What a file says the pot is worth, all-in too, is what those ends pay; a pot worth nothing (every place pays the same) is worth a trillionth of what is held.
+    #[test]
+    fn the_pot_is_worth_what_its_ends_pay() {
+        let p = payoffs(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), vec![1500.0, 500.0]);
+        let end = |put_in: f64, won: [f64; 2]| p.terminal([put_in; 2], won, false, put_in > 0.0).unwrap();
+        let worth = p.pot_worth(100.0).unwrap();
+        assert_eq!(worth["won_by"], json!([end(0.0, [100.0, 0.0]), end(0.0, [0.0, 100.0])]));
+        assert_eq!(worth["all_in_won_by"], json!([end(1000.0, [2100.0, 0.0]), end(1000.0, [0.0, 2100.0])]));
+        assert_eq!(p.icm_method(), None);
+        let nothing = payoffs(json!({"model": "icm", "payouts": [10, 10]}), vec![]).pot_value(100.0).unwrap();
+        assert!((nothing / 1e-11 - 1.0).abs() < 1e-3, "{nothing:e}");
+    }
 }

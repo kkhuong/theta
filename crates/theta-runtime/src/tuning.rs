@@ -858,7 +858,7 @@ fn parse_on(doc: &Value, linux: bool) -> Loaded {
     }
     let costs = |c: &Value| -> HashMap<String, f64> { c.as_object().into_iter().flatten().filter_map(|(p, v)| Some((p.clone(), v.as_f64()?))).collect() };
     if doc["format"].as_u64() == Some(FORMAT_2) {
-        // Format 2: heads-up classes and the flop report, read as format 3 (the same choices).
+        // Format 2: 2-way classes and the flop report, read as format 3 (the same choices).
         out.knobs.remove("postflop.device");
         out.knobs.remove("batch.device");
         if let Some(t) = doc["knobs"]["postflop.device"]["value"].as_object() {
@@ -1391,7 +1391,7 @@ mod tests {
             assert!(tuned(&solve(5, 1 << 20, "chipev", "exact", "f32")).is_none());
             // A last-iterate mode is a class of its own: f32's measurement does not stand in for it.
             assert!(tuned(&solve(4, 1 << 20, "chipev", "exact", "compact")).is_none());
-            // Another path or player count never borrows heads-up's measurement.
+            // Another path or player count never borrows 2-way's measurement.
             assert!(tuned(&crate::device::Class::postflop("label", 2, 4, 1 << 20, "chipev", "none", "f32")).is_none());
             assert!(tuned(&crate::device::Class::postflop("solve", 3, 4, 1 << 20, "chipev", "none", "f32")).is_none());
         });

@@ -29,7 +29,7 @@ schemas and wrap their `Output`.
 | `spots::storage` | `postflop_solve`'s `storage`: auto (the default: f32 when it fits the memory limit, else 16bit, else compact), f32, 16bit, compact; which and why in `run.estimate` |
 | `spike_guard` | The spike guard's arguments (`spike_guard`, `spike_grace`), JSON (`run.checks`, `run.spike_guard`, `accuracy_warning`) and text for `postflop_solve`, every operation on its solve loop and `postflop_solve_multiway`; the detector is theta-postflop's `convergence` |
 
-**The postflop sessions and the host.** The heads-up postflop sessions are `spots` (refactor phase 6, from theta-api's
+**The postflop sessions and the host.** The 2-way postflop sessions are `spots` (refactor phase 6, from theta-api's
 `postflop.rs` and `postflop/`): open spots under the resource manager's memory budget (`postflop.spots`), solve, nodes,
 locks, save / load, UPI, the exploit tools (`spots::exploit`), play as model (`spots::as_model`), the equity model
 (`spots::icm`) and bunching (`spots::bunching`); theta-api lists these operations and dispatches them here. A flop

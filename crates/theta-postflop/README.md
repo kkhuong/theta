@@ -1,9 +1,9 @@
 # theta-postflop
 
 theta's exact postflop engine (no card abstraction) for 2 and 3 players: flop, turn or river roots, Pio-style bet
-trees, chip EV or any per-terminal payoff (ICM, bounties, ...), rake, live-game bet caps. The heads-up mode is `Game`
+trees, chip EV or any per-terminal payoff (ICM, bounties, ...), rake, live-game bet caps. The 2-way mode is `Game`
 (this README); the 3-player mode (2 to 4 players, side pots, any hand-end valuation) is `multiway` (section "3-player
-mode" below and [docs/reference/multiway.md](../../docs/reference/multiway.md)). The heads-up solver is the fast
+mode" below and [docs/reference/multiway.md](../../docs/reference/multiway.md)). The 2-way solver is the fast
 DCFR (`Game::iterate`, `src/fast.rs`), theta's own solve loop (used by `theta-check` and the theta API; structure
 after postflop-solver, Wataru Inariba, AGPL-3.0-or-later, credited in the file header); `iterate_reference` is the
 original f64 DCFR walk it is tested against.
@@ -67,7 +67,7 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   take it; bunching weights and `set_split_below(6)` go node by node, and so does a subtree of more than 256 action rows
   until its children are smaller (the scratch stays at a few MB per thread). **Switch:** `kernel::phases`, on by default
   (on Apple silicon since 2026-12-24: an M3 Pro is faster with the phases on every spot measured); `THETA_RIVER_PHASES=1` / `0` (or
-  `kernel::set_phases`) turns the phases, heads-up and 3-way, on or off for the process. The answers do not depend on it
+  `kernel::set_phases`) turns the phases, 2-way and 3-way, on or off for the process. The answers do not depend on it
   (`tests/river_phases.rs`). Measured in `results/cpu_speed_2026-12-23` (x86) and `results/cpu_speed_arm64_2026-12-24`.
 - Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear
   programming and checks every CFR variant's frequencies, per-hand EVs, value and exploitability against it;
@@ -629,7 +629,7 @@ Two small modules for callers above the engine (moved here from theta-api / thet
   `fit_target` and `fit_frequencies(target, node_pot, max, play)`: the least-exploitable frequency fit (a price per
   action, Pio's incentives, tuned by dual ascent between chunks of 10 iterations; `play` sets the incentives,
   iterates and returns the range's frequencies).
-- `realize::solve_flop_evs(board, pot, eff_stack, bets, ranges, target_pct, max_iterations)`: one heads-up flop for
+- `realize::solve_flop_evs(board, pot, eff_stack, bets, ranges, target_pct, max_iterations)`: one 2-way flop for
   theta-preflop's equity realization, with plain arguments (theta-preflop does not depend on this crate; theta-api
   passes it as the flop solver). Builds the flop with `bets` (`FlopBets`), 16-bit and suit-isomorphic
   (`BuildOptions { compressed: true, isomorphic: true }`) with the fast isomorphism, iterates 20 at a time until the
@@ -674,7 +674,7 @@ tests are `crates/theta-api/tests/multiway_*.rs`. Before / after numbers of the 
 
 - Exploitability is in chips per hand pair (`exploitability().0`; divide by `cfg.pot` for % of pot): the mean gain
   of the two best responses against the average strategies.
-- `Game` is the heads-up mode; 3 players (2 to 4): `multiway::Game` (section "3-player mode" below). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
+- `Game` is the 2-way mode; 3 players (2 to 4): `multiway::Game` (section "3-player mode" below). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
 - Verification: `cargo test --release -p theta-postflop` and `cargo run --release -p theta-check` (same spots in
   postflop-solver: values and per-hand EVs agree within both exploitabilities).
 

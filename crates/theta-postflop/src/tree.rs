@@ -1,4 +1,4 @@
-//! Heads-up postflop game tree: configuration, building, node paths.
+//! 2-way postflop game tree: configuration, building, node paths.
 //!
 //! Money model: `pot` is the pot at the root (dead money for this tree). `invested[p]` is what
 //! player `p` has put in since the root. Player 0 = OOP acts first on every street.
@@ -1239,7 +1239,7 @@ pub(crate) fn stochastic_mode() -> u8 {
     m
 }
 
-/// How this (heads-up) tree's 16-bit storage rounds now, as a name for records (leaf-net labels carry it): `nearest`,
+/// How this (2-way) tree's 16-bit storage rounds now, as a name for records (leaf-net labels carry it): `nearest`,
 /// `stochastic_sums` (the default) or `stochastic_all`. The multiway store has its own: `multiway::tree::rounding_name`.
 pub fn rounding_name() -> &'static str {
     match stochastic_mode() {
@@ -1611,12 +1611,12 @@ pub fn board_pairs(root: &[Card], sym: &[bool; 6]) -> [bool; 6] {
     std::array::from_fn(|k| sym[k] && ranks[SUIT_PAIRS[k].0 as usize] == ranks[SUIT_PAIRS[k].1 as usize])
 }
 
-/// The one rule for which suits are interchangeable at a node of the tree, heads-up and multiway, CPU and GPU: `sym`
+/// The one rule for which suits are interchangeable at a node of the tree, 2-way and multiway, CPU and GPU: `sym`
 /// holds the swaps under which the whole starting problem maps onto itself (`board_pairs`, the ranges, the menus);
 /// a turn or river card dealt since breaks every pair with its suit. The board alone is not enough. When the turn
 /// pairs a flop card (2c on Ks7s2d) the two suits hold the same board ranks, but on the flop one of them had a
 /// backdoor flush draw with the 2d and the other did not, so they come to the turn with different frequencies, and
-/// the 5c and 5d rivers are different games. Until 2026-12-21 both trees took such twins: heads-up only when neither
+/// the 5c and 5d rivers are different games. Until 2026-12-21 both trees took such twins: 2-way only when neither
 /// range held a hand with the paired rank at any weight above zero (hands with a board card are dropped before the
 /// ranges are compared, so 22 or A2s told clubs from diamonds), 3-way with any suit-symmetric ranges (compared whole).
 pub fn live_pairs(dealt: &[Card], sym: &[bool; 6]) -> [bool; 6] {

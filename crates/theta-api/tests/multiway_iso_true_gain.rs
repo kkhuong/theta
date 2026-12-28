@@ -277,7 +277,7 @@ fn reported_evs_are_whole_equities() {
         let (ev_w, gain_w) = whole.exploitability();
         let (two_ev, two_gain) = g.exploitability_two_walks();
         assert_eq!((&ev, &gain), (&two_ev, &two_gain), "{what}: one walk and two");
-        let (_, _, roots) = g.exploitability_values();
+        let roots = g.gains().root;
         let best = g.best_response();
         for p in 0..3 {
             let size = 1e-5 * ev_w[p].max(1.0);

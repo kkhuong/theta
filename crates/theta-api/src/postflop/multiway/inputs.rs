@@ -324,4 +324,25 @@ mod tests {
             assert!(ours.iter().zip(&theirs).all(|(a, b)| (a - b).abs() < 1e-4), "{what}: {ours:?} {theirs:?}");
         }
     }
+
+    /// What the pot is worth to the player it is worth most to, and when a file's ends are paid otherwise: from a millionth of what the pot is worth on.
+    #[test]
+    fn a_file_that_is_paid_otherwise_is_found() {
+        let parsed = |more: Value| crate::postflop::multiway::parse_with(&crate::postflop::multiway::filled_in::tests::call(more), &Default::default()).unwrap();
+        let chips = parsed(json!({}));
+        assert_eq!((swing(&chips).unwrap(), paid_otherwise(&Value::Null, &chips).unwrap()), (12.0, None));
+        let p = parsed(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}}));
+        let now = pot_worth(&p).unwrap();
+        let of = |w: usize, q: usize| now["won_by"][w][q].as_f64().unwrap();
+        let wins: Vec<f64> = (0..3).map(|q| of(q, q) - of((q + 1) % 3, q)).collect();
+        let most = wins.iter().copied().fold(0.0, f64::max);
+        assert!(most > 1.0 && swing(&p).unwrap() == most, "{wins:?}");
+        let off = |by: f64| {
+            let mut said = now.clone();
+            said["won_by"][0][1] = json!(of(0, 1) + by * wins[1]);
+            paid_otherwise(&said, &p).unwrap()
+        };
+        assert_eq!(off(0.5e-6), None);
+        assert!(off(3e-6).unwrap().contains("with the pot won by player 1 player 2 has"));
+    }
 }

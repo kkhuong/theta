@@ -56,7 +56,7 @@ pub(crate) fn range(seed: u64, density: f32, symmetric: bool) -> Vec<f32> {
 }
 
 /// A stress range: a few heavy combos (weight 1) and the rest of about `density` of the combos near zero (1e-4 to
-/// 1e-3), so that hands blocking the heavy combos have values made of large cancelling sums (the heads-up kernels'
+/// 1e-3), so that hands blocking the heavy combos have values made of large cancelling sums (the 2-way kernels'
 /// f32-sum finding, 2026-12-21).
 pub(crate) fn range_stress(seed: u64, density: f32, heavy: usize) -> Vec<f32> {
     let mut r = range(seed, density, false);
@@ -389,7 +389,7 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
     let (fc, fg) = (root_freqs(&cpu, 6), root_freqs(&gpu, 6));
     let gap = Gap3 { ev_pct: pct(&ev_c, &ev_g), gain_pct: pct(&gain_c, &gain_g), freq: fq(&fc, &fg) };
     eprintln!("gpu3-vs-cpu {name}: {gap:?}");
-    // The heads-up comparison's line and `THETA_GPU_GAP_LOG` record (chips; the largest gain as the exploitability).
+    // The 2-way comparison's line and `THETA_GPU_GAP_LOG` record (chips; the largest gain as the exploitability).
     let log = |ok: bool| {
         let top = |g: &[f64]| g.iter().cloned().fold(0.0, f64::max);
         let g = crate::gpu_check::Gap { exploit_cpu: top(&gain_c), exploit_gpu: top(&gain_g), ev: gap.ev_pct * pot / 100.0, freq: gap.freq, ref_freq: None };

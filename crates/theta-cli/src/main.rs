@@ -16,7 +16,7 @@ use serde_json::{json, Value};
     name = "theta",
     // Help and errors say `theta` on every OS (clap took the file name: `theta.exe` on Windows, 2026-12-18).
     bin_name = "theta",
-    about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)",
+    about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact 2-way postflop (Pio-style)",
     after_help = "Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory \
                   limit; unset: the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), \
                   THETA_TUNING_FILE (where `theta tune` saves the speed settings), THETA_TABLE_CACHE=off / THETA_TABLE_CACHE_DIR \
@@ -245,7 +245,7 @@ enum Command {
         #[arg(long)]
         full: bool,
     },
-    /// HRC's Pio export: a heads-up pot at the flop of a saved hand, as JSON for a postflop solver.
+    /// HRC's Pio export: a 2-way pot at the flop of a saved hand, as JSON for a postflop solver.
     PioExport {
         /// An .hrcz file of a hand solved from before the flop, or its viewer save (.hrcv).
         file: String,
@@ -425,7 +425,7 @@ enum Command {
         #[arg(long, default_value = "table_equity", value_parser = ["table_equity", "regular_prizes"])]
         display: String,
     },
-    /// Heads-up postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*).
+    /// 2-way postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*).
     Postflop {
         #[command(subcommand)]
         action: PostflopAction,
@@ -1139,7 +1139,7 @@ struct NashArgs {
     #[arg(long, value_name = "FILE.js", conflicts_with_all = ["tree"])]
     tree_script: Option<String>,
     /// With --engine mc: betting after the flop, HRC's "basic" or "general" configuration; or
-    /// "realization": no betting after the flop, the flop valued by exact heads-up postflop solves
+    /// "realization": no betting after the flop, the flop valued by exact 2-way postflop solves
     /// (settings e.g. '{"flops":8,"rounds":2}', docs/USAGE.md section 8); "leafnet": the same with
     /// the learned flop values (experimental, docs/reference/leafnet.md).
     #[arg(long, value_parser = ["off", "basic", "general", "realization", "leafnet"], default_value = "off")]

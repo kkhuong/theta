@@ -248,6 +248,42 @@ impl TerminalTable {
     }
 }
 
+/// A terminal's coefficients for each traverser, as fast.rs's `Pay`: a fold `[u, 0, 0, 0]` (the traverser's value of
+/// it), a showdown `[0, cw, cl, cm]` (value = cw * W + cl * L + cm * matched). Chip EV with rake, or the game's utility
+/// table (ICM, bounties, ...). Other nodes: zeros.
+pub fn terminal_coefs(game: &crate::Game, node: &Node) -> [[f32; 4]; 2] {
+    let rake = crate::solver::Rake { fraction: game.rake_fraction, cap: game.rake_cap };
+    let mut coef = [[0f32; 4]; 2];
+    for (trav, c) in coef.iter_mut().enumerate() {
+        *c = match node {
+            Node::Fold { folder, pot, invested } => {
+                let u = if let Some(t) = &game.payoff {
+                    t.fold(trav, *folder, *pot, *invested)
+                } else if *folder == trav {
+                    -invested[trav]
+                } else {
+                    let paid = if game.rake_folds { rake.taken(*pot, *invested) } else { 0.0 };
+                    pot + invested[1 - trav] - paid
+                };
+                [u as f32, 0.0, 0.0, 0.0]
+            }
+            Node::Showdown { pot, invested, .. } => match &game.payoff {
+                Some(t) => {
+                    let [w, l, tie] = t.showdown(trav, *pot, *invested);
+                    [0.0, (w - tie) as f32, (l - tie) as f32, tie as f32]
+                }
+                None => {
+                    let pot = pot - rake.taken(*pot, *invested);
+                    let a = pot / 2.0 + invested[trav];
+                    [0.0, a as f32, -a as f32, (pot / 2.0) as f32]
+                }
+            },
+            _ => [0.0; 4],
+        };
+    }
+    coef
+}
+
 impl crate::Game {
     /// A value of player `p` read off the payoff table's numbers in the game's payoff units: the table's zero added back
     /// (`TerminalTable::zero`). Every reader of values does this; gains (differences of one player's values) need not.
@@ -376,17 +412,15 @@ mod tests {
             let same = |p: usize, x: f64, y: f64, seat: f64, what: &str| {
                 assert!((x.is_nan() && y.is_nan()) || ((x - seat - y) / swing[p]).abs() < 1e-2, "{what}, player {p}: {x} vs {y} (swing {:e})", swing[p]);
             };
-            let ((mean, br), evs) = g.exploitability_fast_evs();
-            let ((mean2, br2), evs2) = exact.exploitability_fast_evs();
-            same(0, mean, mean2, 0.0, "exploitability");
-            let (gaps, gaps2) = (g.exploitability_per_player(), exact.exploitability_per_player());
+            let (now, now2) = (g.gains(crate::solver::Rule::Average, true), exact.gains(crate::solver::Rule::Average, true));
+            same(0, now.average, now2.average, 0.0, "exploitability");
             for p in 0..2 {
-                same(p, br[p], br2[p], 1.0, "best response");
+                same(p, now.best[p], now2.best[p], 1.0, "best response");
                 same(p, g.ev_fast()[p], exact.ev_fast()[p], 1.0, "EV");
-                same(p, gaps[p], gaps2[p], 0.0, "gain");
+                same(p, now.gain[p], now2.gain[p], 0.0, "gain");
                 let rows = [
                     (g.hand_evs_fast(p), exact.hand_evs_fast(p)),
-                    (evs.as_ref().unwrap()[p].clone(), evs2.as_ref().unwrap()[p].clone()),
+                    (g.hand_evs_from(p, &now.root[p]), exact.hand_evs_from(p, &now2.root[p])),
                     (g.node_hand_evs("r:0", p).unwrap().0, exact.node_hand_evs("r:0", p).unwrap().0),
                     (g.node_hand_values("r:0:c", p, true).unwrap().0, exact.node_hand_values("r:0:c", p, true).unwrap().0),
                 ];

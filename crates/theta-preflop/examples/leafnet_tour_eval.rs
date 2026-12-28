@@ -1,4 +1,4 @@
-//! The tournament leaf net against FGS-exact flop solves, without solving anything: reads the heads-up
+//! The tournament leaf net against FGS-exact flop solves, without solving anything: reads the 2-way
 //! ends that theta-api's `leafnet_fgs_eval` solved (results/leafnet_fgs_2026-12-20: real preflop ranges of 8-max
 //! FGS spots, each solved on several flops with the FGS value of the stacks after the hand as payoffs) and
 //! compares, per end and player, the nets' values with those solves: the ICM net (fed the end's ICM features), the

@@ -102,7 +102,7 @@ The programs land in `target/release/` (`.exe` on Windows):
 |---|---|
 | `theta` | the CLI: preflop, ICM, ranges, Monte Carlo, postflop, `theta call <operation>` (docs/USAGE.md) |
 | `theta-website` | MCP + HTTP API + web GUI |
-| `theta-upi` | Pio-style UPI command interpreter (heads-up postflop) |
+| `theta-upi` | Pio-style UPI command interpreter (2-way postflop) |
 | `theta-data` | builds and inspects the preflop all-in tables (`2wh.dat`, `3wh.dat`) and converts data files to theta's `.tdat` |
 | `theta-release` | the release tool (`scripts/ship.sh`) |
 
@@ -254,7 +254,7 @@ theta has two kinds of parallel code:
 - **theta-postflop (from hiros-rs)** uses rayon: `par_iter_mut` over the flop's turn cards (`solver.rs`, `fast.rs`)
   and `rayon::join` for the two players' results. theta-upi builds its own pool per `go` with `set_threads`
   threads (default `THETA_THREADS`, else `available_parallelism()`); theta-api builds a pool of
-  `resources::threads()` per solve (heads-up and the postflop engine's 3-player mode); other library callers use rayon's global pool (`RAYON_NUM_THREADS`).
+  `resources::threads()` per solve (2-way and the postflop engine's 3-player mode); other library callers use rayon's global pool (`RAYON_NUM_THREADS`).
 
 What `available_parallelism()` returns:
 
@@ -392,12 +392,12 @@ and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ra
   encode 22-26 %. The sweep's serial f64 prefix sums fix the answer's bits, so it stays as it is (a branch-free
   zero-reach add, the same bits, measured no faster). Since 2026-12-23 the terminals of a river subtree are swept four at
   a time, one per SIMD lane, each lane with its own serial sums and so the same bits (`river.rs`, `lanes.rs`;
-  results/cpu_speed_2026-12-23: with the encoder below, heads-up turn iterations take 0.75-0.8x the time in f32 and 0.6x
+  results/cpu_speed_2026-12-23: with the encoder below, 2-way turn iterations take 0.75-0.8x the time in f32 and 0.6x
   in 16 bits, 3-way turns 0.6x on x86-64-v3; the portable SSE2 build gains less). arm64 (results/cpu_speed_arm64_2026-12-24): on by default, Apple silicon included
   (M3 Pro, 11 cores: 2-way turn iterations 0.68-0.78x the time, flops 0.72-0.83x, 3-way turns 0.54-0.60x); `THETA_RIVER_PHASES=1` / `0` turns it on or off anywhere, with the same answers.
 - **Lanes in AVX registers** (2026-12-24, `simd::v`): the lane kernels' four f64 go through one AVX register in the v3 and
   native builds; the compiler had left the ICM kernels' inner loops scalar. ICM iterations and checks 5-12 % faster, 3-way
-  chip EV up to 8 %, heads-up unchanged, the same bits (results/cpu_micro_2026-12-23; prefetch, unchecked reads and a
+  chip EV up to 8 %, 2-way unchanged, the same bits (results/cpu_micro_2026-12-23; prefetch, unchecked reads and a
   profile-guided build gave nothing on top).
 - **16-bit rows** (2026-12-23): Rust's saturating float-to-integer casts compile to one conversion per entry; the
   encoder now clamps, adds 1.5 x 2^23 and reads the code from the float's low bits, and takes the dither's hash as a
@@ -541,7 +541,7 @@ Measured on the M3 Pro: `results/tune_2026-12-14.md`. `THETA_TUNE=off` uses the 
 
 ### GPU
 
-A Metal path of the heads-up DCFR loop (theta-postflop, feature `gpu`, off by default; `objc2-metal` is a
+A Metal path of the 2-way DCFR loop (theta-postflop, feature `gpu`, off by default; `objc2-metal` is a
 macOS-only, optional dependency, so Linux and Windows builds and the default macOS build are unchanged). The `gpu`
 feature passes through theta-api, theta-cli and theta-website, so `postflop_solve` can use it (`device`, USAGE.md
 section 9):
@@ -1033,7 +1033,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Files: names and line endings | | | fixed 2026-12-18: `r:0` / `r:0:c` (colons) made the repository impossible to check out on Windows; `theta/.gitattributes` (`* -text`) keeps LF fixtures LF and the CRLF fixtures CRLF whatever `core.autocrlf` is | yes |
 | Process spawning | `ioreg` (GPU name), `df` (cache disk space), `ps` (theta-website's resident memory) | `df`, `/proc` | no `df`: the solve cache's free-disk check is skipped (only `THETA_CACHE_MB` limits it); updates rename running `.exe` files aside (theta-update) | small costs, once per call; Windows disk check missing (ranked 8) |
 | Desktop app (Tauri) | WKWebView | webkit2gtk-4.1 (CI `satellites`) | WebView2 (built into Windows 11; Windows 10 needs Microsoft's runtime) | the server runs in the app's process, so the x86-64-v3 switch needs its own app build (ranked 1) |
-| GPU | Metal (heads-up DCFR, `--features gpu`) | the subtree kernel in CubeCL (`--features gpu-cubecl`: Vulkan; `gpu-cubecl-cuda`: CUDA first; 2026-12-20), tested on lavapipe in CI, RTX 4090 measured in the evaluation | the same through Vulkan, tested on lavapipe in CI | correct everywhere; speed off macOS unmeasured: phase 3 |
+| GPU | Metal (2-way DCFR, `--features gpu`) | the subtree kernel in CubeCL (`--features gpu-cubecl`: Vulkan; `gpu-cubecl-cuda`: CUDA first; 2026-12-20), tested on lavapipe in CI, RTX 4090 measured in the evaluation | the same through Vulkan, tested on lavapipe in CI | correct everywhere; speed off macOS unmeasured: phase 3 |
 
 **Numbers of this Mac in the code** (2026-12-18; per-machine values belong in the tuning file). `theta tune`'s
 quick profile runs by itself before the first solve on a machine (about 15 s; not under `THETA_TUNE=off`, as in tests

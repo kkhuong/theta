@@ -43,7 +43,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation {
             name: "my_hands",
             description: "Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call \
-                          decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and heads-up \
+                          decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and 2-way \
                           postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). \
                           Returns every graded decision, the mistakes worst first with their bb cost, leaks by street, spot, \
                           line, hand class and position, the hero's stats beside the solve's on the same decisions, the \
@@ -134,7 +134,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation {
             name: "file_kind",
             description: "What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, \
-                          .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads \
+                          .hrcv), postflop (a 2-way tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads \
                           only the file's first bytes.",
             input_schema: theta_study::report_file::kind_schema(),
         },

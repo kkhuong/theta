@@ -17,7 +17,7 @@
 //!
 //! with `R_type(h)` the product of that type's own strategies above the decision, so the reach
 //! the end nodes receive is exactly `p·R_read + (1-p)·R_free`. The values are exact wherever a
-//! player's values are linear in each opponent's reach (heads-up pots, fold wins, the three-way
+//! player's values are linear in each opponent's reach (2-way pots, fold wins, the three-way
 //! tables, chip EV and ICM on final stacks alike), since a class's EV never depends on its own
 //! player's reach.
 //!

@@ -1,4 +1,4 @@
-//! Heads-up: random spots, the engine's options, the checks.
+//! 2-way: random spots, the engine's options, the checks.
 
 use super::super::checks::Rng;
 use super::super::game::{RNode, RefGame, Utility};
@@ -521,7 +521,7 @@ impl Spec2 {
             )
         });
         format!(
-            "heads-up seed {}: {} ({}) pot {} stack {} cap {} threshold {} commit {:?} unit {} caps {:?}\n  OOP {}\n  IP  {}\n  OOP menu {:?}\n  IP menu {:?}\n  rake {:?} money {:?} bunching {folded:?}\n  iso {} fast_iso {} {:?} {} prune {} iterations {} steps {:?} extra {:?}\n  locks {:?}",
+            "2-way seed {}: {} ({}) pot {} stack {} cap {} threshold {} commit {:?} unit {} caps {:?}\n  OOP {}\n  IP  {}\n  OOP menu {:?}\n  IP menu {:?}\n  rake {:?} money {:?} bunching {folded:?}\n  iso {} fast_iso {} {:?} {} prune {} iterations {} steps {:?} extra {:?}\n  locks {:?}",
             self.seed,
             gen::board_text(&self.cfg.board),
             self.board_kind,

@@ -10,7 +10,7 @@
 //!    that is not finite.
 //!
 //! "Exploitability is exactly 0" is not used as a sign of failure: it is a possible answer (a decision with one action,
-//! a solve that settled on pure strategies), and heads-up the CPU computes it from the strategy in f64, not the GPU.
+//! a solve that settled on pure strategies), and 2-way the CPU computes it from the strategy in f64, not the GPU.
 //!
 //! [`inject`] makes a chosen step fail, for the tests of this crate and of the layers above.
 

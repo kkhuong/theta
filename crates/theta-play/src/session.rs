@@ -660,14 +660,14 @@ impl Session {
         self.settings.structure()
     }
 
-    pub fn blueprint(&self) -> Arc<Blueprint> {
+    pub fn blueprint(&self) -> Result<Arc<Blueprint>, String> {
         preflop::blueprint(&self.structure())
     }
 
     /// The preflop blueprint for a hand: the session's structure, or in a tournament the
     /// structure at the hand's effective depth (bucketed: `tournament::depth_bucket`) and ante,
     /// in the blueprint's own chips (a 200-chip big blind).
-    pub fn blueprint_for(&self, t: &Table) -> Arc<Blueprint> {
+    pub fn blueprint_for(&self, t: &Table) -> Result<Arc<Blueprint>, String> {
         if self.tournament.is_none() {
             return self.blueprint();
         }
@@ -880,7 +880,7 @@ impl Session {
         let street = t.street;
         let board = t.board().to_vec();
         let mut r: [Vec<f32>; 2] = if street == 1 {
-            let b = self.blueprint_for(t);
+            let b = self.blueprint_for(t)?;
             let map = preflop::map_line(&b, t, &h.blueprint_moves());
             let path: Vec<usize> = map.iter().map(|x| x.0).collect();
             [0, 1].map(|seat| b.range(&path, Blueprint::seat(t, seat)))
@@ -983,8 +983,7 @@ impl Session {
                 deadline,
                 10,
                 &mut settle,
-            );
-            theta_runtime::gains::all_finite("the exploitability", &[ex])?;
+            )?;
             let it = f.game.iteration;
             Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
         } else {
@@ -1014,8 +1013,7 @@ impl Session {
                 e.game.lock_strategy(&path, &s, None)?;
             }
             let mut settle = Settle::new(settle_config());
-            let ex = e.solve_settled(TARGET_PCT, max_iter, deadline, &mut settle);
-            theta_runtime::gains::all_finite("the exploitability", &[ex])?;
+            let ex = e.solve_settled(TARGET_PCT, max_iter, deadline, &mut settle)?;
             let it = e.game.iteration;
             Ok((Solved::Exact(e), it, ex, settle_out(&settle)))
         }
@@ -1133,8 +1131,7 @@ impl Session {
             deadline,
             10,
             &mut settle,
-        );
-        theta_runtime::gains::all_finite("the exploitability", &[ex])?;
+        )?;
         let it = f.game.iteration;
         Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
     }
@@ -1242,7 +1239,7 @@ impl Session {
         let k = h.bot.len() as u64;
         let mine = combo_of(t.hole[THETA]);
         let (moves, strat, solve): (Vec<Move>, Vec<f32>, Option<usize>) = if t.street == 0 {
-            let b = self.blueprint_for(&t);
+            let b = self.blueprint_for(&t)?;
             let map = preflop::map_line(&b, &t, &h.blueprint_moves());
             let path: Vec<usize> = map.iter().map(|x| x.0).collect();
             let node = b.game.node_at(&path);
@@ -1381,7 +1378,7 @@ impl Session {
         let mut settled = true;
         let mut movement: Option<f64> = None;
         if t.street == 0 {
-            let b = self.blueprint_for(&t);
+            let b = self.blueprint_for(&t)?;
             let mut probe = t.clone();
             probe.apply(mv)?;
             let map_after = preflop::map_line(&b, &probe, &h.blueprint_moves());

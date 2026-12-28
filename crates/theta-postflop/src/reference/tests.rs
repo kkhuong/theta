@@ -402,7 +402,7 @@ mod fuzzed {
     fn random_heads_up_spots() {
         // Eleven spots that take three quarters of the time: the long search has them (`--slow 400`).
         const SLOW: [u64; 11] = [0, 18, 36, 60, 97, 130, 165, 167, 328, 346, 360];
-        done("heads-up", 389, sweep(0..400, but(&SLOW, spot2::check), f64::MAX), small2);
+        done("2-way", 389, sweep(0..400, but(&SLOW, spot2::check), f64::MAX), small2);
     }
 
     #[test]
@@ -427,7 +427,7 @@ mod fuzzed {
     fn random_spots_at_length() {
         let from = env("THETA_FUZZ_FROM", 0);
         let to = from + env("THETA_FUZZ_SEEDS", 20_000);
-        done("heads-up", 1, sweep(from..to, spot2::check, f64::MAX), small2);
+        done("2-way", 1, sweep(from..to, spot2::check, f64::MAX), small2);
         done("multiway", 1, sweep(from..to, spot3::check, f64::MAX), small3);
         let (from, to) = (from + super::super::fuzz::gen::EDGE, from + (to - from) / 10 + super::super::fuzz::gen::EDGE);
         done("2-way edge cases", 1, sweep(from..to, spot2::check, f64::MAX), small2);

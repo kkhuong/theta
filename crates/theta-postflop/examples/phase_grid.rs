@@ -243,10 +243,10 @@ fn hash3(n: &mt::Node, h: &mut H) {
 
 fn state3(g: &Game3, h: &mut H) {
     hash3(&g.root, h);
-    let (ev, gain, values) = g.exploitability_values();
-    f64s(&ev, h);
-    f64s(&gain, h);
-    values.iter().for_each(|v| f32s(v, h));
+    let now = g.gains();
+    f64s(&now.ev, h);
+    f64s(&now.gain, h);
+    now.root.iter().for_each(|v| f32s(v, h));
 }
 
 fn three(case: usize) -> (String, u64) {
