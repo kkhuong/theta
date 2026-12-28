@@ -145,6 +145,10 @@ fn prune(seeds: std::ops::Range<u64>) {
                 (s.storage, s.fast_iso, s.extra) = (Storage::F32, false, Extra::None);
                 let Ok(mut g) = s.game(true) else { continue };
                 g.set_kernel_options(KernelOptions { variant, prune, last_iterate: false });
+                // Linear drops prune by itself: here the mix is what is measured.
+                if let Some(p) = prune {
+                    g.prune_all_the_same(p);
+                }
                 for _ in 0..3000 {
                     g.iterate();
                 }
