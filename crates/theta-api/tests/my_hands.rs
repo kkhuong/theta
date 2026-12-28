@@ -77,3 +77,27 @@ fn reviews_preflop_and_postflop_decisions() {
     let call = h1.iter().find(|d| d["spot"] == "facing a c-bet").unwrap();
     assert!(call["whys"].as_array().unwrap().iter().any(|w| w["closes"] == true && w["base"] == "Fold"), "{call}");
 }
+
+/// No decision graded: nothing lost is 0, not "-0.00 bb" (the sum of no numbers is -0).
+#[test]
+fn nothing_graded_loses_nothing() {
+    let text = "PokerStars Hand #300000000077: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2026/03/14 19:05:12 ET
+Table '3000000001 1' 9-max Seat #1 is the button
+Seat 1: alpha (9000 in chips)
+Seat 2: Hero (9000 in chips)
+Seat 3: bravo (9000 in chips)
+Hero: posts small blind 75
+bravo: posts big blind 150
+*** HOLE CARDS ***
+Dealt to Hero [7h 2d]
+alpha: folds
+Hero: folds
+Uncalled bet (75) returned to bravo
+bravo collected 150 from pot
+*** SUMMARY ***
+Total pot 150 | Rake 0
+";
+    let r = theta_api::call("my_hands", &json!({"text": text})).unwrap();
+    assert_eq!((&r.json["hands"], &r.json["graded"]), (&json!(1), &json!(0)));
+    assert!(!r.text.contains("-0.00") && r.json["loss_bb"].as_f64().unwrap().is_sign_positive(), "{}", r.text);
+}

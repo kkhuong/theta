@@ -424,7 +424,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
             json!({"stat": k, "you": r3(hit / n), "chances": n, "solve": solve.map(|(h2, n2)| r3(h2 / n2)), "solve_chances": solve.map(|x| x.1)})
         })
         .collect();
-    let total_loss: f64 = decisions.iter().filter_map(|d| d["loss_bb"].as_f64()).sum();
+    let total_loss: f64 = decisions.iter().filter_map(|d| d["loss_bb"].as_f64()).sum::<f64>() + 0.0; // (nothing lost is 0, not -0)
     let mut text = format!(
         "{} hands, {} decisions graded ({} postflop spots solved), {} mistakes, {:.2} bb lost in all ({:.2} bb / 100 hands)\n",
         hands.len(),
