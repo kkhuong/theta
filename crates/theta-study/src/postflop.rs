@@ -1124,7 +1124,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let _solving = theta_runtime::tuning::solving();
     // The files the spot names are read once, for every flop and for the key below.
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
-    let spot = report_spot(&a)?;
+    let mut spot = report_spot(&a)?;
+    let unpruned = crate::spots::weight::prune_as_run(&mut spot);
+    let spot = spot;
     let asked = flop_list(&a)?;
     let n_asked = asked.len();
     // The device asked for too: the report says where its flops were solved.
@@ -1173,6 +1175,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
         if let Some(v) = cache().get(key.as_str()) {
             let mut v = v;
             v["cached"] = json!(true);
+            // One answer serves whoever asked for prune and whoever did not (the key holds what runs): the warning is this call's.
+            match &unpruned {
+                Some(w) => v["prune_warning"] = json!(w),
+                None => drop(v.as_object_mut().and_then(|o| o.remove("prune_warning"))),
+            }
             let text = report_text(&v);
             return Ok(Output { json: v, text });
         }
@@ -1466,7 +1473,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if unlocked > 0 {
         out["model_warning"] = json!(format!("the player model has no number for any decision of its player on {unlocked} of {} flops: nothing is nodelocked there", rows.len()));
     }
-    if let Some(w) = crate::spots::weight::prune_as_run(&mut a.spot.clone()) {
+    if let Some(w) = unpruned {
         out["prune_warning"] = json!(w);
     }
     if let Some((mut game, tournament)) = in_words.into_inner().flatten() {

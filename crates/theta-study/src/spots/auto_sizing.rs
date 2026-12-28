@@ -1181,6 +1181,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let mut spot = a.spot.clone();
     crate::inputs::resolve_spot(&mut spot)?;
     let mut base = with_presets(&spot)?;
+    let unpruned = base.is_object().then(|| weight::prune_as_run(&mut base)).flatten();
     let m = base.as_object_mut().ok_or("spot: an object")?;
     for k in ["equity", "table"] {
         if m.get(k).is_some_and(|v| !v.is_null()) {
@@ -1473,7 +1474,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let handle = register(a.handle.clone(), simple.spot);
     let simple_json = solved_json(&simple.fig, pot, bb);
     let total_s = started.elapsed().as_secs_f64();
-    let json = json!({
+    let mut json = json!({
         "chosen": chosen_json,
         "ev_lost": ev_lost_json(lost, pot, bb),
         "simplified": simple_json,
@@ -1497,6 +1498,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
                    raises. ev_lost: EV in the first rich tree minus EV in the simplified tree, per player (positive = that player is worse off).",
     });
     let mut text = String::from("Auto sizing (chip EV)\n");
+    if let Some(w) = unpruned {
+        text.push_str(&format!("warning: {w}\n"));
+        json["prune_warning"] = json!(w);
+    }
     text.push_str("street  player  kind   sizes            use\n");
     for c in json["chosen"].as_array().unwrap() {
         let sizes: Vec<&str> = c["sizes"]
