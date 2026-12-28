@@ -5,10 +5,14 @@
 
 use theta_postflop::cards::parse_board;
 use theta_postflop::convergence::{Ending, GuardConfig, State};
-use theta_postflop::kernel::{CfrVariant, KernelOptions, SolveReport};
+use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::{Game, TreeConfig};
+
+#[path = "common/two_way.rs"]
+mod two_way;
+use two_way::{solve_guarded, Solved};
 
 /// The toy of `fast.rs`'s `compact_storage_on_an_isomorphic_tree`: Kh7h2h5d, pot 100, 150 behind, 75 % and all-in
 /// on the turn and river, cap 2, one small range for both. No ante (the pot is dead money at the root).
@@ -35,16 +39,16 @@ const TARGET: f64 = 0.01;
 
 /// Mid-spike by a rule independent of the detector's internals: the final check is at least 3x the best check
 /// before it and at least 0.5 % of the pot above it.
-fn mid_spike(r: &SolveReport) -> bool {
+fn mid_spike(r: &Solved) -> bool {
     let (last, before) = r.guard.checks.split_last().unwrap();
     let best = before.iter().map(|c| c.pct).fold(f64::INFINITY, f64::min);
     last.pct >= 3.0 * best && last.pct - best >= 0.5
 }
 
-fn solve(compact: bool, cap: u32, guard: bool) -> SolveReport {
+fn solve(compact: bool, cap: u32, guard: bool) -> Solved {
     let mut g = toy(compact);
     g.set_kernel_options(LI);
-    g.solve_guarded(LI, TARGET, 10, cap, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) }).unwrap()
+    solve_guarded(&mut g, TARGET, cap, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) }).unwrap()
 }
 
 #[test]
@@ -103,7 +107,7 @@ fn a_solve_that_reaches_its_target_is_unchanged() {
     let run = |guard: bool| {
         let mut g = toy(false);
         g.set_kernel_options(LI);
-        let r = g.solve_guarded(LI, 1.0, 10, 2000, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) }).unwrap();
+        let r = solve_guarded(&mut g, 1.0, 2000, GuardConfig { on: guard, ..GuardConfig::for_last_iterate(true) }).unwrap();
         (r.iterations, r.exploitability_pct.to_bits(), r.guard.checks, g.ev_fast().map(f64::to_bits))
     };
     let (a, b) = (run(false), run(true));

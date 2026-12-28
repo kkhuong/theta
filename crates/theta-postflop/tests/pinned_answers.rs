@@ -30,6 +30,8 @@ use theta_postflop::solver::{BuildOptions, Rule, Target};
 use theta_postflop::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
 
+#[path = "common/two_way.rs"]
+mod two_way;
 #[path = "common/pins.rs"]
 mod pins;
 use pins::{Hash, Row, Table};
@@ -140,9 +142,10 @@ fn name(rule: Rule) -> &'static str {
     if rule == Rule::Average { "" } else { "/largest-gain" }
 }
 
-/// `Game::solve_with`: stops at the target, or at the count with the spike guard for a last iterate.
+/// The solve loop on two players: stops at the target, or at the count with the spike guard for a last iterate. (The rows are named by
+/// the engine's own loop of before 2026-12-28.)
 #[test]
-fn two_players_solve_with() {
+fn two_players_solve() {
     let mut t = Table::open(FILE, "2way/solve_with");
     for ((storage, extra), rule) in [
         ("f32", "chips"), ("16bit", "chips"), ("low_memory", "chips"), ("compact", "chips"), ("compact_avg", "chips"),
@@ -154,7 +157,7 @@ fn two_players_solve_with() {
         assert!(g.is_isomorphic(), "{storage} {extra}: a reduced tree");
         // (The loop reads a gain in payout units as if it were chips: under ICM the pot is worth about 4.4 of the 100 paid out,
         // so its 0.02 "%" is 0.2, 4.6 % of that.)
-        let r = g.solve_with(options(storage), Target { pct: if extra == "icm" { 0.02 } else { 1.0 }, rule }, 10, 200).unwrap();
+        let r = two_way::solve(&mut g, options(storage), Target { pct: if extra == "icm" { 0.02 } else { 1.0 }, rule }, 200).unwrap();
         let mut row = Row::new(&format!("2way/solve_with/{storage}/{extra}{}", name(rule)));
         row.count("iterations", r.iterations as u64).count("checks", r.guard.checks.len() as u64).num("pct", r.exploitability_pct);
         measures(&mut row, &g);

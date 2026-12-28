@@ -1,7 +1,7 @@
 //! Suit twins, judged from outside: a 2-way solve on a suit-reduced tree, its answer written out decision by decision on
 //! the full tree, where nothing is read through a swap. The exploitability the solve reports must be the one its answer
 //! has there. Random menus, ranges, stacks (0.5 to 9 pots behind) and boards, in every storage and through both entry
-//! points (`iterate`, and `iterate_with`, which `solve_with` calls) and on the CubeCL kernel (feature `gpu-cubecl`); chip EV, rake, ICM, bunching, a nodelock. No ante
+//! points (`iterate`, and `iterate_with`) and on the CubeCL kernel (feature `gpu-cubecl`); chip EV, rake, ICM, bunching, a nodelock. No ante
 //! (the pot is the dead money). results/dead_rivers_test_bars_2026-12-23, "Fourth review".
 
 use theta_postflop::bunching::{Bunching, BunchingMethod};

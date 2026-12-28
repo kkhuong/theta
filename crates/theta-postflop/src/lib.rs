@@ -149,6 +149,12 @@ mod support_tests;
 /// Suit twins: what a reduced tree reads through a suit swap, checked by whoever reads it.
 pub(crate) mod twins;
 #[cfg(test)]
+extern crate self as theta_postflop;
+/// A 2-way game solved by the loop, as the tests in `tests/` do.
+#[cfg(test)]
+#[path = "../tests/common/two_way.rs"]
+mod two_way;
+#[cfg(test)]
 mod twins_tests;
 /// Warm start from a coarse solve: a lighter tree's regrets and strategy sums mapped onto the full tree.
 pub mod warm;

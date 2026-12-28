@@ -398,22 +398,6 @@ pub struct KernelOptions {
     pub last_iterate: bool,
 }
 
-/// What `Game::solve_with` did.
-#[derive(Clone, Debug)]
-pub struct SolveReport {
-    pub iterations: u32,
-    /// Exploitability of the average strategies, % of the pot (exact best responses).
-    pub exploitability_pct: f64,
-    /// The larger of the two gains, % of the pot (None: a solve by the mean of chips without rake never walks it).
-    pub largest_gain_pct: Option<f64>,
-    /// Seconds iterating and seconds measuring exploitability.
-    pub iterate_secs: f64,
-    pub check_secs: f64,
-    /// The checks (iterations of this solve, % of the pot) and what the spike guard did
-    /// (`crate::convergence`).
-    pub guard: crate::convergence::GuardReport,
-}
-
 /// Counters of the last iterations (`Kernel::stats`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KernelStats {

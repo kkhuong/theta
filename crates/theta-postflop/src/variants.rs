@@ -10,8 +10,7 @@ use rayon::prelude::*;
 use super::super::averaging::DEFAULT;
 use super::super::{Discount, Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Own, Pay, PayKind};
-use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
-use theta_runtime::gains::{Reached, Target};
+use crate::kernel::{Aux, Kernel, KernelOptions, Step};
 use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
@@ -1160,63 +1159,6 @@ fn walk_si(
     }
 }
 
-impl Game {
-    /// Iterate with `opts` until the gains are within `target` (% of the pot, and by which rule)
-    /// (checked every `every` iterations by the exact, never pruned, best response of
-    /// `exploitability_fast`) or `max_iters` iterations. Chip EV (with a utility the check is
-    /// in utility units, as `exploitability_fast`). The spike guard (`crate::convergence`) is on
-    /// for the last-iterate modes (`opts.last_iterate`, a last-iterate-only variant, the compact
-    /// storage) and off otherwise: [`Game::solve_guarded`] chooses. An error where the exploitability is not a number.
-    pub fn solve_with(&mut self, opts: KernelOptions, target: impl Into<Target>, every: u32, max_iters: u32) -> Result<SolveReport, String> {
-        let last_iterate = opts.last_iterate || opts.variant.last_iterate_only() || (self.is_compact() && !self.compact_sums);
-        self.solve_guarded(opts, target, every, max_iters, crate::convergence::GuardConfig::for_last_iterate(last_iterate))
-    }
-
-    /// `solve_with` with the spike guard's settings given: when `max_iters` arrives while the
-    /// latest check is a spike, it iterates on (grace, checks twice as close) until a check is back
-    /// in the band of the recent best or at the target, and flags the answer if the grace runs out
-    /// (`SolveReport::guard`). Without a spike at the limit the iterations are those of the loop
-    /// without the guard.
-    pub fn solve_guarded(&mut self, opts: KernelOptions, target: impl Into<Target>, every: u32, max_iters: u32, guard: crate::convergence::GuardConfig) -> Result<SolveReport, String> {
-        use crate::convergence::{Guard, Limit};
-        let mut k = Kernel::new(opts);
-        let (mut ti, mut tm) = (0.0, 0.0);
-        let target = target.into();
-        let mut now = Reached { average: f64::MAX, largest: None };
-        // Before the count starts: a restart moves the clock back.
-        self.settle_averaging(opts.variant);
-        let start = self.iteration;
-        let mut g = Guard::new(guard, target.pct);
-        let mut cap = max_iters as u64;
-        while ((self.iteration - start) as u64) < cap {
-            let t0 = std::time::Instant::now();
-            // `every` iterations per check (a check may pass `max_iters`, as before the guard); while the guard
-            // extends the solve, half as many, up to its limit.
-            let n = if g.extending() { g.spacing(every.max(1) as u64).min(cap - (self.iteration - start) as u64) } else { every.max(1) as u64 };
-            for _ in 0..n {
-                self.iterate_with(&mut k);
-            }
-            let t1 = std::time::Instant::now();
-            let gains = self.gains(target.rule, false);
-            let pct = |x: f64| 100.0 * x / self.cfg.pot;
-            let e = pct(gains.held()?);
-            now = Reached { average: pct(gains.average), largest: gains.largest().map(pct) };
-            tm += t1.elapsed().as_secs_f64();
-            ti += (t1 - t0).as_secs_f64();
-            let done = (self.iteration - start) as u64;
-            g.record(done, e);
-            if e <= target.pct || g.settled() {
-                break;
-            }
-            if done >= cap && g.extend(Limit::Iterations, done, ti + tm, max_iters as u64, None) {
-                cap = g.iteration_cap(cap);
-            }
-        }
-        let done = self.iteration - start;
-        Ok(SolveReport { iterations: done, exploitability_pct: now.average, largest_gain_pct: now.largest, iterate_secs: ti, check_secs: tm, guard: g.finish(done as u64, ti + tm, false) })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1466,7 +1408,7 @@ mod tests {
         // has its own test on a river.
         for v in CfrVariant::ALL.into_iter().filter(|&v| v != CfrVariant::IregPrmPlus) {
             let mut g = turn();
-            let r = g.solve_with(KernelOptions { variant: v, prune: None, last_iterate: false }, 1.0, 10, 400).unwrap();
+            let r = crate::two_way::solve(&mut g, KernelOptions { variant: v, prune: None, last_iterate: false }, 1.0, 400).unwrap();
             let (it, e) = (r.iterations, r.exploitability_pct);
             println!("{}: {it} iterations, {e:.3}% pot", v.name());
             assert!(e <= 1.0, "{} did not reach 1% pot: {e}", v.name());
@@ -1525,11 +1467,11 @@ mod tests {
     #[test]
     fn new_variants_agree_with_dcfr_at_convergence() {
         let mut d = river();
-        assert!(d.solve_with(KernelOptions::default(), 0.05, 10, 2000).unwrap().exploitability_pct <= 0.05);
+        assert!(crate::two_way::solve(&mut d, KernelOptions::default(), 0.05, 2000).unwrap().exploitability_pct <= 0.05);
         let ev = d.ev_fast();
         for v in [CfrVariant::SapcfrPlus, CfrVariant::ApcfrPlus, CfrVariant::ApdcfrPlus, CfrVariant::SapdcfrPlus, CfrVariant::IroPrmPlus] {
             let mut g = river();
-            let r = g.solve_with(KernelOptions { variant: v, prune: None, last_iterate: false }, 0.05, 10, 3000).unwrap();
+            let r = crate::two_way::solve(&mut g, KernelOptions { variant: v, prune: None, last_iterate: false }, 0.05, 3000).unwrap();
             assert!(r.exploitability_pct <= 0.05, "{}: {}", v.name(), r.exploitability_pct);
             let e = g.ev_fast();
             // Two 0.05 %-pot equilibria: values within 0.2 % of the pot.
@@ -1548,7 +1490,7 @@ mod tests {
         }
         let (o, i) = (Range::parse("KK,65s").unwrap(), Range::parse("QQ").unwrap());
         let mut g = Game::with_options(cfg, [&o, &i], crate::solver::BuildOptions::default()).unwrap();
-        let r = g.solve_with(KernelOptions { variant: CfrVariant::IregPrmPlus, prune: None, last_iterate: false }, 0.01, 10, 400).unwrap();
+        let r = crate::two_way::solve(&mut g, KernelOptions { variant: CfrVariant::IregPrmPlus, prune: None, last_iterate: false }, 0.01, 400).unwrap();
         assert!(r.exploitability_pct <= 0.01, "{}", r.exploitability_pct);
         assert!(g.is_last_iterate());
     }
@@ -1559,7 +1501,7 @@ mod tests {
     #[test]
     fn last_iterate_mode_halves_storage_and_agrees() {
         let mut d = river();
-        d.solve_with(KernelOptions::default(), 0.05, 10, 2000).unwrap();
+        crate::two_way::solve(&mut d, KernelOptions::default(), 0.05, 2000).unwrap();
         let full = d.storage_bytes();
         let ev = d.ev_fast();
         let mut g = river();
@@ -1567,7 +1509,7 @@ mod tests {
         g.set_kernel_options(o);
         assert!(g.is_last_iterate());
         assert_eq!(2 * g.storage_bytes(), full);
-        let r = g.solve_with(o, 0.05, 10, 3000).unwrap();
+        let r = crate::two_way::solve(&mut g, o, 0.05, 3000).unwrap();
         assert!(r.exploitability_pct <= 0.05, "{}", r.exploitability_pct);
         let e = g.ev_fast();
         for p in 0..2 {
@@ -1651,7 +1593,7 @@ mod tests {
     fn apcfr_plus_on_compressed_storage() {
         let mut g = turn();
         g.set_compression(true);
-        let e = g.solve_with(KernelOptions { variant: CfrVariant::ApcfrPlus, prune: None, last_iterate: false }, 1.0, 10, 400).unwrap().exploitability_pct;
+        let e = crate::two_way::solve(&mut g, KernelOptions { variant: CfrVariant::ApcfrPlus, prune: None, last_iterate: false }, 1.0, 400).unwrap().exploitability_pct;
         assert!(e <= 1.0, "{e}");
     }
 
@@ -1677,7 +1619,7 @@ mod tests {
     fn pcfr_plus_on_compressed_storage() {
         let mut g = turn();
         g.set_compression(true);
-        let e = g.solve_with(KernelOptions { variant: CfrVariant::PcfrPlus, prune: Some(Pruning::default()), last_iterate: false }, 1.0, 10, 400).unwrap().exploitability_pct;
+        let e = crate::two_way::solve(&mut g, KernelOptions { variant: CfrVariant::PcfrPlus, prune: Some(Pruning::default()), last_iterate: false }, 1.0, 400).unwrap().exploitability_pct;
         assert!(e <= 1.0, "{e}");
     }
 }

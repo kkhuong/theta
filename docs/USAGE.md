@@ -1337,7 +1337,7 @@ on a whole decision or on chosen combos, with solving continuing after a lock ch
 bounties) with per-player exploitability.
 
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
-`iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr-g3` /
+`iterate`; or `Game::iterate_with` with a `kernel::Kernel`; CPU kernel only, except `dcfr-g3` /
 `dcfr-g4` and `dcfr+` for the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
 theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
 `postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4`, t^4, on turns and on flops with an SPR of 1 or more; `dcfr`, t^2, on flops with an SPR under 1 and on rivers; `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
@@ -1488,7 +1488,7 @@ the last 100 of them (`checks_total` counts all), with `convergence` (the latest
 meets no spike at a limit (and every solve that reaches its target) runs exactly as without the guard, bit for bit.
 `postflop_solve_multiway` has the same arguments (on by default with `low_memory`; under a tournament model only the
 relative tests apply), with `spike_guard` and `accuracy_warning` in its result. theta-postflop: `convergence`
-(`Monitor`, `Guard`), `Game::solve_guarded`.
+(`Monitor`, `Guard`), `run::Limits::guard`.
 
 **Check timing** (2026-12-22, `results/check_timing_2026-12-22/README.md`). A check (the exploitability walk, on a GPU
 solve also the copy of the rows back to the CPU) changes nothing in the solve but costs time, and only a check can end

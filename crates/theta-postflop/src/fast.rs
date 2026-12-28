@@ -27,7 +27,7 @@ use rayon::prelude::*;
 
 use super::{Discount, Rake, Tables};
 
-/// `Game::iterate_with` / `solve_with` (CFR variants, pruning: `crate::kernel`).
+/// `Game::iterate_with` (CFR variants, pruning: `crate::kernel`).
 #[path = "variants.rs"]
 pub(super) mod variants;
 /// The walks of Restricted Nash Response (`Game::set_trust`).
@@ -1366,7 +1366,7 @@ mod tests {
                 assert!(g.exploitability_fast().0.is_finite());
                 assert!(break_first_fold(&mut g.root));
                 assert!(g.exploitability_fast().0.is_nan(), "16-bit {compressed}, after {before}: {}", g.exploitability_fast().0);
-                assert!(g.gains(crate::solver::Rule::Worst, false).held().is_err() && g.solve_with(Default::default(), 1.0, 10, 20).is_err(), "a loop goes on");
+                assert!(g.gains(crate::solver::Rule::Worst, false).held().is_err() && crate::two_way::solve(&mut g, Default::default(), 1.0, 20).is_err(), "a loop goes on");
                 for _ in 0..10 {
                     g.iterate();
                 }
