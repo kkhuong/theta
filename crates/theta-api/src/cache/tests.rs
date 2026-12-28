@@ -606,9 +606,11 @@ fn an_answer_of_the_other_rule_serves_where_it_is_as_exact() {
         let on = crate::call_uncached("postflop_resolve", &json!({"handle": strict["handle"], "max_iterations": 0})).unwrap().json;
         assert_eq!(on["run"]["accuracy_of"], largest, "the spot goes on by the rule asked for");
         // The other way round, on a spot of its own.
-        assert!(ask(&by(largest, 101))["cached"].is_null());
+        let strict = ask(&by(largest, 101));
+        assert!(strict["cached"].is_null());
+        assert!(cache.has("postflop_solve", &by(largest, 101)), "{accuracy} %: not kept: {strict}");
         let given = ask(&by(mean, 101));
-        assert_eq!((&given["cached"], &given["run"]["accuracy_of"]), (&json!(true), &json!(mean)), "always: the solve arrived");
+        assert_eq!((&given["cached"], &given["run"]["accuracy_of"]), (&json!(true), &json!(mean)), "{accuracy} %, always, as the solve arrived: {}", strict["run"]);
         // Asked with a file: solved, and the file says the rule asked for.
         let mut to_a_file = by(mean, 101);
         let file = td.join(format!("{i}.theta")).to_string_lossy().into_owned();
