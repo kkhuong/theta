@@ -11,6 +11,7 @@ use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
 use crate::review;
 use crate::rules::{other, AnteType, Kind, Move, Structure, Table};
+use crate::solve;
 use crate::tree::{self, Menu, Step};
 use serde::{Deserialize, Serialize};
 use theta_runtime::gains::{Reached, Rule, Target};
@@ -989,7 +990,8 @@ impl Session {
                 f.game.nodes[node].locked = Some(s);
             }
             let mut settle = Settle::new(settle_config());
-            let ex = f.solve_settled(
+            let ex = solve::run(
+                &mut f,
                 pot * TARGET_PCT / 100.0,
                 self.settings.accuracy_of,
                 max_iter,
@@ -1138,7 +1140,8 @@ impl Session {
             new_line,
         )?;
         let mut settle = Settle::new(settle_config());
-        let ex = f.solve_settled(
+        let ex = solve::run(
+            &mut f,
             pot * TARGET_PCT / 100.0,
                 self.settings.accuracy_of,
             max_iter,

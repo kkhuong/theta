@@ -300,7 +300,7 @@ fn a_nan_payoff_ends_the_solve_with_an_error() {
     let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_: &Table| 0.0);
     let mut flop = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
     flop.game.nodes.iter_mut().filter(|n| n.player.is_none()).for_each(|n| n.pot = f64::NAN);
-    assert!(flop.solve_settled(0.1, Rule::Average, 200, None, 4, &mut Settle::new(SettleConfig::OFF)).unwrap_err().contains("the exploitability is NaN"));
+    assert!(theta_play::solve::run(&mut flop, 0.1, Rule::Average, 200, None, 4, &mut Settle::new(SettleConfig::OFF)).unwrap_err().contains("the exploitability is NaN"));
     assert!(solve_matrix(&mut flop.game, 0.1, Rule::Average, 200, None, 4).is_err());
     assert_eq!(flop.game.iteration, 8);
 }
@@ -1332,7 +1332,7 @@ fn a_deadline_between_checks_measures_the_answer() {
         let mut g = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
         let mut off = Settle::new(SettleConfig::OFF);
         let end = Instant::now() + Duration::from_millis(ms);
-        let ex = g.solve_settled(0.0, Rule::Average, 100_000, Some(end), 4, &mut off).unwrap().average;
+        let ex = theta_play::solve::run(&mut g, 0.0, Rule::Average, 100_000, Some(end), 4, &mut off).unwrap().average;
         let it = g.game.iteration;
         assert_eq!(ex.to_bits(), g.game.exploitability().to_bits(), "matrix: stopped at {it}");
         matrix += (it > 4 && !it.is_multiple_of(4)) as u32;

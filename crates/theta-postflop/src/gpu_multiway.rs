@@ -665,17 +665,6 @@ pub fn solve_to(game: &mut Game, iterations: u32) -> Result<(), String> {
     plan::solve_to(&mut g, game, iterations)
 }
 
-/// [`plan::run`] on Metal.
-pub fn run(
-    game: &mut Game,
-    plan: &crate::multiway::run::Plan,
-    cpu_final: bool,
-    on_check: &mut dyn FnMut(&crate::multiway::run::Check),
-) -> Result<crate::multiway::run::Outcome, String> {
-    let mut g = GpuMultiway::new(game)?;
-    plan::run(&mut g, game, plan, cpu_final, on_check)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

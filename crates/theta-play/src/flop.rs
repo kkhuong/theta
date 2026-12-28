@@ -7,13 +7,12 @@
 use crate::solve;
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
-use theta_postflop::settle::Settle;
 use theta_runtime::gains::{Reached, Rule};
 use theta_preflop::play_matrix::{MGame, Matrix};
 
 pub const FLOP_DISCOUNT: f64 = 0.06;
 
-/// The matrix game's solve, with the first decisions of the street.
+/// The matrix game's solve ([`solve::run`]: a target in chips), with the first decisions of the street.
 impl solve::Game for FlopGame {
     fn iteration(&self) -> u32 {
         self.game.iteration
@@ -296,21 +295,6 @@ impl FlopGame {
                 out
             })
             .collect()
-    }
-
-    /// Iterates to `target` (chips), `rule`'s number held against it, with the settled-root check (theta_postflop::settle): the
-    /// target stops the solve only once `settle` says the first decisions have settled ([`solve::run`]). Returns how exact it is
-    /// in chips; an error where that is not a number.
-    pub fn solve_settled(
-        &mut self,
-        target: f64,
-        rule: Rule,
-        max_iter: u32,
-        deadline: Option<std::time::Instant>,
-        every: u32,
-        settle: &mut Settle,
-    ) -> Result<Reached, String> {
-        solve::run(self, target, rule, max_iter, deadline, every, settle)
     }
 
     /// The settled-root check's decisions as game paths: this game's first decision and, where it is one, the
