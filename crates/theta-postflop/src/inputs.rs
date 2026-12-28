@@ -366,6 +366,21 @@ mod tests {
         assert_eq!(Tree::of(&config).unwrap().config().unwrap(), config);
     }
 
+    /// What no spot can have is refused: an amount, a weight.
+    #[test]
+    fn what_cannot_be_is_refused() {
+        let good = TreeConfig { board: crate::cards::parse_board("Kh9h5d2d7c").unwrap(), pot: 10.0, eff_stack: 30.0, ..Default::default() };
+        check(&good).unwrap();
+        for bad in [-1.0, f64::INFINITY, f64::NAN] {
+            assert!(check(&TreeConfig { eff_stack: bad, ..good.clone() }).is_err(), "a stack of {bad}");
+            assert!(check(&TreeConfig { pot: bad, ..good.clone() }).is_err(), "a pot of {bad}");
+            assert!(check(&TreeConfig { chip_unit: bad, ..good.clone() }).is_err(), "a chip unit of {bad}");
+        }
+        for (weight, fine) in [(0.0, false), (0.5, true), (1.0, true), (1.5, false), (-1.0, false)] {
+            assert_eq!(range_of(&vec![(weight, "AcAd".into())]).is_ok(), fine, "a weight of {weight}");
+        }
+    }
+
     /// Between two the smaller stack counts, whoever has it.
     #[test]
     fn the_smaller_stack_is_the_effective_one() {

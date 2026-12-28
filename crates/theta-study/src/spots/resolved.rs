@@ -554,6 +554,7 @@ mod tests {
         refused("less than the effective stack 200", &|v| v["tree"]["stacks"] = json!([200, 200]));
         refused("less than the effective stack 200", &|v| (v["tree"]["stacks"], v["tree"]["chip_unit"]) = (json!([200, 200]), json!(100)));
         refused("the pot is 60", &|v| v["tree"]["pot"] = json!(60));
+        refused("the table's players put in", &|v| v["payoffs"]["stacks"][2] = json!(390));
         refused("no pair of live hands can be dealt", &|v| v["hands"] = json!([[[1.0, "AcAd"]], [[1.0, "AcAh"]]]));
         refused("no pair of live hands can be dealt", &|v| {
             v["hands"] = json!([[[1.0, "AcAd"]], [[1.0, "QcQd"]]]);
@@ -572,6 +573,46 @@ mod tests {
             rules: theta_preflop::compat::mode(), blinds: Inputs::parse(&list).unwrap().blinds().unwrap(), payoffs: Inputs::parse(&list).unwrap().payoffs, bunching: None,
         };
         assert!(Inputs::of_parts(short).unwrap_err().contains("less than the effective stack 200"));
+    }
+
+    /// Tables that a file may say and no hand can have; the most players each model takes; the amounts of FGS's raised level are counted with the others.
+    #[test]
+    fn a_table_that_cannot_be_is_refused() {
+        let blinds = Blinds::filled(Some(0.5), Some(1.0)).unwrap().with_ante(Some(1.0), Some(crate::equity::AnteKind::BbAnteFirst)).unwrap();
+        let refused = |stacks: usize, behind: usize, model: Model| {
+            let t = Table { behind: vec![20.0; behind], stacks: vec![21.0; stacks], seats: (0..stacks.min(2)).collect(), moving_button: false, parts_of_a_chip: 100, model };
+            hand_of(&t, blinds, theta_preflop::compat::mode()).err()
+        };
+        let icm = || Model::Icm { payouts: vec![50.0, 30.0], bounty: None };
+        let level = |big_blind| Some(NextLevel { at_depth: 1, big_blind, small_blind: 1.0, ante: 2.0 });
+        let fgs = |big| Model::Fgs { payouts: vec![50.0, 30.0], bounty: None, depth: 1, depth_3way: 1, next_level: level(big) };
+        for (stacks, behind, model) in [(2, 2, icm()), (1_000, 1_000, icm()), (10, 10, fgs(2.0))] {
+            assert_eq!(refused(stacks, behind, model), None);
+        }
+        for (stacks, behind, model, why) in [(1, 1, icm(), "cannot be"), (3, 2, icm(), "cannot be"), (1_001, 1_001, icm(), "up to 1000"), (11, 11, fgs(2.0), "up to 10 "), (2, 2, fgs(1e14), "can be counted")] {
+            let e = refused(stacks, behind, model).unwrap();
+            assert!(e.contains(why), "{why}: {e}");
+        }
+    }
+
+    /// The numbers of a form stay as they were typed where the tree has them, but for a double's own error, and are the tree's where it has others. And whether
+    /// anybody folded is the list's to say.
+    #[test]
+    fn what_was_typed_stays_where_it_is_the_trees() {
+        let v = json!({"board": "Kh9h5d2d3c", "pot": 1e6, "ante": 0, "stack": 150, "oop_range": "QQ", "ip_range": "AA", "bets": {"river": {"bet": "66"}}, "bunching": "none"});
+        let list = Inputs::of_call(&v).unwrap();
+        let typed = |pot: f64, stack: f64| {
+            let mut v = v.clone();
+            (v["pot"], v["stack"]) = (json!(pot), json!(stack));
+            list.typed(&crate::parse(&v).unwrap()).unwrap()
+        };
+        let near = 1e6 + 1e-4;
+        assert_eq!(typed(near, 150.0), ("Kh9h5d2d3c".into(), near, 150.0));
+        assert_eq!(typed(1e6 + 0.5, 150.5), ("Kh9h5d2d3c".into(), 1e6, 150.0));
+        assert!(list.nobody_folded());
+        let mut v = v.clone();
+        v["bunching"] = json!({"folded": [{"seat": "HJ", "range": "22+"}], "method": "marginal", "counting": {"groups": 1}});
+        assert!(!Inputs::of_call(&v).unwrap().nobody_folded());
     }
 
     /// Every payoff model's table comes back from the words of a file as it was, in the units it is counted in: a satellite's target and its extra prizes, the
