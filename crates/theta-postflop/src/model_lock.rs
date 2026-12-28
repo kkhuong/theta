@@ -10,6 +10,7 @@
 //! are suit-symmetric where the tree is, so the reduced tree stays exact without expanding it.
 
 use super::{fast, Game, Tables};
+use crate::twins::Class as Twins;
 use crate::tree::{child_id, live_pairs, ActionNode, Node, NodeLock};
 use rayon::prelude::*;
 
@@ -304,7 +305,7 @@ impl<T: Send> Walk<'_, '_, T> {
 }
 
 /// The suit twins among `player`'s hands on `board`.
-fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t crate::twins::Class {
+fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t Twins {
     t.twins().class(player, &live_pairs(&board[t.root_cards..], &t.sym))
 }
 

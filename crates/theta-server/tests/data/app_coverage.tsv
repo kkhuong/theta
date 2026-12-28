@@ -679,9 +679,11 @@ postflop_lock.unlock_all	app	nodelock.js
 postflop_lock.undo	app	exploit.js
 postflop_lock.undo_all	out	Undo goes back one edit at a time, Unlock all clears them
 postflop_lock.fit	app	postflop.js
+postflop_lock.filled	app	postflop.js
 postflop_locks	app	nodelock.js#postflop_locks
 postflop_locks.handle	app	nodelock.js
 postflop_locks.combos	out	the chips name the nodelock; its decision shows the hands
+postflop_locks.line	app	postflop.js
 postflop_incentives	app	incentives.js
 postflop_incentives.handle	app	incentives.js
 postflop_incentives.line	app	incentives.js
@@ -902,6 +904,7 @@ postflop_report.villain_model.player	app	reportsettings.js#player
 postflop_report.villain_model.aggressor	app	reportsettings.js#aggressor
 postflop_report.villain_model.trust	app	reportsettings.js#trust
 postflop_report.villain_model.dir	out	the models folder is fixed in the app
+postflop_report.villain_model.fit	out	the app fits a model the default way; the others are for comparing
 postflop_report.lead_raise	app	reportsettings.js
 postflop_report.standard_sizes	out	the tree choice sends sizes
 postflop_report.sizes	app	report.js
@@ -1155,3 +1158,4 @@ postflop_play_as_model.accuracy	app	pagesettings.js#accuracy
 postflop_play_as_model.max_iterations	app	pagesettings.js#max_iterations
 postflop_play_as_model.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_play_as_model.dir	out	the models folder is fixed in the app
+postflop_play_as_model.fit	out	the app fits a model the default way; the others are for comparing
