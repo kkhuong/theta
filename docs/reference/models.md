@@ -221,6 +221,12 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   by one factor until the range bets the model's share (going up, each hand's not-betting share shrinks by one factor),
   all of it on the size nearest the model's usual size; then the fold share of what does not raise, likewise. Hands keep
   the solved strategy's order of preference; the locks are suit-symmetric, so a suit-isomorphic tree stays reduced.
+- **Hands that never fold** (`theta_postflop::unbeaten`): on the river a hand that nothing the other player may hold there
+  (weight above 0) beats does not fold, whatever the model's number; a tie counts as unbeaten, so the nuts never fold and
+  nobody folds where the board plays. The other hands make up for it. Where they cannot, `model.never_folds` says at how
+  many decisions, and for the worst what was asked and reached. The same rule holds for every fit of `postflop_lock`, the
+  exploit ladder and the app's *Set frequencies*. It does not hold for a nodelock written for exact hands, nor for
+  `nash`'s `frequency_locks` (Monte Carlo): those are HRC's, and after the flop a bucket of hands plays as one.
 - A decision without a number for it stays free (it adapts). The user's own node locks are left as they are.
 - Then the spot is solved again (`max_iterations` 0: lock only, `postflop_resolve` later): where the model fixes every
   decision, the other player's exact best response in one walk; where it leaves one free, the other player's regrets

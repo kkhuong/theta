@@ -130,7 +130,7 @@ fn fitted(
     };
     let solved: Vec<f64> = bets.iter().map(|&i| share(avg, i)).collect();
     let now: f64 = solved.iter().sum();
-    let mut rows = fit(avg, reach, nh, &groups, Some(told), None, None);
+    let mut rows = fit(avg, reach, nh, &groups, Some(told), None, None, &[]);
     if bets.len() < 2 || total <= 0.0 || told <= now {
         return Some((rows, vec![]));
     }
@@ -141,7 +141,7 @@ fn fitted(
                 let most = (0..bets.len())
                     .max_by(|&a, &b| solved[a].total_cmp(&solved[b]).then(b.cmp(&a)))
                     .unwrap();
-                rows = fit(avg, reach, nh, &groups, Some(told), None, Some(bets[most]));
+                rows = fit(avg, reach, nh, &groups, Some(told), None, Some(bets[most]), &[]);
             }
         }
         Repair::RangeMix => {

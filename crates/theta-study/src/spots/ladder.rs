@@ -422,6 +422,16 @@ fn ladder(args: &Value) -> Result<Output, String> {
             Leak::Passive => from.iter().map(|&k| at(k)).fold(f64::NEG_INFINITY, f64::max) - at(to),
         };
     }
+    // A hand that nothing in the other's range beats on the river leaks into no fold (`theta_postflop::unbeaten`).
+    let mut kept = 0.0;
+    if kinds[to] == Kind::Fold {
+        for (i, never) in super::lock::unbeaten_at(&mut spot, &path, player)?.into_iter().enumerate() {
+            if never && key[i].is_finite() {
+                key[i] = f64::NAN;
+                kept += weight[i];
+            }
+        }
+    }
     let planned: Vec<pl::Step> = steps.iter().map(|&p| pl::step(&strat, &weight, &key, &from, to, p)).collect::<Result<_, _>>()?;
     // The player's earlier decisions on the line, at their solved strategy.
     let mut earlier = Vec::new();
@@ -455,7 +465,15 @@ fn ladder(args: &Value) -> Result<Output, String> {
     if spilled {
         spot.reload()?;
     }
-    let (rows, cancelled) = result?;
+    let (mut rows, cancelled) = result?;
+    if kept > 0.0 {
+        for (row, (&asked, plan)) in rows.iter_mut().zip(steps.iter().zip(&planned)) {
+            // (Not where the range had no more to move anyway.)
+            if plan.applied + 0.01 < asked.min(plan.available) {
+                row["why_less"] = json!(crate::models::postflop::NEVER_FOLDS);
+            }
+        }
+    }
     let words = line_text(&mut spot, &path);
     let record = json!({
         "name": a.name.clone().unwrap_or_else(|| format!("{} {} at {}", who(player), leak.name(), words)),

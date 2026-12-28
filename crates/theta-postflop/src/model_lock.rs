@@ -25,6 +25,9 @@ pub struct ModelNode<'a> {
     pub invested: [f64; 2],
     /// Cards on the board at the decision (3 flop, 4 turn, 5 river).
     pub board_len: usize,
+    pub board: &'a [u8],
+    /// The other player's reach (his hands' order), for what his range can hold here.
+    pub other: &'a [f32],
     /// The actions before it in the tree: (player, token, board length when taken).
     pub line: &'a [(usize, String, usize)],
     /// The share of the runouts the deals before it stand for (1 before any deal; a card built for its suit twins counts for
@@ -83,12 +86,13 @@ impl Game {
         }
         let hands = self.t.hands[player].clone();
         let weights = self.t.weights[player].clone();
+        let other = self.t.weights[1 - player].clone();
         // Rows rounded to 8 bits give suit twins different noise: the model is fitted to their mean, so the locks treat
         // twins alike and the tree stays reduced (`expand_if_asymmetric` below). f32 rows are alike by themselves.
         let twins = (self.reduced && self.is_compact()).then_some(&self.t);
         let w = Walk { player, hands: &hands, skip, f, parallel, twins };
         let mut out = ModelLocks { locked: Vec::new(), notes: Vec::new() };
-        w.walk(&mut self.root, &weights, 1.0, "r:0".to_string(), &mut Vec::new(), &mut out)?;
+        w.walk(&mut self.root, [&weights, &other], 1.0, "r:0".to_string(), &mut Vec::new(), &mut out)?;
         if !out.locked.is_empty() {
             self.t.fast_iso = false;
             self.expand_if_asymmetric();
@@ -145,19 +149,19 @@ struct Walk<'a, 'f, T> {
 }
 
 impl<T: Send> Walk<'_, '_, T> {
-    /// Walks `n` (at `path`, after `line`) with the player's reach `reach` on a share `runouts` of the runouts, appending to `out`
+    /// Walks `n` (at `path`, after `line`) with the player's reach and the other's, `both`, on a share `runouts` of the runouts, appending to `out`
     /// in walk order.
-    fn walk(&self, n: &mut Node, reach: &[f32], runouts: f64, path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
+    fn walk(&self, n: &mut Node, both: [&[f32]; 2], runouts: f64, path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
         let player = self.player;
+        let [reach, other] = both;
         match n {
             Node::Action(a) => {
-                let nh = self.hands.len();
+                let nh = if a.player == player { reach.len() } else { other.len() };
                 let n_act = a.actions.len();
                 let tokens: Vec<String> = a.children.iter().map(|c| child_id(a.invested, c)).collect();
-                // Only the player's own decisions matter here (the other player's hands differ in number).
-                let mut avg = Vec::new();
-                if a.player == player {
-                    avg = vec![0f32; n_act * nh];
+                // The other player's too: which hands he still has says what can beat the player's.
+                let mut avg = vec![0f32; n_act * nh];
+                {
                     if !a.strat_sum.is_empty() || a.packed.is_some() || !a.regrets.is_empty() {
                         fast::average_of(a, nh, &mut avg);
                     } else {
@@ -165,14 +169,14 @@ impl<T: Send> Walk<'_, '_, T> {
                     }
                     if let Some(t) = &self.twins {
                         // (Rivers too, where a swap still holds.)
-                        t.twins().class(player, &live_pairs(&a.board[t.root_cards..], &t.sym)).tie_mean(&mut avg);
+                        t.twins().class(a.player, &live_pairs(&a.board[t.root_cards..], &t.sym)).tie_mean(&mut avg);
                     }
                 }
                 if a.player == player && n_act >= 2 && !(self.skip)(&path) {
                     // The player's reach, without hands the board blocks.
                     let hands = self.hands;
                     let r: Vec<f32> = (0..nh).map(|h| if a.board.contains(&hands[h].0) || a.board.contains(&hands[h].1) { 0.0 } else { reach[h] }).collect();
-                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), line, runouts };
+                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), board: &a.board, other, line, runouts };
                     let (rows, note) = (self.f)(&node, &avg, &r);
                     out.notes.push(note);
                     if let Some(mut st) = rows {
@@ -201,13 +205,10 @@ impl<T: Send> Walk<'_, '_, T> {
                 let actor = a.player;
                 let mut next = Vec::new();
                 for (i, c) in a.children.iter_mut().enumerate() {
-                    let down: &[f32] = if actor == player {
-                        next.clear();
-                        next.extend((0..nh).map(|h| reach[h] * play[i * nh + h]));
-                        &next
-                    } else {
-                        reach
-                    };
+                    let from = if actor == player { reach } else { other };
+                    next.clear();
+                    next.extend((0..nh).map(|h| from[h] * play[i * nh + h]));
+                    let down = if actor == player { [&next[..], other] } else { [reach, &next[..]] };
                     line.push((actor, tokens[i].clone(), board_len));
                     let r = self.walk(c, down, runouts, format!("{path}:{}", tokens[i]), line, out);
                     line.pop();
@@ -229,7 +230,7 @@ impl<T: Send> Walk<'_, '_, T> {
                         .zip(cards.par_iter().zip(&share))
                         .map(|(child, (&card, &runouts))| {
                             let mut part = ModelLocks { locked: Vec::new(), notes: Vec::new() };
-                            self.walk(child, reach, runouts, format!("{path}:{}", crate::cards::card_str(card)), &mut line.clone(), &mut part).map(|()| part)
+                            self.walk(child, both, runouts, format!("{path}:{}", crate::cards::card_str(card)), &mut line.clone(), &mut part).map(|()| part)
                         })
                         .collect();
                     for part in parts {
@@ -239,7 +240,7 @@ impl<T: Send> Walk<'_, '_, T> {
                     }
                 } else {
                     for ((&card, &runouts), child) in cards.iter().zip(&share).zip(children.iter_mut()) {
-                        self.walk(child, reach, runouts, format!("{path}:{}", crate::cards::card_str(card)), line, out)?;
+                        self.walk(child, both, runouts, format!("{path}:{}", crate::cards::card_str(card)), line, out)?;
                     }
                 }
             }

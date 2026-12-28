@@ -14,7 +14,9 @@
 //! player's range bets the model's share (up: each hand's not-betting share by one factor), all
 //! of it on the size nearest the model's usual size (% of the pot); then the fold share of what
 //! does not raise likewise. A decision the model has no number for stays free (it adapts).
-//! The hands of the solved strategy keep their order, and the locks are suit-symmetric.
+//! The hands of the solved strategy keep their order, and the locks are suit-symmetric. On the river a hand that nothing the
+//! other player holds beats never folds, whatever the model's number (`theta_postflop::unbeaten`): the others make up for it, and
+//! where they cannot, `never_folds` in the answer says what was asked and what was reached.
 
 use super::value;
 use serde_json::{json, Map, Value};
@@ -176,8 +178,11 @@ struct Later {
 }
 
 /// The locked rows of one decision: `groups[i]` 0 bet/raise, 1 check/call, 2 fold; `avg` the solved strategy (actions x
-/// hands), `t_agg` and `t_fold` the model's shares, `size` the action all bets go on (None: as the solve spread them).
-pub fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f64>, t_fold: Option<f64>, size: Option<usize>) -> Vec<f32> {
+/// hands), `t_agg` and `t_fold` the model's shares, `size` the action all bets go on (None: as the solve spread them);
+/// `kept`: the hands that never fold (empty: none).
+#[allow(clippy::too_many_arguments)]
+pub fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f64>, t_fold: Option<f64>, size: Option<usize>, kept: &[bool]) -> Vec<f32> {
+    let kept = |h: usize| kept.get(h).copied().unwrap_or(false);
     let k = groups.len();
     let w: Vec<f64> = {
         let w: Vec<f64> = reach.iter().map(|&x| x.max(0.0) as f64).collect();
@@ -197,18 +202,18 @@ pub fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f
         if !has_fold { 0.0 } else if f + c > 0.0 { f / (f + c) } else { 0.5 }
     };
     let rest: Vec<f64> = (0..nh).map(|h| 1.0 - new_agg[h]).collect();
-    let mut fold_share: Vec<f64> = (0..nh).map(phi).collect();
+    let mut fold_share: Vec<f64> = (0..nh).map(|h| if kept(h) { 0.0 } else { phi(h) }).collect();
     if let (Some(f), true) = (t_fold, has_fold) {
-        let room: f64 = (0..nh).map(|h| w[h] * rest[h]).sum::<f64>();
+        let room: f64 = (0..nh).filter(|&h| !kept(h)).map(|h| w[h] * rest[h]).sum::<f64>();
         let now: f64 = (0..nh).map(|h| w[h] * rest[h] * fold_share[h]).sum::<f64>();
         let want = (f * total).min(room);
         if want <= now {
             let c = if now > 0.0 { want / now } else { 0.0 };
             fold_share.iter_mut().for_each(|x| *x *= c);
         } else {
-            let not: f64 = (0..nh).map(|h| w[h] * rest[h] * (1.0 - fold_share[h])).sum::<f64>();
+            let not: f64 = (0..nh).filter(|&h| !kept(h)).map(|h| w[h] * rest[h] * (1.0 - fold_share[h])).sum::<f64>();
             let c = if not > 0.0 { (room - want) / not } else { 0.0 };
-            fold_share.iter_mut().for_each(|x| *x = 1.0 - (1.0 - *x) * c);
+            fold_share.iter_mut().enumerate().filter(|(h, _)| !kept(*h)).for_each(|(_, x)| *x = 1.0 - (1.0 - *x) * c);
         }
     }
     for h in 0..nh {
@@ -239,6 +244,9 @@ pub fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f
     out
 }
 
+/// Why a number of folds was not reached (every tool's answer that aims at one).
+pub const NEVER_FOLDS: &str = "on the river a hand that nothing in the other player's range beats never folds";
+
 /// Locks `profile`'s postflop tendencies onto every decision of player `p` (0 OOP, 1 IP) of `game` (theta's
 /// kernel), each node fitted from the solved strategy, except the paths `keep` names (the user's own locks).
 /// `aggressor`: who made the last raise before the spot's first street (`first_street`: the board's cards
@@ -255,6 +263,7 @@ pub fn lock_model(
     let post = profile["postflop"].clone();
     let stat = |street: &str, name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
     let root_pot = game.cfg.pot;
+    let hands = [game.t.hands[p].clone(), game.t.hands[1 - p].clone()];
     let range: f64 = game.t.weights[p].iter().map(|&x| x.max(0.0) as f64).sum();
     // The fit of one decision, on many threads at once (theta-postflop walks the deals in parallel): it keeps no
     // counters, its tally goes in the note and is counted below in walk order.
@@ -280,7 +289,21 @@ pub fn lock_model(
                 (pa - want).abs().total_cmp(&(pb - want).abs())
             })
         });
-        let rows = fit(avg, reach, nh, &groups, t_agg.as_ref().map(|x| x.0), t_fold.as_ref().map(|x| x.0), size);
+        let kept = if n.board_len == 5 && groups.contains(&2) {
+            theta_postflop::unbeaten::unbeaten(n.board, &hands[0], hands[1].iter().zip(n.other).map(|(&h, &w)| (h, w as f64)))
+        } else {
+            Vec::new()
+        };
+        let rows = fit(avg, reach, nh, &groups, t_agg.as_ref().map(|x| x.0), t_fold.as_ref().map(|x| x.0), size, &kept);
+        // How far short of the model's folds they leave it.
+        let short = match &t_fold {
+            Some(t) if (0..nh).any(|h| kept.get(h) == Some(&true) && reach[h] > 0.0) => {
+                let fold = groups.iter().position(|&g| g == 2).expect("a fold");
+                let total: f64 = reach.iter().map(|&x| x as f64).sum();
+                (t.0 - (0..nh).map(|h| reach[h] as f64 * rows[fold * nh + h] as f64).sum::<f64>() / total) as f32
+            }
+            _ => 0.0,
+        };
         // No size told, and sizes the solve hardly took scaled up: said, not guessed over.
         let (mut named, mut later) = (None, Later::default());
         if let (None, Some(t)) = (size, &t_agg) {
@@ -303,7 +326,7 @@ pub fn lock_model(
                 }
             }
         }
-        (Some(rows), Tally::Locked { kind, street, named, later })
+        (Some(rows), Tally::Locked { kind, street, named, later, short })
     };
     let notes = game.lock_player_with(p, keep, &f)?;
     // Sorted: the JSON lists the kinds in one order on every run (a HashMap's order changed from process to process).
@@ -316,13 +339,23 @@ pub fn lock_model(
     let mut named = Vec::<Value>::new();
     let mut later: BTreeMap<(String, &str), [f64; 4]> = BTreeMap::new();
     let mut paths = notes.locked.iter();
+    // Decisions where the folds asked for were out of reach: how many, and the worst (by how much, where, asked).
+    let mut short = (0usize, 0f32, String::new(), 0f64);
     for note in notes.notes {
         match note {
             Tally::Skipped => {}
             Tally::Free => free += 1,
-            Tally::Locked { kind, street, named: at, later: x } => {
+            Tally::Locked { kind, street, named: at, later: x, short: s } => {
                 named.extend(at.map(|at| *at));
                 let path = paths.next().expect("one path a locked decision");
+                if s > 0.005 {
+                    short.0 += 1;
+                    if s > short.1 {
+                        short.1 = s;
+                        short.2 = path.clone();
+                        short.3 = keys_of(kind).1.and_then(|k| stat(street, k)).map_or(0.0, |x| x.0);
+                    }
+                }
                 if x.stake > 0.0 {
                     // One entry a line, over its runouts.
                     let (line, cards) = line_of(path, first_street);
@@ -365,6 +398,10 @@ pub fn lock_model(
         info["size_warning"] = json!(size_warning(&noise));
         info["sizes_from_noise"] = noise;
     }
+    if short.0 > 0 {
+        let of = |x: f64| (x * 1e4).round() / 1e4;
+        info["never_folds"] = json!({"decisions": short.0, "at": short.2, "asked": of(short.3), "reached": of(short.3 - short.1 as f64), "why": NEVER_FOLDS});
+    }
     Ok(info)
 }
 
@@ -399,7 +436,9 @@ enum Tally {
     Skipped,
     Free,
     /// Sizes from solver noise ([`SizeGuess::from_noise`]): `named` on the spot's first street, `later` after it.
-    Locked { kind: &'static str, street: &'static str, named: Option<Box<Value>>, later: Later },
+    Locked { kind: &'static str, street: &'static str, named: Option<Box<Value>>, later: Later,
+             /// By how much of the range the hands that never fold keep it under the model's folds.
+             short: f32 },
 }
 
 /// The profile's keys for a kind of decision: how often the player bets or raises, folds, and how big.
@@ -457,7 +496,7 @@ mod tests {
         // Two hands, check / bet 33 / bet 75: the first bets 1 % on the big size, the second never.
         let avg = vec![0.99, 1.0, /* b33 */ 0.0, 0.0, /* b75 */ 0.01, 0.0];
         let (reach, groups) = ([1.0, 1.0], [1, 0, 0]);
-        let rows = fit(&avg, &reach, 2, &groups, Some(0.5), None, None);
+        let rows = fit(&avg, &reach, 2, &groups, Some(0.5), None, None, &[]);
         let g = size_guess(&avg, &rows, &reach, 4.0, &groups, 0.5).unwrap();
         assert!((g.solved - 0.005).abs() < 1e-6 && g.reach == 0.5, "{g:?}");
         // The hand that never bets goes on the first size, the other stays on its own.
@@ -479,13 +518,13 @@ mod tests {
         let nh = 3;
         let avg = vec![0.5, 0.9, 0.2, /* b33 */ 0.3, 0.1, 0.0, /* b75 */ 0.2, 0.0, 0.8];
         let reach = vec![1.0, 2.0, 1.0];
-        let out = fit(&avg, &reach, nh, &[1, 0, 0], Some(0.7), None, Some(2));
+        let out = fit(&avg, &reach, nh, &[1, 0, 0], Some(0.7), None, Some(2), &[]);
         let bet: f64 = (0..nh).map(|h| reach[h] as f64 * (out[nh + h] + out[2 * nh + h]) as f64).sum::<f64>() / 4.0;
         assert!((bet - 0.7).abs() < 1e-5, "{bet}");
         assert!((0..nh).all(|h| out[nh + h] == 0.0), "all on the nearest size");
         // Facing a bet: fold / call / raise.
         let avg = vec![0.6, 0.1, 0.3, 0.3, 0.8, 0.3, 0.1, 0.1, 0.4];
-        let out = fit(&avg, &reach, nh, &[2, 1, 0], Some(0.05), Some(0.6), None);
+        let out = fit(&avg, &reach, nh, &[2, 1, 0], Some(0.05), Some(0.6), None, &[]);
         let share = |i: usize| (0..nh).map(|h| reach[h] as f64 * out[i * nh + h] as f64).sum::<f64>() / 4.0;
         assert!((share(2) - 0.05).abs() < 1e-5 && (share(0) - 0.6).abs() < 1e-5, "{} {}", share(0), share(2));
         for h in 0..nh {

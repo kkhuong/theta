@@ -37,7 +37,7 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
-import { fillByEv, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
+import { fillByEv, filledShares, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
@@ -1305,6 +1305,7 @@ export function postflopPage() {
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
+      if (r.fit?.why) toast(r.warnings[0]); // (a hand that never folds kept the number out of reach)
       const after = await responses(lockedPath).catch(() => []);
       if (solveNow) await solvedAgain(r);
       lockCompare = { ...r, path: lockedPath, replies: before.map((b) => ({ ...b, after: after.find((x) => x.token === b.token)?.actions || [] })) };
@@ -1332,7 +1333,7 @@ export function postflopPage() {
         const started = Date.now();
         job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
-        try { const r = await job.promise; if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
+        try { const r = await job.promise; if (r.fit?.why) toast(r.warnings[0]); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       }),
       // The table's nodelock (Before / After) is not this one: an edit here may have taken it away.
       onDone: async () => { lockCompare = null; solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
@@ -1419,7 +1420,8 @@ export function postflopPage() {
     const plan = planOf(now, fields.typed, fit);
     if (plan.action != null) { await doLock({ frequency: { action: deco[plan.action].token, frequency: plan.share }, fit }); return; }
     const hands = await valued(node.hands || [], () => run('postflop_exploit', { handle, line: path }));
-    await doLock({ strategy: fillByEv(hands, deco, plan.shares) });
+    const { unbeaten = [] } = await run('postflop_locks', { handle, line: path });
+    await doLock({ strategy: fillByEv(hands, deco, plan.shares, unbeaten), filled: filledShares(deco, plan.shares) });
   }
 
   async function lockHand(deco, name) {

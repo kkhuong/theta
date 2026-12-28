@@ -74,7 +74,8 @@ pub(crate) fn operations() -> Vec<Operation> {
             description: "Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop \
                           tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) \
                           onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to \
-                          the model's number, on the size nearest its usual size), then solve again. The model is one entry in \
+                          the model's number, on the size nearest its usual size; on the river a hand nothing in the other range beats never folds), then \
+                          solve again. The model is one entry in \
                           postflop_locks (model) and is the read of postflop_trust. off removes it.",
             input_schema: crate::postflop::as_model::schema(),
         },

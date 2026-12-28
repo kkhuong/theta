@@ -12,7 +12,7 @@ import { run } from './api.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
 import { about } from './problem.js';
-import { fillByEv, valued } from './frequencies.js';
+import { fillByEv, filledShares, valued } from './frequencies.js';
 
 const SUIT_ORDER = 'shdc';
 
@@ -113,7 +113,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const valuesRead = valued(live, () => run('postflop_exploit', { handle, line: path })).then((x) => { if (x !== live) { fillFrom = x; evFill = null; if (st.moved && dlg.open) draw(); } });
   function rangeFill() {
     if (st.mode !== 'range' || !st.moved) return null;
-    if (!evFill) evFill = fillByEv(fillFrom, deco, st.shares);
+    if (!evFill) evFill = fillByEv(fillFrom, deco, st.shares, st.locks?.unbeaten || []);
     return evFill;
   }
   function mixOf(x) {
@@ -341,7 +341,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   }
 
   async function loadLocks() {
-    try { st.locks = await run('postflop_locks', { handle }); } catch { st.locks = { details: [], held: [] }; }
+    try { st.locks = await run('postflop_locks', { handle, line: path }); } catch { st.locks = { details: [], held: [] }; }
+    evFill = null; // (the hands that never fold are known now)
     st.simLocked = (st.locks.locked || []).length > 0;
     if (!st.simLocked) { theory = current; keepTheory(tkey, current); }
     const here = (st.locks.details || []).find((d) => d.path === path);
@@ -353,7 +354,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   /** postflop_lock's arguments for the panel as set. */
   function lockArgs() {
     const args = { handle, line: path, earlier: st.earlier, all_runouts: st.runouts || undefined };
-    if (st.mode === 'range' && st.moved) return { ...args, strategy: rangeFill() };
+    if (st.mode === 'range' && st.moved) return { ...args, strategy: rangeFill(), filled: filledShares(deco, st.shares) };
     if (st.painted.size) return { ...args, strategy: Object.fromEntries(st.painted), partial: st.scope === 'painted' };
     return args; // as solved
   }

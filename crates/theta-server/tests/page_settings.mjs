@@ -78,7 +78,7 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 // A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
-const { fillByEv, oneTyped, planOf, sharesOf, shownShares, valued } = await load('frequencies.js');
+const { fillByEv, filledShares, oneTyped, planOf, sharesOf, shownShares, valued } = await load('frequencies.js');
 const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
 eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
 eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
@@ -125,6 +125,14 @@ const worth = await valued(always, async () => { askedFor++; return { hands: [{ 
 eq('the hand that loses least folds', fillByEv(worth, [{ index: 0 }, { index: 1 }], [0.5, 0.5]), { '2h2d': [0, 1], KhKd: [1, 0] });
 eq('asked once, and not where every EV is there', [await valued(three, async () => { askedFor++; }), askedFor], [three, 1]);
 eq('no answer: the hands as they are', await valued(always, async () => { throw new Error('no'); }), always);
+
+// The nuts never fold, whatever is typed (the server names them): the others make up for them, as far as they can.
+const facing = [{ index: 0, token: 'f' }, { index: 1, token: 'c' }];
+const river3 = [['8s6s', 9], ['KhKd', 5], ['2h2d', -4]].map(([hand, call]) => ({ hand, weight: 1, action_ev: [0, call] }));
+eq('the fold asked for, from the others', fillByEv(river3, facing, [2 / 3, 1 / 3], ['8s6s']), { '8s6s': [0, 1], KhKd: [1, 0], '2h2d': [1, 0] });
+eq('all of it asked', near(fillByEv(river3, facing, [1, 0], ['8s6s'])['8s6s']), [0, 1]);
+eq('no EV of a fold', near(fillByEv(river3.map((x) => ({ ...x, action_ev: [null, 1] })), facing, [1, 0], ['8s6s'])['8s6s']), [0, 1]);
+eq('the shares in the node\'s order', filledShares([{ index: 1 }, { index: 0 }], [0.3, 0.7]), [0.7, 0.3]);
 
 // The quiz: an action without an EV was "close", at no loss.
 const { grade, postflopDeal, preflopDeal } = await load('trainer.js');
