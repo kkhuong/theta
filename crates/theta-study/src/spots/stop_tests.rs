@@ -171,6 +171,7 @@ fn a_gpu_that_fails_leaves_nothing_in_the_answer() {
 #[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
 fn a_solve_goes_on_after_every_change_as_the_same_iterations_do() {
     use theta_postflop::kernel::{CfrVariant, KernelOptions};
+    type Change = Box<dyn Fn(&str, &Arc<Mutex<Spot>>)>;
     for low_memory in [false, true] {
         let open = |h: &str| {
             let a = with(json!({"handle": h, "accuracy": 0, "max_iterations": 25, "low_memory": low_memory, "spike_guard": false}));
@@ -179,15 +180,14 @@ fn a_solve_goes_on_after_every_change_as_the_same_iterations_do() {
         };
         let (a, b) = (open("goes-on-a"), open("goes-on-b"));
         let weight = |v| KernelOptions { variant: v, prune: None, last_iterate: false };
-        type Change<'a> = (&'a str, Box<dyn Fn(&str, &Arc<Mutex<Spot>>)>);
-        let nodelock = |more: Value| -> Box<dyn Fn(&str, &Arc<Mutex<Spot>>)> {
+        let nodelock = |more: Value| -> Change {
             Box::new(move |h, _| {
                 let mut args = json!({"handle": h, "line": "", "max_iterations": 0});
                 args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
                 lock(&args).unwrap();
             })
         };
-        let mut changes: Vec<Change> = vec![
+        let mut changes: Vec<(&str, Change)> = vec![
             ("nodelock", nodelock(json!({"strategy": {"AA": [0.6, 0.2, 0.1, 0.1]}}))),
             ("unlock", nodelock(json!({"unlock": true}))),
         ];
