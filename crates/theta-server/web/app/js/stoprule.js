@@ -1,4 +1,4 @@
-// theta app: when a two-player solve is exact enough, one setting for every page (settings.js `accuracyOf`, this browser): the operations'
+// theta app: when a 2-way solve is exact enough, one setting for every page (settings.js `accuracyOf`, this browser): the operations'
 // `accuracy_of`. api.js puts it into every call that takes it, so no page can forget it; a call that names a rule keeps it.
 
 export const LARGEST = 'largest gain';
@@ -9,7 +9,7 @@ export const STOP_RULES = [
   [LARGEST, 'Each player', 'Stops when the mistake of each player is within the accuracy'],
   [MEAN, 'Average', 'Stops when the average of the two mistakes is within the accuracy: a little faster, and one player can be less exact. The rule until December 2026'],
 ];
-export const STOP_RULE_HELP = 'With two players. Three and more always stop by the worst player. Pio\'s own algorithms and text commands keep Pio\'s rule, the average.';
+export const STOP_RULE_HELP = 'In 2-way pots: two players left in the hand, at any table size. Pots with three and more always stop by the worst player. Pio\'s own algorithms and text commands keep Pio\'s rule, the average.';
 
 /** The setting as it is now. settings.js says where it is kept; until then, and in a test without a page, the default. */
 let kept = () => LARGEST;

@@ -20,7 +20,7 @@ pub fn worst_gain(gains: &[f64]) -> Result<f64, String> {
     Ok(gains.iter().copied().fold(0.0, f64::max))
 }
 
-/// Which number a solve's target is held against: the setting `accuracy_of` of a solve with two players, by the same words in a call,
+/// Which number a solve's target is held against: the setting `accuracy_of` of a 2-way solve, by the same words in a call,
 /// an answer and a file. Pots with more players always stop by [`Rule::Worst`], and Pio's algorithms by [`Rule::Average`], as Pio does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Rule {
@@ -32,14 +32,18 @@ pub enum Rule {
     Worst,
 }
 
-/// The rule where a call names none (the owner, 2026-12-27): the one place that says it.
+/// The rule where a call names none.
 impl Default for Rule {
     fn default() -> Rule {
-        Rule::Worst
+        Rule::TWO_WAY
     }
 }
 
 impl Rule {
+    /// The rule of every 2-way solve that names none (the owner, 2026-12-27), two players left in the pot, however many were dealt in: BTN against
+    /// BB at a full table as well as a heads-up game (only two dealt in, the small blind on the button). The one place that says it. Pots with
+    /// more players stop by [`Rule::Worst`].
+    pub const TWO_WAY: Rule = Rule::Worst;
     /// The setting's name, in every call, answer and file.
     pub const KEY: &'static str = "accuracy_of";
     /// The rule of what was solved before the setting existed (until 2026-12-28): a file or a session that names none.
@@ -85,7 +89,7 @@ pub struct Gains {
     /// The rule asked for: what [`Gains::held`] gives.
     pub rule: Rule,
     /// Each player's value as it is reported (chips; the whole equity under a tournament model). Empty where nobody asked and the
-    /// rule can do without: two players for chips without rake, whose values sum to the pot.
+    /// rule can do without: a 2-way pot for chips without rake, whose values sum to the pot.
     pub ev: Vec<f64>,
     /// Each player's best-response value, as `ev`.
     pub best: Vec<f64>,

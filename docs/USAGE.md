@@ -588,7 +588,7 @@ back, with the same numbers, the next time their handle is used.
   `iterations`, and `root`: the node report below.
 - **When it is exact enough** (`accuracy_of`; the owner, 2026-12-27): `"largest gain"` (the default): the solve stops when *each* player's mistake, what that player could
   still win by switching to the best response, is within `accuracy`. `"mean gain"`: when the average of the two is, the rule until 2026-12-28; it takes fewer iterations and one
-  player can be up to twice as far off (what it costs: `results/stop_rule_2026-12-28`). One name with the same two words in every operation that solves for two players:
+  player can be up to twice as far off (what it costs: `results/stop_rule_2026-12-28`). One name with the same two words in every operation that solves a 2-way pot (two players left in the hand, however many were dealt in):
   `postflop_solve`, `postflop_lock`, `postflop_ladder`, `postflop_trust`, `postflop_resolve`, `postflop_play_as_model` (these five go on by the spot's own rule where the call
   names none), `postflop_auto_sizing`, `my_hands`, `play_new`, in the `spot` of `postflop_report`, `postflop_patterns` and `postflop_best_size`, and in `nash` under
   `postflop: {"type": "realization"}`; on the command line `--accuracy-of largest-gain` or `mean-gain`. `run.accuracy_of` and a file's `settings.target.accuracy_of` say which rule a
