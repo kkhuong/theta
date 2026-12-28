@@ -3,7 +3,7 @@
 //! the machine is not here.
 
 use crate::bunching::BunchingMethod;
-use crate::kernel::CfrVariant;
+use crate::kernel::{CfrVariant, KernelOptions};
 use crate::multiway::{self, showdown::Kind, solver::Algorithm};
 use crate::tree::Node;
 use crate::Game;
@@ -122,7 +122,8 @@ impl Ask {
         }
         let (mut locks, mut bonus) = (false, false);
         walk(&game.root, &mut locks, &mut bonus);
-        let o = game.kernel_options();
+        // (By name, without `..`: a new option does not compile until the list knows it.)
+        let KernelOptions { variant, prune, last_iterate } = game.kernel_options();
         let rows = match (game.is_compressed(), game.is_compact(), game.has_compact_sums()) {
             (true, ..) => Rows::Sixteen,
             (_, true, false) => Rows::Compact,
@@ -132,9 +133,9 @@ impl Ask {
         Ask {
             players: 2,
             rows,
-            sums: !(game.is_last_iterate() || o.last_iterate || rows == Rows::Compact),
-            method: Method::Two(o.variant),
-            prune: o.prune.is_some(),
+            sums: !(game.is_last_iterate() || last_iterate || rows == Rows::Compact),
+            method: Method::Two(variant),
+            prune: prune.is_some(),
             hold: game.regret_hold().is_some(),
             payoff: if game.payoff.is_some() { Payoff::Tournament } else if game.rake_fraction != 0.0 { Payoff::Rake } else { Payoff::Chips },
             bunching: game.bunching().map(|b| b.method),
@@ -259,17 +260,17 @@ const HOLD: &str = "regrets kept whole from an iteration on (set_regret_hold, ho
 /// the same and its answer says so (the owner, 2026-12-27).
 ///
 /// Two players: `support_tests::features_solve_together_on_reduced_trees` solves every combination on the CPU, and
-/// `features_solve_together_on_every_gpu_kernel` on the kernels of the machine it runs on. What they find wrong is named here until it is mended.
+/// `features_solve_together_on_every_gpu_kernel` on the kernels of the machine it runs on.
 /// Two to four players by their engine: theta-api `multiway_twin_check.rs` goes through all of it with twins that play alike; twins set apart
-/// it measures for each number of players and storage, not for every combination. A new schedule or evaluator does not compile until it is
+/// it measures for each number of players and storage, not for every combination. A new variant, schedule or evaluator does not compile until it is
 /// named here, and named tested it is.
 pub fn untested(ask: &Ask) -> Option<String> {
-    use Algorithm as M;
+    use {Algorithm as M, CfrVariant as V};
     let algorithm = match ask.method {
         Method::Many(a) => a,
-        // (1.5 to 5 % of the pot after 6,000 iterations, 2026-12-28. The trusted read has a walk of its own, without pruning.)
-        Method::Two(CfrVariant::Linear) if ask.prune && !ask.trust => return Some("cfr_variant linear with prune".into()),
-        Method::Two(_) => return None,
+        Method::Two(V::Dcfr | V::DcfrG3 | V::DcfrG4 | V::DcfrPf | V::Linear | V::DcfrPlus | V::PcfrPlus | V::PdcfrPlus | V::SapcfrPlus | V::ApcfrPlus | V::ApdcfrPlus | V::SapdcfrPlus | V::IroPrmPlus) => return None,
+        // (Offered nowhere: theta-study refuses it.)
+        Method::Two(V::IregPrmPlus) => return Some("cfr_variant ireg-prm+".into()),
     };
     if !(2..=4).contains(&ask.players) {
         return Some(format!("{} players", ask.players));
@@ -281,6 +282,21 @@ pub fn untested(ask: &Ask) -> Option<String> {
         (Kind::Fast, M::Mccfr) => Some("mccfr".into()),
         (Kind::Fast, M::Dcfr | M::DcfrG3 | M::DcfrG4 | M::DcfrPf | M::CfrPlus | M::Linear | M::Vanilla | M::PcfrPlus | M::DcfrPlus | M::SapcfrPlus | M::ApcfrPlus | M::ApdcfrPlus) => None,
     }
+}
+
+/// Whether `ask` gets to its answer very slowly, on the full tree as on the reduced one: linear averaging with pruning (turns, 2026-12-28: after
+/// 6,000 iterations 3.2 % of the pot, without pruning 0.014 %). The trusted read has a walk of its own, without pruning.
+pub fn slow(ask: &Ask) -> bool {
+    ask.method == Method::Two(CfrVariant::Linear) && ask.prune && !ask.trust
+}
+
+/// What an answer for two players says of the mix of options it was solved with (`None`: nothing).
+pub fn note(ask: &Ask) -> Option<String> {
+    if slow(ask) {
+        return Some("cfr_variant linear with prune converges very slowly, on any board: solve with prune off".into());
+    }
+    let what = untested(ask).filter(|_| ask.reduced)?;
+    Some(format!("matching suits were solved once, which has not been tested together with {what}"))
 }
 
 /// Whether `on` solves a suit-reduced tree as it is (false: it writes every suit out first).
