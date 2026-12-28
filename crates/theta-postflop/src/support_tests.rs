@@ -65,15 +65,22 @@ fn number(i: &[usize; 9]) -> u64 {
     i.iter().zip(SIZES).rev().fold(0, |k, (&i, n)| k * n as u64 + i as u64)
 }
 
-/// The folded players' cards on `board`, counted once per process.
+/// The folded players' cards on `board`, kept for the process. Counted with the lock let go: the count runs on rayon's threads and `game` is
+/// called from them, so a thread that held the lock while it waited for the count could be given another game to build, and wait for
+/// itself for ever. Two threads may count the same board at once; the first one's is kept.
 fn folded(board: &str, method: BunchingMethod) -> Arc<Bunching> {
     static KNOWN: Mutex<Vec<(String, BunchingMethod, Arc<Bunching>)>> = Mutex::new(vec![]);
-    let mut known = KNOWN.lock().unwrap();
-    if let Some(k) = known.iter().find(|k| k.0 == board && k.1 == method) {
-        return k.2.clone();
+    let kept = |known: &[(String, BunchingMethod, Arc<Bunching>)]| known.iter().find(|k| k.0 == board && k.1 == method).map(|k| k.2.clone());
+    let there = kept(&KNOWN.lock().unwrap());
+    if let Some(b) = there {
+        return b;
     }
     let folds = ["22+,A2s+,KTs+,QTs+,JTs,ATo+,KJo+", "22+,A8s+,KTs+,AJo+"].map(|r| Range::parse(r).unwrap());
     let b = Arc::new(Bunching::new(&folds, &parse_board(board).unwrap(), method).unwrap());
+    let mut known = KNOWN.lock().unwrap();
+    if let Some(first) = kept(&known) {
+        return first;
+    }
     known.push((board.into(), method, b.clone()));
     b
 }
