@@ -756,7 +756,7 @@ use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
-use theta_postflop::support::{keeps_reduced, refusal_about, untested, About, Ask, Method, Payoff, Rows, Solver};
+use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -1037,6 +1037,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         let board_cards = board.split_whitespace().collect::<String>().len() / 2;
         // What the solve is made of, for the list of what each solver can do (theta-postflop `support`); `gpu`: where a GPU would run it.
+        let theta_postflop::kernel::KernelOptions { variant, prune, last_iterate } = kernel;
         let made_of = Ask {
             rows: match storage {
                 Storage::F32 => Rows::F32,
@@ -1044,9 +1045,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                 Storage::Compact => Rows::Compact,
                 Storage::CompactAvg => Rows::CompactSums,
             },
-            sums: !kernel.last_iterate,
-            method: Method::Two(kernel.variant),
-            prune: kernel.prune.is_some(),
+            sums: !last_iterate,
+            method: Method::Two(variant),
+            prune: prune.is_some(),
             payoff: if payoffs.is_some() { Payoff::Tournament } else { Payoff::Chips },
             bunching: bunching.and_then(|b| bunching::method(b).ok().flatten()),
             ..Ask::PLAIN
@@ -1335,11 +1336,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             a.stack, tree_stack_of(a.stack)
         ));
     }
-    if fast {
-        if let Some(what) = spot.engine.with_game(|g| Some(Ask::of(g)).filter(|ask| ask.reduced).and_then(|ask| untested(&ask)))? {
-            warnings.push(format!("matching suits were solved once, which has not passed a test together with {what}"));
-        }
-    }
+    warnings.extend(notes::of_the_mix(&spot)?);
     Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
 }
 

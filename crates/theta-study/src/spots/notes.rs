@@ -100,3 +100,12 @@ pub(super) fn file_info(spot: &Spot) -> Result<Value, String> {
     }
     Ok(info)
 }
+
+/// What `spot`'s mix of options has to say for itself (theta-postflop `support::note`), of a new solve and of an opened file.
+pub(super) fn of_the_mix(spot: &super::Spot) -> Result<Option<String>, String> {
+    use theta_postflop::support::{note, Ask};
+    if !spot.fast {
+        return Ok(None);
+    }
+    spot.engine.with_game(|g| note(&Ask::of(g)))
+}
