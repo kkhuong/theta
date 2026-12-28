@@ -20,16 +20,17 @@ impl Spot {
         self.rule = rule.unwrap_or(self.rule);
     }
 
-    /// `solve` by the rule a call names (`accuracy_of`; None: as before). The spot, and so its file, says that rule from then on only where the call
-    /// iterated: a nodelock without a solve leaves the strategies as another rule left them.
-    pub(crate) fn solve_by<T>(&mut self, rule: Option<Rule>, solve: impl FnOnce(&mut Spot) -> Result<T, String>) -> Result<T, String> {
-        let (before, done) = (self.rule, self.iterations);
+    /// `solve` by the rule a call names (`accuracy_of`; None: as before), which gives its `run`. The spot, and so its file, says that rule from then on
+    /// only where that run iterated: a nodelock without a solve leaves the strategies as another rule left them. (The run's own count: the spot's starts
+    /// again with a model or a trusted read, so it can be the same after a solve and another one without.)
+    pub(crate) fn solve_by(&mut self, rule: Option<Rule>, solve: impl FnOnce(&mut Spot) -> Result<Value, String>) -> Result<Value, String> {
+        let before = self.rule;
         self.stop_by(rule);
-        let out = solve(self);
-        if self.iterations == done {
+        let run = solve(self);
+        if !run.as_ref().is_ok_and(|r| r["iterations"].as_u64() > Some(0)) {
             self.rule = before;
         }
-        out
+        run
     }
 }
 

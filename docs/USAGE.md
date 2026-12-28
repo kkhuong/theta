@@ -2778,7 +2778,7 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   `seed` or pass `cache: false`; benchmarks that time repeated runs must do so too.
 - **The two stop rules share answers** (`accuracy_of`): one kept by `"largest gain"` that reached the accuracy also answers the same call by `"mean gain"`; the other way round only where the larger gain
   happened to be within the accuracy too (in a report: on every flop). The answer says the rule asked for, which it meets. A solve that ran to its limit answers its own rule only, and a
-  call with `save` solves, so that its file says how its solve stopped.
+  call with `save` solves, so that its file says how its solve stopped. (The open spot of a served answer, saved later with `postflop_save`, names the rule asked for.)
 - **Spot fingerprint** (`spot_fingerprint`): the spot a solving call's arguments describe, as 16 hex digits, normalised
   as the cache key is but without what only sets the solving or the output (accuracy, `accuracy_of`, iterations, `mode`, seed,
   algorithm, threads, files, detail). A front end keeps the fingerprint of the arguments it solved with and asks again

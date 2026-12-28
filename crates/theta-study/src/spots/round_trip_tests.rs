@@ -362,6 +362,46 @@ fn a_file_changes_its_rule_only_with_a_solve() {
     }
 }
 
+/// The same where a call starts the spot's count again: a solve against a model that iterates as often as the spot's own did, in every storage, for prizes
+/// and with a variant of its own, and a trusted read with no iterations at all.
+#[test]
+fn a_count_that_starts_again_hides_no_solve_and_makes_none() {
+    let d = theta_runtime::tempdir::TempDir::new("stop-rule-count");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    // (It leaves decisions free, so the answer to it is a solve.)
+    let model = json!({"name": "b", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}});
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [40, 60], "other_stacks": [30]}});
+    for more in [json!({}), json!({"low_memory": true}), json!({"storage": "compact"}), json!({"storage": "compact_avg"}), icm, json!({"cfr_variant": "pcfr+"})] {
+        for (what, solves) in [("model", true), ("trust", false)] {
+            // (A trusted read needs the averages in f32.)
+            if what == "trust" && (more["low_memory"] == true || more["storage"].is_string()) {
+                continue;
+            }
+            let mut a = json!({"board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40, "oop_range": "AA,KQ,JT,98s", "ip_range": "KK,99,QJs,A5s",
+                               "bets": {"river": {"bet": [50, 100], "raise": [100]}}, "accuracy": 0, "max_iterations": 60, "threads": 1, "accuracy_of": "mean gain"});
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let (spot, _) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
+            assert_eq!(spot.iterations, 60);
+            let h = register(None, spot);
+            let run = if solves {
+                let out = as_model::run(&json!({"handle": h, "player": "ip", "accuracy": 0, "max_iterations": 60, "accuracy_of": "largest gain", "model": model})).unwrap();
+                out.json["run"].clone()
+            } else {
+                lock::lock(&json!({"handle": h, "line": "check", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": 0})).unwrap();
+                exploit::call("postflop_trust", &json!({"handle": h, "trust": 0.5, "max_iterations": 0, "accuracy_of": "largest gain"})).unwrap().unwrap().json
+            };
+            let spot = get(&h).unwrap();
+            let mut spot = spot.lock().unwrap();
+            // What makes the case: the count says nothing of what ran.
+            assert_eq!(spot.iterations, if solves { 60 } else { 0 }, "{what} {more}: {run}");
+            save_spot(&mut spot, &file, false).unwrap();
+            assert_eq!(file_rule(&file), if solves { "largest gain" } else { "mean gain" }, "{what} {more}");
+            drop(spot);
+            spots().remove(&h);
+        }
+    }
+}
+
 fn file_rule(file: &str) -> Value {
     theta_postflop::save::Index::read(&mut std::fs::File::open(file).unwrap()).unwrap().meta["settings"]["target"]["accuracy_of"].clone()
 }
