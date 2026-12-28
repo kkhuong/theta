@@ -124,8 +124,9 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   builds without them); every reader uses the regret match of the regrets, `Game::park_last_iterate` moves them
   into the sums slot for the `strat_sum` readers (UPI, saves) and `iterate` moves them back. Best with `dcfr+`.
 - `run` (2026-12-28): the one solve-and-stop loop. A `run::Solve` says how to iterate and how to measure (any engine, device and
-  number of players), `run::Limits` when to stop and when to check, `run::solve` runs it: `multiway::run` (CPU and GPU), `realize3`
-  and Play's solves (theta-play `solve`) go through it. theta-study's 2-way loop and `realize` have their own.
+  number of players), `run::Limits` when to stop and when to check, `run::solve` runs it: the app's 2-way
+  solves (theta-study `spots/solving.rs`), `multiway::run` (CPU and GPU), `realize3` and Play's (theta-play `solve`) go through it.
+  `realize` has its own.
 - `convergence` (2026-12-18): the spike guard of the last-iterate modes. `Monitor` classifies each exploitability
   check (at target / converging / plateau / spike: robust statistics on log exploitability against log iteration,
   Theil–Sen trend, MAD spread, modified z-score, plus a 2x relative and an absolute rise over the recent best);

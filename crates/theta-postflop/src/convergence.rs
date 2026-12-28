@@ -10,8 +10,7 @@
 //! it had a few checks earlier.
 //!
 //! [`Monitor`] classifies every check ([`State`]): at the target, a spike, still converging, or on a plateau
-//! (oscillating). [`Guard`] is the policy of every stop path (the solve loop, `crate::run`; theta-study's
-//! `run_solver_loop`): when a limit arrives while the latest check is a spike, keep going for a grace budget
+//! (oscillating). [`Guard`] is the policy of every stop path (the solve loop, `crate::run`): when a limit arrives while the latest check is a spike, keep going for a grace budget
 //! (`grace` x the limit; default 0.25) with the checks twice as close, stop at the first check that is back in the
 //! band of the recent best or at the target, and when the grace runs out still spiking, stop anyway and report an
 //! [`AccuracyWarning`]. A solve that never meets a spike at a limit runs exactly as without the guard.

@@ -40,6 +40,11 @@ pub trait Solve {
     fn change(&mut self) -> Result<(), Self::Fault> {
         Ok(())
     }
+    /// Whether `reached` (what `measure` gave) meets `target`. A solve that shows one unit and holds its target in another says it
+    /// there: the last digit can differ.
+    fn meets(&self, reached: f64, target: f64) -> bool {
+        reached <= target
+    }
     fn cancelled(&self) -> bool {
         false
     }
@@ -85,8 +90,10 @@ pub struct Limits<'a> {
     pub cap: u64,
     /// Stop at a check at or under this; None: never.
     pub target: Option<f64>,
-    /// Seconds from the call on. Looked at after every stretch, so at least one is run.
+    /// Seconds from `since` on. Looked at after every stretch, so at least one is run.
     pub clock: Option<f64>,
+    /// When the clock began: what a caller did first (a GPU's set-up) can count.
+    pub since: Instant,
     pub grid: Grid<'a>,
     pub timing: CheckTiming,
     pub guard: GuardConfig,
@@ -97,7 +104,7 @@ pub struct Limits<'a> {
 impl<'a> Limits<'a> {
     /// No clock, a check at every grid point, no spike guard.
     pub fn new(cap: u64, target: Option<f64>, grid: Grid<'a>) -> Self {
-        Limits { cap, target, clock: None, grid, timing: CheckTiming::Fixed, guard: GuardConfig::for_last_iterate(false), stretch: u64::MAX }
+        Limits { cap, target, clock: None, since: Instant::now(), grid, timing: CheckTiming::Fixed, guard: GuardConfig::for_last_iterate(false), stretch: u64::MAX }
     }
 }
 
@@ -133,8 +140,7 @@ fn measured<S: Solve + ?Sized>(s: &mut S) -> Result<f64, S::Fault> {
 
 /// Runs `s` until the target, a limit or a cancel. `settle`: the settled root's check, off or on; it keeps what it saw.
 pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle) -> Result<Ended, S::Fault> {
-    let started = Instant::now();
-    let secs = || started.elapsed().as_secs_f64();
+    let secs = || limits.since.elapsed().as_secs_f64();
     let out = |clock: Option<f64>| clock.is_some_and(|t| secs() >= t);
     let aim = limits.target.unwrap_or(0.0);
     let start = s.iterations();
@@ -189,7 +195,7 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
         }
         s.progress(&Now { iterations: done, cap, checked, guard: &guard, settle });
         if let Some(x) = checked {
-            let met = limits.target.is_some_and(|t| x <= t);
+            let met = limits.target.is_some_and(|t| s.meets(x, t));
             let ended = if s.next_change(done).is_some() {
                 None
             } else if met && settle.may_stop_at_target() {
