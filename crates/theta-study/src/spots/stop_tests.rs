@@ -164,3 +164,63 @@ fn a_gpu_that_fails_leaves_nothing_in_the_answer() {
         assert!(failing(1, Silent, "gpu_only").unwrap_err().contains("the GPU failed during the solve"));
     }
 }
+
+/// A spot that is solved on after its game or its method changed: the averages start again, the engine's count goes back, and the run counts its own. Its answer
+/// is that of the same iterations by hand, whatever the change; a run without an iteration leaves everything as it is.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn a_solve_goes_on_after_every_change_as_the_same_iterations_do() {
+    use theta_postflop::kernel::{CfrVariant, KernelOptions};
+    for low_memory in [false, true] {
+        let open = |h: &str| {
+            let a = with(json!({"handle": h, "accuracy": 0, "max_iterations": 25, "low_memory": low_memory, "spike_guard": false}));
+            solve(&a).unwrap();
+            get(h).unwrap()
+        };
+        let (a, b) = (open("goes-on-a"), open("goes-on-b"));
+        let weight = |v| KernelOptions { variant: v, prune: None, last_iterate: false };
+        type Change<'a> = (&'a str, Box<dyn Fn(&str, &Arc<Mutex<Spot>>)>);
+        let nodelock = |more: Value| -> Box<dyn Fn(&str, &Arc<Mutex<Spot>>)> {
+            Box::new(move |h, _| {
+                let mut args = json!({"handle": h, "line": "", "max_iterations": 0});
+                args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+                lock(&args).unwrap();
+            })
+        };
+        let mut changes: Vec<Change> = vec![
+            ("nodelock", nodelock(json!({"strategy": {"AA": [0.6, 0.2, 0.1, 0.1]}}))),
+            ("unlock", nodelock(json!({"unlock": true}))),
+        ];
+        if !low_memory {
+            changes.extend([
+                ("nodelock again", nodelock(json!({"strategy": {"KK": [0.3, 0.3, 0.3, 0.1]}}))),
+                ("trust", Box::new(|_: &str, s: &Arc<Mutex<Spot>>| s.lock().unwrap().engine.set_trust(Some((1, 0.6))).unwrap()) as _),
+                ("no trust", Box::new(|_: &str, s: &Arc<Mutex<Spot>>| s.lock().unwrap().engine.set_trust(None).unwrap()) as _),
+                ("weight t^3", Box::new(move |_: &str, s: &Arc<Mutex<Spot>>| s.lock().unwrap().engine.set_kernel_options(weight(CfrVariant::DcfrG3)).unwrap()) as _),
+                ("weight t^4", Box::new(move |_: &str, s: &Arc<Mutex<Spot>>| s.lock().unwrap().engine.set_kernel_options(weight(CfrVariant::DcfrG4)).unwrap()) as _),
+            ]);
+        }
+        for (what, change) in changes {
+            change("goes-on-a", &a);
+            change("goes-on-b", &b);
+            let (mut a, mut b) = (a.lock().unwrap(), b.lock().unwrap());
+            for n in [0u64, 35, 5] {
+                let what = format!("low_memory {low_memory}, {what}, {n} more");
+                let run = run_solver(&mut a, 0.0, n, Some(10), None).unwrap();
+                let (mut left, threads) = (n, b.threads);
+                while left > 0 {
+                    b.engine.fast_iterate(left.min(10), threads).unwrap();
+                    left -= left.min(10);
+                }
+                assert_eq!((run["iterations"].as_u64(), run["total_iterations"].as_u64()), (Some(n), b.engine.iteration().ok()), "{what}");
+                assert_eq!(a.engine.state(), b.engine.state(), "{what}: the rows");
+                assert!(n != 35 || run["total_iterations"] == 45, "{what}: the count went back to 10: {}", run["total_iterations"]);
+                let (x, y) = (&a.results, &spot_results(&mut b).unwrap());
+                assert_eq!((x.ev, x.mes, x.gain, x.exploitability), (y.ev, y.mes, y.gain, y.exploitability), "{what}");
+            }
+        }
+        for h in ["goes-on-a", "goes-on-b"] {
+            close(&json!({"handle": h})).unwrap();
+        }
+    }
+}
