@@ -4426,8 +4426,8 @@
             },
             "oop": {
               "equity": 0.71596016,
-              "ev": 8.97655107,
-              "eqr": 1.25377801,
+              "ev": 8.86727512,
+              "eqr": 1.23851516,
               "actions": [
                 {
                   "key": "check",
@@ -4439,7 +4439,7 @@
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 1.0,
-                  "ev": 8.977
+                  "ev": 8.867
                 }
               ],
               "by_class": [
@@ -4490,8 +4490,8 @@
             },
             "ip": {
               "equity": 0.28403984,
-              "ev": 1.02344893,
-              "eqr": 0.360318796,
+              "ev": 1.13272472,
+              "eqr": 0.39879079,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -4629,7 +4629,9 @@
                     "evidence": "estimated",
                     "n": null
                   }
-                }
+                },
+                "fit": "folds",
+                "frequencies": "the model's, not the solve's"
               },
               "solved_again": {
                 "device": "cpu",
@@ -4800,7 +4802,9 @@
         "villain_model": {
           "model": "station",
           "player": "ip",
-          "trust": null
+          "trust": null,
+          "fit": "folds",
+          "note": "the farther a told rate is from the solve's own, the rougher the numbers: which hands make up the difference is settled less by the solve"
         },
         "unsettled_flops": [
           "Kh7d2c"
@@ -4947,7 +4951,8 @@
         "1 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c",
-        "  least exact flop by its weaker side against the model: Kh7d2c, 0.00% of the pot",
+        "  least exact flop by its weaker side against the model: Kh7d2c, -0.00% of the pot (weaker side: in position, 0.00%)",
+        "  note: the farther a told rate is from the solve's own, the rougher the numbers: which hands make up the difference is settled less by the solve",
         "  all            OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  high K         OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  pairing unpaired OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
