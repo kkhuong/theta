@@ -83,7 +83,8 @@ export function filledShares(deco, shares) {
  * other), greedily, the last combo of an action in part. An action no hand has an EV for (`valued` had no answer) says nothing of
  * who would take it first: every hand takes it as often. `hands`: valued(postflop_node's); `shares` in the order of `deco`.
  * `unbeaten`: the hands that never fold (postflop_locks with a line: the server's rule, on the river what nothing in the other range
- * beats); the others make up for them, and where they cannot the fold stays under its share.
+ * beats); they are placed first, so that the others leave them room in what is not a fold, and the others make up for them; where those
+ * cannot, the fold stays under its share.
  * Returns { "AhKh": [freqs], ... } for postflop_lock, which gets the shares too (filledShares).
  */
 export function fillByEv(hands, deco, shares, unbeaten = []) {
@@ -109,10 +110,10 @@ export function fillByEv(hands, deco, shares, unbeaten = []) {
       if (ev[a] == null || barred(x, a)) continue;
       let best = -Infinity;
       for (let b = 0; b < n; b++) if (b !== a && ev[b] != null) best = Math.max(best, ev[b]);
-      pairs.push({ hand: x.hand, a, gain: ev[a] - (best === -Infinity ? 0 : best), w: x.weight });
+      pairs.push({ hand: x.hand, a, first: never.has(x.hand) ? 1 : 0, gain: ev[a] - (best === -Infinity ? 0 : best), w: x.weight });
     }
   }
-  pairs.sort((p, q) => q.gain - p.gain);
+  pairs.sort((p, q) => q.first - p.first || q.gain - p.gain);
   for (const p of pairs) {
     const l = left.get(p.hand);
     if (l <= 1e-9 || need[p.a] <= 1e-9) continue;
@@ -122,7 +123,7 @@ export function fillByEv(hands, deco, shares, unbeaten = []) {
     need[p.a] -= take * p.w;
   }
   // What a hand has left (a hand without the EV of an action others have it for): the actions that are still short, then its best one.
-  for (const x of live) {
+  for (const x of [...live].sort((p, q) => never.has(q.hand) - never.has(p.hand))) {
     let l = left.get(x.hand);
     for (let a = 0; a < n && l > 1e-9; a++) {
       if (barred(x, a)) continue;

@@ -123,6 +123,10 @@ fn as_written_or_filled() {
     let r = lock(Some(json!([1, 0, 0])));
     assert_eq!(folds("nf-5", "8s6s").0, 0.0);
     assert!(r["fit"]["why"].is_string(), "{}", r["fit"]);
+    // Missed for another reason (the shares and the strategy do not agree): said, and not as the fit nobody asked for.
+    let r = lock(Some(json!([0.5, 0.5, 0])));
+    let said = r["warnings"][0].as_str().unwrap_or_else(|| panic!("{}", r["fit"]));
+    assert!(r["fit"]["met"] == false && !said.contains("exploit") && said.contains("50.0 %"), "{said}");
     let named = call("postflop_locks", json!({"handle": "nf-5", "line": LINE}))["unbeaten"].clone();
     assert!(named.as_array().unwrap().iter().any(|h| h == "8s6s") && !named.as_array().unwrap().iter().any(|h| h == "KsKd"), "{named}");
     call("postflop_close", json!({"handle": "nf-5"}));

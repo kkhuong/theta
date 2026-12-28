@@ -1309,7 +1309,7 @@ export function postflopPage() {
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
-      if (r.fit?.why) toast(r.warnings[0]); // (a hand that never folds kept the number out of reach)
+      if (r.fit?.met === false) toast(r.warnings[0]);
       const after = await responses(lockedPath).catch(() => []);
       if (solveNow) await solvedAgain(r);
       lockCompare = { ...r, path: lockedPath, replies: before.map((b) => ({ ...b, after: after.find((x) => x.token === b.token)?.actions || [] })) };
@@ -1337,7 +1337,7 @@ export function postflopPage() {
         const started = Date.now();
         job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
-        try { const r = await job.promise; if (r.fit?.why) toast(r.warnings[0]); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
+        try { const r = await job.promise; if (r.fit?.met === false) toast(r.warnings[0]); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       }),
       // The table's nodelock (Before / After) is not this one: an edit here may have taken it away.
       onDone: async () => { lockCompare = null; solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
