@@ -299,6 +299,7 @@ fn a_file_says_by_which_rule_it_stopped() {
         save_spot(&mut spot, &file, false).unwrap();
         let meta = index();
         assert_eq!(meta["settings"]["target"]["accuracy_of"], json!(told), "{algorithm}");
+        assert_eq!(meta["settings"]["spot"].get("accuracy_of"), None, "{algorithm}: Theta before the setting refuses a file with a name it does not know there");
         if algorithm == "theta" {
             games.push((meta["game"].clone(), meta["fingerprint"].clone()));
         }
@@ -313,8 +314,56 @@ fn a_file_says_by_which_rule_it_stopped() {
         assert_eq!(run(&mut open), json!(now));
         save_spot(&mut open, &file, false).unwrap();
         assert_eq!(index()["settings"]["target"]["accuracy_of"], json!(now));
+        assert_eq!(index()["settings"]["spot"].get("accuracy_of"), None, "{algorithm}, solved on");
     }
     assert!(games[0] == games[1] && games[0].1.is_string(), "the game does not know the rule: {games:?}");
+}
+
+/// The rule in a spot and its file changes with a solve, not with a call that names another one and iterates nothing: every operation that takes it.
+#[test]
+fn a_file_changes_its_rule_only_with_a_solve() {
+    let d = theta_runtime::tempdir::TempDir::new("stop-rule-kept");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10, "accuracy_of": "mean gain"});
+    let (mut spot, _) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
+    save_spot(&mut spot, &file, false).unwrap();
+    let says = |h: &str| {
+        let again = d.join("again.theta").to_string_lossy().into_owned();
+        save_spot(&mut get(h).unwrap().lock().unwrap(), &again, false).unwrap();
+        file_rule(&again)
+    };
+    let model = json!({"name": "robot", "postflop": {"any": {"stab": 0.5, "cbet": 0.5, "lead": 0.5, "fold_to_bet": 0.4, "raise_vs_bet": 0.1, "fold_to_raise": 0.5, "reraise": 0.1}}});
+    let nodelock = |n: u32| json!({"line": "check", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": n});
+    type Op = fn(&Value) -> Result<Output, String>;
+    let (lock, model_on): (Op, Op) = (lock::lock, as_model::run);
+    let trust: Op = |a| exploit::call("postflop_trust", a).unwrap();
+    let resolve: Op = |a| exploit::call("postflop_resolve", a).unwrap();
+    for (what, op, args, solves) in [
+        ("unlock, not solved", lock, json!({"line": "check", "unlock": true, "max_iterations": 0}), false),
+        ("nodelock, not solved", lock, nodelock(0), false),
+        ("undo, not solved", lock, json!({"undo": true, "max_iterations": 0}), false),
+        ("trust off", trust, json!({}), false),
+        ("solve on by nothing", resolve, json!({"max_iterations": 0}), false),
+        ("a model, not solved", model_on, json!({"model": model, "player": "ip", "max_iterations": 0}), false),
+        ("nodelock", lock, nodelock(5), true),
+        ("solve on", resolve, json!({"max_iterations": 5}), true),
+    ] {
+        let h = register(None, load_spot(&file, false, None).unwrap());
+        if what.starts_with("undo") {
+            let mut first = nodelock(0);
+            first["handle"] = json!(h);
+            lock(&first).unwrap();
+        }
+        let mut args = args;
+        (args["handle"], args["accuracy_of"]) = (json!(h), json!("largest gain"));
+        op(&args).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(says(&h), if solves { "largest gain" } else { "mean gain" }, "{what}");
+        spots().remove(&h);
+    }
+}
+
+fn file_rule(file: &str) -> Value {
+    theta_postflop::save::Index::read(&mut std::fs::File::open(file).unwrap()).unwrap().meta["settings"]["target"]["accuracy_of"].clone()
 }
 
 /// A file of strategies goes into every storage, also the only one that fits, whatever storage they were solved in (fast packs are such files).

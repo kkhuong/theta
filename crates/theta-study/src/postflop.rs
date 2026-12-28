@@ -1907,7 +1907,12 @@ fn report_text(v: &Value) -> String {
     let least = &v["least_exact"];
     if let (Some(flop), Some(pct)) = (least["flop"].as_str(), least["exploitability_pct"].as_f64()) {
         let against = if least["against_model"] == true { " against the model" } else { "" };
-        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot{}\n", crate::worst_gain::beside(least, 2)));
+        let held = if v[Rule::KEY] == json!(Rule::Worst) { least["worst_gain"]["gain_pct"].as_f64().unwrap_or(pct) } else { pct };
+        let above = match v["spot"]["accuracy"].as_f64().filter(|t| *t > 0.0 && held > *t) {
+            Some(target) => format!(", above the target {target} %{}", crate::accuracy::words(&v[Rule::KEY])),
+            None => String::new(),
+        };
+        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot on average{}{}\n", crate::worst_gain::beside(least, 2), above));
     }
     let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
     if !kinds.is_empty() {

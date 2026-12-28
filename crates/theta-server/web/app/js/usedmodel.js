@@ -53,8 +53,8 @@ export function usedRows(r, args) {
   const spot = args || r?.spot || {};
   const est = run.estimate || {};
   const rows = [];
-  const acc = r?.accuracy?.text || (r?.exploitability_pct != null ? `accurate to ${n(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}` : '');
-  if (acc) rows.push(['Accuracy', `${acc}${run.total_iterations ?? run.iterations ? `, ${n(run.total_iterations ?? run.iterations)} iterations` : ''}`, { settled: 'Stopped: the first decisions no longer moved', target: 'Stopped at the accuracy', time: 'Stopped at the time limit', time_limit: 'Stopped at the time limit' }[run.stopped_by] || run.stopped_by || '']);
+  const acc = r?.accuracy?.text || (r?.exploitability_pct != null ? `accurate to ${n(r.exploitability_pct, 3)}% of the pot on average${weakerBeside(r, 3)}` : '');
+  if (acc) rows.push(['Accuracy', `${acc}${run.total_iterations ?? run.iterations ? `, ${n(run.total_iterations ?? run.iterations)} iterations` : ''}`, { settled: 'Stopped: the first decisions no longer moved', target: 'Stopped at the accuracy', time: 'Stopped at the time limit', time_limit: 'Stopped at the time limit', iterations: 'Stopped at the iteration limit, before the accuracy' }[run.stopped_by || (run.converged === false ? 'iterations' : '')] || run.stopped_by || '']);
   const rule = STOP_RULES.find(([v]) => v === (run.accuracy_of ?? r?.file_info?.accuracy_of));
   if (rule) rows.push(['Accuracy holds for', rule[1], rule[2]]);
   if (fileHolds(r)) rows.push(['File', fileHolds(r), '']);

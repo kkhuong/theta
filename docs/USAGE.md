@@ -590,7 +590,7 @@ back, with the same numbers, the next time their handle is used.
   still win by switching to the best response, is within `accuracy`. `"mean gain"`: when the average of the two is, the rule until 2026-12-28; it takes fewer iterations and one
   player can be up to twice as far off (what it costs: `results/stop_rule_2026-12-28`). One name with the same two words in every operation that solves a 2-way pot (two players left in the hand, however many were dealt in):
   `postflop_solve`, `postflop_lock`, `postflop_ladder`, `postflop_trust`, `postflop_resolve`, `postflop_play_as_model` (these five go on by the spot's own rule where the call
-  names none), `postflop_auto_sizing`, `my_hands`, `play_new`, in the `spot` of `postflop_report`, `postflop_patterns` and `postflop_best_size`, and in `nash` under
+  names none, as the app does; one that names another changes the spot's, and its file's, only when it iterates), `postflop_auto_sizing`, `my_hands`, `play_new`, in the `spot` of `postflop_report`, `postflop_patterns` and `postflop_best_size`, and in `nash` under
   `postflop: {"type": "realization"}`; on the command line `--accuracy-of largest-gain` or `mean-gain`. `run.accuracy_of` and a file's `settings.target.accuracy_of` say which rule a
   solve stopped by; a file from before the setting says the mean. It is not part of the game: a spot's fingerprint is the same by either rule. Three and more players always stop by
   the largest gain. **Pio's** algorithms (`algorithm` other than theta) and text commands (`upi`) stop by the average whatever is set, as Pio does, and their answers say so.
@@ -2671,7 +2671,8 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
 - **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, worst_gain, target_pct,
   accuracy_of, reached (by the gain it names), stopped_by (target / time / iterations / cancelled / recovered), simplified, text, exact_available,
   default_from_cache}` (and `unstable: true` when the spike guard flagged the solve),
-  and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot`. Postflop it is the solve's
+  and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot on average (weaker side: BB, 1.5%)`, and where the solve ended above its target
+  `(iteration limit reached before the target 0.5 % for each player)`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
   average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
@@ -2775,8 +2776,9 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   a new run gives; with more threads it is an equivalent run of that seed (another run differs by sampling noise
   only). `cache.provenance` says which: `{seed, deals, runouts, threads, repeatable}`. For a fresh sample change the
   `seed` or pass `cache: false`; benchmarks that time repeated runs must do so too.
-- **The two stop rules share answers** (`accuracy_of`): one kept by `"largest gain"` also answers the same call by `"mean gain"`; the other way round only where the larger gain
-  happened to be within the accuracy too (in a report: on every flop). The answer says by which rule it was solved.
+- **The two stop rules share answers** (`accuracy_of`): one kept by `"largest gain"` that reached the accuracy also answers the same call by `"mean gain"`; the other way round only where the larger gain
+  happened to be within the accuracy too (in a report: on every flop). The answer says the rule asked for, which it meets. A solve that ran to its limit answers its own rule only, and a
+  call with `save` solves, so that its file says how its solve stopped.
 - **Spot fingerprint** (`spot_fingerprint`): the spot a solving call's arguments describe, as 16 hex digits, normalised
   as the cache key is but without what only sets the solving or the output (accuracy, `accuracy_of`, iterations, `mode`, seed,
   algorithm, threads, files, detail). A front end keeps the fingerprint of the arguments it solved with and asks again

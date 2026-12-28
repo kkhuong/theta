@@ -121,7 +121,7 @@ export function weakerBeside(r, digits = 2) {
 export function stopText(r) {
   const run = r?.run || {};
   const pct = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct;
-  const at = Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))}% of the pot${weakerBeside(r)}` : 'not measured yet';
+  const at = Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))}% of the pot on average${weakerBeside(r)}` : 'not measured yet';
   const by = run.stopped_by || r?.accuracy?.stopped_by;
   if (run.cancelled || r?.cancelled) return `Stopped. The strategy so far is ${at}.`;
   if (by === 'time') return `Out of time. The strategy is ${at}.`;

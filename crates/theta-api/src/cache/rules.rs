@@ -1,6 +1,7 @@
 //! Which kept answers serve a call by its `accuracy_of`: the rule a solve stops by is part of the key, and beside its own entry a call is answered from the
-//! other rule's where that answer is as exact as asked. Every player's mistake within the accuracy puts the average within it, so an answer by the largest
-//! gain always serves a call by the mean; the other way round only where the larger gain happened to be within the accuracy too.
+//! other rule's where that answer is as exact as asked: where its solve arrived, and the number the call goes by is within the accuracy too. An answer by the
+//! largest gain that arrived always serves a call by the mean; one that ran to its limit does not (the mean may have stopped it long before, and in a
+//! storage without averages a solve can move away again). What is given says the rule asked for, which it meets ([`say`]).
 
 use super::{Cache, Plan, FORMAT};
 use crate::Output;
@@ -19,6 +20,12 @@ fn spot_of<'a>(name: &str, args: &'a Value) -> Option<&'a Value> {
 /// The rule of a call; None: an operation without the setting, or a word nobody knows (the operation says so).
 pub(super) fn asked(name: &str, args: &Value) -> Option<Rule> {
     Rule::named(spot_of(name, args)?).ok().map(Option::unwrap_or_default)
+}
+
+/// The rule of a call that an answer of the other one may serve. None where the call saves a file: the file says the rule its solve stopped by, and is
+/// gone on with by that.
+fn asked_beside(name: &str, plan: &Plan) -> Option<Rule> {
+    plan.save.is_none().then(|| asked(name, &plan.args)).flatten()
 }
 
 /// The same call by `rule`.
@@ -40,18 +47,34 @@ pub(super) fn other(rule: Rule) -> Rule {
 
 /// Whether an answer of the other rule than `asked` is as exact as the call wants. A number the answer does not have is no.
 pub(super) fn serves(asked: Rule, answer: &Value) -> bool {
-    if asked == Rule::Average {
-        return true;
+    let within = |row: &Value, target: &Value| {
+        let number = match asked {
+            Rule::Average => &row["exploitability_pct"],
+            Rule::Worst => &row["worst_gain"]["gain_pct"],
+        };
+        number.as_f64().zip(target.as_f64()).is_some_and(|(x, target)| x <= target)
+    };
+    let run = &answer["run"];
+    if run["target_exploitability_pct"].is_number() {
+        return run["converged"] == true && within(answer, &run["target_exploitability_pct"]);
     }
-    let within = |row: &Value, target: &Value| row["worst_gain"]["gain_pct"].as_f64().zip(target.as_f64()).is_some_and(|(gain, target)| gain <= target);
-    let run = &answer["run"]["target_exploitability_pct"];
-    if run.is_number() {
-        return within(answer, run);
-    }
-    // A report: every flop, and against a player model the solve against it too (`least_exact`).
+    // A report: every flop, and against a player model the solve against it too.
     let target = [&answer["spot"], &answer["report"]["spot"]].into_iter().map(|s| &s["accuracy"]).find(|x| x.is_number()).unwrap_or(&Value::Null);
     let rows = answer["flops"].as_array().filter(|r| !r.is_empty());
-    rows.is_some_and(|rows| rows.iter().all(|r| within(r, target))) && within(&answer["least_exact"], target)
+    rows.is_some_and(|rows| rows.iter().all(|r| within(r, target) && Some(&r["villain_model"]["solved_again"]).filter(|a| a.is_object()).is_none_or(|a| within(a, target))))
+}
+
+/// An answer of the other rule that serves ([`serves`]) says the one asked for wherever it says one. Not Pio's algorithms, which stop by the mean
+/// whatever is asked and say so.
+pub(super) fn say(name: &str, args: &Value, asked: Rule, answer: &mut Value) {
+    if spot_of(name, args).and_then(|s| s["algorithm"].as_str()).is_some_and(|a| a != "theta") {
+        return;
+    }
+    for place in ["", "/run", "/accuracy", "/spot", "/report", "/report/spot"] {
+        if let Some(said) = answer.pointer_mut(place).and_then(|v| v.get_mut(Rule::KEY)) {
+            *said = json!(asked);
+        }
+    }
 }
 
 /// The rule a report's spot stops by, by its name: left out and the default are one question. (The other operations' is a default of their schema.)
@@ -63,10 +86,13 @@ pub(super) fn name_the_default(name: &str, args: &mut Map<String, Value>) {
     }
 }
 
-/// The arguments without the rule in a report's spot: it is no part of the game (`NOT_THE_SPOT` has the other operations').
+/// The arguments without the rule in a report's spot and in a preflop hand's flop solves: it is no part of the game (`NOT_THE_SPOT` has the other
+/// operations').
 pub(super) fn without_the_rule(mut args: Value) -> Value {
-    if let Some(s) = args.get_mut("spot").and_then(Value::as_object_mut) {
-        s.shift_remove(Rule::KEY);
+    for k in ["spot", "postflop"] {
+        if let Some(s) = args.get_mut(k).and_then(Value::as_object_mut) {
+            s.shift_remove(Rule::KEY);
+        }
     }
     args
 }
@@ -88,7 +114,7 @@ impl Cache {
         if let Some(hit) = self.lookup(name, key, plan, None) {
             return Some((hit, key.to_string()));
         }
-        let asked = asked(name, &plan.args)?;
+        let asked = asked_beside(name, plan)?;
         let other = self.key(name, &by(name, &plan.args, other(asked)));
         Some((self.lookup(name, &other, plan, Some(asked))?, other))
     }
@@ -107,7 +133,7 @@ impl Cache {
             .then(|| key.to_string())
         };
         current(&self.key(name, &plan.args), None).or_else(|| {
-            let asked = asked(name, &plan.args)?;
+            let asked = asked_beside(name, plan)?;
             current(&self.key(name, &by(name, &plan.args, other(asked))), Some(asked))
         })
     }

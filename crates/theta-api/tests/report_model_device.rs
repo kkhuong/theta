@@ -506,6 +506,15 @@ fn every_seat_and_payoff_agrees_on_every_device() {
             report(&a)
         };
         let what = format!("{what}, {} as {player}", model["name"]);
+        if what.starts_with("ICM") {
+            // Its stop by the accuracy, which the comparison leaves out.
+            for device in ["gpu", "both"] {
+                let mut a = small(device, model.clone());
+                (a["villain_model"]["player"], a["flops"]) = (json!(player), json!(["Kh7d2c", "QsQd6h", "9s8s4d"]));
+                (a["spot"]["equity"], a["spot"]["table"]) = (extra["equity"].clone(), extra["table"].clone());
+                ev_bound::arrived(&report(&a), f(&a["spot"]["accuracy"]), &format!("{what}, {device}"));
+            }
+        }
         let (cpu, gpu, both) = (of("cpu"), of("gpu"), of("both"));
         assert!(
             f(&both["run_device"]["flops_by_device"]["gpu"]) >= 1.0,

@@ -916,15 +916,15 @@
           "reached": true,
           "stopped_by": "target",
           "simplified": null,
-          "text": "accurate to 1.2% of the pot (weaker side: in position, 1.5%)",
+          "text": "accurate to 1.2% of the pot on average (weaker side: in position, 1.5%)",
           "default_from_cache": false,
           "exact_available": true
         }
       },
       "text": [
-        "Fast mode: accurate to 1.2% of the pot (weaker side: in position, 1.5%)",
+        "Fast mode: accurate to 1.2% of the pot on average (weaker side: in position, 1.5%)",
         "g-b: Ks9d5c2h pot 20 stack 60",
-        "EV OOP 10.019  IP 9.981 chips  exploitable for 0.2464 chips (1.232% of the pot; weaker side: in position, 1.477%) after 40 iterations",
+        "EV OOP 10.019  IP 9.981 chips  exploitable for 0.2464 chips (1.232% of the pot on average; weaker side: in position, 1.477%) after 40 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h, pot 20, to call 0",
@@ -1840,15 +1840,15 @@
           "reached": true,
           "stopped_by": "target",
           "simplified": null,
-          "text": "accurate to 0.35% of the pot (weaker side: in position, 0.38%)",
+          "text": "accurate to 0.35% of the pot on average (weaker side: in position, 0.38%)",
           "default_from_cache": false,
           "exact_available": false
         }
       },
       "text": [
-        "Default mode: accurate to 0.35% of the pot (weaker side: in position, 0.38%)",
+        "Default mode: accurate to 0.35% of the pot on average (weaker side: in position, 0.38%)",
         "g-b: Ks9d5c2h pot 20 stack 60",
-        "EV OOP 10.046  IP 9.954 chips  exploitable for 0.0693 chips (0.347% of the pot; weaker side: in position, 0.376%) after 77 iterations",
+        "EV OOP 10.046  IP 9.954 chips  exploitable for 0.0693 chips (0.347% of the pot on average; weaker side: in position, 0.376%) after 77 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h, pot 20, to call 0",

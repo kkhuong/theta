@@ -954,7 +954,7 @@
       },
       "text": [
         "g-model: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.035  IP 9.965 chips  exploitable for 0.0261 chips (0.131% of the pot; weaker side: in position, 0.149%) after 96 iterations",
+        "EV OOP 10.035  IP 9.965 chips  exploitable for 0.0261 chips (0.131% of the pot on average; weaker side: in position, 0.149%) after 96 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",

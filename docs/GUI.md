@@ -355,7 +355,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
-  raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch and **Accuracy holds for** (each player, or the average of the two: one setting for every page, also in Settings, kept in `settings.accuracyOf` of this browser and put into every call that takes `accuracy_of` by `stoprule.js`); "% of pot" blank by default: the street's
+  raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch and **Accuracy holds for** (each player, or the average of the two: one setting for every page, also in Settings, kept in `settings.accuracyOf` of this browser and put into every call that starts a new solve by `stoprule.js`; an open spot goes on by the rule it was solved by); "% of pot" blank by default: the street's
   default, 0.05 on a flop and 0.5 on a turn or river, shown as the placeholder, the rule in its tooltip; a form saved
   with the old 0.5 becomes blank once; "Max iterations" likewise blank: 2000 on a flop, 1200 on a turn or river, a form
   saved with the old 1000 becomes blank once).

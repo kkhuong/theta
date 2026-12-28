@@ -1432,7 +1432,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "ante", json!(a.ante));
     opt(m, "ante_type", json!(a.ante_type));
     opt(m, "accuracy", json!(a.accuracy));
-    opt(m, "accuracy_of", json!(a.accuracy_of));
+    // (Not `accuracy_of`: `Spot::rule` has it and a file's `target` says it. An older Theta refuses a name it does not know here.)
     opt(m, "max_iterations", json!(a.max_iterations));
     opt(m, "algorithm", json!(a.algorithm));
     opt(m, "isomorphic", json!(a.isomorphic));
@@ -1688,7 +1688,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
                 "checks_total": guard.checks().len(),
             });
             crate::worst_gain::put(&mut m, r.gain, scale, &seats);
-            m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot{}", crate::worst_gain::beside(&m, 3)));
+            m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot on average{}", crate::worst_gain::beside(&m, 3)));
             if let Some(s) = guard.state() {
                 m["convergence"] = json!(s.name());
             }
@@ -2051,6 +2051,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
         text.push_str(&format!("\nstorage {st}: {}", est["storage_reason"].as_str().unwrap_or("")));
     }
     text.push_str(&bunching::run_text(&info["run"]["bunching"]));
+    if let Some(why) = crate::accuracy::not_reached(&info["run"]) {
+        text.push_str(&format!("\n{why}"));
+    }
     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
         text.push_str(&format!("\n{line}"));
     }
@@ -2131,7 +2134,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
 fn results_text(spot: &Spot, handle: &str) -> String {
     let r = &spot.results;
     format!(
-        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot{}{}) after {} iterations",
+        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot on average{}{}) after {} iterations",
         spot.board,
         spot.pot,
         spot.stack,

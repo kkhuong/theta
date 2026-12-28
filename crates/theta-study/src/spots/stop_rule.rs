@@ -14,14 +14,22 @@ impl Spot {
         if self.fast { self.rule } else { Rule::Average }
     }
 
-    /// A solve that goes on by another rule than the one before (`accuracy_of`); None: as before.
+    /// What is solved from here on stops by `rule`; None: as before. For a copy, and an answer of the cache that is as exact as `rule` asks; a call on an
+    /// open spot goes through [`Spot::solve_by`].
     pub(crate) fn stop_by(&mut self, rule: Option<Rule>) {
-        if let Some(r) = rule {
-            self.rule = r;
-            if self.spec.is_object() {
-                self.spec[Rule::KEY] = json!(r);
-            }
+        self.rule = rule.unwrap_or(self.rule);
+    }
+
+    /// `solve` by the rule a call names (`accuracy_of`; None: as before). The spot, and so its file, says that rule from then on only where the call
+    /// iterated: a nodelock without a solve leaves the strategies as another rule left them.
+    pub(crate) fn solve_by<T>(&mut self, rule: Option<Rule>, solve: impl FnOnce(&mut Spot) -> Result<T, String>) -> Result<T, String> {
+        let (before, done) = (self.rule, self.iterations);
+        self.stop_by(rule);
+        let out = solve(self);
+        if self.iterations == done {
+            self.rule = before;
         }
+        out
     }
 }
 
@@ -37,7 +45,7 @@ pub(super) fn is_fast(a: &SolveArgs) -> Result<bool, String> {
 pub(super) fn fast_question(spec: &Value) -> Value {
     let mut q = spec.clone();
     if let Some(m) = q.as_object_mut() {
-        for k in ["mode", "accuracy", "accuracy_of", "time_limit", "check_every"] {
+        for k in ["mode", "accuracy", Rule::KEY, "time_limit", "check_every"] {
             m.remove(k);
         }
     }

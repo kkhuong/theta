@@ -72,7 +72,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     spot.engine.may_edit_locks()?;
     super::may_solve_on(&spot, max_iterations)?;
     let accuracy = args.get("accuracy").and_then(Value::as_f64).unwrap_or(0.5);
-    spot.stop_by(Rule::named(args)?);
+    let rule = Rule::named(args)?;
     let check_every = args.get("check_every").and_then(Value::as_u64);
     let user_locks = spot.locked.clone();
     if args.get("off").and_then(Value::as_bool).unwrap_or(false) {
@@ -82,7 +82,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         };
         let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
-        let run = run_solver(&mut spot, accuracy, max_iterations, check_every, Some(&handle))?;
+        let run = spot.solve_by(rule, |s| run_solver(s, accuracy, max_iterations, check_every, Some(&handle)))?;
         return Ok(Output { text: format!("model off: {removed} decisions unlocked"), json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
     }
     let profile = resolve(args.get("model").ok_or("model: a name or a profile")?, args.get("dir").and_then(Value::as_str))?;
@@ -112,7 +112,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
-    let run = if max_iterations > 0 { solve_against(&mut spot, p, accuracy, max_iterations, check_every, &handle)? } else { Value::Null };
+    let run = if max_iterations > 0 { spot.solve_by(rule, |s| solve_against(s, p, accuracy, max_iterations, check_every, &handle))? } else { Value::Null };
     let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
     for w in ["warning", "size_warning"].iter().filter_map(|k| info[*k].as_str()) {

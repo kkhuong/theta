@@ -398,6 +398,9 @@ impl Cache {
             return None;
         }
         let mut json = entry["json"].clone();
+        if let Some(asked) = other_rule {
+            rules::say(name, &plan.args, asked, &mut json);
+        }
         if plan.keeps_tree {
             let file = artifact.as_ref()?.to_string_lossy().to_string();
             let mut load = json!({"file": file});

@@ -454,7 +454,8 @@ fn ladder(args: &Value) -> Result<Output, String> {
     }
     let dir = ladder_dir(&a)?;
     let (mut copy, spilled, left_out) = private_copy(&mut spot)?;
-    copy.stop_by(a.accuracy_of);
+    // (A step that iterates nothing keeps the rule of the solve it shows.)
+    copy.stop_by(a.accuracy_of.filter(|_| max > 0));
     let rule = copy.stops_by();
     let result = run_steps(&mut copy, &path, &earlier, &steps, &planned, accuracy, max, &replies, &street, &labels, &theory, top, &dir, a.keep_trees, strategy16);
     drop(copy);
