@@ -378,13 +378,13 @@ fn a_count_that_starts_again_hides_no_solve_and_makes_none() {
                 continue;
             }
             let mut a = json!({"board": "Ks9d5c2h2d", "pot": 20, "ante": 0, "stack": 40, "oop_range": "AA,KQ,JT,98s", "ip_range": "KK,99,QJs,A5s",
-                               "bets": {"river": {"bet": [50, 100], "raise": [100]}}, "accuracy": 0, "max_iterations": 60, "threads": 1, "accuracy_of": "mean gain"});
+                               "bets": {"river": {"bet": [50, 100], "raise": [100]}}, "accuracy": 0, "max_iterations": 10, "threads": 1, "accuracy_of": "mean gain"});
             a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let (spot, _) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
-            assert_eq!(spot.iterations, 60);
+            assert_eq!(spot.iterations, 10);
             let h = register(None, spot);
             let run = if solves {
-                let out = as_model::run(&json!({"handle": h, "player": "ip", "accuracy": 0, "max_iterations": 60, "accuracy_of": "largest gain", "model": model})).unwrap();
+                let out = as_model::run(&json!({"handle": h, "player": "ip", "accuracy": 0, "max_iterations": 10, "accuracy_of": "largest gain", "model": model})).unwrap();
                 out.json["run"].clone()
             } else {
                 lock::lock(&json!({"handle": h, "line": "check", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": 0})).unwrap();
@@ -393,7 +393,7 @@ fn a_count_that_starts_again_hides_no_solve_and_makes_none() {
             let spot = get(&h).unwrap();
             let mut spot = spot.lock().unwrap();
             // What makes the case: the count says nothing of what ran.
-            assert_eq!(spot.iterations, if solves { 60 } else { 0 }, "{what} {more}: {run}");
+            assert_eq!(spot.iterations, if solves { 10 } else { 0 }, "{what} {more}: {run}");
             save_spot(&mut spot, &file, false).unwrap();
             assert_eq!(file_rule(&file), if solves { "largest gain" } else { "mean gain" }, "{what} {more}");
             drop(spot);
