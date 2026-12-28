@@ -274,6 +274,26 @@ pub(crate) const TRUST_NEEDS_SUMS: &str = "trust the read needs the average stra
     (raise memory_mb if it does not fit)";
 const HOLD: &str = "regrets kept whole from an iteration on (set_regret_hold, hold_from) run on the CPU only";
 
+/// What of `ask` no test has solved on a suit-reduced tree, in words; `None`: all of it.
+///
+/// Two to four players: **everything this passes is solved by a test** (theta-api `multiway_twin_check.rs` goes through all of it with twins that
+/// play alike; twins set apart it measures for each number of players and storage, not for every combination). A new schedule or evaluator does
+/// not compile until it is named here, and named tested it is.
+pub fn untested(ask: &Ask) -> Option<String> {
+    use Algorithm as M;
+    let Method::Many(algorithm) = ask.method else { return None };
+    if !(2..=4).contains(&ask.players) {
+        return Some(format!("{} players", ask.players));
+    }
+    match (ask.evaluator, algorithm) {
+        // The two that judge the fast one: they get the whole tree.
+        (Kind::General, _) => Some("evaluator \"general\"".into()),
+        (Kind::Brute, _) => Some("evaluator \"brute\"".into()),
+        (Kind::Fast, M::Mccfr) => Some("mccfr".into()),
+        (Kind::Fast, M::Dcfr | M::DcfrG3 | M::DcfrG4 | M::DcfrPf | M::CfrPlus | M::Linear | M::Vanilla | M::PcfrPlus | M::DcfrPlus | M::SapcfrPlus | M::ApcfrPlus | M::ApdcfrPlus) => None,
+    }
+}
+
 /// Whether `on` solves a suit-reduced tree as it is (false: it writes every suit out first).
 pub fn keeps_reduced(bunching: Option<BunchingMethod>, on: Solver) -> bool {
     // (Exact bunching's weights are read per dealt board; the split's top walk sums a deal's children without left-out cards.)

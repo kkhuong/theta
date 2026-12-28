@@ -9,20 +9,12 @@ use crate::multiway::showdown::Kind;
 use crate::multiway::inputs::{plain, Spot};
 use crate::multiway::solver::Algorithm;
 use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
-use crate::multiway::twins;
 use crate::realize::FlopBets;
+use crate::support::{untested, Ask, Method, Rows};
 use std::sync::Arc;
 
-/// These solves, for the suit reduction (`twins::tested`).
-const ASK: twins::Ask = twins::Ask {
-    players: 3,
-    kind: Kind::Fast,
-    algorithm: Algorithm::Dcfr,
-    packed: Some(true),
-    low_memory: false,
-    payoff: twins::Payoff::Chips,
-    bunching: false,
-};
+/// These solves, for the suit reduction (`support::untested`).
+const ASK: Ask = Ask { players: 3, rows: Rows::Sixteen, method: Method::Many(Algorithm::Dcfr), ..Ask::PLAIN };
 
 /// Chip EV of a hand's end: every seat's final stack, in big blinds (the pot and stacks of a request).
 struct Chips;
@@ -66,7 +58,7 @@ fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option
         None => Default::default(),
     };
     let stacks = behind.iter().map(|&s| units(s)).collect();
-    plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [twins::tested(&ASK).is_ok(); 6])
+    plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [untested(&ASK).is_none(); 6])
 }
 
 /// (Net of the stack the tree actually uses: stacks are rounded to 0.01 bb.)

@@ -13,7 +13,7 @@ mod suits;
 mod typed;
 
 use serde_json::{json, Map, Value};
-use theta_postflop::bunching::Bunching;
+use theta_postflop::bunching::{Bunching, BunchingMethod};
 use theta_postflop::cards::{combo_cards, combo_str, parse_board};
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use theta_postflop::gpu_multiway_route as route;
@@ -21,8 +21,8 @@ use theta_postflop::multiway::run;
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
 use theta_postflop::multiway::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig};
-use theta_postflop::multiway::twins;
 use theta_postflop::range::Range;
+use theta_postflop::support::{refusal, Ask, Method, Payoff, Rows, Solver};
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{EquityModel, Valuation};
@@ -83,16 +83,25 @@ impl Parsed {
         theta_postflop::deals::check(&names, &ranges, &self.cfg.board, bunching)
     }
 
-    /// The solve as `twins::tested` and `suits` ask about it.
-    fn asks(&self, kind: Kind, algorithm: Algorithm, packed: Option<bool>, low_memory: bool, bunching: bool) -> twins::Ask {
+    /// What the solve is made of, for `support`. (Storage by itself, `packed` None, is 16 bits or f32: tested alike, and refused, where it is, once it is chosen.)
+    fn asks(&self, evaluator: Kind, algorithm: Algorithm, packed: Option<bool>, low_memory: bool, bunching: bool) -> Ask {
         let payoff = if !self.chip_ev {
-            twins::Payoff::Tournament
+            Payoff::Tournament
         } else if self.payoff.rake.is_some() {
-            twins::Payoff::Rake
+            Payoff::Rake
         } else {
-            twins::Payoff::Chips
+            Payoff::Chips
         };
-        twins::Ask { players: self.ranges.len(), kind, algorithm, packed, low_memory, payoff, bunching }
+        Ask {
+            players: self.ranges.len(),
+            rows: if packed == Some(false) { Rows::F32 } else { Rows::Sixteen },
+            sums: !low_memory,
+            method: Method::Many(algorithm),
+            payoff,
+            bunching: bunching.then_some(BunchingMethod::Marginal),
+            evaluator,
+            ..Ask::PLAIN
+        }
     }
 
     fn new_game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
@@ -252,7 +261,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
     let ask = parsed.asks(kind, algorithm, compress, low_memory, bunching.is_some());
     if file.is_none() {
-        suits::written_out(&mut parsed, &ask, max_mem)?;
+        suits::written_out(&mut parsed, &ask, compress, max_mem)?;
     }
     let parsed = parsed;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
@@ -275,14 +284,11 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         }
         .map_err(|e| saving::too_large(file, &parsed, max_mem, e));
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
-        if g.packed && algorithm == Algorithm::Mccfr {
-            return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
-        }
         g.algorithm = algorithm;
+        if let Some(why) = refusal(&Ask { sums: !low_memory, ..Ask::of_many(&g) }, Solver::ManyCpu) {
+            return Err(why.text);
+        }
         if low_memory {
-            if algorithm == Algorithm::Mccfr {
-                return Err("low_memory needs a full-width algorithm (not mccfr)".into());
-            }
             g.set_last_iterate();
         }
         count_folded(&mut g, bunching)?;

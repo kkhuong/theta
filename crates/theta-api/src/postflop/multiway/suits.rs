@@ -3,7 +3,8 @@
 
 use super::Parsed;
 use serde_json::{json, Value};
-use theta_postflop::multiway::{solver::Game, twins};
+use theta_postflop::multiway::solver::Game;
+use theta_postflop::support::{untested, Ask};
 
 /// What an answer says whose suit twins do not play alike (`Game::left_out_walks`).
 const TWINS_APART: &str = "Matching hands (the same cards in other suits) were played differently in this solve, which should not happen. The EVs and \
@@ -14,13 +15,13 @@ fn said_of(code: &str, message: String) -> Value {
     json!({"code": code, "message": message})
 }
 
-/// Solves nobody has tested with cards left out of the tree (`multiway::twins::tested`) get the tree with every suit written out, and a warning that says so.
+/// Solves nobody has tested with cards left out of the tree (`support::untested`) get the tree with every suit written out, and a warning that says so.
 /// Where that does not fit in `max_memory` and the reduced one does, the reduced one stays, and the warning says that (whether it should is a question
 /// for the owner: results/twin_check_multiway_2026-12-25).
 /// (Not asked of a file's solve: it opens as it was solved.)
-pub(super) fn written_out(parsed: &mut Parsed, ask: &twins::Ask, max_memory: usize) -> Result<(), String> {
+pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, compress: Option<bool>, max_memory: usize) -> Result<(), String> {
     use theta_postflop::multiway::solver::{estimate, range_swaps};
-    let Err(what) = twins::tested(ask) else { return Ok(()) };
+    let Some(what) = untested(ask) else { return Ok(()) };
     let swaps = theta_postflop::tree::board_pairs(&parsed.cfg.board, &range_swaps(&parsed.cfg, &parsed.ranges));
     if parsed.cfg.board.len() == 5 || !swaps.contains(&true) {
         return Ok(());
@@ -29,7 +30,7 @@ pub(super) fn written_out(parsed: &mut Parsed, ask: &twins::Ask, max_memory: usi
     full.iso_swaps = [false; 6];
     let need = estimate(&full, &parsed.ranges, &parsed.payoff)?;
     // As `Game::new_with` chooses and refuses.
-    let need = if ask.packed.unwrap_or(need.bytes > max_memory) { need.bytes_packed } else { need.bytes };
+    let need = if compress.unwrap_or(need.bytes > max_memory) { need.bytes_packed } else { need.bytes };
     let said = format!("Solving alike suits once has not been tested with {what}");
     let mb = |bytes: usize| bytes as f64 / 1048576.0;
     if need > max_memory {

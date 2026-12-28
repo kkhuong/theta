@@ -1,9 +1,9 @@
 //! What every measuring walk of a multiway game checks of suit twins, for any number of players: `crate::twins`, the same check the
 //! 2-way walks run (results/suit_check_2026-12-24, results/twin_check_multiway_2026-12-25). This file translates: hands are combo
-//! numbers here, a chance node's left-out cards `(card, child, swap)`. And it says which solves may leave cards out at all ([`tested`]).
+//! numbers here, a chance node's left-out cards `(card, child, swap)`. Which solves have been tested so: `support::untested`.
 
-use super::showdown::{combo_cards_table, Kind};
-use super::solver::{Algorithm, Ctx, Game};
+use super::showdown::combo_cards_table;
+use super::solver::{Ctx, Game};
 use super::tree::{ChanceNode, Node};
 use crate::cards::Card;
 use crate::tree::{board_pairs, Mirror};
@@ -89,52 +89,5 @@ impl Game {
         let held = hands.iter().flatten().fold(0u64, |m, &(a, b)| m | 1 << a | 1 << b);
         deals(&self.root, &mut root.clone(), &mut |board, c| twins::deal(board, root.len(), &c.cards, &left(c).collect::<Vec<_>>(), &sym, held))?;
         ctx.bunching.as_deref().map_or(Ok(()), |w| ctx.verify_weights(w))
-    }
-}
-
-/// What a solve asks of the suit reduction.
-#[derive(Clone, Copy, Debug)]
-pub struct Ask {
-    pub players: usize,
-    pub kind: Kind,
-    pub algorithm: Algorithm,
-    /// 16-bit rows (`None`: whichever fits).
-    pub packed: Option<bool>,
-    /// `Game::set_last_iterate`.
-    pub low_memory: bool,
-    pub payoff: Payoff,
-    /// The folded players' cards out of the deck.
-    pub bunching: bool,
-}
-
-/// What a hand's end is worth.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Payoff {
-    Chips,
-    Rake,
-    /// Any tournament model (ICM, bounties, satellite, tournament ICM, FGS): a table to this engine.
-    Tournament,
-}
-
-/// Whether solves like this one have been tested with cards left out of the tree, or why not. **Everything this says yes to is solved by a test**
-/// (theta-api `multiway_twin_check.rs` goes through all of it with twins that play alike; twins set apart it measures for each number of players and storage, not for every combination). What it does not know is solved with every suit written out:
-/// a new schedule or evaluator does not compile until it is named here, and named "tested" it is.
-pub fn tested(ask: &Ask) -> Result<(), String> {
-    use Algorithm as A;
-    if !(2..=4).contains(&ask.players) {
-        return Err(format!("{} players", ask.players));
-    }
-    match ask.kind {
-        Kind::Fast => {}
-        // The two that judge the fast one: they get the whole tree.
-        Kind::General => return Err("evaluator \"general\"".into()),
-        Kind::Brute => return Err("evaluator \"brute\"".into()),
-    }
-    match ask.algorithm {
-        A::Dcfr | A::DcfrG3 | A::DcfrG4 | A::DcfrPf | A::CfrPlus | A::Linear | A::Vanilla | A::PcfrPlus | A::DcfrPlus | A::SapcfrPlus | A::ApcfrPlus | A::ApdcfrPlus => {}
-        A::Mccfr => return Err("mccfr".into()),
-    }
-    match (ask.payoff, ask.packed, ask.low_memory, ask.bunching) {
-        (Payoff::Chips | Payoff::Rake | Payoff::Tournament, None | Some(true | false), true | false, true | false) => Ok(()),
     }
 }
