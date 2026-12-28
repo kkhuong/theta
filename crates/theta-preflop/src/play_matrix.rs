@@ -597,7 +597,7 @@ impl MGame {
         while self.iteration < max_iter {
             self.iterate();
             if self.iteration % every == 0 || self.iteration == max_iter {
-                ex = self.gains(Rule::TWO_PLAYERS).held()?;
+                ex = self.gains(Rule::TWO_WAY).held()?;
                 checked = Some(self.iteration);
                 if ex <= target {
                     break;
@@ -609,7 +609,7 @@ impl MGame {
         }
         // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
         if checked != Some(self.iteration) {
-            ex = self.gains(Rule::TWO_PLAYERS).held()?;
+            ex = self.gains(Rule::TWO_WAY).held()?;
         }
         Ok(ex)
     }

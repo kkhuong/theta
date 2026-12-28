@@ -1196,7 +1196,7 @@ impl Game {
                 self.iterate_with(&mut k);
             }
             let t1 = std::time::Instant::now();
-            e = 100.0 * self.gains(Rule::TWO_PLAYERS, false).held()? / self.cfg.pot;
+            e = 100.0 * self.gains(Rule::TWO_WAY, false).held()? / self.cfg.pot;
             tm += t1.elapsed().as_secs_f64();
             ti += (t1 - t0).as_secs_f64();
             let done = (self.iteration - start) as u64;

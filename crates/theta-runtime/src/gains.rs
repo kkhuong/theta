@@ -30,8 +30,10 @@ pub enum Rule {
 }
 
 impl Rule {
-    /// The rule of every two-player solve: the one place that says it. Pots with more players stop by [`Rule::Worst`].
-    pub const TWO_PLAYERS: Rule = Rule::Average;
+    /// The rule of every 2-way solve, two players left in the pot, however many were dealt in: BTN against BB at a full table as
+    /// well as a heads-up game (only two dealt in, the small blind on the button). The one place that says it. Pots with more players
+    /// stop by [`Rule::Worst`].
+    pub const TWO_WAY: Rule = Rule::Average;
 }
 
 /// What one accuracy check says of the strategies a solve has now: one entry per player, any number of players.
@@ -40,7 +42,7 @@ pub struct Gains {
     /// The rule asked for: what [`Gains::held`] gives.
     pub rule: Rule,
     /// Each player's value as it is reported (chips; the whole equity under a tournament model). Empty where nobody asked and the
-    /// rule can do without: two players for chips without rake, whose values sum to the pot.
+    /// rule can do without: a 2-way pot for chips without rake, whose values sum to the pot.
     pub ev: Vec<f64>,
     /// Each player's best-response value, as `ev`.
     pub best: Vec<f64>,

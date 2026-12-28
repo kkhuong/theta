@@ -246,7 +246,7 @@ impl ExactGame {
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration.is_multiple_of(10) || self.game.iteration == max_iter {
-                ex = self.game.gains(Rule::TWO_PLAYERS, false).held()? / pot * 100.0;
+                ex = self.game.gains(Rule::TWO_WAY, false).held()? / pot * 100.0;
                 checked = Some(self.game.iteration);
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
@@ -266,7 +266,7 @@ impl ExactGame {
         }
         // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
         if checked != Some(self.game.iteration) {
-            ex = self.game.gains(Rule::TWO_PLAYERS, false).held()? / pot * 100.0;
+            ex = self.game.gains(Rule::TWO_WAY, false).held()? / pot * 100.0;
         }
         Ok(ex)
     }

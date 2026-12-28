@@ -629,7 +629,7 @@ fn solve_built(
         // Under ICM or a curve every player's labels are shares of its own swing: the stop rule holds each player's gain
         // in those units to the target (the mean, in $ of the mean swing, let the smaller-swing player's labels be off by
         // more). `expl` stays in the units of `target` ($ of the mean swing).
-        let now = game.gains(Rule::TWO_PLAYERS, false);
+        let now = game.gains(Rule::TWO_WAY, false);
         expl = match worth {
             Some(w) => {
                 let own = [0, 1].map(|p| now.gain[p] * pot / w[p].swing);
