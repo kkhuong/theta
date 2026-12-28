@@ -213,6 +213,11 @@ use theta_play::exact::{size_pct, ExactGame};
 use theta_play::rules::{AnteType, Structure, Table};
 use theta_play::tree::Step;
 
+/// The matrix game alone, without the settled-root check.
+fn solve_matrix(g: &mut theta_preflop::play_matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, String> {
+    theta_play::solve::run(g, target, rule, most, deadline, every, &mut theta_postflop::settle::Settle::new(theta_postflop::settle::SettleConfig::OFF))
+}
+
 /// A river spot: 20bb stacks checked to the river (seat 0 on the button, seat 1 out of position).
 fn river_root() -> Table {
     let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
@@ -286,12 +291,17 @@ fn a_nan_payoff_ends_the_solve_with_an_error() {
         assert!(e.contains(what), "{e}");
     }
     assert_eq!(exact.game.iteration, 20, "each at its first check");
+    // A share of no pot is no number either: it ran to the limit and returned it until 2026-12-28.
+    let mut none = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
+    none.game.cfg.pot = 0.0;
+    assert!(none.solve(0.1, 200, None).unwrap_err().contains("not a finite number"));
+    assert_eq!(none.game.iteration, 10);
     let menu = Menu { bets: vec![0.75], raises: vec![0.6], cap: 2 };
     let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_: &Table| 0.0);
     let mut flop = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
     flop.game.nodes.iter_mut().filter(|n| n.player.is_none()).for_each(|n| n.pot = f64::NAN);
     assert!(flop.solve_settled(0.1, Rule::Average, 200, None, 4, &mut Settle::new(SettleConfig::OFF)).unwrap_err().contains("the exploitability is NaN"));
-    assert!(flop.game.solve(0.1, Rule::Average, 200, None, 4).is_err());
+    assert!(solve_matrix(&mut flop.game, 0.1, Rule::Average, 200, None, 4).is_err());
     assert_eq!(flop.game.iteration, 8);
 }
 
@@ -461,7 +471,7 @@ fn depth_limited_flop_against_the_full_tree() {
             &|t: &Table| tree::leaf_discount(t, FLOP_DISCOUNT),
         );
         let mut f = FlopGame::new(root.board(), [&ranges[0], &ranges[1]], tr, 1).unwrap();
-        let ex_dl = f.game.solve(pot * 0.005, Rule::Average, 1000, None, 10).unwrap().average;
+        let ex_dl = solve_matrix(&mut f.game, pot * 0.005, Rule::Average, 1000, None, 10).unwrap().average;
         let dl_ms = t0.elapsed().as_millis();
         let mut full = ExactGame::build(&root, [&ranges[0], &ranges[1]], &[], false).unwrap();
         let mb = full.game.memory_bytes() >> 20;
@@ -736,11 +746,11 @@ mod safe {
         let xmove = Move::RaiseTo(x);
         // The full game, with the off-tree size: solved exactly as the reference.
         let mut g = game(&root, build(&root, &[(vec![], xmove)]), ranges);
-        g.game.solve(pot * 0.0002, Rule::Average, 4000, None, 50).unwrap();
+        solve_matrix(&mut g.game, pot * 0.0002, Rule::Average, 4000, None, 50).unwrap();
         let v_star = g.game.ev()[HUMAN];
         // The blueprint: the same game without the size.
         let mut b = game(&root, build(&root, &[]), ranges);
-        b.game.solve(pot * 0.0005, Rule::Average, 4000, None, 50).unwrap();
+        solve_matrix(&mut b.game, pot * 0.0005, Rule::Average, 4000, None, 50).unwrap();
         let gx = g.tree.moves[0].iter().position(|m| *m == xmove).unwrap();
         let gx_node = g.game.nodes[0].children[gx];
         // The nearest in-tree size (by ratio) for translation and the unsafe range.
@@ -841,7 +851,7 @@ mod safe {
             } else {
                 2000
             };
-            m.solve(pot * 0.0005, Rule::Average, cap, None, 50).unwrap();
+            solve_matrix(&mut m, pot * 0.0005, Rule::Average, cap, None, 50).unwrap();
             (m, t0.elapsed().as_millis())
         };
         for (name, kind, tr) in [

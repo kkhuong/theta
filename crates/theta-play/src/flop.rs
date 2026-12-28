@@ -4,6 +4,7 @@
 //! player's realization discount (`FLOP_DISCOUNT`, scaled by the stack-to-pot ratio). The
 //! turn and river are solved exactly when they come (`exact.rs`).
 
+use crate::solve;
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
 use theta_postflop::settle::Settle;
@@ -11,6 +12,22 @@ use theta_runtime::gains::{Reached, Rule};
 use theta_preflop::play_matrix::{MGame, Matrix};
 
 pub const FLOP_DISCOUNT: f64 = 0.06;
+
+/// The matrix game's solve, with the first decisions of the street.
+impl solve::Game for FlopGame {
+    fn iteration(&self) -> u32 {
+        self.game.iteration
+    }
+    fn iterate(&mut self) {
+        self.game.iterate();
+    }
+    fn check(&self, rule: Rule) -> Result<(f64, Reached), String> {
+        solve::Game::check(&self.game, rule)
+    }
+    fn first_decisions(&self) -> Vec<Vec<f64>> {
+        self.tracked().iter().map(|p| self.frequencies(p)).collect()
+    }
+}
 
 /// The hands of a range that do not touch the board, with their weights.
 pub fn hands_of(range: &[f32], board: &[Card]) -> (Vec<(Card, Card)>, Vec<f32>, Vec<usize>) {
@@ -281,11 +298,9 @@ impl FlopGame {
             .collect()
     }
 
-    /// Iterates to `target` (chips) as `MGame::solve` does (a check every `every` iterations, `max_iter`, the
-    /// deadline), `rule`'s number held against it, with the settled-root check (theta_postflop::settle): the target stops the solve only once
-    /// `settle` says the first decisions have settled. Returns how exact it is in chips; an error where that is not a number.
-    // A zero `every` is a caller's mistake: `%` stops on it, `is_multiple_of` would skip every check.
-    #[allow(clippy::manual_is_multiple_of)]
+    /// Iterates to `target` (chips), `rule`'s number held against it, with the settled-root check (theta_postflop::settle): the
+    /// target stops the solve only once `settle` says the first decisions have settled ([`solve::run`]). Returns how exact it is
+    /// in chips; an error where that is not a number.
     pub fn solve_settled(
         &mut self,
         target: f64,
@@ -295,38 +310,7 @@ impl FlopGame {
         every: u32,
         settle: &mut Settle,
     ) -> Result<Reached, String> {
-        let tracked = if settle.on() { self.tracked() } else { vec![] };
-        let mut now = Reached { average: f64::INFINITY, largest: None };
-        let mut checked = None;
-        while self.game.iteration < max_iter {
-            self.game.iterate();
-            if self.game.iteration % every == 0 || self.game.iteration == max_iter {
-                let gains = self.game.gains(rule);
-                let held = gains.held()?;
-                (now, checked) = (gains.reached(), Some(self.game.iteration));
-                let it = self.game.iteration as u64;
-                if settle.on() && settle.due(it) {
-                    settle.record(
-                        it,
-                        tracked.iter().map(|p| self.frequencies(p)).collect(),
-                        false,
-                    );
-                }
-                if held <= target && settle.settled() {
-                    break;
-                }
-            }
-            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-                break;
-            }
-        }
-        // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
-        if checked != Some(self.game.iteration) {
-            let gains = self.game.gains(rule);
-            gains.held()?;
-            now = gains.reached();
-        }
-        Ok(now)
+        solve::run(self, target, rule, max_iter, deadline, every, settle)
     }
 
     /// The settled-root check's decisions as game paths: this game's first decision and, where it is one, the

@@ -21,6 +21,7 @@ pub mod preflop;
 pub use theta_preflop::grade as review;
 pub mod rules;
 pub mod session;
+pub mod solve;
 pub mod tournament;
 pub mod tree;
 

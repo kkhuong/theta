@@ -18,7 +18,7 @@
 //! what it put in since the root. They sum to the dead pot at the root (zero-sum).
 
 use rayon::prelude::*;
-use theta_runtime::gains::{Gains, Reached, Rule};
+use theta_runtime::gains::{Gains, Rule};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Term {
@@ -588,34 +588,6 @@ impl MGame {
             })
             .collect()
     }
-
-    /// Iterate until `rule`'s number is at most `target` chips, `max_iter` iterations or the
-    /// deadline; checks every `every` iterations. Returns how exact the strategy is that it ends with; an error where that is not a number.
-    pub fn solve(&mut self, target: f64, rule: Rule, max_iter: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<Reached, String> {
-        let mut now = Reached { average: f64::INFINITY, largest: None };
-        let mut checked = None;
-        while self.iteration < max_iter {
-            self.iterate();
-            if self.iteration % every == 0 || self.iteration == max_iter {
-                let gains = self.gains(rule);
-                let held = gains.held()?;
-                (now, checked) = (gains.reached(), Some(self.iteration));
-                if held <= target {
-                    break;
-                }
-            }
-            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-                break;
-            }
-        }
-        // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
-        if checked != Some(self.iteration) {
-            let gains = self.gains(rule);
-            gains.held()?;
-            now = gains.reached();
-        }
-        Ok(now)
-    }
 }
 
 #[cfg(test)]
@@ -638,23 +610,13 @@ mod tests {
         MGame::new(nodes, Matrix::new(2, 1, w, &e), [vec![1.0, 1.0], vec![1.0]], 0)
     }
 
-    /// A deadline between two checks: the answer's exploitability is that of the strategy returned, not the last check's.
-    #[test]
-    fn a_deadline_between_checks_measures_the_answer() {
-        let mut between = 0;
-        for us in 1..400 {
-            let mut g = toy();
-            let ex = g.solve(0.0, Rule::Average, 100_000, Some(std::time::Instant::now() + std::time::Duration::from_micros(us)), 50).unwrap().average;
-            between += (g.iteration > 50 && !g.iteration.is_multiple_of(50)) as u32;
-            assert_eq!(ex.to_bits(), g.exploitability().to_bits(), "stopped at {}", g.iteration);
-        }
-        assert!(between > 0, "no stop fell between two checks");
-    }
-
     #[test]
     fn toy_river_converges_to_the_known_equilibrium() {
         let mut g = toy();
-        let ex = g.solve(1e-4, Rule::Average, 5000, None, 50).unwrap().average;
+        while g.iteration < 5000 && g.exploitability() > 1e-4 {
+            (0..50).for_each(|_| g.iterate());
+        }
+        let ex = g.exploitability();
         assert!(ex < 1e-3, "exploitability {ex}");
         // Pot 2, bet 1: bluffs are 1/4 of the betting range -> air bets 1/3; the caller calls 2/3.
         let s0 = g.average(0);

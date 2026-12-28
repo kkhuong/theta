@@ -10,9 +10,11 @@
 
 use crate::rules::{Move, Structure, Table};
 use crate::session::THETA;
+use crate::solve;
 use crate::tree::{self, StreetTree};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
+use theta_postflop::settle::{Settle, SettleConfig};
 use theta_preflop::hands::{class_of_cards, NUM_CLASSES};
 use theta_preflop::play_matrix::{MGame, Matrix};
 use theta_runtime::gains::{Reached, Rule};
@@ -145,7 +147,7 @@ pub fn blueprint(s: &Structure, rule: Rule) -> Result<Arc<Blueprint>, String> {
     } else {
         // Target: 0.05% of the big blind... in chips of a 100-chip big blind, 0.1 chip.
         let target = s.big_blind as f64 * 0.001;
-        let ex = game.solve(target, rule, 3000, None, 100)?;
+        let ex = solve::run(&mut game, target, rule, 3000, None, 100, &mut Settle::new(SettleConfig::OFF))?;
         let st = Stored {
             version: VERSION,
             structure: s.clone(),

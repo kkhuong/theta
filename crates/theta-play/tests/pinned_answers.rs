@@ -1,6 +1,6 @@
 //! Play's two solve loops as they answer today (results/cleanup_2026-12-25): the exact re-solve of a turn or river
 //! (`ExactGame::solve_settled`, a theta-postflop game) and the matrix game of a flop (`FlopGame::solve_settled`, and
-//! `MGame::solve` under it). The table and how it is compared: theta-postflop `tests/pinned_answers.rs`.
+//! the game under it alone). The table and how it is compared: theta-postflop `tests/pinned_answers.rs`.
 //!
 //! Not here: a deadline that falls between two checks (`play.rs`, `a_deadline_between_checks_measures_the_answer`).
 //!
@@ -100,8 +100,8 @@ fn play_loops() {
         if !settled {
             let tr = tree::build(&root, &|t: &Hand| tree::postflop_menu(t, &menu), &[], &|_: &Hand| 0.0);
             let mut plain = FlopGame::new(root.board(), [&r[0], &r[1]], tr, 1).unwrap();
-            let again = plain.game.solve(target, rule, most, None, 4).unwrap();
-            assert_eq!((again, plain.game.iteration), (now, g.game.iteration), "MGame::solve and FlopGame::solve_settled");
+            let again = theta_play::solve::run(&mut plain.game, target, rule, most, None, 4, &mut settle(false)).unwrap();
+            assert_eq!((again, plain.game.iteration), (now, g.game.iteration), "the matrix game alone and in FlopGame");
         }
         t.row(row);
     }

@@ -4,14 +4,32 @@
 //! locked to the strategy it actually played, iterated until 0.5% of the pot or the time budget.
 
 use crate::rules::{other, Move, Table};
+use crate::solve;
 use crate::tree::Step;
 use theta_postflop::cards::{all_combos, card_str, Card};
 use theta_postflop::inputs::{plain, Spot};
 use theta_postflop::range::Range;
 use theta_postflop::settle::{Settle, SettleConfig};
 use theta_postflop::tree::{Action, Node, StreetSizes};
-use theta_runtime::gains::{Reached, Target};
+use theta_runtime::gains::{Reached, Rule, Target};
 use theta_postflop::Game;
+
+/// A target in % of the pot.
+impl solve::Game for ExactGame {
+    fn iteration(&self) -> u32 {
+        self.game.iteration
+    }
+    fn iterate(&mut self) {
+        self.game.iterate();
+    }
+    fn check(&self, rule: Rule) -> Result<(f64, Reached), String> {
+        let (pot, gains) = (self.game.cfg.pot, self.game.gains(rule, false));
+        Ok((gains.held()? / pot * 100.0, gains.reached().pct_of(pot)))
+    }
+    fn first_decisions(&self) -> Vec<Vec<f64>> {
+        self.tracked().iter().map(|p| self.frequencies(p)).collect()
+    }
+}
 
 pub struct ExactGame {
     pub game: Game,
@@ -239,39 +257,8 @@ impl ExactGame {
         deadline: Option<std::time::Instant>,
         settle: &mut Settle,
     ) -> Result<Reached, String> {
-        let (pot, target) = (self.game.cfg.pot, target.into());
-        let mut now = Reached { average: f64::NAN, largest: None };
-        let mut checked = None;
-        let tracked = if settle.on() { self.tracked() } else { vec![] };
-        while self.game.iteration < max_iter {
-            self.game.iterate();
-            if self.game.iteration.is_multiple_of(10) || self.game.iteration == max_iter {
-                let gains = self.game.gains(target.rule, false);
-                let held = gains.held()? / pot * 100.0;
-                (now, checked) = (gains.reached().pct_of(pot), Some(self.game.iteration));
-                let it = self.game.iteration as u64;
-                if settle.on() && settle.due(it) {
-                    settle.record(
-                        it,
-                        tracked.iter().map(|p| self.frequencies(p)).collect(),
-                        false,
-                    );
-                }
-                if held <= target.pct && settle.settled() {
-                    break;
-                }
-            }
-            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-                break;
-            }
-        }
-        // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
-        if checked != Some(self.game.iteration) {
-            let gains = self.game.gains(target.rule, false);
-            gains.held()?;
-            now = gains.reached().pct_of(pot);
-        }
-        Ok(now)
+        let target = target.into();
+        solve::run(self, target.pct, target.rule, max_iter, deadline, 10, settle)
     }
 
     /// The settled-root check's decisions: the street's first decision and, where it is one, the other
