@@ -533,20 +533,20 @@ fn a_last_iterate_above_its_target_says_so() {
     }
 }
 
-/// A mix of options that has no passed test on a tree with matching suits solved once (`theta_postflop::support::untested`) is solved so all the
-/// same, and the answer says it, in its warnings and its text; no other solve says anything.
+/// Linear averaging with pruning converges very slowly (`theta_postflop::support::slow`): the answer says so on any board, in its warnings and its
+/// text, and so does the file when it is opened; no other solve says anything.
 #[test]
-fn an_untested_mix_on_matching_suits_says_so() {
-    let answer = |board: &str, prune: bool| {
-        let r = solve(&json!({"board": board, "pot": 10, "stack": 20, "oop_range": "AA,KK,AKs", "ip_range": "QQ,JJ,AQs", "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}}, "settle": false,
-            "storage": "16bit", "cfr_variant": "linear", "prune": prune, "max_iterations": 10, "device": "cpu"})).unwrap();
-        (r.json["isomorphic"] == true, r.json["warnings"].to_string(), r.text)
-    };
-    let (reduced, warnings, text) = answer("Ks8s4d7d", true);
-    assert!(reduced && warnings.contains("matching suits were solved once") && text.contains("warning: matching suits"), "{warnings}\n{text}");
-    for (board, prune) in [("Ks8s4d7d", false), ("Ks8h4d7c", true)] {
-        let (_, warnings, text) = answer(board, prune);
-        assert!(!warnings.contains("matching suits") && !text.contains("matching suits"), "{board} {prune}: {warnings}");
+fn a_very_slow_mix_says_so() {
+    let dir = theta_runtime::tempdir::TempDir::new("slow-mix");
+    let file = dir.path().join("mix.theta").to_string_lossy().into_owned();
+    for (board, prune) in [("Ks8s4d7d", true), ("Ks8h4d7c", true), ("Ks8s4d7d", false)] {
+        let solved = solve(&json!({"board": board, "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,AKs", "ip_range": "QQ,JJ,AQs", "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}},
+            "settle": false, "cfr_variant": "linear", "prune": prune, "max_iterations": 10, "device": "cpu", "save": file})).unwrap();
+        let opened = load(&json!({"file": file})).unwrap();
+        for (what, r) in [("solved", solved), ("opened", opened)] {
+            let said = r.json["warnings"].to_string().contains("converges very slowly") && r.text.contains("warning: cfr_variant linear with prune");
+            assert_eq!(said, prune, "{board} {what}: {}", r.json["warnings"]);
+        }
     }
 }
 
