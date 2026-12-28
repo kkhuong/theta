@@ -532,21 +532,71 @@ fn a_last_iterate_above_its_target_says_so() {
     }
 }
 
-/// Linear averaging with pruning converges very slowly (`theta_postflop::support::slow`): the answer says so on any board, in its warnings and its
-/// text, and so does the file when it is opened; no other solve says anything.
+/// A mix nobody has solved in a test on a tree with matching suits solved once (`theta_postflop::support::untested`; there is none, so one is made up)
+/// says so in the answer and when its file is opened; on a board without matching suits, and with every real mix, nothing is said.
 #[test]
-fn a_very_slow_mix_says_so() {
-    let dir = theta_runtime::tempdir::TempDir::new("slow-mix");
+fn an_untested_mix_on_matching_suits_says_so() {
+    let dir = theta_runtime::tempdir::TempDir::new("untested-mix");
     let file = dir.path().join("mix.theta").to_string_lossy().into_owned();
-    for (board, prune) in [("Ks8s4d7d", true), ("Ks8h4d7c", true), ("Ks8s4d7d", false)] {
+    for (board, variant, says) in [("Ks8s4d7d", Some(theta_postflop::kernel::CfrVariant::IregPrmPlus), true), ("Ks8h4d7c", Some(theta_postflop::kernel::CfrVariant::IregPrmPlus), false), ("Ks8s4d7d", None, false)] {
+        notes::PRETEND_UNTESTED.with(|p| p.set(variant));
         let solved = solve(&json!({"board": board, "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,AKs", "ip_range": "QQ,JJ,AQs", "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}},
-            "settle": false, "cfr_variant": "linear", "prune": prune, "max_iterations": 10, "device": "cpu", "save": file})).unwrap();
-        let opened = load(&json!({"file": file})).unwrap();
-        for (what, r) in [("solved", solved), ("opened", opened)] {
-            let said = r.json["warnings"].to_string().contains("converges very slowly") && r.text.contains("warning: cfr_variant linear with prune");
-            assert_eq!(said, prune, "{board} {what}: {}", r.json["warnings"]);
+            "settle": false, "max_iterations": 10, "device": "cpu", "save": file})).unwrap();
+        for (what, r) in [("solved", solved), ("opened", load(&json!({"file": file})).unwrap())] {
+            let said = r.json["warnings"].to_string().contains("matching suits were solved once") && r.text.contains("warning: matching suits");
+            assert_eq!(said, says, "{board} {what}: {}", r.json["warnings"]);
         }
     }
+    notes::PRETEND_UNTESTED.with(|p| p.set(None));
+}
+
+/// Linear averaging never prunes (the owner, 2026-12-28): the same answer to the bit as without, the settings say false, and the one who asked is told.
+/// A file solved with it before opens as it is, with the sentence, and solves on without; its fingerprint is the game's.
+#[test]
+fn linear_runs_without_prune_and_says_so() {
+    let args = |more: Value| {
+        let mut a = json!({"board": "Ks8s4d7d", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,AKs", "ip_range": "QQ,JJ,AQs", "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}},
+            "settle": false, "cfr_variant": "linear", "max_iterations": 60, "accuracy": 0, "device": "cpu", "threads": 1});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a
+    };
+    let sentence = weight::LINEAR_NEVER_PRUNES;
+    let (with, without) = (solve(&args(json!({"prune": true}))).unwrap(), solve(&args(json!({"prune": false}))).unwrap());
+    assert_eq!(with.json["exploitability"], without.json["exploitability"]);
+    assert!(with.json["warnings"].to_string().contains(sentence) && with.text.contains(sentence), "{}", with.json["warnings"]);
+    assert!(without.json.get("warnings").is_none());
+    let spot = get(with.json["handle"].as_str().unwrap()).unwrap();
+    let mut spot = spot.lock().unwrap();
+    assert!(spot.spec["prune"] == false && spot.engine.with_game(|g| g.kernel_options().prune.is_none()).unwrap());
+    // An older file: solved on with pruning, which only its own name brings back, and saved with the settings of its call.
+    spot.engine.with_game(|g| {
+        g.prune_linear_all_the_same(Default::default());
+        (0..40).for_each(|_| g.iterate());
+    }).unwrap();
+    spot.spec["prune"] = json!(true);
+    spot.iterations += 40;
+    spot.results = spot_results(&mut spot).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("linear-pruned");
+    let path = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+    let of = |f: &str| theta_postflop::save::Index::read(&mut std::io::BufReader::new(std::fs::File::open(f).unwrap())).unwrap();
+    save_spot(&mut spot, &path("old.theta"), false).unwrap();
+    let old = of(&path("old.theta"));
+    assert_eq!(old.method(), ("linear", true));
+    let now = spot.results.exploitability;
+    drop(spot);
+    let opened = load(&json!({"file": path("old.theta")})).unwrap();
+    assert!((opened.json["exploitability"].as_f64().unwrap() - now).abs() < 1e-6);
+    assert!(opened.json["file_info"]["notes"].to_string().contains(sentence) && opened.json["spot"]["prune"] == false, "{}", opened.json["file_info"]["notes"]);
+    let handle = opened.json["handle"].as_str().unwrap();
+    exploit::call("postflop_resolve", &json!({"handle": handle, "accuracy": 0, "max_iterations": 40})).unwrap().unwrap();
+    let spot = get(handle).unwrap();
+    let mut spot = spot.lock().unwrap();
+    save_spot(&mut spot, &path("new.theta"), false).unwrap();
+    let new = of(&path("new.theta"));
+    assert_eq!(new.method(), ("linear", false));
+    assert!(new.meta["fingerprint"].is_string() && new.meta["fingerprint"] == old.meta["fingerprint"]);
+    assert!(new.meta["changes"].to_string().contains("pruning"), "{}", new.meta["changes"]);
+    assert!(spot.iterations == 140 && spot.results.exploitability.is_finite());
 }
 
 /// A variant no GPU has is solved on the CPU's own (reduced) tree, also where device both cannot take the bunching and the GPU would be the faster:

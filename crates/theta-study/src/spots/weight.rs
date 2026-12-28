@@ -18,6 +18,28 @@ fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
     CfrVariant::automatic(cards, pot, stack)
 }
 
+/// Said where linear averaging was asked to prune, by a call or by a file solved so before 2026-12-28.
+pub(crate) const LINEAR_NEVER_PRUNES: &str = "prune is off for linear: with it a solve converges far more slowly";
+
+/// Whether `variant` (by name) was asked to prune and does not: the engine's rule (`KernelOptions::as_run`).
+fn prunes_in_vain(variant: Option<&str>, prune: Option<bool>) -> bool {
+    let asked = |v| KernelOptions { variant: v, prune: Some(Default::default()), last_iterate: false };
+    prune == Some(true) && variant.and_then(|v| CfrVariant::parse(v).ok()).is_some_and(|v| asked(v).as_run().prune.is_none())
+}
+
+/// A call's `prune` as it runs, for the spot's settings.
+pub(super) fn prune_of(a: &SolveArgs) -> Option<bool> {
+    a.prune.map(|p| p && !prunes_in_vain(a.cfr_variant.as_deref(), a.prune))
+}
+
+/// Settings `spec` with `prune` as it runs; what to say where they asked for more.
+pub(crate) fn prune_as_run(spec: &mut Value) -> Option<String> {
+    prunes_in_vain(spec["cfr_variant"].as_str(), spec["prune"].as_bool()).then(|| {
+        spec["prune"] = json!(false);
+        LINEAR_NEVER_PRUNES.into()
+    })
+}
+
 /// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.
 pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptions, String> {
     let low = a.low_memory.unwrap_or(false) || compact;
@@ -38,7 +60,8 @@ pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptio
         variant,
         prune: a.prune.unwrap_or(false).then(Default::default),
         last_iterate: low || variant.last_iterate_only(),
-    })
+    }
+    .as_run())
 }
 
 /// The weight a spot's settings run (`cfr_variant`, else the automatic one); None: another variant, no averages, or Pio's

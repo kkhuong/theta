@@ -284,17 +284,8 @@ pub fn untested(ask: &Ask) -> Option<String> {
     }
 }
 
-/// Whether `ask` gets to its answer very slowly, on the full tree as on the reduced one: linear averaging with pruning (turns, 2026-12-28: after
-/// 6,000 iterations 3.2 % of the pot, without pruning 0.014 %). The trusted read has a walk of its own, without pruning.
-pub fn slow(ask: &Ask) -> bool {
-    ask.method == Method::Two(CfrVariant::Linear) && ask.prune && !ask.trust
-}
-
 /// What an answer for two players says of the mix of options it was solved with (`None`: nothing).
 pub fn note(ask: &Ask) -> Option<String> {
-    if slow(ask) {
-        return Some("cfr_variant linear with prune converges very slowly, on any board: solve with prune off".into());
-    }
     let what = untested(ask).filter(|_| ask.reduced)?;
     Some(format!("matching suits were solved once, which has not been tested together with {what}"))
 }

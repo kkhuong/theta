@@ -8,7 +8,7 @@ use crate::kernel::{CfrVariant, KernelOptions, Pruning};
 use crate::multiway::{self, showdown::Kind, solver::Algorithm};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::support::{refusal, refusal_about, slow, untested, About, Ask, Method, Payoff, Rows, Solver};
+use crate::support::{note, refusal, refusal_about, untested, About, Ask, Method, Payoff, Rows, Solver};
 use crate::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, StreetSizes, TreeConfig};
 use crate::Game;
 
@@ -48,7 +48,7 @@ fn all_of_them() -> bool {
     std::env::var("THETA_EVERY_COMBINATION").is_ok_and(|v| v == "1")
 }
 
-/// Every combination, two players.
+/// Every combination, two players. (Linear averaging prunes nowhere: `KernelOptions::as_run`.)
 fn every() -> impl Iterator<Item = [usize; 9]> {
     (0..SIZES.iter().product()).map(|mut k: usize| {
         SIZES.map(|n| {
@@ -57,6 +57,12 @@ fn every() -> impl Iterator<Item = [usize; 9]> {
             i
         })
     })
+    .filter(|i| !(VARIANTS[i[1]] == CfrVariant::Linear && i[7] == 1))
+}
+
+/// The number of a combination among all of them.
+fn number(i: &[usize; 9]) -> u64 {
+    i.iter().zip(SIZES).rev().fold(0, |k, (&i, n)| k * n as u64 + i as u64)
 }
 
 /// The folded players' cards on `board`, counted once per process.
@@ -163,12 +169,44 @@ fn every_variant_is_solved_here_or_said_to_be_untested() {
     }
 }
 
+/// The note is for a mix nobody has solved here on a tree with suits left out, and for no other: `ireg-prm+`, which nobody can ask for, stands for one.
+#[test]
+fn only_an_untested_mix_on_a_reduced_tree_is_noted() {
+    let ireg = Ask { method: Method::Two(CfrVariant::IregPrmPlus), sums: false, reduced: true, ..Ask::PLAIN };
+    assert!(note(&ireg).unwrap().contains("not been tested together with cfr_variant ireg-prm+"));
+    assert_eq!(note(&Ask { reduced: false, ..ireg }), None);
+    assert!(every().all(|i| note(&ask_at(i)).is_none()));
+}
+
+/// Linear averaging runs without pruning however the options come in, to the bit; by its own name the mix is still there to measure.
+#[test]
+fn linear_never_prunes_by_accident() {
+    let plain = [0, VARIANTS.iter().position(|v| *v == CfrVariant::Linear).unwrap(), 0, 0, 0, 0, 0, 0, 0];
+    let with = KernelOptions { variant: CfrVariant::Linear, prune: Some(Pruning::default()), last_iterate: false };
+    let solve = |options: &dyn Fn(&mut Game), by: Option<KernelOptions>| {
+        let mut g = game(&ask_at(plain), "Ks8s4d7d", 0).unwrap();
+        g.set_kernel_options(KernelOptions::default());
+        options(&mut g);
+        let mut k = crate::kernel::Kernel::new(by.unwrap_or_default());
+        (0..60).for_each(|_| if by.is_some() { g.iterate_with(&mut k) } else { g.iterate() });
+        (g.kernel_options().prune.is_some(), g.strategy_at("r:0").unwrap().1.iter().map(|x| x.to_bits()).collect::<Vec<_>>())
+    };
+    let is = solve(&|g| g.set_cfr_variant(CfrVariant::Linear), None);
+    assert!(!is.0);
+    assert_eq!(solve(&|g| g.set_kernel_options(with), None), is);
+    assert_eq!(solve(&|g| { g.set_pruning(with.prune); g.set_cfr_variant(CfrVariant::Linear) }, None), is);
+    assert_eq!(solve(&|g| { g.set_cfr_variant(CfrVariant::Linear); g.set_pruning(with.prune) }, None), is);
+    assert_eq!(solve(&|_| (), Some(with)).1, is.1);
+    let all_the_same = solve(&|g| g.prune_linear_all_the_same(Pruning::default()), None);
+    assert!(all_the_same.0 && all_the_same.1 != is.1);
+}
+
 /// Which combinations each solver takes, held to a record: their number and a sum over which they are. The kernels ask the list, so they cannot
 /// be asked about it; these are the answers of the kernels' own functions, the last time they had some (761516f4f: every combination compared).
 /// That what is taken is solved right: `features_solve_together_on_every_gpu_kernel`, and here that a plan can be laid out for it.
 #[test]
 fn the_gpus_take_what_they_took() {
-    let taken = |on| every().enumerate().filter(|(_, i)| refusal(&ask_at(*i), on).is_none()).fold((0, 0u64), |(n, sum), (k, _)| (n + 1, sum.wrapping_mul(0x100000001b3) ^ k as u64));
+    let taken = |on| every().filter(|i| refusal(&ask_at(*i), on).is_none()).fold((0, 0u64), |(n, sum), i| (n + 1, sum.wrapping_mul(0x100000001b3) ^ number(&i)));
     let is = [Solver::MetalSubtree, Solver::MetalBreadth, Solver::Cubecl, Solver::Split].map(|on| (on, taken(on)));
     assert_eq!(is, RECORD, "a solver takes more or less than it did: if that is meant, solve it on each kernel, then change the record");
 }
@@ -408,24 +446,20 @@ fn off(ask: &Ask, says: Said, is: Said) -> f64 {
 /// Features together on the CPU, on turns with matching suits: every two; or, `some` (n, k), each n-th combination from the k-th on, and with all of
 /// them every two on flops.
 fn on_the_cpu(some: Option<(usize, usize)>) {
-    // (What is known to be too slow is `slow`; once none of it is, that goes.)
-    let (known, can): (Vec<_>, Vec<_>) = every().filter(|&i| refusal(&ask_at(i), Solver::Cpu).is_none()).partition(|&i| slow(&ask_at(i)));
+    let can: Vec<_> = every().filter(|&i| refusal(&ask_at(i), Solver::Cpu).is_none()).collect();
     let of = |v: &[[usize; 9]]| some.map(|(n, k)| v.iter().copied().skip(k).step_by(n).collect::<Vec<_>>());
     let mut list = of(&can).unwrap_or_else(|| pairs(&can));
     if !list.contains(&PRUNED) {
         list.push(PRUNED);
     }
-    eprintln!("{} of {} combinations are on the list, {} solved here; {} known to be slow", can.len() + known.len(), every().count(), list.len(), known.len());
+    eprintln!("{} of {} combinations are on the list, {} solved here", can.len(), every().count(), list.len());
     let run = |g: &mut Game, n| {
         (0..n).for_each(|_| g.iterate());
         Ok(())
     };
     let mut bad = wrong(&list, &TURNS, &run, true);
-    if let Some(known) = of(&known) {
-        if some == Some((1, 0)) {
-            bad.extend(wrong(&pairs(&can), &FLOPS, &run, true));
-        }
-        assert!(known.is_empty() || !wrong(&known, &TURNS, &run, true).is_empty(), "none is slow any more: take `support::slow` out");
+    if some == Some((1, 0)) {
+        bad.extend(wrong(&pairs(&can), &FLOPS, &run, true));
     }
     bad.iter().for_each(|b| eprintln!("WRONG {b}"));
     assert!(bad.is_empty(), "{} of {} wrong, the first: {}", bad.len(), list.len(), bad[0]);
