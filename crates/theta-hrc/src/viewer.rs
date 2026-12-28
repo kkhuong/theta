@@ -160,7 +160,7 @@ impl<R: Read + Seek> Viewer<R> {
                 native: Some(index),
             });
         }
-        let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("not a save file: {e}")))?;
+        let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(crate::format::not_a_save(&e)))?;
         let mut json = |name: &str| -> Result<Value, String> {
             let mut text = String::new();
             let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;

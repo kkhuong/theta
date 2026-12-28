@@ -235,9 +235,18 @@ fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
     Ok(())
 }
 
+/// Why a file is no `.hrcz` / `.hrcv`: in the reader's words, not the archive library's ("Could not find EOCD"); a disk's
+/// error as it is. Any file that is no `.theta` file by its first bytes comes here, a damaged one too.
+pub(crate) fn not_a_save(e: &zip::result::ZipError) -> String {
+    match e {
+        zip::result::ZipError::Io(e) => format!("not a save file: {e}"),
+        _ => "not a saved hand (.theta, .hrcz), or a damaged one".into(),
+    }
+}
+
 /// Reads a `.hrcz` (or `.hrcv`) file; [`crate::files::read`] reads either format.
 pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
-    let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("not a save file: {e}")))?;
+    let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(not_a_save(&e)))?;
     // A small archive can unpack to anything.
     let most = theta_runtime::resources::file_memory_limit();
     let mut entry = |name: &str| -> Result<Vec<u8>, String> {
@@ -443,6 +452,14 @@ fn nan_as_text(state: &Value) -> Value {
 mod tests {
     use super::*;
     use theta_preflop::betting::{Action, ActionKind};
+
+    #[test]
+    fn a_file_that_is_no_save_is_named_in_plain_words() {
+        for bytes in [&b""[..], b"XHETASAV\x01\x00\x00\x00", b"PK\x03\x04 cut off"] {
+            let e = read(std::io::Cursor::new(bytes)).err().unwrap();
+            assert!(e.contains("damaged") && !e.contains("EOCD") && !e.contains("Zip"), "{e}");
+        }
+    }
 
     #[test]
     fn files_round_trip() {

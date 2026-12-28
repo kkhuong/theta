@@ -111,7 +111,7 @@ pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String
         return serde_json::to_string_pretty(&inputs::without_ours(&index.settings)).map_err(|e| e.to_string());
     }
     let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(|e| theta_runtime::fault::said::file_unreadable(&path.display().to_string()).text(format!("{}: not a save file: {e}", path.display())))?;
+        .map_err(|e| theta_runtime::fault::said::file_unreadable(&path.display().to_string()).text(format!("{}: {}", path.display(), crate::format::not_a_save(&e))))?;
     let mut text = String::new();
     zip.by_name("settings.json")
         .map_err(|e| format!("settings.json: {e}"))?
