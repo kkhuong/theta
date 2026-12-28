@@ -720,6 +720,7 @@
               }
             }
           },
+          "accuracy_of": "mean gain",
           "settle": true,
           "time_limit": "<masked>"
         },
@@ -883,6 +884,7 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "accuracy_of": "mean gain",
         "least_exact": {
           "flop": "As8s3d",
           "exploitability_pct": 0.0834231694,
@@ -2745,6 +2747,7 @@
               }
             }
           },
+          "accuracy_of": "mean gain",
           "settle": true,
           "time_limit": "<masked>"
         },
@@ -2899,6 +2902,7 @@
         "flops_by_storage": {
           "f32": 1
         },
+        "accuracy_of": "mean gain",
         "least_exact": {
           "flop": "As8s3d",
           "exploitability_pct": 0.0834231694,
@@ -3881,6 +3885,7 @@
               }
             }
           },
+          "accuracy_of": "mean gain",
           "settle": true,
           "time_limit": "<masked>",
           "cap": 2
@@ -4069,6 +4074,7 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "accuracy_of": "mean gain",
         "least_exact": {
           "flop": "As8s3d",
           "exploitability_pct": 1.54404209,
@@ -4690,6 +4696,7 @@
               }
             }
           },
+          "accuracy_of": "mean gain",
           "settle": true,
           "time_limit": "<masked>"
         },
@@ -4813,6 +4820,7 @@
         "flops_by_storage": {
           "f32": 1
         },
+        "accuracy_of": "mean gain",
         "least_exact": {
           "flop": "Kh7d2c",
           "exploitability_pct": 0.0,

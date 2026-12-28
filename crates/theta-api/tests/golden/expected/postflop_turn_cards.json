@@ -47,6 +47,7 @@
           "total_iterations": 10,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 10.0,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -86,7 +87,8 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 5.32530178
+              "exploitability_pct": 5.32530178,
+              "largest_gain_pct": 7.87593956
             }
           ],
           "check_times": "<masked>",

@@ -47,6 +47,7 @@
           "total_iterations": 233,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.2,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -86,31 +87,38 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 13.3423217
+              "exploitability_pct": 13.3423217,
+              "largest_gain_pct": 16.4604712
             },
             {
               "iteration": 20,
-              "exploitability_pct": 5.08775876
+              "exploitability_pct": 5.08775876,
+              "largest_gain_pct": 6.29892596
             },
             {
               "iteration": 30,
-              "exploitability_pct": 4.06467939
+              "exploitability_pct": 4.06467939,
+              "largest_gain_pct": 4.56398921
             },
             {
               "iteration": 50,
-              "exploitability_pct": 1.85613505
+              "exploitability_pct": 1.85613505,
+              "largest_gain_pct": 2.00112193
             },
             {
               "iteration": 96,
-              "exploitability_pct": 0.93179556
+              "exploitability_pct": 0.93179556,
+              "largest_gain_pct": 1.05558393
             },
             {
               "iteration": 187,
-              "exploitability_pct": 0.215610513
+              "exploitability_pct": 0.215610513,
+              "largest_gain_pct": 0.245923822
             },
             {
               "iteration": 233,
-              "exploitability_pct": 0.148785733
+              "exploitability_pct": 0.148785733,
+              "largest_gain_pct": 0.162369487
             }
           ],
           "check_times": "<masked>",
@@ -3542,6 +3550,7 @@
           "total_iterations": 96,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.2,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -3581,31 +3590,38 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 4.03647097
+              "exploitability_pct": 4.03647097,
+              "largest_gain_pct": 4.60448812
             },
             {
               "iteration": 20,
-              "exploitability_pct": 3.1992805
+              "exploitability_pct": 3.1992805,
+              "largest_gain_pct": 3.7009725
             },
             {
               "iteration": 30,
-              "exploitability_pct": 1.41848634
+              "exploitability_pct": 1.41848634,
+              "largest_gain_pct": 1.60456485
             },
             {
               "iteration": 50,
-              "exploitability_pct": 0.442682503
+              "exploitability_pct": 0.442682503,
+              "largest_gain_pct": 0.586971362
             },
             {
               "iteration": 62,
-              "exploitability_pct": 0.290324433
+              "exploitability_pct": 0.290324433,
+              "largest_gain_pct": 0.380997372
             },
             {
               "iteration": 77,
-              "exploitability_pct": 0.236162326
+              "exploitability_pct": 0.236162326,
+              "largest_gain_pct": 0.311089041
             },
             {
               "iteration": 96,
-              "exploitability_pct": 0.197115343
+              "exploitability_pct": 0.197115343,
+              "largest_gain_pct": 0.270117236
             }
           ],
           "check_times": "<masked>",
@@ -5187,6 +5203,7 @@
           "total_iterations": 96,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.2,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -5226,31 +5243,38 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 4.03647097
+              "exploitability_pct": 4.03647097,
+              "largest_gain_pct": 4.60448812
             },
             {
               "iteration": 20,
-              "exploitability_pct": 3.1992805
+              "exploitability_pct": 3.1992805,
+              "largest_gain_pct": 3.7009725
             },
             {
               "iteration": 30,
-              "exploitability_pct": 1.41848634
+              "exploitability_pct": 1.41848634,
+              "largest_gain_pct": 1.60456485
             },
             {
               "iteration": 50,
-              "exploitability_pct": 0.442682503
+              "exploitability_pct": 0.442682503,
+              "largest_gain_pct": 0.586971362
             },
             {
               "iteration": 62,
-              "exploitability_pct": 0.290324433
+              "exploitability_pct": 0.290324433,
+              "largest_gain_pct": 0.380997372
             },
             {
               "iteration": 77,
-              "exploitability_pct": 0.236162326
+              "exploitability_pct": 0.236162326,
+              "largest_gain_pct": 0.311089041
             },
             {
               "iteration": 96,
-              "exploitability_pct": 0.197115343
+              "exploitability_pct": 0.197115343,
+              "largest_gain_pct": 0.270117236
             }
           ],
           "check_times": "<masked>",
@@ -6832,6 +6856,7 @@
           "total_iterations": 233,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.2,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -6871,35 +6896,43 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 10.4979408
+              "exploitability_pct": 10.4979408,
+              "largest_gain_pct": 13.0674632
             },
             {
               "iteration": 20,
-              "exploitability_pct": 4.53426594
+              "exploitability_pct": 4.53426594,
+              "largest_gain_pct": 5.4946321
             },
             {
               "iteration": 30,
-              "exploitability_pct": 2.60542752
+              "exploitability_pct": 2.60542752,
+              "largest_gain_pct": 2.87274446
             },
             {
               "iteration": 50,
-              "exploitability_pct": 2.74135324
+              "exploitability_pct": 2.74135324,
+              "largest_gain_pct": 3.18768993
             },
             {
               "iteration": 96,
-              "exploitability_pct": 0.654966223
+              "exploitability_pct": 0.654966223,
+              "largest_gain_pct": 0.667369579
             },
             {
               "iteration": 150,
-              "exploitability_pct": 0.345753706
+              "exploitability_pct": 0.345753706,
+              "largest_gain_pct": 0.477446847
             },
             {
               "iteration": 187,
-              "exploitability_pct": 0.264710105
+              "exploitability_pct": 0.264710105,
+              "largest_gain_pct": 0.423918044
             },
             {
               "iteration": 233,
-              "exploitability_pct": 0.183505382
+              "exploitability_pct": 0.183505382,
+              "largest_gain_pct": 0.270925883
             }
           ],
           "check_times": "<masked>",

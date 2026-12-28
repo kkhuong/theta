@@ -27,6 +27,7 @@ pub mod tree;
 use rules::Move;
 use serde_json::{json, Value};
 use session::{Session, Settings, HUMAN, THETA};
+use theta_runtime::gains::Rule;
 use std::sync::{Arc, Mutex, OnceLock};
 use theta_runtime::registry::{self, Limits, Registry};
 
@@ -657,6 +658,7 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     a.remove("threads");
+    a.entry(Rule::KEY).or_insert_with(|| json!(Rule::default()));
     let settings: Settings =
         serde_json::from_value(Value::Object(a)).map_err(|e| format!("invalid arguments: {e}"))?;
     let mut s = Session::new(settings, seed)?;

@@ -35,6 +35,7 @@ use crate::mc::realization::{EndRealization, Realization};
 use crate::mc::{McSolver, NodeKind};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use theta_runtime::gains::{Rule, Target};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -172,6 +173,10 @@ pub struct Settings {
     pub bets: Bets,
     /// Stop a postflop solve at this exploitability (% of the pot) ...
     pub target_pct: f64,
+    /// ... held against this number of a solve for chips (`Rule`); under a tournament model it is the larger gain by either rule. Settings from
+    /// before it name none, and those of the mean still do (earlier caches and the recipes of the data mixes stay as they are).
+    #[serde(default = "before", skip_serializing_if = "is_before")]
+    pub accuracy_of: Rule,
     /// ... or after this many iterations.
     pub max_iterations: u32,
     /// Ends reached in fewer deals than this share are not solved but take the mean table of
@@ -218,6 +223,14 @@ pub struct Settings {
     /// caches stay valid).
     #[serde(default, skip_serializing_if = "is_false")]
     pub leafnet3: bool,
+}
+
+fn before() -> Rule {
+    Rule::BEFORE
+}
+
+fn is_before(r: &Rule) -> bool {
+    *r == Rule::BEFORE
 }
 
 fn is_false(b: &bool) -> bool {
@@ -414,7 +427,7 @@ pub fn value_curve(
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false, leafnet3: false }
+        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, accuracy_of: Rule::default(), max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false, leafnet3: false }
     }
 }
 
@@ -522,8 +535,11 @@ pub struct Solved {
     /// Per `players` entry: range-weighted mean check-down and postflop share of the pot.
     pub checkdown: Vec<f64>,
     pub postflop: Vec<f64>,
-    /// Mean exploitability of the solves, % of the pot; postflop iterations in all; seconds.
+    /// Over the solves, the average of their exploitability (each the mean of its two gains) and of their larger gain (None: not measured), % of the
+    /// pot; postflop iterations in all; seconds.
     pub exploitability_pct: f64,
+    #[serde(default)]
+    pub largest_gain_pct: Option<f64>,
     pub iterations: u64,
     pub seconds: f64,
 }
@@ -553,7 +569,7 @@ pub struct FlopRequest {
     /// Per player, the weight of each of the 1326 combos (theta-cards' combo index).
     pub ranges: [Vec<f32>; 2],
     /// Stop the solve at this exploitability (% of the pot) or after this many iterations.
-    pub target_pct: f64,
+    pub target: Target,
     pub max_iterations: u32,
     /// Tournament payoffs of the flop's terminals (`Settings::tournament`): the solver returns
     /// every EV in chips of a pot-sized swing per player (theta-postflop's `solve_flop_evs_curve`).
@@ -572,8 +588,10 @@ pub struct FlopEvs {
     /// Per player (0 out of position), per hand of its range on the board in the solver's order:
     /// the combo (theta-cards' combo index), postflop EV and check-down EV, in chips.
     pub hands: [Vec<(usize, f64, f64)>; 2],
-    /// Exploitability of the postflop solve when it stopped (chips), and its iterations.
+    /// Exploitability of the postflop solve when it stopped (chips): the mean of the two players' gains, or the larger under `payoff`; the larger
+    /// (None: not measured); and its iterations.
     pub exploitability: f64,
+    pub largest_gain: Option<f64>,
     pub iterations: u32,
 }
 
@@ -601,6 +619,7 @@ pub struct FlopSolve {
     pub real_post: [f64; 2],
     pub real_down: [f64; 2],
     pub exploitability: f64,
+    pub largest_gain: Option<f64>,
     pub iterations: u32,
 }
 
@@ -652,7 +671,7 @@ pub fn solve_flops_raked(
             eff_stack: eff,
             bets: settings.bets.clone(),
             ranges: ranges.clone(),
-            target_pct: settings.target_pct,
+            target: Target { pct: settings.target_pct, rule: settings.accuracy_of },
             max_iterations: settings.max_iterations,
             payoff: payoff.clone(),
             rake,
@@ -674,6 +693,7 @@ pub fn solve_flops_raked(
             real_post: [0.0; 2],
             real_down: [0.0; 2],
             exploitability: evs.exploitability,
+            largest_gain: evs.largest_gain,
             iterations: evs.iterations,
         };
         for p in 0..2 {
@@ -708,7 +728,7 @@ pub fn solve_flops_raked(
             eff_stack: eff,
             bets: settings.bets.clone(),
             ranges: ranges.clone(),
-            target_pct: settings.target_pct,
+            target: Target { pct: settings.target_pct, rule: settings.accuracy_of },
             max_iterations: settings.max_iterations,
             payoff: payoff.clone(),
             rake,
@@ -774,10 +794,11 @@ pub fn aggregate(spot: &Spot, solves: &[FlopSolve], weights: &[f64], seconds: f6
     let mut den = vec![vec![0.0; NUM_CLASSES]; 2];
     let mut eq = vec![vec![0.0; NUM_CLASSES]; 2];
     let (mut cd, mut pf, mut mass) = ([0.0; 2], [0.0; 2], [0.0; 2]);
-    let (mut expl_sum, mut iterations) = (0.0, 0u64);
+    let (mut expl_sum, mut largest, mut iterations) = (0.0, Some(0.0), 0u64);
     let total_weight: f64 = weights.iter().sum();
     for (f, &fw) in solves.iter().zip(weights) {
         expl_sum += f.exploitability / spot.pot * 100.0 * fw / total_weight;
+        largest = largest.zip(f.largest_gain).map(|(sum, x)| sum + x / spot.pot * 100.0 * fw / total_weight);
         iterations += f.iterations as u64;
         for p in 0..2 {
             for c in 0..NUM_CLASSES {
@@ -826,7 +847,7 @@ pub fn aggregate(spot: &Spot, solves: &[FlopSolve], weights: &[f64], seconds: f6
         checkdown[i] = cd[p] / mass[p].max(1e-300);
         postflop[i] = pf[p] / mass[p].max(1e-300);
     }
-    Solved { delta, checkdown_class: share, noise, checkdown, postflop, exploitability_pct: expl_sum, iterations, seconds }
+    Solved { delta, checkdown_class: share, noise, checkdown, postflop, exploitability_pct: expl_sum, largest_gain_pct: largest, iterations, seconds }
 }
 
 /// Solves a heads-up spot on `flops` with `solver` and returns its per-class realization.
@@ -1016,6 +1037,9 @@ pub struct EndReport {
     pub postflop: Vec<f64>,
     pub realization: Vec<f64>,
     pub exploitability_pct: Option<f64>,
+    /// As [`Solved::largest_gain_pct`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub largest_gain_pct: Option<f64>,
     pub seconds: Option<f64>,
     /// Per player: how far this round's table moved from the previous round's (range-weighted root
     /// mean square of the per-class change, share of the pot), before averaging.
@@ -1070,6 +1094,8 @@ struct Stored {
     checkdown: Vec<u64>,
     postflop: Vec<u64>,
     exploitability_pct: u64,
+    #[serde(default)]
+    largest_gain_pct: Option<u64>,
     iterations: u64,
     seconds: u64,
 }
@@ -1084,7 +1110,7 @@ fn of_bits(v: &[u64]) -> Vec<f64> {
 
 impl Stored {
     fn new(s: &Solved, inputs: String, ranges: String) -> Stored {
-        let Solved { delta, checkdown_class, noise, checkdown, postflop, exploitability_pct, iterations, seconds } = s;
+        let Solved { delta, checkdown_class, noise, checkdown, postflop, exploitability_pct, largest_gain_pct, iterations, seconds } = s;
         let rows = |v: &[Vec<f64>]| v.iter().map(|r| to_bits(r)).collect();
         Stored {
             inputs,
@@ -1095,6 +1121,7 @@ impl Stored {
             checkdown: to_bits(checkdown),
             postflop: to_bits(postflop),
             exploitability_pct: exploitability_pct.to_bits(),
+            largest_gain_pct: largest_gain_pct.map(f64::to_bits),
             iterations: *iterations,
             seconds: seconds.to_bits(),
         }
@@ -1109,6 +1136,7 @@ impl Stored {
             checkdown: of_bits(&self.checkdown),
             postflop: of_bits(&self.postflop),
             exploitability_pct: f64::from_bits(self.exploitability_pct),
+            largest_gain_pct: self.largest_gain_pct.map(f64::from_bits),
             iterations: self.iterations,
             seconds: f64::from_bits(self.seconds),
         }
@@ -1461,6 +1489,7 @@ pub fn compute(
             postflop,
             realization,
             exploitability_pct: expl,
+            largest_gain_pct: solved[i].as_ref().and_then(|(s, _)| s.largest_gain_pct),
             seconds: secs,
             change,
         });
@@ -1543,7 +1572,7 @@ mod tests {
             let hands = |p: usize| -> Vec<(usize, f64, f64)> {
                 (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, 2.0 + if p == 0 { 1.0 } else { -1.0 }, 2.0)).collect()
             };
-            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, iterations: 40 })
+            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, largest_gain: None, iterations: 40 })
         };
         let r = solve_heads_up(&s, &[("Kc9d5h".into(), 3.0), ("8c5c4d".into(), 1.0)], &settings, &stub).unwrap();
         let seen = seen.lock().unwrap().clone();
@@ -1574,7 +1603,7 @@ mod tests {
             let hands = |p: usize| -> Vec<(usize, f64, f64)> {
                 (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, if p == 1 { f64::NAN } else { 2.0 }, 2.0)).collect()
             };
-            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, iterations: 40 })
+            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, largest_gain: None, iterations: 40 })
         };
         let e = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings, &stub).expect_err("an error");
         assert!(e.contains("end toy flop Kc9d5h") && e.contains("not a number"), "{e}");
@@ -1599,7 +1628,7 @@ mod tests {
             let hands = |p: usize| -> Vec<(usize, f64, f64)> {
                 (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, r.pot * 0.45 + (c % 7) as f64 * 0.01 - 0.1, r.pot * 0.475)).collect()
             };
-            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.01, iterations: 10 })
+            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.01, largest_gain: None, iterations: 10 })
         };
         // Two ends solved, the others valued by the kind means of the two.
         let settings = Settings { flops: 1, max_spots: 2, ..Default::default() };

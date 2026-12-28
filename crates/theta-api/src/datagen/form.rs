@@ -13,6 +13,7 @@ use super::mixes::{Mix, Tags};
 use crate::postflop::multiway::inputs as many;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use theta_runtime::gains::Rule;
 use theta_study::spots::resolved;
 
 /// The spot and how it is solved: all a solve reads, and what is known of it.
@@ -158,14 +159,20 @@ pub struct Run {
 pub struct Target {
     /// % of the pot.
     pub accuracy_pct: f64,
-    /// "mean gain" (as `postflop_solve` stops), or "largest gain": of each player's gain over what the pot is worth to that player.
+    /// "largest gain": of each player's gain over what the pot is worth to that player. Two players for chips until 2026-12-28: "mean gain".
     pub accuracy_of: String,
     pub max_iterations: u32,
 }
 
 /// The stop rule of the label solves.
-pub fn accuracy_of(players: usize, payoff: &str) -> &'static str {
-    if players == 2 && payoff == "chip" { "mean gain" } else { "largest gain" }
+///
+/// Always every player's mistake, whatever a solve of the app is set to: a label is as wrong as the worse of its players.
+/// (A mix's recipe names no rule: this one is the generator's.)
+pub const ACCURACY_OF: Rule = Rule::Worst;
+
+/// The rule a list was solved by; None: no solve of `players` for `payoff` stops so.
+pub fn rule_of(run: &Run, players: usize, payoff: &str) -> Option<Rule> {
+    Rule::parse(&run.target.accuracy_of).ok().filter(|r| *r == ACCURACY_OF || players == 2 && payoff == "chip")
 }
 
 /// In the unit of the list's prizes, by the player who wins the pot and then by player: what everybody has, with no more chips
@@ -240,7 +247,7 @@ impl Spot {
             check_every: e.check_every,
             target: Target {
                 accuracy_pct: s.target_pct,
-                accuracy_of: accuracy_of(d.players.len(), &d.payoff.kind).into(),
+                accuracy_of: ACCURACY_OF.name().into(),
                 // One run to the larger cap: a second try from nothing would walk the same way to the first cap.
                 max_iterations: s.max_iterations.max(mix.retry_max_iterations),
             },
@@ -351,7 +358,7 @@ impl Spot {
         if n > 2 && r.storage != "f32" {
             return Err("three or more players need f32 storage (16-bit stops improving near 0.4-0.7 % of the pot)".into());
         }
-        if r.target.accuracy_of != accuracy_of(n, &v.payoff) {
+        if rule_of(r, n, &v.payoff).is_none() {
             return Err(format!("a stop at the {:?} of {n} players: not solved by this build", r.target.accuracy_of));
         }
         if self.inputs.rules() != theta_runtime::compat::name() {

@@ -60,6 +60,8 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
     }
+    // A solve goes on by the rule it was solved by; a file from before the setting names none, or the mean.
+    let stopped_by = Rule::named(&meta["target"]).map_err(|e| said::file_unreadable(path).text(format!("{path}: {e}")))?.unwrap_or(Rule::BEFORE);
     if resolve_again {
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
@@ -89,7 +91,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
                 resolve::named(&own).into_iter().chain(bonuses).chain(trust).collect()
             })?
         };
-        let a = SolveArgs { saved: true, again, inputs, ..a };
+        let a = SolveArgs { saved: true, again, inputs, accuracy_of: Some(stopped_by), ..a };
         let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
         let mut spot = with_storage_for(after, || build_and_solve(&a, None))?.0;
         spot.spec = settings;
@@ -101,7 +103,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
-    let a = SolveArgs { inputs, ..a };
+    let a = SolveArgs { inputs, accuracy_of: Some(stopped_by), ..a };
     let full = !index.strategies_only();
     let mut built = index.built().map_err(|e| format!("{path}: {e}"))?;
     let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };

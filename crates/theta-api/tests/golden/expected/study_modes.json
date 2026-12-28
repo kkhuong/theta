@@ -47,6 +47,7 @@
           "total_iterations": 40,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 1.5,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -86,19 +87,23 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 14.0962335
+              "exploitability_pct": 14.0962335,
+              "largest_gain_pct": 15.906886
             },
             {
               "iteration": 20,
-              "exploitability_pct": 4.83158635
+              "exploitability_pct": 4.83158635,
+              "largest_gain_pct": 5.71098203
             },
             {
               "iteration": 30,
-              "exploitability_pct": 2.02597998
+              "exploitability_pct": 2.02597998,
+              "largest_gain_pct": 2.59773355
             },
             {
               "iteration": 40,
-              "exploitability_pct": 1.2320186
+              "exploitability_pct": 1.2320186,
+              "largest_gain_pct": 1.47730057
             }
           ],
           "check_times": "<masked>",
@@ -907,6 +912,7 @@
             "gain_pct": 1.47730057
           },
           "target_pct": 1.5,
+          "accuracy_of": "mean gain",
           "reached": true,
           "stopped_by": "target",
           "simplified": null,
@@ -975,6 +981,7 @@
           "total_iterations": 62,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.5,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -1014,11 +1021,13 @@
           "checks": [
             {
               "iteration": 50,
-              "exploitability_pct": 0.717401061
+              "exploitability_pct": 0.717401061,
+              "largest_gain_pct": 0.834033017
             },
             {
               "iteration": 62,
-              "exploitability_pct": 0.488045045
+              "exploitability_pct": 0.488045045,
+              "largest_gain_pct": 0.551757076
             }
           ],
           "check_times": "<masked>",
@@ -1822,6 +1831,7 @@
             "gain_pct": 0.551757076
           },
           "target_pct": 0.5,
+          "accuracy_of": "mean gain",
           "reached": true,
           "stopped_by": "target",
           "simplified": null,

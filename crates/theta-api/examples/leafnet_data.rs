@@ -42,7 +42,7 @@
 //! last solve on the same flop; the spots taken in blocks of LEAFNET_BLOCK, 220, by flop and stack-to-pot ratio;
 //! LEAFNET_WARM_EQ, 2), LEAFNET_CHECK_EVERY (exploitability checks, default every 20 iterations), LEAFNET_SUBS=k (k
 //! turn cards per flop line read as extra samples into OUT's `.sub.jsonl`, `source: sub` with the parent's `n`, kept
-//! only when the subgame's own exploitability is within the target; chip spots). With any of them the lines gain
+//! only when the subgame's own gain (by the rule of the solves) is within the target; chip spots). With any of them the lines gain
 //! `iterations`, `cpu_seconds` and `warm` / `subs`, and resuming goes by the spot numbers written. The stop rule is
 //! the same.
 //!
@@ -314,7 +314,7 @@ fn main() {
         let mut line = serde_json::json!({
             "n": n, "flop": flop, "spr": spr, "pot": pot, "oop": oop, "ip": ip,
             "delta": solved.delta, "weight": mean_weight,
-            "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
+            "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "largest_gain_pct": solved.largest_gain_pct, "seconds": solved.seconds,
             "label_version": spots::label_version(theta_postflop::tree::rounding_name(), &settings),
         });
         if given.into_inner().unwrap() == FlopDevice::Gpu {
@@ -370,7 +370,7 @@ fn label_device(r: &FlopRequest, worker: usize, tournament: bool) -> FlopDevice 
     }
     let b = &r.bets;
     let bets = theta_postflop::realize::FlopBets { flop: b.flop.clone(), turn: b.turn.clone(), river: b.river.clone(), raise: b.raise.clone(), donk: b.donk.clone(), allin: b.allin, cap: b.cap };
-    let class = theta_postflop::flop_device::class("label", &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], tournament, r.target_pct);
+    let class = theta_postflop::flop_device::class("label", &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], tournament, r.target.pct);
     match class.and_then(|c| theta_postflop::flop_device::decide(&asked, &c)) {
         Ok(d) => theta_postflop::flop_device::device_for(&d, Some(theta_runtime::workers::Worker::Gpu)),
         Err(_) => FlopDevice::Cpu,

@@ -2,6 +2,7 @@
 //! must be found here, before it is written and before it is trained on.
 
 use super::arrays;
+use theta_runtime::gains::Rule;
 use super::form::{Spot, View};
 use super::record::Refusal;
 use super::solve::{Decision, Outputs};
@@ -29,6 +30,8 @@ struct Read {
     worth: Vec<(f64, f64)>,
     /// % of the pot.
     target: f64,
+    /// The target is held against the mean of the two gains (records from before 2026-12-28), not the largest.
+    by_mean: bool,
 }
 
 impl Read {
@@ -38,7 +41,7 @@ impl Read {
             Some(w) => w.lose_win().into_iter().map(|[lose, win]| (lose, win - lose)).collect(),
             None => vec![(0.0, v.pot); v.weights.len()],
         };
-        Ok(Read { v, worth, target: s.run.target.accuracy_pct })
+        Ok(Read { v, worth, target: s.run.target.accuracy_pct, by_mean: s.run.target.accuracy_of == Rule::Average.name() })
     }
 
     fn chips(&self) -> bool {
@@ -149,7 +152,6 @@ fn totals(i: &Read, o: &Outputs, v: &[Values], w: &[Vec<f64>], order: &[usize]) 
     let pot = i.v.pot;
     let off = |what: String| Err(Refusal::Invariant(what));
     let largest = o.players.iter().map(|p| p.gain).fold(0.0, f64::max);
-    let two_chips = i.v.weights.len() == 2 && i.chips();
     // Weights with the folded players' cards are not a product of the two ranges: chips then need not add up to the pot.
     let plain = i.v.bunching == "none";
     if i.v.weights.len() == 2 && plain {
@@ -181,14 +183,14 @@ fn totals(i: &Read, o: &Outputs, v: &[Values], w: &[Vec<f64>], order: &[usize]) 
             }
             gains.push((gain, tol));
         }
-        let (e, tol) = if two_chips { ((gains[0].0 + gains[1].0) / 2.0, gains[0].1) } else { (gains[0].0.max(gains[1].0), gains[0].1.max(gains[1].1)) };
+        let (e, tol) = if i.by_mean { ((gains[0].0 + gains[1].0) / 2.0, gains[0].1) } else { (gains[0].0.max(gains[1].0), gains[0].1.max(gains[1].1)) };
         if (e / pot * 100.0 - o.exploitability_pct).abs() > 200.0 * tol / pot {
             return off(format!("exploitability {} % of the pot stated, the combos give {} %", o.exploitability_pct, e / pot * 100.0));
         }
         if o.converged && e > i.target / 100.0 * pot + 2.0 * tol {
             return Err(Refusal::AboveTarget(format!("converged at {} % of the pot by its own combos, target {} %", e / pot * 100.0, i.target)));
         }
-    } else if !two_chips && (largest / pot * 100.0 - o.exploitability_pct).abs() > 0.01 + 1e-6 * o.exploitability_pct {
+    } else if !i.by_mean && (largest / pot * 100.0 - o.exploitability_pct).abs() > 0.01 + 1e-6 * o.exploitability_pct {
         return off(format!("exploitability {} % of the pot stated, the largest gain is {} %", o.exploitability_pct, largest / pot * 100.0));
     }
     if i.chips() && plain {

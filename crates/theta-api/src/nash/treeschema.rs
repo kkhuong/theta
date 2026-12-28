@@ -245,6 +245,7 @@ fn realization_schema() -> Value {
                      }},
             "target_pct": {"type": "number", "exclusiveMinimum": 0, "default": 2.0,
                            "description": "Each postflop solve stops at this exploitability (% of the pot) ..."},
+            "accuracy_of": theta_study::accuracy::schema_of_flops(),
             "max_iterations": {"type": "integer", "minimum": 20, "default": 60, "description": "... or after this many iterations."},
             "min_frequency": {"type": "number", "minimum": 0, "default": 0.002,
                               "description": "Ends reached in fewer deals than this share are not solved: they take the \

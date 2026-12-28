@@ -106,7 +106,7 @@ fn all() -> String {
             let (built, _) = timed(9, make);
             let (ms, answer) = timed(1, || {
                 let mut g = make();
-                let gain = g.solve(0.0, 30, None).unwrap();
+                let gain = g.solve(0.0, 30, None).unwrap().average;
                 format!("{gain:?} {:?} {:?} {:?}", g.game.exploitability_fast(), g.strategy("r:0").unwrap(), g.game.memory_bytes())
             });
             eprintln!("  built alone: {built:.2} ms");

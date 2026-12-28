@@ -156,10 +156,10 @@ fn a_reader_leaves_a_store_under_way_alone() {
     std::fs::write(&staged, "its entry").unwrap();
     let plan = Plan::of("postflop_solve", &args).unwrap();
     let key = cache.key("postflop_solve", &plan.args);
-    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && tree.exists() && entry.exists());
+    assert!(cache.lookup("postflop_solve", &key, &plan, None).is_none() && tree.exists() && entry.exists());
     // No store: a damaged answer goes, as before.
     std::fs::remove_file(&staged).unwrap();
-    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && !tree.exists() && !entry.exists());
+    assert!(cache.lookup("postflop_solve", &key, &plan, None).is_none() && !tree.exists() && !entry.exists());
 }
 
 #[test]
@@ -564,4 +564,63 @@ fn a_file_larger_than_the_cache_is_not_copied() {
     assert!(out.json["saved"].is_object() && std::fs::metadata(&file).unwrap().len() > 1000);
     let left: Vec<_> = std::fs::read_dir(&cache.dir).unwrap().flatten().map(|e| e.file_name()).filter(|n| n != "river.theta").collect();
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// The two stop rules share their answers as far as they are as exact as asked: one by the largest gain answers a call by the mean; one by the mean
+/// answers a call by the largest gain where that gain is within the accuracy too, and else the call is solved. What is given says its own rule, and
+/// the spot it opens goes on by the rule asked for.
+#[test]
+fn an_answer_of_the_other_rule_serves_where_it_is_as_exact() {
+    let (_td, cache) = temp_cache("rules");
+    let solves = Cell::new(0);
+    let solve = |a: &Value| {
+        solves.set(solves.get() + 1);
+        crate::call_uncached("postflop_solve", a)
+    };
+    let (mean, largest) = ("mean gain", "largest gain");
+    let mut served = [0, 0];
+    for (i, accuracy) in [8.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.5].into_iter().enumerate() {
+        let by = |rule: &str, pot: u32| {
+            json!({"board": "Ks7s2h5h9c", "pot": pot, "ante": 0, "stack": 150, "oop_range": "AA,QQ,JTs,A5s", "ip_range": "KK,JJ,AQs,87s", "handle": format!("rules-{i}-{pot}"),
+                   "bets": {"river": {"bet": [75]}}, "accuracy": accuracy, "check_every": 2, "threads": 1, "accuracy_of": rule})
+        };
+        let ask = |a: &Value| {
+            let before = solves.get();
+            let has = cache.has("postflop_solve", a);
+            let out = cache.through("postflop_solve", a, solve).unwrap().json;
+            assert_eq!((has, out["cached"] == true), (solves.get() == before, solves.get() == before), "what `has` says is what is given");
+            out
+        };
+        assert_eq!(spot_fingerprint("postflop_solve", &by(mean, 100)), spot_fingerprint("postflop_solve", &by(largest, 100)));
+        let first = ask(&by(mean, 100));
+        assert!(first["exploitability_pct"].as_f64().unwrap() <= accuracy && first["run"]["accuracy_of"] == mean, "{first}");
+        let within = first["worst_gain"]["gain_pct"].as_f64().unwrap() <= accuracy;
+        let strict = ask(&by(largest, 100));
+        assert_eq!(strict["cached"] == true, within, "{accuracy} %: {}", first["worst_gain"]);
+        assert!(strict["worst_gain"]["gain_pct"].as_f64().unwrap() <= accuracy);
+        assert_eq!(strict["run"]["accuracy_of"], if within { mean } else { largest });
+        served[usize::from(within)] += 1;
+        let on = crate::call_uncached("postflop_resolve", &json!({"handle": strict["handle"], "max_iterations": 0})).unwrap().json;
+        assert_eq!(on["run"]["accuracy_of"], largest, "the spot goes on by the rule asked for");
+        // The other way round, on a spot of its own.
+        assert!(ask(&by(largest, 101))["cached"].is_null());
+        assert_eq!(ask(&by(mean, 101))["cached"], true, "always");
+    }
+    assert!(served[0] > 0 && served[1] > 0, "both cases met: {served:?}");
+}
+
+/// A report by the mean serves one by the largest gain only where every flop, and every solve against a player model, is within the accuracy.
+#[test]
+fn a_report_of_the_other_rule_serves_by_every_flop() {
+    use theta_runtime::gains::Rule;
+    let row = |pct: f64| json!({"worst_gain": {"gain_pct": pct}});
+    let report = |flops: &[f64], least: f64| json!({"spot": {"accuracy": 1.5}, "flops": flops.iter().map(|p| row(*p)).collect::<Vec<_>>(), "least_exact": row(least)});
+    for (answer, yes) in [(report(&[1.0, 1.5], 1.5), true), (report(&[1.0, 1.6], 1.6), false), (report(&[1.0], 1.6), false), (report(&[], 1.0), false),
+                          (json!({"spot": {"accuracy": 1.5}, "flops": [{}], "least_exact": null}), false), (json!({"flops": [row(0.1)], "least_exact": row(0.1)}), false)] {
+        assert_eq!(rules::serves(Rule::Worst, &answer), yes, "{answer}");
+        assert!(rules::serves(Rule::Average, &answer));
+    }
+    let args = json!({"spot": {"pot": 5, "accuracy": 1.5}});
+    let by = |r: &str| spot_fingerprint("postflop_report", &rules::by("postflop_report", &args, Rule::parse(r).unwrap()));
+    assert_eq!((by("mean gain"), by("largest gain")), (spot_fingerprint("postflop_report", &args), spot_fingerprint("postflop_report", &args)));
 }

@@ -632,7 +632,7 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
         let mut v = l["flop_values"].as_object().cloned().unwrap_or_default();
         v.shift_remove("nets");
         // (The settings of exact solves are not the leaf nets', and the other way round.)
-        let others: &[&str] = if values.kind == "leafnet" { &["flops", "bets", "target_pct", "max_iterations", "min_frequency", "floor", "damping", "max_spots", "smooth", "tournament"] } else { &["icm"] };
+        let others: &[&str] = if values.kind == "leafnet" { &["flops", "bets", "target_pct", "accuracy_of", "max_iterations", "min_frequency", "floor", "damping", "max_spots", "smooth", "tournament"] } else { &["icm"] };
         others.iter().for_each(|k| drop(v.shift_remove(*k)));
         out.insert("postflop".into(), Value::Object(v));
         if values.nets.is_some() && !super::leafnet::are_these(values) {

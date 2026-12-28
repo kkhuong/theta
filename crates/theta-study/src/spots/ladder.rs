@@ -18,6 +18,7 @@ use super::aside::Aside;
 use super::{describe_action, get, street_chips, grid_classes, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
+use theta_runtime::gains::Rule;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -57,6 +58,8 @@ struct LadderArgs {
     #[serde(default)]
     accuracy: Option<f64>,
     #[serde(default)]
+    accuracy_of: Option<Rule>,
+    #[serde(default)]
     max_iterations: Option<u64>,
     #[serde(default)]
     save_to: Option<String>,
@@ -81,6 +84,7 @@ pub fn ladder_schema() -> Value {
             "steps": {"type": "array", "items": {"type": "number"}, "default": [5, 10, 20],
                       "description": "Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied)."},
             "earlier_at_theory": {"type": "boolean", "default": true, "description": "Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it."},
+            "accuracy_of": crate::accuracy::schema_again(),
             "accuracy": {"type": "number", "default": 0.5, "description": "Each step solves until exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "description": "Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river."},
             "save_to": {"type": "string", "description": "Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>."},
@@ -450,6 +454,8 @@ fn ladder(args: &Value) -> Result<Output, String> {
     }
     let dir = ladder_dir(&a)?;
     let (mut copy, spilled, left_out) = private_copy(&mut spot)?;
+    copy.stop_by(a.accuracy_of);
+    let rule = copy.stops_by();
     let result = run_steps(&mut copy, &path, &earlier, &steps, &planned, accuracy, max, &replies, &street, &labels, &theory, top, &dir, a.keep_trees, strategy16);
     drop(copy);
     if spilled {
@@ -462,7 +468,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
         "path": path, "line": words, "player": who(player), "leak": leak.name(),
         "from": from.iter().map(|&k| short(&actions[k])).collect::<Vec<_>>(), "to": short(&actions[to]),
         "steps": steps, "earlier_at_theory": a.earlier_at_theory, "earlier_locked": earlier.iter().map(|e| e.0.clone()).collect::<Vec<_>>(),
-        "accuracy": accuracy, "max_iterations": max, "units": if spot.general { "payouts" } else { "chips" },
+        "accuracy": accuracy, "accuracy_of": rule, "max_iterations": max, "units": if spot.general { "payouts" } else { "chips" },
         "save_to": dir.to_string_lossy(), "cancelled": cancelled,
         "created": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
         "theory": {"points": 0, "applied": 0, "node": theory.node, "game_value": {"oop": num(theory.game_value[0]), "ip": num(theory.game_value[1])},

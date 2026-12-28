@@ -85,7 +85,7 @@ pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
-            "spot": {"type": "object", "description": "The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75)."},
+            "spot": {"type": "object", "description": "The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, accuracy_of, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75)."},
             "flops": {"description": "The flops: \"flops44\" (default, 44 weighted flops standing for all 22100), \"quick\" (13), \"subsetN\" (e.g. \"subset95\": N of the 1,755 strategically different flops in proportion to weight), \"flops1755\" (all of them), or a list [\"Kh7d2c\", ...] or [[flop, weight], ...]. As postflop_report."},
             "limit": {"type": "integer", "description": "Only the first N flops."},
             "sizes": {"type": "string", "enum": ["spot", "standard", "gtow"], "default": "spot", "description": "The bet menu, as postflop_report's sizes."},

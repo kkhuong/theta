@@ -5,6 +5,7 @@
 use super::{get, results_json, run_solver, spot_results, Spot};
 use crate::models::resolve;
 use crate::Output;
+use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use theta_runtime::registry::{Limits, Registry};
@@ -49,6 +50,7 @@ pub fn schema() -> Value {
                           "description": "Who made the last raise before the spot's first street (the preflop raiser): his first bet there is a c-bet, the other's a lead. none: every first bet is a stab."},
             "streets": {"type": "array", "items": {"type": "string", "enum": ["flop", "turn", "river"]}, "description": "Only these streets (default: all)."},
             "off": {"type": "boolean", "default": false, "description": "Remove the model's locks (the player's own node locks stay)."},
+            "accuracy_of": crate::accuracy::schema_again(),
             "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "description": "0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
@@ -58,7 +60,7 @@ pub fn schema() -> Value {
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
-    crate::models::only(args, &["handle", "model", "player", "aggressor", "streets", "off", "accuracy", "max_iterations", "check_every", "dir"])?;
+    crate::models::only(args, &["handle", "model", "player", "aggressor", "streets", "off", "accuracy", "accuracy_of", "max_iterations", "check_every", "dir"])?;
     let handle = args["handle"].as_str().ok_or("missing field `handle`")?.to_string();
     let spot = get(&handle)?;
     let mut spot = spot.lock().unwrap();
@@ -70,6 +72,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     spot.engine.may_edit_locks()?;
     super::may_solve_on(&spot, max_iterations)?;
     let accuracy = args.get("accuracy").and_then(Value::as_f64).unwrap_or(0.5);
+    spot.stop_by(Rule::named(args)?);
     let check_every = args.get("check_every").and_then(Value::as_u64);
     let user_locks = spot.locked.clone();
     if args.get("off").and_then(Value::as_bool).unwrap_or(false) {
@@ -135,7 +138,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
             spot.engine.release_pool();
             let pct = spot.results.exploitability / spot.scale * 100.0;
             Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
-                      "target_exploitability_pct": accuracy, "converged": spot.results.held <= accuracy.max(0.0) / 100.0 * spot.scale,
+                      "target_exploitability_pct": accuracy, "accuracy_of": spot.stops_by(), "converged": spot.results.held(spot.stops_by()) <= accuracy.max(0.0) / 100.0 * spot.scale,
                       "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
         }
         Err(why) => {

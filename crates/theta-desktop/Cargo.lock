@@ -3716,6 +3716,7 @@ dependencies = [
  "crc32fast",
  "libc",
  "libm",
+ "serde",
  "serde_json",
  "zstd",
 ]

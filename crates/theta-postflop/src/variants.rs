@@ -11,7 +11,7 @@ use super::super::averaging::DEFAULT;
 use super::super::{Discount, Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
-use crate::solver::Rule;
+use theta_runtime::gains::{Reached, Target};
 use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
@@ -1161,15 +1161,15 @@ fn walk_si(
 }
 
 impl Game {
-    /// Iterate with `opts` until the exploitability is at most `target_pct` % of the pot
+    /// Iterate with `opts` until the gains are within `target` (% of the pot, and by which rule)
     /// (checked every `every` iterations by the exact, never pruned, best response of
     /// `exploitability_fast`) or `max_iters` iterations. Chip EV (with a utility the check is
     /// in utility units, as `exploitability_fast`). The spike guard (`crate::convergence`) is on
     /// for the last-iterate modes (`opts.last_iterate`, a last-iterate-only variant, the compact
     /// storage) and off otherwise: [`Game::solve_guarded`] chooses. An error where the exploitability is not a number.
-    pub fn solve_with(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32) -> Result<SolveReport, String> {
+    pub fn solve_with(&mut self, opts: KernelOptions, target: impl Into<Target>, every: u32, max_iters: u32) -> Result<SolveReport, String> {
         let last_iterate = opts.last_iterate || opts.variant.last_iterate_only() || (self.is_compact() && !self.compact_sums);
-        self.solve_guarded(opts, target_pct, every, max_iters, crate::convergence::GuardConfig::for_last_iterate(last_iterate))
+        self.solve_guarded(opts, target, every, max_iters, crate::convergence::GuardConfig::for_last_iterate(last_iterate))
     }
 
     /// `solve_with` with the spike guard's settings given: when `max_iters` arrives while the
@@ -1177,15 +1177,16 @@ impl Game {
     /// in the band of the recent best or at the target, and flags the answer if the grace runs out
     /// (`SolveReport::guard`). Without a spike at the limit the iterations are those of the loop
     /// without the guard.
-    pub fn solve_guarded(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32, guard: crate::convergence::GuardConfig) -> Result<SolveReport, String> {
+    pub fn solve_guarded(&mut self, opts: KernelOptions, target: impl Into<Target>, every: u32, max_iters: u32, guard: crate::convergence::GuardConfig) -> Result<SolveReport, String> {
         use crate::convergence::{Guard, Limit};
         let mut k = Kernel::new(opts);
         let (mut ti, mut tm) = (0.0, 0.0);
-        let mut e = f64::MAX;
+        let target = target.into();
+        let mut now = Reached { average: f64::MAX, largest: None };
         // Before the count starts: a restart moves the clock back.
         self.settle_averaging(opts.variant);
         let start = self.iteration;
-        let mut g = Guard::new(guard, target_pct);
+        let mut g = Guard::new(guard, target.pct);
         let mut cap = max_iters as u64;
         while ((self.iteration - start) as u64) < cap {
             let t0 = std::time::Instant::now();
@@ -1196,12 +1197,15 @@ impl Game {
                 self.iterate_with(&mut k);
             }
             let t1 = std::time::Instant::now();
-            e = 100.0 * self.gains(Rule::TWO_PLAYERS, false).held()? / self.cfg.pot;
+            let gains = self.gains(target.rule, false);
+            let pct = |x: f64| 100.0 * x / self.cfg.pot;
+            let e = pct(gains.held()?);
+            now = Reached { average: pct(gains.average), largest: gains.largest().map(pct) };
             tm += t1.elapsed().as_secs_f64();
             ti += (t1 - t0).as_secs_f64();
             let done = (self.iteration - start) as u64;
             g.record(done, e);
-            if e <= target_pct || g.settled() {
+            if e <= target.pct || g.settled() {
                 break;
             }
             if done >= cap && g.extend(Limit::Iterations, done, ti + tm, max_iters as u64, None) {
@@ -1209,7 +1213,7 @@ impl Game {
             }
         }
         let done = self.iteration - start;
-        Ok(SolveReport { iterations: done, exploitability_pct: e, iterate_secs: ti, check_secs: tm, guard: g.finish(done as u64, ti + tm, false) })
+        Ok(SolveReport { iterations: done, exploitability_pct: now.average, largest_gain_pct: now.largest, iterate_secs: ti, check_secs: tm, guard: g.finish(done as u64, ti + tm, false) })
     }
 }
 

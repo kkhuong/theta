@@ -7,6 +7,7 @@
 
 use crate::{groups, line};
 use serde::{Deserialize, Deserializer, Serialize};
+use theta_runtime::gains::Rule;
 use serde_json::Value;
 use theta_preflop::abstraction::AbstractionSet;
 use theta_preflop::betting::{Action, AnteType, Compat, HandSetup, Rake as Raked, RakeType, Straddle};
@@ -281,6 +282,9 @@ pub struct FlopValues {
     pub flops: usize,
     pub bets: FlopBets,
     pub target_pct: f64,
+    /// As in a postflop file's `target`; a file from before it (2026-12-28) was solved by the mean.
+    #[serde(default = "before")]
+    pub accuracy_of: Rule,
     pub max_iterations: u32,
     pub min_frequency: f64,
     pub floor: f64,
@@ -294,6 +298,10 @@ pub struct FlopValues {
     /// The leaf nets; null: none used.
     #[serde(deserialize_with = "named")]
     pub nets: Option<Nets>,
+}
+
+fn before() -> Rule {
+    Rule::BEFORE
 }
 
 /// The leaf nets behind the flop values.
@@ -332,14 +340,14 @@ impl FlopValues {
     /// `s` taken apart by name: a setting added to the rounds does not compile until the file has it.
     pub fn of(s: &theta_preflop::realize::Settings, rounds: usize, round_iterations: Option<u64>, nodelocks_in_rounds: bool, nets: Option<Nets>) -> FlopValues {
         let theta_preflop::realize::Settings {
-            flops, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, smooth, average, leafnet, leafnet_icm, tournament, leafnet3,
+            flops, bets, target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average, leafnet, leafnet_icm, tournament, leafnet3,
         } = s.clone();
         let theta_preflop::realize::Bets { flop, turn, river, raise, donk, allin, cap } = bets;
         FlopValues {
             kind: if leafnet { "leafnet" } else { "realization" }.into(),
             rounds, round_iterations, nodelocks_in_rounds, flops,
             bets: FlopBets { flop, turn, river, raise, donk, allin, cap },
-            target_pct, max_iterations, min_frequency, floor, damping, max_spots, smooth, average,
+            target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average,
             icm: leafnet_icm, tournament, three_way: leafnet3, nets,
         }
     }

@@ -10,7 +10,7 @@ use theta_postflop::inputs::{plain, Spot};
 use theta_postflop::range::Range;
 use theta_postflop::settle::{Settle, SettleConfig};
 use theta_postflop::tree::{Action, Node, StreetSizes};
-use theta_postflop::solver::Rule;
+use theta_runtime::gains::{Reached, Target};
 use theta_postflop::Game;
 
 pub struct ExactGame {
@@ -213,16 +213,16 @@ impl ExactGame {
         card_str(c)
     }
 
-    /// Iterate to `target_pct` of the pot, `max_iter` or the deadline; returns the
-    /// exploitability as % of the pot; an error where it is not a number.
+    /// Iterate to `target` (% of the pot, and by which rule), `max_iter` or the deadline; returns
+    /// how exact it is as % of the pot; an error where that is not a number.
     pub fn solve(
         &mut self,
-        target_pct: f64,
+        target: impl Into<Target>,
         max_iter: u32,
         deadline: Option<std::time::Instant>,
-    ) -> Result<f64, String> {
+    ) -> Result<Reached, String> {
         self.solve_settled(
-            target_pct,
+            target,
             max_iter,
             deadline,
             &mut Settle::new(SettleConfig::OFF),
@@ -234,20 +234,21 @@ impl ExactGame {
     /// spacing, [`Settle::due`]). Off, the same solve as `solve`.
     pub fn solve_settled(
         &mut self,
-        target_pct: f64,
+        target: impl Into<Target>,
         max_iter: u32,
         deadline: Option<std::time::Instant>,
         settle: &mut Settle,
-    ) -> Result<f64, String> {
-        let pot = self.game.cfg.pot;
-        let mut ex = f64::NAN;
+    ) -> Result<Reached, String> {
+        let (pot, target) = (self.game.cfg.pot, target.into());
+        let mut now = Reached { average: f64::NAN, largest: None };
         let mut checked = None;
         let tracked = if settle.on() { self.tracked() } else { vec![] };
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration.is_multiple_of(10) || self.game.iteration == max_iter {
-                ex = self.game.gains(Rule::TWO_PLAYERS, false).held()? / pot * 100.0;
-                checked = Some(self.game.iteration);
+                let gains = self.game.gains(target.rule, false);
+                let held = gains.held()? / pot * 100.0;
+                (now, checked) = (gains.reached().pct_of(pot), Some(self.game.iteration));
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
                     settle.record(
@@ -256,7 +257,7 @@ impl ExactGame {
                         false,
                     );
                 }
-                if ex <= target_pct && settle.settled() {
+                if held <= target.pct && settle.settled() {
                     break;
                 }
             }
@@ -266,9 +267,11 @@ impl ExactGame {
         }
         // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
         if checked != Some(self.game.iteration) {
-            ex = self.game.gains(Rule::TWO_PLAYERS, false).held()? / pot * 100.0;
+            let gains = self.game.gains(target.rule, false);
+            gains.held()?;
+            now = gains.reached().pct_of(pot);
         }
-        Ok(ex)
+        Ok(now)
     }
 
     /// The settled-root check's decisions: the street's first decision and, where it is one, the other

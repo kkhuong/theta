@@ -281,8 +281,8 @@ pub fn operations() -> Vec<Operation> {
             description: "Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (flop, turn or \
                           river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet \
                           sizes per street and player (% of the pot, raises % of the pot after calling, \"a\" all-in, donk \
-                          bets, cap, all-in threshold). Iterates until exploitability is at most accuracy % of the pot or \
-                          max_iterations. Returns the game value of each player (chips of the pot), exploitability (the average of the two players' gains, which the solve stops on), \
+                          bets, cap, all-in threshold). Iterates until every player's mistake is within accuracy % of the pot (or their average: \
+                          accuracy_of) or max_iterations. Returns the game value of each player (chips of the pot), exploitability (the average of the two players' gains), \
                           weaker_side (the player whose strategy is the less exact, and how much the other could still win \
                           against it), worst_gain (that other player), the \
                           root's strategy (actions, frequencies, EVs, a 13x13 grid) and a handle: postflop_node, \

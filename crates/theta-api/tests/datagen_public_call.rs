@@ -212,9 +212,12 @@ fn a_solve_stops_by_the_rule_and_the_target_it_states() {
     fixed_rules();
     let ms = kinds();
     let mut seen = [false; 2];
-    for (name, target) in [("trial-turn-other-tree", 1.0), ("trial-progressive-turn", 2.0), ("trial-river-exact-bunching", 0.5), ("trial-3way-progressive", 5.0)] {
+    // (A record from before 2026-12-28 of two players for chips says the mean: it is solved again by it. New ones never do.)
+    for (name, target, rule) in [("trial-turn-other-tree", 1.0, "largest gain"), ("trial-turn-other-tree", 1.0, "mean gain"), ("trial-progressive-turn", 2.0, "largest gain"), ("trial-river-exact-bunching", 0.5, "largest gain"), ("trial-3way-progressive", 5.0, "largest gain")] {
         let m = ms.iter().find(|m| m.entry.name.ends_with(name)).unwrap();
         let mut i = Spot::of(m, m.draw.drawn(0).unwrap()).unwrap();
+        assert_eq!(i.run.target.accuracy_of, "largest gain", "{name}: the generator's rule, whatever the app is set to");
+        i.run.target.accuracy_of = rule.into();
         i.run.target.accuracy_pct = target;
         let solve = |i: &Spot| solve_spot(i, FlopDevice::Cpu).unwrap().outputs;
         let o = solve(&i);
@@ -230,7 +233,10 @@ fn a_solve_stops_by_the_rule_and_the_target_it_states() {
         i.run.target.max_iterations = i.run.check_every;
         let capped = solve(&i);
         assert!(!capped.converged && capped.iterations == i.run.check_every, "{name}: the cap");
-        i.run.target.accuracy_of = if by == mean { "largest gain" } else { "mean gain" }.into();
+        i.run.target.accuracy_of = "mean gain".into();
+        if !name.contains("progressive") {
+            continue;
+        }
         assert!(solve_spot(&i, FlopDevice::Cpu).unwrap_err().contains("a stop at the"), "{name}: another rule");
     }
     assert_eq!(seen, [true; 2]);

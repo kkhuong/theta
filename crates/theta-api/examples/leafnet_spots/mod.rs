@@ -6,6 +6,7 @@
 
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::realize::{FlopEvs, FlopRequest};
+use theta_runtime::gains::Rule;
 
 pub struct Rng(pub u64);
 impl Rng {
@@ -236,23 +237,34 @@ pub fn numbers_in(path: &str) -> std::collections::HashSet<usize> {
 /// - `rounding`: the 16-bit rounding of the store that solved it. Heads-up solves pass
 ///   `theta_postflop::tree::rounding_name()`, 3-way solves `theta_postflop::multiway::tree::rounding_name()` (their
 ///   store ignores the heads-up setting), so it is the caller's to say;
-/// - `target_pct`, `max_iterations`: the stop rule;
+/// - `target_pct`, `max_iterations`: the stop rule; `accuracy_of`: what the target is held against, left out for the mean (every line until
+///   2026-12-28 of a solve for chips);
 /// - `tree`: the bet menu (`theta_preflop::realize::Bets::name` of `settings.bets`, which must be the menu solved: a
 ///   3-way caller fills it in). Heads-up lines without it used `realize::FIRST_LABEL_TREE`;
 /// - `engine_commit`: what THETA_ENGINE_COMMIT named when the program was built (a stale binary then cannot claim the
 ///   checkout's commit); null when the build did not say.
 #[allow(dead_code)]
 pub fn label_version(rounding: &str, settings: &theta_preflop::realize::Settings) -> serde_json::Value {
-    serde_json::json!({"rounding": rounding, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
-        "tree": settings.bets.name(), "engine_commit": option_env!("THETA_ENGINE_COMMIT").filter(|c| !c.is_empty())})
+    let v = serde_json::json!({"rounding": rounding, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
+        "tree": settings.bets.name(), "engine_commit": option_env!("THETA_ENGINE_COMMIT").filter(|c| !c.is_empty())});
+    with_rule(v, settings)
 }
 
 /// The settings an accuracy-test truth line was solved at (flops, stop target, iteration cap, SPR range, bet sizes,
 /// rounding): a truth file is reused across runs, and a line solved at other settings is another answer.
 #[allow(dead_code)]
 pub fn truth_settings(n_flops: usize, spr_max: f64, settings: &theta_preflop::realize::Settings) -> serde_json::Value {
-    serde_json::json!({"flops": n_flops, "spr_max": spr_max, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
-        "tree": settings.bets.name(), "rounding": theta_postflop::tree::rounding_name()})
+    let v = serde_json::json!({"flops": n_flops, "spr_max": spr_max, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
+        "tree": settings.bets.name(), "rounding": theta_postflop::tree::rounding_name()});
+    with_rule(v, settings)
+}
+
+#[allow(dead_code)]
+fn with_rule(mut v: serde_json::Value, settings: &theta_preflop::realize::Settings) -> serde_json::Value {
+    if settings.accuracy_of != Rule::BEFORE {
+        v[Rule::KEY] = serde_json::json!(settings.accuracy_of);
+    }
+    v
 }
 
 /// Whether a truth line may be reused for spot `spr` at `want` ([`truth_settings`]): its recorded settings must equal
@@ -269,6 +281,9 @@ pub fn truth_reusable(line: &serde_json::Value, spr: f64, want: &serde_json::Val
         return Err(format!("truth line {n} has SPR {line_spr}, this run draws {spr} (another LEAFNET_SPR_MAX)"));
     }
     let lv = &line["label_version"];
+    if lv.get(Rule::KEY) != want.get(Rule::KEY) {
+        return Err(format!("truth line {n} was solved by {}, this run by {}", lv[Rule::KEY], want[Rule::KEY]));
+    }
     for k in ["target_pct", "max_iterations", "tree", "rounding"] {
         if let Some(v) = lv.get(k) {
             if v != &want[k] {
@@ -373,9 +388,9 @@ pub fn solve_on_device(
         allin: b.allin,
         cap: b.cap,
     };
-    let s = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations, payoff)?;
+    let s = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target, r.max_iterations, payoff)?;
     let e = s.evs;
-    Ok((FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations }, s.gpu_refused))
+    Ok((FlopEvs { hands: e.hands, exploitability: e.exploitability, largest_gain: e.largest, iterations: e.iterations }, s.gpu_refused))
 }
 
 /// LEAFNET_FGS=1: the tournament `icm` valued by FGS instead of ICM (`depth` next hands, then ICM):
@@ -578,12 +593,12 @@ impl Gen {
         if self.subs > 0 && icm.is_none() && curve.is_none() {
             g.subs = Some(theta_postflop::realize::SubOptions { cards: self.subs, min_reach: self.sub_min_reach, seed: n });
         }
-        let e = theta_postflop::realize::solve_flop_evs_gen(&r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations, icm, curve, &mut g)?;
+        let e = theta_postflop::realize::solve_flop_evs_gen(&r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target, r.max_iterations, icm, curve, &mut g)?;
         if let Some(game) = g.game.take() {
             *self.seed.lock().unwrap() = Some((r.board.clone(), game));
         }
         *self.last.lock().unwrap() = GenOut { warm_iterations: g.warm_iterations, warm_seconds: g.warm_seconds, warmed, samples: std::mem::take(&mut g.samples), curve: std::mem::take(&mut g.curve) };
-        Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+        Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, largest_gain: e.largest, iterations: e.iterations })
     }
 }
 
@@ -634,12 +649,13 @@ pub fn sub_line(
             }
         }
     }
-    let expl_pct = s.exploitability / s.pot * 100.0;
+    let (expl_pct, largest_pct) = (s.exploitability / s.pot * 100.0, s.largest_gain / s.pot * 100.0);
+    let held = if settings.accuracy_of == Rule::Worst { largest_pct } else { expl_pct };
     Some(serde_json::json!({
         "n": parent, "source": "sub", "parent": parent, "path": s.path, "board": s.board, "flop": flop,
         "spr": s.behind / s.pot, "pot": s.pot, "oop": ranges[0], "ip": ranges[1],
-        "delta": delta, "weight": weight, "checkdown": down, "exploitability_pct": expl_pct,
-        "within_bar": expl_pct <= settings.target_pct,
+        "delta": delta, "weight": weight, "checkdown": down, "exploitability_pct": expl_pct, "largest_gain_pct": largest_pct,
+        "within_bar": held <= settings.target_pct,
         "label_version": label_version(theta_postflop::tree::rounding_name(), settings),
     }))
 }

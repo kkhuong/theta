@@ -192,6 +192,8 @@ struct Args {
     #[serde(default)]
     accuracy: Option<f64>,
     #[serde(default)]
+    accuracy_of: Option<Rule>,
+    #[serde(default)]
     max_iterations: Option<u64>,
     #[serde(default)]
     min_use: Option<f64>,
@@ -224,6 +226,7 @@ pub fn schema() -> Value {
             "max_bets": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2, "description": "Bet sizes kept per slot (all-in counts as one)."},
             "max_raises": {"type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "First-raise sizes kept per slot (all-in counts as one)."},
             "rounds": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2, "description": "Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree."},
+            "accuracy_of": crate::accuracy::schema(),
             "accuracy": {"type": "number", "description": "Every solve's target, % of the pot (default: the spot's, else 0.5)."},
             "max_iterations": {"type": "integer"},
             "min_use": {"type": "number", "default": 0.002, "description": "Sizes used less than this share of the slot's decisions are dropped before any measure."},
@@ -1203,6 +1206,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
     m.entry("chip_unit").or_insert(json!(0.01));
     if let Some(x) = a.accuracy {
         m.insert("accuracy".into(), json!(x));
+    }
+    if let Some(x) = a.accuracy_of {
+        m.insert(Rule::KEY.into(), json!(x));
     }
     m.entry("accuracy").or_insert(json!(0.5));
     if let Some(x) = a.max_iterations {

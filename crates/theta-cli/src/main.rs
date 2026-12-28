@@ -560,6 +560,9 @@ enum Command {
         /// How theta answers bet sizes its solve lacks: resolve (safe, default), refined, unsafe.
         #[arg(long)]
         resolve: Option<String>,
+        /// When theta's solves are exact enough: largest-gain (every player's mistake within the target) or mean-gain (their average).
+        #[arg(long, value_parser = ["largest-gain", "mean-gain"])]
+        accuracy_of: Option<String>,
     },
     /// Print the program's version: the number in version.txt when it was built (README, "Updates").
     Version,
@@ -709,6 +712,10 @@ enum PostflopAction {
         /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
         #[arg(long)]
         accuracy: Option<f64>,
+        /// What the accuracy is held against: largest-gain (every player's mistake) or mean-gain (the average of the two, the
+        /// rule until 2026-12-28).
+        #[arg(long, value_parser = ["largest-gain", "mean-gain"])]
+        accuracy_of: Option<String>,
         /// Stop after this many iterations (default 2000 on a flop, 1200 on a turn or river).
         #[arg(long)]
         max_iterations: Option<u64>,
@@ -763,6 +770,9 @@ enum PostflopAction {
         strategy: Option<String>,
         #[arg(long, default_value_t = 0.5)]
         accuracy: f64,
+        /// largest-gain or mean-gain, as in `postflop solve` (default: as the file was solved).
+        #[arg(long, value_parser = ["largest-gain", "mean-gain"])]
+        accuracy_of: Option<String>,
         /// Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river).
         #[arg(long)]
         max_iterations: Option<u64>,
@@ -794,6 +804,9 @@ enum PostflopAction {
         steps: Vec<f64>,
         #[arg(long, default_value_t = 0.5)]
         accuracy: f64,
+        /// largest-gain or mean-gain, as in `postflop solve` (default: as the file was solved).
+        #[arg(long, value_parser = ["largest-gain", "mean-gain"])]
+        accuracy_of: Option<String>,
         /// Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river).
         #[arg(long)]
         max_iterations: Option<u64>,
@@ -1875,8 +1888,11 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             }
             theta_api::call("tune", &json!({"profile": profile, "show": show, "reset": reset, "save": !no_save}))
         }
-        Command::Play { stack, ante, ante_bb, ante_type, ante_mode, time_ms, seed, resume, structure, starting_stack, level_minutes, level_hands, resolve } => {
+        Command::Play { stack, ante, ante_bb, ante_type, ante_mode, time_ms, seed, resume, structure, starting_stack, level_minutes, level_hands, resolve, accuracy_of } => {
             let mut extra = json!({});
+            if accuracy_of.is_some() {
+                extra["accuracy_of"] = rule_word(accuracy_of);
+            }
             if let Some(r) = resolve {
                 extra["resolve"] = json!(r);
             }
@@ -1943,11 +1959,16 @@ fn save_spot(args: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// `--accuracy-of` as the operations say it: "largest gain" (a shell takes a word without a space).
+fn rule_word(rule: &Option<String>) -> Value {
+    json!(rule.as_ref().map(|r| r.replace('-', " ")))
+}
+
 fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
             board, pot, stack, small_blind, big_blind, ante, ante_type, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
-            equity, table, bunching, in_pot, depth_bb, players, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
+            equity, table, bunching, in_pot, depth_bb, players, accuracy, accuracy_of, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
                 Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
@@ -2026,7 +2047,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             }
             for (k, v) in [("cap", json!(cap)), ("allin_threshold", json!(allin_threshold)), ("cash", json!(cash)),
                            ("memory_mb", json!(memory_mb)), ("save", json!(save)), ("mode", json!(mode)), ("time_limit", json!(time_limit)),
-                           ("device", json!(device))] {
+                           ("device", json!(device)), ("accuracy_of", rule_word(accuracy_of))] {
                 if !v.is_null() {
                     args[k] = v;
                 }
@@ -2037,11 +2058,11 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
             theta_api::call("postflop_node", &json!({"handle": loaded.json["handle"], "line": line, "hands": hands}))
         }
-        PostflopAction::Lock { file, line, strategy, accuracy, max_iterations, resolve, earlier, all_runouts, partial, save } => {
+        PostflopAction::Lock { file, line, strategy, accuracy, accuracy_of, max_iterations, resolve, earlier, all_runouts, partial, save } => {
             let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
             let handle = loaded.json["handle"].clone();
             let mut args = json!({"handle": handle, "line": line, "accuracy": accuracy, "max_iterations": max_iterations,
-                                  "all_runouts": all_runouts, "partial": partial});
+                                  "all_runouts": all_runouts, "partial": partial, "accuracy_of": rule_word(accuracy_of)});
             if let Some(e) = earlier {
                 args["earlier"] = json!(e);
             }
@@ -2055,11 +2076,11 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             }
             Ok(out)
         }
-        PostflopAction::Ladder { file, line, leak, steps, accuracy, max_iterations, earlier_free, save_to, save, csv } => {
+        PostflopAction::Ladder { file, line, leak, steps, accuracy, accuracy_of, max_iterations, earlier_free, save_to, save, csv } => {
             let loaded = open_spot(&json!({"file": file}))?;
             let handle = loaded.json["handle"].clone();
             let mut args = json!({"handle": handle, "line": line, "leak": leak, "steps": steps, "accuracy": accuracy,
-                                  "max_iterations": max_iterations, "earlier_at_theory": !earlier_free});
+                                  "max_iterations": max_iterations, "earlier_at_theory": !earlier_free, "accuracy_of": rule_word(accuracy_of)});
             if let Some(d) = save_to {
                 args["save_to"] = json!(d);
             }

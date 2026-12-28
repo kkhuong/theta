@@ -29,8 +29,24 @@ pub fn args_of(v: &Value) -> (Option<bool>, Option<f64>) {
 }
 
 /// The checks: `[{"iteration", "exploitability_pct"}]`.
-pub fn checks_json(checks: &[Check]) -> Value {
-    Value::Array(checks.iter().map(|c| json!({"iteration": c.iteration, "exploitability_pct": c.pct})).collect())
+///
+/// `gains`: of each check the mean of the two gains and the larger, % of the pot (the check's own number is the one of the two that stops the solve).
+pub fn checks_json(checks: &[Check], gains: &[[f64; 2]]) -> Value {
+    Value::Array(checks.iter().zip(gains).map(|(c, [mean, largest])| json!({"iteration": c.iteration, "exploitability_pct": mean, "largest_gain_pct": largest})).collect())
+}
+
+/// The percentages of a warning or an extension (`keys`: the number's name, the name of its iteration; no such name: the last check) as the mean of the
+/// gains, which these fields have always been, where the solve stops by the larger.
+pub fn as_means(v: &mut Value, keys: &[(&str, &str)], checks: &[Check], gains: &[[f64; 2]]) {
+    for (number, at) in keys {
+        let i = match v[*at].as_u64() {
+            Some(it) => checks.iter().rposition(|c| c.iteration == it),
+            None => checks.len().checked_sub(1),
+        };
+        if let (false, Some([mean, _])) = (v[*number].is_null(), i.and_then(|i| gains.get(i))) {
+            v[*number] = json!(mean);
+        }
+    }
 }
 
 /// What the guard did past a limit (None: it did not extend the solve).
@@ -134,7 +150,7 @@ mod tests {
         assert!(text.contains("6.00% of the pot at the end, best 1.11% at iteration 180"), "{text}");
         assert!(run_text(&json!({"spike_guard": x})).unwrap().starts_with("spike guard: 6.00% at the iterations limit (iteration 200), 50 more"));
         assert!(run_text(&json!({"checks": []})).is_none());
-        assert_eq!(checks_json(&r.checks).as_array().unwrap().len(), 30);
+        assert_eq!(checks_json(&r.checks, &[[1.0, 2.0]; 30]).as_array().unwrap().len(), 30);
         assert_eq!(args_of(&json!({"spike_guard": false, "spike_grace": 0.5})), (Some(false), Some(0.5)));
     }
 }

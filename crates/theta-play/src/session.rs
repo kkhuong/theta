@@ -13,6 +13,7 @@ use crate::review;
 use crate::rules::{other, AnteType, Kind, Move, Structure, Table};
 use crate::tree::{self, Menu, Step};
 use serde::{Deserialize, Serialize};
+use theta_runtime::gains::{Reached, Rule, Target};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use theta_postflop::cards::{all_combos, card_str, combo_index, Card};
@@ -68,6 +69,10 @@ pub struct Settings {
     /// Tournament mode (a heads-up freezeout with rising blinds): `tournament.rs`.
     #[serde(default)]
     pub tournament: Option<crate::tournament::Tournament>,
+    /// By which rule every solve of the session stops, the blueprint's too. A session kept from before the setting names none and goes
+    /// on by the rule it was played with; a new one names it ([`crate::play_new`]).
+    #[serde(default = "d_before")]
+    pub accuracy_of: Rule,
 }
 
 fn yes() -> bool {
@@ -89,13 +94,16 @@ fn d_time() -> u64 {
 fn d_resolve() -> String {
     "resolve".into()
 }
+fn d_before() -> Rule {
+    Rule::BEFORE
+}
 fn d_first() -> String {
     "human".into()
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        serde_json::from_value(serde_json::json!({})).unwrap()
+        Settings { accuracy_of: Rule::default(), ..serde_json::from_value(serde_json::json!({})).unwrap() }
     }
 }
 
@@ -214,7 +222,11 @@ pub struct SolveRec {
     pub locks: Vec<(Vec<Step>, usize)>,
     pub iterations: u32,
     pub coarse: bool,
+    /// The mean of the two players' gains, whichever rule stopped the solve.
     pub exploitability_pct: f64,
+    /// The larger of the two (`theta_runtime::gains::Reached`).
+    #[serde(default)]
+    pub largest_gain_pct: Option<f64>,
     pub ms: u64,
     /// A safe re-solve rooted after the human's off-tree action instead of a street re-solve.
     #[serde(default)]
@@ -600,7 +612,7 @@ pub fn forget(id: &str) {
 
 const FLOP_MENU_BETS: [f64; 2] = [0.33, 0.75];
 const FLOP_MENU_RAISES: [f64; 1] = [0.6];
-/// Exploitability target of postflop solves, % of the pot.
+/// Target of postflop solves, % of the pot, held by `Settings::accuracy_of`.
 const TARGET_PCT: f64 = 0.5;
 const MAX_ITER: u32 = 1000;
 
@@ -611,7 +623,7 @@ fn settle_config() -> SettleConfig {
 
 /// What a solve reported: the solve, iterations, exploitability (% of the pot), and the settled-root check
 /// (settled, the window's movement in percentage points).
-type SolveOut = (Solved, u32, f64, (bool, Option<f64>));
+type SolveOut = (Solved, u32, Reached, (bool, Option<f64>));
 
 fn settle_out(s: &Settle) -> (bool, Option<f64>) {
     (s.settled(), s.last().and_then(|v| v.movement_pp))
@@ -661,7 +673,7 @@ impl Session {
     }
 
     pub fn blueprint(&self) -> Result<Arc<Blueprint>, String> {
-        preflop::blueprint(&self.structure())
+        preflop::blueprint(&self.structure(), self.settings.accuracy_of)
     }
 
     /// The preflop blueprint for a hand: the session's structure, or in a tournament the
@@ -671,7 +683,7 @@ impl Session {
         if self.tournament.is_none() {
             return self.blueprint();
         }
-        preflop::blueprint(&blueprint_structure(t))
+        preflop::blueprint(&blueprint_structure(t), self.settings.accuracy_of)
     }
 
     pub fn now_ms(&self) -> u64 {
@@ -979,13 +991,14 @@ impl Session {
             let mut settle = Settle::new(settle_config());
             let ex = f.solve_settled(
                 pot * TARGET_PCT / 100.0,
+                self.settings.accuracy_of,
                 max_iter,
                 deadline,
                 10,
                 &mut settle,
             )?;
             let it = f.game.iteration;
-            Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
+            Ok((Solved::Flop(f), it, ex.pct_of(pot), settle_out(&settle)))
         } else {
             let mut extras = vec![];
             for (line, mv) in &rec.extras {
@@ -1013,7 +1026,7 @@ impl Session {
                 e.game.lock_strategy(&path, &s, None)?;
             }
             let mut settle = Settle::new(settle_config());
-            let ex = e.solve_settled(TARGET_PCT, max_iter, deadline, &mut settle)?;
+            let ex = e.solve_settled(Target { pct: TARGET_PCT, rule: self.settings.accuracy_of }, max_iter, deadline, &mut settle)?;
             let it = e.game.iteration;
             Ok((Solved::Exact(e), it, ex, settle_out(&settle)))
         }
@@ -1127,13 +1140,14 @@ impl Session {
         let mut settle = Settle::new(settle_config());
         let ex = f.solve_settled(
             pot * TARGET_PCT / 100.0,
+                self.settings.accuracy_of,
             max_iter,
             deadline,
             10,
             &mut settle,
         )?;
         let it = f.game.iteration;
-        Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
+        Ok((Solved::Flop(f), it, ex.pct_of(pot), settle_out(&settle)))
     }
 
     /// The current street's solve that has the line so far and, if given, the human's move;
@@ -1193,6 +1207,7 @@ impl Session {
             iterations: 0,
             coarse: false,
             exploitability_pct: 0.0,
+            largest_gain_pct: None,
             ms: 0,
             gadget,
             settled: None,
@@ -1208,7 +1223,8 @@ impl Session {
             r => r?,
         };
         rec.iterations = it;
-        rec.exploitability_pct = ex;
+        rec.exploitability_pct = ex.average;
+        rec.largest_gain_pct = ex.largest;
         rec.settled = Some(settled);
         rec.movement_pp = movement.map(|m| (m * 100.0).round() / 100.0);
         rec.ms = t0.elapsed().as_millis() as u64;

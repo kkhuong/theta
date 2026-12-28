@@ -12,6 +12,7 @@ use theta_play::rules::{AnteType, Move, Structure, Table as Hand};
 use theta_play::tree::{self, Menu};
 use theta_postflop::range::Range;
 use theta_postflop::settle::{Settle, SettleConfig};
+use theta_runtime::gains::{Reached, Rule, Target};
 
 #[path = "../../theta-postflop/tests/common/pins.rs"]
 mod pins;
@@ -42,17 +43,34 @@ fn settle(on: bool) -> Settle {
     Settle::new(if on { SettleConfig::default_for(false) } else { SettleConfig::OFF })
 }
 
+/// Every solve by both rules. The rows of the mean are those from before the setting (until 2026-12-28): it answers to the bit as then.
+fn by_both<T: Copy>(x: T) -> [(T, Rule); 2] {
+    [Rule::Average, Rule::Worst].map(|r| (x, r))
+}
+
+fn name(rule: Rule) -> &'static str {
+    if rule == Rule::Average { "" } else { "/largest-gain" }
+}
+
+/// The number the rows of the mean do not have.
+fn largest(row: &mut Row, now: Reached) {
+    if let Some(x) = now.largest {
+        row.num("largest", x);
+    }
+}
+
 #[test]
 fn play_loops() {
     let mut t = Table::open(FILE, "play");
     let r = ranges();
     // (street, coarse menu, settled-root check, target % of the pot, most iterations)
-    for (street, coarse, settled, target, most) in [(3, false, false, 0.5, 400), (3, false, true, 0.5, 400), (2, true, false, 1.0, 100), (3, true, false, 0.0, 47)] {
+    for ((street, coarse, settled, target, most), rule) in [(3, false, false, 0.5, 400), (3, false, true, 0.5, 400), (2, true, false, 1.0, 100), (3, true, false, 0.0, 47)].into_iter().flat_map(by_both) {
         let mut g = ExactGame::build(&hand(street), [&r[0], &r[1]], &[], coarse).unwrap();
         let mut s = settle(settled);
-        let pct = g.solve_settled(target, most, None, &mut s).unwrap();
-        let mut row = Row::new(&format!("play/exact/street{street}/coarse-{coarse}/settle-{settled}"));
-        row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("pct", pct).nums("ev", &g.game.ev_fast());
+        let now = g.solve_settled(Target { pct: target, rule }, most, None, &mut s).unwrap();
+        let mut row = Row::new(&format!("play/exact/street{street}/coarse-{coarse}/settle-{settled}{}", name(rule)));
+        row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("pct", now.average).nums("ev", &g.game.ev_fast());
+        largest(&mut row, now);
         let mut h = Hash::default();
         for p in ["r:0", "r:0:c"] {
             let (_, st) = g.game.strategy_at(p).unwrap();
@@ -64,14 +82,15 @@ fn play_loops() {
         });
     }
     let menu = Menu { bets: vec![0.33, 0.75], raises: vec![0.6], cap: 2 };
-    for (street, settled, target, most) in [(1, false, 5.0, 300), (1, true, 5.0, 300), (3, false, 0.0, 30)] {
+    for ((street, settled, target, most), rule) in [(1, false, 5.0, 300), (1, true, 5.0, 300), (3, false, 0.0, 30)].into_iter().flat_map(by_both) {
         let root = hand(street);
         let tr = tree::build(&root, &|t: &Hand| tree::postflop_menu(t, &menu), &[], &|_: &Hand| 0.0);
         let mut g = FlopGame::new(root.board(), [&r[0], &r[1]], tr, 1).unwrap();
         let mut s = settle(settled);
-        let ex = g.solve_settled(target, most, None, 4, &mut s).unwrap();
-        let mut row = Row::new(&format!("play/matrix/street{street}/settle-{settled}"));
-        row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("exploitability", ex).nums("ev", &g.game.ev());
+        let now = g.solve_settled(target, rule, most, None, 4, &mut s).unwrap();
+        let mut row = Row::new(&format!("play/matrix/street{street}/settle-{settled}{}", name(rule)));
+        row.count("iterations", g.game.iteration as u64).count("snapshots", s.snapshots().len() as u64).num("exploitability", now.average).nums("ev", &g.game.ev());
+        largest(&mut row, now);
         let mut h = Hash::default();
         for p in g.tracked() {
             g.game.average(g.game.node_at(&p)).iter().for_each(|x| h.add(x.to_bits() as u64));
@@ -81,8 +100,8 @@ fn play_loops() {
         if !settled {
             let tr = tree::build(&root, &|t: &Hand| tree::postflop_menu(t, &menu), &[], &|_: &Hand| 0.0);
             let mut plain = FlopGame::new(root.board(), [&r[0], &r[1]], tr, 1).unwrap();
-            let again = plain.game.solve(target, most, None, 4).unwrap();
-            assert_eq!((again.to_bits(), plain.game.iteration), (ex.to_bits(), g.game.iteration), "MGame::solve and FlopGame::solve_settled");
+            let again = plain.game.solve(target, rule, most, None, 4).unwrap();
+            assert_eq!((again, plain.game.iteration), (now, g.game.iteration), "MGame::solve and FlopGame::solve_settled");
         }
         t.row(row);
     }

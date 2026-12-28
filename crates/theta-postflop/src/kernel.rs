@@ -404,6 +404,8 @@ pub struct SolveReport {
     pub iterations: u32,
     /// Exploitability of the average strategies, % of the pot (exact best responses).
     pub exploitability_pct: f64,
+    /// The larger of the two gains, % of the pot (None: a solve by the mean of chips without rake never walks it).
+    pub largest_gain_pct: Option<f64>,
     /// Seconds iterating and seconds measuring exploitability.
     pub iterate_secs: f64,
     pub check_secs: f64,

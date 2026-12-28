@@ -277,11 +277,44 @@ fn a_file_names_what_ran() {
         assert_eq!((&m["method"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
     }
     let target = |m: Value| m["settings"]["target"].clone();
-    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": "mean gain", "time_limit_s": crate::mode::FAST_TIME_LIMIT_S,
+    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": Rule::default(), "time_limit_s": crate::mode::FAST_TIME_LIMIT_S,
         "check_every": {"part_of_those_done": 0.25, "least": 10, "most": 50}, "check_timing": "predict", "spike_guard": false, "spike_grace": 0.25}));
     assert_eq!(target(meta(json!({})))["time_limit_s"], Value::Null);
     let icm = meta(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}}));
     assert_eq!((&icm["game"]["effective_stack"], &icm["game"]["table"]["stacks"]), (&json!(200.0), &json!([200.0, 900.0, 400.0])));
+}
+
+/// A file says by which rule its solve stopped, an opened spot goes on by it until a call names the other, and the rule is no part of the game: the
+/// fingerprint is the same. A file from before the setting says the mean. Pio's algorithms stop by the mean whatever was asked, and say so.
+#[test]
+fn a_file_says_by_which_rule_it_stopped() {
+    let d = theta_runtime::tempdir::TempDir::new("stop-rule");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let index = || theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
+    let mut games = vec![];
+    for (asked, algorithm, told) in [(Rule::Average, "theta", Rule::Average), (Rule::Worst, "theta", Rule::Worst), (Rule::Worst, "pio_cfr", Rule::Average)] {
+        let a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10, "accuracy_of": asked, "algorithm": algorithm});
+        let (mut spot, info) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
+        assert_eq!(info["run"]["accuracy_of"], json!(told), "{algorithm}");
+        save_spot(&mut spot, &file, false).unwrap();
+        let meta = index();
+        assert_eq!(meta["settings"]["target"]["accuracy_of"], json!(told), "{algorithm}");
+        if algorithm == "theta" {
+            games.push((meta["game"].clone(), meta["fingerprint"].clone()));
+        }
+        let mut open = load_spot(&file, false, None).unwrap();
+        assert_eq!((open.stops_by(), notes::file_info(&open).unwrap()["accuracy_of"].clone()), (told, json!(told)));
+        let run = |s: &mut Spot| run_solver(s, 0.5, 10, None, None).unwrap()["accuracy_of"].clone();
+        assert_eq!(run(&mut open), json!(told), "goes on as before");
+        // The other rule by name, and the next file says that one.
+        let other = if asked == Rule::Worst { Rule::Average } else { Rule::Worst };
+        open.stop_by(Some(other));
+        let now = if algorithm == "theta" { other } else { Rule::Average };
+        assert_eq!(run(&mut open), json!(now));
+        save_spot(&mut open, &file, false).unwrap();
+        assert_eq!(index()["settings"]["target"]["accuracy_of"], json!(now));
+    }
+    assert!(games[0] == games[1] && games[0].1.is_string(), "the game does not know the rule: {games:?}");
 }
 
 /// A file of strategies goes into every storage, also the only one that fits, whatever storage they were solved in (fast packs are such files).

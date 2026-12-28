@@ -34,7 +34,7 @@ fn flop_decision(r: &FlopRequest) -> Result<Option<theta_runtime::device::Decisi
 /// [`flop_decision`] for the device `requested`.
 fn flop_decision_for(requested: &str, r: &FlopRequest) -> Result<Option<theta_runtime::device::Decision>, String> {
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
-    let class = match theta_postflop::flop_device::class("realize", &r.board, r.pot, r.eff_stack, &flop_bets(r), ranges, r.payoff.is_some(), r.target_pct) {
+    let class = match theta_postflop::flop_device::class("realize", &r.board, r.pot, r.eff_stack, &flop_bets(r), ranges, r.payoff.is_some(), r.target.pct) {
         Ok(c) => c,
         Err(e) if requested == "gpu_only" => return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {e}", theta_runtime::device::DEVICE_REFUSED))),
         Err(_) => return Ok(None),
@@ -73,8 +73,8 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
             return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: flop {}: a raked flop is solved on the CPU", theta_runtime::device::DEVICE_REFUSED, r.board)));
         }
         let rake = theta_postflop::realize::FlopRake { fraction, cap };
-        let e = theta_postflop::realize::solve_flop_evs_raked(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, rake)?;
-        return Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations });
+        let e = theta_postflop::realize::solve_flop_evs_raked(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target, r.max_iterations, rake)?;
+        return Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, largest_gain: e.largest, iterations: e.iterations });
     }
     let device = match theta_runtime::workers::current() {
         _ if strict => FlopDevice::Gpu,
@@ -87,14 +87,14 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
         None => FlopPayoff::Chips,
         Some(c) => FlopPayoff::Curve(c),
     };
-    let solved = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, payoff)?;
+    let solved = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, ranges, r.target, r.max_iterations, payoff)?;
     if strict {
         if let Some(why) = solved.gpu_refused {
             return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: flop {}: {why}", theta_runtime::device::DEVICE_REFUSED, r.board)));
         }
     }
     let e = solved.evs;
-    Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+    Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, largest_gain: e.largest, iterations: e.iterations })
 }
 
 /// Whether realization flops may run on the GPU on this machine: `THETA_DEVICE` asks for it, or the tuning file has a
@@ -391,7 +391,7 @@ mod tests {
             eff_stack: 15.0,
             bets: theta_preflop::realize::Bets::default(),
             ranges: [(0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect(), (0..1326).map(|i| if i % 5 == 1 { 1.0 } else { 0.0 }).collect()],
-            target_pct: 2.0,
+            target: 2.0.into(),
             max_iterations: 60,
             payoff: None,
             rake: None,

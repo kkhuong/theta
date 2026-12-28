@@ -22,6 +22,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",
@@ -242,6 +243,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",
@@ -466,6 +468,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",
@@ -686,6 +689,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",
@@ -991,6 +995,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",
@@ -1245,6 +1250,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",
@@ -1491,6 +1497,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",
@@ -1731,6 +1738,7 @@
             "preset": "hyper",
             "level_hands": 2
           },
+          "accuracy_of": "mean gain",
           "ante_played": {
             "ante_bb": 0.0,
             "ante_type": "none",

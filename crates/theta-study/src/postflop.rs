@@ -17,6 +17,7 @@
 use theta_runtime::control::{self, Control};
 use crate::Output;
 use serde::Deserialize;
+use theta_runtime::gains::Rule;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -893,7 +894,7 @@ pub fn report_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
-            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick."},
+            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), accuracy_of (\"largest gain\": each flop stops when both players' mistakes are within the accuracy; \"mean gain\": when their average is), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick."},
             "flops": {"description": "\"flops44\" (default: 44 flops weighted to stand for all 22100), \"quick\" (13 of them), \"flops1755\" (every strategically different flop, weighted), \"subsetN\" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. \"subset47\", \"subset95\", \"subset184\": theta's own subsets), or a list of flops [\"Kh7d2c\", ...] (weight 1 each) or [[flop, weight], ...]."},
             "limit": {"type": "integer", "description": "Only the first N flops (the heaviest first for flops44)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory."},
@@ -999,6 +1000,7 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
         return Err("spot: leave out board (the report sets each flop)".into());
     }
     m.entry("accuracy").or_insert(json!(1.5));
+    m.entry(Rule::KEY).or_insert(json!(Rule::default()));
     // Each flop stops at the target only once its first decisions have settled (crate::settle), so the cap is
     // only a safety net: REPORT_SETTLE_MAX_ITERATIONS iterations and REPORT_FLOP_SECONDS seconds a flop. Without the
     // check, the old fixed 300.
@@ -1445,6 +1447,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
     rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
     out["flops_by_storage"] = json!(by_storage);
+    // (As the spots' own answers say it: Pio's algorithms stop by the average.)
+    out[Rule::KEY] = match spot["algorithm"].as_str() {
+        None | Some("theta") => spot[Rule::KEY].clone(),
+        Some(_) => json!(Rule::Average),
+    };
     out["least_exact"] = crate::worst_gain::least_exact(&rows);
     let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
     if last > 0 {

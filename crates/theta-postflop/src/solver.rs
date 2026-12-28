@@ -21,7 +21,7 @@ pub(crate) mod rnr;
 #[path = "node_values.rs"]
 mod node_values;
 pub use rnr::TrustReadout;
-pub use theta_runtime::gains::{Gains, Rule};
+pub use theta_runtime::gains::{Gains, Rule, Target};
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.

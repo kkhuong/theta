@@ -46,6 +46,7 @@ use line::ROLES;
 use theta_preflop::grade::grade;
 use crate::Output;
 use serde::Deserialize;
+use theta_runtime::gains::Rule;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -66,6 +67,8 @@ struct Args {
     max_postflop: Option<usize>,
     #[serde(default)]
     accuracy: Option<f64>,
+    #[serde(default)]
+    accuracy_of: Option<Rule>,
     #[serde(default)]
     max_iterations: Option<u64>,
     #[serde(default)]
@@ -91,6 +94,7 @@ pub fn schema() -> Value {
             "max_push_bb": {"type": "number", "default": 15, "description": "Grade preflop push/call decisions up to this effective stack (bb)."},
             "postflop": {"type": "boolean", "default": true, "description": "Solve heads-up flops and grade the hero's postflop decisions."},
             "max_postflop": {"type": "integer", "default": 12, "description": "At most this many postflop spots are solved (the most recent hands first)."},
+            "accuracy_of": crate::accuracy::schema(),
             "accuracy": {"type": "number", "default": 1.5, "description": "Postflop solves: % of the pot."},
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet."},
@@ -642,7 +646,7 @@ fn postflop_review(
     let mut spot = json!({
         "board": flop, "pot": pot, "stack": stack, "oop_range": oop_range, "ip_range": ip_range,
         "bets": {"flop": {"bet": "50", "raise": "a"}, "turn": {"bet": "70", "raise": "a"}, "river": {"bet": "70", "raise": "a"}},
-        "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "max_iterations": a.max_iterations.unwrap_or(200),
+        "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "accuracy_of": a.accuracy_of.unwrap_or_default(), "max_iterations": a.max_iterations.unwrap_or(200),
     });
     if let Some(bb) = h["big_blind"].as_f64().filter(|b| *b > 0.0) {
         (spot["small_blind"], spot["big_blind"]) = (h["small_blind"].clone(), json!(bb));

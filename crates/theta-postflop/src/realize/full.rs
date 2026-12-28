@@ -4,7 +4,7 @@
 
 use super::{solve_built, Clock, FlopDevice, FlopTrace, GenSolve, PotWorth, SMALL};
 use crate::kernel::CfrVariant;
-use crate::solver::{BuildOptions, Game};
+use crate::solver::{BuildOptions, Game, Target};
 
 /// A way to build a game in the storage a device needs.
 pub type Build<'a> = &'a dyn Fn(BuildOptions) -> Result<Game, String>;
@@ -24,7 +24,7 @@ pub struct FullAsk<'a> {
     pub worth: Option<[[f64; 2]; 2]>,
     /// "none", or how the folded players' cards are counted (the game does not say).
     pub bunching: String,
-    pub target_pct: f64,
+    pub target: Target,
     pub max_iterations: u32,
     /// Iterations between exploitability checks.
     pub check_every: u32,
@@ -101,8 +101,8 @@ pub struct FlopFull {
     /// Range totals per deal of the solved and the check-down game, mapped as the EVs.
     pub ev_total: Vec<f64>,
     pub checkdown_total: Vec<f64>,
-    /// What the solve stops on, in the units of the EVs: 2-way chips the mean of the two best-response gains; under a
-    /// tournament payoff, or with three or more players, the largest gain. Each player's own gain, and every check's
+    /// What the solve stops on, in the units of the EVs: 2-way chips the mean of the two best-response gains or the larger, by
+    /// [`FullAsk::target`]; under a tournament payoff, or with three or more players, the largest gain. Each player's own gain, and every check's
     /// (iteration, exploitability).
     pub exploitability: f64,
     pub gains: Vec<f64>,
@@ -140,7 +140,7 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
     let fingerprint = (a.fingerprint)(&game);
     game.set_fast_isomorphism(true);
     game.set_cfr_variant(a.variant);
-    let evs = solve_built(game, &|| (a.checkdown)(SMALL), worth, a.pot, a.target_pct, a.max_iterations, Some(&mut trace), clock, a.device, Some(&mut gen))?;
+    let evs = solve_built(game, &|| (a.checkdown)(SMALL), worth, a.pot, a.target, a.max_iterations, Some(&mut trace), clock, a.device, Some(&mut gen))?;
     let (Some(mut game), Some(check)) = (gen.game.take(), gen.check.take()) else { return Err("the solve kept no game".into()) };
     let (lose, swing) = worth.map_or(([0.0; 2], [a.pot; 2]), |w| (w.map(|x| x.base + x.lose), w.map(|x| x.swing)));
     // A value of `g` less its payoff table's zero, in chips of a pot-sized swing (as the label solve gives them).
@@ -172,12 +172,12 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
         snap_iteration: half.0,
         ev_total: (0..2).map(|p| in_chips(&game, p, game.ev_from_zero(p))).collect(),
         checkdown_total: (0..2).map(|p| in_chips(&check, p, check.ev_from_zero(p))).collect(),
-        exploitability: evs.exploitability,
+        exploitability: evs.held,
         gains,
         curve: trace.at.iter().map(|x| (x.0, x.1)).collect(),
         iterations: evs.iterations,
         // The loop compares in other units: the last bit is not a miss.
-        converged: evs.exploitability <= a.target_pct / 100.0 * a.pot * (1.0 + 1e-12),
+        converged: evs.held <= a.target.pct / 100.0 * a.pot * (1.0 + 1e-12),
         lose: lose.to_vec(),
         swing: swing.to_vec(),
         nodes,
@@ -251,7 +251,7 @@ mod tests {
     }
 
     impl Spot<'_> {
-        fn solve(&self, target_pct: f64, max_iterations: u32) -> Result<FlopFull, String> {
+        fn solve(&self, target: impl Into<Target>, max_iterations: u32) -> Result<FlopFull, String> {
             let game = |bets: Option<&FlopBets>, o: BuildOptions| {
                 let ranges = self.ranges.map(|r| Range(r.to_vec()));
                 let mut g = flop_spot(self.board, self.pot, self.eff, bets, ranges, self.rake)?.game(o, None)?;
@@ -272,7 +272,7 @@ mod tests {
                 pot: self.pot,
                 worth,
                 bunching: self.bunching.map_or("none".into(), |b| format!("{:?}", b.method()).to_lowercase()),
-                target_pct,
+                target: target.into(),
                 max_iterations,
                 check_every: super::super::CHECK_EVERY,
                 variant: self.variant,
@@ -349,7 +349,7 @@ mod tests {
             let a = solve_flop_evs_on(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 40, payoff).unwrap().evs;
             let f = Spot { board: "9c9d9h", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm: icm.as_ref(), ..Spot::default() }.solve(1.0, 40).unwrap();
             let same = |x: f64, y: f64| if icm.is_none() { x.to_bits() == y.to_bits() } else { (x - y).abs() < 1e-6 * pot };
-            assert!(a.iterations == f.iterations && same(a.exploitability, f.exploitability), "{what}: {} vs {}", a.exploitability, f.exploitability);
+            assert!(a.iterations == f.iterations && same(a.held, f.exploitability), "{what}: {} vs {}", a.held, f.exploitability);
             assert!(f.tree_bytes > 0, "{what}");
             for p in 0..2 {
                 assert_eq!(a.hands[p].len(), f.combos[p].len());

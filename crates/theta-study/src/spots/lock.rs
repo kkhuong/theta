@@ -31,6 +31,8 @@ pub(super) struct LockArgs {
     #[serde(default)]
     pub(super) accuracy: Option<f64>,
     #[serde(default)]
+    pub(super) accuracy_of: Option<Rule>,
+    #[serde(default)]
     pub(super) max_iterations: Option<u64>,
     #[serde(default)]
     pub(super) check_every: Option<u64>,
@@ -282,6 +284,7 @@ pub fn lock_schema() -> Value {
                           "properties": {"action": {"type": "string"}, "frequency": {"type": "number"}}},
             "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
             "unlock": {"type": "boolean", "default": false, "description": "Unlock the node instead."},
+            "accuracy_of": crate::accuracy::schema_again(),
             "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "description": "Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
@@ -669,6 +672,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     edit.commit(&mut spot);
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
+    spot.stop_by(a.accuracy_of);
     let mut run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
     if max_iterations == 0 {
         spot.nodelocks.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
@@ -772,6 +776,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
         }
     }
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
+    spot.stop_by(a.accuracy_of);
     let run = if changed.is_empty() { Value::Null } else { run_solver(spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))? };
     if !changed.is_empty() && max_iterations == 0 {
         // The strategy sums still hold what the undone nodelocks wrote: the shown strategies are the old ones.

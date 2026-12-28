@@ -705,7 +705,8 @@
                 "bet": "",
                 "raise": ""
               }
-            }
+            },
+            "accuracy_of": "mean gain"
           },
           "size_menu": null
         },

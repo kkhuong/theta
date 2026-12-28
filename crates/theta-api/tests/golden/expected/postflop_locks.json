@@ -47,6 +47,7 @@
           "total_iterations": 77,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.2,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": {
@@ -86,31 +87,38 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 5.7795928
+              "exploitability_pct": 5.7795928,
+              "largest_gain_pct": 8.32947575
             },
             {
               "iteration": 20,
-              "exploitability_pct": 1.53857011
+              "exploitability_pct": 1.53857011,
+              "largest_gain_pct": 1.69431373
             },
             {
               "iteration": 30,
-              "exploitability_pct": 0.708809665
+              "exploitability_pct": 0.708809665,
+              "largest_gain_pct": 0.909399785
             },
             {
               "iteration": 40,
-              "exploitability_pct": 0.408796094
+              "exploitability_pct": 0.408796094,
+              "largest_gain_pct": 0.528909413
             },
             {
               "iteration": 50,
-              "exploitability_pct": 0.305386051
+              "exploitability_pct": 0.305386051,
+              "largest_gain_pct": 0.40148866
             },
             {
               "iteration": 62,
-              "exploitability_pct": 0.216833964
+              "exploitability_pct": 0.216833964,
+              "largest_gain_pct": 0.273552761
             },
             {
               "iteration": 77,
-              "exploitability_pct": 0.169157423
+              "exploitability_pct": 0.169157423,
+              "largest_gain_pct": 0.210711661
             }
           ],
           "check_times": "<masked>",
@@ -1823,6 +1831,7 @@
           "total_iterations": 77,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.5,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": null,
@@ -1921,6 +1930,7 @@
           "total_iterations": 20,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.3,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": null,
@@ -1929,7 +1939,8 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 0.157250584
+              "exploitability_pct": 0.157250584,
+              "largest_gain_pct": 0.237886148
             }
           ],
           "check_times": "<masked>",
@@ -3695,6 +3706,7 @@
           "total_iterations": 20,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.5,
+          "accuracy_of": "mean gain",
           "converged": true,
           "cancelled": false,
           "estimate": null,
@@ -3703,7 +3715,8 @@
           "checks": [
             {
               "iteration": 10,
-              "exploitability_pct": 0.390633665
+              "exploitability_pct": 0.390633665,
+              "largest_gain_pct": 0.509441895
             }
           ],
           "check_times": "<masked>",
@@ -5434,6 +5447,7 @@
           "total_iterations": 20,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.5,
+          "accuracy_of": "mean gain",
           "converged": false,
           "cancelled": false,
           "estimate": null,

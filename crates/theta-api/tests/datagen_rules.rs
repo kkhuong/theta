@@ -422,7 +422,7 @@ fn up_to_ten_players_read() {
         s.inputs = theta_api::datagen::form::List::parse(&l).unwrap();
         s.beside.players = (0..n).map(|p| theta_api::datagen::form::Person { seat: format!("S{p}"), ..s.beside.players[p % 2].clone() }).collect();
         s.beside.seats = Some(10);
-        s.run.target.accuracy_of = theta_api::datagen::form::accuracy_of(n, "chip").into();
+        s.run.target.accuracy_of = theta_api::datagen::form::ACCURACY_OF.name().into();
         s.check().unwrap();
         let rec = record_of(mix(1), 33, s);
         assert!(rec.requires.contains(&format!("players:{n}")));

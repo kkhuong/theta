@@ -93,6 +93,8 @@ pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
 /// A `.cfr` says none of it (its 16-bit strategies are gone on from as they always were).
 pub(super) fn file_info(spot: &Spot) -> Result<Value, String> {
     let mut info = spot.engine.with_game(|g| g.notes.told())?;
+    // What its last solve held the accuracy against (a file from before the setting: the mean).
+    info[Rule::KEY] = json!(spot.stops_by());
     if !spot.file_notes.is_empty() {
         info["notes"] = json!(spot.file_notes);
     }

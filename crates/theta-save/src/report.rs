@@ -82,7 +82,7 @@ impl Report {
             "contents": "strategy",
             "game": flop("game"),
             "target": {
-                "accuracy_pct": self.flop["spot"]["accuracy"], "max_iterations": self.flop["spot"]["max_iterations"],
+                "accuracy_pct": self.flop["spot"]["accuracy"], "accuracy_of": self.flop["accuracy_of"].as_str().unwrap_or(theta_runtime::gains::Rule::BEFORE.name()), "max_iterations": self.flop["spot"]["max_iterations"],
                 "settled_first_decisions": self.flop["spot"]["settle"], "seconds_per_flop": self.flop["spot"]["time_limit"],
                 "flops_asked": flop("flops_asked"),
             },

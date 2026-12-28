@@ -23,6 +23,7 @@
           "r:0"
         ],
         "accuracy": 0.5,
+        "accuracy_of": "mean gain",
         "max_iterations": 200,
         "units": "chips",
         "save_to": "{TMP}/ladder",

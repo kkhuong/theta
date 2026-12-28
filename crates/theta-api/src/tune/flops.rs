@@ -382,10 +382,10 @@ mod tests {
 
     #[test]
     fn gaps_are_shares_of_the_pot() {
-        let e = |x: f64| FlopEvs { hands: [vec![(1, x, 0.5)], vec![(2, 0.0, 0.0)]], exploitability: 0.0, iterations: 1 };
+        let e = |x: f64| FlopEvs { hands: [vec![(1, x, 0.5)], vec![(2, 0.0, 0.0)]], exploitability: 0.0, held: 0.0, largest: None, iterations: 1 };
         assert!((gap(&[e(1.0)], &[e(1.05)]).0 - 0.05 / POT).abs() < 1e-12);
         assert_eq!(gap(&[e(1.0)], &[e(1.0)]), (0.0, 0.0));
-        let other = FlopEvs { hands: [vec![(3, 1.0, 0.5)], vec![(2, 0.0, 0.0)]], exploitability: 0.0, iterations: 1 };
+        let other = FlopEvs { hands: [vec![(3, 1.0, 0.5)], vec![(2, 0.0, 0.0)]], exploitability: 0.0, held: 0.0, largest: None, iterations: 1 };
         assert!(gap(&[e(1.0)], &[other]).0.is_infinite());
     }
 }

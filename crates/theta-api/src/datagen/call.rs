@@ -53,7 +53,7 @@ pub fn run(players: usize, s: &Settings, e: &Engine, max_iterations: u32) -> Res
             "16-bit" => "16bit",
             other => other,
         };
-        json!({"algorithm": "theta", "cfr_variant": variant, "storage": storage, "accuracy": s.target_pct, "max_iterations": max_iterations, "check_every": e.check_every, "device": "cpu", "cache": false})
+        json!({"algorithm": "theta", "cfr_variant": variant, "storage": storage, "accuracy": s.target_pct, "accuracy_of": super::form::ACCURACY_OF, "max_iterations": max_iterations, "check_every": e.check_every, "device": "cpu", "cache": false})
     } else {
         json!({"algorithm": variant, "compress": e.storage == "16-bit", "target_exploitability": s.target_pct, "iterations": max_iterations, "check_every": e.check_every, "hand_evs": true, "cache": false})
     })

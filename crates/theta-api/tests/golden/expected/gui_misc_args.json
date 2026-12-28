@@ -796,6 +796,7 @@
           "total_iterations": 0,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.5,
+          "accuracy_of": "mean gain",
           "converged": false,
           "cancelled": false,
           "estimate": {
