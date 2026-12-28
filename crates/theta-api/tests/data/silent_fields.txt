@@ -67,6 +67,7 @@ before.settings.engine.flopvalues.net
 before.settings.engine.flopvalues.net_fingerprint
 before.settings.engine.flopvalues.rounds
 before.settings.engine.flopvalues.settings
+before.settings.engine.flopvalues.settings.accuracy_of
 before.settings.engine.flopvalues.settings.average
 before.settings.engine.flopvalues.settings.bets
 before.settings.engine.flopvalues.settings.bets.allin

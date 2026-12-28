@@ -7,7 +7,7 @@
 use serde_json::Value;
 
 /// Fields of a list that are not in it, by their place, and why.
-pub const LEFT_OUT: [(&str, &str); 10] = [
+pub const LEFT_OUT: [(&str, &str); 11] = [
     ("version", "the form of the list, not the game"),
     ("poker_game", "the first word of the game's own fingerprint"),
     ("betting", "the second word of it"),
@@ -16,6 +16,7 @@ pub const LEFT_OUT: [(&str, &str); 10] = [
     ("rake", "the game as built has it"),
     ("table", "the hand as built has all of it"),
     ("blinds_given", "words: whether the call named the blinds"),
+    ("flop_values/accuracy_of", "what the flop solves' accuracy is held against: how exact they are, no part of the game (`gains::Rule`)"),
     ("payoffs/method_chosen", "words: who chose the method; the method is in it"),
     ("payoffs/model/method_chosen", "the same"),
 ];
@@ -110,6 +111,10 @@ mod tests {
         let icm = json!({"rules": "hrc", "small_blind": 1, "ante": 0, "ante_type": "every_player", "payoffs": {"moving_button": true, "model": {"name": "icm", "method_chosen": "auto"}}});
         assert_eq!(of_a_list(&icm), b"{payoffs\0{model\0{name\0sicm\0}}rules\0shrc\0}");
         assert_eq!(of_a_list(&json!({"bunching": -0.0})), of_a_list(&json!({"bunching": 0})));
+        // How exact the flop solves behind a hand are is no part of it.
+        let flops = |more: Value| of_a_list(&json!({"flop_values": more}));
+        let (mean, largest) = (json!({"flops": 8, "accuracy_of": "mean gain"}), json!({"flops": 8, "accuracy_of": "largest gain"}));
+        assert!(flops(mean) == flops(json!({"flops": 8})) && flops(largest) == flops(json!({"flops": 8})) && flops(json!({"flops": 9})) != flops(json!({"flops": 8})));
         let mut fgs = icm.clone();
         fgs["payoffs"]["model"]["name"] = json!("fgs");
         assert_eq!(of_a_list(&fgs), [&b"{ante\0"[..], &n(0.0), b"payoffs\0{model\0{name\0sfgs\0}moving_button\0t}rules\0shrc\0small_blind\0", &n(1.0), b"}"].concat());

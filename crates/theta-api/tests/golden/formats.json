@@ -1,10 +1,10 @@
 {
-  "cfr.read.load": "c1026dce2a489220561469f8",
+  "cfr.read.load": "41c9a6daf9a56dced7d8c39a",
   "cfr.read.nodes": "a36fc8e9a85090a690f4bebc",
   "cfr.read_write.bytes": "53a8fc99f7643b4843d31aa3",
   "cfr.read_write.same_as_kept": "differ from byte 14916 (lengths 51288 and 51288)",
-  "cfr.write.bytes": "b15c29a6b5e04120b91fa94d",
-  "cfr.write.sidecar": "9795950b64d2ac39af412442",
+  "cfr.write.bytes": "4fd755f8a7e9b78fd5858b60",
+  "cfr.write.sidecar": "f67b7b4806432a987b14fe92",
   "cfr.write.sidecar.averaging": "2",
   "cfr.write.sidecar.tree": "\"01b5affae8bac84d\"",
   "hrcv.read.hrc": "b1b11c9068c13ad08438906a",
