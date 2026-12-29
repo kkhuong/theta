@@ -482,17 +482,33 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
     Ok((rows, v))
 }
 
-/// What a file keeps of [`Solver::note`]: everything but the name of a model somebody made, which could be a person's.
+/// The models' names of [`Solver::note`] as a file keeps them, and as they are shown out of one.
 pub fn for_a_file(note: &mut Value) {
-    for (_, seat) in note.get_mut("seats").and_then(Value::as_object_mut).into_iter().flatten().filter(|(_, s)| s["kind"] != "preset") {
-        seat["model"] = json!(super::IN_A_FILE);
+    for (_, seat) in note.get_mut("seats").and_then(Value::as_object_mut).into_iter().flatten().filter(|(_, s)| s.is_object()) {
+        seat["model"] = json!(super::name_in_a_file(&seat["model"]));
     }
+}
+
+/// An answer of `nash` solved for a call that differs in the models' names alone, under those of `models` (the call's, profiles in place of names). Whether
+/// one was another.
+pub fn rename(answer: &mut Value, models: &Value) -> bool {
+    let names: Vec<String> = answer["seats"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect();
+    let mut other = false;
+    for (seat, profile) in models["seats"].as_object().into_iter().flatten().filter(|(_, p)| p.is_object()) {
+        let Ok(i) = seat_index(&names, seat) else { continue };
+        let name = json!(profile["name"].as_str().unwrap_or("inline"));
+        if let Some(said) = answer.get_mut("models").and_then(|m| m.get_mut("seats")).and_then(|s| s.get_mut(&names[i])).and_then(|s| s.get_mut("model")) {
+            other |= *said != name;
+            *said = name;
+        }
+    }
+    other
 }
 
 /// The models block of a `nash` result: the seats, what each decision used and, with trust the
 /// read on and a hero, the readout (in the result's units via `convert`).
 pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) {
-    let Some(note) = solver.note.as_deref().and_then(|n| serde_json::from_str::<Value>(n).ok()) else { return };
+    let Some(note) = solver.note.as_deref().and_then(|n| serde_json::from_str::<Value>(n).ok()).filter(Value::is_object) else { return };
     let mut m = note;
     if let (Some((p, seats)), Some(hero)) = (solver.trust(), m["hero"].as_str()) {
         let names = seat_names(solver.setup.players(), solver.setup.skip_sb);

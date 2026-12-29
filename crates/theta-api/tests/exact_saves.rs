@@ -184,7 +184,7 @@ fn round_trip_of_steps(dir: &Path, name: &str, hand: &Value, steps: &Value) {
 #[test]
 fn player_models_and_trust_the_read() {
     let dir = TempDir::new("exact-models");
-    let profile = json!({"name": "Somebody's name", "preflop": {"any": {"rfi": {"raise": 0.2, "allin": 0.6}, "any": {"call": 0.5, "allin": 0.1}}}});
+    let profile = json!({"name": "Somebody's name", "source": {"path": "a source"}, "preflop": {"any": {"rfi": {"raise": 0.2, "allin": 0.6}, "any": {"call": 0.5, "allin": 0.1}}}});
     for (name, trust) in [("model", Value::Null), ("trusted", json!(0.6))] {
         let mut models = json!({"seats": {"SB": profile}, "hero": "BB", "equilibrium_iterations": 20});
         if !trust.is_null() {
@@ -193,16 +193,53 @@ fn player_models_and_trust_the_read() {
         for hand in [three(), with(three(), json!({"algorithm": "cfr_plus", "bunching": "folded"}))] {
             let path = dir.join(format!("{name}.theta"));
             let hand = with(hand, json!({"models": models}));
-            let mut solved = call("nash", &with(with(hand.clone(), VIEW()), json!({"save": path}))).unwrap();
+            let solved = call("nash", &with(with(hand.clone(), VIEW()), json!({"save": path}))).unwrap();
             assert_eq!(solved["models"]["trust"], trust);
-            // The one word that is not in a file others open: what somebody called the model.
-            assert!(!String::from_utf8_lossy(&serde_json::to_vec(&call("load", &json!({"path": path, "raw": true})).unwrap()).unwrap()).contains("Somebody"));
-            solved["models"]["seats"]["SB"]["model"] = json!("player model");
+            // Its name is in the file, and nothing of where it came from.
+            assert_eq!(solved["models"]["seats"]["SB"]["model"], "Somebody's name");
+            assert!(!call("load", &json!({"path": path, "raw": true})).unwrap().to_string().contains("a source"));
+            assert!(call("hand_config", &json!({"path": path})).unwrap()["notes"].to_string().contains("Somebody's name"));
             same(&solved, &call("load", &with(json!({"path": path}), VIEW())).unwrap(), name);
-            let mut straight = call("nash", &with(with(hand, VIEW()), json!({"steps": [{"iterate": {"iterations": 7}}]}))).unwrap();
-            straight["models"]["seats"]["SB"]["model"] = json!("player model");
+            let straight = call("nash", &with(with(hand, VIEW()), json!({"steps": [{"iterate": {"iterations": 7}}]}))).unwrap();
             same(&straight, &call("load", &with(json!({"path": path, "iterations": 7}), VIEW())).unwrap(), &format!("{name}, solved on"));
         }
+    }
+}
+
+/// The name does not make another hand; one that no writer writes is cut to a line; a call that differs in it alone is answered from the cache under its own.
+#[test]
+fn a_player_models_name() {
+    let dir = TempDir::new("exact-names");
+    let of = |name: Value| {
+        let mut profile = json!({"preflop": {"any": {"any": {"call": 0.3, "allin": 0.3}}}});
+        if !name.is_null() {
+            profile["name"] = name;
+        }
+        with(three(), json!({"iterations": 5, "models": {"seats": {"BU": profile}, "equilibrium_iterations": 5}}))
+    };
+    let mut prints = vec![];
+    let long = format!("\u{202e}<b>x</b>\n{}", "y".repeat(300));
+    for (i, (name, shown)) in [(json!("Hero's pool"), "Hero's pool".to_string()), (Value::Null, "player model".into()), (json!(long), format!("<b>x</b>{}", "y".repeat(92)))].into_iter().enumerate() {
+        let path = dir.join(format!("{i}.theta"));
+        call("nash", &with(of(name), json!({"save": path}))).unwrap();
+        assert_eq!(call("load", &json!({"path": path})).unwrap()["models"]["seats"]["BU"]["model"], shown.as_str());
+        prints.push(theta_hrc::files::read_any(&path).unwrap().settings["fingerprint"].clone());
+    }
+    assert!(prints[0].is_string() && prints.iter().all(|p| *p == prints[0]));
+    let cache = theta_api::cache::Cache { dir: dir.join("cache"), limit_bytes: 1 << 30, version: "t".into(), build: "t".into() };
+    let ask = |name: &str, more: Value| {
+        let args = with(of(json!(name)), more);
+        cache.through("nash", &args, |a| theta_api::call_uncached("nash", a)).unwrap().json
+    };
+    let first = ask("one", json!({}));
+    let second = ask("two", json!({}));
+    assert_eq!((&first["cached"], &second["cached"]), (&Value::Null, &json!(true)));
+    assert_eq!((&first["models"]["seats"]["BU"]["model"], &second["models"]["seats"]["BU"]["model"]), (&json!("one"), &json!("two")));
+    // A file has the name in it: another name's is not handed out.
+    for name in ["one", "two"] {
+        let path = dir.join(format!("{name}.theta"));
+        ask(name, json!({"save": path}));
+        assert_eq!(call("load", &json!({"path": path})).unwrap()["models"]["seats"]["BU"]["model"], name);
     }
 }
 

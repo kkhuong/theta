@@ -34,7 +34,7 @@ pub fn player(handle: &str) -> Option<usize> {
 pub(super) fn opened(handle: &str, of_file: Option<&Value>) {
     let Some(m) = of_file else { return };
     let Some(Ok(p)) = m["player"].as_str().map(player_index) else { return };
-    models().insert(handle.to_string(), json!({"player": m["player"], "player_index": p, "model": Value::Null, "fit": m["fit"], "from_file": true}), 0);
+    models().insert(handle.to_string(), json!({"player": m["player"], "player_index": p, "model": Some(&m["name"]).filter(|n| **n != crate::models::IN_A_FILE), "fit": m["fit"], "from_file": true}), 0);
 }
 
 /// A model put on, for the same call again, which must change nothing.
@@ -161,7 +161,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
-    spot.nodelocks.model = (locked > 0).then(|| json!({"player": who, "fit": how.name()}));
+    spot.nodelocks.model = (locked > 0).then(|| json!({"player": who, "fit": how.name(), "name": crate::models::name_in_a_file(&profile["name"])}));
     let run = if max_iterations > 0 { spot.solve_by(rule, |s| solve_against(s, p, accuracy, max_iterations, check_every, &handle))? } else { Value::Null };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });

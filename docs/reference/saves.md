@@ -153,7 +153,8 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | the inner counters of Pio's v4 algorithms (`auto`, `v4_large`, `v4_small`) | **no, said** | **no, said** |
 | what `upi` commands set besides | **no, said**; such a spot is not set aside for want of memory | **no, said** |
 | who plays as a player model and how it was fitted (since 2026-12-28): said on opening; its nodelocks stay as saved, also when the spot is solved on | `played_as_model` | no |
-| the undo list of nodelocks, the name of a player model | no: they change no answer | no |
+| the name of a player model | `played_as_model.name`; before the flop `enumerated.player_models` | no |
+| the undo list of nodelocks | no: they change no answer | no |
 
 | Three or more | In the file |
 |---|---|
@@ -243,7 +244,8 @@ in every file; nothing is guessed, and what is not known is null:
 |---|---|
 | a payout structure's name and notes in a hand from HRC | as they were typed (`settings.hrc`), in a `.theta` and an `.hrcz` |
 | a report's `title`, a ladder's `name` | as the user typed it: a label they chose, and the operation's description says that others read it. No title typed: null in the file, shown as the file's name of the day |
-| a player model's name and source | "player model" |
+| a player model's name (the owner, 2026-12-29: files go between students and coaches) | as it is, before and after the flop: one line of 100 letters at most, without control characters; "player model" for one without a name. It is no part of the fingerprint. A report's file has "player model" |
+| where a player model came from (its file, folder, VAULT query) | never |
 | hand histories (My Hands) | never: they make a spot's ranges and stacks, not its text |
 
 ## A tree larger than the memory here

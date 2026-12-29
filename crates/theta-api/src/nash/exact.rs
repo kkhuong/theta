@@ -71,7 +71,11 @@ impl Opened {
 pub(crate) fn open(path: &str) -> Result<Opened, String> {
     let _building = crate::control::building();
     let save = theta_hrc::files::read_any(path)?;
-    let (solver, told) = save.enumerated_solver().map_err(|e| format!("{path}: {e}"))?;
+    let (mut solver, told) = save.enumerated_solver().map_err(|e| format!("{path}: {e}"))?;
+    if let Some(mut models) = solver.note.as_deref().and_then(|n| serde_json::from_str::<Value>(n).ok()) {
+        theta_study::models::preflop::for_a_file(&mut models);
+        solver.note = Some(models.to_string());
+    }
     let mut info = save.notes.told();
     if !told.is_empty() {
         info["notes"] = json!(told);
@@ -162,8 +166,9 @@ pub(super) fn beyond_the_setup(path: &str) -> Vec<String> {
     if words["nodelocks"].as_array().is_some_and(|l| !l.is_empty()) {
         out.push("the file's nodelocks are not in these arguments".into());
     }
-    if !words["player_models"].is_null() {
-        out.push("the file's player models are not in these arguments".into());
+    if let Some(seats) = words["player_models"]["seats"].as_object() {
+        let who: Vec<String> = seats.iter().map(|(seat, m)| format!("{seat} plays as \"{}\"", theta_study::models::name_in_a_file(&m["model"]))).collect();
+        out.push(format!("the file's player models are not in these arguments: {}", who.join(", ")));
     }
     out
 }

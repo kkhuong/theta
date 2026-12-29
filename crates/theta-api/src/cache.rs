@@ -398,6 +398,10 @@ impl Cache {
             return None;
         }
         let mut json = entry["json"].clone();
+        // Solved for a player model of another name: shown under the call's. A file has the name in it: a call that saves solves.
+        if name == "nash" && theta_study::models::preflop::rename(&mut json, &plan.args["models"]) && plan.save.is_some() {
+            return None;
+        }
         if let Some(asked) = other_rule {
             rules::say(name, &plan.args, asked, &mut json);
         }
@@ -956,6 +960,14 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     let raised = obj.get("equity").map(|e| &e["next_level"]).filter(|l| !l.is_null()).is_some_and(|l| above(&l["ante"]));
     if name == "nash" && !obj.contains_key("ante_type") && !raised && obj.get("ante").is_some_and(|a| !above(a)) {
         obj.insert("ante_type".into(), json!("regular"));
+    }
+    // What a player model is called is no part of the question ([`Cache::lookup`] shows the call's name).
+    if name == "nash" {
+        for (_, model) in obj.get_mut("models").and_then(|m| m.get_mut("seats")).and_then(Value::as_object_mut).into_iter().flatten() {
+            if let Some(m) = model.as_object_mut() {
+                m.remove("name");
+            }
+        }
     }
     rules::name_the_default(name, &mut obj);
     // The FGS depth by its number: left out, "auto" and that number are one question.

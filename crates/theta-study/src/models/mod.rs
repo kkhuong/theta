@@ -450,8 +450,21 @@ pub fn must_play(profile: &Value, part: &str) -> Result<(), String> {
     Err(format!("the player model \"{}\" has no {part} number: nothing to nodelock", profile["name"].as_str().unwrap_or("inline")))
 }
 
-/// What a file calls a player model: its own name may be a person's (VAULT's default holds the player's).
+/// What a file calls a player model without a name. (And every model in a report's file.)
 pub const IN_A_FILE: &str = "player model";
+/// Letters of a name a file keeps, and an answer shows of a file.
+const NAME_MOST: usize = 100;
+
+/// A player model's name for a file that others open, and out of one, which may come from anyone: one short line of text, without what steers a screen
+/// (control characters, and those that turn the direction of writing or have no width). Only the name: never where the model came from.
+pub fn name_in_a_file(name: &Value) -> String {
+    let steers = |c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{61c}');
+    let said: String = name.as_str().unwrap_or("").chars().filter(|c| !steers(*c)).take(NAME_MOST).collect();
+    match said.trim() {
+        "" | "inline" => IN_A_FILE.into(),
+        name => name.into(),
+    }
+}
 
 /// A player model for a file that others open: the numbers a postflop solve reads of it and nothing else (a list of what goes in, so that a
 /// new field of a profile stays out). Null for one that is not a profile (a name alone).
