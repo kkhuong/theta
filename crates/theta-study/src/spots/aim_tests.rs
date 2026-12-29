@@ -1,6 +1,5 @@
 //! What a solve again goes to: every operation on an open spot, after saving and opening too (operations only, as a caller sees them).
 
-use super::super::*;
 use super::*;
 
 /// A river two players solve to 0.05 % in an instant.
