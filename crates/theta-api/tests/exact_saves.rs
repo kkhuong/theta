@@ -578,3 +578,55 @@ fn a_hand_reset_again_and_again_opens_as_it_was() {
         }
     }
 }
+
+/// A file from before the seed, the ends' streets and mccfr's random numbers were kept says so, and the way out where there is one.
+#[test]
+fn files_of_an_earlier_theta_say_what_to_do() {
+    let dir = TempDir::new("exact-earlier");
+    let to = dir.join("earlier.theta");
+    let said = |op: &str, args: Value| {
+        let e = call(op, &args).expect_err("opened");
+        assert!(e.contains("saved by an earlier Theta") && e.contains("again") && !e.contains("missing field"), "{e}");
+        e.contains(".hrcz and with this one back to .theta")
+    };
+    let dealt = dir.join("dealt.theta");
+    call("nash", &with(three(), json!({"engine": "monte_carlo", "iterations": 200, "threads": 1, "save": dealt}))).unwrap();
+    let exact = dir.join("exact.theta");
+    call("nash", &with(three(), json!({"iterations": 5, "save": exact}))).unwrap();
+    // No street at the ends: the byte an earlier Theta left at 0.
+    let no_streets = |file: &Path, out: &Path| {
+        let bytes = theta_runtime::stored::mangled::directory(&std::fs::read(file).unwrap(), |_| (), |rest| {
+            let mut at = 0;
+            // (A node: parent, type, number of actions, of children, street, player; the actions; a decision's children. The tables follow the tree.)
+            for _ in 0..theta_hrc::files::read_any(file).unwrap().nodes.len() {
+                let (end, actions) = (rest[at + 4] == 2, rest[at + 5] as usize);
+                let children = u16::from_le_bytes([rest[at + 6], rest[at + 7]]) as usize;
+                if end {
+                    rest[at + 8] = 0;
+                }
+                at += 10 + 8 * actions + 4 * children;
+            }
+        });
+        std::fs::write(out, bytes).unwrap();
+    };
+    for (file, seed, hrcz) in [(&dealt, "/settings/method", true), (&exact, "/enumerated", false)] {
+        changed(file, &to, |m| drop(m.pointer_mut(seed).unwrap().as_object_mut().unwrap().shift_remove("seed")));
+        assert_eq!(said("load", json!({"path": to})), hrcz);
+        no_streets(file, &to);
+        assert_eq!(said("load", json!({"path": to})), hrcz);
+    }
+    // One that came from an .hrcz has no method, and its ends said nothing.
+    let hrcz = dir.join("dealt.hrcz");
+    call("convert", &json!({"input": dealt, "output": hrcz})).unwrap();
+    let back = dir.join("back.theta");
+    call("convert", &json!({"input": hrcz, "output": back})).unwrap();
+    call("load", &json!({"path": back})).unwrap();
+    no_streets(&back, &to);
+    assert!(said("load", json!({"path": to})));
+    let players: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AK,KQ"), ("BTN", "77,AQ")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
+    let pot = dir.join("pot.theta");
+    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [], "allin": true}, "algorithm": "mccfr", "compress": false,
+        "isomorphism": false, "mccfr_samples": 20, "iterations": 5, "threads": 1, "save": pot})).unwrap();
+    changed(&pot, &to, |m| drop(m["method"].as_object_mut().unwrap().shift_remove("random_state")));
+    assert!(!said("postflop_load_multiway", json!({"file": to})));
+}

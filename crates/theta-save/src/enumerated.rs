@@ -283,7 +283,7 @@ impl Save {
             return Err(damaged("the file has more numbers than the solve".into()));
         }
         solver.notes = self.notes.clone();
-        solver.seed = exact.words["seed"].as_u64().ok_or_else(|| damaged("the numbers of the solve name no seed (a file of an earlier build: solve the hand again)".into()))?;
+        solver.seed = exact.words["seed"].as_u64().ok_or_else(|| damaged("the numbers of the solve name no seed".into()))?;
         solver.note = Some(&exact.words["player_models"]).filter(|m| !m.is_null()).map(Value::to_string);
         // What is worth something else here than in the file: its own values stay.
         const WHY: &str = "The strategies were solved with the file's values, which stay; to solve with this Theta's, solve the hand again.";

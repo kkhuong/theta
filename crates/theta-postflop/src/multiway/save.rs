@@ -627,6 +627,9 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if file != here && [file, here].iter().any(|a| ["dcfr-g3", "dcfr-g4"].contains(a)) {
         return Err(format!("the file was solved with algorithm {file}, this game uses {here}: averages of two weights do not mix"));
     }
+    if index.meta["method"]["algorithm"] == "mccfr" && index.meta["method"].get("random_state").is_none() {
+        return Err(theta_runtime::fault::said::file_version(Some(false)).text("saved by an earlier Theta, before files kept where the random numbers of mccfr stand: solve the spot again"));
+    }
     if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
         return Err("the decisions are not in the order of their chunks".into());
     }

@@ -49,6 +49,23 @@ pub const STRATEGY16: u32 = 0x5354_3136; // "ST16"
 const NO_CHUNK: u32 = u32::MAX;
 /// An end whose street is not known (HRC's files do not say it).
 const NO_STREET: u8 = 0xff;
+/// What an end's street is written with: a file from before ends had one has a 0 there, which must not pass for "before the flop".
+const STREET: u8 = 0x10;
+
+/// Refuses a file of a Theta from before the seed and the ends' streets were kept (2026-12-29), with the way out where there is one. `ends`: all of its ends say theirs.
+fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
+    let (exact, method) = (&meta[crate::enumerated::KEY], &meta["settings"]["method"]);
+    let without = |v: &Value| v.is_object() && v.get("seed").is_none();
+    if ends && !without(exact) && !without(method) {
+        return Ok(());
+    }
+    let way = match exact.is_object() {
+        true => "solve the hand again (an .hrcz cannot hold a hand of the enumerated engine)",
+        false => "solve the hand again, or convert it with that Theta to .hrcz and with this one back to .theta. An .hrcz does not hold the seed, the sampling, the boards per showdown, FGS's values of the next hands, or notes and tags: \
+                  where one of them matters, solve again",
+    };
+    Err(theta_runtime::fault::said::file_version(Some(false)).text(format!("saved by an earlier Theta, before files kept the seed and the street each line ends on: {way}")))
+}
 /// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
 const TARGET_KIND: u32 = 63;
 
@@ -400,7 +417,7 @@ fn tree_bytes(nodes: &[SavedNode], out: &mut Vec<u8>) -> Result<(), String> {
                 out.extend(children.iter().flat_map(|&c| id(c).to_le_bytes()));
             }
             Body::End { street, .. } => {
-                out.extend([2, actions, 0, 0, street.unwrap_or(NO_STREET), 0]);
+                out.extend([2, actions, 0, 0, street.map_or(NO_STREET, |s| STREET + s), 0]);
                 out.extend(
                     node.actions
                         .iter()
@@ -445,7 +462,7 @@ fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, String> {
                     .collect::<Result<_, String>>()?,
                 data: None,
             },
-            2 => Body::End { data: None, street: (street != NO_STREET).then_some(street) },
+            2 => Body::End { data: None, street: (street != NO_STREET).then(|| street.wrapping_sub(STREET)) },
             k => return Err(format!("a node of unknown type {k}")),
         };
         nodes.push(SavedNode {
@@ -592,7 +609,7 @@ fn layout() -> Value {
     json!({
         "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
         "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, the tree, per chunk offset (u64), stored and raw length (u32), per node chunk (all ones: no record), offset, length (u32)",
-        "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8, of an end where the hand is by then, 255 not known", "player: u8", "the actions: u64 each", "the children: i32 each"],
+        "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8, of an end where the hand is by then, and 16; 255 not known", "player: u8", "the actions: u64 each", "the children: i32 each"],
         "action": "bits 0-7 0 fold, 1 check, 2 call, 3 raise; 8-11 seat; 12 all-in; 13-15 street; 16-63 amount in game.table.smallest_amount",
         "decision": ["kind (below)", "buckets", "locked actions", "values", "per locked action its index and a frequency per bucket (f32)", "the values (f32)"],
         "kinds": {
@@ -662,6 +679,12 @@ impl Index {
         let rest = &c[16 * chunks..];
         let places: Vec<(u32, u32, u32)> = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
         stored::in_order(&chunk_table, &places, Some(NO_CHUNK))?;
+        let mut streets = tree.iter().filter_map(|n| match n.body {
+            Body::End { street, .. } => street,
+            Body::Decision { .. } => None,
+        });
+        // (Below `STREET`: an earlier file's, far above 3 by now.)
+        earlier(&meta, streets.all(|s| s < 0x80))?;
         let settings = crate::inputs::from_file(&mut meta)?;
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
         let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
