@@ -180,3 +180,44 @@ fn an_end_paid_otherwise_is_found_wherever_it_is() {
         }
     }
 }
+
+/// What a pot is worth, by hand: 12 in it and 20, 35 and 60 behind. With no more put in the winner has 12 more; with everybody all-in he has what he can
+/// win, the others share the rest, and who is out has the prize of his place (two at once: the larger stack the higher one).
+#[test]
+fn a_pot_is_worth_more_with_everybody_all_in() {
+    let p = parse_with(&call(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}})), &Default::default()).unwrap();
+    // ICM of three by its definition.
+    let icm = |s: [f64; 3]| {
+        let all: f64 = s.iter().sum();
+        [0, 1, 2].map(|i| {
+            let first = s[i] / all;
+            let second: f64 = (0..3).filter(|&j| j != i).map(|j| s[j] / all * s[i] / (all - s[j])).sum();
+            50.0 * first + 30.0 * second + 20.0 * (1.0 - first - second)
+        })
+    };
+    let two = |a: f64, b: f64| 30.0 + 20.0 * a / (a + b);
+    let now = pot_worth(&p).unwrap();
+    for (end, by_hand) in [
+        ("won_by", [icm([32.0, 35.0, 60.0]), icm([20.0, 47.0, 60.0]), icm([20.0, 35.0, 72.0])]),
+        ("all_in_won_by", [icm([72.0, 15.0, 40.0]), [20.0, two(102.0, 25.0), two(25.0, 102.0)], [20.0, 30.0, 50.0]]),
+    ] {
+        for (w, q) in (0..3).flat_map(|w| (0..3).map(move |q| (w, q))) {
+            let ours = now[end][w][q].as_f64().unwrap();
+            assert!((ours - by_hand[w][q]).abs() < 1e-9, "{end}: won by {w}, player {q}: {ours}, by hand {}", by_hand[w][q]);
+        }
+    }
+}
+
+/// A player's stack and his place in `table_stacks` say the same number, but for a double's own error: the smallest amount that is counted is another.
+#[test]
+fn a_stack_is_the_one_in_the_table() {
+    let of = |stack: f64| {
+        let players = json!([{"stack": stack, "range": "QQ", "seat": 1}, {"stack": 35, "range": "JJ", "seat": 2}, {"stack": 60, "range": "TT", "seat": 0}]);
+        Inputs::of_call(&call(json!({"players": players, "table_stacks": [60, 20, 35], "equity": {"model": "icm", "payouts": [50, 30, 20]}}))).map(drop)
+    };
+    of(20.0).unwrap();
+    of(20.0 + 1e-9).unwrap();
+    for stack in [19.99, 20.01, 20.5, 25.0] {
+        assert!(of(stack).unwrap_err().contains("20 in table_stacks"), "{stack}");
+    }
+}
