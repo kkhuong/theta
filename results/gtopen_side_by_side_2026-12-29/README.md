@@ -33,7 +33,7 @@ mismatches in our own first menus (the all-in lead, and an all-in turn bet), whi
 
 ## Answers, both solved to 0.1 % of the pot
 
-| Spot | Nodes compared | EV of OOP, GTOpen / Theta (chips) | Apart, % of the pot | Single hands apart, mean / most, % of the pot | Gap by its own count, GTOpen / Theta | GTOpen's strategy measured by Theta | Theta's measured by GTOpen |
+| Spot | Nodes compared | EV of OOP, GTOpen / Theta (chips) | Difference in game value, % of the pot | EV difference of single hands, mean / most, % of the pot | Exploitability by its own count, GTOpen / Theta, % of the pot | GTOpen's strategy measured by Theta | Theta's measured by GTOpen |
 |---|---|---|---|---|---|---|---|
 | River, single-raised, Kd8s4c2h9s | 69 | 478.59 / 478.74 | 0.012 | 0.24 / 0.65 | 0.097 / 0.092 | 0.097 | 0.090 |
 | River, 3-bet pot, QsTd6d6h3c | 33 | 2138.23 / 2138.45 | 0.006 | 0.09 / 0.44 | 0.088 / 0.078 | 0.088 | 0.076 |
@@ -50,7 +50,7 @@ mismatches in our own first menus (the all-in lead, and an all-in turn bet), whi
   Theta's exact best response measured it. The other way, one player was held to Theta's strategy and GTOpen solved the
   other one against it. That second solve stops short of perfect (0.001 % on the rivers and the 3-bet turn, 0.01 % on the
   other turns), so it can read up to twice that too low. Raked, it is the mean of what the free player gains over his EV in Theta's answer.
-- **Where single hands differ more than 0.1 %** it is not an error of either: the gap is an average over the range, and what
+- **Where single hands differ more than 0.1 %** it is not an error of either: exploitability is an average over the range, and what
   a hand earns depends on how the *other* player mixes hands that are indifferent. The largest, 9h9c for IP on the raked
   river, is 1.24 %. Solved ten times closer (0.01 %) the ranges' EVs are 0.001 % of the pot apart at most on the five spots
   tried (three rivers, two turns), and the largest hand 0.31 %.
