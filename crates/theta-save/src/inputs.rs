@@ -9,7 +9,7 @@ use crate::{groups, line};
 use serde::{Deserialize, Deserializer, Serialize};
 use theta_runtime::gains::Rule;
 use serde_json::Value;
-use theta_preflop::abstraction::AbstractionSet;
+use theta_preflop::abstraction::{sha256::Sha256, AbstractionSet};
 use theta_preflop::betting::{Action, AnteType, Compat, HandSetup, Rake as Raked, RakeType, Straddle};
 use theta_preflop::bunching::Bunching;
 use theta_preflop::cards::Board;
@@ -53,71 +53,71 @@ fn said_ante<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Inputs {
-    version: u32,
+    pub version: u32,
     /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
-    poker_game: String,
-    betting: String,
+    pub poker_game: String,
+    pub betting: String,
     /// "fixed", or "hrc": HRC's own bugs reproduced.
-    rules: String,
+    pub rules: String,
     /// "monte_carlo" (what files hold), "fictitious_play" or "cfr_plus" (every deal enumerated).
-    algorithm: String,
-    table: Table,
-    payoffs: Payoffs,
-    tree: Tree,
+    pub algorithm: String,
+    pub table: Table,
+    pub payoffs: Payoffs,
+    pub tree: Tree,
     /// Null: from the deal on.
     #[serde(deserialize_with = "named")]
-    start: Option<Start>,
+    pub start: Option<Start>,
     /// Null: the 169 hands before the flop on every street.
     #[serde(deserialize_with = "named")]
-    card_groups: Option<groups::Groups>,
+    pub card_groups: Option<groups::Groups>,
     /// The cards of who folded: "dealt" (everybody has some), "drawn" from the folding ranges, "in_the_deck" (HRC's).
-    folded_cards: String,
+    pub folded_cards: String,
     /// Null: a flop is worth what the tree plays, checked down where it has no bets.
     #[serde(deserialize_with = "named")]
-    flop_values: Option<FlopValues>,
+    pub flop_values: Option<FlopValues>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Table {
+pub struct Table {
     /// Before blinds and antes.
-    stacks: Vec<f64>,
-    big_blind: f64,
-    small_blind: f64,
+    pub stacks: Vec<f64>,
+    pub big_blind: f64,
+    pub small_blind: f64,
     #[serde(deserialize_with = "said_ante")]
-    ante: f64,
+    pub ante: f64,
     /// Null where there is no ante, now or at a raised level.
     #[serde(deserialize_with = "named")]
-    ante_type: Option<String>,
-    straddle: String,
+    pub ante_type: Option<String>,
+    pub straddle: String,
     /// Dead money in the pot before the deal.
-    splash: f64,
-    dead_small_blind: bool,
-    moving_button: bool,
+    pub splash: f64,
+    pub dead_small_blind: bool,
+    pub moving_button: bool,
     /// Parts of a chip that are counted: 100, 10,000 or 1,000,000.
-    parts_of_a_chip: i64,
+    pub parts_of_a_chip: i64,
     /// Before the flop, after it.
-    bet_caps: [Caps; 2],
+    pub bet_caps: [Caps; 2],
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Caps {
+pub struct Caps {
     #[serde(deserialize_with = "named")]
-    max_bet: Option<f64>,
+    pub max_bet: Option<f64>,
     #[serde(deserialize_with = "named")]
-    max_bet_total: Option<f64>,
+    pub max_bet_total: Option<f64>,
     #[serde(deserialize_with = "named")]
-    max_raises: Option<u32>,
+    pub max_raises: Option<u32>,
     #[serde(deserialize_with = "named")]
-    bet_increment: Option<f64>,
+    pub bet_increment: Option<f64>,
     #[serde(deserialize_with = "named")]
-    min_bet: Option<f64>,
+    pub min_bet: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "name", rename_all = "snake_case", deny_unknown_fields)]
-enum Payoffs {
+pub enum Payoffs {
     ChipEv { #[serde(deserialize_with = "named")] rake: Option<Rake> },
     Icm { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm> },
     MttIcm { payouts: Vec<f64>, other_stacks: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, other_bounty: f64, method: String, method_chosen: String },
@@ -128,39 +128,39 @@ enum Payoffs {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Rake {
-    fraction: f64,
-    cap: f64,
+pub struct Rake {
+    pub fraction: f64,
+    pub cap: f64,
     /// "every_pot", "at_a_showdown" (no flop, no drop) or "at_a_showdown_or_after_a_3bet".
-    taken: String,
+    pub taken: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum BountyForm {
+pub enum BountyForm {
     Knockout { amount: f64 },
     Progressive { bounties: Vec<f64>, factor: f64 },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct NextLevel {
-    at_depth: usize,
-    big_blind: f64,
-    small_blind: f64,
-    ante: f64,
+pub struct NextLevel {
+    pub at_depth: usize,
+    pub big_blind: f64,
+    pub small_blind: f64,
+    pub ante: f64,
 }
 
 /// What the tree was grown from. The tree itself is in the file, with what was added to it since, and is what opens.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Tree {
-    before_the_flop: Before,
-    after_the_flop: After,
-    players_in_a_pot: usize,
+pub struct Tree {
+    pub before_the_flop: Before,
+    pub after_the_flop: After,
+    pub players_in_a_pot: usize,
     /// By street, what a player who may check is offered besides; null: not known (a file of HRC's).
     #[serde(deserialize_with = "named")]
-    folds_beside_a_check: Option<[String; 4]>,
+    pub folds_beside_a_check: Option<[String; 4]>,
 }
 
 /// Sizes in the call's own notation ("2.3bb + 1bb, all-in"); null as the call has it.
@@ -170,7 +170,7 @@ type Pair<T> = [T; 2];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum Before {
+pub enum Before {
     PushFold {},
     Simple { preflop_sizes: Vec<Size>, preflop_allin_threshold: f64, allowed_flats_per_raise: Vec<u32>, allow_sb_complete: bool },
     General {
@@ -206,7 +206,7 @@ enum Before {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Seat {
+pub struct Seat {
     seat: usize,
     #[serde(deserialize_with = "named")]
     open: Size,
@@ -218,7 +218,7 @@ struct Seat {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum After {
+pub enum After {
     Off {},
     Basic {
         postflop_geo: Pair<Vec<f64>>,
@@ -249,7 +249,7 @@ enum After {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct AfterRules {
+pub struct AfterRules {
     postflop_add_allin_spr: Pair<f64>,
     postflop_allow_donk: Pair<bool>,
     postflop_allow_donk_prev_aggression: Pair<bool>,
@@ -263,12 +263,12 @@ type Hands = Vec<(f64, String)>;
 /// A calculation that starts after the flop.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Start {
-    board: String,
+pub struct Start {
+    pub board: String,
     /// The actions before the board's last street ([`line`]).
-    line: String,
+    pub line: String,
     /// By seat, who folded too (their cards leave the deck). Null: any two cards.
-    hands: Vec<Option<Hands>>,
+    pub hands: Vec<Option<Hands>>,
 }
 
 /// Flops valued otherwise than by the tree: solved exactly, or by the leaf nets. The values are not in the file, so it is not dealt on.
@@ -840,7 +840,7 @@ impl Inputs {
             return Err(format!("stacks: {n} players; this Theta plays 2 to 10"));
         }
         if !(2..=n).contains(&self.tree.players_in_a_pot) {
-            return Err(format!("tree.players_in_a_pot: {}; it must be 2 to {n}, the players of the hand", self.tree.players_in_a_pot));
+            return Err(format!("tree.players_in_a_pot: {}; it must be 2 to {n}, the players of the hand (table.stacks)", self.tree.players_in_a_pot));
         }
         if let Some(c) = &self.tree.folds_beside_a_check {
             c.iter().try_for_each(|c| by_name(&CHECKS, c, "folds_beside_a_check").map(drop))?;
@@ -1008,9 +1008,21 @@ struct InAFile {
     method: Option<Method>,
     #[serde(deserialize_with = "named")]
     stale: Option<String>,
-    /// HRC's own words of the hand with the names somebody typed there (a payout structure's): for an `.hrcz` made from it and for the app's form. Nothing
-    /// opens or solves by them.
+    /// HRC's own words of the hand with the names somebody typed there (a payout structure's): the hand an `.hrcz` made from it has, and the app's form.
     hrc: serde_json::Map<String, Value>,
+    /// Of `inputs`, `hrc` and the file's `state` ([`sum`]): one hand said twice, and what it is worth, belong together.
+    sha256: String,
+}
+
+fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value) -> String {
+    let mut sum = Sha256::new();
+    [inputs, &hrc.clone().into(), state].iter().for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
+    sum.finish_hex()
+}
+
+/// What a file of today's says among its settings, and one of an earlier Theta does not.
+pub(crate) fn of_an_earlier_theta(settings: &Value) -> bool {
+    settings.get(KEY).is_some() && ["sha256", STALE].iter().any(|k| settings.get(k).is_none())
 }
 
 impl InAFile {
@@ -1031,32 +1043,38 @@ impl InAFile {
     }
 }
 
-pub(crate) fn to_file(settings: &Value) -> Result<Value, String> {
+pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, String> {
     let without = "the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)";
+    let (inputs, hrc) = (Inputs::among(settings)?.ok_or(without)?.to_value()?, without_ours(settings).as_object().cloned().ok_or(without)?);
     let said = InAFile {
-        inputs: Inputs::among(settings)?.ok_or(without)?.to_value()?,
+        sha256: sum(&inputs, &hrc, state),
+        inputs,
         fingerprint: settings[FINGERPRINT].as_str().ok_or(without)?.into(),
         method: Method::among(settings)?,
         stale: settings[STALE].as_str().map(String::from),
-        hrc: without_ours(settings).as_object().cloned().ok_or(without)?,
+        hrc,
     };
     serde_json::to_value(said.checked()?).map_err(|e| e.to_string())
 }
 
-/// The settings of a file's meta, for the memory. Refused: a file from before the list, and what this Theta does not know.
-pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
+/// The settings and the `state` of a file's meta, for the memory. Refused: a file from before the list, and what this Theta does not know.
+pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), String> {
     let mut said = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
     let Some(m) = said.as_object_mut().filter(|m| m.contains_key(KEY)) else {
         return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again (or damaged: there is no settings.inputs)"));
     };
-    let new: Vec<String> = m.keys().filter(|k| *k != "hrc" && !OURS.contains(&k.as_str())).cloned().collect();
+    let new: Vec<String> = m.keys().filter(|k| !["hrc", "sha256"].contains(&k.as_str()) && !OURS.contains(&k.as_str())).cloned().collect();
     for name in new {
         theta_runtime::file_notes::unknown_setting(meta, &name)?;
         m.shift_remove(&name);
     }
     let list = Inputs::parse(&m[KEY])?;
-    let InAFile { fingerprint, method, stale, hrc, inputs: _ } =
+    let InAFile { fingerprint, method, stale, hrc, inputs, sha256 } =
         theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").text(format!("the settings: {e}")))?;
+    let state = state_of_a_file(meta, list.table.stacks.len())?;
+    if sha256 != sum(&inputs, &hrc, &state) {
+        return Err(said::file_unreadable("This file").text("damaged, or changed by hand: settings.sha256 is another over settings.inputs, settings.hrc (HRC's words of the same hand) and state (eqpre, eqpost)"));
+    }
     let mut settings = Value::Object(hrc);
     (settings[KEY], settings[FINGERPRINT]) = (list.to_value()?, fingerprint.into());
     if let Some(method) = method {
@@ -1065,7 +1083,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
     if let Some(why) = stale {
         settings[STALE] = why.into();
     }
-    Ok(settings)
+    Ok((settings, state))
 }
 
 /// The players' equities by seat, before the hand and by the last deals (null: nothing dealt).
@@ -1077,9 +1095,8 @@ struct State {
 }
 
 /// The `state` of a file's meta, one of each for every player of its hand.
-pub(crate) fn state_of_a_file(meta: &mut Value, settings: &Value) -> Result<Value, String> {
+fn state_of_a_file(meta: &mut Value, players: usize) -> Result<Value, String> {
     let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
-    let players = Inputs::among(settings)?.map_or(0, |i| i.table.stacks.len());
     let whole = theta_runtime::words::read::<State>(&state).and_then(|(s, _)| match (s.eqpre.len() == players, s.eqpost.len() == players) {
         (true, true) => Ok(()),
         (pre, _) => Err(format!("{}: {players} players", if pre { "eqpost" } else { "eqpre" })),
@@ -1240,15 +1257,26 @@ pub(crate) mod tests {
 
         for more in [json!({}), json!({STALE: "reset", "notes": "of HRC's"})] {
             let before = settings(more);
-            let file = json!({"settings": to_file(&before).unwrap()});
-            assert_eq!(from_file(&mut file.clone()).unwrap(), before);
+            let state = json!({"eqpre": [1.0, 2.0], "eqpost": [1.5, null]});
+            let file = json!({"settings": to_file(&before, &state).unwrap(), "state": state});
+            assert_eq!(from_file(&mut file.clone()).unwrap(), (before.clone(), state.clone()));
+            // One word of HRC's, of what the hand is worth, a stack: each belongs to the others.
+            for (at, x) in [("/settings/hrc/handdata/stacks/0", json!(7)), ("/settings/hrc/zzz", Value::Null), ("/state/eqpost/0", json!(-1)), ("/settings/inputs/table/stacks/0", json!(7))] {
+                let mut other = file.clone();
+                match other.pointer_mut(at) {
+                    Some(v) => *v = x,
+                    None => other["settings"]["hrc"]["zzz"] = json!(1),
+                }
+                let e = from_file(&mut other).unwrap_err();
+                assert!(e.contains("settings.sha256"), "{at}: {e}");
+            }
             for k in [FINGERPRINT, METHOD] {
                 let (mut without, mut null) = (before.clone(), file.clone());
                 without.as_object_mut().unwrap().remove(k);
                 null["settings"][k] = Value::Null;
-                assert!(to_file(&without).is_err() && from_file(&mut null).unwrap_err().contains("the settings"), "{k}");
+                assert!(to_file(&without, &state).is_err() && from_file(&mut null).unwrap_err().contains("the settings"), "{k}");
             }
-            for k in [FINGERPRINT, METHOD, STALE, "hrc"] {
+            for k in [FINGERPRINT, METHOD, STALE, "hrc", "sha256"] {
                 let mut file = file.clone();
                 file["settings"].as_object_mut().unwrap().remove(k);
                 assert!(from_file(&mut file).unwrap_err().contains(k), "{k}");

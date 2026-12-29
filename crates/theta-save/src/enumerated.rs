@@ -263,7 +263,7 @@ impl Exact {
         let words_of_it = theta_runtime::words::read::<Words>(&words).and_then(|(w, _)| w.checked()).map_err(|e| damaged(&e))?;
         if sha256 != Self::sum(&index.settings, &index.state, &words, &read) {
             return Err(damaged(
-                "they are damaged, or belong to another hand: sha256 is another over settings.inputs, settings.fingerprint, state (eqpre, eqpost), the words beside them (accuracy: gains, largest_gain; nodelocks: line; player_models) and the numbers",
+                "they are damaged, or belong to another hand: sha256 is another over settings.inputs, settings.fingerprint, state (eqpre, eqpost), the words beside them (accuracy: gains, largest_gain; nodelocks: line, actions; player_models) and the numbers (frames)",
             ));
         }
         Ok(Some(Exact { words: words_of_it, frames: read }))

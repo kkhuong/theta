@@ -6,7 +6,9 @@ use theta_study::spots::summary;
 use theta_study::spots::resolved::{named, PotWorth};
 use serde_json::{json, Value};
 use theta_postflop::multiway::save::Index;
+use std::collections::BTreeMap;
 use theta_postflop::multiway::solver::Game;
+use theta_postflop::multiway::tree::Lock;
 
 /// How long a solve runs and how it is looked at on the way, everything filled in (`settings.target` of a file, with a two-player file's names).
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
@@ -116,6 +118,10 @@ impl Contents {
         let (said, notes) = theta_runtime::file_notes::settings::<Contents>(index.settings(), &index.meta, "spot").map_err(unread)?;
         said.target.check().map_err(|e| unread(format!("settings.target.{e}")))?;
         said.inputs.blinds().map_err(|e| unread(format!("settings.inputs (small_blind, big_blind, ante, ante_type): {e}")))?;
+        let (typed, players) = (said.spot.players.len(), said.inputs.players());
+        if typed != players {
+            return Err(unread(format!("settings.spot.players: {typed} of them, and settings.inputs (tree.stacks) has {players}")));
+        }
         if let Some(i) = said.locks.iter().position(|l| !matches!(l.player, super::typed::Who::At(_))) {
             return Err(unread(format!("settings.locks[{i}].player: a player's number")));
         }
@@ -126,9 +132,11 @@ impl Contents {
         Ok((said, notes))
     }
 
-    /// The settings as typed, by the last solve's numbers and for the reader's machine.
+    /// The settings as typed, by the last solve's numbers and for the reader's machine; a nodelock's player by name, as a call and the app say it.
     pub fn typed(&self) -> Call {
-        let mut spot = Call { locks: Some(self.locks.clone()).filter(|l| !l.is_empty()), ..self.spot.kept() };
+        let mut locks = self.locks.clone();
+        locks.iter_mut().for_each(|l| l.player.name_it(&self.spot.players));
+        let mut spot = Call { locks: Some(locks).filter(|l| !l.is_empty()), ..self.spot.kept() };
         self.target.typed(&mut spot);
         spot
     }
@@ -147,6 +155,21 @@ impl Contents {
         let v = theta_postflop::file_words::Caller::beside(self, Some(parsed.payoffs.clone()), None, parsed.inputs.rules(), summary);
         Ok(v)
     }
+}
+
+/// The nodelocks a file's settings say against those its numbers were solved with. `until`: from which iteration a line is free again.
+pub(super) fn same_locks(said: BTreeMap<String, Lock>, held: BTreeMap<String, Lock>, until: &[(u32, String)], iteration: u32) -> Result<(), String> {
+    let free = |line: &str| until.iter().any(|(at, l)| l == line && *at <= iteration);
+    if let Some(line) = said.keys().find(|l| !held.contains_key(*l) && !free(l)) {
+        return Err(format!("the nodelock at '{line}' is not in the numbers of the solve"));
+    }
+    for (line, held) in &held {
+        let l = said.get(line).ok_or_else(|| format!("the numbers of the solve have a nodelock at '{line}', which is not said here"))?;
+        if l.mask != held.mask || l.strategy.iter().zip(&held.strategy).any(|(a, b)| (a - b).abs() > 1e-6) {
+            return Err(format!("the nodelock at '{line}' has other hands or frequencies than the one the numbers were solved with"));
+        }
+    }
+    Ok(())
 }
 
 /// As the two-player file's: what the file says it is worth against what is measured from it here. A thousandth of the pot is no rounding.

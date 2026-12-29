@@ -116,7 +116,7 @@ fn lacks(v: &Value, name: &str, at: &str, changes: &dyn Fn(&Value) -> bool) -> O
 }
 
 /// For tests: `v` with one thing wrong at a time, and what: each name taken away, and misspelled; each value of another kind, and one that cannot be; in each
-/// object a name nobody knows. Of a list its first and its last.
+/// object a name nobody knows. Of a list its first and its last, and the list without its first.
 pub fn each_wrong(v: &Value, tell: &mut dyn FnMut(&str, &str, &Value)) {
     fn walk(v: &Value, at: &str, tell: &mut dyn FnMut(&str, &str, &Value)) {
         let mut odd = |what: &str, x: Value| tell(at, what, &x);
@@ -127,6 +127,9 @@ pub fn each_wrong(v: &Value, tell: &mut dyn FnMut(&str, &str, &Value)) {
             Value::String(_) => [("of another kind", json!(7)), ("impossible", json!("zzz"))].into_iter().for_each(|(what, x)| odd(what, x)),
             Value::Array(l) => {
                 odd("of another kind", json!("list"));
+                if !l.is_empty() {
+                    tell(&format!("{at}[0]"), "missing", &json!(l[1..]));
+                }
                 for i in (0..l.len()).filter(|i| *i == 0 || i + 1 == l.len()) {
                     walk(&l[i], &format!("{at}[{i}]"), &mut |at, what, x| {
                         let mut l = l.clone();
@@ -159,7 +162,8 @@ pub fn each_wrong(v: &Value, tell: &mut dyn FnMut(&str, &str, &Value)) {
 }
 
 /// For tests: what `open` lets pass of the words `v` with one thing wrong ([`each_wrong`]), or refuses without the place's name or that of `file`, but for
-/// `passed`: beginnings of places (with `: what`, that alone; with `*` for anything between, to the end), and why. Each of those has to be needed.
+/// `passed`: beginnings of places (with `: what`, that alone; with `*` for anything between, to the end), and why. Each of those has to be needed; where the why
+/// begins with "refused", they are refused all the same, in other words.
 pub fn all_refused(v: &Value, file: &str, passed: &[(&str, &str)], open: &mut dyn FnMut(&Value) -> Result<(), String>) -> Vec<String> {
     let (mut bad, mut used) = (vec![], vec![false; passed.len()]);
     each_wrong(v, &mut |at, what, words| {
@@ -181,6 +185,7 @@ pub fn all_refused(v: &Value, file: &str, passed: &[(&str, &str)], open: &mut dy
             rest.is_some_and(|r| r.is_empty() || !p.contains('*'))
         };
         match passed.iter().position(|(p, _)| is(p)) {
+            Some(i) if wrong == "passes" && passed[i].1.starts_with("refused") => bad.push(format!("{place} passes, and is said to be refused")),
             Some(i) => used[i] = true,
             None => bad.push(format!("{place} {wrong}")),
         }

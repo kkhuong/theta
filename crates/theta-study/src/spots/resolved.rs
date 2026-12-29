@@ -351,6 +351,16 @@ pub fn rules_of(rules: &str) -> Result<theta_preflop::betting::Compat, String> {
     }
 }
 
+/// Of a file: each player and each who folded has a hand at least.
+pub fn some_hands(hands: &[Hands], folds: Option<&Folds>) -> Result<(), (&'static str, String)> {
+    let none = |of: &[Hands]| of.iter().position(|h| h.is_empty()).map(|i| format!("number {} has none", i + 1));
+    match (none(hands), folds.and_then(|f| none(&f.folded))) {
+        (Some(e), _) => Err(("hands", e)),
+        (_, Some(e)) => Err(("bunching.folded", e)),
+        _ => Ok(()),
+    }
+}
+
 /// Refuses a file's list whose board is none of a flop, a turn or a river, or whose rules are none this Theta knows (also under chip EV, where they
 /// change nothing).
 pub fn board_and_rules(board: &str, rules: &str) -> Result<(), String> {
@@ -546,6 +556,7 @@ impl Inputs {
         self.blinds().map_err(named("small_blind, big_blind, ante, ante_type"))?;
         self.tree.config().map_err(named("tree (pot, stacks, chip_unit, ...)"))?;
         self.hands.iter().try_for_each(|h| range_of(h).map(drop)).map_err(named("hands"))?;
+        some_hands(&self.hands, self.bunching.as_ref())?;
         self.payoffs().map_err(named("payoffs (stacks, behind, parts_of_a_chip, ...)"))?;
         let folds = self.bunching().map_err(named("bunching (folded, method)"))?;
         folds.as_ref().map_or(Ok(None), super::bunching::method).map_err(named("bunching.method"))?;

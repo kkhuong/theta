@@ -27,7 +27,7 @@ const LARGE: i32 = 16000;
 #[serde(deny_unknown_fields)]
 pub struct Groups {
     /// Flop, turn, river.
-    by_street: Vec<Street>,
+    pub by_street: Vec<Street>,
     /// Null: a whole hand, whose tables are checked by their names.
     #[serde(deserialize_with = "named")]
     checksum: Option<String>,
@@ -35,13 +35,13 @@ pub struct Groups {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Street {
+pub struct Street {
     street: String,
     /// "table", one of [`BY_RULE`], or "off": before the calculation starts.
-    made_by: String,
+    pub made_by: String,
     /// SHA-256 of the table; null: no table.
     #[serde(deserialize_with = "named")]
-    table: Option<String>,
+    pub table: Option<String>,
 }
 
 fn other(what: String) -> String {

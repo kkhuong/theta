@@ -201,6 +201,18 @@ pub enum Who {
     Named(String),
 }
 
+impl Who {
+    /// By name, where no other player has it.
+    pub fn name_it(&mut self, players: &[Player]) {
+        let names: Vec<String> = players.iter().enumerate().map(|(i, p)| super::name_of(p, i)).collect();
+        if let Who::At(i) = *self {
+            if let Some(name) = names.get(i).filter(|n| names.iter().filter(|m| m == n).count() == 1) {
+                *self = Who::Named(name.clone());
+            }
+        }
+    }
+}
+
 impl Lock {
     pub fn at(&self, names: &[String]) -> Result<usize, String> {
         match &self.player {

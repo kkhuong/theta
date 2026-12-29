@@ -15,7 +15,7 @@ use super::treeschema::{postflop_schema, variant};
 use super::{tree_schema, NashArgs};
 use crate::Output;
 use theta_preflop::betting::{AnteType, HandSetup, Position, RakeType, Straddle};
-use theta_save::inputs::{without_ours, Inputs};
+use theta_save::inputs::{without_ours, After, Before, Caps, Inputs, Payoffs};
 use theta_preflop::grain::Grain;
 use theta_preflop::jmath;
 use theta_preflop::nash::{Bounty, EquityModel};
@@ -561,75 +561,73 @@ const FROM_A_LATER_STREET: &str = "a postflop calculation: \"subtree\" has its b
 /// beside a check, the flop values, the card groups, who folded, the start on a later street, how it was dealt. False: the tree's rules are not in it (a
 /// script's; of a file of HRC's, HRC's words are asked).
 fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, notes: &mut Vec<String>) -> Result<bool, String> {
-    let (l, method) = (list.to_value()?, json!(theta_save::inputs::Method::among(settings)?));
-    if let Some(rules) = l["rules"].as_str().and_then(theta_study::rules::of_a_file) {
+    if let Some(rules) = theta_study::rules::of_a_file(&list.rules) {
         out.insert("rules".into(), rules);
     }
-    let word = |pairs: &[(&str, &str)], v: &Value| pairs.iter().find(|p| v == p.0).map(|p| json!(p.1));
-    let monte_carlo = l["algorithm"] == "monte_carlo";
+    let word = |pairs: &[(&str, &str)], v: &str| pairs.iter().find(|p| v == p.0).map(|p| json!(p.1));
+    let monte_carlo = list.algorithm == "monte_carlo";
     out.insert("engine".into(), json!(if monte_carlo { "monte_carlo" } else { "enumerated" }));
-    out.insert("max_active".into(), l["tree"]["players_in_a_pot"].clone());
+    out.insert("max_active".into(), json!(list.tree.players_in_a_pot));
     if monte_carlo {
-        for (argument, field) in [("sampling", "sampling"), ("runouts", "boards_per_showdown"), ("seed", "seed")] {
-            if !method[field].is_null() {
-                out.insert(argument.into(), method[field].clone());
-            }
+        if let Some(m) = theta_save::inputs::Method::among(settings)? {
+            out.extend([("sampling", json!(m.sampling)), ("runouts", json!(m.boards_per_showdown)), ("seed", json!(m.seed))].map(|(k, v)| (k.to_string(), v)));
         }
     } else {
-        out.insert("algorithm".into(), l["algorithm"].clone());
-        out.extend(word(&[("drawn", "folded"), ("in_the_deck", "none")], &l["folded_cards"]).map(|b| ("bunching".to_string(), b)));
+        out.insert("algorithm".into(), json!(list.algorithm));
+        out.extend(word(&[("drawn", "folded"), ("in_the_deck", "none")], &list.folded_cards).map(|b| ("bunching".to_string(), b)));
     }
     let checks = [("none", "plain"), ("fold_then_checked_down", "check_down"), ("fold_once", "fold_tree"), ("fold", "fold")];
-    out.extend(word(&checks, &l["tree"]["folds_beside_a_check"][0]).map(|c| ("check_nodes".to_string(), c)));
+    out.extend(list.tree.folds_beside_a_check.as_ref().and_then(|f| word(&checks, &f[0])).map(|c| ("check_nodes".to_string(), c)));
     // The user's own numbers, not what they are counted as.
-    for (argument, field) in [("stacks", "stacks"), ("big_blind", "big_blind"), ("small_blind", "small_blind"), ("ante", "ante"), ("splash", "splash")] {
+    let t = &list.table;
+    for (argument, typed) in [("stacks", json!(t.stacks)), ("big_blind", json!(t.big_blind)), ("small_blind", json!(t.small_blind)), ("ante", json!(t.ante)), ("splash", json!(t.splash))] {
         if out.contains_key(argument) {
-            out.insert(argument.into(), l["table"][field].clone());
+            out.insert(argument.into(), typed);
         }
     }
-    if let Some(level) = l["payoffs"]["next_level"].as_object() {
-        out["equity"]["next_level"] = Value::Object(level.clone());
+    match &list.payoffs {
+        Payoffs::Fgs { next_level: Some(level), .. } => out["equity"]["next_level"] = json!(level),
+        Payoffs::ChipEv { rake: Some(rake) } => out["equity"]["rake"]["cap"] = json!(rake.cap),
+        _ => {}
     }
-    if l["payoffs"]["rake"].is_object() {
-        out["equity"]["rake"]["cap"] = l["payoffs"]["rake"]["cap"].clone();
-    }
-    if let Some(hands) = l["start"]["hands"].as_array() {
-        let group = |g: &Value| {
-            let weight = g[0].as_f64().filter(|w| *w != 1.0).map_or(String::new(), |w| format!(":{w}"));
-            g[1].as_str().unwrap_or_default().split(' ').map(|name| format!("{name}{weight}")).collect::<Vec<_>>().join(", ")
+    if let Some(start) = &list.start {
+        let group = |(weight, names): &(f64, String)| {
+            let weight = if *weight == 1.0 { String::new() } else { format!(":{weight}") };
+            names.split(' ').map(|name| format!("{name}{weight}")).collect::<Vec<_>>().join(", ")
         };
-        let ranges = hands.iter().map(|h| h.as_array().map_or(Value::Null, |h| json!(h.iter().map(group).collect::<Vec<_>>().join(", ")))).collect();
-        out.insert("subtree".into(), subtree_arguments(settings, l["start"]["board"].as_str().unwrap_or_default(), ranges)?);
+        let ranges = start.hands.iter().map(|h| h.as_ref().map_or(Value::Null, |h| json!(h.iter().map(group).collect::<Vec<_>>().join(", ")))).collect();
+        out.insert("subtree".into(), subtree_arguments(settings, &start.board, ranges)?);
         notes.push(FROM_A_LATER_STREET.to_string());
     }
-    let (before, after) = (&l["tree"]["before_the_flop"], &l["tree"]["after_the_flop"]);
-    if before["type"] == "script" || after["type"] == "script" {
+    let (before, after) = (&list.tree.before_the_flop, &list.tree.after_the_flop);
+    if matches!(before, Before::Script {}) || matches!(after, After::Script {}) {
         notes.push(SCRIPTED.to_string());
         return Ok(false);
     }
-    if before["type"] == "hrc" {
+    if matches!(before, Before::Hrc {}) {
         if let Some(abstraction) = abstraction_argument(settings) {
             out.insert("abstraction".into(), json!(abstraction));
         }
         return tree_arguments(settings, monte_carlo, out, notes);
     }
-    let capped = |rules: &Value, caps: &Value, prefix: &str| {
-        let mut rules = rules.as_object().cloned().unwrap_or_default();
+    let capped = |rules: Value, caps: &Caps, prefix: &str| {
+        let Value::Object(mut rules) = rules else { return rules };
         if let Some(Value::Object(more)) = rules.shift_remove("rules") {
             rules.extend(more);
         }
-        for (argument, field) in [("max_bet", "max_bet"), ("max_bet_total", "max_bet_total"), ("max_raises_per_street", "max_raises"), ("bet_increment", "bet_increment"), ("min_bet", "min_bet")] {
-            if !caps[field].is_null() {
-                rules.insert(format!("{prefix}{argument}"), caps[field].clone());
+        let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = caps;
+        for (argument, cap) in [("max_bet", json!(max_bet)), ("max_bet_total", json!(max_bet_total)), ("max_raises_per_street", json!(max_raises)), ("bet_increment", json!(bet_increment)), ("min_bet", json!(min_bet))] {
+            if !cap.is_null() {
+                rules.insert(format!("{prefix}{argument}"), cap);
             }
         }
         Value::Object(rules)
     };
-    let caps = &l["table"]["bet_caps"];
-    out.insert("tree".into(), capped(before, &caps[0], ""));
-    out.insert("postflop".into(), if after["type"] == "off" { after.clone() } else { capped(after, &caps[1], "postflop_") });
+    let off = matches!(after, After::Off {});
+    out.insert("tree".into(), capped(json!(before), &t.bet_caps[0], ""));
+    out.insert("postflop".into(), if off { json!(after) } else { capped(json!(after), &t.bet_caps[1], "postflop_") });
     if let Some(values) = list.flop_values() {
-        let mut v = l["flop_values"].as_object().cloned().unwrap_or_default();
+        let Value::Object(mut v) = json!(values) else { return Err("flop_values: no settings".into()) };
         v.shift_remove("nets");
         // (A file by the mean names no rule, and a call that names none solves by the largest gain.)
         v.insert(theta_runtime::gains::Rule::KEY.into(), json!(values.accuracy_of));
@@ -640,19 +638,19 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
         if values.nets.is_some() && !super::leafnet::are_these(values) {
             notes.push("the hand's flops were valued by other leaf nets than this Theta has: solved again they get other values".into());
         }
-    } else if after["type"] != "off" && l["card_groups"].is_null() {
-        out.insert("abstraction".into(), json!("classes"));
-    } else if let Some(streets) = l["card_groups"]["by_street"].as_array() {
-        let name = |s: &Value| match (s["made_by"].as_str(), l["start"].is_null()) {
-            (Some("table"), true) => {
-                let id = s["table"].as_str().unwrap_or_default();
+    } else if let Some(groups) = &list.card_groups {
+        let name = |s: &theta_save::groups::Street| match (s.made_by.as_str(), list.start.is_none()) {
+            ("table", true) => {
+                let id = s.table.as_deref().unwrap_or_default();
                 theta_preflop::abstraction::Registry::global().require(id).map(|d| d.buckets.to_string())
             }
-            (Some("table"), false) => Ok("ir".into()),
-            (Some("relaxed_canonical"), _) => Ok("relaxed".into()),
-            (name, _) => Ok(name.unwrap_or_default().to_string()),
+            ("table", false) => Ok("ir".into()),
+            ("relaxed_canonical", _) => Ok("relaxed".into()),
+            (name, _) => Ok(name.to_string()),
         };
-        out.insert("abstraction".into(), json!(streets.iter().map(name).collect::<Result<Vec<_>, _>>()?.join(",")));
+        out.insert("abstraction".into(), json!(groups.by_street.iter().map(name).collect::<Result<Vec<_>, _>>()?.join(",")));
+    } else if !off {
+        out.insert("abstraction".into(), json!("classes"));
     }
     Ok(true)
 }

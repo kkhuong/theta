@@ -934,6 +934,17 @@ impl Game {
         a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)
     }
 
+    /// Every nodelock, by its line.
+    pub fn nodelocks(&self) -> std::collections::BTreeMap<String, crate::multiway::tree::Lock> {
+        let mut all = std::collections::BTreeMap::new();
+        crate::multiway::tree::walk(&self.root, self.ctx.cfg.chip, &mut vec![], &mut |line, a| {
+            if let Some(l) = &a.lock {
+                all.insert(line.join("-"), l.as_ref().clone());
+            }
+        });
+        all
+    }
+
     /// Remove the lock at `line`: its hands learn again from where the regrets are.
     pub fn unlock(&mut self, line: &str) -> Result<(), String> {
         crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?.lock = None;

@@ -113,6 +113,7 @@ impl Inputs {
         let list: Inputs = resolved::read(v)?;
         theta_study::spots::blinds::of_a_file(list.ante)?;
         resolved::board_and_rules(&list.tree.board, &list.rules)?;
+        resolved::some_hands(&list.hands, list.bunching.as_ref()).map_err(|(k, e)| format!("settings.inputs.{k}: {e}"))?;
         Ok(list)
     }
 
@@ -163,6 +164,10 @@ impl Inputs {
         Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
     }
 
+    pub fn players(&self) -> usize {
+        self.tree.stacks.len()
+    }
+
     /// As they stand in the list.
     pub fn board_and_pot(&self) -> (&str, f64) {
         (&self.tree.board, self.tree.pot)
@@ -187,7 +192,7 @@ impl Inputs {
             return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("this Theta does not solve {n} players: pots of {} to {} can be solved and opened. The file is whole; a newer Theta may open it", SOLVES.start(), SOLVES.end())));
         }
         if [t.bets.len(), t.sits_out.len(), self.hands.len()] != [n; 3] {
-            return Err(format!("{n} stacks, {} menus of bets, {} players' hands: one of each per player", t.bets.len(), self.hands.len()));
+            return Err(format!("{n} stacks, {} menus of bets, {} players' hands, {} of who sits out (tree: stacks, bets, sits_out; hands): one of each per player", t.bets.len(), self.hands.len(), t.sits_out.len()));
         }
         let count = t.parts_of_a_chip;
         let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || self.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
@@ -221,7 +226,7 @@ impl Inputs {
             },
         };
         if hand.seats.len() != n || hand.setup.grain != grain || (0..n).any(|p| hand.behind[hand.seats[p]] != cfg.stacks[p]) {
-            return Err("the table of the payoffs has other players or stacks than the pot".into());
+            return Err("payoffs: the table (stacks, seats) has other players or stacks than the pot".into());
         }
         let Hand { setup, model, behind, seats } = hand;
         let chip_ev = matches!(model, EquityModel::ChipEv { .. });

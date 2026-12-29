@@ -275,7 +275,12 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         }
         // A save of this game (`save::save`): its regrets, strategy sums, locks and iteration count.
         let loaded = match file {
-            Some(path) => Some(theta_postflop::multiway::save::install_file(&mut g, path)?),
+            Some(path) => {
+                let said = g.nodelocks();
+                let index = theta_postflop::multiway::save::install_file(&mut g, path)?;
+                saving::same_locks(said, g.nodelocks(), &unlock_at, index.iteration()).map_err(|e| of_the_file("settings.locks".into(), e))?;
+                Some(index)
+            }
             None => None,
         };
         let said = std::mem::replace(&mut g.notes.tournament, parsed.tournament.clone());

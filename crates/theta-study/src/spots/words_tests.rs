@@ -27,6 +27,10 @@ const PASSED: &[(&str, &str)] = &[
     ("settings.spot.bets.", "sizes in any of a call's forms; the tree is settings.inputs.tree"), ("settings.spot.equity.payouts[", "the amounts are settings.inputs.payoffs'"),
     ("settings.spot.table.other_stacks[", "the amounts are settings.inputs.payoffs'"), ("settings.spot.bunching.folded[0].seat", "a name; the cards are settings.inputs.bunching's"),
     ("settings.spot.bunching.counting: missing", "a call may leave it out; how it was counted is settings.inputs.bunching.counted"),
+    ("settings.spot.bunching.folded[0]: missing", "the folds are settings.inputs.bunching's"),
+    // Records: which nodelocks only keep earlier play (the app groups them), and what a ladder measured then.
+    ("settings.held[0]: missing", "a grouping of the nodelocks"), ("settings.ladders[0]: missing", "a record"), ("settings.ladders[0]*[0]: missing", "a record"),
+    ("settings.inputs.tree.bets[", "refused: another tree than the numbers'"),
     // Refused, in the words for whoever has a file of another game; the file's name is there, and what it is of.
     ("settings.inputs.poker_game: impossible", "\"does not solve ...\""), ("settings.inputs.betting: impossible", "\"does not solve ...\""),
     ("settings.inputs.payoffs.model.payouts[", "refused by the fingerprint: any prizes are possible ones"),

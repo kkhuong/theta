@@ -116,6 +116,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     })?;
     spot.kept = contents.kept;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
+    same_nodelocks(&spot, &contents.commands).map_err(|e| unread(path, &e))?;
     if spot.fast {
         spot.engine.look_for_raw_locks()?;
         let storage = spot.engine.with_game(|g| g.storage_name())?;
@@ -248,6 +249,18 @@ fn measured_otherwise(said: &Worth, spot: &Spot) -> Option<String> {
         "this Theta reads other values from the file than the one that solved it (up to {:.2} % of the pot): its payoffs or its count of the folded hands are others now. The strategies are the ones that fitted the old values: solve on, or solve the spot again",
         off / spot.scale * 100.0
     ))
+}
+
+/// The nodelocks the file's settings name, by whom they were put, against those its numbers were solved with ([`Contents::of`] names every one).
+fn same_nodelocks(spot: &Spot, commands: &[String]) -> Result<(), String> {
+    let held = spot.engine.locked_paths()?;
+    let names = || spot.kept.locked.iter().chain(commands);
+    let (said, there): (std::collections::HashSet<&String>, std::collections::HashSet<&String>) = (names().collect(), held.iter().collect());
+    match (names().find(|p| !there.contains(p)), held.iter().find(|p| !said.contains(p))) {
+        (Some(p), _) => Err(format!("settings.locked, settings.locked_by_commands: the numbers of the solve have no nodelock at '{p}'")),
+        (_, Some(p)) => Err(format!("settings.locked, settings.locked_by_commands: neither names the nodelock at '{p}', which the numbers of the solve have")),
+        _ => Ok(()),
+    }
 }
 
 /// `e`, where it says that the tree of `path` does not fit, in the words of somebody who opens a file: its bets are what they are. What each

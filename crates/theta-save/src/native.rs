@@ -52,11 +52,11 @@ const NO_STREET: u8 = 0xff;
 /// What an end's street is written with: a file from before ends had one has a 0 there, which must not pass for "before the flop".
 const STREET: u8 = 0x10;
 
-/// Refuses a file of a Theta from before the seed and the ends' streets were kept (2026-12-29), with the way out where there is one. `ends`: all of its ends say theirs.
+/// Refuses a file of a Theta from before the seed, the ends' streets, `stale` and the checksum of the settings were kept (2026-12-29), with the way out where there is one. `ends`: all of its ends say theirs.
 fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
     let (exact, method) = (&meta[crate::enumerated::KEY], &meta["settings"]["method"]);
     let without = |v: &Value| v.is_object() && v.get("seed").is_none();
-    if ends && !without(exact) && !without(method) {
+    if ends && !without(exact) && !without(method) && !crate::inputs::of_an_earlier_theta(&meta["settings"]) {
         return Ok(());
     }
     let way = match exact.is_object() {
@@ -64,7 +64,7 @@ fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
         false => "solve the hand again, or convert it with that Theta to .hrcz and with this one back to .theta. An .hrcz does not hold the seed, the sampling, the boards per showdown, FGS's values of the next hands, or notes and tags: \
                   where one of them matters, solve again",
     };
-    Err(theta_runtime::fault::said::file_version(Some(false)).text(format!("saved by an earlier Theta, before files kept the seed and the street each line ends on: {way}")))
+    Err(theta_runtime::fault::said::file_version(Some(false)).text(format!("saved by an earlier Theta, before files kept the seed, the street each line ends on, whether the EVs are stale and a checksum of the settings (settings: stale, sha256): {way}")))
 }
 /// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
 const TARGET_KIND: u32 = 63;
@@ -582,7 +582,7 @@ impl Save {
             writer: concat!("theta ", env!("CARGO_PKG_VERSION")).into(), written_as: if small { "average strategies in 16 bits" } else { "f32 regrets and sums" }.into(),
             game: self.game.as_object().cloned().unwrap_or_default(), layout: layout(),
         });
-        (meta["settings"], meta["state"]) = (crate::inputs::to_file(&self.settings)?, self.state.clone());
+        (meta["settings"], meta["state"]) = (crate::inputs::to_file(&self.settings, &self.state)?, self.state.clone());
         self.notes.write(&mut meta, small);
         let summary = serde_json::to_vec(&stored::summary(&meta, &Value::Null)).map_err(|e| e.to_string())?;
         let failed = |e: std::io::Error| e.to_string();
@@ -746,9 +746,8 @@ impl Index {
         });
         // (Below `STREET`: an earlier file's, far above 3 by now.)
         earlier(&meta, streets.all(|s| s < 0x80))?;
-        let settings = crate::inputs::from_file(&mut meta)?;
+        let (settings, state) = crate::inputs::from_file(&mut meta)?;
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
-        let state = crate::inputs::state_of_a_file(&mut meta, &settings)?;
         Ok(Index { precision: words.precision, settings, state, meta, tree, chunks: chunk_table, places, cache: None, remarks })
     }
 
