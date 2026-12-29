@@ -165,10 +165,16 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
                             "locked": d.locked.iter().map(|(action, f)| json!({"action": action, "frequencies": f})).collect::<Vec<_>>(),
                         })),
                     }),
-                    Body::End { data, street } => json!({
-                        "street": street, "type": "end", "parent": node.parent, "actions": actions,
+                    Body::End { data, street } => {
+                        let mut end = json!({ "type": "end", "parent": node.parent, "actions": actions,
                         "data": data.as_ref().map(|d| json!({"rows": d.rows, "values": d.values})),
-                    }),
+                        });
+                        // (HRC's files do not say it.)
+                        if let Some(street) = street {
+                            end["street"] = json!(street);
+                        }
+                        end
+                    }
                 }
             })
             .collect();
