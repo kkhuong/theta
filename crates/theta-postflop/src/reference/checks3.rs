@@ -166,6 +166,7 @@ impl Spot3 {
             seat: vec![0, 1, 2],
             behind: self.cfg.stacks.clone(),
             pot: self.cfg.pot,
+            before: Default::default(),
             rake: self.rake.map(|(fraction, cap)| RakeRule { fraction, cap }),
             baseline: self.cfg.stacks.iter().map(|&s| s as f64).collect(),
         }

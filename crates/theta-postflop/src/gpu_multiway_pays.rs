@@ -103,6 +103,10 @@ pub(crate) fn river_icm() -> Spot {
 pub(crate) fn river_pko() -> Spot {
     Spot { pays: Pays::Pko, rake: false, ..river_growing() }
 }
+/// (A player all-in before the board who cannot win the side pot, whose last chips are in the main pot.)
+pub(crate) fn river_side_pko() -> Spot {
+    Spot { pays: Pays::Pko, rake: false, ..river_side_pot() }
+}
 pub(crate) fn river_any() -> Spot {
     Spot { pays: Pays::Any(7), ..river_wide() }
 }
@@ -253,9 +257,10 @@ pub(crate) fn check_pair_terminals(name: &str, bar: f64, make: &dyn Fn(&Game) ->
 
 /// Every payoff and shape: ties, side pots and unequal stacks, one opponent or the traverser folded, suits reduced or not,
 /// river, turn and flop.
-const SPOTS: [(&str, SpotFn); 10] = [
+const SPOTS: [(&str, SpotFn); 11] = [
     ("river_icm", river_icm),
     ("river_pko", river_pko),
+    ("river_side_pko", river_side_pko),
     ("river_any", river_any),
     ("river_stress_any", river_stress_any),
     ("river_ties", river_ties),
@@ -325,8 +330,8 @@ pub(crate) fn check_pair_solves(name: &str, spots: &[Case], solve: Solve) {
 /// in another than the CPU, 12 % of the pot away in EV with the same largest gain, 0.045 %. They have the step check.)
 /// (Tournament payoffs need the iterations: at 60 the CPU alone, its starting weights moved by a relative 1e-6, moves by up
 /// to 0.9 % of the pot in EV and 11 points in frequency on these rivers, at 300 by up to 0.07 % and 2.3 points.)
-pub(crate) const RIVERS: [Case; 3] =
-    [("river_icm", river_icm, 300, false), ("river_pko", river_pko, 300, false), ("river_ties_pko", river_ties_pko, 300, false)];
+pub(crate) const RIVERS: [Case; 4] =
+    [("river_icm", river_icm, 300, false), ("river_pko", river_pko, 300, false), ("river_side_pko", river_side_pko, 300, false), ("river_ties_pko", river_ties_pko, 300, false)];
 pub(crate) const STREETS: [Case; 3] =
     [("turn_mtt", turn_mtt, 40, false), ("turn_iso_icm", turn_iso_icm, 40, false), ("flop_pko", flop_pko, 12, false)];
 
@@ -524,12 +529,12 @@ fn split_payoffs_add_up() {
 #[test]
 #[cfg_attr(miri, ignore = "builds trees: too slow under Miri")]
 fn only_payoffs_that_need_pairs_get_them() {
-    for spot in [river_wide, turn_iso, flop_label_small] {
+    for spot in [river_wide, river_side_pot, turn_iso, flop_label_small] {
         let g = spot().game(false);
         let p = plan::build(&g).unwrap();
         assert!(!plan::any_pairs(&g) && p.pair_terminals() == 0 && p.ptab.iter().all(|&x| x == 0.0));
     }
-    for spot in [river_icm, river_pko, turn_mtt, flop_pko] {
+    for spot in [river_icm, river_pko, river_side_pko, turn_mtt, flop_pko] {
         let g = spot().game(false);
         assert_eq!(plan::unsupported(&g), None);
         assert!(plan::any_pairs(&g));

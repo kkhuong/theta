@@ -517,6 +517,7 @@ impl Spec3 {
             seat: self.seat(),
             behind: self.behind(),
             pot: self.cfg.pot,
+            before: Default::default(),
             rake: self.rake.map(|(fraction, cap)| RakeRule { fraction, cap }),
             baseline: self.baseline(),
         };

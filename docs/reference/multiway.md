@@ -31,13 +31,13 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 ```json
 {
   "board": "Ks 8d 4c 7h",                 // 3, 4 or 5 cards
-  "pot": 9,                               // chips in the pot at the start (dead money, everyone in it)
+  "pot": 9,                               // chips in the pot at the start (side pots made before the board too)
   "players": [                            // postflop action order: the first acts first
     {"name": "BB",  "stack": 97.5, "range": "99-22,A9s-A2s,..."},
     {"name": "CO",  "stack": 97.5, "range": "..."},
     {"name": "BTN", "stack": 60,   "range": "...",
      "bets": {"river": {"bet": [75], "allin": true}},     // optional per-player menu override
-     "invested": 2.5,                     // optional: chips put in preflop (tournament payoffs; for all players or none: equal shares)
+     "invested": 2.5,                     // optional: chips put in before the board: who can win which pot (below), and tournament payoffs; for all players or none: equal shares
      "seat": 4,                           // optional: seat at the table (with "table_stacks")
      "sit_out": false}                    // optional: only action at the first decision is fold
   ],
@@ -82,7 +82,14 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 
 A name that is not here is refused by name, at every depth (in `bunching` too), and so is a list where an object belongs, and a value of another kind: a seat or a cap that is no whole number, a rake without its `fraction`,
 `equity.rake` without its `cap`, `others` beside `table_stacks`, a `seat` without `table_stacks`, a `stack` that is not the seat's in `table_stacks`, seats of players who act in another order after the flop, two rakes that differ. `invested` is for every
-player or for none: under a tournament model without it each is taken to have put in an equal share of the pot, as with two players, and `warnings` says so (`invested_not_given`).
+player or for none: under a tournament model without it each is taken to have put in an equal share of the pot, as with two players, and `warnings` says so (`invested_not_given`). The same under chip EV where a player's `stack` is 0.
+
+**A player all-in before the board** (`stack` 0) and `invested`: it says who can win which pot. This player wins of each other player what they put in themselves at most; the chips
+above it are a side pot of the others, and bets after the board go into that. With A 12, B 6 (all-in), C 12 and a pot of 30, B plays for 18 and A and C alone for the other 12; when C folds, A
+has the 12 at once and still plays B for the 18. In the main pot are also the folded players' chips (whatever of `pot` no `invested` says) and what one player alone put in above everybody else, a
+big blind's ante. Several short players make several pots. With nobody all-in, or equal amounts, there is one pot. Each pot is raked, the main pot first, up to the hand's cap; a bounty goes to who wins
+the pot with the busted player's last chips.
+
 `rules` ("fixed", "hrc"): the rules it has to be solved by; a Theta that solves by the others refuses it. The settings of a file solved by others name them (saves.md).
 
 Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;

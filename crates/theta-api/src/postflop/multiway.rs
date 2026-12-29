@@ -634,7 +634,7 @@ pub fn schema() -> Value {
         "required": ["board", "pot", "players"],
         "properties": {
             "board": {"type": "string", "description": "3, 4 or 5 cards, e.g. \"Ks8d4c\""},
-            "pot": {"type": "number", "description": "chips in the pot at the start (contested by every player)"},
+            "pot": {"type": "number", "description": "chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says"},
             "players": {
                 "type": "array", "minItems": 2, "maxItems": 4,
                 "description": "postflop action order: the first acts first",
@@ -645,7 +645,7 @@ pub fn schema() -> Value {
                         "stack": {"type": "number", "description": "chips behind"},
                         "range": {"type": "string", "description": "range text or 1326 weights (space/comma separated)"},
                         "bets": bets.clone(),
-                        "invested": {"type": "number", "description": "chips put in preflop (bust-out accounting)"},
+                        "invested": {"type": "number", "description": "chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others (chips that one player alone put in above everybody, a big blind's ante, are in the main pot). Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts"},
                         "seat": {"type": "integer", "description": "seat at the table, with table_stacks"},
                         "sit_out": {"type": "boolean"}
                     }

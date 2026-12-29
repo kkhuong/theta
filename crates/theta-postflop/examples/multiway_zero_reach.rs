@@ -96,6 +96,7 @@ fn game(spot: &str) -> (Game, f64) {
         seat: vec![0, 1, 2],
         behind: vec![u(stack); 3],
         pot: u(pot),
+        before: Default::default(),
         rake: None,
         baseline: vec![stack; 3],
     };

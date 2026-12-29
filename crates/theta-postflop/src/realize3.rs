@@ -65,7 +65,7 @@ fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option
 
 /// (Net of the stack the tree actually uses: stacks are rounded to 0.01 bb.)
 fn payoff(pot: f64, behind: [f64; 3]) -> Result<PayoffModel, String> {
-    PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], behind.iter().map(|&s| units(s)).collect(), units(pot), None, UNIT)
+    PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], behind.iter().map(|&s| units(s)).collect(), units(pot), &[0; 3], None, UNIT)
 }
 
 /// The flop as the solve loop takes it.

@@ -301,6 +301,7 @@ fn three(case: usize) -> (String, u64) {
         seat: vec![0, 1, 2],
         behind: cfg.stacks.clone(),
         pot: cfg.pot,
+        before: Default::default(),
         rake: model.contains("rake").then(|| RakeRule {
             fraction: 0.05,
             cap: u(1.0),

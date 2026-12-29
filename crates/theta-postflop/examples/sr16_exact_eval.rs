@@ -96,7 +96,7 @@ fn three(name: &str, mode: &str, most: u32) {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     let ranges: Vec<Vec<f32>> = RANGES3.iter().map(|r| Range::parse(r).unwrap().0.to_vec()).collect();
     let b = (behind * UNIT as f64) as i64;
-    let pay = PayoffModel { value: Arc::new(Chips), seat: vec![0, 1, 2], behind: vec![b; 3], pot: (pot * UNIT as f64) as i64, rake: None, baseline: vec![behind; 3] };
+    let pay = PayoffModel { value: Arc::new(Chips), seat: vec![0, 1, 2], behind: vec![b; 3], pot: (pot * UNIT as f64) as i64, before: Default::default(), rake: None, baseline: vec![behind; 3] };
     let menu = StreetMenu { bet: vec![33.0, 75.0], raise: vec![60.0], allin: true };
     let config = Tree3 {
         board: parse_board(board).unwrap(),

@@ -138,6 +138,6 @@ pub fn game(class: &str) -> Game {
         _ => panic!("PAYS: chips | icm | pko | mtt"),
     };
     // As every solve's: counted from losing the pot.
-    let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(pot), None, UNIT).unwrap();
+    let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(pot), &[0; 3], None, UNIT).unwrap();
     Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 12 << 30, Some(compress)).unwrap()
 }

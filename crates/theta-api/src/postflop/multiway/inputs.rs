@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use theta_postflop::bunching::Bunching;
 use theta_postflop::multiway::inputs::{Tree, NO_CAP};
-use theta_postflop::multiway::payoff::{PayoffModel, RakeRule};
+use theta_postflop::multiway::payoff::{Before, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
 use theta_postflop::multiway::tree::{EndKey, TreeConfig};
@@ -44,6 +44,10 @@ pub struct Inputs {
     #[serde(deserialize_with = "named")]
     ante_type: Option<String>,
     tree: Tree,
+    /// By player: chips put into the pot before the board, which say who can win which part of it (`payoff::Before`). There where a player has no chips
+    /// behind, and only there: else everybody can win all of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    invested: Option<Vec<f64>>,
     /// By player.
     hands: Vec<Hands>,
     #[serde(deserialize_with = "named")]
@@ -58,6 +62,8 @@ pub struct Inputs {
 /// A call as `super::parse` read it: what [`Inputs::of`] writes down.
 pub(super) struct Read {
     pub cfg: TreeConfig,
+    /// By player, chips.
+    pub invested: Vec<f64>,
     pub ranges: Vec<Vec<f32>>,
     pub setup: HandSetup,
     pub model: EquityModel,
@@ -83,6 +89,7 @@ impl Inputs {
             ante: r.blinds.ante,
             ante_type: r.blinds.kind_of_a_list(),
             tree: Tree::of(&r.cfg),
+            invested: r.cfg.stacks.contains(&0).then_some(r.invested),
             hands: r.ranges.iter().map(|w| resolved::hands_of(&Range(w.clone()))).collect(),
             // (Every pot is raked, one won by a fold too: docs/reference/multiway.md.)
             rake: r.rake.map(|k| Rake { fraction: k.fraction, cap: (k.cap < NO_CAP).then(|| chips(k.cap)), on_folds: true }),
@@ -205,7 +212,7 @@ impl Inputs {
         let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || self.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
         let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(format!("an amount of {x} chips")) };
         let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
-        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()), grain).map_err(of("tree.pot, stacks, chip_unit or caps"))?;
+        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()).chain(self.invested.iter().flatten().copied()), grain).map_err(of("tree.pot, stacks, chip_unit or caps, or invested"))?;
         // (Who folded counts by each hand's weight alone with three and more.)
         if let Some(f) = self.bunching.as_ref().filter(|f| f.method() != "marginal") {
             return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
@@ -251,8 +258,24 @@ impl Inputs {
         let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
         theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named, blinds.ante);
         let pot = cfg.pot;
+        let shares: Vec<i64> = seats.iter().map(|&s| setup.stacks[s] - behind[s]).collect();
+        let before = match &self.invested {
+            Some(x) => x.iter().map(|&x| amount(x)).collect::<Result<Vec<_>, _>>().map_err(of("invested"))?,
+            None if cfg.stacks.contains(&0) => {
+                // (A share is rounded with the stack it is a part of.)
+                let alike = shares.iter().max().zip(shares.iter().min()).is_some_and(|(a, b)| a - b <= 1);
+                if chip_ev || !alike {
+                    return Err(theta_runtime::fault::said::file_version(Some(false)).text("invested: a player is all-in before the board (a stack of 0), and the file does not say what each player put in. The Theta that saved it let this player win the side pot of the others too, so its answer may be wrong: solve the spot again, with invested for every player"));
+                }
+                vec![0; n]
+            }
+            None => vec![0; n],
+        };
+        if !chip_ev && self.invested.is_some() && (before.len() != n || before.iter().zip(&shares).any(|(a, b)| (a - b).abs() > 1)) {
+            return Err("invested: other chips than the payoffs' table says each put in (stacks less behind)".into());
+        }
         // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
-        let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, rake, count)?;
+        let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, &before, rake, count).map_err(|e| if self.invested.is_some() { format!("invested: {e}") } else { e })?;
         Ok(Parsed { cfg, ranges, names: (0..n).map(|i| format!("P{i}")).collect(), payoff, chip_ev, warnings: vec![], payoffs, tournament, inputs: self })
     }
 }
@@ -282,7 +305,9 @@ pub(super) fn swing(p: &Parsed) -> Result<f64, String> {
     let pot = p.cfg.pot as f64 / p.cfg.chip as f64;
     let (Some(now), n) = (pot_worth(p)?, p.cfg.stacks.len()) else { return Ok(pot) };
     let of = |w: usize, q: usize| now.won_by[w][q];
-    Ok((0..n).map(|q| of(q, q) - of((q + 1) % n, q)).fold(0.0, f64::max).max(f64::MIN_POSITIVE))
+    // (Who loses to a player all-in before the board may still win the side pot: the least the player is left with.)
+    let lost = |q: usize| if p.payoff.before == Before::default() { of((q + 1) % n, q) } else { (0..n).map(|w| of(w, q)).fold(f64::INFINITY, f64::min) };
+    Ok((0..n).map(|q| of(q, q) - lost(q)).fold(0.0, f64::max).max(f64::MIN_POSITIVE))
 }
 
 /// As the two-player file's: what a file says the pot is worth against what this program pays.

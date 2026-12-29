@@ -221,7 +221,7 @@ mod tests {
             let ranges = all[..n].to_vec();
             let behind: Vec<i64> = stacks.iter().map(|&s| unit(s)).collect();
             let value: Arc<dyn EndValue> = if prizes { Arc::new(Prizes(vec![50.0, 30.0, 20.0])) } else { Arc::new(Chips(UNIT as f64)) };
-            let payoff = PayoffModel::new(value, (0..n).collect(), behind.clone(), unit(pot), None, UNIT).unwrap();
+            let payoff = PayoffModel::new(value, (0..n).collect(), behind.clone(), unit(pot), &vec![0; n], None, UNIT).unwrap();
             let cfg = TreeConfig {
                 board: crate::cards::parse_board(board).unwrap(),
                 pot: unit(pot),
@@ -235,7 +235,7 @@ mod tests {
                 sit_out: vec![false; n],
                 iso_swaps: [true; 6],
             };
-            let chips = PayoffModel::new(Arc::new(Chips(UNIT as f64)), (0..n).collect(), behind.clone(), unit(pot), None, UNIT).unwrap();
+            let chips = PayoffModel::new(Arc::new(Chips(UNIT as f64)), (0..n).collect(), behind.clone(), unit(pot), &vec![0; n], None, UNIT).unwrap();
             let game = |cfg: &TreeConfig, payoff: &PayoffModel| Game::new_with(cfg.clone(), &ranges, payoff, Kind::Fast, 2 << 30, Some(false));
             let down = TreeConfig { menus: vec![std::array::from_fn(|_| StreetMenu::default()); n], cap: 0, ..cfg.clone() };
             // Player `w` wins what he can, the others tie for the rest.

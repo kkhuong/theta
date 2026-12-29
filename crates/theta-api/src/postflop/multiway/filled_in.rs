@@ -116,13 +116,16 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>) -> Result<(inputs::I
     let mut sit_out = vec![];
     let mut invested = vec![];
     let mut seats = vec![];
-    // What each put into the pot counts where a hand's end is worth more than its chips. Not said: equal shares, as with two players (`spots::icm`).
+    // What each put into the pot counts where a hand's end is worth more than its chips, and where a player is all-in already: who can win which part of it. Not said: equal shares, as with two players (`spots::icm`).
+    let all_in = players.iter().any(|p| p.stack == 0.0);
+    let counts = tournament || all_in;
     let share = match call.players.iter().filter(|p| p.invested.is_some()).count() {
-        0 if tournament && pot > 0.0 => {
-            warnings.push(json!({"code": "invested_not_given", "message": format!("invested is not given: each of the {n} players is taken to have put in an equal share of the pot, {} chips", pot / n as f64)}));
+        0 if counts && pot > 0.0 => {
+            let decides = if all_in { ". It decides who can win which pot: a player with a stack of 0 wins no side pot of the others, and with equal shares there is none" } else { "" };
+            warnings.push(json!({"code": "invested_not_given", "message": format!("invested is not given: each of the {n} players is taken to have put in an equal share of the pot, {} chips{decides}", pot / n as f64)}));
             Some(pot / n as f64)
         }
-        given if tournament && given > 0 && given < n => {
+        given if counts && given > 0 && given < n => {
             return Err("invested is given for some players and not for others: say what each put into the pot (0: nothing), or leave it out for equal shares".into());
         }
         _ => None,
@@ -247,7 +250,8 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>) -> Result<(inputs::I
         None => (format!("Seat {}", at + 1), "table.table_stacks".into()),
     })?;
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
-    let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
+    let invested = players.iter().map(|p| share.or(p.invested).unwrap_or(0.0)).collect();
+    let read = inputs::Read { cfg, invested, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
     let mut inputs = inputs::Inputs::of(read)?;
     inputs.as_typed(call);
     Ok((inputs, warnings))
