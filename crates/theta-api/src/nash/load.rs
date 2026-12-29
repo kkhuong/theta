@@ -1,6 +1,7 @@
 //! The `load` operation: a saved hand, shown and optionally solved further.
 
 use super::*;
+use theta_save::inputs::Method;
 
 /// Arguments of the `load` operation.
 #[derive(Deserialize)]
@@ -183,7 +184,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
         return Ok(Output { json: json!({"settings": save.settings, "state": save.state, "nodes": nodes}), text });
     }
     let mut a = a;
-    a.keep_method(&save.settings[theta_save::inputs::METHOD]);
+    a.keep_method(Method::among(&save.settings)?);
     let options = a.options(save.equities("eqpre"))?;
     if !save.is_complete() {
         return branch::view(&save, &options);
@@ -203,7 +204,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     };
     let nodelocks = nodelocks_of(&solver);
     // Until something is sampled now, what the file's last run found is the best there is.
-    let earlier = super::montecarlo::EarlierEv { ev: save.equities("eqpost"), of_these_strategies: a.reset == ResetArg::None };
+    let earlier = save.equities("eqpost");
     let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(earlier), view.as_ref())?;
     out.json["settings"] = theta_save::inputs::without_ours(&save.settings);
     out.json["file_info"] = save.notes.told();
@@ -247,23 +248,24 @@ fn last_action(path: &str) -> String {
 }
 
 impl LoadArgs {
-    /// A hand is sampled on as it was (`method`: `theta_save::inputs::Method`, as its file names it), unless the call says how.
-    pub(super) fn keep_method(&mut self, method: &Value) {
-        let (sampling, boards) = method_of(method);
+    /// A hand is sampled on as it was, unless the call says how.
+    pub(super) fn keep_method(&mut self, method: Option<Method>) {
+        let Some(method) = method else { return };
+        let (sampling, boards) = method_of(&method);
         self.sampling = self.sampling.or(sampling);
         self.runouts = self.runouts.or(boards);
-        self.seed = self.seed.or(method["seed"].as_u64());
+        self.seed = self.seed.or(Some(method.seed));
     }
 }
 
 /// The sampling and the boards per showdown a file names.
-pub(super) fn method_of(method: &Value) -> (Option<SamplingArg>, Option<u32>) {
-    let boards = method["boards_per_showdown"].as_u64().filter(|n| (1..=MOST_RUNOUTS).contains(n));
-    (serde_json::from_value(method["sampling"].clone()).ok(), boards.map(|n| n as u32))
+pub(super) fn method_of(method: &Method) -> (Option<SamplingArg>, Option<u32>) {
+    let boards = Some(method.boards_per_showdown).filter(|n| (1..=MOST_RUNOUTS).contains(n));
+    (serde_json::from_value(json!(method.sampling)).ok(), boards)
 }
 
 /// More boards than anyone asks for: a file's number above it is not taken.
-const MOST_RUNOUTS: u64 = 1000;
+const MOST_RUNOUTS: u32 = 1000;
 
 /// A hand saved small has no regrets to deal on from; from the start (`reset: all`) it can be solved.
 pub(super) fn refuse_strategies(a: &McOptions, reset: ResetArg, solver: &theta_preflop::mc::McSolver) -> Result<(), String> {

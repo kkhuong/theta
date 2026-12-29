@@ -59,6 +59,35 @@ pub fn of_enumerated(solver: &Solver, list: &serde_json::Value) -> String {
     with_the_list(&of_the_tree(&solver.setup, &solver.valuation.model, None, &node, &theta_runtime::poker::in_a_fingerprint()), list)
 }
 
+/// The fingerprint the solver of `save` would have, a file of HRC's in memory, without building it.
+pub fn of_a_save(save: &crate::Save, setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, list: &serde_json::Value) -> Result<String, String> {
+    use crate::Body;
+    // Who is still in, node by node (a parent has the smaller number or is met first: the walk goes down from the root).
+    let mut players: Vec<Vec<usize>> = vec![vec![]; save.nodes.len()];
+    let mut below: Vec<Vec<usize>> = vec![vec![]; save.nodes.len()];
+    let mut stack = vec![(0usize, (0..setup.players()).collect::<Vec<_>>())];
+    while let Some((id, mut still)) = stack.pop() {
+        let node = save.nodes.get(id).ok_or("the tree has no such node")?;
+        still.retain(|p| !node.actions.iter().any(|a| a.kind == theta_preflop::betting::ActionKind::Fold && usize::from(a.player) == *p));
+        if let Body::Decision { children, .. } = &node.body {
+            below[id] = children.iter().map(|c| c.ok_or("the file does not have the whole tree (a viewer save?)")).collect::<Result<_, _>>()?;
+            stack.extend(below[id].iter().map(|&c| (c, still.clone())));
+        }
+        players[id] = still;
+    }
+    let node = |id: usize| {
+        let node = &save.nodes[id];
+        let part = match &node.body {
+            Body::Decision { street, player, data, .. } => {
+                Part::Decision { street: u64::from(*street), actor: u64::from(*player), groups: data.as_ref().map_or(0, |d| d.buckets as u64), children: &below[id] }
+            }
+            Body::End { street, .. } => Part::End(&players[id], *street),
+        };
+        (&node.actions[..], part)
+    };
+    Ok(with_the_list(&of_the_tree(setup, model, subtree, &node, &theta_runtime::poker::in_a_fingerprint()), list))
+}
+
 /// A node as the fingerprint has it, whichever engine it is of.
 enum Part<'a> {
     Decision { street: u64, actor: u64, groups: u64, children: &'a [usize] },

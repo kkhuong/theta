@@ -1573,6 +1573,7 @@
           },
           "allocated_bytes": 29128
         },
+        "stale": "reset without deals: the EVs are of the strategies before it; deal on",
         "settings": {
           "handdata": {
             "stacks": [
@@ -1606,8 +1607,8 @@
         }
       },
       "text": {
-        "$text_lines": 15,
-        "$sha": "9787e6b6c83c9599",
+        "$text_lines": 17,
+        "$sha": "47767565798a05d4",
         "$head": [
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
@@ -2245,6 +2246,7 @@
           },
           "allocated_bytes": 58592
         },
+        "stale": "dealt below one decision only: the players' EVs are from before; deal over the whole tree",
         "settings": {
           "handdata": {
             "stacks": [
@@ -2278,8 +2280,8 @@
         }
       },
       "text": {
-        "$text_lines": 30,
-        "$sha": "b20b39863fab5ee1",
+        "$text_lines": 32,
+        "$sha": "ff42f2c2d1a70a83",
         "$head": [
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",

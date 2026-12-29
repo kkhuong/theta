@@ -35,6 +35,10 @@ pub const KEY: &str = "inputs";
 pub const FINGERPRINT: &str = "fingerprint";
 /// The key of how the hand was dealt ([`theta_preflop::mc::McSolver::method`]).
 pub const METHOD: &str = "method";
+/// The key of why the players' EVs (`state.eqpost`) are not those of the strategies (`McSolver::stale`).
+pub const STALE: &str = "stale";
+/// The keys among a hand's settings that are not HRC's.
+const OURS: [&str; 4] = [KEY, FINGERPRINT, METHOD, STALE];
 
 /// An option that has to be there: null, not left out.
 pub(crate) fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -975,14 +979,59 @@ pub struct Method {
     pub updates: u64,
 }
 
-/// The key of HRC's own words of the hand in a file: for an `.hrcz` made from it and for the app's form. Nothing opens or solves by them.
-const HRC: &str = "hrc";
+impl Method {
+    pub fn of(solver: &theta_preflop::mc::McSolver) -> Method {
+        let sampling = solver.method()["sampling"].as_str().unwrap_or_default().into();
+        Method { sampling, boards_per_showdown: solver.runouts(), seed: solver.seed, updates: solver.updates_for_a_file() }
+    }
 
-/// A hand's settings as a file holds them: the list, how it was dealt, HRC's words with the names somebody typed there (a payout structure's). In memory HRC's words have [`KEY`] and [`METHOD`] among them.
+    /// Of a hand whose file does not say it (HRC's), dealt so far by `updates`: a new hand's.
+    pub fn of_a_new_hand(updates: u64) -> Method {
+        Method { sampling: "pruned".into(), boards_per_showdown: 8, seed: 1, updates }
+    }
+
+    /// Among a hand's settings; None: HRC's, or a hand of the enumerated engine.
+    pub fn among(settings: &Value) -> Result<Option<Method>, String> {
+        settings.get(METHOD).filter(|m| !m.is_null()).map(|m| Method::deserialize(m).map_err(|e| format!("method: {e}"))).transpose()
+    }
+}
+
+/// What a `.theta` file says in its `settings`: every field there, null where there is nothing, and no other. In memory they are among HRC's words
+/// ([`OURS`]), which the readers of HRC's files share.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InAFile {
+    inputs: Value,
+    fingerprint: String,
+    /// Null: a hand of the enumerated engine (`crate::enumerated` has its own words).
+    #[serde(deserialize_with = "named")]
+    method: Option<Method>,
+    #[serde(deserialize_with = "named")]
+    stale: Option<String>,
+    /// HRC's own words of the hand with the names somebody typed there (a payout structure's): for an `.hrcz` made from it and for the app's form. Nothing
+    /// opens or solves by them.
+    hrc: serde_json::Map<String, Value>,
+}
+
+impl InAFile {
+    fn checked(self) -> Result<InAFile, String> {
+        if self.method.is_none() && self.inputs["algorithm"] == "monte_carlo" {
+            return Err("the settings do not say how the hand was dealt (method)".into());
+        }
+        Ok(self)
+    }
+}
+
 pub(crate) fn to_file(settings: &Value) -> Result<Value, String> {
-    let list = Inputs::among(settings)?.ok_or("the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)")?;
-    let method = Some(&settings[METHOD]).filter(|m| !m.is_null()).map(|m| Method::deserialize(m).map_err(|e| format!("method: {e}"))).transpose()?;
-    Ok(serde_json::json!({KEY: list.to_value()?, FINGERPRINT: settings[FINGERPRINT], METHOD: method, HRC: without_ours(settings)}))
+    let without = "the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)";
+    let said = InAFile {
+        inputs: Inputs::among(settings)?.ok_or(without)?.to_value()?,
+        fingerprint: settings[FINGERPRINT].as_str().ok_or(without)?.into(),
+        method: Method::among(settings)?,
+        stale: settings[STALE].as_str().map(String::from),
+        hrc: without_ours(settings).as_object().cloned().ok_or(without)?,
+    };
+    serde_json::to_value(said.checked()?).map_err(|e| e.to_string())
 }
 
 /// The settings of a file's meta, for the memory. Refused: a file from before the list, and what this Theta does not know.
@@ -991,24 +1040,21 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
     let Some(m) = said.as_object_mut().filter(|m| m.contains_key(KEY)) else {
         return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again"));
     };
-    for name in m.keys().filter(|k| ![KEY, FINGERPRINT, METHOD, HRC].contains(&k.as_str())) {
-        theta_runtime::file_notes::unknown_setting(meta, name)?;
+    let new: Vec<String> = m.keys().filter(|k| *k != "hrc" && !OURS.contains(&k.as_str())).cloned().collect();
+    for name in new {
+        theta_runtime::file_notes::unknown_setting(meta, &name)?;
+        m.shift_remove(&name);
     }
-    let damaged = |e: String| said::file_unreadable("This file").text(e);
-    let list = Inputs::parse(&m[KEY])?.to_value()?;
-    let method = m.get(METHOD).ok_or_else(|| damaged("the settings name no method".into()))?;
-    let method = Option::<Method>::deserialize(method).map_err(|e| damaged(format!("method: {e}")))?;
-    let built = match m.get(FINGERPRINT) {
-        Some(f) if f.is_null() || f.is_string() => f.clone(),
-        _ => return Err(damaged("the settings name no fingerprint".into())),
-    };
-    let mut settings = m.get_mut(HRC).map(Value::take).filter(Value::is_object).ok_or_else(|| damaged("the settings have no words of HRC's".into()))?;
-    settings[KEY] = list;
-    if !built.is_null() {
-        settings[FINGERPRINT] = built;
-    }
+    let list = Inputs::parse(&m[KEY])?;
+    let InAFile { fingerprint, method, stale, hrc, inputs: _ } =
+        InAFile::deserialize(said).map_err(|e| e.to_string()).and_then(InAFile::checked).map_err(|e| said::file_unreadable("This file").text(format!("the settings: {e}")))?;
+    let mut settings = Value::Object(hrc);
+    (settings[KEY], settings[FINGERPRINT]) = (list.to_value()?, fingerprint.into());
     if let Some(method) = method {
         settings[METHOD] = serde_json::to_value(method).map_err(|e| e.to_string())?;
+    }
+    if let Some(why) = stale {
+        settings[STALE] = why.into();
     }
     Ok(settings)
 }
@@ -1016,11 +1062,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
 /// `settings` as HRC has them, for its files and for answers: without what is Theta's own.
 pub fn without_ours(settings: &Value) -> Value {
     let mut s = settings.clone();
-    if let Some(m) = s.as_object_mut() {
-        m.shift_remove(KEY);
-        m.shift_remove(FINGERPRINT);
-        m.shift_remove(METHOD);
-    }
+    s.as_object_mut().into_iter().for_each(|m| OURS.iter().for_each(|k| drop(m.shift_remove(*k))));
     s
 }
 
@@ -1039,6 +1081,10 @@ pub(crate) mod tests {
 
     /// `more` with a hand of two players, as a hand's settings are in memory.
     pub(crate) fn settings(mut more: Value) -> Value {
+        if more.get(FINGERPRINT).is_none() {
+            more[FINGERPRINT] = json!("ab12");
+        }
+        more[METHOD] = json!(Method::of_a_new_hand(0));
         more[KEY] = list(&HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0), &EquityModel::ChipEv { rake: None }, &rules()).to_value().unwrap();
         more
     }
@@ -1111,7 +1157,7 @@ pub(crate) mod tests {
     }
 
     /// The raised level's amounts stay as they were typed, as the table's do; a hand's weight that cannot be is refused; and the settings of a file are the ones it
-    /// was made of, with the fingerprint of what was built or without.
+    /// was made of, with the fingerprint of what was built, how it is dealt and why its EVs are stale; without one of the first two there is no file.
     #[test]
     fn a_file_keeps_what_was_typed_and_its_fingerprint() {
         let setup = HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0);
@@ -1127,11 +1173,21 @@ pub(crate) mod tests {
             assert!(weights(bad).is_err(), "{bad}");
         }
 
-        for fingerprint in [json!("ab12"), Value::Null] {
-            let before = settings(json!({FINGERPRINT: fingerprint}));
-            let back = from_file(&mut json!({"settings": to_file(&before).unwrap()})).unwrap();
-            assert_eq!(back.get(FINGERPRINT), Some(&fingerprint).filter(|f| !f.is_null()));
-            assert_eq!(back[KEY], before[KEY]);
+        for more in [json!({}), json!({STALE: "reset", "notes": "of HRC's"})] {
+            let before = settings(more);
+            let file = json!({"settings": to_file(&before).unwrap()});
+            assert_eq!(from_file(&mut file.clone()).unwrap(), before);
+            for k in [FINGERPRINT, METHOD] {
+                let (mut without, mut null) = (before.clone(), file.clone());
+                without.as_object_mut().unwrap().remove(k);
+                null["settings"][k] = Value::Null;
+                assert!(to_file(&without).is_err() && from_file(&mut null).unwrap_err().contains("the settings"), "{k}");
+            }
+            for k in [FINGERPRINT, METHOD, STALE, "hrc"] {
+                let mut file = file.clone();
+                file["settings"].as_object_mut().unwrap().remove(k);
+                assert!(from_file(&mut file).unwrap_err().contains(k), "{k}");
+            }
         }
     }
 

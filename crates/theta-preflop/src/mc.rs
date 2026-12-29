@@ -1471,6 +1471,9 @@ struct Worker {
 pub struct McSolver {
     /// Of the call that made the hand; its file has it, and a later call that names none deals with it ([`Self::run_seed`]).
     pub seed: u64,
+    /// Why the players' EVs are not those of the strategies as they are now ([`Self::changed_without_deals`]); None once the whole tree is dealt again.
+    /// Its file has it.
+    pub stale: Option<String>,
     /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).
     updates_unseen: u64,
     pub setup: HandSetup,
@@ -1561,7 +1564,7 @@ impl McSolver {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], seed: 1, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
+            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1717,7 +1720,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
 
     /// The deals of this solver, a warm-up's too.
@@ -1755,6 +1758,7 @@ impl McSolver {
         }
         self.rng = worker.rng;
         self.iterations += iterations;
+        self.now_dealt(iterations);
     }
 
     /// Runs `iterations` deals spread over `threads` threads that update the
@@ -1793,6 +1797,20 @@ impl McSolver {
         match self.updates() {
             0 => 0,
             n => n.wrapping_add(self.updates_unseen),
+        }
+    }
+
+    /// The strategies are about to change and nobody deals: a hand's EVs are what its deals gave, so they stay those from before. (A hand that was never
+    /// dealt has none.)
+    pub fn changed_without_deals(&mut self, why: &str) {
+        if self.dealt() > 0 || self.updates() > 0 {
+            self.stale = Some(why.into());
+        }
+    }
+
+    pub(crate) fn now_dealt(&mut self, deals: u64) {
+        if deals > 0 {
+            self.stale = None;
         }
     }
 
@@ -1859,6 +1877,7 @@ impl McSolver {
             }
         }
         self.iterations += iterations;
+        self.now_dealt(iterations);
     }
 
     /// Deals one hand and walks the tree (`mn`, mode 0; with a subtree, mode 1).

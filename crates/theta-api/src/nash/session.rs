@@ -399,11 +399,22 @@ fn mc_lock_text(solver: &mut McSolver, node: usize, action: usize, range: &str, 
     decision.lock(action, &target)
 }
 
+pub(super) const NODELOCKED: &str = "nodelocks, strategies or actions were changed without deals: the EVs are from before; deal on";
+
+/// The players' EVs shown are not those of the strategies shown (`McSolver::stale`): as a spot after the flop says it.
+pub(super) fn say_stale(why: Option<&str>, value: &mut Value, text: &mut String) {
+    if let Some(why) = why {
+        value["stale"] = json!(why);
+        text.push_str(&format!("\nstale: {why}"));
+    }
+}
+
 /// HRC's two resets on every decision (`McDecisionNode.m1926_a` from the root).
 pub(crate) fn reset_all(solver: &mut McSolver, reset: ResetArg) {
     if reset == ResetArg::None {
         return;
     }
+    solver.changed_without_deals("reset without deals: the EVs are of the strategies before it; deal on");
     let compat = solver.setup.compat;
     for node in &mut solver.nodes {
         if let theta_preflop::mc::NodeKind::Decision(decision) = &mut node.kind {
@@ -435,6 +446,9 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
 /// any before the steps.
 pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>, mut sampled: bool) -> Result<(), String> {
     for step in steps {
+        if !matches!(step, Step::Iterate(_) | Step::Reset(_)) {
+            solver.changed_without_deals(NODELOCKED);
+        }
         match step {
             Step::Iterate(s) => {
                 if s.algorithm.is_some() {

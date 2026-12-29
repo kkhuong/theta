@@ -302,6 +302,7 @@ pub(super) fn sample_more(
         if let Some(warning) = rarely_reached(solver, node)? {
             warnings.push(warning);
         }
+        solver.changed_without_deals("dealt below one decision only: the players' EVs are from before; deal over the whole tree");
         session::reset_below(solver, node, branch.reset);
         if more.solves_branch() {
             solver.leave_gpu(BRANCH_ON_CPU.into())?;
@@ -763,6 +764,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     });
     detail.describe(&setup, &mut json);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut json, &mut text);
+    session::say_stale(save.settings[theta_save::inputs::STALE].as_str(), &mut json, &mut text);
     if let (Some(export), Some(tree)) = (&a.export, &tree) {
         // `CalculationInput.m247_c`: the equities before the hand are the file's.
         let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.equities("eqpre")))?;

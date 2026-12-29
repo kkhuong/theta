@@ -346,7 +346,7 @@ fn every_setting_changed_alone_is_noticed() {
     let mut all = vec![];
     places(&whole.settings["inputs"], "/settings/inputs".into(), &mut all);
     places(&whole.state, "/state".into(), &mut all);
-    places(&whole.enumerated.as_ref().unwrap().words, "/enumerated".into(), &mut all);
+    places(&json!(whole.enumerated.as_ref().unwrap().words), "/enumerated".into(), &mut all);
     assert!(all.len() > 45, "{}: {all:?}", all.len());
     for place in &all {
         changed(&path, &to, |m| {

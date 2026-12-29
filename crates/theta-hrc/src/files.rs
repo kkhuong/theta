@@ -56,21 +56,35 @@ pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Resu
     theta_save::write_file_atomically(path, |out| format::write(save, out))
 }
 
-/// `save` as a `.theta` file needs it, where it came from an `.hrcz`: what it is built from and its game in words, which HRC's files have not.
+/// `save` as a `.theta` file needs it, where it came from an `.hrcz` or its card groups were changed: what it is built from, its fingerprint, how it is
+/// dealt on (HRC's files do not say it: as a new hand) and its game in words.
 pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
-    if save.settings.get(inputs::KEY).is_some() && !save.game.is_null() {
+    let there = |k: &str| save.settings.get(k).is_some_and(|v| !v.is_null());
+    let whole = there(inputs::KEY) && there(inputs::FINGERPRINT) && (there(inputs::METHOD) || save.enumerated.is_some());
+    if whole && !save.game.is_null() {
         return Ok(std::borrow::Cow::Borrowed(save));
     }
     let mut save = save.clone();
-    if save.settings.get(inputs::KEY).is_none() {
-        let list = crate::settings::inputs_of(&save.settings)?.to_value()?;
-        if let Some(own) = save.settings.get(inputs::FINGERPRINT).and_then(Value::as_str) {
-            save.settings[inputs::FINGERPRINT] = json!(theta_save::with_the_list(own, &list));
-        }
+    let (setup, model) = crate::settings::hand_of(&save.settings)?;
+    if !whole {
+        let list = match inputs::Inputs::among(&save.settings)? {
+            Some(l) => l,
+            None => crate::settings::inputs_of(&save.settings)?,
+        };
+        let list = list.to_value()?;
+        let subtree = crate::settings::subtree_of(&save.settings, setup.players())?;
+        save.settings[inputs::FINGERPRINT] = json!(theta_save::of_a_save(&save, &setup, &model, subtree.as_ref(), &list)?);
         save.settings[inputs::KEY] = list;
+        if save.settings[inputs::METHOD].is_null() {
+            // (A decision's first number is how often it was updated.)
+            let updates = save.nodes.iter().filter_map(|n| match &n.body {
+                theta_save::Body::Decision { data: Some(d), .. } => d.values.first().map(|v| v.round() as u64),
+                _ => None,
+            });
+            save.settings[inputs::METHOD] = json!(inputs::Method::of_a_new_hand(updates.sum()));
+        }
     }
     if save.game.is_null() {
-        let (setup, model) = crate::settings::hand_of(&save.settings)?;
         save.spell_out(&setup, &model);
     }
     Ok(std::borrow::Cow::Owned(save))

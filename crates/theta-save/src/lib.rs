@@ -19,7 +19,7 @@ pub mod next_hands;
 pub mod report;
 pub mod setup;
 
-pub use fingerprint::{fingerprint, with_the_list};
+pub use fingerprint::{fingerprint, of_a_save, with_the_list};
 
 use serde_json::{json, Value};
 use theta_preflop::betting::{Action, ActionKind, HandSetup};
@@ -232,7 +232,11 @@ impl Save {
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
         save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver, save.settings.get(inputs::KEY).unwrap_or(&Value::Null)));
-        save.settings[inputs::METHOD] = json!({"sampling": save.game["method"]["sampling"], "boards_per_showdown": solver.runouts(), "seed": solver.seed, "updates": solver.updates_for_a_file()});
+        save.settings[inputs::METHOD] = json!(inputs::Method::of(solver));
+        match &solver.stale {
+            Some(why) => save.settings[inputs::STALE] = json!(why),
+            None => drop(save.settings.as_object_mut().and_then(|s| s.shift_remove(inputs::STALE))),
+        }
         Ok(save)
     }
 

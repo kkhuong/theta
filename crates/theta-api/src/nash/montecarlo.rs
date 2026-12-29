@@ -682,19 +682,12 @@ pub(super) fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflo
     Output { json: json!({"engine": "monte_carlo", "estimate_only": true, "memory": memory_json(size, own, false, tables)}), text }
 }
 
-/// What the last run of a file's hand found, for an answer that deals nothing itself.
-pub(super) struct EarlierEv {
-    pub(super) ev: Vec<f64>,
-    /// The strategies are still those of that run (no reset): a file written now holds these EVs too.
-    pub(super) of_these_strategies: bool,
-}
-
 /// Samples, saves if asked to, and reports.
 pub(super) fn finish_monte_carlo(
     a: &McOptions,
     solver: theta_preflop::mc::McSolver,
     settings: Value,
-    earlier_ev: Option<EarlierEv>,
+    earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
 ) -> Result<Output, String> {
     finish_after_locks(a, solver, settings, earlier_ev, view, false)
@@ -705,15 +698,14 @@ fn finish_after_locks(
     a: &McOptions,
     mut solver: theta_preflop::mc::McSolver,
     settings: Value,
-    earlier_ev: Option<EarlierEv>,
+    earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
     nodelocks_on: bool,
 ) -> Result<Output, String> {
     crate::control::building_done();
     let iterations_before = solver.iterations;
-    let kept = earlier_ev.as_ref().filter(|e| e.of_these_strategies).map(|e| &e.ev[..]);
-    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on, kept)?;
-    report_monte_carlo(a, &solver, &settings, earlier_ev.map(|e| e.ev), view, iterations_before, sampled)
+    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on, earlier_ev.as_deref())?;
+    report_monte_carlo(a, &solver, &settings, earlier_ev, view, iterations_before, sampled)
 }
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
@@ -807,6 +799,7 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
         return Ok(());
     }
     mc_sample(a, solver, a.lock_after)?;
+    solver.changed_without_deals(session::NODELOCKED);
     for lock in &a.frequency_locks {
         apply_frequency_lock(solver, lock)?;
     }
@@ -837,7 +830,7 @@ pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::
 }
 
 /// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again. `earlier_ev`: the EVs a
-/// file keeps when this call changes nothing.
+/// file keeps when this call deals nothing over the whole tree.
 fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool, earlier_ev: Option<&[f64]>) -> Result<Sampled, String> {
     // A file that cannot be written is said before the sampling, not after it.
     for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
@@ -863,7 +856,8 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let mut unsaved = None;
     let write = |path: &String, viewer: bool| {
         let mut save = theta_save::Save::of_solver(&*solver, settings.clone())?;
-        if let Some(ev) = earlier_ev.filter(|_| !solved) {
+        // (What the answer shows; `stale` says where they are of earlier strategies.)
+        if let Some(ev) = earlier_ev.filter(|_| solver.iterations == 0) {
             save.state["eqpost"] = json!(ev);
         }
         if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
@@ -1026,6 +1020,7 @@ pub(super) fn report_monte_carlo(
         value["warnings"] = Value::Array(warnings);
     }
     super::leafnet::describe(settings, &solver.valuation.model, n, &mut value, &mut text);
+    session::say_stale(solver.stale.as_deref(), &mut value, &mut text);
     if let (Some(e), Some(m)) = (unsaved, value.as_object_mut()) {
         let warning = theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w}));
         text.push_str(&format!("warning: {warning}\n"));

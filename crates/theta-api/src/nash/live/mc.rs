@@ -29,7 +29,7 @@ use super::{find_session, register, registry, Command, Error, Shared, State};
 use theta_preflop::abstraction::AbstractionSet;
 use theta_preflop::mc::live::{deals, look, read_back};
 use theta_preflop::mc::{McSolver, Rng, Sampling};
-use theta_save::inputs::{without_ours, METHOD};
+use theta_save::inputs::{without_ours, Method};
 use theta_save::Save;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -89,14 +89,9 @@ fn settings_text_of(path: &str) -> Option<String> {
     theta_hrc::files::settings_text_of_file(path).ok()
 }
 
-/// How the hand is sampled, as its file would say it.
-fn method_of(solver: &McSolver) -> Value {
-    json!({"sampling": solver.method()["sampling"], "boards_per_showdown": solver.runouts(), "seed": solver.seed})
-}
-
-/// Sets how the hand is sampled: as its file says (`theta_save::inputs::Method`), else the defaults.
-fn as_sampled(solver: &mut McSolver, method: &Value) {
-    let (sampling, boards) = super::super::load::method_of(method);
+/// Sets how the hand is sampled: as its file says, else the defaults.
+fn as_sampled(solver: &mut McSolver, method: Option<Method>) {
+    let (sampling, boards) = method.map_or((None, None), |m| super::super::load::method_of(&m));
     solver.set_sampling(mc_sampling(sampling.unwrap_or_default()));
     solver.set_runouts(boards.unwrap_or(super::super::montecarlo::DEFAULT_RUNOUTS));
 }
@@ -110,7 +105,7 @@ fn open(path: &str) -> Result<McHand, String> {
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
     let (mut solver, told) = save.solver_told(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
-    as_sampled(&mut solver, &save.settings[METHOD]);
+    as_sampled(&mut solver, Method::among(&save.settings)?);
     Ok(McHand { solver, settings_text: settings_text_of(path), settings: save.settings, state: save.state, set, told })
 }
 
@@ -781,7 +776,7 @@ impl Worker {
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
         let earlier = equities(&hand.state, "eqpost");
-        a.keep_method(&method_of(&hand.solver));
+        a.keep_method(Some(Method::of(&hand.solver)));
         let options = a.options(equities(&hand.state, "eqpre"))?;
         let view = match (&hand.set, hand.solver.subtree()) {
             (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
@@ -864,7 +859,7 @@ impl Worker {
                     // file written during the run is written again from it.
                     let (abstraction, _) = abstraction_of(settings)?;
                     *solver = snapshot.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
-                    as_sampled(solver, &snapshot.settings[METHOD]);
+                    as_sampled(solver, Method::among(&snapshot.settings)?);
                     if self.since >= started {
                         if let Some(work) = self.work.clone() {
                             write(solver, settings, Some(state), &work, false, false)?;
@@ -887,8 +882,8 @@ impl Worker {
         // `load` writes the hand (which writes out every node) and then shows it as it is ...
         solver.write_out_all();
         let mut new_state = state_of(solver)?;
-        // (A run that changed nothing leaves the EVs of the last one, as `load` does.)
-        if !options.samples() && options.view.steps.is_empty() && a.reset == ResetArg::None {
+        // (A run that dealt nothing over the whole tree leaves the EVs of the last one, as `load` does.)
+        if solver.iterations == 0 {
             new_state["eqpost"] = state["eqpost"].clone();
         }
         let report = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), before, sampled).map(|mut out| {

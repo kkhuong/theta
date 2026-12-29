@@ -670,6 +670,7 @@ impl McSolver {
             run.batches += 1;
         }
         self.iterations += run.deals;
+        self.now_dealt(run.deals);
         (run, result)
     }
 }

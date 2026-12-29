@@ -19,7 +19,7 @@ pub(crate) fn write(solver: &mut Solver, settings: &Value, path: &str) -> Result
     check(path)?;
     let mut save = Save::of_enumerated(solver, settings.clone())?;
     if let Some(Exact { words, .. }) = &mut save.enumerated {
-        theta_study::models::preflop::for_a_file(&mut words["player_models"]);
+        words.player_models.as_mut().map(theta_study::models::preflop::for_a_file);
     }
     save.write_theta_file(path, Default::default())
 }
@@ -81,7 +81,8 @@ pub(crate) fn open(path: &str) -> Result<Opened, String> {
         info["notes"] = json!(told);
     }
     let exact = save.enumerated.as_ref().ok_or("a hand of the Monte Carlo engine")?;
-    if let Some(locks) = exact.words["nodelocks"].as_array().filter(|l| !l.is_empty()) {
+    let locks = &exact.words.nodelocks;
+    if !locks.is_empty() {
         info["nodelocks"] = json!(locks);
     }
     Ok(Opened { solver, settings: save.settings, info })

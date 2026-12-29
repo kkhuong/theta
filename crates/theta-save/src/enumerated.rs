@@ -8,6 +8,7 @@
 use crate::inputs::{self, Engine, Inputs};
 use crate::{fingerprint, Body, Save, SavedNode};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
 use theta_preflop::abstraction::sha256::Sha256;
@@ -25,11 +26,52 @@ const TOGETHER: usize = 32;
 /// Two values are the same up to this share of the larger.
 const SAME: f64 = 1e-6;
 
+/// What is said beside the numbers: every field there, null where there is nothing, and no other.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Words {
+    pub iterations: usize,
+    /// Of the call that made the hand.
+    pub seed: u64,
+    pub accuracy: Accuracy,
+    /// For whoever reads the file: the nodelocks themselves are in the numbers, and so is the read.
+    pub nodelocks: Vec<Nodelock>,
+    #[serde(deserialize_with = "inputs::named")]
+    pub trusted_read: Option<TrustedRead>,
+    /// What an answer says of the models under `models`.
+    #[serde(deserialize_with = "inputs::named")]
+    pub player_models: Option<Value>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Accuracy {
+    /// By seat, what the best response gains.
+    pub gains: Vec<f64>,
+    pub largest_gain: f64,
+    /// "largest gain".
+    pub accuracy_of: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Nodelock {
+    pub line: String,
+    /// By their place.
+    pub actions: Vec<usize>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TrustedRead {
+    pub trust: f64,
+    pub seats: Vec<usize>,
+}
+
 /// The numbers of a solve as they lie in the file, and what is said beside them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Exact {
-    /// `iterations`, `seed`, `accuracy`, `nodelocks`, `trusted_read`, `player_models`.
-    pub words: Value,
+    pub words: Words,
     /// A zstd frame and its length unpacked.
     frames: Vec<(Vec<u8>, u32)>,
 }
@@ -151,7 +193,7 @@ impl Exact {
 
     /// Puts the frames at `offset`; the words that go into the file.
     pub(crate) fn write<W: Write>(&self, save: &Save, w: &mut W, offset: &mut u64) -> Result<Value, String> {
-        let mut words = self.words.clone();
+        let mut words = json!(self.words);
         let sha256 = Self::sum(&save.settings, &save.state, &words, &self.frames);
         words["at"] = json!(*offset);
         words["frames"] = self.frames.iter().map(|(f, raw)| json!([f.len(), raw])).collect();
@@ -195,6 +237,7 @@ impl Exact {
         if sha256.as_str() != Some(&Self::sum(&index.settings, &index.state, &words, &read)) {
             return Err(damaged("they are damaged, or belong to another hand (another checksum)"));
         }
+        let words = Words::deserialize(words).map_err(|e| damaged(&e.to_string()))?;
         Ok(Some(Exact { words, frames: read }))
     }
 
@@ -234,19 +277,19 @@ impl Save {
         });
         let nodes = nodes.collect();
         let (ev, gains) = accuracy(solver)?;
-        let locks: Vec<Value> = (0..solver.nodes.len()).filter_map(|i| {
+        let nodelocks = (0..solver.nodes.len()).filter_map(|i| {
             let d = solver.nodes[i].decision()?;
             let actions: Vec<usize> = (0..d.children.len()).filter(|&a| solver.is_locked(i, a)).collect();
-            (!actions.is_empty()).then(|| json!({"line": solver.nodes[i].path_string(), "actions": actions}))
+            (!actions.is_empty()).then(|| Nodelock { line: solver.nodes[i].path_string(), actions })
         }).collect();
-        let words = json!({
-            "iterations": solver.iterations,
-            "seed": solver.seed,
-            "accuracy": {"gains": gains, "largest_gain": theta_runtime::gains::worst_gain(&gains)?, "accuracy_of": "largest gain"},
-            "nodelocks": locks,
-            "trusted_read": solver.trust().map(|(trust, seats)| json!({"trust": trust, "seats": seats})),
-            "player_models": solver.note.as_deref().map(serde_json::from_str::<Value>).transpose().map_err(|e| e.to_string())?,
-        });
+        let words = Words {
+            iterations: solver.iterations,
+            seed: solver.seed,
+            accuracy: Accuracy { largest_gain: theta_runtime::gains::worst_gain(&gains)?, gains, accuracy_of: "largest gain".into() },
+            nodelocks,
+            trusted_read: solver.trust().map(|(trust, seats)| TrustedRead { trust, seats: seats.to_vec() }),
+            player_models: solver.note.as_deref().map(serde_json::from_str::<Value>).transpose().map_err(|e| e.to_string())?,
+        };
         let mut tape = Writing::default();
         solver.state(&mut tape, false)?;
         tape.pack()?;
@@ -283,8 +326,8 @@ impl Save {
             return Err(damaged("the file has more numbers than the solve".into()));
         }
         solver.notes = self.notes.clone();
-        solver.seed = exact.words["seed"].as_u64().ok_or_else(|| damaged("the numbers of the solve name no seed".into()))?;
-        solver.note = Some(&exact.words["player_models"]).filter(|m| !m.is_null()).map(Value::to_string);
+        solver.seed = exact.words.seed;
+        solver.note = exact.words.player_models.as_ref().map(Value::to_string);
         // What is worth something else here than in the file: its own values stay.
         const WHY: &str = "The strategies were solved with the file's values, which stay; to solve with this Theta's, solve the hand again.";
         let shown = |v: f64| if matches!(solver.valuation.model, EquityModel::ChipEv { .. }) { solver.setup.grain.value(v) } else { v };
@@ -294,7 +337,7 @@ impl Save {
         let (ev, gains) = accuracy(&solver)?;
         let start = solver.start_equity()?;
         let scale = start.iter().fold(0.0f64, |m, v| m.max(v.abs())).max(f64::MIN_POSITIVE);
-        for (what, file, here) in [("the players' stacks before the hand", &self.state["eqpre"], &start), ("the strategies", &self.state["eqpost"], &ev), ("the best responses to them", &exact.words["accuracy"]["gains"], &gains)] {
+        for (what, file, here) in [("the players' stacks before the hand", &self.state["eqpre"], &start), ("the strategies", &self.state["eqpost"], &ev), ("the best responses to them", &json!(exact.words.accuracy.gains), &gains)] {
             let file: Vec<f64> = file.as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
             if file.len() != here.len() || file.iter().zip(here).any(|(a, b)| (a - b).abs() > SAME * scale) {
                 let list = |v: &[f64]| v.iter().map(|&v| shown(v).to_string()).collect::<Vec<_>>().join(", ");

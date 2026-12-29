@@ -75,7 +75,7 @@ opened in another storage, whose rounding is its own. A difference below 0.1 % o
 **The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: the poker game (`poker_game`, `betting`), board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions (for three and more: line, player, pot and actions, and before them the pot and each player's stack in whole millionths of a chip and the parts of a chip that are counted, i64 each); and of what the list says beside. A file from which this Theta would build another game is refused.
 What is computed for the ends is not in it: those functions differ in the last bit between machines. What it is computed from is. `pot_worth` says what each player has with the pot lost and won, with no more chips put in and all-in; where this Theta pays otherwise, the note on opening says so, with both numbers.
 Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the poker game, the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
-a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` has none until it is saved again.
+a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` gets its own when its `.theta` is written; one without is refused (until 2026-12-29: opened unasked).
 
 The list's part, for every kind of file (`theta-runtime/src/answers.rs`): SHA-256 over the 64 hex digits of the game's own fingerprint, then the bytes of the list (`settings.inputs`) without the fields below. So one fingerprint is one game: the same spot under chip EV and under ICM has two. Another unit is another fingerprint too, before and after the flop: the same hand typed in blinds and in chips has two. In bytes: an object is `{`, then its fields in the order of
 their names' bytes, each the name, a 0 and the value, then `}`; a field that is null is as one that is not there. A list is `[`, its values, `]`; a number `n` and its 64 bits (f64, little-endian); a text `s`, its bytes and a 0; `t` true, `f` false, `z` null in a list.
@@ -134,6 +134,13 @@ machine has the room. The set-aside spot's own settings, with the files it was n
 Such a file has a number for a name, never one made of the spot's, and what it says of its spot is compared with what was written (`aside.rs`): until 2026-12-25 "BTN vs BB" and "BTN_vs_BB" shared a file, and the first came back as the
 second. A ladder never writes over a step's tree in a folder it was given (`step-5-2.theta`). A spot opened from somebody's file keeps the `device` its reader opened it with. Not so yet: an answer of the solve cache is opened with the call's `device`, without its `threads`, `memory_mb`
 and `gpu_share`; the copy `postflop_exploit` solves aside (no file) has the spot's settings without `threads` and `memory_mb`.
+
+## One struct for what a file says
+
+What a file of a pot says beside its numbers is one struct, written and read by itself: `Contents` in `theta-study/src/spots/contents.rs` (two players) and in `theta-api/src/postflop/multiway/saving.rs` (three and more). The open spot
+of two players holds the part it has to remember, `Kept`, as it is: saving writes it, opening puts it back, so a new field in `Kept` is in the file and in the opened spot without a line in either. `resolve` (solve again from the start) has the same
+two halves as opening, `opening::read` and the build; which of the kept fields a spot solved again takes over is said field by field (`resolve::put_back`, `resolve::the_rest`), and a new one does not compile until it is there. A field that is
+missing is refused by its name, null where there is nothing. Before the flop: `InAFile` in `theta-save/src/inputs.rs`. The tests `every_kept_field_comes_back` and `kept_fields.rs` set every field away from a new spot's and compare by every way in.
 
 ## Everything that changes an answer, and where it is in the file
 
