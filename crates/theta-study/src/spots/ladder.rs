@@ -16,7 +16,7 @@
 
 use super::aim::Goal;
 use super::aside::Aside;
-use super::ladder_record::{num, Class, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
+use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::{describe_action, get, street_chips, grid_classes, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
@@ -171,7 +171,7 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
             }
             let combos: f64 = idx.iter().map(|&i| range[i]).sum();
             let strategy = (0..children.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &idx)).and_then(num)).collect();
-            grid.push((c, Class { combos: num(combos), strategy }));
+            grid.push((c, HandClass { combos: num(combos), strategy }));
         }
     }
     let mass = range.iter().filter(|x| x.is_finite()).sum();

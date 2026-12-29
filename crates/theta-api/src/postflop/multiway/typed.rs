@@ -238,7 +238,7 @@ pub(super) fn no_model(name: &str) -> String {
 
 impl Call {
     pub fn read(args: &Value) -> Result<Call, String> {
-        crate::parse(args)
+        theta_runtime::words::part(args).map_err(|e| format!("invalid arguments: {e}"))
     }
 
     pub fn equity(&self) -> Result<EquityArgs, String> {

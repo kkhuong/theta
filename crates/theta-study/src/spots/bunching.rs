@@ -513,17 +513,16 @@ pub fn seats_schema() -> Value {
 /// The `bunching` that a spot's `seats` say; None without them (or in a mode without bunching). An error: seats that no
 /// table has, or no way to tell the stacks' depth.
 pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
-    let given = spot.get("seats").filter(|s| !s.is_null()).cloned();
+    let given = match &spot["seats"] {
+        Value::Null => None,
+        v if v.is_object() => Some(theta_runtime::words::part::<Seats>(v).map_err(|e| format!("seats.{e}").replacen("seats.unknown", "seats: unknown", 1))?),
+        _ => return Err("seats: an object (oop, ip)".into()),
+    };
     let Some(s) = given.or_else(|| seats_of_table(spot)) else { return Ok(None) };
-    let s = s.as_object().ok_or("seats: an object (oop, ip)")?;
-    let known = seats_schema();
-    if let Some(k) = s.keys().find(|k| known["properties"].get(k.as_str()).is_none()) {
-        return Err(format!("seats: unknown field `{k}` ({})", known["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(", ")));
-    }
-    let text = |k: &str| s.get(k).and_then(Value::as_str);
-    let mut pot: Vec<&str> = match s.get("in_pot").and_then(Value::as_array) {
-        Some(v) => v.iter().map(|x| x.as_str().ok_or("seats.in_pot: seats")).collect::<Result<_, _>>()?,
-        None => vec![text("oop").ok_or("seats: oop and ip (or in_pot)")?, text("ip").ok_or("seats: oop and ip (or in_pot)")?],
+    let mut pot: Vec<&str> = match (&s.in_pot, &s.oop, &s.ip) {
+        (Some(v), ..) => v.iter().map(String::as_str).collect(),
+        (None, Some(oop), Some(ip)) => vec![oop, ip],
+        _ => return Err("seats: oop and ip (or in_pot)".into()),
     };
     let at = |x: &str| SEATS_9MAX.iter().position(|y| y.eq_ignore_ascii_case(x)).ok_or(format!("seats: unknown seat '{x}' ({})", SEATS_9MAX.join(" ")));
     for x in &pot {
@@ -544,9 +543,8 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
         }
         None => num(&spot["stack"]).ok_or("seats: the spot has no stack")?,
     } + pot_chips / pot.len() as f64;
-    let positive = |k: &str| s.get(k).and_then(Value::as_f64).filter(|x| *x > 0.0);
     let blinds = super::blinds::Blinds::of(spot)?;
-    let (depth, pot_bb) = match (positive("depth_bb"), blinds.named) {
+    let (depth, pot_bb) = match (s.depth_bb.filter(|x| *x > 0.0), blinds.named) {
         (Some(depth), false) => (depth, pot_chips * depth / stack),
         (depth, true) => (depth.unwrap_or(stack / blinds.big), pot_chips / blinds.big),
         // (A spot in chips read at the default blinds would take the charts of thousands of big blinds.)
@@ -555,7 +553,7 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
     let each_bb = pot_bb / pot.len() as f64;
     let first = pot[0];
     let last = pot[pot.len() - 1];
-    let players = s.get("players").and_then(Value::as_u64).or_else(|| {
+    let players = s.players.map(|n| n as u64).or_else(|| {
         // The tournament's table, where the spot has it: every seat, or the others beside the pot's.
         let list = |v: &Value| v.as_array().filter(|l| !l.is_empty()).map(Vec::len);
         let table = list(&spot["table"]["table_stacks"]).or(list(&spot["table_stacks"]));
@@ -568,25 +566,24 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
     }
     let mut out = json!({"default": "8max", "in_pot": pot, "depth_bb": (depth * 1e3).round() / 1e3});
     let m = out.as_object_mut().unwrap();
-    for (k, v) in [("players", players.map(|n| json!(n))), ("raiser", s.get("raiser").cloned()), ("left_out", s.get("left_out").cloned()), ("dead_sb", s.get("dead_sb").cloned())] {
-        if let Some(v) = v.filter(|v| !v.is_null()) {
+    for (k, v) in [("players", json!(players)), ("raiser", json!(s.raiser)), ("left_out", json!(s.left_out)), ("dead_sb", json!(s.dead_sb))] {
+        if !v.is_null() {
             m.insert(k.into(), v);
         }
     }
-    let kind = match text("pot_type").unwrap_or("auto") {
-        "auto" if s.contains_key("three_bettor") => "3bet",
-        "auto" if each_bb <= LIMPED_EACH_BB && !s.contains_key("raiser") => "limped",
-        "auto" if each_bb >= THREE_BET_EACH_BB => "3bet",
-        "auto" => "raised",
-        k @ ("limped" | "raised" | "3bet") => k,
-        _ => return Err("seats.pot_type: auto, limped, raised or 3bet".into()),
+    let kind = match s.pot_type.unwrap_or(PotType::Auto) {
+        PotType::Auto if s.three_bettor.is_some() => PotType::ThreeBet,
+        PotType::Auto if each_bb <= LIMPED_EACH_BB && s.raiser.is_none() => PotType::Limped,
+        PotType::Auto if each_bb >= THREE_BET_EACH_BB => PotType::ThreeBet,
+        PotType::Auto => PotType::Raised,
+        said => said,
     };
     match kind {
-        "limped" => {
+        PotType::Limped => {
             m.insert("limped".into(), json!(true));
         }
-        "3bet" => {
-            m.insert("three_bettor".into(), json!(text("three_bettor").unwrap_or(last)));
+        PotType::ThreeBet => {
+            m.insert("three_bettor".into(), json!(s.three_bettor.as_deref().unwrap_or(last)));
         }
         _ => {}
     }
@@ -618,13 +615,13 @@ pub(super) fn two_seats(typed: Option<&super::SolveArgs>) -> crate::worst_gain::
 
 /// The `seats` of a spot whose tournament table says where the players sit (`table.table_stacks` with `table.seats`, or 3-way
 /// `table_stacks` with every player's `seat`) and that names its blinds: they turn the folded players on by themselves, at a depth nobody guessed.
-fn seats_of_table(spot: &Value) -> Option<Value> {
+fn seats_of_table(spot: &Value) -> Option<Seats> {
     super::blinds::Blinds::of(spot).ok().filter(|b| b.named)?;
     let (stacks, places): (_, Vec<usize>) = match spot["players"].as_array() {
         Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64().map(|s| s as usize)).collect::<Option<Vec<_>>>()?),
         None => (spot["table"]["table_stacks"].as_array()?, serde_json::from_value(spot["table"]["seats"].clone()).ok()?),
     };
-    Some(json!(at_the_table(stacks.len(), &places)?))
+    at_the_table(stacks.len(), &places)
 }
 
 /// Who sits at the places `places` of a table of `n`, in preflop order, the big blind last.

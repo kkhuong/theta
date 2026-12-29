@@ -189,6 +189,9 @@ impl Many {
         if meta["method"]["algorithm"] == "mccfr" && meta["method"].get("random_state").is_none() {
             return Err(said::file_version(Some(false)).text("saved by an earlier Theta, before files kept where the random numbers of mccfr stand (method.random_state): solve the spot again"));
         }
+        if meta["suit_twins"] != "equal" {
+            return Err(said::file_version(Some(false)).text("saved by a theta from before 2026-12-24 (suit_twins), whose 3-way solves with suits reduced could be wrong: solve the spot again"));
+        }
         read(meta, |t: &Many| {
             kind(t.kind, Kind::Multiway, t.planes)?;
             if t.compressed != (t.storage == ManyStorage::Sixteen) {

@@ -1433,15 +1433,15 @@ mod tests {
             assert!(set.contains(&format!("r:0:b30:c:{card}:b60")) && set.contains(&format!("r:0:b30:c:{card}:c:b90")), "{set:?}");
             let mut out = std::io::Cursor::new(vec![]);
             save(&g, "{}", &mut out, Options::default()).unwrap();
-            let open = |change: &dyn Fn(&mut serde_json::Value)| {
+            let open = |change: &dyn Fn(&mut TwoPlayers)| {
                 let mut back = make();
                 let mut file = std::io::Cursor::new(out.get_ref().clone());
                 let mut index = Index::read(&mut file).unwrap();
-                change(&mut index.meta);
+                change(&mut index.words);
                 install_from(&mut back, &mut file, index, false).map(|_| back)
             };
             assert_eq!(open(&|_| ()).unwrap().problem_fingerprint(), g.problem_fingerprint(), "{iso}");
-            assert!(open(&|m| m["incentives"][0]["line"] = "b31-c".into()).is_err());
+            assert!(open(&|w| w.incentives[0].line = "b31-c".into()).is_err());
         }
     }
 }

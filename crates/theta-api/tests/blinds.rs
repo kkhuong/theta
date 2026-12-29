@@ -83,7 +83,7 @@ fn a_file_opens_in_the_blinds_of_its_list() {
         };
         for f in [&(|s: &mut Value| (s["inputs"]["small_blind"], s["inputs"]["big_blind"]) = (json!(2), json!(5))) as &dyn Fn(&mut Value), &|s| {
             (s["inputs"]["small_blind"], s["inputs"]["big_blind"]) = (json!(2), json!(5));
-            ["small_blind", "big_blind"].iter().for_each(|k| drop(s["spot"].as_object_mut().unwrap().shift_remove(*k)));
+            ["small_blind", "big_blind"].iter().for_each(|k| s["spot"][*k] = Value::Null);
         }] {
             let o = changed(f).unwrap();
             assert_eq!((&o["spot"]["small_blind"], &o["spot"]["big_blind"]), (&json!(2.0), &json!(5.0)), "{solve}");

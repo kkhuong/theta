@@ -140,7 +140,7 @@ pub(super) struct Reply {
     pub grid: Grid,
 }
 
-pub(super) type Grid = Vec<(String, Class)>;
+pub(super) type Grid = Vec<(String, HandClass)>;
 
 mod in_order {
     use super::*;
@@ -151,13 +151,13 @@ mod in_order {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Grid, D::Error> {
         let grid = serde_json::Map::deserialize(d)?;
-        grid.into_iter().map(|(name, c)| Class::deserialize(c).map(|c| (name, c))).collect::<Result<_, _>>().map_err(D::Error::custom)
+        grid.into_iter().map(|(name, c)| HandClass::deserialize(c).map(|c| (name, c))).collect::<Result<_, _>>().map_err(D::Error::custom)
     }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Class {
+pub(super) struct HandClass {
     #[serde(deserialize_with = "named")]
     pub combos: Option<f64>,
     pub strategy: Vec<Option<f64>>,

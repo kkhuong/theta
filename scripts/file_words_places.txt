@@ -16,7 +16,7 @@ crates/theta-cli/src/main.rs | 2 | call: arguments the program makes
 crates/theta-hrc/src/edit.rs | 2 | hrc: HRC's own words, of an .hrcz
 crates/theta-hrc/src/format.rs | 1 | hrc: HRC's own words, of an .hrcz
 crates/theta-hrc/src/settings.rs | 15 | hrc: HRC's own words, of an .hrcz
-crates/theta-postflop/src/file_words.rs | 2 | module: the top words of a postflop file (TwoPlayers, Many)
+crates/theta-postflop/src/file_words.rs | 3 | module: the top words of a postflop file (TwoPlayers, Many)
 crates/theta-postflop/src/multiway/save.rs | 3 | module: puts the settings and the game in words beside them, and hands the settings on
 crates/theta-postflop/src/save.rs | 3 | module: puts the settings and the game in words beside them, and hands the settings on
 crates/theta-runtime/src/file_notes.rs | 9 | module: the words every file has of its solve (Said), what is new, the machines
