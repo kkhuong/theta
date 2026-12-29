@@ -24,7 +24,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     let on_gpu = device != "cpu";
     let algorithm = match spot.fast {
         true => spot.engine.cfr_variant().ok().map(|v| v.name().to_string()),
-        false => spot.kept.spec["algorithm"].as_str().map(String::from),
+        false => spot.kept.typed.as_ref().and_then(|a| a.algorithm.clone()),
     };
     let stretch = theta_runtime::file_notes::Stretch {
         gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
@@ -39,7 +39,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         device,
     };
     // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
-    let asked = spot.kept.spec["device"].as_str().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let asked = spot.kept.typed.as_ref().and_then(|a| a.device.as_deref()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
     let refused = match run["gpu_failure"]["error"].as_str() {
         Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
         None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),
@@ -82,11 +82,9 @@ pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, S
 pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
     let spot = get(handle).ok()?;
     let spot = spot.lock().unwrap();
-    let mut settings = json!({"spot": spot.kept.spec, "mode": spot.kept.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules())});
-    if let Some(p) = &spot.payoffs {
-        settings["payoffs"] = p.in_words();
-    }
-    spot.engine.with_game(|g| (theta_postflop::save::named(g, &settings), g.notes.tournament.clone())).ok()
+    let mode = spot.kept.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules());
+    let settings = theta_postflop::file_words::Caller::beside(&json!({"spot": spot.kept.typed.as_ref().map(|a| a.said())}), spot.payoffs.as_ref().map(|p| p.in_words()), None, mode, Value::Null);
+    spot.engine.with_game(|g| theta_postflop::save::named(g, &settings).map(|w| (w, g.notes.tournament.clone()))).ok()?.ok()
 }
 
 /// What the spot's file says of itself: full or strategies only, the machines it was solved on, changes of method, the tournament.

@@ -113,7 +113,7 @@ fn a_file_carries_nothing_of_its_writers_machine() {
             assert!(!text.contains(word), "{ext}: {word} in {text}");
         }
         let open = load_spot(&file, false, false, None).unwrap();
-        assert!(!open.device.strict && open.kept.spec.get("device").is_none(), "{ext}");
+        assert!(!open.device.strict && open.kept.typed.unwrap().device.is_none(), "{ext}");
     }
     // What a program that writes them would put there.
     let file = d.join("older.theta").to_string_lossy().into_owned();
@@ -121,8 +121,8 @@ fn a_file_carries_nothing_of_its_writers_machine() {
     let mut meta = theta_postflop::save::Index::read(&mut std::fs::File::open(good).unwrap()).unwrap().settings().clone();
     (meta["spot"]["device"], meta["spot"]["gpu_share"]) = (json!("gpu_only"), json!(0.5));
     spot.engine.save_native(&file, &meta.to_string(), false).unwrap();
-    let open = load_spot(&file, false, false, None).unwrap();
-    assert!(!open.device.strict && open.kept.spec.get("device").is_none() && open.kept.spec.get("gpu_share").is_none());
+    let e = load_spot(&file, false, false, None).map(drop).unwrap_err();
+    assert!(e.contains("a setting this Theta does not know (device)"), "{e}");
 }
 
 /// A ladder's copy goes through a file, and is this user's spot all the same: what they asked of their machine comes with it, which the file does not say.
@@ -133,10 +133,11 @@ fn a_copy_made_in_the_session_keeps_what_its_user_asked_of_the_machine() {
         (a.threads, a.memory_mb, a.low_memory) = (Some(3), Some(4000.0), Some(false));
         let (mut spot, _) = build_and_solve(&a, None).unwrap();
         // (As asked where there is a GPU.)
-        (spot.kept.spec["device"], spot.kept.spec["gpu_share"]) = (json!(device), json!(0.25));
+        let typed = spot.kept.typed.as_mut().unwrap();
+        (typed.device, typed.gpu_share) = (Some(device.into()), Some(0.25));
         let (copy, ..) = ladder::private_copy(&mut spot).unwrap();
         for k in ["device", "gpu_share", "low_memory", "storage"] {
-            assert_eq!(copy.kept.spec[k], spot.kept.spec[k], "{device}: {k}");
+            assert_eq!(copy.kept.typed.as_ref().unwrap().said().get(k), spot.kept.typed.as_ref().unwrap().said().get(k), "{device}: {k}");
         }
         assert_eq!((copy.threads, copy.memory_mb, copy.device.strict), (3, Some(4000.0), device == "gpu_only"), "{device}");
     }

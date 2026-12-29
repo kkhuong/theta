@@ -248,7 +248,8 @@ pub fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f
 }
 
 /// How the model's numbers are put on the solved strategy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Fit {
     /// Folds by smallest EV loss, bets and raises by one factor ([`fit_folds`]).
     Folds,

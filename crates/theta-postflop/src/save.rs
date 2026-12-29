@@ -33,6 +33,7 @@
 //! `hands` bits: the hands that do not learn (`NodeExtra::frozen`, from a `.cfr` with some hands of a decision locked). Without the predictions a loaded solve went
 //! on as if its last iteration had predicted nothing.
 
+use crate::file_words::{self, Answer, Bonus, Caller, Layout, Method, Trusted, TwoPlayers};
 use crate::kernel::Aux;
 use crate::solver::Game;
 use crate::tree::{Node, NodeLock};
@@ -43,7 +44,8 @@ const KIND_F32: u32 = 1;
 const KIND_PACKED: u32 = 2;
 const KIND_STRATEGY16: u32 = 3;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Precision {
     /// Everything the solver keeps: lossless.
     F32,
@@ -477,64 +479,40 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         let stored = stored::pack(&planes(&raw), options.level)?;
         Ok((stored, places, raw.len() as u32))
     };
-    let meta = serde_json::json!({
-        "format": "theta-save", "kind": "postflop",
-        "precision": if options.precision == Precision::F32 { "f32" } else { "strategy16" },
-        "decisions": list.len(), "chunks": groups.len(), "planes": true,
-        "isomorphic": game.is_isomorphic(), "compressed": game.is_compressed(), "iteration": game.iteration,
-        "writer": concat!("theta-postflop ", env!("CARGO_PKG_VERSION")),
-        "settings": settings,
-    });
-    let mut meta = meta;
+    let caller = Caller::of(&settings)?;
     // How the game was built ([`Built`], read by whoever opens the file). A new storage or tree shape gets its word here, a row in the
     // round-trip test (theta-study `spots/round_trip_tests.rs`) and a file in its fixtures (docs/reference/saves.md).
     // Everything by its name, also what is the default today: a file leaves nothing to the defaults of the day it is opened.
     let storage = game.storage_name();
-    meta["storage"] = storage.into();
-    meta["written_as"] = match (options.precision, storage) {
+    let written_as = match (options.precision, storage) {
         (Precision::Strategy16, _) => "average strategies in 16 bits",
         (_, "16bit") => "16-bit regrets and sums with their scales",
         (_, "compact" | "compact_avg") => "the f32 numbers the storage's codes stand for",
         _ => "f32 regrets and sums",
-    }
-    .into();
-    meta["dead_rivers"] = game.has_dead_rivers().into();
-    // None: no averages (nothing solved yet, or a last iterate).
-    // Nor where the averages are of no power of t: Pio's algorithms, the predictive variants (the weight of a .cfr's note, too).
-    let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && pio(&meta["settings"]).is_none() && game.kernel_options().variant.averaging().is_some();
-    meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
-    // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it.
-    meta["averages_restart"] = game.averages_restart().into();
-    // The bonuses on actions (`Game::set_incentives`), by decision.
-    let bonuses = |(line, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"line": line, "per_action": a.incentives()?}));
-    // The trusted read (`Game::set_trust`), `hero` by his place in the order the players act.
-    meta["trusted_read"] = game.trust().map_or("none".into(), |(hero, trust)| {
-        serde_json::json!({"hero": hero, "trust": trust})
-    });
-    meta["incentives"] = list.iter().filter_map(bonuses).collect();
-    meta["game"] = named(game, &meta["settings"]);
-    // How it is solved: what a solve that goes on goes by. (A report has these words in `game`.)
-    meta["method"] = METHOD.iter().map(|k| (k.to_string(), meta["game"].as_object_mut().and_then(|g| g.remove(*k)).unwrap_or_default())).collect::<serde_json::Map<_, _>>().into();
-    if let Some(s) = meta["settings"].as_object_mut() {
-        // (In the game's words now.)
-        ["payoffs", "mode", "table"].iter().for_each(|k| drop(s.remove(*k)));
-    }
-    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
-    meta["layout"] = layout(game, options.precision);
-    meta["fingerprint"] = with_the_list(&fingerprint(game, &list), &meta["settings"]["inputs"]).into();
+    };
+    let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && caller.pio().is_none() && game.kernel_options().variant.averaging().is_some();
+    let mut words = TwoPlayers {
+        format: file_words::Format::Save, kind: file_words::Kind::Postflop, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
+        isomorphic: game.is_isomorphic(), compressed: game.is_compressed(), iteration: game.iteration, writer: concat!("theta-postflop ", env!("CARGO_PKG_VERSION")).into(),
+        storage: storage.into(), written_as: written_as.into(), dead_rivers: game.has_dead_rivers(),
+        averaging: averages.then(|| game.averaging()), averages_restart: game.averages_restart(),
+        trusted_read: game.trust().map_or(Trusted::No(file_words::Nobody::None), |(hero, trust)| Trusted::By { hero, trust }),
+        incentives: list.iter().filter_map(|(line, a)| Some(Bonus { line: line.clone(), per_action: a.incentives()?.to_vec() })).collect(),
+        method: method(game, &caller), layout: layout(game, options.precision), fingerprint: with_the_list(&fingerprint(game, &list), &caller.inputs),
+    };
     if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
         // Read from a small file and not solved since: the names are those of the solve the strategies came from.
         if options.precision == Precision::F32 {
-            meta["written_as"] = "strategies alone, as f32 sums: no regrets of a solve".into();
+            words.written_as = "strategies alone, as f32 sums: no regrets of a solve".into();
         }
-        for k in ["storage", "averaging"] {
-            meta[k] = solve[k].clone();
-        }
-        for k in ["algorithm", "answer", "pruning"] {
-            meta["method"][k] = solve[k].clone();
-        }
+        (words.storage, words.averaging, words.method) = (solve.storage.clone(), solve.averaging, solve.method.clone());
     }
-    let more = meta["settings"].as_object_mut().and_then(|s| s.remove("summary")).unwrap_or_default();
+    let mut meta = serde_json::json!(words);
+    // (A report has the words of the method in `game`.)
+    meta["game"] = in_words(game, &caller);
+    meta["settings"] = Caller::taken_out(settings);
+    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
+    let more = caller.summary;
     let summary = serde_json::to_vec(&stored::summary(&meta, &more)).map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| e.to_string();
     let mut offset = stored::header::begin(&mut w, &summary)?;
@@ -576,7 +554,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
 }
 
 /// How the records lie in the file, in the file's own words: another program can read it by them (the bytes are in this module's comment).
-fn layout(game: &Game, precision: Precision) -> serde_json::Value {
+fn layout(game: &Game, precision: Precision) -> Layout {
     use serde_json::json;
     let hands = |p: usize| game.t.hands[p].iter().map(|&(a, b)| format!("{}{}", crate::cards::card_str(a), crate::cards::card_str(b))).collect::<Vec<_>>().join(" ");
     let numbers = if precision == Precision::Strategy16 {
@@ -586,28 +564,23 @@ fn layout(game: &Game, precision: Precision) -> serde_json::Value {
     } else {
         json!(["regrets: f32", "sums: f32"])
     };
-    json!({
-        "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
-        "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path",
-        "record": ["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 1 node locked, 2 strategy lock follows, 4 predictions follow, 8 steps follow, 16 a trusted read's free player follows, 32 hands that do not learn follow"],
-        "numbers": numbers,
-        "after_the_numbers": ["2: lock strategy (f32) and a bit per hand", "4: predictions (f32)", "8: steps (f32, 2 x hands)", "16: his regrets and sums (f32; strategies alone: his strategy, u16)", "32: a bit per hand"],
-        "order": "by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large",
-        "answer": "the average strategy: a hand's sums divided by their total",
-        "paths": "a line of play, empty at the root: x check, c call, f fold, bN a bet or raise to N chips on this street (an all-in too), joined by -; /7h a card, which begins the next street",
-        "players": ["out of position", "in position"],
-        "hands": [hands(0), hands(1)],
-    })
+    Layout {
+        chunks: json!("zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth"),
+        directory: json!("zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path"),
+        record: json!(["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 1 node locked, 2 strategy lock follows, 4 predictions follow, 8 steps follow, 16 a trusted read's free player follows, 32 hands that do not learn follow"]),
+        numbers,
+        after_the_numbers: json!(["2: lock strategy (f32) and a bit per hand", "4: predictions (f32)", "8: steps (f32, 2 x hands)", "16: his regrets and sums (f32; strategies alone: his strategy, u16)", "32: a bit per hand"]),
+        order: json!("by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large"),
+        answer: json!("the average strategy: a hand's sums divided by their total"),
+        paths: json!("a line of play, empty at the root: x check, c call, f fold, bN a bet or raise to N chips on this street (an all-in too), joined by -; /7h a card, which begins the next street"),
+        players: json!(["out of position", "in position"]),
+        hands: vec![hands(0), hands(1)],
+    }
 }
 
 /// A line of a file's settings as the engine's operations name it.
 pub fn own_name(line: &str) -> Result<String, String> {
     crate::line::from_file(line).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("a line of the file cannot be read: {e}")))
-}
-
-/// The one of Pio's algorithms the settings name; None: theta's own.
-fn pio(settings: &serde_json::Value) -> Option<&str> {
-    settings["spot"]["algorithm"].as_str().filter(|a| *a != "theta").map(|a| if a == "auto" { "pio_auto" } else { a })
 }
 
 impl Game {
@@ -645,13 +618,24 @@ impl Game {
     }
 }
 
-/// The words of `method`: the variant of CFR or Pio's algorithm by the name a call gives it, regrets left out while they are far below 0, whether the
-/// answer is the average or the last iterate.
-const METHOD: [&str; 3] = ["algorithm", "pruning", "answer"];
+fn method(game: &Game, caller: &Caller) -> Method {
+    let k = game.kernel_options();
+    let answer = if k.last_iterate { Answer::LastIterate } else { Answer::Average };
+    Method { algorithm: caller.pio().unwrap_or(k.variant.name()).into(), pruning: k.prune.is_some(), answer }
+}
 
-/// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
+/// The game in words with how it is solved, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
 /// `settings.payoffs` is the payoff model spelled out by the caller (this crate knows its values only).
-pub fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
+pub fn named(game: &Game, settings: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let caller = Caller::of(settings)?;
+    let (mut game_in_words, method) = (in_words(game, &caller), serde_json::json!(method(game, &caller)));
+    if let (Some(g), serde_json::Value::Object(m)) = (game_in_words.as_object_mut(), method) {
+        g.extend(m);
+    }
+    Ok(game_in_words)
+}
+
+fn in_words(game: &Game, caller: &Caller) -> serde_json::Value {
     use serde_json::json;
     let c = &game.cfg;
     let cards = |b: &[crate::cards::Card]| b.iter().map(|&x| crate::cards::card_str(x)).collect::<String>();
@@ -661,19 +645,17 @@ pub fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
         let street = ["flop", "turn", "river"][r.street.min(2)];
         json!({"street": street, "cards": dealt, "line": r.line, "spr": r.spr, "players": [r.sizes[0].as_ref().map(menu), r.sizes[1].as_ref().map(menu)]})
     }).collect();
-    let k = game.kernel_options();
-    let equity = Some(&settings["payoffs"]).filter(|p| p.is_object()).unwrap_or(&settings["spot"]["equity"]);
     json!({
         "players": 2, "board": cards(&c.board), "pot": c.pot, "effective_stack": c.eff_stack,
-        // The players' own stacks and the others' at the table, which tournament payoffs go by (`settings.table`, the caller's).
-        "table": if settings["table"].is_object() { settings["table"].clone() } else { "none".into() },
+        // The players' own stacks and the others' at the table, which tournament payoffs go by (the caller's).
+        "table": caller.table.clone().unwrap_or("none".into()),
         "bets": c.sizes.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
         "runout_rules": rules, "bets_and_raises_per_street": c.cap, "chip_unit": c.chip_unit, "allin_threshold": c.allin_threshold, "allin_commit": c.allin_commit,
         "caps": {"max_bet": c.caps.max_bet, "max_bet_total": c.caps.max_bet_total, "max_raises": c.caps.max_raises, "bet_increment": c.caps.bet_increment, "min_bet": c.caps.min_bet},
         "rake": {"fraction": game.rake_fraction, "cap": Some(game.rake_cap).filter(|x| x.is_finite()), "folds": game.rake_folds},
-        "payoffs": if equity.is_object() { equity.clone() } else { json!({"model": if game.payoff.is_some() { "table" } else { "chip_ev" }}) },
+        "payoffs": caller.paid().cloned().unwrap_or_else(|| json!({"model": if game.payoff.is_some() { "table" } else { "chip_ev" }})),
         "bunching": game.bunching().map_or("none".into(), |b| format!("{:?}", b.method).to_lowercase()),
-        "mode": settings["mode"], "algorithm": pio(settings).unwrap_or(k.variant.name()), "pruning": k.prune.is_some(), "answer": if k.last_iterate { "last iterate" } else { "average" },
+        "mode": caller.mode,
     })
 }
 
@@ -720,8 +702,11 @@ impl Game {
 
 /// A postflop save's directory; [`Index::decision`] reads one decision's chunk.
 pub struct Index {
-    /// The meta, with `settings` (what the game is rebuilt from), `isomorphic`, `compressed`,
-    /// `iteration`, `precision`.
+    /// What the file says of its numbers.
+    pub words: TwoPlayers,
+    /// Its notes say so, or its opener takes no more.
+    only_strategies: bool,
+    /// All it says, for the readers of the rest (`file_words`).
     pub meta: serde_json::Value,
     /// Decision paths in file order.
     pub paths: Vec<String>,
@@ -730,6 +715,14 @@ pub struct Index {
     cache: Option<(u32, Vec<u8>)>,
     /// The user's own text and tags; or why they cannot be read.
     pub remarks: Result<stored::header::Remarks, String>,
+}
+
+/// Of the solve the strategies of a file of strategies came from.
+#[derive(Clone, Debug)]
+pub(crate) struct SolvedAs {
+    storage: String,
+    averaging: Option<u8>,
+    method: Method,
 }
 
 /// One decision as stored.
@@ -769,53 +762,48 @@ impl Decision {
 
 impl Index {
     /// The trusted read the game was solved with: the player who trusts it (0 OOP, 1 IP) and how much.
-    pub fn trusted_read(&self) -> Result<Option<(usize, f64)>, String> {
-        let t = &self.meta["trusted_read"];
-        if t == "none" {
-            return Ok(None);
-        }
-        match (t["hero"].as_u64(), t["trust"].as_f64()) {
-            (Some(hero @ 0..=1), Some(p)) => Ok(Some((hero as usize, p))),
-            _ => Err(theta_runtime::fault::said::file_unreadable("This file").text("the file's trusted read cannot be read")),
+    pub fn trusted_read(&self) -> Option<(usize, f64)> {
+        match self.words.trusted_read {
+            Trusted::No(_) => None,
+            Trusted::By { hero, trust } => Some((hero, trust)),
         }
     }
 
     /// Whether the file holds strategies and no regrets: written small, or such a file saved again in f32.
     pub fn strategies_only(&self) -> bool {
-        self.meta["contents"] == "strategy"
+        self.only_strategies
     }
 
     /// The storage it was solved in, one of [`STORAGES`].
     pub fn storage(&self) -> &str {
-        self.meta["storage"].as_str().unwrap_or_default()
+        &self.words.storage
     }
 
     /// The decisions with bonuses on their actions.
     pub fn bonuses(&self) -> Vec<&str> {
-        self.meta["incentives"].as_array().into_iter().flatten().filter_map(|b| b["line"].as_str()).collect()
+        self.words.incentives.iter().map(|b| b.line.as_str()).collect()
     }
 
-    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`). None: it holds no averages (nothing solved yet, a
-    /// last iterate), or averages of no power of t.
+    /// The averaging weight's exponent the file's averages were built with. None: it holds no averages, or averages of no power of t.
     pub fn averaging(&self) -> Option<u8> {
-        self.meta["averaging"].as_u64().filter(|_| self.meta["iteration"] != 0).map(|g| g as u8)
+        self.words.averaging.filter(|_| self.words.iteration != 0)
     }
 
     /// How it was solved: the name of the variant of CFR or of Pio's algorithm, and whether regrets far below 0 are left out.
     pub fn method(&self) -> (&str, bool) {
-        (self.meta["method"]["algorithm"].as_str().unwrap_or_default(), self.meta["method"]["pruning"] == true)
+        (&self.words.method.algorithm, self.words.method.pruning)
     }
 
     /// How the game was built, as the file says.
     pub fn built(&self) -> Result<Built, String> {
         let viewing = self.strategies_only();
-        let name = self.meta["storage"].as_str().unwrap_or_default();
+        let name = self.words.storage.as_str();
         let storage = *STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
             theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this Theta knows: a newer version made it; update Theta"))
         })?;
-        let anywhere = viewing || self.meta["iteration"] == 0;
+        let anywhere = viewing || self.words.iteration == 0;
         let averages = !anywhere && !["low_memory", "compact"].contains(&storage);
-        Ok(Built { isomorphic: self.meta["isomorphic"] == true, dead_rivers: self.dead_rivers(), storage: (!viewing).then_some(storage), averages, anywhere })
+        Ok(Built { isomorphic: self.words.isomorphic, dead_rivers: self.dead_rivers(), storage: (!viewing).then_some(storage), averages, anywhere })
     }
 
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
@@ -830,25 +818,9 @@ impl Index {
             c = t;
             Ok(h)
         };
-        theta_runtime::file_notes::needs(&meta)?;
-        // What opening goes by: nothing of it is guessed below where a file leaves it out.
-        let there: [(&str, fn(&serde_json::Value) -> bool); 10] = [
-            ("contents", |v| v == "full" || v == "strategy"),
-            ("storage", |v| v.is_string()),
-            ("isomorphic", |v| v.is_boolean()),
-            ("dead_rivers", |v| v.is_boolean()),
-            ("iteration", |v| v.is_u64()),
-            ("averages_restart", |v| v.is_boolean()),
-            ("averaging", |v| v.is_null() || v.as_u64().is_some_and(|g| g <= 16)),
-            ("incentives", |v| v.is_array()),
-            ("trusted_read", |v| !v.is_null()),
-            ("method", |v| v["algorithm"].is_string() && v["pruning"].is_boolean()),
-        ];
-        if let Some((k, _)) = there.iter().find(|(k, is)| meta.get(*k).is_none_or(|v| !is(v))) {
-            return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say its {k}, or says it in a way this Theta cannot read: it is damaged")));
-        }
-        let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
-        let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
+        theta_runtime::file_notes::whole(&meta)?;
+        let words = TwoPlayers::read(&meta)?;
+        let (n, m) = (words.decisions, words.chunks);
         let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
         for _ in 0..m {
             let e = take(16)?;
@@ -868,12 +840,12 @@ impl Index {
             paths.push(line.into());
         }
         stored::in_order(&chunks, &places, None)?;
-        Ok(Index { meta, paths, chunks, places, cache: None, remarks })
+        Ok(Index { only_strategies: theta_runtime::file_notes::Notes::read(&meta).strategy_only, words, meta, paths, chunks, places, cache: None, remarks })
     }
 
     /// Whether the file was saved from a game with dead-card rivers (`Game::has_dead_rivers`).
     pub fn dead_rivers(&self) -> bool {
-        self.meta["dead_rivers"] == true
+        self.words.dead_rivers
     }
 
     /// The settings the game was saved with (the caller rebuilds the game from them).
@@ -1122,7 +1094,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
 /// [`install`] of the strategies alone, to study a full file where its regrets do not fit: into any storage, as a file of strategies.
 pub fn install_strategies<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let mut index = Index::read(r)?;
-    index.meta["contents"] = "strategy".into();
+    index.only_strategies = true;
     install_from(game, r, index, true)
 }
 
@@ -1131,7 +1103,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     game.verify_twins()?;
     // A parked low-memory game keeps its regrets in `strat_sum`: back where `install_one` looks for them.
     game.unpark_last_iterate();
-    if index.meta["isomorphic"].as_bool() != Some(game.is_isomorphic()) {
+    if index.words.isomorphic != game.is_isomorphic() {
         return Err("the file was saved from a game with the other isomorphism setting".into());
     }
     if index.dead_rivers() != game.has_dead_rivers() {
@@ -1151,7 +1123,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         let inst = instances(game);
         let nodes = decisions(game, &inst);
         // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
-        if index.meta["layout"]["hands"] != layout(game, Precision::F32)["hands"] {
+        if index.words.layout.hands != layout(game, Precision::F32).hands {
             return Err(theta_runtime::fault::said::file_version(Some(true)).text("the file has its hands in another order than this Theta: update Theta"));
         }
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
@@ -1163,9 +1135,9 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
                 index.paths.len(), nodes.len()
             )));
         }
-        let here = with_the_list(&fingerprint(game, &nodes), &index.meta["settings"]["inputs"]);
-        if index.meta["fingerprint"] != here {
-            return Err(theta_runtime::fault::said::file_tree().text(theta_runtime::answers::another("game", &here, &index.meta["fingerprint"])));
+        let here = with_the_list(&fingerprint(game, &nodes), &Caller::of(index.settings())?.inputs);
+        if index.words.fingerprint != here {
+            return Err(theta_runtime::fault::said::file_tree().text(theta_runtime::answers::another("game", &here, &index.words.fingerprint.as_str().into())));
         }
         let mut chunk = 0;
         while chunk < index.chunks.len() {
@@ -1190,17 +1162,12 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             }
         }
     }
-    if let Some(iteration) = index.meta["iteration"].as_u64() {
-        game.iteration = iteration as u32;
-        // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
-        game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
-        game.set_averages_restart(index.meta["averages_restart"] == true);
-    }
-    game.strategies_of = index.strategies_only().then(|| {
-        let (m, g) = (&index.meta, &index.meta["method"]);
-        let solve = serde_json::json!({"storage": m["storage"], "averaging": m["averaging"], "algorithm": g["algorithm"], "answer": g["answer"], "pruning": g["pruning"]});
-        (game.iteration, solve)
-    });
+    let words = &index.words;
+    game.iteration = words.iteration;
+    // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
+    game.set_averaging(Some(words.averaging.unwrap_or(crate::solver::averaging::DEFAULT)));
+    game.set_averages_restart(words.averages_restart);
+    game.strategies_of = index.strategies_only().then(|| (game.iteration, SolvedAs { storage: words.storage.clone(), averaging: words.averaging, method: words.method.clone() }));
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut chunk = 0usize;
     let mut failed: Option<String> = None;
@@ -1242,23 +1209,20 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     }
     let aux = kept.iter().any(|x| !x.0.is_empty()).then(|| aux_tree(&game.root, &mut kept.into_iter()));
     game.set_predictions(aux);
-    game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
+    game.notes = theta_runtime::file_notes::Notes { strategy_only: index.only_strategies, ..theta_runtime::file_notes::Notes::read(&index.meta) };
     game.notes.remarks = index.remarks.clone().unwrap_or_default();
     // (No file of ours holds a nodelock its reduced tree cannot; a changed one is written out in full, not read wrong.)
     game.expand_if_asymmetric();
-    match index.trusted_read()? {
+    match index.trusted_read() {
         Some((hero, trust)) => game.install_trust(hero, trust, free)?,
         None if free.iter().any(Option::is_some) => {
             return Err(theta_runtime::fault::said::file_unreadable("This file").text("the file holds the free player of a trusted read and does not say who trusts it, or how much (trusted_read)"));
         }
         None => {}
     }
-    let unread = || -> String { theta_runtime::fault::said::file_unreadable("This file").text("the file's incentives cannot be read") };
-    for b in index.meta["incentives"].as_array().ok_or_else(unread)? {
-        let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
-        let (Some(line), Some(row)) = (b["line"].as_str(), row) else { return Err(unread()) };
-        let name = game.name_of_line(line)?;
-        game.set_incentives(&name, Some(row))?;
+    for b in &index.words.incentives {
+        let name = game.name_of_line(&b.line)?;
+        game.set_incentives(&name, Some(b.per_action.clone()))?;
     }
     Ok(index)
 }

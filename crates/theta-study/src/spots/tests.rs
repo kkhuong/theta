@@ -568,13 +568,13 @@ fn linear_runs_without_prune_and_says_so() {
     assert!(without.json.get("warnings").is_none());
     let spot = get(with.json["handle"].as_str().unwrap()).unwrap();
     let mut spot = spot.lock().unwrap();
-    assert!(spot.kept.spec["prune"] == false && spot.engine.with_game(|g| g.kernel_options().prune.is_none()).unwrap());
+    assert!(spot.kept.typed.as_ref().unwrap().prune == Some(false) && spot.engine.with_game(|g| g.kernel_options().prune.is_none()).unwrap());
     // An older file: solved on with pruning, which only its own name brings back, and saved with the settings of its call.
     spot.engine.with_game(|g| {
         g.prune_all_the_same(Default::default());
         (0..40).for_each(|_| g.iterate());
     }).unwrap();
-    spot.kept.spec["prune"] = json!(true);
+    spot.kept.typed.as_mut().unwrap().prune = Some(true);
     spot.kept.iterations += 40;
     spot.results = spot_results(&mut spot).unwrap();
     let dir = theta_runtime::tempdir::TempDir::new("linear-pruned");

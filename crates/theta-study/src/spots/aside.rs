@@ -25,12 +25,12 @@ impl Aside {
         let mut aside = Aside { file: dir.join(format!("{}.theta", NEXT.fetch_add(1, Ordering::Relaxed))), says: Value::Null, bytes: spot.resident_bytes() };
         // Every file says its ante. This one is nobody's but this session's: a spot that does not say it gets none in here, and has its own word back on
         // reading ([`Spot::read_aside`]).
-        let own = (spot.kept.inputs.clone(), spot.kept.spec.clone());
+        let own = (spot.kept.inputs.clone(), spot.kept.typed.clone());
         if spot.kept.inputs.as_ref().is_some_and(|i| i.ante.is_none()) {
             saving::say_ante(spot, Some(0.0), None)?;
         }
         let written = save_spot(spot, &aside.file.to_string_lossy(), false);
-        (spot.kept.inputs, spot.kept.spec) = own;
+        (spot.kept.inputs, spot.kept.typed) = own;
         let left_out = written?["warnings"].take();
         aside.says = aside.read()?.meta;
         Ok((aside, left_out))
@@ -73,7 +73,7 @@ impl Spot {
 
     /// Whether the spot can go through a `.theta` file and come back the same.
     pub(super) fn spillable(&self) -> bool {
-        self.spilled.is_none() && self.fast && self.kept.spec.is_object() && !self.device.gpu && !self.upi_touched
+        self.spilled.is_none() && self.fast && self.kept.typed.is_some() && !self.device.gpu && !self.upi_touched
     }
 
     /// Writes the spot to a file and frees its tree.
@@ -92,7 +92,9 @@ impl Spot {
         let mut spot = opening::read_back(self, &aside.file.to_string_lossy())?;
         if self.kept.inputs.as_ref().is_some_and(|i| i.ante.is_none()) {
             spot.kept.inputs = self.kept.inputs.clone();
-            ["ante", "ante_type"].iter().for_each(|k| drop(spot.kept.spec.as_object_mut().and_then(|m| m.shift_remove(*k))));
+            if let Some(a) = &mut spot.kept.typed {
+                (a.ante, a.ante_type) = (None, None);
+            }
         }
         Ok(spot)
     }

@@ -19,7 +19,7 @@ use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{EquityModel, Valuation};
 use theta_study::spots::blinds::Blinds;
-use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, Rake, Table};
+use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, PotWorth, Rake, Table};
 
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
 pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=4;
@@ -118,8 +118,9 @@ impl Inputs {
 
     /// The list of a `postflop_solve_multiway` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
     pub fn of_call(args: &Value) -> Result<Inputs, String> {
-        let call = crate::postflop::read_call(args, false)?;
-        let parsed = super::parse_with(&call.args, &super::Beside { folds: call.bunching, ..Default::default() })?;
+        let (mut call, _) = crate::postflop::read_call(args)?;
+        let (_, folds) = crate::postflop::who_folded(&mut call)?;
+        let parsed = super::parse_with(&call, &super::Beside { folds, ..Default::default() })?;
         parsed.check_deals(parsed.inputs.folded()?.as_deref())?;
         Ok(parsed.inputs)
     }
@@ -149,7 +150,7 @@ impl Inputs {
     }
 
     /// What everybody has with the pot won, by who wins it, as a file says it (`settings.pot_worth`); null: chip EV.
-    pub fn pot_worth(&self) -> Result<Value, String> {
+    pub fn pot_worth(&self) -> Result<Option<PotWorth>, String> {
         pot_worth(&self.clone().build(true, true)?)
     }
 
@@ -178,6 +179,8 @@ impl Inputs {
 
     /// The game. `depth_ruled`: for the words of the tournament alone (whether the call named FGS's depth).
     pub(super) fn build(self, isomorphism: bool, depth_ruled: bool) -> Result<Parsed, String> {
+        // (What is wrong with a part is said with its place in the list: a file's reader has nothing else to look by.)
+        let of = |k: &'static str| move |e: String| format!("{k}: {e}");
         let t = &self.tree;
         let n = t.stacks.len();
         if !SOLVES.contains(&n) {
@@ -190,14 +193,14 @@ impl Inputs {
         let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || self.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
         let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(format!("an amount of {x} chips")) };
         let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
-        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()), grain)?;
+        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()), grain).map_err(of("tree.pot, stacks, chip_unit or caps"))?;
         // (Who folded counts by each hand's weight alone with three and more.)
         if let Some(f) = self.bunching.as_ref().filter(|f| f.method() != "marginal") {
             return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
         }
         let rules = resolved::rules_of(&self.rules)?;
-        let cfg = t.config(&amount, isomorphism)?;
-        let ranges = self.ranges()?;
+        let cfg = t.config(&amount, isomorphism).map_err(of("tree (pot, stacks, bet, raise, chip_unit)"))?;
+        let ranges = self.ranges().map_err(of("hands"))?;
         let rake = match &self.rake {
             Some(r) if !(0.0..=1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) => {
                 return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
@@ -206,9 +209,9 @@ impl Inputs {
             Some(r) => Some(RakeRule { fraction: r.fraction, cap: r.cap.map(amount).transpose()?.unwrap_or(NO_CAP) }),
             None => None,
         };
-        let blinds = self.blinds()?;
+        let blinds = self.blinds().map_err(of("small_blind, big_blind, ante, ante_type"))?;
         let hand = match &self.payoffs {
-            Some(t) => resolved::hand_of(t, blinds, rules)?,
+            Some(t) => resolved::hand_of(t, blinds, rules).map_err(of("payoffs (stacks, behind, seats, parts_of_a_chip)"))?,
             // Chips: the table is the pot's players, and its values need no blinds.
             None => Hand {
                 setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_compat(rules).with_grain(grain),
@@ -244,9 +247,9 @@ impl Inputs {
 
 /// What everybody has when a player takes the pot at a showdown with no more chips put in, and with everybody all-in, rake taken: by the player who wins (the
 /// others tie for what he cannot win), then by player. Null: chip EV.
-pub(super) fn pot_worth(p: &Parsed) -> Result<Value, String> {
+pub(super) fn pot_worth(p: &Parsed) -> Result<Option<PotWorth>, String> {
     if p.chip_ev {
-        return Ok(Value::Null);
+        return Ok(None);
     }
     let n = p.cfg.stacks.len();
     let won_by = |invested: Vec<i64>| {
@@ -259,39 +262,36 @@ pub(super) fn pot_worth(p: &Parsed) -> Result<Value, String> {
         })
         .collect::<Result<Vec<_>, String>>()
     };
-    Ok(json!({"won_by": won_by(vec![0; n])?, "all_in_won_by": won_by(p.cfg.stacks.clone())?}))
+    Ok(Some(PotWorth { won_by: won_by(vec![0; n])?, all_in_won_by: won_by(p.cfg.stacks.clone())? }))
 }
 
 /// What the pot is worth to a player at most: having it or not, in what the payoffs pay.
 pub(super) fn swing(p: &Parsed) -> Result<f64, String> {
-    let (now, n) = (pot_worth(p)?, p.cfg.stacks.len());
-    let of = |w: usize, q: usize| now["won_by"][w][q].as_f64().unwrap_or(0.0);
     let pot = p.cfg.pot as f64 / p.cfg.chip as f64;
-    Ok(if now.is_null() { pot } else { (0..n).map(|q| of(q, q) - of((q + 1) % n, q)).fold(0.0, f64::max) }.max(f64::MIN_POSITIVE))
+    let (Some(now), n) = (pot_worth(p)?, p.cfg.stacks.len()) else { return Ok(pot) };
+    let of = |w: usize, q: usize| now.won_by[w][q];
+    Ok((0..n).map(|q| of(q, q) - of((q + 1) % n, q)).fold(0.0, f64::max).max(f64::MIN_POSITIVE))
 }
 
 /// As the two-player file's: what a file says the pot is worth against what this program pays.
-pub(super) fn paid_otherwise(said: &Value, p: &Parsed) -> Result<Option<String>, String> {
-    let now = pot_worth(p)?;
-    if now.is_null() {
-        return Ok(None);
-    }
-    let n = p.cfg.stacks.len();
-    let of = |v: &Value, w: usize, q: usize, end: &str| v[end][w][q].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
-    for (q, end) in (0..n).flat_map(|q| ["won_by", "all_in_won_by"].map(|e| (q, e))) {
-        let swing = (of(&now, q, q, end)? - of(&now, (q + 1) % n, q, end)?).abs();
+pub(super) fn paid_otherwise(said: Option<&PotWorth>, p: &Parsed) -> Result<Option<String>, String> {
+    let Some(now) = pot_worth(p)? else { return Ok(None) };
+    let (n, said) = (p.cfg.stacks.len(), said.ok_or("the file does not say what the pot is worth (settings.pot_worth)")?);
+    for (q, all_in) in (0..n).flat_map(|q| [false, true].map(|e| (q, e))) {
+        let swing = (now.at(all_in, q, q)? - now.at(all_in, (q + 1) % n, q)?).abs();
         for w in 0..n {
-            let (here, there) = (of(&now, w, q, end)?, of(said, w, q, end)?);
+            let (here, there) = (now.at(all_in, w, q)?, said.at(all_in, w, q)?);
             if (here - there).abs() > 1e-6 * swing.max(1e-3 * here.abs()) {
                 return Ok(Some(format!(
                     "this Theta pays the ends otherwise than the one that solved the file: with the pot won{} by player {} player {} has {there:.4} there and {here:.4} here. All EVs and gains shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again",
-                    if end == "won_by" { "" } else { " all-in" }, w + 1, q + 1
+                    if all_in { " all-in" } else { "" }, w + 1, q + 1
                 )));
             }
         }
     }
     Ok(None)
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -320,7 +320,7 @@ mod tests {
             let list = Inputs::of_call(&v).unwrap_or_else(|e| panic!("{what}: {e}"));
             assert_eq!(json!(list), file.meta["settings"]["inputs"], "{what}");
             let list = Inputs::parse(&serde_json::from_str(&json!(list).to_string()).unwrap()).unwrap();
-            assert_eq!(list.pot_worth().unwrap(), file.meta["settings"]["pot_worth"], "{what}");
+            assert_eq!(json!(list.pot_worth().unwrap()), file.meta["settings"]["pot_worth"], "{what}");
             let mut game = list.game(Algorithm::Dcfr, 2 << 30, Some(false)).unwrap();
             assert_eq!(list.fingerprint(&game), file.meta["fingerprint"], "{what}");
             (0..20).for_each(|_| game.iterate());
@@ -333,19 +333,19 @@ mod tests {
     /// What the pot is worth to the player it is worth most to, and when a file's ends are paid otherwise: from a millionth of what the pot is worth on.
     #[test]
     fn a_file_that_is_paid_otherwise_is_found() {
-        let parsed = |more: Value| crate::postflop::multiway::parse_with(&crate::postflop::multiway::filled_in::tests::call(more), &Default::default()).unwrap();
+        let parsed = |more: Value| crate::postflop::multiway::parse_with(&crate::postflop::multiway::filled_in::tests::typed(more), &Default::default()).unwrap();
         let chips = parsed(json!({}));
-        assert_eq!((swing(&chips).unwrap(), paid_otherwise(&Value::Null, &chips).unwrap()), (12.0, None));
+        assert_eq!((swing(&chips).unwrap(), paid_otherwise(None, &chips).unwrap()), (12.0, None));
         let p = parsed(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}}));
-        let now = pot_worth(&p).unwrap();
-        let of = |w: usize, q: usize| now["won_by"][w][q].as_f64().unwrap();
+        let now = pot_worth(&p).unwrap().unwrap();
+        let of = |w: usize, q: usize| now.won_by[w][q];
         let wins: Vec<f64> = (0..3).map(|q| of(q, q) - of((q + 1) % 3, q)).collect();
         let most = wins.iter().copied().fold(0.0, f64::max);
         assert!(most > 1.0 && swing(&p).unwrap() == most, "{wins:?}");
         let off = |by: f64| {
             let mut said = now.clone();
-            said["won_by"][0][1] = json!(of(0, 1) + by * wins[1]);
-            paid_otherwise(&said, &p).unwrap()
+            said.won_by[0][1] = of(0, 1) + by * wins[1];
+            paid_otherwise(Some(&said), &p).unwrap()
         };
         assert_eq!(off(0.5e-6), None);
         assert!(off(3e-6).unwrap().contains("with the pot won by player 1 player 2 has"));

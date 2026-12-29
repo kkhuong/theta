@@ -44,7 +44,7 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
     if spot.fast && !native_path(path) && spot.engine.trust()?.is_some() {
         out.push("the trusted read (postflop_trust): a solve that goes on from a .cfr goes without it. A .theta file keeps it".into());
     }
-    if spot.kept.spec["algorithm"].as_str().is_some_and(|a| a == "auto" || a.starts_with("v4")) {
+    if spot.kept.typed.as_ref().and_then(|a| a.algorithm.as_deref()).is_some_and(|a| a == "auto" || a.starts_with("v4")) {
         out.push("the inner counters of Pio's v4 algorithms: a solve that goes on from the file does so with fresh ones, and gets there by another way".into());
     }
     if spot.fast {
@@ -69,7 +69,9 @@ pub(super) fn say_ante(spot: &mut Spot, ante: Option<f64>, kind: Option<crate::e
         return if same { Ok(()) } else { Err(said::ante("ante").text(format!("the spot says its ante, {}: a save does not change it", now.ante.unwrap_or_default()))) };
     }
     spot.kept.inputs = Some(std::sync::Arc::new(inputs.with_ante(given)));
-    given.put_back(&mut spot.kept.spec);
+    if let Some(a) = &mut spot.kept.typed {
+        given.say(&mut a.small_blind, &mut a.big_blind, &mut a.ante, &mut a.ante_type, a.equity.as_ref());
+    }
     Ok(())
 }
 
@@ -90,7 +92,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     };
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
-        if !spot.kept.spec.is_object() {
+        if spot.kept.typed.is_none() {
             return Err("only a spot solved by theta (postflop_solve) can be saved: one made by upi commands has no settings to open it with".into());
         }
         if let Some(i) = spot.kept.inputs.clone() {
@@ -125,7 +127,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         meta[super::resolve::LEFT_OUT] = json!(left_out);
     }
     weight::note(&mut meta, spot)?;
-    if spot.kept.spec.is_object() {
+    if spot.kept.typed.is_some() {
         meta[super::cfr_tree::KEY] = json!(super::cfr_tree::digest(&spot.engine)?);
     }
     if let Some(hands) = super::cfr_locks::written(spot)? {
@@ -176,11 +178,11 @@ pub(super) fn save_any(a: SaveArgs) -> Result<Output, String> {
     let mut spot = spot.lock().unwrap();
     let strategy16 = strategy16("precision", a.precision.as_deref())?;
     // (No file, no word about the ante either: the next save may give another.)
-    let own = (spot.kept.inputs.clone(), spot.kept.spec.clone());
+    let own = (spot.kept.inputs.clone(), spot.kept.typed.clone());
     let saved = match say_ante(&mut spot, a.ante, a.ante_type).and_then(|()| save_spot(&mut spot, &a.save, strategy16)) {
         Ok(saved) => saved,
         Err(e) => {
-            (spot.kept.inputs, spot.kept.spec) = own;
+            (spot.kept.inputs, spot.kept.typed) = own;
             return Err(e);
         }
     };

@@ -144,6 +144,32 @@ fn table_of(p: &icm::Seated) -> Result<Table, String> {
     table_from(&p.setup, &p.model, &p.behind, &p.seats)
 }
 
+/// What every player has with the pot won by each and no more chips put in, and with all of them all-in, by winner, then by player: `settings.pot_worth` of a file.
+/// The second shows what only a player who goes broke changes, a bounty.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PotWorth {
+    pub won_by: Vec<Vec<f64>>,
+    pub all_in_won_by: Vec<Vec<f64>>,
+}
+
+impl PotWorth {
+    /// By player: what the player has with the pot lost (to the next player of the list) and with it won.
+    pub fn lose_win(&self) -> Vec<[f64; 2]> {
+        let n = self.won_by.len();
+        (0..n).map(|p| [self.won_by[(p + 1) % n][p], self.won_by[p][p]]).collect()
+    }
+
+    pub fn square(&self) -> bool {
+        let n = self.won_by.len();
+        self.all_in_won_by.len() == n && self.won_by.iter().chain(&self.all_in_won_by).all(|r| r.len() == n && r.iter().all(|x| x.is_finite()))
+    }
+
+    pub fn at(&self, all_in: bool, winner: usize, player: usize) -> Result<f64, String> {
+        let rows = if all_in { &self.all_in_won_by } else { &self.won_by };
+        rows.get(winner).and_then(|r| r.get(player)).copied().ok_or_else(|| "settings.pot_worth: a value for every winner and player".into())
+    }
+}
+
 /// A hand's table for a file: `setup` with everybody's stacks, what is behind of them, the places of the pot's players.
 pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats: &[usize]) -> Result<Table, String> {
     let chips = |u: i64| setup.grain.chips(u);
@@ -512,6 +538,18 @@ impl Inputs {
     /// The same spot, its ante said.
     pub fn with_ante(&self, blinds: Blinds) -> Inputs {
         Inputs { ante: blinds.ante, ante_type: blinds.kind_of_a_list(), ..self.clone() }
+    }
+
+    /// Of a file: every part by itself, so that what is wrong with one is said by its name.
+    pub(super) fn check(&self) -> Result<(), (&'static str, String)> {
+        let named = |k: &'static str| move |e: String| (k, e);
+        self.blinds().map_err(named("small_blind, big_blind, ante, ante_type"))?;
+        self.tree.config().map_err(named("tree (pot, stacks, chip_unit, ...)"))?;
+        self.hands.iter().try_for_each(|h| range_of(h).map(drop)).map_err(named("hands"))?;
+        self.payoffs().map_err(named("payoffs (stacks, behind, parts_of_a_chip, ...)"))?;
+        let folds = self.bunching().map_err(named("bunching (folded, method)"))?;
+        folds.as_ref().map_or(Ok(None), super::bunching::method).map_err(named("bunching.method"))?;
+        Ok(())
     }
 
     pub fn blinds(&self) -> Result<Blinds, String> {

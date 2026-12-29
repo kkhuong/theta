@@ -70,7 +70,8 @@ fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
 const TARGET_KIND: u32 = 63;
 
 /// How the node data is stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Precision {
     /// The solver's numbers as `.hrcz` has them (single precision): lossless, can be solved further.
     F32,
@@ -93,6 +94,67 @@ impl Precision {
             other => Err(format!("precision {other:?}: f32 or strategy16")),
         }
     }
+}
+
+/// What the file says at its top of the numbers behind it. Beside it: `settings` and `state` ([`crate::inputs`]), the numbers of the enumerated engine and FGS's
+/// values where it has them (`enumerated`, `next_hands`, by their own modules), the notes on the solve (`file_notes`).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct OfTheFile {
+    format: Format,
+    kind: Kind,
+    precision: Precision,
+    nodes: usize,
+    chunks: usize,
+    planes: bool,
+    writer: String,
+    written_as: String,
+    /// The hand in words, and how the records lie: for people and other programs.
+    game: serde_json::Map<String, Value>,
+    layout: Layout,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+enum Format {
+    #[serde(rename = "theta-save")]
+    Save,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Preflop,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Layout {
+    chunks: Value,
+    directory: Value,
+    tree: Value,
+    action: Value,
+    decision: Value,
+    kinds: Value,
+    end: Value,
+    answer: Value,
+    order: Value,
+    buckets: Value,
+    /// Read: the order of the 169 hands.
+    hands: String,
+}
+
+impl OfTheFile {
+    fn read(meta: &Value) -> Result<OfTheFile, String> {
+        let words = theta_runtime::words::read::<OfTheFile>(meta).and_then(|(w, _)| match w {
+            w if !w.planes => Err("planes: false".into()),
+            w if w.layout.hands != hands() => Err("layout.hands: in another order than this Theta's".into()),
+            w => Ok(w),
+        });
+        words.map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say what it holds, or says it in a way this Theta cannot read: {e}")))
+    }
+}
+
+/// The 169 hands in the order of the rows.
+fn hands() -> String {
+    (0..169).map(theta_preflop::hands::class_name).collect::<Vec<_>>().join(" ")
 }
 
 /// How to write a `.theta` file.
@@ -515,16 +577,13 @@ impl Save {
             })
             .collect();
         let small = options.precision == Precision::Strategy16;
-        let mut meta = json!({
-            "format": "theta-save", "kind": "preflop", "precision": options.precision.name(),
-            "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
-            "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
-            "settings": crate::inputs::to_file(&self.settings)?, "state": self.state,
+        let mut meta = json!(OfTheFile {
+            format: Format::Save, kind: Kind::Preflop, precision: options.precision, nodes: self.nodes.len(), chunks: groups.len(), planes: true,
+            writer: concat!("theta ", env!("CARGO_PKG_VERSION")).into(), written_as: if small { "average strategies in 16 bits" } else { "f32 regrets and sums" }.into(),
+            game: self.game.as_object().cloned().unwrap_or_default(), layout: layout(),
         });
-        meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
-        meta["game"] = self.game.clone();
+        (meta["settings"], meta["state"]) = (crate::inputs::to_file(&self.settings)?, self.state.clone());
         self.notes.write(&mut meta, small);
-        meta["layout"] = layout();
         let summary = serde_json::to_vec(&stored::summary(&meta, &Value::Null)).map_err(|e| e.to_string())?;
         let failed = |e: std::io::Error| e.to_string();
         let mut offset = stored::header::begin(&mut writer, &summary)?;
@@ -605,8 +664,8 @@ impl Save {
 }
 
 /// How the records lie in the file, in the file's own words: another program can read it by them.
-fn layout() -> Value {
-    json!({
+fn layout() -> Layout {
+    let words = json!({
         "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
         "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, the tree, per chunk offset (u64), stored and raw length (u32), per node chunk (all ones: no record), offset, length (u32)",
         "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8, of an end where the hand is by then, and 16; 255 not known", "player: u8", "the actions: u64 each", "the children: i32 each"],
@@ -622,8 +681,9 @@ fn layout() -> Value {
         "answer": "the average strategy: a bucket's sums divided by their total; kind 25 its regrets above 0",
         "order": "by bucket, then by action, the actions as the node's children",
         "buckets": "before the flop the 169 hands below, after it the groups of settings.engine.configuration",
-        "hands": (0..169).map(theta_preflop::hands::class_name).collect::<Vec<_>>().join(" "),
-    })
+        "hands": hands(),
+    });
+    serde_json::from_value(words).expect("the names above are the struct's")
 }
 
 fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
@@ -633,6 +693,7 @@ fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
 /// A `.theta` file's directory: everything but the node data, which [`Index::node`] reads a
 /// chunk at a time.
 pub struct Index {
+    precision: Precision,
     pub settings: Value,
     pub state: Value,
     pub meta: Value,
@@ -658,9 +719,9 @@ impl Index {
         let remarks = header.remarks(reader);
         let directory = stored::directory(reader, &header)?;
         let (mut meta, mut c) = stored::words(&directory)?;
-        theta_runtime::file_notes::needs(&meta)?;
-        let count = meta["nodes"].as_u64().ok_or("meta has no node count")? as usize;
-        let chunks = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
+        theta_runtime::file_notes::whole(&meta)?;
+        let words = OfTheFile::read(&meta)?;
+        let (count, chunks) = (words.nodes, words.chunks);
         let mut tree = parse_tree(&mut c, count)?;
         if chunks.checked_mul(16).and_then(|n| n.checked_add(12 * count)) != Some(c.len()) {
             return Err("the directory's tables do not match its counts".into());
@@ -687,8 +748,8 @@ impl Index {
         earlier(&meta, streets.all(|s| s < 0x80))?;
         let settings = crate::inputs::from_file(&mut meta)?;
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
-        let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
-        Ok(Index { settings, state, meta, tree, chunks: chunk_table, places, cache: None, remarks })
+        let state = crate::inputs::state_of_a_file(&mut meta, &settings)?;
+        Ok(Index { precision: words.precision, settings, state, meta, tree, chunks: chunk_table, places, cache: None, remarks })
     }
 
     pub fn len(&self) -> usize {
@@ -701,7 +762,7 @@ impl Index {
 
     /// The precision the file was written with.
     pub fn precision(&self) -> Precision {
-        Precision::parse(self.meta["precision"].as_str().unwrap_or("f32")).unwrap_or(Precision::F32)
+        self.precision
     }
 
     /// One node, with its numbers when `with_data`; reads (and keeps) its chunk.
@@ -788,7 +849,7 @@ mod tests {
         };
         let save = Save {
             settings: crate::inputs::tests::settings(json!({})),
-            state: json!({}),
+            state: json!({"eqpre": [1.0, 1.0], "eqpost": [null, null]}),
             nodes: vec![SavedNode {
                 parent: None,
                 actions: vec![],
@@ -800,7 +861,7 @@ mod tests {
                 },
             }],
             notes: Notes::default(),
-            game: Value::Null,
+            game: json!({}),
             next_hands: None, enumerated: None,
         };
         for precision in [Precision::F32, Precision::Strategy16] {
@@ -835,14 +896,14 @@ mod tests {
         let path = td.join("hand.theta");
         let save = |n: usize| Save {
             settings: crate::inputs::tests::settings(json!({"n": n, "pad": "x".repeat(200_000 * n)})),
-            state: json!({}),
+            state: json!({"eqpre": [1.0, 1.0], "eqpost": [null, null]}),
             nodes: vec![SavedNode {
                 parent: None,
                 actions: vec![],
                 body: Body::End { data: None, street: None },
             }],
             notes: Notes::default(),
-            game: Value::Null,
+            game: json!({}),
             next_hands: None, enumerated: None,
         };
         let (a, b) = (save(1), save(2));

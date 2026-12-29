@@ -93,6 +93,18 @@ impl Blinds {
         self.ante_type.map(|k| ante_type(k.into()).into())
     }
 
+    /// [`Self::put_back`] into typed settings.
+    pub fn say(self, small: &mut Option<f64>, big: &mut Option<f64>, ante: &mut Option<f64>, kind: &mut Option<AnteKind>, equity: Option<&Value>) {
+        (*small, *big) = if self.named { (Some(self.small), Some(self.big)) } else { (None, None) };
+        (*ante, *kind) = (self.ante, self.kind_said(equity));
+    }
+
+    /// Who posts the ante, where that is more than is understood.
+    fn kind_said(self, equity: Option<&Value>) -> Option<AnteKind> {
+        let raised = equity.is_some_and(|e| e["next_level"]["ante"].as_f64() > Some(0.0));
+        self.ante_type.filter(|k| self.ante.is_some_and(|a| a > 0.0 || raised || *k != AnteKind::Regular))
+    }
+
     /// Into the spot a file gives back: the list's where the call named them. Filled-in ones are left out there, as they were in the call: named, they
     /// would say more than it did (the charts of a table's folded players go by blinds that somebody named).
     pub fn put_back(self, spot: &mut Value) {
@@ -106,8 +118,7 @@ impl Blinds {
         }
         if let Some(a) = self.ante {
             spot["ante"] = json!(a);
-            let raised = spot["equity"]["next_level"]["ante"].as_f64().is_some_and(|x| x > 0.0);
-            if let Some(kind) = self.ante_type.filter(|k| a > 0.0 || raised || *k != AnteKind::Regular) {
+            if let Some(kind) = self.kind_said(spot.get("equity")) {
                 spot["ante_type"] = json!(kind);
             }
         }

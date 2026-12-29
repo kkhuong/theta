@@ -673,7 +673,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     let n = setup.players();
     save.check_rows(n)?;
     let seats = seat_names(n, setup.skip_sb);
-    let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
+    let (mut start, mut ev) = (save.before(), save.after());
     // The unit is made from the equities the file has (`CalculationInput.m247_c`).
     let detail = a.view.detail_of(&model, &setup, &start)?;
     detail.convert(&mut start);
@@ -764,10 +764,10 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     });
     detail.describe(&setup, &mut json);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut json, &mut text);
-    session::say_stale(save.settings[theta_save::inputs::STALE].as_str(), &mut json, &mut text);
+    session::say_stale(save.stale(), &mut json, &mut text);
     if let (Some(export), Some(tree)) = (&a.export, &tree) {
         // `CalculationInput.m247_c`: the equities before the hand are the file's.
-        let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.equities("eqpre")))?;
+        let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.before()))?;
         json["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings)?;
     }
     Ok(Output { json, text: text.trim_end().to_string() })

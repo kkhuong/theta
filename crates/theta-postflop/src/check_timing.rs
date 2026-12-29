@@ -47,7 +47,8 @@ pub const MIN_CHECKS: usize = 3;
 pub const WINDOW: f64 = 0.4;
 
 /// Which check timing a solve uses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum CheckTiming {
     /// Every grid point is a check (the plain spacing, as before 2026-12-22).
     Fixed,

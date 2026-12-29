@@ -15,7 +15,7 @@ use super::treeschema::{postflop_schema, variant};
 use super::{tree_schema, NashArgs};
 use crate::Output;
 use theta_preflop::betting::{AnteType, HandSetup, Position, RakeType, Straddle};
-use theta_save::inputs::{without_ours, Inputs, METHOD};
+use theta_save::inputs::{without_ours, Inputs};
 use theta_preflop::grain::Grain;
 use theta_preflop::jmath;
 use theta_preflop::nash::{Bounty, EquityModel};
@@ -486,7 +486,7 @@ fn abstraction_argument(settings: &Value) -> Option<String> {
 /// sizing could not be taken over (HRC then says so and leaves its pages as
 /// they are).
 pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool), String> {
-    if settings.get("handdata").is_none() && settings.get(theta_save::inputs::KEY).is_none() {
+    if settings.get("handdata").is_none() && !theta_save::inputs::listed(&settings) {
         // StartHandFromSaveFileCommand's test of a `.json`.
         return Err(theta_runtime::fault::said::file_unreadable("This file").text("The selected file is not a valid hand configuration."));
     }
@@ -561,7 +561,7 @@ const FROM_A_LATER_STREET: &str = "a postflop calculation: \"subtree\" has its b
 /// beside a check, the flop values, the card groups, who folded, the start on a later street, how it was dealt. False: the tree's rules are not in it (a
 /// script's; of a file of HRC's, HRC's words are asked).
 fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, notes: &mut Vec<String>) -> Result<bool, String> {
-    let (l, method) = (list.to_value()?, &settings[METHOD]);
+    let (l, method) = (list.to_value()?, json!(theta_save::inputs::Method::among(settings)?));
     if let Some(rules) = l["rules"].as_str().and_then(theta_study::rules::of_a_file) {
         out.insert("rules".into(), rules);
     }

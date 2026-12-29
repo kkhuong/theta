@@ -254,6 +254,20 @@ fn known(v: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Refuses a `bunching` of a file that no solve could read.
+pub fn check(v: &Value) -> Result<(), String> {
+    known(v)?;
+    let Some(_) = method(v)? else { return Ok(()) };
+    let samples = v["counting"].is_null() || v["counting"].as_str().is_some_and(|c| c == "auto" || c == "exact") || v["counting"]["samples"].is_u64();
+    if !samples {
+        return Err(format!("counting: {}: auto, exact or {{samples}}", v["counting"]));
+    }
+    if v["method"].is_null() {
+        return Err("missing field `method`".into());
+    }
+    folded(v).map(drop)
+}
+
 /// The settings of a saved spot, as it was solved.
 pub fn of_a_save(spot: &mut Value) {
     crate::inputs::without_paths(spot);
@@ -271,7 +285,8 @@ fn the_hand(file: &str, steps: &[theta_preflop::mc::bunching::Step]) -> Option<V
         ActionKind::Call => "c".into(),
         ActionKind::Raise => format!("b{}", theta_postflop::line::chips(s.action.grain.chips(s.action.amount))),
     }).collect();
-    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?.settings[theta_save::inputs::FINGERPRINT]}))
+    let index = theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?;
+    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::inputs::built_as(&index.settings)}))
 }
 
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
@@ -427,6 +442,52 @@ pub(crate) fn charts_know(v: &Value) -> bool {
 }
 
 /// `postflop_solve`'s `seats`: where the players of two typed ranges sat, so that the charts can say who folded.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Seats {
+    #[serde(default)]
+    pub oop: Option<String>,
+    #[serde(default)]
+    pub ip: Option<String>,
+    #[serde(default)]
+    pub in_pot: Option<Vec<String>>,
+    #[serde(default)]
+    pub players: Option<usize>,
+    #[serde(default)]
+    pub depth_bb: Option<f64>,
+    #[serde(default)]
+    pub pot_type: Option<PotType>,
+    #[serde(default)]
+    pub raiser: Option<String>,
+    #[serde(default)]
+    pub three_bettor: Option<String>,
+    #[serde(default)]
+    pub left_out: Option<Vec<String>>,
+    #[serde(default)]
+    pub dead_sb: Option<bool>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PotType {
+    Auto,
+    Limped,
+    Raised,
+    #[serde(rename = "3bet")]
+    ThreeBet,
+}
+
+impl Seats {
+    /// Refuses a seat no table has.
+    pub(super) fn check(&self) -> Result<(), String> {
+        let lists = [&self.in_pot, &self.left_out].into_iter().flatten().flatten();
+        let all = [&self.oop, &self.ip, &self.raiser, &self.three_bettor].into_iter().flatten().chain(lists);
+        let strange = all.into_iter().find(|s| !SEATS_9MAX.iter().any(|x| x.eq_ignore_ascii_case(s)));
+        let of = |s: &String| [("oop", &self.oop), ("ip", &self.ip), ("raiser", &self.raiser), ("three_bettor", &self.three_bettor)].iter().find(|(_, x)| x.as_ref() == Some(s)).map_or("in_pot, left_out", |x| x.0);
+        strange.map_or(Ok(()), |s| Err(format!("{}: unknown seat '{s}' ({})", of(s), SEATS_9MAX.join(" "))))
+    }
+}
+
 pub fn seats_schema() -> Value {
     let seat = |d: &str| json!({"type": "string", "enum": SEATS_9MAX, "description": d});
     json!({
@@ -537,18 +598,19 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
 }
 
 /// The seats of a spot's two players, OOP and IP, where its settings name them: `seats`, a tournament table's places, or the folds' `in_pot`. Also where bunching is off.
-pub(super) fn two_seats(spec: &Value) -> crate::worst_gain::Seats {
-    let own = &spec["seats"];
-    if let (Some(oop), Some(ip)) = (own["oop"].as_str(), own["ip"].as_str()) {
+pub(super) fn two_seats(typed: Option<&super::SolveArgs>) -> crate::worst_gain::Seats {
+    let (a, none) = (typed?, Seats::default());
+    let own = a.seats.as_ref().unwrap_or(&none);
+    if let (Some(oop), Some(ip)) = (&own.oop, &own.ip) {
         return Some([oop.to_uppercase(), ip.to_uppercase()]);
     }
-    let table = seats_of_table(spec).unwrap_or(Value::Null);
-    let named = [&own["in_pot"], &table["in_pot"], &spec["bunching"]["in_pot"]];
-    let two: [String; 2] = named.into_iter().find_map(|v| serde_json::from_value(v.clone()).ok())?;
+    let table = a.table.as_ref().filter(|_| a.blinds().is_ok_and(|b| b.named)).and_then(|t| at_the_table(t.table_stacks.as_ref()?.len(), &t.seats?)).unwrap_or_default();
+    let folds = a.bunching.as_ref().and_then(|b| serde_json::from_value(b["in_pot"].clone()).ok());
+    let two: [String; 2] = [&own.in_pot, &table.in_pot, &folds].into_iter().find_map(|v| v.clone()?.try_into().ok())?;
     // The first to act after the flop is OOP. (A two-handed table's small blind has the button: named by `seats` only.)
     let at = |x: &str| SEATS_9MAX.iter().position(|y| y.eq_ignore_ascii_case(x)).map(|i| (i + 2) % SEATS_9MAX.len());
     let [a, b] = [at(&two[0])?, at(&two[1])?];
-    if table["players"] == 2 || own["players"] == 2 {
+    if table.players == Some(2) || own.players == Some(2) {
         return None;
     }
     Some(if a < b { two } else { let [x, y] = two; [y, x] })
@@ -558,18 +620,22 @@ pub(super) fn two_seats(spec: &Value) -> crate::worst_gain::Seats {
 /// `table_stacks` with every player's `seat`) and that names its blinds: they turn the folded players on by themselves, at a depth nobody guessed.
 fn seats_of_table(spot: &Value) -> Option<Value> {
     super::blinds::Blinds::of(spot).ok().filter(|b| b.named)?;
-    let (stacks, places) = match spot["players"].as_array() {
-        Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64()).collect::<Option<Vec<_>>>()?),
+    let (stacks, places): (_, Vec<usize>) = match spot["players"].as_array() {
+        Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64().map(|s| s as usize)).collect::<Option<Vec<_>>>()?),
         None => (spot["table"]["table_stacks"].as_array()?, serde_json::from_value(spot["table"]["seats"].clone()).ok()?),
     };
-    let n = stacks.len();
+    Some(json!(at_the_table(stacks.len(), &places)?))
+}
+
+/// Who sits at the places `places` of a table of `n`, in preflop order, the big blind last.
+fn at_the_table(n: usize, places: &[usize]) -> Option<Seats> {
     // The last to act after the flop sits right before the big blind only when nobody is in the small blind.
-    let dead = n > 2 && places.last() == Some(&(n as u64 - 2));
-    if n + usize::from(dead) > 9 || places.iter().any(|&p| p as usize >= n) {
+    let dead = n > 2 && places.last() == Some(&(n - 2));
+    if n + usize::from(dead) > 9 || places.iter().any(|&p| p >= n) {
         return None;
     }
-    let names: Vec<&str> = places.iter().map(|&p| SEATS_9MAX[8 - (n - 1 - p as usize) - usize::from(dead && p as usize + 1 < n)]).collect();
-    Some(json!({"in_pot": names, "players": n, "dead_sb": dead}))
+    let names = places.iter().map(|&p| SEATS_9MAX[8 - (n - 1 - p) - usize::from(dead && p + 1 < n)].to_string()).collect();
+    Some(Seats { in_pot: Some(names), players: Some(n), dead_sb: Some(dead), ..Seats::default() })
 }
 
 /// The pot per player in it, in big blinds, that `seats.pot_type` auto reads as limped (up to) and as 3-bet (from). A limped pot
@@ -1157,7 +1223,10 @@ mod seat_tests {
 
     #[test]
     fn the_two_seats_of_a_spot() {
-        let two = |v: Value| two_seats(&v).map(|s| s.join(" "));
+        let two = |mut v: Value| {
+            v.as_object_mut().unwrap().extend(json!({"board": "Ks7d2c", "pot": 1, "stack": 1, "oop_range": "AA", "ip_range": "KK"}).as_object().unwrap().clone());
+            two_seats(Some(&crate::parse(&v).unwrap())).map(|s| s.join(" "))
+        };
         let is = |s: &str| Some(s.to_string());
         assert_eq!(two(json!({"seats": {"oop": "BB", "ip": "btn"}, "bunching": "none"})), is("BB BTN"));
         assert_eq!(two(json!({"seats": {"oop": "BB", "ip": "SB", "players": 2}})), is("BB SB"));

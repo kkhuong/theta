@@ -27,7 +27,7 @@ const TOP: [&str; 37] = [
 /// The names inside the parts of a postflop file that decide or measure something. (`inputs` and the call's settings are refused with a name that is not
 /// theirs; the words about the solve are looked at by nobody.)
 const PARTS: [(&str, &[&str]); 6] = [
-    ("/settings", &["spot", "iterations", "results", "locked", "locked_by_commands", "played_as_model", "inputs", "target", "held", "stale", "ladders", "pot_worth"]),
+    ("/settings", &["spot", "locks", "iterations", "results", "locked", "locked_by_commands", "played_as_model", "inputs", "target", "held", "stale", "ladders", "pot_worth"]),
     ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s", "reached_pct", "check_every", "check_timing", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"]),
     ("/settings/results", &["ev", "mes", "exploitability", "largest_gain"]),
     ("/settings/pot_worth", &["won_by", "all_in_won_by"]),
@@ -52,7 +52,54 @@ fn unknown(meta: &Value) -> Vec<String> {
 
 /// What a file may need of its reader (`needs`), by name: none yet. Something new without which the file would be read wrongly gets its name here.
 const HAS: [&str; 0] = [];
-const CHANGE: [&str; 5] = ["at_iteration", "what", "from", "to", "why"];
+
+/// The words every file has of its solve, whatever it is of: written and read as they are here. (`solved_with` is for people: what is odd in an entry is passed
+/// over, [`only`].)
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Said {
+    id: String,
+    from_preflop: Option<FromPreflop>,
+    contents: Contents,
+    solved_with: Vec<Value>,
+    changes: Vec<Change>,
+    /// Null: no tournament payoffs.
+    tournament: Option<Map<String, Value>>,
+    may_be_passed_over: Vec<String>,
+    needs: Vec<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Contents {
+    Full,
+    Strategy,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FromPreflop {
+    id: String,
+    line: String,
+    fingerprint: String,
+}
+
+/// A change of the method on the way, or a device that refused.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    pub at_iteration: u64,
+    pub what: String,
+    pub from: String,
+    pub to: String,
+    pub why: String,
+}
+
+impl Said {
+    fn read(meta: &Value) -> Result<Said, String> {
+        let said = crate::words::read::<Said>(meta).map(|(s, _)| s).and_then(|s| if Id::is_one(&s.id) { Ok(s) } else { Err("id: 32 letters 0 to f".into()) });
+        said.map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file does not say all of its solve, or in a way this Theta cannot read: {e}")))
+    }
+}
 
 /// The name of one solve, for a library to find its files by: made when the solve is first saved, the same in every file of it (solved on, nodelocked, its
 /// strategies alone). Two solves of one game have two; the fingerprint is the game's.
@@ -76,12 +123,8 @@ impl Id {
         })
     }
 
-    fn read(v: &Value) -> Id {
-        let id = Id::default();
-        if let Some(s) = v.as_str().filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
-            let _ = id.0.set(s.into());
-        }
-        id
+    fn is_one(s: &str) -> bool {
+        s.len() == 32 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     }
 }
 
@@ -94,7 +137,7 @@ pub struct Notes {
     /// The numbers are strategies alone (a file written small): no regrets to go on from.
     pub strategy_only: bool,
     pub solved_with: Vec<Value>,
-    pub changes: Vec<Value>,
+    pub changes: Vec<Change>,
     /// Null: no tournament payoffs.
     pub tournament: Value,
     /// The user's own text and tags. Not in the meta: they have a place of their own in the file (`stored::header`).
@@ -115,6 +158,12 @@ pub fn needs(meta: &Value) -> Result<(), String> {
         None => Ok(()),
         Some(n) => Err(crate::fault::said::file_version(Some(true)).text(format!("the file needs something this Theta does not have ({}): update Theta", reason(n.as_str().unwrap_or("?"))))),
     }
+}
+
+/// Refuses a file that does not say all of its solve ([`Said`]), once it is one this Theta can read ([`needs`]).
+pub fn whole(meta: &Value) -> Result<(), String> {
+    needs(meta)?;
+    Said::read(meta).map(drop)
 }
 
 /// One stretch of solving on this machine.
@@ -166,7 +215,7 @@ fn only(entry: &Value, keys: &[&str]) -> Option<Value> {
     Some(Value::Object(keys.iter().filter_map(|k| Some((k.to_string(), short(e.get(*k)?)))).collect()))
 }
 
-fn newest(mut list: Vec<Value>) -> Vec<Value> {
+fn newest<T>(mut list: Vec<T>) -> Vec<T> {
     list.drain(..list.len().saturating_sub(MOST));
     list
 }
@@ -174,26 +223,32 @@ fn newest(mut list: Vec<Value>) -> Vec<Value> {
 impl Notes {
     /// Into a file's meta. `small`: this file takes the strategies alone.
     pub fn write(&self, meta: &mut Value, small: bool) {
-        meta["id"] = json!(self.id.get());
-        meta["from_preflop"] = self.from_preflop.clone();
-        meta["contents"] = json!(if small || self.strategy_only { "strategy" } else { "full" });
-        meta["solved_with"] = json!(self.solved_with);
-        meta["changes"] = json!(self.changes);
-        meta["tournament"] = self.tournament.clone();
-        meta["may_be_passed_over"] = json!([]);
-        meta["needs"] = json!(HAS);
+        let said = Said {
+            id: self.id.get().into(),
+            from_preflop: serde_json::from_value(self.from_preflop.clone()).unwrap_or_default(),
+            contents: if small || self.strategy_only { Contents::Strategy } else { Contents::Full },
+            solved_with: self.solved_with.clone(),
+            changes: self.changes.clone(),
+            tournament: self.tournament.as_object().cloned(),
+            may_be_passed_over: vec![],
+            needs: HAS.map(String::from).to_vec(),
+        };
+        if let (Some(m), Value::Object(said)) = (meta.as_object_mut(), json!(said)) {
+            m.extend(said);
+        }
     }
 
-    /// From a file's meta.
+    /// From a file's meta, whose words were asked for ([`whole`]).
     pub fn read(meta: &Value) -> Notes {
-        let list = |k: &str, keys: &[&str]| newest(meta[k].as_array().into_iter().flatten().filter_map(|e| only(e, keys)).collect());
+        let Ok(said) = Said::read(meta) else { return Notes { unknown: unknown(meta), ..Notes::default() } };
+        let short = |c: Change| Change { what: reason(&c.what), from: reason(&c.from), to: reason(&c.to), why: reason(&c.why), ..c };
         Notes {
-            id: Id::read(&meta["id"]),
-            from_preflop: only(&meta["from_preflop"], &["id", "line", "fingerprint"]).unwrap_or_default(),
-            strategy_only: meta["contents"] == "strategy",
-            solved_with: list("solved_with", &MACHINE),
-            changes: list("changes", &CHANGE),
-            tournament: Some(&meta["tournament"]).filter(|t| t.is_object()).cloned().unwrap_or_default(),
+            id: Id(said.id.into()),
+            from_preflop: said.from_preflop.and_then(|h| only(&json!(h), &["id", "line", "fingerprint"])).unwrap_or_default(),
+            strategy_only: said.contents == Contents::Strategy,
+            solved_with: newest(said.solved_with.iter().filter_map(|e| only(e, &MACHINE)).collect()),
+            changes: newest(said.changes.into_iter().map(short).collect()),
+            tournament: json!(said.tournament),
             remarks: Default::default(),
             unknown: unknown(meta),
         }
@@ -235,10 +290,9 @@ impl Notes {
 
     /// Notes a change of the method or a device that refused, once in a row.
     pub fn changed(&mut self, at_iteration: u64, what: &str, from: &str, to: &str, why: &str) {
-        let why = &reason(why);
-        let same = |l: &Value| l["what"] == what && l["from"] == from && l["to"] == to && l["why"] == why.as_str();
-        if !self.changes.last().is_some_and(same) {
-            self.changes.push(json!({"at_iteration": at_iteration, "what": what, "from": from, "to": to, "why": why}));
+        let now = Change { at_iteration, what: what.into(), from: from.into(), to: to.into(), why: reason(why) };
+        if !self.changes.last().is_some_and(|l| Change { at_iteration, ..l.clone() } == now) {
+            self.changes.push(now);
             self.changes = newest(std::mem::take(&mut self.changes));
         }
     }
@@ -266,10 +320,11 @@ impl Notes {
     /// For the answer of whatever opens a file and shows its details (`file_info`): what there is.
     pub fn told(&self) -> Value {
         let mut told = json!({"contents": if self.strategy_only { "strategy" } else { "full" }});
-        for (k, list) in [("solved_with", &self.solved_with), ("changes", &self.changes)] {
-            if !list.is_empty() {
-                told[k] = json!(list);
-            }
+        if !self.solved_with.is_empty() {
+            told["solved_with"] = json!(self.solved_with);
+        }
+        if !self.changes.is_empty() {
+            told["changes"] = json!(self.changes);
         }
         if let Some(id) = self.id.0.get() {
             told["solve_id"] = json!(id);
@@ -302,6 +357,34 @@ pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, String> {
         return Ok(format!("the file has a setting this Theta does not know, {name}, which changes no answer: passed over"));
     }
     Err(crate::fault::said::file_version(Some(true)).text(format!("the file has a setting this Theta does not know ({name}): a newer version made it, update Theta")))
+}
+
+/// The `settings` of a file as a `T` ([`crate::words`]), and what there is to say of them: `typed`, their part with what the user typed, may have names
+/// its writer lists as passed over. `meta`: what the file says beside them.
+pub fn settings<T: serde::de::DeserializeOwned + serde::Serialize>(settings: &Value, meta: &Value, typed: &str) -> Result<(T, Vec<String>), String> {
+    let (mut settings, mut notes) = (settings.clone(), vec![]);
+    loop {
+        let (e, unknown) = match crate::words::read::<T>(&settings) {
+            Ok((t, beyond)) => match beyond.iter().find_map(|k| k.strip_prefix(typed)?.strip_prefix('.')) {
+                // (A newer Theta's name beside these or in one of their parts is told, [`unknown`]; deeper it is a part of something.)
+                None => return beyond.iter().find(|k| k.contains('[') || k.matches('.').count() > 1).map_or(Ok((t, notes)), |k| Err(format!("settings.{k}: unknown field"))),
+                Some(k) => (String::new(), Some(k.to_string())),
+            },
+            Err(e) => {
+                let name = e.split("unknown field `").nth(1).and_then(|r| r.split('`').next()).map(String::from);
+                (e, name)
+            }
+        };
+        match unknown {
+            Some(k) if settings[typed].get(&k).is_some() => {
+                notes.push(unknown_setting(meta, &k)?);
+                settings[typed].as_object_mut().map(|m| m.remove(&k));
+            }
+            // (Inside another setting: nothing there can be passed over.)
+            Some(k) => return Err(format!("settings.{e}. {}", unknown_setting(&Value::Null, &k).unwrap_err())),
+            None => return Err(format!("settings.{e}")),
+        }
+    }
 }
 
 /// A file solved in the other mode (`compat`): the game goes by the program's, so its numbers are of slightly other rules.
@@ -353,7 +436,7 @@ mod tests {
         n.solved(Stretch { device: "cpu".into(), not_on_the_gpu: Some(why.clone()), iterations: (0, 1), ..Default::default() });
         n.changed(1, "device", "gpu", "cpu", &why);
         n.changed(1, "device", "gpu", "cpu", &why);
-        let said = n.changes[0]["why"].as_str().unwrap();
+        let said = n.changes[0].why.as_str();
         assert!(n.changes.len() == 1 && said.starts_with("the GPU failed: x") && said.len() == 300 && n.solved_with[0]["not_on_the_gpu"] == said);
     }
 
@@ -367,13 +450,18 @@ mod tests {
 
     #[test]
     fn a_newer_name_inside_a_part_is_said_too() {
-        let meta = json!({"kind": "postflop", "contents": "full", "settings": {"target": {"accuracy_pct": 1, "of_later": 2}, "seat_odds": []}, "layout": {}});
+        let meta = json!({"kind": "postflop", "settings": {"target": {"accuracy_pct": 1, "of_later": 2}, "seat_odds": []}, "layout": {}});
         assert_eq!(Notes::read(&meta).unknown, ["settings.seat_odds", "settings.target.of_later"]);
     }
 
     #[test]
     fn a_small_file_saved_again_in_full_numbers_is_still_strategies() {
-        let read = |meta: Value| Notes::read(&meta).strategy_only;
-        assert!(read(json!({"precision": "f32", "contents": "strategy"})) && !read(json!({"precision": "f32", "contents": "full"})));
+        let again = |strategy_only: bool| {
+            let mut meta = json!({"precision": "f32"});
+            Notes { strategy_only, ..Default::default() }.write(&mut meta, false);
+            whole(&meta).unwrap();
+            Notes::read(&meta).strategy_only
+        };
+        assert!(again(true) && !again(false));
     }
 }

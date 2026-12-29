@@ -1,0 +1,81 @@
+//! Every word of a file of three and more players and of a hand before the flop, one after the other: taken away, misspelled, of another kind, impossible,
+//! and with a name nobody knows beside it. Each is refused with its name and the file's, or it is on the list here with its reason. (Two players:
+//! theta-study `spots/words_tests.rs`.)
+
+use serde_json::{json, Value};
+use theta_runtime::stored::mangled;
+use theta_runtime::words::all_refused;
+
+/// Of every kind of file: names a newer Theta may add (told by the answer, `file_info.not_known_here`), and what is for people alone.
+const EVERY: &[(&str, &str)] = &[
+    ("zzz: unknown", "beside all"), ("layout.zzz: unknown", "beside the layout"),
+    ("game.", "the game in words; it is built from settings.inputs"), 
+    ("solved_with", "the machines it ran on"), ("writer: impossible", "free text; a newer version in it is told"), ("layout.", "how the records lie, for other programs; the order of the hands, read here, is refused"),
+    ("settings.inputs.poker_game: impossible", "\"does not solve ...\""), ("settings.inputs.betting: impossible", "\"does not solve ...\""),
+];
+
+fn call(op: &str, args: &Value) -> Result<Value, String> {
+    // (HRC shows every hand on one board.)
+    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
+    theta_api::call_uncached(op, args).map(|o| o.json)
+}
+
+const HRCS: (&str, &str) = ("settings.hrc.", "HRC's words of the hand, for an .hrcz made from it and the app's form: nothing opens or solves by them");
+
+const PRIZES: (&str, &str) = ("tournament.", "the tournament in words; a contradiction to the settings is told");
+const TEXT: (&str, &str) = ("written_as: impossible", "free text");
+const LIST: (&str, &str) = ("settings.inputs: of another kind", "refused as \"what the hand is built from\"");
+
+/// `solve` with `args` saved, and each wrong word of its file opened by `open`.
+fn walk(solve: &str, mut args: Value, open: &str, by: &str, more: &[(&str, &str)]) {
+    let dir = theta_runtime::tempdir::TempDir::new("words");
+    let (good, bad) = (dir.path().join("good.theta"), dir.path().join("bad.theta"));
+    args["save"] = json!(good);
+    call(solve, &args).unwrap_or_else(|e| panic!("{e}"));
+    let bytes = std::fs::read(&good).unwrap();
+    let mut words = Value::Null;
+    mangled::meta(&bytes, |m| words = m.clone());
+    let opening = json!({by: bad, "threads": 1});
+    let passed: Vec<_> = more.iter().chain(EVERY).copied().collect();
+    let refused = all_refused(&words, "bad.theta", &passed, &mut |w| {
+        std::fs::write(&bad, mangled::meta(&bytes, |m| *m = w.clone())).unwrap();
+        call(open, &opening).map(drop)
+    });
+    assert!(refused.is_empty(), "{} of them:\n{}", refused.len(), refused.join("\n"));
+}
+
+#[test]
+fn three_players() {
+    let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
+    let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 40, "target_exploitability": 0.001, "check_every": 7, "mccfr_samples": 77,
+        "spike_guard": true, "spike_grace": 0.4, "evaluator": "general", "ante": 1.5, "ante_type": "regular", "equity": {"model": "icm", "payouts": [50, 30, 20]},
+        "locks": [{"line": "", "player": "SB", "strategy": {"x": "KK,QQ"}}]});
+    walk("postflop_solve_multiway", args, "postflop_load_multiway", "file", &[
+        PRIZES, ("method.zzz: unknown", "beside the method"), ("settings.zzz: unknown", "beside the settings"), ("settings.target.zzz: unknown", "beside the target"),
+        ("settings.results.zzz: unknown", "beside the results"), ("settings.pot_worth.zzz: unknown", "beside what the pot is worth"),
+        // Told, not refused: a file whose numbers this Theta counts otherwise opens, and says so.
+        ("settings.results.", "compared with what is measured on opening"), ("settings.pot_worth.", "compared with what this Theta pays"),
+        ("settings.inputs.payoffs.model.payouts[", "refused by the fingerprint: any prizes are possible ones"),
+        ("settings.locks[0].strategy.x: missing", "refused: a nodelock whose strategy names no action (of several, one that is gone is a lock of the rest)"),
+        // As typed, to fill the form.
+        ("settings.spot.players[0].name", "a name somebody typed"), ("settings.spot.players[2].name", "a name somebody typed"),
+        ("settings.spot.equity.payouts[", "the amounts are settings.inputs.payoffs'"),
+    ]);
+}
+
+#[test]
+fn a_dealt_hand() {
+    let args = json!({"stacks": [1500, 900, 2200], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular", "engine": "monte_carlo", "threads": 1, "iterations": 300, "seed": 7,
+        "equity": {"model": "icm", "payouts": [50, 30, 20]}});
+    walk("nash", args, "load", "path", &[
+        PRIZES, HRCS, TEXT, LIST, ("settings.inputs.payoffs.payouts[", "refused by the fingerprint: any prizes are possible ones"),
+        // By the last deals: shown, any number is a possible one, and the next deals make them again.
+        ("state.eqpre[", "what the players have before the hand"), ("state.eqpost[", "what they have after it"),
+    ]);
+}
+
+#[test]
+fn an_enumerated_hand() {
+    let args = json!({"stacks": [1500, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "enumerated", "threads": 1, "iterations": 20, "locks": [{"node": 0, "action": 1, "range": "22+"}]});
+    walk("nash", args, "load", "path", &[HRCS, TEXT, LIST]);
+}

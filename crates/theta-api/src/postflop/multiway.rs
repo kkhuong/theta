@@ -28,10 +28,11 @@ use theta_postflop::support::{refusal, Ask, Method, Payoff, Rows, Solver};
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{EquityModel, Valuation};
-use filled_in::{amounts, filled_in, num, range_of};
+use filled_in::{amounts, filled_in, range_of};
+use typed::Compress;
 mod saving;
-pub use saving::{settings_of, Contents, Target};
-pub(crate) use saving::{unknown, without_the_call};
+pub use saving::{Contents, Target};
+pub use typed::Call;
 
 /// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
 pub struct PreflopValue {
@@ -58,7 +59,7 @@ impl EndValue for PreflopValue {
 
 /// As `nash`'s `finer_than_hundredths`, for a call of this operation.
 pub(crate) fn finer_than_hundredths(args: &Value) -> bool {
-    let read = || typed::Call::read(args).and_then(|c| amounts(args, &c, &c.equity()?));
+    let read = || Call::read(args).and_then(|c| amounts(&c, &c.equity()?));
     read().is_ok_and(|a| a.iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
 }
 
@@ -127,144 +128,102 @@ pub struct Beside {
 }
 
 /// Every player's range of a spot (1326 weights each).
-pub fn ranges(args: &Value, beside: &Beside) -> Result<Vec<Vec<f32>>, String> {
+pub fn ranges(call: &Call, beside: &Beside) -> Result<Vec<Vec<f32>>, String> {
     if let Some((_, said)) = &beside.file {
         return said.inputs.ranges();
     }
-    args["players"].as_array().into_iter().flatten().enumerate().map(|(i, p)| range_of(p, i)).collect()
+    call.players.iter().enumerate().map(|(i, p)| range_of(p, i)).collect()
 }
 
-fn name_of(p: &Value, i: usize) -> String {
-    p.get("name").and_then(Value::as_str).map_or(format!("P{i}"), String::from)
+fn name_of(p: &typed::Player, i: usize) -> String {
+    p.name.clone().unwrap_or(format!("P{i}"))
 }
 
 /// The spot of a call.
 pub fn parse(args: &Value) -> Result<Parsed, String> {
-    parse_with(args, &Beside::default())
+    parse_with(&Call::read(args)?, &Beside::default())
 }
 
-fn parse_with(args: &Value, beside: &Beside) -> Result<Parsed, String> {
-    let depth = |k: &str| args["equity"].get(k).is_some_and(|v| !v.is_null());
+fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
+    let depth = |k: &str| call.equity.as_ref().and_then(|e| e.get(k)).is_some_and(|v| !v.is_null());
     let depth_ruled = !depth("depth") || depth("depth_rules");
     // Suit isomorphism: on unless asked off, or with node locks / MCCFR (which need every card).
-    let isomorphism = args.get("isomorphism").and_then(Value::as_bool).unwrap_or(true)
-        && args.get("locks").and_then(Value::as_array).is_none_or(|l| l.is_empty())
-        && args.get("algorithm").and_then(Value::as_str) != Some("mccfr");
+    let isomorphism = call.isomorphism.unwrap_or(true) && call.locks.as_ref().is_none_or(Vec::is_empty) && call.algorithm.as_deref() != Some("mccfr");
     let (inputs, warnings) = match &beside.file {
         Some((_, said)) => (said.inputs.clone(), vec![]),
-        None => filled_in(args, beside.folds.as_ref())?,
+        None => filled_in(call, beside.folds.as_ref())?,
     };
-    let mut parsed = inputs.build(isomorphism, depth_ruled)?;
-    for (i, p) in args["players"].as_array().into_iter().flatten().enumerate().take(parsed.names.len()) {
+    let built = inputs.build(isomorphism, depth_ruled);
+    let mut parsed = match &beside.file {
+        Some((path, _)) => built.map_err(|e| format!("{path}: settings.inputs: {e}"))?,
+        None => built?,
+    };
+    for (i, p) in call.players.iter().enumerate().take(parsed.names.len()) {
         parsed.names[i] = name_of(p, i);
     }
     parsed.warnings = warnings;
     Ok(parsed)
 }
 
-struct LockArg {
-    line: String,
-    player: usize,
-    strategy: Vec<(String, Vec<f32>)>,
-    combos: Option<Vec<f32>>,
-    until: Option<u32>,
-}
-
-/// A range given as text (either syntax) or as an array of 1326 weights.
-fn weights(v: &Value) -> Result<Vec<f32>, String> {
-    match v {
-        Value::String(s) => Ok(Range::parse(s)?.0),
-        Value::Array(a) if a.len() == 1326 => a.iter().map(|x| x.as_f64().map(|x| x as f32).ok_or("weights must be numbers".to_string())).collect(),
-        _ => Err("a range is text or an array of 1326 weights".into()),
-    }
-}
-
-fn locks(args: &Value, names: &[String]) -> Result<Vec<LockArg>, String> {
-    let Some(list) = args.get("locks").and_then(Value::as_array) else { return Ok(vec![]) };
-    list.iter()
-        .map(|l| {
-            let line = l.get("line").and_then(Value::as_str).unwrap_or("").to_string();
-            let player = match l.get("player") {
-                Some(Value::String(s)) => names.iter().position(|n| n == s).ok_or(format!("no player '{s}'"))?,
-                Some(x) => x.as_u64().ok_or("lock.player is a name or an index")? as usize,
-                None => return Err("lock.player is required".into()),
-            };
-            let strategy = l
-                .get("strategy")
-                .and_then(Value::as_object)
-                .ok_or("lock.strategy: {action token: range text or 1326 weights}")?
-                .iter()
-                .map(|(k, v)| Ok((k.clone(), weights(v)?)))
-                .collect::<Result<Vec<_>, String>>()?;
-            let combos = match l.get("combos").filter(|c| !c.is_null()) {
-                Some(c) => Some(weights(c)?),
-                None => None,
-            };
-            let until = l.get("until_iteration").and_then(Value::as_u64).map(|x| x as u32);
-            Ok(LockArg { line, player, strategy, combos, until })
-        })
-        .collect()
+/// The nodelocks of a call, the players by number.
+fn locks(call: &Call, names: &[String]) -> Result<Vec<typed::Lock>, String> {
+    call.locks.iter().flatten().map(|l| Ok(typed::Lock { player: typed::Who::At(l.at(names)?), ..l.clone() })).collect()
 }
 
 pub fn solve(args: Value) -> Result<Value, String> {
-    solve_with(args, None, &Beside::default())
+    solve_with(Call::read(&args)?, None, &Beside::default())
 }
 
-fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precision, String> {
-    theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))
+fn save_precision(call: &Call) -> Result<theta_postflop::multiway::save::Precision, String> {
+    theta_postflop::multiway::save::Precision::parse(call.save_precision.as_deref().unwrap_or("f32"))
 }
 
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
-pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> Result<Value, String> {
+pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
     // (Until 2026-12-27 a call could name a file here: its numbers went into the game of the call, and other folded players or payouts were not seen.)
-    if args.get("load").is_some_and(|l| !l.is_null()) {
+    if !call.load.is_null() {
         return Err("load: a saved pot goes on by postflop_load_multiway (file, iterations), as the game its file says".into());
     }
     let (file, said) = (beside.file.as_ref().map(|f| f.0.as_str()), beside.file.as_ref().map(|f| &f.1));
-    let mut parsed = parse_with(&args, beside)?;
+    let mut parsed = parse_with(&call, beside)?;
     // What is wrong with the save is said before the solve, not after it.
-    if let Some(path) = args.get("save").and_then(Value::as_str) {
-        save_precision(&args)?;
+    if let Some(path) = &call.save {
+        save_precision(&call)?;
         theta_study::spots::blinds::for_a_file(parsed.inputs.blinds()?.ante)?;
         theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     }
     parsed.check_deals(bunching)?;
-    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
-    let aim = Target::of(&args, said.map(|s| &s.target), low_memory)?;
-    let kind = match aim.evaluator.as_str() {
-        "fast" => Kind::Fast,
-        "general" => Kind::General,
-        "brute" => Kind::Brute,
-        k => return Err(format!("unknown evaluator '{k}'")),
-    };
-    let max_mem = match num(&args, "memory_limit_mb")?.or(num(&args, "max_memory_mb")?) {
+    let low_memory = call.low_memory.unwrap_or(false);
+    let aim = Target::of(&call, said.map(|s| &s.target), low_memory)?;
+    let kind = aim.evaluator;
+    let max_mem = match call.memory_limit_mb {
         Some(mb) => (mb * 1048576.0) as usize,
         None => theta_postflop::multiway::solver::default_memory_limit(),
     };
     let (iterations, target, every) = (aim.max_iterations, aim.accuracy_pct, aim.check_every);
-    let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
+    let detail = call.detail_depth.unwrap_or(1);
     // 0 or absent: theta's thread setting (THETA_THREADS, else every core).
-    let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Multiway, num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
+    let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Multiway, call.threads.unwrap_or(0));
     // 16-bit storage by default (half the memory, same convergence on the benchmarks); MCCFR
     // needs f32, so it keeps "auto" (f32 unless only 16-bit fits).
-    let mccfr = args.get("algorithm").and_then(Value::as_str) == Some("mccfr");
-    let compress = match args.get("compress") {
-        None | Some(Value::Null) => (!mccfr).then_some(true),
-        Some(Value::Bool(b)) => Some(*b),
-        Some(Value::String(x)) if x == "auto" => None,
-        _ => return Err("compress: true, false or \"auto\"".into()),
+    let mccfr = call.algorithm.as_deref() == Some("mccfr");
+    let compress = match call.compress {
+        None => (!mccfr).then_some(true),
+        Some(Compress::Said(b)) => Some(b),
+        Some(Compress::By(typed::Auto::Auto)) => None,
     };
     // Absent: auto (the owner 2026-12-25; before, the CPU).
-    let named = args.get("device").and_then(Value::as_str);
+    let named = call.device.as_deref();
     let device = route::Device::asked(named)?;
-    let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
+    let of_the_file = |k: String, e: String| file.map_or(e.clone(), |path| format!("{path}: {k}: {e}"));
+    let algorithm = Algorithm::parse(call.algorithm.as_deref().unwrap_or("dcfr")).map_err(|e| of_the_file("method.algorithm".into(), e))?;
     let ask = parsed.asks(kind, algorithm, compress, low_memory, bunching.is_some());
     if file.is_none() {
         suits::written_out(&mut parsed, &ask, compress, max_mem)?;
     }
     let parsed = parsed;
-    if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
+    if call.estimate_only.unwrap_or(false) {
         return estimate::of(&parsed, estimate::Run { threads, iterations, every, max_mem, compress });
     }
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
@@ -274,7 +233,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     let make = || -> Result<Built, String> {
         // A save is opened in the storage it was solved in where that fits (docs/reference/saves.md), else as the arguments say.
         let saved = match file {
-            Some(path) if args.get("compress").is_none_or(|c| c.is_null() || c == "auto") => theta_postflop::multiway::save::Index::read_file(path)?.meta["compressed"].as_bool(),
+            Some(path) if !matches!(call.compress, Some(Compress::Said(_))) => theta_postflop::multiway::save::Index::read_file(path).map(|i| Some(i.words.compressed))?,
             _ => None,
         };
         let new = |compress| parsed.new_game(kind, max_mem, compress);
@@ -293,22 +252,26 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         }
         count_folded(&mut g, bunching)?;
         let mut unlock_at: Vec<(u32, String)> = vec![];
-        for l in locks(&args, &parsed.names)? {
-            let a = theta_postflop::multiway::tree::find_mut(&mut g.root, &l.line, parsed.cfg.chip)?;
-            let tokens = a.tokens(parsed.cfg.chip);
-            let mut strategy = vec![vec![0f32; 1326]; tokens.len()];
-            for (tok, w) in &l.strategy {
-                let i = tokens.iter().position(|t| t == tok).ok_or(format!("line '{}' has no action '{tok}' ({})", l.line, tokens.join(" ")))?;
-                strategy[i] = w.clone();
-            }
-            let mask = match &l.combos {
-                Some(m) => m.iter().map(|&x| x > 0.0).collect::<Vec<bool>>(),
-                None => (0..1326).map(|c| strategy.iter().any(|s| s[c] > 0.0)).collect(),
+        for (i, l) in locks(&call, &parsed.names)?.into_iter().enumerate() {
+            let mut put = || -> Result<(), String> {
+                let a = theta_postflop::multiway::tree::find_mut(&mut g.root, &l.line, parsed.cfg.chip)?;
+                let tokens = a.tokens(parsed.cfg.chip);
+                let mut strategy = vec![vec![0f32; 1326]; tokens.len()];
+                for (tok, w) in &l.strategy {
+                    let i = tokens.iter().position(|t| t == tok).ok_or(format!("line '{}' has no action '{tok}' ({})", l.line, tokens.join(" ")))?;
+                    strategy[i] = w.each().map_err(|e| format!("strategy {tok}: {e}"))?;
+                }
+                let mask = match &l.combos {
+                    Some(m) => m.each()?.iter().map(|&x| x > 0.0).collect::<Vec<bool>>(),
+                    None => (0..1326).map(|c| strategy.iter().any(|s| s[c] > 0.0)).collect(),
+                };
+                g.lock(&l.line, l.at(&parsed.names)?, &strategy, &mask)?;
+                if let Some(u) = l.until_iteration {
+                    unlock_at.push((u, l.line.clone()));
+                }
+                Ok(())
             };
-            g.lock(&l.line, l.player, &strategy, &mask)?;
-            if let Some(u) = l.until {
-                unlock_at.push((u, l.line.clone()));
-            }
+            put().map_err(|e| of_the_file(format!("settings.locks[{i}] (line, player, strategy, combos)"), e))?;
         }
         // A save of this game (`save::save`): its regrets, strategy sums, locks and iteration count.
         let loaded = match file {
@@ -369,21 +332,21 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             log.borrow_mut().push(entry);
         })?;
         let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
-        notes.extend(saving::note(&mut g, &args, loaded.as_ref(), &routed, ran));
+        notes.extend(saving::note(&mut g, call.compress, loaded.as_ref(), &routed, ran));
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         if let Some(i) = compared.filter(|_| !solves) {
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
         }
         let mut save_error = None;
-        let saved = match args.get("save").and_then(Value::as_str) {
+        let saved = match call.save.as_deref() {
             Some(path) => {
-                let precision = save_precision(&args)?;
-                let (typed, mut notes) = settings_of(&args);
+                let precision = save_precision(&call)?;
+                let (typed, mut notes) = saving::settings_of(&call)?;
                 notes.extend(g.notes.not_carried_over());
                 // (Nothing solved in this call: how many iterations it was given stays.)
                 let given = said.filter(|_| !solves).map_or(iterations, |s| s.target.max_iterations);
                 let contents = Contents {
-                    inputs: parsed.inputs.clone(), spot: typed.as_object().cloned().unwrap_or_default(), target: Target { max_iterations: given, ..aim.clone() },
+                    inputs: parsed.inputs.clone(), spot: typed, locks: locks(&call, &parsed.names)?, target: Target { max_iterations: given, ..aim.clone() },
                     results: saving::Results::of(&ev, &gain), pot_worth: inputs::pot_worth(&parsed)?,
                 };
                 let settings = contents.for_the_writer(&parsed, (g.iterations > 0).then_some((&gain[..], pot)))?;
@@ -413,7 +376,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
                 if parsed.chip_ev {
                     o["best_response_gain_pct_pot"] = json!(100.0 * gain[p] / pot);
                 }
-                if args.get("hand_evs").and_then(Value::as_bool).unwrap_or(false) {
+                if call.hand_evs.unwrap_or(false) {
                     // The last check's root values (the game has not changed since): no extra walk.
                     let evs = match root_values.get(p) {
                         Some(v) => g.hand_evs_from(p, v),
@@ -442,11 +405,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             nodes.push(report(&g, &parsed.names, line, *full)?);
         }
         let mut lines = vec![];
-        if let Some(list) = args.get("lines").and_then(Value::as_array) {
-            for l in list {
-                let line = l.as_str().ok_or("lines: a list of action paths")?;
-                lines.push(report(&g, &parsed.names, line, true)?);
-            }
+        for line in call.lines.iter().flatten() {
+            lines.push(report(&g, &parsed.names, line, true)?);
         }
         let mut out = json!({
             "players": players,
@@ -489,7 +449,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             out["accuracy_warning"] = theta_study::spike_guard::warning_json(w);
         }
         if let Some(index) = loaded {
-            out["loaded"] = json!({"file": file, "iteration": index.iteration(), "precision": index.meta["precision"]});
+            out["loaded"] = json!({"file": file, "iteration": index.iteration(), "precision": index.words.precision});
             out["file_info"] = g.notes.told();
             if !notes.is_empty() {
                 if let Some(note) = notes.iter().find(|n| n.starts_with("solved in storage")) {

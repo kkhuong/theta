@@ -277,7 +277,7 @@ fn a_three_way_file_names_its_rake() {
         call("postflop_solve_multiway", &a).unwrap();
         let index = theta_postflop::multiway::save::Index::read_file(&file).unwrap();
         assert_eq!(index.meta["game"]["rake"], want);
-        assert!(index.settings().get("max_memory_mb").is_none());
+        assert!(index.settings()["spot"].get("max_memory_mb").is_none());
     }
 }
 
@@ -305,7 +305,7 @@ fn three_and_four_players_round_trip_in_every_storage() {
                 call("postflop_solve_multiway", &first).unwrap();
                 let compressed = || theta_postflop::multiway::save::Index::read_file(&file).unwrap().meta["compressed"].clone();
                 let before = compressed();
-                let settings = theta_postflop::multiway::save::Index::read_file(&file).unwrap().settings().clone();
+                let settings = theta_postflop::multiway::save::Index::read_file(&file).unwrap().settings()["spot"].clone();
                 let meta = theta_postflop::multiway::save::Index::read_file(&file).unwrap().meta;
                 for k in ["players", "board", "pot", "stacks", "bets", "bets_and_raises_per_street", "chip_unit", "caps", "rake", "payoffs", "bunching"] {
                     assert!(!meta["game"][k].is_null(), "{what}: {k} is not named");
@@ -413,7 +413,7 @@ fn a_trusted_read_that_cannot_be_read_is_refused() {
     call("postflop_solve", &spot).unwrap();
     call("postflop_lock", &json!({"handle": "trusted-damaged", "line": "r:0:c", "strategy": {"all": [1, 1]}, "max_iterations": 20})).unwrap();
     call("postflop_trust", &json!({"handle": "trusted-damaged", "hero": "oop", "trust": 0.5})).unwrap();
-    for (says, want) in [(json!({"hero": 2, "trust": 0.5}), "trusted read cannot be read"), (json!({"hero": 0}), "trusted read cannot be read"), (json!("none"), "does not say who trusts it")] {
+    for (says, want) in [(json!({"hero": 2, "trust": 0.5}), "trusted_read: player 2"), (json!({"hero": 0}), "trusted_read"), (json!("none"), "does not say who trusts it")] {
         call("postflop_save", &json!({"handle": "trusted-damaged", "save": file})).unwrap();
         call("postflop_load", &json!({"file": file, "handle": "trusted-back"})).unwrap();
         with_meta(&file, |m| m["trusted_read"] = says.clone());

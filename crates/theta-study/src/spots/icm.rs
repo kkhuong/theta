@@ -409,7 +409,7 @@ impl Payoffs {
 
     /// What both have when each of them takes the pot with no more chips put in, and when both are all-in (by winner, then by player): a file's
     /// `pot_worth`. The second shows what only a player who goes broke changes, a bounty.
-    pub fn pot_worth(&self, pot: f64) -> Result<Value, String> {
+    pub fn pot_worth(&self, pot: f64) -> Result<super::resolved::PotWorth, String> {
         let b = self.start();
         let put_in = b[0].min(b[1]);
         let all_in = |w: usize| {
@@ -417,7 +417,8 @@ impl Payoffs {
             fin[w] += pot + 2.0 * put_in;
             self.final_stacks(fin, false, true)
         };
-        Ok(json!({"won_by": self.pot_won(pot)?, "all_in_won_by": [all_in(0)?, all_in(1)?]}))
+        let rows = |x: [[f64; 2]; 2]| x.map(|r| r.to_vec()).to_vec();
+        Ok(super::resolved::PotWorth { won_by: rows(self.pot_won(pot)?), all_in_won_by: rows([all_in(0)?, all_in(1)?]) })
     }
 
     /// What the pot is worth in the model's units: half of each player's value of winning it over
@@ -720,8 +721,8 @@ mod tests {
         let p = payoffs(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), vec![1500.0, 500.0]);
         let end = |put_in: f64, won: [f64; 2]| p.terminal([put_in; 2], won, false, put_in > 0.0).unwrap();
         let worth = p.pot_worth(100.0).unwrap();
-        assert_eq!(worth["won_by"], json!([end(0.0, [100.0, 0.0]), end(0.0, [0.0, 100.0])]));
-        assert_eq!(worth["all_in_won_by"], json!([end(1000.0, [2100.0, 0.0]), end(1000.0, [0.0, 2100.0])]));
+        assert_eq!(json!(worth.won_by), json!([end(0.0, [100.0, 0.0]), end(0.0, [0.0, 100.0])]));
+        assert_eq!(json!(worth.all_in_won_by), json!([end(1000.0, [2100.0, 0.0]), end(1000.0, [0.0, 2100.0])]));
         assert_eq!(p.icm_method(), None);
         let nothing = payoffs(json!({"model": "icm", "payouts": [10, 10]}), vec![]).pot_value(100.0).unwrap();
         assert!((nothing / 1e-11 - 1.0).abs() < 1e-3, "{nothing:e}");

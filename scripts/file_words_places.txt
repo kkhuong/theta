@@ -1,0 +1,36 @@
+# Where a file's words may be looked up by text. Read by scripts/check-file-words.sh (check-arch group 13).
+# file | how many lines | why
+#   module: the one place that knows these words          answer, call: no file's words, the same names
+#   hrc, cfr: other programs' forms (.hrcz, .cfr), which stay as they are
+crates/theta-api/src/gui/mttstacks.rs | 1 | answer: an operation's answer is given a word
+crates/theta-api/src/nash/caps.rs | 1 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
+crates/theta-api/src/nash/exact.rs | 1 | answer: an operation's answer is given a word
+crates/theta-api/src/nash/handconfig.rs | 9 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
+crates/theta-api/src/nash/leafnet.rs | 2 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
+crates/theta-api/src/nash/live/mc.rs | 2 | answer: an operation's answer is given a word
+crates/theta-api/src/nash/load.rs | 1 | answer: an operation's answer is given a word
+crates/theta-api/src/nash/montecarlo.rs | 3 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
+crates/theta-api/src/nash/realize.rs | 1 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
+crates/theta-api/src/postflop.rs | 1 | answer: an operation's answer is given a word
+crates/theta-cli/src/main.rs | 2 | call: arguments the program makes
+crates/theta-hrc/src/edit.rs | 2 | hrc: HRC's own words, of an .hrcz
+crates/theta-hrc/src/format.rs | 1 | hrc: HRC's own words, of an .hrcz
+crates/theta-hrc/src/settings.rs | 15 | hrc: HRC's own words, of an .hrcz
+crates/theta-postflop/src/file_words.rs | 2 | module: the top words of a postflop file (TwoPlayers, Many)
+crates/theta-postflop/src/multiway/save.rs | 3 | module: puts the settings and the game in words beside them, and hands the settings on
+crates/theta-postflop/src/save.rs | 3 | module: puts the settings and the game in words beside them, and hands the settings on
+crates/theta-runtime/src/file_notes.rs | 9 | module: the words every file has of its solve (Said), what is new, the machines
+crates/theta-runtime/src/stored.rs | 9 | module: the summary at a file's start, made from the words of every kind
+crates/theta-save/src/enumerated.rs | 11 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-save/src/fingerprint.rs | 1 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-save/src/inputs.rs | 16 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-save/src/lib.rs | 8 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-save/src/native.rs | 6 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-study/src/postflop.rs | 1 | answer: an operation's answer is given a word
+crates/theta-study/src/report_file.rs | 1 | answer: an operation's answer is given a word
+crates/theta-study/src/spots.rs | 2 | cfr: the settings file beside Pio's .cfr
+crates/theta-study/src/spots/cfr_locks.rs | 2 | cfr: the settings file beside Pio's .cfr
+crates/theta-study/src/spots/cfr_tree.rs | 1 | cfr: the settings file beside Pio's .cfr
+crates/theta-study/src/spots/lock.rs | 1 | call: a nodelock's argument
+crates/theta-study/src/spots/saving.rs | 3 | cfr: the settings file beside Pio's .cfr
+crates/theta-study/src/spots/weight.rs | 4 | cfr and calls: the weight beside a .cfr, and a call's own arguments before they are read

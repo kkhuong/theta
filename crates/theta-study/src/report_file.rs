@@ -201,7 +201,7 @@ pub fn save_report(args: &Value) -> Result<Output, String> {
     };
     clean(&mut report);
     let title = title_of(&report, path);
-    let bytes = report.write_file(path, now() / 86_400 * 86_400, &crate::spots::summary::of_settings(&report.flop["spot"]))?;
+    let bytes = report.write_file(path, now() / 86_400 * 86_400, &json!(crate::spots::summary::of_a_report(&report.flop["spot"])))?;
     let flops = flop_count(&report.flop);
     let json = json!({
         "path": a.path, "bytes": bytes, "title": title, "flops": flops,

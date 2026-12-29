@@ -147,7 +147,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     if a.lazy {
         let file = lazy::open(&a)?;
         let mut a = a;
-        let options = a.options(file.equities("eqpre"))?;
+        let options = a.options(file.before())?;
         return lazy::view(file, &options);
     }
     let save = Save::read_file(&a.path)?;
@@ -185,12 +185,12 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     }
     let mut a = a;
     a.keep_method(Method::among(&save.settings)?);
-    let options = a.options(save.equities("eqpre"))?;
+    let options = a.options(save.before())?;
     if !save.is_complete() {
         return branch::view(&save, &options);
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
-    let (mut solver, told) = save.solver_told(abstraction, mc_sampling(a.sampling.unwrap_or_default()), mc_rng(&options)?)?;
+    let (mut solver, told) = save.solver_told(abstraction, mc_sampling(a.sampling.unwrap_or_default()), mc_rng(&options)?).map_err(|e| format!("{}: {e}", a.path))?;
     refuse_strategies(&options, a.reset, &solver)?;
     if options.samples() {
         realize::refuse_without_flop_values(&save.settings)?;
@@ -204,7 +204,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     };
     let nodelocks = nodelocks_of(&solver);
     // Until something is sampled now, what the file's last run found is the best there is.
-    let earlier = save.equities("eqpost");
+    let earlier = save.after();
     let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(earlier), view.as_ref())?;
     out.json["settings"] = theta_save::inputs::without_ours(&save.settings);
     out.json["file_info"] = save.notes.told();

@@ -59,7 +59,7 @@ impl Running<'_> {
             "accuracy_of": self.rule,
             "checks_total": checks.len(),
         });
-        crate::worst_gain::put(&mut m, r.gain, scale, &bunching::two_seats(&self.spot.kept.spec));
+        crate::worst_gain::put(&mut m, r.gain, scale, &bunching::two_seats(self.spot.kept.typed.as_deref()));
         m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot on average{}", crate::worst_gain::beside(&m, 3)));
         if let Some(s) = state {
             m["convergence"] = json!(s.name());
@@ -164,8 +164,8 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     // The spike guard (crate::spike_guard): on by default when the answer is the last iterate. Its checks are
     // this run's (counted from `start_at`), so a continued run's checks follow on.
     let last_iterate = spot.last_iterate();
-    let typed = json!({"check_every": check_every, "check_timing": check_timing, "spike_guard": spike_guard, "spike_grace": spike_grace});
-    let pace = pace::Pace::of(&typed, Some(&spot.kept.target.pace), last_iterate)?;
+    let asked = RunLimits { check_every, check_timing: *check_timing, spike_guard, spike_grace, ..Default::default() };
+    let pace = pace::Pace::of(&asked, Some(&spot.kept.target.pace), last_iterate)?;
     let guard = crate::spike_guard::config(last_iterate, Some(pace.spike_guard), Some(pace.spike_grace))?;
     // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
     let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
@@ -174,7 +174,7 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     // grid points before the predicted target. A call's own `check_every` and the settled-root check (its window
     // needs the checks) keep every grid point; `check_timing: "fixed"` (or THETA_CHECK_TIMING=fixed) forces it.
     let own_spacing = matches!(pace.check_every, pace::Every::Iterations(_));
-    let timing = if own_spacing || settle.on() { CheckTiming::Fixed } else { CheckTiming::parse(Some(&pace.check_timing))? };
+    let timing = if own_spacing || settle.on() { CheckTiming::Fixed } else { pace.check_timing };
     // The GPU or both, when the spot was built for it (node locks on the GPU; a refusal, or a lock under device both,
     // moves it to the CPU, with the reason).
     let (gpu, both) = if gpu_failed.is_some() {

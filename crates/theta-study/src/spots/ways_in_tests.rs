@@ -12,7 +12,7 @@ fn fields(h: &str) -> Value {
     }
     // (All that is kept, by itself; without the reader's machine, and where the last solve arrived: a solve again arrives elsewhere.)
     let mut kept = s.kept.clone();
-    without_machine(&mut kept.spec);
+    kept.typed.iter_mut().for_each(|a| a.without_machine());
     kept.target.aim.reached = None;
     let mut kept = json!(kept);
     ["iterations"].iter().for_each(|k| drop(kept.as_object_mut().unwrap().shift_remove(*k)));
@@ -111,15 +111,15 @@ fn every_kept_field_comes_back() {
     lock(&on(json!({"line": "check, bet 50", "strategy": {"all": [0.4, 0.3, 0.3]}, "earlier": "line", "max_iterations": 0}))).unwrap();
     let words = |s: &Spot| {
         let mut kept = s.kept.clone();
-        without_machine(&mut kept.spec);
+        kept.typed.iter_mut().for_each(|a| a.without_machine());
         json!(kept)
     };
     let spot = get("kept").unwrap();
     // (No operation's time limit outlives its solve: a nodelock's solve has none.)
     spot.lock().unwrap().kept.target.aim.time_limit = Some(600.0);
     let was = words(&spot.lock().unwrap());
-    let target = Target { aim: aim::Aim::none("Ks7s2c4c9h"), rule: Rule::default(), pace: pace::Pace::of(&Value::Null, None, false).unwrap() };
-    let new = json!(Kept::nothing(Value::Null, target));
+    let target = Target { aim: aim::Aim::none("Ks7s2c4c9h"), rule: Rule::default(), pace: pace::Pace::of(&RunLimits::default(), None, false).unwrap() };
+    let new = json!(Kept::nothing(target));
     for (at, a, b) in [("", &was, &new), ("target", &was["target"], &new["target"])] {
         let as_new: Vec<&String> = a.as_object().unwrap().iter().filter(|(k, v)| **v == b[*k]).map(|x| x.0).collect();
         assert!(as_new.is_empty(), "{at} {as_new:?}: as in a new spot, so nothing is said of them here");

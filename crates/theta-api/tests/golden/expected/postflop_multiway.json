@@ -7426,21 +7426,21 @@
         "file": "{TMP}/three.theta",
         "spot": {
           "board": "Kc Qd 7h 4s 2c",
-          "pot": 30,
+          "pot": 30.0,
           "players": [
             {
               "name": "BB",
-              "stack": 100,
+              "stack": 100.0,
               "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"
             },
             {
               "name": "CO",
-              "stack": 100,
+              "stack": 100.0,
               "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"
             },
             {
               "name": "BTN",
-              "stack": 100,
+              "stack": 100.0,
               "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"
             }
           ],
@@ -7451,12 +7451,10 @@
             "raise": [],
             "allin": true
           },
-          "iterations": 40,
-          "check_every": 1000,
+          "small_blind": 1.0,
+          "big_blind": 3.0,
+          "ante": 0.0,
           "cash": "wa-1-3",
-          "lines": [
-            "x-x"
-          ],
           "bunching": {
             "default": "8max",
             "in_pot": [
@@ -7469,9 +7467,11 @@
             "by_default": true,
             "counting": "auto"
           },
-          "small_blind": 1.0,
-          "big_blind": 3.0,
-          "ante": 0.0
+          "iterations": 40,
+          "check_every": 1000,
+          "lines": [
+            "x-x"
+          ]
         }
       },
       "text": {
@@ -9132,21 +9132,21 @@
           "file": "{TMP}/three.theta",
           "spot": {
             "board": "Kc Qd 7h 4s 2c",
-            "pot": 30,
+            "pot": 30.0,
             "players": [
               {
                 "name": "BB",
-                "stack": 100,
+                "stack": 100.0,
                 "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"
               },
               {
                 "name": "CO",
-                "stack": 100,
+                "stack": 100.0,
                 "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"
               },
               {
                 "name": "BTN",
-                "stack": 100,
+                "stack": 100.0,
                 "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"
               }
             ],
@@ -9157,12 +9157,10 @@
               "raise": [],
               "allin": true
             },
-            "iterations": 40,
-            "check_every": 1000,
+            "small_blind": 1.0,
+            "big_blind": 3.0,
+            "ante": 0.0,
             "cash": "wa-1-3",
-            "lines": [
-              "x-x"
-            ],
             "bunching": {
               "default": "8max",
               "in_pot": [
@@ -9175,9 +9173,11 @@
               "by_default": true,
               "counting": "auto"
             },
-            "small_blind": 1.0,
-            "big_blind": 3.0,
-            "ante": 0.0
+            "iterations": 40,
+            "check_every": 1000,
+            "lines": [
+              "x-x"
+            ]
           }
         }
       }
@@ -10853,21 +10853,21 @@
         "file": "{TMP}/three.theta",
         "spot": {
           "board": "Kc Qd 7h 4s 2c",
-          "pot": 30,
+          "pot": 30.0,
           "players": [
             {
               "name": "BB",
-              "stack": 100,
+              "stack": 100.0,
               "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"
             },
             {
               "name": "CO",
-              "stack": 100,
+              "stack": 100.0,
               "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"
             },
             {
               "name": "BTN",
-              "stack": 100,
+              "stack": 100.0,
               "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"
             }
           ],
@@ -10878,12 +10878,10 @@
             "raise": [],
             "allin": true
           },
-          "iterations": 40,
-          "check_every": 1000,
+          "small_blind": 1.0,
+          "big_blind": 3.0,
+          "ante": 0.0,
           "cash": "wa-1-3",
-          "lines": [
-            "x-x"
-          ],
           "bunching": {
             "default": "8max",
             "in_pot": [
@@ -10896,9 +10894,11 @@
             "by_default": true,
             "counting": "auto"
           },
-          "small_blind": 1.0,
-          "big_blind": 3.0,
-          "ante": 0.0
+          "iterations": 40,
+          "check_every": 1000,
+          "lines": [
+            "x-x"
+          ]
         }
       },
       "text": {
@@ -12571,21 +12571,21 @@
           "file": "{TMP}/three.theta",
           "spot": {
             "board": "Kc Qd 7h 4s 2c",
-            "pot": 30,
+            "pot": 30.0,
             "players": [
               {
                 "name": "BB",
-                "stack": 100,
+                "stack": 100.0,
                 "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"
               },
               {
                 "name": "CO",
-                "stack": 100,
+                "stack": 100.0,
                 "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"
               },
               {
                 "name": "BTN",
-                "stack": 100,
+                "stack": 100.0,
                 "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"
               }
             ],
@@ -12596,12 +12596,10 @@
               "raise": [],
               "allin": true
             },
-            "iterations": 40,
-            "check_every": 1000,
+            "small_blind": 1.0,
+            "big_blind": 3.0,
+            "ante": 0.0,
             "cash": "wa-1-3",
-            "lines": [
-              "x-x"
-            ],
             "bunching": {
               "default": "8max",
               "in_pot": [
@@ -12614,9 +12612,11 @@
               "by_default": true,
               "counting": "auto"
             },
-            "small_blind": 1.0,
-            "big_blind": 3.0,
-            "ante": 0.0
+            "iterations": 40,
+            "check_every": 1000,
+            "lines": [
+              "x-x"
+            ]
           }
         }
       }

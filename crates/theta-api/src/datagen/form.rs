@@ -95,14 +95,10 @@ impl List {
 
     /// What everybody has with the pot won, by who wins it (None: chips).
     pub fn pot_worth(&self) -> Result<Option<PotWorth>, String> {
-        let said = match self {
-            List::Two(i) => match i.paid()? {
-                Some(p) => p.pot_worth(i.tree()?.0.pot)?,
-                None => Value::Null,
-            },
-            List::Many(i) => i.pot_worth()?,
-        };
-        serde_json::from_value(said).map_err(|e| format!("pot_worth: {e}"))
+        match self {
+            List::Two(i) => i.paid()?.map(|p| p.pot_worth(i.tree()?.0.pot)).transpose(),
+            List::Many(i) => i.pot_worth(),
+        }
     }
 }
 
@@ -175,26 +171,7 @@ pub fn rule_of(run: &Run, players: usize, payoff: &str) -> Option<Rule> {
     Rule::parse(&run.target.accuracy_of).ok().filter(|r| *r == ACCURACY_OF || players == 2 && payoff == "chip")
 }
 
-/// In the unit of the list's prizes, by the player who wins the pot and then by player: what everybody has, with no more chips
-/// put in and with everybody all-in.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PotWorth {
-    pub won_by: Vec<Vec<f64>>,
-    pub all_in_won_by: Vec<Vec<f64>>,
-}
-
-impl PotWorth {
-    /// By player: what the player has with the pot lost (to the next player of the list) and with it won.
-    pub fn lose_win(&self) -> Vec<[f64; 2]> {
-        let n = self.won_by.len();
-        (0..n).map(|p| [self.won_by[(p + 1) % n][p], self.won_by[p][p]]).collect()
-    }
-
-    fn square(&self) -> bool {
-        let n = self.won_by.len();
-        self.all_in_won_by.len() == n && self.won_by.iter().chain(&self.all_in_won_by).all(|r| r.len() == n && r.iter().all(|x| x.is_finite()))
-    }
-}
+pub use theta_study::spots::resolved::PotWorth;
 
 /// Whether two machines' worth of the pot is the same: within a millionth of what winning it adds. A file says a difference; a
 /// record is refused for it.

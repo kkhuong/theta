@@ -71,19 +71,6 @@ impl McHand {
     }
 }
 
-/// [`Save::equities`] of a state.
-fn equities(state: &Value, key: &str) -> Vec<f64> {
-    let list = state.get(key).and_then(Value::as_array);
-    list.map_or_else(Vec::new, |l| l.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect())
-}
-
-/// The state [`Save::of_solver`] writes for a solver.
-fn state_of(solver: &McSolver) -> Result<Value, String> {
-    let sampled: Vec<Value> =
-        if solver.iterations > 0 { solver.ev().into_iter().map(|v| json!(v)).collect() } else { vec![Value::Null; solver.setup.players()] };
-    Ok(json!({"eqpre": solver.start_equity()?, "eqpost": sampled}))
-}
-
 /// The text of `settings.json` in a save file.
 fn settings_text_of(path: &str) -> Option<String> {
     theta_hrc::files::settings_text_of_file(path).ok()
@@ -104,7 +91,7 @@ fn open(path: &str) -> Result<McHand, String> {
         return Err(format!("{path}: a viewer save has no whole tree to sample; open it for viewing"));
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
-    let (mut solver, told) = save.solver_told(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+    let (mut solver, told) = save.solver_told(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4])).map_err(|e| format!("{path}: {e}"))?;
     as_sampled(&mut solver, Method::among(&save.settings)?);
     Ok(McHand { solver, settings_text: settings_text_of(path), settings: save.settings, state: save.state, set, told })
 }
@@ -414,8 +401,8 @@ fn view_of(
         let warnings: Vec<Value> = branch::rarely_reached(solver, index)?.into_iter().collect();
         return Ok(json!({"result": {"warnings": warnings}, "text": ""}));
     }
-    let earlier = equities(state, "eqpost");
-    let options = a.options(equities(state, "eqpre"))?;
+    let earlier = theta_save::after(state);
+    let options = a.options(theta_save::before(state))?;
     let view = match (set, solver.subtree()) {
         (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
         _ => None,
@@ -775,9 +762,9 @@ impl Worker {
         let cell = self.hand.clone();
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
-        let earlier = equities(&hand.state, "eqpost");
+        let earlier = theta_save::after(&hand.state);
         a.keep_method(Some(Method::of(&hand.solver)));
-        let options = a.options(equities(&hand.state, "eqpre"))?;
+        let options = a.options(theta_save::before(&hand.state))?;
         let view = match (&hand.set, hand.solver.subtree()) {
             (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
             _ => None,
@@ -871,7 +858,7 @@ impl Worker {
                 }
                 // A plain run fails only after it was stopped or in its report: the deals stay.
                 if solver.iterations != before {
-                    let new_state = state_of(solver)?;
+                    let new_state = theta_save::state_of(solver)?;
                     read_back(solver)?;
                     *state = new_state;
                     *settings_text = None;
@@ -881,10 +868,10 @@ impl Worker {
         };
         // `load` writes the hand (which writes out every node) and then shows it as it is ...
         solver.write_out_all();
-        let mut new_state = state_of(solver)?;
+        let mut new_state = theta_save::state_of(solver)?;
         // (A run that dealt nothing over the whole tree leaves the EVs of the last one, as `load` does.)
         if solver.iterations == 0 {
-            new_state["eqpost"] = state["eqpost"].clone();
+            new_state = theta_save::with_after(new_state, state);
         }
         let report = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), before, sampled).map(|mut out| {
             out.json["settings"] = without_ours(settings);

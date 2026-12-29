@@ -33,13 +33,7 @@ pub(super) fn is_fast(a: &SolveArgs) -> Result<bool, String> {
     })
 }
 
-/// A spec without what only the mode decides: the question a Default call of the same spot asks.
-pub(super) fn fast_question(spec: &Value) -> Value {
-    let mut q = spec.clone();
-    if let Some(m) = q.as_object_mut() {
-        for k in ["mode", "accuracy", Rule::KEY, "time_limit", "check_every"] {
-            m.remove(k);
-        }
-    }
-    q
+/// The settings of a call without what only the mode decides: the question a Default call of the same spot asks.
+pub(super) fn fast_question(a: &SolveArgs) -> Value {
+    SolveArgs { mode: None, accuracy: None, time_limit: None, check_every: None, ..*a.typed() }.said()
 }

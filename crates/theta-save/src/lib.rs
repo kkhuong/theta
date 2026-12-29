@@ -19,7 +19,7 @@ pub mod next_hands;
 pub mod report;
 pub mod setup;
 
-pub use fingerprint::{fingerprint, of_a_save, with_the_list};
+pub use fingerprint::{fingerprint, of_a_save, of_its_settings, with_the_list};
 
 use serde_json::{json, Value};
 use theta_preflop::betting::{Action, ActionKind, HandSetup};
@@ -167,6 +167,32 @@ pub fn node_data_len(node: &SavedNode) -> usize {
     }
 }
 
+fn equities(state: &Value, key: &str) -> Vec<f64> {
+    state.get(key).and_then(Value::as_array).into_iter().flatten().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()
+}
+
+/// [`Save::before`] of a hand's `state`.
+pub fn before(state: &Value) -> Vec<f64> {
+    equities(state, "eqpre")
+}
+
+/// [`Save::after`] of a hand's `state`.
+pub fn after(state: &Value) -> Vec<f64> {
+    equities(state, "eqpost")
+}
+
+/// The `state` of a hand that `solver` deals (null after it: nothing dealt).
+pub fn state_of(solver: &McSolver) -> Result<Value, String> {
+    let sampled: Vec<Option<f64>> = if solver.iterations > 0 { solver.ev().into_iter().map(Some).collect() } else { vec![None; solver.setup.players()] };
+    Ok(json!({"eqpre": solver.start_equity()?, "eqpost": sampled}))
+}
+
+/// `state` with what the players have after the hand as `from` has it.
+pub fn with_after(mut state: Value, from: &Value) -> Value {
+    state["eqpost"] = from["eqpost"].clone();
+    state
+}
+
 impl Save {
     /// Everything `solver` knows. `settings` is the file's `settings.json`;
     /// theta-hrc's `settings::hand_settings` makes the part HRC needs to load it.
@@ -220,18 +246,13 @@ impl Save {
                 }
             })
             .collect();
-        let sampled: Vec<Value> = if solver.iterations > 0 {
-            solver.ev().into_iter().map(|v| json!(v)).collect()
-        } else {
-            vec![Value::Null; solver.setup.players()]
-        };
-        let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
+        let state = state_of(solver)?;
         // (The id before the copy: every later save of this solver is of the same solve.)
         solver.notes.id.get();
         let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null, next_hands: solver.valuation.next_hands().map(|k| Ok(k.into())), enumerated: None };
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
-        save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver, save.settings.get(inputs::KEY).unwrap_or(&Value::Null)));
+        save.settings[inputs::FINGERPRINT] = json!(of_its_settings(solver, &save.settings));
         save.settings[inputs::METHOD] = json!(inputs::Method::of(solver));
         match &solver.stale {
             Some(why) => save.settings[inputs::STALE] = json!(why),
@@ -307,13 +328,23 @@ impl Save {
             .collect()
     }
 
-    /// `eqpre` or `eqpost` of the state: each player's equity before the
-    /// hand, or as sampled by the last run (not a number before any run).
-    pub fn equities(&self, key: &str) -> Vec<f64> {
-        let list = self.state.get(key).and_then(Value::as_array);
-        list.map_or_else(Vec::new, |l| {
-            l.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()
-        })
+    /// Each player's equity before the hand (NaN: not known).
+    pub fn before(&self) -> Vec<f64> {
+        before(&self.state)
+    }
+
+    /// And after it, by the last deals.
+    pub fn after(&self) -> Vec<f64> {
+        after(&self.state)
+    }
+
+    pub fn set_after(&mut self, ev: &[f64]) {
+        self.state["eqpost"] = json!(ev);
+    }
+
+    /// Why [`Self::after`] is not of the strategies as they are now.
+    pub fn stale(&self) -> Option<&str> {
+        inputs::stale(&self.settings)
     }
 
     /// Whether the file has its whole tree and data for every node; a

@@ -60,6 +60,11 @@ pub fn of_enumerated(solver: &Solver, list: &serde_json::Value) -> String {
 }
 
 /// The fingerprint the solver of `save` would have, a file of HRC's in memory, without building it.
+/// Of the hand `solver` was built as, whose settings are `settings`.
+pub fn of_its_settings(solver: &McSolver, settings: &serde_json::Value) -> String {
+    fingerprint(solver, settings.get(crate::inputs::KEY).unwrap_or(&serde_json::Value::Null))
+}
+
 pub fn of_a_save(save: &crate::Save, setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, list: &serde_json::Value) -> Result<String, String> {
     use crate::Body;
     // Who is still in, node by node (a parent has the smaller number or is met first: the walk goes down from the root).

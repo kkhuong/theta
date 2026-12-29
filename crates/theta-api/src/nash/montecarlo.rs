@@ -247,7 +247,7 @@ pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, 
     });
     let groups = configuration.as_ref().map(|c| theta_save::groups::Groups::tables([1, 2, 3].map(|s| c["abstractions"][s]["id"].as_str().unwrap_or_default())));
     let list = called.list(None, groups, a.realize.as_ref().map(|r| realize::listed(r, a)).transpose()?)?;
-    settings[theta_save::inputs::KEY] = list.to_value()?;
+    theta_save::inputs::put_list(&mut settings, &list)?;
     let abstraction = theta_save::setup::buckets(set.as_ref());
     if let Some(configuration) = configuration {
         settings["engine"]["configuration"] = configuration;
@@ -383,7 +383,7 @@ pub(super) fn run_subtree_given(
     let active: Vec<bool> = players.iter().map(|p| p.0).collect();
     let groups = theta_save::groups::Groups::of(&config.streets, &set, &subtree, &active)?;
     let list = called.list(Some(theta_save::inputs::From { board: &board, line: &start, ranges: &subtree.ranges }), Some(groups), None)?;
-    settings[theta_save::inputs::KEY] = list.to_value()?;
+    theta_save::inputs::put_list(&mut settings, &list)?;
     let sizes = tree_sizes(a, setup, &rules, &set, &start, stores);
     if a.estimate_only.is_some() {
         rules_error(script)?;
@@ -858,7 +858,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
         let mut save = theta_save::Save::of_solver(&*solver, settings.clone())?;
         // (What the answer shows; `stale` says where they are of earlier strategies.)
         if let Some(ev) = earlier_ev.filter(|_| solver.iterations == 0) {
-            save.state["eqpost"] = json!(ev);
+            save.set_after(&ev);
         }
         if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
     };

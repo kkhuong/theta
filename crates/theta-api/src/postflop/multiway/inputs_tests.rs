@@ -1,7 +1,7 @@
 //! Tests: the list of a call with three or more players ([`super::inputs`]) against lists written out by hand, and what a call or a list is refused for.
 //! From faults planted in `filled_in.rs`, `inputs.rs` and `typed.rs` that no test noticed (2026-12-28).
 
-use super::filled_in::tests::call;
+use super::filled_in::tests::{call, typed};
 use super::inputs::{paid_otherwise, pot_worth, Inputs};
 use super::*;
 
@@ -148,7 +148,7 @@ fn a_list_that_cannot_be_is_not_built() {
 fn dead_money_is_among_the_chips_in_play() {
     let total = |invested: [f64; 3]| {
         let players: Vec<Value> = [(20, "QQ"), (35, "JJ"), (60, "TT")].iter().zip(invested).map(|((stack, range), x)| json!({"stack": stack, "range": range, "invested": x})).collect();
-        parse_with(&call(json!({"players": players, "equity": {"model": "icm", "payouts": [50, 30, 20]}})), &Default::default()).unwrap().tournament["total_chips"].clone()
+        parse_with(&typed(json!({"players": players, "equity": {"model": "icm", "payouts": [50, 30, 20]}})), &Default::default()).unwrap().tournament["total_chips"].clone()
     };
     for invested in [[4.0, 4.0, 4.0], [3.0, 2.0, 1.5], [0.0; 3]] {
         assert_eq!(total(invested), json!(127.0), "{invested:?}");
@@ -160,8 +160,8 @@ fn dead_money_is_among_the_chips_in_play() {
 #[test]
 fn an_end_paid_otherwise_is_found_wherever_it_is() {
     for unit in [1.0, 1e-4] {
-        let p = parse_with(&call(json!({"equity": {"model": "icm", "payouts": [50.0 * unit, 30.0 * unit, 20.0 * unit]}})), &Default::default()).unwrap();
-        let now = pot_worth(&p).unwrap();
+        let p = parse_with(&typed(json!({"equity": {"model": "icm", "payouts": [50.0 * unit, 30.0 * unit, 20.0 * unit]}})), &Default::default()).unwrap();
+        let now = json!(pot_worth(&p).unwrap());
         for end in ["won_by", "all_in_won_by"] {
             for (w, q) in (0..3).flat_map(|w| (0..3).map(move |q| (w, q))) {
                 let of = |w: usize| now[end][w][q].as_f64().unwrap();
@@ -170,7 +170,7 @@ fn an_end_paid_otherwise_is_found_wherever_it_is() {
                 let off = |by: f64| {
                     let mut said = now.clone();
                     said[end][w][q] = json!(of(w) + by * swing);
-                    paid_otherwise(&said, &p).unwrap()
+                    paid_otherwise(Some(&serde_json::from_value(said).unwrap()), &p).unwrap()
                 };
                 assert_eq!(off(0.9e-6), None, "{end} {w} {q}");
                 for by in [1.1e-6, -1.1e-6] {
@@ -185,7 +185,7 @@ fn an_end_paid_otherwise_is_found_wherever_it_is() {
 /// win, the others share the rest, and who is out has the prize of his place (two at once: the larger stack the higher one).
 #[test]
 fn a_pot_is_worth_more_with_everybody_all_in() {
-    let p = parse_with(&call(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}})), &Default::default()).unwrap();
+    let p = parse_with(&typed(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}})), &Default::default()).unwrap();
     // ICM of three by its definition.
     let icm = |s: [f64; 3]| {
         let all: f64 = s.iter().sum();
@@ -196,7 +196,7 @@ fn a_pot_is_worth_more_with_everybody_all_in() {
         })
     };
     let two = |a: f64, b: f64| 30.0 + 20.0 * a / (a + b);
-    let now = pot_worth(&p).unwrap();
+    let now = json!(pot_worth(&p).unwrap());
     for (end, by_hand) in [
         ("won_by", [icm([32.0, 35.0, 60.0]), icm([20.0, 47.0, 60.0]), icm([20.0, 35.0, 72.0])]),
         ("all_in_won_by", [icm([72.0, 15.0, 40.0]), [20.0, two(102.0, 25.0), two(25.0, 102.0)], [20.0, 30.0, 50.0]]),

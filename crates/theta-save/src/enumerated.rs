@@ -18,7 +18,7 @@ use theta_runtime::fault::said;
 use theta_runtime::stored;
 
 /// The name in the file's words.
-pub const KEY: &str = "enumerated";
+pub(crate) const KEY: &str = "enumerated";
 /// Words a frame.
 const FRAME: usize = 1 << 17;
 /// Frames packed or unpacked side by side.
@@ -43,6 +43,30 @@ pub struct Words {
     pub player_models: Option<Value>,
 }
 
+/// And where the numbers lie: the first frame, each one's length and that unpacked, the checksum over all of it.
+#[derive(Serialize, Deserialize)]
+struct Placed {
+    at: u64,
+    frames: Vec<(u64, u32)>,
+    sha256: String,
+}
+
+impl Words {
+    /// Of a file; None: a hand of the Monte Carlo engine, or its words cannot be read.
+    pub fn of(index: &crate::native::Index) -> Option<Words> {
+        let mut words = index.meta[KEY].as_object()?.clone();
+        ["at", "frames", "sha256"].iter().for_each(|k| drop(words.shift_remove(*k)));
+        Words::deserialize(Value::Object(words)).ok()
+    }
+
+    fn checked(self) -> Result<Words, String> {
+        if self.trusted_read.as_ref().is_some_and(|t| !(0.0..=1.0).contains(&t.trust)) {
+            return Err("trusted_read.trust: from 0 to 1".into());
+        }
+        Ok(self)
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Accuracy {
@@ -50,7 +74,7 @@ pub struct Accuracy {
     pub gains: Vec<f64>,
     pub largest_gain: f64,
     /// "largest gain".
-    pub accuracy_of: String,
+    pub accuracy_of: theta_runtime::gains::Rule,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -74,6 +98,11 @@ pub struct Exact {
     pub words: Words,
     /// A zstd frame and its length unpacked.
     frames: Vec<(Vec<u8>, u32)>,
+}
+
+/// Whether the file `index` is of a hand of this engine.
+pub fn is_one(index: &crate::native::Index) -> bool {
+    index.meta[KEY].is_object()
 }
 
 /// What an operation says that reads hands of the Monte Carlo engine only.
@@ -195,9 +224,10 @@ impl Exact {
     pub(crate) fn write<W: Write>(&self, save: &Save, w: &mut W, offset: &mut u64) -> Result<Value, String> {
         let mut words = json!(self.words);
         let sha256 = Self::sum(&save.settings, &save.state, &words, &self.frames);
-        words["at"] = json!(*offset);
-        words["frames"] = self.frames.iter().map(|(f, raw)| json!([f.len(), raw])).collect();
-        words["sha256"] = json!(sha256);
+        let placed = json!(Placed { at: *offset, frames: self.frames.iter().map(|(f, raw)| (f.len() as u64, *raw)).collect(), sha256 });
+        if let (Some(m), Value::Object(placed)) = (words.as_object_mut(), placed) {
+            m.extend(placed);
+        }
         for (f, _) in &self.frames {
             w.write_all(f).map_err(|e| e.to_string())?;
             *offset += f.len() as u64;
@@ -207,7 +237,7 @@ impl Exact {
 
     /// Those of the file; None: a hand of the Monte Carlo engine. The list says which, so that neither passes for the other.
     pub(crate) fn read<R: Read + Seek>(index: &crate::native::Index, r: &mut R) -> Result<Option<Exact>, String> {
-        let damaged = |why: &str| said::file_unreadable("This file").text(format!("the numbers of the solve: {why}"));
+        let damaged = |why: &str| said::file_unreadable("This file").text(format!("the numbers of the solve (enumerated): {why}"));
         let list = Inputs::among(&index.settings)?.ok_or("no list")?;
         let words = &index.meta[KEY];
         match (list.engine()?, words.is_object()) {
@@ -217,14 +247,10 @@ impl Exact {
         }
         let mut words = words.clone();
         let m = words.as_object_mut().expect("asked above");
-        let mut take = |k: &str| m.shift_remove(k).unwrap_or(Value::Null);
-        let (at, frames, sha256) = (take("at"), take("frames"), take("sha256"));
-        let mut at = at.as_u64().ok_or_else(|| damaged("no place"))?;
-        let mut sizes: Vec<(u64, u32)> = Vec::new();
-        for f in frames.as_array().ok_or_else(|| damaged("no frames"))? {
-            let size = |i: usize| f[i].as_u64().ok_or_else(|| damaged("a frame without a size"));
-            let raw = u32::try_from(size(1)?).ok().filter(|r| *r as usize <= FRAME * 8 && r % 8 == 0 && *r > 0).ok_or_else(|| damaged("a frame of no size of a frame"))?;
-            sizes.push((size(0)?, raw));
+        let placed: Value = ["at", "frames", "sha256"].iter().filter_map(|k| Some((k.to_string(), m.shift_remove(*k)?))).collect::<serde_json::Map<_, _>>().into();
+        let (Placed { mut at, frames: sizes, sha256 }, _) = theta_runtime::words::read(&placed).map_err(|e| damaged(&e))?;
+        if sizes.iter().any(|(_, r)| *r as usize > FRAME * 8 || r % 8 != 0 || *r == 0) {
+            return Err(damaged("frames: a frame of no size of a frame"));
         }
         // Unpacked into the hand, beside the frames of a moment.
         stored::fits(sizes.iter().map(|s| u64::from(s.1)).sum::<u64>().saturating_mul(2), "")?;
@@ -234,11 +260,13 @@ impl Exact {
             read.push((stored::read_at(r, at, len).map_err(|_| damaged("the file ends early"))?, raw));
             at = at.saturating_add(len);
         }
-        if sha256.as_str() != Some(&Self::sum(&index.settings, &index.state, &words, &read)) {
-            return Err(damaged("they are damaged, or belong to another hand (another checksum)"));
+        let words_of_it = theta_runtime::words::read::<Words>(&words).and_then(|(w, _)| w.checked()).map_err(|e| damaged(&e))?;
+        if sha256 != Self::sum(&index.settings, &index.state, &words, &read) {
+            return Err(damaged(
+                "they are damaged, or belong to another hand: sha256 is another over settings.inputs, settings.fingerprint, state (eqpre, eqpost), the words beside them (accuracy: gains, largest_gain; nodelocks: line; player_models) and the numbers",
+            ));
         }
-        let words = Words::deserialize(words).map_err(|e| damaged(&e.to_string()))?;
-        Ok(Some(Exact { words, frames: read }))
+        Ok(Some(Exact { words: words_of_it, frames: read }))
     }
 
     /// How many bytes the numbers take in the file, and unpacked.
@@ -285,7 +313,7 @@ impl Save {
         let words = Words {
             iterations: solver.iterations,
             seed: solver.seed,
-            accuracy: Accuracy { largest_gain: theta_runtime::gains::worst_gain(&gains)?, gains, accuracy_of: "largest gain".into() },
+            accuracy: Accuracy { largest_gain: theta_runtime::gains::worst_gain(&gains)?, gains, accuracy_of: theta_runtime::gains::Rule::Worst },
             nodelocks,
             trusted_read: solver.trust().map(|(trust, seats)| TrustedRead { trust, seats: seats.to_vec() }),
             player_models: solver.note.as_deref().map(serde_json::from_str::<Value>).transpose().map_err(|e| e.to_string())?,

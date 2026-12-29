@@ -30,13 +30,13 @@ use theta_runtime::fault::said;
 const VERSION: u32 = 1;
 
 /// The key of the list among a hand's settings.
-pub const KEY: &str = "inputs";
+pub(crate) const KEY: &str = "inputs";
 /// The key of [`crate::fingerprint`] of the hand as it was built.
-pub const FINGERPRINT: &str = "fingerprint";
+pub(crate) const FINGERPRINT: &str = "fingerprint";
 /// The key of how the hand was dealt ([`theta_preflop::mc::McSolver::method`]).
-pub const METHOD: &str = "method";
+pub(crate) const METHOD: &str = "method";
 /// The key of why the players' EVs (`state.eqpost`) are not those of the strategies (`McSolver::stale`).
-pub const STALE: &str = "stale";
+pub(crate) const STALE: &str = "stale";
 /// The keys among a hand's settings that are not HRC's.
 const OURS: [&str; 4] = [KEY, FINGERPRINT, METHOD, STALE];
 
@@ -817,7 +817,7 @@ impl Inputs {
             return Err(said::file_version(Some(n > u64::from(VERSION))).text(format!("what the hand is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
         }
         theta_runtime::poker::solved(v)?;
-        let list = Inputs::deserialize(v).map_err(|e| said::file_unreadable("This file").text(format!("what the hand is built from: {e}")))?;
+        let list = theta_runtime::words::part::<Inputs>(v).map_err(|e| said::file_unreadable("This file").text(format!("what the hand is built from: {e}")))?;
         list.check().map_err(|e| said::file_unreadable("This file").text(format!("what the hand is built from: {e}")))?;
         Ok(list)
     }
@@ -1015,6 +1015,15 @@ struct InAFile {
 
 impl InAFile {
     fn checked(self) -> Result<InAFile, String> {
+        if let Some(m) = &self.method {
+            let known = ["plain", "explore", "pruned"].contains(&m.sampling.as_str());
+            if !known {
+                return Err(format!("method.sampling: \"{}\": plain, explore or pruned", m.sampling));
+            }
+            if m.boards_per_showdown == 0 {
+                return Err("method.boards_per_showdown: 0".into());
+            }
+        }
         if self.method.is_none() && self.inputs["algorithm"] == "monte_carlo" {
             return Err("the settings do not say how the hand was dealt (method)".into());
         }
@@ -1038,7 +1047,7 @@ pub(crate) fn to_file(settings: &Value) -> Result<Value, String> {
 pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
     let mut said = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
     let Some(m) = said.as_object_mut().filter(|m| m.contains_key(KEY)) else {
-        return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again"));
+        return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release, or damaged (no settings.inputs): solve the spot again"));
     };
     let new: Vec<String> = m.keys().filter(|k| *k != "hrc" && !OURS.contains(&k.as_str())).cloned().collect();
     for name in new {
@@ -1047,7 +1056,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
     }
     let list = Inputs::parse(&m[KEY])?;
     let InAFile { fingerprint, method, stale, hrc, inputs: _ } =
-        InAFile::deserialize(said).map_err(|e| e.to_string()).and_then(InAFile::checked).map_err(|e| said::file_unreadable("This file").text(format!("the settings: {e}")))?;
+        theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").text(format!("the settings: {e}")))?;
     let mut settings = Value::Object(hrc);
     (settings[KEY], settings[FINGERPRINT]) = (list.to_value()?, fingerprint.into());
     if let Some(method) = method {
@@ -1057,6 +1066,62 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
         settings[STALE] = why.into();
     }
     Ok(settings)
+}
+
+/// The players' equities by seat, before the hand and by the last deals (null: nothing dealt).
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct State {
+    eqpre: Vec<f64>,
+    eqpost: Vec<Option<f64>>,
+}
+
+/// The `state` of a file's meta, one of each for every player of its hand.
+pub(crate) fn state_of_a_file(meta: &mut Value, settings: &Value) -> Result<Value, String> {
+    let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
+    let players = Inputs::among(settings)?.map_or(0, |i| i.table.stacks.len());
+    let whole = theta_runtime::words::read::<State>(&state).and_then(|(s, _)| match (s.eqpre.len() == players, s.eqpost.len() == players) {
+        (true, true) => Ok(()),
+        (pre, _) => Err(format!("{}: {players} players", if pre { "eqpost" } else { "eqpre" })),
+    });
+    whole.map_err(|e| said::file_unreadable("This file").text(format!("state: {e}")))?;
+    Ok(state)
+}
+
+// What a hand's settings in memory say beside HRC's words. Nobody outside this crate knows by which names.
+
+/// Whether they have what the hand is built from (an `.hrcz`'s have not).
+pub fn listed(settings: &Value) -> bool {
+    settings.get(KEY).is_some_and(|v| !v.is_null())
+}
+
+pub fn put_list(settings: &mut Value, list: &Inputs) -> Result<(), String> {
+    settings[KEY] = list.to_value()?;
+    Ok(())
+}
+
+/// The fingerprint of the hand as it was built.
+pub fn built_as(settings: &Value) -> Option<&str> {
+    settings.get(FINGERPRINT).and_then(Value::as_str)
+}
+
+/// None: to be made again when it is saved.
+pub fn put_built_as(settings: &mut Value, fingerprint: Option<String>) {
+    settings[FINGERPRINT] = fingerprint.into();
+}
+
+pub fn put_method(settings: &mut Value, method: &Method) -> Result<(), String> {
+    settings[METHOD] = serde_json::to_value(method).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Why the players' EVs are not those of the strategies.
+pub fn stale(settings: &Value) -> Option<&str> {
+    settings.get(STALE).and_then(Value::as_str)
+}
+
+pub fn put_stale(settings: &mut Value, why: &str) {
+    settings[STALE] = why.into();
 }
 
 /// `settings` as HRC has them, for its files and for answers: without what is Theta's own.

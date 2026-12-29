@@ -3,7 +3,7 @@
 
 use super::*;
 use theta_save::enumerated::{Exact, NOT_HRCZ};
-use theta_save::inputs::{without_ours, KEY};
+use theta_save::inputs::without_ours;
 use theta_save::Save;
 
 /// Refuses a file that cannot be written before anything is solved.
@@ -45,7 +45,7 @@ pub(crate) fn note(solver: &mut Solver, before: usize, seconds: f64) {
 
 /// Whether `path` is a `.theta` file of the enumerated engine.
 pub fn is_one(path: &str) -> bool {
-    theta_save::native::is_theta_file(path) && std::fs::File::open(path).ok().and_then(|mut f| theta_save::native::Index::read(&mut f).ok()).is_some_and(|i| i.meta[theta_save::enumerated::KEY].is_object())
+    theta_save::native::is_theta_file(path) && std::fs::File::open(path).ok().and_then(|mut f| theta_save::native::Index::read(&mut f).ok()).is_some_and(|i| theta_save::enumerated::is_one(&i))
 }
 
 /// A hand out of its file.
@@ -157,7 +157,7 @@ pub(super) fn say_unsaved(error: Option<String>, out: &mut Output) {
 
 /// The settings a file of the hand needs: those of `nash`'s answer with the list the hand is built from.
 pub(super) fn with_the_list(mut settings: Value, list: &theta_save::inputs::Inputs) -> Result<Value, String> {
-    settings[KEY] = list.to_value()?;
+    theta_save::inputs::put_list(&mut settings, list)?;
     Ok(settings)
 }
 
@@ -170,14 +170,14 @@ pub(super) fn rounded(settings: &Value) -> Vec<Value> {
 /// What the arguments `hand_config` makes of such a file are without: they solve the setup, not the solve. And the seed it was solved with.
 pub(super) fn beyond_the_setup(path: &str) -> (Vec<String>, Option<u64>) {
     let index = std::fs::File::open(path).ok().filter(|_| theta_save::native::is_theta_file(path)).and_then(|mut f| theta_save::native::Index::read(&mut f).ok());
-    let Some(words) = index.map(|i| i.meta[theta_save::enumerated::KEY].clone()).filter(Value::is_object) else { return (vec![], None) };
-    let mut out = vec![format!("the file holds a finished solve ({} iterations): \"load\" shows it without solving; these arguments solve the hand again from the start", words["iterations"])];
-    if words["nodelocks"].as_array().is_some_and(|l| !l.is_empty()) {
+    let Some(words) = index.and_then(|i| theta_save::enumerated::Words::of(&i)) else { return (vec![], None) };
+    let mut out = vec![format!("the file holds a finished solve ({} iterations): \"load\" shows it without solving; these arguments solve the hand again from the start", words.iterations)];
+    if !words.nodelocks.is_empty() {
         out.push("the file's nodelocks are not in these arguments".into());
     }
-    if let Some(seats) = words["player_models"]["seats"].as_object() {
+    if let Some(seats) = words.player_models.as_ref().and_then(|m| m["seats"].as_object()) {
         let who: Vec<String> = seats.iter().map(|(seat, m)| format!("{seat} plays as \"{}\"", theta_study::models::name_in_a_file(&m["model"]))).collect();
         out.push(format!("the file's player models are not in these arguments: {}", who.join(", ")));
     }
-    (out, words["seed"].as_u64())
+    (out, Some(words.seed))
 }

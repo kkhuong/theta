@@ -46,11 +46,10 @@ pub(crate) fn rules_json(v: &Value) -> Result<Vec<Value>, String> {
 /// `runout_bets` as a spot keeps it (its settings, saved in .theta / .cfr files): the rules themselves, the file read
 /// when it names one, so a save loads back after the rules file moved or changed. Nothing when it cannot be read (the solve that built the
 /// tree read it, so that happens only if it changed in between): never its path, which would go into a file others open.
-pub(super) fn as_saved(v: &Option<Value>) -> Value {
-    match v {
-        None => Value::Null,
-        Some(x @ Value::Object(m)) if m.contains_key("file") => rules_json(x).map(Value::Array).unwrap_or(Value::Null),
-        Some(x) => x.clone(),
+pub(super) fn as_saved(v: &Option<Value>) -> Option<Value> {
+    match v.as_ref()? {
+        x @ Value::Object(m) if m.contains_key("file") => rules_json(x).map(Value::Array).ok(),
+        x => Some(x.clone()),
     }
 }
 
@@ -285,12 +284,12 @@ mod tests {
         let rules = json!([{"street": "turn", "cards": "4h", "oop": {"bet": "75"}}]);
         std::fs::write(&path, json!({"rules": rules}).to_string()).unwrap();
         let saved = as_saved(&Some(json!({"file": path.to_str().unwrap()})));
-        assert_eq!(saved, rules);
+        assert_eq!(saved, Some(rules.clone()));
         // A list or {"rules": [...]} stays as given; none is null, and so is a file that cannot be read: no path is kept.
-        assert_eq!(as_saved(&Some(rules.clone())), rules);
-        assert_eq!(as_saved(&None), Value::Null);
+        assert_eq!(as_saved(&Some(rules.clone())), Some(rules));
+        assert_eq!(as_saved(&None), None);
         let gone = json!({"file": d.join("missing.json").to_str().unwrap()});
-        assert_eq!(as_saved(&Some(gone)), Value::Null);
+        assert_eq!(as_saved(&Some(gone)), None);
     }
 
     #[test]

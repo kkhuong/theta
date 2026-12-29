@@ -281,7 +281,7 @@ fn a_saved_spot_keeps_its_model_as_it_was_fitted() {
     }
 }
 
-/// A file written by the version before the fit by EV loss (dd7c1b2b; a nit's 70 % and 4 % on OOP): it opens with the scaled numbers it was
+/// A file whose numbers are of the version before the fit by EV loss (dd7c1b2b; a nit's 70 % and 4 % on OOP), its words of today: it opens with the scaled numbers it was
 /// saved with, says so, and keeps them when it is solved on.
 #[test]
 fn a_file_from_before_opens_with_its_scaled_model() {

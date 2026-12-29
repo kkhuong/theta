@@ -136,10 +136,10 @@ fn reads_what_hrc_wrote() {
         .iter()
         .map(|v| v.as_f64().unwrap() / 30000.0)
         .collect();
-    assert_eq!(save.equities("eqpost"), ev);
+    assert_eq!(save.after(), ev);
 
     // Saving the loaded solver gives the same file contents.
     let again = Save::of_solver(&solver, save.settings.clone()).unwrap();
     assert_eq!(again.nodes, save.nodes);
-    assert_eq!(again.equities("eqpre"), save.equities("eqpre"));
+    assert_eq!(again.before(), save.before());
 }

@@ -7,7 +7,7 @@
 //! and saving.
 
 use serde_json::{json, Value};
-use theta_save::inputs::{Inputs, KEY};
+use theta_save::inputs::Inputs;
 use theta_save::{Body, DecisionData, Save};
 
 /// `NodeStrategyStore.c()` of the store that keeps strategy sums for the node only.
@@ -216,10 +216,10 @@ pub(crate) fn change_abstraction(
     save.settings["engine"]["configuration"] = json!({"abstractions": Value::Array(list)});
     if let Some(mut list) = Inputs::among(&save.settings)? {
         list.set_tables([&new[0].1, &new[1].1, &new[2].1]);
-        save.settings[KEY] = list.to_value()?;
+        theta_save::inputs::put_list(&mut save.settings, &list)?;
         // (Another hand: `files::for_theta` names it.)
-        save.settings[theta_save::inputs::FINGERPRINT] = serde_json::Value::Null;
-        save.settings[theta_save::inputs::STALE] = json!("the card groups were changed without deals: the EVs are from before; deal on");
+        theta_save::inputs::put_built_as(&mut save.settings, None);
+        theta_save::inputs::put_stale(&mut save.settings, "the card groups were changed without deals: the EVs are from before; deal on");
     }
     Ok(reset)
 }

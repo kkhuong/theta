@@ -4,7 +4,7 @@
 //! The frame: per hand 64-bit little-endian words: the number of players, 1 where nobody posts the small blind, the number of words of the bounties; the
 //! stacks (i64); the bounties (f64); the values (f64). As byte planes: every first byte of the words, then every second, ...
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::io::{Read, Seek};
 use std::sync::Arc;
 use theta_preflop::abstraction::sha256::Sha256;
@@ -17,6 +17,17 @@ use theta_runtime::stored;
 pub const KEY: &str = "next_hands";
 /// As it was read: the values, or why they cannot be.
 pub type Kept = Option<Result<Arc<Known>, String>>;
+
+/// Where the values lie in the file, and what they were worked out from.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Words {
+    at: u64,
+    length: u64,
+    unpacked: u64,
+    hands: u64,
+    sha256: String,
+    worked_out_from: Value,
+}
 
 /// Of what the values were worked out from and of the values: neither fits another's.
 fn sum(from: &Value, raw: &[u8]) -> String {
@@ -40,8 +51,8 @@ pub(crate) fn packed(known: &Known, at: u64) -> Result<Option<(Vec<u8>, Value)>,
         return Ok(None);
     }
     let stored = stored::pack(&raw, 9)?;
-    let words = json!({"at": at, "length": stored.len(), "unpacked": raw.len(), "hands": known.hands.len(), "sha256": sum(&known.from, &raw), "worked_out_from": known.from});
-    Ok(Some((stored, words)))
+    let words = Words { at, length: stored.len() as u64, unpacked: raw.len() as u64, hands: known.hands.len() as u64, sha256: sum(&known.from, &raw), worked_out_from: known.from.clone() };
+    Ok(Some((stored, serde_json::to_value(words).map_err(|e| e.to_string())?)))
 }
 
 /// FGS's values of the next hands the file holds, where they are this hand's; else what is said of them, and they are worked out again.
@@ -63,14 +74,12 @@ pub(crate) fn read<R: Read + Seek>(words: &Value, reader: &mut R) -> Kept {
 }
 
 fn parse<R: Read + Seek>(words: &Value, reader: &mut R) -> Result<Known, String> {
-    let number = |k: &str| words[k].as_u64().ok_or_else(|| format!("no {k}"));
-    let (at, length, unpacked, hands) = (number("at")?, number("length")?, number("unpacked")?, number("hands")?);
-    let from = words["worked_out_from"].clone();
+    let (Words { at, length, unpacked, hands, sha256, worked_out_from: from }, _) = theta_runtime::words::read(words)?;
     // (Unpacked, as words and as lists.)
     stored::fits(unpacked.saturating_mul(4), "")?;
     let stored = stored::read_at(reader, at, length).map_err(|_| "they end early")?;
     let raw = stored::unpack(&stored, unpacked, stored::CHUNK_MAX)?;
-    if words["sha256"].as_str() != Some(&sum(&from, &raw)) {
+    if sha256 != sum(&from, &raw) {
         return Err("they are damaged: another checksum".into());
     }
     let n = raw.len() / 8;

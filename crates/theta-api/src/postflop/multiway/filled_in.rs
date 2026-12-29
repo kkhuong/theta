@@ -1,13 +1,13 @@
 //! A call with 3+ players read into the full list of its inputs ([`super::inputs`]): the only place here that knows a default.
 
 use super::amounts::{parts_of_steps, whole};
-use super::typed::{menus, Call};
+use super::typed::{menus, Call, Player};
 use super::*;
 use theta_study::equity::EquityArgs;
-use theta_study::spots::blinds::{self, Blinds};
+use theta_study::spots::blinds;
 
-/// The amounts of chips of a call (`args`, read) that the engine keeps in whole units, by name.
-pub(super) fn amounts(args: &Value, call: &Call, equity: &EquityArgs) -> Result<Vec<(String, f64)>, String> {
+/// The amounts of chips of a call that the engine keeps in whole units, by name.
+pub(super) fn amounts(call: &Call, equity: &EquityArgs) -> Result<Vec<(String, f64)>, String> {
     let mut out = Vec::new();
     let mut add = |name: &str, v: Option<f64>| out.extend(v.map(|x| (name.to_string(), x)));
     add("pot", Some(call.pot));
@@ -33,18 +33,11 @@ pub(super) fn amounts(args: &Value, call: &Call, equity: &EquityArgs) -> Result<
     }
     // Chips are counted as finely as the blinds need where the next hands are played, and only there.
     if equity.plays_next_hands() {
-        let blinds = Blinds::of(args)?;
+        let blinds = call.blinds()?;
         out.extend([("big_blind".into(), blinds.big), ("small_blind".into(), blinds.small)]);
         out.extend(blinds.ante.map(|x| ("ante".into(), x)));
     }
     Ok(out)
-}
-
-pub(super) fn num(v: &Value, key: &str) -> Result<Option<f64>, String> {
-    match v.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(x) => x.as_f64().map(Some).ok_or(format!("'{key}' must be a number")),
-    }
 }
 
 /// The `equity` of a call at a table of `players` counted in `grain`, by the reader of `nash` and of two players, plus the postflop rake.
@@ -66,16 +59,16 @@ pub(super) fn equity_model(equity: EquityArgs, players: usize, grain: Grain) -> 
 }
 
 /// Player `i`'s range: text, or a GTO Wizard range as postflop_solve takes it.
-pub(super) fn range_of(p: &Value, i: usize) -> Result<Vec<f32>, String> {
-    match p.get("range") {
-        Some(Value::String(t)) => {
+pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
+    match &p.range {
+        Value::String(t) => {
             let refused = |e: String| {
                 let part = theta_preflop::range_warn::unread(t, theta_preflop::compat::Compat::Fixed);
                 theta_runtime::fault::said::range_text(&name_of(p, i), &format!("players.{i}.range"), part.as_deref().unwrap_or(t)).text(format!("players[{i}].range: {e}"))
             };
             Ok(Range::parse(t).map_err(refused)?.0)
         }
-        Some(Value::Object(v)) if v.len() == 1 && v.contains_key("gtow") => {
+        Value::Object(v) if v.len() == 1 && v.contains_key("gtow") => {
             let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
             Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
         }
@@ -84,11 +77,7 @@ pub(super) fn range_of(p: &Value, i: usize) -> Result<Vec<f32>, String> {
 }
 
 /// A call with everything it leaves out filled in: the only place that asks a default. Second: amounts that no grain holds.
-pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::Inputs, Vec<Value>), String> {
-    if args.as_object().is_some_and(|a| a.contains_key("blinds")) {
-        return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: small_blind, big_blind, ante and ante_type are given by themselves, beside pot"));
-    }
-    let call = Call::read(args)?;
+pub(super) fn filled_in(call: &Call, folds: Option<&Value>) -> Result<(inputs::Inputs, Vec<Value>), String> {
     let board = parse_board(&call.board)
         .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
     let equity = call.equity()?;
@@ -96,8 +85,8 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     if pot < 0.0 {
         return Err(theta_runtime::fault::said::pot().text("the pot can't be negative"));
     }
-    let players = args.get("players").and_then(Value::as_array).ok_or("'players' is required (action order)")?;
-    let given = amounts(args, &call, &equity)?;
+    let players = &call.players;
+    let given = amounts(call, &equity)?;
     let grain = theta_study::equity::grain_of(&given, theta_preflop::compat::mode());
     for (name, x) in &given {
         if *x > 0.0 && grain.units(*x) == 0 {
@@ -240,7 +229,7 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         }
         None => None,
     };
-    let blinds = Blinds::of(args)?;
+    let blinds = call.blinds()?;
     if next_hands && !blinds.named {
         warnings.push(json!({"code": "blinds_not_given", "message": blinds::not_named()}));
     }
@@ -253,14 +242,14 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
     // (Who pays the ante is the list's to say, by `blinds`: the hand that is valued is made from it.)
     setup.moving_button = call.moving_button.unwrap_or(false);
     model.check_stacks(&setup, &|at| match seat.iter().position(|&s| s == at) {
-        Some(p) => (players[p].get("name").and_then(Value::as_str).map_or(format!("Player {}", p + 1), str::to_string), format!("players.{p}.stack")),
+        Some(p) => (players[p].name.clone().unwrap_or(format!("Player {}", p + 1)), format!("players.{p}.stack")),
         None if table_stacks.is_empty() => (format!("Player {} of the others at the table", at - n + 1), "others".into()),
         None => (format!("Seat {}", at + 1), "table.table_stacks".into()),
     })?;
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
     let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
     let mut inputs = inputs::Inputs::of(read)?;
-    inputs.as_typed(&call);
+    inputs.as_typed(call);
     Ok((inputs, warnings))
 }
 
@@ -276,9 +265,17 @@ pub(super) mod tests {
         v
     }
 
+    pub fn typed(more: Value) -> Call {
+        Call::read(&call(more)).unwrap()
+    }
+
+    fn player(range: Value) -> Player {
+        serde_json::from_value(json!({"stack": 1, "range": range})).unwrap()
+    }
+
     /// The list of a call, and what the call is told.
     fn list(more: Value) -> (Value, Vec<Value>) {
-        let (list, warnings) = filled_in(&call(more.clone()), None).unwrap_or_else(|e| panic!("{more}: {e}"));
+        let (list, warnings) = filled_in(&typed(more.clone()), None).unwrap_or_else(|e| panic!("{more}: {e}"));
         (json!(list), warnings)
     }
 
@@ -304,7 +301,7 @@ pub(super) mod tests {
         let (v, said) = list(json!({"caps": {"bet_increment": third}, "pot": 12.0 + third}));
         assert_eq!((v["tree"]["parts_of_a_chip"].as_i64().unwrap() % 3, &v["tree"]["chip_unit"], said), (0, &json!(1.0), vec![]));
         assert_eq!(list(json!({"round_to": third, "pot": 12.0 + 1e-7})).1.len(), 1);
-        let built = filled_in(&call(json!({"round_to": third, "caps": {"min_bet": 2.0 * third}})), None).unwrap().0.build(true, true).unwrap().cfg;
+        let built = filled_in(&typed(json!({"round_to": third, "caps": {"min_bet": 2.0 * third}})), None).unwrap().0.build(true, true).unwrap().cfg;
         let part = built.chip / 3;
         assert_eq!((built.chip % 3, built.pot, built.round_to, built.caps.min_bet, built.stacks), (0, 36 * part, part, Some(2 * part), vec![60 * part, 105 * part, 180 * part]));
     }
@@ -326,14 +323,14 @@ pub(super) mod tests {
     fn ranges_and_menus_are_read_or_refused() {
         let mut aces = vec![0.0; 1326];
         aces[theta_postflop::cards::combo_index(48, 49)] = 1.0;
-        assert_eq!(range_of(&json!({"range": {"gtow": {"combos": vec![1.0; 1326]}}}), 0).unwrap(), vec![1.0f32; 1326]);
+        assert_eq!(range_of(&player(json!({"gtow": {"combos": vec![1.0; 1326]}})), 0).unwrap(), vec![1.0f32; 1326]);
         for bad in [json!({"gtow": {"combos": aces}, "more": 1}), json!({"other": 1}), json!(5)] {
-            assert!(range_of(&json!({"range": bad}), 0).unwrap_err().contains("each player needs 'range'"));
+            assert!(range_of(&player(bad), 0).unwrap_err().contains("each player needs 'range'"));
         }
         let streets = |more: Value| {
             let mut bets = json!({"flop": {"bet": [33]}, "river": {"bet": [75], "raise": [60]}});
             bets.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            filled_in(&call(json!({"bets": bets})), None).map(|x| json!(x.0)["tree"]["bets"][0].clone())
+            filled_in(&typed(json!({"bets": bets})), None).map(|x| json!(x.0)["tree"]["bets"][0].clone())
         };
         let menus = streets(json!({})).unwrap();
         assert_eq!((&menus[0]["bet"], &menus[1]["bet"], &menus[2]["raise"]), (&json!([33.0]), &json!([]), &json!([60.0])));

@@ -43,7 +43,7 @@ fn guarded(line: &str) -> Result<String, String> {
 /// Pio's text, which has whole chips only (a pot of 10.5 is 10), and the pot of the next tree after a `set_pot`.
 fn as_built(spot: &mut Spot) -> Result<(String, f64, f64, f64), String> {
     if let Some(list) = spot.kept.inputs.clone().filter(|i| i.still(&mut spot.engine).is_ok()) {
-        let a: SolveArgs = crate::parse(&spot.kept.spec)?;
+        let Some(a) = spot.kept.typed.as_deref().cloned() else { return Err("this spot has no settings".into()) };
         let (board, pot, stack) = list.typed(&a)?;
         let tree = tree_stack(&SolveArgs { stack, ..a });
         return Ok((board, pot, stack, tree));
@@ -130,8 +130,8 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             if a.keep {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
-                let target = Target { aim: aim::Aim::none(&board), rule: Rule::Average, pace: pace::Pace::of(&Value::Null, None, false)? };
-                let kept = Kept { iterations: e.iterations().unwrap_or(0), ..Kept::nothing(Value::Null, target) };
+                let target = Target { aim: aim::Aim::none(&board), rule: Rule::Average, pace: pace::Pace::of(&RunLimits::default(), None, false)? };
+                let kept = Kept { iterations: e.iterations().unwrap_or(0), ..Kept::nothing(target) };
                 let spot = Spot { fast: false, results, ..Spot::new(e, kept, board, pot, stack)? };
                 (r, Some(register(None, spot)))
             } else {

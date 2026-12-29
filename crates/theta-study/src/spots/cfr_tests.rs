@@ -20,7 +20,7 @@ fn solved(args: &Value) -> Spot {
 fn game_of(spot: &Spot) -> Value {
     let settings = json!({"payoffs": spot.payoffs.as_ref().map(|p| p.in_words()), "table": spot.payoffs.as_ref().map(|p| p.table_in_words())});
     let mut game = spot.engine.with_game(|g| {
-        let mut v = theta_postflop::save::named(g, &settings);
+        let mut v = theta_postflop::save::named(g, &settings).unwrap();
         v["tournament"] = g.notes.tournament.clone();
         v
     }).unwrap();
@@ -155,7 +155,7 @@ fn from_another_tree(file: &str, was: Value, is: &Value, digest: bool, on_it: &d
     on_it(&h);
     let spot = get(&h).unwrap();
     let mut spot = spot.lock().unwrap();
-    spot.kept.spec.as_object_mut().unwrap().extend(is.as_object().unwrap().clone());
+    spot.kept.typed = Some(crate::parse(&with(&json!(spot.kept.typed).to_string(), is.clone())).unwrap());
     if let Some(i) = other {
         spot.kept.inputs = i;
     }

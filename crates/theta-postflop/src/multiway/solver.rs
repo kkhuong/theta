@@ -898,7 +898,9 @@ impl Game {
     /// to get the same (an error, nothing changed, where they do not), and a decision after a card that stands for
     /// left-out ones is locked after those too: a lock on one such card alone needs the tree with every suit.
     pub fn lock(&mut self, line: &str, player: usize, strategy: &[Vec<f32>], mask: &[bool]) -> Result<(), String> {
-        let hands = self.ctx.hands[player].clone();
+        let Some(hands) = self.ctx.hands.get(player).cloned() else {
+            return Err(format!("the lock at '{line}' is for player {player}: this pot has the players 0 to {}", self.ctx.n - 1));
+        };
         let a = crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?;
         if a.player != player {
             return Err(format!("line '{line}' is player {}'s decision, not player {player}'s", a.player));

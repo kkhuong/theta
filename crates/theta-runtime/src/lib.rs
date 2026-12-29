@@ -13,6 +13,7 @@
 //! - [`files`]: files written whole and renamed into place, and names every system accepts (what Windows does differently);
 //! - [`file_notes`]: what a `.theta` file says beside its game: full or strategies only, the machines, changes of method;
 //! - [`stored`]: reading the parts of such a file, whoever made it;
+//! - [`words`]: such a file's words read into the structs that know them, an error with the place in it where they do not fit;
 //! - [`fault`]: what an error means to a person (code, field, plain sentence, fix), beside its text;
 //! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
 //! - [`rules`]: switches of the game's rules, shared by the engines;
@@ -58,6 +59,7 @@ pub mod tempdir;
 pub mod tuning;
 pub mod tuning_plan;
 pub mod unsaved;
+pub mod words;
 pub mod device;
 pub mod workers;
 pub mod x86_level;

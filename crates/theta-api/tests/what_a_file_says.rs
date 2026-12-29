@@ -225,7 +225,7 @@ fn a_solve_goes_on_by_the_method_of_its_file() {
         let file = d.solved("x.theta", &with(&with(&turn, json!({"cfr_variant": n})), more));
         let (value, gain, m) = on(&file);
         assert_eq!((&m["method"]["algorithm"], m["changes"].as_array().map(Vec::len)), (&json!(n), Some(0)), "{m}");
-        let untold = d.changed(&file, |m| ["cfr_variant", "prune"].iter().for_each(|k| drop(m["settings"]["spot"].as_object_mut().unwrap().remove(*k))));
+        let untold = d.changed(&file, |m| ["cfr_variant", "prune"].iter().for_each(|k| m["settings"]["spot"][*k] = Value::Null));
         let (v, g, m) = on(&untold);
         assert_eq!((v, g, &m["method"]["algorithm"]), (value, gain, &json!(n)), "{n}");
     }

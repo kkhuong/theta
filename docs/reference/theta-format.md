@@ -91,7 +91,8 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 | `settings.target` | `accuracy_pct`, `max_iterations`, and `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it; under a tournament model it runs its iterations out); `check_every` (iterations), `spike_guard` and `spike_grace` (more iterations where a last iterate spikes at the end), `mccfr_samples` (deals per iteration and player, for "mccfr"), `evaluator` (how a showdown is counted: one answer). A solve that goes on goes by them where the call names nothing |
 | `settings.results` | `ev`, `mes`, and `largest_gain` |
 | `compressed`, `sums` | 16-bit rows; whether averages are kept |
-| `settings.spot` | what was typed; the players' names, the locks and how it runs are read from it, nothing of the game |
+| `settings.spot` | what was typed, every setting of a call (null: not typed); the players' names and how it runs are read from it, nothing of the game |
+| `settings.locks` | the nodelocks as given: `line`, `player` (place by player), `strategy` (by action: a range, or 1326 weights), `combos` (null: the hands the strategy names), `until_iteration` (null: to the end). As they hold, they are in the records |
 
 Side pots are not in the file: they follow from the stacks and what each player put in, by one rule for any number of players (`PayoffModel::end_state`, checked for 4 to 9 players against a count of
 its own: `theta-postflop/tests/side_pots.rs`).
@@ -224,7 +225,13 @@ A new field, model, storage or kind can always be added. A new program gives a f
 | the call's settings (`settings.spot`; 3+ way: `settings`) | refuses it by its name, but for those on `may_be_passed_over`, which it names |
 | anything named in `needs` | refuses the file by that name |
 | a part of a decision's numbers, bytes left over in a record, bytes of the header | refuses the file |
-| the summary; inside `game`, `tournament`, `solved_with`; `settings.hrc` and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at). A file of a newer Theta says so once, by its version |
+| the summary; inside `game`, `tournament`, `solved_with`; `settings.hrc` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at). A file of a newer Theta says so once, by its version |
+
+**Every word is a field of a struct** in one module per kind of file, and nothing else looks a word up by its text (`scripts/check-file-words.sh`): `theta-postflop/src/file_words.rs` (the top of a
+postflop file), `theta-study/src/spots/contents.rs` (settings, two players), `theta-api/src/postflop/multiway/saving.rs` (three and more), `theta-save/src/inputs.rs` and `enumerated.rs` (before the
+flop), `theta-runtime/src/file_notes.rs` (the solve's own words, every kind). They are read by `theta_runtime::words`: a word that is missing, misspelled, of another kind or not one of its few is an
+error that names its place and the file. So a field that comes later needs its value for older files put in there before they are read. What passes all the same is on a list with its reasons in the
+tests that walk every word: `theta-study/src/spots/words_tests.rs`, `theta-api/tests/words_of_a_file.rs`.
 
 These cannot be added to or changed without a new version, or without old files needing their old reader:
 

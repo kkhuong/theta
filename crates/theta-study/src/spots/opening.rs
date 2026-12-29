@@ -13,6 +13,7 @@
 //! A refusal is one of the list in `round_trip_tests.rs`; a new one fails that test until it is on the list with its reason.
 
 use super::contents::{Contents, Worth};
+use super::resolved::PotWorth;
 use theta_postflop::save::Built;
 use super::notes::file_info;
 use super::*;
@@ -72,30 +73,29 @@ struct Read {
     unpruned: Option<String>,
 }
 
-/// The first half of every way to a spot from a file. `contents.kept.spec` is from here on what the open spot says it was solved with.
+/// The first half of every way to a spot from a file. `contents.kept.typed` is from here on what the open spot says it was solved with.
 fn read(path: &str, own: Own) -> Result<Read, String> {
     let here = |e: String| format!("{path}: {e}");
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
     let index = theta_postflop::save::Index::read(&mut file).map_err(here)?;
-    let mut contents = Contents::read(index.settings(), path)?;
-    let Some(inputs) = contents.kept.inputs.clone() else { return Err(said::file_unreadable(path).text(format!("{path}: the file does not say what its spot is built from (inputs)"))) };
-    let spec = &mut contents.kept.spec;
-    bunching::of_a_save(spec);
+    let (mut contents, notes) = Contents::read(index.settings(), &index.meta, path)?;
+    let (Some(inputs), Some(mut typed)) = (contents.kept.inputs.clone(), contents.kept.typed.take()) else {
+        return Err(said::file_unreadable(path).text(format!("{path}: the file does not say what its spot is built from (settings.inputs, settings.spot)")));
+    };
     // The board, the pot and the stack are the list's, in the words of the form where they are the same.
-    let (board, pot, stack) = known(&mut spec.clone(), &index.meta).and_then(|(a, _)| inputs.typed(&a)).map_err(here)?;
-    (spec["board"], spec["pot"], spec["stack"]) = (json!(board), json!(pot), json!(stack));
-    inputs.blinds()?.put_back(spec);
+    (typed.board, typed.pot, typed.stack) = inputs.typed(&typed).map_err(here)?;
+    inputs.blinds()?.say(&mut typed.small_blind, &mut typed.big_blind, &mut typed.ante, &mut typed.ante_type, typed.equity.as_ref());
     // Solved without the players who folded: so it is again, whatever the spot's seats would say to a new solve.
-    if inputs.nobody_folded() && spec["bunching"].is_null() {
-        spec["bunching"] = json!("none");
+    if inputs.nobody_folded() && typed.bunching.is_none() {
+        typed.bunching = Some(json!("none"));
     }
     // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
-    weight::as_solved(spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.storage())).map_err(here)?;
-    let unpruned = weight::prune_as_run(spec);
-    let (args, notes) = known(spec, &index.meta)?;
-    let args = SolveArgs { inputs: Some(inputs), accuracy_of: Some(contents.kept.target.rule), ..own.put(args) };
-    *spec = spec_of(&args);
-    let trusted = index.trusted_read().map_err(here)?;
+    weight::as_solved(&mut typed, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.storage())).map_err(here)?;
+    let unpruned = weight::asked_in_vain(&typed);
+    typed.prune = typed.prune.map(|p| p && unpruned.is_none());
+    let args = SolveArgs { inputs: Some(inputs), accuracy_of: Some(contents.kept.target.rule), ..own.put(*typed) };
+    contents.kept.typed = Some(args.typed());
+    let trusted = index.trusted_read();
     Ok(Read { path: path.into(), index, contents, args, trusted, notes, unpruned })
 }
 
@@ -150,7 +150,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     spot.file_notes.extend(spot.kept.model.as_ref().map(contents::PlayedAs::note));
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     spot.results = spot_results(&mut spot)?;
-    let paid_otherwise = paid_otherwise(&contents.pot_worth, &spot)?;
+    let paid_otherwise = paid_otherwise(contents.pot_worth.as_ref(), &spot)?;
     let as_paid = paid_otherwise.is_none();
     spot.file_notes.extend(paid_otherwise);
     if as_paid && full && !study && built.anywhere == false && was == now && spot.kept.stale.is_none() {
@@ -166,8 +166,8 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
 /// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
 pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
-    let said: Own = serde_json::from_value(spot.kept.spec.clone()).map_err(|e| e.to_string())?;
-    let own = Own { threads: (spot.threads > 0).then_some(spot.threads as u32), memory_mb: spot.memory_mb, held: true, ..said };
+    let (device, gpu_share) = spot.kept.typed.as_ref().map(|a| (a.device.clone(), a.gpu_share)).unwrap_or_default();
+    let own = Own { threads: (spot.threads > 0).then_some(spot.threads as u32), memory_mb: spot.memory_mb, held: true, device, gpu_share };
     // (An answer of the solve cache goes on from the start by itself, and so does its copy.)
     Ok(Spot { from_cache: spot.from_cache, ..open(path, own, Take::All)? })
 }
@@ -219,18 +219,19 @@ impl Read {
 /// What each player has when the pot is lost and won, as the file says it and as this program pays it: a prize or a stack that went astray, or a payoff
 /// model computed otherwise since. Said and not refused, as every release opens the files of those before it. A millionth of what the pot is worth is
 /// no rounding between machines; of files of strategies too, whose results are not compared.
-fn paid_otherwise(said: &Value, spot: &Spot) -> Result<Option<String>, String> {
+fn paid_otherwise(said: Option<&PotWorth>, spot: &Spot) -> Result<Option<String>, String> {
     let Some(p) = &spot.payoffs else { return Ok(None) };
     let now = p.pot_worth(spot.pot)?;
-    for ((i, who), end) in ["OOP", "IP"].iter().enumerate().flat_map(|x| ["won_by", "all_in_won_by"].map(|k| (x, k))) {
-        let of = |v: &Value, w: usize, i: usize| v[end][w][i].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
+    let said = said.ok_or("the file does not say what the pot is worth (settings.pot_worth)")?;
+    for ((i, who), all_in) in ["OOP", "IP"].iter().enumerate().flat_map(|x| [false, true].map(|k| (x, k))) {
+        let of = |v: &PotWorth, w: usize, i: usize| v.at(all_in, w, i);
         let (lost, won) = (of(&now, 1 - i, i)?, of(&now, i, i)?);
         let (their_lost, their_won) = (of(said, 1 - i, i)?, of(said, i, i)?);
         let least = 1e-6 * (won - lost).abs().max(1e-3 * won.abs());
         if (lost - their_lost).abs() > least || (won - their_won).abs() > least {
             return Ok(Some(format!(
                 "this Theta pays the ends otherwise than the one that solved the file: {who} has {their_won:.4} with the pot won{} and {their_lost:.4} with it lost there, {won:.4} and {lost:.4} here. All EVs and the accuracy shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again",
-                if end == "won_by" { "" } else { " all-in" }
+                if all_in { " all-in" } else { "" }
             )));
         }
     }
@@ -282,25 +283,6 @@ fn too_large(path: &str, args: &SolveArgs, smaller: Option<&SolveArgs>, after: A
         "{path}: its tree needs {}, more than the memory limit {limit:.0} MB (THETA_MEMORY_MB, or the memory available){instead}. Else close other spots, or open it on a computer with more memory",
         list.join(" or ")
     ))
-}
-
-/// The settings of a file, and what of them was passed over (`file_notes::unknown_setting`).
-fn known(spec: &mut Value, meta: &Value) -> Result<(SolveArgs, Vec<String>), String> {
-    let mut notes = vec![];
-    loop {
-        let e = match crate::parse(spec) {
-            Ok(a) => return Ok((a, notes)),
-            Err(e) => e,
-        };
-        let name = e.split("unknown field `").nth(1).and_then(|r| r.split('`').next()).map(String::from);
-        let Some(name) = name else { return Err(e) };
-        if spec.get(&name).is_none() {
-            // (Inside another setting: nothing there can be passed over.)
-            return Err(theta_runtime::file_notes::unknown_setting(&Value::Null, &name).unwrap_err());
-        }
-        notes.push(theta_runtime::file_notes::unknown_setting(meta, &name)?);
-        spec.as_object_mut().map(|m| m.shift_remove(&name));
-    }
 }
 
 /// The tournament in words as the settings give it; `said`, the file's own, adds what only it knows. Where the two differ, a note.
@@ -419,7 +401,7 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     // What a solve again goes to where its call names no number (the app fills its form with it).
     let goal = spot.goal(None, None);
     out["target"] = json!({"accuracy_pct": goal.accuracy, "accuracy_of": spot.stops_by(), "max_iterations": goal.max, "from": goal.from});
-    out["spot"] = spot.kept.spec.clone();
+    out["spot"] = spot.kept.typed.as_ref().map_or(Value::Null, |a| a.said());
     // (Under chip EV the rules change nothing after the flop.)
     if let Some(rules) = spot.kept.inputs.as_ref().and_then(|i| i.rules_of_payoffs()).and_then(crate::rules::of_a_file) {
         out["spot"]["rules"] = rules;

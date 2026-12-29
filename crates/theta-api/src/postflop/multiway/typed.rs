@@ -3,15 +3,16 @@
 //! model, the rake and the caps these are). Nothing is rounded or passed over.
 
 use super::*;
-use serde::Deserialize;
+use theta_study::spots::blinds::Blinds;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap as Map;
 use theta_study::equity::EquityArgs;
 use theta_study::spots::{CapsArgs, RakeArgs};
 
-/// Fields under `allow` are read elsewhere, by name: here they are held to their kind.
-#[derive(Deserialize)]
+/// Written, it is the `spot` of a file: every setting, null where nothing was typed, and nothing of what is about one call on one machine.
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
-pub(super) struct Call {
+pub struct Call {
     pub board: String,
     pub pot: f64,
     #[serde(deserialize_with = "theta_study::objects::list")]
@@ -30,101 +31,114 @@ pub(super) struct Call {
     pub rake: Option<RakeArgs>,
     /// [`Call::equity`].
     #[serde(default)]
-    equity: Option<Value>,
+    pub equity: Option<Value>,
     /// Numbers ([`nums`]).
     #[serde(default)]
-    others: Value,
+    pub others: Value,
     #[serde(default)]
-    table_stacks: Value,
+    pub table_stacks: Value,
     #[serde(default)]
     pub moving_button: Option<bool>,
     /// This program's, or the call is refused.
-    #[serde(default, deserialize_with = "theta_study::rules::held_to")]
-    rules: (),
+    #[serde(default, deserialize_with = "theta_study::rules::held_to", skip_serializing)]
+    pub rules: (),
     /// `theta_study::spots::blinds`.
     #[serde(default)]
-    small_blind: Value,
+    pub small_blind: Option<f64>,
     #[serde(default)]
-    big_blind: Value,
+    pub big_blind: Option<f64>,
     #[serde(default)]
-    ante: Value,
+    pub ante: Option<f64>,
     #[serde(default)]
-    ante_type: Value,
+    pub ante_type: Option<theta_study::equity::AnteKind>,
     /// `crate::postflop::read_call`.
     #[serde(default)]
-    cash: Option<String>,
+    pub cash: Option<String>,
     #[serde(default)]
-    bunching: Value,
+    pub bunching: Option<Value>,
     #[serde(default)]
-    seats: Value,
+    pub seats: Option<theta_study::spots::bunching::Seats>,
     /// How it is solved and shown (`super::solve_with`).
-    #[serde(default, deserialize_with = "theta_study::objects::maybe_list")]
-    locks: Option<Vec<Lock>>,
+    #[serde(default, deserialize_with = "theta_study::objects::maybe_list", skip_serializing)]
+    pub locks: Option<Vec<Lock>>,
     #[serde(default)]
-    iterations: Option<u32>,
+    pub iterations: Option<u32>,
     #[serde(default)]
-    target_exploitability: Option<f64>,
+    pub target_exploitability: Option<f64>,
     #[serde(default)]
-    check_every: Option<u32>,
+    pub check_every: Option<u32>,
     #[serde(default)]
-    algorithm: Option<String>,
+    pub algorithm: Option<String>,
     #[serde(default)]
-    low_memory: Option<bool>,
+    pub low_memory: Option<bool>,
     #[serde(default)]
-    spike_guard: Option<bool>,
+    pub spike_guard: Option<bool>,
     #[serde(default)]
-    spike_grace: Option<f64>,
+    pub spike_grace: Option<f64>,
     #[serde(default)]
-    mccfr_samples: Option<usize>,
+    pub mccfr_samples: Option<usize>,
     #[serde(default)]
-    evaluator: Option<String>,
+    pub evaluator: Option<Kind>,
     #[serde(default)]
-    isomorphism: Option<bool>,
+    pub isomorphism: Option<bool>,
     #[serde(default)]
-    compress: Value,
+    pub compress: Option<Compress>,
+    #[serde(default, skip_serializing)]
+    pub device: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub threads: Option<usize>,
+    #[serde(default, alias = "max_memory_mb", skip_serializing)]
+    pub memory_limit_mb: Option<f64>,
+    #[serde(default, skip_serializing)]
+    pub estimate_only: Option<bool>,
     #[serde(default)]
-    device: Option<String>,
+    pub detail_depth: Option<usize>,
     #[serde(default)]
-    threads: Option<usize>,
-    #[serde(default, alias = "max_memory_mb")]
-    memory_limit_mb: Option<f64>,
+    pub lines: Option<Vec<String>>,
     #[serde(default)]
-    estimate_only: Option<bool>,
-    #[serde(default)]
-    detail_depth: Option<usize>,
-    #[serde(default)]
-    lines: Option<Vec<String>>,
-    #[serde(default)]
-    hand_evs: Option<bool>,
-    #[serde(default)]
-    save: Option<String>,
-    #[serde(default)]
-    save_precision: Option<String>,
-    #[serde(default)]
-    save_settings: Value,
-    #[serde(default)]
-    load: Value,
+    pub hand_evs: Option<bool>,
+    #[serde(default, skip_serializing)]
+    pub save: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub save_precision: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub save_settings: Value,
+    #[serde(default, skip_serializing)]
+    pub load: Value,
     /// Of the solve cache and the server.
-    #[serde(default)]
-    cache: Value,
-    #[serde(default)]
-    cache_pin: Value,
-    #[serde(default)]
-    refresh: Value,
-    #[serde(default)]
-    progress: Value,
+    #[serde(default, skip_serializing)]
+    pub cache: Value,
+    #[serde(default, skip_serializing)]
+    pub cache_pin: Value,
+    #[serde(default, skip_serializing)]
+    pub refresh: Value,
+    #[serde(default, skip_serializing)]
+    pub progress: Value,
 }
 
-#[derive(Deserialize)]
+/// Whether the numbers are kept in 16 bits; "auto": where f32 does not fit.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(untagged, expecting = "compress: true, false or \"auto\"")]
+pub enum Compress {
+    Said(bool),
+    By(Auto),
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Auto {
+    Auto,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
-pub(super) struct Player {
+pub struct Player {
     #[serde(default)]
-    name: Option<String>,
+    pub name: Option<String>,
     pub stack: f64,
     /// `range_of`.
     #[serde(default)]
-    range: Value,
+    pub range: Value,
     #[serde(default, deserialize_with = "theta_study::objects::maybe")]
     pub bets: Option<Bets>,
     #[serde(default)]
@@ -136,9 +150,9 @@ pub(super) struct Player {
 }
 
 /// `{"bet": [..], "raise": [..], "allin": b}` for every street, or `{"flop": {..}, "turn": {..}, "river": {..}}`.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Bets {
+pub struct Bets {
     #[serde(default)]
     bet: Value,
     #[serde(default)]
@@ -146,16 +160,16 @@ pub(super) struct Bets {
     #[serde(default)]
     allin: Option<bool>,
     #[serde(default, deserialize_with = "theta_study::objects::maybe")]
-    flop: Option<Street>,
+    pub flop: Option<Street>,
     #[serde(default, deserialize_with = "theta_study::objects::maybe")]
-    turn: Option<Street>,
+    pub turn: Option<Street>,
     #[serde(default, deserialize_with = "theta_study::objects::maybe")]
-    river: Option<Street>,
+    pub river: Option<Street>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-struct Street {
+pub struct Street {
     #[serde(default)]
     bet: Value,
     #[serde(default)]
@@ -164,21 +178,55 @@ struct Street {
     allin: Option<bool>,
 }
 
-/// As `super::locks` reads it.
-#[derive(Deserialize)]
+/// A nodelock, of a call and in a file (every field there: `theta_runtime::words`).
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
-struct Lock {
+pub struct Lock {
     #[serde(default)]
-    line: Option<String>,
+    pub line: String,
+    pub player: Who,
+    /// By the action's token.
+    pub strategy: Map<String, Weights>,
     #[serde(default)]
-    player: Value,
+    pub combos: Option<Weights>,
     #[serde(default)]
-    strategy: Value,
-    #[serde(default)]
-    combos: Value,
-    #[serde(default)]
-    until_iteration: Option<u32>,
+    pub until_iteration: Option<u32>,
+}
+
+/// A player of a pot: by number in a file, by name too in a call.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(untagged, expecting = "a player is a name or an index")]
+pub enum Who {
+    At(usize),
+    Named(String),
+}
+
+impl Lock {
+    pub fn at(&self, names: &[String]) -> Result<usize, String> {
+        match &self.player {
+            Who::At(i) if *i < names.len() => Ok(*i),
+            Who::At(i) => Err(format!("locks: no player {i} (0 to {}: {})", names.len() - 1, names.join(", "))),
+            Who::Named(s) => names.iter().position(|n| n == s).ok_or(format!("locks: no player '{s}' ({})", names.join(", "))),
+        }
+    }
+}
+
+/// A range given as text (either syntax) or as an array of 1326 weights.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(untagged, expecting = "a range is text or an array of 1326 weights")]
+pub enum Weights {
+    Text(String),
+    Each(Vec<f64>),
+}
+
+impl Weights {
+    pub fn each(&self) -> Result<Vec<f32>, String> {
+        match self {
+            Weights::Text(s) => Ok(Range::parse(s)?.0),
+            Weights::Each(w) if w.len() == 1326 => Ok(w.iter().map(|x| *x as f32).collect()),
+            Weights::Each(_) => Err("a range is text or an array of 1326 weights".into()),
+        }
+    }
 }
 
 /// The equity models of three and more players after the flop.
@@ -199,6 +247,63 @@ impl Call {
             Some(m) if !MODELS.contains(&m) => Err(no_model(m)),
             _ => EquityArgs::read(e),
         }
+    }
+
+    pub fn blinds(&self) -> Result<Blinds, String> {
+        Blinds::of(&json!({"small_blind": self.small_blind, "big_blind": self.big_blind, "ante": self.ante, "ante_type": self.ante_type, "cash": self.cash}))
+    }
+
+    /// The settings as a call would give them, for an answer; `locks`: a file's.
+    pub fn said(&self) -> Value {
+        fn typed(v: &mut Value) {
+            match v {
+                Value::Object(m) => {
+                    m.retain(|_, v| !v.is_null());
+                    m.values_mut().for_each(typed);
+                }
+                Value::Array(l) => l.iter_mut().for_each(typed),
+                _ => (),
+            }
+        }
+        let mut v = json!(self);
+        v["locks"] = json!(self.locks);
+        typed(&mut v);
+        v
+    }
+
+    /// The game's and the solve's settings, for a file. The FGS depth is the number it is solved with.
+    pub fn kept(&self) -> Call {
+        let mut paid = json!({"equity": self.equity, "table_stacks": self.table_stacks});
+        theta_study::equity::name_fgs_depth(&mut paid);
+        let mut call = Call {
+            equity: self.equity.as_ref().map(|_| paid["equity"].take()),
+            ..self.clone()
+        };
+        let values = call.players.iter_mut().map(|p| &mut p.range).chain([&mut call.bunching, &mut call.equity].into_iter().flatten());
+        values.for_each(theta_study::inputs::without_paths);
+        call
+    }
+
+    /// Refuses a word that stands for one of a few, and a size, that no solve could read: of a file, whose game is not built from these.
+    pub fn check_words(&self) -> Result<(), String> {
+        let above = |k: &str, x: Option<f64>| if x.is_none_or(|x| x.is_finite() && x >= 0.0) { Ok(()) } else { Err(format!("{k}: {} is below 0", x.unwrap_or_default())) };
+        parse_board(&self.board).map_err(|e| format!("board: {e}"))?;
+        for (k, x) in [("pot", Some(self.pot)), ("target_exploitability", self.target_exploitability), ("spike_grace", self.spike_grace), ("allin_threshold", self.allin_threshold), ("round_to", self.round_to)] {
+            above(k, x)?;
+        }
+        let sizes = |b: Option<&Bets>| menus(b, &Default::default()).and_then(|m| m.iter().flat_map(|m| m.bet.iter().chain(&m.raise)).try_for_each(|x| above("bet, raise", Some(*x))));
+        sizes(self.bets.as_ref()).map_err(|e| format!("bets: {e}"))?;
+        for (i, p) in self.players.iter().enumerate() {
+            sizes(p.bets.as_ref()).and_then(|()| above("stack", Some(p.stack))).and_then(|()| above("invested", p.invested)).map_err(|e| format!("players[{i}].{e}"))?;
+            range_of(p, i)?;
+        }
+        self.blinds().map_err(|e| format!("small_blind, big_blind, ante: {e}"))?;
+        self.equity.as_ref().map_or(Ok(()), |e| theta_runtime::words::part::<EquityArgs>(e).map(drop)).map_err(|e| format!("equity.{e}"))?;
+        self.equity()?;
+        self.others()?;
+        self.table_stacks()?;
+        self.algorithm.as_deref().map_or(Ok(()), |a| Algorithm::parse(a).map(drop)).map_err(|e| format!("algorithm: {e}"))?;
+        self.bunching.as_ref().map_or(Ok(()), crate::postflop_bunching::check).map_err(|e| format!("bunching: {e}"))
     }
 
     /// The rake's cap, by either name.

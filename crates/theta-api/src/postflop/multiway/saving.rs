@@ -1,91 +1,94 @@
 //! What a 3-way file holds of a call and says of its solve (docs/reference/saves.md).
 
-use super::{route, Parsed};
+use super::{route, Call, Kind, Parsed};
+use theta_runtime::gains::Rule;
+use theta_study::spots::summary;
+use theta_study::spots::resolved::{named, PotWorth};
 use serde_json::{json, Value};
 use theta_postflop::multiway::save::Index;
 use theta_postflop::multiway::solver::Game;
-
-/// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
-/// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
-/// `device` (another machine may open the file).
-///
-/// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
-/// (docs/reference/saves.md), and not read from an older one.
-pub(crate) const OF_THE_CALL: [&str; 15] = [
-    // (A file's list has its rules.)
-    "rules",
-    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
-];
-
-/// `settings` without [`OF_THE_CALL`].
-pub(crate) fn without_the_call(settings: &mut Value) {
-    if let Some(m) = settings.as_object_mut() {
-        OF_THE_CALL.iter().for_each(|k| drop(m.shift_remove(*k)));
-    }
-}
 
 /// How long a solve runs and how it is looked at on the way, everything filled in (`settings.target` of a file, with a two-player file's names).
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Target {
     /// % of the pot; under a tournament model a solve runs its iterations out.
     pub accuracy_pct: f64,
-    /// "largest gain": a solve stops when every player's gain is within it.
-    pub accuracy_of: String,
+    /// "largest gain", the only one: a solve stops when every player's gain is within it.
+    pub accuracy_of: Rule,
     pub max_iterations: u32,
     pub check_every: u32,
     /// Deals per iteration and player, for the algorithm "mccfr" alone.
     pub mccfr_samples: usize,
     pub spike_guard: bool,
     pub spike_grace: f64,
-    /// "fast", "general" or "brute": how a showdown is counted, with one answer.
-    pub evaluator: String,
+    /// How a showdown is counted, with one answer.
+    pub evaluator: Kind,
 }
 
 impl Target {
     /// By the call, else as `file`'s solve ran, else by the program.
-    pub(super) fn of(args: &Value, file: Option<&Target>, low_memory: bool) -> Result<Target, String> {
-        let num = |k: &str| super::num(args, k);
-        let (on, grace) = theta_study::spike_guard::args_of(args);
-        let guard = theta_study::spike_guard::config(low_memory, on.or(file.map(|t| t.spike_guard)), grace.or(file.map(|t| t.spike_grace)))?;
+    pub(super) fn of(call: &Call, file: Option<&Target>, low_memory: bool) -> Result<Target, String> {
+        let guard = theta_study::spike_guard::config(low_memory, call.spike_guard.or(file.map(|t| t.spike_guard)), call.spike_grace.or(file.map(|t| t.spike_grace)))?;
         Ok(Target {
-            accuracy_pct: num("target_exploitability")?.unwrap_or(file.map_or(0.3, |t| t.accuracy_pct)),
-            accuracy_of: "largest gain".into(),
-            max_iterations: num("iterations")?.unwrap_or(file.map_or(1000.0, |t| t.max_iterations.into())) as u32,
-            check_every: (num("check_every")?.unwrap_or(file.map_or(25.0, |t| t.check_every.into())) as u32).max(1),
-            mccfr_samples: num("mccfr_samples")?.unwrap_or(file.map_or(10000.0, |t| t.mccfr_samples as f64)) as usize,
+            accuracy_pct: call.target_exploitability.or(file.map(|t| t.accuracy_pct)).unwrap_or(0.3),
+            accuracy_of: Rule::Worst,
+            max_iterations: call.iterations.or(file.map(|t| t.max_iterations)).unwrap_or(1000),
+            check_every: call.check_every.or(file.map(|t| t.check_every)).unwrap_or(25).max(1),
+            mccfr_samples: call.mccfr_samples.or(file.map(|t| t.mccfr_samples)).unwrap_or(10000),
             spike_guard: guard.on,
             spike_grace: guard.grace,
-            evaluator: args.get("evaluator").and_then(Value::as_str).map(String::from).or(file.map(|t| t.evaluator.clone())).unwrap_or("fast".into()),
+            evaluator: call.evaluator.or(file.map(|t| t.evaluator)).unwrap_or(Kind::Fast),
         })
     }
 
+    /// Of a file: a target a solve can go to.
+    fn check(&self) -> Result<(), String> {
+        if self.accuracy_of != Rule::Worst {
+            return Err(format!("accuracy_of: three and more players are solved to the largest gain, not to the {}", json!(self.accuracy_of).as_str().unwrap_or_default()));
+        }
+        if !(self.accuracy_pct.is_finite() && self.accuracy_pct >= 0.0) {
+            return Err(format!("accuracy_pct: {} is below 0", self.accuracy_pct));
+        }
+        if self.check_every == 0 {
+            return Err("check_every: 0 iterations between two looks".into());
+        }
+        if !(self.spike_grace.is_finite() && self.spike_grace >= 0.0) {
+            return Err(format!("spike_grace: {} is below 0", self.spike_grace));
+        }
+        Ok(())
+    }
+
     /// Into what was typed, where it names one of these: the last solve's numbers, not the first's.
-    fn typed(&self, spot: &mut Value) {
-        let now = [("target_exploitability", json!(self.accuracy_pct)), ("check_every", json!(self.check_every)), ("mccfr_samples", json!(self.mccfr_samples)), ("spike_guard", json!(self.spike_guard)),
-            ("spike_grace", json!(self.spike_grace)), ("evaluator", json!(self.evaluator))];
-        for (k, v) in now {
-            if let Some(x) = spot.get_mut(k) {
-                *x = v;
+    fn typed(&self, spot: &mut Call) {
+        fn put<T>(now: T, x: &mut Option<T>) {
+            if x.is_some() {
+                *x = Some(now);
             }
         }
+        put(self.accuracy_pct, &mut spot.target_exploitability);
+        put(self.check_every, &mut spot.check_every);
+        put(self.mccfr_samples, &mut spot.mccfr_samples);
+        put(self.spike_guard, &mut spot.spike_guard);
+        put(self.spike_grace, &mut spot.spike_grace);
+        put(self.evaluator, &mut spot.evaluator);
     }
 }
 
 /// All a file of three and more players says in its `settings`, as a two-player file's (theta-study `spots/contents.rs`): written and read by this alone.
-/// The nodelocks are in `spot` as they were typed and in the records.
+/// The nodelocks are in the records as well.
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Contents {
     /// What the spot is built from.
     #[serde(deserialize_with = "listed")]
     pub inputs: super::inputs::Inputs,
-    /// What was typed: the players' names, the nodelocks, how it runs; and to fill the form.
-    pub spot: serde_json::Map<String, Value>,
-    #[serde(deserialize_with = "target")]
+    /// What was typed: the players' names, how it runs; and to fill the form.
+    pub spot: Call,
+    pub locks: Vec<super::typed::Lock>,
     pub target: Target,
-    #[serde(deserialize_with = "results")]
     pub results: Results,
     /// Null: chip EV.
-    pub pot_worth: Value,
+    #[serde(deserialize_with = "named")]
+    pub pot_worth: Option<PotWorth>,
 }
 
 /// By player, in what the payoffs pay.
@@ -106,43 +109,42 @@ fn listed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<super::inputs::Input
     super::inputs::Inputs::parse(&serde::Deserialize::deserialize(d)?).map_err(serde::de::Error::custom)
 }
 
-fn target<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Target, D::Error> {
-    serde_json::from_value(serde::Deserialize::deserialize(d)?).map_err(|e| serde::de::Error::custom(format!("settings.target: {e}")))
-}
-
-fn results<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Results, D::Error> {
-    serde_json::from_value(serde::Deserialize::deserialize(d)?).map_err(|e| serde::de::Error::custom(format!("settings.results: {e}")))
-}
-
 impl Contents {
-    pub fn read(index: &Index, path: &str) -> Result<Contents, String> {
-        serde::Deserialize::deserialize(&index.meta["settings"]).map_err(|e: serde_json::Error| theta_study::spots::unread(path, &e.to_string()))
+    /// Of the file `path`, and what of it was passed over.
+    pub fn read(index: &Index, path: &str) -> Result<(Contents, Vec<String>), String> {
+        let unread = |e: String| theta_study::spots::unread(path, &e);
+        let (said, notes) = theta_runtime::file_notes::settings::<Contents>(index.settings(), &index.meta, "spot").map_err(unread)?;
+        said.target.check().map_err(|e| unread(format!("settings.target.{e}")))?;
+        said.inputs.blinds().map_err(|e| unread(format!("settings.inputs (small_blind, big_blind, ante, ante_type): {e}")))?;
+        if let Some(i) = said.locks.iter().position(|l| !matches!(l.player, super::typed::Who::At(_))) {
+            return Err(unread(format!("settings.locks[{i}].player: a player's number")));
+        }
+        if said.locks.iter().any(|l| l.strategy.is_empty()) {
+            return Err(unread("settings.locks: a nodelock whose strategy names no action".into()));
+        }
+        said.spot.check_words().map_err(|e| unread(format!("settings.spot.{e}")))?;
+        Ok((said, notes))
     }
 
     /// The settings as typed, by the last solve's numbers and for the reader's machine.
-    pub fn typed(&self) -> Value {
-        let mut spot = Value::Object(self.spot.clone());
+    pub fn typed(&self) -> Call {
+        let mut spot = Call { locks: Some(self.locks.clone()).filter(|l| !l.is_empty()), ..self.spot.kept() };
         self.target.typed(&mut spot);
-        without_the_call(&mut spot);
-        theta_study::inputs::without_paths(&mut spot);
-        theta_study::equity::saved_fgs_depth(&mut spot);
-        crate::postflop_bunching::keep_solved(&mut spot);
         spot
     }
 
     /// With the words the writer takes out again (`theta_postflop::multiway::save`: `game`, the summary): the payoff model as used, HRC's mode, its part of
     /// the summary. `gain`: every player's, and the pot (None: nothing solved).
     pub(super) fn for_the_writer(&self, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
-        let mut v = json!(self);
-        let mut summary = theta_study::spots::summary::of_settings(&v["spot"]);
         // Every file says what a chip is worth, named by the call or not.
-        let blinds = parsed.inputs.blinds()?;
-        (summary["big_blind"], summary["ante"]) = (json!(blinds.big_if_named()), json!(blinds.ante));
+        let (blinds, call) = (parsed.inputs.blinds()?, &self.spot);
+        let names = Some(call.players.iter().map(|p| p.name.as_deref()).collect());
+        let mut summary = summary::of(summary::Table { seats: call.seats.as_ref(), bunching: call.bunching.as_ref(), names, blinds: Some(blinds), ..Default::default() });
         if let Some((gain, pot)) = gain {
             let largest = self.results.largest_gain;
-            summary["accuracy"] = json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});
+            summary.accuracy = Some(json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)}));
         }
-        (v["payoffs"], v["mode"], v["summary"]) = (parsed.payoffs.clone(), json!(parsed.inputs.rules()), summary);
+        let v = theta_postflop::file_words::Caller::beside(self, Some(parsed.payoffs.clone()), None, parsed.inputs.rules(), summary);
         Ok(v)
     }
 }
@@ -158,33 +160,21 @@ pub(super) fn measured_otherwise(said: &Contents, ev: &[f64], gain: &[f64], pars
     )))
 }
 
-/// The names in `settings` that are no argument of a 3-way solve.
-pub(crate) fn unknown(settings: &Value) -> Vec<String> {
-    let schemas = [super::schema(), crate::postflop::multiway_schema()];
-    let known = |k: &str| k == "mode" || schemas.iter().any(|s| s["properties"].get(k).is_some());
-    settings.as_object().into_iter().flat_map(|m| m.keys()).filter(|k| !known(k)).cloned().collect()
-}
-
-/// The FGS depth is kept as the number it was solved with. Second: what the save has to say: arguments that are no setting.
-pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
-    let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
-        Some(s) => s.clone(),
-        None => {
-            let mut s = args.clone();
-            without_the_call(&mut s);
-            s
-        }
-    };
-    // What is no setting is nothing for a file, whose reader could only wonder. (Of `save_settings` alone: a call with such a name is refused. Every
-    // argument the solve reads is a setting: a test below.)
-    let mut notes = vec![];
-    for k in unknown(&s) {
-        s.as_object_mut().map(|m| m.shift_remove(&k));
+/// What a save of `call` keeps: `save_settings` where the caller gives them (theta-api its own call, with what it reads itself), else the call. Second: what
+/// the save has to say: names that are no setting, which nobody read and a file's reader could only wonder at.
+pub(super) fn settings_of(call: &Call) -> Result<(Call, Vec<String>), String> {
+    let Value::Object(given) = &call.save_settings else { return Ok((call.kept(), vec![])) };
+    let (mut given, mut notes) = (given.clone(), vec![]);
+    loop {
+        let e = match Call::read(&Value::Object(given.clone())) {
+            Ok(call) => return Ok((call.kept(), notes)),
+            Err(e) => e,
+        };
+        let name = e.split("unknown field `").nth(1).and_then(|r| r.split('`').next()).filter(|k| given.contains_key(*k)).map(String::from);
+        let Some(k) = name else { return Err(e) };
+        given.shift_remove(&k);
         notes.push(format!("{k}: no setting of this solve, which did not read it; not in the file"));
     }
-    theta_study::equity::name_fgs_depth(&mut s);
-    theta_study::inputs::without_paths(&mut s);
-    (s, notes)
 }
 
 /// The answer's `saved`. `notes`: of [`settings_of`].
@@ -216,11 +206,11 @@ pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: 
 /// so that its results can be compared.
 pub(super) fn read_with(loaded: Option<(&Index, &Contents)>, g: &Game, parsed: &Parsed) -> Result<(Vec<String>, bool), String> {
     let Some((i, said)) = loaded else { return Ok((vec![], true)) };
-    let paid_otherwise = super::inputs::paid_otherwise(&said.pot_worth, parsed)?;
+    let paid_otherwise = super::inputs::paid_otherwise(said.pot_worth.as_ref(), parsed)?;
     let as_paid = paid_otherwise.is_none();
     let notes = [
         paid_otherwise,
-        theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament),
+        theta_preflop::named::differs(&theta_runtime::file_notes::Notes::read(&i.meta).tournament, &g.notes.tournament),
         theta_runtime::file_notes::newer_writer(&i.meta),
     ];
     Ok((notes.into_iter().flatten().collect(), as_paid))
@@ -237,12 +227,12 @@ pub(super) struct Ran {
 
 /// Notes the call for the game's files (`theta_runtime::file_notes`): another storage than the file's, a GPU that refused or failed, the machine.
 /// What of it the answer says besides.
-pub(super) fn note(g: &mut Game, args: &Value, loaded: Option<&Index>, routed: &route::Routed, ran: Ran) -> Vec<String> {
+pub(super) fn note(g: &mut Game, compress: Option<super::Compress>, loaded: Option<&Index>, routed: &route::Routed, ran: Ran) -> Vec<String> {
     let mut said = vec![];
     let packed = g.packed;
-    if let Some(was) = loaded.and_then(|i| i.meta["compressed"].as_bool()).filter(|c| *c != packed) {
+    if let Some(was) = loaded.map(|i| i.words.compressed).filter(|c| *c != packed) {
         let name = |sixteen: bool| if sixteen { "16bit" } else { "f32" };
-        let asked = !args["compress"].is_null() && args["compress"] != "auto";
+        let asked = matches!(compress, Some(super::Compress::Said(_)));
         let why = if asked { "asked for (compress)" } else { "it does not fit the memory limit here" };
         g.notes.changed(ran.before, "storage", name(was), name(packed), why);
         said.push(format!("solved in storage {}, opened in {}: {why}; the gains are measured again", name(was), name(packed)));
@@ -271,23 +261,4 @@ pub(super) fn note(g: &mut Game, args: &Value, loaded: Option<&Index>, routed: &
         seconds: ran.seconds,
     });
     said
-}
-
-#[cfg(test)]
-mod tests {
-    /// Every argument the 3-way solve reads is in a schema: one that is not would change an answer and be left out of the file.
-    #[test]
-    fn every_argument_the_solve_reads_is_a_setting() {
-        let sources = [include_str!("../multiway.rs"), include_str!("filled_in.rs"), include_str!("saving.rs"), include_str!("../../postflop.rs")];
-        let mut read = std::collections::BTreeSet::new();
-        for (text, how) in sources.iter().flat_map(|t| ["args[\"", "args.get(\"", "num(&args, \"", "num(args, \"", "nums(args, \"", "num(\""].map(|h| (t, h))) {
-            read.extend(text.split(how).skip(1).filter_map(|rest| rest.split('"').next()).filter(|k| k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
-        }
-        // And every name a call may have.
-        let call = include_str!("typed.rs").split("struct Call {").nth(1).unwrap().split("\n}").next().unwrap();
-        read.extend(call.lines().filter_map(|l| l.trim().trim_start_matches("pub ").split_once(": ")).map(|(name, _)| name).filter(|k| k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
-        assert!(read.len() > 40 && read.contains("evaluator") && read.contains("check_every"), "{read:?}");
-        let given = serde_json::Value::Object(read.iter().filter(|k| !super::OF_THE_CALL.contains(k)).map(|k| (k.to_string(), 1.into())).collect());
-        assert_eq!(super::unknown(&given), [""; 0]);
-    }
 }

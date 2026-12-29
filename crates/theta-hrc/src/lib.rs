@@ -141,9 +141,9 @@ fn solver(
     let from_the_file = known.is_some();
     let tree = save.tree()?;
     let (mut solver, map) =
-        theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, abstraction, sampling, rng)).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
-            Some(_) => format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"),
-            None => e,
+        theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, abstraction, sampling, rng)).map_err(|e| match theta_save::inputs::listed(&save.settings) {
+            true => format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"),
+            false => e,
         })?;
     let mut ends = compare::Ends::default();
     for (id, saved) in save.nodes.iter().enumerate() {
@@ -212,8 +212,8 @@ fn solver(
     if let Some(subtree) = subtree {
         solver.set_subtree(subtree)?;
     }
-    if let Some(built) = save.settings.get(theta_save::inputs::FINGERPRINT).and_then(|f| f.as_str()) {
-        let here = theta_save::fingerprint(&solver, &save.settings[theta_save::inputs::KEY]);
+    if let Some(built) = theta_save::inputs::built_as(&save.settings) {
+        let here = theta_save::of_its_settings(&solver, &save.settings);
         if here != built {
             return Err(theta_runtime::answers::another("hand", &here, &built.into()));
         }
@@ -222,9 +222,9 @@ fn solver(
     if let Some(method) = theta_save::inputs::Method::among(&save.settings)? {
         solver.set_drawn(method.seed, method.updates);
     }
-    solver.stale = save.settings[theta_save::inputs::STALE].as_str().map(String::from);
-    if save.settings.get(theta_save::inputs::KEY).is_some() {
-        told.extend(compare::starts(&solver, &save.equities("eqpre"))?);
+    solver.stale = save.stale().map(String::from);
+    if theta_save::inputs::listed(&save.settings) {
+        told.extend(compare::starts(&solver, &save.before())?);
         told.extend(ends.told(&solver));
     }
     if from_the_file && solver.valuation.simulated() > 0 {

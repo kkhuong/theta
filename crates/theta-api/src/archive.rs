@@ -314,7 +314,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
     if !save.is_complete() {
         // A viewer save: HRC's dialog runs on a hand opened in its viewer too.
         let tree = crate::viewed::ViewerTree::new(&save)?;
-        let pre_hand = match save.equities("eqpre") {
+        let pre_hand = match save.before() {
             list if list.len() >= ExportTree::setup(&tree).players() => list,
             _ => return Err("the file has no equities before the hand".into()),
         };
@@ -329,7 +329,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
     })?;
     let solver = &*solver;
     let own = solver.subtree().map(|s| s.boards.clone());
-    let pre_hand = match save.equities("eqpre") {
+    let pre_hand = match save.before() {
         list if list.len() >= solver.setup.players() => list,
         _ => solver.start_equity()?,
     };

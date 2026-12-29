@@ -96,7 +96,7 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
         }
     }
     // What sits on the tree. The rest is [`the_rest`]'s, once the spot is solved. (No `..`: a new field is decided on in both.)
-    let Kept { locked, held, model, spec: _, inputs: _, iterations: _, stale: _, ladders: _, target: _ } = from.kept;
+    let Kept { locked, held, model, typed: _, inputs: _, iterations: _, stale: _, ladders: _, target: _ } = from.kept;
     (spot.kept.locked, spot.kept.held, spot.kept.model) = (locked, held, model);
     if !now_thetas.is_empty() {
         spot.file_notes.push(format!("locked by a PioSolver command in the file, nodelocked by Theta now: {}", now_thetas.join(", ")));
@@ -112,9 +112,9 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
 /// What a spot that was solved again has of its file's words beside what sits on the tree ([`put_back`]). `same_game`: with that; `storage`: the file's.
 pub(super) fn the_rest(spot: &mut Spot, file: Kept, same_game: bool, storage: &str) -> Result<(), String> {
     // Its own by now: the inputs (the same ones), the iterations, where its solve went, and nothing is stale.
-    let Kept { spec, ladders, target: Target { pace, aim: _, rule: _ }, inputs: _, iterations: _, stale: _, locked: _, held: _, model: _ } = file;
+    let Kept { typed, ladders, target: Target { pace, aim: _, rule: _ }, inputs: _, iterations: _, stale: _, locked: _, held: _, model: _ } = file;
     // (What was typed stays what the spot says, as after a plain opening.)
-    spot.kept.spec = spec;
+    spot.kept.typed = typed;
     if same_game {
         spot.kept.ladders = ladders;
     }

@@ -60,9 +60,8 @@ pub(super) struct Lazy {
 }
 
 impl Lazy {
-    pub(super) fn equities(&self, key: &str) -> Vec<f64> {
-        let list = self.viewer.state.get(key).and_then(Value::as_array);
-        list.map_or_else(Vec::new, |l| l.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect())
+    pub(super) fn before(&self) -> Vec<f64> {
+        theta_save::before(&self.viewer.state)
     }
 
     /// Reads a node's place in the tree and its path (the parent's path must be known).
@@ -188,7 +187,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
     let seats = seat_names(n, setup.skip_sb);
-    let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
+    let (mut start, mut ev) = (save.before(), save.after());
     let detail = a.view.detail_of(&model, &setup, &start)?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
@@ -242,9 +241,9 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     });
     detail.describe(&setup, &mut value);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut value, &mut text);
-    super::session::say_stale(save.settings[theta_save::inputs::STALE].as_str(), &mut value, &mut text);
+    super::session::say_stale(save.stale(), &mut value, &mut text);
     if let Some(export) = &a.export {
-        let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.equities("eqpre")))?;
+        let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.before()))?;
         value["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings)?;
     }
     Ok(Output { json: value, text: text.trim_end().to_string() })

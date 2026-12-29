@@ -34,8 +34,7 @@ pub fn player(handle: &str) -> Option<usize> {
 /// A file opened as `handle` with a player model on it (whose, by which fit).
 pub(super) fn opened(handle: &str, of_file: Option<&super::contents::PlayedAs>) {
     let Some(m) = of_file else { return };
-    let Ok(p) = player_index(&m.player) else { return };
-    models().insert(handle.to_string(), json!({"player": m.player, "player_index": p, "model": Some(&m.name).filter(|n| *n != crate::models::IN_A_FILE), "fit": m.fit, "from_file": true}), 0);
+    models().insert(handle.to_string(), json!({"player": m.player, "player_index": m.player as usize, "model": Some(&m.name).filter(|n| *n != crate::models::IN_A_FILE), "fit": m.fit, "from_file": true}), 0);
 }
 
 /// A model put on, for the same call again, which must change nothing.
@@ -168,7 +167,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
-    spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: who.into(), fit: how.name().into(), name: crate::models::name_in_a_file(&profile["name"]) });
+    spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: super::ladder_record::Side::of(p), fit: how, name: crate::models::name_in_a_file(&profile["name"]) });
     let run = if max_iterations > 0 { spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))? } else { Value::Null };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });

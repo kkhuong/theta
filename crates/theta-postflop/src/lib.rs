@@ -137,6 +137,7 @@ pub mod kernel;
 pub mod line;
 pub mod ladder;
 pub mod unbeaten;
+pub mod file_words;
 pub mod save;
 /// The settled-root check: a solve's first decisions have stopped moving (reports, Play reviews).
 pub mod settle;

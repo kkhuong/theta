@@ -162,7 +162,7 @@ fn who_pays_the_ante_reaches_the_next_hands() {
     };
     let [all, after, before] = ["regular", "bb_blind_first", "bb_ante_first"].map(worth);
     assert_eq!([&all.0, &after.0, &before.0], ["every_player", "big_blind_blind_first", "big_blind_ante_first"]);
-    assert!(all.1 != after.1 && all.1 != before.1, "{} {}", all.1, after.1);
+    assert!(all.1 != after.1 && all.1 != before.1, "{:?} {:?}", all.1, after.1);
 }
 
 /// Who put what into the pot, not said: equal shares, and the answer says so.
@@ -235,13 +235,13 @@ fn unknown_names_of_the_folded_players_are_refused() {
             assert!(e.contains(words), "{op} {b}: {e}");
         }
         ask(good.clone()).unwrap();
-        let old = theta_runtime::stored::mangled::meta(&std::fs::read(at("a.theta")).unwrap(), |m| {
-            m["settings"]["spot"]["bunching"]["methd"] = json!("exact");
-            m["settings"]["spot"]["bunching"]["folded"][0]["weigth"] = json!(0.5);
-        });
-        std::fs::write(at("old.theta"), old).unwrap();
-        let back = theta_api::call(load, &json!({"file": at("old.theta")})).unwrap_or_else(|e| panic!("{op}: {e}")).json["spot"]["bunching"].to_string();
-        assert!(!back.contains("methd") && !back.contains("weigth") && back.contains("HJ"), "{back}");
+        // A file with one is refused too.
+        for (put, words) in [("/settings/spot/bunching", "bunching: unknown field `zzz`"), ("/settings/spot/bunching/folded/0", "bunching.folded[0]: unknown field `zzz`")] {
+            let bad = theta_runtime::stored::mangled::meta(&std::fs::read(at("a.theta")).unwrap(), |m| m.pointer_mut(put).unwrap()["zzz"] = json!(0.5));
+            std::fs::write(at("bad.theta"), bad).unwrap();
+            let e = theta_api::call(load, &json!({"file": at("bad.theta")})).unwrap_err();
+            assert!(e.contains(words), "{op}: {e}");
+        }
     }
 }
 

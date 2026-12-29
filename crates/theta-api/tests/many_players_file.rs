@@ -88,7 +88,7 @@ fn a_file_is_the_game_of_its_list() {
             let s = m["settings"]["spot"].as_object_mut().unwrap();
             (s["board"], s["pot"]) = (json!("Ks Qd 7h 4s 3c"), json!(77));
             for k in ["equity", "rake", "others", "bunching", "algorithm", "low_memory", "bets", "cap"] {
-                s.remove(k);
+                s[k] = Value::Null;
             }
             for p in s["players"].as_array_mut().unwrap() {
                 (p["stack"], p["range"]) = (json!(5), json!("AA"));
@@ -237,7 +237,7 @@ fn a_file_goes_on_as_its_solve_ran() {
     assert_eq!(target(&d.at("again.theta")), target(&other));
     let sampled = with(&river(3), json!({"algorithm": "mccfr", "compress": false, "iterations": 4}));
     let few = d.solved("few.theta", &with(&sampled, json!({"mccfr_samples": 50})));
-    let unsaid = d.changed(&few, |m| drop(m["settings"]["spot"].as_object_mut().unwrap().remove("mccfr_samples")));
+    let unsaid = d.changed(&few, |m| m["settings"]["spot"]["mccfr_samples"] = Value::Null);
     assert_eq!(answer(&open(&few, 4).unwrap()), answer(&open(&unsaid, 4).unwrap()));
     for k in ["accuracy_pct", "check_every", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"] {
         let e = open(&d.changed(&file, |m| drop(m["settings"]["target"].as_object_mut().unwrap().remove(k))), 0).unwrap_err();

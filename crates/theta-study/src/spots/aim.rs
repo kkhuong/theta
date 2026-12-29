@@ -53,6 +53,15 @@ pub(super) const OF_A_NEW_SOLVE: &str = "a new solve's";
 const FLOOR_PCT: f64 = 0.001;
 
 impl Aim {
+    /// Of a file: numbers a solve can go to.
+    pub fn check(&self) -> Result<(), String> {
+        let numbers = [("accuracy_pct", Some(self.accuracy)), ("time_limit_s", self.time_limit), ("reached_pct", self.reached)];
+        match numbers.iter().find(|(_, x)| x.is_some_and(|x| !(x.is_finite() && x >= 0.0))) {
+            Some((k, Some(x))) => Err(format!("{k}: {x} is below 0")),
+            _ => Ok(()),
+        }
+    }
+
     /// Of a spot nobody has solved to anything (one made by upi commands).
     pub fn none(board: &str) -> Aim {
         Aim { accuracy: 0.0, max: crate::mode::default_max_iterations(crate::mode::board_cards(board)), time_limit: None, reached: None }

@@ -16,11 +16,12 @@
 
 use super::aim::Goal;
 use super::aside::Aside;
+use super::ladder_record::{num, Class, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::{describe_action, get, street_chips, grid_classes, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
 use theta_runtime::gains::Rule;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use theta_postflop::ladder::{self as pl, Kind, Leak};
@@ -35,14 +36,6 @@ pub fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
 
 fn yes() -> bool {
     true
-}
-
-fn num(x: f64) -> Value {
-    if x.is_finite() {
-        json!((x * 1e5).round() / 1e5)
-    } else {
-        Value::Null
-    }
 }
 
 #[derive(Deserialize)]
@@ -149,7 +142,7 @@ struct Freqs {
     freq: Vec<f64>,
     /// The player's range mass at the decision (combos).
     mass: f64,
-    grid: Map<String, Value>,
+    grid: Grid,
 }
 
 fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
@@ -169,7 +162,7 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
         })
         .collect();
     let freq: Vec<f64> = (0..children.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &all)).unwrap_or(0.0)).collect();
-    let mut grid = Map::new();
+    let mut grid = Grid::new();
     if classes {
         for c in grid_classes() {
             let idx: Vec<usize> = (0..NUM_COMBOS).filter(|&i| spot.classes[i] == c && range[i] > 0.0).collect();
@@ -177,16 +170,17 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
                 continue;
             }
             let combos: f64 = idx.iter().map(|&i| range[i]).sum();
-            let s: Vec<Value> = (0..children.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &idx)).map(num).unwrap_or(Value::Null)).collect();
-            grid.insert(c, json!({"combos": num(combos), "strategy": s}));
+            let strategy = (0..children.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &idx)).and_then(num)).collect();
+            grid.push((c, Class { combos: num(combos), strategy }));
         }
     }
     let mass = range.iter().filter(|x| x.is_finite()).sum();
     Ok(Freqs { player, actions, freq, mass, grid })
 }
 
-fn freqs_json(f: &Freqs) -> Value {
-    json!(f.actions.iter().zip(&f.freq).map(|(a, &x)| json!({"label": a["label"], "short": a["short"], "token": a["token"], "frequency": num(x)})).collect::<Vec<_>>())
+fn played(f: &Freqs) -> Vec<Played> {
+    let word = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    f.actions.iter().zip(&f.freq).map(|(a, &x)| Played { label: word(&a["label"]), short: word(&a["short"]), token: word(&a["token"]), frequency: num(x) }).collect()
 }
 
 /// The decisions of the street from `start` on (not past a card), with their line in words; at most `limit`.
@@ -273,10 +267,10 @@ fn line_text(spot: &mut Spot, path: &str) -> String {
 
 /// What a step (or theory) looks like: the locked decision, the EVs, the replies, the street's frequencies.
 struct Reading {
-    node: Value,
+    node: Vec<Played>,
     game_value: [f64; 2],
     node_ev: [f64; 2],
-    replies: Vec<Value>,
+    replies: Vec<Reply>,
     street: Vec<(f64, Vec<f64>)>,
 }
 
@@ -285,11 +279,11 @@ fn read(spot: &mut Spot, path: &str, replies: &[(String, String)], street: &[(St
     let gv = [r["game_value"]["oop"].as_f64().unwrap_or(f64::NAN), r["game_value"]["ip"].as_f64().unwrap_or(f64::NAN)];
     let rep = node_report(spot, path, vec![], false)?;
     let nev = [rep["players"]["oop"]["ev"].as_f64().unwrap_or(f64::NAN), rep["players"]["ip"]["ev"].as_f64().unwrap_or(f64::NAN)];
-    let node = freqs_json(&freqs(spot, path, false)?);
+    let node = played(&freqs(spot, path, false)?);
     let mut out = Vec::new();
     for (p, at) in replies {
         let f = freqs(spot, p, true)?;
-        out.push(json!({"path": p, "at": at, "line": line_text(spot, p), "player": who(f.player), "actions": freqs_json(&f), "grid": f.grid}));
+        out.push(Reply { path: p.clone(), at: at.clone(), line: line_text(spot, p), player: Side::of(f.player), actions: played(&f), grid: f.grid });
     }
     let mut st = Vec::new();
     for (p, _, _) in street {
@@ -300,7 +294,7 @@ fn read(spot: &mut Spot, path: &str, replies: &[(String, String)], street: &[(St
 }
 
 /// The lines whose frequencies changed most against theory: (path, words, player, action, before, after).
-fn top_lines(spot_locked: &[String], street: &[(String, Vec<String>, usize)], base: &[(f64, Vec<f64>)], now: &[(f64, Vec<f64>)], labels: &[Vec<Value>], top: usize) -> Vec<Value> {
+fn top_lines(spot_locked: &[String], street: &[(String, Vec<String>, usize)], base: &[(f64, Vec<f64>)], now: &[(f64, Vec<f64>)], labels: &[Vec<Played>], top: usize) -> Vec<Line> {
     let mass0: [f64; 2] = [0, 1].map(|p| street.iter().zip(base).filter(|(s, _)| s.2 == p).map(|(_, b)| b.0).fold(0.0, f64::max));
     let mut all = Vec::new();
     for (k, ((path, words, player), (b, n))) in street.iter().zip(base.iter().zip(now)).enumerate() {
@@ -311,8 +305,8 @@ fn top_lines(spot_locked: &[String], street: &[(String, Vec<String>, usize)], ba
             let d = y - x;
             if d.abs() >= 0.005 {
                 let act = &labels[k][a];
-                all.push((d.abs(), json!({"path": path, "line": if words.is_empty() { "root".to_string() } else { words.join(", ") }, "player": who(*player),
-                    "action": act["short"], "label": act["label"], "before": num(*x), "after": num(*y), "change": num(d)})));
+                let line = if words.is_empty() { "root".to_string() } else { words.join(", ") };
+                all.push((d.abs(), Line { path: path.clone(), line, player: Side::of(*player), action: act.short.clone(), label: act.label.clone(), before: num(*x), after: num(*y), change: num(d) }));
             }
         }
     }
@@ -457,7 +451,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     // Theory, read on the spot itself.
     let replies = reply_paths(&mut spot, &path, player)?;
     let street = street_walk(&mut spot, &street_start(&path), 400)?;
-    let labels: Vec<Vec<Value>> = street.iter().map(|(p, _, _)| freqs(&mut spot, p, false).map(|f| f.actions)).collect::<Result<_, _>>()?;
+    let labels: Vec<Vec<Played>> = street.iter().map(|(p, _, _)| freqs(&mut spot, p, false).map(|f| played(&f))).collect::<Result<_, _>>()?;
     let theory = read(&mut spot, &path, &replies, &street)?;
     if a.keep_trees {
         let ante = spot.kept.inputs.as_ref().map(|i| i.ante);
@@ -478,29 +472,27 @@ fn ladder(args: &Value) -> Result<Output, String> {
         for (row, (&asked, plan)) in rows.iter_mut().zip(steps.iter().zip(&planned)) {
             // (Not where the range had no more to move anyway.)
             if plan.applied + 0.01 < asked.min(plan.available) {
-                row["why_less"] = json!(crate::models::postflop::NEVER_FOLDS);
+                row.why_less = Some(crate::models::postflop::NEVER_FOLDS.into());
             }
         }
     }
     let words = line_text(&mut spot, &path);
-    let record = json!({
-        "name": a.name.clone().unwrap_or_else(|| format!("{} {} at {}", who(player), leak.name(), words)),
-        "path": path, "line": words, "player": who(player), "leak": leak.name(),
-        "from": from.iter().map(|&k| short(&actions[k])).collect::<Vec<_>>(), "to": short(&actions[to]),
-        "steps": steps, "earlier_at_theory": a.earlier_at_theory, "earlier_locked": earlier.iter().map(|e| e.0.clone()).collect::<Vec<_>>(),
-        "accuracy": accuracy, "accuracy_from": accuracy_from, "accuracy_of": rule, "max_iterations": max, "units": if spot.general { "payouts" } else { "chips" },
-        "save_to": dir.to_string_lossy(), "cancelled": cancelled,
-        "created": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-        "theory": {"points": 0, "applied": 0, "node": theory.node, "game_value": {"oop": num(theory.game_value[0]), "ip": num(theory.game_value[1])},
-                   "node_ev": {"oop": num(theory.node_ev[0]), "ip": num(theory.node_ev[1])}, "replies": theory.replies},
-        "rows": rows,
-    });
-    spot.kept.ladders.push(record.clone());
-    let index = spot.kept.ladders.len() - 1;
-    let mut out = record.clone();
+    let record = Ladder {
+        name: a.name.clone().unwrap_or_else(|| format!("{} {} at {}", who(player), leak.name(), words)),
+        path, line: words, player: Side::of(player), leak,
+        from: from.iter().map(|&k| short(&actions[k])).collect(), to: short(&actions[to]),
+        steps, earlier_at_theory: a.earlier_at_theory, earlier_locked: earlier.iter().map(|e| e.0.clone()).collect(),
+        accuracy, accuracy_from: accuracy_from.into(), accuracy_of: rule, max_iterations: max, units: if spot.general { Units::Payouts } else { Units::Chips },
+        save_to: Some(dir.to_string_lossy().into()), cancelled,
+        created: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+        theory: Theory { points: 0.0, applied: 0.0, node: theory.node, game_value: theory.game_value.into(), node_ev: theory.node_ev.into(), replies: theory.replies },
+        rows,
+    };
+    let mut out = json!(record);
     out["handle"] = json!(a.handle);
-    out["index"] = json!(index);
-    let mut text = ladder_text(&record);
+    out["index"] = json!(spot.kept.ladders.len());
+    let mut text = record.text();
+    spot.kept.ladders.push(record);
     if let Some(why) = left_out.as_array() {
         out["warnings"] = why.iter().filter_map(Value::as_str).map(|w| json!(format!("the ladder's steps are solved without {w}"))).collect();
         out["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|w| text.push_str(&format!("warning: {w}\n")));
@@ -511,9 +503,9 @@ fn ladder(args: &Value) -> Result<Output, String> {
 #[allow(clippy::too_many_arguments)]
 fn run_steps(
     copy: &mut Spot, path: &str, earlier: &[(String, Vec<Vec<f64>>)], steps: &[f64], planned: &[pl::Step], accuracy: f64, max: u64,
-    replies: &[(String, String)], street: &[(String, Vec<String>, usize)], labels: &[Vec<Value>], theory: &Reading, top: usize, dir: &Path,
+    replies: &[(String, String)], street: &[(String, Vec<String>, usize)], labels: &[Vec<Played>], theory: &Reading, top: usize, dir: &Path,
     keep: bool, strategy16: bool,
-) -> Result<(Vec<Value>, bool), String> {
+) -> Result<(Vec<Row>, bool), String> {
     for (p, rows) in earlier {
         copy.engine.fast_lock(p, rows, None)?;
         if !copy.kept.locked.contains(p) {
@@ -555,26 +547,24 @@ fn run_steps(
         let file = if keep {
             let f = step_file(dir, &fmt_points(pts))?;
             save_spot(copy, &f.to_string_lossy(), strategy16).inspect_err(|_| drop(std::fs::remove_file(&f)))?;
-            Value::String(f.to_string_lossy().into_owned())
+            Some(f.to_string_lossy().into_owned())
         } else {
-            Value::Null
+            None
         };
-        let d = |x: f64, y: f64| num(y - x);
-        let mut row = json!({
-            "points": pts, "applied": num(plan.applied), "available": num(plan.available),
-            "node": r.node,
-            "game_value": {"oop": num(r.game_value[0]), "ip": num(r.game_value[1])},
-            "change": {"oop": d(theory.game_value[0], r.game_value[0]), "ip": d(theory.game_value[1], r.game_value[1])},
-            "node_ev": {"oop": num(r.node_ev[0]), "ip": num(r.node_ev[1])},
-            "node_ev_change": {"oop": d(theory.node_ev[0], r.node_ev[0]), "ip": d(theory.node_ev[1], r.node_ev[1])},
-            "replies": r.replies, "lines": lines, "file": file,
-            "run": {"iterations": run["iterations"], "converged": run["converged"], "exploitability_pct": num(copy.results.exploitability / copy.scale * 100.0), "seconds": num(started.elapsed().as_secs_f64())},
+        let since = |x: [f64; 2], y: [f64; 2]| [y[0] - x[0], y[1] - x[1]].into();
+        let mut gains = json!({});
+        crate::worst_gain::put(&mut gains, copy.results.gain, copy.scale, &super::bunching::two_seats(copy.kept.typed.as_deref()));
+        let (worst_gain, weaker_side) = (serde_json::from_value(gains["worst_gain"].take()), serde_json::from_value(gains["weaker_side"].take()));
+        rows.push(Row {
+            points: pts, applied: num(plan.applied), available: num(plan.available), node: r.node,
+            game_value: r.game_value.into(), change: since(theory.game_value, r.game_value), node_ev: r.node_ev.into(), node_ev_change: since(theory.node_ev, r.node_ev),
+            replies: r.replies, lines, file, why_less: None,
+            run: Run {
+                iterations: run["iterations"].as_u64().unwrap_or(0), converged: run["converged"] == true, exploitability_pct: num(copy.results.exploitability / copy.scale * 100.0),
+                seconds: num(started.elapsed().as_secs_f64()), worst_gain: worst_gain.map_err(|e| e.to_string())?, weaker_side: weaker_side.map_err(|e| e.to_string())?,
+                cfr_variant: run["cfr_variant"].as_str().map(String::from),
+            },
         });
-        crate::worst_gain::put(&mut row["run"], copy.results.gain, copy.scale, &super::bunching::two_seats(&copy.kept.spec));
-        if let Some(v) = run.get("cfr_variant") {
-            row["run"]["cfr_variant"] = v.clone();
-        }
-        rows.push(row);
         if run["cancelled"] == true {
             return Ok((rows, true));
         }
@@ -588,35 +578,6 @@ fn fmt_points(p: f64) -> String {
     } else {
         format!("{p}").replace('.', "_")
     }
-}
-
-/// The ladder as a table: step, the locked decision, EV both players, the first reply.
-fn ladder_text(r: &Value) -> String {
-    let mut s = format!("{}: {} -> {}, steps in points of {}'s range\n", r["name"].as_str().unwrap_or(""),
-        r["from"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("/")).unwrap_or_default(), r["to"].as_str().unwrap_or(""), r["player"].as_str().unwrap_or(""));
-    let mix = |n: &Value| n.as_array().into_iter().flatten().map(|a| format!("{} {:.0}%", a["short"].as_str().unwrap_or(""), a["frequency"].as_f64().unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(" ");
-    let reply = |rs: &Value| rs.as_array().and_then(|v| v.first()).map(|x| format!("{} after {}: {}", x["player"].as_str().unwrap_or(""), x["line"].as_str().unwrap_or(""), mix(&x["actions"]))).unwrap_or_default();
-    let t = &r["theory"];
-    s.push_str(&format!("theory  | {} | EV OOP {:.3} IP {:.3} | {}\n", mix(&t["node"]), t["game_value"]["oop"].as_f64().unwrap_or(0.0), t["game_value"]["ip"].as_f64().unwrap_or(0.0), reply(&t["replies"])));
-    for row in r["rows"].as_array().into_iter().flatten() {
-        s.push_str(&format!("+{:<6} | {} | EV OOP {:+.3} IP {:+.3} | {}\n", row["applied"].as_f64().unwrap_or(0.0), mix(&row["node"]),
-            row["change"]["oop"].as_f64().unwrap_or(0.0), row["change"]["ip"].as_f64().unwrap_or(0.0), reply(&row["replies"])));
-        if let Some(l) = row["lines"].as_array().and_then(|v| v.first()) {
-            s.push_str(&format!("         most changed: {} after {}: {} {:+.0} pts\n", l["player"].as_str().unwrap_or(""), l["line"].as_str().unwrap_or(""), l["action"].as_str().unwrap_or(""), l["change"].as_f64().unwrap_or(0.0) * 100.0));
-        }
-    }
-    if r["accuracy"].as_f64() > Some(0.0) && r["max_iterations"].as_u64() > Some(0) {
-        let short: Vec<String> = r["rows"].as_array().into_iter().flatten().filter(|x| x["run"]["converged"] == false).map(|x| format!("+{}", x["points"])).collect();
-        let run = json!({"target_exploitability_pct": r["accuracy"], "accuracy_of": r["accuracy_of"], "target_from": r["accuracy_from"], "converged": short.is_empty(), "iterations": 1, "cancelled": r["cancelled"]});
-        crate::accuracy::went_to(&run).into_iter().for_each(|l| s.push_str(&format!("{l}\n")));
-        if !short.is_empty() {
-            s.push_str(&format!("(the steps {})\n", short.join(", ")));
-        }
-    }
-    if r["cancelled"] == true {
-        s.push_str("cancelled: the steps above were solved\n");
-    }
-    s
 }
 
 #[derive(Deserialize)]
@@ -633,36 +594,6 @@ struct LaddersArgs {
     remove: bool,
 }
 
-/// A ladder as CSV: one row per step (theory first).
-pub fn ladder_csv(r: &Value) -> String {
-    let t = &r["theory"];
-    let node_cols: Vec<String> = t["node"].as_array().into_iter().flatten().map(|a| format!("{} {}", r["player"].as_str().unwrap_or(""), a["short"].as_str().unwrap_or(""))).collect();
-    let reply = t["replies"].as_array().and_then(|v| v.first()).cloned().unwrap_or(Value::Null);
-    let reply_cols: Vec<String> = reply["actions"].as_array().into_iter().flatten().map(|a| format!("{} {} {}", reply["player"].as_str().unwrap_or(""), reply["at"].as_str().unwrap_or(""), a["short"].as_str().unwrap_or(""))).collect();
-    let mut head = vec!["step".to_string(), "points".into(), "applied".into()];
-    head.extend(node_cols.iter().cloned());
-    head.extend(["ev_oop".into(), "ev_ip".into(), "change_oop".into(), "change_ip".into()]);
-    head.extend(reply_cols.iter().cloned());
-    head.push("file".into());
-    let q = |s: &str| if s.contains([',', '"', '\n']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
-    let mut out = head.iter().map(|h| q(h)).collect::<Vec<_>>().join(",") + "\n";
-    let f = |v: &Value| v.as_f64().map(|x| format!("{x}")).unwrap_or_default();
-    let mut line = |label: &str, row: &Value, change: [&Value; 2]| {
-        let mut c = vec![label.to_string(), f(&row["points"]), f(&row["applied"])];
-        c.extend(row["node"].as_array().into_iter().flatten().map(|a| f(&a["frequency"])));
-        c.extend([f(&row["game_value"]["oop"]), f(&row["game_value"]["ip"]), f(change[0]), f(change[1])]);
-        let rep = row["replies"].as_array().and_then(|v| v.first()).cloned().unwrap_or(Value::Null);
-        c.extend(rep["actions"].as_array().into_iter().flatten().map(|a| f(&a["frequency"])));
-        c.push(row["file"].as_str().unwrap_or("").to_string());
-        out.push_str(&(c.iter().map(|x| q(x)).collect::<Vec<_>>().join(",") + "\n"));
-    };
-    line("theory", t, [&json!(0), &json!(0)]);
-    for row in r["rows"].as_array().into_iter().flatten() {
-        line(&format!("+{}", f(&row["points"])), row, [&row["change"]["oop"], &row["change"]["ip"]]);
-    }
-    out
-}
-
 fn ladders(args: &Value) -> Result<Output, String> {
     let a: LaddersArgs = crate::parse(args)?;
     let shared = get(&a.handle)?;
@@ -675,9 +606,9 @@ fn ladders(args: &Value) -> Result<Output, String> {
             .kept.ladders
             .iter()
             .enumerate()
-            .map(|(i, r)| json!({"index": i, "name": r["name"], "path": r["path"], "line": r["line"], "player": r["player"], "leak": r["leak"], "steps": r["steps"], "cancelled": r["cancelled"]}))
+            .map(|(i, r)| json!({"index": i, "name": r.name, "path": r.path, "line": r.line, "player": r.player, "leak": r.leak, "steps": r.steps, "cancelled": r.cancelled}))
             .collect();
-        let text = if list.is_empty() { "no ladders".to_string() } else { list.iter().map(|l| format!("{}: {}", l["index"], l["name"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n") };
+        let text = if list.is_empty() { "no ladders".to_string() } else { spot.kept.ladders.iter().enumerate().map(|(i, l)| format!("{i}: {}", l.name)).collect::<Vec<_>>().join("\n") };
         return Ok(Output { text, json: json!({"handle": a.handle, "ladders": list}) });
     };
     let record = spot.kept.ladders.get(i).cloned().ok_or_else(|| format!("no ladder {i} (this spot has {})", spot.kept.ladders.len()))?;
@@ -687,7 +618,7 @@ fn ladders(args: &Value) -> Result<Output, String> {
     }
     let (text, format) = match a.format.as_deref() {
         None | Some("json") => (serde_json::to_string_pretty(&record).unwrap_or_default(), "json"),
-        Some("csv") => (ladder_csv(&record), "csv"),
+        Some("csv") => (record.csv(), "csv"),
         Some(o) => return Err(format!("format {o:?}: json or csv")),
     };
     if let Some(f) = &a.file {

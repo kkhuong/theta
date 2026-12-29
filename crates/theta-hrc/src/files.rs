@@ -59,8 +59,8 @@ pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Resu
 /// `save` as a `.theta` file needs it, where it came from an `.hrcz` or its card groups were changed: what it is built from, its fingerprint, how it is
 /// dealt on (HRC's files do not say it: as a new hand) and its game in words.
 pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
-    let there = |k: &str| save.settings.get(k).is_some_and(|v| !v.is_null());
-    let whole = there(inputs::KEY) && there(inputs::FINGERPRINT) && (there(inputs::METHOD) || save.enumerated.is_some());
+    let dealt = inputs::Method::among(&save.settings)?.is_some();
+    let whole = inputs::listed(&save.settings) && inputs::built_as(&save.settings).is_some() && (dealt || save.enumerated.is_some());
     if whole && !save.game.is_null() {
         return Ok(std::borrow::Cow::Borrowed(save));
     }
@@ -71,17 +71,18 @@ pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
             Some(l) => l,
             None => crate::settings::inputs_of(&save.settings)?,
         };
-        let list = list.to_value()?;
         let subtree = crate::settings::subtree_of(&save.settings, setup.players())?;
-        save.settings[inputs::FINGERPRINT] = json!(theta_save::of_a_save(&save, &setup, &model, subtree.as_ref(), &list)?);
-        save.settings[inputs::KEY] = list;
-        if save.settings[inputs::METHOD].is_null() {
+        let built_as = theta_save::of_a_save(&save, &setup, &model, subtree.as_ref(), &list.to_value()?)?;
+        inputs::put_built_as(&mut save.settings, Some(built_as));
+        inputs::put_list(&mut save.settings, &list)?;
+        if !dealt {
             // (A decision's first number is how often it was updated.)
             let updates = save.nodes.iter().filter_map(|n| match &n.body {
                 theta_save::Body::Decision { data: Some(d), .. } => d.values.first().map(|v| v.round() as u64),
                 _ => None,
             });
-            save.settings[inputs::METHOD] = json!(inputs::Method::of_a_new_hand(updates.sum()));
+            let method = inputs::Method::of_a_new_hand(updates.sum());
+            inputs::put_method(&mut save.settings, &method)?;
         }
     }
     if save.game.is_null() {

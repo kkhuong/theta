@@ -56,7 +56,7 @@ pub struct Game {
     pub notes: theta_runtime::file_notes::Notes,
     /// Set while the numbers are a file's strategies alone, without regrets (`save::install`): the iteration they were read at and what their
     /// solve was called, so that a file of them names that solve and not this game's settings. Nothing else reads it.
-    pub(crate) strategies_of: Option<(u32, serde_json::Value)>,
+    pub(crate) strategies_of: Option<(u32, crate::save::SolvedAs)>,
     pub t: Tables,
     pub root: Node,
     pub iteration: u32,
