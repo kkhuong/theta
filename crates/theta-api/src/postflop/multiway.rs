@@ -484,6 +484,29 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     pool.install(theta_runtime::files::carry(run))
 }
 
+/// The chips at a node in the caller's chips, lists in the order of `players`; at a decision also what its player has to call, the
+/// stack-to-pot ratio of the street and what each action puts in.
+fn table(chips: &theta_postflop::multiway::tree::Chips, chip: i64, at: Option<&theta_postflop::multiway::tree::ActionNode>) -> Value {
+    use theta_postflop::multiway::tree::Act;
+    let own = |x: i64| x as f64 / chip as f64;
+    let list = |v: &[i64]| v.iter().map(|&x| own(x)).collect::<Vec<_>>();
+    let (behind, put, pot) = (chips.behind(), chips.put(), chips.pot());
+    let mut t = json!({"pot": own(pot), "pot_start": own(chips.pot_start()), "behind": list(&behind), "put": list(put), "folded": chips.folded()});
+    let Some(a) = at else { return t };
+    let (p, top) = (a.player, put.iter().copied().max().unwrap_or(0));
+    t["to_call"] = json!(own(chips.to_call(p)));
+    t["spr"] = json!((chips.pot_start() > 0).then(|| chips.effective(p) as f64 / chips.pot_start() as f64));
+    t["actions"] = a
+        .actions
+        .iter()
+        .map(|x| match *x {
+            Act::Bet(to) => json!({"to": own(to), "all_in": to == put[p] + behind[p], "pct_pot": (to - top) as f64 / (pot + top - put[p]) as f64 * 100.0}),
+            _ => json!({}),
+        })
+        .collect();
+    t
+}
+
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
 /// at this node), each player's range size here, and with `full` the per-combo and per-class strategy.
 pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Value, String> {
@@ -493,6 +516,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let mut reach: Vec<Vec<f64>> = g.ctx.init.iter().map(|v| v.iter().map(|&x| x as f64).collect()).collect();
     let mut node = &g.root;
     let mut board: Vec<String> = vec![];
+    let mut chips = theta_postflop::multiway::tree::Chips::new(&g.ctx.cfg);
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         node = match node {
             Node::Action(a) => {
@@ -504,9 +528,11 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
                 for h in 0..nh {
                     reach[a.player][h] *= avg[i * nh + h] as f64;
                 }
+                chips.act(a.player, a.actions[i]);
                 &a.children[i]
             }
             Node::Chance(c) => {
+                chips.deal();
                 let card = tok.trim_start_matches('/');
                 let i = c.cards.iter().position(|&x| theta_postflop::cards::card_str(x) == card).ok_or_else(|| theta_postflop::multiway::tree::iso_error(c, card, line))?;
                 for p in 0..n {
@@ -535,9 +561,9 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let a = match node {
         Node::Action(a) => a,
         Node::Chance(c) => {
-            return Ok(json!({"path": line, "chance": true, "cards": c.cards.iter().map(|&x| theta_postflop::cards::card_str(x)).collect::<Vec<_>>()}))
+            return Ok(json!({"path": line, "chance": true, "cards": c.cards.iter().map(|&x| theta_postflop::cards::card_str(x)).collect::<Vec<_>>(), "table": table(&chips, chip, None)}))
         }
-        Node::Terminal(_) => return Ok(json!({"path": line, "terminal": true})),
+        Node::Terminal(_) => return Ok(json!({"path": line, "terminal": true, "table": table(&chips, chip, None)})),
     };
     let p = a.player;
     let nh = g.ctx.hands[p].len();
@@ -554,6 +580,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
         "actions": a.tokens(chip),
         "frequencies": freq,
         "range_combos": (0..n).map(|q| (reach[q].iter().sum::<f64>() * 1e3).round() / 1e3).collect::<Vec<_>>(),
+        "table": table(&chips, chip, Some(a)),
     });
     if full {
         o["ev"] = json!(evs.iter().map(|e| (e.1 * 1e4).round() / 1e4).collect::<Vec<_>>());

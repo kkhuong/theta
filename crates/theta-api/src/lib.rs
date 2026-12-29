@@ -293,7 +293,8 @@ pub fn operations() -> Vec<Operation> {
         Operation {
             name: "postflop_node",
             description: "Any node of a solved postflop spot, by action line (\"check, bet 33, call, Ah, bet 75\") or Pio \
-                          path (\"r:0:c:b33:c:Ah\"): who acts, pot, the actions with their frequency and EV, the 13x13 grid \
+                          path (\"r:0:c:b33:c:Ah\"): who acts, pot, pot_start (when the street began), to_call, behind (both players' stacks), spr (of the \
+                          street: effective stack to pot when it began), the actions with their frequency and EV, the 13x13 grid \
                           of the player to act (combos, strategy, EV, equity, EV of each action per hand class), both \
                           players' ranges, EVs and equities there; with hands, every hand. A chance node lists the cards \
                           that can come.",

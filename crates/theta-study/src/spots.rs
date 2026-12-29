@@ -2319,6 +2319,11 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             out["pot_value"] = json!(if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] });
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             out["to_call"] = json!(invested[0].max(invested[1]) - invested[p]);
+            // The street began with both players level at what the last one had put in.
+            let before = street_chips(path);
+            out["behind"] = json!({"oop": spot.tree_stack - invested[0], "ip": spot.tree_stack - invested[1]});
+            out["pot_start"] = json!(pot + 2.0 * before);
+            out["spr"] = finite((spot.tree_stack - before) / (pot + 2.0 * before));
             out["locked"] = json!(spot.kept.locked.iter().any(|l| l == path));
             // Strategies from before a nodelock change no solve has followed yet (`lock::Book::stale`).
             if let Some(why) = &spot.kept.stale {

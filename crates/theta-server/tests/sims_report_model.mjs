@@ -104,7 +104,9 @@ const gr = M.groupRowsOf(fd, fd.rows);
 eq('groupRowsOf: textures', gr.map((g) => [g.label, g.rows.length]), [['All flops', 6], ['A-high', 1], ['K-high', 1], ['Q-high', 2], ['10-high', 1], ['9-high or lower', 1], ['Unpaired', 5], ['Paired', 1], ['Rainbow', 4], ['Two-tone', 1], ['Monotone', 1], ['Connected', 2], ['Disconnected', 4]]);
 
 // ---------- the turn report: K72r, BB checks, BTN b20, BB calls (k72 solve, chips) ----------
-const td = M.fromTurnCards(tb, read('turn_btn.json'), { pot0: 610, stack: 3770, line: 'r:0:c:b120:c' });
+// (The recorded answers are from before the server said them.)
+tb.cards.forEach((c) => Object.assign(c, { invested: { oop: 120, ip: 120 }, behind: { oop: 3650, ip: 3650 } }));
+const td = M.fromTurnCards(tb, read('turn_btn.json'), { line: 'r:0:c:b120:c' });
 eq('turn doc: 49 cards', td.rows.length, 49);
 eq('turn doc: pot and behind', [td.pot, td.behind], [850, 3650]);
 eq('turn doc: BB first is check or all-in', td.first.acts.map((a) => a.short), ['All-in', 'Check']);
@@ -127,7 +129,8 @@ eq('groupRowsOf: turn groups', M.groupRowsOf(td, td.rows).map((g) => g.label), [
 
 // ---------- the river report: after 4h, BB checks, BTN b55, BB calls ----------
 const rv = read('river_nodes.json');
-const rd = M.fromRiverNodes(rv.chance, rv.bb, rv.btn, { pot0: 610, stack: 3770 });
+Object.values(rv.bb).forEach((n) => { n.behind = { oop: 3182, ip: 3182 }; });
+const rd = M.fromRiverNodes(rv.chance, rv.bb, rv.btn);
 eq('river doc: 48 cards', rd.rows.length, 48);
 eq('river doc: pot and behind', [rd.pot, rd.behind], [1786, 3182]);
 eq('river doc: BTN after the check: b75, all-in, check', rd.reply.acts.map((a) => a.short), ['All-in', 'b75', 'Check']);
@@ -138,7 +141,7 @@ near('river doc: EQR as the server\'s values.eqr', r2d.p.oop.eqr, rv.bb['2d'].pl
 eq('river doc: groups', [...new Set(rd.rows.flatMap((x) => x.groups))].sort(), ['blank', 'overcard', 'pairs_lower', 'pairs_top', 'straight']);
 const rchk = rd.first.acts.find((a) => a.key === 'check');
 eq('river doc: BB first checks about 98.6%', r1(M.average(rd.rows, rd).first[rchk.index] * 100) >= 98 && r1(M.average(rd.rows, rd).first[rchk.index] * 100) <= 99, true);
-const icm = M.fromRiverNodes(rv.chance, rv.bb, rv.btn, { pot0: 610, stack: 3770, model: 'icm' });
+const icm = M.fromRiverNodes(rv.chance, rv.bb, rv.btn, { model: 'icm' });
 eq('river doc: no EQR under ICM', icm.rows[0].p.oop.eqr, null);
 
 // ---------- formats ----------

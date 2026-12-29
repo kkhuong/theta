@@ -54,11 +54,10 @@ export async function solveBranch(ctx) {
 // ---------- Add or replace action ----------
 
 /** HRC's sizing syntax for a raise here: "2.5bb", "3x", "75%", "all-in" or chips -> total chips. */
-function sizingToChips(textValue, { bb, top, mine, pot, allIn }) {
+function sizingToChips(textValue, { bb, top, call, pot, allIn }) {
   const t = String(textValue).trim().toLowerCase();
   if (!t) return null;
   const n = parseFloat(t);
-  const call = top - mine;
   if (/^all-?in$/.test(t)) return allIn;
   if (/^[\d.]+\s*bb$/.test(t)) return n * bb;
   if (/^[\d.]+\s*x$/.test(t)) return n * (top > 0 ? top : bb);
@@ -70,12 +69,12 @@ function sizingToChips(textValue, { bb, top, mine, pot, allIn }) {
 export async function addBranch(ctx) {
   const d = decisionOf(ctx);
   const me = d.node.player;
-  const state = d.tree.stateOf(ctx.path);
+  const table = d.tree.tableAt(ctx.path);
   const bb = ctx.spot.args.big_blind || 1;
-  const top = state ? Math.max(...state.bets) : 0;
-  const mine = state ? state.bets[me] : 0;
-  const facing = top > mine;
-  const allIn = state ? state.bets[me] + state.stacks[me] : 0;
+  const top = table?.bet || 0;
+  const call = table?.to_call || 0;
+  const facing = call > 0;
+  const allIn = table ? table.bets[me] + table.stacks[me] : 0;
   const existing = d.node.actions.map((a, i) => ({ token: a.action.split(',')[0].trim(), label: d.acts[i].label }));
   const type = select([['F', 'Fold'], ['X', 'Check'], ['C', 'Call'], ['R', d.street > 0 && !facing ? 'Bet' : 'Raise']], 'R', null, { label: 'Action type' });
   for (const o of type.options) { if (o.value === 'X') o.disabled = facing; if (o.value === 'C') o.disabled = !facing; }
@@ -92,7 +91,7 @@ export async function addBranch(ctx) {
     note.textContent = same ? `This replaces the existing ${same.label} with everything below it.` : 'The action is added to the decision, with a tree below it built by the rules below.';
   };
   sizing.addEventListener('input', () => {
-    const total = sizingToChips(sizing.value, { bb, top, mine, pot: state?.pot || 0, allIn });
+    const total = sizingToChips(sizing.value, { bb, top, call, pot: table?.pot || 0, allIn });
     if (total == null) return;
     if (!Number.isFinite(total)) { inBb.textContent = 'Sizing: big blinds (2.5bb), a multiple of the bet (3x), a share of the pot (75%), all-in, or chips.'; return; }
     chips.value = String(Math.min(allIn, Math.round(total * 100) / 100));

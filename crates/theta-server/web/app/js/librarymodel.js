@@ -11,8 +11,7 @@
 //   actionColor(action, index, list)   all-in purple, raises red (big to small), call / check green, fold blue
 //   chartActions(grid)                 the grid's actions with colours, freq 0..1
 //   miniCell(grid, k)                  [{ color, flex }] of class k (chart order) for the small 13x13
-//   lineState({ players, depth, ante }, tokens)   { stacks, bets, folded, allIn, pot } in bb after a pack line
-//   refNode(answer, { players, depth, ante, line })   a reference decision as preflopNode's input (simspremodel.js)
+//   refNode(answer, { players, line })   a reference decision as preflopNode's input (simspremodel.js)
 //   tokensOf(line)                     'F-F-R2' -> ['F', 'F', 'R2']
 //   decodeChart(chart)                 library_spots' compact chart ({ actions, enc }: 2 % steps) as a grid
 //   SEATS(n)                           the owner's names: the last n of U9 U8 U7 LJ HJ CO BTN SB BB (heads-up SB BB)
@@ -119,46 +118,6 @@ export function miniCell(grid, k) {
   return acts.map((a) => ({ color: a.color, flex: Math.round((a.shares?.[k] ?? 0) * 1000) / 10 })).filter((p) => p.flex > 0);
 }
 
-/**
- * The table after a pack line: stacks behind, bets, folds and all-ins in bb, the pot (antes, blinds, bets). Blinds
- * 0.5 / 1; heads-up the SB is seat 0. The ante: { type: none|bb|each, bb, on_top } (on top: added to the stacks).
- */
-export function lineState({ players, depth, ante = { type: 'none' } }, tokens) {
-  const n = players;
-  const stacks = Array(n).fill(depth);
-  const bets = Array(n).fill(0);
-  const folded = Array(n).fill(false);
-  const allIn = Array(n).fill(false);
-  let dead = 0;
-  const a = ante || {};
-  if (a.type === 'each') {
-    for (let i = 0; i < n; i++) { if (a.on_top) stacks[i] += a.bb; stacks[i] -= a.bb; dead += a.bb; }
-  } else if (a.type === 'bb') {
-    if (a.on_top) stacks[n - 1] += a.bb;
-    stacks[n - 1] -= a.bb; dead += a.bb;
-  }
-  const post = (i, x) => { const p = Math.min(x, stacks[i]); stacks[i] -= p; bets[i] += p; if (stacks[i] <= 1e-9) allIn[i] = true; };
-  post(n - 2, 0.5);
-  post(n - 1, 1);
-  let seat = 0;
-  const next = (from) => { for (let k = 0; k < n; k++) { const i = (from + k) % n; if (!folded[i] && !allIn[i]) return i; } return -1; };
-  for (const t of tokens) {
-    const s = next(seat);
-    if (s < 0) break;
-    const top = Math.max(...bets);
-    if (t === 'F') folded[s] = true;
-    else if (t === 'C') post(s, top - bets[s]);
-    else if (t[0] === 'R') {
-      const to = Number(t.slice(1));
-      post(s, Math.max(0, to - bets[s]));
-      if (to >= depth - 1 + 1e-9 || stacks[s] <= 1e-9) allIn[s] = true;
-    }
-    seat = (s + 1) % n;
-  }
-  const pot = dead + bets.reduce((x, y) => x + y, 0);
-  return { stacks, bets, folded, allIn, pot, next: next(seat) };
-}
-
 /** Chart order (AA AKs .. A2s / AKo KK ..) -> the server's class order index (simspremodel.js SERVER_CLASSES). */
 const R = 'AKQJT98765432';
 const S = '23456789TJQKA';
@@ -180,21 +139,20 @@ const toServer = (row) => { const out = Array(169).fill(0); row.forEach((x, k) =
  * A reference decision (library_spot with line) as preflopNode's input: seats, actor, the table after the line, each
  * action (kind, amount in bb, frequency, strategy in the server's order), the reach. Strategy only: no EV, EQ, EQR.
  */
-export function refNode(answer, { players, depth, ante, line }) {
+export function refNode(answer, { players, line }) {
   const node = answer.node;
   const seats = SEATS(players);
-  const tokens = tokensOf(line);
-  const st = lineState({ players, depth, ante }, tokens);
+  const st = answer.table;
   const acts = (node.grid.actions || []).map((a) => {
     const code = String(a.code);
     const kind = code === 'F' ? 'fold' : code === 'X' ? 'check' : code === 'C' ? (a.allin ? 'allin' : 'call') : a.allin ? 'allin' : 'raise';
     const sized = a.size ?? (Number(code.slice(1)) || null);
-    const amount = kind === 'call' ? Math.max(...st.bets) : kind === 'allin' ? st.stacks[node.seat] + st.bets[node.seat] : sized;
+    const amount = kind === 'call' ? st.bets[node.seat] + st.to_call : kind === 'allin' ? st.stacks[node.seat] + st.bets[node.seat] : sized;
     return { token: code, kind, amount, frequency: (a.freq ?? 0) / 100, strategy: toServer(a.shares || []) };
   });
   return {
     path: line, seats, actor: node.seat, bb: 1, acts,
-    state: { stacks: st.stacks, bets: st.bets, folded: st.folded, allIn: st.allIn, pot: st.pot },
+    state: st,
     reach: node.reach ? toServer(node.reach) : null, eq: null, eqr: null, scale: 1,
   };
 }

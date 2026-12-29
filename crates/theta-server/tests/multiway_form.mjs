@@ -2,7 +2,7 @@
 //
 //   node tests/multiway_form.mjs WEB_APP_JS_DIR             the checks
 //   node tests/multiway_form.mjs WEB_APP_JS_DIR --cases     JSON: what the form sends (multiway_form.rs solves it)
-//   node tests/multiway_form.mjs WEB_APP_JS_DIR --replay F  F: [{ ctx, nodes }] of solved spots: who acts and the pot, held to the solver's
+//   node tests/multiway_form.mjs WEB_APP_JS_DIR --names F   F: [{ spot, node }]: opened, its first decision locked, the request to solve again
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -85,20 +85,27 @@ if (mode === '--cases') {
   writeFileSync(1, JSON.stringify({ cases, settings }));
   process.exit(0);
 }
-if (mode === '--replay') {
-  let seen = 0;
-  for (const { ctx, nodes } of JSON.parse(readFileSync(file, 'utf8'))) {
-    for (const n of nodes) {
-      const s = M.replay(n.path, ctx);
-      seen += 1;
-      if (n.terminal) { eq(`${n.path}: over`, s.over || s.actor < 0, true); continue; }
-      if (n.cards) { eq(`${n.path}: a card comes`, s.chance, true); continue; }
-      eq(`${n.path}: who acts`, ctx.players[s.actor]?.pos, n.player);
-      if (Math.abs(s.pot - Number(n.pot)) > 0.011) bad.push(`${n.path}: pot ${s.pot}, the solver ${n.pot}`);
-    }
+if (mode === '--seats') {
+  // Which seat each position of a form has, and the order the form puts the players in: held to the engine's.
+  const { POSITIONS, seatOf } = await load('payouts.js');
+  const all = [];
+  for (let n = 2; n <= 9; n++) for (const dead of n > 2 ? [false, true] : [false]) {
+    const at = POSITIONS.map((pos) => [pos, seatOf(pos, n, dead)]).filter((x) => x[1] >= 0 && !(n === 2 && x[0] === 'BTN'));
+    const order = n > 2 ? M.settle({ model: 'chip', players: at.map(([pos]) => ({ pos })) }).live.map((p) => at.find((x) => x[0] === p)[1]) : null;
+    all.push({ n, dead, at, order });
   }
-  if (seen < 100) bad.push(`only ${seen} decisions`);
-  done();
+  writeFileSync(1, JSON.stringify(all));
+  process.exit(0);
+}
+if (mode === '--names') {
+  // Files whose players are not called by their positions: [{ spot, node }] as the server answers them. Opened, locked, asked again.
+  writeFileSync(1, JSON.stringify(JSON.parse(readFileSync(file, 'utf8')).map(({ spot, node }) => {
+    const f = M.spotForm(null, M.requestFields(spot).fields);
+    const n = M.multiwayNode(node, { board: spot.board, pot: spot.pot, players: spot.players.map((p) => ({ pos: p.name, stack: p.stack })) });
+    f.locks.push({ line: node.path, player: n.actor, strategy: M.strategyRanges(n) });
+    return { args: M.requestOf(f), actor: n.actor, other: n.other };
+  })));
+  process.exit(0);
 }
 
 for (const [name, [f, a]] of Object.entries(MODELS)) {
@@ -165,9 +172,17 @@ eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0
 
 // A decision as the Sims screen's node.
 const ctx = { board: 'Kh7d2c5s9h', pot: 9, players: [{ pos: 'BB', stack: 20 }, { pos: 'CO', stack: 25 }, { pos: 'BTN', stack: 30 }] };
-const n = M.multiwayNode({ path: 'x-b6.75-c', player: 'BB', pot: '22.5', actions: ['f', 'c', 'b20'], frequencies: [0.5, 0.3, 0.2], range_combos: [10, 5, 5], ev: [1, 2, 3], strategy: { AhAd: [0, 0.5, 0.5] }, hand_ev: { AhAd: 4 }, classes: { AA: { combos: 6, strategy: [0, 0.5, 0.5], ev: 4 } } }, ctx);
+const n = M.multiwayNode({ table: { pot: 22.5, pot_start: 9, behind: [20, 18.25, 23.25], put: [0, 6.75, 6.75], folded: [false, false, false], to_call: 6.75, spr: 20 / 9, actions: [{}, {}, { to: 20, all_in: true, pct_pot: 45 }] }, path: 'x-b6.75-c', player: 'BB', pot: '22.5', actions: ['f', 'c', 'b20'], frequencies: [0.5, 0.3, 0.2], range_combos: [10, 5, 5], ev: [1, 2, 3], strategy: { AhAd: [0, 0.5, 0.5] }, hand_ev: { AhAd: 4 }, classes: { AA: { combos: 6, strategy: [0, 0.5, 0.5], ev: 4 } } }, ctx);
 eq('node', [n.type, n.actor, n.other, n.pot, n.potStart, n.toCall, n.behind, n.actions.map((a) => a.label)], ['decision', 'BB', 'CO, BTN', 22.5, 9, 6.75, { p0: 20, p1: 18.25, p2: 23.25 }, ['All-in 20bb', 'Call 6.75bb', 'Fold']]);
-eq('an all-in for less', (() => { const s = M.replay('x-x-b30-c', ctx); return [s.pot, s.behind, s.actor]; })(), [59, [0, 25, 0], 1]);
+// A player's name is his, whatever position he has; one that is a position goes when he moves.
+{
+  const f = M.spotForm(null, M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: ['A', 'B', 'C', 'BU'].map((name) => ({ name, stack: 20, range: 'AA' })), bets: RIVER, locks: [{ line: '', player: 'A', strategy: {} }, { line: 'x', player: 'BU', strategy: {} }] }).fields);
+  eq('four without positions keep their order and names', [f.live, M.requestOf(f).players.map((p) => p.name)], [['BB', 'HJ', 'CO', 'BTN'], ['A', 'B', 'C', 'BU']]);
+  M.moving(f, () => { f.players[0].pos = 'SB'; f.players[3].pos = 'BB'; });
+  eq('moved: A stays A, BU is where he sits', [f.players.map(M.nameOf), f.locks.map((l) => l.player)], [['A', 'B', 'C', 'BB'], ['A', 'BB']]);
+  const turned = M.spotForm(null, M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: ['CO', 'BB', 'BTN'].map((name) => ({ name, stack: 20, range: 'AA' })), bets: RIVER }).fields);
+  eq('positions in another order: only names', M.requestOf(turned).players.map((p) => p.name), ['CO', 'BB', 'BTN']);
+}
 const suited = M.strategyRanges({ actions: [{ token: 'x', index: 0 }], cells: { AKs: { cls: 'AKs', strategy: [0.5] }, AA: { cls: 'AA', strategy: [0.25] } }, hands: [['AhKh', 'AKs', 1], ['AsKs', 'AKs', 0], ['AhAs', 'AA', 0.25], ['AcAd', 'AA', 0.25]].map(([combo, cls, x]) => ({ combo, cls, strategy: [x] })) });
 eq('suits that play differently stay apart', suited, { x: 'AhKh,AA:0.25' });
 const plainFile = M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p) => ({ name: p.pos, stack: p.stack, range: p.range })), bets: { river: { bet: [75] } } }).fields;

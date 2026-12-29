@@ -104,7 +104,8 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
     clear(body, rows.map((r, i) => {
       const freq = r.d.acts[r.ai].frequency || 0;
       const entry = r.d.tree?.entryOf?.(r.path, r.ai);
-      const amt = entry?.state ? (() => { const st = entry.state; const p = r.node.player; const put = (st.start?.[p] ?? 0) - (st.stacks?.[p] ?? 0); return put > 0 ? fmt.bb(put / r.d.bb) : ''; })() : '';
+      const put = entry?.table ? r.d.spot.args.stacks[r.node.player] - entry.table.stacks[r.node.player] : 0;
+      const amt = put > 0 ? fmt.bb(put / r.d.bb) : '';
       const row = h('div', {
         class: `pft-row${freq < 0.0005 ? ' unused' : ''}${r.hasChild ? '' : ' end'}${r.child === cur || r.path === cur ? ' here' : ''}${i === focus ? ' focus' : ''}`,
         role: 'row', 'aria-level': r.depth + 1, 'aria-expanded': r.hasChild ? String(open.has(r.child)) : null, 'aria-selected': String(i === focus), id: `pft-${i}`,

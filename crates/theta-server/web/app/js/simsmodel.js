@@ -208,23 +208,8 @@ export function stopLabel(r) {
 }
 
 /**
- * Chips each player had put in since the root when the current street started: a Pio path's bets (b4.125) are totals
- * since the root, and a street ends with both at the last one.
- */
-export function streetStart(path) {
-  const steps = String(path || '').split(':');
-  let last = 0;
-  let start = 0;
-  for (const s of steps) {
-    if (isCard(s)) start = last;
-    else if (/^b[\d.]+$/.test(s)) last = Number(s.slice(1)) / viewNow().per; // (the line is in the solver's chips)
-  }
-  return start;
-}
-
-/**
  * A postflop_node answer (with hands) as the screen draws it.
- * ctx: { pos: { oop: 'BB', ip: 'BTN' } (or OOP / IP), stack (effective stack at the root), pot0 (the root's pot) }.
+ * ctx: { pos: { oop: 'BB', ip: 'BTN' } (or OOP / IP) }.
  * Returns { type, path, actorKey, actor, other, board, street, pot, potStart, toCall, stacks: [[pos, behind]], spr,
  *           actions (ordered, with label, short, freq, ev, token, color), cells: { AKs: {...} }, hands, range values }.
  */
@@ -238,25 +223,14 @@ export function postflopNode(raw, ctx) {
   }
   const actorKey = raw.player === 'OOP' ? 'oop' : 'ip';
   const otherKey = actorKey === 'oop' ? 'ip' : 'oop';
-  const inv = raw.invested || { oop: 0, ip: 0 };
-  // `invested` counts from the solve's root, so what each put in before this street comes off the path.
-  const before = streetStart(raw.path);
-  const potRoot = raw.pot - (inv.oop || 0) - (inv.ip || 0);
-  const potStart = potRoot + 2 * before;
-  const behind = { oop: ctx.stack - (inv.oop || 0), ip: ctx.stack - (inv.ip || 0) };
-  const eff = ctx.stack - before; // the effective stack when the street started
   Object.assign(out, {
     actorKey, otherKey, actor: pos[actorKey], other: pos[otherKey],
-    pot: raw.pot, potStart, toCall: raw.to_call || 0, locked: !!raw.locked,
-    behind, stacks: [[pos[actorKey], behind[actorKey]], [pos[otherKey], behind[otherKey]]],
-    spr: potStart > 0 ? eff / potStart : null,
+    pot: raw.pot, potStart: raw.pot_start, toCall: raw.to_call || 0, locked: !!raw.locked,
+    behind: raw.behind, stacks: [actorKey, otherKey].map((k) => [pos[k], raw.behind[k]]), spr: raw.spr,
   });
-  // An all-in: the server says so, or a bet or raise leaves under a chip and a tenth of the stack behind (an older
-  // server compared whole-chip trees with the asked stack: 37 of 37.71 read "b607"; a saved file may still say so).
-  const jam = (a) => !!a.allin || ((a.action === 'bet' || a.action === 'raise') && Number.isFinite(a.amount) && a.amount >= Math.max(behind[actorKey] - 1, 0.9 * behind[actorKey]));
-  out.actions = orderActions((raw.actions || []).map((x) => (!x.allin && jam(x) ? { ...x, allin: true } : x)).map((a) => ({
+  out.actions = orderActions((raw.actions || []).map((a) => ({
     kind: a.allin ? 'allin' : a.action, size: a.to ?? a.amount ?? 0, token: a.token,
-    label: postflopLabel(a, behind[actorKey]), short: postflopShort(a), freq: a.frequency, ev: a.ev, raw: a,
+    label: postflopLabel(a, raw.behind[actorKey]), short: postflopShort(a), freq: a.frequency, ev: a.ev, raw: a,
   })));
   const mine = raw.players?.[actorKey] || {};
   const theirs = raw.players?.[otherKey] || {};

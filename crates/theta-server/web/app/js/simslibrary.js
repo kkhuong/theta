@@ -23,7 +23,7 @@ import { askPath } from './ask.js';
 import { createSimScreen, handPanel } from './simscreen.js';
 import { bb } from './simsmodel.js';
 import { preflopNode, preflopEnd, preflopStrip } from './simspremodel.js';
-import { selCrumbs, spotsArgs, selOf, depthsAt, chartActions, miniCell, refNode, lineState, tokensOf, SEATS, decodeChart } from './librarymodel.js';
+import { selCrumbs, spotsArgs, selOf, depthsAt, chartActions, miniCell, refNode, tokensOf, SEATS, decodeChart } from './librarymodel.js';
 
 const pct1 = (f) => `${(Math.round(f * 1000) / 10).toFixed(1)}%`;
 
@@ -458,16 +458,13 @@ export function libraryPage() {
 function referenceScreen(e, folders) {
   const players = e.players;
   const seats = SEATS(players);
-  const meta = { players, depth: e.depth, ante: e.ante };
   const stacks = {};
-  const st0 = lineState(meta, []);
-  seats.forEach((p, i) => { stacks[p] = st0.stacks[i] + st0.bets[i]; });
   const join = (line, tok) => (line ? `${line}-${tok}` : tok);
   async function nodeAt(line) {
     const out = await run('library_spot', { ...spotsArgs({}, folders), id: e.id, line });
-    if (out.node) return preflopNode(refNode(out, { ...meta, line }));
-    const st = lineState(meta, tokensOf(line));
-    return preflopEnd({ path: line, seats, bb: 1, state: { ...st, pot: st.pot } });
+    if (!line) seats.forEach((p, i) => { stacks[p] = out.table.stacks[i] + out.table.bets[i]; });
+    if (out.node) return preflopNode(refNode(out, { players, line }));
+    return preflopEnd({ path: line, seats, bb: 1, state: out.table });
   }
   const adapter = {
     root: () => '',
@@ -501,7 +498,7 @@ function referenceScreen(e, folders) {
         const isActor = nd.type === 'decision' && i === nd.actorIndex;
         return h('tr', { class: `${isActor ? 'sp-actor' : ''}${st.folded[i] ? ' sp-folded' : ''}` },
           h('td', null, h('b', null, p)), h('td', { class: 'sp-did' }, isActor ? 'To act' : did[p] || (st.folded[i] ? 'Fold' : i === players - 1 ? 'Posted 1bb' : i === players - 2 ? 'Posted 0.5bb' : '')),
-          h('td', null, st.allIn?.[i] ? 'all-in' : bb(st.stacks[i])));
+          h('td', null, st.all_in[i] ? 'all-in' : bb(st.stacks[i])));
       }))));
   }
   const screen = createSimScreen(adapter);

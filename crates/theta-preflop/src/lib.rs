@@ -20,6 +20,7 @@ pub use theta_runtime::{compat, interrupt, jmath, resources, sysinfo, tuning};
 pub mod preflop;
 pub mod preflop3;
 pub mod betting;
+pub mod table;
 /// How finely the chips of a hand are counted: hundredths, or finer where its amounts need it.
 pub mod grain;
 pub mod tree;

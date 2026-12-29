@@ -14,7 +14,7 @@
 // The solving is solve.js (a live session on the server, kept across reloads); node commands
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
-import { handTree, joinPath as childPath, postflopPlace } from './hand.js';
+import { handTree, joinPath as childPath } from './hand.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './spot.js';
@@ -521,7 +521,7 @@ export function preflopPage() {
     }
     if (isPostflop(node) && board) lineEl.append(h('span', { class: 'ln-board mono', title: 'The board the postflop decisions are shown on' }, board.slice(0, boardNeed(node) * 2)));
     // node info and actions
-    const state = htree.stateOf(path);
+    const state = htree.tableAt(path);
     const bb = spot.args.big_blind;
     const fmtAmt = (x) => (spot.kind === 'cash' ? fmt.money(x) : `${fmt.bb(x / bb)} bb`);
     const tournament = (spot.args.equity?.model || 'chip_ev') !== 'chip_ev';
@@ -650,11 +650,11 @@ export function preflopPage() {
     if (a.kind !== 'call' && a.kind !== 'check') return null;
     const entry = htree.entryOf(path, a.index);
     if (!entry || entry.next) return null;
-    const st = entry.state;
-    const n = spot.args.stacks.length;
-    const live = [...Array(n).keys()].filter((i) => !st.folded[i]);
-    if (live.length < 2 || live.length > 4 || live.some((i) => st.allIn?.[i] || !(st.stacks[i] > 0))) return null;
-    const [oop, ip] = live.sort((x, y) => postflopPlace(n, spot.args.skip_sb, x) - postflopPlace(n, spot.args.skip_sb, y));
+    const st = entry.table;
+    // In the order they act after the flop.
+    const live = last.result.postflop_order.filter((i) => st && !st.folded[i]);
+    if (live.length < 2 || live.length > 4 || live.some((i) => st.all_in[i])) return null;
+    const [oop, ip] = live;
     const steps = [...lineOf(last.nodes, last.root, path).slice(0, -1), { node, taken: a.index }];
     const { weights, folded } = rangesAt(spot, steps);
     const where = `${lineText(steps, seats)} (${spot.name || 'preflop'})`;
@@ -797,7 +797,7 @@ export function preflopPage() {
       h('td', null, s, i === node.player ? h('span', { class: 'pill' }, 'to act') : null),
       h('td', { class: 'num' }, amt(state.stacks[i])),
       h('td', { class: 'num' }, state.bets[i] > 0 ? amt(state.bets[i]) : ''),
-      h('td', { class: 'small faint' }, state.folded[i] ? 'folded' : state.allIn[i] ? 'all-in' : '')));
+      h('td', { class: 'small faint' }, state.folded[i] ? 'folded' : state.all_in[i] ? 'all-in' : '')));
     const STREETS = ['Preflop', 'Flop', 'Turn', 'River'];
     const byStreet = new Map();
     for (const st of steps) {

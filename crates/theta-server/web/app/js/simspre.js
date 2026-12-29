@@ -9,7 +9,7 @@
 //   preflopSims({ edit, classic(path, tab), flop(spotForPostflop) }) -> the sim screen (simscreen.js)
 
 import * as solver from './solve.js';
-import { handTree, joinPath, describeEntry, initialState, postflopPlace } from './hand.js';
+import { handTree, joinPath, describeEntry } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
@@ -58,14 +58,14 @@ export function preflopSims({ edit, classic, flop }) {
   }
   function decision({ view, tree, node, seats }, path) {
     const acts = actionsOf(spot, tree, node, view.nodes);
-    const state = tree.stateOf(path);
+    const state = tree.tableAt(path);
+    if (!state) throw new Error('The file has a line here that cannot be played.');
     const freeCheck = acts.some((a) => a.series === 'check');
     const list = acts.map((a, i) => {
       const e = tree.entryOf(path, i);
       const d = e ? describeEntry(e, chip) : null;
       const kind = d?.allIn ? 'allin' : actionKind(a);
-      const amount = kind === 'call' ? Math.max(...state.bets) / chip
-        : kind === 'allin' ? (d?.amountBb ?? (state.stacks[node.player] + state.bets[node.player]) / chip) : d?.amountBb;
+      const amount = kind === 'call' ? (state.bets[node.player] + state.to_call) / chip : d?.amountBb;
       return { token: a.token, kind, amount, frequency: a.frequency, strategy: a.strategy, ev: a.ev, evAvg: a.evAvg, locked: !!node.actions[i].locked };
     }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
     const showEqr = settings.get('preflopEqr') === true;
@@ -79,16 +79,16 @@ export function preflopSims({ edit, classic, flop }) {
     const w = which();
     const got = await at(path, w);
     // A decision with everyone else folded (the BB's free check) ends the hand: the BB wins.
-    const alone = got.node ? got.tree.stateOf(path).folded.filter((x) => !x).length <= 1 : false;
+    const alone = got.node?.table?.then === 'win';
     if (got.node && !alone && !((got.node.street ?? 0) > 0)) return decision(got, path);
     // The hand ends here, or a flop follows: the table after the action.
-    if (got.node) return preflopEnd({ path, seats: got.seats, bb: chip, state: got.tree.stateOf(path) });
+    if (got.node) return preflopEnd({ path, seats: got.seats, bb: chip, state: got.tree.tableAt(path) });
     const edge = lastEdge(got.view.nodes, solver.prefixes(path), path);
     const up = edge ? await at(edge.parent, w) : {};
     const i = up.node ? up.node.actions.findIndex((a) => a.action === edge.action) : -1;
     const e = i >= 0 ? up.tree.entryOf(edge.parent, i) : null;
     if (!e) throw new Error('This line is not in the solve.');
-    return preflopEnd({ path, seats: up.seats, bb: chip, state: e.state });
+    return preflopEnd({ path, seats: up.seats, bb: chip, state: e.table });
   }
 
   // ---------- the spot card: title, the stage, the blinds; cEV | ICM | Both ----------
@@ -126,8 +126,8 @@ export function preflopSims({ edit, classic, flop }) {
     const { weights, folded } = rangesAlong(steps, up.tree, spot, n);
     const where = `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`;
     const st = end.state;
-    const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
-    const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
+    const live = view.result.postflop_order.filter((k) => !st.folded[k]);
+    const [oop, ip] = live;
     const lineFolded = lineFolds(up.seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where);
     if (live.length > 2 && live.some((i) => !(st.stacks[i] > 0))) { toast('A player is all-in: a 3-way flop study needs chips behind every one.'); return; }
     if (live.length > 2) {
@@ -180,7 +180,7 @@ export function preflopSims({ edit, classic, flop }) {
       if (a) did[s.node.actor] = a.label;
     }
     const sb = args.skip_sb ? null : n - 2;
-    const blinds = initialState(args);
+    const blinds = c.line[0].node.state;
     const rows = nd.seats.map((p, i) => {
       const isActor = nd.type === 'decision' && i === nd.actorIndex;
       // What a blind really put in: a stack shorter than its blind (after an ante) posts what it has.
@@ -189,7 +189,7 @@ export function preflopSims({ edit, classic, flop }) {
       return h('tr', { class: `${isActor ? 'sp-actor' : ''}${st.folded[i] ? ' sp-folded' : ''}` },
         h('td', null, h('b', null, p), names[p] ? h('span', { class: 'sp-name' }, names[p]) : null),
         h('td', { class: 'sp-did' }, what),
-        h('td', null, st.allIn?.[i] ? 'all-in' : bb(st.stacks[i] / chip)));
+        h('td', null, st.all_in[i] ? 'all-in' : bb(st.stacks[i] / chip)));
     });
     return h('div', null,
       h('div', { class: 'sm-ph' }, h('h2', null, 'Table'), h('span', { class: 'sm-psub' }, `Pot ${bb(st.pot / chip)}`)),

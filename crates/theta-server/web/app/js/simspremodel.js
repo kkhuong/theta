@@ -52,30 +52,23 @@ export function evScale(stacksBb, startEquity) {
 }
 
 /** Seats in action order after `from` (wrapping), those not folded. */
-function after(from, n, folded) {
-  const out = [];
-  for (let k = 1; k < n; k++) { const i = (from + k) % n; if (!folded[i]) out.push(i); }
-  return out;
-}
-
 /**
  * A preflop decision as the Sims screen's node.
  * d: { path, seats: [pos], actor (seat index), names: [name] (optional), bb: chips in a big blind,
- *      state: { stacks, bets, folded, allIn, pot } in chips (hand.js stateOf at the decision),
+ *      state: the table at the decision, in chips (detail "table" of nash),
  *      acts: [{ token, kind: allin|raise|call|check|fold, amount (bb, raise-to), frequency, strategy[169] (server
  *              order), ev[169] (the solve's unit) }],
  *      reach[169], eq[169] | null, eqr[169] | null, scale (bb per EV unit), locked, reachedText }
  */
 export function preflopNode(d) {
-  const n = d.seats.length;
   const st = d.state;
   const chip = d.bb || 1;
   const actor = d.actor;
   const pos = d.seats;
   const behind = {};
   pos.forEach((p, i) => { behind[p] = st.stacks[i] / chip; });
-  const toCall = Math.max(0, Math.max(...st.bets) - st.bets[actor]) / chip;
-  const live = [actor, ...after(actor, n, st.folded)];
+  const toCall = (st.to_call || 0) / chip;
+  const live = pos.map((_, k) => (actor + k) % pos.length).filter((i) => !st.folded[i]);
   const scale = d.scale ?? 1;
   const actions = orderActions(d.acts.map((a) => ({
     kind: a.kind, size: a.kind === 'allin' ? 1e9 : a.amount ?? 0, token: a.token,
@@ -102,7 +95,7 @@ export function preflopNode(d) {
     actions, cells, hands: [], values: {}, combos,
     locked: !!d.locked, reachedText: d.reachedText || '',
     // The players still to act after this decision (the dashed cards of the strip).
-    pending: after(actor, n, st.folded).filter((i) => !st.allIn?.[i] && (st.bets[i] < Math.max(...st.bets) || st.bets[i] === 0 || i > actor)).map((i) => pos[i]),
+    pending: st.still_to_act.map((i) => pos[i]),
     seats: pos, state: st,
   };
 }
@@ -117,9 +110,8 @@ export function preflopEnd(d) {
   const live = d.seats.map((p, i) => i).filter((i) => !st.folded[i]);
   const pot = st.pot / chip;
   const out = { type: 'terminal', path: d.path, street: 'preflop', board: [], pot, live: live.map((i) => d.seats[i]), seats: d.seats, state: st, actions: [], cells: {} };
-  if (live.length === 1) return { ...out, end: 'win', text: `${d.seats[live[0]]} wins ${bb(pot)}` };
-  const canBet = live.filter((i) => !st.allIn[i] && st.stacks[i] > 0).length;
-  if (canBet <= 1) return { ...out, end: 'showdown', text: `All-in, pot ${bb(pot)}` };
+  if (st.then === 'win') return { ...out, end: 'win', text: `${d.seats[live[0]]} wins ${bb(pot)}` };
+  if (st.then === 'showdown') return { ...out, end: 'showdown', text: `All-in, pot ${bb(pot)}` };
   return { ...out, end: 'flop', text: `${live.map((i) => d.seats[i]).join(' vs ')}, pot ${bb(pot)}` };
 }
 

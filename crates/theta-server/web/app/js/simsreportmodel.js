@@ -200,14 +200,15 @@ function normalise(rows) {
 /**
  * The turn report from two postflop_turn_cards answers on the line that ends at the turn card: `first` (after: ""),
  * OOP's first decision on every turn card, and `reply` (after: OOP's check), IP's decision after the check.
- * ctx: { pot0 (the solve's root pot), stack (its effective stack), line (the chance node's path), steps, model }.
+ * ctx: { line (the chance node's path), steps, model }.
  */
 export function fromTurnCards(first, reply, ctx = {}) {
   const chip = ctx.model !== 'icm';
   const cards0 = first.cards || [];
   const pot = cards0[0]?.pot ?? ctx.pot ?? null;
-  const inv = pot != null && ctx.pot0 != null ? (pot - ctx.pot0) / 2 : 0;
-  const behind = ctx.stack != null ? ctx.stack - inv : null;
+  const at = cards0.find((c) => c.behind) || {};
+  const inv = at.invested?.oop ?? 0;
+  const behind = at.behind?.oop ?? null;
   const F = { actor: 'oop', acts: reportActs(keysOf(cards0, (x) => x.actions), { pot, behind }) };
   const R = { actor: 'ip', acts: reportActs(keysOf(reply?.cards || [], (x) => x.actions), { pot, behind }) };
   const byCard = new Map((reply?.cards || []).map((c) => [c.card, c]));
@@ -238,8 +239,8 @@ export function fromRiverNodes(chance, firstNodes, replyNodes = {}, ctx = {}) {
   const cards = (chance.cards || Object.keys(firstNodes)).filter((c) => firstNodes[c]?.type === 'decision');
   const any = firstNodes[cards[0]] || {};
   const pot = any.pot ?? ctx.pot ?? null;
-  const inv = any.invested ? any.invested.oop || 0 : pot != null && ctx.pot0 != null ? (pot - ctx.pot0) / 2 : 0;
-  const behind = ctx.stack != null ? ctx.stack - inv : null;
+  const inv = any.invested?.oop ?? 0;
+  const behind = any.behind?.oop ?? null;
   const F = { actor: 'oop', acts: reportActs(keysOf(cards.map((c) => firstNodes[c]), nodeKeys), { pot, behind }) };
   const R = { actor: 'ip', acts: reportActs(keysOf(cards.map((c) => replyNodes[c]).filter(Boolean), nodeKeys), { pot, behind }) };
   const rows = cards.map((card) => {

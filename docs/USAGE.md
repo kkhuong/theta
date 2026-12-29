@@ -762,7 +762,7 @@ back, with the same numbers, the next time their handle is used.
 
 Line items: `x`/`check`, `c`/`call`, `f`/`fold`, `bet 33` / `raise 60` (the size nearest that % of the pot),
 `b120` (Pio token: to 120 chips invested since the start), `allin`, a card at a chance node; or a Pio path
-`r:0:c:b50:c:Ah`; `""` is the root. A decision reports who acts, `pot`, `to_call`, `actions` (label, `frequency`,
+`r:0:c:b50:c:Ah`; `""` is the root. A decision reports who acts, `pot`, `pot_start` (when the street began), `to_call`, `behind` (`oop`, `ip`), `spr` (of the street), `actions` (label, `frequency`,
 `ev`, size), `grid` (per hand class of the player to act: `combos`, `strategy` in action order, `ev`, `equity`,
 `action_ev`), and both players' `combos`, `ev`, `equity` and per-class range. `hands: true` adds every hand. A
 chance node lists the `cards`. EVs are Pio's: chips won from the pot minus chips put in after the start of the spot.

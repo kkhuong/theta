@@ -164,7 +164,9 @@ about 12 MB of tables and code). Wall time on a loaded machine is longer. A real
 - `nodes[]`: every decision on the first street: `path` (`x` check, `c` call, `f` fold, `b<total>` bet or
   raise to that street total, `/Kh` a dealt card), `player`, `pot`, `actions`, `frequencies` (weighted by the
   acting player's range at that node, i.e. its starting range times its own strategy along the path, with
-  dealt cards removed), `range_combos` (each player's range size there), and for nodes at depth <
+  dealt cards removed), `range_combos` (each player's range size there), `table` (the chips there, lists in the order of `players`: `pot`, `pot_start` when the
+  street began, `behind`, `put` on this street, `folded`; at a decision also `to_call`, `spr` of the street and per action `to`, `all_in`,
+  `pct_pot`; a card or an end of the hand has a `table` too), and for nodes at depth <
   `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player,
   `classes` per hand class (`{"AKs": {"combos": 3.2, "strategy": [...], "ev": 4.1}}`, weighted the same way) and
   `ev`: each player's expected value from this node on, over its range there, in the units of `players[].ev`

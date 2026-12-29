@@ -26,11 +26,12 @@ pub(crate) enum DetailArg {
     Reach,
     Locks,
     Eq,
+    Table,
 }
 
 pub(crate) fn detail_schema() -> Value {
     json!({
-        "type": "array", "items": {"enum": ["evs", "reach", "locks", "eq"]}, "default": [],
+        "type": "array", "items": {"enum": ["evs", "reach", "locks", "eq", "table"]}, "default": [],
         "description": "More about every decision, as HRC's views show it. \
             evs: per action \"ev\" (EV of the action for each hand minus that of the first action, HRC's \"EVs, compared to folding\") \
             and \"ev_vs_best\" (minus the best other action); null where there is none. \
@@ -45,6 +46,12 @@ pub(crate) fn detail_schema() -> Value {
             a share of the pot / (EQ x pot); null where not defined, the whole array null under a tournament model or without a \
             fold), range {eq, ev (pot share, display unit), eqr} (weighted by reach x matchups), note (why something is missing)}; \
             EQ only against one or two opponents; not for hands opened in the viewer. \
+            table: the state of the hand by the engine's own betting, at the decision (\"table\") and after each action (the action's \"table\", \
+            before the next street is dealt; and \"all_in\": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in \
+            on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), bet (the largest), \
+            then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; \
+            null where nobody acts), still_to_act (the seats after him if nobody raises)}, in the hand's chips, seats in the order \
+            of \"seats\"; null where a file has a line that cannot be played. Adds \"postflop_order\", the seats in the order they act after the flop. \
             Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks \
             2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, \
             32s 13, AA 168); at decisions of a postflop calculation shown on a board they are per hand of the \
@@ -131,6 +138,7 @@ pub(crate) struct Detail {
     pub reach: bool,
     pub locks: bool,
     pub eq: bool,
+    pub table: bool,
     pub unit: Option<Unit>,
     /// Chip EV: how many of the hand's chips one of the caller's is ([`theta_preflop::grain`]); 1 under every other model.
     grain: theta_preflop::grain::Grain,
@@ -143,6 +151,7 @@ impl Detail {
             reach: list.contains(&DetailArg::Reach),
             locks: list.contains(&DetailArg::Locks),
             eq: list.contains(&DetailArg::Eq),
+            table: list.contains(&DetailArg::Table),
             unit: None,
             grain: Default::default(),
         }
@@ -214,11 +223,35 @@ impl Detail {
         values.iter_mut().for_each(|v| *v = self.shown(*v));
     }
 
-    /// `unit` and `stack_info` of the result.
+    /// `unit` and `stack_info` of the result, and the table at its decisions.
     pub fn describe(&self, setup: &HandSetup, value: &mut Value) {
+        if self.table {
+            add_tables(setup, value);
+        }
         if let Some(unit) = &self.unit {
             value["unit"] = unit_json(unit, self.grain);
             value["stack_info"] = stack_info(setup);
+        }
+    }
+}
+
+/// The state of the hand at every decision of a result and after each of its actions ([`theta_preflop::table`]).
+fn add_tables(setup: &HandSetup, value: &mut Value) {
+    let mut order: Vec<usize> = (0..setup.players()).collect();
+    order.sort_by_key(|&seat| setup.postflop_place(seat));
+    value["postflop_order"] = json!(order);
+    for node in value["nodes"].as_array_mut().into_iter().flatten().filter(|n| n["type"] == "decision") {
+        let path = node["path"].as_str().unwrap_or("").trim_matches(['[', ']']).to_string();
+        // At the decision its own street has begun.
+        let at = Line::new(setup).follow(&path).ok().map(|l| if l.at.actor.is_none() && l.then() == Then::Street { l.next_street() } else { l });
+        let at = at.filter(|l| l.at.actor.map(|a| a as u64) == node["player"].as_u64());
+        node["table"] = json!(at.as_ref().map(Line::table));
+        for action in node["actions"].as_array_mut().into_iter().flatten() {
+            let after = at.clone().and_then(|l| l.follow(action["action"].as_str()?).ok());
+            // The action itself is the first of its label: a check that follows by force comes after it.
+            let done = after.as_ref().and_then(|l| l.at.actions.get(at.as_ref()?.at.actions.len()));
+            action["all_in"] = json!(done.map(|a| a.all_in));
+            action["table"] = json!(after.as_ref().map(Line::table));
         }
     }
 }
@@ -524,6 +557,7 @@ pub(crate) fn combo_node(
 // original game. `study.hook` names that seat, action and decision for the player-model flow
 // (`player_model` in the GUI, stream W27), which picks it up from there.
 
+use theta_preflop::table::{Line, Then};
 use theta_preflop::rare::{line_reach, reached_text, Step};
 
 /// Fills `reached`, `reached_text` and (rare decisions) `not_a_strategy`, `led_off` and `study`.

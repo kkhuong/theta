@@ -34,6 +34,9 @@ const KEPT = ['amounts', 'iterations', 'accuracy', 'threads', ...MULTIWAY_SETTIN
 /** After the flop the small blind acts first, then the big blind, then the others in order, the button last. */
 const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.indexOf(pos) + 20);
 
+/** What a player is called: as the file or the call named him, else by his position. */
+export const nameOf = (p) => p.name || p.pos;
+
 /** Puts the players into the order they act in after the flop and the positions where payouts and bunching read them. */
 export function settle(f) {
   f.players.sort((a, b) => order(a.pos) - order(b.pos));
@@ -49,11 +52,12 @@ export function settle(f) {
 }
 export const freshForm = () => settle(structuredClone(DEFAULT_FORM));
 
-/** Runs `edit`, which moves players to other positions: a nodelock goes with its player ("No player 'CO'" otherwise). */
+/** Runs `edit`, which moves players to other positions: a nodelock goes with its player ("No player 'CO'" otherwise), a name that is a position does not. */
 export function moving(f, edit) {
-  const was = f.players.map((p) => [p, p.pos]);
+  const was = f.players.map((p) => [p, nameOf(p), p.pos]);
   edit();
-  f.locks = (f.locks || []).map((l) => { const p = was.find((x) => x[1] === l.player)?.[0]; return p && f.players.includes(p) ? { ...l, player: p.pos } : l; });
+  for (const [p, name, pos] of was) if (p.pos !== pos && (name === 'BU' || POSITIONS.includes(name))) delete p.name;
+  f.locks = (f.locks || []).map((l) => { const p = was.find((x) => x[1] === l.player)?.[0]; return p && f.players.includes(p) ? { ...l, player: nameOf(p) } : l; });
 }
 
 /** The form after a spot came in (as postflopform.js spotForm): the whole form is the spot's; how to solve stays. */
@@ -73,6 +77,8 @@ export function requestOf(form) {
   if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) fail('board', 'Pick 3 to 5 board cards.');
   if (!(Number(f.pot) > 0)) fail('pot', 'Enter the pot.');
   if (new Set(f.live).size < f.live.length) fail('players', `Two players are in the ${f.live.find((p, i) => f.live.indexOf(p) !== i)}.`);
+  const names = f.players.map(nameOf);
+  if (new Set(names).size < names.length) fail('players', `Two players are called ${names.find((p, i) => names.indexOf(p) !== i)}.`);
   const { equity, table, rake, caps } = limitArgs({ ...f, maxBet: '', maxRaises: '', increment: '', minBet: '' });
   const players = f.players.map((p, i) => {
     if (!(Number(p.stack) > 0)) fail('players', `${p.pos}: enter a stack above 0.`);
@@ -80,7 +86,7 @@ export function requestOf(form) {
     // What a player put in before the flop: his stack at the start of the hand (bounties, FGS). Not said: equal shares.
     const put = String(p.put ?? '').trim() === '' ? (blindOf(f) === 1 ? round : exact)(Number(f.pot) / f.players.length) : Number(p.put);
     if (!(put >= 0)) fail('players', `${p.pos}: chips put in before the flop, at least 0.`);
-    return { name: p.pos, stack: Number(p.stack), range: p.range, ...(equity ? { invested: put, seat: table.seats[i] } : {}) };
+    return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...(equity ? { invested: put, seat: table.seats[i] } : {}) };
   });
   const n = board.length / 2;
   const args = {
@@ -113,8 +119,9 @@ export function requestFields(a) {
   // The last to act after the flop sits right before the big blind only after a dead small blind.
   const deadSb = n > 2 && (live.at(-1) === n - 2 || !!a.seats?.dead_sb);
   const names = a.players.map((p, i) => (POSITIONS.includes(p.name) ? p.name : p.name === 'BU' ? 'BTN' : n ? positionOf(live[i], n, deadSb) : null));
-  const known = names.every(Boolean);
-  const free = ['BB', 'CO', 'BTN', 'HJ'];
+  // Positions in another order than the one they act in are only names: sorted by them it would be another game.
+  const known = names.every((x, i) => x && (i === 0 || order(names[i - 1]) < order(x)));
+  const free = names.length === 4 ? ['BB', 'HJ', 'CO', 'BTN'] : ['BB', 'CO', 'BTN'];
   const pos = names.map((x, i) => (known ? x : free[i]));
   const at = n ? { table: { stacks: a.table_stacks, seats: live, deadSb, moving_button: a.moving_button } } : null;
   const eq = a.equity && a.equity.model !== 'chip_ev' ? a.equity : null;
@@ -134,7 +141,7 @@ export function requestFields(a) {
     note: [note || (known ? null : 'the players\' positions are not in the file'), method && `bunching is marginal with three or more players (the file asks for ${method})`].filter(Boolean).join('; ') || null,
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: a.pot,
-      players: a.players.map((p, i) => ({ pos: pos[i], stack: p.stack, range: p.range, put: p.invested ?? '' })),
+      players: a.players.map((p, i) => ({ pos: pos[i], ...(p.name && p.name !== pos[i] ? { name: p.name } : {}), stack: p.stack, range: p.range, put: p.invested ?? '' })),
       bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap || '',
       ...folds, posGuess: !known,
@@ -169,81 +176,33 @@ export function flopSpot({ args, pot, players, table, folded = null }) {
 export const stepsOf = (path) => (path ? String(path).split('-') : []);
 export const joinSteps = (steps) => steps.join('-');
 
-/**
- * Where a line leads: { board, street, pot, potStart, behind [], put [] (on this street), folded [], actor (index), over,
- * chance }. `ctx`: { board, pot, players [{ pos, stack }] } of the spot, in the order they act.
- */
-export function replay(path, ctx) {
-  const n = ctx.players.length;
-  const s = { board: boardCards(ctx.board), pot: ctx.pot, potStart: ctx.pot, behind: ctx.players.map((p) => p.stack), put: Array(n).fill(0), folded: Array(n).fill(false), actor: 0, chance: false, over: false };
-  let acted = Array(n).fill(false);
-  const can = (i) => !s.folded[i] && s.behind[i] > 1e-9;
-  const next = (from) => {
-    const top = Math.max(...s.put);
-    const others = () => s.folded.filter((x) => !x).length;
-    if (others() < 2) { s.over = true; s.actor = -1; return; }
-    for (let k = 1; k <= n; k++) {
-      const i = (from + k) % n;
-      if (can(i) && (!acted[i] || s.put[i] < top - 1e-9)) {
-        // Alone with chips against players all-in, nothing to call: nothing to decide.
-        if (s.put[i] >= top - 1e-9 && [...Array(n).keys()].filter(can).length < 2) break;
-        s.actor = i; return;
-      }
-    }
-    s.actor = -1;
-    if (s.board.length === 5) s.over = true; else s.chance = true;
-  };
-  const start = () => { acted = Array(n).fill(false); s.put = Array(n).fill(0); s.potStart = s.pot; s.chance = false; next(n - 1); };
-  start();
-  for (const t of stepsOf(path)) {
-    if (t[0] === '/') { s.board = [...s.board, t.slice(1)]; start(); continue; }
-    const i = s.actor;
-    if (i < 0) throw new Error(`${path}: nobody acts at "${t}"`);
-    acted[i] = true;
-    if (t === 'f') s.folded[i] = true;
-    else if (t !== 'x') {
-      const to = t === 'c' ? Math.min(Math.max(...s.put), s.put[i] + s.behind[i]) : Number(t.slice(1)) / viewNow().per; // (the line is in the solver's chips)
-      const more = to - s.put[i];
-      s.put[i] = to; s.behind[i] = round(s.behind[i] - more); s.pot = round(s.pot + more);
-    }
-    next(i);
-  }
-  s.street = streetOf(s.board.length);
-  return s;
-}
-
 /** A report of a decision (`nodes[]` or `lines[]` of the answer) as the Sims screen's node. */
 export function multiwayNode(raw, ctx) {
-  const s = replay(raw.path, ctx);
+  const t = raw.table;
   const key = (i) => `p${i}`;
-  const out = { path: raw.path, board: s.board, street: s.street, pot: s.pot, potStart: s.potStart, raw };
+  const board = [...boardCards(ctx.board), ...stepsOf(raw.path).filter((x) => x[0] === '/').map((x) => x.slice(1))];
+  const out = { path: raw.path, board, street: streetOf(board.length), pot: t.pot, potStart: t.pot_start, raw };
   if (raw.terminal) return { ...out, type: 'terminal' };
   if (raw.cards) return { ...out, type: 'chance', cards: raw.cards };
-  const i = s.actor;
-  const top = Math.max(...s.put);
-  const live = ctx.players.map((_, j) => j).filter((j) => !s.folded[j]);
-  const eff = Math.min(s.behind[i], Math.max(...live.filter((j) => j !== i).map((j) => s.behind[j] + s.put[j])));
+  const i = ctx.players.findIndex((p) => p.pos === raw.player);
+  const others = ctx.players.map((_, j) => j).filter((j) => j !== i && !t.folded[j]);
   Object.assign(out, {
-    type: 'decision', actorKey: key(i), actor: ctx.players[i].pos, other: live.filter((j) => j !== i).map((j) => ctx.players[j].pos).join(', '),
-    toCall: round(Math.min(top - s.put[i], s.behind[i])), behind: Object.fromEntries(s.behind.map((x, j) => [key(j), x])),
-    stacks: [i, ...live.filter((j) => j !== i)].map((j) => [ctx.players[j].pos, s.behind[j]]), spr: s.potStart > 0 ? eff / s.potStart : null,
+    type: 'decision', actorKey: key(i), actor: raw.player, other: others.map((j) => ctx.players[j].pos).join(', '),
+    toCall: t.to_call, behind: Object.fromEntries(t.behind.map((x, j) => [key(j), x])),
+    stacks: [i, ...others].map((j) => [ctx.players[j].pos, t.behind[j]]), spr: t.spr,
     locked: (ctx.locks || []).some((l) => (l.line || '') === raw.path),
   });
-  out.actions = orderActions(raw.actions.map((t, k) => {
-    const to = t[0] === 'b' ? Number(t.slice(1)) / viewNow().per : 0;
-    const allin = to > 0 && to >= s.put[i] + s.behind[i] - 1e-6;
-    const action = t === 'x' ? 'check' : t === 'c' ? 'call' : t === 'f' ? 'fold' : top > 0 ? 'raise' : 'bet';
-    // The size as the 2-way screens name it: a bet as a share of the pot, a raise of the pot after calling.
-    const base = s.pot + (top - s.put[i]);
-    const a = { action, allin, amount: t === 'c' ? out.toCall : to, to, street_to: to, pct_pot: to > 0 ? ((to - top) / base) * 100 : null };
-    return { kind: allin ? 'allin' : action, size: to, token: t, label: postflopLabel(a, s.behind[i] + s.put[i]), short: postflopShort(a), freq: raw.frequencies[k], ev: null, raw: a };
+  out.actions = orderActions(raw.actions.map((token, k) => {
+    const { to = 0, all_in: allin = false, pct_pot = null } = t.actions[k];
+    const action = { x: 'check', c: 'call', f: 'fold' }[token] || (Math.max(...t.put) > 0 ? 'raise' : 'bet');
+    const a = { action, allin, amount: token === 'c' ? t.to_call : to, to, street_to: to, pct_pot };
+    return { kind: allin ? 'allin' : action, size: to, token, label: postflopLabel(a, t.behind[i] + t.put[i]), short: postflopShort(a), freq: raw.frequencies[k], ev: null, raw: a };
   }));
-  const board = s.board;
   out.cells = {};
   for (const [cls, c] of Object.entries(raw.classes || {})) if (c.combos > 0) out.cells[cls] = { cls, combos: c.combos, strategy: c.strategy, ev: c.ev, equity: null, eqr: null, actionEv: [], share: c.combos / Math.max(1, unblocked(cls, board)) };
   out.hands = Object.entries(raw.strategy || {}).map(([combo, strategy]) => ({ combo, cls: classOf(combo), weight: 1, strategy, ev: raw.hand_ev?.[combo] ?? null, equity: null, eqr: null, actionEv: [] }));
   out.combos = raw.range_combos?.[i] ?? 0;
-  out.values = Object.fromEntries(ctx.players.map((p, j) => [key(j), { ev: raw.ev?.[j] ?? null, combos: raw.range_combos?.[j] ?? null, folded: s.folded[j] }]));
+  out.values = Object.fromEntries(ctx.players.map((p, j) => [key(j), { ev: raw.ev?.[j] ?? null, combos: raw.range_combos?.[j] ?? null, folded: t.folded[j] }]));
   return out;
 }
 /** A decision's strategy as nodelock ranges per action ("AA,AKs:0.45,AhKd:0.2"), to change and lock: { token: text }. A class whose

@@ -58,25 +58,10 @@ const dec = L.decodeChart({ actions: [{ code: 'R2', allin: false }, { code: 'F',
 near('decode: P is 50%', dec.actions[0].shares[0], 0.5);
 eq('decode: none', L.decodeChart(null), null);
 
-// The table after a line: 8-max 25bb, BB ante 1bb from the stack; BTN opens to 2, SB folds.
-const meta = { players: 8, depth: 25, ante: { type: 'bb', bb: 1, on_top: false } };
-let st = L.lineState(meta, L.tokensOf('F-F-F-F-F-R2-F'));
-near('BB behind after its ante and blind', st.stacks[7], 23);
-near('BTN behind', st.stacks[5], 23);
-near('pot: ante 1 + SB 0.5 + BB 1 + BTN 2', st.pot, 4.5);
-eq('folded', st.folded, [true, true, true, true, true, false, true, false]);
-eq('to act: BB', st.next, 7);
-// 0.125 each on top: every stack is 25 after the ante.
-st = L.lineState({ players: 8, depth: 25, ante: { type: 'each', bb: 0.125, on_top: true } }, []);
-near('ante on top: the BTN keeps 25', st.stacks[5], 25);
-near('ante on top: pot 1 + 1.5', st.pot, 2.5);
-// A jam is all-in.
-st = L.lineState({ players: 2, depth: 10, ante: { type: 'none' } }, ['R10']);
-eq('heads-up jam: SB all-in', st.allIn, [true, false]);
-
 // A reference decision as the Sims screen's node.
-const answer = { node: { line: 'F-F-F-F-F-R2-F', seat: 7, actor: 'BB', reach: null, grid } };
-const n = P.preflopNode(L.refNode(answer, { ...meta, line: 'F-F-F-F-F-R2-F' }));
+const answer = { node: { line: 'F-F-F-F-F-R2-F', seat: 7, actor: 'BB', reach: null, grid },
+  table: { stacks: [25, 25, 25, 25, 25, 23, 24.5, 23], bets: [0, 0, 0, 0, 0, 2, 0.5, 1], folded: [true, true, true, true, true, false, true, false], all_in: Array(8).fill(false), pot: 4.5, bet: 2, to_call: 1, then: 'decision', still_to_act: [] } };
+const n = P.preflopNode(L.refNode(answer, { players: 8, line: 'F-F-F-F-F-R2-F' }));
 eq('node: actor', n.actor, 'BB');
 eq('node: actions most aggressive first', n.actions.map((a) => a.label), ['All-in 24bb', 'Raise 6bb', 'Call 2bb', 'Fold']); // the BB's ante came out of its 25bb
 near('node: pot', n.pot, 4.5);

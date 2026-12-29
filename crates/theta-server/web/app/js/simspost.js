@@ -22,7 +22,7 @@ const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
 export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null }) {
-  const ctx = { pos, stack: info.stack, pot0: info.pot };
+  const ctx = { pos };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
   const ev2 = evText(model === 'icm' ? '' : 'bb');

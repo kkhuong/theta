@@ -599,19 +599,7 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
         limit: node_limit,
         nodes: NodeArena::with_capacity(0),
     };
-    let s = State {
-        board: cfg.board.clone(),
-        invested: vec![0; n],
-        street_bet: vec![0; n],
-        folded: vec![false; n],
-        pending: (0..n).map(|p| cfg.stacks[p] > 0).collect(),
-        acted: vec![false; n],
-        to_act: 0,
-        bets: 0,
-        last_inc: 0,
-        first_decision: vec![true; n],
-    };
-    let root = b.street_start(s)?;
+    let root = b.street_start(State::new(cfg))?;
     Ok(Built { root, ends: b.ends, rivers: b.rivers, action_nodes: b.action_nodes, terminals: b.terminals })
 }
 
@@ -886,8 +874,32 @@ impl<'a> Builder<'a> {
     }
 
     fn after(&mut self, s: &State, a: Act) -> Result<Node, String> {
-        let n = self.cfg.players();
-        let p = s.to_act;
+        let t = s.after(self.cfg, a);
+        self.next(t)
+    }
+}
+
+impl State {
+    fn new(cfg: &TreeConfig) -> State {
+        let n = cfg.players();
+        State {
+            board: cfg.board.clone(),
+            invested: vec![0; n],
+            street_bet: vec![0; n],
+            folded: vec![false; n],
+            pending: (0..n).map(|p| cfg.stacks[p] > 0).collect(),
+            acted: vec![false; n],
+            to_act: 0,
+            bets: 0,
+            last_inc: 0,
+            first_decision: vec![true; n],
+        }
+    }
+
+    /// The chips after the player to act did `a`.
+    fn after(&self, cfg: &TreeConfig, a: Act) -> State {
+        let (s, n, p) = (self, cfg.players(), self.to_act);
+        let behind = |s: &State, p: usize| cfg.stacks[p] - s.invested[p];
         let mut t = s.clone();
         t.first_decision[p] = false;
         t.pending[p] = false;
@@ -897,7 +909,7 @@ impl<'a> Builder<'a> {
             Act::Fold => t.folded[p] = true,
             Act::Check => {}
             Act::Call => {
-                let add = (max_bet - s.street_bet[p]).min(self.behind(s, p));
+                let add = (max_bet - s.street_bet[p]).min(behind(s, p));
                 t.street_bet[p] += add;
                 t.invested[p] += add;
             }
@@ -909,13 +921,74 @@ impl<'a> Builder<'a> {
                 t.last_inc = t.last_inc.max(total - max_bet);
                 // Everyone else still in with chips must act again.
                 for o in 0..n {
-                    if o != p && !t.folded[o] && self.behind(&t, o) > 0 {
+                    if o != p && !t.folded[o] && behind(&t, o) > 0 {
                         t.pending[o] = true;
                     }
                 }
             }
         }
-        self.next(t)
+        t
+    }
+}
+
+/// The chips along a line of the tree, moved as the tree was built: for readers, who have the nodes but not the state between them. Units.
+pub struct Chips<'a> {
+    cfg: &'a TreeConfig,
+    s: State,
+    /// What each player had put in before this street.
+    before: Vec<i64>,
+}
+
+impl<'a> Chips<'a> {
+    pub fn new(cfg: &'a TreeConfig) -> Self {
+        Chips { cfg, s: State::new(cfg), before: vec![0; cfg.players()] }
+    }
+
+    /// `player`, who acts at a node, does `a`.
+    pub fn act(&mut self, player: usize, a: Act) {
+        self.s.to_act = player;
+        self.s = self.s.after(self.cfg, a);
+    }
+
+    /// A card is dealt.
+    pub fn deal(&mut self) {
+        self.before.clone_from(&self.s.invested);
+        self.s.street_bet.fill(0);
+    }
+
+    pub fn folded(&self) -> &[bool] {
+        &self.s.folded
+    }
+
+    /// What each player put in on this street.
+    pub fn put(&self) -> &[i64] {
+        &self.s.street_bet
+    }
+
+    pub fn behind(&self) -> Vec<i64> {
+        self.cfg.stacks.iter().zip(&self.s.invested).map(|(stack, paid)| stack - paid).collect()
+    }
+
+    pub fn pot(&self) -> i64 {
+        self.cfg.pot + self.s.invested.iter().sum::<i64>()
+    }
+
+    /// The pot when the street began.
+    pub fn pot_start(&self) -> i64 {
+        self.cfg.pot + self.before.iter().sum::<i64>()
+    }
+
+    pub fn to_call(&self, player: usize) -> i64 {
+        let mut then = Chips { cfg: self.cfg, s: self.s.clone(), before: vec![] };
+        then.act(player, Act::Call);
+        then.s.invested[player] - self.s.invested[player]
+    }
+
+    /// The effective stack of `player` when the street began, against the players still in.
+    pub fn effective(&self, player: usize) -> i64 {
+        let had = |p: usize| self.cfg.stacks[p] - self.before[p];
+        let others = (0..self.cfg.players()).filter(|&p| p != player && !self.s.folded[p]).map(had).max();
+        had(player).min(others.unwrap_or(0))
     }
 }
 

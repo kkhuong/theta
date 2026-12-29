@@ -89,9 +89,8 @@ fn every_setting_does_what_the_form_says() {
 }
 
 #[test]
-fn the_page_follows_every_line_as_the_solver_does() {
+fn the_table_of_every_decision_is_the_trees() {
     let Some(all) = cases() else { return };
-    let dir = theta_runtime::tempdir::TempDir::new("multiway-replay");
     let river = &all["cases"][0]["form"];
     let turn = all["settings"].as_array().unwrap().iter().find(|c| c["name"] == "turn").unwrap()["args"].clone();
     // Short and unequal stacks: calls for less, side pots, players all-in while the others go on.
@@ -103,7 +102,7 @@ fn the_page_follows_every_line_as_the_solver_does() {
     let mut four = uneven.clone();
     let players = four["players"].as_array_mut().unwrap();
     players.insert(1, json!({"name": "HJ", "stack": 9, "range": "88,AJs,T9s"}));
-    let mut spots = vec![];
+    let mut seen = 0;
     for (args, lines) in [(river, vec!["x-x-x"]), (&uneven, vec!["x-x-x", "b6"]), (&four, vec!["x-x-x-x"]), (&turn, vec!["x-x-x", "x-x-x-/Ah", "x-x-x-/Ah-x", "x-x-x-/Ah-x-x-x", "x-x-x-/Tc-x-b5.94"])] {
         let mut a = args.clone();
         a["lines"] = json!(lines);
@@ -111,13 +110,84 @@ fn the_page_follows_every_line_as_the_solver_does() {
         let r = call(&a).unwrap();
         let mut nodes = r["nodes"].as_array().unwrap().clone();
         nodes.extend(r["lines"].as_array().unwrap().iter().cloned());
-        let nodes: Vec<Value> = nodes.iter().map(|n| json!({"path": n["path"], "player": n["player"], "pot": n["pot"], "cards": n["cards"], "terminal": n["terminal"]})).collect();
-        let players: Vec<Value> = a["players"].as_array().unwrap().iter().map(|p| json!({"pos": p["name"], "stack": p["stack"]})).collect();
-        spots.push(json!({"ctx": {"board": a["board"], "pot": a["pot"], "players": players}, "nodes": nodes}));
+        let chips = |v: &Value| v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum::<f64>();
+        let whole = a["pot"].as_f64().unwrap() + a["players"].as_array().unwrap().iter().map(|p| p["stack"].as_f64().unwrap()).sum::<f64>();
+        for n in &nodes {
+            let t = &n["table"];
+            assert!((t["pot"].as_f64().unwrap() + chips(&t["behind"]) - whole).abs() < 1e-9, "{n}");
+            assert!((t["pot_start"].as_f64().unwrap() + chips(&t["put"]) - t["pot"].as_f64().unwrap()).abs() < 1e-9, "{n}");
+            // The tree has the pot at its decisions.
+            if let Some(pot) = n["pot"].as_str() {
+                assert_eq!(pot.parse::<f64>().unwrap(), t["pot"].as_f64().unwrap(), "{n}");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 60, "only {seen} decisions");
+}
+
+/// Players called "A", "B", "C" or "BU": opened from their file, shown, nodelocked and solved again under those names. Until 2026-12-30 the
+/// form called them BB, CO and BTN and the nodelock did not: "No player".
+#[test]
+fn players_keep_the_names_of_their_file() {
+    let Some(all) = cases() else { return };
+    let dir = theta_runtime::tempdir::TempDir::new("multiway-names");
+    let mut asked = vec![];
+    let names = [vec!["A", "B", "C"], vec!["BB", "CO", "BU"], vec!["A", "B", "C", "D"]];
+    for (i, names) in names.iter().enumerate() {
+        let mut a = all["cases"][0]["form"].clone();
+        let one = a["players"][0].clone();
+        a["players"] = names.iter().map(|n| { let mut p = one.clone(); p["name"] = json!(n); p }).collect();
+        a.as_object_mut().unwrap().remove("seats");
+        a["bunching"] = json!("none");
+        for (k, v) in [("small_blind", 0.5), ("big_blind", 1.0), ("ante", 0.0)] {
+            a[k] = json!(v);
+        }
+        a["iterations"] = json!(5);
+        a["save"] = json!(dir.join(format!("{i}.theta")));
+        call(&a).unwrap();
+        let r = theta_api::call("postflop_load_multiway", &json!({"file": a["save"], "detail_depth": 1})).unwrap().json;
+        asked.push(json!({"spot": r["spot"], "node": r["nodes"][0]}));
     }
     let file = dir.join("spots.json");
-    std::fs::write(&file, json!(spots).to_string()).unwrap();
-    if let Some((_, err, ok)) = node(&["--replay", file.to_str().unwrap()]) {
-        assert!(ok, "{err}");
+    std::fs::write(&file, json!(asked).to_string()).unwrap();
+    let Some((out, err, ok)) = node(&["--names", file.to_str().unwrap()]) else { return };
+    assert!(ok, "{err}");
+    let back: Vec<Value> = serde_json::from_str(&out).unwrap();
+    for (names, b) in names.iter().zip(&back) {
+        assert_eq!((b["actor"].as_str(), b["other"].as_str()), (Some(names[0]), Some(names[1..].join(", ").as_str())));
+        let r = call(&b["args"]).unwrap_or_else(|e| panic!("{names:?}: {e}"));
+        assert_eq!(r["players"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect::<Vec<_>>(), *names);
+        assert_eq!(b["args"]["locks"][0]["player"], names[0]);
+    }
+}
+
+/// The forms name positions while no solver has been asked: the seats they mean and the order after the flop are the engine's.
+#[test]
+fn positions_and_their_order_are_the_engines() {
+    let Some((out, err, ok)) = node(&["--seats"]) else { return };
+    assert!(ok, "{err}");
+    let all: Vec<Value> = serde_json::from_str(&out).unwrap();
+    assert_eq!(all.len(), 15);
+    for x in all {
+        let (n, dead) = (x["n"].as_u64().unwrap() as usize, x["dead"].as_bool().unwrap());
+        let names = theta_preflop::named::seat_names(n, dead);
+        let at = x["at"].as_array().unwrap();
+        // Nine with a dead small blind: the first seat is one more than the names the app has.
+        let first = usize::from(n == 9 && dead);
+        assert_eq!(at.len(), n - first, "{x}");
+        for (position, seat) in at.iter().map(|p| (p[0].as_str().unwrap(), &names[p[1].as_u64().unwrap() as usize])) {
+            match position {
+                "BTN" => assert_eq!(seat, "BU", "{x}"),
+                // (The engine counts the early seats from the first one, the app from the last.)
+                "U7" | "U8" | "U9" => assert!(seat.starts_with("UTG"), "{x}"),
+                p => assert!(seat == p || (p == "LJ" || p == "HJ") && seat == "UTG", "{x}: {p} is {seat}"),
+            }
+        }
+        if let Some(order) = x["order"].as_array() {
+            let mut seats: Vec<usize> = (first..n).collect();
+            seats.sort_by_key(|&s| theta_preflop::betting::postflop_place(n, dead, s));
+            assert_eq!(order.iter().map(|s| s.as_u64().unwrap() as usize).collect::<Vec<_>>(), seats, "{x}");
+        }
     }
 }

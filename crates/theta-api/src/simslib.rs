@@ -233,7 +233,7 @@ pub fn spots(a: SpotsArgs) -> Result<Output, String> {
 pub fn spot_schema() -> Value {
     let mut props = folders_schema();
     props["id"] = json!({"type": "string", "description": "The spot's id, as library_spots lists it."});
-    props["line"] = json!({"type": "string", "description": "A reference spot: instead of the spot, the decision of its pack after this line (pack tokens, \"F-F-R2\"): node is null when the pack has no decision there (the hand ended or the line left the pack)."});
+    props["line"] = json!({"type": "string", "description": "A reference spot: instead of the spot, the decision of its pack after this line (pack tokens, \"F-F-R2\"): node is null when the pack has no decision there (the hand ended or the line left the pack); table is the state of the hand after the line, in big blinds, as detail \"table\" of nash has it."});
     object(props, &["id"])
 }
 
@@ -446,6 +446,36 @@ fn line_locks(pack: &Pack, e: &Entry, nash: &Value) -> (Vec<Value>, Vec<String>)
     (locks, notes)
 }
 
+/// The table after a line of a reference pack, in big blinds: equal stacks, blinds of 0.5 and 1 and the pack's ante; one it does not state is none.
+fn pack_table(e: &Entry, line: &str) -> Result<theta_preflop::table::Table, String> {
+    use theta_preflop::{betting::{AnteType, HandSetup}, grain::Grain, table::Line};
+    let grain = Grain::ALL[1];
+    let mut hand = HandSetup::new(vec![grain.units(e.depth); e.players], grain.units(1.0), grain.units(0.5), 0).with_grain(grain);
+    if matches!(e.ante.kind, AnteKind::Each | AnteKind::BigBlind) {
+        hand.ante = grain.units(e.ante.bb);
+        let payers = if e.ante.kind == AnteKind::BigBlind {
+            hand.ante_type = AnteType::BigBlindAnteFirst;
+            e.players - 1
+        } else {
+            0
+        };
+        if e.ante.on_top {
+            hand.stacks[payers..].iter_mut().for_each(|s| *s += hand.ante);
+        }
+    }
+    let mut at = Line::new(&hand);
+    for token in line.split('-').filter(|t| !t.is_empty()) {
+        // A pack names an all-in by the stack before the ante.
+        let most = at.at.actor.map_or(0, |p| at.at.state.stacks[p] + at.at.state.bets[p]);
+        let token = match token.strip_prefix('R').and_then(|x| x.parse::<f64>().ok()) {
+            Some(to) => format!("R{}", grain.chips(grain.units(to).min(most))),
+            None => token.to_string(),
+        };
+        at = at.follow(&token).map_err(|why| format!("line {line:?}: {why}"))?;
+    }
+    Ok(at.table())
+}
+
 pub fn spot(a: SpotArgs) -> Result<Output, String> {
     let c = catalog(&a.library, &a.reference);
     let e = c.find(&a.id).ok_or_else(|| format!("no spot {:?} in the library or the reference folders", a.id))?;
@@ -460,7 +490,7 @@ pub fn spot(a: SpotArgs) -> Result<Output, String> {
             Some(n) => n.grid.actions.iter().map(|x| format!("{} {:.1}%", x.label(), x.freq)).collect::<Vec<_>>().join(", "),
             None => format!("no decision after {at:?} in the pack"),
         };
-        return Ok(Output { json: json!({"spot": e.to_json(c.is_favourite(&e.id), false), "node": node, "seats": names}), text });
+        return Ok(Output { json: json!({"spot": e.to_json(c.is_favourite(&e.id), false), "node": node, "seats": names, "table": pack_table(e, at)?}), text });
     }
     let others: Vec<Value> = search::same_spot(&c.entries, e).iter().map(|o| o.to_json(c.is_favourite(&o.id), false)).collect();
     let resolve = match c.pack_of(e) {
@@ -588,6 +618,8 @@ mod tests {
         assert_eq!((node["node"]["actor"].as_str(), node["node"]["grid"]["actions"].as_array().map(Vec::len)), (Some("SB"), Some(3)));
         let end = call("library_spot", &json!({"reference": reference, "id": id, "line": "R2-C"})).unwrap().json;
         assert!(end["node"].is_null());
+        assert_eq!((&node["table"]["to_call"], &end["table"]["then"], &end["table"]["bets"]), (&json!(0.5), &json!("street"), &json!([2.0, 2.0])));
+        assert!(call("library_spot", &json!({"reference": reference, "id": id, "line": "C-X-F-F-F"})).unwrap_err().contains("after the end"));
         let mut nash = r["nash"].clone();
         nash["iterations"] = json!(30);
         nash["nodes"] = json!({"depth": 0});

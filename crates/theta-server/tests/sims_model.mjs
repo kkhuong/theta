@@ -56,7 +56,7 @@ eq('card text', M.cardText('Ts'), { t: '10♠', color: '#1F1F1F' });
 // A postflop_node answer: BB facing BTN's b20 on Ks7d2c (pot 6.1bb, 37.7bb behind): pot with the bet, every
 // player's stack behind, SPR at the street's start, actions most aggressive first with their labels.
 const raw = {
-  type: 'decision', path: 'r:0:c:b1.22', board: 'Ks7d2c', player: 'OOP', pot: 7.32, invested: { oop: 0, ip: 1.22 }, to_call: 1.22,
+  type: 'decision', path: 'r:0:c:b1.22', board: 'Ks7d2c', player: 'OOP', pot: 7.32, invested: { oop: 0, ip: 1.22 }, to_call: 1.22, behind: { oop: 37.7, ip: 36.48 }, pot_start: 6.1, spr: 37.7 / 6.1,
   actions: [
     { token: 'f', action: 'fold', label: 'Fold', frequency: 0.318, ev: 0 },
     { token: 'c', action: 'call', amount: 1.22, label: 'Call 1.22', frequency: 0.435, ev: 2.1 },
@@ -67,7 +67,7 @@ const raw = {
   hands: [{ hand: 'Ah7h', weight: 1, strategy: [0, 0.3, 0.7, 0], ev: 4.6, equity: 0.7, eqr: 0.9, action_ev: [0, 4.6, 4.63, 2.2] }, { hand: 'AsKs', weight: 0, strategy: [] }],
   players: { oop: { combos: 239, values: { ev: 1.93, eq: 0.445, eqr: 0.71 } }, ip: { combos: 202, values: { ev: 5.39, eq: 0.555, eqr: 1.33 } } },
 };
-const n = M.postflopNode(raw, { pos: { oop: 'BB', ip: 'BTN' }, stack: 37.7, pot0: 6.1 });
+const n = M.postflopNode(raw, { pos: { oop: 'BB', ip: 'BTN' } });
 eq('node: actor by position', [n.actor, n.other], ['BB', 'BTN']);
 eq('node: pot with the bet', n.pot, 7.32);
 eq('node: stacks behind', n.stacks.map(([p, s]) => `${p} ${M.bb(s)}`), ['BB 37.7bb', 'BTN 36.48bb']);
@@ -90,16 +90,16 @@ eq('cell: not in range', M.cellView(null, n.actions, {}).inRange, false);
 eq('cell: horizontal bars', M.cellView(n.cells.A7s, n.actions, { layout: 'horiz', combos: n.hands }).bars.length, 1);
 
 // The strip: FLOP card, BB checks (past, chosen), BTN b20 (past, chosen), BB to act (current), then a dashed card.
-const root = M.postflopNode({ ...raw, path: 'r:0', pot: 6.1, invested: { oop: 0, ip: 0 }, to_call: 0, actions: [{ token: 'c', action: 'check', frequency: 1 }, { token: 'b2', action: 'bet', amount: 2, to: 2, pct_pot: 33, frequency: 0 }] }, { pos: { oop: 'BB', ip: 'BTN' }, stack: 37.7, pot0: 6.1 });
-const ipNode = M.postflopNode({ ...raw, path: 'r:0:c', player: 'IP', pot: 6.1, invested: { oop: 0, ip: 0 }, to_call: 0, actions: [{ token: 'c', action: 'check', frequency: 0.09 }, { token: 'b1.22', action: 'bet', amount: 1.22, to: 1.22, pct_pot: 20, frequency: 0.576 }] }, { pos: { oop: 'BB', ip: 'BTN' }, stack: 37.7, pot0: 6.1 });
+const root = M.postflopNode({ ...raw, path: 'r:0', pot: 6.1, invested: { oop: 0, ip: 0 }, behind: { oop: 37.7, ip: 37.7 }, to_call: 0, actions: [{ token: 'c', action: 'check', frequency: 1 }, { token: 'b2', action: 'bet', amount: 2, to: 2, pct_pot: 33, frequency: 0 }] }, { pos: { oop: 'BB', ip: 'BTN' } });
+const ipNode = M.postflopNode({ ...raw, path: 'r:0:c', player: 'IP', pot: 6.1, invested: { oop: 0, ip: 0 }, behind: { oop: 37.7, ip: 37.7 }, to_call: 0, actions: [{ token: 'c', action: 'check', frequency: 0.09 }, { token: 'b1.22', action: 'bet', amount: 1.22, to: 1.22, pct_pot: 20, frequency: 0.576 }] }, { pos: { oop: 'BB', ip: 'BTN' } });
 const cards = M.stripCards([{ node: root, token: 'c' }, { node: ipNode, token: 'b1.22' }, { node: n, token: null }], { cur: 2 });
 eq('strip: kinds', cards.map((c) => `${c.kind}:${c.status}`), ['street:past', 'seat:past', 'seat:past', 'seat:cur', 'next:next']);
 eq('strip: flop card', [cards[0].street, cards[0].cards, cards[0].pot], ['FLOP', ['Ks', '7d', '2c'], 6.1]);
 eq('strip: the line taken', cards.filter((c) => c.kind === 'seat').map((c) => c.acts.find((a) => a.chosen)?.label || null), ['Check', 'b20 (1.22bb)', null]);
 eq('strip: BTN card', [cards[2].pos, M.bb(cards[2].stack), cards[2].acts.map((a) => `${a.label} ${M.pct(a.freq)}`)], ['BTN', '37.7bb', ['b20 (1.22bb) 57.6%', 'Check 9%']]);
-// A whole-chip tree's all-in (stack 37.7, the tree's all-in b37): All-in even when the answer says allin false.
-const jamRoot = M.postflopNode({ ...raw, path: 'r:0', pot: 6.1, invested: { oop: 0, ip: 0 }, to_call: 0, actions: [{ token: 'c', action: 'check', frequency: 0.5 }, { token: 'b3', action: 'bet', allin: false, amount: 3, to: 3, pct_pot: 49, frequency: 0.3 }, { token: 'b37', action: 'bet', allin: false, amount: 37, to: 37, pct_pot: 607, frequency: 0.2 }] }, { pos: { oop: 'BB', ip: 'BTN' }, stack: 37.7, pot0: 6.1 });
-eq('node: a bet leaving under a chip is All-in, never b607', jamRoot.actions.map((a) => [a.kind, a.label, a.short]), [['allin', 'All-in 37.7bb', 'All-in'], ['bet', 'b49 (3bb)', 'b49'], ['check', 'Check', 'Check']]);
+// A bet that leaves something behind is that bet, however little (3.75 of 4 was "All-in" until 2026-12-30).
+const nearly = M.postflopNode({ ...raw, behind: { oop: 4, ip: 4 }, to_call: 0, actions: [{ token: 'b3.75', action: 'bet', allin: false, amount: 3.75, to: 3.75, pct_pot: 75, frequency: 1 }] }, {});
+eq('node: 3.75 of 4 is no all-in', nearly.actions.map((a) => a.label), ['b75 (3.75bb)']);
 const chance = { type: 'chance', path: 'r:0:c:b1.22:c', board: ['Ks', '7d', '2c'], street: 'flop', cards: ['4h'] };
 const turnCards = M.stripCards([{ node: root, token: 'c' }, { node: ipNode, token: 'b1.22' }, { node: n, token: 'c' }, { node: chance, token: null, pot: 8.54 }], { cur: 3 });
 eq('strip: the turn to pick', turnCards.slice(-1).map((c) => [c.kind, c.street, c.empty, c.status, c.pot]), [['street', 'TURN', true, 'cur', 8.54]]);

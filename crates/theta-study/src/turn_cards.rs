@@ -193,7 +193,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         cards.push(json!({
             "card": name, "groups": classify(&flop, c), "combos": r4(combos), "ev_weight": r4(dealt),
             // The other player's own EV: with rake or under ICM it is not the pot less the actor's.
-            "ev": n["players"][who]["ev"], "other_ev": n["players"][other]["ev"], "equity": n["players"][who]["equity"], "pot": n["pot"], "actions": acts,
+            "ev": n["players"][who]["ev"], "other_ev": n["players"][other]["ev"], "equity": n["players"][who]["equity"], "pot": n["pot"], "behind": n["behind"], "invested": n["invested"], "actions": acts,
         }));
     }
     // Groups: the frequencies by the actor's combos after each card, EV and equity by the deals.

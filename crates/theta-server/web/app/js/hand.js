@@ -1,70 +1,5 @@
-// The hand model: what a hand in the workspace is, and everything derived from
-// the result of `nash` / `load` without asking the server again.
-//
-// A hand (kept in state.hands):
-//   id, name
-//   engine      'enumerated' | 'monte_carlo'
-//   args        the nash arguments that set the hand up (stacks, blinds, equity, tree, postflop,
-//               abstraction, subtree ..), without run options
-//   notes       remarks of hand_config for a hand whose tree could not be restored
-//   result      the last result of nash / load (without `full`: every decision with its actions,
-//               each with frequency and range text), or null before the first calculation; of a
-//               Monte Carlo hand only the decisions on screen (visible.js)
-//   openRows    Set of the decision paths whose rows the tree view shows (visible.js)
-//   version     counts the results; views compare it to know when to redraw
-//   file        { path } where the user opened or saved the hand, or null
-//   work        path of the server-side .hrcz that holds the solved state of a Monte Carlo hand
-//               (in the server's work directory until the hand is saved somewhere), or null
-//   viewer      true for a hand opened read-only (View Hand, .hrcv): no sampling
-//   dirty       true when the state on screen is not in `file`
-//   run         null, or the calculation in progress (jobs.js): { state, progress, .. }
-//   runOptions  the settings of the last run dialog
-//   selection   { path: '[F, R250]', action: 0 }  the selected decision and action
-//   board       cards chosen for the postflop rows ('' = none)
-//   tree        cache of handTree(hand)
-
-let handCount = 0;
-const newHandId = () => ++handCount;
-
-export function createHand(fields) {
-  return {
-    id: newHandId(), name: 'Hand', engine: 'enumerated', args: {}, notes: [], result: null, version: 0,
-    file: null, work: null, viewer: false, dirty: false, run: null, runOptions: null,
-    selection: { path: '[]', action: 0 }, board: '', tree: null,
-    ...fields,
-  };
-}
-
-// ---- seats ----
-
-/** Position names for stacks in action order, as the API names them. */
-export function seatNames(players, skipSb = false) {
-  const blinds = skipSb || players === 2 ? 1 : 2;
-  return Array.from({ length: players }, (_, i) => {
-    const fromEnd = players - 1 - i;
-    if (fromEnd === 0) return 'BB';
-    if (players === 2 || (fromEnd === 1 && !skipSb)) return 'SB';
-    return ['BU', 'CO', 'HJ', 'LJ'][fromEnd - blinds] ?? (i === 0 ? 'UTG' : `UTG+${i}`);
-  });
-}
-
-export const seatsOf = (hand) => hand.result?.seats || seatNames((hand.args.stacks || []).length, hand.args.skip_sb);
-
-const MODEL_NAMES = { chip_ev: 'Chip EV', icm: 'ICM', fgs: 'FGS', mtt_icm: 'MTT ICM' };
-export const modelName = (args) => MODEL_NAMES[args.equity?.model || 'chip_ev'] || args.equity?.model;
-
-/** "3 players, 14.2 BB average, ICM, Monte Carlo" */
-export function handSummary(hand) {
-  const { stacks = [], big_blind: bb } = hand.args;
-  const parts = [`${stacks.length} players`];
-  if (stacks.length && bb > 0) parts.push(`${(stacks.reduce((a, b) => a + b, 0) / stacks.length / bb).toFixed(1)} BB average`);
-  parts.push(modelName(hand.args), hand.engine === 'monte_carlo' ? 'Monte Carlo' : 'Enumerated');
-  if (hand.args.subtree) parts.push(`postflop calculation on ${hand.args.subtree.board}`);
-  return parts.join(', ');
-}
-
-/** The unit of the equities of nash / load: chips for chip EV, the prizes' unit otherwise. */
-export const equityUnit = (hand) => ((hand.args.equity?.model || 'chip_ev') === 'chip_ev' ? 'chips' : 'prize units');
+// A solved hand in the browser: its actions in words, the index of its decisions, its ranges. The table at a decision and after an
+// action (stacks, bets, pot, who is all-in) is the solver's: `table` of the answer (detail "table" of nash and load).
 
 // ---- actions ----
 
@@ -100,11 +35,11 @@ export function actionSeries(actions, index, allIn = false) {
 
 /**
  * Index of a result's decisions. Rows of the tree are actions: an entry is
- *   { key, decision, index, action, next, state, children() }
+ *   { key, decision, index, action, next, table, children() }
  * `decision` is the result node the action belongs to, `next` the decision it leads to (null at
  * an end of the hand), `cut` whether play goes on there but the file does not hold it (a viewer
- * save), `state` the table after the action (see replay below).
- * Returns { roots, byPath: Map(path -> decision node), stateOf(path), entryOf(path, index),
+ * save), `table` the table after the action.
+ * Returns { roots, byPath: Map(path -> decision node), tableAt(path), entryOf(path, index),
  *           parentOf(path) -> { path, index } | null }.
  */
 export function handTree(hand) {
@@ -125,26 +60,6 @@ export function handTree(hand) {
   // that holds a part of the tree (visible.js) names it.
   const root = hand.result?.selection?.root;
   const first = (root != null ? byPath.get(root) : nodes.find((n) => !parents.has(n.path))) || null;
-  const states = new Map();
-  const start = initialState(hand.args);
-
-  function stateOf(path) {
-    if (states.has(path)) return states.get(path);
-    const node = byPath.get(path);
-    const parent = parents.get(path);
-    let state;
-    if (!parent) {
-      state = start;
-      // The actions before a postflop calculation's start are in its path; nobody says who made them.
-      if (node && path !== '[]') state = replayUnknown(start, path.slice(1, -1), node.street ?? 0);
-    } else {
-      const before = byPath.get(parent.path);
-      state = applyLabel(stateOf(parent.path), before.player, before.actions[parent.index].action, node?.street);
-    }
-    states.set(path, state);
-    return state;
-  }
-
   const entries = new Map();
   function entryOf(path, index) {
     const id = `${path}#${index}`;
@@ -156,12 +71,7 @@ export function handTree(hand) {
     const next = byPath.get(childPath) || null;
     const entry = {
       key: id, decision, index, action, next, childPath, cut: cut.has(childPath),
-      get before() {
-        return stateOf(path);
-      },
-      get state() {
-        return next ? stateOf(childPath) : applyLabel(stateOf(path), decision.player, action.action, null);
-      },
+      table: action.table,
       children: () => (next ? next.actions.map((_, i) => entryOf(childPath, i)) : []),
     };
     entries.set(id, entry);
@@ -169,7 +79,8 @@ export function handTree(hand) {
   }
 
   hand.tree = {
-    version: hand.version, byPath, first, stateOf, entryOf,
+    version: hand.version, byPath, first, entryOf,
+    tableAt: (path) => byPath.get(path)?.table || null,
     roots: first ? first.actions.map((_, i) => entryOf(first.path, i)) : [],
     parentOf: (path) => parents.get(path) || null,
     /** Keys of the tree rows from the top down to the decision at `path`. */
@@ -190,15 +101,9 @@ export function describeEntry(entry, bigBlind) {
   let word = ACTION_WORDS[first.kind];
   let allIn = false;
   if (first.kind === 'raise') {
-    const table = entry.before;
-    const facing = Math.max(...table.bets) > table.bets[before.player];
-    // All-in: the whole stack, or a bet that covers everyone still in the hand (the effective stack).
-    const after = entry.state;
-    const p = before.player;
-    const covered = Math.max(0, ...after.stacks.map((s, i) => (i === p || after.folded[i] ? 0 : s + after.bets[i])));
-    allIn = !!after.allIn?.[p] || (covered > 0 && after.bets[p] >= covered);
+    allIn = !!entry.action.all_in;
     if (allIn) word = 'All-in';
-    else if ((before.street ?? 0) > 0 && !facing) word = 'Bet';
+    else if ((before.street ?? 0) > 0 && !(before.table?.to_call > 0)) word = 'Bet';
   }
   const rest = tokens.slice(1).map((t) => ACTION_WORDS[t.kind]).join(', ');
   return {
@@ -208,136 +113,6 @@ export function describeEntry(entry, bigBlind) {
     kind: first.kind,
     allIn,
   };
-}
-
-// ---- replaying a line on the table ----
-
-/**
- * The table before the first decision: blinds, antes, straddles and a splash pot posted.
- * { stacks, start, bets (this street), paid (earlier streets and antes), folded, allIn, pot, street,
- *   last: [{ player, kind, amount, street }], dead }
- */
-export function initialState(args) {
-  const stacks = [...(args.stacks || [])];
-  const n = stacks.length;
-  const state = { start: [...stacks], stacks, bets: new Array(n).fill(0), paid: new Array(n).fill(0), folded: new Array(n).fill(false), allIn: new Array(n).fill(false), street: 0, dead: 0, history: [], skipSb: !!args.skip_sb };
-  if (n < 2) return finish(state);
-  const bb = n - 1;
-  const sb = args.skip_sb ? null : n - 2;
-  const post = (seat, amount, into) => {
-    const paid = Math.min(state.stacks[seat], amount);
-    state.stacks[seat] -= paid;
-    into[seat] += paid;
-  };
-  const blinds = () => {
-    if (sb != null) post(sb, args.small_blind || 0, state.bets);
-    post(bb, args.big_blind || 0, state.bets);
-  };
-  const ante = args.ante || 0;
-  const bbAnte = () => {
-    const dead = Math.min(ante, state.stacks[bb]);
-    state.stacks[bb] -= dead;
-    state.dead += dead;
-  };
-  if (args.ante_type === 'bb_ante_first') { bbAnte(); blinds(); }
-  else if (args.ante_type === 'bb_blind_first') { blinds(); bbAnte(); }
-  else {
-    for (let seat = 0; seat < n; seat++) post(seat, ante, state.paid);
-    blinds();
-  }
-  // A splash pot: dead money nobody pays (crates/theta-preflop/src/betting.rs, HandSetup::splash).
-  if (args.splash > 0) state.dead += args.splash;
-  const straddle = (seat, to) => post(seat, to - state.bets[seat], state.bets);
-  const button = Math.max(0, n - (args.skip_sb || n === 2 ? 2 : 3));
-  if (args.straddle === 'single') straddle(0, 2 * args.big_blind);
-  else if (args.straddle === 'double') { straddle(0, 2 * args.big_blind); if (n > 1) straddle(1, 4 * args.big_blind); }
-  else if (args.straddle === 'button') straddle(button, 2 * args.big_blind);
-  return finish(state);
-}
-
-function finish(state) {
-  state.allIn = state.stacks.map((s, i) => s <= 0 && !state.folded[i]);
-  state.pot = state.dead + state.bets.reduce((a, b) => a + b, 0) + state.paid.reduce((a, b) => a + b, 0);
-  return state;
-}
-
-/** The seat that acts first after the flop (theta-preflop's `first_after_flop`): the small blind; the big blind heads-up and with a dead small blind. */
-export const firstAfterFlop = (n, skipSb) => (n === 2 || skipSb ? n - 1 : n - 2);
-
-/** A seat's place in the order of play after the flop: 0 acts first, the button last. */
-export const postflopPlace = (n, skipSb, seat) => (seat + n - firstAfterFlop(n, skipSb)) % n;
-
-const copy = (s) => ({ ...s, stacks: [...s.stacks], bets: [...s.bets], paid: [...s.paid], folded: [...s.folded], history: [...s.history] });
-
-function nextStreet(state) {
-  for (let i = 0; i < state.bets.length; i++) {
-    state.paid[i] += state.bets[i];
-    state.bets[i] = 0;
-  }
-  state.street += 1;
-}
-
-function applyToken(state, player, token) {
-  const top = Math.max(...state.bets);
-  let amount = 0;
-  if (token.kind === 'fold') state.folded[player] = true;
-  else if (token.kind === 'call') {
-    amount = Math.min(state.stacks[player], token.amount ?? top - state.bets[player]);
-    state.stacks[player] -= amount;
-    state.bets[player] += amount;
-  } else if (token.kind === 'raise') {
-    // A raise names the total the player has in front of him on this street.
-    amount = Math.min(state.stacks[player], Math.max(0, (token.amount ?? 0) - state.bets[player]));
-    state.stacks[player] -= amount;
-    state.bets[player] += amount;
-  }
-  state.history.push({ player, kind: token.kind, amount: token.kind === 'raise' ? state.bets[player] : amount, street: state.street, facing: top > state.bets[player] - amount });
-}
-
-/** The table after `player` took the action(s) of `label`; `street` is the next decision's, if any. */
-function applyLabel(before, player, label, street) {
-  const state = copy(before);
-  let actor = player;
-  labelTokens(label).forEach((token, i) => {
-    if (i > 0) {
-      // A forced follow-up belongs to the next player still in the hand.
-      const n = state.stacks.length;
-      for (let step = 1; step <= n; step++) {
-        const p = (actor + step) % n;
-        if (!state.folded[p] && state.stacks[p] > 0) { actor = p; break; }
-      }
-    }
-    applyToken(state, actor, token);
-  });
-  while (street != null && state.street < street) nextStreet(state);
-  return finish(state);
-}
-
-/** A line whose actors are not known (the start of a postflop calculation): only the pot is right. */
-function replayUnknown(start, line, street) {
-  const state = copy(start);
-  const n = state.stacks.length;
-  let actor = 0;
-  let acted = 0;
-  const postflopFirst = firstAfterFlop(n, state.skipSb);
-  for (const token of labelTokens(line)) {
-    let guard = 0;
-    while ((state.folded[actor] || state.stacks[actor] <= 0) && guard++ < n) actor = (actor + 1) % n;
-    applyToken(state, actor, token);
-    acted += 1;
-    if (token.kind === 'raise') acted = 1;
-    actor = (actor + 1) % n;
-    const live = state.stacks.map((s, i) => !state.folded[i] && s > 0).filter(Boolean).length;
-    const top = Math.max(...state.bets);
-    const level = state.bets.every((b, i) => state.folded[i] || state.stacks[i] <= 0 || b === top);
-    if (level && acted >= live && state.street < street) {
-      nextStreet(state);
-      actor = postflopFirst;
-      acted = 0;
-    }
-  }
-  while (state.street < street) nextStreet(state);
-  return finish(state);
 }
 
 export const STREETS = ['Preflop', 'Flop', 'Turn', 'River'];
@@ -386,13 +161,3 @@ export function parseRange(text) {
   }
   return { classes, combos };
 }
-
-/** The hand class of a combo: 'AsKs' -> 'AKs', '9d9c' -> '99', 'Td9c' -> 'T9o'. */
-export function classOfCombo(hand) {
-  let [r1, s1, r2, s2] = hand;
-  if (RANK.indexOf(r1) < RANK.indexOf(r2)) [r1, r2] = [r2, r1];
-  return r1 === r2 ? r1 + r2 : r1 + r2 + (s1 === s2 ? 's' : 'o');
-}
-
-/** Combos a class has in a full deck. */
-export const classCombos = (name) => (name.length === 2 ? 6 : name[2] === 's' ? 4 : 12);
