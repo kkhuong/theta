@@ -74,7 +74,7 @@ fn opening_simulates_no_hand_and_gives_the_same_bits() {
         assert!(again.valuation.simulated() > 0 && told.is_empty(), "{what}: {told:?}");
         assert!(bits(&here) == bits(&again), "{what}");
         // Every end of the tree asked anew: nothing is missing, and it is what the solve had (the file's ends are its single precision).
-        let fresh = McSolver::from_tree(here.setup.clone(), here.valuation.model.clone(), &Save::read(&mut std::io::Cursor::new(&old)).unwrap().tree().unwrap(), Box::new(ClassBuckets), Sampling::default(), Rng::new([1, 2, 3, 4])).unwrap().0;
+        let fresh = McSolver::from_tree(here.setup.clone(), here.valuation.model.clone(), &Save::read(&mut std::io::Cursor::new(&old)).unwrap().tree().unwrap(), None, Box::new(ClassBuckets), Sampling::default(), Rng::new([1, 2, 3, 4])).unwrap().0;
         fresh.start_equity().unwrap();
         assert!(fresh.valuation.next_hands() == here.valuation.next_hands(), "{what}");
         // By the operation, with what it says of every hand, and saved again.

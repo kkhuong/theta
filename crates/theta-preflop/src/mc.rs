@@ -1487,11 +1487,13 @@ impl McSolver {
 
     /// A solver for an explicit tree, such as one read from a save file.
     /// `tree[0]` is the root; the nodes of the solver are in pre-order, and
-    /// the second value says where each node of `tree` went.
+    /// the second value says where each node of `tree` went. `check`: what a fold beside a check does, by street,
+    /// which the actions do not say ([`crate::nash::follow`]); None: not known (HRC's files).
     pub fn from_tree(
         setup: HandSetup,
         model: EquityModel,
         tree: &[TreeNode],
+        check: Option<&CheckRules>,
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
@@ -1507,7 +1509,7 @@ impl McSolver {
         crate::interrupt::phase("tree")?;
         let mut nodes = Vec::new();
         let mut map = vec![None; tree.len()];
-        build_given(&mut nodes, &Position::new(&setup), 0, tree, &mut map, &setup, &valuation, &*abstraction)?;
+        build_given(&mut nodes, &Position::new(&setup), 0, 1, tree, check, &mut map, &setup, &valuation, &*abstraction)?;
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
@@ -2427,7 +2429,9 @@ fn build_given(
     nodes: &mut Vec<Node>,
     parent: &Position,
     id: usize,
+    siblings: usize,
     given: &[TreeNode],
+    check: Option<&CheckRules>,
     map: &mut [Option<usize>],
     setup: &HandSetup,
     valuation: &Valuation,
@@ -2440,10 +2444,7 @@ fn build_given(
     if map[id].is_some() {
         return Err(format!("node {id} of the tree is reached twice"));
     }
-    let mut pos = parent.clone();
-    for &action in &node.actions {
-        pos = pos.replay(action)?;
-    }
+    let mut pos = crate::nash::follow(parent, &node.actions, siblings, check)?;
     let index = nodes.len();
     map[id] = Some(index);
     let edge = pos.actions[parent.actions.len()..].to_vec();
@@ -2466,7 +2467,7 @@ fn build_given(
     nodes.push(Node { edge, path, kind: NodeKind::Decision(decision) });
     let mut child_indices = Vec::with_capacity(node.children.len());
     for &child in &node.children {
-        child_indices.push(build_given(nodes, &pos, child, given, map, setup, valuation, abstraction)?);
+        child_indices.push(build_given(nodes, &pos, child, node.children.len(), given, check, map, setup, valuation, abstraction)?);
     }
     link(nodes, index, child_indices);
     Ok(index)

@@ -28,7 +28,7 @@ const SAME: f64 = 1e-6;
 /// The numbers of a solve as they lie in the file, and what is said beside them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Exact {
-    /// `iterations`, `accuracy`, `nodelocks`, `trusted_read`, `player_models`.
+    /// `iterations`, `seed`, `accuracy`, `nodelocks`, `trusted_read`, `player_models`.
     pub words: Value,
     /// A zstd frame and its length unpacked.
     frames: Vec<(Vec<u8>, u32)>,
@@ -241,6 +241,7 @@ impl Save {
         }).collect();
         let words = json!({
             "iterations": solver.iterations,
+            "seed": solver.seed,
             "accuracy": {"gains": gains, "largest_gain": theta_runtime::gains::worst_gain(&gains)?, "accuracy_of": "largest gain"},
             "nodelocks": locks,
             "trusted_read": solver.trust().map(|(trust, seats)| json!({"trust": trust, "seats": seats})),
@@ -282,6 +283,7 @@ impl Save {
             return Err(damaged("the file has more numbers than the solve".into()));
         }
         solver.notes = self.notes.clone();
+        solver.seed = exact.words["seed"].as_u64().ok_or_else(|| damaged("the numbers of the solve name no seed (a file of an earlier build: solve the hand again)".into()))?;
         solver.note = Some(&exact.words["player_models"]).filter(|m| !m.is_null()).map(Value::to_string);
         // What is worth something else here than in the file: its own values stay.
         const WHY: &str = "The strategies were solved with the file's values, which stay; to solve with this Theta's, solve the hand again.";

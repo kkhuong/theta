@@ -829,8 +829,12 @@ pub fn run(a: HandConfigArgs) -> Result<Output, String> {
         (None, Some(settings)) => settings,
         (None, None) => unreachable!("one source is given"),
     };
-    let (arguments, mut notes, restored) = arguments_of(&settings)?;
-    notes.extend(a.path.iter().flat_map(|p| super::exact::beyond_the_setup(p)));
+    let (mut arguments, mut notes, restored) = arguments_of(&settings)?;
+    let (beyond, seed) = a.path.as_deref().map(super::exact::beyond_the_setup).unwrap_or_default();
+    notes.extend(beyond);
+    if let Some(seed) = seed {
+        arguments["seed"] = json!(seed);
+    }
     let mut value = json!({"nash": arguments, "tree_restored": restored, "notes": notes, "settings": without_ours(&settings)});
     if let Some(path) = &a.path {
         // The wizard's title, "From <file name>".

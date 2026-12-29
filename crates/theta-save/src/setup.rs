@@ -42,6 +42,7 @@ pub fn enumerated(list: &Inputs, script: Option<&Rules>, seed: u64) -> Result<So
     let r = list.rules(script)?;
     let mut solver = Solver::with_rules(setup, model, r.players_in_a_pot, kind, &r.before, r.check)?;
     solver.set_bunching(folded)?;
+    solver.seed = seed;
     Ok(solver)
 }
 
@@ -52,7 +53,7 @@ pub(crate) fn enumerated_of_a_file(list: &Inputs, save: &crate::Save) -> Result<
     let (setup, model) = list.hand()?;
     let (known, told) = crate::next_hands::of_the_hand(save, &setup, &model);
     let from_the_file = known.is_some();
-    let solver = theta_preflop::fgs::known::with_known(known, || Solver::from_tree(setup, model, &save.tree()?, kind, folded))
+    let solver = theta_preflop::fgs::known::with_known(known, || Solver::from_tree(setup, model, &save.tree()?, list.check_rules()?.as_ref(), kind, folded))
         .map_err(|e| format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"))?;
     Ok((solver, from_the_file, told))
 }

@@ -157,6 +157,81 @@ fn script_trees_and_the_continuation_model() {
     round_trip(dir.path(), "continuation", &with(three(), json!({"iterations": 10, "equity": {"model": "continuation", "payouts": [50, 30, 20], "steps": 6}})));
 }
 
+/// The big blind folds a free check and the hand is checked down: it ends on the river, so that it is raked where a flop was seen. The file's actions stop at
+/// the fold. Both engines; a Monte Carlo hand goes on with the file's values.
+#[test]
+fn a_fold_beside_a_check_ends_where_it_did() {
+    let dir = TempDir::new("exact-check-down");
+    for (i, rake) in ["no_flop_no_drop", "gg_network"].into_iter().enumerate() {
+        for stacks in [json!([1000, 1000]), json!([1000, 700, 1000])] {
+            let hand = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20, "check_nodes": "check_down",
+                "tree": {"type": "simple", "allowed_flats_per_raise": [1, 0, 0, 0, 0], "allow_sb_complete": true},
+                "equity": {"model": "chip_ev", "rake": {"fraction": 0.05, "cap": 300, "type": rake}}});
+            let name = format!("rake{i}-{}", stacks.as_array().unwrap().len());
+            round_trip(dir.path(), &name, &hand);
+            let path = dir.join(format!("{name}-mc.theta"));
+            let dealt = with(hand, json!({"engine": "monte_carlo", "iterations": 2000, "threads": 1, "full": true}));
+            let solved = call("nash", &with(dealt, json!({"save": path}))).unwrap();
+            let ends = |v: &Value| -> Vec<Vec<f64>> {
+                fn numbers(v: &Value, out: &mut Vec<f64>) {
+                    match v {
+                        Value::Array(l) => l.iter().for_each(|x| numbers(x, out)),
+                        Value::Object(m) => m.values().for_each(|x| numbers(x, out)),
+                        v => out.extend(v.as_f64()),
+                    }
+                }
+                let of = |n: &Value| (n["type"] != "decision").then(|| {
+                    let mut out = vec![];
+                    numbers(n, &mut out);
+                    out
+                });
+                v["nodes"].as_array().unwrap().iter().filter_map(of).collect()
+            };
+            for more in [0, 2000] {
+                let opened = call("load", &json!({"path": path, "full": true, "iterations": more, "threads": 1})).unwrap();
+                assert!(opened["file_info"].get("notes").is_none(), "{name}: {}", opened["file_info"]["notes"]);
+                let (a, b) = (ends(&solved), ends(&opened));
+                assert!(a.iter().any(|x| x.len() > 1) && a.len() == b.len() && a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-3), "{name}: the ends pay otherwise");
+            }
+        }
+    }
+}
+
+/// The call's seed goes on with the hand: a step to cfr_plus draws by it, on the file and in a session; a call that names one wins; hand_config names it.
+#[test]
+fn the_seed_of_the_call_is_in_the_file() {
+    use theta_api::live;
+    let dir = TempDir::new("exact-seed");
+    let hand = with(three(), json!({"seed": 7}));
+    let steps = json!([{"iterate": {"iterations": 6, "algorithm": "cfr_plus"}}]);
+    round_trip_of_steps(dir.path(), "seed", &hand, &steps);
+    let path = dir.join("seed-before.theta");
+    let straight = |seed: u64| call("nash", &with(with(hand.clone(), VIEW()), json!({"seed": seed, "steps": steps}))).unwrap();
+    same(&straight(3), &call("load", &with(json!({"path": path, "steps": steps, "seed": 3}), VIEW())).unwrap(), "another seed");
+    assert!(apart(&hand_of(&straight(3)), &hand_of(&straight(7)), String::new()).is_some());
+    let id = live::create(&json!({"path": path})).unwrap();
+    live::wait(&id).unwrap();
+    live::apply(&id, &steps).unwrap();
+    live::wait(&id).unwrap();
+    same(&straight(7), &live::result(&id, Some(&VIEW())).unwrap()["result"], "a session");
+    assert_eq!(call("hand_config", &json!({"path": path})).unwrap()["nash"]["seed"], 7);
+}
+
+/// An amount no part of a chip holds: said again when the hand is opened.
+#[test]
+fn a_rounded_amount_is_said_again() {
+    use theta_api::live;
+    let dir = TempDir::new("exact-rounded");
+    let path = dir.join("thirds.theta");
+    let hand = with(three(), json!({"small_blind": 100.0 / 3.0, "iterations": 3, "save": path}));
+    let solved = call("nash", &hand).unwrap();
+    assert_eq!(solved["warnings"][0]["code"], "amount_rounded");
+    assert_eq!(call("load", &json!({"path": path})).unwrap()["warnings"], solved["warnings"]);
+    let id = live::create(&json!({"path": path})).unwrap();
+    live::wait(&id).unwrap();
+    assert_eq!(live::result(&id, None).unwrap()["result"]["warnings"], solved["warnings"]);
+}
+
 fn three() -> Value {
     json!({"stacks": [1000, 1500, 800], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_ante_first", "iterations": 40,
         "equity": {"model": "icm", "payouts": [50, 30, 20]}})

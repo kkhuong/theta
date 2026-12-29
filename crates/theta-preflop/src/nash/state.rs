@@ -161,17 +161,17 @@ pub fn share((a, b): (f64, f64)) -> f64 {
 }
 
 impl Solver {
-    /// A hand of the engine on a given tree, `tree[0]` its root and every node before its children: what [`Self::state`] fills. Nothing is in it until then.
-    pub fn from_tree(setup: HandSetup, model: EquityModel, tree: &[TreeNode], algorithm: AlgorithmKind, bunching: Bunching) -> Result<Self, String> {
+    /// A hand of the engine on a given tree, `tree[0]` its root and every node before its children: what [`Self::state`] fills. `check`: [`follow`]. Nothing is in it until then.
+    pub fn from_tree(setup: HandSetup, model: EquityModel, tree: &[TreeNode], check: Option<&CheckRules>, algorithm: AlgorithmKind, bunching: Bunching) -> Result<Self, String> {
         let valuation = Self::checked(&setup, model)?;
         crate::interrupt::phase("tree")?;
         ensure!(tree.iter().enumerate().all(|(i, n)| n.children.iter().all(|&c| c > i && c < tree.len())), "a node of the tree comes before the one it follows");
         let defer = EndSet::wanted(&valuation);
         let mut nodes = Vec::new();
         let root = tree.first().ok_or("the file has no tree")?;
-        let pos = follow(Position::new(&setup), root)?;
+        let pos = follow(&Position::new(&setup), &root.actions, 1, None)?;
         ensure!(pos.actor.is_some(), "{}", theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
-        build(&mut nodes, &pos, None, 0, &setup, &valuation, true, &Source::Given(tree, 0), defer)?;
+        build(&mut nodes, &pos, None, 0, &setup, &valuation, true, &Source::Given(tree, 0, check), defer)?;
         ensure!(nodes.len() == tree.len(), "the tree has {} nodes, {} of them after its first", tree.len(), nodes.len());
         if defer {
             fill_end_equities(&mut nodes, &setup, &valuation)?;
@@ -240,12 +240,4 @@ impl Solver {
         self.tables_of_the_folded()?;
         Ok(apart.map(|(i, file, here)| Apart { path: self.nodes[i].path_string(), file, here }))
     }
-}
-
-/// The position after the actions of `node`.
-pub(super) fn follow<'a>(mut pos: Position<'a>, node: &TreeNode) -> Result<Position<'a>, String> {
-    for &action in &node.actions {
-        pos = pos.replay(action)?;
-    }
-    Ok(pos)
 }

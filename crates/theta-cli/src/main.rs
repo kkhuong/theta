@@ -125,8 +125,9 @@ enum Command {
         /// With --threads 1: exact generator state, four integers.
         #[arg(long, value_delimiter = ',')]
         rng_state: Vec<u64>,
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
+        /// Default: 1; for a hand of the enumerated engine, the seed it was solved with.
+        #[arg(long)]
+        seed: Option<u64>,
         /// Include per-class strategies and end nodes.
         #[arg(long)]
         full: bool,
@@ -1603,8 +1604,11 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
         }
         Command::Load { file, iterations, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
             let mut args = json!({
-                "path": file, "iterations": iterations, "threads": threads, "seed": seed, "full": full, "raw": raw,
+                "path": file, "iterations": iterations, "threads": threads, "full": full, "raw": raw,
             });
+            if let Some(seed) = seed {
+                args["seed"] = json!(seed);
+            }
             if let Some(how) = sampling.clone().or_else(|| (!theta_api::is_enumerated_file(args["path"].as_str()?)).then(|| "pruned".into())) {
                 args["sampling"] = json!(how);
             }

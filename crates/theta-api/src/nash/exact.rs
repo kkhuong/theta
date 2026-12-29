@@ -64,7 +64,7 @@ impl Opened {
         choose_device(&mut solver, None)?;
         let view = ReportArgs::default();
         let factor = view.options().detail_of(&solver.valuation.model, &solver.setup, &solver.start_equity()?)?.factor();
-        Ok(EnumeratedHand { solver, first: 0, traced: 0, steps: vec![], seed: default_seed(), factor, trace: vec![], json_settings: self.settings, view, save: None })
+        Ok(EnumeratedHand { seed: solver.seed, solver, first: 0, traced: 0, steps: vec![], factor, trace: vec![], json_settings: self.settings, view, save: None })
     }
 }
 
@@ -123,10 +123,11 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
     if count > 0 || !steps.is_empty() {
         choose_device(&mut solver, None)?;
         let factor = view.options().detail_of(&solver.valuation.model, &solver.setup, &solver.start_equity()?)?.factor();
+        let own_seed = solver.seed;
         let (before, started) = (solver.iterations, std::time::Instant::now());
         cancelled = iterate_watched(&mut solver, count, count, &Watch { factor, step: None })?;
         if !cancelled {
-            cancelled = session::run_nash(&steps, &mut solver, a.seed, factor)?;
+            cancelled = session::run_nash(&steps, &mut solver, a.seed.unwrap_or(own_seed), factor)?;
         }
         note(&mut solver, before, started.elapsed().as_secs_f64());
     }
@@ -139,6 +140,7 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
     if let (Some(path), Some(nodes)) = (only, out.json["nodes"].as_array_mut()) {
         nodes.retain(|n| n["path"] == path.as_str());
     }
+    say_rounding(&rounded(&settings), &mut out.json, &mut out.text);
     out.json["settings"] = without_ours(&settings);
     out.json["file_info"] = info;
     Ok(out)
@@ -158,10 +160,16 @@ pub(super) fn with_the_list(mut settings: Value, list: &theta_save::inputs::Inpu
     Ok(settings)
 }
 
-/// What the arguments `hand_config` makes of such a file are without: they solve the setup, not the solve.
-pub(super) fn beyond_the_setup(path: &str) -> Vec<String> {
+/// The warnings of the amounts nobody's parts of a chip hold, as the call that solved the hand had them.
+pub(super) fn rounded(settings: &Value) -> Vec<Value> {
+    let arguments = handconfig::arguments_of(settings).ok().and_then(|(a, ..)| NashArgs::deserialize(&a).ok());
+    arguments.as_ref().map(rounding_warnings).unwrap_or_default()
+}
+
+/// What the arguments `hand_config` makes of such a file are without: they solve the setup, not the solve. And the seed it was solved with.
+pub(super) fn beyond_the_setup(path: &str) -> (Vec<String>, Option<u64>) {
     let index = std::fs::File::open(path).ok().filter(|_| theta_save::native::is_theta_file(path)).and_then(|mut f| theta_save::native::Index::read(&mut f).ok());
-    let Some(words) = index.map(|i| i.meta[theta_save::enumerated::KEY].clone()).filter(Value::is_object) else { return vec![] };
+    let Some(words) = index.map(|i| i.meta[theta_save::enumerated::KEY].clone()).filter(Value::is_object) else { return (vec![], None) };
     let mut out = vec![format!("the file holds a finished solve ({} iterations): \"load\" shows it without solving; these arguments solve the hand again from the start", words["iterations"])];
     if words["nodelocks"].as_array().is_some_and(|l| !l.is_empty()) {
         out.push("the file's nodelocks are not in these arguments".into());
@@ -170,5 +178,5 @@ pub(super) fn beyond_the_setup(path: &str) -> Vec<String> {
         let who: Vec<String> = seats.iter().map(|(seat, m)| format!("{seat} plays as \"{}\"", theta_study::models::name_in_a_file(&m["model"]))).collect();
         out.push(format!("the file's player models are not in these arguments: {}", who.join(", ")));
     }
-    out
+    (out, words["seed"].as_u64())
 }

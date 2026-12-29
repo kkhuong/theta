@@ -877,12 +877,18 @@ impl Inputs {
             (None, Some(s)) => (s.before.clone(), s.after.clone()),
             (None, None) => return Err("the tree of this hand was made by a script or by HRC: its rules are not in the file".into()),
         };
-        let check = self.tree.folds_beside_a_check.as_ref().ok_or("folds_beside_a_check: not known")?;
+        let check = self.check_rules()?.ok_or("folds_beside_a_check: not known")?;
+        Ok(Rules { before, after, players_in_a_pot: self.tree.players_in_a_pot, check })
+    }
+
+    /// What a player who may check is offered besides, by street; None: a file of HRC's, which does not say.
+    pub fn check_rules(&self) -> Result<Option<CheckRules>, String> {
+        let Some(check) = &self.tree.folds_beside_a_check else { return Ok(None) };
         let mut policy = [CheckNode::Plain; 4];
         for (p, name) in policy.iter_mut().zip(check) {
             *p = by_name(&CHECKS, name, "folds_beside_a_check")?;
         }
-        Ok(Rules { before, after, players_in_a_pot: self.tree.players_in_a_pot, check: CheckRules(policy) })
+        Ok(Some(CheckRules(policy)))
     }
 
     pub fn players_in_a_pot(&self) -> usize {

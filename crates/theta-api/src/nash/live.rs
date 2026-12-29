@@ -390,7 +390,8 @@ pub fn create(args: &Value) -> Result<String, String> {
         if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != "path") {
             return Err(format!("{key}: a session read from a file of the enumerated engine takes its path only"));
         }
-        let shared = Shared::new(None, vec![]);
+        let rounded = theta_hrc::files::settings_of_file(path).map(|s| exact::rounded(&s)).unwrap_or_default();
+        let shared = Shared::new(None, rounded);
         let (source, thread_shared) = (Source::File(path.to_string()), shared.clone());
         register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
     } else if args.get("path").is_some() || args.get("engine").and_then(Value::as_str) == Some("monte_carlo") {

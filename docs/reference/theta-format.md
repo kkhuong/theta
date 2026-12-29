@@ -194,6 +194,7 @@ has a record. All numbers of the solve lie in frames of their own in double prec
 | Field of `enumerated` | What |
 |---|---|
 | `iterations` | done, also those before the file |
+| `seed` | of the call that made the hand: a later step that goes over to "cfr_plus" draws by it unless it names one (what "cfr_plus" draws next is in the numbers) |
 | `accuracy` | `gains`: by seat, what the best response gains (unit of `state.eqpre`); `largest_gain`; `accuracy_of`: "largest gain". A solve of this engine runs its iterations out: there is no target |
 | `nodelocks` | words: `line` of each decision with a nodelock, `actions` by their place. The locks themselves are in the numbers |
 | `trusted_read` | null, or `trust` (0 to 1) and `seats` (places in the list). The reads and the free strategies are in the numbers |

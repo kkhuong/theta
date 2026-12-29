@@ -19,8 +19,9 @@ pub struct LoadArgs {
     pub(super) runouts: Option<u32>,
     #[serde(default)]
     pub(super) rng_state: Option<[u64; 4]>,
-    #[serde(default = "default_seed")]
-    pub(super) seed: u64,
+    /// None: a hand of the enumerated engine goes on with its own, one of the Monte Carlo engine with [`default_seed`].
+    #[serde(default)]
+    pub(super) seed: Option<u64>,
     #[serde(default)]
     pub(super) full: bool,
     #[serde(default)]
@@ -99,7 +100,7 @@ impl LoadArgs {
             sampling: self.sampling.unwrap_or_default(),
             runouts: self.runouts,
             rng_state: self.rng_state,
-            seed: self.seed,
+            seed: self.seed.unwrap_or_else(default_seed),
             max_active: None,
             check: CheckRules::default(),
             full: self.full,

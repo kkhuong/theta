@@ -140,8 +140,12 @@ fn solver(
     let (known, mut told) = theta_save::next_hands::of_the_hand(save, &setup, &model);
     let from_the_file = known.is_some();
     let tree = save.tree()?;
+    let check = match theta_save::inputs::Inputs::among(&save.settings)? {
+        Some(list) => list.check_rules()?,
+        None => None,
+    };
     let (mut solver, map) =
-        theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, abstraction, sampling, rng)).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
+        theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, check.as_ref(), abstraction, sampling, rng)).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
             Some(_) => format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"),
             None => e,
         })?;
