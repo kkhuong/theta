@@ -48,5 +48,21 @@ fn settings_of_other_rules_are_not_solved_by_these() {
             call(op, &other).unwrap_or_else(|e| panic!("{name}, by this program's rules: {e}"));
         }
     }
+    // A nodelock's text is read by the hand's rules, whatever the program runs by.
+    let played = |now: Compat, engine: &str| {
+        set(now);
+        let v = call("load", &json!({"path": file(engine), "full": true, "steps": [{"lock": {"node": 0, "action": 1, "range": "30%"}}]})).unwrap();
+        v["nodes"][0]["actions"][1]["strategy"].clone()
+    };
+    for engine in ["monte_carlo", "enumerated"] {
+        let of = [Compat::Hrc, Compat::Fixed].map(|was| {
+            set(was);
+            call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": engine, "iterations": 20, "threads": 1, "save": file(engine)})).unwrap();
+            let (hrc, fixed) = (played(Compat::Hrc, engine), played(Compat::Fixed, engine));
+            assert_eq!(hrc, fixed, "{engine}, a hand of {}", was.name());
+            hrc
+        });
+        assert!(of[0] != of[1] && of[0].is_array(), "{engine}: a text both rules read alike shows nothing");
+    }
     assert!(call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "rules": "hcr"})).unwrap_err().contains("hcr"));
 }

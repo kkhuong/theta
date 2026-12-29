@@ -80,7 +80,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
                 .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
-    let range = theta_preflop::range::parse_whole(&lock.range, theta_preflop::compat::mode()).map_err(|e| format!("a locked range: {e}"))?;
+    let range = theta_preflop::range::parse_whole(&lock.range, solver.setup.compat).map_err(|e| format!("a locked range: {e}"))?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }

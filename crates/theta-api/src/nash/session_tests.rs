@@ -37,7 +37,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         assert_eq!(evs(&locked), evs(&fresh), "{bunching}");
         // The lock alone, as the engine leaves it: other numbers with folders, the same without.
         let mut bare = s.clone();
-        let target: Vec<f64> = crate::nash::session::parse("22+,A2s+,A2o+").unwrap().iter().map(|&x| f64::from(x)).collect();
+        let target: Vec<f64> = crate::nash::session::parse("22+,A2s+,A2o+", &s.setup).unwrap().iter().map(|&x| f64::from(x)).collect();
         bare.lock(0, 1, &target).unwrap();
         assert_eq!(evs(&bare) != evs(&locked), bunching == "folded");
         // A best response in the middle of the steps is that to the strategies as they are.
@@ -191,4 +191,13 @@ fn range_ev_operations() {
     assert!((points[168]["x"].as_f64().unwrap() - 1.0).abs() < 1e-6);
     assert_eq!(graph["hrc_shows"], true);
     assert!(call("ev_graph", &json!({"ev": [1, 2]})).is_err());
+}
+
+/// What a file made from an `.hrcz` says of how its hand is dealt on is what a new call takes: written down in theta-save, which does not know the calls.
+#[test]
+fn a_hand_from_hrcs_file_is_dealt_on_as_a_new_one() {
+    let method = theta_save::inputs::Method::of_a_new_hand(0);
+    let (sampling, boards) = crate::nash::load::method_of(&method);
+    assert_eq!(format!("{sampling:?}"), format!("{:?}", Some(crate::nash::SamplingArg::default())));
+    assert_eq!((boards, method.seed), (Some(crate::nash::montecarlo::DEFAULT_RUNOUTS), crate::nash::default_seed()));
 }

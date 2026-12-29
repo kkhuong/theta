@@ -180,9 +180,9 @@ pub(crate) fn steps_schema() -> Value {
     })
 }
 
-/// A range text as single-precision frequencies per class.
-fn parse(range: &str) -> Result<[f32; NUM_CLASSES], String> {
-    theta_preflop::range::parse_whole(range, theta_preflop::compat::mode())
+/// A range text as single-precision frequencies per class, read by the rules of the hand (its file's), whatever this program runs by.
+fn parse(range: &str, hand: &HandSetup) -> Result<[f32; NUM_CLASSES], String> {
+    theta_preflop::range::parse_whole(range, hand.compat)
 }
 
 /// `PasteHandler.m592_a`: a range that counts the reach, as a strategy.
@@ -285,7 +285,7 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 }
                 let node = nash_decision(solver, &s.node)?;
                 let action = nash_action(solver, node, &s.action)?;
-                let mut range = parse(&s.range)?;
+                let mut range = parse(&s.range, &solver.setup)?;
                 if s.of == LockOf::Range {
                     let actor = solver.nodes[node].decision().unwrap().actor;
                     over_reach(&mut range, &solver.reach_classes(node, actor));
@@ -309,7 +309,7 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 let before: Vec<bool> = (0..n).map(|a| solver.is_locked(node, a)).collect();
                 for (action, range) in s.ranges.iter().enumerate() {
                     if let Some(range) = range {
-                        nash_lock(solver, node, action, &parse(range)?)?;
+                        nash_lock(solver, node, action, &parse(range, &solver.setup)?)?;
                     }
                 }
                 if !s.lock {
@@ -473,7 +473,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                 }
                 let node = mc_decision(solver, &s.node)?;
                 let action = mc_action(solver, node, &s.action)?;
-                let mut range = parse(&s.range)?;
+                let mut range = parse(&s.range, &solver.setup)?;
                 let actor = solver.nodes[node].decision().unwrap().actor;
                 over_reach(&mut range, &solver.reach_classes(node, actor));
                 mc_lock(solver, node, action, &range)?;

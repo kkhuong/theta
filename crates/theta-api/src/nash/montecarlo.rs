@@ -139,7 +139,7 @@ pub(crate) fn mc_lock_frequencies(
     };
     let board = subtree_board.as_deref().or(board);
     let by_class = |range: &str| -> Result<Vec<f64>, String> {
-        let range = theta_preflop::range::parse_whole(range, theta_preflop::compat::mode()).map_err(|e| format!("a locked range: {e}"))?;
+        let range = theta_preflop::range::parse_whole(range, solver.setup.compat).map_err(|e| format!("a locked range: {e}"))?;
         Ok(range.iter().map(|&x| x as f64).collect())
     };
     let Some(board) = board.map(str::trim).filter(|b| !b.is_empty()) else {
