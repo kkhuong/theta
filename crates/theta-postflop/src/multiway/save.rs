@@ -284,7 +284,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         players: game.ctx.n, isomorphic: game.ctx.cfg.iso_swaps.iter().any(|&s| s), compressed: game.packed, iteration: game.iterations,
         writer: concat!("theta multiway ", env!("CARGO_PKG_VERSION")).into(), storage: if game.packed { ManyStorage::Sixteen } else { ManyStorage::F32 }, sums: !game.last_iterate,
         method: ManyMethod {
-            algorithm: game.algorithm.name().into(), pruning: false, answer: if game.last_iterate { Answer::LastIterate } else { Answer::Average },
+            algorithm: game.algorithm, pruning: false, answer: if game.last_iterate { Answer::LastIterate } else { Answer::Average },
             random_state: (game.drawn != 0).then(|| format!("{:016x}", game.drawn)),
         },
         suit_twins: file_words::Twins::Equal, layout: layout(game, options.precision), fingerprint: crate::save::with_the_list(&fingerprint(game, &list), &caller.inputs),
@@ -502,9 +502,9 @@ impl Index {
         self.words.iteration
     }
 
-    /// The algorithm by name, and whether the last iterate is the answer.
-    pub fn method(&self) -> (&str, bool) {
-        (&self.words.method.algorithm, self.words.method.answer == Answer::LastIterate)
+    /// The algorithm, and whether the last iterate is the answer.
+    pub fn method(&self) -> (super::solver::Algorithm, bool) {
+        (self.words.method.algorithm, self.words.method.answer == Answer::LastIterate)
     }
 
     pub fn isomorphic(&self) -> bool {
@@ -612,9 +612,9 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
     // Sums averaged with t^3 or t^4 go on under that weight only (and none of the others' under those).
-    let (file, here) = (index.words.method.algorithm.as_str(), game.algorithm.name());
-    if file != here && [file, here].iter().any(|a| ["dcfr-g3", "dcfr-g4"].contains(a)) {
-        return Err(format!("the file was solved with algorithm {file}, this game uses {here}: averages of two weights do not mix"));
+    let (file, here) = (index.words.method.algorithm, game.algorithm);
+    if file != here && (file.averages_apart() || here.averages_apart()) {
+        return Err(format!("the file was solved with algorithm {}, this game uses {}: averages of two weights do not mix", file.name(), here.name()));
     }
     if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
         return Err("the decisions are not in the order of their chunks".into());

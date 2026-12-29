@@ -68,7 +68,7 @@ pub struct Call {
     #[serde(default)]
     pub check_every: Option<u32>,
     #[serde(default)]
-    pub algorithm: Option<String>,
+    pub algorithm: Option<Algorithm>,
     #[serde(default)]
     pub low_memory: Option<bool>,
     #[serde(default)]
@@ -314,7 +314,6 @@ impl Call {
         self.equity()?;
         self.others()?;
         self.table_stacks()?;
-        self.algorithm.as_deref().map_or(Ok(()), |a| Algorithm::parse(a).map(drop)).map_err(|e| format!("algorithm: {e}"))?;
         self.bunching.as_ref().map_or(Ok(()), crate::postflop_bunching::check).map_err(|e| format!("bunching: {e}"))
     }
 

@@ -109,7 +109,7 @@ pub struct Method {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ManyMethod {
-    pub algorithm: String,
+    pub algorithm: crate::multiway::solver::Algorithm,
     pub pruning: bool,
     pub answer: Answer,
     /// Where the random numbers of mccfr stand, 16 hex digits.
@@ -246,8 +246,16 @@ pub struct Caller {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Typed {
-    algorithm: Option<Algorithm>,
+    algorithm: Option<TypedAlgorithm>,
     equity: Option<Value>,
+}
+
+/// (The settings of two players' files and of others' come the same way.)
+#[derive(Deserialize, Clone, Copy)]
+#[serde(untagged)]
+enum TypedAlgorithm {
+    Two(Algorithm),
+    Many(#[allow(dead_code)] crate::multiway::solver::Algorithm),
 }
 
 impl Caller {
@@ -281,8 +289,8 @@ impl Caller {
     /// The one of Pio's algorithms the settings name; None: theta's own.
     pub fn pio(&self) -> Option<Pio> {
         match self.spot.as_ref()?.algorithm? {
-            Algorithm::Theta => None,
-            Algorithm::Pio(p) => Some(p),
+            TypedAlgorithm::Two(Algorithm::Pio(p)) => Some(p),
+            TypedAlgorithm::Two(Algorithm::Theta) | TypedAlgorithm::Many(_) => None,
         }
     }
 }

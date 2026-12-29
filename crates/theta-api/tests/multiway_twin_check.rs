@@ -261,8 +261,7 @@ fn every_solve_on_the_list_is_tested() {
     let started = std::time::Instant::now();
     let (mut solved, mut refused) = (0, 0);
     for players in 2..=4 {
-        for name in Algorithm::NAMES {
-            let algorithm = Algorithm::parse(name).unwrap();
+        for &algorithm in <Algorithm as theta_runtime::choice::Choice>::ALL {
             for payoff in [Payoff::Chips, Payoff::Rake, Payoff::Tournament] {
                 for (packed, low_memory, bunching) in (0..8).map(|b| (b & 1 > 0, b & 2 > 0, b & 4 > 0)) {
                     let rows = if packed { Rows::Sixteen } else { Rows::F32 };

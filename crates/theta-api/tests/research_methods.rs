@@ -58,7 +58,7 @@ fn schemas_and_errors_name_the_shown_ones_and_the_page() {
     for v in CfrVariant::ALL.into_iter().filter(|v| !CfrVariant::SHOWN.contains(v)) {
         assert!(page.contains(&format!("`{}`", v.name())) && CfrVariant::parse(v.name()) == Ok(v));
     }
-    for n in Algorithm::NAMES.into_iter().filter(|n| !Algorithm::SHOWN.contains(n)) {
+    for n in <Algorithm as theta_runtime::choice::Choice>::ALL.iter().filter(|a| !Algorithm::SHOWN.contains(a)).map(|a| a.name()) {
         assert!(HIDDEN.contains(&n) && page.contains(&format!("| `{n}`")), "{n}");
     }
     assert!(HIDDEN.iter().all(|h| CfrVariant::ALL.iter().any(|v| v.name() == *h)));

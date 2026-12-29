@@ -19,6 +19,11 @@ pub trait Choice: Copy + PartialEq + 'static {
     /// What is said of a `word` that is none of these; it lists those there are.
     fn unknown(word: &str) -> String;
 
+    /// Every name, for menus and tests.
+    fn names() -> Vec<&'static str> {
+        Self::ALL.iter().map(|c| c.name()).collect()
+    }
+
     /// `word` as it is looked for (capitals, blanks).
     fn tidy(word: &str) -> Cow<'_, str> {
         word.into()

@@ -182,7 +182,7 @@ fn three(compress: bool) -> multiway::solver::Game {
 #[test]
 fn a_saved_3way_predictive_solve_goes_on_as_if_never_saved() {
     use multiway::solver::Algorithm;
-    for name in Algorithm::NAMES.iter().filter(|n| **n != "mccfr") {
+    for name in <Algorithm as theta_runtime::choice::Choice>::names().into_iter().filter(|n| *n != "mccfr") {
         for compress in [false, true] {
             let (mut g, mut b) = (three(compress), three(compress));
             g.algorithm = Algorithm::parse(name).unwrap();

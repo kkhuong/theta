@@ -4,6 +4,7 @@
 //! Multiplayer CFR has no Nash guarantee; what is measured is each player's best-response gain
 //! against the others' average strategies (`exploitability`), computed exactly.
 
+use theta_runtime::choice::{self, Choice};
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
@@ -360,35 +361,83 @@ pub enum Algorithm {
 }
 
 impl Algorithm {
-    /// Parse the API's name.
     pub fn parse(s: &str) -> Result<Algorithm, String> {
-        Ok(match s {
-            "dcfr" => Algorithm::Dcfr,
-            "dcfr-g3" => Algorithm::DcfrG3,
-            "dcfr-g4" => Algorithm::DcfrG4,
-            "dcfr-pf" | "dcfr_pf" => Algorithm::DcfrPf,
-            "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
-            "linear" => Algorithm::Linear,
-            "vanilla" => Algorithm::Vanilla,
-            "mccfr" => Algorithm::Mccfr,
-            "pcfr+" | "pcfr_plus" => Algorithm::PcfrPlus,
-            "dcfr+" | "dcfr_plus" => Algorithm::DcfrPlus,
-            "sapcfr+" | "sapcfr_plus" => Algorithm::SapcfrPlus,
-            "apcfr+" | "apcfr_plus" => Algorithm::ApcfrPlus,
-            "apdcfr+" | "apdcfr_plus" => Algorithm::ApdcfrPlus,
-            a => return Err(format!("unknown algorithm '{a}' ({}; research methods: {})", Self::SHOWN.join(", "), crate::kernel::RESEARCH_METHODS)),
-        })
+        Choice::read(s)
     }
 
-    /// The API's names.
-    pub const NAMES: [&'static str; 13] = ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "cfr+", "dcfr+", "pcfr+", "sapcfr+", "apcfr+", "apdcfr+", "linear", "vanilla", "mccfr"];
+    /// The word a call names it by, and a file says.
+    pub fn name(self) -> &'static str {
+        match self {
+            Algorithm::Dcfr => "dcfr",
+            Algorithm::DcfrG3 => "dcfr-g3",
+            Algorithm::DcfrG4 => "dcfr-g4",
+            Algorithm::DcfrPf => "dcfr-pf",
+            Algorithm::CfrPlus => "cfr+",
+            Algorithm::DcfrPlus => "dcfr+",
+            Algorithm::PcfrPlus => "pcfr+",
+            Algorithm::SapcfrPlus => "sapcfr+",
+            Algorithm::ApcfrPlus => "apcfr+",
+            Algorithm::ApdcfrPlus => "apdcfr+",
+            Algorithm::Linear => "linear",
+            Algorithm::Vanilla => "vanilla",
+            Algorithm::Mccfr => "mccfr",
+        }
+    }
 
     /// Those menus, schemas and errors name; the others are research methods (as `CfrVariant::SHOWN`).
-    pub const SHOWN: [&'static str; 7] = ["dcfr", "dcfr-g3", "dcfr-g4", "cfr+", "dcfr+", "vanilla", "mccfr"];
+    pub const SHOWN: [Algorithm; 7] =
+        [Algorithm::Dcfr, Algorithm::DcfrG3, Algorithm::DcfrG4, Algorithm::CfrPlus, Algorithm::DcfrPlus, Algorithm::Vanilla, Algorithm::Mccfr];
 
-    /// The API's name of this one, which `parse` reads back: what a file says.
-    pub fn name(self) -> &'static str {
-        Self::NAMES.into_iter().find(|n| Self::parse(n) == Ok(self)).expect("every algorithm has a name")
+    /// Whether its averages are weighted by a power of t that no other's may be mixed with.
+    pub fn averages_apart(self) -> bool {
+        matches!(self, Algorithm::DcfrG3 | Algorithm::DcfrG4)
+    }
+}
+
+impl Choice for Algorithm {
+    const ALL: &'static [Algorithm] = &[
+        Algorithm::Dcfr,
+        Algorithm::DcfrG3,
+        Algorithm::DcfrG4,
+        Algorithm::DcfrPf,
+        Algorithm::CfrPlus,
+        Algorithm::DcfrPlus,
+        Algorithm::PcfrPlus,
+        Algorithm::SapcfrPlus,
+        Algorithm::ApcfrPlus,
+        Algorithm::ApdcfrPlus,
+        Algorithm::Linear,
+        Algorithm::Vanilla,
+        Algorithm::Mccfr,
+    ];
+    const ALSO: &'static [(&'static str, Algorithm)] = &[
+        ("dcfr_pf", Algorithm::DcfrPf),
+        ("cfr_plus", Algorithm::CfrPlus),
+        ("dcfr_plus", Algorithm::DcfrPlus),
+        ("pcfr_plus", Algorithm::PcfrPlus),
+        ("sapcfr_plus", Algorithm::SapcfrPlus),
+        ("apcfr_plus", Algorithm::ApcfrPlus),
+        ("apdcfr_plus", Algorithm::ApdcfrPlus),
+    ];
+
+    fn name(self) -> &'static str {
+        Algorithm::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        format!("unknown algorithm '{word}' ({}; research methods: {})", Self::SHOWN.map(Algorithm::name).join(", "), crate::kernel::RESEARCH_METHODS)
+    }
+}
+
+impl serde::Serialize for Algorithm {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        choice::write(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Algorithm {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Algorithm, D::Error> {
+        choice::take(d)
     }
 }
 
