@@ -33,6 +33,10 @@ impl Hash {
         }
     }
 
+    pub fn value(&self) -> u64 {
+        self.0
+    }
+
     pub fn text(&self) -> String {
         format!("{:016x}", self.0)
     }
