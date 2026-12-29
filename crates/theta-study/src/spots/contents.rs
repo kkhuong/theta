@@ -138,7 +138,22 @@ impl Contents {
 
     /// Of the file `path`.
     pub fn read(settings: &Value, path: &str) -> Result<Contents, String> {
-        Contents::deserialize(settings).map_err(|e| unread(path, &e.to_string()))
+        Contents::deserialize(settings).map_err(|e| match Contents::unreadable(settings) {
+            Some(k) if !e.to_string().contains(k) => unread(path, &format!("{k}: {e}")),
+            _ => unread(path, &e.to_string()),
+        })
+    }
+
+    /// The field of `settings` that is there and cannot be read: serde names those that are missing only.
+    fn unreadable(settings: &Value) -> Option<&str> {
+        let target = Target { aim: Aim::none(""), rule: Rule::default(), pace: Pace::of(&Value::Null, None, false).ok()? };
+        let nothing = json!(Contents { kept: Kept::nothing(Value::Null, target), results: Worth::default(), pot_worth: Value::Null, commands: vec![] });
+        let bad = |k: &str, v: &Value| {
+            let mut one = nothing.clone();
+            one[k] = v.clone();
+            Contents::deserialize(one).is_err()
+        };
+        settings.as_object()?.iter().find(|(k, v)| nothing.get(k).is_some() && bad(k, v)).map(|(k, _)| k.as_str())
     }
 
     /// With the words the writer of a `.theta` file takes out again (`theta_postflop::save`: `game`, the summary).

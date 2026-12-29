@@ -82,6 +82,7 @@ pub struct Contents {
     pub spot: serde_json::Map<String, Value>,
     #[serde(deserialize_with = "target")]
     pub target: Target,
+    #[serde(deserialize_with = "results")]
     pub results: Results,
     /// Null: chip EV.
     pub pot_worth: Value,
@@ -109,10 +110,13 @@ fn target<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Target, D::Error> {
     serde_json::from_value(serde::Deserialize::deserialize(d)?).map_err(|e| serde::de::Error::custom(format!("settings.target: {e}")))
 }
 
+fn results<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Results, D::Error> {
+    serde_json::from_value(serde::Deserialize::deserialize(d)?).map_err(|e| serde::de::Error::custom(format!("settings.results: {e}")))
+}
+
 impl Contents {
     pub fn read(index: &Index, path: &str) -> Result<Contents, String> {
-        let said: Contents = serde::Deserialize::deserialize(&index.meta["settings"]).map_err(|e: serde_json::Error| theta_study::spots::unread(path, &e.to_string()))?;
-        Ok(said)
+        serde::Deserialize::deserialize(&index.meta["settings"]).map_err(|e: serde_json::Error| theta_study::spots::unread(path, &e.to_string()))
     }
 
     /// The settings as typed, by the last solve's numbers and for the reader's machine.

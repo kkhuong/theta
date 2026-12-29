@@ -496,6 +496,96 @@
           "max_iterations": 80,
           "bunching": "none"
         },
+        "inputs": {
+          "tree": {
+            "board": "Ks7s2h5h",
+            "pot": 100.0,
+            "stacks": [
+              200.0,
+              200.0
+            ],
+            "bets": [
+              [
+                {
+                  "bet": [],
+                  "raise": [],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    50.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    75.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                }
+              ],
+              [
+                {
+                  "bet": [],
+                  "raise": [],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    50.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    75.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                }
+              ]
+            ],
+            "bets_and_raises_per_street": 4,
+            "allin_threshold": 0.0,
+            "allin_commit": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "chip_unit": 1.0,
+            "caps": {
+              "max_bet": null,
+              "max_bet_total": null,
+              "max_raises": null,
+              "bet_increment": null,
+              "min_bet": null
+            },
+            "runout_rules": []
+          }
+        },
         "cfr_variant": "dcfr-g4",
         "file_info": {
           "contents": "full",
@@ -1373,6 +1463,96 @@
           "max_iterations": 80,
           "bunching": "none"
         },
+        "inputs": {
+          "tree": {
+            "board": "Ks7s2h5h",
+            "pot": 100.0,
+            "stacks": [
+              200.0,
+              200.0
+            ],
+            "bets": [
+              [
+                {
+                  "bet": [],
+                  "raise": [],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    50.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    75.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                }
+              ],
+              [
+                {
+                  "bet": [],
+                  "raise": [],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    50.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    75.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                }
+              ]
+            ],
+            "bets_and_raises_per_street": 4,
+            "allin_threshold": 0.0,
+            "allin_commit": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "chip_unit": 1.0,
+            "caps": {
+              "max_bet": null,
+              "max_bet_total": null,
+              "max_raises": null,
+              "bet_increment": null,
+              "min_bet": null
+            },
+            "runout_rules": []
+          }
+        },
         "cfr_variant": "dcfr-g4",
         "file_info": {
           "contents": "strategy",
@@ -2054,6 +2234,96 @@
           "accuracy": 0.0,
           "max_iterations": 80,
           "bunching": "none"
+        },
+        "inputs": {
+          "tree": {
+            "board": "Ks7s2h5h",
+            "pot": 100.0,
+            "stacks": [
+              200.0,
+              200.0
+            ],
+            "bets": [
+              [
+                {
+                  "bet": [],
+                  "raise": [],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    50.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    75.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                }
+              ],
+              [
+                {
+                  "bet": [],
+                  "raise": [],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    50.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                },
+                {
+                  "bet": [
+                    75.0
+                  ],
+                  "raise": [
+                    60.0
+                  ],
+                  "reraise": [],
+                  "donk": null,
+                  "allin": false
+                }
+              ]
+            ],
+            "bets_and_raises_per_street": 4,
+            "allin_threshold": 0.0,
+            "allin_commit": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "chip_unit": 1.0,
+            "caps": {
+              "max_bet": null,
+              "max_bet_total": null,
+              "max_raises": null,
+              "bet_increment": null,
+              "min_bet": null
+            },
+            "runout_rules": []
+          }
         },
         "cfr_variant": "dcfr-g4",
         "file_info": {
