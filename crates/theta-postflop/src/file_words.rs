@@ -187,7 +187,7 @@ impl TwoPlayers {
 impl Many {
     pub fn read(meta: &Value) -> Result<Many, String> {
         if meta["method"]["algorithm"] == "mccfr" && meta["method"].get("random_state").is_none() {
-            return Err(said::file_version(Some(false)).text("saved by an earlier Theta, before files kept where the random numbers of mccfr stand (method.random_state): solve the spot again"));
+            return Err(said::earlier_theta("where the random numbers of mccfr stand (method.random_state)", "solve the spot again"));
         }
         if meta["suit_twins"] != "equal" {
             return Err(said::file_version(Some(false)).text("saved by a theta from before 2026-12-24 (suit_twins), whose 3-way solves with suits reduced could be wrong: solve the spot again"));

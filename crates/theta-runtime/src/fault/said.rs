@@ -452,6 +452,11 @@ pub fn file_unreadable(path: &str) -> Fault {
     .field("path")
 }
 
+/// The words for a file that lacks what files say now: `kept` since, and the `way` out.
+pub fn earlier_theta(kept: &str, way: &str) -> String {
+    file_version(Some(false)).text(format!("saved by an earlier Theta, before files kept {kept}: {way}"))
+}
+
 pub fn file_version(newer: Option<bool>) -> Fault {
     let by = match newer {
         Some(true) => "a newer version of Theta",

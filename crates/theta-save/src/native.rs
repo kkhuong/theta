@@ -64,7 +64,7 @@ fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
         false => "solve the hand again, or convert it with that Theta to .hrcz and with this one back to .theta. An .hrcz does not hold the seed, the sampling, the boards per showdown, FGS's values of the next hands, or notes and tags: \
                   where one of them matters, solve again",
     };
-    Err(theta_runtime::fault::said::file_version(Some(false)).text(format!("saved by an earlier Theta, before files kept the seed, the street each line ends on, whether the EVs are stale and a checksum of the settings (settings: stale, sha256): {way}")))
+    Err(theta_runtime::fault::said::earlier_theta("the seed, the street each line ends on, whether the EVs are stale and a checksum of the settings (settings: stale, sha256)", way))
 }
 /// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
 const TARGET_KIND: u32 = 63;

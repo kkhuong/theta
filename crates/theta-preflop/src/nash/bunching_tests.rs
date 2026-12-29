@@ -656,13 +656,12 @@ fn opened(mut s: Solver) -> Solver {
     o
 }
 
-/// Opened: the same bits, and solved on as never closed, also after a strategy was set by hand. A file from before three-way showdowns counted the folded
-/// players opens with its own answers and counts them once it is solved on.
+/// Opened: the same bits, and solved on as never closed, also after a strategy was set by hand.
 #[test]
 fn three_way_shifts_are_saved() {
     let mut s = four_handed(9);
     let mut o = opened(s.clone());
-    assert!(bits(&s) == bits(&o) && !o.three_way_folds_uncounted());
+    assert!(bits(&s) == bits(&o));
     let rows: Vec<Vec<f64>> = (0..N).map(|h| vec![f64::from(h % 3 != 0), f64::from(h % 3 == 0)]).collect();
     s.set_class_strategies(0, &rows).unwrap();
     o.set_class_strategies(0, &rows).unwrap();
@@ -671,15 +670,4 @@ fn three_way_shifts_are_saved() {
         x.iterate(5).unwrap();
     }
     assert!(bits(&s) == bits(&o) && bits(&s) == bits(&again));
-
-    let mut before = four_handed(9);
-    for node in &mut before.nodes {
-        if let NodeKind::End(e) = &mut node.kind {
-            e.shift = None;
-        }
-    }
-    let mut old = opened(before.clone());
-    assert!(bits(&old) == bits(&before) && old.three_way_folds_uncounted());
-    old.iterate(1).unwrap();
-    assert!(!old.three_way_folds_uncounted() && shifts(&old).iter().all(|m| *m == Some(true)));
 }

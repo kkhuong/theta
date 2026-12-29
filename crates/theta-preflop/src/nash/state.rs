@@ -128,8 +128,7 @@ impl Decision {
 
 impl End {
     /// What the end is worth here and in the file, where that differs most.
-    /// `three_way`: the file has the ranges of the three-way showdowns' folders.
-    fn state(&mut self, t: &mut dyn Tape, three_way: bool) -> Result<Option<(f64, f64)>, String> {
+    fn state(&mut self, t: &mut dyn Tape) -> Result<Option<(f64, f64)>, String> {
         count(t, self.states.len())?;
         let here = self.equity.clone();
         rows(t, &mut self.equity)?;
@@ -151,7 +150,7 @@ impl End {
             rows(t, &mut b.weight)?;
             number(t, &mut b.total)?;
         }
-        if let Some(s) = self.shift.as_mut().filter(|_| three_way) {
+        if let Some(s) = &mut self.shift {
             s.state(t)?;
         }
         let pairs = self.equity.iter().flatten().copied().zip(here.iter().flatten().copied());
@@ -196,10 +195,7 @@ impl Solver {
     pub fn state(&mut self, t: &mut dyn Tape, reading: bool) -> Result<Option<Apart>, String> {
         let compat = self.setup.compat;
         debug_assert!(self.tasks.is_empty(), "between iterations");
-        // The first word: 1 push or fold, and 2 more where three-way showdowns count the folded players (a file from before 2026-12-29 has none that do).
-        let counted = self.nodes.iter().any(|n| n.end().is_some_and(|e| e.shift.is_some()));
-        let first = length(t, 2 * usize::from(counted) + usize::from(self.tree_kind == crate::nash_gpu::TreeKind::PushFold), 3)?;
-        let (push, three_way) = (first & 1 == 1, first & 2 == 2);
+        let push = flag(t, self.tree_kind == crate::nash_gpu::TreeKind::PushFold)?;
         self.tree_kind = if push { crate::nash_gpu::TreeKind::PushFold } else { crate::nash_gpu::TreeKind::Raise };
         count(t, usize::from(self.bunching == Bunching::Folded))?;
         count(t, usize::from(self.is_fictitious_play()))?;
@@ -227,7 +223,7 @@ impl Solver {
             match &mut node.kind {
                 NodeKind::Decision(d) => d.state(t, compat)?,
                 NodeKind::End(e) => {
-                    let most = e.state(t, three_way)?;
+                    let most = e.state(t)?;
                     if let Some((a, b)) = most.filter(|&m| share(m) > apart.map_or(0.0, |x| share((x.1, x.2)))) {
                         apart = Some((index, a, b));
                     }

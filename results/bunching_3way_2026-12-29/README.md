@@ -76,7 +76,7 @@ Raise tree: 6 players, 20bb, opens to 2.2bb (SB 3bb), Theta's other default size
 ## Unchanged, to the bit
 
 `bunching: "none"`, HRC mode, tables of two and three (nobody folds before a three-way showdown): answers of the program before and after compared. Two-way ends' tables are the same code.
-A `.theta` file from before opens with its own answers, says so, and counts the folded cards once it is solved on.
+A `.theta` file from before is refused as one of an earlier Theta (it lacks more than these numbers): solve the hand again.
 
 Goldens recorded again: `nash_pushfold_bunching` (its step with the folders counted; EVs by up to 0.0002bb) and `nash_fgs_depth1` (EVs by 1e-7 of themselves).
 

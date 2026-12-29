@@ -372,9 +372,6 @@ impl Save {
                 told.push(format!("This Theta values {what} otherwise than the file: {} in the file, {} here. {WHY}", list(&file), list(here)));
             }
         }
-        if solver.three_way_folds_uncounted() {
-            told.push("Solved by a Theta that counted the folded players' cards at two-way showdowns only. Its answers are shown as they are; solved on, all-ins of three players count them too.".into());
-        }
         if from_the_file && solver.valuation.simulated() > 0 {
             told.push("The file does not have all of its values of the next hands (FGS): the missing ones were worked out again.".into());
         }

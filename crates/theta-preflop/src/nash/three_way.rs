@@ -197,9 +197,4 @@ impl Solver {
             }
         }
     }
-
-    /// Whether three-way showdowns have folders that were never counted: a hand from a file of before 2026-12-29, until it is solved on.
-    pub fn three_way_folds_uncounted(&self) -> bool {
-        self.iterations > 0 && self.nodes.iter().filter_map(Node::end).filter_map(|e| e.shift.as_ref()).any(|s| s.ranges.is_empty())
-    }
 }
