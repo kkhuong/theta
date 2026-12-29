@@ -1,0 +1,46 @@
+# pots_check: Theta's answers in pots of 3 to 5, checked from outside
+
+A small program of its own (std only, no theta crate) that reads a call and Theta's finished answer and works the hand out again: own hand
+ranking, own deck, own betting rules, own side pots, own prizes. It was written from the user's documentation and Theta's answers alone;
+Theta's source and tests were not read. Keep it so: a mistake shared with the engine is a mistake nobody finds.
+
+    ./run.sh FROM TO ["river turn pre side"]     # seeds; one line a spot; needs a built theta (THETA=path, JOBS=spots at once, OUT=folder)
+    node sum.js out/log.txt                      # the largest differences per kind
+    cargo test --release                         # the calculator against hand-worked spots and a second slow way
+
+A line says `ok` or `BAD`; a BAD spot keeps its call and answers in `out/<kind>-<seed>/` (`pots_check check spot.json a*.json -v` shows more).
+
+| Kind | What |
+|---|---|
+| `river` | 3 and 4 players: chip EV, rake, ICM (with other tables), MTT ICM, satellite, knockout, progressive; unequal stacks, a player all-in before, bunching, one-hand ranges, equal ranges, nodelocks |
+| `turn` | 3 and 4 players, every river card |
+| `pre` | all-in or fold, 3 to 8 seats: the exact engine (3 per pot) and Monte Carlo (4 to 6 per pot); the folded hands are really dealt |
+| `side` | rivers where the player all-in before the board put in less than the others (fault 1 below) |
+
+Every postflop spot is saved, opened again and read from the file.
+
+## What is compared
+
+- `dEV`, `dHand`: EV of the range and of each hand under Theta's strategies. `dGain`: the best-response gain. `gain`: the largest gain itself.
+- `dNode`, `dNodeHand`: values at the decisions reached at least 1 % of the time. Theta prints strategies to 4 decimals, so rare hands differ more.
+- Rules: who acts, legal amounts (smallest raise, no raise after a short all-in, the menu), the pot, strategies that sum to 1, no hand that
+  holds a card of the board, chips conserved. `foldedExact`: how far the marginal bunching model is from really dealing the folded hands.
+- `scale` is the distance between a player's best and worst end. A postflop spot is BAD over 0.03 % of it (EV), 0.06 % (gain), 0.15 % (one hand).
+- `pre` samples 6 million deals of 4 boards: BAD over 4 standard errors plus 0.05 % of 10 big blinds or of the first prize.
+
+## Meanings the documentation leaves open (found with spots worked by hand)
+
+- Bounties: a knockout is paid at once (split if the pot is split), and the bounties still alive are shared out by chips over every player
+  left, other tables too. The value is ICM plus `chip share x (sum of the bounties alive)`.
+- Two players out in one hand: the larger stack before the hand (`stack` + `invested`) finishes higher; equal stacks share the places.
+- Postflop ICM `ev` is the prize equity itself, chip `ev` is net from the board on. `nash` chip `ev` is the final stack.
+- The rake cap is used up by the main pot first. A postflop pot nobody calls is raked, an uncalled bet is not.
+- An all-in is written as the most anyone can call (`b70` with 100 behind).
+- Hands a player never brings to a decision are left out of that decision's `strategy`.
+- A nodelocked player's `best_response_gain` is that of a free player.
+- Five players postflop are refused ("2 to 4 players").
+
+## Fault 1 (2026-12-29)
+
+`postflop_solve_multiway`: a player all-in before the board with less `invested` than the others wins the whole `pot`; the side pot is lost,
+without a warning. A 12, B 6 (all-in), C 12, pot 30, B has the best hand: B gets 30, by the rules 18. Kind `side` shows it.

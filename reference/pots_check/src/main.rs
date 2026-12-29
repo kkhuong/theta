@@ -1,4 +1,4 @@
-mod cards; mod json; mod pay; mod post;
+mod cards; mod gen; mod json; mod pay; mod pre; mod post;
 #[cfg(test)] mod tests;
 use json::*;
 fn load(p: &str) -> J { parse(&std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{p}: {e}"))) }
@@ -8,7 +8,11 @@ fn main() {
         // the decisions the answers so far do not give, as a JSON list of lines
         Some("missing") => { let c = load(&a[1]); let r: Vec<J> = a[2..].iter().map(|p| load(p)).collect(); let r: Vec<&J> = r.iter().collect(); let s = post::read(&c); let t = post::Tree::new(&s, &r); println!("[{}]", t.missing.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(",")); }
         Some("check") => { let v = a.iter().any(|x| x == "-v"); let f: Vec<&String> = a[1..].iter().filter(|x| *x != "-v").collect(); let c = load(f[0]); let r: Vec<J> = f[1..].iter().map(|p| load(p)).collect(); check(&c, &r, v); }
-        _ => eprintln!("pots_check missing CALL ANSWER.. | check CALL ANSWER.. [-v]"),
+        Some("gen") if a[1] == "pre" => println!("{}", pre::gen(a[2].parse().unwrap())),
+        Some("checkpre") => pre::check(&load(&a[1]), &load(&a[2]), a.get(3).map_or(6_000_000, |x| x.parse().unwrap())),
+        Some("gen") => println!("{}", gen::post(a[2].parse().unwrap(), if a[1] == "turn" { 4 } else { 5 }, a[1] == "side")),
+        // the arguments of the call that opens the file and asks for the decisions still missing
+        _ => eprintln!("pots_check gen river|turn|side|pre SEED | checkpre CALL ANSWER [DEALS] | missing CALL ANSWER.. | check CALL ANSWER.. [-v]"),
     }
 }
 fn check(c: &J, r: &[J], verbose: bool) {
@@ -19,6 +23,10 @@ fn check(c: &J, r: &[J], verbose: bool) {
     let o = post::eval(&s, &t, if on { post::Bunch::Marginal } else { post::Bunch::Off }, th);
     let ex = on.then(|| post::eval(&s, &t, post::Bunch::Exact, th));
     let locked: Vec<&str> = c.get("locks").arr().iter().map(|l| l.get("player").str()).collect();
+    // what is locked is played; a file opened again says what the solve said
+    let mut extra = vec![];
+    for l in c.get("locks").arr() { for (h, _) in l.get("strategy").get("x").str().split(',').map(|h| (h, 0)) { let v = r[0].get("nodes").arr()[0].get("strategy").get(h).nums(); if v.first() != Some(&1.0) { extra.push(format!("locked {h} plays {v:?}")); } } }
+    for q in &r[1..] { for (a, b) in r[0].get("players").arr().iter().zip(q.get("players").arr()) { for k in ["ev", "best_response_gain"] { if (a.get(k).f(0.0) - b.get(k).f(1e9)).abs() > 1e-6 { extra.push(format!("opened again: {} {k} {} was {}", a.get("name").str(), b.get(k).text(), a.get(k).text())); } } } }
     let n = s.hands.len(); let (mut de, mut dh, mut dg, mut dx, mut gmax) = (0f64, (0f64, String::new()), 0f64, 0f64, 0f64);
     for i in 0..n {
         let p = &r[0].get("players").arr()[i]; let (e, g) = (p.get("ev").f(f64::NAN), p.get("best_response_gain").f(f64::NAN)); let mine = o.best[i] - o.ev[i];
@@ -36,8 +44,8 @@ fn check(c: &J, r: &[J], verbose: bool) {
         for (i, v) in x.get("ev").nums().iter().enumerate() { let d = (v - o.node[k].1[i]).abs(); if !(d <= dn.0) { dn = (d, format!("{:?} {} {v} mine {:.4}", x.get("path").str(), s.names[i], o.node[k].1[i])); } }
         if let post::Kind::Act { p, .. } = &t.nodes[k].kind { for (h, v) in x.get("hand_ev").obj() { let q = cards::key(h); if let Some(j) = s.hands[*p].iter().position(|q2| (q2.a.max(q2.b), q2.a.min(q2.b)) == q) { let m = o.node_hand[k][j]; if m.is_nan() || v.is_null() { continue; } let d = (v.f(f64::NAN) - m).abs(); if !(d <= nh.0) { nh = (d, format!("{:?} {h} {} mine {m:.4}", x.get("path").str(), v.text())); } } } }
     } }
-    let tol = 3e-4 * o.scale + 1e-4; let bad = !(de <= tol && dg <= 2.0 * tol && dh.0 <= 5.0 * tol) || !t.faults.is_empty() || o.conserve > 1e-6;
-    println!("{} players={n} deals={} decisions={} scale={:.3} dEV={de:.5} dHand={:.5} dGain={dg:.5} gain={gmax:.5} dNode={:.5} dNodeHand={:.5}{}{}", if bad { "BAD" } else { "ok" }, o.deals, t.used, o.scale, dh.0, dn.0, nh.0,
-        if on { format!(" foldedExact={dx:.5}") } else { String::new() }, if t.faults.is_empty() { String::new() } else { format!(" RULES: {}", t.faults.join("; ")) });
+    let tol = 3e-4 * o.scale + 1e-4; let bad = !(de <= tol && dg <= 2.0 * tol && dh.0 <= 5.0 * tol) || !t.faults.is_empty() || !extra.is_empty() || o.conserve > 1e-6;
+    println!("{} {} players={n} deals={} decisions={} scale={:.3} dEV={de:.5} dHand={:.5} dGain={dg:.5} gain={gmax:.5} dNode={:.5} dNodeHand={:.5}{}{}", if bad { "BAD" } else { "ok" }, c.get("tag").str(), o.deals, t.used, o.scale, dh.0, dn.0, nh.0,
+        if on { format!(" foldedExact={dx:.5}") } else { String::new() }, if t.faults.is_empty() && extra.is_empty() { String::new() } else { extra.truncate(4); format!(" RULES: {}", t.faults.iter().chain(&extra).cloned().collect::<Vec<_>>().join("; ")) });
     if verbose || bad { println!("  hand: {} | node: {} | node hand: {}", dh.1, dn.1, nh.1); }
 }

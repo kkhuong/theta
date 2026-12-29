@@ -61,11 +61,12 @@ pub fn icm(stacks: &[f64], prizes: &[f64]) -> Vec<f64> {
     ev
 }
 #[derive(Clone, Debug)]
-pub struct Spot { pub start: Vec<f64>, pub invested: Vec<f64>, pub pot: f64, pub model: Model }
+pub struct Spot { pub start: Vec<f64>, pub invested: Vec<f64>, /* antes: paid, but they win nothing back */ pub ante: Vec<f64>, pub pot: f64, pub model: Model }
 /// One end of the hand: chips put in since the start, who folded, and for a showdown `better[i]` = how many live players beat i.
 /// Gives every player's final stack; and per busted player who takes the knockout.
 pub fn finish(sp: &Spot, put: &[f64], folded: &[bool], better: &[usize]) -> (Vec<f64>, Vec<Vec<f64>>, f64) {
-    let n = put.len(); let mut c = put.to_vec();
+    // chips put in before the start count for the pots a player can win; what is left of the pot is dead money for the main pot
+    let n = put.len(); let mut c: Vec<f64> = (0..n).map(|i| put[i] + sp.invested[i]).collect(); let dead = sp.pot - sp.invested.iter().sum::<f64>();
     let mut s: Vec<f64> = (0..n).map(|i| sp.start[i] - put[i]).collect();
     // uncalled part of the largest bet goes back
     let top = (0..n).max_by(|&a, &b| c[a].total_cmp(&c[b])).unwrap();
@@ -77,7 +78,7 @@ pub fn finish(sp: &Spot, put: &[f64], folded: &[bool], better: &[usize]) -> (Vec
     let last = lv.len() - 1;
     for (k, &l) in lv.iter().enumerate() {
         let mut m: f64 = (0..n).map(|i| c[i].min(if k == last { f64::INFINITY } else { l }) - c[i].min(lo)).sum();
-        if k == 0 { m += sp.pot; }
+        if k == 0 { m += dead; }
         let el: Vec<usize> = live.iter().copied().filter(|&i| c[i] >= l).collect();
         let r = (m * sp.model.rake).min(sp.model.rake_cap - raked).max(0.0); raked += r; m -= r;
         let best = el.iter().map(|&i| better[i]).min().unwrap();
@@ -105,7 +106,7 @@ pub fn value(sp: &Spot, put: &[f64], folded: &[bool], better: &[usize]) -> Vec<f
     let (chips, heads) = (st.iter().sum::<f64>(), if head.is_empty() { 0.0 } else { alive.iter().map(|&i| head[i]).sum::<f64>() });
     for (k, &i) in alive.iter().enumerate() { if i < n { v[i] += e[k]; v[i] += heads * st[k] / chips; } }
     // out together: more chips before the hand finishes higher; equal stacks share the places
-    let before = |i: usize| sp.start[i] + sp.invested[i];
+    let before = |i: usize| sp.start[i] + sp.invested[i] + sp.ante[i];
     let mut b = bust.clone(); b.sort_by(|&x, &y| before(y).total_cmp(&before(x)));
     let prize = |p: usize| m.payouts.get(p).copied().unwrap_or(0.0);
     let mut k = 0;

@@ -1,0 +1,109 @@
+//! Preflop, all-in or fold: every seat is dealt real cards, the folded ones too, and each deal is played down every line at once.
+use crate::{cards::*, gen::model, json::*, pay::*};
+use std::collections::HashMap;
+pub fn gen(seed: u64) -> String {
+    let mut g = Rng(seed.wrapping_mul(104_729) + 5); let g = &mut g; for _ in 0..3 { g.next(); }
+    let mc = seed % 2 == 0; let n = if mc { 4 + g.below(3) } else { 3 + g.below(6) };
+    let mut st: Vec<f64> = (0..n).map(|_| 3.0 + g.below(if mc { 8 } else { 13 }) as f64).collect(); if g.chance(0.3) { let s = st[0]; st.iter_mut().for_each(|x| *x = s); }
+    let k = [0, 3, 0, 7, 5, 8, 6][(seed / 2 % 7) as usize]; let (name, mut m) = model(g, k, n, false);
+    if let Some(i) = m.find(",\"others\"") { m.truncate(i); } // nash has no such field: the table is all there is
+    if k == 8 { let b: Vec<String> = (0..n).map(|_| (2 + g.below(30)).to_string()).collect(); m = format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":[50,30,20],\"bounty\":{{\"type\":\"progressive\",\"bounties\":[{}]}}}}", b.join(",")); }
+    if k == 7 { m = format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":[50,30,20],\"bounty\":{{\"type\":\"knockout\",\"amount\":{}}}}}", 2 + g.below(15)); }
+    if k == 6 { m = format!(",\"equity\":{{\"model\":\"satellite\",\"seats\":{},\"seat_value\":100}}", 1 + g.below(n - 2)); }
+    let ante = [",\"ante\":0", ",\"ante\":0.125,\"ante_type\":\"regular\"", ",\"ante\":1,\"ante_type\":\"bb_blind_first\""][g.below(3)];
+    format!("{{\"tag\":\"{}+{name}\",\"stacks\":[{}],\"big_blind\":1,\"small_blind\":0.5{ante}{m},\"engine\":\"{}\",\"iterations\":{},\"seed\":{seed},\"full\":true,\"detail\":[\"evs\"],\"device\":\"cpu\"}}", if mc { "monte_carlo" } else { "exact" },
+        st.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","), if mc { "monte_carlo" } else { "enumerated" }, if mc { 3_000_000 } else { 200 })
+}
+struct Act { p: usize, strat: Vec<Vec<f64>>, theirs: Vec<Vec<f64>>, kids: Vec<usize>, path: String }
+enum N { Act(Act), End(usize) }
+struct T<'a> { map: HashMap<String, &'a J>, nodes: Vec<N>, ends: Vec<(Vec<f64>, Vec<bool>)>, faults: Vec<String>, sp: &'a Spot, bb: f64, cap: usize, most: usize }
+impl T<'_> {
+    fn walk(&mut self, path: Vec<String>, put: Vec<f64>, out: Vec<bool>, acted: Vec<bool>, from: usize) -> usize {
+        let n = put.len(); let cur = put.iter().cloned().fold(self.bb, f64::max); let left = |i: usize| self.sp.start[i] - put[i];
+        let live = (0..n).filter(|&i| !out[i]).count(); let inn = (0..n).filter(|&i| !out[i] && acted[i]).count();
+        let next = if live == 1 { None } else { (0..n).map(|k| (from + k) % n).find(|&i| !out[i] && !acted[i] && left(i) > 1e-9 && (put[i] < cur - 1e-9 || (0..n).all(|j| j == i || !acted[j] || out[j]))) };
+        let name = format!("[{}]", path.join(", "));
+        let end = |t: &mut Self| { t.most = t.most.max(inn); t.ends.push((put.clone(), out.clone())); t.nodes.push(N::End(t.ends.len() - 1)); t.nodes.len() - 1 };
+        let Some(p) = next else { return end(self) };
+        let Some(x) = self.map.get(&name).copied().filter(|x| x.get("type").str() == "decision") else {
+            if self.cap > 0 && inn >= self.cap { let mut o = out.clone(); o[p] = true; return self.walk(path, put, o, acted, (p + 1) % n); } // the exact engine's limit: the rest fold
+            if live > 1 && inn + 1 < 2 && (0..n).filter(|&i| !out[i]).count() == 1 { return end(self); }
+            self.faults.push(format!("{name}: no decision, seat {p} should act")); return end(self);
+        };
+        if x.get("player").f(-1.0) as usize != p { self.faults.push(format!("{name}: seat {} acts, by the rules {p}", x.get("player").text())); }
+        let me = self.nodes.len(); self.nodes.push(N::End(0)); let mut a = Act { p, strat: vec![], theirs: vec![], kids: vec![], path: name.clone() };
+        for y in x.get("actions").arr() {
+            let l = y.get("action").str(); let (mut np, mut no, mut na) = (put.clone(), out.clone(), acted.clone()); na[p] = true; let v: f64 = l[1..].parse().unwrap_or(0.0);
+            match &l[..1] { "F" => { no[p] = true; if put[p] >= cur - 1e-9 { self.faults.push(format!("{name}: a fold with nothing to call")); } } "X" => {}
+                "C" => { let c = (cur - put[p]).min(left(p)); if (c - v).abs() > 0.006 { self.faults.push(format!("{name}: {l} should call {c}")); } np[p] += c; }
+                _ => { let eff = (0..n).filter(|&i| i != p && !out[i]).map(|i| self.sp.start[i]).fold(0.0, f64::max); let to = self.sp.start[p]; if (v - to).abs() > 0.006 && (v - to.min(eff)).abs() > 0.006 { self.faults.push(format!("{name}: {l} is not all-in ({to})")); } np[p] = to; } }
+            a.strat.push(y.get("strategy").nums()); a.theirs.push(y.get("ev").arr().iter().map(|z| z.f(f64::NAN)).collect());
+            let mut q = path.clone(); q.push(l.into()); let k = self.walk(q, np, no, na, (p + 1) % n); a.kids.push(k);
+        }
+        for h in 0..169 { let s: f64 = a.strat.iter().map(|v| v[h]).sum(); if (s - 1.0).abs() > 2e-3 { self.faults.push(format!("{name}: class {h} plays {s} in all")); break; } for v in &mut a.strat { v[h] /= s; } }
+        self.nodes[me] = N::Act(a); me
+    }
+}
+pub fn check(c: &J, r: &J, deals: usize) {
+    if !r.get("error").is_null() { println!("REFUSED {}", r.get("error").str()); return; }
+    let st = c.get("stacks").nums(); let n = st.len(); let (bb, sb, an) = (c.get("big_blind").f(1.0), c.get("small_blind").f(0.5), c.get("ante").f(0.0));
+    let ante: Vec<f64> = (0..n).map(|i| if c.get("ante_type").str() == "regular" { an } else if i == n - 1 { an.min(st[i] - bb) } else { 0.0 }).collect();
+    let sp = Spot { start: (0..n).map(|i| st[i] - ante[i]).collect(), invested: vec![0.0; n], pot: ante.iter().sum(), ante, model: Model::read(c.get("equity"), &J::Null, n, &[]) };
+    let mut put = vec![0.0; n]; put[n - 1] = bb.min(sp.start[n - 1]); put[n - 2] = sb;
+    let map = r.get("nodes").arr().iter().map(|x| (x.get("path").str().to_string(), x)).collect();
+    let mut t = T { map, nodes: vec![], ends: vec![], faults: vec![], sp: &sp, bb, cap: if c.get("engine").str() == "monte_carlo" { 0 } else { 3 }, most: 0 };
+    t.walk(vec![], put, vec![false; n], vec![false; n], 0); let nt = t.ends.len();
+    // values by the order of the hands that are in; the order code of a deal is taken over the live players only
+    let pay: Vec<HashMap<usize, Vec<f64>>> = t.ends.iter().map(|(p, o)| { let live: Vec<usize> = (0..n).filter(|&i| !o[i]).collect(); let k = live.len(); let mut m = HashMap::new();
+        for code in 0..k.pow(k as u32) { let b: Vec<usize> = (0..k).map(|q| code / k.pow(q as u32) % k).collect(); if !(0..k).all(|q| (0..k).filter(|&j| b[j] < b[q]).count() == b[q]) { continue; }
+            let mut bt = vec![0; n]; for q in 0..k { bt[live[q]] = b[q]; } m.insert(code, value(&sp, p, o, &bt).iter().enumerate().map(|(i, v)| if sp.model.tournament { *v } else { v + sp.start[i] }).collect()); } m }).collect();
+    let flat: Vec<(Vec<usize>, Vec<Vec<f64>>)> = t.ends.iter().zip(&pay).map(|((_, o), m)| { let live: Vec<usize> = (0..n).filter(|&i| !o[i]).collect(); let k = live.len(); (live, (0..k.pow(k as u32)).map(|c| m.get(&c).cloned().unwrap_or_default()).collect()) }).collect();
+    // each seat's own play on the way to every end
+    let mut own = vec![vec![1.0f64; nt * 169]; n];
+    fn down(t: &T, x: usize, w: &mut Vec<Vec<f64>>, own: &mut Vec<Vec<f64>>, nt: usize) { match &t.nodes[x] { N::End(e) => for (o, w) in own.iter_mut().zip(w.iter()) { for h in 0..169 { o[h * nt + e] = w[h]; } },
+        N::Act(a) => for (s, &k) in a.strat.iter().zip(&a.kids) { let keep = w[a.p].clone(); for h in 0..169 { w[a.p][h] *= s[h]; } down(t, k, w, own, nt); w[a.p] = keep; } } }
+    down(&t, 0, &mut vec![vec![1.0; 169]; n], &mut own, nt);
+    const B: usize = 16; const RUN: usize = 4; let th = std::thread::available_parallelism().map_or(1, |x| x.get());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    type U = Vec<Vec<f64>>; // per seat: class * ends
+    let job = || { let mut o: Vec<(usize, U, Vec<Vec<f64>>)> = vec![]; loop { let b = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if b >= B { return o; }
+        let mut g = Rng(c.get("seed").f(1.0) as u64 * 1000 + b as u64 + 77); let mut u = vec![vec![0.0; 169 * nt]; n]; let mut z = vec![vec![0.0; 169]; n]; let mut d: Vec<u8> = (0..52).collect();
+        let mut rk = vec![0u32; n]; let mut cl = vec![0usize; n];
+        for _ in 0..deals / B {
+            for i in 0..2 * n { let j = i + g.below(52 - i); d.swap(i, j); } for i in 0..n { cl[i] = class(d[2 * i], d[2 * i + 1]); z[i][cl[i]] += 1.0; }
+            for _ in 0..RUN { for i in 2 * n..2 * n + 5 { let j = i + g.below(52 - i); d.swap(i, j); }
+                for i in 0..n { let q = 2 * n; rk[i] = rank(&[d[2 * i], d[2 * i + 1], d[q], d[q + 1], d[q + 2], d[q + 3], d[q + 4]]); }
+                for (e, (live, pay)) in flat.iter().enumerate() {
+                    let mut r = [0.0f64; 10]; let mut zero = 0; for i in 0..n { r[i] = own[i][cl[i] * nt + e]; if r[i] == 0.0 { zero += 1; } } if zero > 1 { continue; }
+                    let k = live.len(); let mut code = 0; for q in 0..k { code += (0..k).filter(|&j| rk[live[j]] > rk[live[q]]).count() * k.pow(q as u32); } let v = &pay[code];
+                    for i in 0..n { let mut w = 1.0; for j in 0..n { if j != i { w *= r[j]; } } if w != 0.0 { u[i][cl[i] * nt + e] += w * v[i] / RUN as f64; } }
+                } } }
+        o.push((b, u, z)); } };
+    let mut out: Vec<(usize, U, Vec<Vec<f64>>)> = std::thread::scope(|s| { let h: Vec<_> = (0..th).map(|_| s.spawn(job)).collect(); h.into_iter().flat_map(|x| x.join().unwrap()).collect() }); out.sort_by_key(|x| x.0);
+    let per = (deals / B) as f64;
+    // value for seat i under choice: 0 the given strategy, 1 the best by `by`
+    fn val(t: &T, x: usize, i: usize, h: usize, nt: usize, u: &[f64], by: Option<&[f64]>) -> (f64, f64) { match &t.nodes[x] { N::End(e) => (u[h * nt + e], by.map_or(0.0, |b| b[h * nt + e])),
+        N::Act(a) => { let v: Vec<(f64, f64)> = a.kids.iter().map(|&k| val(t, k, i, h, nt, u, by)).collect();
+            if a.p != i { v.iter().fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1)) } else if by.is_some() { v.into_iter().fold((0.0, f64::MIN), |s, x| if x.1 > s.1 { x } else { s }) } else { (v.iter().zip(&a.strat).map(|(x, s)| x.0 * s[h]).sum(), 0.0) } } } }
+    let sum = |i: usize, f: &dyn Fn(usize) -> bool| { let mut s = vec![0.0; 169 * nt]; let mut k = 0.0; for (b, u, _) in &out { if f(*b) { s.iter_mut().zip(&u[i]).for_each(|(x, y)| *x += y); k += 1.0; } } s.iter_mut().for_each(|x| *x /= k * per); s };
+    let (mut line, mut bad) = (String::new(), !t.faults.is_empty()); let (mut de, mut worst, mut gm) = (0f64, 0f64, (0f64, 0f64)); let scale = if sp.model.tournament { sp.model.payouts[0] } else { bb * 10.0 };
+    for i in 0..n {
+        let ev = |u: &[f64]| (0..169).map(|h| val(&t, 0, i, h, nt, u, None).0).sum::<f64>();
+        let bs: Vec<f64> = out.iter().map(|o| ev(&o.1[i]) / per).collect(); let m = bs.iter().sum::<f64>() / B as f64; let se = (bs.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (B * (B - 1)) as f64).sqrt();
+        let (a, b, all) = (sum(i, &|b| b % 2 == 0), sum(i, &|b| b % 2 == 1), sum(i, &|_| true));
+        let bst = |u: &[f64], by: &[f64]| (0..169).map(|h| val(&t, 0, i, h, nt, u, Some(by)).0).sum::<f64>();
+        let lo = (bst(&a, &b) + bst(&b, &a)) / 2.0 - m; let hi = bst(&all, &all) - m; let e = r.get("ev").arr()[i].f(f64::NAN);
+        line += &format!("\n  seat {i}: ev {e:.4} mine {m:.4} +-{se:.4}   gain {} mine {lo:.4}..{hi:.4}", r.get("exploitability").arr().get(i).map_or("-".into(), |x| format!("{:.4}", x.f(f64::NAN))));
+        let d = (e - m).abs(); if !(d <= 4.0 * se + 5e-4 * scale) { bad = true; } if d > de { de = d; worst = se; } if hi > gm.1 { gm = (lo, hi); } if lo > 3e-3 * scale { bad = true; }
+    }
+    // the value of going in against folding, hand by hand, where the decision is reached often
+    let mut dh = (0f64, String::new()); for x in &t.nodes { if let N::Act(a) = x { if a.kids.len() != 2 || a.theirs[1].is_empty() { continue; } let i = a.p; let all = sum(i, &|_| true); 
+        fn mass(t: &T, x: usize, u: &[f64], h: usize, nt: usize) -> f64 { val(t, x, usize::MAX, h, nt, u, None).0 }
+        // chance that the others bring it here: value of a constant 1 is not summed, so take the fold's known worth
+        let N::End(_) = &t.nodes[a.kids[0]] else { continue }; // last to act: the fold ends the hand
+        for h in 0..169 { let f = |u: &[f64], k: usize| mass(&t, a.kids[k], u, h, nt); let w = f(&all, 0); let e = match &t.nodes[a.kids[0]] { N::End(e) => *e, _ => 0 }; let v = &flat[e]; if v.0.len() > 1 { continue; } let fv = v.1[0][i]; if fv.abs() < 1e-9 { continue; } let q = w / fv; if q < 2e-5 { continue; }
+            let ds: Vec<f64> = out.iter().map(|o| (f(&o.1[i], 1) - f(&o.1[i], 0)) / per / q).collect(); let m = ds.iter().sum::<f64>() / B as f64; let se = (ds.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (B * (B - 1)) as f64).sqrt();
+            let d = ((a.theirs[1][h] - m).abs() - 5.0 * se).max(0.0); if d > dh.0 { dh = (d, format!("{} class {h}: {:.4} mine {m:.4} +-{se:.4}", a.path, a.theirs[1][h])); } } } }
+    println!("{} {} seats={n} inpot={} deals={deals} dEV={de:.4} (se {worst:.4}) gain={:.4}..{:.4} dHand={:.4}{}", if bad { "BAD" } else { "ok" }, c.get("tag").str(), t.most, gm.0, gm.1, dh.0, if t.faults.is_empty() { String::new() } else { format!(" RULES: {}", t.faults[..t.faults.len().min(4)].join("; ")) });
+    println!("  hand: {}{line}", dh.1);
+}

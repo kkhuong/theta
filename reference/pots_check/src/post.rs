@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 #[derive(Clone)]
 pub struct Bet { pub put: Vec<f64>, pub street: Vec<f64>, pub folded: Vec<bool>, pub acted: Vec<bool>, pub seen: Vec<f64>, pub cur: f64, pub raise: f64, pub count: usize, pub board: Vec<u8> }
-pub enum Kind { Act { p: usize, labels: Vec<String>, strat: Vec<Vec<f64>>, kids: Vec<usize> }, Deal { cards: Vec<u8>, kids: Vec<usize> }, End { t: usize } }
+pub enum Kind { Act { p: usize, strat: Vec<Vec<f64>>, kids: Vec<usize> }, Deal { #[cfg_attr(not(test), allow(dead_code))] cards: Vec<u8>, kids: Vec<usize> }, End { t: usize } }
 pub struct Node { pub path: String, pub kind: Kind }
 pub struct End { pub card: Option<u8>, pub runout: bool, pub reach: Vec<Vec<f64>>, pub put: Vec<f64>, pub folded: Vec<bool> }
 pub struct Spot5 { pub sp: Spot, pub board: Vec<u8>, pub hands: Vec<Vec<Hand>>, pub names: Vec<String>, pub min_bet: f64, pub round: f64, pub call: J }
@@ -15,7 +15,7 @@ pub fn read(call: &J) -> Spot5 {
     let start: Vec<f64> = pl.iter().map(|p| p.get("stack").f(0.0)).collect();
     let hands = pl.iter().map(|p| range(p.get("range").str()).into_iter().filter(|h| h.mask() & bm == 0).collect()).collect();
     let model = Model::read(call.get("equity"), call.get("rake"), n, &call.get("others").nums());
-    Spot5 { sp: Spot { start, invested: pl.iter().map(|p| p.get("invested").f(0.0)).collect(), pot: call.get("pot").f(0.0), model }, board, hands,
+    Spot5 { sp: Spot { start, invested: pl.iter().map(|p| p.get("invested").f(0.0)).collect(), ante: vec![0.0; n], pot: call.get("pot").f(0.0), model }, board, hands,
         names: pl.iter().map(|p| p.get("name").str().to_string()).collect(), min_bet: call.get("big_blind").f(1.0), round: call.get("round_to").f(1.0), call: call.clone() }
 }
 pub struct Tree<'a> { pub s: &'a Spot5, pub nodes: Vec<Node>, pub ends: Vec<End>, pub missing: Vec<String>, pub faults: Vec<String>, map: HashMap<String, &'a J>, pub used: usize, index: Vec<HashMap<(u8, u8), usize>> }
@@ -105,7 +105,7 @@ impl<'a> Tree<'a> {
             let np = if path.is_empty() { l.clone() } else { format!("{path}-{l}") };
             kids.push(self.walk(np, nb, (p + 1) % n, r));
         }
-        self.nodes[me].kind = Kind::Act { p, labels, strat, kids }; me
+        self.nodes[me].kind = Kind::Act { p, strat, kids }; me
     }
     /// The amount against the menu: a listed share of the pot (after calling), rounded, never under the smallest raise, or all-in.
     fn size(&mut self, path: &str, l: &str, to: f64, _add: f64, allin: bool, b: &Bet, p: usize, pot: f64, tocall: f64) {

@@ -27,7 +27,7 @@ fn slow_icm(s: &[f64], prizes: &[f64]) -> Vec<f64> {
         for (a, b) in icm(&s, &z).iter().zip(slow_icm(&s, &z)) { near(*a, b, 1e-10 * z[0]); } }
 }
 #[test] fn pots_by_hand() {
-    let sp = |m: Model| Spot { start: vec![40., 100., 70.], invested: vec![0.; 3], pot: 30., model: m };
+    let sp = |m: Model| Spot { start: vec![40., 100., 70.], invested: vec![0.; 3], ante: vec![0.; 3], pot: 30., model: m };
     // all in: main 150, side 60, 30 back to the second player. The short one wins the main pot, the third the side pot.
     let (s, ko, _) = finish(&sp(Model::default()), &[40., 100., 70.], &[false; 3], &[0, 2, 1]);
     assert_eq!(s, vec![150., 30., 60.]); assert_eq!(ko[2], vec![0., 0., 1.]);
@@ -40,7 +40,7 @@ fn slow_icm(s: &[f64], prizes: &[f64]) -> Vec<f64> {
     assert_eq!(finish(&sp(m), &[40., 100., 70.], &[false; 3], &[0, 2, 1]).0, vec![146., 30., 60.]);
     // two out in one hand: the larger stack before the hand is second; a 5 knockout each and the pool of 5 to the last player
     let m = Model { tournament: true, payouts: vec![50., 30., 20.], bounties: vec![5.; 3], cash_share: 1., ..Default::default() };
-    let v = value(&Spot { start: vec![100., 40., 70.], invested: vec![0.; 3], pot: 30., model: m }, &[70., 40., 70.], &[false; 3], &[0, 1, 1]);
+    let v = value(&Spot { start: vec![100., 40., 70.], invested: vec![0.; 3], ante: vec![0.; 3], pot: 30., model: m }, &[70., 40., 70.], &[false; 3], &[0, 1, 1]);
     for (a, b) in v.iter().zip([65., 20., 30.]) { near(*a, b, 1e-9); }
 }
 /// A made-up answer with random strategies for a call: what a solver would print.

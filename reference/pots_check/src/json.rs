@@ -21,9 +21,6 @@ impl J {
             J::Obj(v) => format!("{{{}}}", v.iter().map(|(k, x)| format!("{k:?}:{}", x.text())).collect::<Vec<_>>().join(",")),
         }
     }
-    pub fn set(&mut self, k: &str, x: J) {
-        if let J::Obj(v) = self { v.retain(|(n, _)| n != k); v.push((k.into(), x)); }
-    }
 }
 pub fn parse(s: &str) -> J { let b = s.as_bytes(); let mut i = 0; value(b, &mut i) }
 fn ws(b: &[u8], i: &mut usize) { while *i < b.len() && b[*i].is_ascii_whitespace() { *i += 1; } }
