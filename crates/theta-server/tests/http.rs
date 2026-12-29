@@ -1807,8 +1807,11 @@ fn live_sessions_keep_the_hand() {
         .status,
         403
     );
+    // A session keeps its hand: a file is written by /save, and a call that names one is refused at once.
+    let refused = post(addr, "/api/live", &with(json!({"save": "x.theta"})));
+    assert!(refused.status == 400 && refused.json()["error"].as_str().unwrap().contains("/save"));
     // A tree that cannot be built fails the session, which says why.
-    let bad = post(addr, "/api/live", &with(json!({"save": "x.hrcz"}))).json()["session"]
+    let bad = post(addr, "/api/live", &with(json!({"estimate_only": true}))).json()["session"]
         .as_str()
         .unwrap()
         .to_string();
