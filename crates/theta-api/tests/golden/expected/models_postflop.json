@@ -2006,7 +2006,8 @@
           "cancelled": false,
           "device": "cpu",
           "exact_best_response": true,
-          "target_from": "the call's"
+          "target_from": "the call's",
+          "target_stays_pct": 0.5
         },
         "results": {
           "game_value": {
@@ -2041,7 +2042,7 @@
       },
       "text": [
         "OOP plays as station: 5 decisions locked, 0 left free (no number); solved again",
-        "solved to 0.5 % for each player: the call's"
+        "exact, as nothing was left to solve: the spot is solved again to 0.5 % for each player"
       ]
     },
     {
