@@ -268,7 +268,9 @@ fn a_cfr_without_a_note_is_solved_with_the_default() {
         let said: Value = serde_json::from_str(&std::fs::read_to_string(format!("{again}.theta.json")).unwrap()).unwrap();
         assert!(said.get("averaging").is_none(), "{k}: {said}");
         let resolved = open(&file, true);
-        assert_eq!(resolved["game_value"], fresh(default), "{k}");
+        // (To the accuracy the file had reached, by whatever weight it was built with.)
+        let to = json!({"cfr_variant": default, "accuracy": resolved["run"]["target_exploitability_pct"], "max_iterations": resolved["target"]["max_iterations"]});
+        assert_eq!(resolved["game_value"], solve(stack, with(street.clone(), to))["game_value"], "{k}");
         assert_ne!(resolved["game_value"], fresh(built), "{k}: the test tells the weights apart");
         // Named after a solve by the rule of `run.cfr_variant`: t^2 on turns and rivers goes without saying.
         let says = (on_flop || default != "dcfr").then_some(default);

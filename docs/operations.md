@@ -1557,9 +1557,9 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. |
 | `partial` | boolean |  | `false` | Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
 | `unlock` | boolean |  | `false` | Unlock the node instead. |
-| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
-| `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  |  | Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
+| `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
+| `max_iterations` | integer |  |  | Iterations of the new solve at most (0: lock only). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `hands` | boolean |  | `false` |  |
 | `freeze_line` | boolean |  | `false` | Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. The same as earlier: "line". |
@@ -1632,7 +1632,7 @@ Open a saved 2-way postflop tree (.theta) for postflop_node and the others; with
 |---|---|---|---|---|
 | `file` | string | yes |  | A .theta file (theta's postflop save). |
 | `handle` | string |  |  | Name to keep it under (default pf1, pf2, ..., on a server with an end of its own for each start). |
-| `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings for the same number of iterations, with the averaging weight it was solved with (cfr_variant). The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the answer's file_info.notes name the nodelocks, bonuses and trusted read that were not taken over. |
+| `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings, to the accuracy the file was solved to (its last solve's; one that ran its iterations out: the accuracy it had reached) by the same rule and with at least its iteration limit, with the averaging weight it was solved with (cfr_variant). The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the answer's file_info.notes name the nodelocks, bonuses and trusted read that were not taken over. |
 | `plain` | boolean |  | `false` | With resolve: solve the game alone, without the file's nodelocks, bonuses and trusted read. |
 | `hands` | boolean |  | `false` |  |
 | `contents` | "strategy" |  |  | Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed. |
@@ -2445,9 +2445,9 @@ Exploit view of a solved 2-way postflop spot (theta's kernel): at a decision, ea
 | `hero` | "oop" \| "ip" |  |  | Who exploits. Default: the player with no locks (the other one's locks are the read). |
 | `trust` | number \| null |  |  | How far to trust the read: 1 maximal exploit, 0 equilibrium. Without trust and sweep: the dial is turned off (the plain locked game). |
 | `sweep` | boolean \| array of number |  |  | true for the levels 1, 0.9, 0.8, 0.7, 0.5, 0.25, 0, or a list of levels: each is solved in turn, warm-started from the last, and its readout kept. The spot ends at the last level. |
-| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
-| `accuracy` | number |  | `0.5` | Solve each level until the trust game's exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` | Iterations at most per level (0: set the level only). |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
+| `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
+| `max_iterations` | integer |  |  | Iterations at most per level (0: set the level only; the default without a level, trust off). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `threads` | integer |  |  |  |
 
@@ -2461,9 +2461,9 @@ Solve an open postflop spot further as it stands (its locks and trust level): af
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
-| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
-| `accuracy` | number |  | `0.5` | Until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` |  |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
+| `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
+| `max_iterations` | integer |  |  | More iterations at most. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `from_start` | boolean |  | `false` | Solve again from iteration 0, the nodelocks kept: for a spot whose file holds the strategies only (file_info.contents "strategy"), which cannot be gone on from. |
 
@@ -2498,9 +2498,9 @@ Exploit ladder on a solved 2-way postflop spot (theta's kernel): "what if this p
 | `leak` | "overfold" \| "overcall" \| "underbluff" \| "passive" |  | `"overfold"` | overfold: calls become folds, lowest call EV over the fold first (GTO Wizard's overfold ladder). overcall: folds become calls, highest call EV first. underbluff: bets and raises with the least equity become checks (folds facing a bet). passive: bets and raises become checks or calls, the smallest EV gain of the bet first (100 points: never bets or raises here). |
 | `steps` | array of number |  | `[5,10,20]` | Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied). |
 | `earlier_at_theory` | boolean |  | `true` | Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it. |
-| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
-| `accuracy` | number |  | `0.5` | Each step solves until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  |  | Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
+| `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
+| `max_iterations` | integer |  |  | Iterations per step at most. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
 | `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>. |
 | `keep_trees` | boolean |  | `true` | Save each step's solved tree (postflop_load opens it). |
 | `precision` | "f32" \| "strategy16" |  | `"strategy16"` | The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further). |
@@ -2739,9 +2739,9 @@ Play as model on a solved 2-way postflop spot (theta's kernel): lock a player mo
 | `aggressor` | "oop" \| "ip" \| "none" |  | `"none"` | Who made the last raise before the spot's first street (the preflop raiser): his first bet there is a c-bet, the other's a lead. none: every first bet is a stab. |
 | `streets` | array of ("flop" \| "turn" \| "river") |  |  | Only these streets (default: all). |
 | `off` | boolean |  | `false` | Remove the model's locks (the player's own node locks stay). |
-| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain). |
-| `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  |  | 0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river. |
+| `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
+| `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
+| `max_iterations` | integer |  |  | 0: lock only, solve later (postflop_resolve). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `dir` | string |  |  | The models folder. |
 | `fit` | "folds" \| "ev" \| "scale" |  | `"folds"` | How the model's numbers are put on the solved strategy. folds: the folds go to the hands that lose least by folding, each combo by its own EVs against the other range (blockers count; where two EVs are closer than the solve's own accuracy, the hands it folds more often itself first), then raises are scaled within what goes on, and bets by one factor for every hand. ev: bets and raises by smallest EV loss too; not the default, as an action the solve never takes has no settled EV. scale: every hand by one factor, folds too (the only way until 2026-12-28). With all, a hand nothing in the other range beats never folds on the river. |
