@@ -349,7 +349,9 @@ fn spot_for(handle: &Option<String>, file: &Option<String>) -> Result<(String, A
             let mut spot = load_spot(f, false, None)?;
             spot.file_stamp = now;
             spot.file_notes.extend(again);
+            let model = spot.nodelocks.model.clone();
             register(Some(key.clone()), spot);
+            as_model::opened(&key, model.as_ref());
             Ok((key.clone(), get(&key)?))
         }
         (None, None) => Err("give the handle of a solved spot (from postflop_solve) or a saved file".into()),
@@ -2571,15 +2573,20 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         if let Some(d) = device {
             spec["device"] = json!(d);
         }
+        let typed = spec.clone();
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         let (aim, rule) = aim::Aim::of_file(&meta["target"], path)?;
         let goal = aim.goal(None, None, spec["board"].as_str().unwrap_or_default());
         (spec["accuracy"], spec["max_iterations"]) = (json!(goal.accuracy), json!(goal.max));
         let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, None), || resolve::named(&meta))? };
+        let same_game = !plain && lost.is_none();
         let a = SolveArgs { saved: true, again, accuracy_of: Some(rule), ..crate::parse(&spec)? };
         let (mut spot, info) = aim::to_the_end(&a, goal)?;
-        spot.spec = spec_of(&a);
+        spot.spec = typed;
         spot.run_on_opening = Some(info);
+        if same_game {
+            spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
+        }
         spot.file_notes.extend(lost.into_iter().chain(unpruned));
         return Ok(spot);
     }
@@ -2712,5 +2719,7 @@ mod tests;
 mod inputs_tests;
 #[cfg(test)]
 mod round_trip_tests;
+#[cfg(test)]
+mod ways_in_tests;
 #[cfg(test)]
 mod pio_lock_tests;

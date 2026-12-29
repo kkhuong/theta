@@ -102,6 +102,8 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
     }
     spot.nodelocks.held = std::mem::take(&mut from.nodelocks.held);
     spot.nodelocks.guessed = from.nodelocks.guessed.take();
+    // (Until 2026-12-29 its nodelocks came back and nobody knew whose they were.)
+    spot.nodelocks.model = from.nodelocks.model.take();
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     spot.file_notes.extend(from.file_notes.drain(..).filter(|n| !n.starts_with("opened to study")));
     Ok(())

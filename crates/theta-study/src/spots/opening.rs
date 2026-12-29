@@ -64,12 +64,13 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     // A solve goes on by the rule and to the accuracy it was solved by.
     let (aim, stopped_by) = aim::Aim::of_file(&meta["target"], path)?;
     if resolve_again {
+        // (What was typed stays what the spot says, as after a plain opening.)
+        let settings = spec_of(&known(&mut spec.clone(), &index.meta)?.0);
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         let goal = aim.goal(None, None, spec["board"].as_str().unwrap_or_default());
         (spec["accuracy"], spec["max_iterations"]) = (json!(goal.accuracy), json!(goal.max));
         let (a, passed_over) = known(&mut spec, &index.meta)?;
-        let settings = spec_of(&a);
         let trusted = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.filter(|_| !plain);
         // What the file has put on the game, read in the least memory (a trusted read's walk and Pio's algorithms need the rows as they are).
         let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
@@ -92,11 +93,17 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
                 resolve::named(&own).into_iter().chain(bonuses).chain(trust).collect()
             })?
         };
+        let same_game = !plain && lost.is_none();
         let a = SolveArgs { saved: true, again, inputs, accuracy_of: Some(stopped_by), ..a };
         let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
         let (mut spot, run) = with_storage_for(after, || aim::to_the_end(&a, goal))?;
         spot.spec = settings;
         spot.run_on_opening = Some(run);
+        if same_game {
+            spot.ladders = ladders(&meta)?;
+        }
+        let now = spot.engine.with_game(|g| g.storage_name())?;
+        spot.pace = Some(pace::Pace::of_file(&meta["target"], path, index.meta["storage"] == now, spot.fast && spot.engine.last_iterate())?);
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
         spot.file_notes.extend(passed_over);
@@ -171,10 +178,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     });
     spot.file_notes.extend(saving::model_note(&meta));
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
-    let mut ladders = meta["ladders"].clone();
-    saving::ladder_lines(&mut ladders, &own)?;
-    saving::ladder_players(&mut ladders, false);
-    spot.ladders = ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
+    spot.ladders = ladders(&meta)?;
     spot.results = spot_results(&mut spot)?;
     let paid_otherwise = paid_otherwise(&meta["pot_worth"], &spot)?;
     let as_paid = paid_otherwise.is_none();
@@ -187,6 +191,14 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     }
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// The ladders a file keeps, as an open spot has them.
+fn ladders(meta: &Value) -> Result<Vec<Value>, String> {
+    let mut ladders = meta["ladders"].clone();
+    saving::ladder_lines(&mut ladders, &theta_postflop::save::own_name)?;
+    saving::ladder_players(&mut ladders, false);
+    Ok(ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect())
 }
 
 /// What each player has when the pot is lost and won, as the file says it and as this program pays it: a prize or a stack that went astray, or a payoff

@@ -2051,8 +2051,8 @@
             }
           },
           "ante": 0.0,
-          "accuracy": 0.0499302952,
-          "max_iterations": 1200,
+          "accuracy": 0.0,
+          "max_iterations": 80,
           "bunching": "none"
         },
         "cfr_variant": "dcfr-g4",

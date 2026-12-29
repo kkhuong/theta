@@ -1334,7 +1334,7 @@ navigation; being reworked by the GUI stream).
 Accuracy: solves stop at a target exploitability: % of the pot under chip EV (zero-sum), % of the two players'
 equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`).
 `resolve: true` solves the spot again from the start as the file
-has it, nodelocks, bonuses and a trusted read too (until 2026-12-26 the plain game, without a word); with `plain: true` the game alone. A file solved on another tree than its settings give in this version is refused with the first line that differs; `resolve: true` then solves
+has it, nodelocks, bonuses, a player model (since 2026-12-29 with its name), ladders and a trusted read too (until 2026-12-26 the plain game, without a word); with `plain: true` the game alone. A file solved on another tree than its settings give in this version is refused with the first line that differs; `resolve: true` then solves
 the settings alone and names in `file_info.notes` the nodelocks, bonuses and trusted read it did not take over. A `.theta` save records everything.
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
