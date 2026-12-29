@@ -171,7 +171,9 @@ pub fn all_refused(v: &Value, file: &str, passed: &[(&str, &str)], open: &mut dy
             Ok(()) => "passes".to_string(),
             Err(e) => {
                 let name = at.rsplit('.').next().unwrap_or(at).split('[').next().unwrap_or(at);
-                if e.contains(name) && e.contains(file) {
+                // (Not in the file's own path: a temporary folder's name has any letter, "x" among them.)
+                let said: Vec<&str> = e.split_whitespace().filter(|w| !w.contains(file)).collect();
+                if said.join(" ").contains(name) && e.contains(file) {
                     return;
                 }
                 format!("does not say what or where: {e}")

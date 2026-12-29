@@ -125,8 +125,8 @@ impl Contents {
         if let Some(i) = said.locks.iter().position(|l| !matches!(l.player, super::typed::Who::At(_))) {
             return Err(unread(format!("settings.locks[{i}].player: a player's number")));
         }
-        if said.locks.iter().any(|l| l.strategy.is_empty()) {
-            return Err(unread("settings.locks: a nodelock whose strategy names no action".into()));
+        if let Some(i) = said.locks.iter().position(|l| l.strategy.is_empty()) {
+            return Err(unread(format!("settings.locks[{i}].strategy: no action (as x, c, f, b50) is named")));
         }
         said.spot.check_words().map_err(|e| unread(format!("settings.spot.{e}")))?;
         Ok((said, notes))

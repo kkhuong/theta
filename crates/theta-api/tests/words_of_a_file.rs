@@ -56,7 +56,6 @@ fn three_players() {
         // Told, not refused: a file whose numbers this Theta counts otherwise opens, and says so.
         ("settings.results.", "compared with what is measured on opening"), ("settings.pot_worth.", "compared with what this Theta pays"),
         ("settings.inputs.payoffs.model.payouts[", "refused by the fingerprint: any prizes are possible ones"),
-        ("settings.locks[0].strategy.x: missing", "refused: a nodelock whose strategy names no action (of several, one that is gone is a lock of the rest)"),
         ("settings.inputs.tree.bets[", "refused by the fingerprint: another tree"),
         // As typed, to fill the form.
         ("settings.spot.bets.bet[0]: missing", "the sizes solved with are settings.inputs.tree's"),
@@ -72,8 +71,15 @@ fn a_nodelock_opens_with_the_players_name() {
     let file = dir.path().join("a.theta");
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
     let mut args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 5, "bunching": "none", "ante": 0,
-        "locks": [{"line": "x", "player": "BB", "strategy": {"x": "AA,KJ"}}, {"line": "", "player": "SB", "strategy": {"x": "KK"}, "until_iteration": 3}], "save": file});
+        "locks": [{"line": "x", "player": "BB", "strategy": {"x": "KJ", "b15": "AA"}}, {"line": "", "player": "SB", "strategy": {"x": "KK"}, "until_iteration": 3}], "save": file});
     call("postflop_solve_multiway", &args).unwrap();
+    // One action of several gone is a nodelock of the rest: not the one the numbers were solved with. As is a nodelock the settings leave out.
+    let (bytes, bad) = (std::fs::read(&file).unwrap(), dir.path().join("bad.theta"));
+    for change in [|l: &mut Vec<Value>| drop(l[0]["strategy"].as_object_mut().unwrap().remove("b15")), |l: &mut Vec<Value>| drop(l.remove(0))] {
+        std::fs::write(&bad, mangled::meta(&bytes, |m| change(m["settings"]["locks"].as_array_mut().unwrap()))).unwrap();
+        let e = call("postflop_load_multiway", &json!({"file": bad, "threads": 1})).unwrap_err();
+        assert!(e.contains("settings.locks: ") && e.contains("nodelock at 'x'"), "{e}");
+    }
     // (The second nodelock's time is over: its line is free in the numbers, and the file opens.)
     let spot = call("postflop_load_multiway", &json!({"file": file, "threads": 1})).unwrap()["spot"].clone();
     assert_eq!((&spot["locks"][0]["player"], &spot["locks"][1]["player"]), (&json!("BB"), &json!("SB")), "{spot}");
