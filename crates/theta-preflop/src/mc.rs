@@ -1425,6 +1425,10 @@ struct Worker {
 }
 
 pub struct McSolver {
+    /// Of the call that made the hand; its file has it, and a later call that names none deals with it ([`Self::run_seed`]).
+    pub seed: u64,
+    /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).
+    updates_unseen: u64,
     pub setup: HandSetup,
     pub valuation: Valuation,
     /// The tree in pre-order; node 0 is the root.
@@ -1515,7 +1519,7 @@ impl McSolver {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
+            McSolver { ev_sum: vec![0.0; n], seed: 1, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1667,7 +1671,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
 
     /// The deals of this solver, a warm-up's too.
@@ -1725,12 +1729,31 @@ impl McSolver {
     /// with several threads the hands a run deals depend on how the threads share the batches, so its sums are no
     /// test of the seed.
     pub fn run_seed(&self, seed: u64) -> u64 {
-        let updates: u64 = self.nodes.iter().filter_map(Node::decision).map(|d| d.store.visits.load(Ordering::Relaxed)).sum();
+        let updates = self.updates_for_a_file();
         match (updates, self.warm_up + self.iterations) {
             (0, 0) => seed,
             (0, deals) => Self::seed_after(seed, deals, SeedOf::Reset),
             _ => Self::seed_after(seed, updates, SeedOf::Run),
         }
+    }
+
+    /// The updates of all decisions, as they count them.
+    fn updates(&self) -> u64 {
+        self.nodes.iter().filter_map(Node::decision).map(|d| d.store.visits.load(Ordering::Relaxed)).sum()
+    }
+
+    /// The updates a file names beside the hand ([`Self::run_seed`]): a decision's own count is in single precision there, short of some above 16.7 million.
+    pub fn updates_for_a_file(&self) -> u64 {
+        match self.updates() {
+            0 => 0,
+            n => n.wrapping_add(self.updates_unseen),
+        }
+    }
+
+    /// The seed and the updates its file names, for a hand whose decisions are in it: it goes on with the deals it would have had without being closed.
+    pub fn set_drawn(&mut self, seed: u64, updates: u64) {
+        self.seed = seed;
+        self.updates_unseen = updates.wrapping_sub(self.updates());
     }
 
     /// `seed` for sampling that comes after `count`: another one for every count and every kind of it.

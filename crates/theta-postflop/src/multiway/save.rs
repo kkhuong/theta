@@ -285,7 +285,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         "storage": if game.packed { "16bit" } else { "f32" }, "sums": !game.last_iterate,
         "game": named(game, settings),
         // How it is solved: what a solve that goes on goes by.
-        "method": {"algorithm": game.algorithm.name(), "pruning": false, "answer": if game.last_iterate { "last iterate" } else { "average" }},
+        "method": {"algorithm": game.algorithm.name(), "pruning": false, "answer": if game.last_iterate { "last iterate" } else { "average" }, "random_state": (game.drawn != 0).then(|| format!("{:016x}", game.drawn))},
         "fingerprint": crate::save::with_the_list(&fingerprint(game, &list), &settings["inputs"]),
         // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24). `install` refuses a file without
         // it: a 3-way solve with suits reduced could be far from equilibrium and report a small gain.
@@ -737,6 +737,10 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         Ok(())
     })?;
     game.iterations = index.iteration();
+    game.drawn = match &index.meta["method"]["random_state"] {
+        Value::Null => 0,
+        v => v.as_str().filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(s, 16).ok()).filter(|n| *n != 0).ok_or("the state of the random numbers (method.random_state) cannot be read: the file is damaged")?,
+    };
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     game.notes.remarks = index.remarks.clone().unwrap_or_default();
     Ok(index)

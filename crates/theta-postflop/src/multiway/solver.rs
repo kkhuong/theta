@@ -287,6 +287,8 @@ pub struct Game {
     pub ctx: Ctx,
     pub root: Node,
     pub iterations: u32,
+    /// Where MCCFR's generator stands ([`Self::mccfr`]); its file has it, so that a solve goes on with the numbers it would have drawn. 0: nothing drawn yet.
+    pub drawn: u64,
     pub algorithm: Algorithm,
     pub action_nodes: usize,
     pub terminals: usize,
@@ -582,6 +584,7 @@ impl Game {
             },
             root,
             iterations: 0,
+            drawn: 0,
             algorithm: Algorithm::Dcfr,
             action_nodes: built.action_nodes,
             terminals: built.terminals,

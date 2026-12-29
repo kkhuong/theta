@@ -125,7 +125,7 @@ enum Command {
         /// With --threads 1: exact generator state, four integers.
         #[arg(long, value_delimiter = ',')]
         rng_state: Vec<u64>,
-        /// Default: 1; for a hand of the enumerated engine, the seed it was solved with.
+        /// Default: the seed the hand was solved with, where its file says it, else 1.
         #[arg(long)]
         seed: Option<u64>,
         /// Include per-class strategies and end nodes.

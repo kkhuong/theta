@@ -91,7 +91,7 @@ fn settings_text_of(path: &str) -> Option<String> {
 
 /// How the hand is sampled, as its file would say it.
 fn method_of(solver: &McSolver) -> Value {
-    json!({"sampling": solver.method()["sampling"], "boards_per_showdown": solver.runouts()})
+    json!({"sampling": solver.method()["sampling"], "boards_per_showdown": solver.runouts(), "seed": solver.seed})
 }
 
 /// Sets how the hand is sampled: as its file says (`theta_save::inputs::Method`), else the defaults.
@@ -595,9 +595,9 @@ impl Worker {
                     Ok((open(&path)?, written))
                 }
                 Source::Nash(mut args) => {
-                    // As the file-based way: `nash` writes the hand, which is then read from the file.
+                    // As the file-based way: `nash` writes the hand, which is then read from the file. (A .theta: an .hrcz does not hold how it was dealt.)
                     let target = work.clone().unwrap_or_else(|| {
-                        std::env::temp_dir().join(format!("theta-live-{}-{}.hrcz", std::process::id(), self.id)).to_string_lossy().into_owned()
+                        std::env::temp_dir().join(format!("theta-live-{}-{}.theta", std::process::id(), self.id)).to_string_lossy().into_owned()
                     });
                     args["save"] = json!(target);
                     let out = crate::call("nash", &args)?;

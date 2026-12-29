@@ -31,7 +31,7 @@ const PARTS: [(&str, &[&str]); 6] = [
     ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s", "check_every", "check_timing", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"]),
     ("/settings/results", &["ev", "mes", "exploitability", "largest_gain"]),
     ("/settings/pot_worth", &["won_by", "all_in_won_by"]),
-    ("/method", &["algorithm", "pruning", "answer"]),
+    ("/method", &["algorithm", "pruning", "answer", "random_state"]),
     ("/layout", &["chunks", "directory", "record", "numbers", "after_the_numbers", "order", "answer", "paths", "players", "hands"]),
 ];
 

@@ -104,7 +104,7 @@ fn solving_on_from_the_file_is_solving_on_without_closing() {
         let bytes = std::fs::read(solved(&d, "x.theta", &hand)).unwrap();
         let save = Save::read(std::io::Cursor::new(&bytes)).unwrap();
         let list = theta_save::inputs::Inputs::among(&save.settings).unwrap().unwrap();
-        let new = || theta_save::setup::monte_carlo(&list, None, None, Sampling::default(), Rng::new([5, 6, 7, 8])).unwrap();
+        let new = || theta_save::setup::monte_carlo(&list, None, None, Sampling::default(), 1, Rng::new([5, 6, 7, 8])).unwrap();
         // Open all the time, against saved and opened in between.
         let mut kept = new();
         kept.run(2000);

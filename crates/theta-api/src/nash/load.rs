@@ -19,7 +19,7 @@ pub struct LoadArgs {
     pub(super) runouts: Option<u32>,
     #[serde(default)]
     pub(super) rng_state: Option<[u64; 4]>,
-    /// None: a hand of the enumerated engine goes on with its own, one of the Monte Carlo engine with [`default_seed`].
+    /// None: a hand of the enumerated engine goes on with its own, one of the Monte Carlo engine too ([`LoadArgs::keep_method`]).
     #[serde(default)]
     pub(super) seed: Option<u64>,
     #[serde(default)]
@@ -246,6 +246,7 @@ impl LoadArgs {
         let (sampling, boards) = method_of(method);
         self.sampling = self.sampling.or(sampling);
         self.runouts = self.runouts.or(boards);
+        self.seed = self.seed.or(method["seed"].as_u64());
     }
 }
 

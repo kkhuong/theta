@@ -14,21 +14,24 @@ pub fn buckets(groups: Option<&AbstractionSet>) -> Box<dyn Buckets> {
     }
 }
 
-/// A hand dealt by the Monte Carlo engine. `script`: the tree's rules where they are a script's; `groups`: the card groups the list names ([`Inputs::groups`]).
-pub fn monte_carlo(list: &Inputs, script: Option<&Rules>, groups: Option<&AbstractionSet>, sampling: Sampling, rng: Rng) -> Result<McSolver, String> {
+/// A hand dealt by the Monte Carlo engine. `script`: the tree's rules where they are a script's; `groups`: the card groups the list names ([`Inputs::groups`]);
+/// `seed`: the call's, which the hand goes on with; `rng`: what its first deals are drawn from.
+pub fn monte_carlo(list: &Inputs, script: Option<&Rules>, groups: Option<&AbstractionSet>, sampling: Sampling, seed: u64, rng: Rng) -> Result<McSolver, String> {
     if list.engine()? != Engine::MonteCarlo {
         return Err("a hand of the enumerated engine".into());
     }
     let (setup, model) = list.hand()?;
     let r = list.rules(script)?;
-    match list.subtree()? {
+    let mut solver = match list.subtree()? {
         None => McSolver::with_postflop(setup, model, r.players_in_a_pot, &r.before, &r.after, r.check, buckets(groups), sampling, rng),
         Some(start) => {
             let groups = groups.ok_or("a postflop calculation without card groups")?;
             let stores = McSolver::subtree_stores([169, groups.num_buckets(1), groups.num_buckets(2), groups.num_buckets(3)]);
             McSolver::with_subtree(setup, model, r.players_in_a_pot, &r.before, &r.after, r.check, buckets(Some(groups)), sampling, rng, &list.line()?, start, stores)
         }
-    }
+    }?;
+    solver.seed = seed;
+    Ok(solver)
 }
 
 /// A hand of the enumerated engine, the folded players' cards as the list says. `seed`: of `cfr_plus`.

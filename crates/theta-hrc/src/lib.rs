@@ -220,6 +220,10 @@ fn solver(
         }
     }
     solver.notes = save.notes.clone();
+    if let Some(method) = save.settings.get(theta_save::inputs::METHOD).filter(|m| !m.is_null()) {
+        let number = |k: &str| method[k].as_u64().ok_or_else(|| format!("method: no {k}"));
+        solver.set_drawn(number("seed")?, number("updates")?);
+    }
     if save.settings.get(theta_save::inputs::KEY).is_some() {
         told.extend(compare::starts(&solver, &save.equities("eqpre"))?);
         told.extend(ends.told(&solver));

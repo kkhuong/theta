@@ -160,13 +160,38 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 |---|---|
 | the whole call but for `OF_THE_CALL` (files, device, threads, memory, handles): table, ranges, bets, payoffs, bunching, algorithm, low memory, nodelocks with their `until_iteration` | settings |
 | regrets, averages, iteration, predictions, nodelocks as set | records |
-| the random numbers of `mccfr` | no: a solve goes on with others (read in the code, not compared) |
+| where the random numbers of `mccfr` stand | `method.random_state` ("Random numbers" below) |
 
 Before the flop the file holds what the hand is built from (`settings.inputs`), the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `settings.method` (not in an `.hrcz`): a hand is sampled on
 the same way unless the call says another. The values of a realization or a leaf net are not in it, and sampling on is refused for such a hand. The file names the leaf nets, with their fingerprints (`inputs.flop_values.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
 **On opening** this Theta's starting values and values at the ends are compared with the file's (`theta-hrc/src/compare.rs`): a difference over a millionth is said with both numbers (`file_info.notes`), and the file's stay. With chip EV a lost rake shows at the ends only. A file opened decision by decision (`lazy`) is not compared.
 
 HRC's rules are in the file (`inputs.rules`): a postflop spot from a file goes by its own, also while a spot of the program's rules solves beside it. A hand before the flop goes by its file's too. A new solve and an `.hrcz` go by the program's (`--compat`, one for the whole program): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
+
+## Random numbers
+
+Everything that draws them and can end in a file or go on from one (the owner, 2026-12-29: a seed is kept wherever it is needed). `theta-api/tests/seeds.rs` compares going on from a file with never closing it, and fails for a source file that
+draws and is not in `theta-api/tests/seeds_sources.txt`.
+
+| What draws | In the file | Going on from it |
+|---|---|---|
+| Monte Carlo before the flop | `settings.method`: `seed` (the call's) and `updates` (of all decisions; each one's own count is in single precision) | every call starts a generator from the seed mixed with the updates, in an open session too: a file deals what the session's next call would have dealt, never the same hands again. A call's `seed` or `rng_state` wins for that call; the hand keeps its own. Several steps of one call on one thread draw from one generator: closing between them deals other hands. On several threads the hands depend on how the threads share them |
+| Monte Carlo below one decision | the same (`solve_branch`, `add_branch`) | the same; on several threads mixed with that decision's own count |
+| Monte Carlo on the GPU | the same | the same generator of keys, from the same mix (by the code, not compared here) |
+| rounds of a realization or a leaf net | nothing: such a hand is not dealt on | refused; from the start it is a new solve with the call's seed |
+| `cfr_plus` of the enumerated engine | the generator's state in the numbers, and the call's `seed` for a step that goes over to it | to the bit |
+| `mccfr`, three and more players | `method.random_state`: the generator's state (xorshift64, 16 hex digits) | to the bit: N iterations, saved and opened, M more are N + M |
+| folded hands counted by deals | `bunching.counted.deals` | nothing needed: 64 fixed streams, the same tables for the same number of deals |
+| rounding to 16 bits | nothing | nothing needed: made from the row's own numbers and the place in it |
+| player models | nothing | they draw nothing |
+| Play | its session has `seed` | every number is made from the seed and its place |
+| readings of a solved hand | nothing (`line_stats`, `bunching`, self-play, the trainer: their call has a seed) | they change no solve |
+| made-up inputs | the stacks that were made are what the hand holds | nothing needed |
+| training data | their own files name the seed (docs of datagen) | no saved spot |
+| names and keys | `id` | random on purpose |
+| checks and tests | nothing | nothing |
+
+An `.hrcz` holds no seed: a hand from one is dealt on from seed 1. After `reset` `all` an opened hand starts from its seed as a new solve does (in an open session the deals before the reset are mixed in).
 
 ## What may be refused
 

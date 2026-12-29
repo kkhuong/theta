@@ -229,7 +229,7 @@ impl Save {
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
         save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver, save.settings.get(inputs::KEY).unwrap_or(&Value::Null)));
-        save.settings[inputs::METHOD] = json!({"sampling": save.game["method"]["sampling"], "boards_per_showdown": solver.runouts()});
+        save.settings[inputs::METHOD] = json!({"sampling": save.game["method"]["sampling"], "boards_per_showdown": solver.runouts(), "seed": solver.seed, "updates": solver.updates_for_a_file()});
         Ok(save)
     }
 

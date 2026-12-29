@@ -403,7 +403,7 @@ pub(super) fn saved_schema() -> Value {
             "sampling": {"enum": ["plain", "explore", "pruned"], "description": "Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else pruned."},
             "runouts": {"type": "integer", "minimum": 1, "description": "As for nash: boards each showdown is valued over. Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else 8."},
             "rng_state": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
-            "seed": {"type": "integer", "description": "Left out: 1; for a hand of the enumerated engine (steps that go over to cfr_plus) that of the call that solved it."},
+            "seed": {"type": "integer", "description": "Left out: that of the call that solved the hand, where its file says it (a .theta), else 1. Mixed with what the hand has learnt, so that going on deals new hands."},
             "full": {"type": "boolean", "default": false, "description": "As for nash."},
             "save": {"type": "string", "description": "Write the hand, with what this call added, to this file: .hrcz (Monte Carlo only), or .theta / no extension for theta's format."},
             "raw": {
