@@ -858,7 +858,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
         let mut save = theta_save::Save::of_solver(&*solver, settings.clone())?;
         // (What the answer shows; `stale` says where they are of earlier strategies.)
         if let Some(ev) = earlier_ev.filter(|_| solver.iterations == 0) {
-            save.set_after(&ev);
+            save.set_after(ev);
         }
         if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
     };

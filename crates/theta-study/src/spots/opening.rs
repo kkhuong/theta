@@ -153,7 +153,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     let paid_otherwise = paid_otherwise(contents.pot_worth.as_ref(), &spot)?;
     let as_paid = paid_otherwise.is_none();
     spot.file_notes.extend(paid_otherwise);
-    if as_paid && full && !study && built.anywhere == false && was == now && spot.kept.stale.is_none() {
+    if as_paid && full && !study && !built.anywhere && was == now && spot.kept.stale.is_none() {
         spot.file_notes.extend(measured_otherwise(&contents.results, &spot));
     }
     if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.kept.locked.is_empty()) {

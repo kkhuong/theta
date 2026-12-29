@@ -2589,10 +2589,10 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<&str>)
         return Err(said::file_unreadable(path).text(format!("{path}: not a .theta file, or its first bytes are damaged")));
     }
     // (Before anything is built: without its settings a .cfr was compared with an empty session's tree and called damaged, until 2026-12-26.)
-    let meta = Some(cfr_settings(path)?);
-    let built = meta.as_ref().and_then(weight::noted);
+    let meta = cfr_settings(path)?;
+    let built = weight::noted(&meta);
     let mut unpruned = None;
-    let mut contents = contents::Contents::read(meta.as_ref().unwrap_or(&Value::Null), &Value::Null, path)?.0;
+    let mut contents = contents::Contents::read(&meta, &Value::Null, path)?.0;
     if let Some(a) = &mut contents.kept.typed {
         weight::keep(a, built.filter(|g| *g > 0));
         unpruned = weight::asked_in_vain(a);
@@ -2600,7 +2600,6 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<&str>)
     }
     let kept = contents.kept;
     if resolve_again {
-        let meta = meta.unwrap_or_default();
         let Some(typed) = kept.typed.clone().map(|a| SolveArgs { device: device.map(String::from), ..*a }) else { return Err(format!("{path}: no settings")) };
         let Target { aim, rule, .. } = kept.target;
         let goal = aim.goal(None, None, &typed.board);
@@ -2648,8 +2647,8 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<&str>)
         }
         said::file_unreadable(path).text(format!("loading {path}: {m}"))
     })?;
-    if let Some(m) = meta.as_ref().filter(|_| solved.is_some()) {
-        cfr_tree::check(&e, m, path)?;
+    if solved.is_some() {
+        cfr_tree::check(&e, &meta, path)?;
     }
     let (pot, stack, board) = read_params(&mut e)?;
     // The pot and the stack the tree was built with: Pio's text has whole chips only (a pot of 7.5 read as 0), and its `show_effective_stack` is the
@@ -2677,12 +2676,10 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<&str>)
     if let Some(w) = &weights {
         e.restore_bunching(w)?;
     }
-    // (What the settings of a .cfr say went through `meta` above: those of a file without them are refused there.)
-    let settings = meta.unwrap_or_default();
     let new = Spot::new(e, Kept { inputs, ..kept }, board, pot, stack)?;
     let mut spot = Spot { tree_stack, built, general, scale, payoffs, ..new };
     spot.file_notes.extend(unpruned);
-    spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
+    spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &meta)?;
     // Theta's own measure, as after a .theta: Pio's `calc_results` counts chips, knows no bunching weights and has three decimals of a chip (until
     // 2026-12-26 a pot of 5.5 solved to 0.008 % said 0.000 %).
     spot.results = spot_results(&mut spot)?;

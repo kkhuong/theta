@@ -142,7 +142,7 @@ impl Contents {
         let mut summary = summary::of(summary::Table { seats: call.seats.as_ref(), bunching: call.bunching.as_ref(), names, blinds: Some(blinds), ..Default::default() });
         if let Some((gain, pot)) = gain {
             let largest = self.results.largest_gain;
-            summary.accuracy = Some(json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)}));
+            summary.accuracy = Some(json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then_some(100.0 * largest / pot)}));
         }
         let v = theta_postflop::file_words::Caller::beside(self, Some(parsed.payoffs.clone()), None, parsed.inputs.rules(), summary);
         Ok(v)

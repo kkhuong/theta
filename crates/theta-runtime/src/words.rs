@@ -38,7 +38,10 @@ fn same(v: &Value, written: &Value, at: &str, beyond: &mut Vec<String>) -> Resul
             }
             a.iter().try_for_each(|(k, x)| match b.get(k) {
                 Some(y) => same(x, y, &under(at, k), beyond),
-                None => Ok(beyond.push(under(at, k))),
+                None => {
+                    beyond.push(under(at, k));
+                    Ok(())
+                }
             })
         }
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).enumerate().try_for_each(|(i, (x, y))| same(x, y, &format!("{at}[{i}]"), beyond)),
@@ -124,8 +127,7 @@ pub fn each_wrong(v: &Value, tell: &mut dyn FnMut(&str, &str, &Value)) {
             Value::String(_) => [("of another kind", json!(7)), ("impossible", json!("zzz"))].into_iter().for_each(|(what, x)| odd(what, x)),
             Value::Array(l) => {
                 odd("of another kind", json!("list"));
-                let ends = [Some(0).filter(|_| !l.is_empty()), Some(l.len().saturating_sub(1)).filter(|i| *i > 0)];
-                for i in ends.into_iter().flatten() {
+                for i in (0..l.len()).filter(|i| *i == 0 || i + 1 == l.len()) {
                     walk(&l[i], &format!("{at}[{i}]"), &mut |at, what, x| {
                         let mut l = l.clone();
                         l[i] = x.clone();
