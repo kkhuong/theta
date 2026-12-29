@@ -468,8 +468,11 @@ fn a_live_session_saves_and_opens() {
     same(&result(&first), &call("load", &with(json!({"path": path, "iterations": 5}), VIEW())).unwrap(), "load");
 }
 
+/// The line to an end, and who is in and what it pays.
+type PaidAt = (String, Vec<f64>);
+
 /// Every end of a Monte Carlo hand by its line: who is in and what it pays, as the answer has it.
-fn ends(v: &Value) -> Vec<(String, Vec<f64>)> {
+fn ends(v: &Value) -> Vec<PaidAt> {
     fn numbers(v: &Value, out: &mut Vec<f64>) {
         match v {
             Value::Array(l) => l.iter().for_each(|x| numbers(x, out)),
@@ -496,7 +499,7 @@ fn dealt_hand_comes_back(dir: &Path, name: &str, hand: &Value) -> Option<usize> 
             assert!(opened["file_info"].get("notes").is_none(), "{name}: {}: {hand}", opened["file_info"]["notes"]);
             let (a, b) = (ends(&solved), ends(&opened));
             paths = a.len();
-            let same = |(x, y): (&(String, Vec<f64>), &(String, Vec<f64>))| x.0 == y.0 && x.1.len() == y.1.len() && x.1.iter().zip(&y.1).all(|(p, q)| (p - q).abs() < 1e-3);
+            let same = |(x, y): (&PaidAt, &PaidAt)| x.0 == y.0 && x.1.len() == y.1.len() && x.1.iter().zip(&y.1).all(|(p, q)| (p - q).abs() < 1e-3);
             assert!(a.len() == b.len() && a.iter().zip(&b).all(same), "{name}: other ends: {hand}");
         }
     }
