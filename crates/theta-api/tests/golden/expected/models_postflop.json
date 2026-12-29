@@ -1039,7 +1039,8 @@
           "iterate_ms": "<masked>",
           "cold_restart": true,
           "exact_best_response": false,
-          "exact_best_response_refused": "the other player has decisions no lock fixes"
+          "exact_best_response_refused": "the other player has decisions no lock fixes",
+          "target_from": "the call's"
         },
         "results": {
           "game_value": {
@@ -1073,7 +1074,8 @@
         }
       },
       "text": [
-        "IP plays as inline: 3 decisions locked, 2 left free (no number); solved again"
+        "IP plays as inline: 3 decisions locked, 2 left free (no number); solved again",
+        "solved to 0.2 % for each player: the call's"
       ]
     },
     {
@@ -1900,7 +1902,7 @@
           "iterations": 0,
           "total_iterations": 40,
           "elapsed_ms": "<masked>",
-          "target_exploitability_pct": 0.5,
+          "target_exploitability_pct": 0.2,
           "accuracy_of": "largest gain",
           "converged": false,
           "cancelled": false,
@@ -2003,7 +2005,8 @@
           "exploitability_pct": 1.47913843e-6,
           "cancelled": false,
           "device": "cpu",
-          "exact_best_response": true
+          "exact_best_response": true,
+          "target_from": "the call's"
         },
         "results": {
           "game_value": {
@@ -2037,7 +2040,8 @@
         }
       },
       "text": [
-        "OOP plays as station: 5 decisions locked, 0 left free (no number); solved again"
+        "OOP plays as station: 5 decisions locked, 0 left free (no number); solved again",
+        "solved to 0.5 % for each player: the call's"
       ]
     },
     {

@@ -1835,7 +1835,7 @@
           "iterations": 0,
           "total_iterations": 96,
           "elapsed_ms": "<masked>",
-          "target_exploitability_pct": 0.5,
+          "target_exploitability_pct": 0.2,
           "accuracy_of": "largest gain",
           "converged": false,
           "cancelled": false,
@@ -1954,7 +1954,8 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "target_from": "the call's"
         },
         "results": {
           "game_value": {
@@ -1988,7 +1989,8 @@
         }
       },
       "text": [
-        "solved 20 more iterations: 0.163% of the pot exploitable on average (weaker side: in position, 0.270%)"
+        "solved 20 more iterations: 0.163% of the pot exploitable on average (weaker side: in position, 0.270%)",
+        "solved to 0.3 % for each player: the call's"
       ]
     },
     {
@@ -3730,7 +3732,8 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "target_from": "the call's"
         }
       },
       "text": [
@@ -3742,7 +3745,8 @@
         "  Bet 10 (50%)           35.3%   EV 9.816",
         "  Bet 20 (100%)           0.0%   EV -",
         "OOP 235.0 combos, EV 9.793, equity 0.528   IP 227.0 combos, EV 10.207, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 92.8% (P 20)   IP 108.0% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 92.8% (P 20)   IP 108.0% (P 20)",
+        "solved to 0.5 % for each player: the call's"
       ]
     },
     {
