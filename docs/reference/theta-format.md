@@ -115,7 +115,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 | `fingerprint` | SHA-256 of the game as built, its board too (saves.md). The rake in it, for any number of players: the fraction (f64), the cap in whole millionths of a chip (i64; no cap, or one of 1e9 chips and more: the largest i64), one byte 1 where pots won by a fold are raked; 17 zeros without a rake. Then the list: everything in `inputs` that changes an answer and is not in the game as built (saves.md, "The fingerprint") |
 | `storage`, `written_as`, `precision`, `contents` | what the numbers were solved in; what lies on the disk; "f32" or "strategy16"; "full" or "strategy" |
 | `isomorphic`, `dead_rivers`, `compressed` | suit twins left out; rivers no hand can tell apart merged; 16-bit rows |
-| `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept. "mccfr" (three and more) samples deals by xorshift64 (`a ^= a << 13; a ^= a >> 7; a ^= a << 17`), from 0x2545F4914F6CDD1D for a new solve and, for one that goes on at iteration n, from splitmix64's last steps on 0x2545F4914F6CDD1D xor n x 0x9E3779B97F4A7C15 (`run.rs`, `mccfr_seed`) |
+| `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept. `random_state` ("mccfr", three and more; else null): where its generator stands, 16 hex digits: xorshift64 (`a ^= a << 13; a ^= a >> 7; a ^= a << 17`), from 0x2545F4914F6CDD1D for a new solve |
 | `iteration`, `averaging`, `averages_restart` | iterations done; the power of t the averages are weighted by (null: none such); whether they start again |
 | `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
 | `incentives` | per decision `line` and `per_action`: chips added to each action |
@@ -123,7 +123,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 | `settings.pot_worth` | null (chip EV), or `won_by`: by the player who takes the pot with no more chips put in, then by player, what each has then (value); `all_in_won_by`: the same with everybody all-in, which shows a bounty (three and more: the others tie for what the winner cannot win). Two players: before rake; three and more: after it, at a showdown. Compared on opening: a difference over a millionth is said |
 | `settings.locked`, `.held` | lines of the decisions nodelocked; of those held as they were |
 | `settings.locked_by_commands` | lines of the decisions locked by a PioSolver command only (`lock_node`, `lock_line`, `combo_lock_node`); the locks themselves are in the records, as every nodelock |
-| `settings.played_as_model` | `{"player": "OOP", "fit": "folds"}`: the player whose decisions a player model holds (they are among `locked_by_commands`) and how its numbers were fitted (`folds`, `ev` or `scale`, docs/reference/models.md); null: no model. Never the model's name. Not in files from before 2026-12-28, whose models were scaled |
+| `settings.played_as_model` | `{"player": "OOP", "fit": "folds", "name": "..."}`: the player whose decisions a player model holds (they are among `locked_by_commands`) and how its numbers were fitted (`folds`, `ev` or `scale`, docs/reference/models.md); null: no model. `name`: what the model is called ("player model": it has no name), never where it came from. Not in files from before 2026-12-28, whose models were scaled |
 | `settings.stale` | false, or why the numbers are not yet solved after a nodelock |
 | `settings.ladders` | exploit ladders with their results, as `postflop_ladder` answers |
 | `settings.target` | of the last solve: `accuracy_pct` (% of the pot, or of what it is worth), `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it) or "mean gain" (when the mean of the two is: by choice, and Pio's algorithms), `max_iterations`, `time_limit_s`, `reached_pct` (where it ended, by that rule; null: no iteration was done, or a lock of Pio's commands makes the number say nothing); `check_every`: iterations between two looks at the accuracy, or `part_of_those_done` within `least` and `most`; `check_timing`: "predict" (looks before the target can be met are left out) or "fixed"; `spike_guard`, `spike_grace` (more iterations, as a part of the limit, where a last iterate spikes at the end). A solve that goes on goes by all but the time limit where the call names nothing. A file without `accuracy_pct`, `accuracy_of` or `max_iterations` is refused |
@@ -145,7 +145,7 @@ Filled in by: **C** the call, as it is; **D** a default of Theta's where the cal
 | `version` | 1: of this list | T |
 | `poker_game`, `betting` | the cards: "holdem"; how bets are made: "no_limit". One value each today; a file with another is of a game this Theta does not solve, and says which, before anything else of the list is read. In the `fingerprint` | T |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced). The file decides, not the program that opens it | D |
-| `algorithm` | "monte_carlo". ("fictitious_play", "cfr_plus": the enumerated engine, whose hands are built from the same list and saved in no file) | D |
+| `algorithm` | "monte_carlo"; "fictitious_play", "cfr_plus": the enumerated engine (every deal counted), whose numbers are under `enumerated` below | D |
 | `table.stacks` | by seat, chips, before blinds and antes | C |
 | `table.big_blind`, `.small_blind`, `.ante`, `.splash` | chips; `splash`: dead money in the pot before the deal. An ante of null is refused | C; D: `splash` (0) |
 | `table.ante_type` | "every_player"; the big blind for all: "big_blind_ante_first", "big_blind_blind_first" (which of the two is paid first by a short stack). Null where there is no ante, now or at FGS's next level, and nobody named the big blind for it; with an ante, null is refused | C |
@@ -163,7 +163,7 @@ Filled in by: **C** the call, as it is; **D** a default of Theta's where the cal
 | `folded_cards` | "dealt": everybody has cards. (Enumerated engine: "drawn" from the folding ranges, "in_the_deck") | D |
 | `flop_values` | null: a flop is worth what the tree plays. Else "realization" or "leafnet" (`type`): `rounds`, `round_iterations` (deals), `nodelocks_in_rounds`, `flops`, `bets` (% of the pot), `target_pct` (% of the pot), `accuracy_of` (as in a postflop file's `target`; left out where it is "mean gain", so that Theta from before 2026-12-28 opens the file), `max_iterations`, `min_frequency` (share of the deals), `floor` (weight), `damping`, `max_spots`, `smooth`, `average`, `icm`, `tournament`, `three_way`, and the leaf `nets` (null: none): `of_two` (null, or `name`: "chip", "tournament", "icm", and `fingerprint`), `of_three` (the same; `name`: "chip") | C, D; `nets`: T |
 
-**The tree itself is in the file** and is what opens, with branches added since; `tree` says what it was grown from. **Trust the read** (a player model) is for the enumerated engine: no file holds it.
+**The tree itself is in the file** and is what opens, with branches added since. Each end says the street it is on (its `street` byte: 16 and the street, 0 to 3; 255: not known, a hand from an `.hrcz`): the actions do not tell where the last streets are dealt without a decision, and a rake that asks for a flop needs it. It is in the fingerprint; `tree` says what it was grown from. **Trust the read** and player models are for the enumerated engine: `enumerated` below.
 
 **The checksum of the card groups.** A strategy is kept by the number of its group: other groups under the same numbers would give every number to other hands. A table's name is the SHA-256 of its numbers in HRC's layout (per canonical board in ascending order the group of each hand without a
 card of the board, 16 bits, little-endian), checked when it is loaded; `checksum` (a calculation from a later street) is the SHA-256 over every street from the first on, every board that can come (later cards ascending), every player who can still act and every hand: the group, 32 bits, little-endian, -1 for
@@ -172,9 +172,12 @@ a hand the board blocks. A file made with others is refused in words. The tables
 | Beside `inputs` | What |
 |---|---|
 | `settings.fingerprint` | SHA-256 of the hand as built and of what the list says beside: payoffs, card groups, `folded_cards`, `flop_values` ([saves.md](saves.md)). Null: a file made from an `.hrcz` |
-| `settings.method` | `sampling` ("plain", "explore", "pruned"), `boards_per_showdown`: how it is dealt on unless the call says otherwise. Null: a file of HRC's |
+| `settings.method` | `sampling` ("plain", "explore", "pruned"), `boards_per_showdown`, `seed` (of the call that made the hand): how it is dealt on unless the call says otherwise. `updates`: of all decisions so far, mixed into the seed so that going on deals new hands ([saves.md](saves.md), "Random numbers"). Null: a file of HRC's |
 | `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form. **Nothing opens or solves by it** |
 | `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing sampled since the strategies were last reset or changed). Chip EV: chips times `parts_of_a_chip` / 100 (so chips, for a hand counted in 1/100); else the prizes' unit. The values at the ends, the regrets and the sums of values are in the same unit: plain chips would move one end in eight by a rounding of the single precision they are stored in. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
+
+**The numbers of a decision** are in single precision. A row that resets have made smaller than that holds (each scales what was learnt by 1e-20) is written larger, by a power of two: only the proportions of such a row mean anything, and one new deal outweighs it.
+A row's regrets go with their weight. No other kind of file narrows its numbers: a postflop file has them as the solve's storage holds them, `enumerated` in double precision, and strategies in 16 bits are fractions of each hand's own total.
 
 **The values of FGS's next hands** (`next_hands`, at the top of the file's words; absent: there are none, or an older Theta wrote the file). What every hand that can follow this one is worth to each player, to the bit, as the solve had it: opening the file simulates none of them again.
 
@@ -187,6 +190,27 @@ a hand the board blocks. A file made with others is refused in words. The tables
 The frame, per hand in 64-bit little-endian words: players, 1 where nobody posts the small blind, the number of words of the bounties; the stacks (i64, parts of a chip); the bounties (f64: none, one amount, or one per seat and the factor); the values (f64). As byte planes: every first byte of the words, then every second, ...
 Only the hands right after this one are there: nothing asks for a later one once they are known. They are used where `worked_out_from` is what this Theta would work them out from, whatever computed them (processor or GPU); else, or where they are damaged, they are worked out again and `file_info.notes` says so and why.
 A file without them opens as ever and has them once it is saved again. An older Theta opens a file with them, names the field (`file_info.not_known_here`) and works them out. A viewer save and an `.hrcz` have none.
+
+**A hand of the enumerated engine** (`enumerated`, at the top of the file's words; absent: a hand of the Monte Carlo engine). List, tree, fingerprint, summary, notes and `next_hands` are those of every hand before the flop; no node
+has a record. All numbers of the solve lie in frames of their own in double precision: such a file answers as the solve did and goes on as if it had never been closed, to the bit.
+
+| Field of `enumerated` | What |
+|---|---|
+| `iterations` | done, also those before the file |
+| `seed` | of the call that made the hand: a later step that goes over to "cfr_plus" draws by it unless it names one (what "cfr_plus" draws next is in the numbers) |
+| `accuracy` | `gains`: by seat, what the best response gains (unit of `state.eqpre`); `largest_gain`; `accuracy_of`: "largest gain". A solve of this engine runs its iterations out: there is no target |
+| `nodelocks` | words: `line` of each decision with a nodelock, `actions` by their place. The locks themselves are in the numbers |
+| `trusted_read` | null, or `trust` (0 to 1) and `seats` (places in the list). The reads and the free strategies are in the numbers |
+| `player_models` | null, or what the answer says under `models`: per seat `kind` and evidence, per decision what was used. `model` is its name ("player model": it has none), never where it came from |
+| `at`, `frames` | the place of the first frame; per frame its length and that unpacked: a million bytes of 64-bit little-endian words as byte planes, one zstd frame each |
+| `sha256` | of the list, the fingerprint, `state`, the words above and the frames: a setting changed alone, or another hand's numbers, are refused |
+
+`state.eqpost` is each seat's EV. The order of the words is that of `theta-preflop/src/nash/state.rs`, which writes and reads them in one walk: the algorithm's own state (iteration, step or decay, the generator of "cfr_plus"), the trusted
+read, then node by node, each before its children: of a decision its strategy, nodelocks, step state or regrets, read and free strategy, the folded players' weights; of an end its values, the running sums of how often it is reached and
+the folded ranges its table was made from. The sums are stored because every iteration adds its changes to them: added up again from the strategies they differ in the last bits. Opening compares the ends, the starting values, the EVs and the
+gains with what this Theta works out; a difference over a millionth is said with both numbers, and the file's stay. A file with a tree script's tree opens; the script is not in it.
+Such a file has one precision. An `.hrcz` cannot hold it, and operations that walk the records of a Monte Carlo hand (`line_stats`, `bunching`, self-play, a postflop calculation) refuse it by name; `load`, live sessions, `pio_export`, `json_export`,
+`convert` to `.theta`, `hand_config` and `bubble_factors` read it. The continuation model's table is worked out again on opening (it follows from the list).
 
 ## What cannot be changed later
 

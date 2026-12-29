@@ -290,6 +290,35 @@ fn river_spot(handle: &str) {
     })).unwrap();
 }
 
+/// The model's name goes with the file and is shown when it is opened; where it came from does not; a file saved again keeps it.
+#[test]
+fn a_file_knows_the_model_by_its_name() {
+    let td = TempDir::new("model-names");
+    river_spot("named");
+    let call = |op: &str, a: Value| theta_api::call(op, &a).unwrap_or_else(|e| panic!("{op}: {e}")).json;
+    for (i, (name, shown)) in [(json!("Hero's\u{7} pool"), json!("Hero's pool")), (Value::Null, Value::Null)].into_iter().enumerate() {
+        let mut profile = json!({"source": {"path": "a source"}, "postflop": {"any": {"fold_to_bet": 0.4}}});
+        if !name.is_null() {
+            profile["name"] = name;
+        }
+        call("postflop_play_as_model", json!({"handle": "named", "model": profile, "player": "ip", "max_iterations": 20}));
+        let (one, two) = (td.file(&format!("{i}a.theta")), td.file(&format!("{i}b.theta")));
+        call("postflop_save", json!({"handle": "named", "save": one}));
+        let mut from = one;
+        for next in [Some(two), None] {
+            let opened = call("postflop_load", json!({"file": from, "handle": "opened"}));
+            let model = call("postflop_locks", json!({"handle": "opened"}))["model"].clone();
+            assert_eq!((&model["model"], &model["from_file"], &model["player"]), (&shown, &json!(true), &json!("IP")), "{model}");
+            let said = opened.to_string();
+            assert!(said.contains(if shown.is_null() { "plays as a player model here" } else { "Hero's pool" }) && !said.contains("a source"), "{said}");
+            if let Some(next) = next {
+                call("postflop_save", json!({"handle": "opened", "save": next}));
+                from = next;
+            }
+        }
+    }
+}
+
 #[test]
 fn play_as_model_locks_and_trust_reads_it() {
     let h = "model-test-river";

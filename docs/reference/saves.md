@@ -19,7 +19,8 @@ No path, serial number, user name or computer name is ever written into a `.thet
 **Everything in a `.theta` file is named**, also where it is today's default: opening a file asks no default of the program. A two-player file holds what the spot was BUILT FROM (`inputs`, below), not the call that led to it; a solve is built from the same thing. A hand before the flop too ([theta-format.md](theta-format.md)). (3+ way
 files and the settings beside a `.cfr` still hold the call: "Not done yet".) The meta's `game` says it in words; `storage` is what the numbers were solved in, `written_as` what lies on the disk.
 
-**Files from before the first release do not open** ("saved by a Theta from before the first release: solve the spot again"), and every release opens every file since the first public one (the owner, 2026-12-26).
+**Files from before the first release do not open** ("saved by a Theta from before the first release: solve the spot again"), and every release was to open every file since the first public one (the owner, 2026-12-26). The format is not frozen yet, though (the owner, 2026-12-29):
+**files from before 2026-12-29 are refused where they lack what a solve needs to go on as it was**: a hand before the flop without its seed or the streets its lines end on, a solve by `mccfr` without the state of its random numbers. The words say the way out: solve again, or for a Monte Carlo hand by an `.hrcz` made with the older Theta. All other files after the flop open as before.
 
 | File | It says | Written by | Opened by |
 |---|---|---|---|
@@ -121,6 +122,10 @@ hand or a report is saved again. Damaged ones are said and close nothing. No ope
   Its EVs, accuracy and gains are Theta's own measure, in payout units under ICM and bounties (until 2026-12-26 such a spot showed chips as payouts, an accuracy of
   several hundred % of the pot and no gain).
 
+**A hand of the enumerated engine** (push/fold and other preflop trees with every deal counted; [theta-format.md](theta-format.md), `enumerated`) goes on exactly: `load` with `iterations` or `steps` gives the answer the first call
+would have given with as many more, to the bit, on the same device (the GPU's three-way sums are not the CPU's to the bit). `crates/theta-api/tests/exact_saves.rs` compares both for every payoff, bunching, nodelocks,
+player models and trust the read, and changes every setting of the file alone.
+
 ## A spot's own file, read back in the same session
 
 Set aside for want of memory, or copied for a ladder, a spot is still its user's running spot. The file says nothing of the machine, so `opening::read_back` takes that from the open spot:
@@ -149,19 +154,45 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | the inner counters of Pio's v4 algorithms (`auto`, `v4_large`, `v4_small`) | **no, said** | **no, said** |
 | what `upi` commands set besides | **no, said**; such a spot is not set aside for want of memory | **no, said** |
 | who plays as a player model and how it was fitted (since 2026-12-28): said on opening; its nodelocks stay as saved, also when the spot is solved on | `played_as_model` | no |
-| the undo list of nodelocks, the name of a player model | no: they change no answer | no |
+| the name of a player model | `played_as_model.name`; before the flop `enumerated.player_models` | no |
+| the undo list of nodelocks | no: they change no answer | no |
 
 | Three or more | In the file |
 |---|---|
 | the whole call but for `OF_THE_CALL` (files, device, threads, memory, handles): table, ranges, bets, payoffs, bunching, algorithm, low memory, nodelocks with their `until_iteration` | settings |
 | regrets, averages, iteration, predictions, nodelocks as set | records |
-| the random numbers of `mccfr` | no: a solve goes on with others (read in the code, not compared) |
+| where the random numbers of `mccfr` stand | `method.random_state` ("Random numbers" below) |
 
 Before the flop the file holds what the hand is built from (`settings.inputs`), the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `settings.method` (not in an `.hrcz`): a hand is sampled on
 the same way unless the call says another. The values of a realization or a leaf net are not in it, and sampling on is refused for such a hand. The file names the leaf nets, with their fingerprints (`inputs.flop_values.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
 **On opening** this Theta's starting values and values at the ends are compared with the file's (`theta-hrc/src/compare.rs`): a difference over a millionth is said with both numbers (`file_info.notes`), and the file's stay. With chip EV a lost rake shows at the ends only. A file opened decision by decision (`lazy`) is not compared.
 
 HRC's rules are in the file (`inputs.rules`): a postflop spot from a file goes by its own, also while a spot of the program's rules solves beside it. A hand before the flop goes by its file's too. A new solve and an `.hrcz` go by the program's (`--compat`, one for the whole program): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
+
+## Random numbers
+
+Everything that draws them and can end in a file or go on from one (the owner, 2026-12-29: a seed is kept wherever it is needed). `theta-api/tests/seeds.rs` compares going on from a file with never closing it, and fails for a source file that
+draws and is not in `theta-api/tests/seeds_sources.txt`.
+
+| What draws | In the file | Going on from it |
+|---|---|---|
+| Monte Carlo before the flop | `settings.method`: `seed` (the call's) and `updates` (of all decisions; each one's own count is in single precision) | every call starts a generator from the seed mixed with the updates, in an open session too: a file deals what the session's next call would have dealt, never the same hands again. A call's `seed` or `rng_state` wins for that call; the hand keeps its own. Several steps of one call on one thread draw from one generator: closing between them deals other hands. On several threads the hands depend on how the threads share them |
+| Monte Carlo below one decision | the same (`solve_branch`, `add_branch`) | the same; on several threads mixed with that decision's own count |
+| Monte Carlo on the GPU | the same | the same generator of keys, from the same mix (by the code, not compared here) |
+| rounds of a realization or a leaf net | nothing: such a hand is not dealt on | refused; from the start it is a new solve with the call's seed |
+| `cfr_plus` of the enumerated engine | the generator's state in the numbers, and the call's `seed` for a step that goes over to it | to the bit |
+| `mccfr`, three and more players | `method.random_state`: the generator's state (xorshift64, 16 hex digits) | to the bit: N iterations, saved and opened, M more are N + M |
+| folded hands counted by deals | `bunching.counted.deals` | nothing needed: 64 fixed streams, the same tables for the same number of deals |
+| rounding to 16 bits | nothing | nothing needed: made from the row's own numbers and the place in it |
+| player models | nothing | they draw nothing |
+| Play | its session has `seed` | every number is made from the seed and its place |
+| readings of a solved hand | nothing (`line_stats`, `bunching`, self-play, the trainer: their call has a seed) | they change no solve |
+| made-up inputs | the stacks that were made are what the hand holds | nothing needed |
+| training data | their own files name the seed (docs of datagen) | no saved spot |
+| names and keys | `id` | random on purpose |
+| checks and tests | nothing | nothing |
+
+An `.hrcz` holds no seed: a hand from one is dealt on from seed 1. After `reset` `all` an opened hand starts from its seed as a new solve does (in an open session the deals before the reset are mixed in).
 
 ## What may be refused
 
@@ -239,7 +270,8 @@ in every file; nothing is guessed, and what is not known is null:
 |---|---|
 | a payout structure's name and notes in a hand from HRC | as they were typed (`settings.hrc`), in a `.theta` and an `.hrcz` |
 | a report's `title`, a ladder's `name` | as the user typed it: a label they chose, and the operation's description says that others read it. No title typed: null in the file, shown as the file's name of the day |
-| a player model's name and source | "player model" |
+| a player model's name (the owner, 2026-12-29: files go between students and coaches) | as it is, before and after the flop: one line of 100 letters at most, without control characters; "player model" for one without a name. It is no part of the fingerprint. A report's file has "player model" |
+| where a player model came from (its file, folder, VAULT query) | never |
 | hand histories (My Hands) | never: they make a spot's ranges and stacks, not its text |
 
 ## A tree larger than the memory here
@@ -276,7 +308,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | the same file, `a_nodelocked_file_settles_where_the_cpu_does` | a nodelocked file solved on until it is settled, on a GPU and on the CPU: the same value, within both gains. A device is compared with the CPU there and not after a few iterations, where a last iterate still jumps |
 | `theta-api/tests/changed_defaults.rs` | a program with every default another opens and solves on two-player files without a difference; every field of `inputs` is needed, and used; HRC's rules by the file; hands in another order, other payoffs, another game |
 | `round_trip_tests.rs`, `a_line_names_the_same_decision_on_a_later_street` | bonuses and nodelocks come back to their decision where a bet's size on the street is another's over all streets |
-| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`) open for ever; one of each kind from before the first release is refused in plain words; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
+| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`) open; a hand from before 2026-12-29 is refused with the way out; one of each kind from before the first release is refused in plain words; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
 | `theta-postflop`, `check_lock_saves` | a nodelocked 3-way solve of a GPU kernel (CubeCL: `gpu3_cubecl_nodelocked_solves_open_as_saved`, on software Vulkan with `THETA_GPU3_DF=0`; Metal: `gpu3_nodelocked_solves_open_as_saved`), saved, opened, solved on by the CPU and the device: to the bit |
 | `theta-api/tests/preflop_mc_gpu.rs`, `a_nodelocked_hand_of_the_device_opens_with_its_nodelocks` | a preflop hand nodelocked and dealt on the device (the kernel's safe twin), as `.theta` and `.hrcz`: read and sampled on, the nodelocks held |
 | `spots/pio_lock_tests.rs` | nodelocks (part of a range, one suit, a whole decision) x every algorithm: held while it solves, through a `.theta` and a `.cfr`, solved on; the solve around them gets accurate |
@@ -305,7 +337,7 @@ Not covered: a file set aside by one program version and read by another of the 
 - **A default** that decides the game is a line of `theta-study/src/defaults.rs`, with another value for the tests. **Something new that a two-player spot is built from** does not compile until `resolved.rs` has it; `changed_defaults.rs` then asks whether it is needed and used.
 - **A new storage, tree shape or bunching method:** its word in the file (`Game::storage_name`, `Built`), its row in `round_trip_tests.rs`.
 - **A change of the format:** first `node tests/data/saves/make.mjs OLD_PROGRAM tests/data/saves/<day>` with the program from before it, with a line in `make.mjs` for each shape that is new
-  since the last time. The files are never written again. New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
+  since the last time. The files are not written again, but where a change refuses the older ones on purpose (2026-12-29: the hands before the flop; one old one stays in `before-2026-12-29`). New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
   needs a new `VERSION`.
 - **One solver for any number of players:** the two postflop writers and the two openers become one. What each file says is the table above; the 3-way file still leaves
   `low_memory` and the bunching to its settings, which should be said in the file then.

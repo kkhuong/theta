@@ -19,8 +19,9 @@ pub struct LoadArgs {
     pub(super) runouts: Option<u32>,
     #[serde(default)]
     pub(super) rng_state: Option<[u64; 4]>,
-    #[serde(default = "default_seed")]
-    pub(super) seed: u64,
+    /// None: a hand of the enumerated engine goes on with its own, one of the Monte Carlo engine too ([`LoadArgs::keep_method`]).
+    #[serde(default)]
+    pub(super) seed: Option<u64>,
     #[serde(default)]
     pub(super) full: bool,
     #[serde(default)]
@@ -75,6 +76,19 @@ pub struct LoadArgs {
 
 
 impl LoadArgs {
+    /// What only a hand of the Monte Carlo engine takes is refused for one of the enumerated engine, by its name.
+    pub(super) fn refuse_monte_carlo(&self) -> Result<(), String> {
+        let given = [
+            ("sampling", self.sampling.is_some()), ("runouts", self.runouts.is_some()), ("rng_state", self.rng_state.is_some()), ("reset", self.reset != ResetArg::None),
+            ("runout", self.runout.is_some()), ("add_branch", self.add_branch.is_some()), ("solve_branch", self.solve_branch.is_some()), ("target_ci", self.target_ci.is_some()),
+            ("save_viewer", self.save_viewer.is_some()),
+        ];
+        match given.iter().find(|g| g.1) {
+            Some((name, _)) => Err(format!("{name}: for hands of the monte_carlo engine; this file is of the enumerated engine (every deal counted)")),
+            None => Ok(()),
+        }
+    }
+
     /// The options of the run `load` does; `pre_hand` is the file's equity before the hand.
     /// Takes what it needs: the sampling, the reset and the runout stay.
     pub(super) fn options(&mut self, pre_hand: Vec<f64>) -> Result<McOptions, String> {
@@ -86,7 +100,7 @@ impl LoadArgs {
             sampling: self.sampling.unwrap_or_default(),
             runouts: self.runouts,
             rng_state: self.rng_state,
-            seed: self.seed,
+            seed: self.seed.unwrap_or_else(default_seed),
             max_active: None,
             check: CheckRules::default(),
             full: self.full,
@@ -123,6 +137,9 @@ impl LoadArgs {
 pub fn load(a: LoadArgs) -> Result<Output, String> {
     use theta_save::{Body, Save};
     let _building = crate::control::building();
+    if exact::is_one(&a.path) {
+        return exact::load(a);
+    }
     if let Some(id) = a.node {
         return branch::one_node(&a.path, id);
     }
@@ -148,10 +165,16 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
                             "locked": d.locked.iter().map(|(action, f)| json!({"action": action, "frequencies": f})).collect::<Vec<_>>(),
                         })),
                     }),
-                    Body::End { data } => json!({
-                        "type": "end", "parent": node.parent, "actions": actions,
+                    Body::End { data, street } => {
+                        let mut end = json!({ "type": "end", "parent": node.parent, "actions": actions,
                         "data": data.as_ref().map(|d| json!({"rows": d.rows, "values": d.values})),
-                    }),
+                        });
+                        // (HRC's files do not say it.)
+                        if let Some(street) = street {
+                            end["street"] = json!(street);
+                        }
+                        end
+                    }
                 }
             })
             .collect();
@@ -229,6 +252,7 @@ impl LoadArgs {
         let (sampling, boards) = method_of(method);
         self.sampling = self.sampling.or(sampling);
         self.runouts = self.runouts.or(boards);
+        self.seed = self.seed.or(method["seed"].as_u64());
     }
 }
 

@@ -189,3 +189,19 @@ fn a_list_answers_for_its_hand() {
         assert!(fault.code == Code::FileVersion && fault.fix.as_ref().unwrap().contains(fix), "version {version}: {:?}", fault.fix);
     }
 }
+
+/// Bounties that grow are one for each player of the table, under every model that has them.
+#[test]
+fn a_list_has_one_bounty_per_player() {
+    let bounty = || Some(Bounty::Progressive { bounties: vec![1.0, 2.0, 3.0], factor: 0.25 });
+    let mtt = EquityModel::MttIcm { payouts: vec![50.0, 30.0], other_stacks: vec![7.0], bounty: bounty(), other_bounty: 2.0, method: theta_preflop::mtt_de::MttMethod::De };
+    for model in [EquityModel::Icm { payouts: vec![50.0, 30.0], bounty: bounty() }, mtt, fgs(0)] {
+        let list = list_of(&hand(), &model, &[]).unwrap().to_value().unwrap();
+        Inputs::parse(&list).unwrap();
+        for bounties in [json!([]), json!([1.0, 2.0]), json!([1.0, 2.0, 3.0, 4.0])] {
+            let mut v = list.clone();
+            v["payoffs"]["bounty"]["bounties"] = bounties.clone();
+            assert!(Inputs::parse(&v).unwrap_err().contains("one per player"), "{model:?}: {bounties}");
+        }
+    }
+}

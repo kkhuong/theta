@@ -787,10 +787,17 @@ pub(super) fn one_node(path: &str, id: usize) -> Result<Output, String> {
                 "locked": d.locked.iter().map(|(action, f)| json!({"action": action, "frequencies": f})).collect::<Vec<_>>(),
             })),
         }),
-        Body::End { data } => json!({
+        Body::End { data, street } => {
+                        let mut end = json!({
             "id": id, "nodes": viewer.len(), "type": "end", "parent": node.parent, "actions": actions,
             "data": data.as_ref().map(|d| json!({"rows": d.rows, "values": d.values})),
-        }),
+                        });
+                        // (HRC's files do not say it.)
+                        if let Some(street) = street {
+                            end["street"] = json!(street);
+                        }
+                        end
+                    }
     };
     let text = serde_json::to_string_pretty(&json).unwrap_or_default();
     Ok(Output { json, text })

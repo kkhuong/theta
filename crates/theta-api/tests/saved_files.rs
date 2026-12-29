@@ -1,4 +1,4 @@
-//! Files other days' thetas wrote (`data/saves/<day>`, made by `make.mjs` there) open for ever and give what the program that wrote them read; and
+//! Files other days' thetas wrote (`data/saves/<day>`, made by `make.mjs` there) open and give what the program that wrote them read; and
 //! the 3-way and 4-way saves of today go through a round trip in every storage. The 2-way ones do in theta-study's `round_trip_tests`, with the
 //! devices; a preflop hand's in `native_saves.rs`, `golden_formats.rs` and `mc_load_seed.rs`. docs/reference/saves.md lists what belongs where.
 
@@ -34,6 +34,15 @@ fn files_from_before_the_first_release_are_refused_in_plain_words() {
         let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
         assert!(e.contains("before the first release: solve the spot again") && plain.contains("older version"), "{file}: {e} / {plain}");
     }
+}
+
+/// A hand before the flop that a Theta from before 2026-12-29 wrote: without its seed and the streets of its ends. (The other kinds are made in `exact_saves.rs`.)
+#[test]
+fn a_hand_from_before_the_seed_was_kept_says_the_way_out() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2026-12-29/preflop.theta");
+    let e = call("load", &json!({"path": file})).unwrap_err();
+    let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+    assert!(e.contains("saved by an earlier Theta, before files kept the seed") && e.contains("solve the hand again, or convert it with that Theta to .hrcz") && plain.contains("older version"), "{e} / {plain}");
 }
 
 #[test]

@@ -9,6 +9,7 @@
 //! that reads or writes HRC's files or HRC's settings is the compatibility crate theta-hrc (refactor
 //! phase 3), which builds on this one; this crate does not depend on it.
 
+pub mod enumerated;
 mod fingerprint;
 pub mod groups;
 pub mod inputs;
@@ -68,6 +69,8 @@ pub enum Body {
     },
     End {
         data: Option<EndData>,
+        /// The street the hand is on when it ends, those dealt without a decision counted. None: from a file of HRC's, which does not say.
+        street: Option<u8>,
     },
 }
 
@@ -91,6 +94,8 @@ pub struct Save {
     pub game: Value,
     /// FGS's values of the next hands, or why those in the file cannot be read; None: there are none (an `.hrcz` has no place for them).
     pub next_hands: next_hands::Kept,
+    /// Every number of a hand of the enumerated engine, whose nodes then have none; None: a hand dealt by the Monte Carlo engine.
+    pub enumerated: Option<enumerated::Exact>,
 }
 
 /// `pX`: kind in the low byte, then street (3 bits), all-in (1 bit) and
@@ -157,7 +162,7 @@ pub fn node_data_len(node: &SavedNode) -> usize {
         Body::Decision { data: Some(d), .. } => {
             4 * (d.values.len() + d.locked.iter().map(|(_, f)| 1 + f.len()).sum::<usize>())
         }
-        Body::End { data: Some(d) } => 4 * d.values.len(),
+        Body::End { data: Some(d), .. } => 4 * d.values.len(),
         _ => 0,
     }
 }
@@ -194,10 +199,11 @@ impl Save {
                                     Some((a, d.locked(a)?.iter().map(|&f| f as f32).collect()))
                                 })
                                 .collect(),
-                            values: d.values().into_iter().map(|v| v as f32).collect(),
+                            values: d.values_for_a_file(),
                         }),
                     },
                     NodeKind::End(end) => Body::End {
+                        street: end.street,
                         data: Some(EndData {
                             rows: end.outcome_count(),
                             values: (0..end.outcome_count())
@@ -222,11 +228,11 @@ impl Save {
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
         // (The id before the copy: every later save of this solver is of the same solve.)
         solver.notes.id.get();
-        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null, next_hands: solver.valuation.next_hands().map(|k| Ok(k.into())) };
+        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null, next_hands: solver.valuation.next_hands().map(|k| Ok(k.into())), enumerated: None };
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
         save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver, save.settings.get(inputs::KEY).unwrap_or(&Value::Null)));
-        save.settings[inputs::METHOD] = json!({"sampling": save.game["method"]["sampling"], "boards_per_showdown": solver.runouts()});
+        save.settings[inputs::METHOD] = json!({"sampling": save.game["method"]["sampling"], "boards_per_showdown": solver.runouts(), "seed": solver.seed, "updates": solver.updates_for_a_file()});
         Ok(save)
     }
 
@@ -234,7 +240,7 @@ impl Save {
     pub fn spell_out(&mut self, setup: &HandSetup, model: &EquityModel) {
         let tree = |k: &str| self.settings.get(k).cloned().unwrap_or(Value::Null);
         self.game = json!({
-            "kind": "a hand before the flop, solved by sampling", "table": named::table(setup, model), "payoff": named::payoff(setup, model),
+            "kind": if self.enumerated.is_some() { "a hand before the flop, every deal counted" } else { "a hand before the flop, solved by sampling" }, "table": named::table(setup, model), "payoff": named::payoff(setup, model),
             "tree": tree("treeconfig"), "bunching": "none", "method": self.game["method"].take(),
         });
         self.notes.tournament = named::tournament(setup, model, 0.0, false, &self.notes.tournament);
@@ -286,6 +292,10 @@ impl Save {
                     Body::End { .. } => Vec::new(),
                 };
                 Ok(TreeNode {
+                    ends_on: match node.body {
+                        Body::End { street, .. } => street,
+                        Body::Decision { .. } => None,
+                    },
                     actions: node.actions.clone(),
                     children,
                 })
@@ -309,7 +319,7 @@ impl Save {
             Body::Decision { children, data, .. } => {
                 data.is_some() && children.iter().all(Option::is_some)
             }
-            Body::End { data } => data.is_some(),
+            Body::End { data, .. } => data.is_some(),
         })
     }
 

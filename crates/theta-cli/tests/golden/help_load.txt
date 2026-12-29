@@ -10,7 +10,7 @@ Arguments:
 
 Options:
       --iterations <ITERATIONS>
-          Deals to sample on top of what the file has [default: 0]
+          Deals to sample (enumerated engine: iterations to run) on top of what the file has [default: 0]
       --json
           Print a JSON object instead of text
       --no-tune
@@ -18,15 +18,15 @@ Options:
       --threads <THREADS>
           1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core [default: 0]
       --sampling <SAMPLING>
-          [default: pruned] [possible values: plain, explore, pruned]
+          Default: pruned. For a Monte Carlo hand only [possible values: plain, explore, pruned]
       --rng-state <RNG_STATE>
           With --threads 1: exact generator state, four integers
       --seed <SEED>
-          [default: 1]
+          Default: the seed the hand was solved with, where its file says it, else 1
       --full
           Include per-class strategies and end nodes
       --save <SAVE>
-          Write the hand, with the added deals, to this file
+          Write the hand, with what was added, to this file
       --raw
           Show the file's contents unprocessed
       --runout <RUNOUT>

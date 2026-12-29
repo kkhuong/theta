@@ -969,6 +969,10 @@ pub struct Method {
     pub sampling: String,
     /// Boards a showdown is averaged over.
     pub boards_per_showdown: u32,
+    /// Of the call that made the hand: what it is dealt on with, mixed with `updates`, unless a call names another.
+    pub seed: u64,
+    /// Updates of all its decisions so far, so that going on deals other hands than before.
+    pub updates: u64,
 }
 
 /// The key of HRC's own words of the hand in a file: for an `.hrcz` made from it and for the app's form. Nothing opens or solves by them.

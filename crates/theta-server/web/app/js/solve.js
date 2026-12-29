@@ -217,6 +217,17 @@ async function autosaveRun(run) {
 
 async function solveEnumerated(run) {
   const { spot } = run;
+  if (spot.open) {
+    // A saved hand: as it was, and it goes on from there.
+    run.session = await live.create({ path: spot.open });
+    run.saved = true;
+    run.state = 'building';
+    emit('state');
+    const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
+    run.revision = status.revision;
+    run.iterations = status.iterations;
+    return;
+  }
   // The study mode (settings.js): Fast runs the server's Fast iterations unless the spot names a number;
   // the result then says how accurate it is (accuracy).
   const iterations = spot.iterations ? { iterations: spot.iterations } : {};
@@ -520,7 +531,7 @@ export function stopCompare() {
 const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] || '').toLowerCase();
 
 /**
- * Writes the Monte Carlo hand to `path`: theta's format for .theta (or no extension), HRC's for
+ * Writes the hand to `path` (an enumerated one: a .theta): theta's format for .theta (or no extension), HRC's for
  * .hrcz. `precision` "strategy16" (a .theta only) keeps the average strategies in 16 bits.
  */
 export async function saveHand(path, { precision = null } = {}) {
@@ -698,6 +709,8 @@ export function handPath() {
   const run = current;
   if (!run) return null;
   if (run.session && run.spot.engine === 'monte_carlo') return `live:${run.session}`;
+  // (An enumerated hand may have gone on since its file was written.)
+  if (run.spot.engine !== 'monte_carlo') return null;
   return run.file || run.spot.open || null;
 }
 

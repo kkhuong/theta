@@ -1,0 +1,48 @@
+# The files that draw random numbers | the row of the list in docs/reference/saves.md, "Random numbers" (tests/seeds.rs).
+theta-preflop/src/mc.rs | Monte Carlo before the flop
+theta-preflop/src/mc/ranges.rs | Monte Carlo before the flop
+theta-preflop/src/mc/runouts.rs | Monte Carlo before the flop
+theta-preflop/src/mc/branch.rs | Monte Carlo below one decision
+theta-preflop/src/mc/gpu.rs | Monte Carlo on the GPU
+theta-preflop/src/mc_gpu/cubecl_backend.rs | Monte Carlo on the GPU
+theta-preflop/src/mc_gpu/mc.metal | Monte Carlo on the GPU
+theta-preflop/src/mc_gpu/reference.rs | Monte Carlo on the GPU
+theta-api/src/nash/montecarlo.rs | Monte Carlo before the flop
+theta-api/src/nash/branch.rs | Monte Carlo below one decision
+theta-api/src/nash/live/mc.rs | Monte Carlo before the flop
+theta-api/src/nash/realize.rs | rounds of a realization or a leaf net
+theta-preflop/src/nash.rs | `cfr_plus` of the enumerated engine
+theta-postflop/src/multiway/run.rs | `mccfr`, three and more players
+theta-postflop/src/multiway/solver.rs | `mccfr`, three and more players
+theta-cards/src/bunching.rs | folded hands counted by deals
+theta-postflop/src/tree.rs | rounding to 16 bits
+theta-postflop/src/fp8.rs | rounding to 16 bits
+theta-postflop/src/gpu.rs | rounding to 16 bits
+theta-postflop/src/gpu_cubecl.rs | rounding to 16 bits
+theta-postflop/src/gpu_subtree.rs | rounding to 16 bits
+theta-postflop/src/gpu_multiway.metal | checks and tests
+theta-postflop/src/gpu_multiway_cubecl.rs | checks and tests
+theta-postflop/src/gpu_multiway_plan/locks.rs | checks and tests
+theta-play/src/session.rs | Play
+theta-api/src/bunching.rs | readings of a solved hand
+theta-api/src/selfplay.rs | readings of a solved hand
+theta-api/src/linestats.rs | readings of a solved hand
+theta-api/src/archive.rs | readings of a solved hand
+theta-api/src/tools.rs | readings of a solved hand
+theta-study/src/linestats.rs | readings of a solved hand
+theta-study/src/postflop.rs | readings of a solved hand
+theta-study/src/practice.rs | readings of a solved hand
+theta-api/src/gui/mttstacks.rs | made-up inputs
+theta-api/src/datagen/draw.rs | training data
+theta-postflop/src/realize.rs | training data
+theta-preflop/src/realize/leafnet.rs | training data
+theta-api/src/nash/live.rs | names and keys
+theta-runtime/src/file_notes.rs | names and keys
+theta-update/src/code.rs | names and keys
+theta-update/src/legacy.rs | names and keys
+theta-postflop/src/gpu_multiway_check.rs | checks and tests
+theta-postflop/src/gpu_multiway_pays.rs | checks and tests
+theta-preflop/src/fgs/gpu/reference.rs | checks and tests
+theta-preflop/src/mc_gpu/accuracy.rs | checks and tests
+theta-runtime/src/stored.rs | checks and tests
+theta-pio/src/walk/original_pio.rs | checks and tests

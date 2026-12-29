@@ -163,6 +163,8 @@ fn trust_op(args: &Value) -> Result<Output, String> {
             }
         }
         let out = crate::nash::report(&mut prepared.solver, &prepared.view, &prepared.trace, &prepared.json_settings, cancelled)?;
+        let before = prepared.solver.iterations - done;
+        crate::nash::exact::note(&mut prepared.solver, before, t0.elapsed().as_secs_f64());
         let mut pt = out.json["models"]["trust_readout"].clone();
         if pt.is_object() {
             pt["iterations"] = json!(done);
@@ -174,6 +176,11 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         if cancelled {
             break;
         }
+    }
+    // (The hand at the last level: the result's.)
+    if let Some(Err(e)) = prepared.save.as_ref().map(|path| crate::nash::exact::write(&mut prepared.solver, &prepared.json_settings, path)) {
+        let said = last.as_object_mut().map(|m| theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w})));
+        eprintln!("warning: {}", said.unwrap_or(e));
     }
     let hero = hand["models"]["hero"].clone();
     let mut text = format!("preflop trust the read: {} exploits the models\n  trust  vs read  vs mix  vs adapting  worst case\n", hero.as_str().unwrap_or(""));

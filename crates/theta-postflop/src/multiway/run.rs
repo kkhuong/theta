@@ -70,9 +70,9 @@ pub struct Outcome {
     pub root_values: Vec<Vec<f32>>,
 }
 
-/// MCCFR's generator at the start of a run on a game `done` iterations in: a fixed seed for a new solve (the same run
-/// repeats), mixed with the count for a run that continues one (a later call, a loaded save), so it draws new numbers.
-/// Until 2026-12-22 every run started from the fixed seed: a continued solve dealt the first run's hands again.
+/// MCCFR's generator on a game `done` iterations in that has drawn nothing ([`Game::drawn`]): a fixed seed for a new solve (the same run repeats), mixed
+/// with the count for one another algorithm began. A run that continues MCCFR goes on where the generator stands, on an opened file too. (Until 2026-12-22
+/// every run started from the fixed seed, a continued solve dealt the first run's hands again; until 2026-12-29 one started from the count.)
 fn mccfr_seed(done: u32) -> u64 {
     const SEED: u64 = 0x2545F4914F6CDD1D;
     if done == 0 {
@@ -105,7 +105,9 @@ impl Solve for Cpu<'_> {
             if self.g.algorithm == Algorithm::Mccfr {
                 // One "iteration" = `mccfr_samples` sampled deals per player.
                 let done = self.g.iterations;
-                self.g.mccfr(self.plan.mccfr_samples, &mut self.rng)?;
+                let drawn = self.g.mccfr(self.plan.mccfr_samples, &mut self.rng);
+                self.g.drawn = self.rng;
+                drawn?;
                 self.g.iterations = done + 1;
             } else {
                 self.g.iterate();
@@ -134,7 +136,8 @@ impl Solve for Cpu<'_> {
 
 /// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
 pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
-    let mut s = Cpu { rng: mccfr_seed(g.iterations), g, plan, last: None, on_check };
+    let rng = if g.drawn != 0 { g.drawn } else { mccfr_seed(g.iterations) };
+    let mut s = Cpu { rng, g, plan, last: None, on_check };
     let ended = run::solve(&mut s, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
     let last = s.last.expect("the loop measures what it returns");
     Ok(Outcome { ev: last.ev, gain: last.gain, guard: ended.guard, root_values: last.root })

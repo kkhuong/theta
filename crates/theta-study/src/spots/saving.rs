@@ -5,8 +5,16 @@ use serde_json::{json, Value};
 
 /// The key of the decisions that commands of PioSolver's locked, in a `.theta`'s settings.
 pub(super) const RAW: &str = "locked_by_commands";
-/// The player model whose nodelocks the file holds: {"player", "fit"}, null for none. Files from before 2026-12-28 do not say.
+/// The player model whose nodelocks the file holds: {"player", "fit", "name"}, null for none. Files from before 2026-12-28 do not say.
 pub(super) const MODEL: &str = "played_as_model";
+
+/// The model by its name, where it has one.
+fn called(model: &serde_json::Map<String, Value>) -> String {
+    match model.get("name").and_then(Value::as_str) {
+        Some(name) if name != crate::models::IN_A_FILE => format!("the player model \"{}\"", crate::models::name_in_a_file(&json!(name))),
+        _ => "a player model".into(),
+    }
+}
 
 /// What whoever opens a file is told of the nodelocks of a player model in it: they are held as they are saved, by whichever fit.
 pub(super) fn model_note(meta: &Value) -> Option<String> {
@@ -18,7 +26,7 @@ pub(super) fn model_note(meta: &Value) -> Option<String> {
                 Some("ev") => "fitted by the smallest EV loss (fit ev)",
                 _ => "fitted so that the hands that lose least by it fold first (fit folds)",
             };
-            Some(format!("{} plays as a player model here, its frequencies {how}: they are held as saved, also when the spot is solved on", m["player"].as_str().unwrap_or("one player")))
+            Some(format!("{} plays as {} here, its frequencies {how}: they are held as saved, also when the spot is solved on", m["player"].as_str().unwrap_or("one player"), called(m)))
         }
         (_, false) if locks > 0 => Some(format!("{locks} decision(s) are held as saved, by a player model or by PioSolver commands, also when the spot is solved on. A model of a file from before 2026-12-28 was scaled, every hand by one factor (fit scale); put it on again for the hands that lose least to fold first")),
         _ => None,

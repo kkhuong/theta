@@ -127,6 +127,9 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
     theta nash --stacks 2500,2500,2500,2500 --blinds 100,50,10 --ante-type regular --help    # all options
 
 - **Push/fold** (default): the exact enumerated engine, up to three players per pot.
+- **Saved and opened:** `save` (CLI `--save hand.theta`) keeps every number of the solve, whatever the payoffs, nodelocks or player
+  models; `load` (`theta load hand.theta`) shows it as the call did without solving, and `--iterations N` goes on as if it had
+  never been closed. An `.hrcz` cannot hold such a hand.
 - **The bunching effect** (`bunching`, CLI `--bunching`; enumerated engine; since 2026-12-22): the players who folded
   before a showdown did not fold random hands. They fold mostly weak hands (low cards, few aces), so the players
   still in hold aces and broadways a little more often, and the board brings high cards a little more often. With
@@ -388,7 +391,7 @@ simple postflop bet rules.
   it opens as the same hand in a later Theta, and `hand_config` with its `path` gives the call that solves it again. Where this Theta
   values the stacks or the ends of the hand otherwise than the file, `load` says so with both numbers (`file_info.notes`).
   Under FGS the file also holds what the next hands are worth, so it opens without simulating them again. A `.theta` from before 2026-12-28 and an
-  `.hrcz` do not: opening one takes as long as FGS took (minutes at a full table, depth 2); save it as `.theta` once and it is quick from then on.
+  `.hrcz` do not: opening one takes as long as FGS took (minutes at a full table, depth 2); `load` it with `save` to a `.theta` once and that file is quick from then on (`convert` works no values out: its `.theta` has them only where the file it was given did).
   A whole-hand save names how its flops were valued (`engine.flopvalues`: `off`, `leafnet` or `realization`). A hand
   solved with flops checked down can be sampled more, also after a strategy reset. A leafnet or realization hand
   cannot: the file does not hold the flop values, so more sampling would check every flop down. Solve it again instead.
@@ -2198,7 +2201,8 @@ More on Preflop:
 **Open and Save** (Preflop and Postflop, buttons in the spot header). Save writes theta's own format (`.theta`) by
 default: the dialog offers HRC's `.hrcz` too for a preflop hand and, for `.theta`, the precision (Exact f32: everything, solves on after opening; Small strategy16:
 the average strategies in 16 bits, several times smaller, for viewing). A bare file name is in the theta folder. A
-push/fold (enumerated) preflop solve is saved as its setup (`.json`), which solves again in seconds. Open takes
+push/fold (enumerated) preflop solve is saved whole as `.theta`: it opens at once with the same numbers and solves on; or as
+its setup only (`.json`), which solves again. Open takes
 `.theta`, `.hrcz`, `.hrcv` (HRC's viewer save), and a recent file from the list: a preflop hand opens on
 Preflop and a postflop tree on Postflop, and a multiway `.theta` on the 3-way page, whichever page
 you opened it from. The Sims home lists the recent files under Continue. The format and precision

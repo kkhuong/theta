@@ -34,7 +34,7 @@ fn reads_a_viewer_save_hrc_wrote() {
                 with_data += usize::from(data.is_some());
                 cut += usize::from(*street == 2);
             }
-            Body::End { data } => assert!(data.is_none()),
+            Body::End { data, .. } => assert!(data.is_none()),
         }
     }
     assert_eq!((with_data, cut), (6, 15));
@@ -77,7 +77,7 @@ fn makes_a_viewer_save() {
         assert_eq!(a.actions, b.actions);
         match (&a.body, &b.body) {
             (Body::Decision { data: a, .. }, Body::Decision { data: b, .. }) => assert_eq!(a, b),
-            (Body::End { data }, Body::End { .. }) => assert!(data.is_none()),
+            (Body::End { data, .. }, Body::End { .. }) => assert!(data.is_none()),
             _ => panic!("node kinds differ"),
         }
     }
@@ -88,7 +88,7 @@ fn makes_a_viewer_save() {
     assert!(river.nodes.iter().all(|n| match &n.body {
         Body::Decision { data, children, .. } =>
             data.is_some() && children.iter().all(Option::is_some),
-        Body::End { data } => data.is_none(),
+        Body::End { data, .. } => data.is_none(),
     }));
 
     // A complete file is read node by node just the same.

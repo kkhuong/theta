@@ -113,23 +113,25 @@ enum Command {
     /// Open a .hrcz or .theta file saved by HRC or by `nash --save`.
     Load {
         file: String,
-        /// Deals to sample on top of what the file has.
+        /// Deals to sample (enumerated engine: iterations to run) on top of what the file has.
         #[arg(long, default_value_t = 0)]
         iterations: u64,
         /// 1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core.
         #[arg(long, default_value_t = 0)]
         threads: usize,
-        #[arg(long, value_parser = ["plain", "explore", "pruned"], default_value = "pruned")]
-        sampling: String,
+        /// Default: pruned. For a Monte Carlo hand only.
+        #[arg(long, value_parser = ["plain", "explore", "pruned"])]
+        sampling: Option<String>,
         /// With --threads 1: exact generator state, four integers.
         #[arg(long, value_delimiter = ',')]
         rng_state: Vec<u64>,
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
+        /// Default: the seed the hand was solved with, where its file says it, else 1.
+        #[arg(long)]
+        seed: Option<u64>,
         /// Include per-class strategies and end nodes.
         #[arg(long)]
         full: bool,
-        /// Write the hand, with the added deals, to this file.
+        /// Write the hand, with what was added, to this file.
         #[arg(long)]
         save: Option<String>,
         /// Show the file's contents unprocessed.
@@ -1138,7 +1140,7 @@ struct NashArgs {
     /// With --board: later board cards ("2c" or "2c 5d") to show the later streets on.
     #[arg(long, requires = "board")]
     runout: Option<String>,
-    /// With --engine mc: write the solved hand to this .hrcz file.
+    /// Write the solved hand to this file: .theta, or with --engine mc also .hrcz. `theta load` opens it without solving.
     #[arg(long)]
     save: Option<String>,
     /// Tree: push-fold (default), or HRC's "simple" or "general" preflop configuration.
@@ -1604,9 +1606,14 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
         }
         Command::Load { file, iterations, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
             let mut args = json!({
-                "path": file, "iterations": iterations, "threads": threads, "sampling": sampling,
-                "seed": seed, "full": full, "raw": raw,
+                "path": file, "iterations": iterations, "threads": threads, "full": full, "raw": raw,
             });
+            if let Some(seed) = seed {
+                args["seed"] = json!(seed);
+            }
+            if let Some(how) = sampling.clone().or_else(|| (!theta_api::is_enumerated_file(args["path"].as_str()?)).then(|| "pruned".into())) {
+                args["sampling"] = json!(how);
+            }
             if !rng_state.is_empty() {
                 args["rng_state"] = json!(rng_state);
             }

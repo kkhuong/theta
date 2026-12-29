@@ -9,17 +9,17 @@ fn list(v: &Value) -> Value {
     json!(Inputs::of_call(v).unwrap_or_else(|e| panic!("{v}: {e}")))
 }
 
-/// The rules of a program with nothing else set: the tests of cargo run by HRC's.
-fn rules() -> &'static str {
-    if theta_preflop::compat::mode().is_hrc() { "hrc" } else { "fixed" }
-}
-
 /// Both lists by their fields, so that a difference is named.
 fn same(what: &str, ours: &Value, by_hand: &Value) {
     let (a, b) = (ours.as_object().unwrap(), by_hand.as_object().unwrap());
     assert_eq!(a.keys().collect::<std::collections::BTreeSet<_>>(), b.keys().collect(), "{what}");
     for (k, v) in b {
-        assert_eq!(&a[k], v, "{what}: {k}");
+        // (The rules are the process's, and another test of this crate sets them while this one runs: either, by name.)
+        if k == "rules" {
+            assert!(a[k] == "hrc" || a[k] == "fixed", "{what}: {}", a[k]);
+        } else {
+            assert_eq!(&a[k], v, "{what}: {k}");
+        }
     }
     // And a file gives it back, through its text.
     let back = Inputs::parse(&serde_json::from_str(&ours.to_string()).unwrap()).unwrap();
@@ -33,7 +33,7 @@ fn a_call_that_says_nothing_more_is_filled_in_as_written_here() {
     let none = json!({"bet": [], "raise": [], "allin": false});
     let everywhere = json!([none, none, none]);
     same("nothing more", &list(&v), &json!({
-        "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": rules(),
+        "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": null,
         "small_blind": 0.5, "big_blind": 1.0, "blinds_given": false, "ante": 0.0, "ante_type": null,
         "tree": {"board": "Kh9h5d2d3c", "pot": 12.0, "stacks": [20.0, 35.0, 60.0], "bets": [everywhere, everywhere, everywhere], "bets_and_raises_per_street": 4, "allin_threshold": 0.0,
             "chip_unit": 1.0, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "sits_out": [false, false, false], "parts_of_a_chip": 100},
@@ -54,7 +54,7 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
         "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_3way": 1, "bounty": {"type": "knockout", "amount": 7}, "next_level": {"at_depth": 1, "big_blind": 6, "small_blind": 2, "ante": 4}},
         "bunching": {"folded": [{"seat": "HJ", "range": "AA:0.5"}], "method": "marginal", "counting": {"groups": 1}}});
     let by_hand = json!({
-        "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": rules(),
+        "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": null,
         "small_blind": 1.5, "big_blind": 3.0, "blinds_given": true, "ante": 2.0, "ante_type": "big_blind_blind_first",
         "tree": {"board": "Kh9h5d2d", "pot": 30.5, "stacks": [20.0, 35.0, 60.0], "bets": [menus, menus, [own, own, own]], "bets_and_raises_per_street": 2, "allin_threshold": 0.3,
             "chip_unit": 0.25, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises": 1, "bet_increment": 0.5, "min_bet": 2.5}, "sits_out": [false, true, false], "parts_of_a_chip": 100},
@@ -69,7 +69,14 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
         let (mut v, mut by_hand) = (v.clone(), by_hand.clone());
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         changed.iter().for_each(|(at, x)| *by_hand.pointer_mut(at).unwrap() = x.clone());
-        same(&more.to_string(), &list(&v), &by_hand);
+        let ours = list(&v);
+        // (A third of a chip: in hundredths by HRC's rules, in millionths by the fixed ones.)
+        if more.to_string().contains("3.33") {
+            let parts = &ours["tree"]["parts_of_a_chip"];
+            assert!(*parts == 100 || *parts == 1_000_000, "{parts}");
+            by_hand["tree"]["parts_of_a_chip"] = parts.clone();
+        }
+        same(&more.to_string(), &ours, &by_hand);
     };
     let bounties = json!({"type": "progressive", "bounties": [1, 2, 3, 4], "factor": 0.25});
     with(json!({"equity": {"model": "mtt_icm", "payouts": [50, 30], "other_stacks": [70, 80.5], "bounty": bounties, "other_bounty": 5, "method": "de"}}), &[("/payoffs/model", json!({"name": "mtt_icm", "payouts": [50.0, 30.0],
@@ -171,5 +178,46 @@ fn an_end_paid_otherwise_is_found_wherever_it_is() {
                 }
             }
         }
+    }
+}
+
+/// What a pot is worth, by hand: 12 in it and 20, 35 and 60 behind. With no more put in the winner has 12 more; with everybody all-in he has what he can
+/// win, the others share the rest, and who is out has the prize of his place (two at once: the larger stack the higher one).
+#[test]
+fn a_pot_is_worth_more_with_everybody_all_in() {
+    let p = parse_with(&call(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}})), &Default::default()).unwrap();
+    // ICM of three by its definition.
+    let icm = |s: [f64; 3]| {
+        let all: f64 = s.iter().sum();
+        [0, 1, 2].map(|i| {
+            let first = s[i] / all;
+            let second: f64 = (0..3).filter(|&j| j != i).map(|j| s[j] / all * s[i] / (all - s[j])).sum();
+            50.0 * first + 30.0 * second + 20.0 * (1.0 - first - second)
+        })
+    };
+    let two = |a: f64, b: f64| 30.0 + 20.0 * a / (a + b);
+    let now = pot_worth(&p).unwrap();
+    for (end, by_hand) in [
+        ("won_by", [icm([32.0, 35.0, 60.0]), icm([20.0, 47.0, 60.0]), icm([20.0, 35.0, 72.0])]),
+        ("all_in_won_by", [icm([72.0, 15.0, 40.0]), [20.0, two(102.0, 25.0), two(25.0, 102.0)], [20.0, 30.0, 50.0]]),
+    ] {
+        for (w, q) in (0..3).flat_map(|w| (0..3).map(move |q| (w, q))) {
+            let ours = now[end][w][q].as_f64().unwrap();
+            assert!((ours - by_hand[w][q]).abs() < 1e-9, "{end}: won by {w}, player {q}: {ours}, by hand {}", by_hand[w][q]);
+        }
+    }
+}
+
+/// A player's stack and his place in `table_stacks` say the same number, but for a double's own error: the smallest amount that is counted is another.
+#[test]
+fn a_stack_is_the_one_in_the_table() {
+    let of = |stack: f64| {
+        let players = json!([{"stack": stack, "range": "QQ", "seat": 1}, {"stack": 35, "range": "JJ", "seat": 2}, {"stack": 60, "range": "TT", "seat": 0}]);
+        Inputs::of_call(&call(json!({"players": players, "table_stacks": [60, 20, 35], "equity": {"model": "icm", "payouts": [50, 30, 20]}}))).map(drop)
+    };
+    of(20.0).unwrap();
+    of(20.0 + 1e-9).unwrap();
+    for stack in [19.99, 20.01, 20.5, 25.0] {
+        assert!(of(stack).unwrap_err().contains("20 in table_stacks"), "{stack}");
     }
 }

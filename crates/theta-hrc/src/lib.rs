@@ -31,10 +31,7 @@ pub mod viewer;
 
 use edit::PostflopData;
 use std::io::{Read, Seek, Write};
-use theta_preflop::betting::HandSetup;
-use theta_preflop::fgs::known::{differences, worked_out_from, Known};
 use theta_preflop::mc::{buckets_of, Buckets, McSolver, NodeKind, Rng, Sampling};
-use theta_preflop::nash::EquityModel;
 use theta_save::{Body, Save};
 
 /// HRC's side of a [`Save`]: its files, its viewer saves, its edits and a solver from a saved hand.
@@ -140,7 +137,7 @@ fn solver(
     let (setup, model) = settings::hand_of(&save.settings)?;
     save.check_rows(setup.players())?;
     let subtree = settings::subtree_of(&save.settings, setup.players())?;
-    let (known, mut told) = next_hands(save, &setup, &model);
+    let (known, mut told) = theta_save::next_hands::of_the_hand(save, &setup, &model);
     let from_the_file = known.is_some();
     let tree = save.tree()?;
     let (mut solver, map) =
@@ -194,10 +191,13 @@ fn solver(
                         .map_err(|e| format!("after [{path}]: {e}"))?;
                 }
             }
-            (NodeKind::End(end), Body::End { data }) => {
+            (NodeKind::End(end), Body::End { data, .. }) => {
                 let Some(data) = data else { continue };
                 let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
-                ends.see(&path, end, &values);
+                // (An end whose street is not known, first of HRC's, is what the file says.)
+                if end.street.is_some() {
+                    ends.see(&path, end, &values);
+                }
                 end.restore(&values)
                     .map_err(|e| format!("after [{path}]: {e}"))?;
             }
@@ -219,6 +219,10 @@ fn solver(
         }
     }
     solver.notes = save.notes.clone();
+    if let Some(method) = save.settings.get(theta_save::inputs::METHOD).filter(|m| !m.is_null()) {
+        let number = |k: &str| method[k].as_u64().ok_or_else(|| format!("method: no {k}"));
+        solver.set_drawn(number("seed")?, number("updates")?);
+    }
     if save.settings.get(theta_save::inputs::KEY).is_some() {
         told.extend(compare::starts(&solver, &save.equities("eqpre"))?);
         told.extend(ends.told(&solver));
@@ -227,18 +231,4 @@ fn solver(
         told.push("The file does not have all of its values of the next hands (FGS): the missing ones were worked out again.".into());
     }
     Ok((solver, told))
-}
-
-/// FGS's values of the next hands the file holds, where they are this hand's; else what is said of them, and they are worked out again.
-fn next_hands(save: &Save, setup: &HandSetup, model: &EquityModel) -> (Option<std::sync::Arc<Known>>, Vec<String>) {
-    let why = match &save.next_hands {
-        None => return (None, Vec::new()),
-        Some(Ok(known)) => match worked_out_from(setup, model) {
-            Some(here) if here == known.from => return (Some(known.clone()), Vec::new()),
-            Some(here) => format!("belong to another setup or way of working them out (another {})", differences(&here, &known.from).join(", ")),
-            None => "belong to another hand: this one is not valued by FGS".into(),
-        },
-        Some(Err(why)) => format!("cannot be read ({why})"),
-    };
-    (None, vec![format!("The values of the next hands (FGS) in the file {why}. They were not used, but worked out again.")])
 }

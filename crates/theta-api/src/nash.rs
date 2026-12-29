@@ -14,6 +14,7 @@ use theta_preflop::abstraction::{AbstractionSet, StreetConfig};
 use theta_preflop::cards::{Board, CardSet};
 use serde::Deserialize;
 
+pub(crate) mod exact;
 mod branch;
 mod called;
 mod caps;
@@ -221,11 +222,17 @@ fn solve(a: NashArgs) -> Result<Output, String> {
         Prepared::Done(output) => Ok(output),
         Prepared::Enumerated(mut hand) => {
             let watch = Watch { factor: hand.factor, step: None };
+            let (before, started) = (hand.solver.iterations - hand.traced, std::time::Instant::now());
             let mut cancelled = iterate_watched(&mut hand.solver, hand.first, hand.first + hand.traced, &watch)?;
             if !cancelled {
                 cancelled = session::run_nash(&hand.steps, &mut hand.solver, hand.seed, hand.factor)?;
             }
-            report(&mut hand.solver, &hand.view, &hand.trace, &hand.json_settings, cancelled)
+            exact::note(&mut hand.solver, before, started.elapsed().as_secs_f64());
+            // (Before the answer: a plot works on the tree.)
+            let unsaved = hand.save.as_ref().and_then(|path| exact::write(&mut hand.solver, &hand.json_settings, path).err());
+            let mut out = report(&mut hand.solver, &hand.view, &hand.trace, &hand.json_settings, cancelled)?;
+            exact::say_unsaved(unsaved, &mut out);
+            Ok(out)
         }
     }
 }
@@ -263,9 +270,10 @@ pub(crate) struct EnumeratedHand {
     /// The factor of the display unit, for "Max. Exploit".
     pub factor: f64,
     pub trace: Vec<Value>,
-    /// What HRC keeps as the settings of such a hand, for `json_export`.
+    /// What HRC keeps as the settings of such a hand, for `json_export`, with the list it was built from, for its file.
     pub json_settings: Value,
     pub view: ReportArgs,
+    pub save: Option<String>,
 }
 
 pub(crate) enum Prepared {
@@ -391,8 +399,8 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     if a.models.as_ref().is_some_and(|m| !m.is_null()) && a.engine == EngineArg::MonteCarlo {
         return Err("player models (models) need the enumerated engine".into());
     }
-    if a.save.is_some() {
-        return Err("save needs the monte_carlo engine; HRC keeps no results of enumerated hands either".into());
+    if let Some(path) = &a.save {
+        exact::check(path)?;
     }
     if a.subtree.is_some() {
         return Err("subtree needs the monte_carlo engine".into());
@@ -419,6 +427,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         })
     };
     let list = called.list(None, None, None)?;
+    let json_settings = exact::with_the_list(json_settings, &list)?;
     let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device.as_deref(), theta_preflop::nash_gpu::refusal(called.setup.compat))?;
     let solver = fgs.build(|| theta_save::setup::enumerated(&list, called.scripted(), a.seed));
     rules_error(called.script.as_deref())?;
@@ -469,6 +478,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         trace,
         json_settings,
         view,
+        save: a.save,
     })))
 }
 
@@ -567,7 +577,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         value["pio_export"] = crate::tools::pio_of_nash(solver, pio)?;
     }
     if let Some(export) = &a.json_export {
-        value["json_export"] = crate::archive::json_export_of_nash(solver, json_settings, export)?;
+        value["json_export"] = crate::archive::json_export_of_nash(solver, &theta_save::inputs::without_ours(json_settings), export)?;
     }
     if !a.plots.is_empty() {
         // Last: a plot works on the tree itself.

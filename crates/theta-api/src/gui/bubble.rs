@@ -2,7 +2,7 @@
 //! "Copy BF as CSV", "Copy RP as CSV", "Copy as JSON" and "Export Grid".
 
 use theta_preflop::nash::EquityModel;
-use theta_hrc::HrcSave;
+
 use crate::Output;
 use theta_preflop::jmath;
 use theta_library::jfmt::{double_to_string, Gson};
@@ -80,7 +80,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // The stacks in big blinds, as the dialog's constructor has them.
     let (stacks, big_blind, model): (Vec<i64>, i64, EquityModel) = match hand["path"].as_str() {
         Some(path) => {
-            let (setup, model) = theta_hrc::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?;
+            let (setup, model) = theta_hrc::settings::hand_of(&theta_hrc::files::settings_of_file(path)?)?;
             (setup.stacks, setup.big_blind, model)
         }
         None => {

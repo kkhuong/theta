@@ -1058,7 +1058,7 @@ export function preflopPage() {
       action: isolated.length === 1 ? isolated[0] : null,
       board: boardData && boardData.path === path ? boardData.board : board,
       seats: last?.result?.seats ? seatLabels(last.result.seats.length) : run?.spot?.seats || [],
-      handPath: () => (run?.session && (run.engine === 'monte_carlo' || run.spot?.engine === 'monte_carlo') ? `live:${run.session}` : run?.file || run?.spot?.open || null),
+      handPath: () => (run?.session && (run.engine === 'monte_carlo' || run.spot?.engine === 'monte_carlo') ? `live:${run.session}` : run?.spot?.engine === 'enumerated' ? null : run?.file || run?.spot?.open || null),
       show: (p, o) => show(p, o), refresh: () => show(path, { fresh: true }),
     };
   }
@@ -1101,21 +1101,13 @@ export function preflopPage() {
     if (!run || (!run.session && !run.file) || solver.busy()) { toast(solver.busy() ? 'Wait for the solve to finish (or stop it).' : 'Solve or open a hand first.'); return; }
     const spot = run.spot;
     const stem = `hands/${(spot.name || 'hand').replace(/[\\/:*?"<>|]/g, '')}`;
-    if (spot.engine !== 'monte_carlo') {
-      // A push/fold (enumerated) solve is kept as its setup: it solves again in seconds.
-      const input = h('input', { type: 'text', class: 'mono', value: `${stem}.json` });
-      const ok = await dialog({ title: 'Save the spot', body: [field('File (a bare name is in the theta folder)', input), h('p', { class: 'small muted' }, 'A push/fold or enumerated solve is saved as its setup (HRC\'s hand config, .json): opening it solves the spot again in seconds. Full trees (Monte Carlo) save as .theta or .hrcz.')], buttons: [['Cancel', null], ['Save', true, 'primary']] });
-      if (!ok) return;
-      const { fileOut } = await import('./files.js');
-      const p = await fileOut(input.value.trim());
-      try { await call('hand_config', { nash: spot.args, save: p }); recent.add({ path: p, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${p}`); } catch (e) { toast(e, 'error'); }
-      return;
-    }
-    const target = await saveDialog({ kind: 'preflop', name: stem, title: 'Save the solved hand' });
+    const exact = spot.engine !== 'monte_carlo';
+    const target = await saveDialog({ kind: exact ? 'preflop_exact' : 'preflop', name: stem, title: 'Save the solved hand' });
     if (!target) return;
     setStatus(`Saving ${target.path}…`);
     try {
-      await solver.saveHand(target.path, { precision: target.precision });
+      if (target.format === 'json') await call('hand_config', { nash: spot.args, save: target.path });
+      else await solver.saveHand(target.path, { precision: target.precision });
       recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: target.precision ? `theta ${target.precision}` : target.format });
       toast(`Saved ${target.path}`);
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }

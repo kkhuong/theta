@@ -67,7 +67,7 @@ impl McHand {
     pub(crate) fn header(&self) -> Save {
         // (The id before the copy, as Save::of_solver.)
         self.solver.notes.id.get();
-        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new(), notes: self.solver.notes.clone(), game: Value::Null, next_hands: None }
+        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new(), notes: self.solver.notes.clone(), game: Value::Null, next_hands: None, enumerated: None }
     }
 }
 
@@ -91,7 +91,7 @@ fn settings_text_of(path: &str) -> Option<String> {
 
 /// How the hand is sampled, as its file would say it.
 fn method_of(solver: &McSolver) -> Value {
-    json!({"sampling": solver.method()["sampling"], "boards_per_showdown": solver.runouts()})
+    json!({"sampling": solver.method()["sampling"], "boards_per_showdown": solver.runouts(), "seed": solver.seed})
 }
 
 /// Sets how the hand is sampled: as its file says (`theta_save::inputs::Method`), else the defaults.
@@ -326,7 +326,7 @@ pub fn run(id: &str, args: &Value, wait: bool) -> Result<Option<Value>, Error> {
 
 /// Writes the hand: `{"path"}` to that file (default: the working file), `{"viewer": true}` as a
 /// viewer save. Also during a run (between two chunks of deals). Answers `{"path", "viewer",
-/// "bytes", "ms"}`.
+/// "bytes", "ms"}`. A hand of the enumerated engine has no working file: `path` is needed, a `.theta` file.
 pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
     let object = match args {
         Value::Null => serde_json::Map::new(),
@@ -349,7 +349,11 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
     let viewer = object.get("viewer").and_then(Value::as_bool).unwrap_or(false);
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_none() {
-        return Err(Error::Rejected("this live session holds a hand of the enumerated engine: it has no file".into()));
+        return match (viewer, strategy16) {
+            (true, _) => Err(Error::Rejected("viewer: a viewer save is of a hand of the monte_carlo engine".into())),
+            (_, true) => Err(Error::Rejected("precision: a hand of the enumerated engine is kept whole; strategy16 is for the monte_carlo engine".into())),
+            _ => super::save_enumerated(&shared, &commands, path),
+        };
     }
     let (reply, answer) = channel();
     commands.send(Command::Mc(McCommand::Save(path, viewer, strategy16, reply))).map_err(|_| Error::Unknown)?;
@@ -591,9 +595,9 @@ impl Worker {
                     Ok((open(&path)?, written))
                 }
                 Source::Nash(mut args) => {
-                    // As the file-based way: `nash` writes the hand, which is then read from the file.
+                    // As the file-based way: `nash` writes the hand, which is then read from the file. (A .theta: an .hrcz does not hold how it was dealt.)
                     let target = work.clone().unwrap_or_else(|| {
-                        std::env::temp_dir().join(format!("theta-live-{}-{}.hrcz", std::process::id(), self.id)).to_string_lossy().into_owned()
+                        std::env::temp_dir().join(format!("theta-live-{}-{}.theta", std::process::id(), self.id)).to_string_lossy().into_owned()
                     });
                     args["save"] = json!(target);
                     let out = crate::call("nash", &args)?;
@@ -674,6 +678,9 @@ impl Worker {
                 }
                 Command::Report(_, reply) => {
                     let _ = reply.send(Err("this live session holds a hand of the Monte Carlo engine: ask with load's arguments".into()));
+                }
+                Command::Save(_, reply) => {
+                    let _ = reply.send(Err("this live session holds a hand of the Monte Carlo engine".into()));
                 }
                 Command::Steps(_) => self.settle(&Err("this live session holds a hand of the Monte Carlo engine: it takes runs".into()), false),
             }

@@ -23,7 +23,17 @@ pub(crate) fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
     format::read(reader)
 }
 
+/// A hand of the Monte Carlo engine: nearly everything that reads a saved hand walks its nodes' numbers, which one of the enumerated engine has elsewhere.
 pub(crate) fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, String> {
+    let save = read_any(&path)?;
+    match save.enumerated {
+        Some(_) => Err(theta_save::enumerated::refused(&path.as_ref().display().to_string())),
+        None => Ok(save),
+    }
+}
+
+/// A hand of either engine.
+pub fn read_any(path: impl AsRef<std::path::Path>) -> Result<Save, String> {
     let path = path.as_ref();
     let file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
     read(std::io::BufReader::new(file)).map_err(|e| format!("{}: {e}", path.display()))
@@ -39,6 +49,9 @@ pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Resu
     let path = path.as_ref();
     if wants_theta(path) {
         return write_theta(save, path, Options::default());
+    }
+    if save.enumerated.is_some() {
+        return Err(theta_save::enumerated::NOT_HRCZ.into());
     }
     theta_save::write_file_atomically(path, |out| format::write(save, out))
 }
@@ -71,7 +84,10 @@ pub fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Res
 /// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
 pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, String> {
     let started = std::time::Instant::now();
-    let save = read_file(input)?;
+    let save = read_any(input)?;
+    if save.enumerated.is_some() && options.precision == Precision::Strategy16 {
+        return Err("a hand of the enumerated engine is kept whole: precision strategy16 is for hands of the Monte Carlo engine".into());
+    }
     let read_ms = started.elapsed().as_millis() as u64;
     let started = std::time::Instant::now();
     let theta = wants_theta(output);

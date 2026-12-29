@@ -56,6 +56,13 @@ pub fn of_a_list(list: &Value) -> Vec<u8> {
     out
 }
 
+/// Any words in the bytes [`of_a_list`] writes, for a checksum: no order of names, no way of writing a number is in them.
+pub fn in_bytes(v: &Value) -> Vec<u8> {
+    let mut out = vec![];
+    put(v, &mut out);
+    out
+}
+
 fn put(v: &Value, out: &mut Vec<u8>) {
     let text = |s: &str, out: &mut Vec<u8>| {
         out.extend(s.as_bytes());

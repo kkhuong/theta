@@ -276,7 +276,7 @@ pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, 
     }
     check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?)?;
     let fgs = fgs_device(a, model, setup)?;
-    let solver = fgs.build(|| theta_save::setup::monte_carlo(&list, called.scripted(), set.as_ref(), mc_sampling(a.sampling), rng));
+    let solver = fgs.build(|| theta_save::setup::monte_carlo(&list, called.scripted(), set.as_ref(), mc_sampling(a.sampling), a.seed, rng));
     // A tree built with an error is some other tree: the error comes first.
     rules_error(script)?;
     refuse_strict_realization(a)?;
@@ -394,7 +394,7 @@ pub(super) fn run_subtree_given(
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
     let rng = mc_rng(a)?;
     let fgs = fgs_device(a, model, setup)?;
-    let solver = fgs.build(|| theta_save::setup::monte_carlo(&list, called.scripted(), Some(&set), mc_sampling(a.sampling), rng));
+    let solver = fgs.build(|| theta_save::setup::monte_carlo(&list, called.scripted(), Some(&set), mc_sampling(a.sampling), a.seed, rng));
     rules_error(script)?;
     let mut out = finish_monte_carlo(a, solver?, settings.clone(), None, Some(&view))?;
     if a.full {

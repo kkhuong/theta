@@ -82,7 +82,7 @@ pub(crate) fn viewer(save: &Save) -> Save {
                     children: children.iter().map(|c| c.and_then(|c| new_id[c])).collect(),
                     data: data.clone().filter(|_| street_of(id) == Some(first)),
                 },
-                Body::End { .. } => Body::End { data: None },
+                Body::End { street, .. } => Body::End { data: None, street: *street },
             };
             SavedNode {
                 parent: node.parent.and_then(|p| new_id[p]),
@@ -98,7 +98,7 @@ pub(crate) fn viewer(save: &Save) -> Save {
         notes: theta_runtime::file_notes::Notes { strategy_only: true, ..save.notes.clone() },
         game: save.game.clone(),
         // (Looked at without being valued.)
-        next_hands: None,
+        next_hands: None, enumerated: None,
     }
 }
 

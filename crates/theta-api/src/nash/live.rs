@@ -194,7 +194,29 @@ impl Shared {
 enum Command {
     Steps(Vec<session::Step>),
     Report(Option<ReportArgs>, Sender<Result<Value, String>>),
+    /// Writes the hand to a `.theta` file, also in the middle of a run.
+    Save(String, Sender<Result<Value, String>>),
     Mc(mc::McCommand),
+}
+
+/// Where a hand of the enumerated engine comes from: the arguments of `nash`, or its file.
+enum Source {
+    Nash(Value),
+    File(String),
+}
+
+/// [`save`] of a hand of the enumerated engine.
+fn save_enumerated(shared: &Arc<Shared>, commands: &Sender<Command>, path: Option<String>) -> Result<Value, Error> {
+    let path = path.ok_or_else(|| Error::Rejected("path: the .theta file to write".into()))?;
+    let (reply, answer) = channel();
+    commands.send(Command::Save(path, reply)).map_err(|_| Error::Unknown)?;
+    match answer.recv() {
+        Ok(outcome) => outcome.map_err(Error::Rejected),
+        Err(_) => Err(match &*shared.status.lock().unwrap() {
+            status if status.state == State::Failed => Error::Failed(status.said()),
+            _ => Error::Unknown,
+        }),
+    }
 }
 
 struct Session {
@@ -362,13 +384,26 @@ pub fn create(args: &Value) -> Result<String, String> {
         }
         _ => theta_study::mode::default_args(args),
     };
-    let id = if args.get("path").is_some() || args.get("engine").and_then(Value::as_str) == Some("monte_carlo") {
+    let of_a_file = args.get("path").and_then(Value::as_str).filter(|p| exact::is_one(p));
+    let id = if let Some(path) = of_a_file {
+        // A solved hand of the enumerated engine: there at once, and it goes on where it stopped.
+        if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != "path") {
+            return Err(format!("{key}: a session read from a file of the enumerated engine takes its path only"));
+        }
+        let rounded = theta_hrc::files::settings_of_file(path).map(|s| exact::rounded(&s)).unwrap_or_default();
+        let shared = Shared::new(None, rounded);
+        let (source, thread_shared) = (Source::File(path.to_string()), shared.clone());
+        register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
+    } else if args.get("path").is_some() || args.get("engine").and_then(Value::as_str) == Some("monte_carlo") {
         mc::create(args)?
     } else {
+        if args.get("save").is_some_and(|s| !s.is_null()) {
+            return Err("save: the session keeps the hand; /save writes it to a file".into());
+        }
         let parsed: NashArgs = crate::parse(args)?;
         let shared = Shared::new(None, super::rounding_warnings(&parsed));
-        let (args, thread_shared) = (args.clone(), shared.clone());
-        register(shared, None, move |_, inbox| Worker::run(args, thread_shared, inbox))?
+        let (source, thread_shared) = (Source::Nash(args.clone()), shared.clone());
+        register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
     };
     if let Some(m) = mode {
         modes().lock().unwrap().insert(id.clone(), (m, args.clone()));
@@ -547,14 +582,18 @@ struct Worker {
     trace: Vec<Value>,
     json_settings: Value,
     view: ReportArgs,
+    /// What is said of the file the hand was opened from.
+    info: Option<Value>,
+    /// The iterations the hand's notes already have, and when those since began ([`exact::note`]).
+    noted: (usize, Instant),
 }
 
 /// The engine gave up; the hand cannot be used any more.
 struct Broken(String);
 
 impl Worker {
-    fn run(args: Value, shared: Arc<Shared>, inbox: Receiver<Command>) {
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Worker::life(args, &shared, inbox)));
+    fn run(source: Source, shared: Arc<Shared>, inbox: Receiver<Command>) {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Worker::life(source, &shared, inbox)));
         let error = match outcome {
             Ok(Ok(())) => return,
             Ok(Err(Broken(message))) => message,
@@ -575,12 +614,21 @@ impl Worker {
         shared.settled.notify_all();
     }
 
-    fn life(args: Value, shared: &Arc<Shared>, inbox: Receiver<Command>) -> Result<(), Broken> {
+    fn life(source: Source, shared: &Arc<Shared>, inbox: Receiver<Command>) -> Result<(), Broken> {
         // Whatever of the tree's construction looks at a job's cancel flag sees the session's.
         let control = crate::control::Control { cancel: shared.cancel.clone(), progress: None };
-        let prepared = crate::control::under(control, || prepare(crate::parse(&args)?)).map_err(Broken)?;
-        let Prepared::Enumerated(hand) = prepared else { return Err(Broken("not a hand of the enumerated engine".into())) };
+        let mut info = None;
+        let prepared = crate::control::under(control, || match &source {
+            Source::Nash(args) => prepare(crate::parse(args)?),
+            Source::File(path) => {
+                let opened = exact::open(path)?;
+                info = Some(opened.info.clone());
+                Ok(Prepared::Enumerated(Box::new(opened.hand()?)))
+            }
+        });
+        let Prepared::Enumerated(hand) = prepared.map_err(Broken)? else { return Err(Broken("not a hand of the enumerated engine".into())) };
         let hand = *hand;
+        let noted = (hand.solver.iterations - hand.traced, Instant::now());
         let mut worker = Worker {
             shared: shared.clone(),
             inbox,
@@ -592,6 +640,8 @@ impl Worker {
             trace: hand.trace,
             json_settings: hand.json_settings,
             view: hand.view,
+            info,
+            noted,
         };
         {
             let mut status = shared.status.lock().unwrap();
@@ -625,6 +675,7 @@ impl Worker {
                     let (last, changed) = worker.steps(&steps)?;
                     worker.settle(last, changed);
                 }
+                Command::Save(path, reply) => worker.save(&path, reply),
                 Command::Mc(command) => command.refuse(),
             }
         }
@@ -649,11 +700,13 @@ impl Worker {
     /// whether it was stopped.
     fn iterate(&mut self, count: usize, before: usize, step: Option<usize>) -> Result<(usize, bool), Broken> {
         let started = Instant::now();
+        self.noted = (self.solver.iterations - before, started);
         let total = before + count;
         let mut exploit: Option<f64> = None;
         let mut measured = started;
         for done in 1..=count {
             if self.shared.cancel.load(Ordering::Relaxed) {
+                self.note();
                 return Ok((done - 1, true));
             }
             self.solver.iterate(1).map_err(Broken)?;
@@ -668,7 +721,26 @@ impl Worker {
             }
             self.serve();
         }
+        self.note();
         Ok((count, false))
+    }
+
+    /// The iterations since the last note, with the machine, into the hand's notes for its files.
+    fn note(&mut self) {
+        exact::note(&mut self.solver, self.noted.0, self.noted.1.elapsed().as_secs_f64());
+        self.noted = (self.solver.iterations, Instant::now());
+    }
+
+    fn save(&mut self, path: &str, reply: Sender<Result<Value, String>>) {
+        if self.shared.status.lock().unwrap().state == State::Running {
+            self.note();
+        }
+        let started = Instant::now();
+        let written = exact::write(&mut self.solver, &self.json_settings, path).map(|()| {
+            let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
+            json!({"path": path, "viewer": false, "bytes": bytes, "ms": started.elapsed().as_millis() as u64})
+        });
+        let _ = reply.send(written);
     }
 
     /// Between two iterations: answers those who want to see the hand.
@@ -676,6 +748,7 @@ impl Worker {
         loop {
             match self.inbox.try_recv() {
                 Ok(Command::Report(view, reply)) => self.report(view, reply),
+                Ok(Command::Save(path, reply)) => self.save(&path, reply),
                 Ok(Command::Mc(command)) => command.refuse(),
                 Ok(steps) => self.later.push_back(steps),
                 Err(TryRecvError::Empty) => return,
@@ -696,7 +769,10 @@ impl Worker {
         } else {
             super::report(&mut self.solver.clone(), view, &self.trace, &self.json_settings, false)
         };
-        let answer = output.map(|output| {
+        let answer = output.map(|mut output| {
+            if let Some(info) = &self.info {
+                output.json["file_info"] = info.clone();
+            }
             let status = self.shared.status.lock().unwrap();
             json!({
                 "result": output.json,

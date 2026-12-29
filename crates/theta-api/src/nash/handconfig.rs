@@ -570,7 +570,7 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
     out.insert("engine".into(), json!(if monte_carlo { "monte_carlo" } else { "enumerated" }));
     out.insert("max_active".into(), l["tree"]["players_in_a_pot"].clone());
     if monte_carlo {
-        for (argument, field) in [("sampling", "sampling"), ("runouts", "boards_per_showdown")] {
+        for (argument, field) in [("sampling", "sampling"), ("runouts", "boards_per_showdown"), ("seed", "seed")] {
             if !method[field].is_null() {
                 out.insert(argument.into(), method[field].clone());
             }
@@ -829,7 +829,12 @@ pub fn run(a: HandConfigArgs) -> Result<Output, String> {
         (None, Some(settings)) => settings,
         (None, None) => unreachable!("one source is given"),
     };
-    let (arguments, notes, restored) = arguments_of(&settings)?;
+    let (mut arguments, mut notes, restored) = arguments_of(&settings)?;
+    let (beyond, seed) = a.path.as_deref().map(super::exact::beyond_the_setup).unwrap_or_default();
+    notes.extend(beyond);
+    if let Some(seed) = seed {
+        arguments["seed"] = json!(seed);
+    }
     let mut value = json!({"nash": arguments, "tree_restored": restored, "notes": notes, "settings": without_ours(&settings)});
     if let Some(path) = &a.path {
         // The wizard's title, "From <file name>".

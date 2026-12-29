@@ -4,13 +4,14 @@
 //!
 //! In order: the poker game (`theta_runtime::poker`), then 64-bit little-endian words: the rules; the table; for a calculation from a later street the boards and every seat's weights (their bits); then the
 //! nodes from the root, each before its children: the actions on the way to it, and of a decision its street, player, number of card groups and actions, of an
-//! end its players.
+//! end its players and the street it is on.
 
 use crate::encode_action;
 use theta_preflop::abstraction::sha256::Sha256;
-use theta_preflop::betting::{AnteType, HandSetup, Straddle};
-use theta_preflop::mc::{McSolver, NodeKind};
-use theta_preflop::nash::EquityModel;
+use theta_preflop::betting::{Action, AnteType, HandSetup, Straddle};
+use theta_preflop::hands::NUM_CLASSES;
+use theta_preflop::mc::{McSolver, NodeKind, Subtree};
+use theta_preflop::nash::{EquityModel, Solver};
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 
 /// Of the hand alone: a file's has its list beside ([`with_the_list`]).
@@ -34,15 +35,47 @@ pub fn with_the_list(own: &str, list: &serde_json::Value) -> String {
 }
 
 fn of_game(solver: &McSolver, game: &[u8]) -> String {
+    let node = |id: usize| {
+        let node = &solver.nodes[id];
+        let part = match &node.kind {
+            NodeKind::Decision(d) => Part::Decision { street: d.street as u64, actor: d.actor as u64, groups: d.buckets() as u64, children: &d.children },
+            NodeKind::End(e) => Part::End(&e.players, e.street),
+        };
+        (&node.edge[..], part)
+    };
+    of_the_tree(&solver.setup, &solver.valuation.model, solver.subtree(), &node, game)
+}
+
+/// The fingerprint of a hand of the enumerated engine whose list is `list`: made as a dealt hand's of the same tree.
+pub fn of_enumerated(solver: &Solver, list: &serde_json::Value) -> String {
+    let node = |id: usize| {
+        let node = &solver.nodes[id];
+        let part = match node.decision() {
+            Some(d) => Part::Decision { street: 0, actor: d.actor as u64, groups: NUM_CLASSES as u64, children: &d.children },
+            None => Part::End(&node.players, node.end().map(|e| e.street)),
+        };
+        (&node.edge[..], part)
+    };
+    with_the_list(&of_the_tree(&solver.setup, &solver.valuation.model, None, &node, &theta_runtime::poker::in_a_fingerprint()), list)
+}
+
+/// A node as the fingerprint has it, whichever engine it is of.
+enum Part<'a> {
+    Decision { street: u64, actor: u64, groups: u64, children: &'a [usize] },
+    /// Its players and the street it is on.
+    End(&'a [usize], Option<u8>),
+}
+
+fn of_the_tree<'a>(setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, node: &dyn Fn(usize) -> (&'a [Action], Part<'a>), game: &[u8]) -> String {
     let mut words: Vec<u64> = vec![];
     // (Taken apart by name: a setting added to the hand does not compile until it is here.)
-    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = &solver.setup;
+    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = setup;
     let BetCaps { preflop, postflop } = caps;
     words.extend([u64::from(compat.is_hrc()), grain.times() as u64, stacks.len() as u64]);
     words.extend(stacks.iter().map(|&s| s as u64));
     words.extend([*big_blind, *small_blind, *ante, *splash].map(|x| x as u64));
     // (Nothing is posted, whoever would: 0.)
-    let raised = matches!(&solver.valuation.model, EquityModel::Fgs { next_level: Some(l), .. } if l.ante > 0);
+    let raised = matches!(model, EquityModel::Fgs { next_level: Some(l), .. } if l.ante > 0);
     words.push(match ante_type {
         _ if *ante == 0 && !raised => 0,
         AnteType::Regular => 0,
@@ -61,7 +94,7 @@ fn of_game(solver: &McSolver, game: &[u8]) -> String {
             words.extend(x.map_or([0, 0], |x| [1, x as u64]));
         }
     }
-    match solver.subtree() {
+    match subtree {
         None => words.push(0),
         Some(start) => {
             words.push(start.boards.len() as u64);
@@ -79,17 +112,17 @@ fn of_game(solver: &McSolver, game: &[u8]) -> String {
     };
     let mut stack = vec![0usize];
     while let Some(id) = stack.pop() {
-        let node = &solver.nodes[id];
-        words.push(node.edge.len() as u64);
-        words.extend(node.edge.iter().map(encode_action));
-        match &node.kind {
-            NodeKind::Decision(d) => {
-                words.extend([1, d.street as u64, d.actor as u64, d.buckets() as u64, d.children.len() as u64]);
-                stack.extend(d.children.iter().rev());
+        let (edge, part) = node(id);
+        words.push(edge.len() as u64);
+        words.extend(edge.iter().map(encode_action));
+        match part {
+            Part::Decision { street, actor, groups, children } => {
+                words.extend([1, street, actor, groups, children.len() as u64]);
+                stack.extend(children.iter().rev());
             }
-            NodeKind::End(e) => {
-                words.extend([2, e.players.len() as u64]);
-                words.extend(e.players.iter().map(|&p| p as u64));
+            Part::End(players, street) => {
+                words.extend([2, players.len() as u64, street.map_or(u64::MAX, u64::from)]);
+                words.extend(players.iter().map(|&p| p as u64));
             }
         }
         if words.len() > 4096 {

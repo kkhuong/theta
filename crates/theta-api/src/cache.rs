@@ -397,7 +397,7 @@ impl Cache {
         if (plan.keeps_tree || plan.save.is_some()) && artifact.as_ref().is_none_or(|a| !ext_matches(a, &plan.save_ext)) {
             return None;
         }
-        let mut json = entry["json"].clone();
+        let mut json = theta_study::models::preflop::under_the_calls_names(name, &entry["json"], &plan.args["models"], plan.save.is_some())?;
         if let Some(asked) = other_rule {
             rules::say(name, &plan.args, asked, &mut json);
         }
@@ -957,6 +957,8 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     if name == "nash" && !obj.contains_key("ante_type") && !raised && obj.get("ante").is_some_and(|a| !above(a)) {
         obj.insert("ante_type".into(), json!("regular"));
     }
+    // What a player model is called is no part of the question ([`Cache::lookup`] shows the call's name).
+    theta_study::models::preflop::without_names(name, &mut obj);
     rules::name_the_default(name, &mut obj);
     // The FGS depth by its number: left out, "auto" and that number are one question.
     let mut args = Value::Object(obj);

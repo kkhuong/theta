@@ -251,8 +251,8 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
 - **Another number.** With a model on the spot already, that one goes off and the spot is solved without it before the new one is
   fitted (`solved_without`): the strategies on screen are the other player's answer to the old numbers. So a new number gives what
   `off` and then the new one gives. The same model put on twice changes nothing.
-- An opened file with a model on it knows whose it is and by which fit (`model.from_file` in `postflop_locks`; its name and numbers are
-  not in the file): the quiz, trust the read, `off` and the next model go by it.
+- An opened file with a model on it knows whose it is and by which fit (`model.from_file` in `postflop_locks`, with its name as
+  `model`; its numbers are not in the file): the quiz, trust the read, `off` and the next model go by it.
 - A decision without a number for it stays free (it adapts). The user's own node locks are left as they are.
 - Then the spot is solved again, to its own accuracy where the call names none (`max_iterations` 0: lock only, `postflop_resolve` later): where the model fixes every
   decision, the other player's exact best response in one walk; where it leaves one free, the other player's regrets
