@@ -168,6 +168,15 @@ impl Inputs {
         self.tree.stacks.len()
     }
 
+    /// Whether this Theta solves as many players, said before anything else of a pot.
+    pub(super) fn solved_here(&self) -> Result<(), String> {
+        let n = self.players();
+        if SOLVES.contains(&n) {
+            return Ok(());
+        }
+        Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("this Theta does not solve {n} players: pots of {} to {} can be solved and opened. The file is whole; a newer Theta may open it", SOLVES.start(), SOLVES.end())))
+    }
+
     /// As they stand in the list.
     pub fn board_and_pot(&self) -> (&str, f64) {
         (&self.tree.board, self.tree.pot)
@@ -188,9 +197,7 @@ impl Inputs {
         let of = |k: &'static str| move |e: String| format!("{k}: {e}");
         let t = &self.tree;
         let n = t.stacks.len();
-        if !SOLVES.contains(&n) {
-            return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("this Theta does not solve {n} players: pots of {} to {} can be solved and opened. The file is whole; a newer Theta may open it", SOLVES.start(), SOLVES.end())));
-        }
+        self.solved_here()?;
         if [t.bets.len(), t.sits_out.len(), self.hands.len()] != [n; 3] {
             return Err(format!("{n} stacks, {} menus of bets, {} players' hands, {} of who sits out (tree: stacks, bets, sits_out; hands): one of each per player", t.bets.len(), self.hands.len(), t.sits_out.len()));
         }

@@ -137,7 +137,7 @@ fn a_file_is_solved_again_from_its_own_list() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// `file` with its meta changed, as `out`.
+/// `file` with its meta changed, as `out`, and its checksum of the settings made again: what these tests look at is what is behind it.
 fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
     let b = std::fs::read(file).unwrap();
     let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
@@ -145,6 +145,11 @@ fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
     let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
     let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
     change(&mut meta);
+    if meta["settings"]["sha256"].is_string() {
+        let mut sum = theta_preflop::abstraction::sha256::Sha256::new();
+        [&meta["settings"]["inputs"], &meta["settings"]["hrc"], &meta["state"]].iter().for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
+        meta["settings"]["sha256"] = json!(sum.finish_hex());
+    }
     let meta = serde_json::to_vec(&meta).unwrap();
     let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
     let mut to = b[..word(16)].to_vec();
