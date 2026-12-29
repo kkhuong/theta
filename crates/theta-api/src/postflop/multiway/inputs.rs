@@ -162,6 +162,11 @@ impl Inputs {
         Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
     }
 
+    /// As they stand in the list.
+    pub fn board_and_pot(&self) -> (&str, f64) {
+        (&self.tree.board, self.tree.pot)
+    }
+
     pub fn rules(&self) -> &str {
         &self.rules
     }

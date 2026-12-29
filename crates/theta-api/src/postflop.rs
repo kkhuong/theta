@@ -131,28 +131,20 @@ pub(crate) fn multiway_load_schema() -> Value {
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
     let index = theta_postflop::multiway::save::Index::read_file(&a.file)?;
-    let (inputs, method) = (index.meta["settings"]["inputs"].clone(), index.meta["method"].clone());
-    let read = multiway::inputs::Inputs::parse(&inputs).map_err(|e| format!("{}: {e}", a.file))?;
-    let mut spot = index.settings().clone();
-    if !spot.is_object() {
-        return Err(format!("{}: the file has no settings", a.file));
-    }
-    // The reader's threads and memory, whatever an older file says of its writer's.
-    multiway::without_the_call(&mut spot);
-    theta_study::inputs::without_paths(&mut spot);
-    theta_study::equity::saved_fgs_depth(&mut spot);
-    crate::postflop_bunching::keep_solved(&mut spot);
+    let said = multiway::Contents::read(&index, &a.file)?;
+    let mut spot = said.typed();
     let mut passed_over = vec![];
     for name in multiway::unknown(&spot) {
         passed_over.push(theta_runtime::file_notes::unknown_setting(&index.meta, &name)?);
         spot.as_object_mut().map(|m| m.shift_remove(&name));
     }
-    let target = multiway::Target::of_file(&index, &mut spot)?;
+    let read = &said.inputs;
     read.blinds()?.put_back(&mut spot);
     // Solved without the players who folded: so it is again, whatever its seats would say to a new solve.
     if read.bunching.is_none() && spot["bunching"].is_null() {
         spot["bunching"] = json!("none");
     }
+    let ((board, pot), method) = (read.board_and_pot(), index.meta["method"].clone());
     let mut settings = spot.clone();
     if let Some(rules) = read.rules_of_payoffs().and_then(theta_study::rules::of_a_file) {
         settings["rules"] = rules;
@@ -161,8 +153,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
     m.shift_remove("compress");
     // The game, the tree's shape and the method are the file's, whatever was typed and whatever is the default by now.
-    m.insert("board".into(), inputs["tree"]["board"].clone());
-    m.insert("pot".into(), inputs["tree"]["pot"].clone());
+    m.insert("board".into(), json!(board));
+    m.insert("pot".into(), json!(pot));
     // (As it was typed where that is still the list's folds, for the words of who folded and where the ranges came from.)
     let folds = match &read.bunching {
         None => json!("none"),
@@ -197,7 +189,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("save", json!(a.save));
     put("save_precision", json!(a.save_precision));
     put("device", json!(a.device));
-    let mut out = multiway_of(&spot, Some((a.file.clone(), read, target)))?;
+    let mut out = multiway_of(&spot, Some((a.file.clone(), said)))?;
     out.json["file"] = json!(a.file);
     if !passed_over.is_empty() {
         passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
@@ -247,7 +239,7 @@ fn read_call(args: &Value, of_a_file: bool) -> Result<Call, String> {
 }
 
 /// `file`: the game of a file and how it was solved, which win over what `args` name.
-fn multiway_of(args: &Value, file: Option<(String, multiway::inputs::Inputs, multiway::Target)>) -> Result<Output, String> {
+fn multiway_of(args: &Value, file: Option<(String, multiway::Contents)>) -> Result<Output, String> {
     let Call { given, args: mut a, asked, bunching } = read_call(args, file.is_some())?;
     if a.get("save").is_some_and(|s| !s.is_null()) {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
@@ -257,10 +249,7 @@ fn multiway_of(args: &Value, file: Option<(String, multiway::inputs::Inputs, mul
         a["save_settings"] = settings;
     }
     let folds = bunching.clone();
-    let beside = match file {
-        Some((file, inputs, target)) => multiway::Beside { file: Some(file), inputs: Some(inputs), folds, target: Some(target) },
-        None => multiway::Beside { folds, ..Default::default() },
-    };
+    let beside = multiway::Beside { file, folds };
     let out = match bunching {
         None => {
             let mut out = multiway::solve_with(a, None, &beside)?;

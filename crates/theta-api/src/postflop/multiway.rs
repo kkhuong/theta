@@ -30,7 +30,7 @@ use theta_preflop::grain::Grain;
 use theta_preflop::nash::{EquityModel, Valuation};
 use filled_in::{amounts, filled_in, num, range_of};
 mod saving;
-pub use saving::{settings_of, Target};
+pub use saving::{settings_of, Contents, Target};
 pub(crate) use saving::{unknown, without_the_call};
 
 /// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
@@ -119,19 +119,17 @@ fn count_folded(g: &mut Game, bunching: Option<&Bunching>) -> Result<(), String>
 /// What the program adds to a call, which nobody can type: they would win over the spot the call names.
 #[derive(Default)]
 pub struct Beside {
-    /// The file whose numbers go in (`postflop_load_multiway`), and its list: that game, and of the call only the players' names, how it runs and the locks.
-    pub file: Option<String>,
-    pub inputs: Option<inputs::Inputs>,
+    /// The file whose numbers go in (`postflop_load_multiway`), and what it says: its game, and of the call only the players' names, how it runs and the
+    /// locks. What a call that goes on with it does not name of how a solve runs is as the file's was.
+    pub file: Option<(String, Contents)>,
     /// Who folded, as `bunching` says it, for the list of a call.
     pub folds: Option<Value>,
-    /// How a file's solve ran: what a call that goes on with it does not name is as it was.
-    pub target: Option<saving::Target>,
 }
 
 /// Every player's range of a spot (1326 weights each).
 pub fn ranges(args: &Value, beside: &Beside) -> Result<Vec<Vec<f32>>, String> {
-    if let Some(i) = &beside.inputs {
-        return i.ranges();
+    if let Some((_, said)) = &beside.file {
+        return said.inputs.ranges();
     }
     args["players"].as_array().into_iter().flatten().enumerate().map(|(i, p)| range_of(p, i)).collect()
 }
@@ -152,8 +150,8 @@ fn parse_with(args: &Value, beside: &Beside) -> Result<Parsed, String> {
     let isomorphism = args.get("isomorphism").and_then(Value::as_bool).unwrap_or(true)
         && args.get("locks").and_then(Value::as_array).is_none_or(|l| l.is_empty())
         && args.get("algorithm").and_then(Value::as_str) != Some("mccfr");
-    let (inputs, warnings) = match &beside.inputs {
-        Some(i) => (i.clone(), vec![]),
+    let (inputs, warnings) = match &beside.file {
+        Some((_, said)) => (said.inputs.clone(), vec![]),
         None => filled_in(args, beside.folds.as_ref())?,
     };
     let mut parsed = inputs.build(isomorphism, depth_ruled)?;
@@ -223,7 +221,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     if args.get("load").is_some_and(|l| !l.is_null()) {
         return Err("load: a saved pot goes on by postflop_load_multiway (file, iterations), as the game its file says".into());
     }
-    let file = beside.file.as_deref();
+    let (file, said) = (beside.file.as_ref().map(|f| f.0.as_str()), beside.file.as_ref().map(|f| &f.1));
     let mut parsed = parse_with(&args, beside)?;
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = args.get("save").and_then(Value::as_str) {
@@ -233,7 +231,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     }
     parsed.check_deals(bunching)?;
     let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
-    let aim = saving::Target::of(&args, beside.target.as_ref(), low_memory)?;
+    let aim = Target::of(&args, said.map(|s| &s.target), low_memory)?;
     let kind = match aim.evaluator.as_str() {
         "fast" => Kind::Fast,
         "general" => Kind::General,
@@ -329,7 +327,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
         let (solving, before) = (std::time::Instant::now(), g.iterations as u64);
-        let (mut notes, as_paid) = saving::read_with(loaded.as_ref(), &g, &parsed)?;
+        let (mut notes, as_paid) = saving::read_with(loaded.as_ref().zip(said), &g, &parsed)?;
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / parsed.cfg.chip as f64;
         let log = std::cell::RefCell::new(vec![]);
@@ -357,7 +355,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         let solves = g.iterations < plan.iterations;
         let device = if solves || named.is_some() { device } else { route::Device::Cpu };
         // What the file says it is worth, before anything is solved on.
-        let compared = loaded.as_ref().filter(|i| as_paid && i.same_numbers(&g));
+        let compared = said.filter(|_| as_paid && loaded.as_ref().is_some_and(|i| i.same_numbers(&g)));
         if let Some(i) = compared.filter(|_| solves) {
             let (ev, gain) = g.exploitability();
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
@@ -380,13 +378,15 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let (settings, mut notes) = settings_of(&args);
+                let (typed, mut notes) = settings_of(&args);
                 notes.extend(g.notes.not_carried_over());
-                let mut settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)))?;
-                settings["results"] = saving::results(&ev, &gain);
                 // (Nothing solved in this call: how many iterations it was given stays.)
-                let given = beside.target.as_ref().filter(|_| !solves).map_or(iterations, |t| t.max_iterations);
-                settings["target"] = json!(saving::Target { max_iterations: given, ..aim.clone() });
+                let given = said.filter(|_| !solves).map_or(iterations, |s| s.target.max_iterations);
+                let contents = Contents {
+                    inputs: parsed.inputs.clone(), spot: typed.as_object().cloned().unwrap_or_default(), target: Target { max_iterations: given, ..aim.clone() },
+                    results: saving::Results::of(&ev, &gain), pot_worth: inputs::pot_worth(&parsed)?,
+                };
+                let settings = contents.for_the_writer(&parsed, (g.iterations > 0).then_some((&gain[..], pot)))?;
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.

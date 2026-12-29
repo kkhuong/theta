@@ -59,34 +59,95 @@ impl Target {
         })
     }
 
-    /// Of a file, whose settings as typed (`spot`) take its numbers where they name one: the last solve's, not the first's.
-    pub(crate) fn of_file(index: &Index, spot: &mut Value) -> Result<Target, String> {
-        let t: Target = serde_json::from_value(index.meta["settings"]["target"].clone())
-            .map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say how its solve ran (settings.target): {e}")))?;
-        let now = [("target_exploitability", json!(t.accuracy_pct)), ("check_every", json!(t.check_every)), ("mccfr_samples", json!(t.mccfr_samples)), ("spike_guard", json!(t.spike_guard)),
-            ("spike_grace", json!(t.spike_grace)), ("evaluator", json!(t.evaluator))];
+    /// Into what was typed, where it names one of these: the last solve's numbers, not the first's.
+    fn typed(&self, spot: &mut Value) {
+        let now = [("target_exploitability", json!(self.accuracy_pct)), ("check_every", json!(self.check_every)), ("mccfr_samples", json!(self.mccfr_samples)), ("spike_guard", json!(self.spike_guard)),
+            ("spike_grace", json!(self.spike_grace)), ("evaluator", json!(self.evaluator))];
         for (k, v) in now {
             if let Some(x) = spot.get_mut(k) {
                 *x = v;
             }
         }
-        Ok(t)
     }
 }
 
-/// `settings.results` of a file, with a two-player file's names: by player, in what the payoffs pay.
-pub(super) fn results(ev: &[f64], gain: &[f64]) -> Value {
-    json!({"ev": ev, "mes": ev.iter().zip(gain).map(|(e, g)| e + g).collect::<Vec<_>>(), "largest_gain": gain.iter().copied().fold(f64::NEG_INFINITY, f64::max)})
+/// All a file of three and more players says in its `settings`, as a two-player file's (theta-study `spots/contents.rs`): written and read by this alone.
+/// The nodelocks are in `spot` as they were typed and in the records.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Contents {
+    /// What the spot is built from.
+    #[serde(deserialize_with = "listed")]
+    pub inputs: super::inputs::Inputs,
+    /// What was typed: the players' names, the nodelocks, how it runs; and to fill the form.
+    pub spot: serde_json::Map<String, Value>,
+    #[serde(deserialize_with = "target")]
+    pub target: Target,
+    pub results: Results,
+    /// Null: chip EV.
+    pub pot_worth: Value,
+}
+
+/// By player, in what the payoffs pay.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Results {
+    ev: Vec<f64>,
+    mes: Vec<f64>,
+    largest_gain: f64,
+}
+
+impl Results {
+    pub(super) fn of(ev: &[f64], gain: &[f64]) -> Results {
+        Results { ev: ev.to_vec(), mes: ev.iter().zip(gain).map(|(e, g)| e + g).collect(), largest_gain: gain.iter().copied().fold(f64::NEG_INFINITY, f64::max) }
+    }
+}
+
+fn listed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<super::inputs::Inputs, D::Error> {
+    super::inputs::Inputs::parse(&serde::Deserialize::deserialize(d)?).map_err(serde::de::Error::custom)
+}
+
+fn target<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Target, D::Error> {
+    serde_json::from_value(serde::Deserialize::deserialize(d)?).map_err(|e| serde::de::Error::custom(format!("settings.target: {e}")))
+}
+
+impl Contents {
+    pub fn read(index: &Index, path: &str) -> Result<Contents, String> {
+        let said: Contents = serde::Deserialize::deserialize(&index.meta["settings"]).map_err(|e: serde_json::Error| theta_study::spots::unread(path, &e.to_string()))?;
+        Ok(said)
+    }
+
+    /// The settings as typed, by the last solve's numbers and for the reader's machine.
+    pub fn typed(&self) -> Value {
+        let mut spot = Value::Object(self.spot.clone());
+        self.target.typed(&mut spot);
+        without_the_call(&mut spot);
+        theta_study::inputs::without_paths(&mut spot);
+        theta_study::equity::saved_fgs_depth(&mut spot);
+        crate::postflop_bunching::keep_solved(&mut spot);
+        spot
+    }
+
+    /// With the words the writer takes out again (`theta_postflop::multiway::save`: `game`, the summary): the payoff model as used, HRC's mode, its part of
+    /// the summary. `gain`: every player's, and the pot (None: nothing solved).
+    pub(super) fn for_the_writer(&self, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
+        let mut v = json!(self);
+        let mut summary = theta_study::spots::summary::of_settings(&v["spot"]);
+        // Every file says what a chip is worth, named by the call or not.
+        let blinds = parsed.inputs.blinds()?;
+        (summary["big_blind"], summary["ante"]) = (json!(blinds.big_if_named()), json!(blinds.ante));
+        if let Some((gain, pot)) = gain {
+            let largest = self.results.largest_gain;
+            summary["accuracy"] = json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});
+        }
+        (v["payoffs"], v["mode"], v["summary"]) = (parsed.payoffs.clone(), json!(parsed.inputs.rules()), summary);
+        Ok(v)
+    }
 }
 
 /// As the two-player file's: what the file says it is worth against what is measured from it here. A thousandth of the pot is no rounding.
-pub(super) fn measured_otherwise(index: &Index, ev: &[f64], gain: &[f64], parsed: &Parsed) -> Result<Option<String>, String> {
-    let (said, now) = (&index.meta["settings"]["results"], results(ev, gain));
-    let mut off = 0f64;
-    for (k, p) in ["ev", "mes"].iter().flat_map(|k| (0..ev.len()).map(move |p| (k, p))) {
-        let there = said[*k][p].as_f64().ok_or_else(|| theta_runtime::fault::said::file_unreadable("This file").text("the file does not say what it is worth (settings.results)"))?;
-        off = off.max((there - now[*k][p].as_f64().unwrap_or(f64::NAN)).abs());
-    }
+pub(super) fn measured_otherwise(said: &Contents, ev: &[f64], gain: &[f64], parsed: &Parsed) -> Result<Option<String>, String> {
+    let (there, here) = (&said.results, Results::of(ev, gain));
+    let pairs = there.ev.iter().chain(&there.mes).zip(here.ev.iter().chain(&here.mes));
+    let off = pairs.map(|(a, b)| (a - b).abs()).fold(if there.ev.len() == ev.len() && there.mes.len() == ev.len() { 0.0 } else { f64::INFINITY }, f64::max);
     let pct = 100.0 * off / super::inputs::swing(parsed)?;
     Ok((pct > 0.1).then(|| format!(
         "this Theta reads other values from the file than the one that solved it (up to {pct:.2} % of the pot): its payoffs or its count of the folded hands are others now. The strategies are the ones that fitted the old values: solve on, or solve the spot again"
@@ -122,24 +183,6 @@ pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
     (s, notes)
 }
 
-/// The settings with what only the caller can spell out, for the file's words: the payoff model as used, HRC's mode, its part of the summary.
-/// `gain`: every player's, and the pot (None: nothing solved).
-pub(super) fn in_words(settings: Value, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
-    let mut summary = theta_study::spots::summary::of_settings(&settings);
-    // Every file says what a chip is worth, named by the call or not.
-    let blinds = parsed.inputs.blinds()?;
-    (summary["big_blind"], summary["ante"]) = (json!(blinds.big_if_named()), json!(blinds.ante));
-    if let Some((gain, pot)) = gain {
-        let largest = gain.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        summary["accuracy"] = json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});
-    }
-    Ok(json!({
-        // What the spot is built from; and what was typed, to fill the form.
-        "inputs": parsed.inputs, "spot": settings, "pot_worth": super::inputs::pot_worth(parsed)?,
-        "payoffs": parsed.payoffs, "mode": parsed.inputs.rules(), "summary": summary,
-    }))
-}
-
 /// The answer's `saved`. `notes`: of [`settings_of`].
 pub(super) fn saved(path: &str, precision: &str, bytes: u64, started: std::time::Instant, notes: &[String]) -> Value {
     let mut saved = json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision, "bytes": bytes, "ms": started.elapsed().as_millis() as u64});
@@ -167,9 +210,9 @@ pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: 
 
 /// What opening the file has to say: ends paid otherwise, words of it that its settings contradict, a newer writer. Second: this Theta pays as the file says,
 /// so that its results can be compared.
-pub(super) fn read_with(loaded: Option<&Index>, g: &Game, parsed: &Parsed) -> Result<(Vec<String>, bool), String> {
-    let Some(i) = loaded else { return Ok((vec![], true)) };
-    let paid_otherwise = super::inputs::paid_otherwise(&i.meta["settings"]["pot_worth"], parsed)?;
+pub(super) fn read_with(loaded: Option<(&Index, &Contents)>, g: &Game, parsed: &Parsed) -> Result<(Vec<String>, bool), String> {
+    let Some((i, said)) = loaded else { return Ok((vec![], true)) };
+    let paid_otherwise = super::inputs::paid_otherwise(&said.pot_worth, parsed)?;
     let as_paid = paid_otherwise.is_none();
     let notes = [
         paid_otherwise,
