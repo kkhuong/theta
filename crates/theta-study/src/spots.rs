@@ -1126,7 +1126,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             cost.held,
             a.gpu_share,
         )?;
-        let asked = Some(requested.name()).filter(|_| requested.names_gpu());
+        let asked = requested.names_gpu().then(|| requested.name());
         if let Some(why) = cpu_why {
             if let Some(d) = asked {
                 if strict {
