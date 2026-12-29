@@ -1,0 +1,28 @@
+0. 8 players 20bb, CO jams, BTN and BB call: in [22.9, 9.6, 6.2] %, fold [90.5, 88.3, 86.3, 82.9, 94.1] %
+deals measured: [5632, 5754, 5851]
+== 0 (87 ms for the three seats): plain mean 0.0031 max 0.0086, measured mean 0.0005 max 0.0014
+1. 4 players 5bb, CO jams, BTN and BB call: in [39.1, 24.4, 46.6] %, fold [71.2] %
+deals measured: [1202, 1229, 1209]
+== 1 (13 ms for the three seats): plain mean 0.0018 max 0.0036, measured mean 0.0004 max 0.0010
+2. 4 players 10bb, CO jams, SB and BB call: in [25.6, 13.4, 8.9] %, fold [88.9] %
+deals measured: [577, 586, 580]
+== 2 (6 ms for the three seats): plain mean 0.0007 max 0.0017, measured mean 0.0003 max 0.0007
+3. 5 players 8bb, BTN jams, SB and BB call: in [40.8, 28.8, 25.9] %, fold [70.6, 67.0] %
+deals measured: [7185, 7280, 7212]
+== 3 (67 ms for the three seats): plain mean 0.0047 max 0.0104, measured mean 0.0004 max 0.0013
+4. 6 players 15bb, LJ jams, CO and BB call: in [16.3, 7.7, 4.7] %, fold [92.5, 95.8, 95.8] %
+deals measured: [583, 1141, 1116]
+== 4 (10 ms for the three seats): plain mean 0.0010 max 0.0027, measured mean 0.0004 max 0.0010
+5. 7 players 12bb, HJ jams, BTN and SB call: in [24.4, 12.4, 8.3] %, fold [83.0, 79.9, 88.8, 100.0] %
+deals measured: [3994, 4104, 4129]
+== 5 (38 ms for the three seats): plain mean 0.0028 max 0.0068, measured mean 0.0005 max 0.0018
+6. 8 players 30bb, UTG jams, HJ and BB call: in [6.5, 3.0, 1.4] %, fold [97.0, 97.0, 98.6, 98.6, 98.6] %
+deals measured: [989, 1020, 1032]
+== 6 (10 ms for the three seats): plain mean 0.0006 max 0.0017, measured mean 0.0002 max 0.0005
+7. 8 players 10bb, BTN jams, SB and BB call: in [39.1, 26.8, 20.5] %, fold [82.9, 80.4, 77.2, 73.0, 68.5] %
+deals measured: [23029, 24005, 22614]
+== 7 (190 ms for the three seats): plain mean 0.0090 max 0.0178, measured mean 0.0007 max 0.0017
+8. 8 players, HJ 3.7bb jams, BTN 1.6bb and BB 7.4bb call: in [45.1, 66.2, 81.9] %, fold [83.9, 79.4, 75.0, 62.4, 40.4] %
+deals measured: [42954, 40747, 40732]
+== 8 (332 ms for the three seats): plain mean 0.0131 max 0.0299, measured mean 0.0008 max 0.0019
+== all: plain mean 0.0041 max 0.0299, measured mean 0.0005 max 0.0019

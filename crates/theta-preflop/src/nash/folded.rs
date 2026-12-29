@@ -1,5 +1,5 @@
-//! The bunching effect in the enumerated engine's showdowns ([`crate::bunching`]): who folded on the way to each two-way
-//! showdown, and their tables, kept up to the strategies. What the folders do to the decisions: [`super::tilt`].
+//! The bunching effect in the enumerated engine's showdowns ([`crate::bunching`]): who folded on the way to each
+//! showdown, and the two-way ones' tables, kept up to the strategies (three-way: [`super::three_way`]). What the folders do to the decisions: [`super::tilt`].
 
 use super::*;
 
@@ -104,8 +104,8 @@ impl Solver {
     /// strategies being solved (refreshed when a folder's range moves by more than 0.002 in some class;
     /// nodelocked folders keep theirs).
     /// Two-way showdowns after a third player put chips in and folded count that player as a folder too
-    /// (their range: the raise or call frequency times the fold frequency). Three-way showdowns keep the plain
-    /// table (`results/bunching_3way_2026-12-22/`).
+    /// (their range: the raise or call frequency times the fold frequency). Three-way showdowns: the plain table and
+    /// what the folders shift, measured ([`three_way`]).
     pub fn set_bunching(&mut self, bunching: Bunching) -> Result<(), String> {
         if bunching == Bunching::Folded {
             bunch::BoardTable::get()?;
@@ -125,7 +125,7 @@ impl Solver {
         Ok(())
     }
 
-    /// Who folded on the way to each two-way showdown, their tables still to be made ([`Self::refresh_bunching`]).
+    /// Who folded on the way to each showdown, their tables still to be made ([`Self::refresh_bunching`]).
     pub(super) fn set_folders(&mut self) -> Result<(), String> {
         let (bunching, compat) = (self.bunching, self.setup.compat);
         let folders: Vec<Option<Folders>> = (0..self.nodes.len())
@@ -146,7 +146,11 @@ impl Solver {
                 }
             };
             let had = end.bunch.take().is_some();
+            end.shift = None;
             match folders {
+                Some(folders) if !folders.is_empty() && end.kind == EndKind::Showdown3 => {
+                    end.shift = Some(Box::new(three_way::EndShift::new(folders)));
+                }
                 Some(folders) if !folders.is_empty() => {
                     let mut b = EndBunch {
                         folders,
@@ -206,7 +210,7 @@ impl Solver {
         })
     }
 
-    /// The folders on the way to a two-way showdown that the bunching effect applies to ([`Folders`]): every
+    /// The folders on the way to a showdown that the bunching effect applies to ([`Folders`]): every
     /// player not in the showdown who folded on the way, with all their actions on the way (a third player who
     /// put chips in and then folded included). `None` for other nodes.
     fn folders_of(&self, index: usize) -> Option<Folders> {
@@ -214,7 +218,7 @@ impl Solver {
         let NodeKind::End(end) = &node.kind else {
             return None;
         };
-        if end.kind != EndKind::Showdown2 {
+        if !matches!(end.kind, EndKind::Showdown2 | EndKind::Showdown3) {
             return None;
         }
         // The decisions on the path, from the root down.
@@ -249,8 +253,25 @@ impl Solver {
             return Ok(());
         }
         self.refresh_tables()?;
+        self.refresh_shifts();
         self.refresh_tilts(0);
         Ok(())
+    }
+
+    /// A folder's range: the product of their actions' frequencies on the way (one action, the fold, for most folders: then
+    /// the fold frequencies themselves).
+    pub(super) fn folded_range(&self, actions: &[(usize, usize)]) -> Hands {
+        let strategy = |&(d, child): &(usize, usize)| match &self.nodes[d].kind {
+            NodeKind::Decision(d) => &d.strategy[child],
+            NodeKind::End(_) => unreachable!("a folder's node is a decision"),
+        };
+        let mut range = strategy(actions.last().expect("a folder folded")).clone();
+        for a in &actions[..actions.len() - 1] {
+            for (r, f) in range.iter_mut().zip(strategy(a)) {
+                *r *= f;
+            }
+        }
+        range
     }
 
     /// Rebuilds the bunching tables of the two-way showdowns whose folders' fold ranges changed since
@@ -271,25 +292,7 @@ impl Solver {
                 ends.push((index, j));
                 continue;
             }
-            let strategy = |&(d, child): &(usize, usize)| match &self.nodes[d].kind {
-                NodeKind::Decision(d) => &d.strategy[child],
-                NodeKind::End(_) => unreachable!("a folder's node is a decision"),
-            };
-            // A folder's range: the product of their actions' frequencies on the way (one action, the fold, for
-            // most folders: then the fold frequencies themselves).
-            let folds: Vec<Hands> = b
-                .folders
-                .iter()
-                .map(|actions| {
-                    let mut range = strategy(actions.last().expect("a folder folded")).clone();
-                    for a in &actions[..actions.len() - 1] {
-                        for (r, f) in range.iter_mut().zip(strategy(a)) {
-                            *r *= f;
-                        }
-                    }
-                    range
-                })
-                .collect();
+            let folds: Vec<Hands> = b.folders.iter().map(|f| self.folded_range(f)).collect();
             // Rebuild when a folder's range moved by more than BUNCHING_REFRESH for some class since the
             // table was built (fictitious play moves the ranges by less every iteration).
             let moved = b.table.is_empty()

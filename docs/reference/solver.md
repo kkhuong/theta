@@ -274,7 +274,7 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   the folders' effect and the fold beside it did not: the last player folded too seldom (7 points at common decisions of
   tables of 7 to 9) and the check had to be loose. `results/preflop_fold_bias_2026-12-24` has the maths, the forms
   compared and the distances to dealt cards.
-- **What stays approximate:** the folders are independent of each other; three-way showdowns' equities (below) and, in pots of
+- **What stays approximate:** the folders are independent of each other (but for the cards at three-way showdowns, below); in pots of
   three, how one folder's cards block two ranges at once; EQ, which the EQR is measured against, is by the plain tables.
 - **Refresh.** The folders' tables follow the strategies: before every iteration each set of folders whose ranges
   moved by more than 0.002 in some class since its table was built gets a new table (in parallel; each table on
@@ -287,13 +287,20 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   frequency, then the fold frequency), next to the players who only folded (since 2026-12-22, branch
   `theta-bunching-3way`). The hand weights there come from the three players' exact card removal; that player is no folder
   in the tilt.
-- **Left out: three-way showdowns** keep the plain three-way table. Against an independent Monte Carlo (8-max 20bb,
-  big blind facing a CO jam and a BTN call after four folds and the SB's fold) the folders move the big blind's
-  three-way equity by 0.002-0.008; the cheapest model a solver can afford per end node (each class's outcome
-  distribution fitted to the two-way bunched shifts of its three pairwise results, aggregated over the ranges)
-  missed the Monte Carlo by up to 0.0044, and even the per-deal fit (too slow for the solver) by up to 0.0027:
-  `results/bunching_3way_2026-12-22/`. With no folder (heads-up, or a showdown nobody folded before) nothing
-  changes, to the last bit.
+- **Three-way showdowns** (since 2026-12-29) keep the plain three-way table and add what the folders shift. For each of the three
+  players and each of their classes: a fixed set of deals (the two others' hands from their ranges, a board), each weighed by
+  `prod_j P(folder j folds | the 11 cards seen are dead) / P(j folds)`, exact for each folder; a second factor per card counts that no
+  two folders hold the same card. The orders of finish with and without the weight come from the same deals, and only their
+  difference is added to the plain table's, so side pots, prizes and bounties are paid as ever. As many deals as the spread of
+  the weights asks for (about 1,000 to 60,000 a player). Totals, best responses and exploitability use the same values; the
+  totals take the mean of the three players' sides. Against an independent Monte Carlo that deals the folders the mean error is 0.0005
+  of the pot over nine spots of 4 to 8 players, that of the plain table 0.004 and up to 0.03: `results/bunching_3way_2026-12-29/`.
+  - **When:** measured again when a range moved by 5 % of itself, but not before the solve has half as many iterations again, and
+    coarser (up to 5 times) before iteration 60; after a strategy was set by hand (a nodelock, a plot) at the next iteration.
+  - **Kept plain:** a player's side where the two others together hold fewer than one deal in 100,000. With no folder nothing
+    changes, to the last bit; so with `bunching: "none"` and in HRC mode. More than three players are never in one pot of
+    this engine.
+  - The next hands of FGS are valued by their own simulation, which removes the live hands only.
 
 Checks: `crates/theta-preflop/src/bunching.rs` tests (inclusion-exclusion against brute force, random folders change
 nothing, the board table sums to zero), `crates/theta-preflop/tests/pushfold_bunching.rs` (heads-up unchanged,
@@ -301,7 +308,8 @@ the direction of the effect, off again gives the plain engine), `tests/dealt.rs`
 against dealt cards), `nash/bunching_tests.rs` (the bookkeeping, the best response, every way to read a node), the example
 `bunching_dealt` (many hands against dealt cards), the example `bunching_equity` (the model's all-in
 equity against an independent Monte Carlo that deals every folder), and `results/pushfold_bunching_2026-12-22/`
-(against the Monte Carlo and GTO Wizard's saved call-vs-jam spots; timings).
+(against the Monte Carlo and GTO Wizard's saved call-vs-jam spots; timings). Three-way: the tests of `bunching/three_way.rs`, the example
+`bunching_three_way` and `results/bunching_3way_2026-12-29/`.
 
 ## theta data files (`.tdat`)
 
