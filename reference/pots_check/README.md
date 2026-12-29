@@ -54,4 +54,17 @@ wrong in 24 of 24 spots, by up to 19 chips of EV; Theta's answer loses a player 
 
 ## Results (2026-12-29)
 
-300 rivers, 60 turns and 24 `pre` tables: no difference beyond rounding and sampling noise. `short`: being run.
+| Kind | Spots | Wrong | Largest dEV | Largest dGain |
+|---|---|---|---|---|
+| `river` | 300 (189 three-way, 111 four-way) | 0 | 0.0035 chips | 0.0024 chips |
+| `turn` | 60 (one rightly refused: its ranges cannot be dealt together) | 0 | 0.0016 chips | 0.0016 chips |
+| `pre`, exact engine | 12 | 0 | 0.0019 bb; prizes 0.0076 | true gain at most 0.0025 bb, noise included |
+| `pre`, Monte Carlo | 12 | 0 | 0.0061 bb; prizes 0.0285 | true gain at most 0.0070 bb, noise included |
+| `short` | 72, with 3,308 ends, 1,474 of them with 4 to 6 players in | 0 | every end the same | |
+| `side` | 24 | 24 | 19 chips | 16.8 chips |
+
+Monte Carlo EVs carry Theta's own sampling noise: about 0.02 bb at a million deals, less with more deals.
+
+Time on 4 shared cores, two spots at once: 100 rivers 4 minutes, 100 turns 24 minutes, 100 `short` 10 minutes; `pre` was not timed.
+
+Not checked: flops, betting trees before the flop, FGS and the continuation model, rake before the flop, GPU solves, 5 players after the flop.
