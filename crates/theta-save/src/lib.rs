@@ -199,7 +199,7 @@ impl Save {
                                     Some((a, d.locked(a)?.iter().map(|&f| f as f32).collect()))
                                 })
                                 .collect(),
-                            values: d.values().into_iter().map(|v| v as f32).collect(),
+                            values: d.values_for_a_file(),
                         }),
                     },
                     NodeKind::End(end) => Body::End {

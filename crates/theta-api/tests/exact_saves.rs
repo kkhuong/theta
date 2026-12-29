@@ -549,3 +549,32 @@ fn every_end_is_on_the_street_it_was() {
     }
     assert!(done.iter().all(|&n| n >= 5) && most > 20, "too few were made: {done:?}, {most} ends");
 }
+
+/// Every reset scales what was learnt by 1e-20: three of them put the sums under what a file's single precision holds, and the hand opened with half of the
+/// hands at every action equally often. Before the flop and after it, the sums alone and the regrets too, and the small file.
+#[test]
+fn a_hand_reset_again_and_again_opens_as_it_was() {
+    let dir = TempDir::new("exact-resets");
+    let hand = |more: Value| with(json!({"engine": "monte_carlo", "stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 3000, "threads": 1, "full": true}), more);
+    let flop = json!({"tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "postflop": {"type": "basic"}, "abstraction": "classes"});
+    fn frequencies(v: &Value) -> Vec<f64> {
+        let actions = v["nodes"].as_array().unwrap().iter().flat_map(|n| n["actions"].as_array().into_iter().flatten());
+        actions.flat_map(|a| a["strategy"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap())).collect()
+    }
+    for (name, tree) in [("push", json!({})), ("flop", flop)] {
+        for reset in ["sums", "all"] {
+            for times in [1, 3, 9] {
+                let path = dir.join(format!("{name}-{reset}-{times}.theta"));
+                let small = dir.join("small.theta");
+                let solved = call("nash", &with(hand(tree.clone()), json!({"save": path, "steps": vec![json!({"reset": reset}); times]}))).unwrap();
+                call("convert", &json!({"input": path, "output": small, "precision": "strategy16"})).unwrap();
+                let was = frequencies(&solved);
+                for (file, near) in [(&path, 1e-6), (&small, 1e-4)] {
+                    let is = frequencies(&call("load", &json!({"path": file, "full": true})).unwrap());
+                    let other = was.iter().zip(&is).filter(|(a, b)| (*a - *b).abs() > near).count();
+                    assert!(was.len() == is.len() && other == 0, "{name}, {times} resets of {reset}: {other} of {} frequencies are others", was.len());
+                }
+            }
+        }
+    }
+}

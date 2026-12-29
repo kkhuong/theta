@@ -691,6 +691,37 @@ impl Store {
     }
 }
 
+/// Makes the rows of a store ([`StoreKind`]: from its counter on) fit for single precision. Each reset scales what was learnt by 1e-20 ([`Decision::reset`]):
+/// after two or three of them a row is below what an `f32` holds, and a file had zeros, read as every action equally often. Only the proportions of such a
+/// row mean anything (one new deal outweighs it), so it is written larger, by a power of two that changes no digit: about where one reset leaves a row. A
+/// row a reset did not take so far is written as it is, an empty one stays empty.
+fn narrow(kind: StoreKind, actions: usize, data: &mut [f64]) {
+    // (Its smaller numbers still have all their digits down to 2^-26 of the largest.)
+    const LEAST: i32 = -100;
+    let len = data.len();
+    let mut row = |range: std::ops::Range<usize>| {
+        let cells = &mut data[range];
+        let most = cells.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        if most > 0.0 && most < 2f64.powi(LEAST) {
+            // (In two steps: the factor itself may be more than a double holds.)
+            let up = -66 - most.log2().floor() as i32;
+            cells.iter_mut().for_each(|v| *v = *v * 2f64.powi(up / 2) * 2f64.powi(up - up / 2));
+        }
+    };
+    if kind.node_sums() {
+        row(1..1 + actions);
+    }
+    let (header, size) = (kind.header(actions), kind.row(actions));
+    // The regrets go with their weight: a frequency lock reads the mean from the two.
+    let regrets = actions + usize::from(kind.weight());
+    for base in (header..len).step_by(size) {
+        row(base..base + regrets);
+        if kind.bucket_sums() {
+            row(base + regrets..base + size);
+        }
+    }
+}
+
 /// What the sampling walk reads of one node, packed so that four fit in a 128-byte cache line
 /// (`Node` is several lines and points elsewhere for its children, store and locks). Built
 /// from the tree at the start of every sampling call ([`WalkIndex::new`]), so it is never out
@@ -1251,6 +1282,14 @@ impl Decision {
         // The regrets and weights stay whole (`warm_values` is for the action values shown only): a lock or a file
         // sampled on goes on from what the solve learned.
         values
+    }
+
+    /// [`Self::values`] in the single precision of a file, with no row lost ([`narrow`]).
+    pub fn values_for_a_file(&self) -> Vec<f32> {
+        let mut values = self.values();
+        let kind = self.store.kind;
+        narrow(kind, self.children.len(), &mut values[kind.prefix(self.children.len())..]);
+        values.into_iter().map(|v| v as f32).collect()
     }
 
     /// Replaces what the node has learned by saved [`Self::values`] of the
@@ -2211,8 +2250,10 @@ impl McSolver {
                             played.set(value);
                         }
                     }
-                    for cell in &store.data {
-                        cell.set(single(cell.get()));
+                    let mut data: Vec<f64> = store.data.iter().map(Cell::get).collect();
+                    narrow(store.kind, store.actions, &mut data);
+                    for (cell, value) in store.data.iter().zip(data) {
+                        cell.set(single(value));
                     }
                     store.visits.store(store.data[0].get().round() as u64, Ordering::Relaxed);
                     for (a, cell) in store.written.iter().enumerate() {

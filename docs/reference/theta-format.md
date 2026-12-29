@@ -176,6 +176,9 @@ a hand the board blocks. A file made with others is refused in words. The tables
 | `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form. **Nothing opens or solves by it** |
 | `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing sampled since the strategies were last reset or changed). Chip EV: chips times `parts_of_a_chip` / 100 (so chips, for a hand counted in 1/100); else the prizes' unit. The values at the ends, the regrets and the sums of values are in the same unit: plain chips would move one end in eight by a rounding of the single precision they are stored in. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
 
+**The numbers of a decision** are in single precision. A row that resets have made smaller than that holds (each scales what was learnt by 1e-20) is written larger, by a power of two: only the proportions of such a row mean anything, and one new deal outweighs it.
+A row's regrets go with their weight. No other kind of file narrows its numbers: a postflop file has them as the solve's storage holds them, `enumerated` in double precision, and strategies in 16 bits are fractions of each hand's own total.
+
 **The values of FGS's next hands** (`next_hands`, at the top of the file's words; absent: there are none, or an older Theta wrote the file). What every hand that can follow this one is worth to each player, to the bit, as the solve had it: opening the file simulates none of them again.
 
 | Field of `next_hands` | What |
