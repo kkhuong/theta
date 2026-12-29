@@ -40,8 +40,8 @@ for (const name of names) {
   const decisions = [], diffs = []; let nodes = 0, level = [['r:0', 'r:0']];
   while (level.length) {
     const next = [];
-    for (let i = 0; i < level.length; i += 200) {
-      const part = level.slice(i, i + 200), a = await many(part.map(p => `show_children ${p[0]}`)), b = await upi(part.map(p => `show_children ${p[1]}`));
+    for (let i = 0; i < level.length; i += 2000) {
+      const part = level.slice(i, i + 2000), a = await many(part.map(p => `show_children ${p[0]}`)), b = await upi(part.map(p => `show_children ${p[1]}`));
       part.forEach((p, j) => {
         const x = kids(a[j]), y = kids(b[j]); nodes += x.length;
         if (x.length !== y.length || x.some(k => !y.some(m => close(k.id, m.id)))) { diffs.push([p[0], x.map(k => k.id), y.map(k => k.id)]); return; }
@@ -89,8 +89,8 @@ for (const name of names) {
   if (['gtopen', 'theta'].includes(opt.judge) && !diffs.length && !opt.cards) {
     const inverse = d => (d[2] ? d[2].map((_, k) => d[2].indexOf(k)) : null);
     if (opt.judge === 'gtopen') {
-      for (let i = 0; i < decisions.length; i += 50) {
-        const part = decisions.slice(i, i + 50), a = await many(part.map(p => `show_strategy ${p[0]}`));
+      for (let i = 0; i < decisions.length; i += 1000) {
+        const part = decisions.slice(i, i + 1000), a = await many(part.map(p => `show_strategy ${p[0]}`));
         await upi(part.map((p, j) => `set_strategy ${p[1]} ${(inverse(p) ?? a[j].map((_, k) => k)).map(k => a[j][k].trim()).join(' ')}`));
       }
       judge = { gtopen_in_theta: (await upi(['calc_results']))[0].filter(l => l.trim()) };
@@ -98,8 +98,8 @@ for (const name of names) {
       const holds = [];
       for (const p of [0, 1]) {
         await g.ask('clear_locks');
-        for (let i = 0; i < decisions.length; i += 50) {
-          const part = decisions.slice(i, i + 50), kind = await many(part.map(d => `show_node ${d[0]}`)), mine = part.filter((_, j) => kind[j][1].startsWith(['OOP', 'IP'][p]));
+        for (let i = 0; i < decisions.length; i += 1000) {
+          const part = decisions.slice(i, i + 1000), kind = await many(part.map(d => `show_node ${d[0]}`)), mine = part.filter((_, j) => kind[j][1].startsWith(['OOP', 'IP'][p]));
           if (!mine.length) continue;
           const b = await upi(mine.map(d => `show_strategy ${d[1]}`));
           await many(mine.map((d, j) => { const y = b[j].filter(l => l.trim()); return `set_strategy ${d[0]} ${(d[2] ?? y.map((_, k) => k)).map(k => y[k].trim()).join(' ')}`; }));
@@ -129,7 +129,7 @@ for (const name of names) {
       say(`Theta's ${['OOP', 'IP'][p]} held`);
     }
     // GTOpen's strategy, by Theta's best response
-    for (let i = 0; i < decisions.length; i += 50) await upi(decisions.slice(i, i + 50).map((p, j) => `set_strategy ${p[1]} ${gAll[i + j]}`));
+    for (let i = 0; i < decisions.length; i += 50) await upi(decisions.slice(i, i + 1000).map((p, j) => `set_strategy ${p[1]} ${gAll[i + j]}`));
     const r = (await upi(['calc_results']))[0];
     judge = { gtopen_in_theta: r.filter(l => l.trim()), theta_in_gtopen: holds,
       theta_gain_pct: s.rake ? null : pct((s.pot - holds[0].oop - holds[1].ip) / 2) };

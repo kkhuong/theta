@@ -34,7 +34,7 @@ function runTheta(c, s) {
     { env: { ...process.env, ...c.env }, encoding: 'utf8', maxBuffer: 1 << 28 });
   const total = (performance.now() - start) / 1000; if (r.status) throw new Error(r.stderr.slice(0, 500) + r.stdout.slice(0, 300));
   const o = JSON.parse(r.stdout), run = o.run ?? {};
-  return { solve: run.elapsed_ms / 1000, iterate: run.iterate_ms / 1000, iterations: o.iterations ?? run.iterations, exploit_pct: o.exploitability_pct, process: total, peak_mb: peak(r.stderr), storage: run.estimate?.storage, threads: run.estimate?.threads };
+  return { solve: run.elapsed_ms / 1000, iterate: run.iterate_ms / 1000, iterations: o.iterations ?? run.iterations, exploit_pct: o.exploitability_pct, process: total, peak_mb: peak(r.stderr), storage: run.estimate?.storage, threads: run.estimate?.threads, checks: run.checks?.map(c => [c.iteration, +c.exploitability_pct.toFixed(4)]) };
 }
 const all = existsSync(opt.out) ? JSON.parse(readFileSync(opt.out, 'utf8')) : [];
 for (const name of names) for (let i = 0; i < +opt.runs; i++) {
