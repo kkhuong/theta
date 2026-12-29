@@ -1,0 +1,14 @@
+[package]
+name = "pots_check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-or-later"
+
+# An independent check of Theta: its own workspace, no dependency at all, least of all on a theta crate.
+[workspace]
+
+[profile.release]
+debug-assertions = false
+[profile.dev]
+opt-level = 2
