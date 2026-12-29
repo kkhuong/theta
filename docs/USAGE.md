@@ -286,6 +286,9 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with
   `nodes: {"depth": 0}` or `nodes: {"open": [...], "depth": 1}`; per-hand EVs with `detail: ["evs"]`.
+- **The table** (`detail: ["table"]`, 2026-12-29; `theta_preflop::table`): at every decision and after every action the stacks behind, the bets in
+  front, who folded or is all-in, the pot, what a call costs, who still acts and what comes next, by the engine's own betting; and
+  `postflop_order`. Read it instead of replaying blinds, antes and bets.
 - **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_preflop::eqr`): per preflop decision an `eq` object for the
   player to act: `opponents` (seats still in the hand), `pot` (chips in the middle: blinds, antes, bets), `eq` (per
   class: all-in equity against the opponents' ranges at the decision, each weighted by how often that player

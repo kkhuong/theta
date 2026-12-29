@@ -97,7 +97,7 @@ eq('strip: kinds', cards.map((c) => `${c.kind}:${c.status}`), ['street:past', 's
 eq('strip: flop card', [cards[0].street, cards[0].cards, cards[0].pot], ['FLOP', ['Ks', '7d', '2c'], 6.1]);
 eq('strip: the line taken', cards.filter((c) => c.kind === 'seat').map((c) => c.acts.find((a) => a.chosen)?.label || null), ['Check', 'b20 (1.22bb)', null]);
 eq('strip: BTN card', [cards[2].pos, M.bb(cards[2].stack), cards[2].acts.map((a) => `${a.label} ${M.pct(a.freq)}`)], ['BTN', '37.7bb', ['b20 (1.22bb) 57.6%', 'Check 9%']]);
-// A bet that leaves something behind is that bet, however little (3.75 of 4 was "All-in" until 2026-12-30).
+// A bet that leaves something behind is that bet, however little (3.75 of 4 was "All-in" until 2026-12-29).
 const nearly = M.postflopNode({ ...raw, behind: { oop: 4, ip: 4 }, to_call: 0, actions: [{ token: 'b3.75', action: 'bet', allin: false, amount: 3.75, to: 3.75, pct_pot: 75, frequency: 1 }] }, {});
 eq('node: 3.75 of 4 is no all-in', nearly.actions.map((a) => a.label), ['b75 (3.75bb)']);
 const chance = { type: 'chance', path: 'r:0:c:b1.22:c', board: ['Ks', '7d', '2c'], street: 'flop', cards: ['4h'] };

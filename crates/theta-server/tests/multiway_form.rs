@@ -126,7 +126,7 @@ fn the_table_of_every_decision_is_the_trees() {
     assert!(seen > 60, "only {seen} decisions");
 }
 
-/// Players called "A", "B", "C" or "BU": opened from their file, shown, nodelocked and solved again under those names. Until 2026-12-30 the
+/// Players called "A", "B", "C" or "BU": opened from their file, shown, nodelocked and solved again under those names. until 2026-12-29 the
 /// form called them BB, CO and BTN and the nodelock did not: "No player".
 #[test]
 fn players_keep_the_names_of_their_file() {

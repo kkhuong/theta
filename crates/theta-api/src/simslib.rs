@@ -309,13 +309,25 @@ fn tree_sizes(pack: &Pack, entry: &Entry) -> Vec<Value> {
     sizes.into_iter().map(|s| s.map_or(json!("all-in"), |x| json!(bb_text(x)))).collect()
 }
 
+/// Every seat's stack before the hand: a pack's depth, and its ante where that comes on top.
+fn pack_stacks(e: &Entry) -> Vec<f64> {
+    let mut stacks = vec![e.depth; e.players];
+    if e.ante.on_top {
+        match e.ante.kind {
+            AnteKind::Each => stacks.iter_mut().for_each(|s| *s += e.ante.bb),
+            AnteKind::BigBlind => stacks[e.players - 1] += e.ante.bb,
+            AnteKind::None | AnteKind::NotStated => {}
+        }
+    }
+    stacks
+}
+
 /// The arguments of `nash` that set up a reference spot's game for theta (stacks, blinds, the
 /// ante as the pack has it, a simple tree with the pack's sizes) and the locks that make the line
 /// arrive with the pack's ranges: every decision on the line before the spot, its action played
 /// locked to the pack's frequencies. Notes say what could not be carried over.
 fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
     let n = e.players;
-    let mut stacks = vec![e.depth; n];
     let mut notes = Vec::new();
     // The ante as far as the pack states it: the form asks for the rest.
     let (ante, ante_type) = match e.ante.kind {
@@ -330,15 +342,8 @@ fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
             (Some(e.ante.bb).filter(|x| *x > 0.0), None)
         }
     };
-    if e.ante.on_top {
-        if e.ante.kind == AnteKind::NotStated && e.ante.bb > 0.0 {
-            notes.push(format!("The pack's ante comes on top of the stacks: they are {}bb without it. Add it to the stacks of whoever posts it.", e.depth));
-        }
-        match e.ante.kind {
-            AnteKind::Each => stacks.iter_mut().for_each(|s| *s += e.ante.bb),
-            AnteKind::BigBlind => stacks[n - 1] += e.ante.bb,
-            AnteKind::None | AnteKind::NotStated => {}
-        }
+    if e.ante.on_top && e.ante.kind == AnteKind::NotStated && e.ante.bb > 0.0 {
+        notes.push(format!("The pack's ante comes on top of the stacks: they are {}bb without it. Add it to the stacks of whoever posts it.", e.depth));
     }
     if e.format == Format::Icm || e.format == Format::Bounty {
         notes.push("The pack has no payouts: chip EV until the payouts are set.".to_string());
@@ -346,7 +351,7 @@ fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
     // Limps in the line (calls before the first raise) need limps in the tree, and the SB's complete.
     let limps = line::parse(&e.line).unwrap_or_default().iter().take_while(|a| !matches!(a, line::Act::Raise(_))).filter(|a| matches!(a, line::Act::Call)).count();
     let mut nash = json!({
-        "stacks": stacks, "big_blind": 1, "small_blind": 0.5,
+        "stacks": pack_stacks(e), "big_blind": 1, "small_blind": 0.5,
         "equity": {"model": "chip_ev"},
         "tree": {"type": "simple", "preflop_sizes": tree_sizes(pack, e), "allowed_flats_per_raise": [limps.min(2), 1, 1, 1, 0], "allow_sb_complete": true},
     });
@@ -448,22 +453,14 @@ fn line_locks(pack: &Pack, e: &Entry, nash: &Value) -> (Vec<Value>, Vec<String>)
 
 /// The table after a line of a reference pack, in big blinds: equal stacks, blinds of 0.5 and 1 and the pack's ante; one it does not state is none.
 fn pack_table(e: &Entry, line: &str) -> Result<theta_preflop::table::Table, String> {
-    use theta_preflop::{betting::{AnteType, HandSetup}, grain::Grain, table::Line};
-    let grain = Grain::ALL[1];
-    let mut hand = HandSetup::new(vec![grain.units(e.depth); e.players], grain.units(1.0), grain.units(0.5), 0).with_grain(grain);
-    if matches!(e.ante.kind, AnteKind::Each | AnteKind::BigBlind) {
-        hand.ante = grain.units(e.ante.bb);
-        let payers = if e.ante.kind == AnteKind::BigBlind {
-            hand.ante_type = AnteType::BigBlindAnteFirst;
-            e.players - 1
-        } else {
-            0
-        };
-        if e.ante.on_top {
-            hand.stacks[payers..].iter_mut().for_each(|s| *s += hand.ante);
-        }
-    }
-    let mut at = Line::new(&hand);
+    let (ante, payer) = match e.ante.kind {
+        AnteKind::Each => (e.ante.bb, "regular"),
+        AnteKind::BigBlind => (e.ante.bb, "bb_ante_first"),
+        AnteKind::None | AnteKind::NotStated => (0.0, "regular"),
+    };
+    let hand = crate::nash::handconfig::hand_of_arguments(&parse(&json!({"stacks": pack_stacks(e), "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": payer}))?)?;
+    let grain = hand.grain;
+    let mut at = theta_preflop::table::Line::new(&hand);
     for token in line.split('-').filter(|t| !t.is_empty()) {
         // A pack names an all-in by the stack before the ante.
         let most = at.at.actor.map_or(0, |p| at.at.state.stacks[p] + at.at.state.bets[p]);
@@ -620,6 +617,9 @@ mod tests {
         assert!(end["node"].is_null());
         assert_eq!((&node["table"]["to_call"], &end["table"]["then"], &end["table"]["bets"]), (&json!(0.5), &json!("street"), &json!([2.0, 2.0])));
         assert!(call("library_spot", &json!({"reference": reference, "id": id, "line": "C-X-F-F-F"})).unwrap_err().contains("after the end"));
+        // An all-in is named by the stack before the ante: the big blind has 9.
+        let jam = call("library_spot", &json!({"reference": reference, "id": id, "line": "R2.125-R10"})).unwrap().json["table"].clone();
+        assert_eq!((&jam["pot"], &jam["to_call"], &jam["all_in"]), (&json!(12.125), &json!(6.875), &json!([false, true])));
         let mut nash = r["nash"].clone();
         nash["iterations"] = json!(30);
         nash["nodes"] = json!({"depth": 0});
