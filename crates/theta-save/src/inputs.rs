@@ -1047,7 +1047,7 @@ pub(crate) fn to_file(settings: &Value) -> Result<Value, String> {
 pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
     let mut said = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
     let Some(m) = said.as_object_mut().filter(|m| m.contains_key(KEY)) else {
-        return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release, or damaged (no settings.inputs): solve the spot again"));
+        return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again (or damaged: there is no settings.inputs)"));
     };
     let new: Vec<String> = m.keys().filter(|k| *k != "hrc" && !OURS.contains(&k.as_str())).cloned().collect();
     for name in new {

@@ -172,9 +172,17 @@ fn same(live: &Result<Value, String>, file: &Result<Value, String>, what: &str) 
     match (live, file) {
         (Ok(live), Ok(file)) => {
             // (What a file says of itself, a session has no file for: `file_info`, and the line that names its nodelocks.)
-            let own = |v: &Value| v["text"].as_str().unwrap_or("").lines().filter(|l| !l.starts_with("nodelocked in the file: ")).collect::<Vec<_>>().join("\n");
+            // (Nor does an .hrcz say that its EVs are of earlier strategies: a session goes on knowing it.)
+            let unsaid = file["result"].get("stale").is_none();
+            let own = |v: &Value| {
+                let lines = v["text"].as_str().unwrap_or("").lines();
+                lines.filter(|l| !(l.starts_with("nodelocked in the file: ") || unsaid && l.starts_with("stale: "))).collect::<Vec<_>>().join("\n").trim_end().to_string()
+            };
             assert_eq!(own(live), own(file), "{what}: text");
-            let (live, file) = (sessions(live), sessions(file));
+            let (mut live, file) = (sessions(live), sessions(file));
+            if let (true, Some(m)) = (unsaid, live.as_object_mut()) {
+                m.remove("stale");
+            }
             assert!(live == file, "{what}: the results differ at {}", first_difference(&live, &file, ""));
         }
         (Err(live), Err(file)) => assert_eq!(live, file, "{what}: errors"),

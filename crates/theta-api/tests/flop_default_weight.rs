@@ -321,7 +321,7 @@ fn forget_the_choice(file: &str, ext: &str) {
         let side = format!("{file}.theta.json");
         let mut meta: Value = serde_json::from_str(&std::fs::read_to_string(&side).unwrap()).unwrap();
         assert!(meta["averaging"].is_u64(), "{meta}");
-        assert!(meta["spot"].as_object_mut().unwrap().remove("cfr_variant").is_some());
+        assert!(meta["spot"].as_object_mut().unwrap().insert("cfr_variant".into(), Value::Null).is_some());
         std::fs::write(&side, meta.to_string()).unwrap();
         return;
     }
@@ -330,7 +330,7 @@ fn forget_the_choice(file: &str, ext: &str) {
     let index = theta_postflop::save::Index::read(&mut r).unwrap();
     assert_eq!(index.averaging(), Some(2));
     let mut settings = index.settings().clone();
-    assert!(settings["spot"].as_object_mut().unwrap().remove("cfr_variant").is_some());
+    assert!(settings["spot"].as_object_mut().unwrap().insert("cfr_variant".into(), Value::Null).is_some());
     let range = |t: &str| theta_postflop::range::Range::parse(t).unwrap();
     let street = |bet: f64| theta_postflop::tree::StreetSizes { bet: vec![bet], ..Default::default() };
     let sizes = [street(50.0), street(66.0), Default::default()];
