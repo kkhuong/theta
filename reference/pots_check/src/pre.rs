@@ -24,9 +24,9 @@ pub fn short(seed: u64) -> String {
     let m = match seed % 5 { 0 | 1 => String::new(), 2 => format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":{}}}", ["[50,30,20]", "[60,40]", "[45,27,18]"][g.below(3)]),
         3 => format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":[50,30,20],\"bounty\":{{\"type\":\"knockout\",\"amount\":{}}}}}", 2 + g.below(15)),
         _ => format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":[50,30,20],\"bounty\":{{\"type\":\"progressive\",\"bounties\":[{}]}}}}", (0..n).map(|_| (2 + g.below(30)).to_string()).collect::<Vec<_>>().join(",")) };
-    let sp = if g.chance(0.25) { format!(",\"splash\":{}", 100 + 100 * g.below(3)) } else { String::new() };
-    format!("{{\"tag\":\"{}+{}{}{}{seats}\",\"stacks\":[{}],\"big_blind\":100,\"small_blind\":50,\"ante\":{}{}{m}{sp}{},\"engine\":\"{}\",\"iterations\":{},\"seed\":{seed},\"full\":true,\"detail\":[\"evs\"],\"device\":\"cpu\"}}", if exact { "exact" } else { "monte_carlo" }, ["chip", "chip", "icm", "knockout", "progressive"][seed as usize % 5], if at.is_empty() { String::new() } else { format!("+{at}") }, if sp.is_empty() { "" } else { "+splash" },
-        st.iter().map(|x| ((x * 100.0).round()).to_string()).collect::<Vec<_>>().join(","), (ante * 100.0).round(), if at.is_empty() { String::new() } else { format!(",\"ante_type\":\"{at}\"") }, if n > 6 && !exact { ",\"max_active\":5" } else { "" }, if exact { "enumerated" } else { "monte_carlo" }, if exact { 100 } else { 400_000 })
+    let sp = if g.chance(0.25) { format!(",\"splash\":{}", 10000 + 10000 * g.below(3)) } else { String::new() };
+    format!("{{\"tag\":\"{}+{}{}{}{seats}\",\"stacks\":[{}],\"big_blind\":10000,\"small_blind\":5000,\"ante\":{}{}{m}{sp}{},\"engine\":\"{}\",\"iterations\":{},\"seed\":{seed},\"full\":true,\"detail\":[\"evs\"],\"device\":\"cpu\"}}", if exact { "exact" } else { "monte_carlo" }, ["chip", "chip", "icm", "knockout", "progressive"][seed as usize % 5], if at.is_empty() { String::new() } else { format!("+{at}") }, if sp.is_empty() { "" } else { "+splash" },
+        st.iter().map(|x| ((x * 1e4).round()).to_string()).collect::<Vec<_>>().join(","), (ante * 1e4).round(), if at.is_empty() { String::new() } else { format!(",\"ante_type\":\"{at}\"") }, if n > 6 && !exact { ",\"max_active\":5" } else { "" }, if exact { "enumerated" } else { "monte_carlo" }, if exact { 100 } else { 1_000_000 })
 }
 struct Act { p: usize, strat: Vec<Vec<f64>>, theirs: Vec<Vec<f64>>, kids: Vec<usize>, path: String }
 enum N { Act(Act), End(usize) }
@@ -61,6 +61,8 @@ impl T<'_> {
         self.nodes[me] = N::Act(a); me
     }
 }
+/// Moves that are no choice, as they stand in the name of a line: a check with nothing to win, an all-in player's call of nothing.
+fn forced(q: &str) -> bool { q.trim_end_matches(']').split(", ").all(|x| ["", "X", "C0"].contains(&x)) }
 pub fn check(c: &J, r: &J, deals: usize) {
     if !r.get("error").is_null() { println!("REFUSED {}", r.get("error").str()); return; }
     let st = c.get("stacks").nums(); let n = st.len(); let (bb, sb, an) = (c.get("big_blind").f(1.0), c.get("small_blind").f(0.5), c.get("ante").f(0.0));
@@ -72,7 +74,10 @@ pub fn check(c: &J, r: &J, deals: usize) {
     let sp = Spot { start: (0..n).map(|i| st[i] - each[i] - dead[i]).collect(), pot: each.iter().chain(&dead).sum::<f64>() + c.get("splash").f(0.0), invested: each, ante: dead, gone: vec![], model: Model::read(c.get("equity"), &J::Null, n, &[]) };
     let map = r.get("nodes").arr().iter().map(|x| (x.get("path").str().to_string(), x)).collect();
     let mut t = T { map, nodes: vec![], ends: vec![], paths: vec![], faults: vec![], sp: &sp, bb, cap: if c.get("engine").str() == "monte_carlo" { c.get("max_active").f(0.0) as usize } else { 3 }, most: 0 };
-    t.walk(vec![], put, vec![false; n], vec![false; n], 0); let nt = t.ends.len();
+    // a first seat all-in from the ante stands in the name of the first decision
+    let first: Vec<String> = r.get("nodes").arr().first().map_or("", |x| x.get("path").str()).trim_matches(|c| c == '[' || c == ']').split(", ").filter(|x| !x.is_empty()).map(|x| x.to_string()).collect();
+    let first = if first.iter().all(|x| x == "C0") { first } else { vec![] };
+    t.walk(first, put, vec![false; n], vec![false; n], 0); let nt = t.ends.len();
     // values by the order of the hands that are in; the order code of a deal is taken over the live players only
     let pay: Vec<HashMap<usize, Vec<f64>>> = t.ends.iter().map(|(p, o)| { let live: Vec<usize> = (0..n).filter(|&i| !o[i]).collect(); let k = live.len(); let mut m = HashMap::new();
         for code in 0..k.pow(k as u32) { let b: Vec<usize> = (0..k).map(|q| code / k.pow(q as u32) % k).collect(); if !(0..k).all(|q| (0..k).filter(|&j| b[j] < b[q]).count() == b[q]) { continue; }
@@ -81,7 +86,7 @@ pub fn check(c: &J, r: &J, deals: usize) {
     let by: HashMap<&str, &J> = r.get("nodes").arr().iter().filter(|x| x.get("type").str() != "decision").map(|x| (x.get("path").str(), x)).collect(); let (mut ends, mut multi) = (0, 0);
     // splits are rounded to a hundredth of a chip, and that moves the prizes a little
     let unit = if sp.model.tournament { (sp.model.payouts[0] + sp.model.bounties.iter().sum::<f64>()) * (1e-6 + 0.04 / st.iter().sum::<f64>()) } else { 0.03 }; let mut wrong = vec![];
-    for (e, m) in pay.iter().enumerate() { let alone = t.paths[e].replace("]", ", X]"); let Some(x) = by.get(t.paths[e].as_str()).or(by.get(alone.as_str())) else { t.faults.push(format!("{}: no such end", t.paths[e])); continue };
+    for (e, m) in pay.iter().enumerate() { let own = t.paths[e].trim_end_matches(']'); let Some(x) = by.get(t.paths[e].as_str()).or_else(|| by.iter().find(|(k, _)| k.strip_prefix(own).is_some_and(|q| forced(q))).map(|(_, v)| v)) else { t.faults.push(format!("{}: no such end", t.paths[e])); continue };
         let eq: Vec<Vec<f64>> = x.get("equity").arr().iter().map(|v| v.nums()).collect(); if eq.len() != n { t.faults.push(format!("{}: {} rows", t.paths[e], eq.len())); continue; }
         ends += 1; if m.len() > 13 { multi += 1; } let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= unit * 2.0);
         let theirs: Vec<Vec<f64>> = (0..eq[0].len()).map(|k| eq.iter().map(|r| r[k]).collect()).collect(); let mine: Vec<&Vec<f64>> = m.values().collect();
