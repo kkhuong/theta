@@ -486,6 +486,10 @@ impl Inputs {
         Err(format!("a PioSolver command (upi) changed this spot's {what} after it was built, and a .theta file could not be opened again: solve the spot with the new {what}, then save it"))
     }
 
+    pub(super) fn tree_in_words(&self) -> Value {
+        json!(self.tree)
+    }
+
     pub fn rules(&self) -> &str {
         &self.rules
     }
@@ -540,7 +544,7 @@ mod tests {
         let v = json!({"board": "Kh9h5d2d3c", "pot": 100, "ante": 0, "stack": 150, "oop_range": "QQ", "ip_range": "AA", "bets": {"river": {"bet": "66"}}, "max_iterations": 1, "threads": 1, "device": "cpu",
             "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 900], "other_stacks": [400]}});
         let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0;
-        let list = json!(**spot.inputs.as_ref().unwrap());
+        let list = json!(**spot.kept.inputs.as_ref().unwrap());
         let game = |change: &dyn Fn(&mut Value)| {
             let mut v = list.clone();
             change(&mut v);
@@ -667,13 +671,13 @@ mod tests {
                 v["bets"] = json!({"oop": {"turn": {"bet": "66"}, "river": {"bet": "33,75", "donk": "20"}}, "ip": {"turn": {"bet": "50"}, "river": {"bet": "66"}}});
             }
             let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap_or_else(|e| panic!("{what}: {e}")).0;
-            assert_eq!(Inputs::of_call(&v).unwrap(), **spot.inputs.as_ref().unwrap(), "{what}");
+            assert_eq!(Inputs::of_call(&v).unwrap(), **spot.kept.inputs.as_ref().unwrap(), "{what}");
             // (Through its text, as a file gives it back.)
-            let list = Inputs::parse(&serde_json::from_str(&json!(**spot.inputs.as_ref().unwrap()).to_string()).unwrap()).unwrap();
+            let list = Inputs::parse(&serde_json::from_str(&json!(**spot.kept.inputs.as_ref().unwrap()).to_string()).unwrap()).unwrap();
             let mut game = list.game(theta_postflop::solver::BuildOptions::default()).unwrap();
             (0..20).for_each(|_| game.iterate());
             let ours = (list.fingerprint(&game), format!("{:?}", game.exploitability_fast()), format!("{:?}", game.strategy_at("r:0").unwrap()));
-            let theirs = spot.engine.with_game(|g| (spot.inputs.as_ref().unwrap().fingerprint(g), format!("{:?}", g.exploitability_fast()), format!("{:?}", g.strategy_at("r:0").unwrap()))).unwrap();
+            let theirs = spot.engine.with_game(|g| (spot.kept.inputs.as_ref().unwrap().fingerprint(g), format!("{:?}", g.exploitability_fast()), format!("{:?}", g.strategy_at("r:0").unwrap()))).unwrap();
             assert!(ours == theirs, "{what}: {:?} {:?}", (&ours.0, &ours.1), (&theirs.0, &theirs.1));
             assert_eq!(list.paid().unwrap().is_some(), v["equity"].is_object(), "{what}");
         }

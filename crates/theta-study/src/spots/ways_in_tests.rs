@@ -10,17 +10,20 @@ fn fields(h: &str) -> Value {
     if s.spilled.is_some() {
         s.reload().unwrap();
     }
-    let mut spec = s.spec.clone();
-    without_machine(&mut spec);
+    // (All that is kept, by itself; without the reader's machine, and where the last solve arrived: a solve again arrives elsewhere.)
+    let mut kept = s.kept.clone();
+    without_machine(&mut kept.spec);
+    kept.target.aim.reached = None;
+    let mut kept = json!(kept);
+    ["iterations"].iter().for_each(|k| drop(kept.as_object_mut().unwrap().shift_remove(*k)));
     let mut notes = s.file_notes.clone();
     notes.sort();
     let mut locks = s.engine.locked_paths().unwrap();
     locks.sort();
     json!({
-        "locked": s.locked, "held": s.nodelocks.held, "locks": locks.iter().map(|p| json!([p, format!("{:?}", s.engine.lock_at(p).unwrap())])).collect::<Vec<_>>(), "incentives": s.nodelocks.incentives,
-        "model": s.nodelocks.model, "chip": list["model"], "trust": s.engine.trust().unwrap().map(|t| format!("{t:?}")), "stale": s.nodelocks.stale, "edits": list["edits"], "guessed": s.nodelocks.guessed,
-        "ladders": s.ladders, "aim": [json!(s.aim.accuracy), json!(s.aim.max), json!(s.aim.time_limit)], "rule": s.rule, "pace": s.pace.as_ref().map(|p| json!(p)), "spec": spec, "notes": notes,
-        "inputs": json!(*s.inputs.clone().unwrap()), "pot": s.pot, "stack": s.stack, "tree_stack": s.tree_stack, "board": s.board, "general": s.general, "fast": s.fast, "built": s.built, "study": s.study_of,
+        "locks": locks.iter().map(|p| json!([p, format!("{:?}", s.engine.lock_at(p).unwrap())])).collect::<Vec<_>>(), "incentives": s.nodelocks.incentives,
+        "chip": list["model"], "trust": s.engine.trust().unwrap().map(|t| format!("{t:?}")), "edits": list["edits"], "guessed": s.nodelocks.guessed, "notes": notes,
+        "pot": s.pot, "stack": s.stack, "tree_stack": s.tree_stack, "board": s.board, "general": s.general, "fast": s.fast, "built": s.built, "study": s.study_of, "kept": kept,
     })
 }
 
@@ -57,7 +60,7 @@ fn every_way_to_a_spot_from_a_file_gives_the_same_spot() {
         save(&json!({"handle": "ways", "save": file})).unwrap();
         load(&json!({"file": file, "handle": "ways-plain"})).unwrap();
         let plain = fields("ways-plain");
-        assert!(plain["chip"]["model"] == "my villain" && plain["ladders"].as_array().unwrap().len() == 1 && (plain["trust"].is_null() != trust), "{plain}");
+        assert!(plain["chip"]["model"] == "my villain" && plain["kept"]["ladders"].as_array().unwrap().len() == 1 && (plain["trust"].is_null() != trust), "{plain}");
 
         // Solved again: with "off" it knows whose nodelocks to take away, and its own file names the model.
         load(&json!({"file": file, "handle": "ways-again", "resolve": true})).unwrap();
@@ -85,5 +88,72 @@ fn every_way_to_a_spot_from_a_file_gives_the_same_spot() {
             close(&json!({"handle": h})).unwrap();
         }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Every field a spot keeps, set to something else than a new spot's, is the same by every way back. A new field of `Kept` that is not set here fails.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn every_kept_field_comes_back() {
+    let dir = theta_runtime::tempdir::TempDir::new("kept");
+    let file = dir.path().join("kept.theta").display().to_string();
+    let on = |more: Value| {
+        let mut a = json!({"handle": "kept"});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a
+    };
+    let call = json!({"board": "Ks7s2c4c9h", "pot": 100, "stack": 250, "ante": 3, "ante_type": "bb_ante_first", "big_blind": 20, "small_blind": 10, "oop_range": "TT+,AQs+,87s", "ip_range": "99+,AJs+,KQs", "bunching": "none",
+        "device": "cpu", "threads": 1, "bets": {"river": {"bet": "50", "raise": "60"}}, "accuracy": 0.3, "max_iterations": 2100, "time_limit": 600, "accuracy_of": "mean gain", "check_every": 20, "check_timing": "fixed",
+        "spike_guard": true, "spike_grace": 0.4});
+    solve(&on(call)).unwrap();
+    ladder::call("postflop_ladder", &on(json!({"line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false}))).unwrap().unwrap();
+    as_model::run(&on(json!({"model": {"name": "my villain", "postflop": {"river": {"fold_to_bet": 0.6}}}, "player": "ip", "fit": "scale", "max_iterations": 0}))).unwrap();
+    lock(&on(json!({"line": "check, bet 50", "strategy": {"all": [0.4, 0.3, 0.3]}, "earlier": "line", "max_iterations": 0}))).unwrap();
+    let words = |s: &Spot| {
+        let mut kept = s.kept.clone();
+        without_machine(&mut kept.spec);
+        json!(kept)
+    };
+    let spot = get("kept").unwrap();
+    // (No operation's time limit outlives its solve: a nodelock's solve has none.)
+    spot.lock().unwrap().kept.target.aim.time_limit = Some(600.0);
+    let was = words(&spot.lock().unwrap());
+    let target = Target { aim: aim::Aim::none("Ks7s2c4c9h"), rule: Rule::default(), pace: pace::Pace::of(&Value::Null, None, false).unwrap() };
+    let new = json!(Kept::nothing(Value::Null, target));
+    for (at, a, b) in [("", &was, &new), ("target", &was["target"], &new["target"])] {
+        let as_new: Vec<&String> = a.as_object().unwrap().iter().filter(|(k, v)| **v == b[*k]).map(|x| x.0).collect();
+        assert!(as_new.is_empty(), "{at} {as_new:?}: as in a new spot, so nothing is said of them here");
+    }
+    drop(spot);
+    save(&json!({"handle": "kept", "save": file})).unwrap();
+    let mut bad = vec![];
+    let mut same = |how: &str, h: &str, but: &[&str]| {
+        let now = words(&get(h).unwrap().lock().unwrap());
+        for at in ["", "/target"] {
+            bad.extend(differ(&format!("{how}{at}"), was.pointer(at).unwrap(), now.pointer(at).unwrap(), but));
+        }
+        if h != "kept" {
+            close(&json!({"handle": h})).unwrap();
+        }
+    };
+    let opened = load(&json!({"file": file, "handle": "k"})).unwrap().json;
+    // (A name the writer has and `file_notes::PARTS` has not.)
+    assert!(opened["file_info"].get("not_known_here").is_none(), "{}", opened["file_info"]);
+    same("opened", "k", &[]);
+    load(&json!({"file": file, "handle": "k", "contents": "strategy"})).unwrap();
+    same("to study", "k", &[]);
+    load_cached(&json!({"file": file, "handle": "k"})).unwrap();
+    same("the solve cache", "k", &[]);
+    let (key, _) = spot_for(&None, &Some(file.clone())).unwrap();
+    same("a file in place of a handle", &key, &[]);
+    let (copy, _, _) = ladder::private_copy(&mut get("kept").unwrap().lock().unwrap()).unwrap();
+    register(Some("k".into()), copy);
+    same("a private copy", "k", &[]);
+    get("kept").unwrap().lock().unwrap().spill().unwrap();
+    same("set aside", "kept", &[]);
+    // Solved again: it is solved now, by its own iterations and to where they got; no clock stopped them.
+    load(&json!({"file": file, "handle": "k", "resolve": true})).unwrap();
+    same("solved again", "k", &["iterations", "stale", "reached_pct", "time_limit_s", "target"]);
+    close(&json!({"handle": "kept"})).unwrap();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

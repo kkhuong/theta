@@ -1,5 +1,4 @@
 {
-  "format": "theta postflop 1",
   "spot": {
     "board": "Ks7d2c5h9s",
     "pot": 100.0,
@@ -17,9 +16,6 @@
     "accuracy": 0.0,
     "max_iterations": 40
   },
-  "pot": 100.0,
-  "stack": 200.0,
-  "board": "Ks7d2c5h9s",
   "iterations": 40,
   "results": {
     "ev": [
@@ -33,16 +29,28 @@
     "exploitability": 0.2811955146069778
   },
   "locked": [],
-  "mode": "hrc",
   "target": {
     "accuracy_pct": 0.0,
     "max_iterations": 40,
     "accuracy_of": "mean gain",
-    "time_limit_s": null
+    "time_limit_s": null,
+    "reached_pct": null,
+    "check_every": {
+      "part_of_those_done": 0.25,
+      "least": 10,
+      "most": 50
+    },
+    "check_timing": "predict",
+    "spike_guard": false,
+    "spike_grace": 0.25
   },
   "held": [],
-  "stale": false,
+  "stale": null,
   "ladders": [],
+  "inputs": null,
+  "played_as_model": null,
+  "locked_by_commands": [],
+  "pot_worth": null,
   "averaging": 2,
   "tree": "9622d3417dff88de"
 }

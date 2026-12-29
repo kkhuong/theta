@@ -12,124 +12,109 @@
 //!
 //! A refusal is one of the list in `round_trip_tests.rs`; a new one fails that test until it is on the list with its reason.
 
+use super::contents::{Contents, Worth};
+use theta_postflop::save::Built;
 use super::notes::file_info;
 use super::*;
 
-/// `device`: where the reader wants a solve that goes on to run (None: as a new solve that names none). What the writer's settings said of a
-/// device is not read: the file may come from another person's computer.
+/// What the reader asks of their machine. What the writer's settings said of one is not read: the file may come from another person's computer.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub(super) struct Own {
+    /// Where a solve that goes on runs (None: as a new solve that names none).
+    pub device: Option<String>,
+    pub gpu_share: Option<f32>,
+    pub threads: Option<u32>,
+    pub memory_mb: Option<f64>,
+    /// It was in memory in this session.
+    #[serde(skip)]
+    pub held: bool,
+}
+
+impl Own {
+    pub fn on(device: Option<&str>) -> Own {
+        Own { device: device.map(String::from), ..Own::default() }
+    }
+
+    fn put(self, a: SolveArgs) -> SolveArgs {
+        let Own { device, gpu_share, threads, memory_mb, held } = self;
+        SolveArgs { device, gpu_share, threads, memory_mb, held, ..a }
+    }
+}
+
+/// A file opened as `postflop_load` opens it; the reader's settings from their words.
 #[cfg(test)]
-pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
-    open(path, resolve_again, false, json!({"device": device}), false, false)
+pub(super) fn load_native(path: &str, device: Option<&str>) -> Result<Spot, String> {
+    open(path, Own::on(device), Take::All)
+}
+#[cfg(test)]
+pub(super) fn own(v: Value) -> Own {
+    serde_json::from_value(v).unwrap()
 }
 
-/// A file's strategies alone, to study: in the smallest memory there is for them, whatever the file holds.
-fn load_for_study(path: &str, device: Option<&str>) -> Result<Spot, String> {
-    open(path, false, false, json!({"device": device}), false, true)
+/// Which of a file's numbers go into the memory. What is held on the game (nodelocks, bonuses, a trusted read) goes with each.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Take {
+    All,
+    /// The strategies alone, to study: in the smallest memory there is for them, whatever the file holds.
+    Strategies,
 }
 
-/// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
-/// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
-pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
-    let threads = (spot.threads > 0).then_some(spot.threads);
-    let copy = open(path, false, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true, false)?;
-    // (An answer of the solve cache goes on from the start by itself, and so does its copy.)
-    Ok(Spot { from_cache: spot.from_cache, ..copy })
+/// A file's words, and the settings to build its spot with.
+struct Read {
+    path: String,
+    index: theta_postflop::save::Index,
+    contents: Contents,
+    args: SolveArgs,
+    trusted: Option<(usize, f64)>,
+    /// What there is to say of the settings; and why it goes on without the pruning they ask for.
+    notes: Vec<String>,
+    unpruned: Option<String>,
 }
 
-/// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session. `study`: the
-/// strategies alone. `plain`: solved again without the file's nodelocks, bonuses and trusted read.
-pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, held: bool, study: bool) -> Result<Spot, String> {
+/// The first half of every way to a spot from a file. `contents.kept.spec` is from here on what the open spot says it was solved with.
+fn read(path: &str, own: Own) -> Result<Read, String> {
+    let here = |e: String| format!("{path}: {e}");
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
-    let index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let meta = index.settings().clone();
-    let mut spec = meta["spot"].clone();
-    bunching::of_a_save(&mut spec);
-    let inputs = resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?;
+    let index = theta_postflop::save::Index::read(&mut file).map_err(here)?;
+    let mut contents = Contents::read(index.settings(), path)?;
+    let Some(inputs) = contents.kept.inputs.clone() else { return Err(said::file_unreadable(path).text(format!("{path}: the file does not say what its spot is built from (inputs)"))) };
+    let spec = &mut contents.kept.spec;
+    bunching::of_a_save(spec);
     // The board, the pot and the stack are the list's, in the words of the form where they are the same.
-    let (board, pot, stack) = known(&mut spec.clone(), &index.meta).and_then(|(a, _)| inputs.typed(&a)).map_err(|e| format!("{path}: {e}"))?;
+    let (board, pot, stack) = known(&mut spec.clone(), &index.meta).and_then(|(a, _)| inputs.typed(&a)).map_err(here)?;
     (spec["board"], spec["pot"], spec["stack"]) = (json!(board), json!(pot), json!(stack));
-    inputs.blinds()?.put_back(&mut spec);
+    inputs.blinds()?.put_back(spec);
     // Solved without the players who folded: so it is again, whatever the spot's seats would say to a new solve.
     if inputs.nobody_folded() && spec["bunching"].is_null() {
         spec["bunching"] = json!("none");
     }
-    let inputs = Some(Arc::new(inputs));
     // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
-    weight::as_solved(&mut spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.meta["storage"].as_str().unwrap_or_default())).map_err(|e| format!("{path}: {e}"))?;
-    let unpruned = weight::prune_as_run(&mut spec);
-    without_machine(&mut spec);
-    for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
-        spec[k] = v.clone();
-    }
-    // A solve goes on by the rule and to the accuracy it was solved by.
-    let (aim, stopped_by) = aim::Aim::of_file(&meta["target"], path)?;
-    if resolve_again {
-        // (What was typed stays what the spot says, as after a plain opening.)
-        let settings = spec_of(&known(&mut spec.clone(), &index.meta)?.0);
-        // (A slower machine would stop earlier.)
-        spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
-        let goal = aim.goal(None, None, spec["board"].as_str().unwrap_or_default());
-        (spec["accuracy"], spec["max_iterations"]) = (json!(goal.accuracy), json!(goal.max));
-        let (a, passed_over) = known(&mut spec, &index.meta)?;
-        let trusted = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.filter(|_| !plain);
-        // What the file has put on the game, read in the least memory (a trusted read's walk and Pio's algorithms need the rows as they are).
-        let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-        let (again, lost) = if plain {
-            (None, None)
-        } else {
-            let from = |study: bool| open(path, false, false, json!({"device": "cpu", "memory_mb": own["memory_mb"]}), false, study);
-            let mut file = from(fast && trusted.is_none());
-            if fast && trusted.is_none() && file.as_ref().is_ok_and(|f| f.engine.may_edit_locks().is_err()) {
-                // (A lock of a raw command has its row in the strategies only, which are rounded there.)
-                file = from(false);
-            }
-            resolve::of_file(file, || {
-                let bonuses: Vec<&str> = index.meta["incentives"].as_array().into_iter().flatten().filter_map(|x| x["line"].as_str()).collect();
-                let bonuses = (index.meta["incentives"].as_array().is_some_and(|l| !l.is_empty())).then(|| format!("the bonuses on actions ({})", bonuses.join(", ")));
-                let trust = trusted.map(|(hero, p)| format!("the trusted read ({}, {} %)", ["OOP", "IP"][hero], (p * 1000.0).round() / 10.0));
-                // (Its lines as the operations name them.)
-                let mut own = meta.clone();
-                own["locked"] = ["locked", saving::RAW].iter().flat_map(|k| meta[*k].as_array().into_iter().flatten()).filter_map(|l| theta_postflop::save::own_name(l.as_str()?).ok()).collect();
-                resolve::named(&own).into_iter().chain(bonuses).chain(trust).collect()
-            })?
-        };
-        let same_game = !plain && lost.is_none();
-        let a = SolveArgs { saved: true, again, inputs, accuracy_of: Some(stopped_by), ..a };
-        let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
-        let (mut spot, run) = with_storage_for(after, || aim::to_the_end(&a, goal))?;
-        spot.spec = settings;
-        spot.run_on_opening = Some(run);
-        if same_game {
-            spot.ladders = ladders(&meta)?;
-        }
-        let now = spot.engine.with_game(|g| g.storage_name())?;
-        spot.pace = Some(pace::Pace::of_file(&meta["target"], path, index.meta["storage"] == now, spot.fast && spot.engine.last_iterate())?);
-        let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
-        tournament(&mut spot, said)?;
-        spot.file_notes.extend(passed_over);
-        spot.file_notes.extend(lost.into_iter().chain(unpruned));
-        return Ok(spot);
-    }
-    let (a, passed_over) = known(&mut spec, &index.meta)?;
-    let settings = spec_of(&a);
-    let a = SolveArgs { inputs, accuracy_of: Some(stopped_by), ..a };
+    weight::as_solved(spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.storage())).map_err(here)?;
+    let unpruned = weight::prune_as_run(spec);
+    let (args, notes) = known(spec, &index.meta)?;
+    let args = SolveArgs { inputs: Some(inputs), accuracy_of: Some(contents.kept.target.rule), ..own.put(args) };
+    *spec = spec_of(&args);
+    let trusted = index.trusted_read().map_err(here)?;
+    Ok(Read { path: path.into(), index, contents, args, trusted, notes, unpruned })
+}
+
+/// The spot of a file, as it was saved.
+pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
+    let Read { index, contents, args: a, trusted, notes, unpruned, .. } = read(path, own)?;
+    let study = take == Take::Strategies;
     let full = !index.strategies_only();
-    let mut built = index.built().map_err(|e| format!("{path}: {e}"))?;
-    let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };
-    if study {
-        built = studied(built);
-    }
+    let studied = |b: Built| Built { storage: None, averages: false, anywhere: true, ..b };
+    let built = index.built().map(|b| if study { studied(b) } else { b }).map_err(|e| format!("{path}: {e}"))?;
     // A trusted read is walked in f32 with sums, and has rows of its own beside the tree.
-    let after = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
-    let args = SolveArgs { held, ..as_built(a.clone(), built) };
+    let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
+    let args = as_built(a.clone(), built);
     let was = solved_in(&args);
     let (mut spot, _) = with_storage_for(after, || build_and_solve(&args, None)).map_err(|e| {
-        let smaller = (full && !study).then(|| SolveArgs { held, ..as_built(a, studied(built)) });
+        let smaller = (full && !study).then(|| as_built(a, studied(built)));
         too_large(path, &args, smaller.as_ref(), after, e)
     })?;
-    // The settings are the caller's still: what this file was built as is no wish for the next solve.
-    spot.spec = settings;
-    spot.aim = aim;
+    spot.kept = contents.kept;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
     if spot.fast {
         spot.engine.look_for_raw_locks()?;
@@ -151,54 +136,84 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         let why = "it does not fit the memory limit here";
         spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "storage", was, now, why))?;
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
+        spot.kept.target.pace = spot.kept.target.pace.clone().in_another_storage(spot.last_iterate())?;
     }
     if let Some(why) = unpruned {
         spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "pruning", "on", "off", &why))?;
         spot.file_notes.push(why);
     }
-    spot.pace = Some(pace::Pace::of_file(&meta["target"], path, built.anywhere || was == now, spot.fast && spot.engine.last_iterate())?);
-    spot.file_notes.extend(passed_over);
+    spot.file_notes.extend(notes);
     spot.file_notes.extend(index.remarks.as_ref().err().cloned());
     spot.file_notes.extend(theta_runtime::file_notes::newer_writer(&index.meta));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
-    spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
-    let own = theta_postflop::save::own_name;
-    let lines = |k: &str| {
-        let unread = |_| said::file_unreadable(path).text(format!("{path}: the list of the decisions {k} cannot be read"));
-        serde_json::from_value::<Vec<String>>(meta[k].clone()).map_err(unread)?.iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>()
-    };
-    spot.locked = lines("locked")?;
-    spot.nodelocks.held = lines("held")?;
-    spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
-    spot.nodelocks.model = meta[saving::MODEL].is_object().then(|| {
-        let mut model = meta[saving::MODEL].clone();
-        model["name"] = json!(crate::models::name_in_a_file(&model["name"]));
-        model
-    });
-    spot.file_notes.extend(saving::model_note(&meta));
+    spot.file_notes.extend(spot.kept.model.as_ref().map(contents::PlayedAs::note));
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
-    spot.ladders = ladders(&meta)?;
     spot.results = spot_results(&mut spot)?;
-    let paid_otherwise = paid_otherwise(&meta["pot_worth"], &spot)?;
+    let paid_otherwise = paid_otherwise(&contents.pot_worth, &spot)?;
     let as_paid = paid_otherwise.is_none();
     spot.file_notes.extend(paid_otherwise);
-    if as_paid && full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {
-        spot.file_notes.extend(measured_otherwise(&meta["results"], &spot));
+    if as_paid && full && !study && built.anywhere == false && was == now && spot.kept.stale.is_none() {
+        spot.file_notes.extend(measured_otherwise(&contents.results, &spot));
     }
-    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.locked.is_empty()) {
+    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.kept.locked.is_empty()) {
         note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
     }
     spot.engine.release_pool();
     Ok(spot)
 }
 
-/// The ladders a file keeps, as an open spot has them.
-fn ladders(meta: &Value) -> Result<Vec<Value>, String> {
-    let mut ladders = meta["ladders"].clone();
-    saving::ladder_lines(&mut ladders, &theta_postflop::save::own_name)?;
-    saving::ladder_players(&mut ladders, false);
-    Ok(ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect())
+/// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
+/// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
+pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
+    let said: Own = serde_json::from_value(spot.kept.spec.clone()).map_err(|e| e.to_string())?;
+    let own = Own { threads: (spot.threads > 0).then_some(spot.threads as u32), memory_mb: spot.memory_mb, held: true, ..said };
+    // (An answer of the solve cache goes on from the start by itself, and so does its copy.)
+    Ok(Spot { from_cache: spot.from_cache, ..open(path, own, Take::All)? })
+}
+
+/// The spot of a file solved again from the start, as the file has it, to what its solve went to. `plain`: without its nodelocks, bonuses and trusted read.
+/// Built as a new solve of its settings would be (its storage, the device of the reader's choice); what sits on the file's game is put on the empty tree
+/// from the file opened by [`open`], in the least memory: none of its numbers is wanted. Where today's program gives its settings another tree, the
+/// settings alone are solved, and that is said.
+pub(super) fn solve_again(path: &str, plain: bool, own: Own) -> Result<Spot, String> {
+    let read = read(path, own.clone())?;
+    let trusted = read.trusted.filter(|_| !plain);
+    let (again, lost) = if plain { (None, None) } else { resolve::of_file(what_sits_on_it(&read, own), || read.what_sits_on_it_in_words())? };
+    let same_game = !plain && lost.is_none();
+    let goal = read.contents.kept.target.aim.goal(None, None, &read.args.board);
+    // (No time limit: a slower machine would stop earlier.)
+    let args = SolveArgs { saved: true, again, time_limit: None, accuracy: Some(goal.accuracy), max_iterations: Some(goal.max), ..read.args };
+    let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
+    let (mut spot, run) = with_storage_for(after, || aim::to_the_end(&args, goal))?;
+    spot.run_on_opening = Some(run);
+    resolve::the_rest(&mut spot, read.contents.kept, same_game, read.index.storage())?;
+    tournament(&mut spot, theta_runtime::file_notes::Notes::read(&read.index.meta).tournament)?;
+    spot.file_notes.extend(read.notes.into_iter().chain(lost).chain(read.unpruned));
+    Ok(spot)
+}
+
+/// The file opened for its nodelocks, bonuses and trusted read.
+fn what_sits_on_it(read: &Read, own: Own) -> Result<Spot, String> {
+    let own = Own { memory_mb: own.memory_mb, ..Own::on(Some("cpu")) };
+    // (A trusted read's walk and Pio's algorithms need the rows as they are; a lock of a raw command has its row in the strategies only, which are rounded there.)
+    if read.trusted.is_none() && read.args.algorithm.as_deref().is_none_or(|x| x == "theta") {
+        let small = open(&read.path, own.clone(), Take::Strategies)?;
+        if small.engine.may_edit_locks().is_ok() {
+            return Ok(small);
+        }
+    }
+    open(&read.path, own, Take::All)
+}
+
+impl Read {
+    fn what_sits_on_it_in_words(&self) -> Vec<String> {
+        let kept = &self.contents.kept;
+        let bonuses = self.index.bonuses();
+        let bonuses = (!bonuses.is_empty()).then(|| format!("the bonuses on actions ({})", bonuses.join(", ")));
+        let trust = self.trusted.map(|(hero, p)| format!("the trusted read ({}, {} %)", ["OOP", "IP"][hero], (p * 1000.0).round() / 10.0));
+        resolve::named(kept.locked.iter().chain(&self.contents.commands), &Value::Null).into_iter().chain(bonuses).chain(trust).collect()
+    }
 }
 
 /// What each player has when the pot is lost and won, as the file says it and as this program pays it: a prize or a stack that went astray, or a payoff
@@ -224,10 +239,10 @@ fn paid_otherwise(said: &Value, spot: &Spot) -> Result<Option<String>, String> {
 
 /// The file's results against those measured on opening: the same strategies in the same storage give the same numbers, unless this program pays the
 /// ends or counts the folded hands otherwise than the one that solved it. A thousandth of the pot is no rounding.
-fn measured_otherwise(said: &Value, spot: &Spot) -> Option<String> {
-    let now = json!({"ev": spot.results.ev, "exploitability": spot.results.exploitability});
-    let pairs = [(&said["ev"][0], &now["ev"][0]), (&said["ev"][1], &now["ev"][1]), (&said["exploitability"], &now["exploitability"])];
-    let off = pairs.iter().filter_map(|(a, b)| Some((a.as_f64()? - b.as_f64()?).abs())).fold(0.0, f64::max);
+fn measured_otherwise(said: &Worth, spot: &Spot) -> Option<String> {
+    let now = Worth::from(&spot.results);
+    let pairs = [(said.ev[0], now.ev[0]), (said.ev[1], now.ev[1]), (said.exploitability, now.exploitability)];
+    let off = pairs.iter().filter_map(|(a, b)| Some((a.as_ref()? - b.as_ref()?).abs())).fold(0.0, f64::max);
     (off > 1e-3 * spot.scale).then(|| format!(
         "this Theta reads other values from the file than the one that solved it (up to {:.2} % of the pot): its payoffs or its count of the folded hands are others now. The strategies are the ones that fitted the old values: solve on, or solve the spot again",
         off / spot.scale * 100.0
@@ -308,7 +323,7 @@ fn solved_in(a: &SolveArgs) -> &'static str {
 }
 
 /// The settings `a` of a file with its tree and storage as `built`.
-pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> SolveArgs {
+pub(super) fn as_built(mut a: SolveArgs, built: Built) -> SolveArgs {
     (a.build_only, a.saved, a.opened) = (true, true, Some(built.averages));
     (a.isomorphic, a.dead_rivers) = (Some(built.isomorphic), Some(built.dead_rivers));
     // (None: strategies alone, for viewing: what the settings ask for, else f32.)
@@ -375,9 +390,9 @@ pub(super) fn load_any(a: LoadArgs) -> Result<Output, String> {
         return Err("plain goes with resolve: true (an opened file has what it has; postflop_lock unlock_all takes nodelocks off)".into());
     }
     let spot = match a.contents.as_deref() {
-        None => load_spot_as(&a.file, a.resolve, a.plain, a.device.as_deref())?,
+        None => load_spot(&a.file, a.resolve, a.plain, a.device.as_deref())?,
         Some("strategy") if a.resolve => return Err("contents \"strategy\" reads the file, resolve solves it again: one of them".into()),
-        Some("strategy") if theta_save::native::is_theta_file(&a.file) => load_for_study(&a.file, a.device.as_deref())?,
+        Some("strategy") if theta_save::native::is_theta_file(&a.file) => open(&a.file, Own::on(a.device.as_deref()), Take::Strategies)?,
         Some("strategy") => return Err(format!("{}: contents is for .theta files (a .cfr has strategies only)", a.file)),
         Some(other) => return Err(format!("contents {other:?}: \"strategy\", or leave it out")),
     };
@@ -388,7 +403,7 @@ pub(super) fn load_any(a: LoadArgs) -> Result<Output, String> {
 pub fn load_cached(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
     cfr_parked::opens(&a.file)?;
-    let mut spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
+    let mut spot = load_spot(&a.file, a.resolve, false, a.device.as_deref())?;
     spot.from_cache = true;
     opened(&a, spot)
 }
@@ -404,10 +419,14 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     // What a solve again goes to where its call names no number (the app fills its form with it).
     let goal = spot.goal(None, None);
     out["target"] = json!({"accuracy_pct": goal.accuracy, "accuracy_of": spot.stops_by(), "max_iterations": goal.max, "from": goal.from});
-    out["spot"] = spot.spec.clone();
+    out["spot"] = spot.kept.spec.clone();
     // (Under chip EV the rules change nothing after the flop.)
-    if let Some(rules) = spot.inputs.as_ref().and_then(|i| i.rules_of_payoffs()).and_then(crate::rules::of_a_file) {
+    if let Some(rules) = spot.kept.inputs.as_ref().and_then(|i| i.rules_of_payoffs()).and_then(crate::rules::of_a_file) {
         out["spot"]["rules"] = rules;
+    }
+    // (What the form shows where the call named no sizes.)
+    if let Some(i) = &spot.kept.inputs {
+        out["inputs"] = json!({"tree": i.tree_in_words()});
     }
     // The averaging weight of what was read or solved again, as run.cfr_variant of a solve; not where a .cfr does not say it.
     if let Some(v) = weight::named(&spot)? {
@@ -425,7 +444,7 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
         crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
         out["run"] = run;
     }
-    let model = spot.nodelocks.model.clone();
+    let model = spot.kept.model.clone();
     let handle = register(Some(handle), spot);
     super::as_model::opened(&handle, model.as_ref());
     Ok(Output { json: out, text })

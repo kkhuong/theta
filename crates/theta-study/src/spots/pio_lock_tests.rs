@@ -199,10 +199,10 @@ fn every_algorithm_holds_a_nodelock_through_a_file() {
                     let what = format!("{algorithm}, {board}, {kind}, .{ending}");
                     let file = d.join(format!("spot.{ending}")).to_string_lossy().into_owned();
                     save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
-                    let mut open = load_spot(&file, false, None).unwrap();
+                    let mut open = load_spot(&file, false, false, None).unwrap();
                     bad.extend(wrong(&mut open, "r:0", held).into_iter().map(|w| format!("{what}: {w}")));
-                    if open.locked != ["r:0"] || open.engine.locked_paths().unwrap() != ["r:0"] {
-                        bad.push(format!("{what}: listed {:?}, in the tree {:?}", open.locked, open.engine.locked_paths().unwrap()));
+                    if open.kept.locked != ["r:0"] || open.engine.locked_paths().unwrap() != ["r:0"] {
+                        bad.push(format!("{what}: listed {:?}, in the tree {:?}", open.kept.locked, open.engine.locked_paths().unwrap()));
                     }
                     run_solver(&mut open, 0.0, 60, None, None).unwrap();
                     bad.extend(wrong(&mut open, "r:0", held).into_iter().map(|w| format!("{what}, solved on: {w}")));
@@ -475,7 +475,7 @@ fn an_older_file_with_pios_lock_is_learned_against_as_shown() {
     spot.engine.cmd("lock_node r:0").unwrap();
     save_spot(&mut spot, &file, false).unwrap();
     drop(spot);
-    let mut open = load_native(&file, false, None).unwrap();
+    let mut open = load_native(&file, None).unwrap();
     run_solver(&mut open, 0.01, 3000, None, None).unwrap();
     assert!(open.results.exploitability < 0.03, "{} chips left", open.results.exploitability);
     spots().remove(&h);
@@ -504,8 +504,8 @@ fn small_files_and_files_to_study_show_the_nodelocks() {
                 save_spot(&mut spot, &full, false).unwrap();
                 save_spot(&mut spot, &small, true).unwrap();
             }
-            let own = || json!({"device": "cpu"});
-            for (how, mut open) in [("full", opening::open(&full, false, false, own(), false, false).unwrap()), ("small", opening::open(&small, false, false, own(), false, false).unwrap()), ("to study", opening::open(&full, false, false, own(), false, true).unwrap())] {
+            let own = || opening::own(json!({"device": "cpu"}));
+            for (how, mut open) in [("full", opening::open(&full, own(), opening::Take::All).unwrap()), ("small", opening::open(&small, own(), opening::Take::All).unwrap()), ("to study", opening::open(&full, own(), opening::Take::Strategies).unwrap())] {
                 let off: Vec<_> = played(&mut open, "r:0", "AQ").into_iter().filter(|x| (x.1 - 0.3).abs() > 0.005).collect();
                 if !off.is_empty() || open.engine.locked_paths().unwrap() != ["r:0"] {
                     bad.push(format!("{algorithm}, {hands:?}, {how}: {off:?}, held {:?}", open.engine.locked_paths().unwrap()));
@@ -588,7 +588,7 @@ fn a_file_solved_again_has_one_kind_of_lock() {
                     let spot = get(&again).unwrap();
                     let spot = spot.lock().unwrap();
                     let want: &[&str] = if both { &["r:0", "r:0:c"] } else { &["r:0"] };
-                    let mut listed = spot.locked.clone();
+                    let mut listed = spot.kept.locked.clone();
                     listed.sort();
                     assert_eq!((spot.engine.locked_paths().unwrap(), listed), (want.iter().map(|p| p.to_string()).collect(), want.iter().map(|p| p.to_string()).collect::<Vec<_>>()), "{what}, .{ending}");
                     assert!(want.iter().all(|p| spot.engine.lock_at(p).unwrap().is_some() && !spot.engine.has_pios_lock(p).unwrap()), "{what}, .{ending}");

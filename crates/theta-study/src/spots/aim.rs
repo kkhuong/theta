@@ -12,14 +12,18 @@ use super::*;
 #[path = "aim_tests.rs"]
 mod aim_tests;
 
-/// The target of a spot's last solve (a file's `settings.target`, with the rule, `Spot::rule`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The target of a spot's last solve.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub(super) struct Aim {
     /// % of the pot. 0: it was to run its iterations out.
+    #[serde(rename = "accuracy_pct")]
     pub accuracy: f64,
+    #[serde(rename = "max_iterations")]
     pub max: u64,
+    #[serde(rename = "time_limit_s", deserialize_with = "resolved::named")]
     pub time_limit: Option<f64>,
     /// % of the pot, by its rule's number, where that solve ended. None: no iteration was done, or that number says nothing (`Spot::aimed`).
+    #[serde(rename = "reached_pct", deserialize_with = "resolved::named")]
     pub reached: Option<f64>,
 }
 
@@ -54,23 +58,6 @@ impl Aim {
         Aim { accuracy: 0.0, max: crate::mode::default_max_iterations(crate::mode::board_cards(board)), time_limit: None, reached: None }
     }
 
-    /// A file's. What it does not say is not filled in.
-    pub fn of_file(target: &Value, path: &str) -> Result<(Aim, Rule), String> {
-        let missing = |k: &str| said::file_unreadable(path).text(format!("{path}: the file does not say what its solve went to (settings.target.{k})"));
-        let rule = Rule::named(target).map_err(|e| said::file_unreadable(path).text(format!("{path}: {e}")))?.ok_or_else(|| missing(Rule::KEY))?;
-        let aim = Aim {
-            accuracy: target["accuracy_pct"].as_f64().ok_or_else(|| missing("accuracy_pct"))?,
-            max: target["max_iterations"].as_u64().ok_or_else(|| missing("max_iterations"))?,
-            time_limit: target["time_limit_s"].as_f64(),
-            reached: target["reached_pct"].as_f64(),
-        };
-        Ok((aim, rule))
-    }
-
-    pub fn in_words(&self, rule: Rule) -> Value {
-        json!({"accuracy_pct": self.accuracy, "max_iterations": self.max, "accuracy_of": rule, "time_limit_s": self.time_limit, "reached_pct": self.reached})
-    }
-
     /// `board`: the spot's, for the street's defaults.
     pub fn goal(&self, accuracy: Option<f64>, max: Option<u64>, board: &str) -> Goal {
         let cards = crate::mode::board_cards(board);
@@ -87,7 +74,7 @@ impl Aim {
 
 impl Spot {
     pub(super) fn goal(&self, accuracy: Option<f64>, max: Option<u64>) -> Goal {
-        self.aim.goal(accuracy, max, &self.board)
+        self.kept.target.aim.goal(accuracy, max, &self.board)
     }
 
     /// The spot's target from now on, after a solve to it: with where that ended.
@@ -95,14 +82,14 @@ impl Spot {
         // (Around a lock of Pio's commands the gains count what the locked hands could win: no measure of how exact the solve is.)
         let measured = solved && !(self.fast && self.engine.may_edit_locks().is_err());
         let reached = (self.results.held(self.stops_by()) / self.scale * 100.0).max(0.0);
-        self.aim = Aim { accuracy: accuracy.max(0.0), max, time_limit, reached: Some(reached).filter(|x| measured && x.is_finite()) };
+        self.kept.target.aim = Aim { accuracy: accuracy.max(0.0), max, time_limit, reached: Some(reached).filter(|x| measured && x.is_finite()) };
     }
 
     /// `solve` to the goal of `call`, by the rule it names (None: as before), which gives its `run`. The spot, and so its file, says that target and rule
     /// from then on only where that run solved: a nodelock without a solve leaves the strategies as another target left them. (The run's own count: the
     /// spot's starts again with a model or a trusted read, so it can be the same after a solve and another one without.)
     pub(super) fn solve_again(&mut self, call: Again, solve: impl FnOnce(&mut Spot, Goal) -> Result<Value, String>) -> Result<Value, String> {
-        let (before, goal) = (self.rule, self.goal(call.accuracy, call.max));
+        let (before, goal) = (self.kept.target.rule, self.goal(call.accuracy, call.max));
         self.stop_by(call.accuracy_of);
         let mut run = solve(self, goal);
         let iterated = run.as_ref().is_ok_and(|r| r["iterations"].as_u64() > Some(0));
@@ -111,7 +98,7 @@ impl Spot {
         if iterated || exact && call.accuracy > Some(0.0) {
             self.aimed(goal.accuracy, goal.max, None, true);
         } else {
-            self.rule = before;
+            self.kept.target.rule = before;
         }
         if let Some(run) = run.as_mut().ok().filter(|r| r.is_object() && goal.max > 0) {
             run["target_from"] = json!(goal.from);

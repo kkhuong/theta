@@ -158,10 +158,10 @@ pub(super) fn after_load(spec: Option<&Value>, board: &str, pot: f64, stack: f64
 /// `cfr_variant` as an answer names it: where the settings name one, where the averages are weighted by another power than t^2, and on
 /// every flop, whose automatic weight depends on the SPR. A `.cfr` not solved since it was opened: what the file recorded, else none.
 pub(super) fn named(spot: &super::Spot) -> Result<Option<&'static str>, String> {
-    let chosen = spot.spec.get("cfr_variant").is_some();
-    let loaded = spot.engine.iteration()? == 0 && spot.iterations > 0;
+    let chosen = spot.kept.spec.get("cfr_variant").is_some();
+    let loaded = spot.engine.iteration()? == 0 && spot.kept.iterations > 0;
     let v = if loaded {
-        let settings = || spot.spec["cfr_variant"].as_str().filter(|v| *v != "auto").and_then(|v| CfrVariant::parse(v).ok());
+        let settings = || spot.kept.spec["cfr_variant"].as_str().filter(|v| *v != "auto").and_then(|v| CfrVariant::parse(v).ok());
         match spot.built.and_then(CfrVariant::of_averaging).or_else(settings) {
             Some(v) => v,
             None => return Ok(None),

@@ -785,6 +785,16 @@ impl Index {
         self.meta["contents"] == "strategy"
     }
 
+    /// The storage it was solved in, one of [`STORAGES`].
+    pub fn storage(&self) -> &str {
+        self.meta["storage"].as_str().unwrap_or_default()
+    }
+
+    /// The decisions with bonuses on their actions.
+    pub fn bonuses(&self) -> Vec<&str> {
+        self.meta["incentives"].as_array().into_iter().flatten().filter_map(|b| b["line"].as_str()).collect()
+    }
+
     /// The averaging weight's exponent the file's averages were built with (`solver::averaging`). None: it holds no averages (nothing solved yet, a
     /// last iterate), or averages of no power of t.
     pub fn averaging(&self) -> Option<u8> {

@@ -59,7 +59,7 @@ impl Running<'_> {
             "accuracy_of": self.rule,
             "checks_total": checks.len(),
         });
-        crate::worst_gain::put(&mut m, r.gain, scale, &bunching::two_seats(&self.spot.spec));
+        crate::worst_gain::put(&mut m, r.gain, scale, &bunching::two_seats(&self.spot.kept.spec));
         m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot on average{}", crate::worst_gain::beside(&m, 3)));
         if let Some(s) = state {
             m["convergence"] = json!(s.name());
@@ -163,9 +163,9 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     let (rule, target) = (spot.stops_by(), accuracy.max(0.0) / 100.0 * spot.scale);
     // The spike guard (crate::spike_guard): on by default when the answer is the last iterate. Its checks are
     // this run's (counted from `start_at`), so a continued run's checks follow on.
-    let last_iterate = spot.fast && spot.engine.last_iterate();
+    let last_iterate = spot.last_iterate();
     let typed = json!({"check_every": check_every, "check_timing": check_timing, "spike_guard": spike_guard, "spike_grace": spike_grace});
-    let pace = pace::Pace::of(&typed, spot.pace.as_ref(), last_iterate)?;
+    let pace = pace::Pace::of(&typed, Some(&spot.kept.target.pace), last_iterate)?;
     let guard = crate::spike_guard::config(last_iterate, Some(pace.spike_guard), Some(pace.spike_grace))?;
     // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
     let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
@@ -210,10 +210,10 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     s.report(gr.extension.map_or(max, |e| e.max_iterations), &gr.checks, gr.last_state, gr.extension, Some(&settle), Some(why), warning.clone());
     let Running { spot, results, est, both_gains, timeline, iterate_ms, tracked, target_at, .. } = s;
     spot.results = results;
-    spot.iterations = spot.engine.iteration().unwrap_or(spot.iterations + done - start_at);
+    spot.kept.iterations = spot.engine.iteration().unwrap_or(spot.kept.iterations + done - start_at);
     let mut run = json!({
         "iterations": done,
-        "total_iterations": spot.iterations,
+        "total_iterations": spot.kept.iterations,
         "elapsed_ms": started.elapsed().as_millis() as u64,
         "target_exploitability_pct": accuracy,
         "accuracy_of": rule,

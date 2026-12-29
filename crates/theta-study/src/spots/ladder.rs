@@ -444,7 +444,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
         let tokens: Vec<&str> = path.split(':').collect();
         for end in 2..tokens.len() {
             let p = tokens[..end].join(":");
-            if spot.locked.contains(&p) {
+            if spot.kept.locked.contains(&p) {
                 continue;
             }
             if let NodeKind::Decision { player: q, .. } = spot.node(&p)? {
@@ -460,7 +460,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let labels: Vec<Vec<Value>> = street.iter().map(|(p, _, _)| freqs(&mut spot, p, false).map(|f| f.actions)).collect::<Result<_, _>>()?;
     let theory = read(&mut spot, &path, &replies, &street)?;
     if a.keep_trees {
-        let ante = spot.inputs.as_ref().map(|i| i.ante);
+        let ante = spot.kept.inputs.as_ref().map(|i| i.ante);
         ante.map_or(Ok(()), super::blinds::for_a_file).map_err(|e| format!("{e}. The ladder keeps its steps' trees as files: keep_trees false, or say the ante when the spot is solved or saved (postflop_save)"))?;
     }
     let dir = ladder_dir(&a)?;
@@ -495,8 +495,8 @@ fn ladder(args: &Value) -> Result<Output, String> {
                    "node_ev": {"oop": num(theory.node_ev[0]), "ip": num(theory.node_ev[1])}, "replies": theory.replies},
         "rows": rows,
     });
-    spot.ladders.push(record.clone());
-    let index = spot.ladders.len() - 1;
+    spot.kept.ladders.push(record.clone());
+    let index = spot.kept.ladders.len() - 1;
     let mut out = record.clone();
     out["handle"] = json!(a.handle);
     out["index"] = json!(index);
@@ -516,16 +516,16 @@ fn run_steps(
 ) -> Result<(Vec<Value>, bool), String> {
     for (p, rows) in earlier {
         copy.engine.fast_lock(p, rows, None)?;
-        if !copy.locked.contains(p) {
-            copy.locked.push(p.clone());
+        if !copy.kept.locked.contains(p) {
+            copy.kept.locked.push(p.clone());
         }
     }
     let control = theta_runtime::control::current();
     let mut rows = Vec::new();
     for (k, (&pts, plan)) in steps.iter().zip(planned).enumerate() {
         copy.engine.fast_lock(path, &plan.rows, None)?;
-        if !copy.locked.iter().any(|l| l == path) {
-            copy.locked.push(path.to_string());
+        if !copy.kept.locked.iter().any(|l| l == path) {
+            copy.kept.locked.push(path.to_string());
         }
         // Progress: the step's solve, with which step it is.
         let inner = control.clone().map(|c| {
@@ -551,7 +551,7 @@ fn run_steps(
             copy.aimed(accuracy, max, None, true);
         }
         let r = read(copy, path, replies, street)?;
-        let lines = top_lines(&copy.locked, street, &theory.street, &r.street, labels, top);
+        let lines = top_lines(&copy.kept.locked, street, &theory.street, &r.street, labels, top);
         let file = if keep {
             let f = step_file(dir, &fmt_points(pts))?;
             save_spot(copy, &f.to_string_lossy(), strategy16).inspect_err(|_| drop(std::fs::remove_file(&f)))?;
@@ -570,7 +570,7 @@ fn run_steps(
             "replies": r.replies, "lines": lines, "file": file,
             "run": {"iterations": run["iterations"], "converged": run["converged"], "exploitability_pct": num(copy.results.exploitability / copy.scale * 100.0), "seconds": num(started.elapsed().as_secs_f64())},
         });
-        crate::worst_gain::put(&mut row["run"], copy.results.gain, copy.scale, &super::bunching::two_seats(&copy.spec));
+        crate::worst_gain::put(&mut row["run"], copy.results.gain, copy.scale, &super::bunching::two_seats(&copy.kept.spec));
         if let Some(v) = run.get("cfr_variant") {
             row["run"]["cfr_variant"] = v.clone();
         }
@@ -672,7 +672,7 @@ fn ladders(args: &Value) -> Result<Output, String> {
             return Err("give the index of a ladder".into());
         }
         let list: Vec<Value> = spot
-            .ladders
+            .kept.ladders
             .iter()
             .enumerate()
             .map(|(i, r)| json!({"index": i, "name": r["name"], "path": r["path"], "line": r["line"], "player": r["player"], "leak": r["leak"], "steps": r["steps"], "cancelled": r["cancelled"]}))
@@ -680,10 +680,10 @@ fn ladders(args: &Value) -> Result<Output, String> {
         let text = if list.is_empty() { "no ladders".to_string() } else { list.iter().map(|l| format!("{}: {}", l["index"], l["name"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n") };
         return Ok(Output { text, json: json!({"handle": a.handle, "ladders": list}) });
     };
-    let record = spot.ladders.get(i).cloned().ok_or_else(|| format!("no ladder {i} (this spot has {})", spot.ladders.len()))?;
+    let record = spot.kept.ladders.get(i).cloned().ok_or_else(|| format!("no ladder {i} (this spot has {})", spot.kept.ladders.len()))?;
     if a.remove {
-        spot.ladders.remove(i);
-        return Ok(Output { text: format!("removed ladder {i}"), json: json!({"handle": a.handle, "removed": i, "count": spot.ladders.len()}) });
+        spot.kept.ladders.remove(i);
+        return Ok(Output { text: format!("removed ladder {i}"), json: json!({"handle": a.handle, "removed": i, "count": spot.kept.ladders.len()}) });
     }
     let (text, format) = match a.format.as_deref() {
         None | Some("json") => (serde_json::to_string_pretty(&record).unwrap_or_default(), "json"),

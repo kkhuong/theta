@@ -15,13 +15,13 @@ pub fn stop_by(handle: &str, rule: Rule) -> Result<(), String> {
 impl Spot {
     /// The number its solves hold their accuracy against. Pio's algorithms stop by the average of the two gains, as Pio does, whatever was asked.
     pub(crate) fn stops_by(&self) -> Rule {
-        if self.fast { self.rule } else { Rule::Average }
+        if self.fast { self.kept.target.rule } else { Rule::Average }
     }
 
     /// What is solved from here on stops by `rule`; None: as before. For a copy, and an answer of the cache that is as exact as `rule` asks; a call on an
     /// open spot goes through [`Spot::solve_again`].
     pub(crate) fn stop_by(&mut self, rule: Option<Rule>) {
-        self.rule = rule.unwrap_or(self.rule);
+        self.kept.target.rule = rule.unwrap_or(self.kept.target.rule);
     }
 }
 

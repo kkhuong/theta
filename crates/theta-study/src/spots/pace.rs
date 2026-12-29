@@ -1,7 +1,7 @@
 //! When a solve looks at its accuracy and what it does where a last iterate spikes at the end, everything filled in: a file's `settings.target` says it, and
 //! a solve that goes on goes by it, not by what the program of the day fills in.
 
-use super::{said, CheckTiming};
+use super::CheckTiming;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -50,13 +50,8 @@ impl Pace {
         })
     }
 
-    /// From a file's `settings.target`. `same`: opened in the storage it was solved in; in another its answer may be a last iterate where it was none, and
-    /// the guard is that storage's.
-    pub fn of_file(target: &Value, path: &str, same: bool, last_iterate: bool) -> Result<Pace, String> {
-        let p: Pace = serde_json::from_value(target.clone()).map_err(|e| said::file_unreadable(path).text(format!("{path}: the file does not say how its solve ran (settings.target): {e}")))?;
-        match same {
-            true => Ok(p),
-            false => Ok(Pace { spike_guard: Pace::of(&json!({}), None, last_iterate)?.spike_guard, ..p }),
-        }
+    /// Of a file that opened in another storage than it was solved in: its answer may be a last iterate where it was none, and the guard is that storage's.
+    pub fn in_another_storage(self, last_iterate: bool) -> Result<Pace, String> {
+        Ok(Pace { spike_guard: Pace::of(&json!({}), None, last_iterate)?.spike_guard, ..self })
     }
 }

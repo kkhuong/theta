@@ -605,7 +605,7 @@ back, with the same numbers, the next time their handle is used.
   call names wins and is the spot's from then on, in its file too; a call that iterates nothing (`max_iterations: 0`) changes neither. No time limit stops these solves. `postflop_load` with `resolve: true` goes
   to the file's accuracy in the same way, not to its number of iterations. The steps of `postflop_ladder` and the private copy `postflop_why` may need are solved to the spot's accuracy too, as they are compared
   with it, and leave the spot's own as it is. `run.target_exploitability_pct` is the target, `run.target_from` where it is from ("the call's", "the solve's own", "what the solve had reached", "the least a solve again goes to, as the solve had reached less", "a new solve's"; a ladder's
-  `accuracy_from`), `run.converged` whether it got there; the text says so when a limit came first. `postflop_load`'s `target` says what an opened spot goes to.
+  `accuracy_from`), `run.converged` whether it got there; the text says so when a limit came first. `postflop_load`'s `target` says what an opened spot goes to, and its `inputs.tree` the tree it was solved on, with the sizes nobody typed.
 - **Accuracy, and the weaker side:** `exploitability` is the average of the two players' gains, by whichever rule the solve stops. What a player could still gain by
   switching is left open by the *other* player's strategy, so an answer names both: `weaker_side` `{player, gain_pct}`, whose strategy is the less exact, and `worst_gain`
   `{player, gain, gain_pct}`, who could still win that much against it (at most twice the average); each with `seat` where the spot names its seats. BTN could still gain 0.55%:

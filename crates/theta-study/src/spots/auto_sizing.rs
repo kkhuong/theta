@@ -1149,7 +1149,7 @@ fn solve(
         ev: r.ev,
         exploitability_pct: r.exploitability / spot.scale * 100.0,
         sides: results_json(&spot),
-        iterations: spot.iterations,
+        iterations: spot.kept.iterations,
         cfr_variant: info["run"]["cfr_variant"].clone(),
         seconds,
         nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),

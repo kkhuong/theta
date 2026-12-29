@@ -31,11 +31,11 @@ pub fn player(handle: &str) -> Option<usize> {
     models().peek(handle).and_then(|v| v["player_index"].as_u64()).map(|p| p as usize)
 }
 
-/// A file opened as `handle` with a player model on it (`saving::MODEL`: whose, by which fit).
-pub(super) fn opened(handle: &str, of_file: Option<&Value>) {
+/// A file opened as `handle` with a player model on it (whose, by which fit).
+pub(super) fn opened(handle: &str, of_file: Option<&super::contents::PlayedAs>) {
     let Some(m) = of_file else { return };
-    let Some(Ok(p)) = m["player"].as_str().map(player_index) else { return };
-    models().insert(handle.to_string(), json!({"player": m["player"], "player_index": p, "model": Some(&m["name"]).filter(|n| **n != crate::models::IN_A_FILE), "fit": m["fit"], "from_file": true}), 0);
+    let Ok(p) = player_index(&m.player) else { return };
+    models().insert(handle.to_string(), json!({"player": m.player, "player_index": p, "model": Some(&m.name).filter(|n| *n != crate::models::IN_A_FILE), "fit": m.fit, "from_file": true}), 0);
 }
 
 /// A model put on, for the same call again, which must change nothing.
@@ -92,7 +92,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     super::may_solve_on(&spot, max_iterations)?;
     let again = Again { accuracy: named, accuracy_of: Rule::named(args)?, max: named_max };
     let check_every = args.get("check_every").and_then(Value::as_u64);
-    let user_locks = spot.locked.clone();
+    let user_locks = spot.kept.locked.clone();
     if args.get("off").and_then(Value::as_bool).unwrap_or(false) {
         let p = match args.get("player").and_then(Value::as_str) {
             Some(s) => player_index(s)?,
@@ -100,7 +100,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         };
         let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
-        (spot.nodelocks.model, spot.nodelocks.put) = (None, None);
+        (spot.kept.model, spot.nodelocks.put) = (None, None);
         let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
         let mut text = format!("model off: {removed} decisions unlocked");
         crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
@@ -118,7 +118,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let asked = json!({"model": profile, "player": p, "fit": how.name(), "aggressor": aggressor, "streets": streets, "locks": user_locks, "incentives": spot.nodelocks.incentives});
     let before = player(&handle);
     let who = if p == 0 { "OOP" } else { "IP" };
-    if let (Some(_), Some(put), None) = (before, &spot.nodelocks.put, &spot.nodelocks.stale) {
+    if let (Some(_), Some(put), None) = (before, &spot.nodelocks.put, &spot.kept.stale) {
         if put.asked == asked && put.results == results_json(&spot) {
             let done = max_iterations == 0 || put.run["exact_best_response"] == true
                 || (put.run["converged"] == true && put.run["target_exploitability_pct"].as_f64().is_some_and(|x| x <= accuracy) && args.get("accuracy_of").is_none());
@@ -145,7 +145,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if let Some(old) = before {
         spot.engine.with_game(|g| unlock_model(g, old, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
-        (spot.nodelocks.model, spot.nodelocks.put) = (None, None);
+        (spot.kept.model, spot.nodelocks.put) = (None, None);
         // (Also where the new model is only to be nodelocked.)
         let first = Again { max: named_max.filter(|n| *n > 0), ..again };
         without = spot.solve_again(first, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
@@ -168,7 +168,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
-    spot.nodelocks.model = (locked > 0).then(|| json!({"player": who, "fit": how.name(), "name": crate::models::name_in_a_file(&profile["name"])}));
+    spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: who.into(), fit: how.name().into(), name: crate::models::name_in_a_file(&profile["name"]) });
     let run = if max_iterations > 0 { spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))? } else { Value::Null };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
@@ -207,10 +207,10 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
         Ok(()) => {
             spot.results = spot_results(spot)?;
             spot.last_iterate_note = None; // (the solve before it; this answer is exact)
-            spot.nodelocks.stale = None;
+            spot.kept.stale = None;
             spot.engine.release_pool();
             let pct = spot.results.exploitability / spot.scale * 100.0;
-            Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
+            Ok(json!({"iterations": 0, "total_iterations": spot.kept.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
                       "target_exploitability_pct": accuracy, "accuracy_of": spot.stops_by(), "converged": spot.results.held(spot.stops_by()) <= accuracy.max(0.0) / 100.0 * spot.scale,
                       "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
         }

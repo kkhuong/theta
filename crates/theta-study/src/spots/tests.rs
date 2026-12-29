@@ -523,7 +523,7 @@ fn a_last_iterate_above_its_target_says_so() {
     // Stopped because it had settled, as asked. (A floor of its own: this last iterate goes round and never has both players' mistakes within the
     // default 0.5 % at once, only their average, now and then.)
     let (h, note) = run(json!({"low_memory": true, "settle": {"early": true, "floor_pct": 2}, "accuracy": 0.000001, "max_iterations": 20000}));
-    let settled = get(&h).unwrap().lock().unwrap().iterations;
+    let settled = get(&h).unwrap().lock().unwrap().kept.iterations;
     assert!(note.is_none() && settled < 20000, "{note:?} after {settled}");
     spots().remove(&h);
     for more in [json!({"storage": "f32"}), json!({"storage": "16bit"}), json!({"storage": "compact_avg"})] {
@@ -568,14 +568,14 @@ fn linear_runs_without_prune_and_says_so() {
     assert!(without.json.get("warnings").is_none());
     let spot = get(with.json["handle"].as_str().unwrap()).unwrap();
     let mut spot = spot.lock().unwrap();
-    assert!(spot.spec["prune"] == false && spot.engine.with_game(|g| g.kernel_options().prune.is_none()).unwrap());
+    assert!(spot.kept.spec["prune"] == false && spot.engine.with_game(|g| g.kernel_options().prune.is_none()).unwrap());
     // An older file: solved on with pruning, which only its own name brings back, and saved with the settings of its call.
     spot.engine.with_game(|g| {
         g.prune_all_the_same(Default::default());
         (0..40).for_each(|_| g.iterate());
     }).unwrap();
-    spot.spec["prune"] = json!(true);
-    spot.iterations += 40;
+    spot.kept.spec["prune"] = json!(true);
+    spot.kept.iterations += 40;
     spot.results = spot_results(&mut spot).unwrap();
     let dir = theta_runtime::tempdir::TempDir::new("linear-pruned");
     let path = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
@@ -597,7 +597,7 @@ fn linear_runs_without_prune_and_says_so() {
     assert_eq!(new.method(), ("linear", false));
     assert!(new.meta["fingerprint"].is_string() && new.meta["fingerprint"] == old.meta["fingerprint"]);
     assert!(new.meta["changes"].to_string().contains("pruning"), "{}", new.meta["changes"]);
-    assert!(spot.iterations == 140 && spot.results.exploitability.is_finite());
+    assert!(spot.kept.iterations == 140 && spot.results.exploitability.is_finite());
 }
 
 /// A variant no GPU has is solved on the CPU's own (reduced) tree, also where device both cannot take the bunching and the GPU would be the faster:

@@ -24,7 +24,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     let on_gpu = device != "cpu";
     let algorithm = match spot.fast {
         true => spot.engine.cfr_variant().ok().map(|v| v.name().to_string()),
-        false => spot.spec["algorithm"].as_str().map(String::from),
+        false => spot.kept.spec["algorithm"].as_str().map(String::from),
     };
     let stretch = theta_runtime::file_notes::Stretch {
         gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
@@ -34,12 +34,12 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         memory_limit: theta_preflop::resources::memory_limit(None),
         unit: "iterations",
         algorithm: algorithm.clone(),
-        iterations: (from, spot.iterations),
+        iterations: (from, spot.kept.iterations),
         seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
         device,
     };
     // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
-    let asked = spot.spec["device"].as_str().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let asked = spot.kept.spec["device"].as_str().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
     let refused = match run["gpu_failure"]["error"].as_str() {
         Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
         None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),
@@ -82,7 +82,7 @@ pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, S
 pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
     let spot = get(handle).ok()?;
     let spot = spot.lock().unwrap();
-    let mut settings = json!({"spot": spot.spec, "mode": spot.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules())});
+    let mut settings = json!({"spot": spot.kept.spec, "mode": spot.kept.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules())});
     if let Some(p) = &spot.payoffs {
         settings["payoffs"] = p.in_words();
     }

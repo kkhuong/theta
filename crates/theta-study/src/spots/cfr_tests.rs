@@ -70,7 +70,7 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
     ] {
         let mut spot = solved(&with(RIVER, more));
         save_spot(&mut spot, &file, false).unwrap();
-        let mut open = load_spot(&file, false, None).unwrap();
+        let mut open = load_spot(&file, false, false, None).unwrap();
         let (was, is) = (game_of(&spot), game_of(&open));
         for (k, v) in was.as_object().unwrap().iter().filter(|(k, v)| is[k.as_str()] != **v) {
             wrong.push(format!("{name}, {k}: {v} solved, {} opened", is[k.as_str()]));
@@ -117,7 +117,7 @@ fn an_opened_cfr_says_how_far_it_is() {
         more["max_iterations"] = json!(3);
         let mut spot = solved(&with(RIVER, more));
         save_spot(&mut spot, &file, false).unwrap();
-        let open = load_spot(&file, false, None).unwrap();
+        let open = load_spot(&file, false, false, None).unwrap();
         let (was, is) = (results_json(&spot), results_json(&open));
         for (k, p) in [("gain", "oop"), ("gain", "ip"), ("game_value", "oop"), ("game_value", "ip")] {
             let (a, b) = (was[k][p].as_f64().unwrap(), is[k][p].as_f64().unwrap());
@@ -136,7 +136,7 @@ fn an_opened_cfr_measures_a_small_pot() {
     for pot in [5.5, 0.5] {
         let mut spot = solved(&with(RIVER, json!({"pot": pot, "stack": pot * 1.5, "chip_unit": pot / 100.0, "accuracy": 0.008})));
         save_spot(&mut spot, &file, false).unwrap();
-        let (was, is) = (results_json(&spot), results_json(&load_spot(&file, false, None).unwrap()));
+        let (was, is) = (results_json(&spot), results_json(&load_spot(&file, false, false, None).unwrap()));
         let of = |v: &Value, k: &str, p: &str| v[k][p].as_f64().unwrap();
         let pct = is["exploitability_pct"].as_f64().unwrap();
         let gains = (of(&is, "gain", "oop") + of(&is, "gain", "ip")) / 2.0 / pot * 100.0;
@@ -150,14 +150,14 @@ fn an_opened_cfr_measures_a_small_pot() {
 /// `file` as a version with other tree rules would have written it: solved with the settings `was`, naming the settings `is`.
 fn from_another_tree(file: &str, was: Value, is: &Value, digest: bool, on_it: &dyn Fn(&str)) {
     // (A .theta file is built from its own list, whatever was typed.)
-    let other = file.ends_with(".theta").then(|| solved(&with(&with(RIVER, was.clone()).to_string(), is.clone())).inputs);
+    let other = file.ends_with(".theta").then(|| solved(&with(&with(RIVER, was.clone()).to_string(), is.clone())).kept.inputs);
     let h = register(None, solved(&with(RIVER, was)));
     on_it(&h);
     let spot = get(&h).unwrap();
     let mut spot = spot.lock().unwrap();
-    spot.spec.as_object_mut().unwrap().extend(is.as_object().unwrap().clone());
+    spot.kept.spec.as_object_mut().unwrap().extend(is.as_object().unwrap().clone());
     if let Some(i) = other {
-        spot.inputs = i;
+        spot.kept.inputs = i;
     }
     save_spot(&mut spot, file, false).unwrap();
     drop(spot);
@@ -187,18 +187,18 @@ fn a_file_of_another_tree_is_refused_in_words() {
         for digest in [false, true] {
             for (was, is, says) in [(&small_was, &small, ""), (&big_was, &big, "r:0:c:b300 in the file and r:0:c:b250 today")] {
                 from_another_tree(&file, was.clone(), is, digest, &|_| ());
-                let e = load_spot(&file, false, None).err().unwrap_or_else(|| panic!("{kind}, digest {digest}: opened {is}"));
+                let e = load_spot(&file, false, false, None).err().unwrap_or_else(|| panic!("{kind}, digest {digest}: opened {is}"));
                 assert!(e.contains("another tree") && e.contains("resolve: true") && !e.contains("damaged") && e.contains(&if kind == "theta" { says.replace("r:0:c:", "x-") } else { says.to_string() }), "{kind}: {e}");
                 assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::FileTree, "{e}");
                 // The same settings on their own tree.
                 from_another_tree(&file, is.clone(), &json!({}), true, &|_| ());
-                load_spot(&file, false, None).unwrap();
+                load_spot(&file, false, false, None).unwrap();
             }
         }
         // From before the digest: whole chips show the tree, and without a largest bet nothing had changed.
         for more in [big.clone(), small_was.clone()] {
             from_another_tree(&file, more, &json!({}), false, &|_| ());
-            load_spot(&file, false, None).unwrap();
+            load_spot(&file, false, false, None).unwrap();
         }
     }
 }
@@ -223,11 +223,11 @@ fn a_file_of_another_tree_is_solved_again_from_its_settings() {
         let file = d.join(format!("x.{kind}")).to_string_lossy().into_owned();
         for (on_it, says) in cases {
             from_another_tree(&file, was.clone(), &is, false, on_it);
-            let again = load_spot(&file, true, None).unwrap();
+            let again = load_spot(&file, true, false, None).unwrap();
             let notes = again.file_notes.join(" ");
             assert!(notes.contains("settings alone") && says.iter().all(|s| notes.contains(s)), "{kind}: {notes}");
-            assert!(again.locked.is_empty() && (0..2).all(|p| (again.results.ev[p] - fresh[p]).abs() < 1.0), "{kind}: {:?}, {fresh:?} solved", again.results.ev);
-            assert!(load_spot_as(&file, true, true, None).unwrap().file_notes.is_empty(), "{kind}");
+            assert!(again.kept.locked.is_empty() && (0..2).all(|p| (again.results.ev[p] - fresh[p]).abs() < 1.0), "{kind}: {:?}, {fresh:?} solved", again.results.ev);
+            assert!(load_spot(&file, true, true, None).unwrap().file_notes.is_empty(), "{kind}");
         }
     }
 }

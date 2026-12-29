@@ -97,34 +97,18 @@ impl Earlier {
     }
 }
 
-/// A spot's nodelock bookkeeping beside `Spot::locked`: which nodelocks only keep earlier play as solved (`held`, set
-/// by `earlier`; the GUI groups them) and the edits `undo` / `undo_all` take back, newest last.
+/// A spot's nodelock bookkeeping of this run of the program: the edits `undo` / `undo_all` take back, newest last, and what the tree itself says.
 #[derive(Default)]
 pub(super) struct Book {
-    pub(super) held: Vec<String>,
     /// Decisions given incentives by postflop_incentives.
     pub(super) incentives: Vec<String>,
     edits: Vec<Edit>,
-    /// Why the strategies shown are not yet those of the spot as it is nodelocked now: set when nodelocks change and
-    /// no iteration follows (`max_iterations` 0; a nodelock writes its rows into the strategy sums and an undo cannot
-    /// take them back out), cleared by the next solve that iterates (`run_solver_with`). Reported as `stale` in every
-    /// answer that shows strategies or results, so an old answer is never shown as current.
-    pub(super) stale: Option<String>,
-    /// The player model on the spot, for its file: {"player": "OOP", "fit": "ev"} (`as_model`).
-    pub(super) model: Option<Value>,
-    /// The call that put it on (`as_model::Put`), for the same call again; none for a file's model.
+    /// The call that put the player model on (`as_model::Put`), for the same call again; none for a file's model.
     pub(super) put: Option<super::as_model::Put>,
     /// A `.cfr` that did not say which hands were nodelocked: what was taken for them (`cfr_locks`), said on opening.
     pub(super) guessed: Option<String>,
     /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.
     dropped: usize,
-}
-
-impl Book {
-    /// A loaded spot's book: the held decisions its save lists, no edits.
-    pub(super) fn with_held(held: Vec<String>) -> Book {
-        Book { held, ..Default::default() }
-    }
 }
 
 /// At most this many edits are kept for undo (the oldest go first).
@@ -163,8 +147,8 @@ impl Edit {
             path: path.to_string(),
             lock: spot.engine.lock_at(path)?,
             incentives: spot.engine.incentives_at(path)?,
-            listed: spot.locked.iter().any(|l| l == path),
-            held: spot.nodelocks.held.iter().any(|l| l == path),
+            listed: spot.kept.locked.iter().any(|l| l == path),
+            held: spot.kept.held.iter().any(|l| l == path),
         });
         Ok(())
     }
@@ -209,8 +193,8 @@ fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), String> {
     if spot.engine.incentives_at(path)? != prior.incentives {
         spot.engine.set_incentives(path, prior.incentives.clone())?;
     }
-    set_listed(&mut spot.locked, path, prior.listed);
-    set_listed(&mut spot.nodelocks.held, path, prior.held);
+    set_listed(&mut spot.kept.locked, path, prior.listed);
+    set_listed(&mut spot.kept.held, path, prior.held);
     set_listed(&mut spot.nodelocks.incentives, path, prior.incentives.is_some());
     Ok(())
 }
@@ -708,7 +692,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             if raw {
                 // (No edit for undo: it knows Theta's nodelocks.)
                 spot.engine.unlock_raw(t)?;
-                set_listed(&mut spot.locked, t, false);
+                set_listed(&mut spot.kept.locked, t, false);
                 continue;
             }
             edit.remember(&spot, t)?;
@@ -718,8 +702,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 } else {
                     spot.engine.cmd(&format!("unlock_node {t}"))?;
                 }
-                set_listed(&mut spot.locked, t, false);
-                set_listed(&mut spot.nodelocks.held, t, false);
+                set_listed(&mut spot.kept.locked, t, false);
+                set_listed(&mut spot.kept.held, t, false);
                 continue;
             }
             let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
@@ -752,9 +736,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             if a.partial {
                 kind = "partial";
             }
-            set_listed(&mut spot.locked, t, true);
+            set_listed(&mut spot.kept.locked, t, true);
             // Set on purpose now: no longer only earlier play kept as solved.
-            set_listed(&mut spot.nodelocks.held, t, false);
+            set_listed(&mut spot.kept.held, t, false);
         }
         Ok(())
     })();
@@ -768,7 +752,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
     let mut run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?;
     if a.max_iterations == Some(0) {
-        spot.nodelocks.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
+        spot.kept.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
     let node = node_report(&mut spot, &path, labels, a.hands)?;
     let after = results_json(&spot);
@@ -793,8 +777,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if blind > 0 {
         text.push_str(&format!("\n{blind} hand(s) never took another action and none of the others has an EV here: they share the rest equally"));
     }
-    let mut out = json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked,
-                         "frozen": frozen, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
+    let mut out = json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.kept.locked,
+                         "frozen": frozen, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
                          "before": before, "after": after, "compare": compare, "node": node});
     if blind > 0 {
         out["rest_without_ev"] = json!(blind);
@@ -815,10 +799,10 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     let mut changed: Vec<String> = Vec::new();
     if a.unlock_all {
         let mut edit = Edit::new();
-        if !spot.fast && spot.locked.iter().any(|p| p.split(':').any(is_card)) {
+        if !spot.fast && spot.kept.locked.iter().any(|p| p.split(':').any(is_card)) {
             spot.engine.tell_twin_cards_apart();
         }
-        for t in spot.locked.clone() {
+        for t in spot.kept.locked.clone() {
             edit.remember(spot, &t)?;
             if spot.fast {
                 spot.engine.fast_unlock(&t)?;
@@ -831,8 +815,8 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
             // Nodelocks UPI commands set on the spot (lock_node, lock_line, lock_up_to, combo_lock_node).
             spot.engine.cmd("unlock_all")?;
         }
-        spot.locked.clear();
-        spot.nodelocks.held.clear();
+        spot.kept.locked.clear();
+        spot.kept.held.clear();
         edit.commit(spot);
     } else {
         if !spot.fast {
@@ -873,12 +857,12 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     let run = if changed.is_empty() { Value::Null } else { spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))? };
     if !changed.is_empty() && a.max_iterations == Some(0) {
         // The strategy sums still hold what the undone nodelocks wrote: the shown strategies are the old ones.
-        spot.nodelocks.stale = Some(format!("{} without a solve (max_iterations 0): the strategies shown are from before; solve again", if a.unlock_all { "unlocked" } else { "nodelock edit undone" }));
+        spot.kept.stale = Some(format!("{} without a solve (max_iterations 0): the strategies shown are from before; solve again", if a.unlock_all { "unlocked" } else { "nodelock edit undone" }));
     }
     let after = results_json(spot);
     let what = if a.unlock_all { "unlocked all" } else if a.undo_all { "undid every nodelock edit" } else { "undid the nodelock edit" };
-    let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.locked.len());
-    let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.locked, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
+    let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.kept.locked.len());
+    let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.kept.locked, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
                           "before": before, "after": after, "run": run});
     crate::accuracy::went_to(&json["run"]).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     if a.undo_all && spot.nodelocks.dropped > 0 {
@@ -886,7 +870,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
         text.push_str(&format!("; {} older edit(s) were not kept, so their nodelocks stay (unlock_all clears every nodelock)", spot.nodelocks.dropped));
         json["edits_dropped"] = json!(spot.nodelocks.dropped);
     }
-    if let Some(why) = &spot.nodelocks.stale {
+    if let Some(why) = &spot.kept.stale {
         text.push_str(&format!("\nnot solved since: {why}"));
     }
     Ok(Output { text, json })
@@ -936,7 +920,7 @@ fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: &mut Edit) 
     }
     let mut out = Vec::new();
     for p in todo {
-        if spot.locked.contains(&p) {
+        if spot.kept.locked.contains(&p) {
             continue;
         }
         edit.remember(spot, &p)?;
@@ -948,8 +932,8 @@ fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: &mut Edit) 
             spot.engine.cmd(&format!("set_strategy {p} {}", numbers.join(" ")))?;
             spot.engine.cmd(&format!("lock_node {p}"))?;
         }
-        spot.locked.push(p.clone());
-        spot.nodelocks.held.push(p.clone());
+        spot.kept.locked.push(p.clone());
+        spot.kept.held.push(p.clone());
         out.push(p);
     }
     Ok(out)
@@ -1020,8 +1004,8 @@ pub fn locks(args: &Value) -> Result<Output, String> {
         }
         None => None,
     };
-    let list = spot.locked.clone();
-    let held = spot.nodelocks.held.clone();
+    let list = spot.kept.locked.clone();
+    let held = spot.kept.held.clone();
     // What each nodelock set on purpose is: who, where (the line in words) and the nodelocked mix of the range. The
     // decisions only kept as solved by `earlier` (`held`) are listed apart, without details (there can be hundreds).
     let mut details = Vec::new();
@@ -1172,7 +1156,7 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
     }
     if !edit.nodes.is_empty() {
         // Set without a solve: the strategies shown are those before the incentives until the spot is solved on.
-        spot.nodelocks.stale = Some("incentives changed without a solve: solve again (postflop_resolve)".into());
+        spot.kept.stale = Some("incentives changed without a solve: solve again (postflop_resolve)".into());
     }
     let changed = !edit.nodes.is_empty();
     edit.commit(&mut spot);
@@ -1184,7 +1168,7 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
     let list = incentive_list(&spot);
     let n = list.as_array().map_or(0, Vec::len);
     let mut json = json!({"handle": a.handle, "incentives": list});
-    if let Some(why) = &spot.nodelocks.stale {
+    if let Some(why) = &spot.kept.stale {
         json["stale"] = json!(why);
     }
     Ok(Output { text: format!("{n} decision(s) with incentives"), json })

@@ -42,8 +42,8 @@ fn guarded(line: &str) -> Result<String, String> {
 /// The board, the pot, the stack and the tree's of the game that is there now: in the list's words where it is still the list's, else the game's own. Never
 /// Pio's text, which has whole chips only (a pot of 10.5 is 10), and the pot of the next tree after a `set_pot`.
 fn as_built(spot: &mut Spot) -> Result<(String, f64, f64, f64), String> {
-    if let Some(list) = spot.inputs.clone().filter(|i| i.still(&mut spot.engine).is_ok()) {
-        let a: SolveArgs = crate::parse(&spot.spec)?;
+    if let Some(list) = spot.kept.inputs.clone().filter(|i| i.still(&mut spot.engine).is_ok()) {
+        let a: SolveArgs = crate::parse(&spot.kept.spec)?;
         let (board, pot, stack) = list.typed(&a)?;
         let tree = tree_stack(&SolveArgs { stack, ..a });
         return Ok((board, pot, stack, tree));
@@ -56,7 +56,7 @@ fn paid_now(spot: &mut Spot) -> Result<Option<Arc<icm::Payoffs>>, String> {
     if !spot.engine.with_game(|g| g.payoff.is_some())? {
         return Ok(None);
     }
-    match (&spot.payoffs, &spot.inputs) {
+    match (&spot.payoffs, &spot.kept.inputs) {
         (None, Some(i)) => Ok(i.paid()?.map(Arc::new)),
         (p, _) => Ok(p.clone()),
     }
@@ -100,18 +100,18 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             }
             // A tree built anew has none of Theta's nodelocks (one of Pio's may lie at the same decision).
             // (A spot of Pio's algorithms is nodelocked by Pio's own locks: there only the decisions tell.)
-            if !spot.locked.is_empty() {
+            if !spot.kept.locked.is_empty() {
                 if thetas {
                     if !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false) {
-                        spot.locked.clear();
+                        spot.kept.locked.clear();
                     }
                 } else {
                     let there = spot.engine.locked_paths().unwrap_or_default();
-                    spot.locked.retain(|p| there.contains(p));
-                    spot.nodelocks.held.retain(|p| there.contains(p));
+                    spot.kept.locked.retain(|p| there.contains(p));
+                    spot.kept.held.retain(|p| there.contains(p));
                 }
-                if spot.locked.is_empty() {
-                    (spot.locked, spot.nodelocks) = Default::default();
+                if spot.kept.locked.is_empty() {
+                    (spot.kept.held, spot.kept.stale, spot.kept.model, spot.nodelocks) = Default::default();
                 }
             }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
@@ -120,7 +120,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             }
             spot.engine.release_pool();
             if let Ok(i) = spot.engine.iterations() {
-                spot.iterations = i;
+                spot.kept.iterations = i;
             }
             (r, Some(h.clone()))
         }
@@ -128,12 +128,11 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             let mut e = Engine::new();
             let r = run(&mut e, false);
             if a.keep {
-                let hands = e.hand_order()?;
-                let classes = hands.iter().map(|h| class_of(h)).collect();
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
-                let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pace: None, rule: Rule::Average, aim: aim::Aim::none(&board), run_on_opening: None, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, memory_mb: None, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs: None, payoffs: None };
+                let target = Target { aim: aim::Aim::none(&board), rule: Rule::Average, pace: pace::Pace::of(&Value::Null, None, false)? };
+                let kept = Kept { iterations: e.iterations().unwrap_or(0), ..Kept::nothing(Value::Null, target) };
+                let spot = Spot { fast: false, results, ..Spot::new(e, kept, board, pot, stack)? };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

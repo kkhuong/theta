@@ -27,15 +27,16 @@ pub(super) fn of_file(opened: Result<Spot, String>, named: impl FnOnce() -> Vec<
     Ok((None, Some(format!("solved again from its settings alone: the file was solved on another tree than they give today. {had}"))))
 }
 
-/// The nodelocked decisions a file's settings `meta` name, and what they say a `.cfr` left out.
-pub(super) fn named(meta: &Value) -> Vec<String> {
-    let mut at: Vec<&str> = meta["locked"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    at.extend(meta[cfr_locks::KEY].as_object().into_iter().flatten().map(|(p, _)| p.as_str()).filter(|p| !meta["locked"].as_array().is_some_and(|l| l.iter().any(|x| x == p))));
+/// The nodelocked decisions a file names (`locked`), with those in the settings `beside` a `.cfr`, and what they say it left out.
+pub(super) fn named<'a>(locked: impl Iterator<Item = &'a String>, beside: &'a Value) -> Vec<String> {
+    let mut at: Vec<&str> = locked.map(String::as_str).collect();
+    let more: Vec<&str> = beside[cfr_locks::KEY].as_object().into_iter().flatten().map(|(p, _)| p.as_str()).filter(|p| !at.contains(p)).collect();
+    at.extend(more);
     let locks = (!at.is_empty()).then(|| match at.len() {
         n @ ..=30 => format!("the nodelock{} at {}", if n == 1 { "" } else { "s" }, at.join(", ")),
         n => format!("the nodelocks at {} and {} more decisions", at[..30].join(", "), n - 30),
     });
-    let left = meta[LEFT_OUT].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from);
+    let left = beside[LEFT_OUT].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from);
     locks.into_iter().chain(left).collect()
 }
 
@@ -94,18 +95,31 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
             None => drop(spot.engine.cmd(&format!("lock_node {path}"))?),
         }
     }
-    spot.locked = std::mem::take(&mut from.locked);
+    // What sits on the tree. The rest is [`the_rest`]'s, once the spot is solved. (No `..`: a new field is decided on in both.)
+    let Kept { locked, held, model, spec: _, inputs: _, iterations: _, stale: _, ladders: _, target: _ } = from.kept;
+    (spot.kept.locked, spot.kept.held, spot.kept.model) = (locked, held, model);
     if !now_thetas.is_empty() {
         spot.file_notes.push(format!("locked by a PioSolver command in the file, nodelocked by Theta now: {}", now_thetas.join(", ")));
-        let new: Vec<String> = now_thetas.into_iter().filter(|p| !spot.locked.contains(p)).collect();
-        spot.locked.extend(new);
+        let new: Vec<String> = now_thetas.into_iter().filter(|p| !spot.kept.locked.contains(p)).collect();
+        spot.kept.locked.extend(new);
     }
-    spot.nodelocks.held = std::mem::take(&mut from.nodelocks.held);
     spot.nodelocks.guessed = from.nodelocks.guessed.take();
-    // (Until 2026-12-29 its nodelocks came back and nobody knew whose they were.)
-    spot.nodelocks.model = from.nodelocks.model.take();
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     spot.file_notes.extend(from.file_notes.drain(..).filter(|n| !n.starts_with("opened to study")));
+    Ok(())
+}
+
+/// What a spot that was solved again has of its file's words beside what sits on the tree ([`put_back`]). `same_game`: with that; `storage`: the file's.
+pub(super) fn the_rest(spot: &mut Spot, file: Kept, same_game: bool, storage: &str) -> Result<(), String> {
+    // Its own by now: the inputs (the same ones), the iterations, where its solve went, and nothing is stale.
+    let Kept { spec, ladders, target: Target { pace, aim: _, rule: _ }, inputs: _, iterations: _, stale: _, locked: _, held: _, model: _ } = file;
+    // (What was typed stays what the spot says, as after a plain opening.)
+    spot.kept.spec = spec;
+    if same_game {
+        spot.kept.ladders = ladders;
+    }
+    let now = spot.engine.with_game(|g| g.storage_name())?;
+    spot.kept.target.pace = if storage == now { pace } else { pace.in_another_storage(spot.last_iterate())? };
     Ok(())
 }
 
@@ -184,7 +198,7 @@ mod tests {
                 if name != "a trusted read" && far(&plain) < 1.0 {
                     wrong.push(format!("{name} {kind}: plain is {:?}, as {:?}", evs(&plain), evs(&was)));
                 }
-                let list = |v: &Value| get(v["handle"].as_str().unwrap()).unwrap().lock().unwrap().locked.clone();
+                let list = |v: &Value| get(v["handle"].as_str().unwrap()).unwrap().lock().unwrap().kept.locked.clone();
                 if list(&again) != list(&open) || !list(&plain).is_empty() {
                     wrong.push(format!("{name} {kind}: listed {:?}, {:?} solved again, {:?} plain", list(&open), list(&again), list(&plain)));
                 }
