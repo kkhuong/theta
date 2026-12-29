@@ -768,12 +768,13 @@ enum PostflopAction {
         /// Frequencies per "all", class or hand, as JSON: '{"all":[0,1],"AA":[1,0]}'. Absent: as solved.
         #[arg(long)]
         strategy: Option<String>,
-        #[arg(long, default_value_t = 0.5)]
-        accuracy: f64,
+        /// Solve until the mistakes are at most this % of the pot (default: what the file was solved to).
+        #[arg(long)]
+        accuracy: Option<f64>,
         /// largest-gain or mean-gain, as in `postflop solve` (default: as the file was solved).
         #[arg(long, value_parser = ["largest-gain", "mean-gain"])]
         accuracy_of: Option<String>,
-        /// Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river).
+        /// Iterations of each solve at most (default the file's own limit, at least 2000 on a flop, 1200 on a turn or river).
         #[arg(long)]
         max_iterations: Option<u64>,
         /// Solve the saved spot again from its settings before locking (exact).
@@ -802,12 +803,13 @@ enum PostflopAction {
         /// Points of the range per step, e.g. 5,10,20.
         #[arg(long, value_delimiter = ',', default_value = "5,10,20")]
         steps: Vec<f64>,
-        #[arg(long, default_value_t = 0.5)]
-        accuracy: f64,
+        /// Solve until the mistakes are at most this % of the pot (default: what the file was solved to).
+        #[arg(long)]
+        accuracy: Option<f64>,
         /// largest-gain or mean-gain, as in `postflop solve` (default: as the file was solved).
         #[arg(long, value_parser = ["largest-gain", "mean-gain"])]
         accuracy_of: Option<String>,
-        /// Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river).
+        /// Iterations of each solve at most (default the file's own limit, at least 2000 on a flop, 1200 on a turn or river).
         #[arg(long)]
         max_iterations: Option<u64>,
         /// Leave the player's earlier decisions free (default: locked at their solved strategy).

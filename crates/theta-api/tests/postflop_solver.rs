@@ -179,9 +179,11 @@ fn save_load_and_upi() {
     assert_eq!(l["board"], "KcQd7h4s2c");
     assert_eq!(l["pot"], 100.0);
     assert_eq!(l["root"]["actions"].as_array().unwrap().len(), 2);
-    // Exact again when solved from the settings.
+    // Solved again from the settings: by what the file ran its iterations out to (`accuracy` 0), with the same value of the game.
     let again = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "river-again", "resolve": true}));
-    assert!((f(&again["game_value"]["oop"]) - f(&r["game_value"]["oop"])).abs() < 1e-9);
+    let run = &again["run"];
+    assert!(run["target_from"] == "what the solve had reached" && run["converged"] == true, "{run}");
+    assert!((f(&again["game_value"]["oop"]) - f(&r["game_value"]["oop"])).abs() < 2.0 * (f(&r["exploitability"]) + f(&again["exploitability"])), "{again}");
     // A node of the saved file without a handle.
     let n = call("postflop_node", json!({"file": file.to_string_lossy(), "line": "bet"}));
     assert_eq!(n["player"], "IP");
