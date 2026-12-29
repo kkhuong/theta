@@ -294,7 +294,7 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   difference is added to the plain table's, so side pots, prizes and bounties are paid as ever. As many deals as the spread of
   the weights asks for (about 1,000 to 60,000 a player). Totals, best responses and exploitability use the same values; the
   totals take the mean of the three players' sides. Against an independent Monte Carlo that deals the folders the mean error is 0.0005
-  of the pot over nine spots of 4 to 8 players, that of the plain table 0.005 and up to 0.03: `results/bunching_3way_2026-12-29/`.
+  of the pot over nine spots of 4 to 8 players, that of the plain table 0.004 and up to 0.03: `results/bunching_3way_2026-12-29/`.
   - **When:** measured again when a range moved by 5 % of itself, but not before the solve has half as many iterations again, and
     coarser (up to 5 times) before iteration 60; after a strategy was set by hand (a nodelock, a plot) at the next iteration.
   - **Kept plain:** a player's side where the two others together hold fewer than one deal in 100,000. With no folder nothing

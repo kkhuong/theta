@@ -51,16 +51,16 @@ fn draw(state: &mut u64) -> u64 {
     state.wrapping_mul(0x2545_F491_4F6C_DD1D)
 }
 
-struct Board {
+struct Dealt {
     cards: [u8; 5],
     set: u64,
     /// The strength of every hand on it ([`combo_index`]; a hand with a card of the board has none that is read).
     strength: Vec<i16>,
 }
 
-/// The boards, their hands ranked once.
-fn boards() -> &'static [Board] {
-    static B: OnceLock<Vec<Board>> = OnceLock::new();
+/// The boards, their hands ranked once (11 MB, made at the first three-way showdown with folders).
+fn boards() -> &'static [Dealt] {
+    static B: OnceLock<Vec<Dealt>> = OnceLock::new();
     B.get_or_init(|| {
         let hands = combos();
         let mut state = 0x9E37_79B9_7F4A_7C15;
@@ -77,15 +77,10 @@ fn boards() -> &'static [Board] {
                     set |= 1 << *c;
                 }
                 let strength = hands.cards.iter().map(|&h| if h & set == 0 { evaluate(set | h) } else { 0 }).collect();
-                Board { cards, set, strength }
+                Dealt { cards, set, strength }
             })
             .collect()
     })
-}
-
-/// Bytes of the boards, once they are made.
-pub fn boards_bytes() -> usize {
-    BOARDS * (NUM_COMBOS * 2 + std::mem::size_of::<Board>())
 }
 
 /// The hands of a class that are left, by the suits left of its two ranks.

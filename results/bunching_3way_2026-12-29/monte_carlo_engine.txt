@@ -1,0 +1,13 @@
+Theta's Monte Carlo engine (40M deals, seed 1), which deals every seat, against the enumerated engine (400 iterations): 5 players, 8bb each, blinds 0.5/1bb, ante 0.125bb a player, chip EV,
+push or fold, three players a pot at most. All-in or call, % of hands: before / now / Monte Carlo engine.
+[F,F,R.,C.] BB 27.6 / 25.9 / 26.0
+[F,R.,F,C.] BB 22.3 / 21.4 / 21.2
+[F,R.,C.] SB 14.0 / 13.7 / 14.3
+[F,R.,C.,F] BB 22.2 / 19.3 / 19.5
+[R.,F,F,C.] BB 18.1 / 17.8 / 18.6
+[R.,F,C.] SB 13.1 / 13.1 / 13.0
+[R.,F,C.,F] BB 16.9 / 16.4 / 17.6
+[R.,C.] BU 9.4 / 9.4 / 9.4
+[R.,C.,F] SB 12.4 / 12.4 / 12.4
+[R.,C.,F,F] BB 16.1 / 16.4 / 16.1
+behind an all-in and a call: mean gap before 0.72 now 0.36 ; the other spots before 0.35 now 0.26
