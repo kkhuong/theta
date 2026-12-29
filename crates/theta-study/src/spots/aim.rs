@@ -42,7 +42,11 @@ pub(super) struct Goal {
 pub(super) const OF_THE_CALL: &str = "the call's";
 pub(super) const OF_THE_SPOT: &str = "the solve's own";
 pub(super) const REACHED: &str = "what the solve had reached";
+pub(super) const LEAST: &str = "the least a solve again goes to, as the solve had reached less";
 pub(super) const OF_A_NEW_SOLVE: &str = "a new solve's";
+
+/// % of the pot. A solve that ran its iterations out may have ended at 0 or a rounding beside it, which no solve again can be held to.
+const FLOOR_PCT: f64 = 0.001;
 
 impl Aim {
     /// Of a spot nobody has solved to anything (one made by upi commands).
@@ -73,6 +77,7 @@ impl Aim {
         let (accuracy, from) = match (accuracy, self.reached) {
             (Some(x), _) => (x, OF_THE_CALL),
             (None, _) if self.accuracy > 0.0 => (self.accuracy, OF_THE_SPOT),
+            (None, Some(x)) if x < FLOOR_PCT => (FLOOR_PCT, LEAST),
             (None, Some(x)) => (x, REACHED),
             (None, None) => (crate::mode::default_accuracy_pct(cards), OF_A_NEW_SOLVE),
         };
@@ -101,13 +106,18 @@ impl Spot {
         self.stop_by(call.accuracy_of);
         let mut run = solve(self, goal);
         let iterated = run.as_ref().is_ok_and(|r| r["iterations"].as_u64() > Some(0));
-        if iterated || run.as_ref().is_ok_and(|r| r["exact_best_response"] == true) {
+        // (An exact answer, where nothing was left to solve, is no target anybody asked for: only a number the call names is.)
+        let exact = run.as_ref().is_ok_and(|r| r["exact_best_response"] == true);
+        if iterated || exact && call.accuracy > Some(0.0) {
             self.aimed(goal.accuracy, goal.max, None, true);
         } else {
             self.rule = before;
         }
         if let Some(run) = run.as_mut().ok().filter(|r| r.is_object() && goal.max > 0) {
             run["target_from"] = json!(goal.from);
+            if exact && !iterated {
+                run["target_stays_pct"] = json!(self.goal(None, None).accuracy);
+            }
         }
         run
     }

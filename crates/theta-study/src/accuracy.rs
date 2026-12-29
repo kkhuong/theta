@@ -55,15 +55,18 @@ pub fn not_reached(run: &Value) -> Option<String> {
     Some(format!("{why} before the target {} %{}", pct(target), words(&run[Rule::KEY])))
 }
 
-/// A target as people write it: the one a solve had reached has all its digits.
+/// A target as people write it, in plain decimals: three of them, or two digits that count (the one a solve had reached has all its digits).
 fn pct(x: f64) -> String {
-    let short = format!("{x:.3}");
-    let near = short.parse::<f64>().is_ok_and(|s| (s - x).abs() <= 0.005 * x);
-    if near { short.trim_end_matches('0').trim_end_matches('.').to_string() } else { format!("{x:.1e}") }
+    let places = if x > 0.0 { (1.0 - x.log10().floor()).max(3.0) as usize } else { 0 };
+    let short = format!("{x:.places$}");
+    if short.contains('.') { short.trim_end_matches('0').trim_end_matches('.').to_string() } else { short }
 }
 
 /// What a solve again went to and where that number was from (`target_from`, crate::spots::aim), and why it stopped before.
 pub fn went_to(run: &Value) -> Vec<String> {
+    if let Some(stays) = run["target_stays_pct"].as_f64() {
+        return vec![format!("exact, as nothing was left to solve: the spot is solved again to {} %{}", pct(stays), words(&run[Rule::KEY]))];
+    }
     let to = |t: f64| Some(format!("solved to {} %{}: {}", pct(t), words(&run[Rule::KEY]), run["target_from"].as_str()?));
     let target = run["target_exploitability_pct"].as_f64().filter(|t| *t > 0.0);
     target.and_then(to).into_iter().chain(not_reached(run)).collect()
@@ -72,6 +75,11 @@ pub fn went_to(run: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_target_is_written_in_plain_decimals() {
+        assert_eq!([0.5, 0.05, 0.0573, 0.0499302952, 0.42318, 3.5e-5, 1e-7, 20.0, 0.0].map(pct), ["0.5", "0.05", "0.057", "0.05", "0.423", "0.000035", "0.0000001", "20", "0"]);
+    }
 
     #[test]
     fn a_solve_above_its_target_says_so() {

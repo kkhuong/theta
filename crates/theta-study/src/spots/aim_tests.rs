@@ -1,6 +1,7 @@
 //! What a solve again goes to: every operation on an open spot, after saving and opening too (operations only, as a caller sees them).
 
 use super::super::*;
+use super::*;
 
 /// A river two players solve to 0.05 % in an instant.
 fn solved(h: &str, more: Value) -> Value {
@@ -171,4 +172,49 @@ fn a_lock_of_pios_commands_leaves_no_accuracy_to_go_to() {
     let run = on(json!({}));
     assert_eq!((&run["target_exploitability_pct"], &run["target_from"]), (&json!(crate::mode::default_accuracy_pct(5)), &json!("a new solve's")), "{run}");
     shut(&["aim-p"]);
+}
+
+/// Trust the read says its target and every level that stopped before it, and so does switching it off with a solve.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn trust_says_every_level_that_stopped_before_its_target() {
+    solved("aim-t", json!({}));
+    call("postflop_lock", "aim-t", nodelock());
+    let sweep = call("postflop_trust", "aim-t", json!({"sweep": [0.3, 0.6, 1], "accuracy": 1e-7, "max_iterations": 20}));
+    for (level, point) in ["trust 30 %", "trust 60 %", "trust 100 %"].iter().zip(sweep.json["points"].as_array().unwrap()) {
+        assert_eq!(point["converged"], false);
+        assert!(sweep.text.contains(&format!("{level}: iteration limit reached before the target")), "{}", sweep.text);
+    }
+    assert_eq!(sweep.text.matches("solved to 0.0000001 %").count(), 1, "{}", sweep.text);
+    let off = call("postflop_trust", "aim-t", json!({"accuracy": 1e-6, "max_iterations": 30}));
+    assert!(off.json["run"]["converged"] == false && off.text.contains("solved to 0.000001 %") && off.text.contains("iteration limit reached before"), "{}", off.text);
+    // Off without a solve has no target to say.
+    assert_eq!(call("postflop_trust", "aim-t", json!({})).text, "trust the read: off");
+    shut(&["aim-t"]);
+}
+
+/// A model that fixes all its player does is answered exactly: 0 % is not what the spot is solved to from then on.
+#[test]
+#[cfg_attr(miri, ignore = "solves rivers: too slow under Miri")]
+fn an_exact_answer_sets_no_target() {
+    let r = solved("aim-e", json!({}));
+    assert_eq!(r["run"]["target_exploitability_pct"], 0.05);
+    let station = |more: Value| {
+        let mut a = json!({"model": "station", "player": "ip"});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call("postflop_play_as_model", "aim-e", a)
+    };
+    let exact = station(json!({"accuracy": 0}));
+    assert_eq!((&exact.json["run"]["exact_best_response"], &exact.json["run"]["target_stays_pct"]), (&json!(true), &json!(0.05)), "{}", exact.json["run"]);
+    assert!(exact.text.contains("the spot is solved again to 0.05 %"), "{}", exact.text);
+    let off = call("postflop_play_as_model", "aim-e", json!({"off": true}));
+    went("off", &off, &off.json["run"], 0.05);
+    // A number the call names is the spot's, exact or not.
+    station(json!({"accuracy": 0.2}));
+    let off = call("postflop_play_as_model", "aim-e", json!({"off": true}));
+    went("off", &off, &off.json["run"], 0.2);
+    // A solve that ran its iterations out at 0 or beside it: the floor, said.
+    let aim = Aim { accuracy: 0.0, max: 100, time_limit: None, reached: Some(3.5e-5) };
+    assert_eq!(aim.goal(None, None, "Ks7s2c4c9h"), Goal { accuracy: FLOOR_PCT, max: 1200, from: LEAST });
+    shut(&["aim-e"]);
 }
