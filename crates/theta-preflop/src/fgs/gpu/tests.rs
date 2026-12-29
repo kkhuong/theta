@@ -951,7 +951,7 @@ fn a_passing_failure_does_not_refuse_a_device_for_good() {
 #[test]
 fn a_decision_looks_for_the_device_once() {
     let looked = std::cell::Cell::new(0);
-    let ask = |requested: &str, never: Option<&str>, up: bool| {
+    let ask = |requested: theta_runtime::device::Wanted, never: Option<&str>, up: bool| {
         looked.set(0);
         let ready = || {
             looked.set(looked.get() + 1);
@@ -961,20 +961,20 @@ fn a_decision_looks_for_the_device_once() {
         let d = decide_on(requested, 4, 3, never, Compat::Fixed, true, ready);
         (d, looked.get())
     };
-    let (d, times) = ask("gpu", None, false);
+    let (d, times) = ask(theta_runtime::device::Wanted::Gpu, None, false);
     let d = d.unwrap();
     assert!(!d.choice.uses_gpu() && d.note.unwrap().contains("out of memory"));
     assert_eq!(times, 1);
-    let (d, times) = ask("gpu", None, true);
+    let (d, times) = ask(theta_runtime::device::Wanted::Gpu, None, true);
     assert!(d.unwrap().choice.uses_gpu() && times == 1);
-    assert!(ask("gpu_only", None, false)
+    assert!(ask(theta_runtime::device::Wanted::GpuOnly, None, false)
         .0
         .unwrap_err()
         .contains("out of memory"));
     // Refused by the mode while a device is there: said out loud.
-    let (d, times) = ask("gpu", Some("the mode"), true);
+    let (d, times) = ask(theta_runtime::device::Wanted::Gpu, Some("the mode"), true);
     assert!(d.unwrap().warning.unwrap().contains("the mode") && times == 1);
-    assert_eq!(ask("cpu", None, true).1, 0);
+    assert_eq!(ask(theta_runtime::device::Wanted::Cpu, None, true).1, 0);
 }
 
 /// A device without f64 (also one whose driver lists it and refused it) gets double-float.

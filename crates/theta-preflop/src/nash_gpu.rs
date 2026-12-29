@@ -580,7 +580,7 @@ pub const NOT_EXACT: &str = "fictitious play on a raise tree: the GPU's rounding
 /// the walk, never in a flush. A solve with a bunched end that also has three-way updates is refused
 /// ([`BUNCHED_FLUSH_REFUSAL`]): `gpu` and `auto` run it on the CPU with the reason, `gpu_only` is an error.
 pub fn decide(
-    requested: &str,
+    requested: theta_runtime::device::Wanted,
     class: &Class,
     compat: theta_runtime::compat::Compat,
     exact: bool,
@@ -598,7 +598,7 @@ pub fn decide(
 
 /// [`decide`] once every refusal of the GPU is known (`why`; `None`: it can run).
 fn decide_refused(
-    requested: &str,
+    requested: theta_runtime::device::Wanted,
     class: &Class,
     compat: theta_runtime::compat::Compat,
     exact: bool,

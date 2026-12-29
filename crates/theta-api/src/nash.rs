@@ -306,11 +306,11 @@ pub(crate) fn check_straddle(setup: &HandSetup) -> Result<(), String> {
 /// The device of an enumerated solve (class `preflop.nash`: the three-way updates of each iteration on the GPU, the
 /// rest on the CPU): the shared decision with theta-preflop's refusals. Kept on the solver for the answer's `run` block,
 /// which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
-pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result<(), String> {
+pub(crate) fn choose_device(solver: &mut Solver, device: Option<theta_runtime::device::Wanted>) -> Result<(), String> {
     use theta_preflop::nash_gpu;
-    let requested = theta_runtime::device::requested(device);
+    let requested = theta_runtime::device::requested(device)?;
     let class = solver.gpu_class();
-    let d = nash_gpu::decide(&requested, &class, solver.setup.compat, solver.gpu_exact(), solver.gpu_refusal())?;
+    let d = nash_gpu::decide(requested, &class, solver.setup.compat, solver.gpu_exact(), solver.gpu_refusal())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }
@@ -323,7 +323,7 @@ pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| eprintln!("theta: {w}"));
     }
-    let shown = requested != "auto" || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
+    let shown = requested != theta_runtime::device::Wanted::Auto || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
     solver.run_device = shown.then_some(run);
     Ok(())
 }
@@ -363,7 +363,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             return Err("plots need the enumerated engine; HRC has them for enumerated hands only".into());
         }
         let options = McOptions {
-            device: a.device.clone(),
+            device: a.device,
             iterations: a.iterations.unwrap_or(1_000_000) as u64,
             threads: a.threads,
             memory_mb: a.memory_mb,
@@ -428,12 +428,12 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     };
     let list = called.list(None, None, None)?;
     let json_settings = exact::with_the_list(json_settings, &list)?;
-    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device.as_deref(), theta_preflop::nash_gpu::refusal(called.setup.compat))?;
+    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device, theta_preflop::nash_gpu::refusal(called.setup.compat))?;
     let solver = fgs.build(|| theta_save::setup::enumerated(&list, called.scripted(), a.seed));
     rules_error(called.script.as_deref())?;
     let mut solver = solver?;
     crate::control::building_done();
-    choose_device(&mut solver, a.device.as_deref())?;
+    choose_device(&mut solver, a.device)?;
 
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
     if !a.locks.is_empty() {

@@ -214,7 +214,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         Some(Compress::By(typed::Auto::Auto)) => None,
     };
     // Absent: auto (the owner 2026-12-25; before, the CPU).
-    let named = call.device.as_deref();
+    let named = call.device;
     let device = route::Device::asked(named)?;
     let of_the_file = |k: String, e: String| file.map_or(e.clone(), |path| format!("{path}: {k}: {e}"));
     let ask = parsed.asks(kind, algorithm, compress, low_memory, bunching.is_some());

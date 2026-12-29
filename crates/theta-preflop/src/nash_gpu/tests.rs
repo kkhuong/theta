@@ -318,33 +318,33 @@ fn refusals_and_gpu_only() {
         pf_class(9, 1 << 20, true).key(),
         "preflop.nash/9/preflop/small/icm/none/f32+alg=fp+tree=pushfold"
     );
-    let err = decide("gpu_only", &c, Compat::Hrc, true, None).unwrap_err();
+    let err = decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Hrc, true, None).unwrap_err();
     assert!(
         err.starts_with(theta_runtime::device::DEVICE_REFUSED) && err.contains("HRC"),
         "{err}"
     );
-    for asked in ["auto", "cpu", "gpu"] {
+    for asked in [theta_runtime::device::Wanted::Auto, theta_runtime::device::Wanted::Cpu, theta_runtime::device::Wanted::Gpu] {
         assert_eq!(
             decide(asked, &c, Compat::Hrc, true, None).unwrap().choice,
             theta_runtime::device::Choice::Cpu,
-            "{asked}"
+            "{asked:?}"
         );
     }
     assert!(!matches!(
-        decide("both", &c, Compat::Fixed, true, None)
+        decide(theta_runtime::device::Wanted::Both, &c, Compat::Fixed, true, None)
             .unwrap()
             .choice,
         theta_runtime::device::Choice::Both(_)
     ));
     match ready() {
         Ok(()) => assert_eq!(
-            decide("gpu_only", &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
                 .unwrap()
                 .choice,
             theta_runtime::device::Choice::Gpu
         ),
         Err(why) => assert!(
-            decide("gpu_only", &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
                 .unwrap_err()
                 .contains(&why)
         ),
@@ -393,28 +393,28 @@ fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
     let c = s.gpu_class();
     let table = serde_json::json!({ c.key(): "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
-        for asked in ["gpu", "auto"] {
+        for asked in [theta_runtime::device::Wanted::Gpu, theta_runtime::device::Wanted::Auto] {
             // As a build with a kernel and a device decides.
             let d = decide_refused(asked, &c, Compat::Fixed, true, why.clone()).unwrap();
-            assert_eq!(d.choice, Choice::Cpu, "{asked}");
+            assert_eq!(d.choice, Choice::Cpu, "{asked:?}");
             assert!(
-                asked == "auto" || d.note.as_deref().is_some_and(|n| n.contains("bunching")),
-                "{asked}: {d:?}"
+                asked == theta_runtime::device::Wanted::Auto || d.note.as_deref().is_some_and(|n| n.contains("bunching")),
+                "{asked:?}: {d:?}"
             );
             // As this build decides.
             let d = decide(asked, &c, Compat::Fixed, true, why.clone()).unwrap();
-            assert_eq!(d.choice, Choice::Cpu, "{asked}");
+            assert_eq!(d.choice, Choice::Cpu, "{asked:?}");
         }
         // Without the refusal the tuning file's pick stands: the refusal is what keeps the CPU.
-        let d = decide_refused("auto", &c, Compat::Fixed, true, None).unwrap();
+        let d = decide_refused(theta_runtime::device::Wanted::Auto, &c, Compat::Fixed, true, None).unwrap();
         assert_eq!(d.choice, Choice::Gpu);
     });
-    let err = decide_refused("gpu_only", &c, Compat::Fixed, true, why.clone()).unwrap_err();
+    let err = decide_refused(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, why.clone()).unwrap_err();
     assert!(
         err.starts_with(DEVICE_REFUSED) && err.contains("bunching"),
         "{err}"
     );
-    assert!(decide("gpu_only", &c, Compat::Fixed, true, why).is_err());
+    assert!(decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, why).is_err());
     // A caller that skipped the decision is refused too.
     assert!(s.use_gpu(false).unwrap_err().starts_with(DEVICE_REFUSED));
     assert!(s.gpu().is_none());
@@ -442,13 +442,13 @@ fn bunching_is_no_refusal() {
     );
     match ready() {
         Ok(()) => assert_eq!(
-            decide("gpu_only", &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
                 .unwrap()
                 .choice,
             Choice::Gpu
         ),
         Err(why) => assert!(
-            decide("gpu_only", &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
                 .unwrap_err()
                 .contains(&why)
         ),
@@ -545,7 +545,7 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
     );
     let table = serde_json::json!({ fp_raise.key(): "gpu", cfr_raise.key(): "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
-        let d = decide("auto", &fp_raise, Compat::Fixed, false, None).unwrap();
+        let d = decide(theta_runtime::device::Wanted::Auto, &fp_raise, Compat::Fixed, false, None).unwrap();
         assert_eq!(d.choice, Choice::Cpu, "{d:?}");
         // Without the kernel the GPU is refused first (no note in a build without it); with it, the reason is ours.
         if ready().is_ok() {
@@ -554,13 +554,13 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
                 "{d:?}"
             );
             assert_eq!(
-                decide("auto", &cfr_raise, Compat::Fixed, true, None)
+                decide(theta_runtime::device::Wanted::Auto, &cfr_raise, Compat::Fixed, true, None)
                     .unwrap()
                     .choice,
                 Choice::Gpu
             );
             assert_eq!(
-                decide("gpu", &fp_raise, Compat::Fixed, false, None)
+                decide(theta_runtime::device::Wanted::Gpu, &fp_raise, Compat::Fixed, false, None)
                     .unwrap()
                     .choice,
                 Choice::Gpu

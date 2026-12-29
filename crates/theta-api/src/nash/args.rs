@@ -330,7 +330,7 @@ pub struct NashArgs {
     /// class `preflop.nash`, theta-preflop `nash_gpu`. Monte Carlo engine: where the deals run, class `preflop.mc`,
     /// `mc_gpu`.
     #[serde(default)]
-    pub(super) device: Option<String>,
+    pub(super) device: Option<theta_runtime::device::Wanted>,
     #[serde(default)]
     pub(super) max_active: Option<usize>,
     /// Enumerated engine: the bunching effect (the folded players' hands leave the deck); default

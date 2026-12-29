@@ -170,7 +170,7 @@ impl McSolver {
     /// chosen GPU that cannot start (no device, a plan past the kernel's limits) is one more refusal and is decided
     /// again: the CPU with the reason, an error only under gpu_only. Kept on [`Self::run_device`] for the answer's `run`
     /// block, which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
-    pub fn choose_device(&mut self, requested: &str, call: Option<String>) -> Result<(), String> {
+    pub fn choose_device(&mut self, requested: theta_runtime::device::Wanted, call: Option<String>) -> Result<(), String> {
         self.choose_device_with_locks(requested, call, false)
     }
 
@@ -178,7 +178,7 @@ impl McSolver {
     /// (`locks`): `auto` then wants them measured from the first deal on.
     pub fn choose_device_with_locks(
         &mut self,
-        requested: &str,
+        requested: theta_runtime::device::Wanted,
         call: Option<String>,
         locks: bool,
     ) -> Result<(), String> {
@@ -203,7 +203,7 @@ impl McSolver {
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| eprintln!("theta: {w}"));
         }
-        let shown = requested != "auto"
+        let shown = requested != theta_runtime::device::Wanted::Auto
             || d.choice.uses_gpu()
             || run.device_note.is_some()
             || run.device_warning.is_some();
@@ -314,7 +314,7 @@ impl McSolver {
         match self.gpu_plan() {
             Ok(new) if unlocked_only && new.has_given() => {
                 let class = self.gpu_class();
-                let d = g::decide("auto", &class, self.setup.compat, None)?;
+                let d = g::decide(theta_runtime::device::Wanted::Auto, &class, self.setup.compat, None)?;
                 if !d.choice.uses_gpu() {
                     let why = format!("nodelocks came in: {}", d.note.unwrap_or_default());
                     return self.leave_gpu(why).map(|()| None);

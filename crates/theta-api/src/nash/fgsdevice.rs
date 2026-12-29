@@ -17,28 +17,28 @@ impl FgsDevice {
     pub(super) fn choose(
         model: &EquityModel,
         setup: &HandSetup,
-        device: Option<&str>,
+        device: Option<theta_runtime::device::Wanted>,
         engine_refusal: Option<String>,
     ) -> Result<FgsDevice, String> {
         let depth = match model {
             EquityModel::Fgs { depth, .. } if *depth > 0 => *depth,
             _ => return Ok(FgsDevice(None)),
         };
-        let requested = theta_runtime::device::requested(device);
-        if let ("gpu_only", Some(why)) = (requested.as_str(), engine_refusal) {
+        let requested = theta_runtime::device::requested(device)?;
+        if let (theta_runtime::device::Wanted::GpuOnly, Some(why)) = (requested, engine_refusal) {
             return Err(theta_runtime::fault::said::gpu().text(format!(
                 "{}gpu_only: {why}",
                 theta_runtime::device::DEVICE_REFUSED
             )));
         }
-        let d = gpu::decide(&requested, setup.players(), depth, setup.compat)?;
+        let d = gpu::decide(requested, setup.players(), depth, setup.compat)?;
         if let Some(w) = &d.warning {
             // On stderr once per process, as the engines' decisions do.
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| eprintln!("theta: FGS: {w}"));
         }
         let shown =
-            requested != "auto" || d.choice.uses_gpu() || d.note.is_some() || d.warning.is_some();
+            requested != theta_runtime::device::Wanted::Auto || d.choice.uses_gpu() || d.note.is_some() || d.warning.is_some();
         Ok(FgsDevice(Some(Arc::new(Run::of(&d, shown)))))
     }
 

@@ -84,7 +84,7 @@ pub struct Call {
     #[serde(default)]
     pub compress: Option<Compress>,
     #[serde(default, skip_serializing)]
-    pub device: Option<String>,
+    pub device: Option<theta_postflop::gpu_multiway_route::Device>,
     #[serde(default, skip_serializing)]
     pub threads: Option<usize>,
     #[serde(default, alias = "max_memory_mb", skip_serializing)]

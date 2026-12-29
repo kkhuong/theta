@@ -478,7 +478,7 @@ pub fn class(players: usize, depth: usize) -> Class {
 /// `requested` as [`theta_runtime::device::requested`] gives it; `auto` takes the tuning file's measured pick, the CPU
 /// without one.
 pub fn decide(
-    requested: &str,
+    requested: theta_runtime::device::Wanted,
     players: usize,
     depth: usize,
     compat: Compat,
@@ -499,7 +499,7 @@ pub fn decide(
 /// [`decide`], given why this build or mode cannot (`never`) and how to look for the device. It is looked for once at most: one that
 /// fails does so after a whole [`self_check`].
 fn decide_on(
-    requested: &str,
+    requested: theta_runtime::device::Wanted,
     players: usize,
     depth: usize,
     never: Option<String>,
@@ -510,18 +510,18 @@ fn decide_on(
     let class = class(players, depth);
     let found = std::cell::OnceCell::new();
     let ready = || found.get_or_init(&ready).clone();
-    let asked = requested != "cpu";
+    let asked = requested != theta_runtime::device::Wanted::Cpu;
     // The device is looked for only when it matters: starting one takes time.
     let tuned = || theta_runtime::tuning::tuned(&class).is_some_and(|(c, _)| c.uses_gpu());
     let why = never.or_else(|| {
-        if asked && (requested != "auto" || tuned()) {
+        if asked && (requested != theta_runtime::device::Wanted::Auto || tuned()) {
             ready().err()
         } else {
             None
         }
     });
     let cx = Context {
-        gpu_worth_telling: warnings && asked && requested != "auto" && ready().is_ok(),
+        gpu_worth_telling: warnings && asked && requested != theta_runtime::device::Wanted::Auto && ready().is_ok(),
         gpu_built: built(),
         warn_on_refusal: !compat.is_hrc(),
         ..Context::default()

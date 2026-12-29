@@ -134,7 +134,7 @@ fn a_copy_made_in_the_session_keeps_what_its_user_asked_of_the_machine() {
         let (mut spot, _) = build_and_solve(&a, None).unwrap();
         // (As asked where there is a GPU.)
         let typed = spot.kept.typed.as_mut().unwrap();
-        (typed.device, typed.gpu_share) = (Some(device.into()), Some(0.25));
+        (typed.device, typed.gpu_share) = (Some(Choice::read(device).unwrap()), Some(0.25));
         let (copy, ..) = ladder::private_copy(&mut spot).unwrap();
         for k in ["device", "gpu_share", "low_memory", "storage"] {
             assert_eq!(copy.kept.typed.as_ref().unwrap().said().get(k), spot.kept.typed.as_ref().unwrap().said().get(k), "{device}: {k}");
@@ -487,7 +487,7 @@ fn every_spot_opens_as_it_was_saved_on_every_device() {
                         let what = format!("{from}, opened for {device}");
                         let cell = [storage, bunching, device];
                         cells += 1;
-                        let mut open = match load_native(&file, Some(device)) {
+                        let mut open = match load_native(&file, Some(Choice::read(device).unwrap())) {
                             Ok(s) => s,
                             Err(e) => {
                                 note("open", cell, &what, &e);
@@ -573,7 +573,7 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
                     for device in DEVICES {
                         let what = format!("{from}, opened for {device}");
                         cells += 1;
-                        let mut open = match load_native(&file, Some(device)) {
+                        let mut open = match load_native(&file, Some(Choice::read(device).unwrap())) {
                             Ok(s) => s,
                             Err(e) => {
                                 wrong.push(format!("{what}: {e}"));
@@ -674,7 +674,7 @@ fn a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu() {
                 for &device in devices {
                     let what = format!("{from}, opened for the {device}");
                     cells += 1;
-                    let mut open = load_native(&file, Some(device)).unwrap_or_else(|e| panic!("{what}: {e}"));
+                    let mut open = load_native(&file, Some(Choice::read(device).unwrap())).unwrap_or_else(|e| panic!("{what}: {e}"));
                     assert_eq!(shape(&open), built, "{what}");
                     assert!(read(&mut open) == want, "{what}: other answers");
                     run_solver(&mut open, 0.0, 10, None, None).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -752,7 +752,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
         assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("16bit cannot be nodelocked")), "{:?}", open.device.solve_note);
     }
     // Where f32 fits nothing is said.
-    let open = load_native(&file, Some("cpu")).unwrap();
+    let open = load_native(&file, Some(Wanted::Cpu)).unwrap();
     assert!(results_json(&open).get("storage_note").is_none());
     drop(spot);
     spots().remove(&handle);
@@ -816,7 +816,7 @@ fn a_nodelocked_file_settles_where_the_cpu_does() {
             save_spot(&mut get(&handle).unwrap().lock().unwrap(), &file, false).unwrap();
             spots().remove(&handle);
             let settle = |device: &str| {
-                let mut open = load_native(&file, Some(device)).unwrap();
+                let mut open = load_native(&file, Some(Choice::read(device).unwrap())).unwrap();
                 run_solver(&mut open, 0.0, 300, None, None).unwrap();
                 for _ in 0..10 {
                     if measured(&open).1 <= bar {

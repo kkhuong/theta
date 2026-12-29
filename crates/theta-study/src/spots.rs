@@ -744,7 +744,7 @@ struct SolveArgs {
     seats: Option<bunching::Seats>,
     /// "auto" (default), "cpu", "gpu" or "both": where theta's kernel iterates.
     #[serde(default)]
-    device: Option<String>,
+    device: Option<Wanted>,
     /// Device both: the GPU's share of each iteration's work, in (0, 1); absent: measured in the solve.
     #[serde(default)]
     gpu_share: Option<f32>,
@@ -805,6 +805,7 @@ use storage::Storage;
 use theta_postflop::kernel::CfrVariant;
 use theta_postflop::method::{Algorithm, KeptIn, Pio};
 use theta_runtime::choice::{self, Asked, Choice};
+use theta_runtime::device::Wanted;
 use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
@@ -1056,10 +1057,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err(format!("storage {} needs algorithm \"theta\" (the default)", asked.unwrap().name()));
     }
     let low_asked = a.low_memory.unwrap_or(false) && fast;
-    let requested = device::requested_device(a.device.as_deref());
+    let requested = device::requested_device(a.device)?;
     // Opening a save needs no GPU: `gpu_only` holds for a solve that goes on from it (`device::start`).
-    let gpu_only = requested == "gpu_only";
-    let requested = if gpu_only && a.opened.is_some() { "gpu".to_string() } else { requested };
+    let gpu_only = requested == Wanted::GpuOnly;
+    let requested = if gpu_only && a.opened.is_some() { Wanted::Gpu } else { requested };
     let strict = a.opened.is_none() && (REQUIRED.with(|r| r.get()) || gpu_only);
     if low_asked && asked == Some(Storage::Sixteen) {
         return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
@@ -1099,21 +1100,21 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             bunching: bunching.and_then(|b| bunching::method(b).ok().flatten()),
             ..Ask::PLAIN
         };
-        let gpu = if requested == "both" { Solver::Split } else { Solver::Cubecl };
+        let gpu = if requested == Wanted::Both { Solver::Split } else { Solver::Cubecl };
         let refused = |about| refusal_about(&made_of, gpu, about);
         // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
         // with exact bunching and on device both (the CPU+GPU split), which expand it (CubeCL too since 2026-12-22, 16 bits since 2026-12-25).
         let gpu_reduced = isomorphic && keeps_reduced(made_of.bunching, gpu);
-        let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, freed: cost.freed, asks: requested != "cpu", limit_mb };
-        let gpu_need = counted.need(gpu_reduced, requested == "both");
+        let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, freed: cost.freed, asks: requested != Wanted::Cpu, limit_mb };
+        let gpu_need = counted.need(gpu_reduced, requested == Wanted::Both);
         // What names the class: the tree's size, not this process's memory for it.
         let size = |reduced| theta_postflop::estimate::size_bytes(device::gpu_tree_bytes(&est, reduced) as u64, est.hands, board_cards, est.threads);
         // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
         let cpu_why = refused(About::Storage).or_else(|| {
-            device::gpu_locks_why((gpu_need.bytes + cost.held) as f64, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
+            device::gpu_locks_why((gpu_need.bytes + cost.held) as f64, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, requested, limit_mb)
         });
         let mut device = choose_device(
-            if cpu_why.is_some() { Some("cpu") } else if a.opened.is_some() { Some(requested.as_str()) } else { a.device.as_deref() },
+            if cpu_why.is_some() { Some(Wanted::Cpu) } else if a.opened.is_some() { Some(requested) } else { a.device },
             fast,
             &made_of,
             size(gpu_reduced),
@@ -1124,7 +1125,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             cost.held,
             a.gpu_share,
         )?;
-        let asked = Some(requested.as_str()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+        let asked = Some(requested.name()).filter(|_| requested.names_gpu());
         if let Some(why) = cpu_why {
             if let Some(d) = asked {
                 if strict {
@@ -1132,7 +1133,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                 }
                 device.note = Some(format!("solved on the CPU: {why}"));
                 device.warning = device::loud(&why);
-            } else if requested == "auto" && device::gpu_worth_telling() {
+            } else if requested == Wanted::Auto && device::gpu_worth_telling() {
                 device.note = Some(format!("auto chose the CPU: {why}"));
             }
             device.again.gpu_why = Some(why);
@@ -1152,13 +1153,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             }
             device.again = again;
         }
-        if device.both.is_some() && requested != "both" {
+        if device.both.is_some() && requested != Wanted::Both {
             // Auto picked both by the GPU's own size: the split takes the full tree and its count.
             if let Some(why) = counted.split_refusal(cost.held) {
                 device = device.left_for_the_cpu(&why);
             }
         }
-        Ok((kernel, device, gpu_reduced, gpu_need, counted.need(false, requested == "both").bytes))
+        Ok((kernel, device, gpu_reduced, gpu_need, counted.need(false, requested == Wanted::Both).bytes))
     };
     let chosen = choose();
     // The tree that is built (a save's: the file's), and its bytes in this storage.
@@ -2587,7 +2588,7 @@ fn cfr_settings(path: &str) -> Result<Value, String> {
 
 /// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 /// `plain`: solved anew without what the file has nodelocked, its bonuses and its trusted read.
-fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<&str>) -> Result<Spot, String> {
+fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
     if theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY) {
         return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
@@ -2611,7 +2612,7 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<&str>)
     }
     let kept = contents.kept;
     if resolve_again {
-        let Some(typed) = kept.typed.clone().map(|a| SolveArgs { device: device.map(String::from), ..*a }) else { return Err(format!("{path}: no settings")) };
+        let Some(typed) = kept.typed.clone().map(|a| SolveArgs { device, ..*a }) else { return Err(format!("{path}: no settings")) };
         let Target { aim, rule, .. } = kept.target;
         let goal = aim.goal(None, None, &typed.board);
         let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, false, None), || resolve::named(kept.locked.iter(), &meta))? };

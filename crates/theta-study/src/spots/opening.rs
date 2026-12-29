@@ -23,7 +23,7 @@ use super::*;
 #[serde(default)]
 pub(super) struct Own {
     /// Where a solve that goes on runs (None: as a new solve that names none).
-    pub device: Option<String>,
+    pub device: Option<Wanted>,
     pub gpu_share: Option<f32>,
     pub threads: Option<u32>,
     pub memory_mb: Option<f64>,
@@ -33,8 +33,8 @@ pub(super) struct Own {
 }
 
 impl Own {
-    pub fn on(device: Option<&str>) -> Own {
-        Own { device: device.map(String::from), ..Own::default() }
+    pub fn on(device: Option<Wanted>) -> Own {
+        Own { device, ..Own::default() }
     }
 
     fn put(self, a: SolveArgs) -> SolveArgs {
@@ -45,7 +45,7 @@ impl Own {
 
 /// A file opened as `postflop_load` opens it; the reader's settings from their words.
 #[cfg(test)]
-pub(super) fn load_native(path: &str, device: Option<&str>) -> Result<Spot, String> {
+pub(super) fn load_native(path: &str, device: Option<Wanted>) -> Result<Spot, String> {
     open(path, Own::on(device), Take::All)
 }
 #[cfg(test)]
@@ -168,7 +168,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
 /// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
 pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
-    let (device, gpu_share) = spot.kept.typed.as_ref().map(|a| (a.device.clone(), a.gpu_share)).unwrap_or_default();
+    let (device, gpu_share) = spot.kept.typed.as_ref().map(|a| (a.device, a.gpu_share)).unwrap_or_default();
     let own = Own { threads: (spot.threads > 0).then_some(spot.threads as u32), memory_mb: spot.memory_mb, held: true, device, gpu_share };
     // (An answer of the solve cache goes on from the start by itself, and so does its copy.)
     Ok(Spot { from_cache: spot.from_cache, ..open(path, own, Take::All)? })
@@ -197,7 +197,7 @@ pub(super) fn solve_again(path: &str, plain: bool, own: Own) -> Result<Spot, Str
 
 /// The file opened for its nodelocks, bonuses and trusted read.
 fn what_sits_on_it(read: &Read, own: Own) -> Result<Spot, String> {
-    let own = Own { memory_mb: own.memory_mb, ..Own::on(Some("cpu")) };
+    let own = Own { memory_mb: own.memory_mb, ..Own::on(Some(Wanted::Cpu)) };
     // (A trusted read's walk and Pio's algorithms need the rows as they are; a lock of a raw command has its row in the strategies only, which are rounded there.)
     if read.trusted.is_none() && read.args.thetas() {
         let small = open(&read.path, own.clone(), Take::Strategies)?;
@@ -360,7 +360,7 @@ pub(super) struct LoadArgs {
     #[serde(default)]
     hands: bool,
     #[serde(default)]
-    device: Option<String>,
+    device: Option<Wanted>,
     #[serde(default)]
     contents: Option<String>,
 }
@@ -388,9 +388,9 @@ pub(super) fn load_any(a: LoadArgs) -> Result<Output, String> {
         return Err("plain goes with resolve: true (an opened file has what it has; postflop_lock unlock_all takes nodelocks off)".into());
     }
     let spot = match a.contents.as_deref() {
-        None => load_spot(&a.file, a.resolve, a.plain, a.device.as_deref())?,
+        None => load_spot(&a.file, a.resolve, a.plain, a.device)?,
         Some("strategy") if a.resolve => return Err("contents \"strategy\" reads the file, resolve solves it again: one of them".into()),
-        Some("strategy") if theta_save::native::is_theta_file(&a.file) => open(&a.file, Own::on(a.device.as_deref()), Take::Strategies)?,
+        Some("strategy") if theta_save::native::is_theta_file(&a.file) => open(&a.file, Own::on(a.device), Take::Strategies)?,
         Some("strategy") => return Err(format!("{}: contents is for .theta files (a .cfr has strategies only)", a.file)),
         Some(other) => return Err(format!("contents {other:?}: \"strategy\", or leave it out")),
     };
@@ -401,7 +401,7 @@ pub(super) fn load_any(a: LoadArgs) -> Result<Output, String> {
 pub fn load_cached(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
     cfr_parked::opens(&a.file)?;
-    let mut spot = load_spot(&a.file, a.resolve, false, a.device.as_deref())?;
+    let mut spot = load_spot(&a.file, a.resolve, false, a.device)?;
     spot.from_cache = true;
     opened(&a, spot)
 }

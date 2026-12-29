@@ -104,7 +104,7 @@ struct MultiwayLoadArgs {
     #[serde(default)]
     memory_limit_mb: Option<f64>,
     #[serde(default)]
-    device: Option<String>,
+    device: Option<theta_postflop::gpu_multiway_route::Device>,
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]

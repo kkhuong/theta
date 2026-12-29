@@ -39,7 +39,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         device,
     };
     // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
-    let asked = spot.kept.typed.as_ref().and_then(|a| a.device.as_deref()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let asked = spot.kept.typed.as_ref().and_then(|a| a.device).filter(|d| d.names_gpu()).map(Wanted::name);
     let refused = match run["gpu_failure"]["error"].as_str() {
         Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
         None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),

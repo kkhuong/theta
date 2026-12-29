@@ -392,14 +392,72 @@ impl Source {
     }
 }
 
+/// The device a solve asks for. (What it runs on is a [`Choice`], which knows no "auto".)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wanted {
+    Auto,
+    Cpu,
+    Gpu,
+    /// The GPU or an error, never the CPU (benchmarks, scripts).
+    GpuOnly,
+    Both,
+}
+
+impl Wanted {
+    pub fn name(self) -> &'static str {
+        match self {
+            Wanted::Auto => "auto",
+            Wanted::Cpu => "cpu",
+            Wanted::Gpu => "gpu",
+            Wanted::GpuOnly => "gpu_only",
+            Wanted::Both => "both",
+        }
+    }
+
+    /// Whether it names the GPU, alone or beside the CPU.
+    pub fn names_gpu(self) -> bool {
+        match self {
+            Wanted::Gpu | Wanted::GpuOnly | Wanted::Both => true,
+            Wanted::Auto | Wanted::Cpu => false,
+        }
+    }
+}
+
+impl crate::choice::Choice for Wanted {
+    const ALL: &'static [Wanted] = &[Wanted::Auto, Wanted::Cpu, Wanted::Gpu, Wanted::GpuOnly, Wanted::Both];
+
+    fn name(self) -> &'static str {
+        Wanted::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        format!("device {word:?}: auto, cpu, gpu, gpu_only or both")
+    }
+}
+
+impl serde::Serialize for Wanted {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        crate::choice::write(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Wanted {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Wanted, D::Error> {
+        crate::choice::take(d)
+    }
+}
+
 /// The device asked for: the argument, else `THETA_DEVICE` (the `postflop.device` knob's variable), else "auto".
-/// "auto" as an argument is not a request. The one place that resolves it.
-pub fn requested(argument: Option<&str>) -> String {
+/// "auto" as an argument is not a request. The one place that resolves it. An error: the variable names none.
+pub fn requested(argument: Option<Wanted>) -> Result<Wanted, String> {
     let env = || {
         crate::tuning::value("postflop.device")
             .and_then(|(v, src)| (src == crate::tuning::Source::Environment).then(|| v.as_str().map(str::to_string)).flatten())
     };
-    argument.filter(|r| *r != "auto").map(str::to_string).or_else(env).unwrap_or_else(|| "auto".into())
+    match argument.filter(|w| *w != Wanted::Auto) {
+        Some(w) => Ok(w),
+        None => env().map_or(Ok(Wanted::Auto), |w| crate::choice::Choice::read(&w)),
+    }
 }
 
 /// Why each form cannot run this piece of work (None: it can). From the engine: the GPU's absence, a feature its
@@ -552,27 +610,24 @@ fn failed_race(why: &str, measured: &str) -> String {
 }
 
 /// The decision for `class`: see the module documentation. `requested` is [`requested`]'s answer: auto, cpu, gpu,
-/// gpu_only or both. Errors: an unknown device; a required device that cannot run (message starts with
+/// gpu_only or both. Error: a required device that cannot run (message starts with
 /// [`DEVICE_REFUSED`]).
-pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context) -> Result<Decision, String> {
-    let strict = requested == "gpu_only";
-    let requested = if strict { "gpu" } else { requested };
-    if !["auto", "cpu", "gpu", "both"].contains(&requested) {
-        return Err(format!("device {requested:?}: auto, cpu, gpu, gpu_only or both"));
-    }
+pub fn decide(requested: Wanted, class: &Class, refusals: &Refusals, cx: &Context) -> Result<Decision, String> {
+    let strict = requested == Wanted::GpuOnly;
+    let requested = if strict { Wanted::Gpu } else { requested };
     let key = class.key();
     debug_assert!(crate::tuning_plan::known(class), "{key}: not in tuning_plan::AXES, so no profile measures it and no list says why");
     let base = Decision { choice: Choice::Cpu, note: None, warning: None, source: Source::Argument, class: key.clone(), auto: false, strict };
-    if requested == "cpu" {
+    if requested == Wanted::Cpu {
         return Ok(base);
     }
     let required = cx.required || strict;
     let why_not = wgpu_refused_here().or_else(|| refusals.gpu.clone());
     let both_why = why_not.clone().or_else(|| refusals.split.clone());
-    if required && requested != "auto" {
-        let why = if requested == "both" { &both_why } else { &why_not };
+    if required && requested != Wanted::Auto {
+        let why = if requested == Wanted::Both { &both_why } else { &why_not };
         if let Some(why) = why {
-            return Err(crate::fault::said::gpu().text(format!("{DEVICE_REFUSED}{requested}: {why}")));
+            return Err(crate::fault::said::gpu().text(format!("{DEVICE_REFUSED}{}: {why}", requested.name())));
         }
     }
     // auto between the CPU and the GPU (and both or workers where measured and possible); `prefix` goes before its note.
@@ -696,11 +751,11 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         }
     };
     let mut d = match requested {
-        "gpu" => match &why_not {
+        Wanted::Gpu | Wanted::GpuOnly => match &why_not {
             None => Decision { choice: Choice::Gpu, ..base.clone() },
             Some(why) => Decision { warning: loud(cx, why), note: Some(format!("solved on the CPU: {why}")), source: Source::Refused, ..base.clone() },
         },
-        "both" => match &both_why {
+        Wanted::Both => match &both_why {
             None => Decision { choice: cx.share.map_or(Choice::Both(f32::NAN), Choice::Both), ..base.clone() },
             Some(why) => {
                 let mut d = auto(Some(format!("device both refused: {why}")));
@@ -710,9 +765,9 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                 d
             }
         },
-        _ => auto(None),
+        Wanted::Auto | Wanted::Cpu => auto(None),
     };
-    d.auto = requested == "auto" || (requested == "both" && !matches!(d.choice, Choice::Both(_)));
+    d.auto = requested == Wanted::Auto || (requested == Wanted::Both && !matches!(d.choice, Choice::Both(_)));
     Ok(d)
 }
 
@@ -852,16 +907,16 @@ mod tests {
                            "solve/2/turn/small/icm/none/f32": "cpu", "realize/2/flop/small/chipev/none/f32+target=2": {"workers": {"gpu": 1, "cpu_threads": 8}}});
         with_override("device", table, || {
             // Measured.
-            let d = decide("auto", &river, &none, &cx()).unwrap();
+            let d = decide(Wanted::Auto, &river, &none, &cx()).unwrap();
             assert_eq!((d.choice, d.source, d.auto), (Choice::Gpu, Source::Tuned, true));
             assert!(d.note.as_deref().unwrap().contains("; solve/2/river/small/chipev/none/f32)"), "{d:?}");
             // Nearest smaller size, named in the note (a Mac: `a_win_on_a_small_tree_stays_there_on_a_mac`).
-            let d = as_on_a_mac(false, || decide("auto", &river_med, &none, &cx())).unwrap();
+            let d = as_on_a_mac(false, || decide(Wanted::Auto, &river_med, &none, &cx())).unwrap();
             assert_eq!(d.choice, Choice::Gpu);
             assert!(d.note.as_deref().unwrap().contains("nearest smaller class measured"), "{d:?}");
             // Never across another field: 3 players, exact bunching, another storage. (Nodelocks and marginal bunching: the next test.)
             for other in [Class { players: 3, ..river.clone() }, class(5, 1 << 20, "chipev", "exact", "f32"), class(5, 1 << 20, "chipev", "none", "16bit")] {
-                let d = decide("auto", &other, &none, &cx()).unwrap();
+                let d = decide(Wanted::Auto, &other, &none, &cx()).unwrap();
                 assert_eq!((d.choice, d.source), (Choice::Cpu, Source::Unmeasured), "{}", other.key());
                 assert!(d.note.as_deref().unwrap().contains(&other.key()), "the note names the class: {d:?}");
                 assert!(d.warning.is_none(), "unmeasured is a note (the app's badge), not a refusal warning");
@@ -869,53 +924,53 @@ mod tests {
             // CPU measured on a small tree, a big one with a GPU default: the small tree's result says nothing against it. With a CPU default,
             // or none, it is the best there is.
             let big = class(4, 3 << 30, "icm", "none", "f32");
-            let d = decide("auto", &big, &none, &Context { unmeasured: Some((Choice::Gpu, "it goes by a default".into())), ..cx() }).unwrap();
+            let d = decide(Wanted::Auto, &big, &none, &Context { unmeasured: Some((Choice::Gpu, "it goes by a default".into())), ..cx() }).unwrap();
             assert_eq!((d.choice, d.source), (Choice::Gpu, Source::Unmeasured), "{d:?}");
             for unmeasured in [None, Some((Choice::Cpu, "it goes by a default".to_string()))] {
-                let d = decide("auto", &big, &none, &Context { unmeasured, ..cx() }).unwrap();
+                let d = decide(Wanted::Auto, &big, &none, &Context { unmeasured, ..cx() }).unwrap();
                 assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains("nearest smaller"), "{d:?}");
             }
             // CPU measured.
-            let d = decide("auto", &class(4, 1 << 20, "icm", "none", "f32"), &none, &cx()).unwrap();
+            let d = decide(Wanted::Auto, &class(4, 1 << 20, "icm", "none", "f32"), &none, &cx()).unwrap();
             assert_eq!(d.choice, Choice::Cpu);
             assert!(d.note.as_deref().unwrap().starts_with("CPU: measured"), "{d:?}");
             // Both measured; split refused here: the CPU with the reason, loudly.
             let turn = class(4, 1 << 20, "chipev", "none", "f32");
-            assert_eq!(decide("auto", &turn, &none, &cx()).unwrap().choice, Choice::Both(0.4));
+            assert_eq!(decide(Wanted::Auto, &turn, &none, &cx()).unwrap().choice, Choice::Both(0.4));
             let r = Refusals { gpu: None, split: Some("no split here".into()) };
-            let d = decide("auto", &turn, &r, &cx()).unwrap();
+            let d = decide(Wanted::Auto, &turn, &r, &cx()).unwrap();
             assert_eq!(d.choice, Choice::Cpu);
             assert!(d.note.as_deref().unwrap().contains("both was measured fastest") && d.warning.is_some(), "{d:?}");
             // Workers.
             let rc = Class::postflop("realize", 2, 3, 1 << 20, "chipev", "none", "f32").with_extra("target=2");
-            assert_eq!(decide("auto", &rc, &none, &cx()).unwrap().choice, Choice::Workers { gpu: 1, cpu_threads: 8 });
+            assert_eq!(decide(Wanted::Auto, &rc, &none, &cx()).unwrap().choice, Choice::Workers { gpu: 1, cpu_threads: 8 });
             // A refusal under auto: the CPU, the reason, a warning; none without a GPU worth telling.
             let r = Refusals { gpu: Some("no Metal device".into()), split: None };
-            let d = decide("auto", &river, &r, &cx()).unwrap();
+            let d = decide(Wanted::Auto, &river, &r, &cx()).unwrap();
             assert_eq!((d.choice, d.source), (Choice::Cpu, Source::Refused));
             assert_eq!(d.note.as_deref(), Some("auto chose the CPU: no Metal device"));
             assert_eq!(d.warning.as_deref(), Some("GPU not used, solved on the CPU: no Metal device"));
-            assert!(decide("auto", &river, &r, &Context { gpu_worth_telling: false, ..cx() }).unwrap().warning.is_none());
+            assert!(decide(Wanted::Auto, &river, &r, &Context { gpu_worth_telling: false, ..cx() }).unwrap().warning.is_none());
             // Under gpu: the CPU with the reason; gpu_only and a required device: an error.
-            let d = decide("gpu", &river, &r, &cx()).unwrap();
+            let d = decide(Wanted::Gpu, &river, &r, &cx()).unwrap();
             assert_eq!((d.choice, d.note.as_deref()), (Choice::Cpu, Some("solved on the CPU: no Metal device")));
-            assert!(decide("gpu_only", &river, &r, &cx()).unwrap_err().starts_with(DEVICE_REFUSED));
-            assert!(decide("gpu", &river, &r, &Context { required: true, ..cx() }).unwrap_err().starts_with(DEVICE_REFUSED));
-            let d = decide("gpu_only", &river, &none, &cx()).unwrap();
+            assert!(decide(Wanted::GpuOnly, &river, &r, &cx()).unwrap_err().starts_with(DEVICE_REFUSED));
+            assert!(decide(Wanted::Gpu, &river, &r, &Context { required: true, ..cx() }).unwrap_err().starts_with(DEVICE_REFUSED));
+            let d = decide(Wanted::GpuOnly, &river, &none, &cx()).unwrap();
             assert!(d.strict && d.choice == Choice::Gpu && !d.auto);
             // Both refused: auto decides, prefixed with the refusal.
             let r = Refusals { gpu: None, split: Some("one unit".into()) };
-            let d = decide("both", &river, &r, &cx()).unwrap();
+            let d = decide(Wanted::Both, &river, &r, &cx()).unwrap();
             assert_eq!(d.choice, Choice::Gpu);
             assert!(d.note.as_deref().unwrap().starts_with("device both refused: one unit; auto chose the GPU"), "{d:?}");
             assert!(d.auto);
-            let d = decide("both", &river, &none, &Context { share: Some(0.3), ..cx() }).unwrap();
+            let d = decide(Wanted::Both, &river, &none, &Context { share: Some(0.3), ..cx() }).unwrap();
             assert_eq!((d.choice, d.both_share(), d.auto), (Choice::Both(0.3), Some(Some(0.3)), false));
-            assert_eq!(decide("both", &river, &none, &cx()).unwrap().both_share(), Some(None));
+            assert_eq!(decide(Wanted::Both, &river, &none, &cx()).unwrap().both_share(), Some(None));
             // cpu asked for: the CPU, no note; an unknown device: an error.
-            let d = decide("cpu", &river, &r, &cx()).unwrap();
+            let d = decide(Wanted::Cpu, &river, &r, &cx()).unwrap();
             assert_eq!((d.choice, d.note.clone(), d.source), (Choice::Cpu, None, Source::Argument));
-            assert!(decide("fast", &river, &none, &cx()).is_err());
+            crate::choice::check_words::<Wanted>(&[]);
         });
     }
 
@@ -929,7 +984,7 @@ mod tests {
             let c = class(4, mb << 20, "chipev", bunching, "f32");
             if locked { c.with_extra("locked") } else { c }
         };
-        let choose = |c: &Class| as_on_a_mac(false, || decide("auto", c, &none, &cx())).unwrap();
+        let choose = |c: &Class| as_on_a_mac(false, || decide(Wanted::Auto, c, &none, &cx())).unwrap();
         let table = json!({"solve/2/turn/small/chipev/none/f32+locked": "cpu", "solve/2/turn/small/chipev/none/f32": "cpu", "solve/2/turn/medium/chipev/none/f32": "gpu"});
         with_override("device", table, || {
             assert_eq!(choose(&of(1, "none", true)).choice, Choice::Cpu, "its own race");
@@ -971,7 +1026,7 @@ mod tests {
         let _serial = crate::tuning::device_test_guard();
         let none = Refusals::default();
         let flop = |mb: u64| class(3, mb << 20, "chipev", "none", "lowmem");
-        let on = |mac: bool, c: &Class, cx: &Context| as_on_a_mac(mac, || decide("auto", c, &none, cx)).unwrap();
+        let on = |mac: bool, c: &Class, cx: &Context| as_on_a_mac(mac, || decide(Wanted::Auto, c, &none, cx)).unwrap();
         let key = "solve/2/flop/medium/chipev/none/lowmem";
         for (won, choice, who) in [
             (json!("gpu"), Choice::Gpu, "the GPU was faster"),

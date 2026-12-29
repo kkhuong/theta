@@ -42,7 +42,7 @@ fn a_calibrations_own_load_is_known_and_its_choices_are_shown() {
         false
     });
     let auto = || {
-        let d = decide("auto", &Class::parse(class).unwrap(), &Refusals::default(), &Context { gpu_built: true, ..Context::default() }).unwrap();
+        let d = decide(theta_runtime::device::Wanted::Auto, &Class::parse(class).unwrap(), &Refusals::default(), &Context { gpu_built: true, ..Context::default() }).unwrap();
         assert_eq!(d.choice, Choice::Gpu);
         d.note.unwrap()
     };
@@ -60,7 +60,7 @@ fn a_calibrations_own_load_is_known_and_its_choices_are_shown() {
         let mut file = doc.clone();
         (file["profile"], file["device_plan"]) = (json!(profile), json!(plan));
         tuning::store(&file).unwrap();
-        let note = decide("auto", &flop, &Refusals::default(), &Context { gpu_built: true, ..Context::default() }).unwrap().note.unwrap();
+        let note = decide(theta_runtime::device::Wanted::Auto, &flop, &Refusals::default(), &Context { gpu_built: true, ..Context::default() }).unwrap().note.unwrap();
         assert!(note.contains(&format!("{command} measures it")), "{profile}: {note}");
         let missing = tuning::show()["device_classes"]["not_measured"].as_array().unwrap().iter().find(|c| c["class"] == flop.key()).unwrap()["measured_by"].clone();
         assert_eq!(format!("`{}`", missing.as_str().unwrap()), command, "{profile}");

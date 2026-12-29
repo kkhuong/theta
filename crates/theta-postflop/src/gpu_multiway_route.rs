@@ -4,6 +4,8 @@
 //! machine's measurement of the solve's class (`theta tune`; [`class`]: street, size by decisions, payoff, storage), and a stated
 //! default where there is none ([`unmeasured`]); an explicit `gpu` runs on the GPU whenever it can.
 
+use theta_runtime::choice;
+use theta_runtime::device::Wanted;
 use crate::gpu_multiway_plan::Solver3;
 use crate::multiway::run::{self, Check, Outcome, Plan};
 use crate::multiway::solver::Game;
@@ -58,7 +60,7 @@ pub fn unmeasured(backend: &str, decisions: usize, first: bool) -> (Choice, Stri
 fn auto(class: &Class, backend: &str, decisions: usize, first: bool) -> Result<Decision, String> {
     let cx = Context { gpu_built: true, unmeasured: Some(unmeasured(backend, decisions, first)), ..Context::default() };
     let refusals = Refusals { gpu: None, split: Some("the CPU+GPU split is not on 3-way solves".into()) };
-    decide("auto", class, &refusals, &cx)
+    decide(theta_runtime::device::Wanted::Auto, class, &refusals, &cx)
 }
 
 /// The device asked for.
@@ -71,23 +73,46 @@ pub enum Device {
     Auto,
 }
 
+impl choice::Choice for Device {
+    const ALL: &'static [Device] = &[Device::Auto, Device::Cpu, Device::Gpu, Device::GpuOnly];
+
+    fn name(self) -> &'static str {
+        Device::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        format!("device {word:?}: auto, cpu, gpu or gpu_only")
+    }
+}
+
+impl serde::Serialize for Device {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        choice::write(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Device {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Device, D::Error> {
+        choice::take(d)
+    }
+}
+
 impl Device {
     pub fn parse(s: &str) -> Result<Device, String> {
-        match s {
-            "cpu" => Ok(Device::Cpu),
-            "gpu" => Ok(Device::Gpu),
-            "gpu_only" => Ok(Device::GpuOnly),
-            "auto" => Ok(Device::Auto),
-            _ => Err(format!("device {s:?}: auto, cpu, gpu or gpu_only")),
-        }
+        choice::Choice::read(s)
     }
 
     /// The device of a call that names `named`; none: `THETA_DEVICE`, else auto, as every other solve.
-    pub fn asked(named: Option<&str>) -> Result<Device, String> {
-        match theta_runtime::device::requested(named).as_str() {
-            // The variable's `both` is another path's: no split solves 3-way.
-            "both" if named != Some("both") => Ok(Device::Auto),
-            d => Device::parse(d),
+    pub fn asked(named: Option<Device>) -> Result<Device, String> {
+        match named {
+            Some(Device::Auto) | None => Ok(match theta_runtime::device::requested(None)? {
+                Wanted::Cpu => Device::Cpu,
+                Wanted::Gpu => Device::Gpu,
+                Wanted::GpuOnly => Device::GpuOnly,
+                // The variable's `both` is another path's: no split solves 3-way.
+                Wanted::Auto | Wanted::Both => Device::Auto,
+            }),
+            Some(d) => Ok(d),
         }
     }
 

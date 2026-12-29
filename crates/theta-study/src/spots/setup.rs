@@ -30,7 +30,7 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
     // bunching (on by default where the folds are known) and for a player model put on afterwards (`storage::After`) the
     // tree is built without the merge at once: both build the rivers out beside the merged tree, the two held at the same time.
     let bunching = a.bunching.as_ref().is_some_and(|b| !matches!(bunching::method(b), Ok(None)));
-    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref())) && storage::after() == storage::After::Any && !bunching;
+    let merges = device::merges_dead_rivers(device::requested_device(a.device)?) && storage::after() == storage::After::Any && !bunching;
     e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
     e.set_unmerged_estimate(!merges);
     e.set_defer_v4_payload(fast);
