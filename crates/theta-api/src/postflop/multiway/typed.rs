@@ -100,7 +100,7 @@ pub struct Call {
     #[serde(default, skip_serializing)]
     pub save: Option<String>,
     #[serde(default, skip_serializing)]
-    pub save_precision: Option<String>,
+    pub save_precision: Option<theta_runtime::stored::Precision>,
     #[serde(default, skip_serializing)]
     pub save_settings: Value,
     #[serde(default, skip_serializing)]

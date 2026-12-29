@@ -194,7 +194,7 @@ pub(super) struct Run {
     #[serde(deserialize_with = "named")]
     pub weaker_side: Option<Weaker>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cfr_variant: Option<String>,
+    pub cfr_variant: Option<theta_postflop::kernel::CfrVariant>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

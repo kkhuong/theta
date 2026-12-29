@@ -174,10 +174,6 @@ pub fn solve(args: Value) -> Result<Value, String> {
     solve_with(Call::read(&args)?, None, &Beside::default())
 }
 
-fn save_precision(call: &Call) -> Result<theta_postflop::multiway::save::Precision, String> {
-    theta_postflop::multiway::save::Precision::parse(call.save_precision.as_deref().unwrap_or("f32"))
-}
-
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
 pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
@@ -189,7 +185,6 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     let mut parsed = parse_with(&call, beside)?;
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = &call.save {
-        save_precision(&call)?;
         theta_study::spots::blinds::for_a_file(parsed.inputs.blinds()?.ante)?;
         theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     }
@@ -344,7 +339,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         let mut save_error = None;
         let saved = match call.save.as_deref() {
             Some(path) => {
-                let precision = save_precision(&call)?;
+                let precision = call.save_precision.unwrap_or(theta_postflop::multiway::save::Precision::F32);
                 let (typed, mut notes) = saving::settings_of(&call)?;
                 notes.extend(g.notes.not_carried_over());
                 // (Nothing solved in this call: how many iterations it was given stays.)

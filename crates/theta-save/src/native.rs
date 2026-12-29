@@ -69,30 +69,15 @@ fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
 /// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
 const TARGET_KIND: u32 = 63;
 
-/// How the node data is stored.
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Precision {
-    /// The solver's numbers as `.hrcz` has them (single precision): lossless, can be solved further.
-    F32,
-    /// Each bucket's average strategy in 16 bits: for looking at a hand, several times smaller.
-    Strategy16,
-}
+/// (F32: the solver's numbers as `.hrcz` has them.)
+pub use theta_runtime::stored::Precision;
 
-impl Precision {
-    pub fn name(self) -> &'static str {
-        match self {
-            Precision::F32 => "f32",
-            Precision::Strategy16 => "strategy16",
-        }
-    }
-
-    pub fn parse(text: &str) -> Result<Precision, String> {
-        match text {
-            "f32" | "float" | "" => Ok(Precision::F32),
-            "strategy16" | "16" | "u16" => Ok(Precision::Strategy16),
-            other => Err(format!("precision {other:?}: f32 or strategy16")),
-        }
+/// The other words `save_convert` takes for a precision.
+pub fn precision(text: &str) -> Result<Precision, String> {
+    match text {
+        "float" | "" => Ok(Precision::F32),
+        "16" | "u16" => Ok(Precision::Strategy16),
+        other => theta_runtime::choice::Choice::read(other),
     }
 }
 

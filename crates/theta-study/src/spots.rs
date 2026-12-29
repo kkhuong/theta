@@ -43,7 +43,7 @@ pub mod summary;
 pub(crate) use notes::in_words;
 pub use opening::{load, load_cached, load_schema};
 use notes::{ may_solve_on, note_run};
-use saving::{check_save, native_path, save_any, save_spot, strategy16};
+use saving::{check_save, native_path, save_any, save_spot};
 pub use saving::{save, save_schema};
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod aside;
@@ -768,8 +768,8 @@ struct SolveArgs {
     #[serde(default)]
     time_limit: Option<f64>,
     /// `save` of a .theta file: "f32" (exact, the default) or "strategy16" (fast packs: 4x smaller).
-    #[serde(default)]
-    save_precision: Option<String>,
+    #[serde(default, deserialize_with = "saving::save_precision")]
+    save_precision: Option<Precision>,
     /// The spike guard (theta-postflop `convergence`; default on for the last-iterate modes) and its grace.
     #[serde(default)]
     spike_guard: Option<bool>,
@@ -806,6 +806,7 @@ use theta_postflop::kernel::CfrVariant;
 use theta_postflop::method::{Algorithm, KeptIn, Pio};
 use theta_runtime::choice::{self, Asked, Choice};
 use theta_runtime::device::Wanted;
+use theta_runtime::stored::Precision;
 use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
@@ -1774,7 +1775,7 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     let mut save_error = None;
     if let Some(path) = &a.save {
         // The tree is solved: whatever the file does (a full disk), the answer is given and the spot stays open to be saved again.
-        match strategy16("save_precision", a.save_precision.as_deref()).and_then(|s| save_spot(&mut spot, path, s)) {
+        match save_spot(&mut spot, path, a.save_precision == Some(Precision::Strategy16)) {
             Ok(v) => saved = v,
             Err(e) => save_error = Some(e),
         }

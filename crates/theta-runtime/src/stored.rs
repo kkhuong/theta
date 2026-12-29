@@ -4,6 +4,48 @@
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
 
+/// How a `.theta` file keeps a solve's numbers, of every kind of file and in every call that writes one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Precision {
+    /// Everything the solver keeps: lossless, can be solved further.
+    F32,
+    /// The average strategies in 16 bits: for viewing, several times smaller.
+    Strategy16,
+}
+
+impl Precision {
+    pub fn name(self) -> &'static str {
+        match self {
+            Precision::F32 => "f32",
+            Precision::Strategy16 => "strategy16",
+        }
+    }
+}
+
+impl crate::choice::Choice for Precision {
+    const ALL: &'static [Precision] = &[Precision::F32, Precision::Strategy16];
+
+    fn name(self) -> &'static str {
+        Precision::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        format!("precision {word:?}: f32 or strategy16")
+    }
+}
+
+impl serde::Serialize for Precision {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        crate::choice::write(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Precision {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Precision, D::Error> {
+        crate::choice::take(d)
+    }
+}
+
 pub mod header;
 
 /// The most a chunk of numbers unpacks to. The writers close one at about 1 MB; a node of the largest preflop abstraction takes some more.

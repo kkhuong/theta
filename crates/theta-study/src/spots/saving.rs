@@ -3,6 +3,8 @@
 use super::contents::Contents;
 use super::{get, said, sidecar, weight, Deserialize, Output, SolveArgs, Spot};
 use serde_json::{json, Value};
+use theta_runtime::choice::Choice;
+use theta_runtime::stored::Precision;
 
 /// Whether a save path asks for theta's native format: `.theta` or no extension (Pio's `.cfr` otherwise).
 pub(super) fn native_path(path: &str) -> bool {
@@ -14,12 +16,11 @@ pub(super) fn check_save(a: &SolveArgs) -> Result<(), String> {
     let Some(path) = a.save.as_deref().filter(|_| !a.estimate_only) else { return Ok(()) };
     super::cfr_parked::saves(path)?;
     super::blinds::for_a_file(a.ante)?;
-    let strategy16 = strategy16("save_precision", a.save_precision.as_deref())?;
     if native_path(path) {
         // (A .cfr makes the folders it needs, `dump_tree`.)
         return theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| said::file(path, &e).text(format!("saving {path}: {e}")));
     }
-    if strategy16 {
+    if a.save_precision == Some(Precision::Strategy16) {
         return Err(ONLY_THETA.into());
     }
     Ok(())
@@ -27,12 +28,10 @@ pub(super) fn check_save(a: &SolveArgs) -> Result<(), String> {
 
 const ONLY_THETA: &str = "precision applies to .theta files; a .cfr always has 16-bit strategies";
 
-pub(super) fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, String> {
-    match precision {
-        None | Some("f32") => Ok(false),
-        Some("strategy16") => Ok(true),
-        Some(other) => Err(format!("{name} {other:?}: f32 or strategy16")),
-    }
+/// `save_precision`, by which name a wrong one is refused.
+pub(super) fn save_precision<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Precision>, D::Error> {
+    let word = Option::<String>::deserialize(d)?;
+    word.map(|w| Precision::read(&w)).transpose().map_err(|e| serde::de::Error::custom(format!("save_{e}")))
 }
 
 /// What changes the answers of the spot and is not in its file, each to be read after "not in the file:". docs/reference/saves.md has the whole list.
@@ -150,7 +149,7 @@ pub(super) struct SaveArgs {
     handle: String,
     save: String,
     #[serde(default)]
-    precision: Option<String>,
+    precision: Option<Precision>,
     #[serde(default)]
     ante: Option<f64>,
     #[serde(default)]
@@ -176,7 +175,7 @@ pub fn save(args: &Value) -> Result<Output, String> {
 pub(super) fn save_any(a: SaveArgs) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
-    let strategy16 = strategy16("precision", a.precision.as_deref())?;
+    let strategy16 = a.precision == Some(Precision::Strategy16);
     // (No file, no word about the ante either: the next save may give another.)
     let own = (spot.kept.inputs.clone(), spot.kept.typed.clone());
     let saved = match say_ante(&mut spot, a.ante, a.ante_type).and_then(|()| save_spot(&mut spot, &a.save, strategy16)) {

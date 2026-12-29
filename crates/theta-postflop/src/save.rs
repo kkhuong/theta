@@ -45,14 +45,7 @@ const KIND_F32: u32 = 1;
 const KIND_PACKED: u32 = 2;
 const KIND_STRATEGY16: u32 = 3;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Precision {
-    /// Everything the solver keeps: lossless.
-    F32,
-    /// The average strategies in 16 bits: for viewing.
-    Strategy16,
-}
+pub use theta_runtime::stored::Precision;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options {

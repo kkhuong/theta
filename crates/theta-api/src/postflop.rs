@@ -108,7 +108,7 @@ struct MultiwayLoadArgs {
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]
-    save_precision: Option<String>,
+    save_precision: Option<theta_runtime::stored::Precision>,
 }
 
 pub(crate) fn multiway_load_schema() -> Value {

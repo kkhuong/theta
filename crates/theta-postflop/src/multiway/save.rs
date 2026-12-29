@@ -40,31 +40,7 @@ const KIND_F32: u32 = 1;
 const KIND_PACKED: u32 = 2;
 const KIND_STRATEGY16: u32 = 3;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Precision {
-    /// Everything the solver keeps: lossless, can be solved further.
-    F32,
-    /// The average strategies in 16 bits: for viewing.
-    Strategy16,
-}
-
-impl Precision {
-    pub fn parse(text: &str) -> Result<Precision, String> {
-        match text {
-            "f32" => Ok(Precision::F32),
-            "strategy16" => Ok(Precision::Strategy16),
-            other => Err(format!("precision {other:?}: f32 or strategy16")),
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Precision::F32 => "f32",
-            Precision::Strategy16 => "strategy16",
-        }
-    }
-}
+pub use theta_runtime::stored::Precision;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options {

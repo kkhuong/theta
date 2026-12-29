@@ -60,7 +60,7 @@ struct LadderArgs {
     #[serde(default = "yes")]
     keep_trees: bool,
     #[serde(default)]
-    precision: Option<String>,
+    precision: Option<theta_runtime::stored::Precision>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -385,11 +385,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     }
     steps.sort_by(f64::total_cmp);
     steps.dedup();
-    let strategy16 = match a.precision.as_deref() {
-        None | Some("strategy16") => true,
-        Some("f32") => false,
-        Some(o) => return Err(format!("precision {o:?}: f32 or strategy16")),
-    };
+    let strategy16 = a.precision != Some(theta_runtime::stored::Precision::F32);
     let top = a.lines.unwrap_or(5);
     let shared = get(&a.handle)?;
     let mut spot = shared.lock().unwrap();
@@ -562,7 +558,7 @@ fn run_steps(
             run: Run {
                 iterations: run["iterations"].as_u64().unwrap_or(0), converged: run["converged"] == true, exploitability_pct: num(copy.results.exploitability / copy.scale * 100.0),
                 seconds: num(started.elapsed().as_secs_f64()), worst_gain: worst_gain.map_err(|e| e.to_string())?, weaker_side: weaker_side.map_err(|e| e.to_string())?,
-                cfr_variant: run["cfr_variant"].as_str().map(String::from),
+                cfr_variant: run["cfr_variant"].as_str().map(theta_postflop::kernel::CfrVariant::parse).transpose()?,
             },
         });
         if run["cancelled"] == true {
