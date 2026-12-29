@@ -3,6 +3,7 @@
 //! `postflop/multiway/saving.rs`), the notes on the solve (`theta_runtime::file_notes`), and `game`, which is for people and opens nothing.
 
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
+use crate::method::{Algorithm, Pio, SolvedBy};
 use serde_json::Value;
 use theta_runtime::fault::said;
 
@@ -101,7 +102,7 @@ pub enum Answer {
 /// left out.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Method {
-    pub algorithm: String,
+    pub algorithm: SolvedBy,
     pub pruning: bool,
     pub answer: Answer,
 }
@@ -163,7 +164,10 @@ fn read<T: DeserializeOwned + Serialize>(meta: &Value, possible: impl Fn(&T) -> 
     // (The game in words is made and never read; a file without is not whole all the same.)
     let game = if meta["game"].is_object() { Ok(()) } else { Err("game: missing, or no object".to_string()) };
     let read = theta_runtime::words::read(meta).and_then(|(t, _)| game.and(possible(&t)).map(|()| t));
-    read.map_err(|e| said::file_unreadable("This file").text(format!("the file does not say what it holds, or says it in a way this Theta cannot read: {e}")))
+    read.map_err(|e| match theta_runtime::fault::of(&e) {
+        Some(_) => e,
+        None => said::file_unreadable("This file").text(format!("the file does not say what it holds, or says it in a way this Theta cannot read: {e}")),
+    })
 }
 
 impl TwoPlayers {
@@ -242,7 +246,7 @@ pub struct Caller {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Typed {
-    algorithm: Option<String>,
+    algorithm: Option<Algorithm>,
     equity: Option<Value>,
 }
 
@@ -275,7 +279,10 @@ impl Caller {
     }
 
     /// The one of Pio's algorithms the settings name; None: theta's own.
-    pub fn pio(&self) -> Option<&str> {
-        self.spot.as_ref()?.algorithm.as_deref().filter(|a| *a != "theta").map(|a| if a == "auto" { "pio_auto" } else { a })
+    pub fn pio(&self) -> Option<Pio> {
+        match self.spot.as_ref()?.algorithm? {
+            Algorithm::Theta => None,
+            Algorithm::Pio(p) => Some(p),
+        }
     }
 }

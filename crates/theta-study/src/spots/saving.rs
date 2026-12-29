@@ -44,7 +44,7 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
     if spot.fast && !native_path(path) && spot.engine.trust()?.is_some() {
         out.push("the trusted read (postflop_trust): a solve that goes on from a .cfr goes without it. A .theta file keeps it".into());
     }
-    if spot.kept.typed.as_ref().and_then(|a| a.algorithm.as_deref()).is_some_and(|a| a == "auto" || a.starts_with("v4")) {
+    if spot.kept.typed.as_ref().and_then(|a| a.pio()).is_some_and(|p| p.keeps_counters()) {
         out.push("the inner counters of Pio's v4 algorithms: a solve that goes on from the file does so with fresh ones, and gets there by another way".into());
     }
     if spot.fast {

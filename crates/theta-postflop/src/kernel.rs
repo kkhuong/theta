@@ -49,6 +49,10 @@
 //! and every reader walk the whole tree, so the exploitability a solve loop measures is exact
 //! and a target it reports is met by the average strategy.
 
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::borrow::Cow;
+use theta_runtime::choice::{self, Choice};
+
 /// Where the fast kernel splits work across threads: an action node is split across rayon
 /// threads while its board has fewer cards than this (4: flop nodes only, 5: flop and turn, the
 /// default, 6: every street; chance nodes, all before the river, always split). Answer-neutral:
@@ -161,6 +165,37 @@ pub(crate) enum Si {
     Ireg,
 }
 
+/// (Written by its name; `_plus` for `+`, `_` for `-`, capitals and `lcfr` are taken too.)
+impl Choice for CfrVariant {
+    const ALL: &'static [CfrVariant] = &CfrVariant::ALL;
+    const ALSO: &'static [(&'static str, CfrVariant)] = &[("lcfr", CfrVariant::Linear)];
+
+    fn name(self) -> &'static str {
+        CfrVariant::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        let names: Vec<&str> = CfrVariant::SHOWN.iter().map(|v| v.name()).collect();
+        format!("unknown cfr variant '{word}' ({}; research methods: {RESEARCH_METHODS})", names.join(", "))
+    }
+
+    fn tidy(word: &str) -> Cow<'_, str> {
+        word.trim().to_ascii_lowercase().replace("_plus", "+").replace('_', "-").into()
+    }
+}
+
+impl Serialize for CfrVariant {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        choice::write(self, s)
+    }
+}
+
+impl<'de> Deserialize<'de> for CfrVariant {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<CfrVariant, D::Error> {
+        choice::take(d)
+    }
+}
+
 impl CfrVariant {
     pub const ALL: [CfrVariant; 14] = [
         CfrVariant::Dcfr,
@@ -203,16 +238,8 @@ impl CfrVariant {
         }
     }
 
-    /// Parse a name of [`CfrVariant::ALL`] (`_plus` for `+` and `_` for `-` also accepted).
     pub fn parse(s: &str) -> Result<CfrVariant, String> {
-        let k = s.trim().to_ascii_lowercase().replace("_plus", "+").replace('_', "-");
-        CfrVariant::ALL
-            .into_iter()
-            .find(|v| v.name() == k || (k == "lcfr" && *v == CfrVariant::Linear))
-            .ok_or_else(|| {
-                let names: Vec<&str> = CfrVariant::SHOWN.iter().map(|v| v.name()).collect();
-                format!("unknown cfr variant '{s}' ({}; research methods: {RESEARCH_METHODS})", names.join(", "))
-            })
+        Choice::read(s)
     }
 
     /// Whether the variant stores a prediction (one more f32 per regret entry).
@@ -481,6 +508,8 @@ mod tests {
         assert_eq!(CfrVariant::parse("PCFR_PLUS").unwrap(), CfrVariant::PcfrPlus);
         assert_eq!(CfrVariant::parse("dcfr_pf").unwrap(), CfrVariant::DcfrPf);
         assert!(CfrVariant::parse("vanilla").is_err());
+        let spelled = CfrVariant::ALL.map(|v| (v.name().replace('+', "_plus").replace('-', "_").to_uppercase(), v));
+        choice::check_words::<CfrVariant>(&spelled.each_ref().map(|(w, v)| (w.as_str(), *v)));
     }
 
     #[test]

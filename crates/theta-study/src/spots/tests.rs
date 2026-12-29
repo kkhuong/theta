@@ -582,7 +582,7 @@ fn linear_runs_without_prune_and_says_so() {
     let of = |f: &str| theta_postflop::save::Index::read(&mut std::io::BufReader::new(std::fs::File::open(f).unwrap())).unwrap();
     save_spot(&mut spot, &path("old.theta"), false).unwrap();
     let old = of(&path("old.theta"));
-    assert_eq!(old.method(), ("linear", true));
+    assert_eq!(old.method(), (theta_postflop::method::SolvedBy::Variant(CfrVariant::Linear), true));
     let now = spot.results.exploitability;
     drop(spot);
     let opened = load(&json!({"file": path("old.theta")})).unwrap();
@@ -594,7 +594,7 @@ fn linear_runs_without_prune_and_says_so() {
     let mut spot = spot.lock().unwrap();
     save_spot(&mut spot, &path("new.theta"), false).unwrap();
     let new = of(&path("new.theta"));
-    assert_eq!(new.method(), ("linear", false));
+    assert_eq!(new.method(), (theta_postflop::method::SolvedBy::Variant(CfrVariant::Linear), false));
     assert!(new.meta["fingerprint"].is_string() && new.meta["fingerprint"] == old.meta["fingerprint"]);
     assert!(new.meta["changes"].to_string().contains("pruning"), "{}", new.meta["changes"]);
     assert!(spot.kept.iterations == 140 && spot.results.exploitability.is_finite());

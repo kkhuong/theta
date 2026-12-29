@@ -35,6 +35,7 @@
 
 use crate::file_words::{self, Answer, Bonus, Caller, Layout, Method, Trusted, TwoPlayers};
 use crate::kernel::Aux;
+use crate::method::SolvedBy;
 use crate::solver::Game;
 use crate::tree::{Node, NodeLock};
 use std::io::{Read, Seek, Write};
@@ -621,7 +622,7 @@ impl Game {
 fn method(game: &Game, caller: &Caller) -> Method {
     let k = game.kernel_options();
     let answer = if k.last_iterate { Answer::LastIterate } else { Answer::Average };
-    Method { algorithm: caller.pio().unwrap_or(k.variant.name()).into(), pruning: k.prune.is_some(), answer }
+    Method { algorithm: caller.pio().map_or(SolvedBy::Variant(k.variant), SolvedBy::Pio), pruning: k.prune.is_some(), answer }
 }
 
 /// The game in words with how it is solved, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
@@ -789,9 +790,9 @@ impl Index {
         self.words.averaging.filter(|_| self.words.iteration != 0)
     }
 
-    /// How it was solved: the name of the variant of CFR or of Pio's algorithm, and whether regrets far below 0 are left out.
-    pub fn method(&self) -> (&str, bool) {
-        (&self.words.method.algorithm, self.words.method.pruning)
+    /// How it was solved, and whether regrets far below 0 are left out.
+    pub fn method(&self) -> (SolvedBy, bool) {
+        (self.words.method.algorithm, self.words.method.pruning)
     }
 
     /// How the game was built, as the file says.

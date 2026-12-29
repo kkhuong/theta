@@ -922,7 +922,7 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
     assert_eq!(read(&mut open), read(&mut spot));
     for algorithm in ["pio_cfr", "original_pio", "v4_large", "v4_small", "auto"] {
         let mut a = request("f32", "full", "none", "cpu");
-        (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some(algorithm.into()), None, None, None);
+        (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some(Choice::read(algorithm).unwrap()), None, None, None);
         let (mut spot, _) = build_and_solve(&a, None).unwrap();
         let saved = save_spot(&mut spot, &at("pio.theta"), false).unwrap();
         let mut open = load_native(&at("pio.theta"), None).unwrap();
@@ -1162,7 +1162,7 @@ fn nodelocks_come_back_from_a_cfr() {
         ("frequency", json!({"line": "", "frequency": {"action": "bet 66", "frequency": 0.3}})),
     ] {
         let mut a = request("f32", "full", "none", "cpu");
-        (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some("pio_cfr".into()), None, None, None);
+        (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some(Algorithm::Pio(Pio::PioCfr)), None, None, None);
         let h = register(None, build_and_solve(&a, None).unwrap().0);
         let mut args = how.clone();
         args.as_object_mut().unwrap().extend(json!({"handle": h, "max_iterations": 200, "accuracy": 0}).as_object().unwrap().clone());
@@ -1279,7 +1279,7 @@ fn a_file_opens_with_the_rake_its_game_has() {
             let mut a = request("f32", "full", "none", "cpu");
             a.rake = Some(serde_json::from_value(json!({"fraction": typed, "cap": cap})).unwrap());
             if let Some(name) = algorithm {
-                (a.algorithm, a.device, a.storage) = (Some(name.into()), None, None);
+                (a.algorithm, a.device, a.storage) = (Some(Choice::read(name).unwrap()), None, None);
             }
             let h = register(None, build_and_solve(&a, None).unwrap().0);
             let saved = || save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false);
@@ -1443,7 +1443,7 @@ fn a_spot_shows_the_game_that_is_there() {
 #[test]
 fn a_reading_command_keeps_a_nodelock_of_pios_algorithms() {
     let mut a = request("f32", "full", "none", "cpu");
-    (a.algorithm, a.device, a.storage) = (Some("pio_cfr".into()), None, None);
+    (a.algorithm, a.device, a.storage) = (Some(Algorithm::Pio(Pio::PioCfr)), None, None);
     let h = register(None, build_and_solve(&a, None).unwrap().0);
     lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
     let state = || {

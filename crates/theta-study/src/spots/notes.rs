@@ -23,8 +23,8 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     let device = said("device").unwrap_or_else(|| "cpu".into());
     let on_gpu = device != "cpu";
     let algorithm = match spot.fast {
-        true => spot.engine.cfr_variant().ok().map(|v| v.name().to_string()),
-        false => spot.kept.typed.as_ref().and_then(|a| a.algorithm.clone()),
+        true => spot.engine.cfr_variant().ok().map(|v| v.name()),
+        false => spot.kept.typed.as_ref().and_then(|a| a.algorithm).map(Algorithm::name),
     };
     let stretch = theta_runtime::file_notes::Stretch {
         gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
@@ -33,7 +33,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         threads: device::solve_threads(spot.threads).0,
         memory_limit: theta_preflop::resources::memory_limit(None),
         unit: "iterations",
-        algorithm: algorithm.clone(),
+        algorithm: algorithm.map(String::from),
         iterations: (from, spot.kept.iterations),
         seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
         device,
@@ -55,7 +55,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         // (Going on by another method is one solve still: its averages are of both.)
         if let (Some(now), Some(was)) = (algorithm, g.notes.solved_with.last().and_then(|l| l["algorithm"].as_str()).map(String::from)) {
             if now != was && from > 0 {
-                g.notes.changed(from, "algorithm", &was, &now, "solved on by another method");
+                g.notes.changed(from, "algorithm", &was, now, "solved on by another method");
             }
         }
         g.notes.solved(stretch)

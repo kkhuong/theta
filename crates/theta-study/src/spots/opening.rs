@@ -90,7 +90,7 @@ fn read(path: &str, own: Own) -> Result<Read, String> {
         typed.bunching = Some(json!("none"));
     }
     // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
-    weight::as_solved(&mut typed, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.storage())).map_err(here)?;
+    weight::as_solved(&mut typed, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.storage()));
     let unpruned = weight::asked_in_vain(&typed);
     typed.prune = typed.prune.map(|p| p && unpruned.is_none());
     let args = SolveArgs { inputs: Some(inputs), accuracy_of: Some(contents.kept.target.rule), ..own.put(*typed) };
@@ -198,7 +198,7 @@ pub(super) fn solve_again(path: &str, plain: bool, own: Own) -> Result<Spot, Str
 fn what_sits_on_it(read: &Read, own: Own) -> Result<Spot, String> {
     let own = Own { memory_mb: own.memory_mb, ..Own::on(Some("cpu")) };
     // (A trusted read's walk and Pio's algorithms need the rows as they are; a lock of a raw command has its row in the strategies only, which are rounded there.)
-    if read.trusted.is_none() && read.args.algorithm.as_deref().is_none_or(|x| x == "theta") {
+    if read.trusted.is_none() && read.args.thetas() {
         let small = open(&read.path, own.clone(), Take::Strategies)?;
         if small.engine.may_edit_locks().is_ok() {
             return Ok(small);
@@ -309,7 +309,7 @@ fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
 
 /// The storage a file with the settings `a` ([`as_built`]) was solved in. (Pio's algorithms know no other than f32.)
 fn solved_in(a: &SolveArgs) -> &'static str {
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
+    let fast = a.thetas();
     match Storage::parse(a.storage.as_deref()) {
         Ok(Some(s)) if fast && s != Storage::F32 => s.name(),
         _ if fast && a.low_memory == Some(true) => "low_memory",

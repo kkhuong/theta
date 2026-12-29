@@ -704,7 +704,7 @@ struct SolveArgs {
     #[serde(default)]
     estimate_only: bool,
     #[serde(default)]
-    algorithm: Option<String>,
+    algorithm: Option<Algorithm>,
     #[serde(default)]
     isomorphic: Option<bool>,
     /// Not an input: the settings of a save, solved with the bunching method they name (no switch to exact, `bunching::narrow`).
@@ -750,7 +750,7 @@ struct SolveArgs {
     gpu_share: Option<f32>,
     /// theta's kernel: the CFR variant (theta-postflop `kernel::CfrVariant`; default "auto", `weight::automatic`).
     #[serde(default)]
-    cfr_variant: Option<String>,
+    cfr_variant: Option<Asked<CfrVariant>>,
     /// theta's kernel: regret-based pruning (default false).
     #[serde(default)]
     prune: Option<bool>,
@@ -781,6 +781,18 @@ struct SolveArgs {
 }
 
 impl SolveArgs {
+    /// Theta's kernel solves it, not one of Pio's algorithms.
+    fn thetas(&self) -> bool {
+        self.pio().is_none()
+    }
+
+    fn pio(&self) -> Option<Pio> {
+        match self.algorithm {
+            None | Some(Algorithm::Theta) => None,
+            Some(Algorithm::Pio(p)) => Some(p),
+        }
+    }
+
     fn blinds(&self) -> Result<blinds::Blinds, String> {
         blinds::Blinds::filled(self.small_blind, self.big_blind)?.with_ante(self.ante, self.ante_type)
     }
@@ -790,6 +802,9 @@ use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
+use theta_postflop::kernel::CfrVariant;
+use theta_postflop::method::{Algorithm, Pio};
+use theta_runtime::choice::{self, Asked, Choice};
 use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
@@ -981,7 +996,7 @@ fn read_inputs(e: &mut Engine, a: &SolveArgs, fast: bool, seated: Option<&icm::S
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
     check_amounts(a)?;
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
+    let fast = a.thetas();
     // A file's spot is built from what the file has; a call's is filled in first (`resolved::of`), and built from that all the same.
     let of_a_file;
     let a = match &a.inputs {
@@ -1049,7 +1064,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if low_asked && asked == Some(Storage::Sixteen) {
         return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
     }
-    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, opened: a.opened, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto"), beside: cost.held, least: cost.building };
+    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, opened: a.opened, variant: choice::named(a.cfr_variant), beside: cost.held, least: cost.building };
     let storage::Plan { storage, bytes: mut need_bytes, reason: storage_reason, mut levers, mut levers_reason, mut lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, hold_mb)?;
     let compact_avg = storage == Storage::CompactAvg;
     // The compact tree, with sums (compact_avg) or without.
@@ -1337,7 +1352,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
 
 /// The stack the tree of `a` is built with.
 fn tree_stack(a: &SolveArgs) -> f64 {
-    if a.algorithm.as_deref().is_none_or(|x| x == "theta") { a.stack } else { tree_stack_of(a.stack) }
+    if a.thetas() { a.stack } else { tree_stack_of(a.stack) }
 }
 
 /// The stack UPI's `set_eff_stack` builds (whole chips; a stack below one chip as it is).
@@ -1464,8 +1479,6 @@ impl SolveArgs {
         in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &Default::default()).map(drop)))?;
         in_words("bets", bet_commands(&self.bets, cards).map(drop))?;
         in_words("allin_commit", allin_commit(&self.allin_commit).map(drop))?;
-        in_words("algorithm", self.algorithm.as_deref().map_or(Ok(()), weight::known))?;
-        in_words("cfr_variant", self.cfr_variant.as_deref().filter(|v| *v != "auto").map_or(Ok(()), |v| theta_postflop::kernel::CfrVariant::parse(v).map(drop)))?;
         in_words("storage", Storage::parse(self.storage.as_deref()).map(drop))?;
         in_words("mode", self.mode.as_deref().map_or(Ok(()), |m| crate::mode::Mode::parse(m).map(drop)))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
@@ -1538,7 +1551,7 @@ struct RunLimits {
 /// Seconds theta's estimate gives a solve of `a` to `accuracy` (the tree is counted, not built).
 fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     let mut e = Engine::new();
-    let isomorphic = set_up_tree(&mut e, a, a.algorithm.as_deref().is_none_or(|x| x == "theta"))?.isomorphic;
+    let isomorphic = set_up_tree(&mut e, a, a.thetas())?.isomorphic;
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
@@ -1552,7 +1565,7 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
 /// the first of crate::mode::SIMPLIFY_LEVELS that does (the last one if none does). Returns the arguments to
 /// solve and what was simplified (null: nothing).
 fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Value), String> {
-    if a.bets.is_none() && a.algorithm.as_deref().is_some_and(|x| x != "theta") {
+    if a.bets.is_none() && !a.thetas() {
         return Ok((a.clone(), Value::Null));
     }
     let accuracy = a.accuracy.unwrap_or(crate::mode::FAST_ACCURACY_PCT);

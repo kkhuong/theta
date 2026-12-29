@@ -14,6 +14,7 @@
 //! - [`file_notes`]: what a `.theta` file says beside its game: full or strategies only, the machines, changes of method;
 //! - [`stored`]: reading the parts of such a file, whoever made it;
 //! - [`words`]: such a file's words read into the structs that know them, an error with the place in it where they do not fit;
+//! - [`choice`]: settings that are one of a few words, as types;
 //! - [`fault`]: what an error means to a person (code, field, plain sentence, fix), beside its text;
 //! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
 //! - [`rules`]: switches of the game's rules, shared by the engines;
@@ -38,6 +39,7 @@ pub mod files;
 /// moved from theta-postflop on 2026-12-22, shared with theta-preflop).
 pub mod gpu_fault;
 pub mod fault;
+pub mod choice;
 pub mod gains;
 pub mod interrupt;
 pub mod jmath;

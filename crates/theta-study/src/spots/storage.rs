@@ -185,7 +185,7 @@ pub fn choose_levers(forced: Option<CompactLevers>, bytes: [u64; 4], limit_mb: f
 
 /// What a solve asks of its storage.
 #[derive(Clone, Copy, Debug)]
-pub struct Ask<'a> {
+pub struct Ask {
     /// The storage by name; None: automatic.
     pub asked: Option<Storage>,
     /// theta's kernel (Pio's algorithms take f32 only).
@@ -195,8 +195,8 @@ pub struct Ask<'a> {
     pub gpu_required: bool,
     /// A save being opened whose storage is `asked`: kept where it fits, else another that can hold its numbers. Some(averages).
     pub opened: Option<bool>,
-    /// The CFR variant by name; None: automatic.
-    pub variant: Option<&'a str>,
+    /// None: automatic.
+    pub variant: Option<theta_postflop::kernel::CfrVariant>,
     /// Held beside the tree in every storage (`bunching::Cost`), and the least any storage takes (the most before the tree is built).
     pub beside: u64,
     pub least: u64,
@@ -235,7 +235,7 @@ pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_
     let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers()?, levers_bytes.map(|b| (b + ask.beside).max(ask.least)), limit_mb);
     let compact_avg_bytes = memory(unmerged, est.hands, board_len, est.threads, estimate::Storage::CompactSums).total() + lock_bytes;
     // What the CPU can do in each storage with what comes afterwards. (DCFR+ where the call names no variant: the compact storages' own.)
-    let method = Method::Two(ask.variant.map_or(Ok(CfrVariant::DcfrPlus), CfrVariant::parse)?);
+    let method = Method::Two(ask.variant.unwrap_or(CfrVariant::DcfrPlus));
     let trust = matches!(after, After::TrustedRead(_));
     let can = |rows, sums| ask.fast && refusal(&support::Ask { rows, sums, method, locks: after.player().is_some(), trust, ..support::Ask::PLAIN }, Solver::Cpu).is_none();
     let options = Options {
