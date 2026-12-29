@@ -4,7 +4,8 @@
 //                                                   files Windows and a Mac wrote, opened on Linux)
 // A file that is in the folder already stays as it is.
 // Run once per format change, with the program from BEFORE the change, into a folder named by the day (docs/reference/saves.md). The files are
-// never written again: `tests/saved_files.rs` opens every folder for ever.
+// not written again (`tests/saved_files.rs` opens every folder), but where the format changed on purpose, which is not frozen: the hands before the flop
+// on 2026-12-29 (the seed and the ends' streets; `before-2026-12-29` has one of the refused ones).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -96,6 +97,7 @@ for (const [name, args] of [['3way-f32', river(3, { compress: false })], ['3way-
   ['4way-icm', { ...uneven, equity: { model: 'icm', payouts: [50, 30, 20], bounty: { type: 'progressive', bounties: [10, 20, 15, 5, 5] } }, others: [50] }],
   ['4way-nodelock', { ...uneven, locks: [{ line: '', player: 'A', strategy: { x: 'KK,QQ' } }] }],
   ['4way-turn', { ...river(4, {}), board: 'Kc Qd 7h 4s', bets: { turn: { bet: [50] }, river: { bet: [50] } }, cap: 1, iterations: 5 }],
+  ['3way-mccfr', river(3, { algorithm: 'mccfr', compress: false, isomorphism: false, mccfr_samples: 100, iterations: 10 })],
   ['3way-icm', { ...river(3, {}), equity: { model: 'icm', payouts: [50, 30, 20] }, others: [50, 250] }]]) {
   if (is(name, `${name}.theta`)) continue;
   call('postflop_solve_multiway', { ...args, save: `${name}.theta` });
@@ -124,6 +126,8 @@ const before = {
   'preflop-nodelock': { ...three, ...general, locks: [{ node: 0, action: 0, range: '22+' }], sampling: 'explore' },
   'preflop-leafnet': { ...three, ...general, postflop: { type: 'leafnet', rounds: 1, round_iterations: 2000, cache_dir: '' } },
   'preflop-turn-by-rule': { ...three, ...start, postflop: { type: 'basic' }, abstraction: 'strict,strict,relaxed', iterations: 500 },
+  // Every deal counted (the enumerated engine), since 2026-12-29.
+  'preflop-exact': { ...three, engine: 'enumerated', iterations: 40, equity: { model: 'icm', ...paid } },
 };
 for (const [name, args] of Object.entries(before)) {
   if (is(name, `${name}.theta`)) continue;
@@ -132,7 +136,7 @@ for (const [name, args] of Object.entries(before)) {
 }
 // (No report.theta: no operation saves a report, docs/reference/reports-parked.md.)
 // What the writing program reads from each.
-for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', ...Object.keys(before), 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', '4way-icm', '4way-nodelock', '4way-turn']) {
+for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', ...Object.keys(before), 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-mccfr', '3way-icm', '4way-icm', '4way-nodelock', '4way-turn']) {
   if (there.has(name)) continue;
   const about = JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
   const out = call(about.op, about.args);

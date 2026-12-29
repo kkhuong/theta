@@ -443,12 +443,12 @@ fn two_players() {
 
 #[test]
 fn three_players() {
-    strange("postflop_load_multiway", &["3way-f32.theta", "3way-16bit.theta", "3way-strategy16.theta", "3way-icm.theta"], json!({"threads": 1}), mangled::theta);
+    strange("postflop_load_multiway", &["3way-f32.theta", "3way-16bit.theta", "3way-strategy16.theta", "3way-icm.theta", "3way-mccfr.theta"], json!({"threads": 1}), mangled::theta);
 }
 
 #[test]
 fn before_the_flop() {
-    strange("load", &["preflop.theta"], json!({"full": true}), mangled::theta);
+    strange("load", &["preflop.theta", "preflop-exact.theta"], json!({"full": true}), mangled::theta);
 }
 
 #[test]
