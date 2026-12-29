@@ -105,7 +105,7 @@ Options:
       --runout <RUNOUT>
           With --board: later board cards ("2c" or "2c 5d") to show the later streets on
       --save <SAVE>
-          With --engine mc: write the solved hand to this .hrcz file
+          Write the solved hand to this file: .theta, or with --engine mc also .hrcz. `theta load` opens it without solving
       --tree <TREE>
           Tree: push-fold (default), or HRC's "simple" or "general" preflop configuration [default: push-fold] [possible values: push-fold, simple, general]
       --tree-settings <TREE_SETTINGS>
