@@ -44,7 +44,7 @@ pub(crate) fn note(solver: &mut Solver, before: usize, seconds: f64) {
 }
 
 /// Whether `path` is a `.theta` file of the enumerated engine.
-pub(crate) fn is_one(path: &str) -> bool {
+pub fn is_one(path: &str) -> bool {
     theta_save::native::is_theta_file(path) && std::fs::File::open(path).ok().and_then(|mut f| theta_save::native::Index::read(&mut f).ok()).is_some_and(|i| i.meta[theta_save::enumerated::KEY].is_object())
 }
 
@@ -101,9 +101,15 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
         return Ok(Output { json: json!({"settings": save.settings, "state": save.state, "enumerated": exact.words, "bytes": packed, "bytes_unpacked": unpacked, "nodes": nodes}), text });
     }
     let Opened { mut solver, settings, info } = open(&a.path)?;
+    // One decision alone (`node`): its entry of the whole answer.
+    let mut only = None;
     let nodes = match a.node {
         Some(id) if solver.nodes.get(id).is_none_or(|n| n.decision().is_none()) => return Err(format!("the file has {} nodes, and node {id} is no decision", solver.nodes.len())),
-        Some(id) => Some(serde_json::from_value(json!([solver.nodes[id].path_string()])).map_err(|e| e.to_string())?),
+        Some(id) => {
+            let path = solver.nodes[id].path_string();
+            only = Some(path.clone());
+            Some(serde_json::from_value(json!({"selected": path, "depth": 0})).map_err(|e| e.to_string())?)
+        }
         None => a.nodes.take(),
     };
     let view = ReportArgs { full: a.full, detail: std::mem::take(&mut a.detail), display: a.display.take(), nodes, plots: vec![], export: a.export.take(), pio_export: None, json_export: None };
@@ -126,6 +132,9 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
     }
     let mut out = report(&mut solver, &view, &[], &settings, cancelled)?;
     say_unsaved(unsaved, &mut out);
+    if let (Some(path), Some(nodes)) = (only, out.json["nodes"].as_array_mut()) {
+        nodes.retain(|n| n["path"] == path.as_str());
+    }
     out.json["settings"] = without_ours(&settings);
     out.json["file_info"] = info;
     Ok(out)
@@ -143,4 +152,18 @@ pub(super) fn say_unsaved(error: Option<String>, out: &mut Output) {
 pub(super) fn with_the_list(mut settings: Value, list: &theta_save::inputs::Inputs) -> Result<Value, String> {
     settings[KEY] = list.to_value()?;
     Ok(settings)
+}
+
+/// What the arguments `hand_config` makes of such a file are without: they solve the setup, not the solve.
+pub(super) fn beyond_the_setup(path: &str) -> Vec<String> {
+    let index = std::fs::File::open(path).ok().filter(|_| theta_save::native::is_theta_file(path)).and_then(|mut f| theta_save::native::Index::read(&mut f).ok());
+    let Some(words) = index.map(|i| i.meta[theta_save::enumerated::KEY].clone()).filter(Value::is_object) else { return vec![] };
+    let mut out = vec![format!("the file holds a finished solve ({} iterations): \"load\" shows it without solving; these arguments solve the hand again from the start", words["iterations"])];
+    if words["nodelocks"].as_array().is_some_and(|l| !l.is_empty()) {
+        out.push("the file's nodelocks are not in these arguments".into());
+    }
+    if !words["player_models"].is_null() {
+        out.push("the file's player models are not in these arguments".into());
+    }
+    out
 }

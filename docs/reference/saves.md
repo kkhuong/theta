@@ -121,6 +121,10 @@ hand or a report is saved again. Damaged ones are said and close nothing. No ope
   Its EVs, accuracy and gains are Theta's own measure, in payout units under ICM and bounties (until 2026-12-26 such a spot showed chips as payouts, an accuracy of
   several hundred % of the pot and no gain).
 
+**A hand of the enumerated engine** (push/fold and other preflop trees with every deal counted; [theta-format.md](theta-format.md), `enumerated`) goes on exactly: `load` with `iterations` or `steps` gives the answer the first call
+would have given with as many more, to the bit, on the same device (the GPU's three-way sums are not the CPU's to the bit). `crates/theta-api/tests/exact_saves.rs` compares both for every payoff, bunching, nodelocks,
+player models and trust the read, and changes every setting of the file alone.
+
 ## A spot's own file, read back in the same session
 
 Set aside for want of memory, or copied for a ladder, a spot is still its user's running spot. The file says nothing of the machine, so `opening::read_back` takes that from the open spot:

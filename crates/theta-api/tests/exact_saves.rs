@@ -307,6 +307,17 @@ fn what_cannot_be_saved_or_read_says_so() {
     if let Some(d) = apart(a, &b, String::new()) {
         panic!("json_export: {d}");
     }
+    // One decision, some of them, and with `lazy`: each its entry of the whole answer.
+    let whole = load(&path);
+    let entry = |p: &Value| whole["nodes"].as_array().unwrap().iter().find(|n| n["path"] == *p).unwrap().clone();
+    let one = call("load", &with(json!({"path": path, "node": 1}), VIEW())).unwrap();
+    assert_eq!(one["nodes"], json!([entry(&one["nodes"][0]["path"])]));
+    let few = call("load", &with(json!({"path": path, "lazy": true, "nodes": {"depth": 1}}), VIEW())).unwrap();
+    assert!(few["nodes"].as_array().unwrap().iter().all(|n| *n == entry(&n["path"])) && few["ev"] == whole["ev"]);
+    // The setup alone, for a form: it says that the solve is in the file.
+    let setup = call("hand_config", &json!({"path": path})).unwrap();
+    assert_eq!(setup["nash"]["engine"], "enumerated");
+    assert!(setup["notes"].to_string().contains("finished solve"), "{}", setup["notes"]);
 }
 
 #[test]

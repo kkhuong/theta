@@ -127,6 +127,9 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
     theta nash --stacks 2500,2500,2500,2500 --blinds 100,50,10 --ante-type regular --help    # all options
 
 - **Push/fold** (default): the exact enumerated engine, up to three players per pot.
+- **Saved and opened:** `save` (CLI `--save hand.theta`) keeps every number of the solve, whatever the payoffs, nodelocks or player
+  models; `load` (`theta load hand.theta`) shows it as the call did without solving, and `--iterations N` goes on as if it had
+  never been closed. An `.hrcz` cannot hold such a hand.
 - **The bunching effect** (`bunching`, CLI `--bunching`; enumerated engine; since 2026-12-22): the players who folded
   before a showdown did not fold random hands. They fold mostly weak hands (low cards, few aces), so the players
   still in hold aces and broadways a little more often, and the board brings high cards a little more often. With
@@ -2202,7 +2205,8 @@ More on Preflop:
 **Open and Save** (Preflop and Postflop, buttons in the spot header). Save writes theta's own format (`.theta`) by
 default: the dialog offers HRC's `.hrcz` too for a preflop hand and, for `.theta`, the precision (Exact f32: everything, solves on after opening; Small strategy16:
 the average strategies in 16 bits, several times smaller, for viewing). A bare file name is in the theta folder. A
-push/fold (enumerated) preflop solve is saved as its setup (`.json`), which solves again in seconds. Open takes
+push/fold (enumerated) preflop solve is saved whole as `.theta`: it opens at once with the same numbers and solves on; or as
+its setup only (`.json`), which solves again. Open takes
 `.theta`, `.hrcz`, `.hrcv` (HRC's viewer save), and a recent file from the list: a preflop hand opens on
 Preflop and a postflop tree on Postflop, and a multiway `.theta` on the 3-way page, whichever page
 you opened it from. The Sims home lists the recent files under Continue. The format and precision

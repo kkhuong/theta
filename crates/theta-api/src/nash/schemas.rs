@@ -326,7 +326,7 @@ pub(super) fn nash_schema() -> Value {
             },
             "save": {
                 "type": "string",
-                "description": "Monte Carlo: write the solved hand to this file: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert)."
+                "description": "Write the solved hand to this file. Monte Carlo: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). Enumerated engine: .theta / no extension only, with every number of the solve: load shows it as this call does, without solving, and goes on from it."
             },
             "full": {
                 "type": "boolean", "default": false,
@@ -397,15 +397,15 @@ pub(super) fn saved_schema() -> Value {
         "required": ["path"],
         "additionalProperties": false,
         "properties": {
-            "path": {"type": "string", "description": "A .hrcz file (HRC's \"complete save\" of a Monte Carlo hand), a .theta file (the same in theta's format) or a .hrcv file (its \"viewer save\", which can be shown but not sampled)."},
-            "iterations": {"type": "integer", "default": 0, "description": "Deals to sample on top of what the file has."},
+            "path": {"type": "string", "description": "A .hrcz file (HRC's \"complete save\" of a Monte Carlo hand), a .theta file (the same in theta's format, or a hand of the enumerated engine, shown as nash showed it) or a .hrcv file (its \"viewer save\", which can be shown but not sampled)."},
+            "iterations": {"type": "integer", "default": 0, "description": "Deals to sample on top of what the file has; for a hand of the enumerated engine, iterations to run from where it stopped."},
             "threads": {"type": "integer", "default": 0, "description": "1 gives a repeatable run, 0 uses every core."},
             "sampling": {"enum": ["plain", "explore", "pruned"], "description": "Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else pruned."},
             "runouts": {"type": "integer", "minimum": 1, "description": "As for nash: boards each showdown is valued over. Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else 8."},
             "rng_state": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
             "seed": {"type": "integer", "default": 1},
             "full": {"type": "boolean", "default": false, "description": "As for nash."},
-            "save": {"type": "string", "description": "Write the hand, with the added deals, to this file: .hrcz, or .theta / no extension for theta's format."},
+            "save": {"type": "string", "description": "Write the hand, with what this call added, to this file: .hrcz (Monte Carlo only), or .theta / no extension for theta's format."},
             "raw": {
                 "type": "boolean", "default": false,
                 "description": "Return the file's settings, state and nodes with their stored numbers, unprocessed."

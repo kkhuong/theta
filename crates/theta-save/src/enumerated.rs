@@ -270,13 +270,8 @@ impl Save {
     pub fn enumerated_solver(&self) -> Result<(Solver, Vec<String>), String> {
         let exact = self.enumerated.as_ref().ok_or("a hand of the Monte Carlo engine")?;
         let list = Inputs::among(&self.settings)?.ok_or("the file has no list of what the hand is built from")?;
-        let Engine::Enumerated(kind, folded) = list.engine()? else { return Err("a hand of the Monte Carlo engine".into()) };
-        let (setup, model) = list.hand()?;
         let damaged = |e: String| said::file_unreadable("This file").text(e);
-        let (known, mut told) = crate::next_hands::of_the_hand(self, &setup, &model);
-        let from_the_file = known.is_some();
-        let mut solver = theta_preflop::fgs::known::with_known(known, || Solver::from_tree(setup, model, &self.tree()?, kind, folded))
-            .map_err(|e| format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"))?;
+        let (mut solver, from_the_file, mut told) = crate::setup::enumerated_of_a_file(&list, self)?;
         let here = fingerprint::of_enumerated(&solver, &self.settings[inputs::KEY]);
         if self.settings[inputs::FINGERPRINT].as_str() != Some(&here) {
             return Err(theta_runtime::answers::another("hand", &here, &self.settings[inputs::FINGERPRINT]));

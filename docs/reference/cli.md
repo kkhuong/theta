@@ -54,6 +54,7 @@ heads-up `SB, BB`), and `--blinds big,small,ante` (0 for none; above 0 with `--a
     --device auto|cpu|gpu|gpu_only         # the engine's GPU part and, with --fgs, the simulated hands (docs/USAGE.md, "On the GPU")
     --engine mc [--threads N] [--postflop basic|general] [--abstraction default|classes|N|f,t,r]
                 [--save hand.hrcz]              the Monte Carlo engine, see below
+                [--save hand.theta]             either engine: opened by theta load without solving
     --board As9c7h --start 'R250, C' --range '..' --range '..'   with --engine mc --postflop: solve from the flop on
     --frequency-lock '0|-1,0.3,-1'            with --engine mc: steer a decision's action frequencies
     --export-html out.html [--export-node PATH] [--export-action 1] [--export-title ..]
@@ -68,7 +69,7 @@ heads-up `SB, BB`), and `--blinds big,small,ante` (0 for none; above 0 with `--a
     --estimate-only                           with --engine mc: the memory the run will need (tree and lookup tables), decisions per street, HRC's own estimate for reference; nothing solved
     --progress                                with --engine mc: the sampling's progress on standard error (with --target-ci HRC's status line and ETA)
 
-    theta load hand.hrcz [--iterations N] [--save out.hrcz] [--raw]    # open an HRC save file (.hrcz or .hrcv)
+    theta load hand.hrcz [--iterations N] [--save out.hrcz] [--raw]    # open a saved hand (.theta, .hrcz or .hrcv)
     theta load hand.hrcz --show-open 'R250' --show-depth 2      # only part of the tree (also --show-selected, --summary-only; nash too)
     theta subtree-from hand.hrcz --node 'R250, C' --board As9c7h --postflop basic
                                               # a postflop calculation from a decision of a saved hand

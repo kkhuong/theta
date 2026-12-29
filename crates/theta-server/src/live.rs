@@ -36,7 +36,7 @@
 //!   operation reads the hand.
 //! * `POST /api/live/<id>/result` with `load`'s arguments that change nothing (and
 //!   `check_branch`): what `load` shows; during a run, the hand between two chunks of deals.
-//! * `POST /api/live/<id>/save` with `{"path", "viewer"}` (default: the working file) writes it.
+//! * `POST /api/live/<id>/save` with `{"path", "viewer"}` (default: the working file; a hand of the enumerated engine has none and needs a `.theta` path) writes it.
 //!
 //! Other operations take `"path": "live:<id>"` for the hand of such a session.
 //!

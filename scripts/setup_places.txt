@@ -83,7 +83,7 @@ crates/theta-study/src/spots.rs | bunching | 1 | own | .cfr: parked, its weights
 crates/theta-study/src/spots.rs | game | 1 | own | .cfr: parked, a tree of its own
 crates/theta-study/src/spots.rs | payoffs | 3 | own | .cfr: parked
 crates/theta-study/src/spots.rs | rake | 1 | own | .cfr: parked
-crates/theta-save/src/setup.rs | hand | 3 | setup | a new hand of either engine, from the list its file holds
+crates/theta-save/src/setup.rs | hand | 4 | setup | a new hand of either engine, from the list its file holds
 crates/theta-save/src/setup.rs | bunching | 1 | setup | who folded, as the list says
 crates/theta-save/src/inputs.rs | table | 1 | setup | the list read back
 crates/theta-hrc/src/lib.rs | hand | 1 | setup | a file's hand with the tree it has, from the same list

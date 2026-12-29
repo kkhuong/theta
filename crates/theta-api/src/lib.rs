@@ -26,6 +26,7 @@ mod library;
 mod linestats;
 mod mode;
 mod nash;
+pub use nash::exact::is_one as is_enumerated_file;
 pub mod play;
 mod play_ops;
 mod study_ops;

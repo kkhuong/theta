@@ -196,7 +196,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `frequency_locks` | array of object |  | `[]` | Monte Carlo engine: HRC's "frequency lock". Makes a player take the actions of one decision with given overall frequencies (over all hands), choosing the hands itself. Applied after lock_after deals, like locks; the node starts learning anew. |
 | `subtree` | object |  |  | Monte Carlo engine with postflop betting: HRC's "postflop calculation". Solves the hand from the flop, turn or river on, on a given board, each player holding a given range. The hand is the one of the other arguments (stacks before the hand, blinds, equity model) after the actions in start, so pot and remaining stacks follow from them: for a 6 bb pot with 97 bb behind heads-up give stacks of 100 bb and start "R3, C". Decisions on the board's street are returned per hand; those of later streets as overall frequencies unless runout names the cards. |
 | `lock_reset` | "none" \| "sums" \| "all" |  | `"none"` | Monte Carlo, after the locks are applied: keep everything learned so far (none, as HRC does on locking), forget the average strategies (sums) or those and the regrets (all); the last two are HRC's reset commands. |
-| `save` | string |  |  | Monte Carlo: write the solved hand to this file: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). |
+| `save` | string |  |  | Write the solved hand to this file. Monte Carlo: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). Enumerated engine: .theta / no extension only, with every number of the solve: load shows it as this call does, without solving, and goes on from it. |
 | `full` | boolean |  | `false` | Also return the frequency of every hand class for every action, and the end nodes with final stacks and equities. |
 | `trace` | integer |  | `0` | With full: strategies after each of the first N iterations. |
 | `export` | object |  |  | Also export a decision's range as HRC's range view does ("Export" there). With the Monte Carlo engine the EV is the one the node has sampled for the action, against its first action, and n/a for a hand never dealt there. A decision after the flop (of a whole hand with board, or of a postflop calculation) is exported in this port's own layout, HRC's export being broken there: csv has a line per combo on the board (Hand,Class,Reach,Strategy,Played,EV), html the 13x13 table as a summary per hand class, each combo weighted by how often the player arrives with it. |
@@ -662,15 +662,15 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `path` | string | yes |  | A .hrcz file (HRC's "complete save" of a Monte Carlo hand), a .theta file (the same in theta's format) or a .hrcv file (its "viewer save", which can be shown but not sampled). |
-| `iterations` | integer |  | `0` | Deals to sample on top of what the file has. |
+| `path` | string | yes |  | A .hrcz file (HRC's "complete save" of a Monte Carlo hand), a .theta file (the same in theta's format, or a hand of the enumerated engine, shown as nash showed it) or a .hrcv file (its "viewer save", which can be shown but not sampled). |
+| `iterations` | integer |  | `0` | Deals to sample on top of what the file has; for a hand of the enumerated engine, iterations to run from where it stopped. |
 | `threads` | integer |  | `0` | 1 gives a repeatable run, 0 uses every core. |
 | `sampling` | "plain" \| "explore" \| "pruned" |  |  | Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else pruned. |
 | `runouts` | integer |  |  | As for nash: boards each showdown is valued over. Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else 8. |
 | `rng_state` | array of integer |  |  |  |
 | `seed` | integer |  | `1` |  |
 | `full` | boolean |  | `false` | As for nash. |
-| `save` | string |  |  | Write the hand, with the added deals, to this file: .hrcz, or .theta / no extension for theta's format. |
+| `save` | string |  |  | Write the hand, with what this call added, to this file: .hrcz (Monte Carlo only), or .theta / no extension for theta's format. |
 | `raw` | boolean |  | `false` | Return the file's settings, state and nodes with their stored numbers, unprocessed. |
 | `runout` | string |  |  | For a postflop calculation: later board cards ("2c" or "2c 5d") to show the decisions of later streets on, as nash's subtree.runout. |
 | `node` | integer |  |  | Return only the node with this id (0 = root), read through the file's index without loading the rest, as HRC's viewer does. |
@@ -809,7 +809,7 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `rng_state` | array of integer |  |  | Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run. |
 | `seed` | integer |  | `1` | For the random partial updates of cfr_plus. |
 | `full` | boolean |  | `false` | Also return the frequency of every hand class for every action, and the end nodes with final stacks and equities. |
-| `save` | string |  |  | Monte Carlo: write the solved hand to this file: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). |
+| `save` | string |  |  | Write the solved hand to this file. Monte Carlo: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). Enumerated engine: .theta / no extension only, with every number of the solve: load shows it as this call does, without solving, and goes on from it. |
 | `target_ci` | number |  |  | Monte Carlo: HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | Monte Carlo: also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |

@@ -25,6 +25,11 @@ const FORMATS = {
     ['theta', 'theta (.theta)', 'theta\'s own format: the whole hand, about a quarter of the size of a .hrcz, opens a node without reading the rest.'],
     ['hrcz', 'HRC (.hrcz)', 'HRC\'s complete save: opens in HRC; about 4x larger.'],
   ],
+  // A push/fold or other enumerated solve: HRC's format has no place for its results.
+  preflop_exact: [
+    ['theta', 'theta (.theta)', 'The whole solve: opens at once with the same numbers and can be solved further.'],
+    ['json', 'Setup (.json)', 'Only the setup (HRC\'s hand config): opening it solves the spot again.'],
+  ],
   postflop: [
     ['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the locks; exact, can be solved further.'],
   ],
@@ -90,7 +95,7 @@ async function desktopSave({ kind, name, title, format: fixed = null }) {
     const ok = await dialog({ title, width: 440, body: [fmtSeg ? field('Format', fmtSeg) : null, precRow], buttons: [['Cancel', null], ['Save…', true, 'primary']] });
     if (!ok) return null;
   }
-  const path = await desktop.savePanel({ kind, format, name: splitPath(name).name || name, title });
+  const path = await desktop.savePanel({ kind: kind.split('_')[0], format, name: splitPath(name).name || name, title });
   if (!path) return null;
   if (!fixed) store.set(`app.saveFormat.${kind}`, format);
   if (format === 'theta' && precise) store.set('app.savePrecision', precision);
@@ -319,7 +324,8 @@ export async function openFile(path, { openSpot, startSolve, entry }) {
   if (ext === 'hrcz' || ext === 'theta' || ext === 'hrcv') {
     const cfg = await run('hand_config', { path });
     const spot = spotFromArgs(cfg.nash, entry?.name || stem, path);
-    spot.engine = 'monte_carlo';
+    // An enumerated hand's own file is opened whole, no iteration run; HRC's formats hold Monte Carlo hands only.
+    if (ext !== 'theta') spot.engine = 'monte_carlo';
     spot.open = path;
     if (entry?.form) spot.form = entry.form;
     startSolve(spot);

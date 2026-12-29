@@ -44,3 +44,15 @@ pub fn enumerated(list: &Inputs, script: Option<&Rules>, seed: u64) -> Result<So
     solver.set_bunching(folded)?;
     Ok(solver)
 }
+
+/// The hand of a file of the enumerated engine on the file's own tree, before its numbers are in it; whether FGS's values of the next hands came from the
+/// file, and what is said where they could not.
+pub(crate) fn enumerated_of_a_file(list: &Inputs, save: &crate::Save) -> Result<(Solver, bool, Vec<String>), String> {
+    let Engine::Enumerated(kind, folded) = list.engine()? else { return Err("a hand of the Monte Carlo engine".into()) };
+    let (setup, model) = list.hand()?;
+    let (known, told) = crate::next_hands::of_the_hand(save, &setup, &model);
+    let from_the_file = known.is_some();
+    let solver = theta_preflop::fgs::known::with_known(known, || Solver::from_tree(setup, model, &save.tree()?, kind, folded))
+        .map_err(|e| format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"))?;
+    Ok((solver, from_the_file, told))
+}

@@ -145,7 +145,7 @@ Filled in by: **C** the call, as it is; **D** a default of Theta's where the cal
 | `version` | 1: of this list | T |
 | `poker_game`, `betting` | the cards: "holdem"; how bets are made: "no_limit". One value each today; a file with another is of a game this Theta does not solve, and says which, before anything else of the list is read. In the `fingerprint` | T |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced). The file decides, not the program that opens it | D |
-| `algorithm` | "monte_carlo". ("fictitious_play", "cfr_plus": the enumerated engine, whose hands are built from the same list and saved in no file) | D |
+| `algorithm` | "monte_carlo"; "fictitious_play", "cfr_plus": the enumerated engine (every deal counted), whose numbers are under `enumerated` below | D |
 | `table.stacks` | by seat, chips, before blinds and antes | C |
 | `table.big_blind`, `.small_blind`, `.ante`, `.splash` | chips; `splash`: dead money in the pot before the deal. An ante of null is refused | C; D: `splash` (0) |
 | `table.ante_type` | "every_player"; the big blind for all: "big_blind_ante_first", "big_blind_blind_first" (which of the two is paid first by a short stack). Null where there is no ante, now or at FGS's next level, and nobody named the big blind for it; with an ante, null is refused | C |
@@ -163,7 +163,7 @@ Filled in by: **C** the call, as it is; **D** a default of Theta's where the cal
 | `folded_cards` | "dealt": everybody has cards. (Enumerated engine: "drawn" from the folding ranges, "in_the_deck") | D |
 | `flop_values` | null: a flop is worth what the tree plays. Else "realization" or "leafnet" (`type`): `rounds`, `round_iterations` (deals), `nodelocks_in_rounds`, `flops`, `bets` (% of the pot), `target_pct` (% of the pot), `accuracy_of` (as in a postflop file's `target`; left out where it is "mean gain", so that Theta from before 2026-12-28 opens the file), `max_iterations`, `min_frequency` (share of the deals), `floor` (weight), `damping`, `max_spots`, `smooth`, `average`, `icm`, `tournament`, `three_way`, and the leaf `nets` (null: none): `of_two` (null, or `name`: "chip", "tournament", "icm", and `fingerprint`), `of_three` (the same; `name`: "chip") | C, D; `nets`: T |
 
-**The tree itself is in the file** and is what opens, with branches added since; `tree` says what it was grown from. **Trust the read** (a player model) is for the enumerated engine: no file holds it.
+**The tree itself is in the file** and is what opens, with branches added since; `tree` says what it was grown from. **Trust the read** and player models are for the enumerated engine: `enumerated` below.
 
 **The checksum of the card groups.** A strategy is kept by the number of its group: other groups under the same numbers would give every number to other hands. A table's name is the SHA-256 of its numbers in HRC's layout (per canonical board in ascending order the group of each hand without a
 card of the board, 16 bits, little-endian), checked when it is loaded; `checksum` (a calculation from a later street) is the SHA-256 over every street from the first on, every board that can come (later cards ascending), every player who can still act and every hand: the group, 32 bits, little-endian, -1 for
@@ -187,6 +187,26 @@ a hand the board blocks. A file made with others is refused in words. The tables
 The frame, per hand in 64-bit little-endian words: players, 1 where nobody posts the small blind, the number of words of the bounties; the stacks (i64, parts of a chip); the bounties (f64: none, one amount, or one per seat and the factor); the values (f64). As byte planes: every first byte of the words, then every second, ...
 Only the hands right after this one are there: nothing asks for a later one once they are known. They are used where `worked_out_from` is what this Theta would work them out from, whatever computed them (processor or GPU); else, or where they are damaged, they are worked out again and `file_info.notes` says so and why.
 A file without them opens as ever and has them once it is saved again. An older Theta opens a file with them, names the field (`file_info.not_known_here`) and works them out. A viewer save and an `.hrcz` have none.
+
+**A hand of the enumerated engine** (`enumerated`, at the top of the file's words; absent: a hand of the Monte Carlo engine). List, tree, fingerprint, summary, notes and `next_hands` are those of every hand before the flop; no node
+has a record. All numbers of the solve lie in frames of their own in double precision: such a file answers as the solve did and goes on as if it had never been closed, to the bit.
+
+| Field of `enumerated` | What |
+|---|---|
+| `iterations` | done, also those before the file |
+| `accuracy` | `gains`: by seat, what the best response gains (unit of `state.eqpre`); `largest_gain`; `accuracy_of`: "largest gain". A solve of this engine runs its iterations out: there is no target |
+| `nodelocks` | words: `line` of each decision with a nodelock, `actions` by their place. The locks themselves are in the numbers |
+| `trusted_read` | null, or `trust` (0 to 1) and `seats` (places in the list). The reads and the free strategies are in the numbers |
+| `player_models` | null, or what the answer says under `models`: per seat `kind` and evidence, per decision what was used. The name of a model somebody made is not in a file ("player model") |
+| `at`, `frames` | the place of the first frame; per frame its length and that unpacked: a million bytes of 64-bit little-endian words as byte planes, one zstd frame each |
+| `sha256` | of the list, the fingerprint, `state`, the words above and the frames: a setting changed alone, or another hand's numbers, are refused |
+
+`state.eqpost` is each seat's EV. The order of the words is that of `theta-preflop/src/nash/state.rs`, which writes and reads them in one walk: the algorithm's own state (iteration, step or decay, the generator of "cfr_plus"), the trusted
+read, then node by node, each before its children: of a decision its strategy, nodelocks, step state or regrets, read and free strategy, the folded players' weights; of an end its values, the running sums of how often it is reached and
+the folded ranges its table was made from. The sums are stored because every iteration adds its changes to them: added up again from the strategies they differ in the last bits. Opening compares the ends, the starting values, the EVs and the
+gains with what this Theta works out; a difference over a millionth is said with both numbers, and the file's stay. A file with a tree script's tree opens; the script is not in it.
+Such a file has one precision. An `.hrcz` cannot hold it, and operations that walk the records of a Monte Carlo hand (`line_stats`, `bunching`, self-play, a postflop calculation) refuse it by name; `load`, live sessions, `pio_export`, `json_export`,
+`convert` to `.theta`, `hand_config` and `bubble_factors` read it. The continuation model's table is worked out again on opening (it follows from the list).
 
 ## What cannot be changed later
 
