@@ -208,7 +208,7 @@ fn refusals(ask: &Ask, on: Solver) -> Vec<Reason> {
             (players != 2, A::Players, "this engine takes two players"),
             (sixteen && locks, A::Storage, NO_LOCKS_IN_16_BITS),
             (trust && !(f32s && sums), A::Storage, TRUST_NEEDS_SUMS),
-            ((compact || !sums) && !v.clips_regrets(), A::Method, &format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", v.name())),
+            ((compact || !sums) && !v.clips_regrets(), A::Method, &format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory), not {}", v.name())),
         ]),
         (Method::Two(v), S::MetalSubtree | S::MetalBreadth | S::Cubecl | S::Split) => those(&[
             (players != 2, A::Players, "this engine takes two players"),

@@ -374,12 +374,15 @@ impl Algorithm {
             "sapcfr+" | "sapcfr_plus" => Algorithm::SapcfrPlus,
             "apcfr+" | "apcfr_plus" => Algorithm::ApcfrPlus,
             "apdcfr+" | "apdcfr_plus" => Algorithm::ApdcfrPlus,
-            a => return Err(format!("unknown algorithm '{a}' (dcfr, dcfr-g3, dcfr-g4, dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr)")),
+            a => return Err(format!("unknown algorithm '{a}' ({}; research methods: {})", Self::SHOWN.join(", "), crate::kernel::RESEARCH_METHODS)),
         })
     }
 
     /// The API's names.
     pub const NAMES: [&'static str; 13] = ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "cfr+", "dcfr+", "pcfr+", "sapcfr+", "apcfr+", "apdcfr+", "linear", "vanilla", "mccfr"];
+
+    /// Those menus, schemas and errors name; the others are research methods (as `CfrVariant::SHOWN`).
+    pub const SHOWN: [&'static str; 7] = ["dcfr", "dcfr-g3", "dcfr-g4", "cfr+", "dcfr+", "vanilla", "mccfr"];
 
     /// The API's name of this one, which `parse` reads back: what a file says.
     pub fn name(self) -> &'static str {

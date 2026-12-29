@@ -3,8 +3,8 @@
 //
 // A setting: { key, arg, group, label, kind, def, help, ... }
 //   key      the form's field; arg: the API's name ("table.ante"), also the field's data-arg
-//   kind     'text', 'num' (unit, min, max, int, scale: sent as value x scale), 'select' (options [[value, label, tooltip, off?]],
-//            off(f): why this choice cannot be taken), 'grid' (rows, cols: an object row -> col -> text; colOff: why a column does not count), 'json' (text)
+//   kind     'text', 'num' (unit, min, max, int, scale: sent as value x scale), 'select' (options [[value, label, tooltip, off?, hidden?]],
+//            off(f): why this choice cannot be taken; hidden: a fifth, true: not in the menu unless it is the value), 'grid' (rows, cols: an object row -> col -> text; colOff: why a column does not count), 'json' (text)
 //   def      the value that sends nothing: the server's own default; `defText(f)` names it where it is blank
 //   help     one line: what it does and what it costs
 //   off(f)   why the setting has no effect or is refused with another one here ('' when it works); it is not sent then
@@ -35,6 +35,9 @@ export function isChanged(s, f) {
   if (s.step && Number(v) === stepOf(blindOf(f))) return false;
   return blank(v) ? !blank(s.def) : String(v) !== String(s.def);
 }
+
+/** The choices of a menu that holds `v`: a hidden one (it still works, nobody is offered it) only where it is the one chosen. */
+export const menuOf = (s, v) => s.options.filter((o) => !o[4] || String(o[0]) === String(v));
 
 /** Why a setting does not count here: its own reason, or its choice's; '' when it works. */
 export const reasonOff = (s, f) => (s.off && s.off(f)) || '';

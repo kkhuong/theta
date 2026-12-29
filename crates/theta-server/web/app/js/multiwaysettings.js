@@ -65,7 +65,9 @@ export const MULTIWAY_SETTINGS = [
   { key: 'device', arg: 'device', group: 'device', label: 'Solve on', kind: 'select', def: 'auto', how: true,
     options: [['auto', 'Auto', 'The one measured fastest on this computer; the result says when it was not measured'], ['cpu', 'CPU'], ['gpu', 'GPU', 'What it cannot solve goes to the CPU; the result says why']], help: 'The GPU takes three players' },
   { key: 'algorithm', arg: 'algorithm', group: 'how', label: 'Algorithm', kind: 'select', def: 'dcfr', how: true,
-    options: [['dcfr', 'DCFR'], ['dcfr-pf', 'DCFR, postflop-solver\'s'], ['cfr+', 'CFR+'], ['dcfr+', 'DCFR+'], ['pcfr+', 'PCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['linear', 'Linear'], ['vanilla', 'CFR'], ['mccfr', 'Sampled deals (MCCFR)', 'Deals cards at random: starts on trees too big for the others, never as accurate']],
+    options: [['dcfr', 'DCFR'], ['cfr+', 'CFR+'], ['dcfr+', 'DCFR+'], ['vanilla', 'CFR'], ['mccfr', 'Sampled deals (MCCFR)', 'Deals cards at random: starts on trees too big for the others, never as accurate'],
+      // Research methods (docs/reference/research-methods.md): not in the menu, a spot solved with one keeps it.
+      ...[['dcfr-pf', 'DCFR, postflop-solver\'s'], ['pcfr+', 'PCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['linear', 'Linear']].map(([v, l]) => [v, l, null, null, true])],
     help: 'How iterations are weighted. The default was the fastest measured' },
   { key: 'samples', arg: 'mccfr_samples', group: 'how', label: 'Deals an iteration', kind: 'num', def: '', min: 100, max: 1e8, int: true, how: true, defText: () => '10,000', off: (f) => (f.algorithm !== 'mccfr' ? 'only with sampled deals' : ''), help: 'Per player; more are slower and steadier' },
   { key: 'isomorphic', arg: 'isomorphism', group: 'how', label: 'Merge equal suits', kind: 'select', def: 'on', how: true, options: onOff('On', 'Off'), ...bool('isomorphism'),

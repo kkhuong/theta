@@ -11,7 +11,7 @@
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
 import { h, select, button } from './ui.js';
-import { changedOf, defaultsOf, idleOf, isChanged, problemOf, reasonOff } from './advancedmodel.js';
+import { changedOf, defaultsOf, idleOf, isChanged, menuOf, problemOf, reasonOff } from './advancedmodel.js';
 
 /** Sections opened on this page visit stay open when a form is drawn again. */
 const opened = new Set();
@@ -100,7 +100,7 @@ function settingField(s, form, set) {
   let control;
   let inputs;
   if (s.kind === 'select') {
-    control = select(s.options.map(([v, l]) => [v, l]), value(), (v) => set(v), { label: s.label });
+    control = select(menuOf(s, value()).map(([v, l]) => [v, l]), value(), (v) => set(v), { label: s.label });
     inputs = [control];
   } else if (s.kind === 'grid') {
     const cell = (r, c, rl, cl) => {
@@ -137,6 +137,11 @@ function settingField(s, form, set) {
       control.setAttribute('aria-label', `${s.label} (${unitText(f)})`);
       control.removeAttribute('max');
     }
+    const menu = s.kind === 'select' ? menuOf(s, v) : null;
+    if (menu && menu.map((o) => String(o[0])).join() !== [...control.options].map((o) => o.value).join()) {
+      control.replaceChildren(...menu.map(([x, l]) => h('option', { value: x }, l)));
+      control.value = v ?? '';
+    }
     for (const i of inputs) {
       i.disabled = !!off || !!(i.dataset.col && (s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f)));
       const now = i.dataset.row ? v?.[i.dataset.row]?.[i.dataset.col] ?? '' : v ?? '';
@@ -146,7 +151,7 @@ function settingField(s, form, set) {
     if (s.kind === 'num' || s.kind === 'text') control.placeholder = s.blank ?? s.defText?.(f) ?? '';
     let choice = '';
     if (s.kind === 'select') {
-      s.options.forEach(([, l, , no], i) => { const why = no?.(f) || ''; const o = control.options[i]; o.disabled = !!why; o.textContent = why ? `${l} (${why})` : l; });
+      menu.forEach(([, l, , no], i) => { const why = no?.(f) || ''; const o = control.options[i]; o.disabled = !!why; o.textContent = why ? `${l} (${why})` : l; });
       const o = s.options.find((x) => String(x[0]) === String(v));
       choice = o?.[2] || '';
     }
@@ -161,7 +166,7 @@ function settingField(s, form, set) {
     err.textContent = wrong;
     for (const i of inputs) if (wrong) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
   }
-  return { s, el, refresh, words: `${s.label} ${s.help} ${s.arg} ${(s.options || []).map((o) => o[1]).join(' ')} ${(s.cols || []).map((c) => c[1]).join(' ')}`.toLowerCase() };
+  return { s, el, refresh, words: `${s.label} ${s.help} ${s.arg} ${(s.options ? menuOf(s, value()) : []).map((o) => o[1]).join(' ')} ${(s.cols || []).map((c) => c[1]).join(' ')}`.toLowerCase() };
 }
 
 function focusField(el) {

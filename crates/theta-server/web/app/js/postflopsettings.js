@@ -19,7 +19,9 @@ const LAST_ITERATE = ['dcfr+', 'pcfr+', 'pdcfr+', 'sapcfr+', 'apcfr+', 'apdcfr+'
 /** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). */
 export const AVERAGING = [['', 'Automatic', 't⁴ on turns and on flops with an SPR of 1 or more; t² on flops with an SPR under 1 and on rivers; DCFR+ with low memory and compact storage'],
   ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
-const variantOff = (v) => (f) => ((lastIterate(f) || f.storage === 'compact_avg') && !LAST_ITERATE.includes(v) ? 'low memory and compact storage need DCFR+ or a CFR+ kind' : '');
+/** Research methods (docs/reference/research-methods.md): not in the menu, a spot solved with one keeps it. */
+const RESEARCH = [['dcfr-pf', 'DCFR, postflop-solver\'s'], ['linear', 'Linear'], ['pcfr+', 'PCFR+'], ['pdcfr+', 'PDCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['sapdcfr+', 'SAPDCFR+'], ['iro-prm+', 'IRO-PRM+']];
+const variantOff = (v) => (f) => ((lastIterate(f) || f.storage === 'compact_avg') && !LAST_ITERATE.includes(v) ? 'low memory and compact storage need DCFR+' : '');
 const onOff = (on, off) => [['on', on], ['off', off]];
 /** One threshold of the settled check: `settle` becomes an object that holds it ("early": { early: true }). */
 const settlePart = (k) => ({ send(v, a) { if (typeof a.settle !== 'object') a.settle = a.settle === 'early' ? { early: true } : {}; a.settle[k] = Number(v); } });
@@ -120,7 +122,7 @@ export const POSTFLOP_SETTINGS = [
     help: 'Pio\'s own algorithms, to compare; slower, without bunching and tournament payouts' },
   { key: 'variant', arg: 'cfr_variant', group: 'how', label: 'Averaging', kind: 'select', def: '', how: true, off: pio,
     options: [AVERAGING[0],
-      ...[...AVERAGING.slice(1), ['dcfr-pf', 'DCFR, postflop-solver\'s'], ['linear', 'Linear'], ['dcfr+', 'DCFR+'], ['pcfr+', 'PCFR+'], ['pdcfr+', 'PDCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['sapdcfr+', 'SAPDCFR+'], ['iro-prm+', 'IRO-PRM+']].map(([v, l]) => [v, l, null, variantOff(v)])],
+      ...[...AVERAGING.slice(1), ['dcfr+', 'DCFR+']].map(([v, l]) => [v, l, null, variantOff(v)]), ...RESEARCH.map(([v, l]) => [v, l, null, variantOff(v), true])],
     help: 'How iterations are weighted. A higher power usually takes fewer iterations to the same accuracy, but more on some polar rivers. t², t³ and t⁴ run on the GPU too, the others on the CPU' },
   { key: 'prune', arg: 'prune', group: 'how', label: 'Skip dead actions', kind: 'select', def: 'off', how: true, off: (f) => pio(f) || ({ linear: 'linear converges far more slowly with it', 'iro-prm+': 'IRO-PRM+ skips no actions' }[f.variant] || ''), ...bool('prune'), options: onOff('On', 'Off'),
     help: '8 to 16 % less work on a turn, slower for a very accurate solve; CPU' },

@@ -1349,7 +1349,7 @@ bounties) with per-player exploitability.
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
 `iterate`; or `Game::iterate_with` with a `kernel::Kernel`; CPU kernel only, except `dcfr-g3` /
 `dcfr-g4` and `dcfr+` for the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
-theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1` (not with `linear`);
+theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr+`, `THETA_CHECK_PRUNE=1`;
 `postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4`, t^4, on turns and on flops with an SPR of 1 or more; `dcfr`, t^2, on flops with an SPR under 1 and on rivers; `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The solver is DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count; 2-way solves that start on the turn average with t^4 (since 2026-12-24: about 9 % less time
@@ -1367,25 +1367,16 @@ exploitability is always that of the strategy returned.
 `dcfr-g3` / `dcfr-g4` (also
 `postflop_solve_multiway`'s `algorithm`) weight the average strategy by t^3 / t^4 instead of t^2
 (`results/averaging_weight_fast_2026-12-24`); a solve continued or loaded under another weight starts its averages again, or
-is refused (multiway). `dcfr-pf` (postflop-solver's schedule) needs
-8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
-no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
+is refused (multiway). `dcfr+` is no better on real spots. Nine more methods, none of them better either, are not offered and are taken by name:
+[research methods](reference/research-methods.md), with what was measured. Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
-work per iteration on a turn but slows convergence below 0.1 %; off by default. Never with `linear` (switched off since 2026-12-28, and the answer says so; docs/reference/solver.md): linear CFR keeps
-negative regrets, a skipped action's stands still between revisits, and small rivers were still 0.3-6 % of the pot from
-equilibrium after 3000 iterations (`results/reference_fuzz_2026-12-23`). Exploitability is always measured
+work per iteration on a turn but slows convergence below 0.1 %; off by default. Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
 
-**More CFR variants and low memory** (experiments E2 / E3, `results/experiments_2026-12-14.md`): `cfr_variant` also
-takes `sapcfr+` / `apcfr+` (predictive CFR+ with an asymmetric step on the prediction, fixed 1/3 or adaptive per
-infoset; Meng et al. 2025, arXiv 2503.12770), `apdcfr+` (the same paper's DCFR form) and `sapdcfr+` (theta's `pdcfr+`
-with the 1/3 step), and `iro-prm+` (scale-invariant predictive regret matching, whose last iterate converges;
-arXiv 2611.36410). They need 30-40 % fewer iterations than `pcfr+` / `pdcfr+` but still more than `dcfr` on every
-real spot of the suite (river, turn, flop, ICM river and turn), and more memory (one more f32 per regret, two per
-hand for the adaptive ones), so the default stays `dcfr`; they win only on tiny spots at very deep targets.
+**Low memory** (experiment E3, `results/experiments_2026-12-14.md`):
 `"low_memory": true` keeps no strategy sums: half the solver state, never allocated (the tree is built without
 them), and the answer is the last iterate (the regret match of the regrets), with `cfr_variant` `dcfr+` unless
-another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear` are refused). Measured to
+another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-g3`, `dcfr-g4` are refused). Measured to
 0.3 % pot: 1.15x DCFR's time on a one-size flop, 1.5x on turns, 1.7x on the K72 flop with two sizes, at 0.53-0.55x
 the peak memory of a flop: for trees that do not fit otherwise. On tiny polarised toys the last iterate may not
 converge (exploitability is measured on the answer, so a solve says so). A `.theta`
@@ -1733,7 +1724,7 @@ and the error names the player or the cards that are the reason.
 3-player spot on the native Metal kernel (off macOS on an NVIDIA card, `--features gpu-cubecl-cuda`): every `equity` model
 (chip EV with rake, ICM, tournament ICM, satellites, bounties, FGS; side pots and unequal stacks included), any betting menu, every
 storage (16-bit games are solved in f32 on the GPU and written back in 16 bits), `low_memory`, and the `dcfr`,
-`dcfr-pf`, `dcfr+`, `cfr+`, `linear` and `vanilla` algorithms, and `bunching` under every one of these models, nodelocks included. Other
+`dcfr+`, `cfr+` and `vanilla` algorithms, and `bunching` under every one of these models, nodelocks included. Other
 algorithms, 2 or 4 players, and spots over half the GPU's working memory solve on the CPU, with the reason in
 `run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"`, the default since 2026-12-25 (`THETA_DEVICE` sets another), takes what `theta tune` timed faster
 for the class of the solve, and without a measurement the CPU, or on NVIDIA the GPU for trees of some size (docs/DEVICES.md). `"cpu"` is the CPU, with the
@@ -1783,9 +1774,7 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   combos given (or `combos`) are locked, the others keep learning; `until_iteration` lifts the lock and the solve
   continues.
 - **Stopping and resources:** `iterations`, `target_exploitability` (% of the pot, chip EV), `check_every`,
-  `threads`, `algorithm` (`dcfr` default, `dcfr-pf` (postflop-solver's schedule: ~25% fewer iterations on the turn
-  benchmark, but it can stall on small spots), `cfr+`, `dcfr+`, `pcfr+`, `sapcfr+`, `apcfr+`, `apdcfr+` (experiment E2: no
-  better than `dcfr` on the 3-way spots; `results/experiments_2026-12-14.md`), `linear`, `vanilla`, `mccfr`),
+  `threads`, `algorithm` (`dcfr` default, `dcfr-g3`, `dcfr-g4`, `cfr+`, `dcfr+`, `vanilla`, `mccfr`; [research methods](reference/research-methods.md) by name),
   `low_memory` (no strategy sums: about half the solver state, the last iterate is the answer; about 1.3x the
   iterations of `dcfr` to 0.3 % pot on the 3-way river, experiment E3), `spike_guard` / `spike_grace` (on with
   `low_memory`: an `iterations` limit that arrives while the largest gain spikes is extended by a quarter, checks twice

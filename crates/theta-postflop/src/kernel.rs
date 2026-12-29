@@ -127,6 +127,9 @@ pub fn set_phase_rows(rows: usize) {
     PHASE_ROWS_NOW.store(rows, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// The page that names the methods nothing offers.
+pub const RESEARCH_METHODS: &str = "docs/reference/research-methods.md";
+
 /// The regret / averaging rule of the fast kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CfrVariant {
@@ -176,6 +179,10 @@ impl CfrVariant {
         CfrVariant::IregPrmPlus,
     ];
 
+    /// Those menus, schemas and errors name. The others are research methods (docs/reference/research-methods.md): taken by name, solved and
+    /// saved like these, and never offered.
+    pub const SHOWN: [CfrVariant; 4] = [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4, CfrVariant::DcfrPlus];
+
     /// Name as the API and CLI spell it.
     pub fn name(self) -> &'static str {
         match self {
@@ -196,16 +203,15 @@ impl CfrVariant {
         }
     }
 
-    /// Parse a name (`dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`; `_plus` for `+`
-    /// and `_` for `-` also accepted).
+    /// Parse a name of [`CfrVariant::ALL`] (`_plus` for `+` and `_` for `-` also accepted).
     pub fn parse(s: &str) -> Result<CfrVariant, String> {
         let k = s.trim().to_ascii_lowercase().replace("_plus", "+").replace('_', "-");
         CfrVariant::ALL
             .into_iter()
             .find(|v| v.name() == k || (k == "lcfr" && *v == CfrVariant::Linear))
             .ok_or_else(|| {
-                let names: Vec<&str> = CfrVariant::ALL.iter().map(|v| v.name()).collect();
-                format!("unknown cfr variant '{s}' ({})", names.join(", "))
+                let names: Vec<&str> = CfrVariant::SHOWN.iter().map(|v| v.name()).collect();
+                format!("unknown cfr variant '{s}' ({}; research methods: {RESEARCH_METHODS})", names.join(", "))
             })
     }
 

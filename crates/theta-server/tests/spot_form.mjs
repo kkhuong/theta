@@ -26,6 +26,23 @@ const { POSTFLOP_SETTINGS } = await import(pathToFileURL(path.join(jsDir, 'postf
 const variant = POSTFLOP_SETTINGS.filter((s) => s.arg === 'cfr_variant');
 eq('averaging: one control', [variant.length, variant[0].key, variant[0].def, DEFAULT_FORM.averaging], [1, 'variant', '', undefined]);
 eq('averaging: every weight can be chosen', AVERAGING.filter(([v]) => !variant[0].options.some(([o]) => o === v)), []);
+// Research methods: in no menu, but a spot, a file or a stored form that has one shows it, keeps it and sends it.
+{
+  const M = await import(pathToFileURL(path.join(jsDir, 'advancedmodel.js')).href);
+  const { MULTIWAY_SETTINGS } = await import(pathToFileURL(path.join(jsDir, 'multiwaysettings.js')).href);
+  const HIDDEN = ['linear', 'dcfr-pf', 'pcfr+', 'pdcfr+', 'sapcfr+', 'apcfr+', 'apdcfr+', 'sapdcfr+', 'iro-prm+'];
+  const menu = (s, v) => M.menuOf(s, v).map((o) => o[0]);
+  const [two, more] = [variant[0], MULTIWAY_SETTINGS.find((s) => s.key === 'algorithm')];
+  eq('2-way menu', menu(two, ''), ['', 'dcfr', 'dcfr-g3', 'dcfr-g4', 'dcfr+']);
+  eq('3-way menu', menu(more, 'dcfr'), ['dcfr', 'cfr+', 'dcfr+', 'vanilla', 'mccfr']);
+  for (const [s, settings, names] of [[two, POSTFLOP_SETTINGS, HIDDEN], [more, MULTIWAY_SETTINGS, HIDDEN.filter((n) => !['pdcfr+', 'sapdcfr+', 'iro-prm+'].includes(n))]]) {
+    for (const name of names) {
+      const f = { ...M.readSettings(settings, { [s.arg]: name }), board: 'Kh7d2c5s' };
+      eq(`${name}: its spot's menu has it, and no other hidden one`, menu(s, f[s.key]).filter((v) => HIDDEN.includes(v)), [name]);
+      eq(`${name}: sent as it is`, M.sendSettings([s], f, {}), { [s.arg]: name });
+    }
+  }
+}
 eq('averaging used: automatic on a turn or a deep flop', averagingLabel({ cfr_variant: 'dcfr-g4' }), 't⁴');
 eq('averaging used: chosen', averagingLabel({ cfr_variant: 'dcfr' }), 't²');
 eq('averaging used: not named, or no averages', [averagingLabel({}), averagingLabel(null), averagingLabel({ cfr_variant: 'dcfr+' })], [null, null, null]);

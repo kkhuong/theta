@@ -211,7 +211,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] The papers' own fix works: asymmetric steps cut PCFR+'s iterations by 30–35 %.
 - [Theta] Some of the new rules win only on tiny polarised toy rivers.
 
-**Verdict:** Rejected as a default. DCFR stays; the others can be picked with `cfr_variant`. `linear` always runs without `prune` ([why](docs/reference/solver.md#linear-averaging-runs-without-pruning-2026-12-28)).
+**Verdict:** Rejected as a default. DCFR stays; the others are [research methods](docs/reference/research-methods.md): no menu offers them, `cfr_variant` takes them by name. `linear` always runs without `prune` ([why](docs/reference/solver.md#linear-averaging-runs-without-pruning-2026-12-28)).
 
 **Our take (opinion):** Results on small research games don't carry over to real ranges and boards. We now test any new rule on poker spots first.
 
