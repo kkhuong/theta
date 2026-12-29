@@ -3,6 +3,8 @@
 
 use serde_json::{json, Value};
 use theta_hrc::HrcSave;
+use theta_preflop::betting::{Compat, HandSetup};
+use theta_preflop::nash::{EquityModel, Valuation};
 use theta_preflop::mc::{live::read_back, ClassBuckets, McSolver, NodeKind, Rng, Sampling};
 use theta_runtime::stored::mangled;
 use theta_runtime::tempdir::TempDir;
@@ -188,10 +190,16 @@ fn the_way_fgs_values_are_worked_out_has_a_number() {
         let s = open(&std::fs::read(solved(&d, "x.theta", &hand)).unwrap()).0;
         found.push(s.start_equity().unwrap());
     }
-    let want: (u32, [&[f64]; 3]) = WANT;
+    // By the fixed rules, with a player all-in from the ante or from the small blind: HRC's have no rule of their own for them.
+    for stacks in [vec![90_000, 1_000, 70_000, 80_000], vec![90_000, 70_000, 4_000, 80_000]] {
+        let setup = HandSetup::new(stacks, 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+        let model = EquityModel::Fgs { payouts: vec![50.0, 30.0, 20.0], bounty: None, depth: 1, depth_3way: 1, next_level: None };
+        found.push(Valuation::new(model, &setup).unwrap().start(&setup).unwrap());
+    }
+    let want: (u32, [&[f64]; 5]) = WANT;
     assert_eq!(theta_preflop::fgs::known::METHOD, want.0, "{found:?}");
     let same = found.iter().flatten().zip(want.1.iter().copied().flatten()).all(|(a, b)| (a - b).abs() < 1e-9);
     assert!(same, "FGS's values have moved: {found:?}");
 }
 
-const WANT: (u32, [&[f64]; 3]) = (1, [&[34.00812582467153, 28.6007760368607, 37.391098138467775], &[28.217015498153017, 32.440409129035636, 16.753993521058025, 32.68858185175333], &[53.90307252258196, 46.096927477418035]]);
+const WANT: (u32, [&[f64]; 5]) = (1, [&[34.00812582467153, 28.6007760368607, 37.391098138467775], &[28.217015498153017, 32.440409129035636, 16.753993521058025, 32.68858185175333], &[53.90307252258196, 46.096927477418035], &[34.933799133080704, 1.51936996782794, 31.312524409529786, 32.23430648956159], &[34.08823788084281, 31.08136808315169, 3.228327825399109, 31.602066210606388]]);
