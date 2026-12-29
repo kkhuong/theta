@@ -12,6 +12,7 @@ theta-api/src/nash/branch.rs | Monte Carlo below one decision
 theta-api/src/nash/live/mc.rs | Monte Carlo before the flop
 theta-api/src/nash/realize.rs | rounds of a realization or a leaf net
 theta-preflop/src/nash.rs | `cfr_plus` of the enumerated engine
+theta-preflop/src/bunching/three_way.rs | folded hands at three-way showdowns (enumerated engine)
 theta-postflop/src/multiway/run.rs | `mccfr`, three and more players
 theta-postflop/src/multiway/solver.rs | `mccfr`, three and more players
 theta-cards/src/bunching.rs | folded hands counted by deals

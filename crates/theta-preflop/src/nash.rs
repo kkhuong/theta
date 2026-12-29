@@ -56,6 +56,7 @@ macro_rules! ensure {
 }
 
 mod folded;
+mod three_way;
 pub mod rnr;
 pub mod state;
 mod reach;
@@ -725,6 +726,8 @@ pub struct End {
     /// The bunching effect ([`crate::bunching`]): set on two-way showdowns with folders when the solve
     /// models it.
     bunch: Option<Box<EndBunch>>,
+    /// The bunching effect on three-way showdowns with folders: what is added to the plain table's outcomes ([`three_way`]).
+    shift: Option<Box<three_way::EndShift>>,
 }
 
 /// A two-way showdown's bunching effect: who folded on the way, and the matchup table their fold
@@ -1540,6 +1543,7 @@ impl End {
     }
 
     fn add_reach(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
+        self.total_changed();
         add_checked(&mut self.reach[local], delta)
     }
 
@@ -1680,6 +1684,7 @@ impl End {
 
     /// `rn.a(rj, int, double[], double[][])`: applies a finished [`Task`].
     fn apply_task(&mut self, task: &TableTask) -> Result<(), String> {
+        self.total_changed();
         let (c, d, order) = OTHERS[task.local];
         let map = order.map();
         if task.first {
@@ -1714,6 +1719,9 @@ impl End {
                 WeightedEv { ev: self.equity[player][0], weight }
             }
             EndKind::Showdown2 | EndKind::Showdown3 => {
+                if let Some(share) = self.shifted_total() {
+                    return WeightedEv { ev: share.iter().zip(&self.equity[player]).map(|(s, e)| s * e).sum(), weight };
+                }
                 let mut sum = 0.0;
                 for k in 0..self.outcomes() {
                     sum += self.outcome_total[k] * self.equity[player][k];
@@ -1770,6 +1778,9 @@ impl End {
                             }
                             if weight[h] > EPS {
                                 ev[h] /= weight[h];
+                                if self.shift.is_some() {
+                                    ev[h] += self.shifted(local, h, equity);
+                                }
                             } else {
                                 ev[h] = f64::NAN;
                                 weight[h] = 0.0;
@@ -2637,6 +2648,7 @@ impl Solver {
             let delta: Hands = (0..N).map(|h| adj[i][h] * reach[h]).collect();
             self.push_reach(children[i], actor, &delta)?;
         }
+        self.strategies_set();
         self.refresh_tilts(node);
         Ok(())
     }
@@ -2681,6 +2693,7 @@ impl Solver {
                     if let Some(t) = &e.triple {
                         bytes += t.players.capacity() * 8 + hands(&t.reach) + hands(&t.weight);
                     }
+                    bytes += e.shift.as_ref().map_or(0, |s| s.bytes());
                     if let Some(b) = &e.bunch {
                         bytes += (b.table.capacity() + b.weight[0].capacity() + b.weight[1].capacity()) * 8 + hands(&b.folds) + b.folders.iter().map(|f| f.capacity() * 16 + 24).sum::<usize>();
                     }
@@ -2845,6 +2858,7 @@ fn build(
                 outcome_total: if showdown { vec![0.0; k] } else { Vec::new() },
                 triple,
                 bunch: None,
+                shift: None,
             }),
             players,
         });

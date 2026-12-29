@@ -183,6 +183,7 @@ draws and is not in `theta-api/tests/seeds_sources.txt`.
 | `cfr_plus` of the enumerated engine | the generator's state in the numbers, and the call's `seed` for a step that goes over to it | to the bit |
 | `mccfr`, three and more players | `method.random_state`: the generator's state (xorshift64, 16 hex digits) | to the bit: N iterations, saved and opened, M more are N + M |
 | folded hands counted by deals | `bunching.counted.deals` | nothing needed: 64 fixed streams, the same tables for the same number of deals |
+| folded hands at three-way showdowns (enumerated engine) | in the numbers: the ranges they were measured with, when, and how finely | to the bit: the deals are fixed, made from their number (no seed) |
 | rounding to 16 bits | nothing | nothing needed: made from the row's own numbers and the place in it |
 | player models | nothing | they draw nothing |
 | Play | its session has `seed` | every number is made from the seed and its place |

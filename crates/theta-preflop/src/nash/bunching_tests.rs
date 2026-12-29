@@ -565,3 +565,121 @@ fn the_gpu_is_handed_plain_work() {
         }
     }
 }
+
+fn four_handed(iterations: usize) -> Solver {
+    let setup = HandSetup::new(vec![80_000; 4], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+    let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
+    s.set_bunching(Bunching::Folded).unwrap();
+    s.iterate(iterations).unwrap();
+    s
+}
+
+/// Per three-way showdown: `None` without folders to count, else whether each side is shifted. (Behind three all-ins the last player must fold every
+/// hand, which says nothing of the cards: those ends are left out.)
+fn shifts(s: &Solver) -> Vec<Option<bool>> {
+    let three = s.nodes.iter().filter_map(Node::end).filter(|e| e.kind == EndKind::Showdown3);
+    let three = three.filter(|e| !e.shift.as_ref().is_some_and(|x| !x.ranges.is_empty() && x.ranges[..x.folders.len()].iter().flatten().all(|&f| f == 1.0)));
+    three.map(|e| e.shift.as_ref().map(|_| (0..3).all(|l| (0..N).any(|h| e.shifted(l, h, &(0..13).map(f64::from).collect::<Vec<_>>()) != 0.0)))).collect()
+}
+
+/// Three-way showdowns: with a folder on the way all three sides are measured; nobody folded, or no bunching effect: the plain table, to the bit.
+#[test]
+fn three_way_showdowns_count_who_folded() {
+    let mut s = four_handed(8);
+    let all = shifts(&s);
+    assert!(!all.is_empty() && all.iter().all(|m| *m == Some(true)), "{all:?}");
+    s.set_bunching(Bunching::None).unwrap();
+    assert!(shifts(&s).iter().all(Option::is_none));
+    let three = |b| {
+        let setup = HandSetup::new(vec![80_000; 3], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+        let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
+        s.set_bunching(b).unwrap();
+        s.iterate(8).unwrap();
+        let end = s.nodes.iter().position(|n| n.end().is_some_and(|e| e.kind == EndKind::Showdown3)).unwrap();
+        assert!(shifts(&s).iter().all(Option::is_none));
+        // (The strategies differ by the two-way showdowns: the end of the same ranges.)
+        s.set_bunching(Bunching::Folded).unwrap();
+        let with = s.hand_evs(end, 2, false).unwrap().ev;
+        s.set_bunching(Bunching::None).unwrap();
+        (with, s.hand_evs(end, 2, false).unwrap().ev)
+    };
+    for b in [Bunching::Folded, Bunching::None] {
+        let (with, plain) = three(b);
+        assert!(with.iter().zip(&plain).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+}
+
+/// The accuracy shown is that of the game that is solved: what a player gains by the best response is what they get when their strategy is set to it.
+#[test]
+fn the_exploitability_is_what_playing_the_best_response_brings() {
+    let s = four_handed(6);
+    let chips: f64 = (0..4).map(|p| s.ev(p).unwrap()).sum();
+    assert!((chips / (0..4).map(|p| s.start_equity().unwrap()[p]).sum::<f64>() - 1.0).abs() < 1e-9, "chips are made or lost: {chips}");
+    for p in 0..4 {
+        let gain = s.exploitability(p).unwrap();
+        let mut best = s.clone();
+        // From the last decision up: each class takes the action worth most.
+        for i in (0..s.nodes.len()).rev() {
+            let Some(d) = s.nodes[i].decision().filter(|d| d.actor == p && d.children.len() == 2) else { continue };
+            let evs: Vec<Hands> = d.children.iter().map(|&c| best.hand_evs(c, p, false).unwrap().ev).collect();
+            let rows: Vec<Vec<f64>> = (0..N).map(|h| if better(evs[1][h], evs[0][h]) { vec![0.0, 1.0] } else { vec![1.0, 0.0] }).collect();
+            best.set_class_strategies(i, &rows).unwrap();
+        }
+        let played = best.ev(p).unwrap() - s.ev(p).unwrap();
+        assert!((played - gain).abs() < 0.03 * gain, "seat {p}: {played} by playing it, {gain} said");
+    }
+}
+
+#[derive(Default)]
+struct Words(std::collections::VecDeque<u64>, bool);
+
+impl state::Tape for Words {
+    fn floats(&mut self, values: &mut [f64]) -> Result<(), String> {
+        for v in values {
+            if self.1 { *v = f64::from_bits(self.0.pop_front().ok_or("the end")?) } else { self.0.push_back(v.to_bits()) }
+        }
+        Ok(())
+    }
+    fn word(&mut self, value: &mut u64) -> Result<(), String> {
+        if self.1 { *value = self.0.pop_front().ok_or("the end")? } else { self.0.push_back(*value) }
+        Ok(())
+    }
+}
+
+fn opened(mut s: Solver) -> Solver {
+    let mut tape = Words::default();
+    s.state(&mut tape, false).unwrap();
+    tape.1 = true;
+    let mut o = Solver::from_tree(s.setup.clone(), s.valuation.model.clone(), &s.tree(), s.algorithm_kind, Bunching::Folded).unwrap();
+    o.state(&mut tape, true).unwrap();
+    assert!(tape.0.is_empty());
+    o
+}
+
+/// Opened: the same bits, and solved on as never closed, also after a strategy was set by hand. A file from before three-way showdowns counted the folded
+/// players opens with its own answers and counts them once it is solved on.
+#[test]
+fn three_way_shifts_are_saved() {
+    let mut s = four_handed(9);
+    let mut o = opened(s.clone());
+    assert!(bits(&s) == bits(&o) && !o.three_way_folds_uncounted());
+    let rows: Vec<Vec<f64>> = (0..N).map(|h| vec![f64::from(h % 3 != 0), f64::from(h % 3 == 0)]).collect();
+    s.set_class_strategies(0, &rows).unwrap();
+    o.set_class_strategies(0, &rows).unwrap();
+    let mut again = opened(o.clone());
+    for x in [&mut s, &mut o, &mut again] {
+        x.iterate(5).unwrap();
+    }
+    assert!(bits(&s) == bits(&o) && bits(&s) == bits(&again));
+
+    let mut before = four_handed(9);
+    for node in &mut before.nodes {
+        if let NodeKind::End(e) = &mut node.kind {
+            e.shift = None;
+        }
+    }
+    let mut old = opened(before.clone());
+    assert!(bits(&old) == bits(&before) && old.three_way_folds_uncounted());
+    old.iterate(1).unwrap();
+    assert!(!old.three_way_folds_uncounted() && shifts(&old).iter().all(|m| *m == Some(true)));
+}

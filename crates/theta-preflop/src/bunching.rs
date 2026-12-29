@@ -33,6 +33,9 @@
 //! These tables value the showdowns. How often each action before them is taken, the folders move too: the solver
 //! weighs a decision's actions, the fold as well, by [`FolderModel::single`] of the actor's classes (`nash/tilt.rs`).
 
+/// Three-way showdowns: measured, not derived.
+pub mod three_way;
+
 use crate::hands::{class_of_cards, class_weight, combos, NUM_CLASSES};
 use std::sync::OnceLock;
 

@@ -158,6 +158,7 @@ impl Solver {
     /// rebuild a range hand by hand with this.
     pub fn set_class_strategy(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
         self.put_class(node, class, strategy)?;
+        self.strategies_set();
         self.refresh_tilts(node);
         Ok(())
     }
@@ -169,6 +170,7 @@ impl Solver {
             return Err(format!("node {node}: a strategy for each of {N} classes"));
         }
         let done = rows.iter().enumerate().try_for_each(|(class, row)| self.put_class(node, class, row.as_ref()));
+        self.strategies_set();
         self.refresh_tilts(node);
         done
     }
