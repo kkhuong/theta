@@ -16,6 +16,7 @@ fn main() {
     }
 }
 fn check(c: &J, r: &[J], verbose: bool) {
+    if r[0].is_null() { let s = post::read(c); let b = s.board.iter().map(|c| 1u64 << c).sum(); println!("{}", if post::deals(&s.hands, b) { "BAD no answer" } else { "ok refused: these ranges cannot be dealt together" }); return; }
     if !r[0].get("error").is_null() { println!("REFUSED {}", r[0].get("error").str()); return; }
     let s = post::read(c); let rr: Vec<&J> = r.iter().collect(); let t = post::Tree::new(&s, &rr);
     if !t.missing.is_empty() { println!("BAD {} decisions missing, first {:?}", t.missing.len(), t.missing[0]); return; }
@@ -45,7 +46,7 @@ fn check(c: &J, r: &[J], verbose: bool) {
         if let post::Kind::Act { p, .. } = &t.nodes[k].kind { for (h, v) in x.get("hand_ev").obj() { let q = cards::key(h); if let Some(j) = s.hands[*p].iter().position(|q2| (q2.a.max(q2.b), q2.a.min(q2.b)) == q) { let m = o.node_hand[k][j]; if m.is_nan() || v.is_null() { continue; } let d = (v.f(f64::NAN) - m).abs(); if !(d <= nh.0) { nh = (d, format!("{:?} {h} {} mine {m:.4}", x.get("path").str(), v.text())); } } } }
     } }
     let tol = 3e-4 * o.scale + 1e-4; let bad = !(de <= tol && dg <= 2.0 * tol && dh.0 <= 5.0 * tol) || !t.faults.is_empty() || !extra.is_empty() || o.conserve > 1e-6;
-    println!("{} {} players={n} deals={} decisions={} scale={:.3} dEV={de:.5} dHand={:.5} dGain={dg:.5} gain={gmax:.5} dNode={:.5} dNodeHand={:.5}{}{}", if bad { "BAD" } else { "ok" }, c.get("tag").str(), o.deals, t.used, o.scale, dh.0, dn.0, nh.0,
+    println!("{} {} players={n} deals={} decisions={} closed={} scale={:.3} dEV={de:.5} dHand={:.5} dGain={dg:.5} gain={gmax:.5} dNode={:.5} dNodeHand={:.5}{}{}", if bad { "BAD" } else { "ok" }, c.get("tag").str(), o.deals, t.used, t.closed, o.scale, dh.0, dn.0, nh.0,
         if on { format!(" foldedExact={dx:.5}") } else { String::new() }, if t.faults.is_empty() && extra.is_empty() { String::new() } else { extra.truncate(4); format!(" RULES: {}", t.faults.iter().chain(&extra).cloned().collect::<Vec<_>>().join("; ")) });
     if verbose || bad { println!("  hand: {} | node: {} | node hand: {}", dh.1, dn.1, nh.1); }
 }

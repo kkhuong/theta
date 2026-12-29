@@ -26,7 +26,7 @@ pub fn model(g: &mut Rng, k: usize, n: usize, big: bool) -> (String, String) {
 }
 pub fn post(seed: u64, street: usize, side: bool) -> String {
     let mut g = Rng(seed.wrapping_mul(7919).wrapping_add(street as u64 * 1_000_003)); let g = &mut g; for _ in 0..3 { g.next(); }
-    let turn = street == 4; let n = if g.chance(0.6) { 3 } else { 4 }; let big = g.chance(if turn { 0.1 } else { 0.25 });
+    let turn = street == 4; let n = if g.chance(0.6) { 3 } else { 4 }; let big = g.chance(if turn { 0.35 } else { 0.25 });
     let mut b: Vec<u8> = vec![]; while b.len() < street { let c = g.below(52) as u8; if !b.contains(&c) { b.push(c); } } if g.chance(0.12) { b = cards("TcJdQhKs2c")[..street].to_vec(); if !turn { b[4] = card("9h"); } }
     let bm: u64 = b.iter().map(|c| 1u64 << c).sum();
     let mut stacks: Vec<f64> = (0..n).map(|_| 6.0 + g.below(150) as f64).collect(); if g.chance(0.25) { let s = stacks[0]; stacks.iter_mut().for_each(|x| *x = s); }

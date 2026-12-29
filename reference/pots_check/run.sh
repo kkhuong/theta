@@ -16,7 +16,7 @@ one() {
     # always saved and opened again: the second half of the answer comes from the file. The tag is this program's own.
     sed "s/^{\"tag\":\"[^\"]*\",/{/; s#}\$#,\"ante\":0,\"save\":\"$w/s.theta\"}#" "$w/spot.json" > "$w/call.json"
     "$THETA" --json call postflop_solve_multiway @"$w/call.json" > "$w/a0.json" 2> "$w/err"; i=0
-    grep -q '^{"error"' "$w/a0.json" && i=40
+    [ -s "$w/a0.json" ] || i=40
     while [ $i -lt 40 ]; do
       m=$("$PC" missing "$w/spot.json" "$w"/a?.json $(ls "$w"/a??.json 2>/dev/null) 2>/dev/null) || break
       [ "$m" = "[]" ] && [ $i -gt 0 ] && break; i=$((i + 1))

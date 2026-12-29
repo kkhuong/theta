@@ -18,18 +18,25 @@ pub fn read(call: &J) -> Spot5 {
     Spot5 { sp: Spot { start, invested: pl.iter().map(|p| p.get("invested").f(0.0)).collect(), ante: vec![0.0; n], pot: call.get("pot").f(0.0), model }, board, hands,
         names: pl.iter().map(|p| p.get("name").str().to_string()).collect(), min_bet: call.get("big_blind").f(1.0), round: call.get("round_to").f(1.0), call: call.clone() }
 }
-pub struct Tree<'a> { pub s: &'a Spot5, pub nodes: Vec<Node>, pub ends: Vec<End>, pub missing: Vec<String>, pub faults: Vec<String>, map: HashMap<String, &'a J>, pub used: usize, index: Vec<HashMap<(u8, u8), usize>> }
+pub struct Tree<'a> { pub s: &'a Spot5, pub nodes: Vec<Node>, pub ends: Vec<End>, pub missing: Vec<String>, pub faults: Vec<String>, map: HashMap<String, &'a J>, pub used: usize, /* decisions where a short all-in closed the raising */ pub closed: usize, index: Vec<HashMap<(u8, u8), usize>>, /* a suit asked for by its twin */ swap: Option<(u8, u8)> }
+/// Swaps two suits in a card.
+fn sw(c: u8, s: Option<(u8, u8)>) -> u8 { match s { Some((a, b)) if c % 4 == a => c - a + b, Some((a, b)) if c % 4 == b => c - b + a, _ => c } }
 const E: f64 = 1e-6;
 impl<'a> Tree<'a> {
     pub fn new(s: &'a Spot5, reports: &'a [&'a J]) -> Tree<'a> {
         let mut map = HashMap::new();
         for r in reports { for k in ["nodes", "lines"] { for x in r.get(k).arr() { if !x.get("actions").arr().is_empty() && !x.get("strategy").is_null() { map.insert(x.get("path").str().to_string(), x); } } } }
         let index = s.hands.iter().map(|h| h.iter().enumerate().map(|(i, x)| ((x.a.max(x.b), x.a.min(x.b)), i)).collect()).collect();
-        let mut t = Tree { s, nodes: vec![], ends: vec![], missing: vec![], faults: vec![], map, used: 0, index };
+        let mut t = Tree { s, nodes: vec![], ends: vec![], missing: vec![], faults: vec![], map, used: 0, closed: 0, index, swap: None };
         let n = s.hands.len();
         let b = Bet { put: vec![0.0; n], street: vec![0.0; n], folded: vec![false; n], acted: vec![false; n], seen: vec![0.0; n], cur: 0.0, raise: s.min_bet, count: 0, board: s.board.clone() };
         let reach = s.hands.iter().map(|h| h.iter().map(|x| x.w).collect()).collect();
         t.walk(String::new(), b, 0, reach); t
+    }
+    /// Whether swapping two suits changes neither the board nor any range.
+    fn twins(&self, a: u8, b: u8) -> bool {
+        let s = Some((a, b)); if !self.s.call.get("locks").arr().is_empty() || self.s.board.iter().any(|&c| !self.s.board.contains(&sw(c, s))) { return false; }
+        self.s.hands.iter().zip(&self.index).all(|(h, ix)| h.iter().all(|x| { let (p, q) = (sw(x.a, s), sw(x.b, s)); ix.get(&(p.max(q), p.min(q))).is_some_and(|&k| h[k].w == x.w) }))
     }
     fn fault(&mut self, s: String) { if self.faults.len() < 20 { self.faults.push(s); } }
     fn end(&mut self, path: String, b: &Bet, runout: bool, reach: Vec<Vec<f64>>) -> usize {
@@ -51,11 +58,14 @@ impl<'a> Tree<'a> {
             for c in 0..52u8 { if b.board.contains(&c) { continue; }
                 let mut nb = b.clone(); nb.board.push(c); nb.street = vec![0.0; n]; nb.acted = vec![false; n]; nb.seen = vec![0.0; n]; nb.cur = 0.0; nb.raise = self.s.min_bet; nb.count = 0;
                 let r = reach.iter().zip(&self.s.hands).map(|(r, h)| r.iter().zip(h).map(|(x, h)| if h.mask() >> c & 1 == 1 { 0.0 } else { *x }).collect()).collect();
+                self.swap = (0..c % 4).find(|&t| self.twins(t, c % 4)).map(|t| (t, c % 4));
                 cs.push(c); kids.push(self.walk(format!("{path}-/{}", name(c)), nb, 0, r)); }
-            self.nodes[me].kind = Kind::Deal { cards: cs, kids }; return me;
+            self.swap = None; self.nodes[me].kind = Kind::Deal { cards: cs, kids }; return me;
         };
         let me = self.nodes.len(); self.nodes.push(Node { path: path.clone(), kind: Kind::Deal { cards: vec![], kids: vec![] } });
-        let Some(x) = self.map.get(&path).copied() else { self.missing.push(path); return me };
+        // a river of a suit that is the twin of another is given under the other's name, with the suits of the hands swapped
+        let ask = match (self.swap, path.find('/')) { (Some(_), Some(i)) => format!("{}{}{}", &path[..i + 1], name(sw(card(&path[i + 1..i + 3]), self.swap)), &path[i + 3..]), _ => path.clone() };
+        let Some(x) = self.map.get(&ask).copied() else { if !self.missing.contains(&ask) { self.missing.push(ask); } return me };
         self.used += 1;
         if x.get("player").str() != self.s.names[p] { self.fault(format!("{path}: {} acts, by the rules {}", x.get("player").str(), self.s.names[p])); return me; }
         let pot = self.s.sp.pot + b.put.iter().sum::<f64>();
@@ -65,7 +75,8 @@ impl<'a> Tree<'a> {
         let mut strat = vec![vec![0.0; labels.len()]; self.s.hands[p].len()]; let mut seen = 0;
         for (h, v) in x.get("strategy").obj() {
             let v = v.nums(); let sum: f64 = v.iter().sum();
-            let Some(&i) = self.index[p].get(&key(h)) else { self.fault(format!("{path}: {h} is not in the range")); continue };
+            let k = key(h); let (q, r) = (sw(k.0, self.swap), sw(k.1, self.swap));
+            let Some(&i) = self.index[p].get(&(q.max(r), q.min(r))) else { self.fault(format!("{path}: {h} is not in the range")); continue };
             if self.s.hands[p][i].mask() & b.board.iter().map(|c| 1u64 << c).sum::<u64>() != 0 { self.fault(format!("{path}: {h} holds a card of the board")); continue; }
             if (sum - 1.0).abs() > 1e-4 * v.len() as f64 || v.iter().any(|q| !(-1e-9..=1.0 + 1e-9).contains(q)) { self.fault(format!("{path}: {h} plays {v:?}")); }
             seen += 1; strat[i] = v.iter().map(|q| q / sum).collect();
@@ -79,6 +90,10 @@ impl<'a> Tree<'a> {
         // no raise after a short all-in unless what p faces adds up to a full raise
         let open = !b.acted[p] || b.cur - b.seen[p] >= b.raise - E;
         let others = live.iter().any(|&i| i != p && left(i) + b.street[i] > b.cur + E);
+        // the other way round: whoever may raise is offered it (all-in is on the menu, the cap not reached)
+        if b.cur > 0.0 && !open { self.closed += 1; }
+        let cap = self.s.call.get("cap").f(99.0) as usize; let menu = matches!(self.s.call.get("bets").get("allin"), J::Bool(true));
+        if menu && open && others && left(p) > tocall + E && b.count < cap && !labels.iter().any(|l| l.starts_with('b')) { self.fault(format!("{path}: no bet or raise offered")); }
         let mut kids = vec![];
         for (a, l) in labels.iter().enumerate() {
             let mut nb = b.clone(); nb.acted[p] = true;
@@ -117,6 +132,8 @@ impl<'a> Tree<'a> {
         if !ok { self.fault(format!("{path}: {l} is no size of the menu {list:?} at a pot of {pot}")); }
     }
 }
+/// Whether every player can be dealt a hand of their range at once.
+pub fn deals(h: &[Vec<Hand>], used: u64) -> bool { h.is_empty() || h[0].iter().any(|x| x.mask() & used == 0 && deals(&h[1..], used | x.mask())) }
 /// Folded players: the weight of a live hand (marginal), or of a whole deal (exact).
 pub struct Folded { pub combos: Vec<(u64, f64)> }
 impl Folded {
@@ -226,7 +243,7 @@ pub fn eval(s: &Spot5, t: &Tree, bunch: Bunch, threads: usize) -> Out {
         for x in 0..t.nodes.len() { match &t.nodes[x].kind { Kind::Act { p, strat, kids, .. } => for (c, &k) in kids.iter().enumerate() { for h in 0..nh { own[k][h] = own[x][h] * if *p == i { strat[h][c] } else { 1.0 }; } }, Kind::Deal { kids, .. } => for &k in kids { own[k] = own[x].clone(); }, _ => {} }
             let tot: f64 = (0..nh).map(|h| own[x][h] * v[x][h]).sum(); let ms: f64 = (0..nh).map(|h| own[x][h] * mass[x][h]).sum();
             if i == 0 { o.node[x].0 = ms; } o.node[x].1[i] = tot / ms.max(1e-300);
-            if let Kind::Act { p, .. } = &t.nodes[x].kind { if *p == i { o.node_hand[x] = (0..nh).map(|h| if mass[x][h] > 1e-12 * a.z[i][h] { v[x][h] / mass[x][h] } else { f64::NAN }).collect(); } } }
+            if let Kind::Act { p, .. } = &t.nodes[x].kind { if *p == i { o.node_hand[x] = (0..nh).map(|h| if mass[x][h] > 1e-3 * a.z[i][h] { v[x][h] / mass[x][h] } else { f64::NAN }).collect(); } } }
         let z: f64 = a.z[i].iter().sum();
         for h in 0..nh { ev.push(v[0][h] / a.z[i][h]); be.push(q[0][h] / a.z[i][h]); }
         o.ev.push(v[0].iter().sum::<f64>() / z); o.best.push(q[0].iter().sum::<f64>() / z); o.hand.push(ev); o.best_hand.push(be);
