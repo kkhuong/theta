@@ -145,10 +145,8 @@ impl Contents {
     /// Of the file `path`, and what of it was passed over. `meta`: what the file says beside its settings.
     pub fn read(settings: &Value, meta: &Value, path: &str) -> Result<(Contents, Vec<String>), String> {
         let mut settings = settings.clone();
-        if let Some(spot) = settings.get_mut("spot").and_then(Value::as_object_mut) {
-            spot.get_mut("cfr_variant").into_iter().for_each(choice::as_written::<CfrVariant>);
-            spot.get_mut("mode").into_iter().for_each(choice::as_written::<Mode>);
-        }
+        choice::as_written::<CfrVariant>(&mut settings, "/spot/cfr_variant");
+        choice::as_written::<Mode>(&mut settings, "/spot/mode");
         let (mut read, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, meta, "spot").map_err(|e| unread(path, &e))?;
         let target = &read.kept.target;
         target.aim.check().and_then(|()| target.pace.check()).map_err(|e| unread(path, &format!("settings.target.{e}")))?;

@@ -117,7 +117,7 @@ impl Contents {
         let unread = |e: String| theta_study::spots::unread(path, &e);
         // (Another word for an algorithm, as it was typed: in the files of before 2026-12-29.)
         let mut settings = index.settings().clone();
-        settings.get_mut("spot").and_then(|s| s.get_mut("algorithm")).into_iter().for_each(theta_runtime::choice::as_written::<theta_postflop::multiway::solver::Algorithm>);
+        theta_runtime::choice::as_written::<theta_postflop::multiway::solver::Algorithm>(&mut settings, "/spot/algorithm");
         let (said, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, &index.meta, "spot").map_err(unread)?;
         said.target.check().map_err(|e| unread(format!("settings.target.{e}")))?;
         said.inputs.blinds().map_err(|e| unread(format!("settings.inputs (small_blind, big_blind, ante, ante_type): {e}")))?;

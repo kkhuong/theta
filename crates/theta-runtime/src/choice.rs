@@ -86,8 +86,9 @@ impl<T: Choice> Serialize for Asked<T> {
     }
 }
 
-/// The word at `v` as `T` writes it, where it is another one `T` takes: files hold what was typed until 2026-12-29.
-pub fn as_written<T: Choice>(v: &mut serde_json::Value) {
+/// The word at `at` ("/spot/mode") in a file's words as `T` writes it, where it is another one `T` takes: what was typed was kept so until 2026-12-29.
+pub fn as_written<T: Choice>(words: &mut serde_json::Value, at: &str) {
+    let Some(v) = words.pointer_mut(at) else { return };
     if let Some(c) = v.as_str().and_then(|w| T::read(w).ok()) {
         *v = c.name().into();
     }

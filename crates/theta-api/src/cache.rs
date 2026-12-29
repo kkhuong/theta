@@ -906,7 +906,6 @@ pub fn fingerprint_op(args: &Value) -> Result<Output, String> {
 /// they were, and where the answer does not depend on it: a `device` argument decides before it. The flops of a hand with realization ask the variable alone, so
 /// there it counts beside the argument.
 fn device_from_env(name: &str, canon: &Value) -> String {
-    use theta_runtime::device::Wanted;
     let post = &canon["postflop"];
     let flops = name == "nash" && (post["type"] == "realization" || post == "realization");
     let named = canon["device"].as_str().is_some_and(|d| d != "auto");
@@ -914,10 +913,8 @@ fn device_from_env(name: &str, canon: &Value) -> String {
         return String::new();
     }
     match theta_runtime::device::requested(None) {
-        Ok(Wanted::Auto) => String::new(),
-        Ok(d) => format!("\nTHETA_DEVICE {}", d.name()),
-        // (No answer is kept under it: the solve refuses the variable.)
-        Err(e) => format!("\nTHETA_DEVICE {e}"),
+        Ok(theta_runtime::device::Wanted::Auto) => String::new(),
+        d => format!("\nTHETA_DEVICE {}", d.map_or("none", |d| d.name())), // (none: the solve refuses it)
     }
 }
 
