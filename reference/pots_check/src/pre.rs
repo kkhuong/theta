@@ -14,18 +14,35 @@ pub fn gen(seed: u64) -> String {
     format!("{{\"tag\":\"{}+{name}\",\"stacks\":[{}],\"big_blind\":1,\"small_blind\":0.5{ante}{m},\"engine\":\"{}\",\"iterations\":{},\"seed\":{seed},\"full\":true,\"detail\":[\"evs\"],\"device\":\"cpu\"}}", if mc { "monte_carlo" } else { "exact" },
         st.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","), if mc { "monte_carlo" } else { "enumerated" }, if mc { 3_000_000 } else { 200 })
 }
+/// Many all-ins for different stacks, with players who start with less than a blind or the ante. The ends are compared exactly, so few deals do.
+pub fn short(seed: u64) -> String {
+    let mut g = Rng(seed.wrapping_mul(15_485_863) + 11); let g = &mut g; for _ in 0..3 { g.next(); }
+    let n = if seed % 6 == 0 { 7 + g.below(3) } else { 3 + g.below(4) }; let exact = n == 3 || g.chance(0.15);
+    let (ante, at) = [(0.0, ""), (0.125, "regular"), (1.0, "bb_ante_first"), (1.0, "bb_blind_first"), (0.6, "bb_ante_first"), (0.25, "regular")][g.below(6)];
+    let mut st: Vec<f64> = vec![]; while st.len() < n { let x = 1.5 + g.below(26) as f64 * 0.5; if !st.contains(&x) { st.push(x); } }
+    let mut seats = String::new(); if seed % 4 != 0 { for q in 0..1 + g.below(2) { let i = (seed as usize + q * 2) % n; let c = [0.1, 0.3, 0.5, 0.6, 0.75, 0.99, 1.0, 1.5, 0.05, if ante > 0.0 { ante } else { 0.4 }]; st[i] = c[g.below(10)]; seats += &format!("+s{i}:{}", st[i]); } }
+    let m = match seed % 5 { 0 | 1 => String::new(), 2 => format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":{}}}", ["[50,30,20]", "[60,40]", "[45,27,18]"][g.below(3)]),
+        3 => format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":[50,30,20],\"bounty\":{{\"type\":\"knockout\",\"amount\":{}}}}}", 2 + g.below(15)),
+        _ => format!(",\"equity\":{{\"model\":\"icm\",\"payouts\":[50,30,20],\"bounty\":{{\"type\":\"progressive\",\"bounties\":[{}]}}}}", (0..n).map(|_| (2 + g.below(30)).to_string()).collect::<Vec<_>>().join(",")) };
+    let sp = if g.chance(0.25) { format!(",\"splash\":{}", 100 + 100 * g.below(3)) } else { String::new() };
+    format!("{{\"tag\":\"{}+{}{}{}{seats}\",\"stacks\":[{}],\"big_blind\":100,\"small_blind\":50,\"ante\":{}{}{m}{sp}{},\"engine\":\"{}\",\"iterations\":{},\"seed\":{seed},\"full\":true,\"detail\":[\"evs\"],\"device\":\"cpu\"}}", if exact { "exact" } else { "monte_carlo" }, ["chip", "chip", "icm", "knockout", "progressive"][seed as usize % 5], if at.is_empty() { String::new() } else { format!("+{at}") }, if sp.is_empty() { "" } else { "+splash" },
+        st.iter().map(|x| ((x * 100.0).round()).to_string()).collect::<Vec<_>>().join(","), (ante * 100.0).round(), if at.is_empty() { String::new() } else { format!(",\"ante_type\":\"{at}\"") }, if n > 6 && !exact { ",\"max_active\":5" } else { "" }, if exact { "enumerated" } else { "monte_carlo" }, if exact { 100 } else { 400_000 })
+}
 struct Act { p: usize, strat: Vec<Vec<f64>>, theirs: Vec<Vec<f64>>, kids: Vec<usize>, path: String }
 enum N { Act(Act), End(usize) }
-struct T<'a> { map: HashMap<String, &'a J>, nodes: Vec<N>, ends: Vec<(Vec<f64>, Vec<bool>)>, faults: Vec<String>, sp: &'a Spot, bb: f64, cap: usize, most: usize }
+struct T<'a> { map: HashMap<String, &'a J>, nodes: Vec<N>, ends: Vec<(Vec<f64>, Vec<bool>)>, paths: Vec<String>, faults: Vec<String>, sp: &'a Spot, bb: f64, cap: usize, most: usize }
 impl T<'_> {
     fn walk(&mut self, path: Vec<String>, put: Vec<f64>, out: Vec<bool>, acted: Vec<bool>, from: usize) -> usize {
         let n = put.len(); let cur = put.iter().cloned().fold(self.bb, f64::max); let left = |i: usize| self.sp.start[i] - put[i];
-        let live = (0..n).filter(|&i| !out[i]).count(); let inn = (0..n).filter(|&i| !out[i] && acted[i]).count();
-        let next = if live == 1 { None } else { (0..n).map(|k| (from + k) % n).find(|&i| !out[i] && !acted[i] && left(i) > 1e-9 && (put[i] < cur - 1e-9 || (0..n).all(|j| j == i || !acted[j] || out[j]))) };
+        let live = (0..n).filter(|&i| !out[i]).count(); let inn = (0..n).filter(|&i| !out[i] && (acted[i] || left(i) <= 1e-9)).count();
+        // nobody owes more than another live player can still show
+        let owed = |i: usize| cur.min((0..n).filter(|&j| j != i && !out[j]).map(|j| self.sp.start[j]).fold(0.0, f64::max));
+        let next = if live == 1 { None } else { (0..n).map(|k| (from + k) % n).find(|&i| !out[i] && !acted[i] && left(i) > 1e-9 && (put[i] < owed(i) - 1e-9 || (0..n).all(|j| j == i || !acted[j] || out[j]))) };
         let name = format!("[{}]", path.join(", "));
-        let end = |t: &mut Self| { t.most = t.most.max(inn); t.ends.push((put.clone(), out.clone())); t.nodes.push(N::End(t.ends.len() - 1)); t.nodes.len() - 1 };
+        let end = |t: &mut Self| { t.most = t.most.max(live); t.paths.push(name.clone()); t.ends.push((put.clone(), out.clone())); t.nodes.push(N::End(t.ends.len() - 1)); t.nodes.len() - 1 };
         let Some(p) = next else { return end(self) };
         let Some(x) = self.map.get(&name).copied().filter(|x| x.get("type").str() == "decision") else {
+            if put[p] >= owed(p) - 1e-9 { let mut a = acted.clone(); a[p] = true; return self.walk(path, put, out, a, (p + 1) % n); } // nothing to call, nothing to win by a bet
             if self.cap > 0 && inn >= self.cap { let mut o = out.clone(); o[p] = true; return self.walk(path, put, o, acted, (p + 1) % n); } // the exact engine's limit: the rest fold
             if live > 1 && inn + 1 < 2 && (0..n).filter(|&i| !out[i]).count() == 1 { return end(self); }
             self.faults.push(format!("{name}: no decision, seat {p} should act")); return end(self);
@@ -33,9 +50,9 @@ impl T<'_> {
         if x.get("player").f(-1.0) as usize != p { self.faults.push(format!("{name}: seat {} acts, by the rules {p}", x.get("player").text())); }
         let me = self.nodes.len(); self.nodes.push(N::End(0)); let mut a = Act { p, strat: vec![], theirs: vec![], kids: vec![], path: name.clone() };
         for y in x.get("actions").arr() {
-            let l = y.get("action").str(); let (mut np, mut no, mut na) = (put.clone(), out.clone(), acted.clone()); na[p] = true; let v: f64 = l[1..].parse().unwrap_or(0.0);
+            let l = y.get("action").str(); let (mut np, mut no, mut na) = (put.clone(), out.clone(), acted.clone()); na[p] = true; let v: f64 = l[1..].split(',').next().unwrap().parse().unwrap_or(0.0);
             match &l[..1] { "F" => { no[p] = true; if put[p] >= cur - 1e-9 { self.faults.push(format!("{name}: a fold with nothing to call")); } } "X" => {}
-                "C" => { let c = (cur - put[p]).min(left(p)); if (c - v).abs() > 0.006 { self.faults.push(format!("{name}: {l} should call {c}")); } np[p] += c; }
+                "C" => { let c = (cur - put[p]).min(left(p)); let need = (0..n).filter(|&i| i != p && !out[i]).map(|i| self.sp.start[i]).fold(0.0, f64::max) - put[p]; if (c - v).abs() > 0.006 && (c.min(need) - v).abs() > 0.006 { self.faults.push(format!("{name}: {l} should call {c}")); } np[p] += c; }
                 _ => { let eff = (0..n).filter(|&i| i != p && !out[i]).map(|i| self.sp.start[i]).fold(0.0, f64::max); let to = self.sp.start[p]; if (v - to).abs() > 0.006 && (v - to.min(eff)).abs() > 0.006 { self.faults.push(format!("{name}: {l} is not all-in ({to})")); } np[p] = to; } }
             a.strat.push(y.get("strategy").nums()); a.theirs.push(y.get("ev").arr().iter().map(|z| z.f(f64::NAN)).collect());
             let mut q = path.clone(); q.push(l.into()); let k = self.walk(q, np, no, na, (p + 1) % n); a.kids.push(k);
@@ -47,16 +64,31 @@ impl T<'_> {
 pub fn check(c: &J, r: &J, deals: usize) {
     if !r.get("error").is_null() { println!("REFUSED {}", r.get("error").str()); return; }
     let st = c.get("stacks").nums(); let n = st.len(); let (bb, sb, an) = (c.get("big_blind").f(1.0), c.get("small_blind").f(0.5), c.get("ante").f(0.0));
-    let ante: Vec<f64> = (0..n).map(|i| if c.get("ante_type").str() == "regular" { an } else if i == n - 1 { an.min(st[i] - bb) } else { 0.0 }).collect();
-    let sp = Spot { start: (0..n).map(|i| st[i] - ante[i]).collect(), invested: vec![0.0; n], pot: ante.iter().sum(), ante, model: Model::read(c.get("equity"), &J::Null, n, &[]) };
-    let mut put = vec![0.0; n]; put[n - 1] = bb.min(sp.start[n - 1]); put[n - 2] = sb;
+    // what is posted, from short stacks too: antes of every seat count for the pots a seat can win, the big blind's ante is dead money for the main pot
+    let ty = c.get("ante_type").str(); let each: Vec<f64> = st.iter().map(|s| if ty == "regular" { an.min(*s) } else { 0.0 }).collect();
+    let mut put = vec![0.0; n]; let mut dead = vec![0.0; n]; let z = n - 1;
+    if ty == "bb_ante_first" { dead[z] = an.min(st[z]); } put[z] = bb.min(st[z] - each[z] - dead[z]); if ty == "bb_blind_first" { dead[z] = an.min(st[z] - put[z]); }
+    put[n - 2] = sb.min(st[n - 2] - each[n - 2]);
+    let sp = Spot { start: (0..n).map(|i| st[i] - each[i] - dead[i]).collect(), pot: each.iter().chain(&dead).sum::<f64>() + c.get("splash").f(0.0), invested: each, ante: dead, gone: vec![], model: Model::read(c.get("equity"), &J::Null, n, &[]) };
     let map = r.get("nodes").arr().iter().map(|x| (x.get("path").str().to_string(), x)).collect();
-    let mut t = T { map, nodes: vec![], ends: vec![], faults: vec![], sp: &sp, bb, cap: if c.get("engine").str() == "monte_carlo" { 0 } else { 3 }, most: 0 };
+    let mut t = T { map, nodes: vec![], ends: vec![], paths: vec![], faults: vec![], sp: &sp, bb, cap: if c.get("engine").str() == "monte_carlo" { c.get("max_active").f(0.0) as usize } else { 3 }, most: 0 };
     t.walk(vec![], put, vec![false; n], vec![false; n], 0); let nt = t.ends.len();
     // values by the order of the hands that are in; the order code of a deal is taken over the live players only
     let pay: Vec<HashMap<usize, Vec<f64>>> = t.ends.iter().map(|(p, o)| { let live: Vec<usize> = (0..n).filter(|&i| !o[i]).collect(); let k = live.len(); let mut m = HashMap::new();
         for code in 0..k.pow(k as u32) { let b: Vec<usize> = (0..k).map(|q| code / k.pow(q as u32) % k).collect(); if !(0..k).all(|q| (0..k).filter(|&j| b[j] < b[q]).count() == b[q]) { continue; }
             let mut bt = vec![0; n]; for q in 0..k { bt[live[q]] = b[q]; } m.insert(code, value(&sp, p, o, &bt).iter().enumerate().map(|(i, v)| if sp.model.tournament { *v } else { v + sp.start[i] }).collect()); } m }).collect();
+    // every end exactly: the values for every order of the hands in, ties too, against the values Theta lists
+    let by: HashMap<&str, &J> = r.get("nodes").arr().iter().filter(|x| x.get("type").str() != "decision").map(|x| (x.get("path").str(), x)).collect(); let (mut ends, mut multi) = (0, 0);
+    // splits are rounded to a hundredth of a chip, and that moves the prizes a little
+    let unit = if sp.model.tournament { (sp.model.payouts[0] + sp.model.bounties.iter().sum::<f64>()) * (1e-6 + 0.04 / st.iter().sum::<f64>()) } else { 0.03 }; let mut wrong = vec![];
+    for (e, m) in pay.iter().enumerate() { let alone = t.paths[e].replace("]", ", X]"); let Some(x) = by.get(t.paths[e].as_str()).or(by.get(alone.as_str())) else { t.faults.push(format!("{}: no such end", t.paths[e])); continue };
+        let eq: Vec<Vec<f64>> = x.get("equity").arr().iter().map(|v| v.nums()).collect(); if eq.len() != n { t.faults.push(format!("{}: {} rows", t.paths[e], eq.len())); continue; }
+        ends += 1; if m.len() > 13 { multi += 1; } let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= unit * 2.0);
+        let theirs: Vec<Vec<f64>> = (0..eq[0].len()).map(|k| eq.iter().map(|r| r[k]).collect()).collect(); let mine: Vec<&Vec<f64>> = m.values().collect();
+        let show = |v: &[f64]| v.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>().join(" ");
+        if let Some(v) = theirs.iter().find(|v| !mine.iter().any(|w| near(v, w))) { wrong.push(format!("{} gives ({}), by the rules never", t.paths[e], show(v))); }
+        if let Some(v) = mine.iter().find(|v| !theirs.iter().any(|w| near(v, w))) { wrong.push(format!("{} never gives ({})", t.paths[e], show(v))); } }
+    let nw = wrong.len(); if nw > 0 { t.faults.push(format!("{nw} ends differ")); t.faults.extend(wrong); }
     let flat: Vec<(Vec<usize>, Vec<Vec<f64>>)> = t.ends.iter().zip(&pay).map(|((_, o), m)| { let live: Vec<usize> = (0..n).filter(|&i| !o[i]).collect(); let k = live.len(); (live, (0..k.pow(k as u32)).map(|c| m.get(&c).cloned().unwrap_or_default()).collect()) }).collect();
     // each seat's own play on the way to every end
     let mut own = vec![vec![1.0f64; nt * 169]; n];
@@ -94,7 +126,7 @@ pub fn check(c: &J, r: &J, deals: usize) {
         let bst = |u: &[f64], by: &[f64]| (0..169).map(|h| val(&t, 0, i, h, nt, u, Some(by)).0).sum::<f64>();
         let lo = (bst(&a, &b) + bst(&b, &a)) / 2.0 - m; let hi = bst(&all, &all) - m; let e = r.get("ev").arr()[i].f(f64::NAN);
         line += &format!("\n  seat {i}: ev {e:.4} mine {m:.4} +-{se:.4}   gain {} mine {lo:.4}..{hi:.4}", r.get("exploitability").arr().get(i).map_or("-".into(), |x| format!("{:.4}", x.f(f64::NAN))));
-        let d = (e - m).abs(); if !(d <= 4.0 * se + 5e-4 * scale) { bad = true; } if d > de { de = d; worst = se; } if hi > gm.1 { gm = (lo, hi); } if lo > 3e-3 * scale { bad = true; }
+        let d = (e - m).abs(); let noise = if c.get("engine").str() == "monte_carlo" { 2.5 * scale / c.get("iterations").f(1e6).sqrt() } else { 0.0 }; if !(d <= 4.0 * se + 5e-4 * scale + noise) { bad = true; } if d > de { de = d; worst = se; } if hi > gm.1 { gm = (lo, hi); } if lo > 3e-3 * scale { bad = true; }
     }
     // the value of going in against folding, hand by hand, where the decision is reached often
     let mut dh = (0f64, String::new()); for x in &t.nodes { if let N::Act(a) = x { if a.kids.len() != 2 || a.theirs[1].is_empty() { continue; } let i = a.p; let all = sum(i, &|_| true); 
@@ -104,6 +136,6 @@ pub fn check(c: &J, r: &J, deals: usize) {
         for h in 0..169 { let f = |u: &[f64], k: usize| mass(&t, a.kids[k], u, h, nt); let w = f(&all, 0); let e = match &t.nodes[a.kids[0]] { N::End(e) => *e, _ => 0 }; let v = &flat[e]; if v.0.len() > 1 { continue; } let fv = v.1[0][i]; if fv.abs() < 1e-9 { continue; } let q = w / fv; if q < 2e-5 { continue; }
             let ds: Vec<f64> = out.iter().map(|o| (f(&o.1[i], 1) - f(&o.1[i], 0)) / per / q).collect(); let m = ds.iter().sum::<f64>() / B as f64; let se = (ds.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (B * (B - 1)) as f64).sqrt();
             let d = ((a.theirs[1][h] - m).abs() - 5.0 * se).max(0.0); if d > dh.0 { dh = (d, format!("{} class {h}: {:.4} mine {m:.4} +-{se:.4}", a.path, a.theirs[1][h])); } } } }
-    println!("{} {} seats={n} inpot={} deals={deals} dEV={de:.4} (se {worst:.4}) gain={:.4}..{:.4} dHand={:.4}{}", if bad { "BAD" } else { "ok" }, c.get("tag").str(), t.most, gm.0, gm.1, dh.0, if t.faults.is_empty() { String::new() } else { format!(" RULES: {}", t.faults[..t.faults.len().min(4)].join("; ")) });
+    println!("{} {} seats={n} inpot={} ends={ends} over3={multi} deals={deals} dEV={de:.4} (se {worst:.4}) gain={:.4}..{:.4} dHand={:.4}{}", if bad { "BAD" } else { "ok" }, c.get("tag").str(), t.most, gm.0, gm.1, dh.0, if t.faults.is_empty() { String::new() } else { format!(" RULES: {}", t.faults[..t.faults.len().min(5)].join("; ")) });
     println!("  hand: {}{line}", dh.1);
 }

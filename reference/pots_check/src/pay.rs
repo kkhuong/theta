@@ -61,23 +61,23 @@ pub fn icm(stacks: &[f64], prizes: &[f64]) -> Vec<f64> {
     ev
 }
 #[derive(Clone, Debug)]
-pub struct Spot { pub start: Vec<f64>, pub invested: Vec<f64>, /* antes: paid, but they win nothing back */ pub ante: Vec<f64>, pub pot: f64, pub model: Model }
+pub struct Spot { pub start: Vec<f64>, pub invested: Vec<f64>, /* antes: paid, but they win nothing back */ pub ante: Vec<f64>, /* live chips of players who folded before the start */ pub gone: Vec<f64>, pub pot: f64, pub model: Model }
 /// One end of the hand: chips put in since the start, who folded, and for a showdown `better[i]` = how many live players beat i.
 /// Gives every player's final stack; and per busted player who takes the knockout.
 pub fn finish(sp: &Spot, put: &[f64], folded: &[bool], better: &[usize]) -> (Vec<f64>, Vec<Vec<f64>>, f64) {
     // chips put in before the start count for the pots a player can win; what is left of the pot is dead money for the main pot
-    let n = put.len(); let mut c: Vec<f64> = (0..n).map(|i| put[i] + sp.invested[i]).collect(); let dead = sp.pot - sp.invested.iter().sum::<f64>();
+    let n = put.len(); let mut c: Vec<f64> = (0..n).map(|i| put[i] + sp.invested[i]).collect(); let dead = sp.pot - sp.invested.iter().chain(&sp.gone).sum::<f64>();
     let mut s: Vec<f64> = (0..n).map(|i| sp.start[i] - put[i]).collect();
     // uncalled part of the largest bet goes back
     let top = (0..n).max_by(|&a, &b| c[a].total_cmp(&c[b])).unwrap();
-    let second = (0..n).filter(|&i| i != top).map(|i| c[i]).fold(0.0, f64::max);
+    let second = (0..n).filter(|&i| i != top).map(|i| c[i]).chain(sp.gone.iter().copied()).fold(0.0, f64::max).min(c[top]);
     s[top] += c[top] - second; c[top] = second;
     let live: Vec<usize> = (0..n).filter(|&i| !folded[i]).collect();
     let mut lv: Vec<f64> = live.iter().map(|&i| c[i]).collect(); lv.sort_by(f64::total_cmp); lv.dedup();
     let mut ko = vec![vec![0.0; n]; n]; let (mut lo, mut raked) = (0.0, 0.0);
     let last = lv.len() - 1;
     for (k, &l) in lv.iter().enumerate() {
-        let mut m: f64 = (0..n).map(|i| c[i].min(if k == last { f64::INFINITY } else { l }) - c[i].min(lo)).sum();
+        let mut m: f64 = c.iter().chain(&sp.gone).map(|c| c.min(if k == last { f64::INFINITY } else { l }) - c.min(lo)).sum();
         if k == 0 { m += dead; }
         let el: Vec<usize> = live.iter().copied().filter(|&i| c[i] >= l).collect();
         let r = (m * sp.model.rake).min(sp.model.rake_cap - raked).max(0.0); raked += r; m -= r;

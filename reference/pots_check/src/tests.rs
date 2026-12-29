@@ -27,7 +27,7 @@ fn slow_icm(s: &[f64], prizes: &[f64]) -> Vec<f64> {
         for (a, b) in icm(&s, &z).iter().zip(slow_icm(&s, &z)) { near(*a, b, 1e-10 * z[0]); } }
 }
 #[test] fn pots_by_hand() {
-    let sp = |m: Model| Spot { start: vec![40., 100., 70.], invested: vec![0.; 3], ante: vec![0.; 3], pot: 30., model: m };
+    let sp = |m: Model| Spot { start: vec![40., 100., 70.], invested: vec![0.; 3], ante: vec![0.; 3], gone: vec![], pot: 30., model: m };
     // all in: main 150, side 60, 30 back to the second player. The short one wins the main pot, the third the side pot.
     let (s, ko, _) = finish(&sp(Model::default()), &[40., 100., 70.], &[false; 3], &[0, 2, 1]);
     assert_eq!(s, vec![150., 30., 60.]); assert_eq!(ko[2], vec![0., 0., 1.]);
@@ -40,7 +40,7 @@ fn slow_icm(s: &[f64], prizes: &[f64]) -> Vec<f64> {
     assert_eq!(finish(&sp(m), &[40., 100., 70.], &[false; 3], &[0, 2, 1]).0, vec![146., 30., 60.]);
     // two out in one hand: the larger stack before the hand is second; a 5 knockout each and the pool of 5 to the last player
     let m = Model { tournament: true, payouts: vec![50., 30., 20.], bounties: vec![5.; 3], cash_share: 1., ..Default::default() };
-    let v = value(&Spot { start: vec![100., 40., 70.], invested: vec![0.; 3], ante: vec![0.; 3], pot: 30., model: m }, &[70., 40., 70.], &[false; 3], &[0, 1, 1]);
+    let v = value(&Spot { start: vec![100., 40., 70.], invested: vec![0.; 3], ante: vec![0.; 3], gone: vec![], pot: 30., model: m }, &[70., 40., 70.], &[false; 3], &[0, 1, 1]);
     for (a, b) in v.iter().zip([65., 20., 30.]) { near(*a, b, 1e-9); }
 }
 /// A made-up answer with random strategies for a call: what a solver would print.
@@ -107,4 +107,13 @@ fn both(call: &str, seed: u64) { let (s, j) = answer(call, seed); let r = [&j]; 
     let a = parse(r#"{"nodes":[{"path":"","player":"A","actions":["b10"],"strategy":{"KsKh":[1],"6s5s":[1]}},{"path":"b10","player":"B","actions":["f","c"],"strategy":{"AhAd":[0,1]}},{"path":"b10-c","player":"C","actions":["f"],"strategy":{"JsJh":[1]}},{"path":"b10-f","player":"C","actions":["f"],"strategy":{"JsJh":[1]}}]}"#);
     let s = read(&parse(c)); let r = [&a]; let t = Tree::new(&s, &r); let o = eval(&s, &t, Bunch::Off, 1);
     near(o.ev[0], 0.5 * 40.0 - 0.5 * 10.0, 1e-12); near(o.ev[1], 0.5 * 40.0 - 0.5 * 10.0, 1e-12); near(o.ev[2], 0.0, 1e-12); near(o.best[1], 15.0, 1e-12);
+}
+#[test] fn pots_from_before_the_board() {
+    // big blind 2. A put in 12, B all-in for 3, C all-in for 6, D 12 and a dead ante of 2, a folded small blind of 1. On the board A 10 and D 20 all-in.
+    let sp = Spot { start: vec![10., 0., 0., 20.], invested: vec![12., 3., 6., 12.], ante: vec![0., 0., 0., 2.], gone: vec![1.], pot: 36., model: Model::default() };
+    // main 4 x 3 + 1 + 2 = 15, second 3 x 3 = 9, third 2 x 6 + 2 x 10 = 32, 10 back to D
+    assert_eq!(finish(&sp, &[10., 0., 0., 20.], &[false; 4], &[2, 0, 1, 3]).0, vec![32., 15., 9., 10.]);
+    // B 1 of a chip all-in under a folded blind of 2: 4 x 1 + the ante 2; the rest of the blind goes on
+    let sp = Spot { start: vec![0., 9., 9.], invested: vec![1., 6., 6.], ante: vec![0.; 3], gone: vec![2.], pot: 17., model: Model::default() };
+    assert_eq!(finish(&sp, &[0.; 3], &[false; 3], &[0, 1, 2]).0, vec![6., 9. + 11., 9.]);
 }

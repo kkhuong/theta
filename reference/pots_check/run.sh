@@ -4,17 +4,18 @@
 # THETA=path of theta (default ../../target/release/theta), OUT=folder of the results (default ./out), JOBS=spots at once.
 set -u
 here=$(cd "$(dirname "$0")" && pwd); from=${1:?from seed}; to=${2:?to seed}; kinds=${3:-river turn}
-export THETA=${THETA:-$here/../../target/release/theta} OUT=${OUT:-$here/out} PC=$here/target/release/pots_check
+export THETA=${THETA:-$here/../../target/release/theta} OUT=${OUT:-$here/out} PC=${PC:-$here/target/release/pots_check}
 export THETA_TUNE=off THETA_CACHE=off
-(cd "$here" && cargo build --release -q) || exit 1
+[ -x "$PC" ] && [ -n "${NOBUILD:-}" ] || (cd "$here" && cargo build --release -q) || exit 1
 mkdir -p "$OUT"; THETA_DATA_DIR=$(mktemp -d); export THETA_DATA_DIR
 one() {
   kind=$1 seed=$2; w=$(mktemp -d); "$PC" gen "$kind" "$seed" > "$w/spot.json"
-  if [ "$kind" = pre ]; then
-    sed 's/^{"tag":"[^"]*",/{/' "$w/spot.json" > "$w/call.json"; "$THETA" --json call nash @"$w/call.json" > "$w/a0.json" 2> "$w/err" ; line=$("$PC" checkpre "$w/spot.json" "$w/a0.json" 2>&1)
+  if [ "$kind" = pre ] || [ "$kind" = short ]; then
+    sed 's/^{"tag":"[^"]*",/{/' "$w/spot.json" > "$w/call.json"; "$THETA" --json call nash @"$w/call.json" > "$w/a0.json" 2> "$w/err" ; line=$("$PC" checkpre "$w/spot.json" "$w/a0.json" $([ "$kind" = short ] && echo 800000) 2>&1)
   else
     # always saved and opened again: the second half of the answer comes from the file. The tag is this program's own.
-    sed "s/^{\"tag\":\"[^\"]*\",/{/; s#}\$#,\"ante\":0,\"save\":\"$w/s.theta\"}#" "$w/spot.json" > "$w/call.json"
+    ante=',"ante":0'; case "$(sed 's/.*"board"//' "$w/spot.json")" in *'"ante"'*) ante= ;; esac
+    sed "s/^{.tag.*.board.:/{\"board\":/; s#}\$#$ante,\"save\":\"$w/s.theta\"}#" "$w/spot.json" > "$w/call.json"
     "$THETA" --json call postflop_solve_multiway @"$w/call.json" > "$w/a0.json" 2> "$w/err"; i=0
     [ -s "$w/a0.json" ] || i=40
     while [ $i -lt 40 ]; do

@@ -15,7 +15,9 @@ pub fn read(call: &J) -> Spot5 {
     let start: Vec<f64> = pl.iter().map(|p| p.get("stack").f(0.0)).collect();
     let hands = pl.iter().map(|p| range(p.get("range").str()).into_iter().filter(|h| h.mask() & bm == 0).collect()).collect();
     let model = Model::read(call.get("equity"), call.get("rake"), n, &call.get("others").nums());
-    Spot5 { sp: Spot { start, invested: pl.iter().map(|p| p.get("invested").f(0.0)).collect(), ante: vec![0.0; n], pot: call.get("pot").f(0.0), model }, board, hands,
+    // a spot of the kind side says what each chip in the pot is: live, a dead ante, or left by a player who folded
+    let rule = call.get("rule"); let (invested, ante) = if rule.is_null() { (pl.iter().map(|p| p.get("invested").f(0.0)).collect(), vec![0.0; n]) } else { (rule.get("live").nums(), rule.get("ante").nums()) };
+    Spot5 { sp: Spot { start, invested, ante, gone: rule.get("folded").nums(), pot: call.get("pot").f(0.0), model }, board, hands,
         names: pl.iter().map(|p| p.get("name").str().to_string()).collect(), min_bet: call.get("big_blind").f(1.0), round: call.get("round_to").f(1.0), call: call.clone() }
 }
 pub struct Tree<'a> { pub s: &'a Spot5, pub nodes: Vec<Node>, pub ends: Vec<End>, pub missing: Vec<String>, pub faults: Vec<String>, map: HashMap<String, &'a J>, pub used: usize, /* decisions where a short all-in closed the raising */ pub closed: usize, index: Vec<HashMap<(u8, u8), usize>>, /* a suit asked for by its twin */ swap: Option<(u8, u8)> }
