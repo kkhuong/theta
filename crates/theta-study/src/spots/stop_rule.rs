@@ -26,11 +26,8 @@ impl Spot {
 }
 
 /// Whether the call asks for Fast mode (crate::mode).
-pub(super) fn is_fast(a: &SolveArgs) -> Result<bool, String> {
-    Ok(match a.mode.as_deref() {
-        None => false,
-        Some(m) => crate::mode::Mode::parse(m)? == crate::mode::Mode::Fast,
-    })
+pub(super) fn is_fast(a: &SolveArgs) -> bool {
+    a.mode == Some(crate::mode::Mode::Fast)
 }
 
 /// The settings of a call without what only the mode decides: the question a Default call of the same spot asks.

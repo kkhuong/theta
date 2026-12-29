@@ -1,9 +1,81 @@
-//! By what a 2-way spot is solved: Theta's kernel, by a variant of CFR (`kernel::CfrVariant`), or one of Pio's algorithms.
+//! In what storage a 2-way spot keeps its numbers, and by what it is solved: Theta's kernel, by a variant of CFR (`kernel::CfrVariant`), or one of Pio's algorithms.
 
 use crate::kernel::CfrVariant;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use theta_runtime::choice::{self, Choice};
 use theta_runtime::fault::said;
+
+/// The storage of a 2-way game, as a file names it (`low_memory`: f32 without sums).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptIn {
+    F32,
+    LowMemory,
+    Sixteen,
+    Compact,
+    CompactAvg,
+}
+
+impl KeptIn {
+    pub const ALL: [KeptIn; 5] = [KeptIn::F32, KeptIn::LowMemory, KeptIn::Sixteen, KeptIn::Compact, KeptIn::CompactAvg];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            KeptIn::F32 => "f32",
+            KeptIn::LowMemory => "low_memory",
+            KeptIn::Sixteen => "16bit",
+            KeptIn::Compact => "compact",
+            KeptIn::CompactAvg => "compact_avg",
+        }
+    }
+
+    /// Whether there are strategy sums, and so averages; else the last iterate is the answer.
+    pub fn has_sums(self) -> bool {
+        match self {
+            KeptIn::F32 | KeptIn::Sixteen | KeptIn::CompactAvg => true,
+            KeptIn::LowMemory | KeptIn::Compact => false,
+        }
+    }
+
+    /// Whether numbers are rounded to fewer than 32 bits.
+    pub fn rounds(self) -> bool {
+        match self {
+            KeptIn::Sixteen | KeptIn::Compact | KeptIn::CompactAvg => true,
+            KeptIn::F32 | KeptIn::LowMemory => false,
+        }
+    }
+
+    /// Whether DCFR+ is the variant of a solve in it that names none.
+    pub fn takes_dcfr_plus(self) -> bool {
+        match self {
+            KeptIn::LowMemory | KeptIn::Compact | KeptIn::CompactAvg => true,
+            KeptIn::F32 | KeptIn::Sixteen => false,
+        }
+    }
+}
+
+impl Choice for KeptIn {
+    const ALL: &'static [KeptIn] = &KeptIn::ALL;
+
+    fn name(self) -> &'static str {
+        KeptIn::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        said::file_version(Some(true)).text(format!("the file's storage {word:?} is not one this Theta knows: a newer version made it; update Theta"))
+    }
+}
+
+impl Serialize for KeptIn {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        choice::write(self, s)
+    }
+}
+
+impl<'de> Deserialize<'de> for KeptIn {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<KeptIn, D::Error> {
+        choice::take(d)
+    }
+}
 
 /// Pio's algorithms, by the names of its `set_algorithm`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +195,7 @@ mod tests {
     #[test]
     fn every_word_is_read_as_it_is_written() {
         choice::check_words::<Algorithm>(&[]);
+        choice::check_words::<KeptIn>(&[]);
         let all = Pio::ALL.map(SolvedBy::Pio).into_iter().chain(CfrVariant::ALL.map(SolvedBy::Variant));
         for m in all {
             assert_eq!(serde_json::from_value::<SolvedBy>(serde_json::json!(m)).unwrap(), m);

@@ -760,10 +760,10 @@ struct SolveArgs {
     /// theta's kernel: "auto" (the default: f32, else 16-bit, else compact, by the estimate and the memory limit),
     /// "f32", "16bit" or "compact" (spots::storage).
     #[serde(default)]
-    storage: Option<String>,
+    storage: Option<Asked<Storage>>,
     /// Study mode (crate::mode): "fast" or "default".
     #[serde(default)]
-    mode: Option<String>,
+    mode: Option<crate::mode::Mode>,
     /// Stop after this many seconds (Fast mode: crate::mode::FAST_TIME_LIMIT_S).
     #[serde(default)]
     time_limit: Option<f64>,
@@ -803,7 +803,7 @@ use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
 use theta_postflop::kernel::CfrVariant;
-use theta_postflop::method::{Algorithm, Pio};
+use theta_postflop::method::{Algorithm, KeptIn, Pio};
 use theta_runtime::choice::{self, Asked, Choice};
 use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
 
@@ -1017,7 +1017,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err("bunching needs algorithm \"theta\" (the default): the Pio walks do not model it".into());
     }
     let threads = a.threads.unwrap_or(0) as usize;
-    let quick = is_fast(a)?;
+    let quick = is_fast(a);
     let accuracy = a.accuracy.unwrap_or(if quick { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(crate::mode::board_cards(&a.board)) });
     let time_limit = a.time_limit.or(quick.then_some(crate::mode::FAST_TIME_LIMIT_S)).filter(|t| *t > 0.0);
     let mut e = Engine::new();
@@ -1048,10 +1048,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // storage compact_avg (results/storage_compare_2026-12-20): compact without the levers, plus strategy sums (u16 beside
     // the 8-bit river rows, f32 before the river) and DCFR+'s average; CPU only. Asked for, or automatic for a report
     // against a player model (storage::After::Nodelocks; results/report_model_fit_2026-12-24).
-    if a.storage.as_deref() == Some("compact_avg") && (!fast || a.low_memory.unwrap_or(false)) {
+    let asked = choice::named(a.storage);
+    if asked == Some(Storage::CompactAvg) && (!fast || a.low_memory.unwrap_or(false)) {
         return Err("storage compact_avg needs algorithm \"theta\" and keeps strategy sums (not with low_memory)".into());
     }
-    let asked = Storage::parse(a.storage.as_deref())?;
     if matches!(asked, Some(Storage::Compact | Storage::CompactAvg | Storage::Sixteen)) && !fast {
         return Err(format!("storage {} needs algorithm \"theta\" (the default)", asked.unwrap().name()));
     }
@@ -1479,8 +1479,6 @@ impl SolveArgs {
         in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &Default::default()).map(drop)))?;
         in_words("bets", bet_commands(&self.bets, cards).map(drop))?;
         in_words("allin_commit", allin_commit(&self.allin_commit).map(drop))?;
-        in_words("storage", Storage::parse(self.storage.as_deref()).map(drop))?;
-        in_words("mode", self.mode.as_deref().map_or(Ok(()), |m| crate::mode::Mode::parse(m).map(drop)))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
         self.equity.as_ref().map_or(Ok(()), crate::equity::EquityArgs::check).map_err(|e| format!("equity.{e}"))?;
         in_words("seats", self.seats.as_ref().map_or(Ok(()), bunching::Seats::check))?;
@@ -1732,13 +1730,13 @@ pub fn solve(args: &Value) -> Result<Output, String> {
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     check_save(&a)?;
     // Default on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).
-    if !a.estimate_only && !is_fast(&a)? {
+    if !a.estimate_only && !is_fast(&a) {
         if let Some(out) = continue_fast(&a, &handle)? {
             return Ok(out);
         }
     }
     // Fast: a simpler tree where the full one would not reach the target in time.
-    let (a, simplified) = if is_fast(&a)? && !a.estimate_only { fast_tree(&a)? } else { (a, Value::Null) };
+    let (a, simplified) = if is_fast(&a) && !a.estimate_only { fast_tree(&a)? } else { (a, Value::Null) };
     let (mut spot, mut info) = build_and_solve(&a, Some(&handle))?;
     if a.estimate_only {
         let e = &info["estimate"];
@@ -2621,7 +2619,7 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<&str>)
         let a = SolveArgs { saved: true, again, accuracy_of: Some(rule), time_limit: None, accuracy: Some(goal.accuracy), max_iterations: Some(goal.max), ..typed.clone() };
         let (mut spot, info) = aim::to_the_end(&a, goal)?;
         spot.run_on_opening = Some(info);
-        let storage = spot.engine.with_game(|g| g.storage_name())?;
+        let storage = spot.engine.with_game(|g| g.storage())?;
         resolve::the_rest(&mut spot, Kept { typed: Some(Box::new(typed)), ..kept }, same_game, storage)?;
         spot.file_notes.extend(lost.into_iter().chain(unpruned));
         return Ok(spot);

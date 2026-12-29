@@ -69,13 +69,13 @@ pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, S
     if !spot.fast || !asked || run["converged"] == true || run["cancelled"] == true || run["stopped_by"] == "settled" {
         return Ok(None);
     }
-    let storage = spot.engine.with_game(|g| g.storage_name())?;
-    if !["low_memory", "compact"].contains(&storage) {
+    let storage = spot.engine.with_game(|g| g.storage())?;
+    if storage.has_sums() {
         return Ok(None);
     }
     // (16 bits take no nodelock.)
     let out = if spot.engine.has_nodelocks()? { "f32" } else { "f32, or 16bit where f32 does not fit," };
-    Ok(Some(crate::spike_guard::last_iterate_text(storage, out)))
+    Ok(Some(crate::spike_guard::last_iterate_text(storage.name(), out)))
 }
 
 /// The game of an open spot in words, as its file would name it, and its tournament: for a report's file.

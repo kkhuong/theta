@@ -26,6 +26,7 @@
 //! of the pot, and a sentence for people).
 
 use theta_runtime::gains::Rule;
+use theta_runtime::choice::{self, Choice};
 use serde_json::{json, Map, Value};
 
 /// Fast: stop when exploitability is at most this % of the pot (the owner: "about 1-2 %").
@@ -90,6 +91,35 @@ pub enum Mode {
     Fast,
 }
 
+impl Choice for Mode {
+    const ALL: &'static [Mode] = &[Mode::Default, Mode::Fast];
+    const ALSO: &'static [(&'static str, Mode)] = &[("exact", Mode::Default)];
+
+    fn name(self) -> &'static str {
+        Mode::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        format!("mode \"{}\": fast or default", Self::tidy(word))
+    }
+
+    fn tidy(word: &str) -> std::borrow::Cow<'_, str> {
+        word.trim().to_ascii_lowercase().into()
+    }
+}
+
+impl serde::Serialize for Mode {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        choice::write(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Mode {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Mode, D::Error> {
+        choice::take(d)
+    }
+}
+
 impl Mode {
     pub fn name(self) -> &'static str {
         match self {
@@ -99,11 +129,7 @@ impl Mode {
     }
 
     pub fn parse(text: &str) -> Result<Mode, String> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "default" | "exact" => Ok(Mode::Default),
-            "fast" => Ok(Mode::Fast),
-            other => Err(format!("mode \"{other}\": fast or default")),
-        }
+        Choice::read(text)
     }
 
     /// The mode a call names (`"mode"`), if the operation takes one and the call names it.

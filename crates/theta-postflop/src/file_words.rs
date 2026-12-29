@@ -3,7 +3,7 @@
 //! `postflop/multiway/saving.rs`), the notes on the solve (`theta_runtime::file_notes`), and `game`, which is for people and opens nothing.
 
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
-use crate::method::{Algorithm, Pio, SolvedBy};
+use crate::method::{Algorithm, KeptIn, Pio, SolvedBy};
 use serde_json::Value;
 use theta_runtime::fault::said;
 
@@ -33,8 +33,8 @@ pub struct TwoPlayers {
     pub compressed: bool,
     pub iteration: u32,
     pub writer: String,
-    /// One of `save::STORAGES`: the storage it was solved in.
-    pub storage: String,
+    /// The storage it was solved in.
+    pub storage: KeptIn,
     pub written_as: String,
     pub dead_rivers: bool,
     /// The averaging weight's exponent the averages were built with (`solver::averaging`). None: no averages (nothing solved yet, or a last iterate), or
@@ -174,8 +174,8 @@ impl TwoPlayers {
     pub fn read(meta: &Value) -> Result<TwoPlayers, String> {
         read(meta, |t: &TwoPlayers| {
             kind(t.kind, Kind::Postflop, t.planes)?;
-            if t.compressed != (t.storage == "16bit") && t.precision == crate::save::Precision::F32 && !t.written_as.starts_with("strategies alone") {
-                return Err(format!("compressed: {} in storage {}", t.compressed, t.storage));
+            if t.compressed != (t.storage == KeptIn::Sixteen) && t.precision == crate::save::Precision::F32 && !t.written_as.starts_with("strategies alone") {
+                return Err(format!("compressed: {} in storage {}", t.compressed, t.storage.name()));
             }
             if t.averaging.is_some_and(|g| g > 16) {
                 return Err("averaging: no such weight".into());

@@ -4,6 +4,7 @@
 //! t^4). It reads the call's own `pot` and `stack`: `stack` is the effective stack (with uneven stacks the shorter one; the
 //! two stacks of `table` only price the payouts), and no rounding of bet sizes (`chip_unit`) touches either.
 
+use super::storage::Storage;
 use super::SolveArgs;
 use serde_json::{json, Value};
 use theta_postflop::method::{Algorithm, SolvedBy};
@@ -69,7 +70,7 @@ pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptio
 /// The weight a spot's settings run (`cfr_variant`, else the automatic one); None: another variant, no averages, or Pio's
 /// algorithms.
 pub(super) fn of(a: &SolveArgs) -> Option<CfrVariant> {
-    let sums = a.low_memory != Some(true) && !a.storage.as_deref().is_some_and(|s| s.starts_with("compact"));
+    let sums = a.low_memory != Some(true) && !matches!(choice::named(a.storage), Some(Storage::Compact | Storage::CompactAvg));
     if !a.thetas() || !sums {
         return None;
     }

@@ -78,7 +78,7 @@ fn a_file_too_large_for_the_memory_opens_smaller_or_says_so() {
     let open = |storage: &str, averages: bool, limit: f64| {
         let mut a = request(storage, "reduced", "none", "cpu");
         (a.build_only, a.opened, a.memory_mb) = (true, Some(averages), Some(limit));
-        build_and_solve(&a, None).map(|(s, _)| s.engine.game(|g| g.storage_name()).unwrap())
+        build_and_solve(&a, None).map(|(s, _)| s.engine.game(|g| g.storage().name()).unwrap())
     };
     let (f32, sixteen) = (limits("f32"), limits("16bit"));
     assert!(sixteen < f32 && limits("compact") < limits("low_memory"));
@@ -170,7 +170,7 @@ fn a_tree_grown_since_comes_back_under_its_calls_memory_limit() {
     spot.memory_mb = Some(1.0);
     spot.spill().unwrap();
     spot.reload().unwrap();
-    assert_eq!((spot.engine.with_game(|g| g.storage_name()).unwrap(), spot.exact.is_none()), ("f32", true));
+    assert_eq!((spot.engine.with_game(|g| g.storage().name()).unwrap(), spot.exact.is_none()), ("f32", true));
 }
 
 /// A file names what it was solved with, also where the call named nothing.
@@ -431,11 +431,11 @@ fn strategies_open_where_only_compact_fits() {
         for (memory, want) in [(limit, "compact"), (1e6, if storage == "low_memory" { "low_memory" } else { "f32" })] {
             let mut a = opening::as_built(crate::parse(&index.settings()["spot"]).unwrap(), built);
             // (A storage the person asked for is kept where it fits.)
-            a.storage = a.storage.map(|_| "f32".to_string());
+            a.storage = a.storage.map(|_| Asked::Named(Storage::F32));
             (a.memory_mb, a.threads) = (Some(memory), Some(1));
             let (mut open, _) = build_and_solve(&a, None).unwrap_or_else(|e| panic!("{storage}, {memory} MB: {e}"));
             open.engine.load_native(&file).unwrap_or_else(|e| panic!("{storage}, {memory} MB: {e}"));
-            assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), want, "{storage}");
+            assert_eq!(open.engine.game(|g| g.storage().name()).unwrap(), want, "{storage}");
             let (then, now) = (measured(&spot), measured(&open));
             assert!((0..2).all(|p| (then.0[p] - now.0[p]).abs() < 0.5), "{storage} in {want}: {then:?}, {now:?}");
             // Saved exact from there, the file names the solve the strategies came from, not the one that opened them; twice over.
@@ -474,7 +474,7 @@ fn every_spot_opens_as_it_was_saved_on_every_device() {
                         }
                     };
                     let want = read(&mut spot);
-                    let shape = |s: &Spot| s.engine.game(|g| (g.storage_name(), g.is_isomorphic(), g.has_dead_rivers())).unwrap();
+                    let shape = |s: &Spot| s.engine.game(|g| (g.storage().name(), g.is_isomorphic(), g.has_dead_rivers())).unwrap();
                     let built = shape(&spot);
                     assert_eq!(built.0, storage, "{from}");
                     let file = dir.join("spot.theta").to_string_lossy().into_owned();
@@ -658,7 +658,7 @@ fn a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu() {
                 };
                 let from = format!("{tree}, bunching {bunching}, solved on the {solved_on}");
                 let mut spot = solve();
-                let shape = |s: &Spot| s.engine.game(|g| (g.storage_name(), g.is_isomorphic(), g.has_dead_rivers())).unwrap();
+                let shape = |s: &Spot| s.engine.game(|g| (g.storage().name(), g.is_isomorphic(), g.has_dead_rivers())).unwrap();
                 let built = shape(&spot);
                 // (No suits to tie on the rainbow board: its tree is reduced by its rivers alone, unless `THETA_DEAD_RIVERS` turns that off or bunching builds them out.)
                 let dead = tree == "dead rivers";
@@ -717,7 +717,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     let never_closed = measured(&spot);
     for device in ["cpu", "gpu", "gpu_only"] {
         let mut open = opening::open(&file, own(json!({"device": device, "memory_mb": between, "threads": 1})), opening::Take::All).unwrap_or_else(|e| panic!("{device}: {e}"));
-        assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), "16bit", "{device}");
+        assert_eq!(open.engine.game(|g| g.storage().name()).unwrap(), "16bit", "{device}");
         let out = results_json(&open);
         let note = out["storage_note"].as_str().unwrap();
         // Saved again it names the change, with the iteration.
@@ -1069,7 +1069,7 @@ fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
             let what = format!("{storage} with {memory} MB");
             let mut study = opening::open(&full, own(memory), opening::Take::Strategies).unwrap_or_else(|e| panic!("{what}: {e}"));
             let mut as_small = opening::open(&small, own(memory), opening::Take::All).unwrap();
-            let name = |s: &Spot| s.engine.game(|g| g.storage_name()).unwrap();
+            let name = |s: &Spot| s.engine.game(|g| g.storage().name()).unwrap();
             assert_eq!(name(&study), name(&as_small), "{what}");
             // (The 8 bits of compact round the strategies of either once more.)
             let (x, y) = (measured(&study), measured(&as_small));

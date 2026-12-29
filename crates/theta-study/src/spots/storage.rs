@@ -13,8 +13,10 @@
 //!   fitted to the solved strategy: the average where it fits, the last strategy only where nothing else does.
 
 use theta_postflop::estimate::{self, memory, Estimate, model_lock_bytes, trusted_read_bytes};
+use theta_postflop::method::KeptIn;
 use theta_postflop::support::{self, refusal, Method, Rows, Solver};
 use theta_postflop::tree::{CompactLevers, TreeCount};
+use theta_runtime::choice::{self, Choice};
 
 /// What the caller does with the solves of this thread afterwards, which the automatic storage must allow
 /// ([`with_storage_for`]).
@@ -96,16 +98,39 @@ impl Storage {
         }
     }
 
-    /// The `storage` argument: None for "auto" (or absent).
-    pub fn parse(arg: Option<&str>) -> Result<Option<Storage>, String> {
-        match arg {
-            None | Some("auto") => Ok(None),
-            Some("f32") => Ok(Some(Storage::F32)),
-            Some("16bit") => Ok(Some(Storage::Sixteen)),
-            Some("compact_avg") => Ok(Some(Storage::CompactAvg)),
-            Some("compact") => Ok(Some(Storage::Compact)),
-            Some(x) => Err(theta_runtime::fault::said::storage(x, "auto, f32, 16bit or compact").text(format!("storage {x:?}: auto, f32, 16bit, compact_avg or compact"))),
+    /// What a game in it is said to keep its numbers in, with sums or (`low_memory`) without in f32.
+    pub fn kept_in(self, low_memory: bool) -> KeptIn {
+        match self {
+            Storage::F32 if low_memory => KeptIn::LowMemory,
+            Storage::F32 => KeptIn::F32,
+            Storage::Sixteen => KeptIn::Sixteen,
+            Storage::CompactAvg => KeptIn::CompactAvg,
+            Storage::Compact => KeptIn::Compact,
         }
+    }
+}
+
+impl Choice for Storage {
+    const ALL: &'static [Storage] = &[Storage::F32, Storage::Sixteen, Storage::CompactAvg, Storage::Compact];
+
+    fn name(self) -> &'static str {
+        Storage::name(self)
+    }
+
+    fn unknown(word: &str) -> String {
+        theta_runtime::fault::said::storage(word, "auto, f32, 16bit or compact").text(format!("storage {word:?}: auto, f32, 16bit, compact_avg or compact"))
+    }
+}
+
+impl serde::Serialize for Storage {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        choice::write(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Storage {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Storage, D::Error> {
+        choice::take(d)
     }
 }
 
@@ -320,6 +345,12 @@ mod tests {
     }
 
     #[test]
+    fn every_word_is_read_as_it_is_written() {
+        choice::check_words::<Storage>(&[]);
+        assert_eq!(serde_json::from_value(serde_json::json!("auto")).ok(), Some(choice::Asked::<Storage>::Auto));
+    }
+
+    #[test]
     fn auto_picks_the_first_that_fits() {
         assert_eq!(choose(None, O, 9000.0).0, Storage::F32);
         assert_eq!(choose(None, O, 8000.0).0, Storage::F32);
@@ -345,10 +376,6 @@ mod tests {
     fn asked_is_kept() {
         assert_eq!(choose(Some(Storage::Compact), O, 9000.0).0, Storage::Compact);
         assert_eq!(choose(Some(Storage::F32), O, 10.0).0, Storage::F32);
-        assert_eq!(Storage::parse(None).unwrap(), None);
-        assert_eq!(Storage::parse(Some("auto")).unwrap(), None);
-        assert_eq!(Storage::parse(Some("16bit")).unwrap(), Some(Storage::Sixteen));
-        assert!(Storage::parse(Some("f16")).is_err());
     }
 
     /// The levers follow the fit: off whenever the compact tree fits without them, the cheapest set that fits

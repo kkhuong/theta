@@ -332,9 +332,9 @@ impl Engine {
             return Err(format!("{command}: this spot has Theta's nodelocks, a player model or a trusted read: remove them (postflop_lock with unlock_all, postflop_play_as_model with off, postflop_trust without a level), or use postflop_lock, and postflop_resolve to solve on"));
         }
         if command == "combo_lock_node" {
-            let storage = self.game(|g| g.storage_name())?;
-            if ["16bit", "compact", "compact_avg"].contains(&storage) {
-                return Err(format!("storage {storage} cannot hold some hands of a decision with combo_lock_node: solve the spot again with storage \"f32\", or lock the whole decision with lock_node"));
+            let storage = self.game(|g| g.storage())?;
+            if storage.rounds() {
+                return Err(format!("storage {} cannot hold some hands of a decision with combo_lock_node: solve the spot again with storage \"f32\", or lock the whole decision with lock_node", storage.name()));
             }
         }
         let reply = self.raw(line);

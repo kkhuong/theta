@@ -90,7 +90,7 @@ fn read(path: &str, own: Own) -> Result<Read, String> {
         typed.bunching = Some(json!("none"));
     }
     // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
-    weight::as_solved(&mut typed, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.storage()));
+    weight::as_solved(&mut typed, index.method(), index.storage().takes_dcfr_plus());
     let unpruned = weight::asked_in_vain(&typed);
     typed.prune = typed.prune.map(|p| p && unpruned.is_none());
     let args = SolveArgs { inputs: Some(inputs), accuracy_of: Some(contents.kept.target.rule), ..own.put(*typed) };
@@ -119,9 +119,9 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     same_nodelocks(&spot, &contents.commands).map_err(|e| unread(path, &e))?;
     if spot.fast {
         spot.engine.look_for_raw_locks()?;
-        let storage = spot.engine.with_game(|g| g.storage_name())?;
-        if ["16bit", "compact", "compact_avg"].contains(&storage) && spot.engine.holds_hands()? {
-            spot.file_notes.push(format!("some hands are held by a PioSolver command (combo_lock_node), which storage {storage} keeps only roughly while the spot solves on: solve it again in f32 with postflop_lock"));
+        let storage = spot.engine.with_game(|g| g.storage())?;
+        if storage.rounds() && spot.engine.holds_hands()? {
+            spot.file_notes.push(format!("some hands are held by a PioSolver command (combo_lock_node), which storage {} keeps only roughly while the spot solves on: solve it again in f32 with postflop_lock", storage.name()));
         }
     } else {
         // (theta's own kernel reads the held hands from the tree, and its spots keep no state of Pio's.)
@@ -129,12 +129,13 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     }
     if study && full {
         spot.study_of = theta_runtime::tempdir::canonical(path.as_ref()).ok();
-        spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage_name())?));
+        spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage().name())?));
     }
     // Another storage than the file's: only for want of memory, and never without a word.
-    let now = spot.engine.with_game(|g| g.storage_name())?;
+    let now = spot.engine.with_game(|g| g.storage())?;
     if !built.anywhere && was != now {
         let why = "it does not fit the memory limit here";
+        let (was, now) = (was.name(), now.name());
         spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "storage", was, now, why))?;
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
         spot.kept.target.pace = spot.kept.target.pace.clone().in_another_storage(spot.last_iterate())?;
@@ -157,7 +158,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     if as_paid && full && !study && !built.anywhere && was == now && spot.kept.stale.is_none() {
         spot.file_notes.extend(measured_otherwise(&contents.results, &spot));
     }
-    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.kept.locked.is_empty()) {
+    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == KeptIn::Sixteen && !spot.kept.locked.is_empty()) {
         note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
     }
     spot.engine.release_pool();
@@ -276,10 +277,10 @@ fn too_large(path: &str, args: &SolveArgs, smaller: Option<&SolveArgs>, after: A
     };
     let Some((_, limit, _)) = size(args) else { return e };
     // (f32, 16 bits and compact by name: which of them hold this file is `build_and_solve`'s to say.)
-    let mut sizes: Vec<(f64, String)> = ["f32", "16bit", "compact"].iter()
+    let mut sizes: Vec<(f64, String)> = [Storage::F32, Storage::Sixteen, Storage::Compact].into_iter()
         .filter_map(|s| {
-            let (mb, _, got) = size(&SolveArgs { storage: Some(s.to_string()), low_memory: args.low_memory.filter(|_| *s == "f32"), memory_mb: Some(1e9), ..args.clone() })?;
-            (got == *s && !(*s == "compact" && args.opened == Some(true))).then_some((mb, got))
+            let (mb, _, got) = size(&SolveArgs { storage: Some(Asked::Named(s)), low_memory: args.low_memory.filter(|_| s == Storage::F32), memory_mb: Some(1e9), ..args.clone() })?;
+            (got == s.name() && !(s == Storage::Compact && args.opened == Some(true))).then_some((mb, got))
         })
         .collect();
     sizes.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -308,13 +309,11 @@ fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
 }
 
 /// The storage a file with the settings `a` ([`as_built`]) was solved in. (Pio's algorithms know no other than f32.)
-fn solved_in(a: &SolveArgs) -> &'static str {
-    let fast = a.thetas();
-    match Storage::parse(a.storage.as_deref()) {
-        Ok(Some(s)) if fast && s != Storage::F32 => s.name(),
-        _ if fast && a.low_memory == Some(true) => "low_memory",
-        _ => "f32",
+fn solved_in(a: &SolveArgs) -> KeptIn {
+    if !a.thetas() {
+        return KeptIn::F32;
     }
+    choice::named(a.storage).unwrap_or(Storage::F32).kept_in(a.low_memory == Some(true))
 }
 
 /// The settings `a` of a file with its tree and storage as `built`.
@@ -322,22 +321,26 @@ pub(super) fn as_built(mut a: SolveArgs, built: Built) -> SolveArgs {
     (a.build_only, a.saved, a.opened) = (true, true, Some(built.averages));
     (a.isomorphic, a.dead_rivers) = (Some(built.isomorphic), Some(built.dead_rivers));
     // (None: strategies alone, for viewing: what the settings ask for, else f32.)
-    let asked = a.storage.clone().filter(|s| s != "auto");
     let low = a.low_memory == Some(true);
     let storage = match built.storage {
-        Some("low_memory") => {
+        Some(KeptIn::LowMemory) => {
             a.low_memory = Some(true);
-            Some("f32")
+            Some(Storage::F32)
         }
         Some(s) => {
             a.low_memory = Some(false);
-            Some(s)
+            Some(match s {
+                KeptIn::F32 | KeptIn::LowMemory => Storage::F32,
+                KeptIn::Sixteen => Storage::Sixteen,
+                KeptIn::Compact => Storage::Compact,
+                KeptIn::CompactAvg => Storage::CompactAvg,
+            })
         }
-        None if asked.is_none() && !low => Some("f32"),
+        None if choice::named(a.storage).is_none() && !low => Some(Storage::F32),
         None => None,
     };
     if let Some(s) = storage {
-        a.storage = Some(s.into());
+        a.storage = Some(Asked::Named(s));
     }
     a
 }
