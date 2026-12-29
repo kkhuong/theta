@@ -148,8 +148,8 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
     order in the board's rank moments, enumerated exactly per matchup). It works the same with tournament payouts
     (ICM): it changes who meets whom and the board, not how chips turn into prize money. A player who raised or
     called and then folded before a two-way showdown counts as a folder too (with their raise-then-fold range).
-    Three-way showdowns keep the plain table (no model cheap enough was accurate enough:
-    `results/bunching_3way_2026-12-22/`). Details and the check against an
+    All-ins of three players count the folders too (since 2026-12-29: measured on fixed deals against the ranges of the solve,
+    `results/bunching_3way_2026-12-29/`; before, the big blind called too often behind an all-in and a call). Details and the check against an
     independent Monte Carlo and GTO Wizard: [solver reference](reference/solver.md), "The bunching effect", and
     `results/pushfold_bunching_2026-12-22/`.
   - **Folds and calls** (since 2026-12-24): how often each action is taken is conditioned on the folders too, the fold and

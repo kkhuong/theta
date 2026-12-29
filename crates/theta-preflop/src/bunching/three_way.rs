@@ -28,9 +28,9 @@ const BOARDS: usize = 4096;
 /// Deals tried between two looks at whether they are enough.
 const STEP: usize = 1024;
 /// Enough: the spread of the deals' weights over the root of their number is below this. A share of the pot is then known to about half of it.
-pub const NOISE: f64 = 0.0015;
+pub const NOISE: f64 = 0.0011;
 /// Deals tried at most for each player looked at; about three in five have no card twice.
-const MOST: usize = 16 * BOARDS;
+const MOST: usize = 24 * BOARDS;
 
 /// What the folders do to one player's side of a three-way showdown.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,7 +69,7 @@ fn boards() -> &'static [Board] {
                 let (mut cards, mut set) = ([0u8; 5], 0u64);
                 for c in &mut cards {
                     *c = loop {
-                        let c = ((draw(&mut state) >> 32) * 52 >> 32) as u8;
+                        let c = (((draw(&mut state) >> 32) * 52) >> 32) as u8;
                         if set >> c & 1 == 0 {
                             break c;
                         }
@@ -317,7 +317,7 @@ pub fn measure(local: usize, ranges: [&[f64]; 3], folders: &[FolderModel], noise
             let suits = |r: u8| (dead >> (4 * r) & 15) as usize;
             let l = &left[kind as usize][suits(hi) * 16 + suits(lo)];
             roll = roll.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
-            let (s1, s2) = l.suits[((roll >> 16) * l.count >> 16) as usize];
+            let (s1, s2) = l.suits[(((roll >> 16) * l.count) >> 16) as usize];
             (h1[x], h2[x]) = (4 * hi + s1, 4 * lo + s2);
             count[x] = l.count as f32;
         }

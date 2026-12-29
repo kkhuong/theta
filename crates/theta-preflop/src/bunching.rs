@@ -24,11 +24,12 @@
 //!
 //! The folders are every player who folded on the way to the showdown and is not in it, a third player who put
 //! chips in and then folded included (their range is then the product of their actions' frequencies: the raise
-//! or call, then the fold). Three-way showdowns keep the plain three-way table: the models tried (a pairwise fit
-//! of the board shift, per deal or per class) missed an independent Monte Carlo by up to 0.004 equity per class at
-//! the cost a solver can afford (`results/bunching_3way_2026-12-22/`). The preflop GPU kernel relies on this: it
-//! reads the plain three-way table only, and a solve with a bunched end that has three-way updates stays on the CPU
-//! (`Solver::gpu_refusal`).
+//! or call, then the fold). Three-way showdowns keep the plain three-way table and add what the
+//! folders shift, measured on fixed deals against the ranges of the solve ([`three_way`]): every derived model tried
+//! (a pairwise fit of the board shift, per deal or per class) missed an independent Monte Carlo by up to 0.004 equity
+//! (`results/bunching_3way_2026-12-22/`), the measured shift by 0.0005 or so (`results/bunching_3way_2026-12-29/`). The preflop
+//! GPU kernel updates the plain three-way table and needs to know nothing of it: the shift is added where a showdown is
+//! read. Only a solve with a bunched two-way end that has three-way updates stays on the CPU (`Solver::gpu_refusal`).
 //!
 //! These tables value the showdowns. How often each action before them is taken, the folders move too: the solver
 //! weighs a decision's actions, the fold as well, by [`FolderModel::single`] of the actor's classes (`nash/tilt.rs`).
