@@ -333,19 +333,22 @@ function potSeats(b, table) {
 
 /** What postflop_solve takes for a street's bets and raises, and for the bets and raises of a street, where a request leaves them out. */
 export const SERVER_SIZES = { bet: '33,75', raise: '60', cap: 4 };
-/** The sizes of a request's street for both players: [bets, raises], what is left out as the server fills it. */
-function streetSizes(bets, street) {
+/** The sizes of a request's street for both players: [bets, raises]. What is left out is as the spot was solved with it (`tree`: an opened file's
+ *  `inputs.tree`, whatever today's sizes are), else as the server fills it. */
+function streetSizes(bets, street, tree) {
   const x = bets?.[street];
   const of = x != null && (typeof x !== 'object' || Array.isArray(x)) ? { bet: x } : x || {}; // sizes alone: its bets
-  return ['bet', 'raise'].map((k) => (of[k] == null ? SERVER_SIZES[k] : sizeText(of[k])));
+  // (Both players' alike, but where a player's own were given.)
+  const solved = (k) => tree?.bets[bets?.ip?.[street]?.[k] == null ? 1 : 0][['flop', 'turn', 'river'].indexOf(street)][k];
+  return ['bet', 'raise'].map((k) => (of[k] != null ? sizeText(of[k]) : solved(k)?.length ? solved(k).join(',') : SERVER_SIZES[k]));
 }
 
 /** Bets and raises a street where a request gives only the raises: a bet and that many, as the server takes it. */
 const capOfRaises = (caps) => { const r = [].concat(caps?.max_raises_per_street ?? [])[0]; return r >= 0 ? Number(r) + 1 : null; };
 
 /** A postflop_solve request (a saved tree's, a pack's, a review's) as form fields, in its own chips with its blinds. `big`: its big blind where it does not
- *  say one; `amounts`: how it is shown (amounts.js blindFields). */
-export function solveSpotFields(s, big = 1, amounts = undefined) {
+ *  say one; `amounts`: how it is shown (amounts.js blindFields); `tree`: of an opened file, the tree it was solved on (postflop_load's `inputs.tree`). */
+export function solveSpotFields(s, big = 1, amounts = undefined, tree = null) {
   const { note = null, ...model } = equityFields(s.equity, stacksOf(s), 1);
   // A range the spot takes from elsewhere ({"gtow": ..}) is no text for the form: left blank and said, never the form's own.
   const text = (r) => (typeof r === 'string' ? r : r == null ? null : '');
@@ -354,10 +357,10 @@ export function solveSpotFields(s, big = 1, amounts = undefined) {
     note: elsewhere.length ? `${note ? `${note}, ` : ''}without the range of ${elsewhere.join(' and ')}: the spot takes it from a file` : note,
     fields: {
       board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: s.pot ?? null, stack: s.stack ?? null, oop: text(s.oop_range), ip: text(s.ip_range),
-      bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st)])),
+      bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st, tree)])),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? tree?.bets_and_raises_per_street ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }

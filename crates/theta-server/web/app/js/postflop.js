@@ -1515,7 +1515,7 @@ export function postflopPage() {
       if (r.spot) {
         // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
         delete r.spot.isomorphic;
-        const { fields, note } = solveSpotFields(r.spot);
+        const { fields, note } = solveSpotFields(r.spot, 1, undefined, r.inputs?.tree);
         ruleTyped = null;
         f = spotForm(f, { ...fields, ...targetFields(r.target) });
         store.set('postflop.form', f);

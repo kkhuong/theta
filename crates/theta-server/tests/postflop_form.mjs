@@ -155,6 +155,14 @@ refuses('short', { ...form, stack: 800 }, 'smaller than the effective stack');
 const icm = flopSpotFields({ ...line, args: { ...args, equity: { model: 'icm', payouts: [50, 30, 20] } } }).fields;
 eq('ICM', limitArgs(spotForm({}, icm)), { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { table_stacks: [900, 1300, 450, 700], seats: [3, 1] } });
 eq('chip EV', limitArgs(spotForm({}, {})), {});
+{
+  // A file whose call named no sizes: those it was solved with, not today's.
+  const menu = (bet, raise) => ({ bet, raise, reraise: [], donk: null, allin: false });
+  const tree = { bets: [0, 1].map((p) => [menu([], []), menu([40], [70]), menu([p ? 45 : 90, 120], [])]), bets_and_raises_per_street: 3 };
+  const of = (more) => { const { bets, cap } = solveSpotFields({ board: 'Qs8d3c4h', pot: 22, stack: 61, ...more }, 1, undefined, tree).fields; return [bets.flop, bets.turn, bets.river, cap]; };
+  eq('sizes nobody typed are the file\'s', of({}), [['33,75', '60'], ['40', '70'], ['45,120', '60'], 3]);
+  eq('typed ones stay', of({ bets: { turn: { bet: '25' }, ip: { river: { bet: '45,120' } } }, cap: 2 }), [['33,75', '60'], ['25', '70'], ['90,120', '60'], 2]);
+}
 eq('raises alone: a bet and that many', [spotForm({}, solveSpotFields({ ...chips, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields({ ...chips, cap: 3, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields(chips).fields).cap], [2, 3, 4]);
 // A cash game's rake and every bet limit of the solve go along to the flop.
 const cash = { ...args, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
