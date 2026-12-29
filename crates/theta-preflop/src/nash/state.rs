@@ -161,17 +161,17 @@ pub fn share((a, b): (f64, f64)) -> f64 {
 }
 
 impl Solver {
-    /// A hand of the engine on a given tree, `tree[0]` its root and every node before its children: what [`Self::state`] fills. `check`: [`follow`]. Nothing is in it until then.
-    pub fn from_tree(setup: HandSetup, model: EquityModel, tree: &[TreeNode], check: Option<&CheckRules>, algorithm: AlgorithmKind, bunching: Bunching) -> Result<Self, String> {
+    /// A hand of the engine on a given tree, `tree[0]` its root and every node before its children: what [`Self::state`] fills. Nothing is in it until then.
+    pub fn from_tree(setup: HandSetup, model: EquityModel, tree: &[TreeNode], algorithm: AlgorithmKind, bunching: Bunching) -> Result<Self, String> {
         let valuation = Self::checked(&setup, model)?;
         crate::interrupt::phase("tree")?;
         ensure!(tree.iter().enumerate().all(|(i, n)| n.children.iter().all(|&c| c > i && c < tree.len())), "a node of the tree comes before the one it follows");
         let defer = EndSet::wanted(&valuation);
         let mut nodes = Vec::new();
         let root = tree.first().ok_or("the file has no tree")?;
-        let pos = follow(&Position::new(&setup), &root.actions, 1, None)?;
+        let pos = follow(&Position::new(&setup), root)?;
         ensure!(pos.actor.is_some(), "{}", theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
-        build(&mut nodes, &pos, None, 0, &setup, &valuation, true, &Source::Given(tree, 0, check), defer)?;
+        build(&mut nodes, &pos, None, 0, &setup, &valuation, true, &Source::Given(tree, 0), defer)?;
         ensure!(nodes.len() == tree.len(), "the tree has {} nodes, {} of them after its first", tree.len(), nodes.len());
         if defer {
             fill_end_equities(&mut nodes, &setup, &valuation)?;
@@ -184,7 +184,7 @@ impl Solver {
 
     /// The tree in the form [`Self::from_tree`] takes.
     pub fn tree(&self) -> Vec<TreeNode> {
-        self.nodes.iter().map(|n| TreeNode { actions: n.edge.clone(), children: n.decision().map_or(vec![], |d| d.children.clone()) }).collect()
+        self.nodes.iter().map(|n| TreeNode { actions: n.edge.clone(), children: n.decision().map_or(vec![], |d| d.children.clone()), ends_on: n.end().map(|e| e.street) }).collect()
     }
 
     /// Every number of the solve, onto `t` or from it (`reading`). Read into a solver of [`Self::from_tree`]; the hand must not be used after an error.

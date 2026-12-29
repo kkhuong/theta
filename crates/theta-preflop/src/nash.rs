@@ -704,6 +704,8 @@ impl Decision {
 #[derive(Debug, Clone)]
 pub struct End {
     pub kind: EndKind,
+    /// The street the hand is on when it ends, those dealt without a decision counted.
+    pub street: u8,
     /// Final stacks for each showdown outcome.
     pub states: Vec<EndState>,
     /// `equity[player][outcome]` for every player at the table.
@@ -1055,19 +1057,20 @@ pub(crate) fn children<'a>(
     out
 }
 
-/// The position after the actions of a node of a given tree ([`crate::mc::TreeNode`]), one of `children` after `from`. A tree names actions alone: where the
-/// big blind's fold of a free check has the hand checked down (`check`, None: not known), the streets without an action are dealt here, as [`children`] does.
-/// (Until 2026-12-29 such an end stayed before the flop when a file was opened: not raked, where a hand without a flop is not.)
-pub(crate) fn follow<'a>(from: &Position<'a>, actions: &[Action], children: usize, check: Option<&CheckRules>) -> Result<Position<'a>, String> {
+/// The position after the actions of a node of a given tree, which end the hand on the street `ends_on` where the tree says it ([`crate::mc::TreeNode`]):
+/// the streets nobody acts on are dealt here. (Until 2026-12-29 a hand checked down after the big blind's fold of a free check stayed before the flop when
+/// its file was opened: not raked, where a hand without a flop is not.)
+pub(crate) fn follow<'a>(from: &Position<'a>, node: &crate::mc::TreeNode) -> Result<Position<'a>, String> {
     let mut pos = from.clone();
-    for &action in actions {
+    for &action in &node.actions {
         pos = pos.replay(action)?;
     }
-    let beside = children > 1 && from.actor.is_some() && from.can_check() && actions.first().is_some_and(|a| a.kind == ActionKind::Fold);
-    match check {
-        Some(check) if beside && check.0[from.state.street as usize] == CheckNode::CheckDown => Ok(check_down(pos)),
-        _ => Ok(pos),
+    let Some(street) = node.ends_on.filter(|_| node.children.is_empty()) else { return Ok(pos) };
+    ensure!((pos.state.street..=3).contains(&street), "the tree ends after [{}] on street {street}, which was over by then", format_path(&pos.actions));
+    while pos.state.street < street && pos.actor.is_none() {
+        pos = pos.next_street();
     }
+    Ok(pos)
 }
 
 /// Plays the hand out with no more betting: whoever is to act checks, or
@@ -2751,7 +2754,7 @@ fn fill_end_equities(nodes: &mut [Node], setup: &HandSetup, valuation: &Valuatio
 /// What a tree is built from: rules, or the tree itself and the node to go on from (a file's, [`Solver::from_tree`]).
 enum Source<'a> {
     Rules { rules: &'a TreeRules, check: &'a CheckRules, max_active: usize },
-    Given(&'a [crate::mc::TreeNode], usize, Option<&'a CheckRules>),
+    Given(&'a [crate::mc::TreeNode], usize),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2775,11 +2778,11 @@ fn build(
     // Each with its own place in a given tree.
     let (kids, places) = match source {
         Source::Rules { rules, check, max_active } => (children(pos, *max_active, fold_when_checking, rules, &PostflopRules::Off, check), None),
-        Source::Given(tree, id, check) => {
+        Source::Given(tree, id) => {
             let of = &tree[*id].children;
             ensure!(of.is_empty() == pos.actor.is_none(), "the tree does not end where the hand does, after {}", format_path(&path));
             ensure!(pos.actor.is_none() || pos.state.street == 0, "the tree has a decision after the flop");
-            let kids = of.iter().map(|&c| Ok((follow(pos, &tree[c].actions, of.len(), *check)?, true))).collect::<Result<Vec<_>, String>>()?;
+            let kids = of.iter().map(|&c| Ok((follow(pos, &tree[c])?, true))).collect::<Result<Vec<_>, String>>()?;
             ensure!(kids.iter().all(|k| k.0.actions.len() > pos.actions.len()), "a node of the tree follows no action");
             (kids, Some(of))
         }
@@ -2833,6 +2836,7 @@ fn build(
             path,
             kind: NodeKind::End(End {
                 kind,
+                street: st.street,
                 states,
                 equity,
                 total: 0.0,
@@ -2872,7 +2876,7 @@ fn build(
     for (position, (kid, flag)) in kids.iter().enumerate() {
         let parent = Some((index, position));
         let below = match (source, places) {
-            (Source::Given(tree, _, check), Some(of)) => Some(Source::Given(tree, of[position], *check)),
+            (Source::Given(tree, _), Some(of)) => Some(Source::Given(tree, of[position])),
             _ => None,
         };
         child_indices.push(build(nodes, kid, parent, pos.actions.len(), setup, valuation, *flag, below.as_ref().unwrap_or(source), defer)?);

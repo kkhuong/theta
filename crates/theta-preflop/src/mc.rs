@@ -887,7 +887,9 @@ pub struct End {
     order: Vec<usize>,
     /// `equity[outcome * seats + player]`.
     equity: Vec<f64>,
-    seats: usize,
+    seats: u32,
+    /// The street the hand is on when it ends, those dealt without a decision counted. None: from a file of HRC's, which does not say.
+    pub street: Option<u8>,
 }
 
 pub enum NodeKind {
@@ -1352,7 +1354,10 @@ impl End {
 
     /// Equity of each seat for an outcome.
     pub fn equity(&self, outcome: usize) -> &[f64] {
-        &self.equity[outcome * self.seats..(outcome + 1) * self.seats]
+        {
+            let seats = self.seats as usize;
+            &self.equity[outcome * seats..(outcome + 1) * seats]
+        }
     }
 
     /// Replaces the equities by saved ones (`outcome_count()` rows of one value per seat).
@@ -1491,13 +1496,11 @@ impl McSolver {
 
     /// A solver for an explicit tree, such as one read from a save file.
     /// `tree[0]` is the root; the nodes of the solver are in pre-order, and
-    /// the second value says where each node of `tree` went. `check`: what a fold beside a check does, by street,
-    /// which the actions do not say ([`crate::nash::follow`]); None: not known (HRC's files).
+    /// the second value says where each node of `tree` went.
     pub fn from_tree(
         setup: HandSetup,
         model: EquityModel,
         tree: &[TreeNode],
-        check: Option<&CheckRules>,
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
@@ -1513,7 +1516,7 @@ impl McSolver {
         crate::interrupt::phase("tree")?;
         let mut nodes = Vec::new();
         let mut map = vec![None; tree.len()];
-        build_given(&mut nodes, &Position::new(&setup), 0, 1, tree, check, &mut map, &setup, &valuation, &*abstraction)?;
+        build_given(&mut nodes, &Position::new(&setup), 0, tree, &mut map, &setup, &valuation, &*abstraction)?;
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
@@ -1558,6 +1561,10 @@ impl McSolver {
             .iter()
             .map(|node| TreeNode {
                 actions: node.edge.clone(),
+                ends_on: match &node.kind {
+                    NodeKind::End(e) => e.street,
+                    NodeKind::Decision(_) => None,
+                },
                 children: node.decision().map_or_else(Vec::new, |d| d.children.clone()),
             })
             .collect()
@@ -2315,7 +2322,7 @@ impl EndQueue {
         let values = self.set.values(setup, valuation)?;
         for (index, ids) in self.ends {
             let NodeKind::End(end) = &mut nodes[index].kind else { unreachable!("a queued node is an end") };
-            end.equity.reserve_exact(ids.len() * end.seats);
+            end.equity.reserve_exact(ids.len() * end.seats as usize);
             for id in ids {
                 end.equity.extend_from_slice(&values[id as usize]);
             }
@@ -2378,7 +2385,7 @@ fn end_node(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> Result<
         return Err(format!("nobody is left in the hand after [{}]", format_path(&pos.actions)));
     }
     let (mut end, states) = end_shape(pos, setup, valuation);
-    end.equity.reserve_exact(end.outcomes() * end.seats);
+    end.equity.reserve_exact(end.outcomes() * end.seats as usize);
     for result in &states {
         end.equity.extend(valuation.end(setup, result)?);
     }
@@ -2396,7 +2403,7 @@ fn end_shape(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> (End, 
     let invested: Vec<i64> = players.iter().map(|&p| state.committed[p] + state.bets[p]).collect();
     let mut order: Vec<usize> = (0..players.len()).collect();
     order.sort_by(|&a, &b| invested[b].cmp(&invested[a]).then(a.cmp(&b)));
-    let end = End { players, order, equity: Vec::new(), seats: setup.players() };
+    let end = End { players, order, equity: Vec::new(), seats: setup.players() as u32, street: Some(state.street) };
     let states = (0..end.outcomes())
         .map(|outcome| {
             let ranks = if end.players.len() == 1 { vec![1] } else { end.ranks(outcome) };
@@ -2444,6 +2451,8 @@ fn link(nodes: &mut [Node], index: usize, children: Vec<usize>) {
 pub struct TreeNode {
     pub actions: Vec<Action>,
     pub children: Vec<usize>,
+    /// Of an end: the street it is on, which the actions do not say where the last streets are dealt without a decision. None: not known.
+    pub ends_on: Option<u8>,
 }
 
 /// Adds node `id` of an explicit tree and everything below it. Returns the
@@ -2452,9 +2461,7 @@ fn build_given(
     nodes: &mut Vec<Node>,
     parent: &Position,
     id: usize,
-    siblings: usize,
     given: &[TreeNode],
-    check: Option<&CheckRules>,
     map: &mut [Option<usize>],
     setup: &HandSetup,
     valuation: &Valuation,
@@ -2467,7 +2474,7 @@ fn build_given(
     if map[id].is_some() {
         return Err(format!("node {id} of the tree is reached twice"));
     }
-    let mut pos = crate::nash::follow(parent, &node.actions, siblings, check)?;
+    let mut pos = crate::nash::follow(parent, node)?;
     let index = nodes.len();
     map[id] = Some(index);
     let edge = pos.actions[parent.actions.len()..].to_vec();
@@ -2476,7 +2483,8 @@ fn build_given(
         if pos.actor.is_some() {
             return Err(format!("the tree ends after [{}], where a player still has to act", format_path(&path)));
         }
-        let end = end_node(&pos, setup, valuation)?;
+        let mut end = end_node(&pos, setup, valuation)?;
+        end.street = node.ends_on;
         nodes.push(Node { edge, path, kind: NodeKind::End(end) });
         return Ok(index);
     }
@@ -2490,7 +2498,7 @@ fn build_given(
     nodes.push(Node { edge, path, kind: NodeKind::Decision(decision) });
     let mut child_indices = Vec::with_capacity(node.children.len());
     for &child in &node.children {
-        child_indices.push(build_given(nodes, &pos, child, node.children.len(), given, check, map, setup, valuation, abstraction)?);
+        child_indices.push(build_given(nodes, &pos, child, given, map, setup, valuation, abstraction)?);
     }
     link(nodes, index, child_indices);
     Ok(index)
@@ -2671,7 +2679,7 @@ mod tests {
     #[test]
     fn showdown_outcomes_round_trip() {
         // Three players; the middle one invested most, then the first, then the last.
-        let end = End { players: vec![0, 2, 3], order: vec![1, 0, 2], equity: Vec::new(), seats: 4 };
+        let end = End { players: vec![0, 2, 3], order: vec![1, 0, 2], equity: Vec::new(), seats: 4, street: None };
         assert_eq!(end.outcomes(), 9);
         for outcome in 0..9 {
             let ranks = end.ranks(outcome);

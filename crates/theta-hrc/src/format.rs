@@ -103,7 +103,7 @@ fn tree_record(c: &mut Cursor) -> Result<(usize, SavedNode), String> {
                 .collect::<Result<_, _>>()?,
             data: None,
         },
-        (END, _) => Body::End { data: None },
+        (END, _) => Body::End { data: None, street: None },
         _ => return err(format!("node {id} has the unknown type {kind}")),
     };
     Ok((
@@ -173,7 +173,7 @@ fn data_record<'n>(
                 values,
             });
         }
-        Body::End { data } => {
+        Body::End { data, .. } => {
             if kind != END_DATA {
                 return err(format!("end node {id} has data of type {kind}"));
             }
@@ -342,7 +342,7 @@ fn encode(save: &Save) -> Result<Entries, String> {
                     data.extend(record.values.iter().flat_map(|f| f.to_le_bytes()));
                 }
             }
-            Body::End { data: record } => {
+            Body::End { data: record, .. } => {
                 tree.extend([END, actions, 0, 0]);
                 tree.extend(
                     node.actions
@@ -488,6 +488,7 @@ mod tests {
                     parent: Some(0),
                     actions: vec![fold],
                     body: Body::End {
+                        street: None,
                         data: Some(EndData {
                             rows: 1,
                             values: vec![0.5, 1.5],
@@ -497,7 +498,7 @@ mod tests {
                 SavedNode {
                     parent: Some(0),
                     actions: vec![shove],
-                    body: Body::End { data: None },
+                    body: Body::End { data: None, street: None },
                 },
             ],
             notes: Default::default(),

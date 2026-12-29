@@ -69,6 +69,8 @@ pub enum Body {
     },
     End {
         data: Option<EndData>,
+        /// The street the hand is on when it ends, those dealt without a decision counted. None: from a file of HRC's, which does not say.
+        street: Option<u8>,
     },
 }
 
@@ -160,7 +162,7 @@ pub fn node_data_len(node: &SavedNode) -> usize {
         Body::Decision { data: Some(d), .. } => {
             4 * (d.values.len() + d.locked.iter().map(|(_, f)| 1 + f.len()).sum::<usize>())
         }
-        Body::End { data: Some(d) } => 4 * d.values.len(),
+        Body::End { data: Some(d), .. } => 4 * d.values.len(),
         _ => 0,
     }
 }
@@ -201,6 +203,7 @@ impl Save {
                         }),
                     },
                     NodeKind::End(end) => Body::End {
+                        street: end.street,
                         data: Some(EndData {
                             rows: end.outcome_count(),
                             values: (0..end.outcome_count())
@@ -289,6 +292,10 @@ impl Save {
                     Body::End { .. } => Vec::new(),
                 };
                 Ok(TreeNode {
+                    ends_on: match node.body {
+                        Body::End { street, .. } => street,
+                        Body::Decision { .. } => None,
+                    },
                     actions: node.actions.clone(),
                     children,
                 })
@@ -312,7 +319,7 @@ impl Save {
             Body::Decision { children, data, .. } => {
                 data.is_some() && children.iter().all(Option::is_some)
             }
-            Body::End { data } => data.is_some(),
+            Body::End { data, .. } => data.is_some(),
         })
     }
 

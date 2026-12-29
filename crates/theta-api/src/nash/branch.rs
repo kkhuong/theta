@@ -787,7 +787,8 @@ pub(super) fn one_node(path: &str, id: usize) -> Result<Output, String> {
                 "locked": d.locked.iter().map(|(action, f)| json!({"action": action, "frequencies": f})).collect::<Vec<_>>(),
             })),
         }),
-        Body::End { data } => json!({
+        Body::End { data, street } => json!({
+            "street": street,
             "id": id, "nodes": viewer.len(), "type": "end", "parent": node.parent, "actions": actions,
             "data": data.as_ref().map(|d| json!({"rows": d.rows, "values": d.values})),
         }),

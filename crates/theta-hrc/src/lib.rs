@@ -140,12 +140,8 @@ fn solver(
     let (known, mut told) = theta_save::next_hands::of_the_hand(save, &setup, &model);
     let from_the_file = known.is_some();
     let tree = save.tree()?;
-    let check = match theta_save::inputs::Inputs::among(&save.settings)? {
-        Some(list) => list.check_rules()?,
-        None => None,
-    };
     let (mut solver, map) =
-        theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, check.as_ref(), abstraction, sampling, rng)).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
+        theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, abstraction, sampling, rng)).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
             Some(_) => format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"),
             None => e,
         })?;
@@ -195,10 +191,13 @@ fn solver(
                         .map_err(|e| format!("after [{path}]: {e}"))?;
                 }
             }
-            (NodeKind::End(end), Body::End { data }) => {
+            (NodeKind::End(end), Body::End { data, .. }) => {
                 let Some(data) = data else { continue };
                 let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
-                ends.see(&path, end, &values);
+                // (An end whose street is not known, first of HRC's, is what the file says.)
+                if end.street.is_some() {
+                    ends.see(&path, end, &values);
+                }
                 end.restore(&values)
                     .map_err(|e| format!("after [{path}]: {e}"))?;
             }

@@ -4,7 +4,7 @@
 //!
 //! In order: the poker game (`theta_runtime::poker`), then 64-bit little-endian words: the rules; the table; for a calculation from a later street the boards and every seat's weights (their bits); then the
 //! nodes from the root, each before its children: the actions on the way to it, and of a decision its street, player, number of card groups and actions, of an
-//! end its players.
+//! end its players and the street it is on.
 
 use crate::encode_action;
 use theta_preflop::abstraction::sha256::Sha256;
@@ -39,7 +39,7 @@ fn of_game(solver: &McSolver, game: &[u8]) -> String {
         let node = &solver.nodes[id];
         let part = match &node.kind {
             NodeKind::Decision(d) => Part::Decision { street: d.street as u64, actor: d.actor as u64, groups: d.buckets() as u64, children: &d.children },
-            NodeKind::End(e) => Part::End(&e.players),
+            NodeKind::End(e) => Part::End(&e.players, e.street),
         };
         (&node.edge[..], part)
     };
@@ -52,7 +52,7 @@ pub fn of_enumerated(solver: &Solver, list: &serde_json::Value) -> String {
         let node = &solver.nodes[id];
         let part = match node.decision() {
             Some(d) => Part::Decision { street: 0, actor: d.actor as u64, groups: NUM_CLASSES as u64, children: &d.children },
-            None => Part::End(&node.players),
+            None => Part::End(&node.players, node.end().map(|e| e.street)),
         };
         (&node.edge[..], part)
     };
@@ -62,7 +62,8 @@ pub fn of_enumerated(solver: &Solver, list: &serde_json::Value) -> String {
 /// A node as the fingerprint has it, whichever engine it is of.
 enum Part<'a> {
     Decision { street: u64, actor: u64, groups: u64, children: &'a [usize] },
-    End(&'a [usize]),
+    /// Its players and the street it is on.
+    End(&'a [usize], Option<u8>),
 }
 
 fn of_the_tree<'a>(setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, node: &dyn Fn(usize) -> (&'a [Action], Part<'a>), game: &[u8]) -> String {
@@ -119,8 +120,8 @@ fn of_the_tree<'a>(setup: &HandSetup, model: &EquityModel, subtree: Option<&Subt
                 words.extend([1, street, actor, groups, children.len() as u64]);
                 stack.extend(children.iter().rev());
             }
-            Part::End(players) => {
-                words.extend([2, players.len() as u64]);
+            Part::End(players, street) => {
+                words.extend([2, players.len() as u64, street.map_or(u64::MAX, u64::from)]);
                 words.extend(players.iter().map(|&p| p as u64));
             }
         }

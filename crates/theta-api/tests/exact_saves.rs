@@ -467,3 +467,82 @@ fn a_live_session_saves_and_opens() {
     same(&result(&first), &result(&second), "solved on");
     same(&result(&first), &call("load", &with(json!({"path": path, "iterations": 5}), VIEW())).unwrap(), "load");
 }
+
+/// Every end of a Monte Carlo hand by its line: who is in and what it pays, as the answer has it.
+fn ends(v: &Value) -> Vec<(String, Vec<f64>)> {
+    fn numbers(v: &Value, out: &mut Vec<f64>) {
+        match v {
+            Value::Array(l) => l.iter().for_each(|x| numbers(x, out)),
+            v => out.extend(v.as_f64()),
+        }
+    }
+    let of = |n: &Value| {
+        let mut out = vec![];
+        numbers(&n["players"], &mut out);
+        numbers(&n["equity"], &mut out);
+        (n["path"].to_string(), out)
+    };
+    v["nodes"].as_array().unwrap().iter().filter(|n| n["type"] != "decision").map(of).collect()
+}
+
+/// Written, opened, saved again and opened: the same ends, no word about them, and it is the hand it was. None: the call itself was refused.
+fn dealt_hand_comes_back(dir: &Path, name: &str, hand: &Value) -> Option<usize> {
+    let (one, two) = (dir.join(format!("{name}.theta")), dir.join(format!("{name}-again.theta")));
+    let solved = call("nash", &with(hand.clone(), json!({"save": one, "full": true}))).ok()?;
+    let mut paths = 0;
+    for (file, more) in [(&one, json!({"iterations": 60, "threads": 1, "save": two})), (&two, json!({}))] {
+        for more in [json!({}), more] {
+            let opened = call("load", &with(json!({"path": file, "full": true}), more)).unwrap_or_else(|e| panic!("{name}: {e}: {hand}"));
+            assert!(opened["file_info"].get("notes").is_none(), "{name}: {}: {hand}", opened["file_info"]["notes"]);
+            let (a, b) = (ends(&solved), ends(&opened));
+            paths = a.len();
+            let same = |(x, y): (&(String, Vec<f64>), &(String, Vec<f64>))| x.0 == y.0 && x.1.len() == y.1.len() && x.1.iter().zip(&y.1).all(|(p, q)| (p - q).abs() < 1e-3);
+            assert!(a.len() == b.len() && a.iter().zip(&b).all(same), "{name}: other ends: {hand}");
+        }
+    }
+    Some(paths)
+}
+
+/// A file says on which street each end is, whatever made the tree: branches with another rule for a fold beside a check than the hand's, pruned actions,
+/// steps. (Until 2026-12-29 it was worked out from the hand's own rule: such a branch made a file that did not open.)
+#[test]
+fn every_end_is_on_the_street_it_was() {
+    let dir = TempDir::new("exact-ends");
+    let limps = json!({"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 0, 0, 0, 0], "allow_sb_complete": true});
+    let rake = |t: &str| json!({"model": "chip_ev", "rake": {"fraction": 0.05, "cap": 300, "type": t}});
+    let base = json!({"engine": "monte_carlo", "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 300, "threads": 1});
+    // The two that were found.
+    let branch = with(base.clone(), json!({"stacks": [1000, 1000, 1000], "tree": {"type": "push_fold"},
+        "add_branch": {"node": 0, "action": "C", "check_nodes": "fold", "iterations": 50, "tree": limps}}));
+    assert!(dealt_hand_comes_back(dir.path(), "branch", &branch).is_some());
+    let pruned = with(base.clone(), json!({"stacks": [1000, 1000], "tree": limps, "check_nodes": "check_down", "equity": rake("no_flop_no_drop"), "steps": [{"prune_children": {"node": 0, "action": 1}}]}));
+    assert!(dealt_hand_comes_back(dir.path(), "pruned", &pruned).is_some());
+    let (mut done, mut most) = ([0; 4], 0);
+    for seed in 0..seeds(60) {
+        let mut d = Dice(seed * 104_729 + 11);
+        let n = 2 + d.below(3);
+        let check = |d: &mut Dice| d.pick(&["plain", "check_down", "fold_tree", "fold"]);
+        let kind = d.pick(&["no_flop_no_drop", "gg_network", "full"]);
+        let mut hand = with(base.clone(), json!({"stacks": (0..n).map(|_| d.pick(&[300, 1000, 1500, 2500])).collect::<Vec<_>>(), "equity": rake(kind), "check_nodes": check(&mut d),
+            "tree": d.pick(&[limps.clone(), json!({"type": "push_fold"})])}));
+        let what = d.below(4);
+        if what != 1 {
+            let action = d.pick(&["C", "R250", "R400"]);
+            hand["add_branch"] = json!({"node": d.below(4), "action": action, "check_nodes": check(&mut d), "iterations": 30, "tree": limps});
+        }
+        if what != 0 {
+            let step = d.pick(&["prune", "prune_children"]);
+            hand["steps"] = json!([{step: {"node": d.below(4), "action": d.below(3)}}, {"iterate": {"iterations": 30}}]);
+        }
+        if let Some(ends) = dealt_hand_comes_back(dir.path(), &format!("random{seed}"), &hand) {
+            done[what] += 1;
+            most = most.max(ends);
+        }
+        // The enumerated engine, whose trees have neither: the rule alone.
+        hand.as_object_mut().unwrap().retain(|k, _| !["engine", "add_branch", "steps", "threads"].contains(&k.as_str()));
+        if seed % 6 == 0 && n < 4 {
+            round_trip(dir.path(), &format!("exact{seed}"), &with(hand, json!({"iterations": 8, "max_active": n})));
+        }
+    }
+    assert!(done.iter().all(|&n| n >= 5) && most > 20, "too few were made: {done:?}, {most} ends");
+}

@@ -229,7 +229,7 @@ impl Save {
             actions: n.edge.clone(),
             body: match n.decision() {
                 Some(d) => Body::Decision { street: 0, player: d.actor as u8, children: d.children.iter().map(|&c| Some(c)).collect(), data: None },
-                None => Body::End { data: None },
+                None => Body::End { data: None, street: n.end().map(|e| e.street) },
             },
         });
         let nodes = nodes.collect();

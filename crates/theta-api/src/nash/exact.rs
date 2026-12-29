@@ -99,7 +99,7 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
         let (packed, unpacked) = exact.bytes();
         let nodes: Vec<Value> = save.nodes.iter().map(|n| match &n.body {
             theta_save::Body::Decision { player, children, .. } => json!({"type": "decision", "parent": n.parent, "actions": format_path(&n.actions), "player": player, "children": children}),
-            theta_save::Body::End { .. } => json!({"type": "end", "parent": n.parent, "actions": format_path(&n.actions)}),
+            theta_save::Body::End { street, .. } => json!({"street": street, "type": "end", "parent": n.parent, "actions": format_path(&n.actions)}),
         }).collect();
         let text = format!("{} nodes, {packed} bytes of numbers ({unpacked} unpacked)", nodes.len());
         return Ok(Output { json: json!({"settings": save.settings, "state": save.state, "enumerated": exact.words, "bytes": packed, "bytes_unpacked": unpacked, "nodes": nodes}), text });

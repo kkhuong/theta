@@ -47,6 +47,8 @@ pub use stored::header::{MAGIC, VERSION};
 /// The `kind` word of a decision stored as 16-bit strategies.
 pub const STRATEGY16: u32 = 0x5354_3136; // "ST16"
 const NO_CHUNK: u32 = u32::MAX;
+/// An end whose street is not known (HRC's files do not say it).
+const NO_STREET: u8 = 0xff;
 /// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
 const TARGET_KIND: u32 = 63;
 
@@ -271,7 +273,7 @@ fn node_record(node: &SavedNode, precision: Precision, out: &mut Vec<u8>) {
                 put_f32s(out, &d.values);
             }
         }
-        Body::End { data: Some(e) } => {
+        Body::End { data: Some(e), .. } => {
             put(out, e.rows as u32);
             put(out, e.values.len() as u32);
             put_f32s(out, &e.values);
@@ -355,7 +357,7 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
                 });
             }
         }
-        Body::End { data } => {
+        Body::End { data, .. } => {
             let rows = w.u32()? as usize;
             let n = w.u32()? as usize;
             *data = Some(EndData {
@@ -397,8 +399,8 @@ fn tree_bytes(nodes: &[SavedNode], out: &mut Vec<u8>) -> Result<(), String> {
                 );
                 out.extend(children.iter().flat_map(|&c| id(c).to_le_bytes()));
             }
-            Body::End { .. } => {
-                out.extend([2, actions, 0, 0, 0, 0]);
+            Body::End { street, .. } => {
+                out.extend([2, actions, 0, 0, street.unwrap_or(NO_STREET), 0]);
                 out.extend(
                     node.actions
                         .iter()
@@ -443,7 +445,7 @@ fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, String> {
                     .collect::<Result<_, String>>()?,
                 data: None,
             },
-            2 => Body::End { data: None },
+            2 => Body::End { data: None, street: (street != NO_STREET).then_some(street) },
             k => return Err(format!("a node of unknown type {k}")),
         };
         nodes.push(SavedNode {
@@ -590,7 +592,7 @@ fn layout() -> Value {
     json!({
         "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
         "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, the tree, per chunk offset (u64), stored and raw length (u32), per node chunk (all ones: no record), offset, length (u32)",
-        "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8", "player: u8", "the actions: u64 each", "the children: i32 each"],
+        "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8, of an end where the hand is by then, 255 not known", "player: u8", "the actions: u64 each", "the children: i32 each"],
         "action": "bits 0-7 0 fold, 1 check, 2 call, 3 raise; 8-11 seat; 12 all-in; 13-15 street; 16-63 amount in game.table.smallest_amount",
         "decision": ["kind (below)", "buckets", "locked actions", "values", "per locked action its index and a frequency per bucket (f32)", "the values (f32)"],
         "kinds": {
@@ -791,8 +793,8 @@ mod tests {
     fn a_record_with_more_than_its_numbers_is_refused() {
         let node = |data| SavedNode { parent: None, actions: vec![], body: Body::Decision { street: 0, player: 0, children: vec![None; 2], data } };
         let whole = node(Some(DecisionData { kind: 23, buckets: 1, locked: vec![], values: vec![1.0, 0.0, 0.0, 1.0, 0.25, 0.75] }));
-        let end = SavedNode { parent: None, actions: vec![], body: Body::End { data: Some(EndData { rows: 1, values: vec![1.0, 2.0] }) } };
-        for (from, mut to) in [(&whole, node(None)), (&end, SavedNode { body: Body::End { data: None }, ..end.clone() })] {
+        let end = SavedNode { parent: None, actions: vec![], body: Body::End { data: Some(EndData { rows: 1, values: vec![1.0, 2.0] }), street: None } };
+        for (from, mut to) in [(&whole, node(None)), (&end, SavedNode { body: Body::End { data: None, street: None }, ..end.clone() })] {
             for precision in [Precision::F32, Precision::Strategy16] {
                 let mut bytes = vec![];
                 node_record(from, precision, &mut bytes);
@@ -814,7 +816,7 @@ mod tests {
             nodes: vec![SavedNode {
                 parent: None,
                 actions: vec![],
-                body: Body::End { data: None },
+                body: Body::End { data: None, street: None },
             }],
             notes: Notes::default(),
             game: Value::Null,

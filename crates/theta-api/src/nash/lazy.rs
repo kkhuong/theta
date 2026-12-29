@@ -265,7 +265,7 @@ fn small_save(file: &Lazy) -> (Save, BTreeMap<usize, usize>) {
                     children: children.iter().map(|c| c.and_then(|c| new_id.get(&c).copied())).collect(),
                     data: data.clone(),
                 },
-                Body::End { .. } => Body::End { data: None },
+                Body::End { street, .. } => Body::End { data: None, street: *street },
             };
             SavedNode { parent: node.parent.and_then(|p| new_id.get(&p).copied()), actions: node.actions.clone(), body }
         })

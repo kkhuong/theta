@@ -274,7 +274,7 @@ fn check(name: &str) {
     let (setup, model) = hand_for(input);
     let rng = Rng::new([seed[0], seed[1], seed[2], seed[3]]);
     let (mut again, map) =
-        McSolver::from_tree(setup, model, &solver.tree(), None, abstraction(input).unwrap(), sampling, rng).unwrap();
+        McSolver::from_tree(setup, model, &solver.tree(), abstraction(input).unwrap(), sampling, rng).unwrap();
     assert!(map.iter().enumerate().all(|(i, &at)| at == Some(i)), "{name}: node order");
     drive(&mut again, input);
     assert_eq!(again.ev_sum(), solver.ev_sum(), "{name}: explicit tree, sampled EV");
