@@ -5,7 +5,7 @@
 crates/theta-api/src/gui/mttstacks.rs | 1 | answer: an operation's answer is given a word
 crates/theta-api/src/nash/caps.rs | 1 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
 crates/theta-api/src/nash/exact.rs | 1 | answer: an operation's answer is given a word
-crates/theta-api/src/nash/handconfig.rs | 8 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
+crates/theta-api/src/nash/handconfig.rs | 9 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
 crates/theta-api/src/nash/leafnet.rs | 2 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
 crates/theta-api/src/nash/live/mc.rs | 2 | answer: an operation's answer is given a word
 crates/theta-api/src/nash/load.rs | 1 | answer: an operation's answer is given a word
@@ -23,9 +23,9 @@ crates/theta-runtime/src/file_notes.rs | 9 | module: the words every file has of
 crates/theta-runtime/src/stored.rs | 9 | module: the summary at a file's start, made from the words of every kind
 crates/theta-save/src/enumerated.rs | 11 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-save/src/fingerprint.rs | 1 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
-crates/theta-save/src/inputs.rs | 16 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-save/src/inputs.rs | 17 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-save/src/lib.rs | 8 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
-crates/theta-save/src/native.rs | 6 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-save/src/native.rs | 7 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-study/src/postflop.rs | 1 | answer: an operation's answer is given a word
 crates/theta-study/src/report_file.rs | 1 | answer: an operation's answer is given a word
 crates/theta-study/src/spots.rs | 2 | cfr: the settings file beside Pio's .cfr

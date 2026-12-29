@@ -92,7 +92,7 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 | `settings.results` | `ev`, `mes`, and `largest_gain` |
 | `compressed`, `sums` | 16-bit rows; whether averages are kept |
 | `settings.spot` | what was typed, every setting of a call (null: not typed); the players' names and how it runs are read from it, nothing of the game |
-| `settings.locks` | the nodelocks as given: `line`, `player` (place by player), `strategy` (by action: a range, or 1326 weights), `combos` (null: the hands the strategy names), `until_iteration` (null: to the end). As they hold, they are in the records |
+| `settings.locks` | the nodelocks as given: `line`, `player` (place by player), `strategy` (by action: a range, or 1326 weights), `combos` (null: the hands the strategy names), `until_iteration` (null: to the end). As they hold, they are in the records; a file whose records have other nodelocks than these is refused. An answer gives `player` by name, as a call does |
 
 Side pots are not in the file: they follow from the stacks and what each player put in, by one rule for any number of players (`PayoffModel::end_state`, checked for 4 to 9 players against a count of
 its own: `theta-postflop/tests/side_pots.rs`).
@@ -123,7 +123,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 | `settings.results` | `ev`, `mes` (EV of the best response), by player, value; `exploitability`: the mean of `mes` - `ev`. Measured again on opening and compared |
 | `settings.pot_worth` | null (chip EV), or `won_by`: by the player who takes the pot with no more chips put in, then by player, what each has then (value); `all_in_won_by`: the same with everybody all-in, which shows a bounty (three and more: the others tie for what the winner cannot win). Two players: before rake; three and more: after it, at a showdown. Compared on opening: a difference over a millionth is said |
 | `settings.locked`, `.held` | lines of the decisions nodelocked; of those held as they were |
-| `settings.locked_by_commands` | lines of the decisions locked by a PioSolver command only (`lock_node`, `lock_line`, `combo_lock_node`); the locks themselves are in the records, as every nodelock |
+| `settings.locked_by_commands` | lines of the decisions locked by a PioSolver command only (`lock_node`, `lock_line`, `combo_lock_node`); the locks themselves are in the records, as every nodelock. A file whose records have others than `locked` and these name is refused |
 | `settings.played_as_model` | `{"player": "OOP", "fit": "folds", "name": "..."}`: the player whose decisions a player model holds (they are among `locked_by_commands`) and how its numbers were fitted (`folds`, `ev` or `scale`, docs/reference/models.md); null: no model. `name`: what the model is called ("player model": it has no name), never where it came from. |
 | `settings.stale` | null, or why the numbers are not yet solved after a nodelock |
 | `settings.ladders` | exploit ladders with their results, as `postflop_ladder` answers |
@@ -175,7 +175,8 @@ a hand the board blocks. A file made with others is refused in words. The tables
 | `settings.fingerprint` | SHA-256 of the hand as built and of what the list says beside: payoffs, card groups, `folded_cards`, `flop_values` ([saves.md](saves.md)). A file made from an `.hrcz` has it too; null is refused |
 | `settings.method` | `sampling` ("plain", "explore", "pruned"), `boards_per_showdown`, `seed` (of the call that made the hand): how it is dealt on unless the call says otherwise. `updates`: of all decisions so far, mixed into the seed so that going on deals new hands ([saves.md](saves.md), "Random numbers"). A hand made from a file of HRC's, which says none of it: as a new hand's. Null: the enumerated engine |
 | `settings.stale` | null, or why `state.eqpost` is not of the strategies as they are: nodelocks, strategies or actions changed, a reset, or deals below one decision only, and nothing dealt over the whole tree since. The next deals make it null. The enumerated engine works its EVs out anew: always null |
-| `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form. **Nothing opens or solves by it** |
+| `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form: the same hand as `settings.inputs`, held to it by `settings.sha256` |
+| `settings.sha256` | of `settings.inputs`, `settings.hrc` and `state`, no order of names in it: a word of them changed alone is refused |
 | `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing was ever sampled over the whole tree; `settings.stale` says where it is of earlier strategies). Chip EV: chips times `parts_of_a_chip` / 100 (so chips, for a hand counted in 1/100); else the prizes' unit. The values at the ends, the regrets and the sums of values are in the same unit: plain chips would move one end in eight by a rounding of the single precision they are stored in. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
 
 **The numbers of a decision** are in single precision. A row that resets have made smaller than that holds (each scales what was learnt by 1e-20) is written larger, by a power of two: only the proportions of such a row mean anything, and one new deal outweighs it.

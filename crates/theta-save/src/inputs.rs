@@ -170,6 +170,7 @@ type Pair<T> = [T; 2];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(clippy::large_enum_variant)] // One of each per hand.
 pub enum Before {
     PushFold {},
     Simple { preflop_sizes: Vec<Size>, preflop_allin_threshold: f64, allowed_flats_per_raise: Vec<u32>, allow_sb_complete: bool },
@@ -218,6 +219,7 @@ pub struct Seat {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(clippy::large_enum_variant)] // One of each per hand.
 pub enum After {
     Off {},
     Basic {
