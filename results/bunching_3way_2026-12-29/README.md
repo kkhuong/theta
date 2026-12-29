@@ -85,3 +85,10 @@ Goldens recorded again: `nash_pushfold_bunching` (its step with the folders coun
 - FGS values its next hands by a simulation of its own that removes the live hands only.
 - Two-way showdowns do not have the factor for two folders sharing a card.
 - The noise that stays is about 0.0005 of the pot a class, the same for the same ranges on every machine.
+
+## Read again by somebody else
+
+A second Monte Carlo, written apart (its own hand ranking, side pots, prizes and a bounty; every seat dealt; 3M deals), over six other tables (5 to 9 players, 3 to 15 bb): mean and largest error of a class at the showdown
+fell from 0.29 / 0.56 bb to 0.013 / 0.029 bb at 9 players with 6 bb, and alike elsewhere. The largest it met is 0.0029 of the pot (9 players, 3 bb, very wide folders), above the 0.0019 of the nine spots here.
+
+**The SB who re-jams behind a jam and a call** (22.9 % here, 18.5 % in GTO Wizard) differs because this engine lets three players into a pot: the BB cannot come in as the fourth. The Monte Carlo engine gives 23.2 % with three per pot and 18.2 % with four.
