@@ -1469,7 +1469,7 @@ impl SolveArgs {
         in_words("storage", Storage::parse(self.storage.as_deref()).map(drop))?;
         in_words("mode", self.mode.as_deref().map_or(Ok(()), |m| crate::mode::Mode::parse(m).map(drop)))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
-        self.equity.as_ref().map_or(Ok(()), |e| theta_runtime::words::part::<crate::equity::EquityArgs>(e).map(drop)).map_err(|e| format!("equity.{e}"))?;
+        self.equity.as_ref().map_or(Ok(()), crate::equity::EquityArgs::check).map_err(|e| format!("equity.{e}"))?;
         in_words("seats", self.seats.as_ref().map_or(Ok(()), bunching::Seats::check))?;
         in_words("bunching", self.bunching.as_ref().map_or(Ok(()), bunching::check))
     }

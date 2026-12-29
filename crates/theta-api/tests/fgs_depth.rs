@@ -173,7 +173,7 @@ fn three_way(equity: Value) -> Value {
     })
 }
 
-/// The same for 3-way files.
+/// The same for 3-way files. One that does not say its depth is refused: nothing is filled in for it.
 #[test]
 fn three_way_files_keep_the_depth_they_were_solved_with() {
     let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-3way");
@@ -189,11 +189,11 @@ fn three_way_files_keep_the_depth_they_were_solved_with() {
     made_old(&old, true);
     let auto = solve(json!({"model": "fgs", "payouts": [50, 30, 20]}), &new);
     assert!(!near(&one, &auto), "the depth makes no difference here: {one:?} {auto:?}");
-    for (file, depth, want) in [(&old, 1, &one), (&new, 3, &auto)] {
-        let back = call("postflop_load_multiway", json!({"file": file}));
-        assert!(near(&evs(&back), want), "{file}: {:?} for {want:?}", evs(&back));
-        assert_eq!(back["spot"]["equity"]["depth"], depth, "{file}");
-    }
+    let back = call("postflop_load_multiway", json!({"file": new}));
+    assert!(near(&evs(&back), &auto), "{:?} for {auto:?}", evs(&back));
+    assert_eq!(back["spot"]["equity"]["depth"], 3);
+    let e = theta_api::call("postflop_load_multiway", &json!({"file": old})).err().unwrap();
+    assert!(e.contains("settings.spot.equity") && e.contains("`depth`") && e.contains("old.theta"), "{e}");
 }
 
 /// The 3-way solver reads `equity` itself: a depth it cannot use was cut to a whole number (-1 solved ICM) and rules that

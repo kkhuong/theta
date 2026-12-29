@@ -298,7 +298,7 @@ impl Call {
             range_of(p, i)?;
         }
         self.blinds().map_err(|e| format!("small_blind, big_blind, ante: {e}"))?;
-        self.equity.as_ref().map_or(Ok(()), |e| theta_runtime::words::part::<EquityArgs>(e).map(drop)).map_err(|e| format!("equity.{e}"))?;
+        self.equity.as_ref().map_or(Ok(()), EquityArgs::check).map_err(|e| format!("equity.{e}"))?;
         self.equity()?;
         self.others()?;
         self.table_stacks()?;

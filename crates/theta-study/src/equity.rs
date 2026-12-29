@@ -204,6 +204,14 @@ impl EquityArgs {
         crate::objects::one(v).map_err(|e: serde_json::Error| format!("equity: invalid arguments: {e}"))
     }
 
+    /// Refuses the `equity` of a file that no solve could read, or that leaves its FGS depth to the default of the day.
+    pub fn check(v: &Value) -> Result<(), String> {
+        match theta_runtime::words::part::<EquityArgs>(v)? {
+            EquityArgs::Fgs { depth: None, .. } => Err("missing field `depth`".into()),
+            _ => Ok(()),
+        }
+    }
+
     /// The amounts of chips the engine keeps in whole units (stacks elsewhere and a milestone's target are numbers, and
     /// rounded nowhere).
     pub fn amounts(&self) -> Vec<(String, f64)> {
