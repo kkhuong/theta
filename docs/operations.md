@@ -668,7 +668,7 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `sampling` | "plain" \| "explore" \| "pruned" |  |  | Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else pruned. |
 | `runouts` | integer |  |  | As for nash: boards each showdown is valued over. Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else 8. |
 | `rng_state` | array of integer |  |  |  |
-| `seed` | integer |  |  | Left out: 1; for a hand of the enumerated engine (steps that go over to cfr_plus) that of the call that solved it. |
+| `seed` | integer |  |  | Left out: that of the call that solved the hand, where its file says it (a .theta), else 1. Mixed with what the hand has learnt, so that going on deals new hands. |
 | `full` | boolean |  | `false` | As for nash. |
 | `save` | string |  |  | Write the hand, with what this call added, to this file: .hrcz (Monte Carlo only), or .theta / no extension for theta's format. |
 | `raw` | boolean |  | `false` | Return the file's settings, state and nodes with their stored numbers, unprocessed. |

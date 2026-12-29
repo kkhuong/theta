@@ -148,7 +148,7 @@ fn strategy16_keeps_the_strategies() {
                     }
                 }
             }
-            if let (Body::End { data: Some(x) }, Body::End { data: Some(y) }) = (&a.body, &b.body) {
+            if let (Body::End { data: Some(x), .. }, Body::End { data: Some(y), .. }) = (&a.body, &b.body) {
                 assert_eq!(x, y);
             }
         }
