@@ -22,7 +22,7 @@ Options:
       --rng-state <RNG_STATE>
           With --threads 1: exact generator state, four integers
       --seed <SEED>
-          [default: 1]
+          Default: 1; for a hand of the enumerated engine, the seed it was solved with
       --full
           Include per-class strategies and end nodes
       --save <SAVE>
