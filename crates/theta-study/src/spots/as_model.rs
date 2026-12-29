@@ -3,6 +3,7 @@
 //! session, the solve after it and the model's entry in `postflop_locks`.
 
 use super::{get, results_json, run_solver, spot_results, Spot};
+use super::aim::{Again, Goal};
 use crate::models::resolve;
 use crate::Output;
 use theta_runtime::gains::Rule;
@@ -67,8 +68,8 @@ pub fn schema() -> Value {
             "streets": {"type": "array", "items": {"type": "string", "enum": ["flop", "turn", "river"]}, "description": "Only these streets (default: all)."},
             "off": {"type": "boolean", "default": false, "description": "Remove the model's locks (the player's own node locks stay)."},
             "accuracy_of": crate::accuracy::schema_again(),
-            "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "description": "0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river."},
+            "accuracy": crate::accuracy::schema_of_the_target_again(),
+            "max_iterations": {"type": "integer", "description": "0: lock only, solve later (postflop_resolve). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
             "dir": {"type": "string", "description": "The models folder."},
             "fit": {"type": "string", "enum": ["folds", "ev", "scale"], "default": "folds", "description": "How the model's numbers are put on the solved strategy. folds: the folds go to the hands that lose least by folding, each combo by its own EVs against the other range (blockers count; where two EVs are closer than the solve's own accuracy, the hands it folds more often itself first), then raises are scaled within what goes on, and bets by one factor for every hand. ev: bets and raises by smallest EV loss too; not the default, as an action the solve never takes has no settled EV. scale: every hand by one factor, folds too (the only way until 2026-12-28). With all, a hand nothing in the other range beats never folds on the river."},
@@ -84,12 +85,12 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if !spot.fast {
         return Err("play as model needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
-    let max_iterations = args.get("max_iterations").and_then(Value::as_u64).unwrap_or_else(|| spot.default_max_iterations());
+    let (named, named_max) = (args.get("accuracy").and_then(Value::as_f64), args.get("max_iterations").and_then(Value::as_u64));
+    let Goal { accuracy, max: max_iterations, .. } = spot.goal(named, named_max);
     // Before anything changes: a refusal half-way would leave the model's nodelocks on.
     spot.engine.may_edit_locks()?;
     super::may_solve_on(&spot, max_iterations)?;
-    let accuracy = args.get("accuracy").and_then(Value::as_f64).unwrap_or(0.5);
-    let rule = Rule::named(args)?;
+    let again = Again { accuracy: named, accuracy_of: Rule::named(args)?, max: named_max };
     let check_every = args.get("check_every").and_then(Value::as_u64);
     let user_locks = spot.locked.clone();
     if args.get("off").and_then(Value::as_bool).unwrap_or(false) {
@@ -100,8 +101,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
         (spot.nodelocks.model, spot.nodelocks.put) = (None, None);
-        let run = spot.solve_by(rule, |s| run_solver(s, accuracy, max_iterations, check_every, Some(&handle)))?;
-        return Ok(Output { text: format!("model off: {removed} decisions unlocked"), json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
+        let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
+        let mut text = format!("model off: {removed} decisions unlocked");
+        crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
+        return Ok(Output { text, json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
     }
     let profile = resolve(args.get("model").ok_or("model: a name or a profile")?, args.get("dir").and_then(Value::as_str))?;
     crate::models::must_play(&profile, "postflop")?;
@@ -125,11 +128,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     run["iterations"] = json!(0);
                 }
             } else {
-                run = spot.solve_by(rule, |s| solve_against(s, p, accuracy, max_iterations, check_every, &handle))?;
+                run = spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))?;
                 let results = results_json(&spot);
                 spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
             }
-            let text = format!("{who} plays as {} already: its decisions stay as they are{}", profile["name"].as_str().unwrap_or("model"), if done { "" } else { "; solved again" });
+            let mut text = format!("{who} plays as {} already: its decisions stay as they are{}", profile["name"].as_str().unwrap_or("model"), if done { "" } else { "; solved again" });
+            if !done {
+                crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
+            }
             return Ok(Output { json: json!({"handle": handle, "model": chip(&handle), "run": run, "results": results_json(&spot)}), text });
         }
     }
@@ -140,8 +146,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
         spot.engine.with_game(|g| unlock_model(g, old, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
         (spot.nodelocks.model, spot.nodelocks.put) = (None, None);
-        let most = if max_iterations > 0 { max_iterations } else { spot.default_max_iterations() };
-        without = spot.solve_by(rule, |s| run_solver(s, accuracy, most, check_every, Some(&handle)))?;
+        // (Also where the new model is only to be nodelocked.)
+        let first = Again { max: named_max.filter(|n| *n > 0), ..again };
+        without = spot.solve_again(first, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
         if without["cancelled"] == true {
             return Err("cancelled: the model that was on is off, the new one is not on".into());
         }
@@ -162,7 +169,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
     spot.nodelocks.model = (locked > 0).then(|| json!({"player": who, "fit": how.name()}));
-    let run = if max_iterations > 0 { spot.solve_by(rule, |s| solve_against(s, p, accuracy, max_iterations, check_every, &handle))? } else { Value::Null };
+    let run = if max_iterations > 0 { spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))? } else { Value::Null };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
     let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
@@ -170,6 +177,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     for w in ["warning", "size_warning", "over_100"].iter().filter_map(|k| info[*k].as_str()) {
         text.push_str(&format!("\nwarning: {w}"));
     }
+    crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     if let Some(n) = info.get("never_folds") {
         let pct = |k: &str| n[k].as_f64().unwrap_or(0.0) * 100.0;
         text.push_str(&format!("\nwarning: {} decision(s) fold less than the model's number, at worst {:.1} % of {:.1} % ({}): {NEVER_FOLDS}", n["decisions"], pct("reached"), pct("asked"), n["at"].as_str().unwrap_or("")));

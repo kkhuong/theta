@@ -28,7 +28,7 @@ const TOP: [&str; 36] = [
 /// theirs; the words about the solve are looked at by nobody.)
 const PARTS: [(&str, &[&str]); 6] = [
     ("/settings", &["spot", "iterations", "results", "locked", "locked_by_commands", "played_as_model", "inputs", "target", "held", "stale", "ladders", "pot_worth"]),
-    ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s", "check_every", "check_timing", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"]),
+    ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s", "reached_pct", "check_every", "check_timing", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"]),
     ("/settings/results", &["ev", "mes", "exploitability", "largest_gain"]),
     ("/settings/pot_worth", &["won_by", "all_in_won_by"]),
     ("/method", &["algorithm", "pruning", "answer"]),

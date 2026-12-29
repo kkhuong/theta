@@ -15,6 +15,7 @@
 //! game values add up to the pot.
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
+mod aim;
 pub mod as_model;
 /// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
 pub mod auto_sizing;
@@ -170,6 +171,10 @@ struct Spot {
     pace: Option<pace::Pace>,
     /// What its solves hold their accuracy against, as asked ([`Spot::stops_by`]).
     rule: Rule,
+    /// What its last solve went to (`aim`).
+    aim: aim::Aim,
+    /// The run of a file solved again on opening, for the answer.
+    run_on_opening: Option<Value>,
 }
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
@@ -192,12 +197,6 @@ struct FastRun {
 /// suit-isomorphic tree as it is), any other spot UPI's commands (`show_node`, `show_children`,
 /// `show_strategy`, `show_range`, `calc_ev`, `calc_eq_node`).
 impl Spot {
-    /// The `max_iterations` a re-solve on this spot (postflop_lock, postflop_ladder, postflop_play_as_model) uses when the
-    /// call gives none: the street's default for the root board (`mode::default_max_iterations`, the owner 2026-12-20).
-    pub(crate) fn default_max_iterations(&self) -> u64 {
-        crate::mode::default_max_iterations(crate::mode::board_cards(&self.board))
-    }
-
     fn node(&mut self, path: &str) -> Result<NodeKind, String> {
         let Spot { engine, pot, board, .. } = self;
         if self.fast {
@@ -1193,7 +1192,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, rule: a.accuracy_of.unwrap_or_default(), inputs: Some(inputs), payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, rule: a.accuracy_of.unwrap_or_default(), aim: aim::Aim::none(&a.board), run_on_opening: None, inputs: Some(inputs), payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1304,7 +1303,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, rule: a.accuracy_of.unwrap_or_default(), inputs: Some(inputs),
+        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, rule: a.accuracy_of.unwrap_or_default(), aim: aim::Aim::none(&a.board), run_on_opening: None, inputs: Some(inputs),
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
@@ -1324,6 +1323,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         n.report(&mut used);
     }
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
+    let solved = run["iterations"].as_u64() > Some(0);
+    spot.aimed(accuracy, max_iterations, time_limit, solved);
     run["bunching"] = used;
     if !head_start.is_null() {
         run["head_start"] = head_start;
@@ -1829,6 +1830,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
     };
     spot.rule = a.accuracy_of.unwrap_or_default();
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
+    spot.aimed(accuracy, limits.max, limits.time_limit, true);
     run["continued_from"] = json!(b.done);
     run["bunching"] = b.bunching;
     let before = std::mem::replace(&mut spot.spec, spec_of(a));
@@ -2570,11 +2572,14 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
             spec["device"] = json!(d);
         }
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
-        spec["max_iterations"] = meta["iterations"].clone();
-        spec["accuracy"] = json!(0);
+        let (aim, rule) = aim::Aim::of_file(&meta["target"], path)?;
+        let goal = aim.goal(None, None, spec["board"].as_str().unwrap_or_default());
+        (spec["accuracy"], spec["max_iterations"]) = (json!(goal.accuracy), json!(goal.max));
         let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, None), || resolve::named(&meta))? };
-        let a = SolveArgs { saved: true, again, ..crate::parse(&spec)? };
-        let mut spot = build_and_solve(&a, None)?.0;
+        let a = SolveArgs { saved: true, again, accuracy_of: Some(rule), ..crate::parse(&spec)? };
+        let (mut spot, info) = aim::to_the_end(&a, goal)?;
+        spot.spec = spec_of(&a);
+        spot.run_on_opening = Some(info);
         spot.file_notes.extend(lost.into_iter().chain(unpruned));
         return Ok(spot);
     }
@@ -2618,7 +2623,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     if let Some(m) = meta.as_ref().filter(|_| solved.is_some()) {
         cfr_tree::check(&e, m, path)?;
     }
-    let stopped_by = meta.as_ref().map(|m| Rule::named(&m["target"]).map(|r| r.unwrap_or(Rule::BEFORE))).transpose()?;
+    let aimed = meta.as_ref().map(|m| aim::Aim::of_file(&m["target"], path)).transpose()?;
     let (pot, stack, board) = read_params(&mut e)?;
     // The pot and the stack the tree was built with: Pio's text has whole chips only (a pot of 7.5 read as 0), and its `show_effective_stack` is the
     // most anyone can put in (100 of 250 with one bet of 100).
@@ -2656,14 +2661,13 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pace: None, rule: Rule::default(), pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
+    let mut spot = Spot { engine: e, pace: None, rule: Rule::default(), aim: aim::Aim::none(&board), run_on_opening: None, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
     spot.file_notes.extend(unpruned);
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     // Theta's own measure, as after a .theta: Pio's `calc_results` counts chips, knows no bunching weights and has three decimals of a chip (until
     // 2026-12-26 a pot of 5.5 solved to 0.008 % said 0.000 %).
-    // As its solve stopped; a .cfr from before the setting, and one with no settings of Theta's, says nothing.
-    if let Some(r) = stopped_by {
-        spot.rule = r;
+    if let Some((aim, rule)) = aimed {
+        (spot.aim, spot.rule) = (aim, rule);
     }
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();

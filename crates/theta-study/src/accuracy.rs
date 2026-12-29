@@ -16,7 +16,12 @@ pub fn schema() -> Value {
 /// Of an operation that solves an open spot again.
 pub fn schema_again() -> Value {
     json!({"type": "string", "enum": [Rule::Worst.name(), Rule::Average.name()],
-        "description": "What the accuracy is held against (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Default: as the spot was solved last (a file from before 2026-12-28: mean gain)."})
+        "description": "What the accuracy is held against (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Default: as the spot was solved last."})
+}
+
+/// `accuracy` of an operation that solves an open spot again.
+pub fn schema_of_the_target_again() -> Value {
+    json!({"type": "number", "description": "Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged)."})
 }
 
 /// Of the postflop solves that value a preflop solve's flops (`postflop: realization`).
@@ -47,7 +52,21 @@ pub fn not_reached(run: &Value) -> Option<String> {
         Some("time") => "time limit reached",
         _ => "iteration limit reached",
     };
-    Some(format!("{why} before the target {target} %{}", words(&run[Rule::KEY])))
+    Some(format!("{why} before the target {} %{}", pct(target), words(&run[Rule::KEY])))
+}
+
+/// A target as people write it: the one a solve had reached has all its digits.
+fn pct(x: f64) -> String {
+    let short = format!("{x:.3}");
+    let near = short.parse::<f64>().is_ok_and(|s| (s - x).abs() <= 0.005 * x);
+    if near { short.trim_end_matches('0').trim_end_matches('.').to_string() } else { format!("{x:.1e}") }
+}
+
+/// What a solve again went to and where that number was from (`target_from`, crate::spots::aim), and why it stopped before.
+pub fn went_to(run: &Value) -> Vec<String> {
+    let to = |t: f64| Some(format!("solved to {} %{}: {}", pct(t), words(&run[Rule::KEY]), run["target_from"].as_str()?));
+    let target = run["target_exploitability_pct"].as_f64().filter(|t| *t > 0.0);
+    target.and_then(to).into_iter().chain(not_reached(run)).collect()
 }
 
 #[cfg(test)]

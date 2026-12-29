@@ -42,7 +42,7 @@ import { helpLink } from './help.js';
 import { settings, stopRule, studyMode } from './settings.js';
 import { heldPct, STOP_RULES } from './stoprule.js';
 import { deviceLabel } from './devicelabel.js';
-import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
+import { averagingLabel, DEFAULT_FORM, againArgs, targetFields, typeHow, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
 import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
@@ -99,6 +99,9 @@ export function postflopPage() {
   const accuracyOf = () => Number(f.accuracy) || defaultAccuracyPct(f.board);
   // The iteration cap a solve asks for: the form's, else the street's default.
   const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
+  // The rule typed since the spot on screen was opened or solved.
+  let ruleTyped = null;
+  const again = () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped);
   let accIn = null, itersIn = null;
   const save = () => { store.set('postflop.form', f); memoryCheck(); advanced?.refresh(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
@@ -208,11 +211,11 @@ export function postflopPage() {
         payoutSection({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
-        field('Accuracy holds for', segmented(STOP_RULES, stopRule(), (v) => { settings.set('accuracyOf', v); }, { label: 'Accuracy holds for', small: true })),
+        field('Accuracy holds for', segmented(STOP_RULES, f.accuracyOf || stopRule(), (v) => { settings.set('accuracyOf', v); f.accuracyOf = ''; ruleTyped = v; save(); }, { label: 'Accuracy holds for', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
-          : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { f.accuracy = v ?? ''; save(); } })),
-        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { f.maxIterations = v ?? ''; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
+          : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { typeHow(f, 'accuracy', v); save(); } })),
+        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { typeHow(f, 'maxIterations', v); save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
       advanced.el);
     advanced.refresh();
   }
@@ -226,7 +229,7 @@ export function postflopPage() {
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, 3), accuracy: accuracyOf(), max_iterations: maxItersOf(), mode: studyMode(), settle: 'early' };
+    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, 3), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
@@ -542,8 +545,7 @@ export function postflopPage() {
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
   function openPackSpot(a) {
     // The pack's question exactly: nothing of the form's last spot stays (postflopform.js).
-    f = spotForm(f, solveSpotFields(a, 1, f.amounts).fields);
-    if (a.accuracy) f.accuracy = a.accuracy;
+    f = spotForm(f, { ...solveSpotFields(a, 1, f.amounts).fields, ...(a.accuracy ? { accuracy: a.accuracy } : {}) });
     store.set('postflop.form', f);
     drawForm();
     startSolve();
@@ -994,7 +996,7 @@ export function postflopPage() {
   async function runLadder() {
     if (!handle || job || node?.type !== 'decision') return;
     let args;
-    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${unique()}` }); } catch (e) { toast(e, 'error'); return; }
+    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, accuracyOf: ruleTyped || f.accuracyOf, saveTo: `work/ladders/${unique()}` }); } catch (e) { toast(e, 'error'); return; }
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Ladder: solving the steps…');
@@ -1087,7 +1089,7 @@ export function postflopPage() {
     pb.set(null, noLock() ? 'Solving from the start…' : 'Solving again with the locks…');
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
-    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(from_start && { from_start }) }, (p) => progress(p, started));
+    job = runJob('postflop_resolve', { handle, ...again(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
       const r = await job.promise;
       if (from_start) delete solveInfo.file_info;
@@ -1106,7 +1108,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
-    job = runJob(op, { ...args, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
+    job = runJob(op, { ...again(), ...args }, (p) => progress(p, started));
     try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
   }
 
@@ -1115,7 +1117,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, level === 'sweep' ? 'Sweeping trust levels…' : level == null ? 'Turning trust off…' : `Solving at trust ${Math.round(level * 100)}%…`);
-    const args = { handle, accuracy: accuracyOf(), max_iterations: maxItersOf() };
+    const args = { handle, ...again() };
     if (level === 'sweep') args.sweep = true;
     else args.trust = level;
     job = runJob('postflop_trust', args, (p) => progress(p, started));
@@ -1305,7 +1307,7 @@ export function postflopPage() {
     const started = Date.now();
     const lockedPath = path;
     const before = await responses(lockedPath).catch(() => []);
-    job = runJob('postflop_lock', { handle, line: path, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...extra }, (p) => progress(p, started));
+    job = runJob('postflop_lock', { handle, line: path, ...again(), ...extra }, (p) => progress(p, started));
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
@@ -1335,7 +1337,7 @@ export function postflopPage() {
         pb.set(null, 'Nodelocking and solving again…');
         solveBtn.disabled = true;
         const started = Date.now();
-        job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
+        job = runJob('postflop_lock', { ...again(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
         try { const r = await job.promise; if (r.fit?.met === false) toast(r.warnings[0]); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       }),
@@ -1514,7 +1516,8 @@ export function postflopPage() {
         // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
         delete r.spot.isomorphic;
         const { fields, note } = solveSpotFields(r.spot);
-        f = spotForm(f, fields);
+        ruleTyped = null;
+        f = spotForm(f, { ...fields, ...targetFields(r.target) });
         store.set('postflop.form', f);
         drawForm();
         // The players' seats where the file says them; and the form as the file fills it is the solved spot, to say when it is edited.

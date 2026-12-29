@@ -578,6 +578,7 @@ fn a_file_solved_again_has_one_kind_of_lock() {
                 get(&h).unwrap().lock().unwrap().engine.cmd(&c).unwrap();
             }
             run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 1500, None, None).unwrap();
+            get(&h).unwrap().lock().unwrap().aimed(0.05, 1500, None, true);
             for ending in ["theta", "cfr"] {
                 let file = d.join(format!("river.{ending}")).to_string_lossy().into_owned();
                 save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();

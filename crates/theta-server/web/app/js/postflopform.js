@@ -37,6 +37,8 @@ export const DEFAULT_FORM = {
   ...PAYOUT_DEFAULTS,
   // The big blind, and the unit the fields show and take (amounts.js); the small blind is the payouts' `sb`.
   ...AMOUNTS,
+  // An opened spot's own rule (`accuracy_of`; '': the setting of every page), and the accuracy and iterations typed before it came: back with the next spot.
+  accuracyOf: '', typedHow: null,
   // The Advanced settings (postflopsettings.js).
   ...defaultsOf(POSTFLOP_SETTINGS),
 };
@@ -259,6 +261,8 @@ export function bunchingLabel(r) {
 export function spotForm(form, spot) {
   const f = { ...structuredClone(DEFAULT_FORM), board: '' };
   for (const k of KEPT) if (form?.[k] !== undefined) f[k] = form[k];
+  Object.assign(f, form?.typedHow);
+  if (spot.accuracy != null) f.typedHow = { accuracy: f.accuracy, maxIterations: f.maxIterations };
   for (const [k, v] of Object.entries(spot)) {
     if (!FIELDS.includes(k)) throw new Error(`Postflop form: no field ${k}`);
     if (v != null) f[k] = structuredClone(v);
@@ -356,6 +360,21 @@ export function solveSpotFields(s, big = 1, amounts = undefined) {
       ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
+}
+
+/** What an opened spot was solved to (postflop_load's `target`) as form fields: its re-solves go there, until something else is typed. */
+export const targetFields = (t) => (t ? { accuracy: t.accuracy_pct, maxIterations: t.max_iterations, accuracyOf: t.accuracy_of } : {});
+
+/** The form after a person typed how to solve (`k`: accuracy or maxIterations): it stays for the next spots too. */
+export function typeHow(f, k, v) {
+  f[k] = v ?? '';
+  if (f.typedHow) f.typedHow = { ...f.typedHow, [k]: f[k] };
+}
+
+/** How an operation solves the open spot again: the form's numbers, and a rule where the spot came with one or `typed` is one. */
+export function againArgs(f, accuracy, maxIterations, typed = null) {
+  const rule = typed || f.accuracyOf;
+  return { accuracy, max_iterations: maxIterations, ...(rule ? { accuracy_of: rule } : {}) };
 }
 
 /** The number in a form field, null when blank. */

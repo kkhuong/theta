@@ -596,6 +596,13 @@ back, with the same numbers, the next time their handle is used.
   `postflop: {"type": "realization"}`; on the command line `--accuracy-of largest-gain` or `mean-gain`. `run.accuracy_of` and a file's `settings.target.accuracy_of` say which rule a
   solve stopped by; a file from before the setting says the mean. It is not part of the game: a spot's fingerprint is the same by either rule. Three and more players always stop by
   the largest gain. **Pio's** algorithms (`algorithm` other than theta) and text commands (`upi`) stop by the average whatever is set, as Pio does, and their answers say so.
+- **Solved again** (since 2026-12-29; until then to 0.5 % whatever the spot was solved to): an operation that solves an open spot again (`postflop_lock` with its unlock and undo, `postflop_play_as_model`,
+  `postflop_trust`, `postflop_resolve`) without an `accuracy` goes to the one the spot was last solved to, by the same rule and with at least its iteration limit (never less than a new solve's: 2000 on a flop,
+  1200 on a turn or a river): a flop at 0.05 % is at 0.05 % again after a nodelock, which takes longer than 0.5 % did. A spot that ran its iterations out (`accuracy: 0`) goes to what it had reached. An `accuracy` the
+  call names wins and is the spot's from then on, in its file too; a call that iterates nothing (`max_iterations: 0`) changes neither. No time limit stops these solves. `postflop_load` with `resolve: true` goes
+  to the file's accuracy in the same way, not to its number of iterations. The steps of `postflop_ladder` and the private copy `postflop_why` may need are solved to the spot's accuracy too, as they are compared
+  with it, and leave the spot's own as it is. `run.target_exploitability_pct` is the target, `run.target_from` where it is from ("the call's", "the solve's own", "what the solve had reached", "a new solve's"; a ladder's
+  `accuracy_from`), `run.converged` whether it got there; the text says so when a limit came first. `postflop_load`'s `target` says what an opened spot goes to.
 - **Accuracy, and the weaker side:** `exploitability` is the average of the two players' gains, by whichever rule the solve stops. What a player could still gain by
   switching is left open by the *other* player's strategy, so an answer names both: `weaker_side` `{player, gain_pct}`, whose strategy is the less exact, and `worst_gain`
   `{player, gain, gain_pct}`, who could still win that much against it (at most twice the average); each with `seat` where the spot names its seats. BTN could still gain 0.55%:
@@ -856,8 +863,8 @@ at the node, before and after):
   nodelock). The answer's `fit` has `asked`, `reached` and `met` (within half a point); where the iterations ran out
   before it came there `run.converged` is false and `warnings` says so (an average over many iterations moves slowly:
   more `max_iterations`, or another `fit`).
-- `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; decided
-  2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
+- `accuracy`, `accuracy_of`, `max_iterations`: left out, the solve goes to what the spot was last solved to (below, "Solved again").
+- `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
 - `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
   frequency there (the lock chips of the GUI), `kind` (`all` / `partial`) and `hands_locked`, with `combos: true`
@@ -2997,7 +3004,7 @@ against the reads, against the mixture, against adapting seats, and (heads-up, c
 
 **Play as model after the flop** (`postflop_play_as_model`; Postflop page, Play as model box). A model's postflop
 tendencies are locked onto every decision of one player of a solved spot (theta's kernel), fitted from the solved
-strategy (on all cores: each deal's subtree in parallel, the same locks as one thread's walk), and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
+strategy (on all cores: each deal's subtree in parallel, the same locks as one thread's walk), and the spot is solved again (`accuracy` and `max_iterations` default the spot's own, at least 2000 iterations on a flop, 1200 on a turn or a
 river). Where the model (with the user's own nodelocks) fixes every decision of that player, the other player's
 answer is his exact best response, written in one walk over all cores (`run.exact_best_response: true`, no
 iterations; his EV is then the best-response value; results/model_lock_br_2026-12-22); where it leaves a decision

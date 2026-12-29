@@ -254,7 +254,7 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
 - An opened file with a model on it knows whose it is and by which fit (`model.from_file` in `postflop_locks`; its name and numbers are
   not in the file): the quiz, trust the read, `off` and the next model go by it.
 - A decision without a number for it stays free (it adapts). The user's own node locks are left as they are.
-- Then the spot is solved again (`max_iterations` 0: lock only, `postflop_resolve` later): where the model fixes every
+- Then the spot is solved again, to its own accuracy where the call names none (`max_iterations` 0: lock only, `postflop_resolve` later): where the model fixes every
   decision, the other player's exact best response in one walk; where it leaves one free, the other player's regrets
   start from nothing (GTOpen's cold-hero restart, `Game::restart_cold_hero`; the averages and the DCFR clock restart
   too, the modelled player keeps his regrets where he is free), as at each `postflop_trust` level below 1

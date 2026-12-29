@@ -19,22 +19,9 @@ impl Spot {
     }
 
     /// What is solved from here on stops by `rule`; None: as before. For a copy, and an answer of the cache that is as exact as `rule` asks; a call on an
-    /// open spot goes through [`Spot::solve_by`].
+    /// open spot goes through [`Spot::solve_again`].
     pub(crate) fn stop_by(&mut self, rule: Option<Rule>) {
         self.rule = rule.unwrap_or(self.rule);
-    }
-
-    /// `solve` by the rule a call names (`accuracy_of`; None: as before), which gives its `run`. The spot, and so its file, says that rule from then on
-    /// only where that run iterated: a nodelock without a solve leaves the strategies as another rule left them. (The run's own count: the spot's starts
-    /// again with a model or a trusted read, so it can be the same after a solve and another one without.)
-    pub(crate) fn solve_by(&mut self, rule: Option<Rule>, solve: impl FnOnce(&mut Spot) -> Result<Value, String>) -> Result<Value, String> {
-        let before = self.rule;
-        self.stop_by(rule);
-        let run = solve(self);
-        if !run.as_ref().is_ok_and(|r| r["iterations"].as_u64() > Some(0)) {
-            self.rule = before;
-        }
-        run
     }
 }
 

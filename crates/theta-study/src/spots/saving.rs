@@ -179,16 +179,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     }
     // (A file opened from a program with the other rules keeps its own.)
     meta["mode"] = json!(spot.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules()));
-    let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
-    let (cards, fast) = (crate::mode::board_cards(&spot.board), spec["mode"].as_str().and_then(|m| crate::mode::Mode::parse(m).ok()) == Some(crate::mode::Mode::Fast));
-    let accuracy = if fast { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(cards) };
-    meta["target"] = json!({
-        "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(accuracy)),
-        "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(cards))),
-        // What the last solve held it against (`Rule`).
-        "accuracy_of": spot.stops_by(),
-        "time_limit_s": theirs("time_limit").or(fast.then(|| json!(crate::mode::FAST_TIME_LIMIT_S))),
-    });
+    // The last solve's, whatever the first call typed ("spot").
+    meta["target"] = spot.aim.in_words(spot.stops_by());
     if let Some(p) = &spot.payoffs {
         meta["table"] = p.table_in_words();
     }

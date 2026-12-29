@@ -276,7 +276,12 @@ fn a_file_names_what_ran() {
         let m = meta(more);
         assert_eq!((&m["method"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
     }
-    let target = |m: Value| m["settings"]["target"].clone();
+    let target = |m: Value| {
+        let mut t = m["settings"]["target"].clone();
+        // (Where the solve ended.)
+        assert!(t.as_object_mut().unwrap().remove("reached_pct").unwrap().as_f64() > Some(0.0));
+        t
+    };
     assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": Rule::default(), "time_limit_s": crate::mode::FAST_TIME_LIMIT_S,
         "check_every": {"part_of_those_done": 0.25, "least": 10, "most": 50}, "check_timing": "predict", "spike_guard": false, "spike_grace": 0.25}));
     assert_eq!(target(meta(json!({})))["time_limit_s"], Value::Null);

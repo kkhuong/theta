@@ -118,10 +118,11 @@ export function changedLines(record, names, n = 5) {
 }
 
 /** The setup the form sends: postflop_ladder's arguments. */
-export function ladderArgs({ handle, line, leak, steps, earlier = true, accuracy, maxIterations, saveTo }) {
+export function ladderArgs({ handle, line, leak, steps, earlier = true, accuracy, maxIterations, accuracyOf, saveTo }) {
   const args = { handle, line, leak, steps: parseSteps(steps), earlier_at_theory: !!earlier };
   if (saveTo) args.save_to = saveTo;
   if (accuracy != null && accuracy !== '') args.accuracy = Number(accuracy);
+  if (accuracyOf) args.accuracy_of = accuracyOf;
   if (maxIterations != null && maxIterations !== '') args.max_iterations = Math.round(Number(maxIterations));
   return args;
 }

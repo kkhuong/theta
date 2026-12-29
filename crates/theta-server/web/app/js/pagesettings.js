@@ -44,6 +44,6 @@ export const VAULT_SETTINGS = [
 export const AS_MODEL_SETTINGS = [
   { key: 'streets', arg: 'streets', label: 'Streets', kind: 'select', def: '', options: [['', 'All'], ['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River'], ['flop,turn', 'Flop and turn'], ['turn,river', 'Turn and river']], help: 'On the other streets the player adapts like the other one',
     send: (v, a) => { a.streets = v.split(','); }, read: (a) => (a.streets && a.streets.length < ALL.length ? a.streets.join(',') : null) },
-  { key: 'accuracy', arg: 'accuracy', label: 'Accuracy', kind: 'num', def: '', unit: '% of the pot', min: 0.01, max: 20, defText: () => '0.5', help: 'Of the solve against the model' },
-  { key: 'maxIterations', arg: 'max_iterations', label: 'Most iterations', kind: 'num', def: '', int: true, min: 0, max: 100000, defText: () => '2000 on a flop, 1200 later', help: '0 only locks: solve later with Re-solve' },
+  { key: 'accuracy', arg: 'accuracy', label: 'Accuracy', kind: 'num', def: '', unit: '% of the pot', min: 0.01, max: 20, defText: () => 'as the spot', help: 'Of the solve against the model' },
+  { key: 'maxIterations', arg: 'max_iterations', label: 'Most iterations', kind: 'num', def: '', int: true, min: 0, max: 100000, defText: () => 'as the spot, at least 2000 on a flop, 1200 later', help: '0 only locks: solve later with Re-solve' },
 ];

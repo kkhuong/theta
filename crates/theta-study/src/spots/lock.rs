@@ -3,6 +3,7 @@
 //! `spots.rs` unchanged (2026-12-20, check-arch's 3,000-line limit).
 
 use super::*;
+use super::aim::Again;
 use super::exploit::Fit;
 
 #[derive(Deserialize)]
@@ -293,8 +294,8 @@ pub fn lock_schema() -> Value {
             "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
             "unlock": {"type": "boolean", "default": false, "description": "Unlock the node instead."},
             "accuracy_of": crate::accuracy::schema_again(),
-            "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "description": "Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river."},
+            "accuracy": crate::accuracy::schema_of_the_target_again(),
+            "max_iterations": {"type": "integer", "description": "Iterations of the new solve at most (0: lock only). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
             "hands": {"type": "boolean", "default": false},
             "freeze_line": {"type": "boolean", "default": false, "description": "Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. The same as earlier: \"line\"."},
@@ -659,7 +660,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
     // Before a nodelock is changed, not after it.
-    may_solve_on(&spot, a.max_iterations.unwrap_or_else(|| spot.default_max_iterations()))?;
+    may_solve_on(&spot, spot.goal(a.accuracy, a.max_iterations).max)?;
     if spot.fast && !(a.unlock && a.line.is_some()) {
         spot.engine.may_edit_locks()?;
     }
@@ -764,9 +765,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         return Err(e);
     }
     edit.commit(&mut spot);
-    let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
-    let mut run = spot.solve_by(a.accuracy_of, |s| run_solver(s, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle)))?;
-    if max_iterations == 0 {
+    let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
+    let mut run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?;
+    if a.max_iterations == Some(0) {
         spot.nodelocks.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
     let node = node_report(&mut spot, &path, labels, a.hands)?;
@@ -782,9 +783,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         after["game_value"]["ip"].as_f64().unwrap_or(0.0),
         node_text(&node)
     );
-    if let Some(why) = crate::accuracy::not_reached(&run) {
-        text.push_str(&format!("\n{why}"));
-    }
+    crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     if let Some(line) = crate::spike_guard::run_text(&run) {
         text.push_str(&format!("\n{line}"));
     }
@@ -870,9 +869,9 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
             }
         }
     }
-    let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
-    let run = if changed.is_empty() { Value::Null } else { spot.solve_by(a.accuracy_of, |s| run_solver(s, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle)))? };
-    if !changed.is_empty() && max_iterations == 0 {
+    let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
+    let run = if changed.is_empty() { Value::Null } else { spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))? };
+    if !changed.is_empty() && a.max_iterations == Some(0) {
         // The strategy sums still hold what the undone nodelocks wrote: the shown strategies are the old ones.
         spot.nodelocks.stale = Some(format!("{} without a solve (max_iterations 0): the strategies shown are from before; solve again", if a.unlock_all { "unlocked" } else { "nodelock edit undone" }));
     }
@@ -881,6 +880,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.locked.len());
     let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.locked, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
                           "before": before, "after": after, "run": run});
+    crate::accuracy::went_to(&json["run"]).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     if a.undo_all && spot.nodelocks.dropped > 0 {
         // The oldest edits were not kept (the caps): the nodelocks are as they were after them, not as solved.
         text.push_str(&format!("; {} older edit(s) were not kept, so their nodelocks stay (unlock_all clears every nodelock)", spot.nodelocks.dropped));

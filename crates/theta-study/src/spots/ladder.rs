@@ -14,6 +14,7 @@
 //!
 //! The ladder is kept with the spot (`postflop_ladders`) and saved in its `.theta` file.
 
+use super::aim::Goal;
 use super::aside::Aside;
 use super::{describe_action, get, street_chips, grid_classes, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
@@ -85,8 +86,8 @@ pub fn ladder_schema() -> Value {
                       "description": "Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied)."},
             "earlier_at_theory": {"type": "boolean", "default": true, "description": "Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it."},
             "accuracy_of": crate::accuracy::schema_again(),
-            "accuracy": {"type": "number", "default": 0.5, "description": "Each step solves until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "description": "Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river."},
+            "accuracy": crate::accuracy::schema_of_the_target_again(),
+            "max_iterations": {"type": "integer", "description": "Iterations per step at most. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river."},
             "save_to": {"type": "string", "description": "Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>."},
             "keep_trees": {"type": "boolean", "default": true, "description": "Save each step's solved tree (postflop_load opens it)."},
             "precision": {"type": "string", "enum": ["f32", "strategy16"], "default": "strategy16", "description": "The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further)."},
@@ -395,7 +396,6 @@ fn ladder(args: &Value) -> Result<Output, String> {
         Some("f32") => false,
         Some(o) => return Err(format!("precision {o:?}: f32 or strategy16")),
     };
-    let accuracy = a.accuracy.unwrap_or(0.5);
     let top = a.lines.unwrap_or(5);
     let shared = get(&a.handle)?;
     let mut spot = shared.lock().unwrap();
@@ -403,7 +403,8 @@ fn ladder(args: &Value) -> Result<Output, String> {
         return Err("a ladder needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
     spot.engine.may_edit_locks()?;
-    let max = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
+    // The steps are read against the spot as solved: to its own accuracy, or the difference would be the solves'.
+    let Goal { accuracy, max, from: accuracy_from } = spot.goal(a.accuracy, a.max_iterations);
     let (path, _) = resolve(&mut spot, &a.line)?;
     let NodeKind::Decision { player, .. } = spot.node(&path)? else {
         return Err(format!("{path} is not a decision"));
@@ -487,7 +488,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
         "path": path, "line": words, "player": who(player), "leak": leak.name(),
         "from": from.iter().map(|&k| short(&actions[k])).collect::<Vec<_>>(), "to": short(&actions[to]),
         "steps": steps, "earlier_at_theory": a.earlier_at_theory, "earlier_locked": earlier.iter().map(|e| e.0.clone()).collect::<Vec<_>>(),
-        "accuracy": accuracy, "accuracy_of": rule, "max_iterations": max, "units": if spot.general { "payouts" } else { "chips" },
+        "accuracy": accuracy, "accuracy_from": accuracy_from, "accuracy_of": rule, "max_iterations": max, "units": if spot.general { "payouts" } else { "chips" },
         "save_to": dir.to_string_lossy(), "cancelled": cancelled,
         "created": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
         "theory": {"points": 0, "applied": 0, "node": theory.node, "game_value": {"oop": num(theory.game_value[0]), "ip": num(theory.game_value[1])},
@@ -546,6 +547,9 @@ fn run_steps(
             Some(c) => theta_runtime::control::under(c, || run_solver(copy, accuracy, max, None, None))?,
             None => run_solver(copy, accuracy, max, None, None)?,
         };
+        if run["iterations"].as_u64() > Some(0) {
+            copy.aimed(accuracy, max, None, true);
+        }
         let r = read(copy, path, replies, street)?;
         let lines = top_lines(&copy.locked, street, &theory.street, &r.street, labels, top);
         let file = if keep {
@@ -564,7 +568,7 @@ fn run_steps(
             "node_ev": {"oop": num(r.node_ev[0]), "ip": num(r.node_ev[1])},
             "node_ev_change": {"oop": d(theory.node_ev[0], r.node_ev[0]), "ip": d(theory.node_ev[1], r.node_ev[1])},
             "replies": r.replies, "lines": lines, "file": file,
-            "run": {"iterations": run["iterations"], "exploitability_pct": num(copy.results.exploitability / copy.scale * 100.0), "seconds": num(started.elapsed().as_secs_f64())},
+            "run": {"iterations": run["iterations"], "converged": run["converged"], "exploitability_pct": num(copy.results.exploitability / copy.scale * 100.0), "seconds": num(started.elapsed().as_secs_f64())},
         });
         crate::worst_gain::put(&mut row["run"], copy.results.gain, copy.scale, &super::bunching::two_seats(&copy.spec));
         if let Some(v) = run.get("cfr_variant") {
@@ -599,6 +603,14 @@ fn ladder_text(r: &Value) -> String {
             row["change"]["oop"].as_f64().unwrap_or(0.0), row["change"]["ip"].as_f64().unwrap_or(0.0), reply(&row["replies"])));
         if let Some(l) = row["lines"].as_array().and_then(|v| v.first()) {
             s.push_str(&format!("         most changed: {} after {}: {} {:+.0} pts\n", l["player"].as_str().unwrap_or(""), l["line"].as_str().unwrap_or(""), l["action"].as_str().unwrap_or(""), l["change"].as_f64().unwrap_or(0.0) * 100.0));
+        }
+    }
+    if r["accuracy"].as_f64() > Some(0.0) && r["max_iterations"].as_u64() > Some(0) {
+        let short: Vec<String> = r["rows"].as_array().into_iter().flatten().filter(|x| x["run"]["converged"] == false).map(|x| format!("+{}", x["points"])).collect();
+        let run = json!({"target_exploitability_pct": r["accuracy"], "accuracy_of": r["accuracy_of"], "target_from": r["accuracy_from"], "converged": short.is_empty(), "iterations": 1, "cancelled": r["cancelled"]});
+        crate::accuracy::went_to(&run).into_iter().for_each(|l| s.push_str(&format!("{l}\n")));
+        if !short.is_empty() {
+            s.push_str(&format!("(the steps {})\n", short.join(", ")));
         }
     }
     if r["cancelled"] == true {
