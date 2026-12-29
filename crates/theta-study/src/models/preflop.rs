@@ -489,9 +489,26 @@ pub fn for_a_file(note: &mut Value) {
     }
 }
 
+/// The arguments of a call without what its models are called: a `nash` solve is the same under any name. (Other operations' are left as they are.)
+pub fn without_names(operation: &str, args: &mut Map<String, Value>) {
+    let models = args.get_mut("models").filter(|_| operation == "nash");
+    for (_, model) in models.and_then(|m| m.get_mut("seats")).and_then(Value::as_object_mut).into_iter().flatten() {
+        if let Some(m) = model.as_object_mut() {
+            m.remove("name");
+        }
+    }
+}
+
+/// An answer the cache kept, for this call: under the names its models have here ([`rename`]). None: the call `saves`, and the kept file has another name in it.
+pub fn under_the_calls_names(operation: &str, kept: &Value, models: &Value, saves: bool) -> Option<Value> {
+    let mut answer = kept.clone();
+    let other = operation == "nash" && rename(&mut answer, models);
+    (!(other && saves)).then_some(answer)
+}
+
 /// An answer of `nash` solved for a call that differs in the models' names alone, under those of `models` (the call's, profiles in place of names). Whether
 /// one was another.
-pub fn rename(answer: &mut Value, models: &Value) -> bool {
+fn rename(answer: &mut Value, models: &Value) -> bool {
     let names: Vec<String> = answer["seats"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect();
     let mut other = false;
     for (seat, profile) in models["seats"].as_object().into_iter().flatten().filter(|(_, p)| p.is_object()) {

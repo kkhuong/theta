@@ -54,7 +54,12 @@ fn apart(a: &Value, b: &Value, at: String) -> Option<String> {
             names.into_iter().find_map(|k| apart(&a[k], &b[k], format!("{at}/{k}")))
         }
         (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x.iter().zip(y).enumerate().find_map(|(i, (p, q))| apart(p, q, format!("{at}/{i}"))),
-        _ => (a.to_string() != b.to_string()).then(|| format!("{at}: {} / {}", &a.to_string().chars().take(80).collect::<String>(), &b.to_string().chars().take(80).collect::<String>())),
+        _ => {
+            // (As text: every bit of a number, and -0 is not 0.)
+            let (x, y) = (a.to_string(), b.to_string());
+            let short = |t: &str| t.chars().take(80).collect::<String>();
+            (x != y).then(|| format!("{at}: {} / {}", short(&x), short(&y)))
+        }
     }
 }
 
