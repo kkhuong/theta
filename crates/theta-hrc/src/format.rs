@@ -280,7 +280,7 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
     let mut nodes = parse_tree(&entry("gametree.dat")?)?;
     parse_data(&entry("nodedata.dat")?, &mut nodes)?;
     theta_save::set_grain(&mut nodes, theta_save::grain_of(&settings)?);
-    Ok(Save { settings, state, nodes, notes: Default::default(), game: Value::Null, next_hands: None })
+    Ok(Save { settings, state, nodes, notes: Default::default(), game: Value::Null, next_hands: None, enumerated: None })
 }
 
 /// A file's three binary entries: tree, data and index.
@@ -502,7 +502,7 @@ mod tests {
             ],
             notes: Default::default(),
             game: Value::Null,
-            next_hands: None,
+            next_hands: None, enumerated: None,
         };
         let mut bytes = std::io::Cursor::new(Vec::new());
         write(&save, &mut bytes).unwrap();

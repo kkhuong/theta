@@ -91,7 +91,7 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
             if !a.stacks.is_empty() || a.equity.is_some() {
                 return Err("give either path or stacks and equity".into());
             }
-            theta_hrc::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?
+            theta_hrc::settings::hand_of(&theta_hrc::files::settings_of_file(path)?)?
         }
         None => {
             if a.stacks.is_empty() {
@@ -294,6 +294,12 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
     // "live:<id>": the hand of a live session, read where it is.
     let held = crate::live::live_hand(&a.path)?;
     let live = held.as_ref().map(|h| h.read()).transpose()?;
+    if live.is_none() && crate::nash::exact::is_one(&a.path) {
+        let hand = crate::nash::exact::open(&a.path)?;
+        let value = json_export_of_nash(&hand.solver, &theta_save::inputs::without_ours(&hand.settings), &options)?;
+        let text = value["text"].as_str().unwrap_or_default().to_string();
+        return Ok(Output { json: value, text });
+    }
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,

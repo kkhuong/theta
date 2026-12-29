@@ -89,6 +89,26 @@ impl Tilt {
         far(&self.single, single) || self.ranges.iter().zip(ranges).any(|(a, b)| far(a, b))
     }
 
+    /// The tilt of a decision with `n` actions, onto a tape or from it ([`super::state`]): what it was made from.
+    pub(super) fn state(of: &mut Option<Arc<Tilt>>, t: &mut dyn state::Tape, n: usize, compat: Compat) -> Result<(), String> {
+        let mut there = u64::from(of.is_some());
+        t.word(&mut there)?;
+        if there == 0 {
+            *of = None;
+            return Ok(());
+        }
+        let (was, mut single, mut ranges) = match of {
+            Some(o) => (true, o.single.to_vec(), o.ranges.clone()),
+            None => (false, vec![0.0; N], vec![vec![0.0; N]; n]),
+        };
+        t.floats(&mut single)?;
+        ranges.iter_mut().try_for_each(|r| t.floats(r))?;
+        if !was {
+            *of = Some(Arc::new(Tilt::new(Arc::new(single), ranges, compat)));
+        }
+        Ok(())
+    }
+
     pub(super) fn bytes(&self) -> usize {
         (1 + 2 * self.ranges.len()) * N * 8 + self.share.len() * 8
     }

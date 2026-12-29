@@ -482,6 +482,13 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
     Ok((rows, v))
 }
 
+/// What a file keeps of [`Solver::note`]: everything but the name of a model somebody made, which could be a person's.
+pub fn for_a_file(note: &mut Value) {
+    for (_, seat) in note.get_mut("seats").and_then(Value::as_object_mut).into_iter().flatten().filter(|(_, s)| s["kind"] != "preset") {
+        seat["model"] = json!(super::IN_A_FILE);
+    }
+}
+
 /// The models block of a `nash` result: the seats, what each decision used and, with trust the
 /// read on and a hero, the readout (in the result's units via `convert`).
 pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) {

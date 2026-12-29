@@ -8,7 +8,9 @@ use serde_json::{json, Value};
 use std::io::{Read, Seek};
 use std::sync::Arc;
 use theta_preflop::abstraction::sha256::Sha256;
-use theta_preflop::fgs::known::{Known, Next};
+use theta_preflop::betting::HandSetup;
+use theta_preflop::fgs::known::{differences, worked_out_from, Known, Next};
+use theta_preflop::nash::EquityModel;
 use theta_runtime::stored;
 
 /// The name in the file's words.
@@ -40,6 +42,20 @@ pub(crate) fn packed(known: &Known, at: u64) -> Result<Option<(Vec<u8>, Value)>,
     let stored = stored::pack(&raw, 9)?;
     let words = json!({"at": at, "length": stored.len(), "unpacked": raw.len(), "hands": known.hands.len(), "sha256": sum(&known.from, &raw), "worked_out_from": known.from});
     Ok(Some((stored, words)))
+}
+
+/// FGS's values of the next hands the file holds, where they are this hand's; else what is said of them, and they are worked out again.
+pub fn of_the_hand(save: &crate::Save, setup: &HandSetup, model: &EquityModel) -> (Option<Arc<Known>>, Vec<String>) {
+    let why = match &save.next_hands {
+        None => return (None, Vec::new()),
+        Some(Ok(known)) => match worked_out_from(setup, model) {
+            Some(here) if here == known.from => return (Some(known.clone()), Vec::new()),
+            Some(here) => format!("belong to another setup or way of working them out (another {})", differences(&here, &known.from).join(", ")),
+            None => "belong to another hand: this one is not valued by FGS".into(),
+        },
+        Some(Err(why)) => format!("cannot be read ({why})"),
+    };
+    (None, vec![format!("The values of the next hands (FGS) in the file {why}. They were not used, but worked out again.")])
 }
 
 pub(crate) fn read<R: Read + Seek>(words: &Value, reader: &mut R) -> Kept {

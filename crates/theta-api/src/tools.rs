@@ -217,6 +217,9 @@ pub(crate) fn pio_export(a: PioArgs) -> Result<Output, String> {
         let hand = held.read()?;
         return pio_of_tree(&hand.solver, &a);
     }
+    if crate::nash::exact::is_one(&a.path) {
+        return pio_of_tree(&crate::nash::exact::open(&a.path)?.solver, &a);
+    }
     let save = theta_save::Save::read_file(&a.path)?;
     if !save.is_complete() {
         // A viewer save: HRC's handler runs on a hand opened in its viewer too.

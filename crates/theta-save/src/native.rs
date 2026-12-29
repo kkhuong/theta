@@ -525,6 +525,9 @@ impl Save {
                 index.extend(len.to_le_bytes());
             }
         }
+        if let Some(exact) = &self.enumerated {
+            meta[crate::enumerated::KEY] = exact.write(self, &mut writer, &mut offset)?;
+        }
         let known = self.next_hands.as_ref().and_then(|k| k.as_ref().ok());
         if let Some((stored, words)) = known.map(|k| crate::next_hands::packed(k, offset)).transpose()?.flatten() {
             writer.write_all(&stored).map_err(failed)?;
@@ -551,6 +554,7 @@ impl Save {
         // Unpacked, and as numbers beside that: said before any of it is.
         let raw: u64 = index.chunks.iter().map(|c| u64::from(c.2)).sum();
         stored::fits(raw.saturating_mul(2), ": load with lazy and nodes shows it decision by decision without loading it")?;
+        let enumerated = crate::enumerated::Exact::read(&index, &mut reader)?;
         let next_hands = crate::next_hands::read(&index.meta[crate::next_hands::KEY], &mut reader);
         let mut nodes = std::mem::take(&mut index.tree);
         // All chunks, read in order and decoded side by side.
@@ -577,7 +581,7 @@ impl Save {
                 .ok_or_else(|| format!("node {id} points outside its chunk"))?;
             read_record(node, record).map_err(|e| format!("node {id}: {e}"))?;
         }
-        Ok(Save { notes: Notes { remarks: index.remarks.unwrap_or_default(), ..Notes::read(&index.meta) }, game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes, next_hands })
+        Ok(Save { notes: Notes { remarks: index.remarks.unwrap_or_default(), ..Notes::read(&index.meta) }, game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes, next_hands, enumerated })
     }
 }
 
@@ -772,7 +776,7 @@ mod tests {
             }],
             notes: Notes::default(),
             game: Value::Null,
-            next_hands: None,
+            next_hands: None, enumerated: None,
         };
         for precision in [Precision::F32, Precision::Strategy16] {
             let back = round_trip(&save, precision);
@@ -814,7 +818,7 @@ mod tests {
             }],
             notes: Notes::default(),
             game: Value::Null,
-            next_hands: None,
+            next_hands: None, enumerated: None,
         };
         let (a, b) = (save(1), save(2));
         std::thread::scope(|scope| {

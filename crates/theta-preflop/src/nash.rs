@@ -35,7 +35,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 const N: usize = NUM_CLASSES;
 
-mod folded;
 mod tilt;
 mod view;
 /// The three-way updates on the GPU: the solver's device state, the density threshold, the flush ([`crate::nash_gpu`]).
@@ -56,7 +55,9 @@ macro_rules! ensure {
     };
 }
 
+mod folded;
 pub mod rnr;
+pub mod state;
 mod reach;
 
 /// One number per hand class.
@@ -1797,6 +1798,8 @@ pub struct Solver {
     rnr: Option<rnr::Rnr>,
     /// Free text a front end keeps with the hand (theta-api: the player models of the solve, as JSON).
     pub note: Option<String>,
+    /// What the hand's files say beside the game and its numbers: its id, the machines it was solved on.
+    pub notes: theta_runtime::file_notes::Notes,
     /// The three-way updates on the GPU (`nash_gpu`, class `preflop.nash`), when the device decision chose it.
     gpu: Option<GpuFlush>,
     /// The device decision of the solve as a front end reports it (theta-api: the answer's `run` block), set with it.
@@ -1978,12 +1981,8 @@ impl Solver {
         rules: &TreeRules,
         check: CheckRules,
     ) -> Result<Self, String> {
-        let n = setup.players();
-        ensure!((2..=10).contains(&n), "{}", theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
         ensure!((2..=3).contains(&max_active), "max_active must be 2 or 3");
-        ensure!(setup.stacks.iter().all(|&s| s > 0), "{}", theta_runtime::fault::said::seat_stacks().text("stacks must be positive"));
-        ensure!(setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0, "{}", crate::faults::blinds(setup.big_blind as f64, setup.small_blind as f64).text("blinds must be positive"));
-        let valuation = Valuation::new(model, &setup)?;
+        let valuation = Self::checked(&setup, model)?;
         crate::interrupt::phase("tree")?;
         let mut nodes = Vec::new();
         {
@@ -1992,7 +1991,7 @@ impl Solver {
             // A size setting that is null where a decision needs it: HRC's script throws and so no tree.
             crate::tree::take_error();
             let defer = EndSet::wanted(&valuation);
-            let built = build(&mut nodes, &root, None, 0, &setup, &valuation, max_active, true, rules, &check, defer);
+            let built = build(&mut nodes, &root, None, 0, &setup, &valuation, true, &Source::Rules { rules, check: &check, max_active }, defer);
             if let Some(message) = crate::tree::take_error() {
                 return Err(message);
             }
@@ -2010,29 +2009,39 @@ impl Solver {
         if needs_three_way {
             preflop3::table(setup.compat)?;
         }
-        let mut solver =
-            Solver {
-                setup,
-                valuation,
-                nodes,
-                algorithm: Algorithm::new(algorithm),
-                tasks: Vec::new(),
-                iterations: 0,
-                rnr: None,
-                note: None,
-                gpu: None,
-                run_device: None,
-                bunching: Bunching::None,
-                algorithm_kind: algorithm,
-                tree_kind: if matches!(rules, TreeRules::PushFold) {
-                    crate::nash_gpu::TreeKind::PushFold
-                } else {
-                    crate::nash_gpu::TreeKind::Raise
-                },
-            };
-        let ones: Vec<Hands> = vec![vec![1.0; N]; n];
+        let kind = if matches!(rules, TreeRules::PushFold) { crate::nash_gpu::TreeKind::PushFold } else { crate::nash_gpu::TreeKind::Raise };
+        let mut solver = Self::on(setup, valuation, nodes, algorithm, kind);
+        let ones: Vec<Hands> = vec![vec![1.0; N]; solver.setup.players()];
         solver.initialise(0, &ones)?;
         Ok(solver)
+    }
+
+    /// What the ends of the hand are valued by, of a table the engine can play.
+    fn checked(setup: &HandSetup, model: EquityModel) -> Result<Valuation, String> {
+        ensure!((2..=10).contains(&setup.players()), "{}", theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
+        ensure!(setup.stacks.iter().all(|&s| s > 0), "{}", theta_runtime::fault::said::seat_stacks().text("stacks must be positive"));
+        ensure!(setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0, "{}", crate::faults::blinds(setup.big_blind as f64, setup.small_blind as f64).text("blinds must be positive"));
+        Valuation::new(model, setup)
+    }
+
+    /// The solver on a tree, before anything is in it.
+    fn on(setup: HandSetup, valuation: Valuation, nodes: Vec<Node>, algorithm: AlgorithmKind, tree_kind: crate::nash_gpu::TreeKind) -> Self {
+        Solver {
+            setup,
+            valuation,
+            nodes,
+            algorithm: Algorithm::new(algorithm),
+            tasks: Vec::new(),
+            iterations: 0,
+            rnr: None,
+            note: None,
+            notes: Default::default(),
+            gpu: None,
+            run_device: None,
+            bunching: Bunching::None,
+            algorithm_kind: algorithm,
+            tree_kind,
+        }
     }
 
     /// For a showdown outside HRC mode (the hand's [`HandSetup::compat`]): the players who
@@ -2721,6 +2730,12 @@ fn fill_end_equities(nodes: &mut [Node], setup: &HandSetup, valuation: &Valuatio
     Ok(())
 }
 
+/// What a tree is built from: rules, or the tree itself and the node to go on from (a file's, [`Solver::from_tree`]).
+enum Source<'a> {
+    Rules { rules: &'a TreeRules, check: &'a CheckRules, max_active: usize },
+    Given(&'a [crate::mc::TreeNode], usize),
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build(
     nodes: &mut Vec<Node>,
@@ -2729,10 +2744,8 @@ fn build(
     parent_actions: usize,
     setup: &HandSetup,
     valuation: &Valuation,
-    max_active: usize,
     fold_when_checking: bool,
-    rules: &TreeRules,
-    check: &CheckRules,
+    source: &Source,
     defer: bool,
 ) -> Result<usize, String> {
     ensure!(nodes.len() <= 200_000, "the tree has more than 200000 nodes; use fewer raise sizes");
@@ -2741,7 +2754,18 @@ fn build(
     }
     let edge = pos.actions[parent_actions..].to_vec();
     let path = pos.actions.clone();
-    let kids = children(pos, max_active, fold_when_checking, rules, &PostflopRules::Off, check);
+    // Each with its own place in a given tree.
+    let (kids, places) = match source {
+        Source::Rules { rules, check, max_active } => (children(pos, *max_active, fold_when_checking, rules, &PostflopRules::Off, check), None),
+        Source::Given(tree, id) => {
+            let of = &tree[*id].children;
+            ensure!(of.is_empty() == pos.actor.is_none(), "the tree does not end where the hand does, after {}", format_path(&path));
+            ensure!(pos.actor.is_none() || pos.state.street == 0, "the tree has a decision after the flop");
+            let kids = of.iter().map(|&c| Ok((state::follow(pos.clone(), &tree[c])?, true))).collect::<Result<Vec<_>, String>>()?;
+            ensure!(kids.iter().all(|k| k.0.actions.len() > pos.actions.len()), "a node of the tree follows no action");
+            (kids, Some(of))
+        }
+    };
     let index = nodes.len();
     let st = &pos.state;
     if kids.is_empty() {
@@ -2829,7 +2853,11 @@ fn build(
     let mut child_indices = Vec::with_capacity(kids.len());
     for (position, (kid, flag)) in kids.iter().enumerate() {
         let parent = Some((index, position));
-        child_indices.push(build(nodes, kid, parent, pos.actions.len(), setup, valuation, max_active, *flag, rules, check, defer)?);
+        let below = match (source, places) {
+            (Source::Given(tree, _), Some(of)) => Some(Source::Given(tree, of[position])),
+            _ => None,
+        };
+        child_indices.push(build(nodes, kid, parent, pos.actions.len(), setup, valuation, *flag, below.as_ref().unwrap_or(source), defer)?);
     }
     let NodeKind::Decision(d) = &mut nodes[index].kind else { unreachable!() };
     d.children = child_indices;

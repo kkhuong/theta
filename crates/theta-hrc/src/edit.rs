@@ -256,7 +256,7 @@ mod tests {
             ],
             notes: Default::default(),
             game: Value::Null,
-            next_hands: None,
+            next_hands: None, enumerated: None,
         }
     }
 

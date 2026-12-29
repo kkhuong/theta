@@ -98,7 +98,7 @@ pub(crate) fn viewer(save: &Save) -> Save {
         notes: theta_runtime::file_notes::Notes { strategy_only: true, ..save.notes.clone() },
         game: save.game.clone(),
         // (Looked at without being valued.)
-        next_hands: None,
+        next_hands: None, enumerated: None,
     }
 }
 

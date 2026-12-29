@@ -75,6 +75,16 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
         .collect()
 }
 
+/// The matchup table of each list of folded ranges.
+fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F], compat: Compat) -> Result<Vec<Arc<Vec<f64>>>, String> {
+    let board = bunch::BoardTable::get()?;
+    let results = two_way(compat);
+    Ok(on_threads(jobs, |folds| {
+        let models: Vec<bunch::FolderModel> = folds.borrow().iter().map(|f| bunch::FolderModel::new(f)).collect();
+        Arc::new(bunch::two_way(results, &models, board))
+    }))
+}
+
 impl Solver {
     /// The bookkeeping check for a player's classes at any node.
     pub(super) fn reading_check(&self) -> Outweigh {
@@ -101,7 +111,23 @@ impl Solver {
             bunch::BoardTable::get()?;
         }
         self.bunching = bunching;
-        let compat = self.setup.compat;
+        self.set_folders()?;
+        self.refresh_bunching()?;
+        // The GPU was chosen before the bunching effect came on: `gpu_only` is an error, else the CPU with the reason.
+        let refused = self.gpu_refusal();
+        if let (Some(g), Some(why)) = (self.gpu.as_mut().filter(|g| g.on), refused) {
+            g.on = false;
+            g.failure = Some(why.clone());
+            if g.strict {
+                return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Who folded on the way to each two-way showdown, their tables still to be made ([`Self::refresh_bunching`]).
+    pub(super) fn set_folders(&mut self) -> Result<(), String> {
+        let (bunching, compat) = (self.bunching, self.setup.compat);
         let folders: Vec<Option<Folders>> = (0..self.nodes.len())
             .map(|i| {
                 if bunching == Bunching::Folded {
@@ -140,14 +166,33 @@ impl Solver {
                 _ => {}
             }
         }
-        self.refresh_bunching()?;
-        // The GPU was chosen before the bunching effect came on: `gpu_only` is an error, else the CPU with the reason.
-        let refused = self.gpu_refusal();
-        if let (Some(g), Some(why)) = (self.gpu.as_mut().filter(|g| g.on), refused) {
-            g.on = false;
-            g.failure = Some(why.clone());
-            if g.strict {
-                return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED)));
+        Ok(())
+    }
+
+    /// The showdowns' tables of the ranges they have (a file's), without touching what was counted with them.
+    pub(super) fn tables_of_the_folded(&mut self) -> Result<(), String> {
+        let mut of: HashMap<Folders, usize> = HashMap::new();
+        let mut jobs: Vec<Vec<Hands>> = Vec::new();
+        let mut ends = Vec::new();
+        for (index, node) in self.nodes.iter().enumerate() {
+            let NodeKind::End(End { bunch: Some(b), .. }) = &node.kind else { continue };
+            if b.folds.is_empty() {
+                continue;
+            }
+            let j = *of.entry(b.folders.clone()).or_insert_with(|| {
+                jobs.push(b.folds.clone());
+                jobs.len() - 1
+            });
+            ensure!(jobs[j] == b.folds, "two showdowns after the same folds have other ranges for them");
+            ends.push((index, j));
+        }
+        if jobs.is_empty() {
+            return Ok(());
+        }
+        let built = built_tables(&jobs, self.setup.compat)?;
+        for (index, j) in ends {
+            if let NodeKind::End(End { bunch: Some(b), .. }) = &mut self.nodes[index].kind {
+                b.table = Arc::clone(&built[j]);
             }
         }
         Ok(())
@@ -266,13 +311,8 @@ impl Solver {
         if jobs.is_empty() {
             return Ok(());
         }
-        let board = bunch::BoardTable::get()?;
-        let results = two_way(compat);
-        let built: Vec<Arc<Vec<f64>>> = on_threads(&jobs, |(_, folds)| {
-            let models: Vec<bunch::FolderModel> =
-                folds.iter().map(|f| bunch::FolderModel::new(f)).collect();
-            Arc::new(bunch::two_way(results, &models, board))
-        });
+        let folds: Vec<&Vec<Hands>> = jobs.iter().map(|j| &j.1).collect();
+        let built = built_tables(&folds, compat)?;
         for (index, j) in ends {
             let NodeKind::End(end) = &mut self.nodes[index].kind else {
                 unreachable!()

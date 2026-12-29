@@ -75,6 +75,19 @@ pub struct LoadArgs {
 
 
 impl LoadArgs {
+    /// What only a hand of the Monte Carlo engine takes is refused for one of the enumerated engine, by its name.
+    pub(super) fn refuse_monte_carlo(&self) -> Result<(), String> {
+        let given = [
+            ("sampling", self.sampling.is_some()), ("runouts", self.runouts.is_some()), ("rng_state", self.rng_state.is_some()), ("reset", self.reset != ResetArg::None),
+            ("runout", self.runout.is_some()), ("add_branch", self.add_branch.is_some()), ("solve_branch", self.solve_branch.is_some()), ("target_ci", self.target_ci.is_some()),
+            ("save_viewer", self.save_viewer.is_some()),
+        ];
+        match given.iter().find(|g| g.1) {
+            Some((name, _)) => Err(format!("{name}: for hands of the monte_carlo engine; this file is of the enumerated engine (every deal counted)")),
+            None => Ok(()),
+        }
+    }
+
     /// The options of the run `load` does; `pre_hand` is the file's equity before the hand.
     /// Takes what it needs: the sampling, the reset and the runout stay.
     pub(super) fn options(&mut self, pre_hand: Vec<f64>) -> Result<McOptions, String> {
@@ -123,6 +136,9 @@ impl LoadArgs {
 pub fn load(a: LoadArgs) -> Result<Output, String> {
     use theta_save::{Body, Save};
     let _building = crate::control::building();
+    if exact::is_one(&a.path) {
+        return exact::load(a);
+    }
     if let Some(id) = a.node {
         return branch::one_node(&a.path, id);
     }

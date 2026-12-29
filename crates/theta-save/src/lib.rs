@@ -9,6 +9,7 @@
 //! that reads or writes HRC's files or HRC's settings is the compatibility crate theta-hrc (refactor
 //! phase 3), which builds on this one; this crate does not depend on it.
 
+pub mod enumerated;
 mod fingerprint;
 pub mod groups;
 pub mod inputs;
@@ -91,6 +92,8 @@ pub struct Save {
     pub game: Value,
     /// FGS's values of the next hands, or why those in the file cannot be read; None: there are none (an `.hrcz` has no place for them).
     pub next_hands: next_hands::Kept,
+    /// Every number of a hand of the enumerated engine, whose nodes then have none; None: a hand dealt by the Monte Carlo engine.
+    pub enumerated: Option<enumerated::Exact>,
 }
 
 /// `pX`: kind in the low byte, then street (3 bits), all-in (1 bit) and
@@ -222,7 +225,7 @@ impl Save {
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
         // (The id before the copy: every later save of this solver is of the same solve.)
         solver.notes.id.get();
-        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null, next_hands: solver.valuation.next_hands().map(|k| Ok(k.into())) };
+        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null, next_hands: solver.valuation.next_hands().map(|k| Ok(k.into())), enumerated: None };
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
         save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver, save.settings.get(inputs::KEY).unwrap_or(&Value::Null)));
@@ -234,7 +237,7 @@ impl Save {
     pub fn spell_out(&mut self, setup: &HandSetup, model: &EquityModel) {
         let tree = |k: &str| self.settings.get(k).cloned().unwrap_or(Value::Null);
         self.game = json!({
-            "kind": "a hand before the flop, solved by sampling", "table": named::table(setup, model), "payoff": named::payoff(setup, model),
+            "kind": if self.enumerated.is_some() { "a hand before the flop, every deal counted" } else { "a hand before the flop, solved by sampling" }, "table": named::table(setup, model), "payoff": named::payoff(setup, model),
             "tree": tree("treeconfig"), "bunching": "none", "method": self.game["method"].take(),
         });
         self.notes.tournament = named::tournament(setup, model, 0.0, false, &self.notes.tournament);
