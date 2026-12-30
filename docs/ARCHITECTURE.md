@@ -199,6 +199,9 @@ operations only and never re-implements solver rules; every API call it makes is
   solve fills it in, a file has it, and one function builds from it. No other code gives a solver its tree, rake, payoffs, bunching or trust: the places that still do are on
   `scripts/setup_places.txt` with the part of the work in which they go, and may only get fewer. A hand before the flop has the same: the list is
   `theta-save/src/inputs.rs`, the function that builds from it `theta-save/src/setup.rs`; a file's hand, which has its tree, is built in `theta-hrc/src/lib.rs`.
+- **What was cleaned up does not grow back** (the owner, 2026-12-30; check-arch group 14, `scripts/check-repeats.sh`): per crate, the lines that
+  read a value by text, compare a choice by text, or write out a list of positions may only get fewer (`scripts/repeats_counts.txt`). New code
+  reads a field, matches an enum, asks the one list. After a clean-up run `--lower`; a number that goes up needs its reason in the commit message.
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
   **every site behind the unsafe gate** (decided 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
   `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of
