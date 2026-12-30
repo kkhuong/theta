@@ -1233,12 +1233,12 @@ every level.
   (42 behind are all-in under a limit of 42); one below a unit is refused. `min_bet` is rounded up to one (5 in steps of 2: 6), whatever `bet_increment` is. A file solved with the sizes of before is refused when it is opened.
   Before the flop the all-in threshold of the simple and general trees does the same.
 - **The smallest bet after the flop is one big blind**, and a raise goes up by at least the last bet or raise, as in no-limit hold'em (since 2026-12-30; with two
-  players and with more, in reports, packs, Play and data runs). All-in for less is allowed. A size of the menu below it is lifted to it, several become one bet; the
+  players and with more, in reports, packs and Play). All-in for less is allowed. A size of the menu below it is lifted to it, several become one bet; the
   answer says it (`tree.smallest_bet`, with 3+ players `smallest_bet`) and the file keeps it (`tree.caps.min_bet`). It goes by `big_blind` or the cash game's blinds;
   a cash game with a larger smallest bet keeps that. `caps.min_bet`: a larger one, or `"none"`; less than the big blind is refused.
   There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands, under HRC's
   rules (`rules: "hrc"`), and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
-  with `realization` values are solved on its own small tree, which has no such rule. A file solved before opens and goes on with the tree it has.
+  with `realization` values are solved on its own small tree, which has no such rule; nor have the recipes of the training data, which stay as they are. A file solved before opens and goes on with the tree it has.
 - GTO Wizard builds its trees with the same smallest raise. Without a big blind, `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
   and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).
 

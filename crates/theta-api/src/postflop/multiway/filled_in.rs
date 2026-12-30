@@ -106,7 +106,9 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let steps = [call.round_to, call.caps.as_ref().and_then(|c| c.bet_increment)];
     let parts = if tournament { 1 } else { parts_of_steps(steps, &given, grain) };
     let count = grain.per_chip() * parts;
-    let unheld: Vec<_> = given.into_iter().filter(|(_, x)| parts == 1 || !whole(x * count as f64)).collect();
+    // (Of a smallest bet that is the big blind nothing is said: nobody typed it.)
+    let big = call.blinds()?.big;
+    let unheld: Vec<_> = given.into_iter().filter(|(name, x)| (parts == 1 || !whole(x * count as f64)) && !(name == "caps.min_bet" && *x == big)).collect();
     let mut warnings = theta_study::equity::rounding_warnings(&unheld, grain);
     let units = |chips: f64| if parts == 1 { grain.units(chips) } else { (chips * count as f64).round() as i64 };
     let n = players.len();

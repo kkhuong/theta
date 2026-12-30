@@ -8,6 +8,7 @@ use super::drawn::{floored, Drawn, CLASS169, MAX_PLAYERS};
 use super::mixes::Engine;
 use serde_json::{json, Value};
 use theta_preflop::realize::Settings;
+use theta_study::spots::min_bet::{MinBet, Unbound};
 
 /// (The operation, its arguments without how it is run) of a spot.
 pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value), String> {
@@ -15,6 +16,9 @@ pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value)
     let mut a = json!({"board": d.board, "pot": d.pot_bb, "bets": bets(s, two), "cap": s.bets.cap});
     // Bets are multiples of a hundredth of a big blind.
     a[if two { "chip_unit" } else { "round_to" }] = json!(0.01);
+    // No smallest bet: every recipe so far is of such trees, its records are drawn again to check them and the shipped nets were taught on them. One with
+    // no-limit's smallest bet (`spots::min_bet`) is a new recipe, which has to say so.
+    a["caps"] = json!({"min_bet": MinBet::By(Unbound::None)});
     let ranges = d.players.iter().map(|p| range(&d.range_format, &p.2, s.floor)).collect::<Result<Vec<_>, String>>()?;
     let behind: Vec<f64> = d.players.iter().map(|p| p.1).collect();
     if two {
@@ -29,8 +33,7 @@ pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value)
         }
         a["rake"] = json!({"fraction": r.pct / 100.0, "cap": r.cap_bb});
     }
-    // The blinds and the ante of every spot, whether or not its payoffs read them: said, never filled in. The smallest bet follows from the big blind
-    // (no-limit's rule, `spots::min_bet`), and the record's list says it.
+    // The blinds and the ante of every spot, whether or not its payoffs read them: said, never filled in.
     let t = &d.table;
     t.ante.check()?;
     (a["small_blind"], a["big_blind"]) = (json!(t.blinds.sb), json!(t.blinds.bb));

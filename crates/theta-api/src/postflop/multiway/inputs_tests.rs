@@ -48,7 +48,7 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
     let menus = json!([{"bet": [33.0], "raise": [51.0], "allin": false}, {"bet": [66.0, 120.0], "raise": [52.0], "allin": false}, {"bet": [75.0], "raise": [53.0], "allin": true}]);
     let own = json!({"bet": [40.0], "raise": [], "allin": false});
     let v = json!({"board": "Kh9h5d2d", "pot": 30.5, "small_blind": 1.5, "big_blind": 3, "ante": 2, "ante_type": "bb_blind_first", "bets": bets, "cap": 2, "allin_threshold": 0.3, "round_to": 0.25, "moving_button": true,
-        "caps": {"max_bet": 38, "max_bet_total": 45, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 2.5},
+        "caps": {"max_bet": 38, "max_bet_total": 45, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 3.5},
         "players": [{"name": "a", "stack": 20, "range": "QdQc", "seat": 2, "invested": 10}, {"name": "b", "stack": 35, "range": "JdJc", "seat": 3, "invested": 9.5, "sit_out": true}, {"name": "c", "stack": 60, "range": "TdTc", "seat": 0, "invested": 8, "bets": {"bet": [40]}}],
         "table_stacks": [60, 41, 20, 35],
         "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_3way": 1, "bounty": {"type": "knockout", "amount": 7}, "next_level": {"at_depth": 1, "big_blind": 6, "small_blind": 2, "ante": 4}},
@@ -57,7 +57,7 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
         "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": null,
         "small_blind": 1.5, "big_blind": 3.0, "blinds_given": true, "ante": 2.0, "ante_type": "big_blind_blind_first",
         "tree": {"board": "Kh9h5d2d", "pot": 30.5, "stacks": [20.0, 35.0, 60.0], "bets": [menus, menus, [own, own, own]], "bets_and_raises_per_street": 2, "allin_threshold": 0.3,
-            "chip_unit": 0.25, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises": 1, "bet_increment": 0.5, "min_bet": 2.5}, "sits_out": [false, true, false], "parts_of_a_chip": 100},
+            "chip_unit": 0.25, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises": 1, "bet_increment": 0.5, "min_bet": 3.5}, "sits_out": [false, true, false], "parts_of_a_chip": 100},
         "hands": [[[1.0, "QdQc"]], [[1.0, "JdJc"]], [[1.0, "TdTc"]]], "rake": null,
         "payoffs": {"behind": [60.0, 41.0, 20.0, 35.0], "stacks": [68.0, 41.0, 30.0, 44.5], "seats": [2, 3, 0], "moving_button": true, "parts_of_a_chip": 100,
             "model": {"name": "fgs", "payouts": [50.0, 30.0, 20.0], "bounty": {"type": "knockout", "amount": 7.0}, "depth": 2, "depth_3way": 1, "next_level": {"at_depth": 1, "big_blind": 6.0, "small_blind": 2.0, "ante": 4.0}}},

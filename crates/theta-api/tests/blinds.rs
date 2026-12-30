@@ -34,13 +34,14 @@ fn meta(file: &str) -> (Value, Value) {
 
 const SOLVES: [(&str, &str); 2] = [("postflop_solve", "postflop_load"), ("postflop_solve_multiway", "postflop_load_multiway")];
 
-/// Under chip EV: the same answer and the same fingerprint, whatever the blinds; the list the game is built from, the summary and the opened spot have them.
+/// Under chip EV, on the same tree: the same answer and the same fingerprint, whatever the blinds; the list the game is built from, the summary and the opened spot have them.
 #[test]
 fn every_file_says_what_a_chip_is_worth() {
     let d = TempDir::new("blinds");
     for ((solve, load), base) in SOLVES.into_iter().zip([two(), three()]) {
         let mut first = None;
-        let base = with(&base, json!({"ante": 0}));
+        // (Without the smallest bet, which is one big blind: with it other blinds are another tree.)
+        let base = with(&base, json!({"ante": 0, "caps": {"min_bet": "none"}}));
         for (k, (typed, small, big)) in [
             (json!({}), 0.5, 1.0),
             (json!({"small_blind": 1, "big_blind": 3}), 1.0, 3.0),
