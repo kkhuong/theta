@@ -2,3 +2,6 @@
 
 /// A pot, a blind or a bet is divided by at least this: a percentage of nothing is a number, not infinite. Below every amount there is (a millionth).
 pub const NOT_ZERO: f64 = 1e-9;
+
+/// An action played less often than this is left out of a sentence: it would read 0 %.
+pub const WORTH_SAYING: f64 = 0.005;

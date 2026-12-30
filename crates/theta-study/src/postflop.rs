@@ -526,7 +526,7 @@ pub fn study(args: &Value) -> Result<Output, String> {
         let s = &sides[p];
         let total: f64 = (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i]).sum();
         let freq = |k: usize| -> f64 { (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i] * d.strategy[k][i]).sum::<f64>() / total.max(1e-12) };
-        let parts: Vec<String> = actions.iter().enumerate().filter(|(k, _)| freq(*k) >= 0.005).map(|(k, x)| format!("{} {:.0}%", x["label"].as_str().unwrap_or("?"), freq(k) * 100.0)).collect();
+        let parts: Vec<String> = actions.iter().enumerate().filter(|(k, _)| freq(*k) >= crate::tolerances::WORTH_SAYING).map(|(k, x)| format!("{} {:.0}%", x["label"].as_str().unwrap_or("?"), freq(k) * 100.0)).collect();
         sentences.push(format!("{} plays: {}.", names[p], parts.join(", ")));
         let pl = &players[if p == 0 { "oop" } else { "ip" }];
         // The made-hand categories with at least 3% of the range, with the share of each that does `f`.
@@ -544,7 +544,7 @@ pub fn study(args: &Value) -> Result<Output, String> {
             (top.join(", "), low.join(", "))
         };
         let aggr: Vec<usize> = (0..nact).filter(|&k| is_aggressive(&actions[k])).collect();
-        if let Some(fold) = actions.iter().position(|x| x["action"] == "fold").filter(|&k| freq(k) >= 0.005 && freq(k) <= 0.995) {
+        if let Some(fold) = actions.iter().position(|x| x["action"] == "fold").filter(|&k| freq(k) >= crate::tolerances::WORTH_SAYING && freq(k) <= 1.0 - crate::tolerances::WORTH_SAYING) {
             // Facing a bet: which hands go on (call or raise) and which fold.
             let rows = by_made(&|r: &Value| 1.0 - r["strategy"][fold].as_f64().unwrap_or(0.0));
             if rows.len() >= 2 {
@@ -554,7 +554,7 @@ pub fn study(args: &Value) -> Result<Output, String> {
         }
         // Bets and raises the player (almost) never makes say nothing: no "most aggressive with ... 0%" (2026-12-17
         // audit: a call/fold node whose all-in raise is never used).
-        if freq_sum(&aggr, &freq) >= 0.005 {
+        if freq_sum(&aggr, &freq) >= crate::tolerances::WORTH_SAYING {
             let bet_in = |row: &Value| -> f64 { aggr.iter().map(|&k| row["strategy"][k].as_f64().unwrap_or(0.0)).sum() };
             let bk = pl["buckets"].as_array().cloned().unwrap_or_default();
             if bk.len() >= 3 {
