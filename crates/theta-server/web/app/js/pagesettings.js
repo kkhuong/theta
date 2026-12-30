@@ -1,6 +1,8 @@
 // theta app: the Advanced settings of the smaller pages, as data (advancedmodel.js says how one is described): Auto sizes, My
 // hands, Play, a model from VAULT, Play as model. Each page keeps what differs from the defaults in its own saved settings.
 // Held to the server by tests/page_settings.rs. `pageAdvanced` (pageadvanced.js) draws them.
+import { SOLVER } from './defaults.js';
+
 const onOff = (on, off) => [['on', on], ['off', off]];
 const bool = (arg) => ({ send: (v, a) => { a[arg] = v === 'on'; }, read: (a) => (a[arg] == null ? null : a[arg] ? 'on' : 'off') });
 const ALL = ['flop', 'turn', 'river'];
@@ -46,5 +48,5 @@ export const AS_MODEL_SETTINGS = [
     send: (v, a) => { a.streets = v.split(','); }, read: (a) => (a.streets && a.streets.length < ALL.length ? a.streets.join(',') : null) },
   { key: 'accuracy', arg: 'accuracy', label: 'Accuracy', kind: 'num', def: '', unit: '% of the pot', min: 0.01, max: 20, defText: () => 'as the spot', help: 'Of the solve against the model' },
   { key: 'maxIterations', arg: 'max_iterations', label: 'Most iterations', kind: 'num', def: '', int: true, min: 0, max: 100000, defText: () => 'as the spot, at least ' + `${SOLVER.flopIterations} on a flop, ${SOLVER.laterIterations} later`, help: '0 only locks: solve later with Re-solve' },
-];import { SOLVER } from './defaults.js';
+];
 
