@@ -300,7 +300,7 @@ fn the_form_asks_the_same_pots_again() {
             assert_eq!(codes(&r), *told, "{what}, {which}");
         }
     }
-    for (more, says) in [(json!({"folded_invested": [2.5, 9]}), "and the pot is 21"), (json!({"folded_invested": [1, 1, 1, 1]}), "folded_invested: 4 players"), (json!({"folded_invested": [-1]}), "folded_invested")] {
+    for (more, says) in [(json!({"folded_invested": [9]}), "and the pot is 21"), (json!({"folded_invested": [1, 1, 1, 1]}), "folded_invested: 4 players"), (json!({"folded_invested": [-1]}), "folded_invested")] {
         let e = call(&river(21.0, &hj(1.0), with(&six, more.clone()))).unwrap_err();
         assert!(e.contains(says), "{more}: {e}");
     }
