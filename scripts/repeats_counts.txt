@@ -28,7 +28,7 @@ theta-save word 10
 theta-script lookup 5
 theta-server lookup 29
 theta-server word 23
-theta-study lookup 692
+theta-study lookup 683
 theta-study positions 0
 theta-study word 235
 theta-tracker lookup 2
