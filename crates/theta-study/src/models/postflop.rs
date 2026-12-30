@@ -21,7 +21,8 @@
 //! other player holds beats never folds, whatever the model's number (`theta_postflop::unbeaten`): the others make up for it, and
 //! where they cannot, `never_folds` in the answer says what was asked and what was reached.
 
-use super::value;
+use super::profile::{name_of, named as called, Number, Profile, Stat};
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use theta_postflop::Game;
@@ -484,6 +485,83 @@ pub fn fit_ev(d: &Decision<'_>, t_agg: Option<f64>, t_fold: Option<f64>, size: O
 /// Why a number of folds was not reached (every tool's answer that aims at one).
 pub const NEVER_FOLDS: &str = "on the river a hand that nothing in the other player's range beats never folds";
 
+/// What a model's lock is (`postflop_locks`' `model`).
+#[derive(Serialize)]
+pub struct Fitted {
+    pub player: &'static str,
+    pub player_index: usize,
+    pub model: String,
+    pub kind: String,
+    /// Decisions locked, and those left free for want of a number.
+    pub decisions: usize,
+    pub free: usize,
+    pub aggressor: Option<&'static str>,
+    pub by_kind: BTreeMap<&'static str, usize>,
+    /// The model's numbers that were used, by "street.name": value, evidence and hands they came from.
+    pub evidence: Map<String, Value>,
+    pub fit: &'static str,
+    pub frequencies: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sizes_from_noise: Option<Noise>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub never_folds: Option<NeverFolds>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over_100: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+/// Where the model names no size and the solve hardly took the ones scaled up, in %.
+#[derive(Serialize)]
+pub struct Noise {
+    /// Of the spot's first street.
+    decisions: Vec<NoisyDecision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    later_streets: Option<LaterNoise>,
+}
+
+#[derive(Serialize)]
+struct NoisyDecision {
+    decision: String,
+    action: &'static str,
+    solved_pct: f64,
+    told_pct: f64,
+    reach: f64,
+    sizes: Vec<NoisySize>,
+    /// The number that would settle it.
+    set: Stat,
+}
+
+#[derive(Serialize)]
+struct NoisySize {
+    pct_pot: f64,
+    solved_pct: f64,
+    model_pct: f64,
+    from_noise: bool,
+}
+
+/// The line that puts the most in with such sizes stands for the rest.
+#[derive(Serialize)]
+struct LaterNoise {
+    pct_pot_in: f64,
+    most_at: String,
+    solved_pct: f64,
+    model_pct: f64,
+    set: Stat,
+}
+
+/// Decisions where the folds asked for were out of reach: how many, and the worst.
+#[derive(Serialize)]
+pub struct NeverFolds {
+    pub decisions: usize,
+    pub at: String,
+    pub asked: f64,
+    pub reached: f64,
+    why: &'static str,
+}
+
 /// Locks `profile`'s postflop tendencies onto every decision of player `p` (0 OOP, 1 IP) of `game` (theta's
 /// kernel), each node fitted from the solved strategy, except the paths `keep` names (the user's own locks).
 /// `aggressor`: who made the last raise before the spot's first street (`first_street`: the board's cards
@@ -491,15 +569,15 @@ pub const NEVER_FOLDS: &str = "on the river a hand that nothing in the other pla
 pub fn lock_model(
     game: &mut Game,
     p: usize,
-    profile: &Value,
+    profile: &Profile,
     aggressor: Option<usize>,
     streets: Option<&[String]>,
     first_street: usize,
     keep: &(dyn Fn(&str) -> bool + Sync),
     how: Fit,
-) -> Result<Value, String> {
-    let post = profile["postflop"].clone();
-    let stat = |street: &str, name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
+) -> Result<Fitted, String> {
+    let post = &profile.postflop;
+    let stat = |street: &str, name: Stat| -> Option<&Number> { [street, "any"].into_iter().find_map(|s| post.of(s)?.of(&name)) };
     let root_pot = game.cfg.pot;
     let hands = [game.t.hands[p].clone(), game.t.hands[1 - p].clone()];
     let range: f64 = game.t.weights[p].iter().map(|&x| x.max(0.0) as f64).sum();
@@ -521,7 +599,7 @@ pub fn lock_model(
         }
         let nh = reach.len();
         let groups: Vec<u8> = n.tokens.iter().map(|t| if t == "f" { 2 } else if t == "c" { 1 } else { 0 }).collect();
-        let size = stat(street, size_key).or_else(|| stat(street, "bet_size_pct")).map(|x| x.0).and_then(|want| {
+        let size = stat(street, size_key).or_else(|| stat(street, Stat::BetSizePct)).map(|x| x.value).and_then(|want| {
             (0..groups.len()).filter(|&i| groups[i] == 0).min_by(|&a, &b| {
                 // All-in only when it is the nearest size: a size beyond the stack is all-in's own.
                 let pa = pct_of(&n.tokens[a], n.player, n.pot, n.invested);
@@ -534,7 +612,7 @@ pub fn lock_model(
         } else {
             Vec::new()
         };
-        let (agg, fold) = (t_agg.as_ref().map(|x| x.0), t_fold.as_ref().map(|x| x.0));
+        let (agg, fold) = (t_agg.map(|x| x.value), t_fold.map(|x| x.value));
         let decision = |worth| Decision { avg, reach, groups: &groups, worth, band, kept: &kept };
         let rows = match (how, fold) {
             (Fit::Ev, _) => fit_ev(&decision(&(n.worth)()), agg, fold, size),
@@ -546,26 +624,28 @@ pub fn lock_model(
             Some(t) if (0..nh).any(|h| kept.get(h) == Some(&true) && reach[h] > 0.0) => {
                 let fold = groups.iter().position(|&g| g == 2).expect("a fold");
                 let total: f64 = reach.iter().map(|&x| x as f64).sum();
-                (t.0 - (0..nh).map(|h| reach[h] as f64 * rows[fold * nh + h] as f64).sum::<f64>() / total) as f32
+                (t.value - (0..nh).map(|h| reach[h] as f64 * rows[fold * nh + h] as f64).sum::<f64>() / total) as f32
             }
             _ => 0.0,
         };
         // No size told, and sizes the solve hardly took scaled up: said, not guessed over.
         let (mut named, mut later) = (None, Later::default());
         if let (None, Some(t)) = (size, &t_agg) {
-            if let Some(g) = size_guess(avg, &rows, reach, range, &groups, t.0) {
+            if let Some(g) = size_guess(avg, &rows, reach, range, &groups, t.value) {
                 // In % of the spot's pot; the later streets' by the share of the runouts too.
                 let max = n.invested[0].max(n.invested[1]);
                 let chips = |i: usize| (n.tokens[i][1..].parse::<f64>().unwrap_or(0.0) - max) / root_pot * 100.0;
                 let (noise, stake) = g.from_noise(chips);
                 let of = |x: f64| (x * 1e4).round() / 1e2;
                 if n.board_len == first_street && stake >= THIN_STAKE_PCT {
-                    let sizes: Vec<Value> = g.sizes.iter()
-                        .map(|&(i, a, b)| json!({"pct_pot": pct_of(&n.tokens[i], n.player, n.pot, n.invested).round(), "solved_pct": of(a), "model_pct": of(b), "from_noise": noise.contains(&i)}))
+                    let sizes = g.sizes.iter()
+                        .map(|&(i, a, b)| NoisySize { pct_pot: pct_of(&n.tokens[i], n.player, n.pot, n.invested).round(), solved_pct: of(a), model_pct: of(b), from_noise: noise.contains(&i) })
                         .collect();
                     let line: Vec<(&str, usize)> = n.line.iter().map(|x| (x.1.as_str(), x.2)).collect();
-                    named = Some(Box::new(json!({"decision": decision_name(n.player, &line, n.board_len), "action": if kind.starts_with("vs_") { "raises" } else { "bets" },
-                                                 "solved_pct": of(g.solved), "told_pct": of(t.0), "reach": (g.reach * 1e3).round() / 1e3, "sizes": sizes, "set": size_key})));
+                    named = Some(Box::new(NoisyDecision {
+                        decision: decision_name(n.player, &line, n.board_len), action: if kind.starts_with("vs_") { "raises" } else { "bets" },
+                        solved_pct: of(g.solved), told_pct: of(t.value), reach: (g.reach * 1e3).round() / 1e3, sizes, set: size_key,
+                    }));
                 } else if n.board_len > first_street && !noise.is_empty() {
                     let sum = |f: fn(&(usize, f64, f64)) -> f64| g.sizes.iter().filter(|x| noise.contains(&x.0)).map(f).sum::<f64>();
                     later = Later { stake: (stake * n.runouts) as f32, weight: (g.reach * n.runouts) as f32, solved: sum(|x| x.1) as f32, fitted: sum(|x| x.2) as f32 };
@@ -582,8 +662,8 @@ pub fn lock_model(
     let mut evidence: Map<String, Value> = Map::new();
     let mut met: Vec<(&str, &str)> = Vec::new();
     // Sizes from solver noise: each decision of the first street, each line of the later ones.
-    let mut named = Vec::<Value>::new();
-    let mut later: BTreeMap<(String, &str), [f64; 4]> = BTreeMap::new();
+    let mut named = Vec::<NoisyDecision>::new();
+    let mut later: BTreeMap<(String, Stat), [f64; 4]> = BTreeMap::new();
     let mut paths = notes.locked.iter();
     // Decisions where the folds asked for were out of reach: how many, and the worst (by how much, where, asked).
     let mut short = (0usize, 0f32, String::new(), 0f64);
@@ -599,7 +679,7 @@ pub fn lock_model(
                     if s > short.1 {
                         short.1 = s;
                         short.2 = path.clone();
-                        short.3 = keys_of(kind).1.and_then(|k| stat(street, k)).map_or(0.0, |x| x.0);
+                        short.3 = keys_of(kind).1.and_then(|k| stat(street, k)).map_or(0.0, |x| x.value);
                     }
                 }
                 if x.stake > 0.0 {
@@ -615,8 +695,8 @@ pub fn lock_model(
                     met.push((street, kind));
                     let (agg_key, fold_key, _) = keys_of(kind);
                     for k in [Some(agg_key), fold_key].into_iter().flatten() {
-                        if let Some((v, e, n)) = stat(street, k) {
-                            evidence.entry(format!("{street}.{k}")).or_insert(json!({"value": v, "evidence": e, "n": n}));
+                        if let Some(x) = stat(street, k) {
+                            evidence.entry(format!("{street}.{}", name_of(k))).or_insert(json!({"value": x.value, "evidence": x.evidence, "n": x.n}));
                         }
                     }
                 }
@@ -629,56 +709,53 @@ pub fn lock_model(
             }
         }
     }
-    let who = if p == 0 { "OOP" } else { "IP" };
-    let mut info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": notes.locked.len(), "free": free,
-                      "aggressor": aggressor.map(|a| if a == 0 { "OOP" } else { "IP" }), "by_kind": by_kind, "evidence": evidence,
-                          "fit": how.name(), "frequencies": "the model's, not the solve's"});
+    let who = |p: usize| if p == 0 { "OOP" } else { "IP" };
+    let mut info = Fitted {
+        player: who(p), player_index: p, model: profile.name.clone(), kind: profile.kind.clone(), decisions: notes.locked.len(), free, aggressor: aggressor.map(who), by_kind, evidence,
+        fit: how.name(), frequencies: "the model's, not the solve's", size_warning: None, sizes_from_noise: None, never_folds: None, over_100: None, warning: None,
+    };
     let stake: f64 = later.values().map(|x| x[0]).sum();
     if !named.is_empty() || stake >= THIN_LATER_STAKE_PCT {
-        let mut noise = json!({"decisions": named});
-        // The line that puts the most in with such sizes stands for the rest.
-        let most = later.into_iter().max_by(|a, b| a.1[0].total_cmp(&b.1[0]));
-        if let Some(((decision, set), [_, weight, solved, fitted])) = most.filter(|_| stake >= THIN_LATER_STAKE_PCT) {
+                let most = later.into_iter().max_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+        let later_streets = most.filter(|_| stake >= THIN_LATER_STAKE_PCT).map(|((most_at, set), [_, weight, solved, fitted])| {
             let of = |x: f64| (x / weight * 1e4).round() / 1e2;
-            noise["later_streets"] = json!({"pct_pot_in": stake.round(), "most_at": decision, "solved_pct": of(solved), "model_pct": of(fitted), "set": set});
-        }
-        info["size_warning"] = json!(size_warning(&noise));
-        info["sizes_from_noise"] = noise;
+            LaterNoise { pct_pot_in: stake.round(), most_at, solved_pct: of(solved), model_pct: of(fitted), set }
+        });
+        let noise = Noise { decisions: named, later_streets };
+        info.size_warning = Some(size_warning(&noise));
+        info.sizes_from_noise = Some(noise);
     }
     if short.0 > 0 {
         let of = |x: f64| (x * 1e4).round() / 1e4;
-        info["never_folds"] = json!({"decisions": short.0, "at": short.2, "asked": of(short.3), "reached": of(short.3 - short.1 as f64), "why": NEVER_FOLDS});
+        info.never_folds = Some(NeverFolds { decisions: short.0, at: short.2, asked: of(short.3), reached: of(short.3 - short.1 as f64), why: NEVER_FOLDS });
     }
     // (A street's own number beside one of "any": each profile adds up by itself.)
     let over: Vec<String> = met.iter().filter_map(|&(street, kind)| {
         let (agg_key, fold_key, _) = keys_of(kind);
-        let (agg, fold) = (stat(street, agg_key)?.0, stat(street, fold_key?)?.0);
-        (agg + fold > 1.0 + 1e-3).then(|| format!("{street}: {} {:.0} % and {agg_key} {:.0} % are more than 100 %, the raises get what the folds leave", fold_key.unwrap_or(""), fold * 100.0, agg * 100.0))
+        let (agg, fold) = (stat(street, agg_key)?.value, stat(street, fold_key?)?.value);
+        (agg + fold > 1.0 + 1e-3).then(|| format!("{street}: {} {:.0} % and {} {:.0} % are more than 100 %, the raises get what the folds leave", fold_key.map(name_of).unwrap_or_default(), fold * 100.0, name_of(agg_key), agg * 100.0))
     }).collect();
     if !over.is_empty() {
-        info["over_100"] = json!(over.join("; "));
+        info.over_100 = Some(over.join("; "));
     }
     Ok(info)
 }
 
 /// The warning of `sizes_from_noise` (`lock_model`): where the fit scaled sizes up from solver noise, how little the solve took
 /// them there, and what to give the model.
-pub fn size_warning(noise: &Value) -> String {
-    let x = |v: &Value| v.as_f64().unwrap_or(0.0);
-    let mut set: Vec<&str> = Vec::new();
+fn size_warning(noise: &Noise) -> String {
+    let mut set: Vec<String> = Vec::new();
     let mut said: Vec<String> = Vec::new();
-    for d in noise["decisions"].as_array().into_iter().flatten() {
-        let sizes: Vec<String> = d["sizes"].as_array().into_iter().flatten().filter(|s| s["from_noise"] == true)
-            .map(|s| format!("{}% of the pot {}% of the time in the solve, {}% as the model", x(&s["pct_pot"]), x(&s["solved_pct"]), x(&s["model_pct"]))).collect();
-        said.push(format!("{} {} {}% of the time in the solve and {}% as the model, which has no size: {}, scaled up from solver noise", d["decision"].as_str().unwrap_or(""),
-                          d["action"].as_str().unwrap_or(""), x(&d["solved_pct"]), x(&d["told_pct"]), sizes.join("; ")));
-        set.extend(d["set"].as_str());
+    for d in &noise.decisions {
+        let sizes: Vec<String> = d.sizes.iter().filter(|s| s.from_noise)
+            .map(|s| format!("{}% of the pot {}% of the time in the solve, {}% as the model", s.pct_pot, s.solved_pct, s.model_pct)).collect();
+        said.push(format!("{} {} {}% of the time in the solve and {}% as the model, which has no size: {}, scaled up from solver noise", d.decision, d.action, d.solved_pct, d.told_pct, sizes.join("; ")));
+        set.push(name_of(d.set));
     }
-    let later = &noise["later_streets"];
-    if later.is_object() {
+    if let Some(later) = &noise.later_streets {
         said.push(format!("On later streets sizes taken under {}% of the time in the solve are scaled up from solver noise and put {}% of the pot in, most of it {} ({}% of the time in the solve, {}% as the model)",
-                          THIN_SHARE * 100.0, x(&later["pct_pot_in"]), later["most_at"].as_str().unwrap_or(""), x(&later["solved_pct"]), x(&later["model_pct"])));
-        set.extend(later["set"].as_str());
+                          THIN_SHARE * 100.0, later.pct_pot_in, later.most_at, later.solved_pct, later.model_pct));
+        set.push(name_of(later.set));
     }
     set.sort_unstable();
     set.dedup();
@@ -692,17 +769,17 @@ enum Tally {
     Skipped,
     Free,
     /// Sizes from solver noise ([`SizeGuess::from_noise`]): `named` on the spot's first street, `later` after it.
-    Locked { kind: &'static str, street: &'static str, named: Option<Box<Value>>, later: Later,
+    Locked { kind: &'static str, street: &'static str, named: Option<Box<NoisyDecision>>, later: Later,
              /// By how much of the range the hands that never fold keep it under the model's folds.
              short: f32 },
 }
 
 /// The profile's keys for a kind of decision: how often the player bets or raises, folds, and how big.
-fn keys_of(kind: &'static str) -> (&'static str, Option<&'static str>, &'static str) {
+fn keys_of(kind: &'static str) -> (Stat, Option<Stat>, Stat) {
     match kind {
-        "vs_bet" => ("raise_vs_bet", Some("fold_to_bet"), "raise_size_pct"),
-        "vs_raise" => ("reraise", Some("fold_to_raise"), "raise_size_pct"),
-        k => (k, None, "bet_size_pct"),
+        "vs_bet" => (Stat::RaiseVsBet, Some(Stat::FoldToBet), Stat::RaiseSizePct),
+        "vs_raise" => (Stat::Reraise, Some(Stat::FoldToRaise), Stat::RaiseSizePct),
+        first => (called(first).expect("a first bet is a c-bet, a lead or a stab"), None, Stat::BetSizePct),
     }
 }
 
@@ -738,7 +815,7 @@ mod tests {
             let (mut reduced, mut full) = (build(), build());
             full.expand_isomorphic();
             let v = |x: f64| json!({"value": x, "evidence": "estimated"});
-            let profile = json!({"name": "m", "kind": "custom", "postflop": {"any": {"fold_to_bet": v(0.75), "raise_vs_bet": v(0.05), "stab": v(0.35), "cbet": v(0.35), "lead": v(0.1)}}});
+            let profile = super::super::normalize(&json!({"postflop": {"any": {"fold_to_bet": v(0.75), "raise_vs_bet": v(0.05), "stab": v(0.35), "cbet": v(0.35), "lead": v(0.1)}}}), "m").unwrap();
             for g in [&mut reduced, &mut full] {
                 lock_model(g, 1, &profile, None, None, board.len() / 2, &|_| false, how).unwrap();
             }

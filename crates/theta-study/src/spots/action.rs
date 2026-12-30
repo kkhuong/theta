@@ -1,0 +1,165 @@
+//! An action at a decision: what every answer says of one ([`Action`]), how often it is taken and what it is worth there ([`Taken`]), and a decision with its
+//! actions as the program reads them ([`Node`]). Written into the answers by these structs, and read back by them where an operation takes another's answer.
+
+use super::{fmt_num, fmt_pct, mean, street_chips, NodeKind, Spot, CHIPS_APART};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Kind {
+    Fold,
+    Check,
+    Call,
+    Bet,
+    Raise,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub(crate) struct Action {
+    /// Its step in a path ("b33").
+    pub token: String,
+    pub action: Kind,
+    /// Of a bet or a raise, as all below but the label (a call has its amount).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allin: Option<bool>,
+    /// The chips it puts in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount: Option<f64>,
+    /// The player's chips since the root, and on this street: a bet's size, a raise's "raise to" (GTO Wizard's and Pio's raise label).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub street_to: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pct_pot: Option<f64>,
+    /// The menu name: `b33` (33 % of the pot) or `r55` (the call plus 55 % of the pot after calling).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    pub label: String,
+}
+
+impl Action {
+    /// What the child `tok` of a decision means. `street0`: each player's chips since the root when the street began (`street_chips`).
+    fn of(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64, street0: f64) -> Action {
+        let max = inv[0].max(inv[1]);
+        let to_call = max - inv[player];
+        let plain = |action, amount: Option<f64>, label: String| Action { token: tok.into(), action, allin: None, amount, to: None, street_to: None, pct_pot: None, size: None, label };
+        match tok {
+            "f" => plain(Kind::Fold, None, "Fold".into()),
+            "c" if to_call > CHIPS_APART => plain(Kind::Call, Some(to_call), format!("Call {}", fmt_num(to_call))),
+            "c" => plain(Kind::Check, None, "Check".into()),
+            t => {
+                // A token has two decimals; the all-in of a stack with more (17.0625: b17.06) is of the stack.
+                let jam = t.strip_prefix('b').is_some_and(|x| x == theta_postflop::tree::fmt_chips(stack));
+                let to: f64 = if jam { stack } else { t.trim_start_matches('b').parse().unwrap_or(0.0) };
+                let extra = to - max;
+                let base = pot + inv[0] + inv[1] + to_call;
+                let pct = if base > 0.0 { extra / base * 100.0 } else { 0.0 };
+                let raise = to_call > CHIPS_APART;
+                let allin = to >= stack - CHIPS_APART;
+                let amount = to - inv[player];
+                let street_to = to - street0;
+                let label = if allin {
+                    format!("All-in {}", fmt_num(amount))
+                } else if raise {
+                    // Raise to the street total (a re-raise showed the chips added: "Raise 80" for a raise to 90 after a
+                    // 10 bet, before 2026-12-22).
+                    format!("Raise {} ({:.0}%)", fmt_num(street_to), pct)
+                } else {
+                    format!("Bet {} ({:.0}%)", fmt_num(amount), pct)
+                };
+                let size = if allin { "allin".to_string() } else { format!("{}{}", if raise { 'r' } else { 'b' }, fmt_pct(pct)) };
+                let action = if raise { Kind::Raise } else { Kind::Bet };
+                Action { allin: Some(allin), to: Some(to), street_to: Some(street_to), pct_pot: Some(pct), size: Some(size), ..plain(action, Some(amount), label) }
+            }
+        }
+    }
+
+    pub fn is_allin(&self) -> bool {
+        self.allin == Some(true)
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub(crate) struct Taken {
+    #[serde(flatten)]
+    pub action: Action,
+    /// None: nobody gets there.
+    pub frequency: Option<f64>,
+    /// Some(None): no hand has an EV; None: not measured.
+    #[serde(default, deserialize_with = "said", skip_serializing_if = "Option::is_none")]
+    pub ev: Option<Option<f64>>,
+}
+
+fn said<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<f64>>, D::Error> {
+    Option::deserialize(d).map(Some)
+}
+
+/// A hand at a decision, by its place among the 1326.
+pub(crate) struct Hand {
+    pub at: usize,
+    pub weight: f64,
+    pub equity: Option<f64>,
+    /// How often it takes each action.
+    pub strategy: Vec<f64>,
+    /// NaN where the hand never takes the action.
+    pub action_ev: Vec<f64>,
+}
+
+/// A decision's report (`node_report`), and what the program itself reads of it.
+#[derive(Default)]
+pub(super) struct Node {
+    pub json: Value,
+    pub actions: Vec<Taken>,
+    /// Only where the hands were asked for.
+    pub hands: Vec<Hand>,
+    /// OOP's and IP's.
+    pub ev: [Option<f64>; 2],
+    pub to_call: f64,
+}
+
+impl Spot {
+    /// The actions at the decision `path`, in the order of its strategy's rows.
+    pub(super) fn actions(&mut self, path: &str) -> Result<Vec<Action>, String> {
+        match self.node(path)? {
+            NodeKind::Decision { player, pot, invested, .. } => Ok(self.children(path)?.iter().map(|c| self.action(path, c, player, pot, invested)).collect()),
+            _ => Err(format!("{path} is not a decision")),
+        }
+    }
+
+    /// One of them, at a decision that is known.
+    pub(super) fn action(&self, path: &str, tok: &str, player: usize, pot: f64, invested: [f64; 2]) -> Action {
+        Action::of(tok, player, pot, invested, self.tree_stack, street_chips(path))
+    }
+}
+
+/// How often each action is taken by the hands `of` of a range.
+pub(super) fn taken(actions: Vec<Action>, strat: &[Vec<f64>], range: &[f64], of: &[usize]) -> Vec<Taken> {
+    actions.into_iter().enumerate().map(|(k, action)| Taken { action, frequency: strat.get(k).and_then(|r| mean(r, range, of)), ev: None }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// What an answer says of an action is read back as it was, by the same names; one misspelled or missing is refused.
+    #[test]
+    fn an_action_is_read_as_it_was_written() {
+        for (tok, inv, size) in [("f", [10.0, 0.0], None), ("c", [10.0, 0.0], None), ("c", [0.0, 0.0], None), ("b10", [0.0, 0.0], Some("b50")), ("b30", [0.0, 10.0], Some("r50")), ("b40", [10.0, 0.0], Some("allin"))] {
+            let action = Action::of(tok, if inv[0] > 0.0 { 1 } else { 0 }, 20.0, inv, 40.0, 0.0);
+            assert_eq!(action.size.as_deref(), size, "{action:?}");
+            for ev in [None, Some(None), Some(Some(1.5))] {
+                let t = Taken { action: action.clone(), frequency: Some(0.25), ev };
+                let said = json!(t);
+                assert_eq!(Taken::deserialize(&said).unwrap(), t);
+                for name in ["token", "action", "label"] {
+                    let mut less = said.clone();
+                    less.as_object_mut().unwrap().remove(name);
+                    assert!(Taken::deserialize(&less).is_err(), "{name}");
+                }
+            }
+        }
+    }
+}

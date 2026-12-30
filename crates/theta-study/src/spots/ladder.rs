@@ -17,7 +17,8 @@
 use super::aim::Goal;
 use super::aside::Aside;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
-use super::{describe_action, get, street_chips, grid_classes, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
+use super::action::{Action, Kind as Does};
+use super::{get, grid_classes, mean, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
 use theta_runtime::gains::Rule;
@@ -104,26 +105,21 @@ pub fn ladders_schema() -> Value {
 }
 
 /// The short name of an action: f, x, c, bNN / rNN (% of the pot), allin.
-fn short(a: &Value) -> String {
-    match a["action"].as_str().unwrap_or("") {
-        "fold" => "f".into(),
-        "check" => "x".into(),
-        "call" => "c".into(),
-        k => {
-            if a["allin"] == true {
-                "allin".into()
-            } else {
-                format!("{}{:.0}", if k == "raise" { "r" } else { "b" }, a["pct_pot"].as_f64().unwrap_or(0.0))
-            }
-        }
+fn short(a: &Action) -> String {
+    match a.action {
+        Does::Fold => "f".into(),
+        Does::Check => "x".into(),
+        Does::Call => "c".into(),
+        _ if a.is_allin() => "allin".into(),
+        k => format!("{}{:.0}", if k == Does::Raise { "r" } else { "b" }, a.pct_pot.unwrap_or(0.0)),
     }
 }
 
-fn kind_of(a: &Value) -> Kind {
-    match a["action"].as_str().unwrap_or("") {
-        "fold" => Kind::Fold,
-        "check" | "call" => Kind::Passive,
-        _ => Kind::Aggressive,
+fn kind_of(a: &Action) -> Kind {
+    match a.action {
+        Does::Fold => Kind::Fold,
+        Does::Check | Does::Call => Kind::Passive,
+        Does::Bet | Does::Raise => Kind::Aggressive,
     }
 }
 
@@ -138,7 +134,7 @@ fn who(p: usize) -> &'static str {
 /// A decision's actions (described) and, per action, its frequency over the player's range; per hand class too.
 struct Freqs {
     player: usize,
-    actions: Vec<Value>,
+    actions: Vec<Action>,
     freq: Vec<f64>,
     /// The player's range mass at the decision (combos).
     mass: f64,
@@ -146,22 +142,14 @@ struct Freqs {
 }
 
 fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
-    let NodeKind::Decision { player, pot, invested, .. } = spot.node(path)? else {
+    let NodeKind::Decision { player, .. } = spot.node(path)? else {
         return Err(format!("{path} is not a decision"));
     };
-    let children = spot.children(path)?;
+    let actions = spot.actions(path)?;
     let strat = spot.strategy(path)?;
     let range = spot.range(player, path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
     let all: Vec<usize> = (0..NUM_COMBOS).collect();
-    let actions: Vec<Value> = children
-        .iter()
-        .map(|c| {
-            let mut d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path));
-            d["short"] = json!(short(&d));
-            d
-        })
-        .collect();
-    let freq: Vec<f64> = (0..children.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &all)).unwrap_or(0.0)).collect();
+    let freq: Vec<f64> = (0..actions.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &all)).unwrap_or(0.0)).collect();
     let mut grid = Grid::new();
     if classes {
         for c in grid_classes() {
@@ -170,7 +158,7 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
                 continue;
             }
             let combos: f64 = idx.iter().map(|&i| range[i]).sum();
-            let strategy = (0..children.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &idx)).and_then(num)).collect();
+            let strategy = (0..actions.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &idx)).and_then(num)).collect();
             grid.push((c, HandClass { combos: num(combos), strategy }));
         }
     }
@@ -179,8 +167,7 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
 }
 
 fn played(f: &Freqs) -> Vec<Played> {
-    let word = |v: &Value| v.as_str().unwrap_or_default().to_string();
-    f.actions.iter().zip(&f.freq).map(|(a, &x)| Played { label: word(&a["label"]), short: word(&a["short"]), token: word(&a["token"]), frequency: num(x) }).collect()
+    f.actions.iter().zip(&f.freq).map(|(a, &x)| Played { label: a.label.clone(), short: short(a), token: a.token.clone(), frequency: num(x) }).collect()
 }
 
 /// The decisions of the street from `start` on (not past a card), with their line in words; at most `limit`.
@@ -196,7 +183,7 @@ fn street_walk(spot: &mut Spot, start: &str, limit: usize) -> Result<Vec<(String
         out.push((path.clone(), labels.clone(), player));
         for c in children.iter().rev() {
             let mut l = labels.clone();
-            let d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(&path));
+            let d = spot.action(&path, c, player, pot, invested);
             l.push(format!("{} {}", who(player), short(&d)));
             stack.push((format!("{path}:{c}"), l));
         }
@@ -252,7 +239,7 @@ fn line_text(spot: &mut Spot, path: &str) -> String {
         let p = tokens[..end].join(":");
         match spot.node(&p) {
             Ok(NodeKind::Decision { player, pot, invested, .. }) => {
-                let d = describe_action(tokens[end], player, pot, invested, spot.tree_stack, street_chips(&p));
+                let d = spot.action(&p, tokens[end], player, pot, invested);
                 words.push(format!("{} {}", who(player), short(&d)));
             }
             _ => words.push(tokens[end].to_string()),
@@ -275,10 +262,8 @@ struct Reading {
 }
 
 fn read(spot: &mut Spot, path: &str, replies: &[(String, String)], street: &[(String, Vec<String>, usize)]) -> Result<Reading, String> {
-    let r = results_json(spot);
-    let gv = [r["game_value"]["oop"].as_f64().unwrap_or(f64::NAN), r["game_value"]["ip"].as_f64().unwrap_or(f64::NAN)];
-    let rep = node_report(spot, path, vec![], false)?;
-    let nev = [rep["players"]["oop"]["ev"].as_f64().unwrap_or(f64::NAN), rep["players"]["ip"]["ev"].as_f64().unwrap_or(f64::NAN)];
+    let gv = spot.results.ev;
+    let nev = read_node(spot, path, vec![], false)?.ev.map(|x| x.unwrap_or(f64::NAN));
     let node = played(&freqs(spot, path, false)?);
     let mut out = Vec::new();
     for (p, at) in replies {
@@ -400,20 +385,19 @@ fn ladder(args: &Value) -> Result<Output, String> {
         return Err(format!("{path} is not a decision"));
     };
     // The leak on the solved strategy: which actions, and the order hands leak in.
-    let report = node_report(&mut spot, &path, vec![], true)?;
-    let actions: Vec<Value> = report["actions"].as_array().cloned().unwrap_or_default();
-    let kinds: Vec<Kind> = actions.iter().map(kind_of).collect();
+    let node = read_node(&mut spot, &path, vec![], true)?;
+    let kinds: Vec<Kind> = node.actions.iter().map(|a| kind_of(&a.action)).collect();
     let (from, to) = leak.moves(&kinds)?;
     let strat = spot.strategy(&path)?;
     let weight = spot.range(player, &path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
-    let equity: HashMap<&str, f64> = report["hands"].as_array().into_iter().flatten().filter_map(|h| Some((h["hand"].as_str()?, h["equity"].as_f64()?))).collect();
+    let equity: HashMap<usize, f64> = node.hands.iter().filter_map(|h| Some((h.at, h.equity?))).collect();
     let mut key = vec![f64::NAN; NUM_COMBOS];
-    for (i, _, ev) in super::lock::action_values(&mut spot, &path, player, &report)? {
+    for (i, _, ev) in super::lock::action_values(&mut spot, &path, player, &node)? {
         let at = |k: usize| ev.get(k).copied().unwrap_or(f64::NAN);
         key[i] = match leak {
             Leak::Overfold => at(from[0]) - at(to),
             Leak::Overcall => -(at(to) - at(from[0])),
-            Leak::Underbluff => equity.get(spot.hands[i].as_str()).copied().unwrap_or(f64::NAN),
+            Leak::Underbluff => equity.get(&i).copied().unwrap_or(f64::NAN),
             Leak::Passive => from.iter().map(|&k| at(k)).fold(f64::NEG_INFINITY, f64::max) - at(to),
         };
     }
@@ -476,7 +460,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let record = Ladder {
         name: a.name.clone().unwrap_or_else(|| format!("{} {} at {}", who(player), leak.name(), words)),
         path, line: words, player: Side::of(player), leak,
-        from: from.iter().map(|&k| short(&actions[k])).collect(), to: short(&actions[to]),
+        from: from.iter().map(|&k| short(&node.actions[k].action)).collect(), to: short(&node.actions[to].action),
         steps, earlier_at_theory: a.earlier_at_theory, earlier_locked: earlier.iter().map(|e| e.0.clone()).collect(),
         accuracy, accuracy_from: accuracy_from.into(), accuracy_of: rule, max_iterations: max, units: if spot.general { Units::Payouts } else { Units::Chips },
         save_to: Some(dir.to_string_lossy().into()), cancelled,

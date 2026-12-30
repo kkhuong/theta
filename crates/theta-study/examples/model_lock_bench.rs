@@ -109,7 +109,7 @@ fn main() {
             let s = t.elapsed().as_secs_f64();
             println!(
                 "{}",
-                serde_json::json!({"threads": threads, "repeat": r, "fit": fit.name(), "seconds": s, "decisions": info["decisions"], "free": info["free"]})
+                serde_json::json!({"threads": threads, "repeat": r, "fit": fit.name(), "seconds": s, "decisions": info.decisions, "free": info.free})
             );
         }
     }

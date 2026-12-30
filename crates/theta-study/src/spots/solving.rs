@@ -152,6 +152,36 @@ impl Solve for Running<'_> {
     }
 }
 
+/// What the operations after a solve ask of its `run` ([`run_solver_loop`], [`super::Spot::solve_again`] and `as_model::solve_against` write it).
+#[derive(serde::Deserialize)]
+pub(super) struct Ran {
+    pub iterations: u64,
+    pub converged: bool,
+    pub cancelled: bool,
+    pub target_exploitability_pct: f64,
+    /// Whose accuracy the target is (null: the call's own).
+    pub target_from: Option<String>,
+    pub accuracy_of: Rule,
+    pub cfr_variant: Option<String>,
+    pub device: String,
+    pub device_note: Option<String>,
+    /// Of an answer to a player model: whether it is one walk, not a solve.
+    pub exact_best_response: Option<bool>,
+    pub settle: Option<Settled>,
+    pub settle_warning: Option<Value>,
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct Settled {
+    pub settled: Value,
+}
+
+impl Ran {
+    pub fn of(run: &Value) -> Result<Ran, String> {
+        serde::Deserialize::deserialize(run).map_err(|e| format!("the solve's report: {e}"))
+    }
+}
+
 /// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
 pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, gpu_failed: Option<String>) -> Result<Value, Stopped> {
     let RunLimits { accuracy, max, check_every, ref check_timing, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;

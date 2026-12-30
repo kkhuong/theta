@@ -2,6 +2,7 @@
 //! player did before the flop), whether a short-stack decision was a push or a call of one, and what a big blind of
 //! prize money is worth in it.
 
+use super::hand::{Does, Hand};
 use serde_json::Value;
 
 /// The assumed ranges: the role a preflop line gives a player, the top share of hands assumed for it (`None`: nothing is
@@ -74,22 +75,19 @@ pub fn check_ranges(given: &serde_json::Map<String, Value>) -> Result<(), String
 /// yet, or folded, called or moved in facing raises that were all all-ins. `Err`: why it is not graded. A raise counts as
 /// all-in when it leaves the raiser nothing, or puts in as much as every player still in the hand has, or (before the
 /// hero) as much as the hero has: the hero then plays for the whole stack. `antes`: each player's.
-pub fn push_fold_decision(h: &Value, hero: usize, antes: &[f64]) -> Result<(), &'static str> {
+pub fn push_fold_decision(h: &Hand, hero: usize, antes: &[f64]) -> Result<(), &'static str> {
     let n = antes.len();
     // What a player can put in before the flop, the ante aside.
-    let can: Vec<f64> = (0..n).map(|i| h["players"][i]["stack"].as_f64().unwrap_or(0.0) - antes[i]).collect();
+    let can: Vec<f64> = (0..n).map(|i| h.players[i].stack - antes[i]).collect();
     let mut folded = vec![false; n];
     let mut raised = false;
-    for a in h["actions"].as_array().into_iter().flatten().filter(|a| a["street"] == 0) {
-        let i = a["player"].as_u64().unwrap_or(0) as usize;
-        if i >= n {
-            continue;
-        }
-        match a["action"].as_str().unwrap_or("") {
-            "raise" | "bet" => {
-                let to = a["amount"].as_f64().unwrap_or(0.0) + theta_runtime::amount::CHIPS_APART;
+    for a in h.preflop().filter(|a| a.player < n) {
+        let i = a.player;
+        match a.action {
+            Does::Raise => {
+                let to = a.chips() + theta_runtime::amount::CHIPS_APART;
                 let others = (0..n).filter(|&j| j != i && !folded[j]).map(|j| can[j]).fold(0.0, f64::max);
-                let all_in = a["all_in"] == true || to >= can[i] || to >= others || (i != hero && to >= can[hero]);
+                let all_in = a.is_all_in() || to >= can[i] || to >= others || (i != hero && to >= can[hero]);
                 if i == hero {
                     return if all_in { Ok(()) } else { Err("your raise was not all-in") };
                 }
@@ -98,11 +96,11 @@ pub fn push_fold_decision(h: &Value, hero: usize, antes: &[f64]) -> Result<(), &
                 }
                 raised = true;
             }
-            "call" if i == hero => return if raised { Ok(()) } else { Err("you limped") },
-            "call" if !raised => return Err("a player limped"),
-            "fold" if i == hero => return Ok(()),
-            "fold" => folded[i] = true,
-            _ => {}
+            Does::Call if i == hero => return if raised { Ok(()) } else { Err("you limped") },
+            Does::Call if !raised => return Err("a player limped"),
+            Does::Fold if i == hero => return Ok(()),
+            Does::Fold => folded[i] = true,
+            Does::Call | Does::Check => {}
         }
     }
     Err("you had no decision")
@@ -111,15 +109,15 @@ pub fn push_fold_decision(h: &Value, hero: usize, antes: &[f64]) -> Result<(), &
 /// What a big blind is worth in prizes in the blinds and antes of the hand, by the rule of a postflop spot's `pot_value`:
 /// half of what winning them, over losing them to `opponent`, is worth to each of the two, per chip. `posted`: antes and
 /// blinds of each player. `None` when it cannot be told (nothing posted, one player's chips only).
-pub fn prizes_per_bb(h: &Value, payouts: &[f64], hero: usize, opponent: usize, posted: &[f64]) -> Option<f64> {
-    let bb = h["big_blind"].as_f64().filter(|x| *x > 0.0)?;
+pub fn prizes_per_bb(h: &Hand, payouts: &[f64], hero: usize, opponent: usize, posted: &[f64]) -> Option<f64> {
+    let bb = Some(h.big_blind).filter(|x| *x > 0.0)?;
     let pot: f64 = posted.iter().sum();
     if pot.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) || hero == opponent {
         return None;
     }
     let after = |winner: usize| -> Vec<f64> {
         let left: Vec<f64> = (0..posted.len())
-            .map(|i| (h["players"][i]["stack"].as_f64().unwrap_or(0.0) - posted[i]).max(0.0) + if i == winner { pot } else { 0.0 })
+            .map(|i| (h.players[i].stack - posted[i]).max(0.0) + if i == winner { pot } else { 0.0 })
             .collect();
         let alive: Vec<f64> = left.iter().copied().filter(|&s| s > 0.0).collect();
         let mut equity = theta_preflop::equity::icm(&alive, payouts).into_iter();
@@ -136,12 +134,12 @@ mod tests {
     use serde_json::json;
 
     /// A four-handed hand (CO, BTN, SB, BB; hero the last) at 100/200, everybody `stack`; `acts`: (player, action, amount).
-    fn hand(stack: f64, acts: &[(usize, &str, f64)]) -> Value {
-        json!({
+    fn hand(stack: f64, acts: &[(usize, &str, f64)]) -> Hand {
+        super::super::hand::of_a_test(json!({
             "big_blind": 200, "small_blind": 100, "ante": 25, "ante_type": "regular",
             "players": (0..4).map(|_| json!({"stack": stack})).collect::<Vec<_>>(),
             "actions": acts.iter().map(|&(p, a, x)| json!({"street": 0, "player": p, "action": a, "amount": x, "all_in": false})).collect::<Vec<_>>(),
-        })
+        }))
     }
 
     #[test]
@@ -165,7 +163,7 @@ mod tests {
         assert_eq!(f(&[(0, "call", 200.0), (1, "fold", 0.0)], 1), Err("a player limped"));
         // A raise that covers the hero is an all-in for the hero.
         let mut h = hand(9000.0, &[(1, "raise", 1500.0), (3, "call", 975.0)]);
-        h["players"][3]["stack"] = json!(1200);
+        h.players[3].stack = 1200.0;
         assert_eq!(push_fold_decision(&h, 3, &[25.0; 4]), Ok(()));
     }
 

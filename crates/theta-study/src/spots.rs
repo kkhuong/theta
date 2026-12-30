@@ -47,7 +47,9 @@ use notes::{ may_solve_on, note_run};
 use saving::{check_save, native_path, save_any, save_spot};
 pub use saving::{save, save_schema};
 /// `allin_commit` and the cash-game caps of a call, into the engine.
+pub(crate) mod action;
 mod aside;
+use action::Action;
 use aside::{make_room, Aside};
 mod caps;
 mod contents;
@@ -393,7 +395,7 @@ fn rank_of(c: char) -> usize {
 }
 
 /// "AhKh" -> "AKs", "7d7c" -> "77", "Kd9c" -> "K9o".
-fn class_of(hand: &str) -> String {
+pub(crate) fn class_of(hand: &str) -> String {
     let c: Vec<char> = hand.chars().collect();
     if c.len() != 4 {
         return hand.to_string();
@@ -1303,9 +1305,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(p) = &payoffs {
         set_payoffs(&mut e, p)?;
     }
-    if let Some(b) = bunching {
-        bunching::set(b, &a.board, &mut e, &mut estimate["bunching"])?;
-    }
+    let weighed = bunching.map(|b| bunching::set(b, &a.board, &mut e, &mut estimate["bunching"])).transpose()?;
     if compact_avg {
         e.enable_compact_sums()?;
     }
@@ -1333,7 +1333,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let head_start = head_start::head_start(&spot, handle_hint);
     let limits = RunLimits { accuracy, max: max_iterations, time_limit, ..RunLimits::of(a) };
-    let mut used = bunching::used(&estimate["bunching"], bunching.is_some(), bunching::why_none(a.bunching.as_ref(), fast));
+    let mut used = bunching::used(weighed.as_ref(), &bunching::why_none(a.bunching.as_ref(), fast));
     if let Some(n) = &narrow {
         n.report(&mut used);
     }
@@ -1695,6 +1695,13 @@ fn spot_results(spot: &mut Spot) -> Result<Results, String> {
     }
 }
 
+impl Spot {
+    /// The exploitability of the solve in % of the pot (of what it is worth, under a payout model).
+    fn exploitability_pct(&self) -> f64 {
+        self.results.exploitability / self.scale * 100.0
+    }
+}
+
 fn results_json(spot: &Spot) -> Value {
     let r = &spot.results;
     let scale = spot.scale;
@@ -1702,7 +1709,7 @@ fn results_json(spot: &Spot) -> Value {
         "game_value": {"oop": r.ev[0], "ip": r.ev[1]},
         "best_response": {"oop": r.mes[0], "ip": r.mes[1]},
         "exploitability": r.exploitability,
-        "exploitability_pct": r.exploitability / scale * 100.0,
+        "exploitability_pct": spot.exploitability_pct(),
         "gain": {"oop": spot.gaps[0], "ip": spot.gaps[1]},
         "units": if spot.general { "payouts" } else { "chips" },
         "pot_value": spot.scale,
@@ -1947,46 +1954,6 @@ fn street_chips(path: &str) -> f64 {
     }
 }
 
-/// What a child token of a decision means. `street0`: each player's chips since the root when the street began
-/// (`street_chips`), so `street_to` is the actor's total on this street: a bet's size, a raise's "raise to"
-/// (GTO Wizard's and Pio's raise label), and `size` the menu name: `b33` (33 % of the pot) or `r55` (the call plus
-/// 55 % of the pot after calling).
-fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64, street0: f64) -> Value {
-    let max = inv[0].max(inv[1]);
-    let to_call = max - inv[player];
-    match tok {
-        "f" => json!({"token": "f", "action": "fold", "label": "Fold"}),
-        "c" if to_call > CHIPS_APART => {
-            json!({"token": "c", "action": "call", "amount": to_call, "label": format!("Call {}", fmt_num(to_call))})
-        }
-        "c" => json!({"token": "c", "action": "check", "label": "Check"}),
-        t => {
-            // A token has two decimals; the all-in of a stack with more (17.0625: b17.06) is of the stack.
-            let jam = t.strip_prefix('b').is_some_and(|x| x == theta_postflop::tree::fmt_chips(stack));
-            let to: f64 = if jam { stack } else { t.trim_start_matches('b').parse().unwrap_or(0.0) };
-            let extra = to - max;
-            let base = pot + inv[0] + inv[1] + to_call;
-            let pct = if base > 0.0 { extra / base * 100.0 } else { 0.0 };
-            let raise = to_call > CHIPS_APART;
-            let allin = to >= stack - CHIPS_APART;
-            let amount = to - inv[player];
-            let street_to = to - street0;
-            let label = if allin {
-                format!("All-in {}", fmt_num(amount))
-            } else if raise {
-                // Raise to the street total (a re-raise showed the chips added: "Raise 80" for a raise to 90 after a
-                // 10 bet, before 2026-12-22).
-                format!("Raise {} ({:.0}%)", fmt_num(street_to), pct)
-            } else {
-                format!("Bet {} ({:.0}%)", fmt_num(amount), pct)
-            };
-            let size = if allin { "allin".to_string() } else { format!("{}{}", if raise { 'r' } else { 'b' }, fmt_pct(pct)) };
-            json!({"token": t, "action": if raise { "raise" } else { "bet" }, "allin": allin,
-                   "amount": amount, "to": to, "street_to": street_to, "pct_pot": pct, "size": size, "label": label})
-        }
-    }
-}
-
 /// Follows an action line ("check, bet 33, call, Ah, bet 75") or takes a Pio path ("r:0:c:b33").
 /// Returns the Pio path and a label per step.
 fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String> {
@@ -2009,25 +1976,19 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
                 .ok_or_else(|| format!("at {path} a card is dealt: \"{raw}\" is not one of {}", children.join(" ")))?,
             NodeKind::End { what } => return Err(format!("the hand is over at {path} ({what}); \"{raw}\" cannot follow")),
             NodeKind::Decision { player, pot, invested, .. } => {
-                let bets: Vec<(String, Value)> = children
+                let bets: Vec<(String, Action)> = children
                     .iter()
                     .filter(|c| c.starts_with('b'))
-                    .map(|c| (c.clone(), describe_action(c, *player, *pot, *invested, spot.tree_stack, street_chips(&path))))
+                    .map(|c| (c.clone(), spot.action(&path, c, *player, *pot, *invested)))
                     .collect();
-                let options = || {
-                    children
-                        .iter()
-                        .map(|c| describe_action(c, *player, *pot, *invested, spot.tree_stack, street_chips(&path))["label"].as_str().unwrap_or("").to_string())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                };
+                let options = || children.iter().map(|c| spot.action(&path, c, *player, *pot, *invested).label).collect::<Vec<_>>().join(", ");
                 let no = || format!("no action \"{raw}\" at {path}; the choices are: {}", options());
                 let words: Vec<&str> = t.split(' ').collect();
                 match words[0] {
                     "f" | "fold" if children.iter().any(|c| c == "f") => choose("f")?,
                     "x" | "k" | "c" | "check" | "call" if children.iter().any(|c| c == "c") => choose("c")?,
                     "a" | "allin" | "all-in" | "jam" | "shove" | "all" => {
-                        bets.iter().max_by(|x, y| x.1["to"].as_f64().partial_cmp(&y.1["to"].as_f64()).unwrap()).map(|b| b.0.clone()).ok_or_else(no)?
+                        bets.iter().max_by(|x, y| x.1.to.partial_cmp(&y.1.to).unwrap()).map(|b| b.0.clone()).ok_or_else(no)?
                     }
                     w if (w.starts_with('b') || w.starts_with('r')) && w.len() > 1 && w[1..].parse::<f64>().is_ok() && words.len() == 1 => {
                         let tok = format!("b{}", &w[1..]);
@@ -2045,7 +2006,7 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
                                 let want: f64 = s.parse().map_err(|_| no())?;
                                 bets.iter()
                                     .min_by(|x, y| {
-                                        let d = |v: &Value| (v["pct_pot"].as_f64().unwrap_or(0.0) - want).abs();
+                                        let d = |a: &Action| (a.pct_pot.unwrap_or(0.0) - want).abs();
                                         d(&x.1).partial_cmp(&d(&y.1)).unwrap()
                                     })
                                     .map(|b| b.0.clone())
@@ -2060,7 +2021,7 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
         let label = match &kind {
             NodeKind::Decision { player, pot, invested, .. } => {
                 let who = if *player == 0 { "OOP" } else { "IP" };
-                format!("{who} {}", describe_action(&next, *player, *pot, *invested, spot.tree_stack, street_chips(&path))["label"].as_str().unwrap_or(""))
+                format!("{who} {}", spot.action(&path, &next, *player, *pot, *invested).label)
             }
             _ => next.clone(),
         };
@@ -2113,10 +2074,23 @@ fn values_json(v: &tp_eqr::Values, chip: Option<f64>, combos: Option<f64>) -> Va
     o
 }
 
+/// A player at a node: what the answer says, and the rows of 1326 it is of (NaN where a hand has no value).
+struct View {
+    json: Value,
+    range: Vec<f64>,
+    hand_ev: Option<Vec<f64>>,
+    hand_eq: Option<Vec<f64>>,
+    /// How often each hand is dealt there.
+    weight: Vec<f64>,
+    hand_eqr: Vec<Option<f64>>,
+    hand_chip_ev: Option<Vec<f64>>,
+    ev: Option<f64>,
+}
+
 /// One player's range, EVs and equities at a node. `at`: at a decision, this player's EQR pot P
 /// (theta_postflop::eqr::eqr_pot) and what he has put in since the root. `per_class`: also the
 /// values per hand class (`class_values`).
-fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, per_class: bool) -> Value {
+fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, per_class: bool) -> View {
     let range = row(&spot.range(who, path), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
     // Under a payout model (ICM, bounties) the engine's own reader gives EVs in payout units;
     // calc_ev (Pio's reader) is in chips.
@@ -2132,14 +2106,15 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     let all: Vec<usize> = (0..NUM_COMBOS).collect();
     let combos: f64 = range.iter().sum();
     let mut v = json!({"combos": combos, "ev": null, "equity": null}); // filled below (key order kept)
+    let (hand_ev, hand_eq) = (row(&ev_rows, 0), row(&eq_rows, 0));
     v["range"] = json!(range);
-    v["hand_ev"] = json!(row(&ev_rows, 0));
-    v["hand_equity"] = json!(row(&eq_rows, 0));
+    v["hand_ev"] = json!(hand_ev);
+    v["hand_equity"] = json!(hand_eq);
     // EV / EQ / EQR (theta_postflop::eqr): averages weighted by reach x matchups. Under a payout
     // model EV is in payout units and EQR comes from the chip EV of the same strategies.
     let nan = || vec![f64::NAN; NUM_COMBOS];
-    let ev = row(&ev_rows, 0).unwrap_or_else(nan);
-    let eq = row(&eq_rows, 0).unwrap_or_else(nan);
+    let ev = hand_ev.clone().unwrap_or_else(nan);
+    let eq = hand_eq.clone().unwrap_or_else(nan);
     let weight: Vec<f64> = match row(&ev_rows, 1) {
         Some(m) if spot.general => m.iter().zip(&range).map(|(m, r)| m * r).collect(),
         Some(w) => w,
@@ -2175,7 +2150,7 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
         classes.insert(c, values_json(&cv, cchip, Some(combos)));
     }
     v["class_values"] = Value::Object(classes);
-    v
+    View { json: v, range, hand_ev, hand_eq, weight, hand_eqr, hand_chip_ev: chip, ev: range_values.ev.filter(|x| x.is_finite()) }
 }
 
 /// The decision at `path`'s street (for theta_postflop::eqr::eqr_pot): what each player had put in
@@ -2206,6 +2181,11 @@ fn street_decisions(spot: &mut Spot, path: &str) -> Result<(f64, [f64; 2]), Stri
 
 /// Everything about one node. `with_hands` adds every hand of the player to act.
 fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<Value, String> {
+    read_node(spot, path, labels, with_hands).map(|n| n.json)
+}
+
+/// [`node_report`], with what the program reads of it.
+fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<action::Node, String> {
     let kind = spot.node(path)?;
     // At a decision: each player's EQR pot P (GTO Wizard's, theta_postflop::eqr::eqr_pot: the
     // street's starting pot + his chips on this street + his chips on it at his latest decision:
@@ -2222,7 +2202,8 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
         NodeKind::Decision { player, .. } => Some(*player),
         _ => None,
     };
-    let mut players = [0, 1].map(|who| player_view(spot, who, path, at.map(|(p, inv)| (p[who], inv[who])), with_hands || actor == Some(who)));
+    let views = [0, 1].map(|who| player_view(spot, who, path, at.map(|(p, inv)| (p[who], inv[who])), with_hands || actor == Some(who)));
+    let mut node = action::Node { ev: [views[0].ev, views[1].ev], ..Default::default() };
     let mut out = json!({"path": path, "line": labels, "ev_units": if spot.general { "payout" } else { "chips" }});
     if let Some((p, _)) = at {
         out["eqr_pot"] = json!({"oop": p[0], "ip": p[1]});
@@ -2255,17 +2236,13 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             let p = *player;
             let name = if p == 0 { "OOP" } else { "IP" };
             let children = spot.children(path)?;
-            let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.tree_stack, street_chips(path))).collect();
+            let actions = spot.actions(path)?;
             let strat = spot.strategy(path)?;
             if strat.len() != children.len() {
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));
             }
-            let range: Vec<f64> = serde_json::from_value(players[p]["range"].clone()).unwrap_or_default();
-            // Rows hold null for combos the board blocks: read those as NaN (mean() skips them).
-            let nums = |v: &Value| -> Option<Vec<f64>> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()) };
-            let ev: Option<Vec<f64>> = nums(&players[p]["hand_ev"]);
-            let eq: Option<Vec<f64>> = nums(&players[p]["hand_equity"]);
-            let dealt: Vec<f64> = nums(&players[p]["hand_ev_weight"]).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
+            // (A combo the board blocks has NaN in the rows: mean() skips it.)
+            let View { range, hand_ev: ev, hand_eq: eq, weight: dealt, hand_eqr: eqr, hand_chip_ev: chip, .. } = &views[p];
             // EV of each hand after each action: calc_ev of the player to act at the child.
             let action_ev: Vec<Option<Vec<f64>>> = children
                 .iter()
@@ -2279,15 +2256,9 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                 })
                 .collect();
             let all: Vec<usize> = (0..NUM_COMBOS).collect();
-            let mut acts = Vec::new();
-            for (k, a) in actions.iter().enumerate() {
-                let mut a = a.clone();
-                a["frequency"] = mean(&strat[k], &range, &all).map(finite).unwrap_or(Value::Null);
-                if let Some(aev) = &action_ev[k] {
-                    let w: Vec<f64> = (0..NUM_COMBOS).map(|i| dealt[i] * strat[k][i]).collect();
-                    a["ev"] = mean(aev, &w, &all).map(finite).unwrap_or(Value::Null);
-                }
-                acts.push(a);
+            node.actions = action::taken(actions, &strat, range, &all);
+            for (k, a) in node.actions.iter_mut().enumerate() {
+                a.ev = action_ev[k].as_ref().map(|aev| mean(aev, &(0..NUM_COMBOS).map(|i| dealt[i] * strat[k][i]).collect::<Vec<_>>(), &all));
             }
             // The 13x13 grid of the player to act.
             let mut grid = Map::new();
@@ -2297,13 +2268,13 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                     continue;
                 }
                 let combos: f64 = idx.iter().map(|&i| range[i]).sum();
-                let freqs: Vec<Value> = (0..children.len()).map(|k| mean(&strat[k], &range, &idx).map(finite).unwrap_or(Value::Null)).collect();
+                let freqs: Vec<Value> = (0..children.len()).map(|k| mean(&strat[k], range, &idx).map(finite).unwrap_or(Value::Null)).collect();
                 let mut cell = json!({"combos": combos, "strategy": freqs});
-                if let Some(ev) = &ev {
-                    cell["ev"] = mean(ev, &dealt, &idx).map(finite).unwrap_or(Value::Null);
+                if let Some(ev) = ev {
+                    cell["ev"] = mean(ev, dealt, &idx).map(finite).unwrap_or(Value::Null);
                 }
-                if let Some(eq) = &eq {
-                    cell["equity"] = mean(eq, &dealt, &idx).map(finite).unwrap_or(Value::Null);
+                if let Some(eq) = eq {
+                    cell["equity"] = mean(eq, dealt, &idx).map(finite).unwrap_or(Value::Null);
                 }
                 let aevs: Vec<Value> = action_ev
                     .iter()
@@ -2318,7 +2289,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                     .collect();
                 cell["action_ev"] = json!(aevs);
                 // EQR (and the chip EV it comes from under a payout model): theta_postflop::eqr.
-                let cv = &players[p]["class_values"][c.as_str()];
+                let cv = &views[p].json["class_values"][c.as_str()];
                 cell["eqr"] = cv["eqr"].clone();
                 if spot.general {
                     cell["chip_ev"] = cv["chip_ev"].clone();
@@ -2332,7 +2303,8 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
             out["pot_value"] = json!(if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] });
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
-            out["to_call"] = json!(invested[0].max(invested[1]) - invested[p]);
+            node.to_call = invested[0].max(invested[1]) - invested[p];
+            out["to_call"] = json!(node.to_call);
             // The street began with both players level at what the last one had put in.
             let before = street_chips(path);
             out["behind"] = json!({"oop": spot.tree_stack - invested[0], "ip": spot.tree_stack - invested[1]});
@@ -2343,11 +2315,14 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             if let Some(why) = &spot.kept.stale {
                 out["stale"] = json!(why);
             }
-            out["actions"] = json!(acts);
+            out["actions"] = json!(node.actions);
             out["grid"] = Value::Object(grid);
             if with_hands {
-                let eqr = nums(&players[p]["hand_eqr"]);
-                let chip = nums(&players[p]["hand_chip_ev"]);
+                node.hands = (0..NUM_COMBOS).filter(|&i| range[i] > 0.0).map(|i| action::Hand {
+                    at: i, weight: range[i], equity: eq.as_ref().map(|e| e[i]).filter(|x| x.is_finite()),
+                    strategy: strat.iter().map(|r| if r[i].is_finite() { r[i] } else { 0.0 }).collect(),
+                    action_ev: action_ev.iter().map(|a| a.as_ref().map_or(f64::NAN, |a| if a[i].is_finite() { a[i] } else { f64::NAN })).collect(),
+                }).collect();
                 let hands: Vec<Value> = (0..NUM_COMBOS)
                     .filter(|&i| range[i] > 0.0)
                     .map(|i| {
@@ -2357,7 +2332,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                             "ev": ev.as_ref().map(|e| finite(e[i])),
                             "equity": eq.as_ref().map(|e| finite(e[i])),
                             "action_ev": action_ev.iter().map(|a| a.as_ref().map(|a| finite(a[i]))).collect::<Vec<_>>(),
-                            "eqr": eqr.as_ref().map(|e| finite(e[i])),
+                            "eqr": opt(eqr[i]),
                         });
                         if spot.general {
                             h["chip_ev"] = json!(chip.as_ref().map(|e| finite(e[i])));
@@ -2369,6 +2344,8 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             }
         }
     }
+    let ranges_of = views.each_ref().map(|v| class_grid(&v.range, &spot.classes));
+    let mut players = views.map(|v| v.json);
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
     if let (Some(pay), NodeKind::Decision { player: actor, pot, invested, .. }) = (spot.payoffs.clone(), &kind) {
         if let Err(e) = add_icm_units(&pay, spot.pot, pot + invested[0] + invested[1], *invested, &mut players, *actor, &mut out) {
@@ -2377,9 +2354,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
     }
     // Ranges per class for both players; the 1326 rows only on request.
     let mut ranges = Map::new();
-    for (who, v) in players.iter_mut().enumerate() {
-        let range: Vec<f64> = serde_json::from_value(v["range"].clone()).unwrap_or_default();
-        let grid = class_grid(&range, &spot.classes);
+    for (who, (v, grid)) in players.iter_mut().zip(ranges_of).enumerate() {
         let m = v.as_object_mut().unwrap();
         m.insert("grid".into(), Value::Object(grid));
         if !with_hands {
@@ -2400,7 +2375,8 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
         ranges.insert(if who == 0 { "oop".into() } else { "ip".into() }, std::mem::take(v));
     }
     out["players"] = Value::Object(ranges);
-    Ok(out)
+    node.json = out;
+    Ok(node)
 }
 
 /// One value in the ICM EV units (theta_preflop::evunits): `ev`, an EV in payout units (null: null),
@@ -2537,6 +2513,31 @@ pub fn node(args: &Value) -> Result<Output, String> {
     }
     let text = node_text(&n);
     Ok(Output { json: n, text })
+}
+
+/// A decision of an open spot, as `postflop_node` has it, and one hand there.
+pub(crate) struct Decision {
+    pub actions: Vec<action::Taken>,
+    pub to_call: f64,
+    /// Its name as the spot has it; none: not in the range there, or not asked for.
+    pub hand: Option<(String, action::Hand)>,
+}
+
+/// None: no decision (a card, or the end of the hand).
+pub(crate) fn decision(handle: &str, path: &str, hand: Option<&str>) -> Result<Option<Decision>, String> {
+    let spot = get(handle)?;
+    let mut spot = spot.lock().unwrap();
+    if !matches!(spot.node(path)?, NodeKind::Decision { .. }) {
+        return Ok(None);
+    }
+    let node = read_node(&mut spot, path, vec![], hand.is_some())?;
+    let hand = hand.and_then(|h| node.hands.into_iter().find(|x| same_combo(&spot.hands[x.at], h))).map(|x| (spot.hands[x.at].clone(), x));
+    Ok(Some(Decision { actions: node.actions, to_call: node.to_call, hand }))
+}
+
+/// "AhKd" and "KdAh" are one combo.
+pub(crate) fn same_combo(a: &str, b: &str) -> bool {
+    a == b || (a.len() == 4 && b.len() == 4 && a[..2] == b[2..] && a[2..] == b[..2])
 }
 
 // ---------------------------------------------------------------- save, load, close

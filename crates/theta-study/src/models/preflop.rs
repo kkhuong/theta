@@ -18,14 +18,16 @@
 //! Then the hand is solved with the reads locked (everyone else adapts: the maximal exploit), or
 //! with `trust` below 1 as a restricted Nash response (theta-preflop `nash::rnr`).
 
-use super::{resolve, value};
+use super::profile::{name_of, Act, Evidence, List, Profile};
+use super::{resolve, Part};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::hands::{class_weight, NUM_CLASSES as N};
 use theta_preflop::nash::{EquityModel, Hands, NodeKind, Solver};
 use theta_preflop::positions::{self, our_button, seat_names};
 
-const GROUPS: [&str; 4] = ["allin", "raise", "call", "fold"];
+const GROUPS: [Act; 4] = [Act::Allin, Act::Raise, Act::Call, Act::Fold];
 
 /// A seat name of theta's tables (`nash` `seats`), or BTN.
 pub fn is_seat_name(s: &str) -> bool {
@@ -138,7 +140,7 @@ pub fn situation(eq: &Solver, path: &[Action], actor: usize) -> Option<super::co
 /// The models argument of `nash`.
 struct Assignment {
     /// (seat index, seat name, profile)
-    seats: Vec<(usize, String, Value)>,
+    seats: Vec<(usize, String, Profile)>,
     hero: Option<usize>,
     trust: Option<f64>,
     equilibrium_iterations: Option<usize>,
@@ -153,40 +155,36 @@ fn seat_index(names: &[String], key: &str) -> Result<usize, String> {
 }
 
 fn assignment(m: &Value, names: &[String]) -> Result<Assignment, String> {
-    let o = m.as_object().ok_or("models: {seats: {seat: model}, hero, trust}")?;
-    for k in o.keys() {
+    #[derive(Deserialize)]
+    struct Given {
+        seats: Option<Map<String, Value>>,
+        hero: Option<String>,
+        trust: Option<f64>,
+        dir: Option<String>,
+        equilibrium_iterations: Option<usize>,
+    }
+    for k in m.as_object().ok_or("models: {seats: {seat: model}, hero, trust}")?.keys() {
         if !["seats", "hero", "trust", "dir", "equilibrium_iterations"].contains(&k.as_str()) {
             return Err(format!("models: unknown field \"{k}\" (seats, hero, trust, dir, equilibrium_iterations)"));
         }
     }
-    let dir = o.get("dir").and_then(Value::as_str);
+    let given: Given = theta_runtime::words::part(m).map_err(|e| format!("models.{e}"))?;
     let mut seats = Vec::new();
-    for (k, v) in o.get("seats").and_then(Value::as_object).ok_or("models.seats: {seat: model name or profile}")? {
-        if v.is_null() {
-            continue;
-        }
+    for (k, v) in given.seats.ok_or("models.seats: {seat: model name or profile}")?.iter().filter(|x| !x.1.is_null()) {
         let i = seat_index(names, k)?;
-        let profile = resolve(v, dir)?;
-        super::must_play(&profile, "preflop").map_err(|e| format!("models.seats.{}: {e}", names[i]))?;
+        let profile = resolve(v, given.dir.as_deref())?;
+        super::must_play(&profile, Part::Preflop).map_err(|e| format!("models.seats.{}: {e}", names[i]))?;
         seats.push((i, names[i].clone(), profile));
     }
     seats.sort_by_key(|s| s.0);
-    let hero = match o.get("hero").and_then(Value::as_str) {
-        Some(h) => Some(seat_index(names, h)?),
-        None => None,
-    };
-    if let Some(h) = hero {
-        if seats.iter().any(|s| s.0 == h) {
-            return Err(format!("models: the hero ({}) has a model; the hero is the one who adapts", names[h]));
-        }
+    let hero = given.hero.map(|h| seat_index(names, &h)).transpose()?;
+    if let Some(h) = hero.filter(|h| seats.iter().any(|s| s.0 == *h)) {
+        return Err(format!("models: the hero ({}) has a model; the hero is the one who adapts", names[h]));
     }
-    let trust = o.get("trust").and_then(Value::as_f64);
-    if let Some(t) = trust {
-        if !(0.0..=1.0).contains(&t) {
-            return Err("models.trust: between 0 and 1".into());
-        }
+    if given.trust.is_some_and(|t| !(0.0..=1.0).contains(&t)) {
+        return Err("models.trust: between 0 and 1".into());
     }
-    Ok(Assignment { seats, hero, trust, equilibrium_iterations: o.get("equilibrium_iterations").and_then(Value::as_u64).map(|x| x as usize) })
+    Ok(Assignment { seats, hero, trust: given.trust, equilibrium_iterations: given.equilibrium_iterations })
 }
 
 /// Puts the models of `m` on the solver's seats (see the module): locks the reads, or turns
@@ -202,7 +200,7 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
     eq.iterate(a.equilibrium_iterations.unwrap_or(iterations).max(1))?;
     // 2-3. the reads, top-down so that each decision knows how the read reaches it
     let mut reads: Vec<(usize, Vec<Hands>)> = Vec::new();
-    let mut info = Vec::new();
+    let (mut info, mut modelled) = (Vec::new(), 0usize);
     let mut by_node: std::collections::HashMap<usize, Vec<Hands>> = Default::default();
     for i in 0..solver.nodes.len() {
         let NodeKind::Decision(d) = &solver.nodes[i].kind else { continue };
@@ -218,10 +216,11 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
             }
             at = parent;
         }
-        let (rows, node_info) = read_rows(&eq, i, seat_name, profile, &reach)?;
+        let (rows, node_info, by_model) = read_rows(&eq, i, seat_name, profile, &reach)?;
         by_node.insert(i, rows.clone());
         reads.push((i, rows));
         info.push(node_info);
+        modelled += by_model as usize;
     }
     match a.trust {
         Some(p) => solver.set_trust(&reads, p)?,
@@ -234,11 +233,10 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
     let seats: Map<String, Value> = a
         .seats
         .iter()
-        .map(|(_, name, p)| (name.clone(), json!({"model": p["name"], "kind": p["kind"], "evidence": super::evidence_counts(p)})))
+        .map(|(_, name, p)| (name.clone(), json!({"model": p.name, "kind": p.kind, "evidence": super::evidence_counts(p)})))
         .collect();
-    let covered = info.iter().filter(|x| x["evidence"] != "equilibrium").count();
     solver.note = Some(
-        json!({"seats": seats, "hero": a.hero.map(|h| names[h].clone()), "trust": a.trust, "decisions": info.len(), "modelled": covered,
+        json!({"seats": seats, "hero": a.hero.map(|h| names[h].clone()), "trust": a.trust, "decisions": info.len(), "modelled": modelled,
                "nodes": info, "equilibrium_iterations": a.equilibrium_iterations.unwrap_or(iterations).max(1)})
         .to_string(),
     );
@@ -252,8 +250,23 @@ pub fn trust_again(solver: &mut Solver, level: f64) -> Result<(), String> {
     Ok(())
 }
 
-/// The read of one decision from the model, and what was used.
-fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: &[f64]) -> Result<(Vec<Hands>, Value), String> {
+/// A number of the model as a decision used it.
+#[derive(Serialize)]
+struct Used {
+    value: f64,
+    evidence: Evidence,
+    /// (Null: not counted.)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    n: Option<Option<u64>>,
+    /// The model's own, where a raise correction moved it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uncorrected: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<&'static str>,
+}
+
+/// The read of one decision from the model, what was used, and whether the model had anything for it.
+fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Profile, reach: &[f64]) -> Result<(Vec<Hands>, Value, bool), String> {
     let n_path = &eq.nodes[node];
     let NodeKind::Decision(d) = &n_path.kind else { unreachable!() };
     let actor = d.actor;
@@ -268,14 +281,11 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
 
     // The model's entry: by position, spot first, then the position's "any" spot.
     let keys = position_keys(seat_name);
-    let entry = keys
-        .iter()
-        .find_map(|p| profile["preflop"].get(p).and_then(|s| s.get(spot)).map(|e| (p.clone(), spot, e)))
-        .or_else(|| keys.iter().find_map(|p| profile["preflop"].get(p).and_then(|s| s.get("any")).map(|e| (p.clone(), "any", e))));
+    let entry = [spot, "any"].into_iter().find_map(|spot| keys.iter().find_map(|p| Some((p.clone(), spot, profile.preflop.of(p)?.of(spot)?))));
     let Some((pos_key, spot_key, entry)) = entry else {
         let mut v = base;
         v["evidence"] = json!("equilibrium");
-        return Ok((d.strategy.clone(), v));
+        return Ok((d.strategy.clone(), v, false));
     };
 
     let w: Vec<f64> = {
@@ -292,33 +302,30 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
     }
     // The model's numbers, moved onto the groups this tree has.
     let mut given: [Option<f64>; 4] = [None; 4];
-    let mut evidence: Map<String, Value> = Map::new();
-    for (g, name) in GROUPS.iter().enumerate() {
-        if let Some((v, e, n)) = entry.get(*name).and_then(value) {
-            given[g] = Some(v);
-            evidence.insert(name.to_string(), json!({"value": v, "evidence": e, "n": n}));
+    let mut used: List<Act, Used> = List::default();
+    for (g, act) in GROUPS.iter().enumerate() {
+        if let Some(x) = entry.of(act) {
+            given[g] = Some(x.value);
+            used.push(*act, Used { value: x.value, evidence: x.evidence, n: Some(x.n), uncorrected: None, note: None });
         }
     }
     // Raise corrections (profile version 2): the entry's numbers moved by who raised, the size
     // faced and the effective stack, and optionally shaped by hand group (`super::corrections`).
     let mut correction: Option<Value> = None;
     let mut hand_given: Option<Vec<[Option<f64>; 4]>> = None;
-    if let Some(table) = profile.get("corrections").and_then(|c| c.get(pos_key.as_str())).and_then(|t| t.get(spot_key)) {
+    if let Some(table) = profile.corrections.as_ref().and_then(|c| c.of(&pos_key)?.of(spot_key)) {
         if let Some(sit) = situation(eq, &n_path.path, actor) {
             // `given` is in GROUPS order (allin, raise, call, fold); the table in (fold, call, raise, allin).
             let flip = |x: [Option<f64>; 4]| [x[3], x[2], x[1], x[0]];
             let applied = super::corrections::tilt(table, &sit, flip(given));
             given = flip(applied.given);
             hand_given = applied.hands.map(|v| v.into_iter().map(flip).collect());
-            if applied.info["applied"] == true {
-                for (g, name) in GROUPS.iter().enumerate() {
-                    if let (Some(x), Some(e)) = (given[g], evidence.get_mut(*name)) {
-                        e["uncorrected"] = e["value"].clone();
-                        e["value"] = json!(x);
-                        if applied.info.get("cell").is_some() {
-                            e["evidence"] = applied.info["evidence"].clone();
-                            e["n"] = applied.info["n"].clone();
-                        }
+            for (g, act) in GROUPS.iter().enumerate().filter(|_| applied.applied) {
+                if let (Some(x), Some(at)) = (given[g], used.0.iter_mut().find(|u| u.0 == *act).map(|u| &mut u.1)) {
+                    at.uncorrected = Some(at.value);
+                    at.value = x;
+                    if let Some((evidence, n)) = applied.cell {
+                        (at.evidence, at.n) = (evidence, Some(n));
                     }
                 }
             }
@@ -328,7 +335,7 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
     let present4 = [present(0), present(1), present(2), present(3)];
     let (target, missing) = targets(given, &present4, &eq_share);
     for &g in &missing {
-        evidence.insert(GROUPS[g].to_string(), json!({"value": target[g], "evidence": "estimated", "note": "the remainder, in the equilibrium's proportions"}));
+        used.put(GROUPS[g], Used { value: target[g], evidence: Evidence::Estimated, n: None, uncorrected: None, note: Some("the remainder, in the equilibrium's proportions") });
     }
 
     // The EV of each action for each class, at equilibrium.
@@ -341,8 +348,8 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
     let faced = n_path.path.iter().filter(|a| a.street == 0 && a.kind == ActionKind::Raise).map(|a| a.amount).max();
     let preferred: Option<usize> = {
         let want = match faced {
-            None => entry.get("raise_to_bb").and_then(value).map(|x| x.0 * bb),
-            Some(f) => entry.get("raise_x").and_then(value).map(|x| x.0 * f as f64),
+            None => entry.of(&Act::RaiseToBb).map(|x| x.value * bb),
+            Some(f) => entry.of(&Act::RaiseX).map(|x| x.value * f as f64),
         };
         want.and_then(|want| (0..k).filter(|&i| group[i] == 1).min_by(|&x, &y| {
             let dx = (acts[x].amount as f64 - want).abs();
@@ -461,20 +468,20 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
         .iter()
         .map(|&g| {
             let f: f64 = (0..k).filter(|&i| group[i] == g).map(|i| (0..N).map(|h| w[h] * rows[i][h]).sum::<f64>()).sum::<f64>() / total_w;
-            (GROUPS[g].to_string(), json!((f * 1e4).round() / 1e4))
+            (name_of(GROUPS[g]), json!((f * 1e4).round() / 1e4))
         })
         .collect();
     let mut v = base;
-    v["evidence"] = json!(if evidence.values().any(|e| e["evidence"] == "measured") { "measured" } else { "estimated" });
+    v["evidence"] = json!(if used.0.iter().any(|u| u.1.evidence == Evidence::Measured) { Evidence::Measured } else { Evidence::Estimated });
     v["model_position"] = json!(pos_key);
     v["model_spot"] = json!(spot_key);
-    v["targets"] = Value::Object(evidence);
+    v["targets"] = json!(used);
     v["frequencies"] = Value::Object(achieved);
     if let Some(c) = correction {
         v["correction"] = c;
     }
-    v["equilibrium"] = json!(order.iter().map(|&g| (GROUPS[g].to_string(), json!((eq_share[g] * 1e4).round() / 1e4))).collect::<Map<String, Value>>());
-    Ok((rows, v))
+    v["equilibrium"] = json!(order.iter().map(|&g| (name_of(GROUPS[g]), json!((eq_share[g] * 1e4).round() / 1e4))).collect::<Map<String, Value>>());
+    Ok((rows, v, true))
 }
 
 /// The models' names of [`Solver::note`] as a file keeps them, and as they are shown out of one.
@@ -521,8 +528,13 @@ fn rename(answer: &mut Value, models: &Value) -> bool {
 /// read on and a hero, the readout (in the result's units via `convert`).
 pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) {
     let Some(note) = solver.note.as_deref().and_then(|n| serde_json::from_str::<Value>(n).ok()).filter(Value::is_object) else { return };
+    #[derive(Deserialize)]
+    struct Exploits {
+        hero: String,
+    }
+    let hero = Exploits::deserialize(&note).ok().map(|e| e.hero);
     let mut m = note;
-    if let (Some((p, seats)), Some(hero)) = (solver.trust(), m["hero"].as_str()) {
+    if let (Some((p, seats)), Some(hero)) = (solver.trust(), &hero) {
         let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
         if let Some(h) = names.iter().position(|n| n == hero) {
             if let Ok(r) = solver.trust_readout(h) {

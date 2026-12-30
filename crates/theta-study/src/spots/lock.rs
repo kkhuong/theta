@@ -3,6 +3,7 @@
 //! `spots.rs` unchanged (2026-12-20, check-arch's 3,000-line limit).
 
 use super::*;
+use super::action::{Kind, Node};
 use super::aim::Again;
 use super::exploit::Fit;
 
@@ -296,35 +297,35 @@ pub fn lock_schema() -> Value {
 }
 
 /// The index of an action named as in a line ("check", "bet 33", "allin", "b33", "f").
-pub(super) fn action_index(actions: &[Value], key: &str) -> Result<usize, String> {
+pub(super) fn action_index(actions: &[Action], key: &str) -> Result<usize, String> {
     let k = key.trim().to_ascii_lowercase();
     let words: Vec<&str> = k.split_whitespace().collect();
-    let find = |f: &dyn Fn(&Value) -> bool| actions.iter().position(|a| f(a));
-    let found = if let Some(i) = find(&|a| a["token"].as_str() == Some(k.as_str())) {
+    let find = |f: &dyn Fn(&Action) -> bool| actions.iter().position(f);
+    let found = if let Some(i) = find(&|a| a.token == k) {
         Some(i)
     } else {
         match words.first().copied().unwrap_or("") {
-            "f" | "fold" => find(&|a| a["action"] == "fold"),
-            "x" | "check" => find(&|a| a["action"] == "check"),
-            "c" | "call" => find(&|a| a["action"] == "call" || a["action"] == "check"),
-            "a" | "allin" | "all-in" | "jam" => find(&|a| a["allin"] == true),
+            "f" | "fold" => find(&|a| a.action == Kind::Fold),
+            "x" | "check" => find(&|a| a.action == Kind::Check),
+            "c" | "call" => find(&|a| matches!(a.action, Kind::Call | Kind::Check)),
+            "a" | "allin" | "all-in" | "jam" => find(&|a| a.is_allin()),
             "bet" | "raise" | "b" | "r" => {
-                let bets: Vec<usize> = (0..actions.len()).filter(|&i| actions[i]["to"].is_number()).collect();
+                let bets: Vec<usize> = (0..actions.len()).filter(|&i| actions[i].to.is_some()).collect();
                 match words.get(1).and_then(|w| w.trim_end_matches('%').parse::<f64>().ok()) {
                     None if bets.len() == 1 => Some(bets[0]),
                     None => None,
-                    Some(want) => bets.into_iter().min_by(|&x, &y| {
-                        let d = |i: usize| (actions[i]["pct_pot"].as_f64().unwrap_or(0.0) - want).abs();
-                        d(x).partial_cmp(&d(y)).unwrap()
-                    }),
+                    Some(want) => {
+                        let off = |i: usize| (actions[i].pct_pot.unwrap_or(0.0) - want).abs();
+                        bets.into_iter().min_by(|&x, &y| off(x).partial_cmp(&off(y)).unwrap())
+                    }
                 }
             }
             _ => None,
         }
     };
     found.ok_or_else(|| {
-        let names: Vec<&str> = actions.iter().filter_map(|a| a["label"].as_str()).collect();
-        theta_runtime::fault::said::lock_action(key, &names.join(", ")).text(format!("no action \"{key}\" here; the actions are {}", names.join(", ")))
+        let names = actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>().join(", ");
+        theta_runtime::fault::said::lock_action(key, &names).text(format!("no action \"{key}\" here; the actions are {names}"))
     })
 }
 
@@ -344,23 +345,14 @@ fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
     (1, class_members(&spot.classes, key))
 }
 
-/// The hands of a decision's report (`node_report` with hands): 1326 index, weight, and what each action is worth, for putting the hands in order.
+/// The hands of a decision (`read_node` with hands): 1326 index, weight, and what each action is worth, for putting the hands in order.
 ///
 /// An action a hand never takes has no EV in the report: past it the hand's own reach is 0. Such a hand is compared by its best play after each
 /// action, which does not ask how often the action was taken (`postflop_exploit`'s values), all its actions alike. (Until 2026-12-26 the
 /// missing EV was read as the lowest there is or as no hand at all: with a last iterate, whose zeros are exact, "fold 50 %" let the hands
 /// fold that lose most by it, and a ladder never moved a hand that never folded.)
-pub(super) fn action_values(spot: &mut Spot, path: &str, player: usize, report: &Value) -> Result<Vec<(usize, f64, Vec<f64>)>, String> {
-    let index: std::collections::HashMap<&str, usize> = spot.hands.iter().enumerate().map(|(i, h)| (h.as_str(), i)).collect();
-    let mut hands: Vec<(usize, f64, Vec<f64>)> = report["hands"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|h| {
-            let ev = h["action_ev"].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
-            Some((*index.get(h["hand"].as_str()?)?, h["weight"].as_f64().unwrap_or(0.0), ev))
-        })
-        .collect();
+pub(super) fn action_values(spot: &mut Spot, path: &str, player: usize, node: &Node) -> Result<Vec<(usize, f64, Vec<f64>)>, String> {
+    let mut hands: Vec<(usize, f64, Vec<f64>)> = node.hands.iter().map(|h| (h.at, h.weight, h.action_ev.clone())).collect();
     let unplayed = |h: &(usize, f64, Vec<f64>)| h.1 > 0.0 && h.2.iter().any(|x| x.is_nan());
     if hands.iter().any(unplayed) {
         let (best, _) = spot.engine.node_best_response(path, player, spot.threads)?;
@@ -391,10 +383,10 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
     let n = strat.len();
     let mut named = vec![false; NUM_COMBOS];
     // The actions as postflop_node names them; the node's full report (hands' EVs) only for a frequency lock.
-    let NodeKind::Decision { player, pot, invested, board } = spot.node(path)? else {
+    let NodeKind::Decision { player, board, .. } = spot.node(path)? else {
         return Err(format!("{path} is not a decision"));
     };
-    let actions: Vec<Value> = spot.children(path)?.iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path))).collect();
+    let actions = spot.actions(path)?;
     let ways = [a.strategy.is_some(), a.ranges.is_some(), a.frequency.is_some()].iter().filter(|x| **x).count();
     if ways > 1 {
         return Err("give one of strategy, ranges, frequency".into());
@@ -483,9 +475,9 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             return Err(theta_runtime::fault::said::lock_frequency().text("frequency: between 0 and 1"));
         }
         let k = action_index(&actions, &fl.action)?;
-        let report = node_report(spot, path, labels.to_vec(), true)?;
+        let node = read_node(spot, path, labels.to_vec(), true)?;
         // Per hand of the report: its place, its weight, what every action is worth (also one it never takes: action_values).
-        let hands: Vec<(usize, f64, Vec<Option<f64>>)> = action_values(spot, path, player, &report)?
+        let hands: Vec<(usize, f64, Vec<Option<f64>>)> = action_values(spot, path, player, &node)?
             .into_iter()
             .map(|(i, weight, ev)| (i, weight, ev.into_iter().map(|x| (!x.is_nan()).then_some(x)).collect()))
             .collect();
@@ -553,8 +545,8 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
 }
 
 /// Where the fold is among a decision's actions.
-fn fold_of(actions: &[Value]) -> Option<usize> {
-    actions.iter().position(|a| a["action"] == "fold")
+pub(super) fn fold_of(actions: &[Action]) -> Option<usize> {
+    actions.iter().position(|a| a.action == Kind::Fold)
 }
 
 /// The hands (1326) of who acts at `path` that never fold there: on the river, those nothing in the other's range beats
@@ -579,8 +571,8 @@ pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labe
     if folds.is_empty() {
         return Ok(());
     }
-    let report = node_report(spot, path, labels.to_vec(), true)?;
-    let values: std::collections::HashMap<usize, Vec<f64>> = action_values(spot, path, player, &report)?.into_iter().map(|(i, _, ev)| (i, ev)).collect();
+    let node = read_node(spot, path, labels.to_vec(), true)?;
+    let values: std::collections::HashMap<usize, Vec<f64>> = action_values(spot, path, player, &node)?.into_iter().map(|(i, _, ev)| (i, ev)).collect();
     for i in folds {
         let extra = std::mem::replace(&mut strat[fold][i], 0.0);
         let mut to: Vec<usize> = (0..strat.len()).filter(|&j| j != fold && Some(j) != target).collect();
@@ -677,8 +669,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if !spot.fast && (path.split(':').any(is_card) || earlier == Earlier::Streets) {
         spot.engine.tell_twin_cards_apart();
     }
-    let before = results_json(&spot);
-    let node_before = node_report(&mut spot, &path, labels.clone(), false)?;
+    let (before, value_before) = (results_json(&spot), spot.results.ev);
+    let node_before = read_node(&mut spot, &path, labels.clone(), false)?;
     let mut frozen = Vec::new();
     let mut blind = 0;
     let mut kind = "all";
@@ -754,18 +746,16 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if a.max_iterations == Some(0) {
         spot.kept.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
-    let node = node_report(&mut spot, &path, labels, a.hands)?;
-    let after = results_json(&spot);
-    let compare = compare_nodes(&node_before, &node, &before, &after);
+    let node = read_node(&mut spot, &path, labels, a.hands)?;
+    let (after, value) = (results_json(&spot), spot.results.ev);
+    let compare = compare_nodes(&node_before, &node, value_before, value);
+    let shown = |x: f64| if x.is_finite() { x } else { 0.0 };
     let mut text = format!(
         "{} {path}{}; solved again: EV OOP {:.3} -> {:.3}, IP {:.3} -> {:.3}\n\n{}",
         if a.unlock { "unlocked" } else { "nodelocked" },
         if targets.len() > 1 { format!(" on {} runouts", targets.len()) } else { String::new() },
-        before["game_value"]["oop"].as_f64().unwrap_or(0.0),
-        after["game_value"]["oop"].as_f64().unwrap_or(0.0),
-        before["game_value"]["ip"].as_f64().unwrap_or(0.0),
-        after["game_value"]["ip"].as_f64().unwrap_or(0.0),
-        node_text(&node)
+        shown(value_before[0]), shown(value[0]), shown(value_before[1]), shown(value[1]),
+        node_text(&node.json)
     );
     crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     if let Some(line) = crate::spike_guard::run_text(&run) {
@@ -779,7 +769,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     let mut out = json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.kept.locked,
                          "frozen": frozen, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
-                         "before": before, "after": after, "compare": compare, "node": node});
+                         "before": before, "after": after, "compare": compare, "node": node.json});
     if blind > 0 {
         out["rest_without_ev"] = json!(blind);
     }
@@ -862,9 +852,9 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     let after = results_json(spot);
     let what = if a.unlock_all { "unlocked all" } else if a.undo_all { "undid every nodelock edit" } else { "undid the nodelock edit" };
     let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.kept.locked.len());
+    crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.kept.locked, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
                           "before": before, "after": after, "run": run});
-    crate::accuracy::went_to(&json["run"]).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     if a.undo_all && spot.nodelocks.dropped > 0 {
         // The oldest edits were not kept (the caps): the nodelocks are as they were after them, not as solved.
         text.push_str(&format!("; {} older edit(s) were not kept, so their nodelocks stay (unlock_all clears every nodelock)", spot.nodelocks.dropped));
@@ -941,32 +931,15 @@ fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: &mut Edit) 
 
 /// Before and after a lock: game values, and at the node each action's frequency and EV, and
 /// each player's EV there.
-fn compare_nodes(nb: &Value, na: &Value, rb: &Value, ra: &Value) -> Value {
-    let d = |x: &Value, y: &Value| match (x.as_f64(), y.as_f64()) {
-        (Some(x), Some(y)) => json!(y - x),
-        _ => Value::Null,
-    };
-    let actions: Vec<Value> = na["actions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .zip(nb["actions"].as_array().into_iter().flatten())
-        .map(|(a, b)| {
-            json!({"label": a["label"], "frequency": {"before": b["frequency"], "after": a["frequency"], "change": d(&b["frequency"], &a["frequency"])},
-                   "ev": {"before": b["ev"], "after": a["ev"], "change": d(&b["ev"], &a["ev"])}})
-        })
+fn compare_nodes(nb: &Node, na: &Node, vb: [f64; 2], va: [f64; 2]) -> Value {
+    let change = |before: Option<f64>, after: Option<f64>| json!({"before": before, "after": after, "change": before.zip(after).map(|(b, a)| a - b)});
+    let shown = |x: f64| Some(x).filter(|x| x.is_finite());
+    let actions: Vec<Value> = na.actions.iter().zip(&nb.actions)
+        .map(|(a, b)| json!({"label": a.action.label, "frequency": change(b.frequency, a.frequency), "ev": change(b.ev.flatten(), a.ev.flatten())}))
         .collect();
-    json!({
-        "game_value": {
-            "oop": {"before": rb["game_value"]["oop"], "after": ra["game_value"]["oop"], "change": d(&rb["game_value"]["oop"], &ra["game_value"]["oop"])},
-            "ip": {"before": rb["game_value"]["ip"], "after": ra["game_value"]["ip"], "change": d(&rb["game_value"]["ip"], &ra["game_value"]["ip"])},
-        },
-        "node_ev": {
-            "oop": {"before": nb["players"]["oop"]["ev"], "after": na["players"]["oop"]["ev"]},
-            "ip": {"before": nb["players"]["ip"]["ev"], "after": na["players"]["ip"]["ev"]},
-        },
-        "actions": actions,
-    })
+    let value = |p: usize| change(shown(vb[p]), shown(va[p]));
+    let node_ev = |p: usize| json!({"before": nb.ev[p], "after": na.ev[p]});
+    json!({"game_value": {"oop": value(0), "ip": value(1)}, "node_ev": {"oop": node_ev(0), "ip": node_ev(1)}, "actions": actions})
 }
 
 #[derive(Deserialize)]
@@ -1010,20 +983,11 @@ pub fn locks(args: &Value) -> Result<Output, String> {
     // decisions only kept as solved by `earlier` (`held`) are listed apart, without details (there can be hundreds).
     let mut details = Vec::new();
     for path in list.iter().filter(|p| !held.contains(p)) {
-        let Ok(NodeKind::Decision { player, board, pot, invested }) = spot.node(path) else { continue };
-        let children = spot.children(path).unwrap_or_default();
+        let Ok(NodeKind::Decision { player, board, .. }) = spot.node(path) else { continue };
         let range = row(&spot.range(player, path), 0).unwrap_or_default();
         let strat = spot.strategy(path).unwrap_or_default();
         let all: Vec<usize> = (0..NUM_COMBOS).collect();
-        let actions: Vec<Value> = children
-            .iter()
-            .enumerate()
-            .map(|(k, c)| {
-                let mut d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path));
-                d["frequency"] = strat.get(k).and_then(|r| mean(r, &range, &all)).map(finite).unwrap_or(Value::Null);
-                d
-            })
-            .collect();
+        let actions = action::taken(spot.actions(path).unwrap_or_default(), &strat, &range, &all);
         let mut d = json!({"path": path, "player": if player == 0 { "OOP" } else { "IP" }, "board": board, "actions": actions});
         if spot.fast {
             if let Ok(Some((_, mask))) = spot.engine.lock_at(path) {
@@ -1122,10 +1086,7 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
                 return Err("give incentives or clear".into());
             }
             let (path, _) = resolve(&mut spot, line)?;
-            let NodeKind::Decision { player, pot, invested, .. } = spot.node(&path)? else {
-                return Err(format!("{path} is not a decision"));
-            };
-            let actions: Vec<Value> = spot.children(&path)?.iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(&path))).collect();
+            let actions = spot.actions(&path)?;
             let row: Option<Vec<f32>> = match v {
                 None => None,
                 Some(Value::Array(xs)) => {
