@@ -598,12 +598,17 @@ impl Spec2 {
 
     /// The engine's game (not solved).
     pub fn game(&self, iso: bool) -> Result<Game, String> {
+        self.game_with(iso, crate::dead_rivers::on_cpu())
+    }
+
+    /// `game` with its dead-card rivers merged or not (`dead`; only a tree reduced by suits merges).
+    fn game_with(&self, iso: bool, dead: bool) -> Result<Game, String> {
         let ranges = [0, 1].map(|p| Range(gen::weights(&self.ranges[p])));
         let opts = BuildOptions {
             compressed: self.storage == Storage::Bits16,
             isomorphic: iso,
         };
-        let build = || Game::with_options(self.cfg.clone(), [&ranges[0], &ranges[1]], opts);
+        let build = || Game::with_dead_rivers(self.cfg.clone(), [&ranges[0], &ranges[1]], opts, dead);
         let mut g = match self.storage {
             Storage::Compact(on) => build_compact_with(
                 if on {
@@ -1534,11 +1539,15 @@ fn extra(
                 r.fail("save", e);
                 return;
             }
-            // Rebuilt as the caller rebuilds it: a game whose nodelock grew the full tree is built full.
-            let mut b = match spec.game(g.is_isomorphic()) {
+            // Rebuilt as the caller rebuilds it: a game whose nodelock grew the full tree is built full, and one whose dead-card rivers a nodelock on a
+            // river built one by one, without the merge.
+            let mut b = match spec.game_with(g.is_isomorphic(), g.has_dead_rivers()) {
                 Ok(b) => b,
                 Err(e) => return r.fail("save", e),
             };
+            if b.is_isomorphic() && !b.has_dead_rivers() && spec.game(true).is_ok_and(|x| x.has_dead_rivers()) {
+                r.tally.count("saves with dead-card rivers built one by one");
+            }
             // A nodelock turned fast isomorphism off (`Game::attach_at`).
             b.set_fast_isomorphism(g.t.fast_iso);
             buf.set_position(0);
