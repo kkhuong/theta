@@ -13,6 +13,7 @@ use super::mixes::{Mix, Tags};
 use crate::postflop::multiway::inputs as many;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use theta_postflop::inputs::Caps;
 use theta_runtime::gains::Rule;
 use theta_study::spots::resolved;
 
@@ -475,8 +476,8 @@ impl View {
             unusual.push("runout_rules".into());
         }
         // (One big blind is the smallest bet of every spot of the data; none, another one, or a cap is another game.)
-        let usual = |(k, v): (&String, &Value)| if k == "min_bet" { v.is_number() && *v == list["big_blind"] } else { v.is_null() };
-        if t["caps"].as_object().is_none_or(|c| !c.contains_key("min_bet") || !c.iter().all(usual)) {
+        let usual = Caps { max_bet: None, max_bet_total: None, max_raises: None, bet_increment: None, min_bet: Some(number(list, "/big_blind")?) };
+        if !Caps::deserialize(&t["caps"]).is_ok_and(|c| c == usual) {
             unusual.push("bet_caps".into());
         }
         Ok(View { board: at(list, "/tree/board")?.as_str().ok_or("inputs.tree.board: cards")?.to_string(), pot, behind, weights: hands.iter().map(weights).collect::<Result<_, _>>()?, ante: (ante.0, ante.1.to_string()), payoff, most_rake, bunching, folded, others, payouts, unusual })
