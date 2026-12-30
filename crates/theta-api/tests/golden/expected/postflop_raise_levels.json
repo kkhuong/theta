@@ -146,6 +146,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 20.0,
+          "spr": 10.0,
           "locked": false,
           "actions": [
             {
@@ -946,6 +952,12 @@
           "ip": 0.0
         },
         "to_call": 10.0,
+        "behind": {
+          "oop": 190.0,
+          "ip": 200.0
+        },
+        "pot_start": 20.0,
+        "spr": 10.0,
         "locked": false,
         "actions": [
           {
@@ -1823,6 +1835,12 @@
           "ip": 50.0
         },
         "to_call": 40.0,
+        "behind": {
+          "oop": 190.0,
+          "ip": 150.0
+        },
+        "pot_start": 20.0,
+        "spr": 10.0,
         "locked": false,
         "actions": [
           {
@@ -2736,6 +2754,12 @@
           "ip": 50.0
         },
         "to_call": 60.0,
+        "behind": {
+          "oop": 90.0,
+          "ip": 150.0
+        },
+        "pot_start": 20.0,
+        "spr": 10.0,
         "locked": false,
         "actions": [
           {
@@ -3664,6 +3688,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 20.0,
+          "spr": 10.0,
           "locked": false,
           "actions": [
             {
@@ -4372,6 +4402,12 @@
           "ip": 50.0
         },
         "to_call": 40.0,
+        "behind": {
+          "oop": 190.0,
+          "ip": 150.0
+        },
+        "pot_start": 20.0,
+        "spr": 10.0,
         "locked": false,
         "actions": [
           {
@@ -5332,6 +5368,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 20.0,
+          "spr": 10.0,
           "locked": false,
           "actions": [
             {
@@ -6040,6 +6082,12 @@
           "ip": 50.0
         },
         "to_call": 40.0,
+        "behind": {
+          "oop": 190.0,
+          "ip": 150.0
+        },
+        "pot_start": 20.0,
+        "spr": 10.0,
         "locked": false,
         "actions": [
           {
@@ -6990,6 +7038,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 20.0,
+          "spr": 10.0,
           "locked": false,
           "actions": [
             {
@@ -7790,6 +7844,12 @@
           "ip": 0.0
         },
         "to_call": 10.0,
+        "behind": {
+          "oop": 190.0,
+          "ip": 200.0
+        },
+        "pot_start": 20.0,
+        "spr": 10.0,
         "locked": false,
         "actions": [
           {

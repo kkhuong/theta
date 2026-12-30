@@ -853,7 +853,32 @@
         "seats": [
           "SB",
           "BB"
-        ]
+        ],
+        "table": {
+          "stacks": [
+            19.5,
+            19.0
+          ],
+          "bets": [
+            0.5,
+            1.0
+          ],
+          "folded": [
+            false,
+            false
+          ],
+          "all_in": [
+            false,
+            false
+          ],
+          "pot": 1.5,
+          "bet": 1.0,
+          "then": "decision",
+          "to_call": 0.5,
+          "still_to_act": [
+            1
+          ]
+        }
       },
       "text": [
         "All-in 20bb 10.0%, Raise to 2bb 40.0%, Fold 50.0%"

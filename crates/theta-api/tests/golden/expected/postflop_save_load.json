@@ -152,6 +152,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 100.0,
+          "spr": 2.0,
           "locked": false,
           "actions": [
             {
@@ -611,6 +617,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 100.0,
+          "spr": 2.0,
           "locked": false,
           "actions": [
             {
@@ -900,6 +912,12 @@
           "ip": 0.0
         },
         "to_call": 50.0,
+        "behind": {
+          "oop": 150.0,
+          "ip": 200.0
+        },
+        "pot_start": 100.0,
+        "spr": 2.0,
         "locked": false,
         "actions": [
           {
@@ -1578,6 +1596,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 100.0,
+          "spr": 2.0,
           "locked": false,
           "actions": [
             {
@@ -1877,6 +1901,12 @@
           "ip": 0.0
         },
         "to_call": 0.0,
+        "behind": {
+          "oop": 200.0,
+          "ip": 200.0
+        },
+        "pot_start": 100.0,
+        "spr": 2.0,
         "locked": false,
         "actions": [
           {
@@ -2349,6 +2379,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 200.0,
+            "ip": 200.0
+          },
+          "pot_start": 100.0,
+          "spr": 2.0,
           "locked": false,
           "actions": [
             {

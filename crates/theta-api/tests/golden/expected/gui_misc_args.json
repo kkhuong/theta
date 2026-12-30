@@ -859,6 +859,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
+          "pot_start": 10.0,
+          "spr": 2.0,
           "locked": false,
           "actions": [
             {

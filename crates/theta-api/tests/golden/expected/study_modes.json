@@ -134,6 +134,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 60.0,
+            "ip": 60.0
+          },
+          "pot_start": 20.0,
+          "spr": 3.0,
           "locked": false,
           "actions": [
             {
@@ -1062,6 +1068,12 @@
             "ip": 0.0
           },
           "to_call": 0.0,
+          "behind": {
+            "oop": 60.0,
+            "ip": 60.0
+          },
+          "pot_start": 20.0,
+          "spr": 3.0,
           "locked": false,
           "actions": [
             {
