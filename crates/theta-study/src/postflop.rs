@@ -1330,7 +1330,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                 Ok(o) if o.json["base"]["solved"] == true && o.json["target"]["solved"] == true => {
                     // Parts as shares of the starting pot, so flops (and reports) add up; under a payout model of what it is worth in prizes, as the
                     // parts are.
-                    let pot = root["pot_value"].as_f64().or(spot["pot"].as_f64()).unwrap_or(1.0).max(1e-9);
+                    let pot = root["pot_value"].as_f64().or(spot["pot"].as_f64()).unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
                     let mut lines = o.json["lines"].clone();
                     for l in lines.as_array_mut().into_iter().flatten() {
                         for key in ["parts", "bet_parts"] {

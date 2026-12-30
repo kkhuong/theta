@@ -46,6 +46,7 @@ pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;
 pub mod spots;
+pub(crate) mod tolerances;
 /// The spike guard's arguments, JSON and text (theta-postflop `convergence`).
 pub mod spike_guard;
 /// The settled-root check's argument and JSON (theta-postflop `settle`).
