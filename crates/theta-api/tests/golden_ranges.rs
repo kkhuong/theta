@@ -233,9 +233,9 @@ fn card_texts_parse_as_before() {
         let core_set = theta_preflop::cards::parse_cards(s);
         let core_board = theta_preflop::cards::Board::parse(s).map(|b| b.streets);
         let pf_card = theta_postflop::cards::parse_card(s);
-        let pf_board = theta_postflop::cards::parse_board(s);
+        let pf_board = theta_postflop::cards::parse_board(s).map_err(String::from);
         let mw_card = theta_postflop::cards::parse_card(s);
-        let mw_board = theta_postflop::cards::parse_board(s);
+        let mw_board = theta_postflop::cards::parse_board(s).map_err(String::from);
         let _ = writeln!(
             out,
             "{}\tcore {:?} {:?} {:?}\tpostflop {:?} {:?}\tmultiway {:?} {:?}",
