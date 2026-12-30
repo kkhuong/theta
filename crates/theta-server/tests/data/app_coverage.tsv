@@ -21,7 +21,8 @@ nash.big_blind	app	spot.js
 nash.small_blind	app	spot.js
 nash.ante	app	spot.js
 nash.ante_type	app	spot.js
-nash.rules	app	preflopsettings.js#rules
+nash.rules	app	amounts.js#rules
+nash.parts_of_a_chip	app	amounts.js#parts_of_a_chip
 nash.straddle	app	spot.js
 nash.splash	app	spot.js
 nash.skip_sb	app	spot.js
@@ -598,6 +599,7 @@ postflop_solve.table.table_stacks	app	payouts.js
 postflop_solve.table.seats	app	payouts.js
 postflop_solve.ante_type	app	amounts.js
 postflop_solve.rules	app	amounts.js#rules
+postflop_solve.parts_of_a_chip	app	amounts.js#parts_of_a_chip
 postflop_solve.table.moving_button	app	payouts.js
 postflop_solve.ante	app	amounts.js
 postflop_solve.mode	app	postflop.js
@@ -717,6 +719,7 @@ postflop_solve_multiway.big_blind	app	amounts.js
 postflop_solve_multiway.ante	app	amounts.js
 postflop_solve_multiway.ante_type	app	amounts.js
 postflop_solve_multiway.rules	app	amounts.js#rules
+postflop_solve_multiway.parts_of_a_chip	app	amounts.js#parts_of_a_chip
 postflop_solve_multiway.players	app	multiwaymodel.js
 postflop_solve_multiway.folded_invested	app	multiwaymodel.js
 postflop_solve_multiway.bets	app	multiwaymodel.js

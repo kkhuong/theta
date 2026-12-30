@@ -1,6 +1,5 @@
-//! The amounts of chips in a `nash` call and how finely its hand is counted ([`theta_preflop::grain`]): hundredths of a chip
-//! where they hold every amount, else 100 or 10,000 times finer. The one place that decides it for `nash`, live sessions,
-//! `tree_preview` and `hand_config`.
+//! The amounts of chips in a `nash` call and how finely its hand is counted ([`theta_preflop::grain`]). The one place that asks for
+//! it for `nash`, live sessions, `tree_preview` and `hand_config`.
 
 use super::*;
 use theta_preflop::grain::Grain;
@@ -50,10 +49,13 @@ fn sizes_of(text: &str, terms: impl Iterator<Item = (Unit, f64)>, big_blind: f64
     }
 }
 
-/// Whether hundredths of a chip cannot hold the amounts of this `nash` call: until 2026-12-24 it was solved with the nearest
-/// ones. The solve cache's key says so ([`crate::cache`]).
-pub(crate) fn finer_than_hundredths(args: &Value) -> bool {
-    NashArgs::deserialize(args).is_ok_and(|a| of_call(&a).iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
+/// How finely the hand of this `nash` call is counted (hundredths: of one that cannot be read), for the solve cache's key ([`crate::cache`]).
+pub(crate) fn grain_of_call(args: &Value) -> Grain {
+    NashArgs::deserialize(args).map_or(Grain::ONE, |a| counted(&a))
+}
+
+fn counted(a: &NashArgs) -> Grain {
+    a.parts_of_a_chip.unwrap_or_else(|| grain_of(&of_call(a), Some(a.big_blind), theta_preflop::compat::mode()))
 }
 
 /// Why no path of `paths` is `label`: `what` names it; with the path that is the same but for an amount written with fewer
@@ -79,7 +81,7 @@ pub(crate) fn not_found(what: &str, label: &str, paths: impl Iterator<Item = Str
 /// The grain of the call's hand, its table checked. Every way to a hand from `nash` arguments comes by here, so an ante that is not said is refused here.
 pub(super) fn grain(a: &NashArgs) -> Result<Grain, String> {
     theta_study::spots::blinds::ante_is_said(a.ante, a.ante_type, a.equity.raised_ante(), true)?;
-    let grain = grain_of(&of_call(a), theta_preflop::compat::mode());
+    let grain = counted(a);
     check_table(&a.stacks, a.big_blind, a.small_blind, a.ante.unwrap_or(0.0), a.splash, grain)?;
     Ok(grain)
 }

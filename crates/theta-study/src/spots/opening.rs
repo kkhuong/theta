@@ -417,11 +417,11 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     // What a solve again goes to where its call names no number (the app fills its form with it).
     let goal = spot.goal(None, None);
     out["target"] = json!({"accuracy_pct": goal.accuracy, "accuracy_of": spot.stops_by(), "max_iterations": goal.max, "from": goal.from});
-    out["spot"] = spot.kept.typed.as_ref().map_or(Value::Null, |a| a.said());
+    let mut settings = spot.kept.typed.as_ref().map_or(Value::Null, |a| a.said());
     // (Under chip EV the rules change nothing after the flop.)
-    if let Some(rules) = spot.kept.inputs.as_ref().and_then(|i| i.rules_of_payoffs()).and_then(crate::rules::of_a_file) {
-        out["spot"]["rules"] = rules;
-    }
+    let list = spot.kept.inputs.as_ref();
+    crate::rules::put_back(&mut settings, list.and_then(|i| i.rules_of_payoffs()), list.and_then(|i| i.grain()), super::icm::grain_of_call);
+    out["spot"] = settings;
     // (What the form shows where the call named no sizes.)
     if let Some(i) = &spot.kept.inputs {
         out["inputs"] = json!({"tree": i.tree_in_words()});

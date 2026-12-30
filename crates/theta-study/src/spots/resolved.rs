@@ -216,7 +216,7 @@ pub struct Hand {
 }
 
 pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
-    let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
+    let grain = Grain::of_parts(t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let Blinds { small: small_blind, big: big_blind, .. } = blinds;
     super::blinds::checked(small_blind, big_blind)?;
     if let Model::Fgs { .. } | Model::Continuation { .. } = &t.model {
@@ -540,6 +540,11 @@ impl Inputs {
         Ok((self.tree.config()?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
     }
 
+    /// How finely the table of the ends is counted; None: chip EV.
+    pub fn grain(&self) -> Option<Grain> {
+        self.payoffs.as_ref().and_then(|t| Grain::of_parts(t.parts_of_a_chip))
+    }
+
     /// The rules, where they change what the ends pay; None: chip EV.
     pub fn rules_of_payoffs(&self) -> Option<&str> {
         self.payoffs.as_ref().map(|_| self.rules.as_str())
@@ -675,7 +680,7 @@ mod tests {
     fn a_table_comes_back_from_its_words() {
         use theta_preflop::continuation::Options;
         use theta_preflop::mtt_de::MttMethod;
-        let grain = Grain::for_amounts(&[2.002]);
+        let grain = Grain::for_hand(&[2.002], None);
         assert_eq!(grain.per_chip(), 10_000);
         let ko = || Some(Prize::Progressive { bounties: vec![1.0, 2.0, 3.0], factor: 0.25 });
         let payouts = || vec![50.0, 30.0, 20.0];

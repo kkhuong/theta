@@ -291,6 +291,9 @@ pub struct NashArgs {
     #[serde(default, deserialize_with = "theta_study::rules::held_to")]
     #[allow(dead_code)]
     pub(super) rules: (),
+    /// How finely the hand is counted, where the call says it.
+    #[serde(default, deserialize_with = "theta_study::equity::parts_given")]
+    pub(super) parts_of_a_chip: Option<theta_preflop::grain::Grain>,
     #[serde(default)]
     pub(super) straddle: StraddleKind,
     /// Splash pot in chips: dead money nobody pays, in the main pot from the start.

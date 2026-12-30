@@ -83,6 +83,54 @@ pub struct PlayedHand<'a> {
     pub actions: &'a [Action],
 }
 
+/// A hand counted finer than hundredths whose stacks, blinds and ante are whole hundredths, as a history has it: in hundredths, as sites write them. The bets
+/// between two hundredths are written as the nearest, and the pots add up from what is written. None: it is in hundredths already, or its own
+/// amounts need more decimals ([`Writer::amount`]).
+pub struct InHundredths(HandSetup);
+
+impl InHundredths {
+    pub fn of(setup: &HandSetup) -> Option<InHundredths> {
+        let times = setup.grain.times();
+        let own = [&setup.big_blind, &setup.small_blind, &setup.ante, &setup.splash];
+        if setup.grain == Grain::ONE || setup.stacks.iter().chain(own).any(|x| x % times != 0) {
+            return None;
+        }
+        let mut coarse = setup.clone().with_grain(Grain::ONE);
+        coarse.stacks.iter_mut().chain([&mut coarse.big_blind, &mut coarse.small_blind, &mut coarse.ante, &mut coarse.splash]).for_each(|x| *x /= times);
+        // (Limits of the bets: the hand is played.)
+        coarse.caps = Default::default();
+        Some(InHundredths(coarse))
+    }
+
+    pub fn setup(&self) -> &HandSetup {
+        &self.0
+    }
+
+    /// The rake with its cap in hundredths.
+    pub fn rake(&self, rake: Rake, grain: Grain) -> Rake {
+        Rake { cap: Grain::ONE.units(grain.chips(rake.cap)), ..rake }
+    }
+
+    /// The hand's actions in hundredths: a call pays what the written bet asks.
+    pub fn actions(&self, actions: &[Action]) -> Result<Vec<Action>, String> {
+        let mut pos = Position::new(&self.0);
+        let mut out = Vec::with_capacity(actions.len());
+        for given in actions {
+            while pos.state.street < given.street {
+                pos = pos.next_street();
+            }
+            let amount = match given.kind {
+                ActionKind::Call if pos.actor == Some(given.player as usize) => pos.call().actions.last().map_or(0, |a| a.amount),
+                _ => Grain::ONE.units(given.grain.chips(given.amount)),
+            };
+            let action = Action { amount, grain: Grain::ONE, ..*given };
+            pos = apply(&pos, action)?;
+            out.push(action);
+        }
+        Ok(out)
+    }
+}
+
 const FOLDED_WHEN: [&str; 4] = [
     "before the Flop",
     "before the Turn",

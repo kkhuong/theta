@@ -141,9 +141,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         call.bunching = Some(json!("none"));
     }
     let mut settings = call.said();
-    if let Some(rules) = read.rules_of_payoffs().and_then(theta_study::rules::of_a_file) {
-        settings["rules"] = rules;
-    }
+    theta_study::rules::put_back(&mut settings, read.rules_of_payoffs(), read.grain(), multiway::grain_of_call);
     let (board, pot) = read.board_and_pot();
     // (As it was typed where that is still the list's folds, for the words of who folded and where the ranges came from.)
     let folds = match &read.bunching {

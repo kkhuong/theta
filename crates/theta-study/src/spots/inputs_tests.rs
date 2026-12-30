@@ -91,13 +91,13 @@ fn the_depth_of_the_next_hands_goes_by_everybody_at_the_table() {
     let equity = json!({"model": "fgs", "payouts": [50, 30], "depth_rules": "2,2,5;3,3,4;4,4,3;5,10,2"});
     for (n, by_rule) in [(2usize, 5), (3, 4), (4, 3), (5, 2)] {
         let table = TableArgs { table_stacks: Some(vec![200.0; n]), seats: Some([n - 1, 0]), ..Default::default() };
-        let (seated, _) = Payoffs::seat(&equity, &table, blinds, 10.0, 200.0, None).unwrap();
+        let (seated, _) = Payoffs::seat(&equity, &table, blinds, 10.0, 200.0, None, None).unwrap();
         let EquityModel::Fgs { depth, .. } = seated.model else { panic!("fgs") };
         assert_eq!(depth, by_rule, "{n} players");
     }
     // An amount that no count of the chips holds is refused by its name.
     let table = TableArgs { stacks: Some([200.0; 2]), other_stacks: vec![1e-9], ..Default::default() };
-    let e = Payoffs::seat(&json!({"model": "icm", "payouts": [50, 30]}), &table, blinds, 10.0, 200.0, None).err().unwrap();
+    let e = Payoffs::seat(&json!({"model": "icm", "payouts": [50, 30]}), &table, blinds, 10.0, 200.0, None, None).err().unwrap();
     assert!(e.contains("other_stacks") && e.contains("is less than"), "{e}");
 }
 

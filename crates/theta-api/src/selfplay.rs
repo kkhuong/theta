@@ -6,7 +6,7 @@
 
 use theta_hrc::HrcSave;
 use crate::Output;
-use theta_history::writer::{header_date, Format, PlayedHand, Writer};
+use theta_history::writer::{header_date, Format, InHundredths, PlayedHand, Writer};
 use theta_preflop::mc::playout::SelfPlay;
 use theta_preflop::mc::{Rng, Sampling};
 use theta_preflop::nash::EquityModel;
@@ -175,6 +175,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         }
     };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    let coarse = InHundredths::of(&solver.setup);
     let mut writer = Writer {
         format,
         next_hand: a.first_hand.unwrap_or((now / 1000) << 32),
@@ -183,8 +184,11 @@ pub fn run(a: Args) -> Result<Output, String> {
         postfix: Some(a.postfix),
         date: a.date.unwrap_or_else(|| header_date(now)),
         bounty,
-        rake,
-        grain: solver.setup.grain,
+        rake: match &coarse {
+            Some(c) => rake.map(|r| c.rake(r, solver.setup.grain)),
+            None => rake,
+        },
+        grain: coarse.as_ref().map_or(solver.setup.grain, |c| c.setup().grain),
     };
 
     // As HRC: ceil(hands / batch) files, the last one with what is left.
@@ -221,7 +225,9 @@ pub fn run(a: Args) -> Result<Output, String> {
         let mut text = String::new();
         for _ in 0..hands_of(file) {
             let hand = play.next_hand()?;
-            let played = PlayedHand { setup: &solver.setup, hands: &hand.hands, boards: &hand.boards, actions: &hand.actions };
+            let written = coarse.as_ref().map(|c| c.actions(&hand.actions)).transpose()?;
+            let (setup, actions) = coarse.as_ref().map_or((&solver.setup, &hand.actions), |c| (c.setup(), written.as_ref().unwrap_or(&hand.actions)));
+            let played = PlayedHand { setup, hands: &hand.hands, boards: &hand.boards, actions };
             writer.write_hand(&mut text, &played, file as i64)?;
         }
         Ok(text)

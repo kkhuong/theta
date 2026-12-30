@@ -103,8 +103,9 @@ the pot with the busted player's last chips.
 
 `rules` ("fixed", "hrc"): the rules it has to be solved by; a Theta that solves by the others refuses it. The settings of a file solved by others name them (saves.md).
 
-Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
-a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
+Amounts are chips; internally hundredths of a chip, or finer where the call's amounts or the big blind it names need it
+(USAGE.md, Conventions; a pot of 7.375 is 7.375). `parts_of_a_chip` (100, 10000, 1000000) says it
+instead; the settings of a file name it where its spot was counted otherwise than a new one is. An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
 bet and raise is `round_to` (one chip unless given), or `min_bet`, rounded up to a multiple of `round_to`. Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next

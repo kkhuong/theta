@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
+use theta_preflop::grain::Grain;
 use theta_runtime::compat;
 
 /// `rules` of a call: nothing to keep, as it is this program's, or an error (`#[serde(default, deserialize_with = "..")]`).
@@ -23,6 +24,16 @@ pub fn held_to<'de, D: Deserializer<'de>>(d: D) -> Result<(), D::Error> {
 /// What the settings a file gives back say as `rules`: nothing where this program solves by the file's.
 pub fn of_a_file(rules: &str) -> Option<Value> {
     (rules != compat::name()).then(|| json!(rules))
+}
+
+/// Into the settings of a spot that a file gives back: how it was solved where a new call of them would be solved otherwise, its rules and how finely it
+/// was counted (`solved`; `new`: a new call's). Under chip EV between two players there is neither.
+pub fn put_back(settings: &mut Value, rules: Option<&str>, solved: Option<Grain>, new: impl Fn(&Value) -> Grain) {
+    let parts = solved.and_then(|g| crate::equity::parts_of_a_file(g, new(settings)));
+    let said = [("rules", rules.and_then(of_a_file)), ("parts_of_a_chip", parts)];
+    if let Some(m) = settings.as_object_mut() {
+        m.extend(said.into_iter().filter_map(|(k, v)| Some((k.to_string(), v?))));
+    }
 }
 
 pub fn schema() -> Value {

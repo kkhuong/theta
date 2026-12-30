@@ -36,6 +36,9 @@ pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value)
     (a["ante"], a["ante_type"]) = (json!(t.ante.bb), json!(t.ante.ante_type()));
     payoffs(d, &behind, two, &mut a)?;
     a["bunching"] = folded(d, e)?;
+    // As every record of the recipe: what the amounts need, not what a new hand of the program gets by its big blind.
+    let grain = if two { theta_study::spots::icm::grain_of_amounts(&a) } else { crate::postflop::multiway::grain_of_amounts(&a) };
+    a["parts_of_a_chip"] = json!(grain.per_chip());
     Ok((if two { "postflop_solve" } else { "postflop_solve_multiway" }, a))
 }
 

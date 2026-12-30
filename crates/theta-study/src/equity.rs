@@ -415,13 +415,29 @@ pub fn amount(name: &str, chips: f64, grain: Grain) -> Result<i64, String> {
     Ok(grain.units(chips))
 }
 
-/// The grain of a hand with these amounts of chips: hundredths where they hold every one, else the finer count that does
-/// ([`Grain::for_amounts`]). HRC mode counts hundredths, as HRC does.
-pub fn grain_of(amounts: &[(String, f64)], compat: theta_preflop::betting::Compat) -> Grain {
+/// The grain of a new hand with these amounts of chips and this big blind (None: nobody named one), [`Grain::for_hand`]. HRC mode counts hundredths, as HRC does.
+pub fn grain_of(amounts: &[(String, f64)], big_blind: Option<f64>, compat: theta_preflop::betting::Compat) -> Grain {
     if compat.is_hrc() {
         return Grain::ONE;
     }
-    Grain::for_amounts(&amounts.iter().map(|a| a.1).filter(|x| x.is_finite()).collect::<Vec<_>>())
+    let big_blind = big_blind.filter(|b| b.is_finite() && *b > 0.0);
+    Grain::for_hand(&amounts.iter().map(|a| a.1).filter(|x| x.is_finite()).collect::<Vec<_>>(), big_blind)
+}
+
+/// `parts_of_a_chip` of a call: how finely its hand is counted, instead of a new hand's choice ([`grain_of`]). A file's hand is solved again so.
+pub fn parts_given<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Grain>, D::Error> {
+    let Some(parts) = Option::<i64>::deserialize(d)? else { return Ok(None) };
+    Grain::of_parts(parts).map(Some).ok_or_else(|| serde::de::Error::custom(format!("parts_of_a_chip {parts}: 100, 10000 or 1000000")))
+}
+
+/// What the settings that a file gives back say as `parts_of_a_chip`: nothing where a new hand of them (`new`) is counted as the file's (`solved`).
+pub fn parts_of_a_file(solved: Grain, new: Grain) -> Option<Value> {
+    (solved != new).then(|| solved.per_chip().into())
+}
+
+pub fn parts_schema() -> Value {
+    let smallest = theta_preflop::grain::SMALLEST_OF_BIG_BLIND;
+    serde_json::json!({"type": "integer", "enum": Grain::ALL.map(Grain::per_chip), "description": format!("How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most {smallest} of the big blind (HRC mode: always 100). The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was.")})
 }
 
 /// The amounts of a table by name, as the checks and the warnings call them.

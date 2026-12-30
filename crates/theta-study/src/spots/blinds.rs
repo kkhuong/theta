@@ -151,6 +151,7 @@ pub fn checked(small: f64, big: f64) -> Result<(), String> {
 pub fn schema(properties: &mut Value) {
     let d = &crate::defaults::TODAY;
     properties["rules"] = crate::rules::schema();
+    properties["parts_of_a_chip"] = crate::equity::parts_schema();
     properties["small_blind"] = json!({"type": "number", "minimum": 0, "description": format!("The small blind, in the spot's chips (default {}; half the big blind where only that is given).", d.small_blind)});
     properties["big_blind"] = json!({"type": "number", "exclusiveMinimum": 0, "description": format!("The big blind, in the spot's chips (default {}): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it.", d.big_blind)});
     properties["ante"] = json!({"type": "number", "minimum": 0, "description": "The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and may be left out there by a call that saves nothing (such an answer is not kept in the solve cache). Every file says it, so a call that saves needs it. fgs and continuation play the next hands with it: there it has to be given."});

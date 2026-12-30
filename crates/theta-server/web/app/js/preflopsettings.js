@@ -9,6 +9,7 @@
 //   contextOf(args, engine)            the context of a request (also of a saved one)
 //   applySettings(args, engine, more, opts)   puts the changed settings into nash arguments; throws the first mistake
 //   notSampledOn(args)                     why the hand cannot be sampled on ('' when it can): its flop values are not kept
+import { ofTheFile } from './amounts.js';
 import { changedOf, readSettings, sendSettings } from './advancedmodel.js';
 
 export const PREFLOP_GROUPS = [
@@ -127,7 +128,7 @@ export function contextOf(args, engine) {
 
 /** Puts the changed settings of a form into its nash arguments. */
 export function applySettings(args, engine, more, { unit = 'bb', chips = 100 } = {}) {
-  if (more?.rules) args.rules = more.rules;
+  Object.assign(args, ofTheFile(more));
   return sendSettings(preflopSettings({ unit, chips }), { ...(more || {}), ...contextOf(args, engine) }, args);
 }
 
@@ -136,8 +137,7 @@ export function moreFrom(args, { unit = 'bb', chips = args.big_blind || 100 } = 
   const list = preflopSettings({ unit, chips });
   const all = readSettings(list, args);
   const ctx = { ...all, ...contextOf(args, args.engine || 'enumerated') };
-  // (`rules`: amounts.js AMOUNTS.)
-  return { ...Object.fromEntries(changedOf(list, ctx).map((s) => [s.key, all[s.key]])), ...(args.rules ? { rules: args.rules } : {}) };
+  return { ...Object.fromEntries(changedOf(list, ctx).map((s) => [s.key, all[s.key]])), ...ofTheFile(args) };
 }
 
 /** Flop values are made while the hand is solved and not kept: such a hand is solved in one go, not sampled on. */

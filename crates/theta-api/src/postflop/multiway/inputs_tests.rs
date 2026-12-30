@@ -50,7 +50,7 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
     let v = json!({"board": "Kh9h5d2d", "pot": 30.5, "small_blind": 1.5, "big_blind": 3, "ante": 2, "ante_type": "bb_blind_first", "bets": bets, "cap": 2, "allin_threshold": 0.3, "round_to": 0.25, "moving_button": true,
         "caps": {"max_bet": 38, "max_bet_total": 45, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 2.5},
         "players": [{"name": "a", "stack": 20, "range": "QdQc", "seat": 2, "invested": 10}, {"name": "b", "stack": 35, "range": "JdJc", "seat": 3, "invested": 9.5, "sit_out": true}, {"name": "c", "stack": 60, "range": "TdTc", "seat": 0, "invested": 8, "bets": {"bet": [40]}}],
-        "table_stacks": [60, 41, 20, 35],
+        "table_stacks": [60, 41, 20, 35], "parts_of_a_chip": 100,
         "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_3way": 1, "bounty": {"type": "knockout", "amount": 7}, "next_level": {"at_depth": 1, "big_blind": 6, "small_blind": 2, "ante": 4}},
         "bunching": {"folded": [{"seat": "HJ", "range": "AA:0.5"}], "method": "marginal", "counting": {"groups": 1}}});
     let by_hand = json!({

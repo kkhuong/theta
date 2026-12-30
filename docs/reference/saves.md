@@ -27,7 +27,7 @@ files and the settings beside a `.cfr` still hold the call: "Not done yet".) The
 | `.theta`, two players | reduced or full (`isomorphic`), `dead_rivers`, `storage` (since 2026-12-25), `averaging`, iterations, precision; the settings with the bunching method | `theta-postflop/src/save.rs` (`Index::built` reads it back) | `theta-study/src/spots/opening.rs`, for `postflop_load`, spots set aside, ladders, the solve cache |
 | `.theta`, three or more | `players`, `isomorphic`, `compressed`, `algorithm`, iterations, `suit_twins`; the settings | `theta-postflop/src/multiway/save.rs` | `theta-api/src/postflop/multiway.rs` (`load`) |
 | `.theta`, before the flop | what the hand is built from (`inputs`), its tree and every number | `theta-save` | `theta-save/src/native.rs`, `theta-hrc/src/lib.rs` (`solver`) |
-| `.hrcz` | HRC's settings, tree and every number; what they leave out is the program's of the day (its rules, the way tournament ICM is computed) | `theta-hrc` | `theta-hrc` |
+| `.hrcz` | HRC's settings, tree and every number, a hand typed in big blinds in chips a hundred times larger (`handdata.chipScale`, which HRC does not know: it shows big blind 100 for 1); what they leave out is the program's of the day (its rules, the way tournament ICM is computed) | `theta-hrc` | `theta-hrc` |
 | `.cfr` | **parked: neither opened nor saved by any operation** ([cfr-parked.md](cfr-parked.md)); what this page says of it holds for the code behind. The layout of Pio's files: strategies only, no regrets; the settings lie beside it (`.cfr.theta.json`) | `theta-pio` | `load_tree`, always f32 on the CPU |
 | a report | **parked** ([reports-parked.md](reports-parked.md)); what this page says of report files holds for the code behind |
 
