@@ -323,7 +323,12 @@ pub(super) mod tests {
     /// Every amount says how finely the hand is counted; but a rake's cap of a million chips and more, which is no cap.
     #[test]
     fn every_amount_is_looked_at() {
-        let finer = |more: Value| grain_of_call(&call(more)) != Grain::ONE;
+        // (In Theta's own mode: HRC's counts hundredths whatever the amounts.)
+        let finer = |more: Value| {
+            let c = typed(more);
+            let looked_at = amounts(&c, &c.equity().unwrap()).unwrap();
+            theta_study::equity::grain_of(&looked_at, None, theta_preflop::compat::Compat::Fixed) != Grain::ONE
+        };
         let capped = |cap: f64| json!({"fraction": 0.05, "cap": cap});
         let raised = |big: f64| json!({"equity": {"model": "fgs", "payouts": [5, 3], "next_level": {"at_depth": 1, "big_blind": big, "small_blind": 1, "ante": 1}}});
         for more in [json!({}), json!({"rake": capped(2.0)}), json!({"rake": capped(2e6 + 0.125)}), json!({"equity": {"model": "chip_ev", "rake": capped(2e6 + 0.125)}}), raised(2e6)] {
