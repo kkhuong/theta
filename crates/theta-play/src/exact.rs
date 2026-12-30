@@ -107,7 +107,9 @@ impl ExactGame {
         }
         let _ = (bets, raises);
         // Whole chips, three bets and raises a street.
-        let tree = plain(root.board().to_vec(), root.pot() as f64, root.stacks[0].min(root.stacks[1]) as f64, sizes, 3, 1.0);
+        let mut tree = plain(root.board().to_vec(), root.pot() as f64, root.stacks[0].min(root.stacks[1]) as f64, sizes, 3, 1.0);
+        // The table's own rule (`rules::Table::legal`): no bet below a big blind, no raise below the last one.
+        tree.caps.min_bet = Some(root.structure.big_blind as f64);
         let ranges = [Range(ranges[oop_seat].to_vec()), Range(ranges[other(oop_seat)].to_vec())];
         let game = Spot { tree, ranges, rake: None }.game(Default::default(), None)?;
         Ok(ExactGame { game, oop_seat })

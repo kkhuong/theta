@@ -167,9 +167,16 @@ eq('chip EV', limitArgs(spotForm({}, {})), {});
 }
 eq('raises alone: a bet and that many', [spotForm({}, solveSpotFields({ ...chips, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields({ ...chips, cap: 3, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields(chips).fields).cap], [2, 3, 4]);
 // A cash game's rake and every bet limit of the solve go along to the flop.
-const cash = { ...args, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
+const cash = { ...args, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 200 } };
 const cashForm = spotForm({}, flopSpotFields({ ...line, args: cash }).fields);
-eq('rake and bet limits', [limitArgs(cashForm).rake, limitArgs(cashForm).caps, cashForm.maxBetTotal], [{ fraction: 0.05, cap: 300 }, { max_bet: 5000, max_raises_per_street: 3, bet_increment: 50, min_bet: 100 }, 8000]);
+eq('rake and bet limits', [limitArgs(cashForm).rake, limitArgs(cashForm).caps, cashForm.maxBetTotal], [{ fraction: 0.05, cap: 300 }, { max_bet: 5000, max_raises_per_street: 3, bet_increment: 50, min_bet: 200 }, 8000]);
+// The smallest bet is the big blind, which the server takes by itself: only a larger one of the game's own is asked for and sent.
+{
+  const from = (more) => limitArgs(spotForm({}, solveSpotFields({ ...chips, big_blind: 100, ...more }).fields)).caps?.min_bet;
+  eq('smallest bet of a spot', [from({}), from({ caps: { min_bet: 100 } }), from({ caps: { min_bet: 'none' } }), from({ caps: { min_bet: 50 } }), from({ caps: { min_bet: 250 } })], [undefined, undefined, undefined, undefined, 250]);
+  const to = (straddle) => limitArgs(spotForm({}, flopSpotFields({ ...line, args: { ...args, straddle } }).fields)).caps?.min_bet;
+  eq('smallest bet after a straddle', ['off', 'single', 'double'].map(to), [undefined, 2 * args.big_blind, 4 * args.big_blind]);
+}
 const pko = flopSpotFields({ ...line, args: { ...args, equity: { ...equity, bounty: { type: 'knockout', amount: 5 } } } });
 for (const [straddle, model] of [['off', 'fgs'], ['single', undefined], ['button', undefined]]) {
   const s = flopSpotFields({ ...line, args: { ...args, straddle } });

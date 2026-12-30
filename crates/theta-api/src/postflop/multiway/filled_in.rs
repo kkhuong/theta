@@ -26,7 +26,7 @@ pub(super) fn amounts(call: &Call, equity: &EquityArgs) -> Result<Vec<(String, f
         add(&format!("folded_invested[{i}]"), Some(*x));
     }
     if let Some(c) = &call.caps {
-        for (k, v) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.min_bet)] {
+        for (k, v) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.smallest_bet())] {
             add(&format!("caps.{k}"), v);
         }
     }
@@ -112,7 +112,9 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let steps = [call.round_to, call.caps.as_ref().and_then(|c| c.bet_increment)];
     let parts = if tournament { 1 } else { parts_of_steps(steps, &given, grain) };
     let count = grain.per_chip() * parts;
-    let unheld: Vec<_> = given.into_iter().filter(|(_, x)| parts == 1 || !whole(x * count as f64)).collect();
+    // (Of a smallest bet that is the big blind nothing is said: nobody typed it.)
+    let big = call.blinds()?.big;
+    let unheld: Vec<_> = given.into_iter().filter(|(name, x)| (parts == 1 || !whole(x * count as f64)) && !(name == "caps.min_bet" && *x == big)).collect();
     let mut warnings = theta_study::equity::rounding_warnings(&unheld, grain);
     let units = |chips: f64| if parts == 1 { grain.units(chips) } else { (chips * count as f64).round() as i64 };
     let n = players.len();
@@ -170,7 +172,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         max_bet_total: caps_v.max_bet_total.map(units),
         max_raises: caps_v.max_raises_per_street,
         bet_increment: caps_v.bet_increment.map(units),
-        min_bet: caps_v.min_bet.map(units),
+        min_bet: caps_v.smallest_bet().map(units),
     };
     let cfg = TreeConfig {
         board,

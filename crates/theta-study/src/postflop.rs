@@ -1080,6 +1080,8 @@ fn report_spot(a: &ReportArgs) -> Result<Value, String> {
     if !lead.trim().is_empty() {
         with_lead_raise(&mut spot["bets"], lead.trim());
     }
+    // (Here already, so that the report says it.)
+    crate::spots::min_bet::fill(&mut spot)?;
     Ok(spot)
 }
 

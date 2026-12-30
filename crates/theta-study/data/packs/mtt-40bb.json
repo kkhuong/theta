@@ -11,6 +11,8 @@
    "args": {
     "bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 40, "method": "marginal", "by_default": true},
     "pot": 6.1,
+    "small_blind": 0.5,
+    "big_blind": 1,
     "ante": 0.125,
     "ante_type": "regular",
     "stack": 37.7,
@@ -40,6 +42,8 @@
    "args": {
     "bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 40, "method": "marginal", "by_default": true},
     "pot": 19.9,
+    "small_blind": 0.5,
+    "big_blind": 1,
     "ante": 0.125,
     "ante_type": "regular",
     "stack": 30.8,

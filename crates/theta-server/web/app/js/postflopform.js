@@ -9,7 +9,7 @@
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
 import { APP, SOLVER } from './defaults.js';
-import { AMOUNTS, blindFields, blindOf, exact, stepOf } from './amounts.js';
+import { AMOUNTS, blindFields, blindOf, exact, hasMinBet, ownMinBet, stepOf } from './amounts.js';
 import { cashGame, capField } from './cashgames.js';
 import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, stacksOf } from './payouts.js';
 import { POSITIONS, SEATS, afterFlop, seatOf } from './positions.js';
@@ -278,17 +278,22 @@ function rakeFields(rake, bigBlind) {
 }
 
 /** The form's bet limits from { max_bet, max_raises_per_street, bet_increment, min_bet } in chips. */
-function limitFields(limits, bigBlind) {
+function limitFields(limits, bigBlind, big) {
   const one = (k) => { const x = limits?.[k]; return Array.isArray(x) ? x[0] : x; };
-  return { maxBet: inBb(one('max_bet'), bigBlind), maxRaises: one('max_raises_per_street'), increment: inBb(one('bet_increment'), bigBlind), minBet: inBb(one('min_bet'), bigBlind) };
+  return { maxBet: inBb(one('max_bet'), bigBlind), maxRaises: one('max_raises_per_street'), increment: inBb(one('bet_increment'), bigBlind), minBet: ownMinBet(one('min_bet'), big) };
 }
+
+/** A straddle in big blinds: the last blind, below which nobody bets after the flop either. */
+const STRADDLES = { single: 2, button: 2, double: 4 };
 
 /** A preflop solve's rake and bet limits as form fields of the flop it leads to, 2-way and 3-way: the limits of the solve's own
  *  postflop tree, else the preflop tree's. */
 export function handLimits(args) {
   const limits = Object.fromEntries(['max_bet', 'max_bet_total', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));
   const total = [].concat(limits.max_bet_total ?? [])[0];
-  return { ...rakeFields(args.equity?.rake, 1), ...limitFields(limits, 1), ...(total > 0 ? { maxBetTotal: total } : {}) };
+  const last = (STRADDLES[args.straddle] ?? 1) * args.big_blind;
+  limits.min_bet = Math.max([].concat(limits.min_bet ?? [])[0] ?? 0, last || 0);
+  return { ...rakeFields(args.equity?.rake, 1), ...limitFields(limits, 1, args.big_blind), ...(total > 0 ? { maxBetTotal: total } : {}) };
 }
 
 /** The hand's blinds and ante, and the step of its bets: the hand's own (a cash game's $1), else the default for its big blind. */
@@ -355,7 +360,7 @@ export function solveSpotFields(s, big = 1, amounts = undefined, tree = null) {
       bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st, tree)])),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? tree?.bets_and_raises_per_street ?? SOLVER.sizes.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? tree?.bets_and_raises_per_street ?? SOLVER.sizes.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1, s.big_blind ?? big), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }
@@ -401,7 +406,7 @@ export function limitArgs(f) {
     max_bet: numberIn(f.maxBet) || dollars(game?.maxBet),
     max_raises_per_street: numberIn(f.maxRaises) >= 0 && numberIn(f.maxRaises) != null ? Math.round(numberIn(f.maxRaises)) : game?.maxRaises,
     bet_increment: numberIn(f.increment) || dollars(game?.increment),
-    min_bet: numberIn(f.minBet) || dollars(game?.minBet),
+    min_bet: (hasMinBet(f) && numberIn(f.minBet)) || dollars(game?.minBet),
   };
   for (const k of Object.keys(caps)) if (caps[k] == null) delete caps[k];
   if (Object.keys(caps).length) out.caps = caps;

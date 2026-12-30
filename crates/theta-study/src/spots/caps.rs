@@ -42,7 +42,7 @@ pub(super) fn apply_caps(e: &mut Engine, a: &SolveArgs) {
             max_bet_total: c.max_bet_total,
             max_raises: c.max_raises_per_street,
             bet_increment: c.bet_increment,
-            min_bet: c.min_bet,
+            min_bet: c.smallest_bet(),
         });
     }
 }

@@ -107,7 +107,8 @@ pub fn model_lock_bytes(
     args: &Value,
     player: usize,
 ) -> Result<theta_postflop::estimate::ModelLockBytes, String> {
-    let a: SolveArgs = crate::parse(args)?;
+    // (With what a solve of them fills in: another smallest bet is another tree.)
+    let a: SolveArgs = crate::parse(&with_presets(args)?)?;
     let mut e = Engine::new();
     set_up_tree(&mut e, &a, true)?;
     let est = e.estimate(1, 1.0)?;

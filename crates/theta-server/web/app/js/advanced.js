@@ -11,7 +11,7 @@
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
 import { h, select, button } from './ui.js';
-import { changedOf, defaultsOf, idleOf, isChanged, menuOf, problemOf, reasonOff } from './advancedmodel.js';
+import { changedOf, defaultsOf, idleOf, isChanged, isThere, menuOf, problemOf, reasonOff } from './advancedmodel.js';
 
 /** Sections opened on this page visit stay open when a form is drawn again. */
 const opened = new Set();
@@ -43,14 +43,14 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
     const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let any = false;
     const f = form();
-    const offer = fields.filter((x) => !tucked(x.s, f));
+    const offer = fields.filter((x) => isThere(x.s, f) && !tucked(x.s, f));
     const idle = offer.filter((x) => reasonOff(x.s, f) && !isChanged(x.s, f));
     const away = new Set(!all && !words.length && idle.length > 5 && idle.length * 2 >= offer.length ? idle : []);
     rest.hidden = !away.size;
     rest.textContent = `Show ${away.size} without effect here`;
     for (const p of parts) {
       let here = false;
-      for (const x of p.list) { const on = words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x))); x.el.hidden = !on; here ||= on; }
+      for (const x of p.list) { const on = isThere(x.s, f) && words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x))); x.el.hidden = !on; here ||= on; }
       p.el.hidden = !here;
       any ||= here;
     }

@@ -138,7 +138,11 @@ export function requestOf(form) {
   if (early && foldedPut.length) args.folded_invested = foldedPut;
   if (f.locks?.length) args.locks = f.locks;
   const out = sayBlinds(f, sendSettings(MULTIWAY_SETTINGS, f, args));
-  if (early && f.blindsOf === 'nobody' && out.small_blind === 0.5 && out.big_blind === 1) { delete out.small_blind; delete out.big_blind; }
+  if (early && f.blindsOf === 'nobody' && out.small_blind === 0.5 && out.big_blind === 1) {
+    delete out.small_blind; delete out.big_blind;
+    // (Its bets keep to the big blind all the same.)
+    out.caps = { min_bet: 1, ...out.caps };
+  }
   return out;
 }
 
