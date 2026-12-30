@@ -26,7 +26,7 @@ pub(super) fn amounts(call: &Call, equity: &EquityArgs) -> Result<Vec<(String, f
         add(&format!("folded_invested[{i}]"), Some(*x));
     }
     if let Some(c) = &call.caps {
-        for (k, v) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.min_bet)] {
+        for (k, v) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.smallest_bet())] {
             add(&format!("caps.{k}"), v);
         }
     }
@@ -164,7 +164,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         max_bet_total: caps_v.max_bet_total.map(units),
         max_raises: caps_v.max_raises_per_street,
         bet_increment: caps_v.bet_increment.map(units),
-        min_bet: caps_v.min_bet.map(units),
+        min_bet: caps_v.smallest_bet().map(units),
     };
     let cfg = TreeConfig {
         board,

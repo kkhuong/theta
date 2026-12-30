@@ -108,7 +108,7 @@ impl Inputs {
         t.stacks = call.players.iter().map(|p| p.stack).collect();
         t.chip_unit = call.round_to.unwrap_or(t.chip_unit);
         if let Some(c) = &call.caps {
-            (t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet) = (c.max_bet, c.max_bet_total, c.bet_increment, c.min_bet);
+            (t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet) = (c.max_bet, c.max_bet_total, c.bet_increment, c.smallest_bet());
         }
         if let (Some(r), Some(typed)) = (&mut self.rake, call.capped_at()) {
             r.cap = r.cap.map(|_| typed);

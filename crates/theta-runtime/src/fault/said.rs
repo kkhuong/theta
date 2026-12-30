@@ -143,6 +143,10 @@ pub fn ante(field: &str) -> Fault {
     .field(field)
 }
 
+pub fn min_bet() -> Fault {
+    say(Code::Blinds, "The smallest bet is less than a big blind.", "The smallest bet in no-limit hold'em is one big blind: leave it blank, or enter a larger one.").field("caps.min_bet")
+}
+
 pub fn blinds(field: &str) -> Fault {
     say(
         Code::Blinds,

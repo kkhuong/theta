@@ -50,6 +50,7 @@ pub use saving::{save, save_schema};
 mod aside;
 use aside::{make_room, Aside};
 mod caps;
+pub mod min_bet;
 mod contents;
 pub use contents::unread;
 use contents::{Kept, Target};
@@ -835,8 +836,16 @@ pub struct CapsArgs {
     pub max_raises_per_street: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bet_increment: Option<f64>,
+    /// Not given: one big blind (`min_bet::fill`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_bet: Option<f64>,
+    pub min_bet: Option<min_bet::MinBet>,
+}
+
+impl CapsArgs {
+    /// The smallest bet, chips.
+    pub fn smallest_bet(&self) -> Option<f64> {
+        self.min_bet.and_then(min_bet::MinBet::chips)
+    }
 }
 
 fn sizes_schema(what: &str) -> Value {
@@ -900,7 +909,7 @@ pub fn solve_schema() -> Value {
                                     "max_bet_total": {"type": "number", "description": "Largest total a player may bet on a street."},
                                     "max_raises_per_street": {"type": "integer", "description": "Raises after the opening bet on each street."},
                                     "bet_increment": {"type": "number", "description": "Bet and raise totals are multiples of this, in chips."},
-                                    "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
+                                    "min_bet": min_bet::schema()}},
             "bunching": bunching::schema(),
             "seats": bunching::seats_schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
@@ -1344,7 +1353,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if !head_start.is_null() {
         run["head_start"] = head_start;
     }
-    let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
+    let mut tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
+    if let Some(x) = a.caps.as_ref().and_then(CapsArgs::smallest_bet) {
+        tree["smallest_bet"] = json!(x);
+    }
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
     if quick && run.get("spike_guard").is_none() {
         spot.fast_run = Some(FastRun { question: fast_question(a), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned(), bunching: run["bunching"].clone() });
@@ -1391,9 +1403,10 @@ fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Fills rake and caps from a cash preset (`cash`), where the arguments do not give them.
+/// Fills in the smallest bet ([`min_bet::fill`]), then rake and caps from a cash preset (`cash`), where the arguments do not give them.
 pub fn with_cash(args: &Value) -> Result<Value, String> {
     let mut args = args.clone();
+    min_bet::fill(&mut args)?;
     if let Some(name) = args.get("cash").and_then(Value::as_str).map(String::from) {
         crate::cash::require(&name)?.apply_postflop(&mut args);
     }
@@ -1813,6 +1826,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
         m.insert("saved".into(), saved);
     }
     let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    if let Some(x) = info["tree"]["smallest_bet"].as_f64() {
+        text.push_str(&format!("\n{}", min_bet::in_words(x)));
+    }
     // A storage other than f32 (spots::storage): which and why.
     let est = &info["run"]["estimate"];
     if let Some(st) = est["storage"].as_str().filter(|st| *st != "f32") {
