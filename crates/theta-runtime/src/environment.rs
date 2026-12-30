@@ -473,9 +473,14 @@ fn unknown(set: impl Iterator<Item = OsString>) -> Vec<String> {
     v
 }
 
+/// The `THETA_` names set here that no row has: what [`start`] tells of. (A test that compares all a program says starts it without them.)
+pub fn strangers() -> Vec<String> {
+    unknown(std::env::vars_os().map(|(n, _)| n))
+}
+
 /// For the first lines of a program's `main`: tells of the `THETA_` names no row has, and ends the program where a value cannot be read.
 pub fn start() {
-    for name in unknown(std::env::vars_os().map(|(n, _)| n)) {
+    for name in strangers() {
         eprintln!("theta: {name} is set, but no setting of Theta has that name (docs/reference/environment.md lists them)");
     }
     let wrong: Vec<String> = TABLE.iter().filter_map(|r| r.check().err()).collect();

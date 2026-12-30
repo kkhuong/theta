@@ -13,7 +13,11 @@ struct Client {
 
 impl Client {
     fn start() -> Client {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
+        let mut program = Command::new(env!("CARGO_BIN_EXE_theta-website"));
+        for name in theta_runtime::environment::strangers() {
+            program.env_remove(name);
+        }
+        let mut child = program
             .arg("mcp")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
