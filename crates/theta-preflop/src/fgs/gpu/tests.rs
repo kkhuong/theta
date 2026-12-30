@@ -110,7 +110,7 @@ fn cubecl_matches_the_cpu() {
             Err(e) if cfg!(target_os = "macos") && precision == Precision::F64 => {
                 eprintln!("{precision:?}: {e}")
             }
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+            Err(e) if theta_runtime::environment::GPU_TEST.on() => {
                 panic!("THETA_GPU_TEST=1: {e}")
             }
             Err(e) => eprintln!("no CubeCL device for {precision:?} ({e}); skipping"),
@@ -274,7 +274,7 @@ fn whole_trees_match_the_cpu() {
                 eprintln!("{precision:?}: {e}")
             }
             Err(e) => assert!(
-                !std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1"),
+                !theta_runtime::environment::GPU_TEST.on(),
                 "THETA_GPU_TEST=1: {e}"
             ),
         }
@@ -664,7 +664,7 @@ fn the_metal_averages_are_never_fused() {
 fn the_metal_source_run_as_cpp_matches_the_cpu() {
     let Some(mut shim) = CppShim::new() else {
         assert!(
-            !std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1"),
+            !theta_runtime::environment::GPU_TEST.on(),
             "THETA_GPU_TEST=1 and no C++ compiler"
         );
         eprintln!("no C++ compiler; skipping");

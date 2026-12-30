@@ -510,8 +510,8 @@ mod tests {
     fn over_another_users_file_in_a_shared_folder() {
         use std::os::unix::{fs::PermissionsExt, process::CommandExt};
         let d = TempDir::new("files-sticky");
-        if let Ok(to) = std::env::var("THETA_TEST_STICKY") {
-            write_over(Path::new(&to), "new").unwrap();
+        if let Some(to) = crate::environment::TEST_STICKY.get() {
+            write_over(&to, "new").unwrap();
             return;
         }
         let to = d.join("theirs");

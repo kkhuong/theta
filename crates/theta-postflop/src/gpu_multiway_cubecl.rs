@@ -1715,7 +1715,7 @@ impl GpuMultiwayCubecl {
     /// Flatten `game` onto `client`'s device from its current regrets, strategy sums and iteration count.
     pub fn new(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
         // As the Metal solver reads it: a number, 0 off, anything else (or unset) on.
-        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1)) > 0;
+        let df = theta_runtime::environment::GPU3_DF.or(true);
         Self::with_options(client, game, df)
     }
 
@@ -1731,7 +1731,7 @@ impl GpuMultiwayCubecl {
     /// `new` on a client whose double-float the caller has already probed (`gpu_df_cube::df_refusal`; the router does
     /// once per process).
     pub(crate) fn new_probed(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
-        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1)) > 0;
+        let df = theta_runtime::environment::GPU3_DF.or(true);
         Self::build(client, game, df)
     }
 
@@ -2410,7 +2410,7 @@ pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), 
 /// `THETA_GPU3_DF=0`: compensated f32 sums, which need no probe, so software Vulkan can run the 3-way tests (looser bars).
 #[cfg(test)]
 pub(crate) fn df_off() -> bool {
-    std::env::var("THETA_GPU3_DF").as_deref() == Ok("0")
+    theta_runtime::environment::GPU3_DF.off()
 }
 
 /// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; not on a
@@ -2442,10 +2442,10 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
     try_rt("cuda", &|| <cubecl::cuda::CudaRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);
     let _ = &try_rt;
     // `THETA_CUBECL_RUNTIME`: only that runtime (the CI's software adapters run wgpu alone).
-    if let Some(only) = std::env::var("THETA_CUBECL_RUNTIME").ok().filter(|s| !s.is_empty()) {
+    if let Some(only) = theta_runtime::environment::CUBECL_RUNTIME.get() {
         // Never a run of no tests: a Mac asked for the WGSL route fails with the reason.
         assert_eq!(theta_runtime::device::wgpu_refused_here(), None);
-        v.retain(|(n, _)| *n == only.as_str());
+        v.retain(|(n, _)| *n == theta_runtime::choice::Choice::name(only));
     }
     v
 }

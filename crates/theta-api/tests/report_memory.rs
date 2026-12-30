@@ -23,7 +23,7 @@ fn status_mb(key: &str) -> f64 {
 fn the_gpu_workers_plan_holds_what_a_flop_takes() {
     if !theta_study::spots::gpu_ready() || !theta_study::spots::gpu_copies_in_host_memory() {
         assert!(
-            std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+            !theta_runtime::environment::GPU_TEST.on(),
             "THETA_GPU_TEST=1 and no GPU in the host's memory"
         );
         eprintln!("no GPU in the host's memory: skipped");

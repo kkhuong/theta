@@ -2267,6 +2267,7 @@ fn non_finite(arg: &str) -> Option<String> {
 fn main() {
     // x86_64: the x86-64-v3 build beside this one, if any (on by default; THETA_X86_LEVEL=baseline: off).
     theta_runtime::x86_level::select_build();
+    theta_runtime::environment::start();
     if let Some(word) = std::env::args().skip(1).find_map(|a| non_finite(&a)) {
         eprintln!("error: \"{word}\" is not a finite number");
         std::process::exit(2);

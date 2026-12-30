@@ -175,6 +175,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    theta_runtime::environment::start();
     match run(std::env::args().skip(1).collect()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {

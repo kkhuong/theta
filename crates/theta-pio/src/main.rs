@@ -10,6 +10,7 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 fn main() {
     // x86_64: the x86-64-v3 build beside this one, if any (on by default; THETA_X86_LEVEL=baseline: off).
     theta_runtime::x86_level::select_build();
+    theta_runtime::environment::start();
     let mut session = Session::new();
     let stdin = io::stdin();
     let mut out = io::stdout().lock();
@@ -30,7 +31,7 @@ fn main() {
                     .unwrap_or_else(|| "no message".into());
                 let first = line.split_whitespace().next().unwrap_or("");
                 // The internal detail (Pio's address) only with THETA_DEBUG; users get a plain message.
-                let detail = if std::env::var_os("THETA_DEBUG").is_some() {
+                let detail = if theta_runtime::environment::DEBUG.on() {
                     format!(" [{why}]")
                 } else {
                     String::new()

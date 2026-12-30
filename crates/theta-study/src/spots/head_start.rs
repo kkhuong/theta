@@ -13,7 +13,7 @@ use super::{spots, Spot};
 pub(super) fn head_start(spot: &Spot, handle: Option<&str>) -> Value {
     let Some(handle) = handle else { return Value::Null };
     let Some(found) = spots().get(handle) else { return Value::Null };
-    if std::env::var("THETA_HEAD_START").is_ok_and(|v| v == "0") {
+    if theta_runtime::environment::HEAD_START.off() {
         return json!({"from": handle, "refused": "THETA_HEAD_START=0"});
     }
     let Ok(old) = found.try_lock() else { return json!({"from": handle, "refused": "the old spot is in use"}) };

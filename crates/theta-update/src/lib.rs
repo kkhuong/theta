@@ -76,8 +76,8 @@ impl Config {
     pub fn load(root: Option<&Path>) -> Result<Config, String> {
         let on_disk = root.and_then(|root| std::fs::read_to_string(root.join("release.json")).ok());
         let mut config = Config::parse(on_disk.as_deref().unwrap_or(include_str!("../../../release.json")))?;
-        if let Some(url) = std::env::var("THETA_VERSION_URL").ok().filter(|url| !url.trim().is_empty()) {
-            config.version_url = url.trim().to_string();
+        if let Some(url) = theta_runtime::environment::VERSION_URL.get() {
+            config.version_url = url;
         }
         Ok(config)
     }
@@ -117,8 +117,8 @@ pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
 /// above the executable that holds `version.txt` (`<root>/target/release/theta-website`), else
 /// the directory it was built in, if that is still there.
 pub fn find_root() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("THETA_UPDATE_ROOT").filter(|dir| !dir.is_empty()) {
-        return Some(PathBuf::from(dir));
+    if let Some(dir) = theta_runtime::environment::UPDATE_ROOT.get() {
+        return Some(dir);
     }
     let exe = std::env::current_exe().ok().and_then(|exe| canonical(&exe).ok());
     if let Some(root) = exe.as_deref().and_then(|exe| exe.ancestors().skip(1).find(|dir| is_root(dir))) {

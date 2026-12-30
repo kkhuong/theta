@@ -36,7 +36,7 @@ const MAX_ITERS: u32 = 2000;
 /// `THETA_BUNCHING_CHECKDOWN=1`: no bets (the EVs are then the weights' equities alone, a sharp
 /// test of the weights: no solving noise).
 fn checkdown() -> bool {
-    std::env::var("THETA_BUNCHING_CHECKDOWN").is_ok_and(|v| v == "1")
+    theta_runtime::environment::BUNCHING_CHECKDOWN.on()
 }
 
 fn canon(s: &str) -> String {
@@ -300,6 +300,7 @@ fn hand_diff(a: &Out, b: &Out, p: usize) -> f64 {
 }
 
 fn main() {
+    theta_runtime::environment::start();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let streets: Vec<&str> = if args.is_empty() {
         vec!["river", "turn"]

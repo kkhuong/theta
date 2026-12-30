@@ -26,17 +26,12 @@ pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets,
     Ok(Class::postflop(path, 2, spot.tree.board.len(), size, if tournament { "icm" } else { "chipev" }, "none", "f32").with_extra(&format!("target={target_pct}")))
 }
 
-/// Whether device warnings are on (`THETA_DEVICE_WARNINGS` not `off`: the test suite's setting).
-fn warnings_on() -> bool {
-    !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"))
-}
-
 /// The decision for a flop solve of `class`: `requested` as `theta_runtime::device::requested` gives it (argument,
 /// `THETA_DEVICE`, auto). No split form for flop solves (device both is refused with the reason, auto decides).
 pub fn decide(requested: theta_runtime::device::Wanted, class: &Class) -> Result<Decision, String> {
     let ready = flop_gpu_ready();
     let cx = Context {
-        gpu_worth_telling: ready.is_ok() && warnings_on(),
+        gpu_worth_telling: ready.is_ok() && theta_runtime::device::warnings_on(),
         gpu_built: cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")),
         warn_on_refusal: true,
         ..Context::default()

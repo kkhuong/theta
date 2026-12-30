@@ -14,13 +14,13 @@ theta-ledger lookup 2
 theta-library lookup 89
 theta-library positions 0
 theta-library word 32
-theta-payout word 2
+theta-payout word 0
 theta-play lookup 61
 theta-play word 27
 theta-postflop lookup 6
-theta-postflop word 51
+theta-postflop word 37
 theta-preflop lookup 43
-theta-preflop word 14
+theta-preflop word 13
 theta-runtime lookup 42
 theta-runtime word 34
 theta-save lookup 24
@@ -30,7 +30,7 @@ theta-server lookup 29
 theta-server word 23
 theta-study lookup 1268
 theta-study positions 0
-theta-study word 332
+theta-study word 331
 theta-tracker lookup 2
 theta-tracker word 11
 theta-update lookup 2

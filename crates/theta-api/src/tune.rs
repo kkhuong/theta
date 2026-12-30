@@ -35,7 +35,7 @@ mod background;
 mod pause;
 mod spots;
 mod text;
-pub use background::{background_calibrate, start_background_fill, BACKGROUND_ENV, BACKGROUND_WAIT_ENV};
+pub use background::{background_calibrate, start_background_fill};
 use background::start_background;
 use pause::{ends, Pause, CANCELLED, GAVE_UP};
 use text::{show_text, table_text};
@@ -195,9 +195,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let p = tuning::path().map(|p| p.display().to_string()).unwrap_or_default();
         return Ok(Output { json: json!({"removed": removed, "file": p}), text: if removed { format!("removed {p}") } else { format!("no tuning file at {p}") } });
     }
-    if let Some(p) = std::env::var(BACKGROUND_ENV).ok().filter(|_| args.get("show").and_then(Value::as_bool) != Some(true)) {
-        let profile = Profile::parse(&p).unwrap_or(Profile::Quick);
-        let doc = background_calibrate(profile)?;
+    if let Some(level) = theta_runtime::environment::TUNE_BACKGROUND.get().filter(|_| args.get("show").and_then(Value::as_bool) != Some(true)) {
+        let doc = background_calibrate(level.into())?;
         let text = table_text(&doc);
         return Ok(Output { json: doc, text });
     }
@@ -395,7 +394,7 @@ impl Machine {
             load,
             available: theta_runtime::sysinfo::available_memory(),
             memory_limit: theta_preflop::resources::default_memory_limit(),
-            busy: std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| load.is_some_and(|l| l - tuning::left_load() >= 0.5 * cores as f64)),
+            busy: theta_runtime::environment::TUNE_BUSY.get().unwrap_or_else(|| load.is_some_and(|l| l - tuning::left_load() >= 0.5 * cores as f64)),
         }
     }
 }
@@ -451,7 +450,7 @@ impl<'a> Session<'a> {
         if let Some(f) = self.made_up_load {
             return f();
         }
-        std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| self.others.borrow_mut().now().is_some_and(|l| l >= 0.5 * self.machine.cores as f64))
+        theta_runtime::environment::TUNE_BUSY.get().unwrap_or_else(|| self.others.borrow_mut().now().is_some_and(|l| l >= 0.5 * self.machine.cores as f64))
     }
 
     fn check(&self) -> Result<(), String> {
@@ -637,7 +636,7 @@ fn thread_candidates(profile: Profile) -> Vec<Value> {
 
 /// `THETA_TUNE_THREADS`: the most threads a calibration may use (None: every core).
 fn tune_threads() -> Option<usize> {
-    std::env::var("THETA_TUNE_THREADS").ok()?.trim().parse::<usize>().ok().filter(|&n| n > 0).map(|n| n.min(theta_preflop::sysinfo::cores()))
+    theta_runtime::environment::TUNE_THREADS.count().map(|n| n.min(theta_preflop::sysinfo::cores()))
 }
 
 // ------------------------------------------------------------------ workloads

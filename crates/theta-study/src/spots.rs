@@ -275,7 +275,7 @@ type Spots = Registry<String, Arc<Mutex<Spot>>>;
 fn spots() -> &'static Spots {
     static SPOTS: OnceLock<&'static Spots> = OnceLock::new();
     SPOTS.get_or_init(|| {
-        let mb = registry::setting("OPEN_SOLVES_MB", registry::memory_share_mb(0.25, 1024));
+        let mb = registry::setting(&theta_runtime::environment::OPEN_SOLVES_MB, registry::memory_share_mb(0.25, 1024));
         Registry::spilling("postflop.spots", Limits { max_bytes: mb << 20, ..Default::default() }).in_use(|s| Arc::strong_count(s) > 1).global()
     })
 }

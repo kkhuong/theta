@@ -208,19 +208,19 @@ fn updates(exe: Option<PathBuf>, server: &HttpServer) {
 }
 
 fn main() {
-    let log_requests = std::env::var_os("THETA_DESKTOP_LOG").is_some();
+    theta_runtime::environment::start();
+    let log_requests = theta_runtime::environment::DESKTOP_LOG.on();
     // Every file in one directory, as for theta-website: ~/pie, or THETA_DESKTOP_WORKSPACE.
-    let root = std::env::var_os("THETA_DESKTOP_WORKSPACE")
-        .map_or_else(theta_server::files::default_root, PathBuf::from);
+    let root = theta_runtime::environment::DESKTOP_WORKSPACE.get().unwrap_or_else(theta_server::files::default_root);
     if let Err(message) = theta_server::files::confine_to(root) {
         eprintln!("theta-desktop: {message}");
         std::process::exit(1);
     }
-    let script = std::env::var_os("THETA_DESKTOP_SCRIPT").map(|file| {
+    let script = theta_runtime::environment::DESKTOP_SCRIPT.get().map(|file| {
         std::fs::read_to_string(&file).unwrap_or_else(|error| {
             panic!(
                 "THETA_DESKTOP_SCRIPT {}: {error}",
-                PathBuf::from(&file).display()
+                file.display()
             )
         })
     });
@@ -229,8 +229,8 @@ fn main() {
     // After an update the window comes back on the address it had (`THETA_DESKTOP_ADDR`, set by
     // the restart below), so that the page finds what it keeps in the webview for that address:
     // its preferences and the open hands.
-    let server = std::env::var("THETA_DESKTOP_ADDR")
-        .ok()
+    let server = theta_runtime::environment::DESKTOP_ADDR
+        .get()
         .and_then(|addr| bind_again(&addr, log_requests))
         .unwrap_or_else(|| {
             HttpServer::bind("127.0.0.1:0", log_requests).expect("no free port on 127.0.0.1")
@@ -241,9 +241,7 @@ fn main() {
     let origin = server.url();
     let url: tauri::Url = origin.parse().expect("the server's own address is a URL");
     let answers = store::PanelAnswers::from_file(
-        std::env::var_os("THETA_DESKTOP_PANEL_ANSWERS")
-            .map(PathBuf::from)
-            .as_deref(),
+        theta_runtime::environment::DESKTOP_PANEL_ANSWERS.get().as_deref(),
     )
     .unwrap_or_else(|error| panic!("THETA_DESKTOP_PANEL_ANSWERS {error}"));
     // Files named on the command line (Windows and Linux pass a double-clicked file this way).
@@ -275,8 +273,8 @@ fn main() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
-            let config_file = match std::env::var_os("THETA_DESKTOP_CONFIG") {
-                Some(file) => PathBuf::from(file),
+            let config_file = match theta_runtime::environment::DESKTOP_CONFIG.get() {
+                Some(file) => file,
                 None => app.path().app_config_dir()?.join("desktop.json"),
             };
             let desktop = bridge::Desktop::new(config_file, app.path().document_dir().ok(), answers);

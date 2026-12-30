@@ -13,7 +13,7 @@ fn backend() -> Option<CubeclBackend> {
             eprintln!("preflop mc kernel on {}", b.name());
             Some(b)
         }
-        Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+        Err(e) if theta_runtime::environment::GPU_TEST.on() => {
             panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}")
         }
         Err(e) => {

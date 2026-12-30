@@ -40,6 +40,8 @@ use crate::gpu_cubecl::CubeclSolver;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu_subtree::SubtreeSolver;
 use crate::Game;
+use theta_runtime::choice::Choice;
+use theta_runtime::environment::GpuKernel;
 
 pub use crate::gpu_need::{MIN_BREADTH_FIRST_RIVER_NODES, MIN_SUBTREE_HANDS};
 
@@ -103,33 +105,31 @@ pub fn family() -> Result<Family, String> {
     if let Some(why) = theta_runtime::device::wgpu_refused_here() {
         return Err(why);
     }
-    family_named(&std::env::var("THETA_GPU_KERNEL").unwrap_or_default())
+    family_named(theta_runtime::environment::GPU_KERNEL.get())
 }
 
 /// [`family`] for a given value of `THETA_GPU_KERNEL`.
-pub fn family_named(asked: &str) -> Result<Family, String> {
+fn family_named(asked: Option<GpuKernel>) -> Result<Family, String> {
     family_in(asked, Family::Metal.built(), Family::Cubecl.built())
 }
 
 /// [`family_named`] for a build with the given kernels (what a test simulates: an Apple build, a Linux one).
-pub(crate) fn family_in(asked: &str, metal_built: bool, cubecl_built: bool) -> Result<Family, String> {
-    let asked = asked.trim().to_ascii_lowercase();
+pub(crate) fn family_in(asked: Option<GpuKernel>, metal_built: bool, cubecl_built: bool) -> Result<Family, String> {
+    let Some(asked) = asked else { return Ok(default_family_with(metal_built)) };
     let built = |f: Family| match f {
         Family::Metal => metal_built,
         Family::Cubecl => cubecl_built,
     };
-    let f = match asked.as_str() {
-        "" | "auto" => return Ok(default_family_with(metal_built)),
-        // metal-bf / metal-subtree: the Metal family with one of its kernels forced ([`forced_kernel`]).
-        "metal" | "metal-bf" | "metal-subtree" => Family::Metal,
-        "cubecl" => Family::Cubecl,
-        "wgsl" | "wgpu" => return Err(format!("THETA_GPU_KERNEL={asked}: {WGSL_RETIRED}")),
-        other => return Err(format!("THETA_GPU_KERNEL={other}: not a GPU kernel (metal or cubecl; metal-bf or metal-subtree forces one Metal kernel)")),
+    let f = match asked {
+        // MetalBf / MetalSubtree: the Metal family with one of its kernels forced ([`forced_kernel`]).
+        GpuKernel::Metal | GpuKernel::MetalBf | GpuKernel::MetalSubtree => Family::Metal,
+        GpuKernel::Cubecl => Family::Cubecl,
+        GpuKernel::Wgsl => return Err(format!("THETA_GPU_KERNEL=wgsl: {WGSL_RETIRED}")),
     };
     if built(f) {
         Ok(f)
     } else {
-        Err(format!("THETA_GPU_KERNEL={asked}: this theta was built without that kernel (cargo feature {})", f.feature()))
+        Err(format!("THETA_GPU_KERNEL={}: this theta was built without that kernel (cargo feature {})", asked.name(), f.feature()))
     }
 }
 
@@ -141,7 +141,13 @@ pub const WGSL_RETIRED: &str = "the hand-written WGSL kernel was retired on 2026
 /// The kernel `THETA_GPU_KERNEL` forces (`metal-bf`, `metal-subtree`, `cubecl`: tests and `theta tune`, plan 2.4);
 /// None: the family's own routing.
 pub fn forced_kernel() -> Option<theta_runtime::device::Kernel> {
-    theta_runtime::device::Kernel::parse(&std::env::var("THETA_GPU_KERNEL").unwrap_or_default())
+    use theta_runtime::device::Kernel;
+    match theta_runtime::environment::GPU_KERNEL.get()? {
+        GpuKernel::MetalBf => Some(Kernel::MetalBf),
+        GpuKernel::MetalSubtree => Some(Kernel::MetalSubtree),
+        GpuKernel::Cubecl => Some(Kernel::Cubecl),
+        GpuKernel::Metal | GpuKernel::Wgsl => None,
+    }
 }
 
 /// The kernel a `GpuRun` uses.
@@ -892,6 +898,7 @@ mod cubecl_tests {
     #[test]
     fn the_kernel_family_is_chosen_by_name() {
         let default = if cfg!(all(feature = "gpu", target_os = "macos")) { Family::Metal } else { Family::Cubecl };
+        let family_named = |word: &str| family_named(theta_runtime::environment::GPU_KERNEL.read(word).unwrap());
         assert_eq!(family_named(""), Ok(default));
         assert_eq!(family_named("auto"), Ok(default));
         assert_eq!(family_named(" CubeCL "), Ok(Family::Cubecl));
@@ -899,8 +906,6 @@ mod cubecl_tests {
         for forced in ["metal-bf", "Metal-Subtree"] {
             assert_eq!(family_named(forced).ok(), cfg!(all(feature = "gpu", target_os = "macos")).then_some(Family::Metal), "{forced}");
         }
-        let e = family_named("vulkan").unwrap_err();
-        assert!(e.contains("metal or cubecl"), "{e}");
         for old in ["wgsl", "WGPU"] {
             let e = family_named(old).unwrap_err();
             assert!(e.contains("retired") && e.contains("THETA_GPU_KERNEL=cubecl"), "{e}");
@@ -914,7 +919,7 @@ mod cubecl_tests {
     #[cfg_attr(miri, ignore = "GPU driver")]
     fn routes_to_the_cubecl_kernel() {
         if let Err(e) = crate::gpu_cubecl::device() {
-            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+            assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
             eprintln!("no CubeCL device ({e}): skipped");
             return;
         }
@@ -976,6 +981,9 @@ mod selection_tests {
     /// CubeCL's adapter for the Metal family.
     #[test]
     fn apple_never_defaults_to_cubecl() {
+        let read = |word: &str| theta_runtime::environment::GPU_KERNEL.read(word).unwrap();
+        let family_in = |word: &str, metal: bool, cubecl: bool| family_in(read(word), metal, cubecl);
+        let family_named = |word: &str| family_named(read(word));
         for cubecl_built in [false, true] {
             assert_eq!(default_family_with(true), Family::Metal);
             for asked in ["", "auto", " AUTO ", "metal", "metal-bf", "metal-subtree"] {

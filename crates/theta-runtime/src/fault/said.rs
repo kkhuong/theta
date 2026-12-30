@@ -323,7 +323,7 @@ pub fn gpu() -> Fault {
         Code::Gpu,
         "This solve may only run on a GPU, and Theta cannot use one here.",
         // Set for every solve, it is what "let Theta choose" would run into again.
-        if std::env::var("THETA_DEVICE").is_ok_and(|d| d == "gpu_only") {
+        if crate::environment::DEVICE.get() == Some(crate::device::Wanted::GpuOnly) {
             "Use the CPU, or start Theta without the setting THETA_DEVICE: the answer is the same, only slower."
         } else {
             "Let Theta choose the device, or use the CPU: the answer is the same, only slower."

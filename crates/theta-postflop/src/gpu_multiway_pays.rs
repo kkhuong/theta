@@ -307,7 +307,7 @@ pub(crate) fn check_planted_faults(name: &str, bar: f64, make: &dyn Fn(&Game, Pl
         let g = spot().game(false);
         let build = || {
             let mut p = plan::build(&g).unwrap();
-            p.df = std::env::var("THETA_GPU3_DF").as_deref() != Ok("0");
+            p.df = theta_runtime::environment::GPU3_DF.or(true);
             p
         };
         let sound = pair_error(&g, make(&g, build()).as_mut(), 0x51_7cc1, 60);
@@ -462,7 +462,7 @@ fn gpu3_dump_for_the_metal_twin() {
     let u32s = |o: &mut Vec<u8>, x: &[u32]| put(o, x.len(), x.iter().flat_map(|v| v.to_le_bytes()));
     let u16s = |o: &mut Vec<u8>, x: &[u16]| put(o, x.len(), x.iter().flat_map(|v| v.to_le_bytes()));
     let f32s = |o: &mut Vec<u8>, x: &[f32]| put(o, x.len(), x.iter().flat_map(|v| v.to_le_bytes()));
-    let path = std::env::var("THETA_TWIN_DUMP").expect("THETA_TWIN_DUMP: the file to write");
+    let path = theta_runtime::environment::TWIN_DUMP.get().expect("THETA_TWIN_DUMP: the file to write").to_string_lossy().into_owned();
     // Without bunching, and (`.bunched`) with it: the shader is compiled for one or the other.
     let plain: Vec<(String, Game)> = SPOTS.iter().map(|(n, f)| (n.to_string(), f().game(false))).collect();
     let weighted: Vec<(String, Game)> = bunched_pairs().into_iter().map(|(n, s, k)| (n, bunched(&s, k))).collect();
@@ -612,7 +612,7 @@ pub(crate) fn check_planted_weights(name: &str, bar: f64, make: &dyn Fn(&Game, P
     let g = bunched(&spot, 4);
     let build = || {
         let mut p = plan::build(&g).unwrap();
-        p.df = std::env::var("THETA_GPU3_DF").as_deref() != Ok("0");
+        p.df = theta_runtime::environment::GPU3_DF.or(true);
         p
     };
     let sound = pair_error(&g, make(&g, build()).as_mut(), 0x51_7cc1, 60);

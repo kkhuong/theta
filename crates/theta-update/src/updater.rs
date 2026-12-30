@@ -177,7 +177,7 @@ impl From<String> for Failed {
 /// Whether a copy updates by hand: only when `THETA_UPDATE_MANUAL=1` says so (a copy someone
 /// wants to update by hand, and the tests). Every system updates itself otherwise.
 pub fn manual_by_default() -> bool {
-    matches!(std::env::var("THETA_UPDATE_MANUAL").ok().as_deref().map(str::trim), Some("1" | "true" | "yes"))
+    theta_runtime::environment::UPDATE_MANUAL.on()
 }
 
 /// The steps of an update by hand.

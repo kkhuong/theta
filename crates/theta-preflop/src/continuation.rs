@@ -422,7 +422,6 @@ pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityM
         }
     }
     let solver = slot.as_mut().unwrap();
-    let t0 = std::time::Instant::now();
     let measure = |solver: &Solver| -> Result<f64, String> {
         theta_runtime::gains::worst_gain(&(0..k).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?)
     };
@@ -435,9 +434,6 @@ pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityM
         done += chunk;
         chunk = (chunk * 2).min(1000);
         worst = measure(solver)?;
-    }
-    if std::env::var("THETA_CONT_DEBUG").is_ok() {
-        eprintln!("hand {s:?}: {done} iterations, worst {worst:.1}, {:.3}s", t0.elapsed().as_secs_f64());
     }
     let v = (0..k).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
     Ok((v, worst))

@@ -54,11 +54,7 @@ pub(crate) struct Gap {
 /// `THETA_GPU_TEST_SPOTS`: `small` (bench_gpu.sh's quick mode) runs rivers only,
 /// `medium` (lavapipe) one board per chance class, else all.
 pub(crate) fn spots() -> &'static str {
-    match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
-        Ok("small") => "small",
-        Ok("medium") => "medium",
-        _ => "all",
-    }
+    theta_runtime::choice::Choice::name(theta_runtime::environment::GPU_TEST_SPOTS.or(theta_runtime::environment::TestSpots::All))
 }
 
 /// `spots()` is `small`: rivers only.
@@ -100,7 +96,7 @@ pub(crate) fn kernels() -> Vec<Kernel> {
             }))
         }
         Err(e) => {
-            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+            assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
             eprintln!("no CubeCL device ({e}): CubeCL skipped");
         }
     }
@@ -230,7 +226,7 @@ pub(crate) fn report(class: &str, kernel: &str, g: &Gap, ok: bool) {
         g.freq,
         if ok { "" } else { " OUTSIDE THE BAR" }
     );
-    if let Ok(path) = std::env::var("THETA_GPU_GAP_LOG") {
+    if let Some(path) = theta_runtime::environment::GPU_GAP_LOG.get() {
         use std::io::Write;
         let line = format!(
             "{{\"class\":\"{class}\",\"kernel\":\"{kernel}\",\"exploit_cpu\":{:.6},\"exploit_gpu\":{:.6},\"ev_gap\":{:.6},\"freq_gap\":{:.4},\"ref_freq_gap\":{rf},\"ok\":{ok}}}\n",

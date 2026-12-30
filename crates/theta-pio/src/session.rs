@@ -441,11 +441,7 @@ const TREE_FREE: &[&str] = &[
 impl Session {
     pub fn new() -> Self {
         // theta's thread setting (THETA_THREADS, as theta_preflop::resources reads it), else every core.
-        let threads = std::env::var("THETA_THREADS")
-            .ok()
-            .and_then(|v| v.trim().parse::<i32>().ok())
-            .filter(|&n| n > 0)
-            .unwrap_or_else(|| thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1));
+        let threads = theta_runtime::environment::THREADS.count().and_then(|n| i32::try_from(n).ok()).unwrap_or_else(|| thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1));
         Session {
             cfg: TreeConfig { pio_rounding: true, ..TreeConfig::default() },
             ranges: Default::default(),

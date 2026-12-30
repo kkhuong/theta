@@ -72,8 +72,7 @@ pub fn icm_by_place(stacks: &[f64], payouts: &[f64]) -> Vec<Vec<f64>> {
 
 /// `THETA_ICM=classic`: [`icm`] with [`icm_by_place_classic`] (the same numbers, slower; for comparisons).
 pub fn classic_icm() -> bool {
-    static CLASSIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *CLASSIC.get_or_init(|| std::env::var("THETA_ICM").is_ok_and(|v| v == "classic"))
+    theta_runtime::environment::ICM.get() == Some(theta_runtime::environment::Way::Classic)
 }
 
 /// [`icm_by_place`] as first ported: each place in its own pass over the subsets, the stacks

@@ -430,7 +430,7 @@ fn largest() -> Result<usize, String> {
 fn new_backend() -> Result<Box<dyn Backend>, String> {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     if !cfg!(feature = "gpu-cubecl")
-        || std::env::var("THETA_GPU_KERNEL").map_or(true, |k| !k.eq_ignore_ascii_case("cubecl"))
+        || theta_runtime::environment::GPU_KERNEL.get() != Some(theta_runtime::environment::GpuKernel::Cubecl)
     {
         return Ok(Box::new(metal::MetalBackend::new()?));
     }
@@ -484,7 +484,7 @@ pub fn decide(
     compat: Compat,
 ) -> Result<Decision, String> {
     let warnings =
-        !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+        theta_runtime::device::warnings_on();
     decide_on(
         requested,
         players,

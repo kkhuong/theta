@@ -305,8 +305,7 @@ pub fn stochastic_rounding() -> bool {
     if m != 255 {
         return m == 1;
     }
-    let off = matches!(std::env::var("THETA_MULTIWAY_STOCHASTIC").ok().as_deref().map(str::trim), Some("0") | Some("off") | Some("false"));
-    let on = !off;
+    let on = theta_runtime::environment::MULTIWAY_STOCHASTIC.or(true);
     STOCHASTIC.store(on as u8, std::sync::atomic::Ordering::Relaxed);
     on
 }
@@ -997,7 +996,7 @@ mod packed_rounding_tests {
     /// On by default: `store` rounds as the 2-way rows unless `THETA_MULTIWAY_STOCHASTIC` turns it off.
     #[test]
     fn store_rounds_stochastically_by_default() {
-        if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_some() {
+        if theta_runtime::environment::MULTIWAY_STOCHASTIC.get().is_some() {
             return;
         }
         assert!(super::stochastic_rounding());

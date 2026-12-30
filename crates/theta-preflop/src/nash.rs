@@ -447,8 +447,7 @@ impl Valuation {
 
 /// `THETA_ENDS=classic`: [`Valuation::end_many`] values every end on its own (for comparisons).
 fn classic_ends() -> bool {
-    static CLASSIC: OnceLock<bool> = OnceLock::new();
-    *CLASSIC.get_or_init(|| std::env::var("THETA_ENDS").is_ok_and(|v| v == "classic"))
+    theta_runtime::environment::ENDS.get() == Some(theta_runtime::environment::Way::Classic)
 }
 
 #[cfg(test)]

@@ -61,16 +61,20 @@ fn fill_with(profile: &str, plan: u64, class: &Class) -> Option<Profile> {
     match has {
         _ if needs == Level::Thorough => None,
         Level::Quick if needs > has => Some(Profile::Default),
-        Level::Quick | Level::Default if plan < tuning_plan::VERSION => Profile::parse(has.name()).ok(),
+        Level::Quick | Level::Default if plan < tuning_plan::VERSION => Some(has.into()),
         _ => None,
     }
 }
 
-/// Set in the background calibration's process (`theta tune --quick` started by [`start_background`]).
-pub const BACKGROUND_ENV: &str = "THETA_TUNE_BACKGROUND";
-/// How long the background calibration waits for a quiet machine, in seconds (default 600); then it gives up and the
-/// next solve starts it again.
-pub const BACKGROUND_WAIT_ENV: &str = "THETA_TUNE_BACKGROUND_WAIT";
+impl From<Level> for Profile {
+    fn from(l: Level) -> Profile {
+        match l {
+            Level::Quick => Profile::Quick,
+            Level::Default => Profile::Default,
+            Level::Thorough => Profile::Thorough,
+        }
+    }
+}
 
 /// Starts the quick calibration in the background (the owner 2026-12-19: never block a solve, never make the user decide):
 /// a detached `theta tune --quick` at low priority when the `theta` program is beside this one, else a thread of this
@@ -79,7 +83,7 @@ pub const BACKGROUND_WAIT_ENV: &str = "THETA_TUNE_BACKGROUND_WAIT";
 /// while another process measures (its lock).
 pub(super) fn start_background(why: &str, profile: Profile) {
     static ONCE: AtomicBool = AtomicBool::new(false);
-    if (profile == Profile::Quick && ONCE.swap(true, Ordering::Relaxed)) || std::env::var_os(BACKGROUND_ENV).is_some() {
+    if (profile == Profile::Quick && ONCE.swap(true, Ordering::Relaxed)) || theta_runtime::environment::TUNE_BACKGROUND.get().is_some() {
         return;
     }
     // (A killed one leaves its lock for ten minutes: not where it is known to be dead.)
@@ -108,7 +112,7 @@ pub(super) fn start_background(why: &str, profile: Profile) {
         } else {
             std::process::Command::new(&bin)
         };
-        cmd.args(["--no-tune", "tune"]).env(BACKGROUND_ENV, profile.name())
+        cmd.args(["--no-tune", "tune"]).env(theta_runtime::environment::TUNE_BACKGROUND.name, profile.name())
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         if let Ok(child) = cmd.spawn() {
             STARTED.lock().unwrap_or_else(|e| e.into_inner()).push(Started::Program(child));
@@ -136,7 +140,7 @@ pub(super) fn start_background(why: &str, profile: Profile) {
 /// calibration in the background goes on from there, three times at most. A machine that never quiets
 /// down is not measured (low-confidence numbers would steer auto); the next solve starts it again.
 pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
-    let wait = std::env::var(BACKGROUND_WAIT_ENV).ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(600);
+    let wait = theta_runtime::environment::TUNE_BACKGROUND_WAIT.or(600);
     let start = Instant::now();
     loop {
         let cores = theta_preflop::sysinfo::cores() as f64;

@@ -593,9 +593,6 @@ fn run(args: &[String]) -> Result<(), String> {
             let file = native::Container::parse(&bytes)?;
             let raw = file.section(b"CNTS")?.raw()?;
             let zstd_ms = t.elapsed();
-            if let Ok(dump) = std::env::var("THETA_DATA_DUMP") {
-                std::fs::write(dump, &raw).map_err(|e| e.to_string())?;
-            }
             let t = std::time::Instant::now();
             let _ = native::from_planes(&raw, 4);
             let planes_ms = t.elapsed();
@@ -757,6 +754,7 @@ fn run(args: &[String]) -> Result<(), String> {
 fn main() {
     // x86_64: the x86-64-v3 build beside this one, if any (on by default; THETA_X86_LEVEL=baseline: off).
     theta_runtime::x86_level::select_build();
+    theta_runtime::environment::start();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Err(message) = run(&args) {
         eprintln!("error: {message}");

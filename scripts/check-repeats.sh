@@ -7,6 +7,8 @@
 #   lookup     a value read by text (`answer["ev"]`, `.get("ev")`): read a struct's field instead
 #   word       a choice compared by text (`x == "cpu"`, a match arm `"cpu" =>`): an enum, read once where the text comes in
 #   positions  a list of positions written out: ask the one that is there (theta-cards/src/positions.rs, not counted)
+# And one that is 0 in every crate, tests in src/ too:
+#   variable   a THETA_ variable read past the one table (crates/theta-runtime/src/environment.rs): give it a row there
 # Fewer is fine: run --lower with the change, so that it stays. A number goes up only with a reason in the commit message. Not counted: tests, tuning
 # and the crates whose words are another program's (theta-pio, theta-hrc, theta-history). It counts lines, it doesn't judge them: the reader does.
 # Exit 1 with one line per fault. Plain bash 3.2 / awk; no cargo.
@@ -43,6 +45,12 @@ counts() {
   done
 }
 
+# A fault for each line under the folders $@ that reads a THETA_ variable by itself. (The table's own file makes the names.)
+variables() {
+  grep -rnE '(^|[^_])var(_os)?\( *"THETA_' "$@" --include=*.rs | grep -vE '^[^:]+:[0-9]+: *//' |
+    awk -F: '{ print $1 ":" $2 ": reads a THETA_ variable by itself: give it a row in crates/theta-runtime/src/environment.rs (scripts/check-repeats.sh)" }'
+}
+
 # Faults of the counts in FILE $1 against the list in FILE $2.
 faults() {
   awk 'NR == FNR { if ($0 !~ /^#/ && NF) most[$1 " " $2] = $3; next }
@@ -72,6 +80,8 @@ mod tests {
 X
     got=$(kinds "$T/a.rs" | sort | uniq -c | awk '{ printf "%s%s ", $2, $1 }')
     [ "$got" = "lookup3 positions1 word2 " ] && echo "check-repeats counts: ok" || echo "check-repeats counts: got $got"
+    mkdir "$T/src"; printf '// var("THETA_A")\nstd::env::var("THETA_A");\nstd::env::var_os("THETA_A");\nstd::env::var("HOME");\n' > "$T/src/a.rs"
+    [ "$(variables "$T/src" | grep -c .)" = 2 ] && echo "check-repeats variables: ok" || echo "check-repeats variables: wrong"
     printf 'a lookup 3\na word 2\n' > "$T/n"; printf 'a lookup 2\na word 5\n' > "$T/l"
     [ "$(faults "$T/n" "$T/l" | grep -c .)" = 1 ] && echo "check-repeats compares: ok" || echo "check-repeats compares: wrong" ;;
   --found) counts ;;
@@ -79,5 +89,5 @@ X
     counts > "$T/n"
     awk 'NR == FNR { now[$1 " " $2] = $3; next } /^#/ || !NF { print; next } { k = $1 " " $2; if (now[k] + 0 < $3) $3 = now[k] + 0; print }' "$T/n" "$LIST" > "$T/l" && cp "$T/l" "$LIST" ;;
   *)
-    counts > "$T/n"; faults "$T/n" "$LIST" > "$T/f"; cat "$T/f"; [ ! -s "$T/f" ] ;;
+    counts > "$T/n"; { faults "$T/n" "$LIST"; variables crates/*/src; } > "$T/f"; cat "$T/f"; [ ! -s "$T/f" ] ;;
 esac

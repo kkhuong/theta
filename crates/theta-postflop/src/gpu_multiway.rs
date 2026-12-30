@@ -134,7 +134,7 @@ impl GpuMultiway {
 
     /// Flatten `game` onto the GPU from its current regrets, strategy sums and iteration count.
     pub fn new(game: &Game) -> Result<GpuMultiway, String> {
-        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1));
+        let df = u32::from(theta_runtime::environment::GPU3_DF.or(true));
         Self::with_options(game, df)
     }
 
@@ -674,7 +674,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_metal_source_compiles() {
         let Some(dev) = MTLCreateSystemDefaultDevice() else {
-            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no Metal device");
+            assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no Metal device");
             return;
         };
         for (df, marg) in [(1, 0), (1, 1), (0, 0), (0, 1)] {
