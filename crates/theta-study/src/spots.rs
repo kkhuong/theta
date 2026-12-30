@@ -1303,9 +1303,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(p) = &payoffs {
         set_payoffs(&mut e, p)?;
     }
-    if let Some(b) = bunching {
-        bunching::set(b, &a.board, &mut e, &mut estimate["bunching"])?;
-    }
+    let weighed = bunching.map(|b| bunching::set(b, &a.board, &mut e, &mut estimate["bunching"])).transpose()?;
     if compact_avg {
         e.enable_compact_sums()?;
     }
@@ -1333,7 +1331,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let head_start = head_start::head_start(&spot, handle_hint);
     let limits = RunLimits { accuracy, max: max_iterations, time_limit, ..RunLimits::of(a) };
-    let mut used = bunching::used(&estimate["bunching"], bunching.is_some(), bunching::why_none(a.bunching.as_ref(), fast));
+    let mut used = bunching::used(weighed.as_ref(), &bunching::why_none(a.bunching.as_ref(), fast));
     if let Some(n) = &narrow {
         n.report(&mut used);
     }
