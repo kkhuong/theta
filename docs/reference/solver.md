@@ -602,6 +602,11 @@ on the sampled line learns from every deal; see "HRC bugs fixed"). As in HRC thi
 calculation whose parent is a preflop decision, and the hand's sampled EVs stay those of the last
 run over the whole tree.
 
+How many rounds an answer needs, measured against GTO Wizard (`results/gtow_multiway_2026-12-29/`): 3-way rivers have their EVs after about 300
+rounds and their action frequencies after 1,000 (`target_exploitability` 0.01); lines rarer than 0.01 % settle on no particular strategy. A spot the Monte
+Carlo hardly ever deals wants deals aimed at it: a big blind behind four all-ins went from 48 % calls (nearly all hands unseen) to 0.1 % after 100,000
+deals of `solve_branch`.
+
 **Adding or replacing an action.** HRC's "Add or Replace Action" (`js`, `jt`):
 `--add-branch 'DECISION|ACTION[|DEALS]'` (`"add_branch"`) gives a decision the action `F`, `X`,
 `C` or `R450` (a raise is moved into the legal range) with a newly built tree below it, by the
