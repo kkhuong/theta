@@ -35,6 +35,7 @@
 
 use crate::file_words::{self, Answer, Bonus, Caller, Layout, Method, Trusted, TwoPlayers};
 use crate::kernel::Aux;
+use crate::method::{KeptIn, SolvedBy};
 use crate::solver::Game;
 use crate::tree::{Node, NodeLock};
 use std::io::{Read, Seek, Write};
@@ -44,14 +45,7 @@ const KIND_F32: u32 = 1;
 const KIND_PACKED: u32 = 2;
 const KIND_STRATEGY16: u32 = 3;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Precision {
-    /// Everything the solver keeps: lossless.
-    F32,
-    /// The average strategies in 16 bits: for viewing.
-    Strategy16,
-}
+pub use theta_runtime::stored::Precision;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options {
@@ -483,18 +477,18 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // How the game was built ([`Built`], read by whoever opens the file). A new storage or tree shape gets its word here, a row in the
     // round-trip test (theta-study `spots/round_trip_tests.rs`) and a file in its fixtures (docs/reference/saves.md).
     // Everything by its name, also what is the default today: a file leaves nothing to the defaults of the day it is opened.
-    let storage = game.storage_name();
+    let storage = game.storage();
     let written_as = match (options.precision, storage) {
         (Precision::Strategy16, _) => "average strategies in 16 bits",
-        (_, "16bit") => "16-bit regrets and sums with their scales",
-        (_, "compact" | "compact_avg") => "the f32 numbers the storage's codes stand for",
-        _ => "f32 regrets and sums",
+        (_, KeptIn::Sixteen) => "16-bit regrets and sums with their scales",
+        (_, KeptIn::Compact | KeptIn::CompactAvg) => "the f32 numbers the storage's codes stand for",
+        (_, KeptIn::F32 | KeptIn::LowMemory) => "f32 regrets and sums",
     };
-    let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && caller.pio().is_none() && game.kernel_options().variant.averaging().is_some();
+    let averages = game.iteration > 0 && storage.has_sums() && caller.pio().is_none() && game.kernel_options().variant.averaging().is_some();
     let mut words = TwoPlayers {
         format: file_words::Format::Save, kind: file_words::Kind::Postflop, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
         isomorphic: game.is_isomorphic(), compressed: game.is_compressed(), iteration: game.iteration, writer: concat!("theta-postflop ", env!("CARGO_PKG_VERSION")).into(),
-        storage: storage.into(), written_as: written_as.into(), dead_rivers: game.has_dead_rivers(),
+        storage, written_as: written_as.into(), dead_rivers: game.has_dead_rivers(),
         averaging: averages.then(|| game.averaging()), averages_restart: game.averages_restart(),
         trusted_read: game.trust().map_or(Trusted::No(file_words::Nobody::None), |(hero, trust)| Trusted::By { hero, trust }),
         incentives: list.iter().filter_map(|(line, a)| Some(Bonus { line: line.clone(), per_action: a.incentives()?.to_vec() })).collect(),
@@ -505,7 +499,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         if options.precision == Precision::F32 {
             words.written_as = "strategies alone, as f32 sums: no regrets of a solve".into();
         }
-        (words.storage, words.averaging, words.method) = (solve.storage.clone(), solve.averaging, solve.method.clone());
+        (words.storage, words.averaging, words.method) = (solve.storage, solve.averaging, solve.method.clone());
     }
     let mut meta = serde_json::json!(words);
     // (A report has the words of the method in `game`.)
@@ -621,7 +615,7 @@ impl Game {
 fn method(game: &Game, caller: &Caller) -> Method {
     let k = game.kernel_options();
     let answer = if k.last_iterate { Answer::LastIterate } else { Answer::Average };
-    Method { algorithm: caller.pio().unwrap_or(k.variant.name()).into(), pruning: k.prune.is_some(), answer }
+    Method { algorithm: caller.pio().map_or(SolvedBy::Variant(k.variant), SolvedBy::Pio), pruning: k.prune.is_some(), answer }
 }
 
 /// The game in words with how it is solved, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
@@ -666,20 +660,17 @@ pub struct Built {
     /// Suit-isomorphic cards left out, dead-card rivers merged (`Mirror`s of either kind make a tree "isomorphic").
     pub isomorphic: bool,
     pub dead_rivers: bool,
-    /// [`Game::storage_name`]. None: a file for viewing (`Strategy16`), which goes into any.
-    pub storage: Option<&'static str>,
+    /// [`Game::storage`]. None: a file for viewing (`Strategy16`), which goes into any.
+    pub storage: Option<KeptIn>,
     /// Whether the rows are averages with the regrets they came from: the storages without sums cannot hold them.
     pub averages: bool,
     /// Strategies alone, for viewing, or nothing solved yet: any storage holds them.
     pub anywhere: bool,
 }
 
-/// The storages by name, as postflop_solve's `storage` calls them (`low_memory`: f32 without sums).
-pub const STORAGES: [&str; 5] = ["f32", "low_memory", "16bit", "compact", "compact_avg"];
-
 impl Game {
-    /// Which of [`STORAGES`] this game keeps its numbers in.
-    pub fn storage_name(&self) -> &'static str {
+    /// What this game keeps its numbers in.
+    pub fn storage(&self) -> KeptIn {
         fn no_sums(n: &Node) -> bool {
             match n {
                 // (A parked last iterate has its regrets in the sums' place.)
@@ -689,13 +680,13 @@ impl Game {
             }
         }
         if self.is_compressed() {
-            "16bit"
+            KeptIn::Sixteen
         } else if self.is_compact() {
-            if self.has_compact_sums() { "compact_avg" } else { "compact" }
+            if self.has_compact_sums() { KeptIn::CompactAvg } else { KeptIn::Compact }
         } else if no_sums(&self.root) {
-            "low_memory"
+            KeptIn::LowMemory
         } else {
-            "f32"
+            KeptIn::F32
         }
     }
 }
@@ -720,7 +711,7 @@ pub struct Index {
 /// Of the solve the strategies of a file of strategies came from.
 #[derive(Clone, Debug)]
 pub(crate) struct SolvedAs {
-    storage: String,
+    storage: KeptIn,
     averaging: Option<u8>,
     method: Method,
 }
@@ -774,9 +765,9 @@ impl Index {
         self.only_strategies
     }
 
-    /// The storage it was solved in, one of [`STORAGES`].
-    pub fn storage(&self) -> &str {
-        &self.words.storage
+    /// The storage it was solved in.
+    pub fn storage(&self) -> KeptIn {
+        self.words.storage
     }
 
     /// The decisions with bonuses on their actions.
@@ -789,20 +780,17 @@ impl Index {
         self.words.averaging.filter(|_| self.words.iteration != 0)
     }
 
-    /// How it was solved: the name of the variant of CFR or of Pio's algorithm, and whether regrets far below 0 are left out.
-    pub fn method(&self) -> (&str, bool) {
-        (&self.words.method.algorithm, self.words.method.pruning)
+    /// How it was solved, and whether regrets far below 0 are left out.
+    pub fn method(&self) -> (SolvedBy, bool) {
+        (self.words.method.algorithm, self.words.method.pruning)
     }
 
     /// How the game was built, as the file says.
     pub fn built(&self) -> Result<Built, String> {
         let viewing = self.strategies_only();
-        let name = self.words.storage.as_str();
-        let storage = *STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
-            theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this Theta knows: a newer version made it; update Theta"))
-        })?;
+        let storage = self.words.storage;
         let anywhere = viewing || self.words.iteration == 0;
-        let averages = !anywhere && !["low_memory", "compact"].contains(&storage);
+        let averages = !anywhere && storage.has_sums();
         Ok(Built { isomorphic: self.words.isomorphic, dead_rivers: self.dead_rivers(), storage: (!viewing).then_some(storage), averages, anywhere })
     }
 
@@ -1167,7 +1155,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
     game.set_averaging(Some(words.averaging.unwrap_or(crate::solver::averaging::DEFAULT)));
     game.set_averages_restart(words.averages_restart);
-    game.strategies_of = index.strategies_only().then(|| (game.iteration, SolvedAs { storage: words.storage.clone(), averaging: words.averaging, method: words.method.clone() }));
+    game.strategies_of = index.strategies_only().then(|| (game.iteration, SolvedAs { storage: words.storage, averaging: words.averaging, method: words.method.clone() }));
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut chunk = 0usize;
     let mut failed: Option<String> = None;

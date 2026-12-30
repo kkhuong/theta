@@ -30,7 +30,7 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
     // bunching (on by default where the folds are known) and for a player model put on afterwards (`storage::After`) the
     // tree is built without the merge at once: both build the rivers out beside the merged tree, the two held at the same time.
     let bunching = a.bunching.as_ref().is_some_and(|b| !matches!(bunching::method(b), Ok(None)));
-    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref())) && storage::after() == storage::After::Any && !bunching;
+    let merges = device::merges_dead_rivers(device::requested_device(a.device)?) && storage::after() == storage::After::Any && !bunching;
     e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
     e.set_unmerged_estimate(!merges);
     e.set_defer_v4_payload(fast);
@@ -54,19 +54,19 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
 fn configure_run(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
     // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
     // threads tuned for it unless the call gives `threads`.
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
+    let fast = a.thetas();
     let w = if fast { theta_preflop::tuning::Workload::Postflop } else { theta_preflop::tuning::Workload::Pio };
     let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
     e.cmd(&format!("set_threads {threads}"))?;
-    if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
-        e.cmd(&format!("set_algorithm {alg}"))?;
+    if let Some(pio) = a.pio() {
+        e.cmd(&format!("set_algorithm {}", pio.name()))?;
     }
     Ok(())
 }
 
 pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     configure_run(e, a)?;
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
+    let fast = a.thetas();
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
     e.cmd(&format!("set_board {board}")).map_err(|m| faults::board(&a.board, &m))?;
     let cards = board.len() / 2;
@@ -90,7 +90,7 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
     if let Some(t) = a.allin_threshold {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
-    e.set_pio_rounding(a.algorithm.as_deref().is_some_and(|x| x != "theta"));
+    e.set_pio_rounding(!a.thetas());
     allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
     if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
         return Err("chip_unit: a positive number of chips".into());

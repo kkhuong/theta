@@ -3,6 +3,7 @@
 //! sampling, `rounds` times: sample, compute the realization tables from the ranges reached
 //! (exact 2-way postflop solves), give them to the solver and forget the strategy sums.
 
+use theta_runtime::device::Wanted;
 use super::McOptions;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -28,15 +29,15 @@ fn flop_bets(r: &FlopRequest) -> theta_postflop::realize::FlopBets {
 /// unknown device, `gpu_only` without a GPU) stops the round with its reason, never a silent CPU round. A flop whose
 /// class cannot be read: Ok(None), the CPU (the CPU solve then reports what is wrong with it), except under `gpu_only`.
 fn flop_decision(r: &FlopRequest) -> Result<Option<theta_runtime::device::Decision>, String> {
-    flop_decision_for(&theta_runtime::device::requested(None), r)
+    flop_decision_for(theta_runtime::device::requested(None)?, r)
 }
 
 /// [`flop_decision`] for the device `requested`.
-fn flop_decision_for(requested: &str, r: &FlopRequest) -> Result<Option<theta_runtime::device::Decision>, String> {
+fn flop_decision_for(requested: Wanted, r: &FlopRequest) -> Result<Option<theta_runtime::device::Decision>, String> {
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
     let class = match theta_postflop::flop_device::class("realize", &r.board, r.pot, r.eff_stack, &flop_bets(r), ranges, r.payoff.is_some(), r.target.pct) {
         Ok(c) => c,
-        Err(e) if requested == "gpu_only" => return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {e}", theta_runtime::device::DEVICE_REFUSED))),
+        Err(e) if requested == Wanted::GpuOnly => return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {e}", theta_runtime::device::DEVICE_REFUSED))),
         Err(_) => return Ok(None),
     };
     theta_postflop::flop_device::decide(requested, &class).map(Some)
@@ -66,7 +67,7 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
     use theta_postflop::realize::{FlopDevice, FlopPayoff};
     let bets = flop_bets(r);
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
-    let strict = theta_runtime::device::requested(None) == "gpu_only";
+    let strict = theta_runtime::device::requested(None)? == Wanted::GpuOnly;
     // A raked cash flop (chips) is solved on the CPU only (`solve_flop_evs_raked`).
     if let (None, Some((fraction, cap))) = (&r.payoff, r.rake) {
         if strict {
@@ -101,11 +102,12 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
 /// `realize/` class that uses the GPU. Such a run is not repeatable to the bit (which flops the GPU worker takes
 /// depends on timing, and the GPU's f32 sums are not the CPU's 16-bit ones), so its rounds are cached apart.
 fn gpu_may_realize() -> bool {
-    let asked = theta_runtime::device::requested(None);
-    if ["gpu", "gpu_only", "both"].contains(&asked.as_str()) {
+    // (A variable that names no device stops the round itself: `flop_decision`.)
+    let Ok(asked) = theta_runtime::device::requested(None) else { return false };
+    if asked.names_gpu() {
         return theta_postflop::realize::flop_gpu_ready().is_ok();
     }
-    asked == "auto" && theta_postflop::realize::flop_gpu_ready().is_ok() && theta_runtime::tuning::device_table_uses_gpu("realize/")
+    asked == Wanted::Auto && theta_postflop::realize::flop_gpu_ready().is_ok() && theta_runtime::tuning::device_table_uses_gpu("realize/")
 }
 
 #[derive(Clone)]
@@ -215,7 +217,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     // files. Nothing changes for CPU-only machines (their keys stay as they were).
     // `gpu_only` refuses what the CPU would solve, so it reads no file a CPU worker or a CPU fallback may have written,
     // with a GPU here or without one.
-    if theta_runtime::device::requested(None) == "gpu_only" {
+    if theta_runtime::device::requested(None) == Ok(Wanted::GpuOnly) {
         text.push_str("gpu_only flops|");
     } else if gpu_may_realize() {
         text.push_str("gpu flops|");
@@ -398,20 +400,19 @@ mod tests {
         };
         match theta_postflop::realize::flop_gpu_ready() {
             Err(why) => {
-                let e = flop_decision_for("gpu_only", &r).unwrap_err();
+                let e = flop_decision_for(Wanted::GpuOnly, &r).unwrap_err();
                 assert!(e.starts_with(theta_runtime::device::DEVICE_REFUSED) && e.contains(&why), "{e}");
             }
             Ok(()) => {
-                let d = flop_decision_for("gpu_only", &r).unwrap().unwrap();
+                let d = flop_decision_for(Wanted::GpuOnly, &r).unwrap().unwrap();
                 assert!(d.strict && d.choice.uses_gpu(), "{d:?}");
             }
         }
-        assert!(flop_decision_for("fastest", &r).is_err());
-        assert_eq!(flop_decision_for("cpu", &r).unwrap().unwrap().choice, theta_runtime::device::Choice::Cpu);
+        assert_eq!(flop_decision_for(Wanted::Cpu, &r).unwrap().unwrap().choice, theta_runtime::device::Choice::Cpu);
         let mut bad = r.clone();
         bad.board = "Kh7d".into();
-        assert!(flop_decision_for("gpu_only", &bad).is_err(), "a flop that cannot be sized is no silent CPU under gpu_only");
-        assert!(flop_decision_for("auto", &bad).unwrap().is_none());
+        assert!(flop_decision_for(Wanted::GpuOnly, &bad).is_err(), "a flop that cannot be sized is no silent CPU under gpu_only");
+        assert!(flop_decision_for(Wanted::Auto, &bad).unwrap().is_none());
     }
     use theta_preflop::betting::{AnteType, HandSetup};
     use theta_preflop::mc::{Rng, Sampling};

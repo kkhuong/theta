@@ -68,7 +68,7 @@ pub struct Call {
     #[serde(default)]
     pub check_every: Option<u32>,
     #[serde(default)]
-    pub algorithm: Option<String>,
+    pub algorithm: Option<Algorithm>,
     #[serde(default)]
     pub low_memory: Option<bool>,
     #[serde(default)]
@@ -84,7 +84,7 @@ pub struct Call {
     #[serde(default)]
     pub compress: Option<Compress>,
     #[serde(default, skip_serializing)]
-    pub device: Option<String>,
+    pub device: Option<theta_postflop::gpu_multiway_route::Device>,
     #[serde(default, skip_serializing)]
     pub threads: Option<usize>,
     #[serde(default, alias = "max_memory_mb", skip_serializing)]
@@ -100,7 +100,7 @@ pub struct Call {
     #[serde(default, skip_serializing)]
     pub save: Option<String>,
     #[serde(default, skip_serializing)]
-    pub save_precision: Option<String>,
+    pub save_precision: Option<theta_runtime::stored::Precision>,
     #[serde(default, skip_serializing)]
     pub save_settings: Value,
     #[serde(default, skip_serializing)]
@@ -314,7 +314,6 @@ impl Call {
         self.equity()?;
         self.others()?;
         self.table_stacks()?;
-        self.algorithm.as_deref().map_or(Ok(()), |a| Algorithm::parse(a).map(drop)).map_err(|e| format!("algorithm: {e}"))?;
         self.bunching.as_ref().map_or(Ok(()), crate::postflop_bunching::check).map_err(|e| format!("bunching: {e}"))
     }
 

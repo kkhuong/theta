@@ -134,7 +134,8 @@ may not use each other). **One resource manager** (`theta_runtime::registry`) ow
 postflop spots under a memory budget (idle ones spill to a `.theta` file and come back on use), LRU limits on the
 report cache and Play's blueprints and solves, expiry for idle per-session locks and finished jobs
 ([crates/theta-runtime/README.md](../crates/theta-runtime/README.md)). The cancel flag and progress function of a
-running operation are `theta_runtime::control`.
+running operation are `theta_runtime::control`. **A setting that is one of a few words is an enum** (`theta_runtime::choice`), read where the call or the
+file comes in: its words are said once, another word is an error that lists them, and "auto" is a value of what is asked (`Asked<T>`), of no enum a solver works by.
 
 The API audit (refactor phase 6, 2026-12-17; [results](../results/refactor_phase6_api_2026-12-17/README.md)) moved
 the 2-way postflop session layer (theta-api `postflop.rs` and `postflop/`: open spots, solve, nodes, locks, save /

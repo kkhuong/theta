@@ -318,11 +318,8 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
     if let Some(key) = object.keys().find(|k| !["path", "viewer", "precision"].contains(&k.as_str())) {
         return Err(Error::Rejected(format!("{key}: save takes path, viewer and precision")));
     }
-    let strategy16 = match object.get("precision").and_then(Value::as_str) {
-        None | Some("f32") => false,
-        Some("strategy16") => true,
-        Some(other) => return Err(Error::Rejected(format!("precision {other:?}: f32 or strategy16"))),
-    };
+    let precision = object.get("precision").and_then(Value::as_str).map(<theta_runtime::stored::Precision as theta_runtime::choice::Choice>::read).transpose().map_err(Error::Rejected)?;
+    let strategy16 = precision == Some(theta_runtime::stored::Precision::Strategy16);
     let path = match object.get("path") {
         None | Some(Value::Null) => None,
         Some(Value::String(path)) => Some(path.clone()),
@@ -780,7 +777,7 @@ impl Worker {
         // A run with later parts (locks, a branch, steps) can fail after it changed the hand: the
         // hand as it was is kept, in memory as its save file would hold it, to go back to. So can a run that must
         // stay on the GPU (gpu_only), in any of its deals.
-        let can_fail = options.has_later_parts() || theta_runtime::device::requested(options.device.as_deref()) == "gpu_only";
+        let can_fail = options.has_later_parts() || theta_runtime::device::requested(options.device)? == theta_runtime::device::Wanted::GpuOnly;
         let snapshot = if can_fail { Some(Save::of_solver(solver, settings.clone())?) } else { None };
         let started = Instant::now();
         self.changed = true;

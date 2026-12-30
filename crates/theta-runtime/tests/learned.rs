@@ -22,18 +22,18 @@ fn five_solves_overrule_the_race() {
     let contexts = [Context::default(), gpu_default];
     let locked = class.clone().with_extra("locked");
     for cx in &contexts {
-        let d = decide("auto", &class, &Refusals::default(), cx).unwrap();
+        let d = decide(theta_runtime::device::Wanted::Auto, &class, &Refusals::default(), cx).unwrap();
         assert_eq!((d.choice, d.source), (Choice::Gpu, Source::Tuned), "{d:?}");
-        assert_eq!(decide("auto", &locked, &Refusals::default(), cx).unwrap().choice, Choice::Gpu);
+        assert_eq!(decide(theta_runtime::device::Wanted::Auto, &locked, &Refusals::default(), cx).unwrap().choice, Choice::Gpu);
     }
     for _ in 0..5 {
         tuning::observe(&key, "gpu", 1.5);
     }
     for cx in &contexts {
-        let d = decide("auto", &class, &Refusals::default(), cx).unwrap();
+        let d = decide(theta_runtime::device::Wanted::Auto, &class, &Refusals::default(), cx).unwrap();
         assert_eq!((d.choice, d.source), (Choice::Cpu, Source::Learned), "{d:?}");
         assert!(d.note.as_deref().unwrap().contains("by its solves"), "{d:?}");
-        assert_eq!(decide("auto", &locked, &Refusals::default(), cx).unwrap().choice, Choice::Cpu);
+        assert_eq!(decide(theta_runtime::device::Wanted::Auto, &locked, &Refusals::default(), cx).unwrap().choice, Choice::Cpu);
     }
     // The same solves over a file from before 2026-12-26, whose costs were per GB of the process's memory (2.4 times the tree's: a small river on Linux), so
     // that its GPU looks slower than its CPU by every solve: the race stands. So does the observed file of then.
@@ -46,7 +46,7 @@ fn five_solves_overrule_the_race() {
     for _ in 0..5 {
         tuning::observe(&key, "gpu", 0.5);
     }
-    let tuned = || assert_eq!(decide("auto", &class, &Refusals::default(), &Context::default()).map(|d| (d.choice, d.source)), Ok((Choice::Gpu, Source::Tuned)));
+    let tuned = || assert_eq!(decide(theta_runtime::device::Wanted::Auto, &class, &Refusals::default(), &Context::default()).map(|d| (d.choice, d.source)), Ok((Choice::Gpu, Source::Tuned)));
     tuned();
     tuning::store(&doc).unwrap();
     std::fs::write(dir.join("observed.json"), json!({"fingerprint": tuning::fingerprint(), "samples": {format!("{key}|gpu"): [1.5, 1.5, 1.5, 1.5, 1.5]}}).to_string()).unwrap();

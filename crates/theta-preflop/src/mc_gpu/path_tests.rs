@@ -227,7 +227,7 @@ fn lock(s: &mut McSolver, node: usize, lock: bool) {
 /// strategy it logs for the locked decision is the lock. (Until 2026-12-25 the CPU dealt a locked hand.)
 #[test]
 fn a_lock_made_mid_run_is_held_on_the_device() {
-    for asked in ["gpu", "gpu_only"] {
+    for asked in [theta_runtime::device::Wanted::Gpu, theta_runtime::device::Wanted::GpuOnly] {
         let device = Device::new(None);
         let mut s = hand(0);
         s.choose_device(asked, None).unwrap();
@@ -264,7 +264,7 @@ fn a_lock_the_device_ignored_is_never_a_result() {
         let _device = Device::new(Some((1, how)));
         let mut s = hand(0);
         lock(&mut s, 0, true);
-        s.choose_device("gpu_only", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
         let e = sample(&mut s, 5000).unwrap_err();
         assert!(e.contains("nodelock"), "{how:?}: {e}");
         assert_eq!(s.iterations, 1024, "{how:?}: only the good launch counts");
@@ -291,11 +291,11 @@ fn auto_goes_by_the_race_of_locked_hands() {
     );
     let table = serde_json::json!({ free.clone(): "gpu", locked.clone(): "cpu" });
     theta_runtime::tuning::with_override("device", table, || {
-        s.choose_device("auto", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::Auto, None).unwrap();
         sample(&mut s, 1000).unwrap();
         assert_eq!(device.deals(), 0, "locked from the start");
         lock(&mut s, 0, false);
-        s.choose_device("auto", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::Auto, None).unwrap();
         sample(&mut s, 1000).unwrap();
         assert_eq!(device.deals(), 1000);
         lock(&mut s, 0, true);
@@ -306,20 +306,20 @@ fn auto_goes_by_the_race_of_locked_hands() {
         assert!(run["device"] == "cpu" && note.contains("nodelock"), "{run}");
         // The caller knows of locks to come.
         lock(&mut s, 0, false);
-        s.choose_device_with_locks("auto", None, true).unwrap();
+        s.choose_device_with_locks(theta_runtime::device::Wanted::Auto, None, true).unwrap();
         sample(&mut s, 1000).unwrap();
         assert_eq!(device.deals(), 1000);
     });
     let table = serde_json::json!({ locked: "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
         lock(&mut s, 0, true);
-        s.choose_device("auto", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::Auto, None).unwrap();
         sample(&mut s, 1000).unwrap();
         assert_eq!(device.deals(), 2000, "measured with nodelocks");
     });
     let table = serde_json::json!({ free: "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
-        s.choose_device("auto", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::Auto, None).unwrap();
         sample(&mut s, 1000).unwrap();
         assert_eq!(device.deals(), 3000, "by the hand without nodelocks");
     });
@@ -332,7 +332,7 @@ fn a_changed_tree_gets_a_new_plan() {
     use crate::tree::{CheckRules, PostflopRules, TreeRules};
     let device = Device::new(None);
     let mut s = hand(2);
-    s.choose_device("gpu_only", None).unwrap();
+    s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
     sample(&mut s, 2000).unwrap();
     let before = s.nodes.len();
     let rules = TreeRules::General(Default::default());
@@ -374,7 +374,7 @@ fn a_changed_tree_gets_a_new_plan() {
 fn an_unchanged_tree_keeps_its_plan() {
     let _device = Device::new(None);
     let mut s = hand(0);
-    s.choose_device("gpu", None).unwrap();
+    s.choose_device(theta_runtime::device::Wanted::Gpu, None).unwrap();
     let serial = |s: &McSolver| s.gpu().unwrap().plan_serial();
     sample(&mut s, 500).unwrap();
     let first = serial(&s);
@@ -393,8 +393,8 @@ fn a_missing_device_is_a_refusal_not_a_failure() {
     let _device = Device::missing();
     // `both` has no split form here: refused with that reason, then as auto.
     for (asked, why) in [
-        ("gpu", "no device on this machine"),
-        ("both", "both refused"),
+        (theta_runtime::device::Wanted::Gpu, "no device on this machine"),
+        (theta_runtime::device::Wanted::Both, "both refused"),
     ] {
         let mut s = hand(0);
         s.choose_device(asked, None).unwrap();
@@ -408,7 +408,7 @@ fn a_missing_device_is_a_refusal_not_a_failure() {
         assert!(run["device_note"].as_str().unwrap().contains(why), "{run}");
         assert!(run.get("gpu_kernel").is_none(), "{run}");
     }
-    let e = hand(0).choose_device("gpu_only", None).unwrap_err();
+    let e = hand(0).choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap_err();
     assert!(
         e.starts_with(DEVICE_REFUSED) && e.contains("no device on this machine"),
         "{e}"
@@ -416,7 +416,7 @@ fn a_missing_device_is_a_refusal_not_a_failure() {
     let mut s = hand(0);
     let table = serde_json::json!({ s.gpu_class().key(): "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
-        s.choose_device("auto", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::Auto, None).unwrap();
     });
     let run = s.run_block().unwrap();
     assert_eq!(run["device"], "cpu", "{run}");
@@ -437,7 +437,7 @@ fn a_broken_launch_is_never_a_result() {
         for good in [0usize, 2] {
             let device = Device::new(Some((good, how)));
             let mut s = hand(0);
-            s.choose_device("gpu", None).unwrap();
+            s.choose_device(theta_runtime::device::Wanted::Gpu, None).unwrap();
             sample(&mut s, 5000).unwrap();
             let run = s.run_block().unwrap();
             let gpu = s.gpu().unwrap();
@@ -461,7 +461,7 @@ fn a_broken_launch_is_never_a_result() {
 
             let _device = Device::new(Some((good, how)));
             let mut s = hand(0);
-            s.choose_device("gpu_only", None).unwrap();
+            s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
             let e = sample(&mut s, 5000).unwrap_err();
             assert!(!e.is_empty());
             assert_eq!(
@@ -478,7 +478,7 @@ fn a_broken_launch_is_never_a_result() {
 fn batches_grow_with_the_deals_counted_once() {
     let device = Device::new(None);
     let mut s = hand(0);
-    s.choose_device("gpu", None).unwrap();
+    s.choose_device(theta_runtime::device::Wanted::Gpu, None).unwrap();
     sample(&mut s, 64_000).unwrap();
     let before = device.0.borrow().launches.len();
     sample(&mut s, 10_000).unwrap();
@@ -492,7 +492,7 @@ fn a_hand_that_goes_on_deals_new_hands() {
     let device = Device::new(None);
     let mut s = hand(0);
     for step in 0..5 {
-        s.choose_device("gpu_only", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
         sample(&mut s, 3000).unwrap();
         if step == 1 || step == 3 {
             crate::mc::live::read_back(&mut s).unwrap();
@@ -511,7 +511,7 @@ fn a_reset_and_a_file_do_not_bring_a_launchs_key_back() {
     let mut s = hand(0);
     let compat = s.setup.compat;
     for step in 0..3 {
-        s.choose_device("gpu_only", None).unwrap();
+        s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
         sample(&mut s, 3000).unwrap();
         if step == 0 {
             for node in &mut s.nodes {

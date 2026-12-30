@@ -23,7 +23,7 @@ use super::*;
 #[serde(default)]
 pub(super) struct Own {
     /// Where a solve that goes on runs (None: as a new solve that names none).
-    pub device: Option<String>,
+    pub device: Option<Wanted>,
     pub gpu_share: Option<f32>,
     pub threads: Option<u32>,
     pub memory_mb: Option<f64>,
@@ -33,8 +33,8 @@ pub(super) struct Own {
 }
 
 impl Own {
-    pub fn on(device: Option<&str>) -> Own {
-        Own { device: device.map(String::from), ..Own::default() }
+    pub fn on(device: Option<Wanted>) -> Own {
+        Own { device, ..Own::default() }
     }
 
     fn put(self, a: SolveArgs) -> SolveArgs {
@@ -45,7 +45,7 @@ impl Own {
 
 /// A file opened as `postflop_load` opens it; the reader's settings from their words.
 #[cfg(test)]
-pub(super) fn load_native(path: &str, device: Option<&str>) -> Result<Spot, String> {
+pub(super) fn load_native(path: &str, device: Option<Wanted>) -> Result<Spot, String> {
     open(path, Own::on(device), Take::All)
 }
 #[cfg(test)]
@@ -90,7 +90,7 @@ fn read(path: &str, own: Own) -> Result<Read, String> {
         typed.bunching = Some(json!("none"));
     }
     // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
-    weight::as_solved(&mut typed, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.storage())).map_err(here)?;
+    weight::as_solved(&mut typed, index.method(), index.storage().takes_dcfr_plus());
     let unpruned = weight::asked_in_vain(&typed);
     typed.prune = typed.prune.map(|p| p && unpruned.is_none());
     let args = SolveArgs { inputs: Some(inputs), accuracy_of: Some(contents.kept.target.rule), ..own.put(*typed) };
@@ -119,9 +119,9 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     same_nodelocks(&spot, &contents.commands).map_err(|e| unread(path, &e))?;
     if spot.fast {
         spot.engine.look_for_raw_locks()?;
-        let storage = spot.engine.with_game(|g| g.storage_name())?;
-        if ["16bit", "compact", "compact_avg"].contains(&storage) && spot.engine.holds_hands()? {
-            spot.file_notes.push(format!("some hands are held by a PioSolver command (combo_lock_node), which storage {storage} keeps only roughly while the spot solves on: solve it again in f32 with postflop_lock"));
+        let storage = spot.engine.with_game(|g| g.storage())?;
+        if storage.rounds() && spot.engine.holds_hands()? {
+            spot.file_notes.push(format!("some hands are held by a PioSolver command (combo_lock_node), which storage {} keeps only roughly while the spot solves on: solve it again in f32 with postflop_lock", storage.name()));
         }
     } else {
         // (theta's own kernel reads the held hands from the tree, and its spots keep no state of Pio's.)
@@ -129,12 +129,13 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     }
     if study && full {
         spot.study_of = theta_runtime::tempdir::canonical(path.as_ref()).ok();
-        spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage_name())?));
+        spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage().name())?));
     }
     // Another storage than the file's: only for want of memory, and never without a word.
-    let now = spot.engine.with_game(|g| g.storage_name())?;
+    let now = spot.engine.with_game(|g| g.storage())?;
     if !built.anywhere && was != now {
         let why = "it does not fit the memory limit here";
+        let (was, now) = (was.name(), now.name());
         spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "storage", was, now, why))?;
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
         spot.kept.target.pace = spot.kept.target.pace.clone().in_another_storage(spot.last_iterate())?;
@@ -157,7 +158,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     if as_paid && full && !study && !built.anywhere && was == now && spot.kept.stale.is_none() {
         spot.file_notes.extend(measured_otherwise(&contents.results, &spot));
     }
-    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.kept.locked.is_empty()) {
+    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == KeptIn::Sixteen && !spot.kept.locked.is_empty()) {
         note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
     }
     spot.engine.release_pool();
@@ -167,7 +168,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
 /// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
 pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
-    let (device, gpu_share) = spot.kept.typed.as_ref().map(|a| (a.device.clone(), a.gpu_share)).unwrap_or_default();
+    let (device, gpu_share) = spot.kept.typed.as_ref().map(|a| (a.device, a.gpu_share)).unwrap_or_default();
     let own = Own { threads: (spot.threads > 0).then_some(spot.threads as u32), memory_mb: spot.memory_mb, held: true, device, gpu_share };
     // (An answer of the solve cache goes on from the start by itself, and so does its copy.)
     Ok(Spot { from_cache: spot.from_cache, ..open(path, own, Take::All)? })
@@ -196,9 +197,9 @@ pub(super) fn solve_again(path: &str, plain: bool, own: Own) -> Result<Spot, Str
 
 /// The file opened for its nodelocks, bonuses and trusted read.
 fn what_sits_on_it(read: &Read, own: Own) -> Result<Spot, String> {
-    let own = Own { memory_mb: own.memory_mb, ..Own::on(Some("cpu")) };
+    let own = Own { memory_mb: own.memory_mb, ..Own::on(Some(Wanted::Cpu)) };
     // (A trusted read's walk and Pio's algorithms need the rows as they are; a lock of a raw command has its row in the strategies only, which are rounded there.)
-    if read.trusted.is_none() && read.args.algorithm.as_deref().is_none_or(|x| x == "theta") {
+    if read.trusted.is_none() && read.args.thetas() {
         let small = open(&read.path, own.clone(), Take::Strategies)?;
         if small.engine.may_edit_locks().is_ok() {
             return Ok(small);
@@ -276,10 +277,10 @@ fn too_large(path: &str, args: &SolveArgs, smaller: Option<&SolveArgs>, after: A
     };
     let Some((_, limit, _)) = size(args) else { return e };
     // (f32, 16 bits and compact by name: which of them hold this file is `build_and_solve`'s to say.)
-    let mut sizes: Vec<(f64, String)> = ["f32", "16bit", "compact"].iter()
+    let mut sizes: Vec<(f64, String)> = [Storage::F32, Storage::Sixteen, Storage::Compact].into_iter()
         .filter_map(|s| {
-            let (mb, _, got) = size(&SolveArgs { storage: Some(s.to_string()), low_memory: args.low_memory.filter(|_| *s == "f32"), memory_mb: Some(1e9), ..args.clone() })?;
-            (got == *s && !(*s == "compact" && args.opened == Some(true))).then_some((mb, got))
+            let (mb, _, got) = size(&SolveArgs { storage: Some(Asked::Named(s)), low_memory: args.low_memory.filter(|_| s == Storage::F32), memory_mb: Some(1e9), ..args.clone() })?;
+            (got == s.name() && !(s == Storage::Compact && args.opened == Some(true))).then_some((mb, got))
         })
         .collect();
     sizes.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -308,13 +309,11 @@ fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
 }
 
 /// The storage a file with the settings `a` ([`as_built`]) was solved in. (Pio's algorithms know no other than f32.)
-fn solved_in(a: &SolveArgs) -> &'static str {
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    match Storage::parse(a.storage.as_deref()) {
-        Ok(Some(s)) if fast && s != Storage::F32 => s.name(),
-        _ if fast && a.low_memory == Some(true) => "low_memory",
-        _ => "f32",
+fn solved_in(a: &SolveArgs) -> KeptIn {
+    if !a.thetas() {
+        return KeptIn::F32;
     }
+    choice::named(a.storage).unwrap_or(Storage::F32).kept_in(a.low_memory == Some(true))
 }
 
 /// The settings `a` of a file with its tree and storage as `built`.
@@ -322,22 +321,26 @@ pub(super) fn as_built(mut a: SolveArgs, built: Built) -> SolveArgs {
     (a.build_only, a.saved, a.opened) = (true, true, Some(built.averages));
     (a.isomorphic, a.dead_rivers) = (Some(built.isomorphic), Some(built.dead_rivers));
     // (None: strategies alone, for viewing: what the settings ask for, else f32.)
-    let asked = a.storage.clone().filter(|s| s != "auto");
     let low = a.low_memory == Some(true);
     let storage = match built.storage {
-        Some("low_memory") => {
+        Some(KeptIn::LowMemory) => {
             a.low_memory = Some(true);
-            Some("f32")
+            Some(Storage::F32)
         }
         Some(s) => {
             a.low_memory = Some(false);
-            Some(s)
+            Some(match s {
+                KeptIn::F32 | KeptIn::LowMemory => Storage::F32,
+                KeptIn::Sixteen => Storage::Sixteen,
+                KeptIn::Compact => Storage::Compact,
+                KeptIn::CompactAvg => Storage::CompactAvg,
+            })
         }
-        None if asked.is_none() && !low => Some("f32"),
+        None if choice::named(a.storage).is_none() && !low => Some(Storage::F32),
         None => None,
     };
     if let Some(s) = storage {
-        a.storage = Some(s.into());
+        a.storage = Some(Asked::Named(s));
     }
     a
 }
@@ -357,7 +360,7 @@ pub(super) struct LoadArgs {
     #[serde(default)]
     hands: bool,
     #[serde(default)]
-    device: Option<String>,
+    device: Option<Wanted>,
     #[serde(default)]
     contents: Option<String>,
 }
@@ -385,9 +388,9 @@ pub(super) fn load_any(a: LoadArgs) -> Result<Output, String> {
         return Err("plain goes with resolve: true (an opened file has what it has; postflop_lock unlock_all takes nodelocks off)".into());
     }
     let spot = match a.contents.as_deref() {
-        None => load_spot(&a.file, a.resolve, a.plain, a.device.as_deref())?,
+        None => load_spot(&a.file, a.resolve, a.plain, a.device)?,
         Some("strategy") if a.resolve => return Err("contents \"strategy\" reads the file, resolve solves it again: one of them".into()),
-        Some("strategy") if theta_save::native::is_theta_file(&a.file) => open(&a.file, Own::on(a.device.as_deref()), Take::Strategies)?,
+        Some("strategy") if theta_save::native::is_theta_file(&a.file) => open(&a.file, Own::on(a.device), Take::Strategies)?,
         Some("strategy") => return Err(format!("{}: contents is for .theta files (a .cfr has strategies only)", a.file)),
         Some(other) => return Err(format!("contents {other:?}: \"strategy\", or leave it out")),
     };
@@ -398,7 +401,7 @@ pub(super) fn load_any(a: LoadArgs) -> Result<Output, String> {
 pub fn load_cached(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
     cfr_parked::opens(&a.file)?;
-    let mut spot = load_spot(&a.file, a.resolve, false, a.device.as_deref())?;
+    let mut spot = load_spot(&a.file, a.resolve, false, a.device)?;
     spot.from_cache = true;
     opened(&a, spot)
 }

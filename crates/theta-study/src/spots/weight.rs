@@ -4,8 +4,11 @@
 //! t^4). It reads the call's own `pot` and `stack`: `stack` is the effective stack (with uneven stacks the shorter one; the
 //! two stacks of `table` only price the payouts), and no rounding of bet sizes (`chip_unit`) touches either.
 
+use super::storage::Storage;
 use super::SolveArgs;
 use serde_json::{json, Value};
+use theta_postflop::method::{Algorithm, SolvedBy};
+use theta_runtime::choice::{self, Asked};
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::support::{refusal, Ask, Method, Solver};
 
@@ -18,9 +21,9 @@ fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
     CfrVariant::automatic(cards, pot, stack)
 }
 
-/// What is said where `variant` (by name) was asked to prune, by a call or by a file, and does not: the engine's rule (`KernelOptions::as_run`).
-fn prunes_in_vain(variant: Option<&str>, prune: Option<bool>) -> Option<String> {
-    let variant = CfrVariant::parse(variant.filter(|_| prune == Some(true))?).ok()?;
+/// What is said where `variant` was asked to prune, by a call or by a file, and does not: the engine's rule (`KernelOptions::as_run`).
+fn prunes_in_vain(variant: Option<CfrVariant>, prune: Option<bool>) -> Option<String> {
+    let variant = variant.filter(|_| prune == Some(true))?;
     let runs = KernelOptions { variant, prune: Some(Default::default()), last_iterate: false }.as_run();
     runs.prune.is_none().then(|| match variant {
         CfrVariant::Linear => "prune is off for linear: with it a solve converges far more slowly".into(),
@@ -30,12 +33,12 @@ fn prunes_in_vain(variant: Option<&str>, prune: Option<bool>) -> Option<String> 
 
 /// The same of a call, or of a file's settings.
 pub(super) fn asked_in_vain(a: &SolveArgs) -> Option<String> {
-    prunes_in_vain(a.cfr_variant.as_deref(), a.prune)
+    prunes_in_vain(choice::named(a.cfr_variant), a.prune)
 }
 
 /// A call's arguments with `prune` as it runs; what to say where they asked for more.
 pub(crate) fn prune_as_run(spec: &mut Value) -> Option<String> {
-    let said = prunes_in_vain(spec["cfr_variant"].as_str(), spec["prune"].as_bool())?;
+    let said = prunes_in_vain(spec["cfr_variant"].as_str().and_then(|v| CfrVariant::parse(v).ok()), spec["prune"].as_bool())?;
     spec["prune"] = json!(false);
     Some(said)
 }
@@ -43,11 +46,11 @@ pub(crate) fn prune_as_run(spec: &mut Value) -> Option<String> {
 /// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.
 pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptions, String> {
     let low = a.low_memory.unwrap_or(false) || compact;
-    let variant = match a.cfr_variant.as_deref().filter(|v| *v != "auto") {
-        Some(v) => CfrVariant::parse(v)?,
+    let variant = match choice::named(a.cfr_variant) {
+        Some(v) => v,
         // Low memory: DCFR+ has the best last iterate (results/experiments_2026-12-14.md, E3).
         None if low => CfrVariant::DcfrPlus,
-        None if a.algorithm.as_deref().is_none_or(|x| x == "theta") => automatic(&a.board, a.pot, a.stack),
+        None if a.thetas() => automatic(&a.board, a.pot, a.stack),
         None => Default::default(),
     };
     if variant == CfrVariant::IregPrmPlus {
@@ -64,33 +67,14 @@ pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptio
     .as_run())
 }
 
-/// The algorithms of Pio, as `algorithm` has them ("auto": Pio's own choice).
-const PIOS: [&str; 5] = ["auto", "original_pio", "pio_cfr", "v4_large", "v4_small"];
-
-/// Refuses an `algorithm` nobody knows.
-pub(super) fn known(name: &str) -> Result<(), String> {
-    if name == "theta" || PIOS.contains(&name) { Ok(()) } else { Err(format!("\"{name}\": theta, {}", PIOS.join(", "))) }
-}
-
-fn is_thetas(a: &SolveArgs) -> bool {
-    a.algorithm.as_deref().is_none_or(|x| x == "theta")
-}
-
-fn named_variant(a: &SolveArgs) -> Option<&str> {
-    a.cfr_variant.as_deref().filter(|v| *v != "auto")
-}
-
 /// The weight a spot's settings run (`cfr_variant`, else the automatic one); None: another variant, no averages, or Pio's
 /// algorithms.
 pub(super) fn of(a: &SolveArgs) -> Option<CfrVariant> {
-    let sums = a.low_memory != Some(true) && !a.storage.as_deref().is_some_and(|s| s.starts_with("compact"));
-    if !is_thetas(a) || !sums {
+    let sums = a.low_memory != Some(true) && !matches!(choice::named(a.storage), Some(Storage::Compact | Storage::CompactAvg));
+    if !a.thetas() || !sums {
         return None;
     }
-    let v = match named_variant(a) {
-        Some(name) => CfrVariant::parse(name).ok()?,
-        None => automatic(&a.board, a.pot, a.stack),
-    };
+    let v = choice::named(a.cfr_variant).unwrap_or_else(|| automatic(&a.board, a.pot, a.stack));
     v.averaging().is_some().then_some(v)
 }
 
@@ -99,37 +83,34 @@ pub(super) fn of(a: &SolveArgs) -> Option<CfrVariant> {
 /// going on neither starts the averages again nor passes for the new default.
 pub(super) fn keep(a: &mut SolveArgs, built: Option<u8>) {
     let Some(now) = of(a) else { return };
-    if named_variant(a).is_some() || now.averaging() == built {
+    if choice::named(a.cfr_variant).is_some() || now.averaging() == built {
         return;
     }
     if let Some(v) = built.and_then(CfrVariant::of_averaging) {
-        a.cfr_variant = Some(v.name().into());
+        a.cfr_variant = Some(Asked::Named(v));
     }
 }
 
 /// The settings `a` of a `.theta` file with the method its numbers were solved by (`Index::method`), which a solve that goes on keeps: named where
 /// they name none, or another, than the file, so that today's automatic choice says nothing. `last_iterate`: the file's storage keeps no averages.
-pub(super) fn as_solved(a: &mut SolveArgs, (name, pruning): (&str, bool), last_iterate: bool) -> Result<(), String> {
-    let Ok(variant) = CfrVariant::parse(name) else {
-        let pios = if name == "pio_auto" { "auto" } else { name };
-        if name == "auto" || !PIOS.contains(&pios) {
-            return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("the file was solved with an algorithm this Theta does not know ({name}): update Theta")));
+pub(super) fn as_solved(a: &mut SolveArgs, (by, pruning): (SolvedBy, bool), last_iterate: bool) {
+    let variant = match by {
+        SolvedBy::Variant(v) => v,
+        SolvedBy::Pio(p) => {
+            a.algorithm = Some(Algorithm::Pio(p));
+            return;
         }
-        a.algorithm = Some(pios.into());
-        return Ok(());
     };
-    if !is_thetas(a) {
-        a.algorithm = Some("theta".into());
+    if !a.thetas() {
+        a.algorithm = Some(Algorithm::Theta);
     }
-    let named = named_variant(a).and_then(|v| CfrVariant::parse(v).ok());
-    let now = named.unwrap_or_else(|| if last_iterate { CfrVariant::DcfrPlus } else { automatic(&a.board, a.pot, a.stack) });
+    let now = choice::named(a.cfr_variant).unwrap_or_else(|| if last_iterate { CfrVariant::DcfrPlus } else { automatic(&a.board, a.pot, a.stack) });
     if now != variant {
-        a.cfr_variant = Some(variant.name().into());
+        a.cfr_variant = Some(Asked::Named(variant));
     }
     if a.prune.unwrap_or(false) != pruning {
         a.prune = Some(pruning);
     }
-    Ok(())
 }
 
 /// Notes in a `.cfr`'s settings file the weight of its averages (a `.theta` file says it itself); 0: it holds a last iterate
@@ -161,9 +142,10 @@ pub(super) fn noted(meta: &Value) -> Option<u8> {
 /// settings name no variant it is the automatic weight, also for a spot that was solved without averages. None: one of Pio's algorithms.
 pub(super) fn after_load(a: Option<&SolveArgs>, board: &str, pot: f64, stack: f64) -> Option<CfrVariant> {
     let Some(a) = a else { return Some(automatic(board, pot, stack)) };
-    // (A variant of no averaging weight by its name; one with a last iterate only cannot go on from averages.)
-    let named = || a.cfr_variant.as_deref().and_then(|v| CfrVariant::parse(v).ok()).filter(|v| v.averaging().is_none() && !v.last_iterate_only());
-    of(a).or_else(named).or_else(|| (named_variant(a).is_none() && is_thetas(a)).then(|| automatic(board, a.pot, a.stack)))
+    let named = choice::named(a.cfr_variant);
+    // (A variant of no averaging weight; one with a last iterate only cannot go on from averages.)
+    let other = || named.filter(|v| v.averaging().is_none() && !v.last_iterate_only());
+    of(a).or_else(other).or_else(|| (named.is_none() && a.thetas()).then(|| automatic(board, a.pot, a.stack)))
 }
 
 /// `cfr_variant` as an answer names it: where the settings name one, where the averages are weighted by another power than t^2, and on
@@ -173,7 +155,7 @@ pub(super) fn named(spot: &super::Spot) -> Result<Option<&'static str>, String> 
     let chosen = typed.is_some_and(|a| a.cfr_variant.is_some());
     let loaded = spot.engine.iteration()? == 0 && spot.kept.iterations > 0;
     let v = if loaded {
-        let settings = || typed.and_then(named_variant).and_then(|v| CfrVariant::parse(v).ok());
+        let settings = || typed.and_then(|a| choice::named(a.cfr_variant));
         match spot.built.and_then(CfrVariant::of_averaging).or_else(settings) {
             Some(v) => v,
             None => return Ok(None),
@@ -200,18 +182,18 @@ mod tests {
         };
         let kept = |mut s: SolveArgs, built: Option<u8>| {
             keep(&mut s, built);
-            s.cfr_variant
+            s.cfr_variant.map(Asked::name)
         };
         // An old t^2 turn, one of today, one with nothing solved or a last iterate.
         for board in ["Ks7d2c5h", "Ks 7d 2c 5h"] {
-            assert_eq!(kept(spec(board, json!({})), Some(2)).as_deref(), Some("dcfr"));
-            assert_eq!(kept(spec(board, json!({"cfr_variant": "auto"})), Some(2)).as_deref(), Some("dcfr"));
+            assert_eq!(kept(spec(board, json!({})), Some(2)), Some("dcfr"));
+            assert_eq!(kept(spec(board, json!({"cfr_variant": "auto"})), Some(2)), Some("dcfr"));
             assert_eq!(kept(spec(board, json!({})), Some(4)), None);
             assert_eq!(kept(spec(board, json!({})), None), None);
         }
         assert_eq!(kept(spec("Ks7d2c5h9s", json!({})), Some(2)), None, "a river: t^2 is today's too");
         // A choice stays, whatever the file holds; the storages without averages and Pio's algorithms name nothing.
-        assert_eq!(kept(spec("Ks7d2c5h", json!({"cfr_variant": "dcfr-g3"})), Some(2)).as_deref(), Some("dcfr-g3"));
+        assert_eq!(kept(spec("Ks7d2c5h", json!({"cfr_variant": "dcfr-g3"})), Some(2)), Some("dcfr-g3"));
         for more in [json!({"low_memory": true}), json!({"storage": "compact"}), json!({"storage": "compact_avg"}), json!({"algorithm": "pio_cfr"})] {
             assert_eq!(kept(spec("Ks7d2c5h", more), Some(2)), None);
         }

@@ -40,7 +40,7 @@ pub fn schema() -> Value {
 pub fn run(a: ConvertArgs) -> Result<Output, String> {
     let mut options = theta_save::native::Options::default();
     if let Some(p) = &a.precision {
-        options.precision = theta_save::native::Precision::parse(p)?;
+        options.precision = theta_save::native::precision(p)?;
     }
     if let Some(level) = a.level {
         options.level = level.clamp(1, 22);

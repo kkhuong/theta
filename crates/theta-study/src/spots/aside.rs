@@ -50,7 +50,7 @@ impl Aside {
     }
 
     /// The storage the file's numbers were in (None: strategies alone, as well in any).
-    fn storage(&self) -> Result<Option<&'static str>, String> {
+    fn storage(&self) -> Result<Option<KeptIn>, String> {
         let mut file = std::fs::File::open(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))?;
         Ok(theta_postflop::save::Index::read(&mut file)?.built()?.storage)
     }
@@ -111,9 +111,9 @@ impl Spot {
             }
         };
         self.engine = std::mem::replace(&mut loaded.engine, Engine::new());
-        let now = self.engine.with_game(|g| g.storage_name())?;
+        let now = self.engine.with_game(|g| g.storage())?;
         if set_aside.is_some_and(|s| s != now) && self.exact.is_none() {
-            let note = format!("set aside for want of memory in {} and read back in {now}: the exact numbers are in {} until this spot is closed", set_aside.unwrap_or("its storage"), aside.file.display());
+            let note = format!("set aside for want of memory in {} and read back in {}: the exact numbers are in {} until this spot is closed", set_aside.map_or("its storage", KeptIn::name), now.name(), aside.file.display());
             self.exact = Some((aside, note));
         }
         Ok(())

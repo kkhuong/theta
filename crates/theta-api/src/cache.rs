@@ -913,8 +913,8 @@ fn device_from_env(name: &str, canon: &Value) -> String {
         return String::new();
     }
     match theta_runtime::device::requested(None) {
-        d if d == "auto" => String::new(),
-        d => format!("\nTHETA_DEVICE {d}"),
+        Ok(theta_runtime::device::Wanted::Auto) => String::new(),
+        d => format!("\nTHETA_DEVICE {}", d.map_or("none", |d| d.name())), // (none: the solve refuses it)
     }
 }
 

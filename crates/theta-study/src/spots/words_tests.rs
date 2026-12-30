@@ -65,3 +65,26 @@ fn a_wrong_word_is_refused_by_its_name() {
     });
     assert!(refused.is_empty(), "{} of them:\n{}", refused.len(), refused.join("\n"));
 }
+
+/// What was typed is in the files of before 2026-12-29 as it was typed: another word for a value is read as its name.
+#[test]
+#[cfg_attr(miri, ignore = "solves a river: too slow under Miri")]
+fn a_file_with_the_words_that_were_typed_opens() {
+    let dir = theta_runtime::tempdir::TempDir::new("typed-words");
+    let (file, old) = (dir.path().join("new.theta").display().to_string(), dir.path().join("old.theta").display().to_string());
+    solve(&json!({"board": "Ks7s2c4c9h", "pot": 100, "stack": 250, "ante": 0, "oop_range": "TT+", "ip_range": "99+", "device": "cpu", "threads": 1, "max_iterations": 20, "accuracy": 0,
+        "handle": "typed", "save": file, "cfr_variant": "DCFR_G4", "mode": "Exact"})).unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let put = |variant: &str, mode: &str| {
+        std::fs::write(&old, mangled::meta(&bytes, |m| {
+            assert_eq!((&m["settings"]["spot"]["cfr_variant"], &m["settings"]["spot"]["mode"]), (&json!("dcfr-g4"), &json!("default")));
+            (m["settings"]["spot"]["cfr_variant"], m["settings"]["spot"]["mode"]) = (json!(variant), json!(mode));
+        })).unwrap();
+        load_spot(&old, false, false, None).map(|s| json!(s.kept.typed.unwrap()))
+    };
+    for (variant, mode) in [("dcfr-g4", "default"), ("dcfr_g4", "exact"), (" DCFR-G4", "Default ")] {
+        let typed = put(variant, mode).unwrap();
+        assert_eq!((&typed["cfr_variant"], &typed["mode"]), (&json!("dcfr-g4"), &json!("default")), "{variant}, {mode}");
+    }
+    assert!(put("dcfr-g5", "default").err().unwrap().contains("settings.spot.cfr_variant: unknown cfr variant 'dcfr-g5'"));
+}

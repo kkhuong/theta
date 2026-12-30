@@ -1611,11 +1611,17 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
 /// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
 fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
+    use crate::spots::storage::Storage;
     use theta_postflop::support::{refusal, Ask, Method, Rows, Solver};
-    let (rows, sums) = match spot["storage"].as_str().unwrap_or("auto") {
-        "16bit" => (Rows::Sixteen, true),
-        s if s.starts_with("compact") => (Rows::Compact, false),
-        _ => (Rows::F32, spot["low_memory"] != true),
+    use theta_runtime::choice::{self, Asked};
+    let asked = match spot["storage"].as_str().map(Asked::<Storage>::read).transpose() {
+        Ok(asked) => choice::named(asked),
+        Err(e) => return Some(e),
+    };
+    let (rows, sums) = match asked {
+        Some(Storage::Sixteen) => (Rows::Sixteen, true),
+        Some(Storage::Compact | Storage::CompactAvg) => (Rows::Compact, false),
+        Some(Storage::F32) | None => (Rows::F32, spot["low_memory"] != true),
     };
     let method = Method::Two(theta_postflop::kernel::CfrVariant::DcfrPlus);
     refusal(&Ask { rows, sums, method, locks: true, trust: partly_trusted(vm), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))

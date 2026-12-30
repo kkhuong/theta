@@ -1,11 +1,12 @@
 //! `nash` and `load` with the Monte Carlo engine: options, locks, the run, sampling and the report.
 
+use theta_runtime::device::Wanted;
 use super::called::Called;
 use super::*;
 
 pub(super) struct McOptions {
     /// `device`: auto, cpu, gpu, gpu_only (the deals on the GPU: class `preflop.mc`).
-    pub(super) device: Option<String>,
+    pub(super) device: Option<Wanted>,
     pub(super) iterations: u64,
     pub(super) threads: usize,
     /// Refuse a tree above this many MB ([`theta_preflop::resources::check_memory`]).
@@ -752,8 +753,8 @@ pub(super) fn mc_threads(a: &McOptions) -> Option<usize> {
 /// are refused, before the first round.
 fn refuse_strict_realization(a: &McOptions) -> Result<(), String> {
     let Some(r) = &a.realize else { return Ok(()) };
-    let strict = theta_runtime::device::requested(a.device.as_deref()) == "gpu_only";
-    if strict && (a.device.as_deref() == Some("gpu_only") || r.settings.leafnet) {
+    let strict = theta_runtime::device::requested(a.device)? == Wanted::GpuOnly;
+    if strict && (a.device == Some(Wanted::GpuOnly) || r.settings.leafnet) {
         return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: the deals of a hand with equity realization at the flop run on the CPU", theta_runtime::device::DEVICE_REFUSED)));
     }
     Ok(())
@@ -761,7 +762,7 @@ fn refuse_strict_realization(a: &McOptions) -> Result<(), String> {
 
 /// The device of the call's future hands (FGS), decided before the tree is built.
 fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<super::fgsdevice::FgsDevice, String> {
-    super::fgsdevice::FgsDevice::choose(model, setup, a.device.as_deref(), theta_preflop::mc_gpu::refusal(setup.compat))
+    super::fgsdevice::FgsDevice::choose(model, setup, a.device, theta_preflop::mc_gpu::refusal(setup.compat))
 }
 
 /// The device of the call's deals, decided before the first one (every sampling checks the hand again,
@@ -771,24 +772,24 @@ fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Res
     let nodelocks = !a.locks.is_empty() || !a.frequency_locks.is_empty();
     let steps = a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
     let deals = a.iterations > 0 || a.more.deals() > 0 || steps || (nodelocks && a.lock_after > 0);
-    let asked = a.device.as_deref().is_some_and(|d| d != "auto");
+    let asked = a.device.is_some_and(|d| d != Wanted::Auto);
     if !deals && !asked {
         solver.forget_device();
         return Ok(());
     }
-    let mut requested = theta_runtime::device::requested(a.device.as_deref());
-    if a.realize.is_some() && requested == "gpu_only" {
+    let mut requested = theta_runtime::device::requested(a.device)?;
+    if a.realize.is_some() && requested == Wanted::GpuOnly {
         // The flops' (`refuse_strict_realization` let it through): the deals are on the CPU, said in the answer.
-        requested = "gpu".into();
+        requested = Wanted::Gpu;
     }
     let why = if a.rng_state.is_some() {
         Some("rng_state is a state of the CPU's generator, to repeat a run of the CPU")
-    } else if requested == "gpu_only" && a.more.solves_branch() {
+    } else if requested == Wanted::GpuOnly && a.more.solves_branch() {
         Some(branch::BRANCH_ON_CPU)
     } else {
         None
     };
-    solver.choose_device_with_locks(&requested, why.map(String::from), nodelocks)
+    solver.choose_device_with_locks(requested, why.map(String::from), nodelocks)
 }
 
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
@@ -881,7 +882,7 @@ fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: 
     let run = solver.run_block().unwrap_or_default();
     let said = |k: &str| run[k].as_str().map(String::from);
     let gpu = solver.gpu().filter(|g| g.deals() > 0).map(|g| g.device().to_string());
-    let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only"].contains(d));
+    let asked = a.device.filter(|d| matches!(d, Wanted::Gpu | Wanted::GpuOnly));
     let refused = match run["gpu_failure"]["error"].as_str() {
         Some(e) => Some(format!("the GPU failed, the CPU went on: {e}")),
         None => said("device_note").filter(|_| asked.is_some() && gpu.is_none()),

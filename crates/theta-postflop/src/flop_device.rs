@@ -33,7 +33,7 @@ fn warnings_on() -> bool {
 
 /// The decision for a flop solve of `class`: `requested` as `theta_runtime::device::requested` gives it (argument,
 /// `THETA_DEVICE`, auto). No split form for flop solves (device both is refused with the reason, auto decides).
-pub fn decide(requested: &str, class: &Class) -> Result<Decision, String> {
+pub fn decide(requested: theta_runtime::device::Wanted, class: &Class) -> Result<Decision, String> {
     let ready = flop_gpu_ready();
     let cx = Context {
         gpu_worth_telling: ready.is_ok() && warnings_on(),
@@ -98,7 +98,7 @@ mod tests {
         let of = |path: &str| class(path, "Kh7d2c", 6.0, 20.0, &bets(), [&r, &r], false, 2.0).unwrap();
         let c = of("label");
         with_override("device", serde_json::json!({c.key(): {"workers": {"gpu": 1}}}), || {
-            let d = decide("auto", &c).unwrap();
+            let d = decide(theta_runtime::device::Wanted::Auto, &c).unwrap();
             match flop_gpu_ready() {
                 Ok(()) => {
                     assert_eq!(d.choice, Choice::Workers { gpu: 1, cpu_threads: 0 });
@@ -115,9 +115,9 @@ mod tests {
                 }
             }
             let other = of("realize");
-            assert_eq!(decide("auto", &other).unwrap().choice, Choice::Cpu, "labels' measurement says nothing of the rounds");
-            assert_eq!(decide("cpu", &c).unwrap().choice, Choice::Cpu);
-            let both = decide("both", &c).unwrap();
+            assert_eq!(decide(theta_runtime::device::Wanted::Auto, &other).unwrap().choice, Choice::Cpu, "labels' measurement says nothing of the rounds");
+            assert_eq!(decide(theta_runtime::device::Wanted::Cpu, &c).unwrap().choice, Choice::Cpu);
+            let both = decide(theta_runtime::device::Wanted::Both, &c).unwrap();
             assert!(!matches!(both.choice, Choice::Both(_)));
         });
     }

@@ -3,6 +3,7 @@
 //! `postflop/multiway/saving.rs`), the notes on the solve (`theta_runtime::file_notes`), and `game`, which is for people and opens nothing.
 
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
+use crate::method::{Algorithm, KeptIn, Pio, SolvedBy};
 use serde_json::Value;
 use theta_runtime::fault::said;
 
@@ -32,8 +33,8 @@ pub struct TwoPlayers {
     pub compressed: bool,
     pub iteration: u32,
     pub writer: String,
-    /// One of `save::STORAGES`: the storage it was solved in.
-    pub storage: String,
+    /// The storage it was solved in.
+    pub storage: KeptIn,
     pub written_as: String,
     pub dead_rivers: bool,
     /// The averaging weight's exponent the averages were built with (`solver::averaging`). None: no averages (nothing solved yet, or a last iterate), or
@@ -101,14 +102,14 @@ pub enum Answer {
 /// left out.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Method {
-    pub algorithm: String,
+    pub algorithm: SolvedBy,
     pub pruning: bool,
     pub answer: Answer,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ManyMethod {
-    pub algorithm: String,
+    pub algorithm: crate::multiway::solver::Algorithm,
     pub pruning: bool,
     pub answer: Answer,
     /// Where the random numbers of mccfr stand, 16 hex digits.
@@ -163,15 +164,18 @@ fn read<T: DeserializeOwned + Serialize>(meta: &Value, possible: impl Fn(&T) -> 
     // (The game in words is made and never read; a file without is not whole all the same.)
     let game = if meta["game"].is_object() { Ok(()) } else { Err("game: missing, or no object".to_string()) };
     let read = theta_runtime::words::read(meta).and_then(|(t, _)| game.and(possible(&t)).map(|()| t));
-    read.map_err(|e| said::file_unreadable("This file").text(format!("the file does not say what it holds, or says it in a way this Theta cannot read: {e}")))
+    read.map_err(|e| match theta_runtime::fault::of(&e) {
+        Some(_) => e,
+        None => said::file_unreadable("This file").text(format!("the file does not say what it holds, or says it in a way this Theta cannot read: {e}")),
+    })
 }
 
 impl TwoPlayers {
     pub fn read(meta: &Value) -> Result<TwoPlayers, String> {
         read(meta, |t: &TwoPlayers| {
             kind(t.kind, Kind::Postflop, t.planes)?;
-            if t.compressed != (t.storage == "16bit") && t.precision == crate::save::Precision::F32 && !t.written_as.starts_with("strategies alone") {
-                return Err(format!("compressed: {} in storage {}", t.compressed, t.storage));
+            if t.compressed != (t.storage == KeptIn::Sixteen) && t.precision == crate::save::Precision::F32 && !t.written_as.starts_with("strategies alone") {
+                return Err(format!("compressed: {} in storage {}", t.compressed, t.storage.name()));
             }
             if t.averaging.is_some_and(|g| g > 16) {
                 return Err("averaging: no such weight".into());
@@ -242,8 +246,16 @@ pub struct Caller {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Typed {
-    algorithm: Option<String>,
+    algorithm: Option<TypedAlgorithm>,
     equity: Option<Value>,
+}
+
+/// (The settings of two players' files and of others' come the same way.)
+#[derive(Deserialize, Clone, Copy)]
+#[serde(untagged)]
+enum TypedAlgorithm {
+    Two(Algorithm),
+    Many(#[allow(dead_code)] crate::multiway::solver::Algorithm),
 }
 
 impl Caller {
@@ -275,7 +287,10 @@ impl Caller {
     }
 
     /// The one of Pio's algorithms the settings name; None: theta's own.
-    pub fn pio(&self) -> Option<&str> {
-        self.spot.as_ref()?.algorithm.as_deref().filter(|a| *a != "theta").map(|a| if a == "auto" { "pio_auto" } else { a })
+    pub fn pio(&self) -> Option<Pio> {
+        match self.spot.as_ref()?.algorithm? {
+            TypedAlgorithm::Two(Algorithm::Pio(p)) => Some(p),
+            TypedAlgorithm::Two(Algorithm::Theta) | TypedAlgorithm::Many(_) => None,
+        }
     }
 }

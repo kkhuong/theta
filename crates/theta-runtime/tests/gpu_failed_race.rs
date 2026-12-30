@@ -21,7 +21,7 @@ fn a_failed_race_is_said_as_one() {
     tuning::check(&doc).unwrap();
     tuning::store(&doc).unwrap();
     let note = |c: &Class| {
-        let d = decide("auto", c, &Refusals::default(), &Context::default()).unwrap();
+        let d = decide(theta_runtime::device::Wanted::Auto, c, &Refusals::default(), &Context::default()).unwrap();
         assert_eq!((d.choice, d.source), (Choice::Cpu, Source::Tuned), "{d:?}");
         d.note.unwrap()
     };
@@ -31,7 +31,7 @@ fn a_failed_race_is_said_as_one() {
     assert!(note(&raced).contains("2.0x faster"), "{}", note(&raced));
     // The nodelocked tree goes by the open one: the same failure, and no "faster" either. By a race with both times: "faster".
     let locked = |c: &Class| {
-        let d = decide("auto", &c.clone().with_extra("locked"), &Refusals::default(), &Context::default()).unwrap();
+        let d = decide(theta_runtime::device::Wanted::Auto, &c.clone().with_extra("locked"), &Refusals::default(), &Context::default()).unwrap();
         assert_eq!(d.choice, Choice::Cpu, "{d:?}");
         d.note.unwrap()
     };

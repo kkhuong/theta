@@ -110,7 +110,7 @@ pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, Str
         write_theta(&save, output.as_ref(), options)?;
     } else {
         if is_theta_file(input)
-            && Precision::parse(&read_meta_precision(input)).ok() == Some(Precision::Strategy16)
+            && read_meta_precision(input) == Some(Precision::Strategy16)
         {
             return Err(format!("{input} holds 16-bit strategies only; a .hrcz needs the full numbers (write it with precision f32)"));
         }
@@ -125,11 +125,11 @@ pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, Str
     }))
 }
 
-fn read_meta_precision(path: &str) -> String {
+fn read_meta_precision(path: &str) -> Option<Precision> {
     std::fs::File::open(path)
         .ok()
         .and_then(|mut f| Index::read(&mut f).ok())
-        .map_or_else(String::new, |i| i.precision().name().to_string())
+        .map(|i| i.precision())
 }
 
 /// The text of a save file's `settings.json` as the file spells it (a `.hrcz`), or the settings

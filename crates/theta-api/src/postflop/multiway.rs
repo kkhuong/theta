@@ -148,7 +148,7 @@ fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
     let depth = |k: &str| call.equity.as_ref().and_then(|e| e.get(k)).is_some_and(|v| !v.is_null());
     let depth_ruled = !depth("depth") || depth("depth_rules");
     // Suit isomorphism: on unless asked off, or with node locks / MCCFR (which need every card).
-    let isomorphism = call.isomorphism.unwrap_or(true) && call.locks.as_ref().is_none_or(Vec::is_empty) && call.algorithm.as_deref() != Some("mccfr");
+    let isomorphism = call.isomorphism.unwrap_or(true) && call.locks.as_ref().is_none_or(Vec::is_empty) && call.algorithm != Some(Algorithm::Mccfr);
     let (inputs, warnings) = match &beside.file {
         Some((_, said)) => (said.inputs.clone(), vec![]),
         None => filled_in(call, beside.folds.as_ref())?,
@@ -174,10 +174,6 @@ pub fn solve(args: Value) -> Result<Value, String> {
     solve_with(Call::read(&args)?, None, &Beside::default())
 }
 
-fn save_precision(call: &Call) -> Result<theta_postflop::multiway::save::Precision, String> {
-    theta_postflop::multiway::save::Precision::parse(call.save_precision.as_deref().unwrap_or("f32"))
-}
-
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
 pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
@@ -189,7 +185,6 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     let mut parsed = parse_with(&call, beside)?;
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = &call.save {
-        save_precision(&call)?;
         theta_study::spots::blinds::for_a_file(parsed.inputs.blinds()?.ante)?;
         theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     }
@@ -207,17 +202,16 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Multiway, call.threads.unwrap_or(0));
     // 16-bit storage by default (half the memory, same convergence on the benchmarks); MCCFR
     // needs f32, so it keeps "auto" (f32 unless only 16-bit fits).
-    let mccfr = call.algorithm.as_deref() == Some("mccfr");
+    let algorithm = call.algorithm.unwrap_or(Algorithm::Dcfr);
     let compress = match call.compress {
-        None => (!mccfr).then_some(true),
+        None => (algorithm != Algorithm::Mccfr).then_some(true),
         Some(Compress::Said(b)) => Some(b),
         Some(Compress::By(typed::Auto::Auto)) => None,
     };
     // Absent: auto (the owner 2026-12-25; before, the CPU).
-    let named = call.device.as_deref();
+    let named = call.device;
     let device = route::Device::asked(named)?;
     let of_the_file = |k: String, e: String| file.map_or(e.clone(), |path| format!("{path}: {k}: {e}"));
-    let algorithm = Algorithm::parse(call.algorithm.as_deref().unwrap_or("dcfr")).map_err(|e| of_the_file("method.algorithm".into(), e))?;
     let ask = parsed.asks(kind, algorithm, compress, low_memory, bunching.is_some());
     if file.is_none() {
         suits::written_out(&mut parsed, &ask, compress, max_mem)?;
@@ -345,7 +339,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         let mut save_error = None;
         let saved = match call.save.as_deref() {
             Some(path) => {
-                let precision = save_precision(&call)?;
+                let precision = call.save_precision.unwrap_or(theta_postflop::multiway::save::Precision::F32);
                 let (typed, mut notes) = saving::settings_of(&call)?;
                 notes.extend(g.notes.not_carried_over());
                 // (Nothing solved in this call: how many iterations it was given stays.)
@@ -697,7 +691,7 @@ pub fn schema() -> Value {
             "iterations": {"type": "integer", "default": 1000},
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
-            "algorithm": {"anyOf": [{"type": "string", "enum": Algorithm::SHOWN}, {"type": "string"}], "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md). Research methods, taken by name too: docs/reference/research-methods.md"},
+            "algorithm": {"anyOf": [{"type": "string", "enum": Algorithm::SHOWN.map(Algorithm::name)}, {"type": "string"}], "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md). Research methods, taken by name too: docs/reference/research-methods.md"},
             "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},

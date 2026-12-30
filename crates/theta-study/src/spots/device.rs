@@ -1,6 +1,7 @@
 //! The device of a postflop_solve (`device`: cpu, gpu, both, auto): which one runs, and why not the one asked for.
 //! (Moved out of spots.rs, 2026-12-19.)
 
+use theta_runtime::device::Wanted;
 use super::{bunching, engine};
 use theta_postflop::bunching::BunchingMethod;
 use theta_postflop::support::{refusal, refusal_about, About, Ask, Payoff, Solver};
@@ -278,7 +279,7 @@ fn both_refusal() -> Option<String> {
 /// takes in all.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn choose_device(
-    requested: Option<&str>,
+    requested: Option<Wanted>,
     fast: bool,
     ask: &Ask,
     full_tree_bytes: u64,
@@ -292,19 +293,19 @@ pub(super) fn choose_device(
     if let Some(x) = gpu_share.filter(|x| !(*x > 0.0 && *x < 1.0)) {
         return Err(format!("gpu_share {x}: between 0 and 1"));
     }
-    let requested = requested_device(requested);
+    let requested = theta_runtime::device::requested(requested)?;
     // The class (theta_runtime::device::Class): 2-way postflop_solve, the tree's street and size, chip EV or a
     // tournament payoff, the bunching (marginal weights are one multiplication per hand and terminal, but not the same one on
     // either device: 1.6x an iteration on an M3 Pro's CPU, 1.15x on its GPU, results/device_choice_2026-12-25), the storage.
     let class = solve_class(board_cards, full_tree_bytes, ask.payoff == Payoff::Tournament, ask.bunching, storage, false);
     // Explicit CPU solves need no GPU probe (recorded under their class too: real data for auto).
-    let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, ask, limit_mb, need, held) };
+    let why_not = if requested == Wanted::Cpu { None } else { gpu_why_not(fast, ask, limit_mb, need, held) };
     // Both: the GPU's reasons first, then the split engine's own (auto may pick both from the tuning file, after the caller's check of the
     // device asked for). A variant no GPU has is the caller's, after the choice.
     let gpu_why = why_not.clone();
     let split = [About::Storage, About::Bunching].into_iter().find_map(|about| refusal_about(ask, Solver::Split, about)).or_else(both_refusal);
     let cx = theta_runtime::device::Context {
-        gpu_worth_telling: requested != "cpu" && gpu_worth_telling(),
+        gpu_worth_telling: requested != Wanted::Cpu && gpu_worth_telling(),
         gpu_built: engine::gpu_built(),
         // Pio's algorithms are the user's choice of algorithm, not a GPU left unused: no warning under auto.
         warn_on_refusal: fast,
@@ -314,7 +315,7 @@ pub(super) fn choose_device(
         share: gpu_share,
         unmeasured: None,
     };
-    let d = theta_runtime::device::decide(&requested, &class, &theta_runtime::device::Refusals { gpu: why_not, split }, &cx)?;
+    let d = theta_runtime::device::decide(requested, &class, &theta_runtime::device::Refusals { gpu: why_not, split }, &cx)?;
     Ok(Device {
         gpu: d.choice.uses_gpu(),
         both: d.both_share(),
@@ -348,7 +349,7 @@ pub fn solve_class(board_cards: usize, tree_bytes: u64, payoffs: bool, bunching:
 /// spot was built with is the open spot's, and nodelocks make it another class (`...+locked`), with another measurement. The
 /// tree is taken as it is now: a lock that broke a suit symmetry has built it in full. `requested`: auto, or both where the
 /// split refuses the locks.
-fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
+fn choose_again(spot: &super::Spot, requested: Wanted) -> Result<Device, String> {
     use theta_runtime::device::{self, Class, Context, Refusals};
     let own = &spot.device;
     let a = &own.again;
@@ -394,8 +395,8 @@ fn gpu_why_not(fast: bool, ask: &Ask, limit_mb: f64, need: GpuNeed, held: u64) -
 
 /// Why a solve a player model is nodelocked onto afterwards (`storage::After`) cannot run on the GPU for the nodelocks'
 /// memory: a run of `run` bytes on the tree `count`. None: it can, or nothing asks for the GPU.
-pub(super) fn gpu_locks_why(run: f64, count: &theta_postflop::tree::TreeCount, hands: [usize; 2], requested: &str, limit_mb: f64) -> Option<String> {
-    let player = super::storage::after().player().filter(|_| requested != "cpu" && gpu_unready_reason().is_none())?;
+pub(super) fn gpu_locks_why(run: f64, count: &theta_postflop::tree::TreeCount, hands: [usize; 2], requested: Wanted, limit_mb: f64) -> Option<String> {
+    let player = super::storage::after().player().filter(|_| requested != Wanted::Cpu && gpu_unready_reason().is_none())?;
     gpu_locks_refusal(run, &theta_postflop::estimate::model_lock_bytes(count, hands, player), limit_mb)
 }
 
@@ -557,15 +558,15 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
 /// The device a solve asks for: the `device` argument, else `THETA_DEVICE`, else "auto" (whose choice then comes from
 /// the tuning file's measurements, [`choose_device`]). The one place that resolves it: every check of the device before
 /// or after the choice reads this, not the bare argument.
-pub(super) fn requested_device(argument: Option<&str>) -> String {
+pub(super) fn requested_device(argument: Option<Wanted>) -> Result<Wanted, String> {
     theta_runtime::device::requested(argument)
 }
 
 /// Whether a solve that asks for `requested` ([`requested_device`]) may use merged dead-card rivers: always on the CPU,
 /// and wherever it may end up on the GPU only if the kernel there does (theta_postflop::dead_rivers names the one
 /// constant). "auto" counts as the GPU where there is one: its choice needs the tree's size first.
-pub(super) fn merges_dead_rivers(requested: &str) -> bool {
-    if requested != "cpu" && gpu_ready() {
+pub(super) fn merges_dead_rivers(requested: Wanted) -> bool {
+    if requested != Wanted::Cpu && gpu_ready() {
         theta_postflop::dead_rivers::on_gpu()
     } else {
         theta_postflop::dead_rivers::on_cpu()
@@ -667,7 +668,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
     spot.device.now = None;
     // Every nodelock counts, whoever set it: a player model's and UPI's are not in `spot.kept.locked`.
     if spot.device.class.is_some() && (spot.device.auto || spot.device.both.is_some()) && spot.engine.has_nodelocks()? {
-        let requested = if spot.device.auto { "auto" } else { "both" };
+        let requested = if spot.device.auto { Wanted::Auto } else { Wanted::Both };
         spot.device.now = Some(Box::new(choose_again(spot, requested)?));
     }
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
@@ -774,9 +775,9 @@ mod tests {
         let metal = gpu_ready() && theta_postflop::gpu_kernel::family() == Ok(theta_postflop::gpu_kernel::Family::Metal);
         #[cfg(not(all(feature = "gpu", target_os = "macos")))]
         let metal = false;
-        assert!(merges_dead_rivers("cpu"));
-        for d in ["auto", "gpu", "gpu_only", "both"] {
-            assert_eq!(merges_dead_rivers(d), !metal || theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS, "{d}");
+        assert!(merges_dead_rivers(Wanted::Cpu));
+        for d in [Wanted::Auto, Wanted::Gpu, Wanted::GpuOnly, Wanted::Both] {
+            assert_eq!(merges_dead_rivers(d), !metal || theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS, "{d:?}");
         }
     }
 

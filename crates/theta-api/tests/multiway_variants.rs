@@ -65,9 +65,7 @@ fn low_memory_keeps_no_sums_and_agrees() {
 
 #[test]
 fn names_parse() {
-    for n in Algorithm::NAMES {
-        Algorithm::parse(n).unwrap();
-    }
+    theta_runtime::choice::check_words::<Algorithm>(&[]);
     assert!(Algorithm::parse("ireg-prm+").is_err());
 }
 

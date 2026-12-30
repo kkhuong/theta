@@ -91,7 +91,7 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 | `settings.target` | `accuracy_pct`, `max_iterations`, and `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it; under a tournament model it runs its iterations out); `check_every` (iterations), `spike_guard` and `spike_grace` (more iterations where a last iterate spikes at the end), `mccfr_samples` (deals per iteration and player, for "mccfr"), `evaluator` (how a showdown is counted: one answer). A solve that goes on goes by them where the call names nothing |
 | `settings.results` | `ev`, `mes`, and `largest_gain` |
 | `compressed`, `sums` | 16-bit rows; whether averages are kept |
-| `settings.spot` | what was typed, every setting of a call (null: not typed); the players' names and how it runs are read from it, nothing of the game |
+| `settings.spot` | what was typed, every setting of a call (null: not typed), a choice by its own name (files of before 2026-12-30 may have another word a call takes for it, "dcfr_plus" for "dcfr+": it is read as that); the players' names and how it runs are read from it, nothing of the game |
 | `settings.locks` | the nodelocks as given: `line`, `player` (place by player), `strategy` (by action: a range, or 1326 weights), `combos` (null: the hands the strategy names), `until_iteration` (null: to the end). As they hold, they are in the records; a file whose records have other nodelocks than these is refused. An answer gives `player` by name, as a call does |
 
 Side pots are not in the file: they follow from the stacks and what each player put in, by one rule for any number of players (`PayoffModel::end_state`, checked for 4 to 9 players against a count of

@@ -110,7 +110,7 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
 }
 
 /// What a spot that was solved again has of its file's words beside what sits on the tree ([`put_back`]). `same_game`: with that; `storage`: the file's.
-pub(super) fn the_rest(spot: &mut Spot, file: Kept, same_game: bool, storage: &str) -> Result<(), String> {
+pub(super) fn the_rest(spot: &mut Spot, file: Kept, same_game: bool, storage: KeptIn) -> Result<(), String> {
     // Its own by now: the inputs (the same ones), the iterations, where its solve went, and nothing is stale.
     let Kept { typed, ladders, target: Target { pace, aim: _, rule: _ }, inputs: _, iterations: _, stale: _, locked: _, held: _, model: _ } = file;
     // (What was typed stays what the spot says, as after a plain opening.)
@@ -118,7 +118,7 @@ pub(super) fn the_rest(spot: &mut Spot, file: Kept, same_game: bool, storage: &s
     if same_game {
         spot.kept.ladders = ladders;
     }
-    let now = spot.engine.with_game(|g| g.storage_name())?;
+    let now = spot.engine.with_game(|g| g.storage())?;
     spot.kept.target.pace = if storage == now { pace } else { pace.in_another_storage(spot.last_iterate())? };
     Ok(())
 }

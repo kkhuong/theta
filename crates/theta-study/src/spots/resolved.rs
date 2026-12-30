@@ -289,7 +289,7 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
         two_rakes((a.fraction, a.cap), (b.fraction, b.cap))?;
     }
     let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
-    let rake = if a.algorithm.as_deref().is_none_or(|x| x == "theta") { rake } else { rake.map(Rake::as_pio_reads) };
+    let rake = if a.thetas() { rake } else { rake.map(Rake::as_pio_reads) };
     let (cfg, ranges) = e.tree_inputs();
     Inputs::of_parts(Parts {
         spot: &theta_postflop::inputs::Spot { tree: cfg, ranges, rake },
@@ -407,7 +407,7 @@ impl Inputs {
     /// The list of a `postflop_solve` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
     pub fn of_call(args: &Value) -> Result<Inputs, String> {
         let a = read_call(args)?;
-        if a.algorithm.as_deref().is_some_and(|x| x != "theta") {
+        if !a.thetas() {
             return Err("the list of a call is of theta's own algorithm".into());
         }
         if a.bunching.as_ref().is_some_and(|b| b["by_default"] == true && b["method"] != "none") {

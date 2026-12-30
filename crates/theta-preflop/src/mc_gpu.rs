@@ -653,7 +653,7 @@ pub const LOCKED: &str = "locked";
 /// there, as the answer says it (`None`: they can): what [`crate::mc::McSolver::gpu_refusal`] found, what the call asks
 /// for, a missing device. No split form: device both is refused with the reason and auto decides.
 pub fn decide(
-    requested: &str,
+    requested: theta_runtime::device::Wanted,
     class: &Class,
     compat: theta_runtime::compat::Compat,
     why_not: Option<String>,

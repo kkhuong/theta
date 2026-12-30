@@ -104,11 +104,11 @@ struct MultiwayLoadArgs {
     #[serde(default)]
     memory_limit_mb: Option<f64>,
     #[serde(default)]
-    device: Option<String>,
+    device: Option<theta_postflop::gpu_multiway_route::Device>,
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]
-    save_precision: Option<String>,
+    save_precision: Option<theta_runtime::stored::Precision>,
 }
 
 pub(crate) fn multiway_load_schema() -> Value {
@@ -157,7 +157,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
         compress: None,
         // The game, the tree's shape and the method are the file's, whatever was typed and whatever is the default by now.
-        board: board.into(), pot, bunching: Some(folds), seats: None, cash: None, algorithm: Some(algorithm.into()), low_memory: Some(last_iterate),
+        board: board.into(), pot, bunching: Some(folds), seats: None, cash: None, algorithm: Some(algorithm), low_memory: Some(last_iterate),
         isomorphism: if index.isomorphic() { call.isomorphism } else { Some(false) },
         iterations: Some(index.iteration() + a.iterations.unwrap_or(0)),
         target_exploitability: a.target_exploitability.or(call.target_exploitability), check_every: a.check_every.or(call.check_every),

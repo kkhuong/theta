@@ -23,8 +23,8 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     let device = said("device").unwrap_or_else(|| "cpu".into());
     let on_gpu = device != "cpu";
     let algorithm = match spot.fast {
-        true => spot.engine.cfr_variant().ok().map(|v| v.name().to_string()),
-        false => spot.kept.typed.as_ref().and_then(|a| a.algorithm.clone()),
+        true => spot.engine.cfr_variant().ok().map(|v| v.name()),
+        false => spot.kept.typed.as_ref().and_then(|a| a.algorithm).map(Algorithm::name),
     };
     let stretch = theta_runtime::file_notes::Stretch {
         gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
@@ -33,13 +33,13 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         threads: device::solve_threads(spot.threads).0,
         memory_limit: theta_preflop::resources::memory_limit(None),
         unit: "iterations",
-        algorithm: algorithm.clone(),
+        algorithm: algorithm.map(String::from),
         iterations: (from, spot.kept.iterations),
         seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
         device,
     };
     // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
-    let asked = spot.kept.typed.as_ref().and_then(|a| a.device.as_deref()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let asked = spot.kept.typed.as_ref().and_then(|a| a.device).filter(|d| d.names_gpu()).map(Wanted::name);
     let refused = match run["gpu_failure"]["error"].as_str() {
         Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
         None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),
@@ -55,7 +55,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         // (Going on by another method is one solve still: its averages are of both.)
         if let (Some(now), Some(was)) = (algorithm, g.notes.solved_with.last().and_then(|l| l["algorithm"].as_str()).map(String::from)) {
             if now != was && from > 0 {
-                g.notes.changed(from, "algorithm", &was, &now, "solved on by another method");
+                g.notes.changed(from, "algorithm", &was, now, "solved on by another method");
             }
         }
         g.notes.solved(stretch)
@@ -69,13 +69,13 @@ pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, S
     if !spot.fast || !asked || run["converged"] == true || run["cancelled"] == true || run["stopped_by"] == "settled" {
         return Ok(None);
     }
-    let storage = spot.engine.with_game(|g| g.storage_name())?;
-    if !["low_memory", "compact"].contains(&storage) {
+    let storage = spot.engine.with_game(|g| g.storage())?;
+    if storage.has_sums() {
         return Ok(None);
     }
     // (16 bits take no nodelock.)
     let out = if spot.engine.has_nodelocks()? { "f32" } else { "f32, or 16bit where f32 does not fit," };
-    Ok(Some(crate::spike_guard::last_iterate_text(storage, out)))
+    Ok(Some(crate::spike_guard::last_iterate_text(storage.name(), out)))
 }
 
 /// The game of an open spot in words, as its file would name it, and its tournament: for a report's file.

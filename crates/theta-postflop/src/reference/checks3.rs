@@ -233,7 +233,7 @@ impl Path3 {
     pub fn name(&self) -> String {
         format!(
             "3-way {} / {:?}",
-            Algorithm::NAMES
+            <Algorithm as theta_runtime::choice::Choice>::names()
                 .iter()
                 .zip(ALGS.iter())
                 .find(|(_, a)| **a == self.algorithm)

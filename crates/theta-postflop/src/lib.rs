@@ -134,6 +134,7 @@ pub(crate) mod gpu_multiway_pays;
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_fault_tests;
 pub mod kernel;
+pub mod method;
 /// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod line;
 pub mod ladder;

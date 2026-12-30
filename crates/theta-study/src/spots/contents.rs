@@ -14,7 +14,9 @@ use super::{said, Results, Rule, RunLimits, SolveArgs, Spot};
 use serde::{de::Error as _, ser::Error as _, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use theta_postflop::file_words::Caller;
+use theta_postflop::{file_words::Caller, kernel::CfrVariant};
+use crate::mode::Mode;
+use theta_runtime::choice;
 
 /// What an open spot remembers beside its numbers. (With those lie the nodelocks themselves, the bonuses, the trusted read, the method and the notes:
 /// `theta_postflop::save`.)
@@ -142,7 +144,10 @@ impl Contents {
 
     /// Of the file `path`, and what of it was passed over. `meta`: what the file says beside its settings.
     pub fn read(settings: &Value, meta: &Value, path: &str) -> Result<(Contents, Vec<String>), String> {
-        let (mut read, notes) = theta_runtime::file_notes::settings::<Contents>(settings, meta, "spot").map_err(|e| unread(path, &e))?;
+        let mut settings = settings.clone();
+        choice::as_written::<CfrVariant>(&mut settings, "/spot/cfr_variant");
+        choice::as_written::<Mode>(&mut settings, "/spot/mode");
+        let (mut read, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, meta, "spot").map_err(|e| unread(path, &e))?;
         let target = &read.kept.target;
         target.aim.check().and_then(|()| target.pace.check()).map_err(|e| unread(path, &format!("settings.target.{e}")))?;
         for (i, l) in read.kept.ladders.iter().enumerate() {
