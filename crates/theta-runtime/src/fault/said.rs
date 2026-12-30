@@ -144,7 +144,7 @@ pub fn ante(field: &str) -> Fault {
 }
 
 pub fn max_bet(cap: &str) -> Fault {
-    say(Code::Blinds, "The largest bet is less than a big blind.", "No bet can be smaller than one big blind: enter a larger limit, or leave it blank.").field(&format!("caps.{cap}"))
+    say(Code::Blinds, "The largest bet is less than a big blind.", "No bet can be smaller than one big blind: enter a larger limit, or leave it blank.").field(format!("caps.{cap}"))
 }
 
 pub fn min_bet() -> Fault {

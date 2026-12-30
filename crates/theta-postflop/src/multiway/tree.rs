@@ -113,7 +113,8 @@ impl TreeConfig {
 
 /// As `crate::tree::smallest_bet_matters`.
 pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
-    let without = TreeConfig { caps: Caps { min_bet: None, ..cfg.caps }, ..cfg.clone() };
+    let mut without = cfg.clone();
+    without.caps.min_bet = None;
     cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).any(|street| {
         let menu = |p: usize, bets: u32| {
             let m = &cfg.menus[p][street];

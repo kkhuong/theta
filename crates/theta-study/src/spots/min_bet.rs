@@ -98,8 +98,10 @@ pub fn schema() -> Value {
 }
 
 /// What a new solve says where the smallest bet made its tree another one than its sizes alone give (theta-postflop `smallest_bet_matters`).
-pub fn lifted(chips: f64) -> String {
-    format!("sizes below no-limit's smallest bet ({chips} chips) or smallest raise are played as that: another tree than a file or an answer has that was solved before Theta had this rule (2026-12-30)")
+/// None: the smallest bet is not the rule's (a call that names no big blind and types one, a game's own).
+pub fn lifted(chips: Option<f64>, blinds: Blinds) -> Option<String> {
+    let chips = chips.filter(|x| blinds.named && *x == blinds.big)?;
+    Some(format!("sizes below no-limit's smallest bet ({chips} chips) or smallest raise are played as that: another tree than a file or an answer has that was solved before Theta had this rule (2026-12-30)"))
 }
 
 /// The smallest bet a spot was built with, for an answer's text.

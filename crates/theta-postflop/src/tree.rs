@@ -1741,7 +1741,8 @@ pub fn size_played(cfg: &TreeConfig, [mine, theirs, all_in, pot]: [f64; 4], perc
 /// Whether `caps.min_bet` makes the tree of `cfg` another one than it is without: looked for on every street that is still to be played, as it starts when nobody
 /// has bet before. Never said without cause; not found where only a pot that has grown, a donk bet or a menu by the runout has such a size.
 pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
-    let without = TreeConfig { caps: StreetCaps { min_bet: None, ..cfg.caps }, ..cfg.clone() };
+    let mut without = cfg.clone();
+    without.caps.min_bet = None;
     let (ours, free) = (Counted::new(cfg), Counted::new(&without));
     let by_runout = |street: usize| cfg.runout.rules.iter().any(|r| r.street == street);
     cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).filter(|s| !by_runout(*s)).any(|street| {
