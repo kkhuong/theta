@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::Write as _;
 use std::path::Path;
-use theta_runtime::files::Staged;
+use theta_runtime::files::{self, Staged};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -193,6 +193,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     let mut archive = match &a.output {
         Some(path) => {
             let failed = |e: std::io::Error| format!("{path}: {e}");
+            files::check_writable(Path::new(path)).map_err(failed)?;
             let staged = Staged::new(Path::new(path), []).map_err(failed)?;
             let file = std::fs::File::create(staged.file()).map_err(failed)?;
             Some((zip::ZipWriter::new(std::io::BufWriter::new(file)), staged))
@@ -282,7 +283,8 @@ pub fn run(a: Args) -> Result<Output, String> {
             let mut file = zip.finish().map_err(|e| failed(&e))?;
             file.flush().map_err(|e| failed(&e))?;
             drop(file);
-            staged.place().map_err(|e| failed(&e))?;
+            // (Copied, not renamed: the path is a person's choice and may be a link or a device.)
+            files::copy_whole(staged.file(), Path::new(path)).map_err(|e| failed(&e))?;
             result["output"] = json!(path);
             format!("{} hands in {files} files written to {path}", a.hands)
         }
