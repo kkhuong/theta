@@ -5,3 +5,6 @@ pub const NOT_ZERO: f64 = 1e-9;
 
 /// An action played less often than this is left out of a sentence: it would read 0 %.
 pub const WORTH_SAYING: f64 = 0.005;
+
+/// A decision that loses more than this, in big blinds, is a mistake: losses are kept to six decimals.
+pub const LOSES: f64 = 1e-6;

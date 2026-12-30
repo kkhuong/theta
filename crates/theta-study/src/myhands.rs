@@ -387,7 +387,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         notes.push(format!("preflop not graded in {hands} short-stack hand{}: {reason} (only pushes, and calls and folds facing one, are graded)", if *hands == 1 { "" } else { "s" }));
     }
     // Mistakes, worst first.
-    let mut mistakes: Vec<Value> = decisions.iter().filter(|d| d["loss_bb"].as_f64().is_some_and(|x| x > 1e-6) || d["verdict"] == "mistake").cloned().collect();
+    let mut mistakes: Vec<Value> = decisions.iter().filter(|d| d["loss_bb"].as_f64().is_some_and(|x| x > crate::tolerances::LOSES) || d["verdict"] == "mistake").cloned().collect();
     mistakes.sort_by(|x, y| y["loss_bb"].as_f64().unwrap_or(0.0).total_cmp(&x["loss_bb"].as_f64().unwrap_or(0.0)));
     // Leaks: grouped by street, spot and hand class.
     let group = |key: &dyn Fn(&Value) -> String| -> Vec<Value> {
@@ -396,7 +396,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
             let e = m.entry(key(d)).or_default();
             e.0 += 1;
             let l = d["loss_bb"].as_f64().unwrap_or(0.0);
-            if l > 1e-6 {
+            if l > crate::tolerances::LOSES {
                 e.1 += 1;
             }
             e.2 += l;

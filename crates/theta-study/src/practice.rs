@@ -305,7 +305,7 @@ fn is_close(item: &Value, close: f64) -> bool {
 }
 
 fn missed(d: &Value) -> bool {
-    f(&d["loss_bb"]).is_some_and(|x| x > 1e-6) || d["verdict"] == "mistake"
+    f(&d["loss_bb"]).is_some_and(|x| x > crate::tolerances::LOSES) || d["verdict"] == "mistake"
 }
 
 pub fn round(args: &Value) -> Result<Output, String> {
