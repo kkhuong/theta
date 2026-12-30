@@ -6,7 +6,7 @@ mod datagen_common;
 use datagen_common::*;
 use serde_json::json;
 use theta_api::datagen::arrays;
-use theta_api::datagen::hub::{DryRunStore, Store};
+use theta_api::datagen::hub::{DryRunStore, Store, StoreError};
 use theta_api::datagen::form::Spot;
 use theta_api::datagen::mixes::{self, Mix};
 use theta_api::datagen::record::{self, validate_line, Expect, Record};
@@ -290,9 +290,9 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     // A store that is not this machine's: refused before anything is solved, and again by the store itself.
     struct Away(DryRunStore);
     impl Store for Away {
-        fn list(&self, p: &str) -> Result<Vec<theta_api::datagen::hub::RemoteFile>, String> { self.0.list(p) }
-        fn fetch(&self, p: &str, to: &std::path::Path) -> Result<(), String> { self.0.fetch(p, to) }
-        fn commit(&self, f: &[(String, std::path::PathBuf)], m: &str) -> Result<(), String> { self.0.commit(f, m) }
+        fn list(&self, p: &str) -> Result<Vec<theta_api::datagen::hub::RemoteFile>, StoreError> { self.0.list(p) }
+        fn fetch(&self, p: &str, to: &std::path::Path) -> Result<(), StoreError> { self.0.fetch(p, to) }
+        fn commit(&self, f: &[(String, std::path::PathBuf)], m: &str) -> Result<(), StoreError> { self.0.commit(f, m) }
         fn describe(&self) -> String { "another machine".into() }
     }
     let e = worker::run(&o, &ms, blocks(), &Away(DryRunStore { root: hub.path().to_path_buf() }), &solve, "cpu").unwrap_err();
