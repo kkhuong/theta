@@ -381,7 +381,7 @@ impl Chips {
         }
     }
 
-    /// The total a menu size plays under a live game's caps, as the tree's own `clamp_total` and `apply_caps` work it
+    /// The total a menu size plays under a live game's caps, as `betting_rules` of theta-postflop work it
     /// out: whole chips and near all-ins (where the largest bet allows the all-in) first, then cut down to the largest bet, raised to the smallest (`min_bet`, a full
     /// raise), in whole steps.
     fn under_caps(&self, cfg: &theta_postflop::tree::TreeConfig, size: Size) -> f64 {

@@ -40,3 +40,7 @@ A river, 100 in the pot:
 | Bet 75 %, `allin_threshold` 0.2, stacks 1,000 and 100 | all-in 100 | **75** (100 from the short stack) | 100: chips the opponent cannot call do not change the game |
 
 The builder for 2 to 4 players has no raise sizes by level; the test gives both one list for every level.
+
+## Still a copy
+
+`theta-study/src/spots/auto_sizing.rs`, `under_caps`: what a menu size plays under caps, with the 2-way order of the steps. It could ask `Turn::sizes`.
