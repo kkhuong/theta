@@ -27,7 +27,7 @@
 //! hand, so the written history shows the actions before the starting
 //! decision too.
 
-use super::branch::{deal_board, Branch};
+use super::branch::{deal_board, Branch, NoDeal, NEVER_FITS};
 use super::ranges::{RangeDealer, Subtree};
 use super::{combos, Action, Deal, McSolver, NodeKind, Rng, Worker};
 use crate::cards::CardSet;
@@ -110,7 +110,11 @@ impl<'a> SelfPlay<'a> {
         };
         let dealing = match boards {
             None if node == 0 => Dealing::Whole,
-            None => Dealing::Classes(solver.branch_ranges(node)?),
+            None => {
+                let branch = solver.branch_ranges(node)?;
+                branch.check_fits(&[None], 0, &solver.seats())?;
+                Dealing::Classes(branch)
+            }
             Some(boards) => {
                 let mut ranges = Vec::with_capacity(n);
                 for player in 0..n {
@@ -133,13 +137,25 @@ impl<'a> SelfPlay<'a> {
         SelfPlay { solver: self.solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands, runouts: None, spare: None }, start: self.start, dealing: self.dealing.clone() }
     }
 
-    /// Deals and plays one hand.
-    pub fn next_hand(&mut self) -> Playout {
+    /// `stop` is asked while hands that fit together are looked for ([`Branch::stop_when`]).
+    ///
+    /// [`Branch::stop_when`]: super::branch::Branch::stop_when
+    pub fn stop_when(&mut self, stop: super::branch::Stop) {
+        if let Dealing::Classes(branch) = &mut self.dealing {
+            branch.stop_when(stop);
+        }
+    }
+
+    /// Deals and plays one hand. An error when it was stopped while it looked for a deal.
+    pub fn next_hand(&mut self) -> Result<Playout, String> {
         let solver = self.solver;
         let boards = match &self.dealing {
             Dealing::Whole => McSolver::deal(&mut self.worker),
             Dealing::Classes(branch) => {
-                let used = McSolver::deal_branch_hands(branch, &mut self.worker.rng, &mut self.worker.hands, None, 0);
+                let used = McSolver::deal_branch_hands(branch, &mut self.worker.rng, &mut self.worker.hands, None, 0).map_err(|e| match e {
+                    NoDeal::Stopped => theta_runtime::interrupt::STOPPED,
+                    NoDeal::NeverFits => NEVER_FITS,
+                })?;
                 deal_board(&mut self.worker.rng, used)
             }
             Dealing::Ranges(dealer) => dealer.deal(&mut self.worker.rng, &mut self.worker.hands),
@@ -149,7 +165,7 @@ impl<'a> SelfPlay<'a> {
         let mut deal =
             Deal { buckets: [Some(classes), None, None, None], hands: self.worker.hands.clone(), boards, strength: Vec::new(), runouts: None };
         let end = play(solver, &mut self.worker.rng, &mut deal, self.start);
-        Playout { hands: deal.hands, boards, actions: solver.nodes[end].path.clone(), end }
+        Ok(Playout { hands: deal.hands, boards, actions: solver.nodes[end].path.clone(), end })
     }
 }
 

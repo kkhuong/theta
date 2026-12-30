@@ -210,7 +210,10 @@ fn write(a: Args) -> Result<Output, String> {
     // Every file has its own generator and its hand numbers follow from its position, so files
     // can be played and written on several threads; they go into the archive in their order.
     let threads = theta_study::linestats::thread_count(a.threads) as u64;
-    let first = SelfPlay::from_node(&solver, Rng::new([1, 2, 3, 4]), start, board.as_deref(), &mut buckets)?;
+    let mut first = SelfPlay::from_node(&solver, Rng::new([1, 2, 3, 4]), start, board.as_deref(), &mut buckets)?;
+    if let Some(control) = crate::control::current() {
+        first.stop_when(std::sync::Arc::new(move || control.cancel.load(std::sync::atomic::Ordering::Relaxed)));
+    }
     let first_hand = writer.next_hand;
     let hands_of = |file: u64| if file == files && a.hands % a.batch_size != 0 { a.hands % a.batch_size } else { a.batch_size };
     let text_of = |file: u64| -> Result<String, String> {
@@ -222,7 +225,7 @@ fn write(a: Args) -> Result<Output, String> {
         let mut writer = Writer { next_hand: first_hand.wrapping_add(((file - 1) * a.batch_size) as i64), ..writer.clone() };
         let mut text = String::new();
         for _ in 0..hands_of(file) {
-            let hand = play.next_hand();
+            let hand = play.next_hand()?;
             let played = PlayedHand { setup: &solver.setup, hands: &hand.hands, boards: &hand.boards, actions: &hand.actions };
             writer.write_hand(&mut text, &played, file as i64)?;
         }

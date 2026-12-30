@@ -1321,7 +1321,10 @@ seeded Monte Carlo run on one thread repeat exactly.
 the selected subtree). `solve_branch` on a line some player hardly ever takes (none of his hands
 gets there more than 0.5% of the time) returns `warnings: [{"code": "rarely_reached",
 "players", "message"}]` where HRC asks whether to go on; if a player's reach over all hands is
-below 0.0001 it is refused with HRC's "never reached" text.
+below 0.0001 it is refused with HRC's "never reached" text. Ranges that (nearly) never fit together, such as three
+players on only AA, are refused too, by `line_stats` and `hand_histories` as well: 2 million trial draws with random
+numbers of their own come first, and the error names the fewest players whose ranges collide (HRC, and Theta until
+2026-12-30, looks for a deal without end). Where a deal comes seldom, the run is slow but can be stopped at any time.
 
 **`filter_by_edge`** (`ev`, `edge`, `factor`): the range editor's "Filter by Edge" on the `ev` of
 an action: the hands whose EV is at least the edge (`RangeWithEv.m2241_a`), as `notation`,

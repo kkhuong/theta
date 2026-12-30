@@ -1,6 +1,6 @@
 # Proposal: finish the rare spots of a preflop solve with `solve_branch` (2026-12-29)
 
-**Status: proposal, nothing built.** Measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
+**Status: all six steps approved by the owner (2026-12-30); step 1 is built, the pass (step 4) stays off until a decision of its own.** Measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
 
 **After a Monte Carlo solve, Theta should deal extra hands to every decision it marks "not a strategy" that has too few visits, from the top of each line down.** On the 8-player all-in-or-fold satellite this took the rare spots from 5.6 points off GTO Wizard to 1.8, for one or two minutes on top of a five-minute solve. What is left is one line that GTO Wizard has not finished. First, a hang in `solve_branch` has to be fixed.
 
@@ -31,6 +31,8 @@ Two solves of 200 million deals (two seeds), then five versions of the pass, aga
 
 ## A hang has to be fixed first
 
+**Fixed (step 1, 2026-12-30):** `Branch::check_fits` and `deal_branch_hands`, test `theta-api/tests/ranges_that_never_fit.rs`. What follows is how it was.
+
 `solve_branch` can run forever. It draws every player's hand from their range and starts over when two share a card (`deal_branch_hands` in `theta-preflop/src/mc/branch.rs`). With LJ, HJ and BTN all on practically only AA, none of 3 million draws fit. One run was stopped after more than two and a half hours. There is no message, and a stop request is not looked at inside that loop.
 
 - With 100,000 deals a spot, 1 of 78 runs passed a 60-second limit. With 1 million, 18 to 22 did: the ranges above get purer, so more lines become nearly impossible.
@@ -42,7 +44,7 @@ Two solves of 200 million deals (two seeds), then five versions of the pass, aga
 
 | Step | What | Size |
 |---|---|---|
-| 1 | **Fix the hang.** Trial draws before the run; under a set share that fits, refuse and say which players' ranges collide. A limit in the loop, so a stop always works. One fix for all three callers | small |
+| 1 | **Fix the hang (done).** Trial draws before the run; under a set share that fits, refuse and say which players' ranges collide. A limit in the loop, so a stop always works. One fix for all three callers | small |
 | 2 | **Do not show unlearned hands as 50 %.** Show "not solved" where a hand was never updated | small |
 | 3 | **Solve a marked spot when it is opened,** 100,000 deals | small to medium |
 | 4 | **The pass,** an option after a Monte Carlo solve: marked spots under 10,000 visits, top down, 100,000 deals each, with progress and stop | medium |

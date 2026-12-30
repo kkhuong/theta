@@ -373,6 +373,11 @@ pub fn sample(
     let labels: Vec<String> = d.children.iter().map(|&c| action_label(&solver.nodes[c].edge[0], big_blind)).collect();
 
     let mut sampler = LineSampler::new(solver, rng, node, board.as_deref(), &mut buckets)?;
+    if control.is_some() || started.session.is_some() {
+        let (cancel, session) = (control.as_ref().map(|c| c.cancel.clone()), started.session.as_ref().map(|(s, _)| s.clone()));
+        let set = |f: &AtomicBool| f.load(Ordering::Relaxed);
+        sampler.stop_when(Arc::new(move || cancel.as_deref().is_some_and(set) || session.as_deref().is_some_and(|s| set(&s.stop))));
+    }
     for t in 1..threads {
         sampler.add_stream(Rng::for_worker(a.seed, t as u64));
     }
@@ -486,13 +491,13 @@ pub fn sample(
         }
         let part = if total == 0 { per_thread * threads as u64 } else { (total - done).min(per_thread * threads as u64) };
         let began = std::time::Instant::now();
-        sampler.sample(part)?;
+        let dealt = sampler.sample(part)?;
         let took = began.elapsed();
         if part == per_thread * threads as u64 {
             per_thread = next_part(per_thread, took.as_secs_f64(), 2000, threads);
         }
         sampling += took;
-        done += part;
+        done += dealt;
         if (total == 0 || done < total) && reported.elapsed().as_millis() >= 400 {
             reported = std::time::Instant::now();
             report(&sampler, done, sampling, false);
