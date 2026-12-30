@@ -1,6 +1,6 @@
 # Theta against GTO Wizard in multiway pots (2026-12-29)
 
-**Theta and GTO Wizard agree on every 3-way river, and on the common spots of an 8-player all-in-or-fold table with up to four players in the pot. On 3-way turns they are up to 0.9 % of the pot apart. No bug was found in Theta, so nothing in the solver was changed.**
+**Theta and GTO Wizard agree on every 3-way river, and on the common spots of an 8-player all-in-or-fold table with up to four players in the pot. On 3-way turns they are up to 0.9 % of the pot apart. No wrong number was found in Theta, so nothing in the solver was changed. One hang was found, in `solve_branch` on nearly impossible lines (not fixed yet).**
 
 | What | Compared | Result |
 |---|---|---|
@@ -145,7 +145,20 @@ The largest: U8 jams, LJ, CO and BTN call, SB folds, BB to act. GTO Wizard's BB 
 | 10,000,000 | 0.1 % |
 | *GTO Wizard* | *0.5 %* |
 
-It takes the ranges that lead there as they are, and those are rare lines too: BTN's call before it is 14 % in Theta and 44 % in GTO Wizard. To settle a whole line, aim deals at its decisions one after another, the last one last.
+It takes the ranges that lead there as they are, and those are rare lines too: BTN's call before it is 14 % in Theta and 44 % in GTO Wizard. To settle a whole line, aim deals at its decisions one after another, the last one last. Done below.
+
+**The same for every rare spot.** 100,000 aimed deals for each marked decision with under 10,000 visits, from the top of each line down (78 runs, two seeds):
+
+| 75 marked spots, points from GTO Wizard | Mean | Largest |
+|---|---:|---:|
+| Before | 5.61 | 43.1 |
+| 100 million more deals of the whole hand | 4.64 | 41.0 |
+| After the aimed deals | 1.84 | 47.4 |
+| After, without the line U8 all-in, LJ and HJ or CO call (68 spots) | **0.16** | **0.7** |
+
+On that line GTO Wizard has not finished: it has the BTN call 44 to 49 % with hands that lose money against its own ranges. Worked out from scratch, folding all but AA is right there, and Theta now folds about 99 %.
+
+The test also found that `solve_branch` can hang when several players hold practically only AA. That, the full table and what to build: `docs/design/finish_rare_spots_2026-12-29.md`.
 
 **Not to be mixed up with** the BB behind HJ's all-in and BTN's call (table above), a common spot. There the exact engine called 56.0 % of the time because it left the folded cards out of three-way all-ins. That was a bug, fixed the same day (`results/bunching_3way_2026-12-29/`): 45.7 % now, GTO Wizard 44.9 %.
 
@@ -167,6 +180,9 @@ Theta 33333542c, M3 Pro. `THETA=<program>` and `MW_OUT=<folder>` choose the prog
 | `compare.mjs RAW river` | the river table |
 | `lock.mjs RAW NAME` | one turn, free and with GTO Wizard's turn play forced (`RJ=1`: river all-ins) |
 | `rounds.mjs RAW NAMES`, `rounds_table.mjs` | the table of rounds |
+| `sweep.mjs`, `sweepcmp.mjs` | aimed deals for every rare spot; the versions compared |
+| `judge_seat.mjs LINE DEALS` | as `judge.mjs` for any seat |
+| `stuck.mjs`, `raise2.mjs` | the ranges of a spot that hangs; cost on a table with raises |
 | `branch.mjs CALL` | deals aimed at one rare spot |
 | `rare_river.mjs RAW NAME` | rare lines at 1,000, 10,000 and 60,000 rounds |
 | `satcmp.mjs RAW SEED1 SEED2`, `visits.mjs SEED1` | the 8-player table; gaps by visits |
