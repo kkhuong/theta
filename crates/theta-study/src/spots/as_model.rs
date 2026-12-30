@@ -181,7 +181,7 @@ fn put_on(a: Args) -> Result<Done, String> {
     let Ready { accuracy, max_iterations, again } = ready(&spot, &a)?;
     let (check_every, user_locks) = (a.check_every, spot.kept.locked.clone());
     let profile = resolve(a.model.as_ref().ok_or("model: a name or a profile")?, a.dir.as_deref())?;
-    crate::models::must_play(&profile, "postflop")?;
+    crate::models::must_play(&profile, crate::models::Part::Postflop)?;
     let p = player_index(a.player.as_deref().ok_or("player: oop or ip")?)?;
     let how = Fit::parse(&a.fit)?;
     let aggressor = match a.aggressor.as_deref().unwrap_or("none") {
@@ -206,7 +206,7 @@ fn put_on(a: Args) -> Result<Done, String> {
                 let results = results_json(&spot);
                 spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
             }
-            let mut text = format!("{who} plays as {} already: its decisions stay as they are{}", name_of(&profile), if done { "" } else { "; solved again" });
+            let mut text = format!("{who} plays as {} already: its decisions stay as they are{}", profile.name, if done { "" } else { "; solved again" });
             if !done {
                 crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
             }
@@ -241,11 +241,11 @@ fn put_on(a: Args) -> Result<Done, String> {
     let (locked, free) = (info.decisions, info.free);
     let on = On { player: p, chip: json!(info), size_warning: info.size_warning.clone() };
     models().insert(handle.clone(), on.clone(), 0);
-    spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: super::ladder_record::Side::of(p), fit: how, name: crate::models::name_in_a_file(&profile["name"]) });
+    spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: super::ladder_record::Side::of(p), fit: how, name: crate::models::name_in_a_file(&json!(profile.name)) });
     let run = if max_iterations > 0 { spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))? } else { Value::Null };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
-    let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", name_of(&profile), locked, free,
+    let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile.name, locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
     for w in [&info.warning, &info.size_warning, &info.over_100].into_iter().flatten() {
         text.push_str(&format!("\nwarning: {w}"));
@@ -266,10 +266,6 @@ fn put_on(a: Args) -> Result<Done, String> {
 /// None: not a number.
 fn pct_of(spot: &Spot) -> Option<f64> {
     Some(spot.exploitability_pct()).filter(|x| x.is_finite())
-}
-
-fn name_of(profile: &Value) -> &str {
-    profile["name"].as_str().unwrap_or("model")
 }
 
 /// The other player's answer to the model on `p`. Where the model (with the user's nodelocks) fixes every decision of

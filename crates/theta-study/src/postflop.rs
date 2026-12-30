@@ -1604,7 +1604,7 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
     model_player(vm).map_err(|e| format!("villain_model: {e}"))?;
     crate::models::postflop::Fit::parse(&vm["fit"]).map_err(|e| format!("villain_model: {e}"))?;
     let profile = crate::models::resolve(vm.get("model").unwrap_or(&Value::Null), vm.get("dir").and_then(Value::as_str));
-    profile.and_then(|p| crate::models::must_play(&p, "postflop")).map_err(|e| format!("villain_model: {e}"))?;
+    profile.and_then(|p| crate::models::must_play(&p, crate::models::Part::Postflop)).map_err(|e| format!("villain_model: {e}"))?;
     if let Some(who) = vm.get("aggressor").and_then(Value::as_str).filter(|x| *x != "none") {
         crate::models::postflop::player_index(who).map_err(|_| format!("villain_model: aggressor \"{who}\": oop, ip or none"))?;
     }

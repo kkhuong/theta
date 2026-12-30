@@ -9,8 +9,11 @@
 //! street), and each number is the share of those decisions, measured, with its count as `n`.
 //! Spots seen fewer than `min_n` times are left out (the model then falls back to equilibrium).
 
-use super::{positions, save};
+use super::corrections::{Cell, HandRow, Shares, Table};
+use super::profile::{Act, List, Number, Profile, Stat};
+use super::{evidence_counts, normalize, positions, Place};
 use crate::Output;
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -48,10 +51,9 @@ use theta_preflop::positions::group_of;
 struct Counts {
     /// (position, spot) -> (group counts [fold, call, raise, allin], sizes)
     pre: BTreeMap<(String, String), ([u64; 4], Vec<f64>)>,
-    /// (street, stat) -> (yes, total)
-    post: BTreeMap<(String, String), (u64, u64)>,
-    /// (street, "bet_size_pct" | "raise_size_pct") -> sizes
-    post_sizes: BTreeMap<(String, String), Vec<f64>>,
+    /// (street, stat) -> (yes, total), and the sizes of bets and raises
+    post: BTreeMap<(String, Stat), (u64, u64)>,
+    post_sizes: BTreeMap<(String, Stat), Vec<f64>>,
     hands: u64,
     decisions: u64,
     /// Raise corrections: (position, spot, [raiser, size, stack] with `*`) -> [fold, call, raise, allin]
@@ -86,9 +88,9 @@ fn spot_of(raises: usize, limpers: usize, own: Option<(&str, usize)>) -> &'stati
     }
 }
 
-fn add_post(c: &mut Counts, street: &str, stat: &str, yes: bool) {
+fn add_post(c: &mut Counts, street: &str, stat: Stat, yes: bool) {
     for s in [street, "any"] {
-        let e = c.post.entry((s.to_string(), stat.to_string())).or_default();
+        let e = c.post.entry((s.to_string(), stat)).or_default();
         e.1 += 1;
         if yes {
             e.0 += 1;
@@ -96,66 +98,112 @@ fn add_post(c: &mut Counts, street: &str, stat: &str, yes: bool) {
     }
 }
 
-fn add_size(c: &mut Counts, street: &str, stat: &str, x: f64) {
+fn add_size(c: &mut Counts, street: &str, stat: Stat, x: f64) {
     if x.is_finite() && x > 0.0 {
         for s in [street, "any"] {
-            c.post_sizes.entry((s.to_string(), stat.to_string())).or_default().push(x);
+            c.post_sizes.entry((s.to_string(), stat)).or_default().push(x);
         }
     }
 }
 
-fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
-    let h = &hand["hand"];
-    let players = h["players"].as_array().cloned().unwrap_or_default();
+/// A row of VAULT's `hands.data`, as far as it is counted.
+#[derive(Deserialize)]
+struct Row {
+    hand: VaultHand,
+}
+
+#[derive(Deserialize)]
+struct VaultHand {
+    level: Option<Level>,
+    players: Vec<Player>,
+    streets: Vec<Street>,
+}
+
+#[derive(Deserialize)]
+struct Level {
+    bb: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Player {
+    seat: i64,
+    name: Option<String>,
+    stack_start: f64,
+    position: Option<String>,
+    is_hero: Option<bool>,
+    /// Null or a gap: not known.
+    hole_cards: Option<Vec<Option<String>>>,
+}
+
+#[derive(Deserialize)]
+struct Street {
+    street: String,
+    actions: Vec<Action>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Action {
+    seat: i64,
+    #[serde(rename = "type")]
+    kind: String,
+    to_amount: Option<f64>,
+    pot_before: Option<f64>,
+    is_all_in: Option<bool>,
+}
+
+impl Player {
+    fn hero(&self) -> bool {
+        self.is_hero == Some(true)
+    }
+
+    fn group(&self) -> String {
+        group_of(self.position.as_deref().unwrap_or("")).to_string()
+    }
+}
+
+fn count_hand(c: &mut Counts, h: &VaultHand, bb: f64, f: &Filter) {
     let mut targets: BTreeMap<i64, String> = BTreeMap::new();
     // Every seat's stack (bb, before blinds and antes), position group, and the hero's cards.
     let mut seat_info: BTreeMap<i64, (f64, String, Option<&'static str>, bool)> = BTreeMap::new();
-    for p in &players {
-        let cards: Vec<&str> = p["holeCards"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        let known = if p["isHero"].as_bool().unwrap_or(false) { super::corrections::cards_group(&cards) } else { None };
-        seat_info.insert(p["seat"].as_i64().unwrap_or(-1), (p["stackStart"].as_f64().unwrap_or(0.0) / bb,
-                         group_of(p["position"].as_str().unwrap_or("")).to_string(), known, p["isHero"].as_bool().unwrap_or(false)));
-    }
-    for p in &players {
-        let seat = p["seat"].as_i64().unwrap_or(-1);
-        let name = p["name"].as_str().unwrap_or("");
-        let hero = p["isHero"].as_bool().unwrap_or(false);
+    for p in &h.players {
+        let cards: Vec<&str> = p.hole_cards.iter().flatten().flatten().map(String::as_str).collect();
+        let known = if p.hero() { super::corrections::cards_group(&cards) } else { None };
+        seat_info.insert(p.seat, (p.stack_start / bb, p.group(), known, p.hero()));
         let ok = match &f.player {
-            Some(want) => name == want,
-            None => f.include_hero || !hero,
+            Some(want) => p.name.as_ref() == Some(want),
+            None => f.include_hero || !p.hero(),
         };
-        let stack_bb = p["stackStart"].as_f64().unwrap_or(0.0) / bb;
+        let stack_bb = p.stack_start / bb;
         let deep_ok = f.min_bb.is_none_or(|m| stack_bb >= m) && f.max_bb.is_none_or(|m| stack_bb <= m);
         if ok && deep_ok {
-            targets.insert(seat, group_of(p["position"].as_str().unwrap_or("")).to_string());
+            targets.insert(p.seat, p.group());
         }
     }
     if targets.is_empty() {
         return;
     }
     c.hands += 1;
-    let streets = h["streets"].as_array().cloned().unwrap_or_default();
     let mut aggressor: Option<i64> = None;
-    for st in &streets {
-        let street = st["street"].as_str().unwrap_or("");
-        let actions = st["actions"].as_array().cloned().unwrap_or_default();
+    for Street { street, actions } in &h.streets {
         if street == "preflop" {
             let (mut raises, mut limpers) = (0usize, 0usize);
             let mut own: BTreeMap<i64, (String, usize)> = BTreeMap::new();
             let mut last_to = bb;
             let mut last_raiser: Option<i64> = None;
             let mut folded: Vec<i64> = Vec::new();
-            for a in &actions {
-                let seat = a["seat"].as_i64().unwrap_or(-1);
-                let mut t = a["type"].as_str().unwrap_or("").to_string();
-                let to = a["toAmount"].as_f64().unwrap_or(0.0);
+            for a in actions {
+                let seat = a.seat;
+                let mut t = a.kind.clone();
+                let to = a.to_amount.unwrap_or(0.0);
                 if t == "allin" {
                     t = if to > last_to + theta_runtime::amount::CHIPS_APART { "raise".into() } else { "call".into() };
                 }
                 if t == "bet" {
                     t = "raise".into();
                 }
-                let all_in = a["isAllIn"].as_bool().unwrap_or(false);
+                let all_in = a.is_all_in.unwrap_or(false);
                 if let Some(pos) = targets.get(&seat) {
                     let spot = spot_of(raises, limpers, own.get(&seat).map(|(k, r)| (k.as_str(), *r)));
                     let g = match t.as_str() {
@@ -168,14 +216,14 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
                     if let Some(g) = g {
                         c.decisions += 1;
                         let size = if t == "raise" {
-                            if raises == 0 { Some(("raise_to_bb", to / bb)) } else { Some(("raise_x", to / last_to.max(crate::tolerances::NOT_ZERO))) }
+                            if raises == 0 { Some(to / bb) } else { Some(to / last_to.max(crate::tolerances::NOT_ZERO)) }
                         } else {
                             None
                         };
                         for p in [pos.as_str(), "any"] {
                             let e = c.pre.entry((p.to_string(), spot.to_string())).or_default();
                             e.0[g] += 1;
-                            if let Some((_, x)) = size.filter(|_| !all_in) {
+                            if let Some(x) = size.filter(|_| !all_in) {
                                 e.1.push(x);
                             }
                         }
@@ -231,11 +279,11 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
         let mut committed: BTreeMap<i64, f64> = BTreeMap::new();
         let mut faced = 0.0f64;
         let mut street_aggressor: Option<i64> = None;
-        for a in &actions {
-            let seat = a["seat"].as_i64().unwrap_or(-1);
-            let mut t = a["type"].as_str().unwrap_or("").to_string();
-            let to = a["toAmount"].as_f64().unwrap_or(0.0);
-            let pot = a["potBefore"].as_f64().unwrap_or(0.0);
+        for a in actions {
+            let seat = a.seat;
+            let mut t = a.kind.clone();
+            let to = a.to_amount.unwrap_or(0.0);
+            let pot = a.pot_before.unwrap_or(0.0);
             if t == "allin" {
                 t = if bets == 0 { "bet".into() } else if to > faced + theta_runtime::amount::CHIPS_APART { "raise".into() } else { "call".into() };
             }
@@ -244,22 +292,22 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
                 c.decisions += 1;
                 if bets == 0 {
                     let stat = match aggressor {
-                        Some(q) if q == seat => "cbet",
-                        Some(q) if !acted.contains(&q) => "lead",
-                        _ => "stab",
+                        Some(q) if q == seat => Stat::Cbet,
+                        Some(q) if !acted.contains(&q) => Stat::Lead,
+                        _ => Stat::Stab,
                     };
                     add_post(c, street, stat, aggressive);
                     if aggressive {
-                        add_size(c, street, "bet_size_pct", 100.0 * to / pot.max(crate::tolerances::NOT_ZERO));
+                        add_size(c, street, Stat::BetSizePct, 100.0 * to / pot.max(crate::tolerances::NOT_ZERO));
                     }
                 } else {
-                    let (fold_stat, raise_stat) = if bets == 1 { ("fold_to_bet", "raise_vs_bet") } else { ("fold_to_raise", "reraise") };
+                    let (fold_stat, raise_stat) = if bets == 1 { (Stat::FoldToBet, Stat::RaiseVsBet) } else { (Stat::FoldToRaise, Stat::Reraise) };
                     add_post(c, street, fold_stat, t == "fold");
                     add_post(c, street, raise_stat, aggressive);
                     if aggressive {
                         let mine = committed.get(&seat).copied().unwrap_or(0.0);
                         let after_call = pot + (faced - mine);
-                        add_size(c, street, "raise_size_pct", 100.0 * (to - faced) / after_call.max(crate::tolerances::NOT_ZERO));
+                        add_size(c, street, Stat::RaiseSizePct, 100.0 * (to - faced) / after_call.max(crate::tolerances::NOT_ZERO));
                     }
                 }
             }
@@ -287,65 +335,59 @@ fn round4(x: f64) -> f64 {
     (x * 1e4).round() / 1e4
 }
 
-/// The profile from the counts.
-fn profile_of(c: &mut Counts, min_n: u64) -> Value {
-    let mut pre: Map<String, Value> = Map::new();
-    for ((pos, spot), (g, sizes)) in c.pre.iter_mut() {
-        let n: u64 = g.iter().sum();
-        if n < min_n {
-            continue;
-        }
-        let names = ["fold", "call", "raise", "allin"];
-        let mut e = Map::new();
-        for (i, name) in names.iter().enumerate() {
-            e.insert(name.to_string(), json!({"value": round4(g[i] as f64 / n as f64), "evidence": "measured", "n": n}));
-        }
-        if sizes.len() as u64 >= min_n.min(10).max(1) {
-            let key = if spot == "rfi" || spot == "vs_limp" { "raise_to_bb" } else { "raise_x" };
-            let m = median(sizes);
-            e.insert(key.into(), json!({"value": (m * 100.0).round() / 100.0, "evidence": "measured", "n": sizes.len()}));
-        }
-        pre.entry(pos.clone()).or_insert_with(|| json!({}))[spot] = Value::Object(e);
-    }
-    let mut post: Map<String, Value> = Map::new();
-    for ((street, stat), (yes, total)) in &c.post {
-        if *total < min_n {
-            continue;
-        }
-        post.entry(street.clone()).or_insert_with(|| json!({}))[stat] = json!({"value": round4(*yes as f64 / *total as f64), "evidence": "measured", "n": total});
-    }
-    for ((street, stat), sizes) in c.post_sizes.iter_mut() {
-        if (sizes.len() as u64) < min_n.min(10).max(1) {
-            continue;
-        }
-        let n = sizes.len();
-        let m = median(sizes).min(1000.0);
-        post.entry(street.clone()).or_insert_with(|| json!({}))[stat] = json!({"value": m.round(), "evidence": "measured", "n": n});
-    }
-    // Keep the positions in table order.
-    let mut ordered = Map::new();
-    for p in positions() {
-        if let Some(v) = pre.remove(p) {
-            ordered.insert(p.to_string(), v);
-        }
-    }
-    let corrections = corrections_of(c, min_n);
-    json!({"preflop": ordered, "postflop": post, "corrections": corrections})
+/// The numbers of a profile: by position, by street and the raise corrections.
+struct Numbers {
+    preflop: List<String, List<String, List<Act, Number>>>,
+    postflop: List<String, List<Stat, Number>>,
+    corrections: List<String, List<String, Table>>,
 }
 
-fn shares(g: &[u64; 4]) -> Map<String, Value> {
+/// The profile's numbers from the counts.
+fn numbers_of(c: &mut Counts, min_n: u64) -> Numbers {
+    let mut pre: List<String, List<String, List<Act, Number>>> = List::default();
+    // (A size needs fewer: every one is the player's own.)
+    let few = min_n.min(10).max(1);
+    for ((pos, spot), (g, sizes)) in c.pre.iter_mut().filter(|x| x.1.0.iter().sum::<u64>() >= min_n) {
+        let mut entry = List(super::ACTIONS.into_iter().zip(numbers(g)).collect());
+        if sizes.len() as u64 >= few {
+            let size = if spot == "rfi" || spot == "vs_limp" { Act::RaiseToBb } else { Act::RaiseX };
+            let m = median(sizes);
+            entry.push(size, Number::measured((m * 100.0).round() / 100.0, sizes.len() as u64));
+        }
+        pre.at(pos.clone()).push(spot.clone(), entry);
+    }
+    let mut postflop: List<String, List<Stat, Number>> = List::default();
+    for ((street, stat), (yes, total)) in c.post.iter().filter(|x| x.1.1 >= min_n) {
+        postflop.at(street.clone()).push(*stat, Number::measured(round4(*yes as f64 / *total as f64), *total));
+    }
+    for ((street, stat), sizes) in c.post_sizes.iter_mut().filter(|x| x.1.len() as u64 >= few) {
+        let m = median(sizes).min(1000.0);
+        postflop.at(street.clone()).push(*stat, Number::measured(m.round(), sizes.len() as u64));
+    }
+    // Keep the positions in table order.
+    let place = |p: &str| positions().iter().position(|x| *x == p);
+    pre.0.retain(|x| place(&x.0).is_some());
+    pre.0.sort_by_key(|x| place(&x.0));
+    Numbers { preflop: pre, postflop, corrections: corrections_of(c, min_n) }
+}
+
+/// The share of each of [fold, call, raise, allin].
+fn numbers(g: &[u64; 4]) -> [Number; 4] {
     let n: u64 = g.iter().sum();
-    ["fold", "call", "raise", "allin"].iter().enumerate()
-        .map(|(i, a)| (a.to_string(), json!({"value": round4(g[i] as f64 / n.max(1) as f64), "evidence": "measured", "n": n})))
-        .collect()
+    g.map(|x| Number::measured(round4(x as f64 / n.max(1) as f64), n))
+}
+
+fn shares(g: &[u64; 4]) -> Shares {
+    let [fold, call, raise, allin] = numbers(g).map(Some);
+    Shares { fold, call, raise, allin }
 }
 
 /// The raise-correction tables: for every counted entry facing a raise, the cells seen at least
 /// `min_n` times (most specific patterns first) and, when every counted decision's cards were
 /// known, the hand rows.
-fn corrections_of(c: &Counts, min_n: u64) -> Value {
+fn corrections_of(c: &Counts, min_n: u64) -> List<String, List<String, Table>> {
     use super::corrections::{HANDS, PATTERNS};
-    let mut out: Map<String, Value> = Map::new();
+    let mut out: List<String, List<String, Table>> = List::default();
     for ((pos, spot), (g, _)) in &c.pre {
         let n: u64 = g.iter().sum();
         if n < min_n || !super::corrections::RAISE_SPOTS.contains(&spot.as_str()) {
@@ -358,75 +400,72 @@ fn corrections_of(c: &Counts, min_n: u64) -> Value {
                 if p != pos || s != spot || shape != *pat || counts.iter().sum::<u64>() < min_n {
                     continue;
                 }
-                let mut cell = shares(counts);
-                cell.insert("raiser".into(), json!(keys[0]));
-                cell.insert("size".into(), json!(keys[1]));
-                cell.insert("stack".into(), json!(keys[2]));
-                cells.push(Value::Object(cell));
+                let [raiser, size, stack] = keys.clone();
+                cells.push(Cell { shares: shares(counts), raiser, size, stack });
             }
         }
-        let mut table = json!({"base": shares(g), "cells": cells});
-        if !c.unknown_cards {
-            if let Some(hb) = c.hand_base.get(&(pos.clone(), spot.clone())) {
-                let rows: Vec<Value> = HANDS.iter().filter_map(|(h, _)| {
-                    let r = c.hand_rows.get(&(pos.clone(), spot.clone(), h.to_string()))?;
-                    (r.iter().sum::<u64>() >= min_n).then(|| { let mut m = shares(r); m.insert("hand".into(), json!(h)); Value::Object(m) })
-                }).collect();
-                if !rows.is_empty() {
-                    table["hands"] = json!(rows);
-                    table["hands_base"] = Value::Object(shares(hb));
-                }
+        let mut table = Table { base: shares(g), cells, hands: None, hands_base: None };
+        if let Some(hb) = c.hand_base.get(&(pos.clone(), spot.clone())).filter(|_| !c.unknown_cards) {
+            let rows: Vec<HandRow> = HANDS.iter().filter_map(|(h, _)| {
+                let r = c.hand_rows.get(&(pos.clone(), spot.clone(), h.to_string()))?;
+                (r.iter().sum::<u64>() >= min_n).then(|| HandRow { shares: shares(r), hand: h.to_string() })
+            }).collect();
+            if !rows.is_empty() {
+                (table.hands, table.hands_base) = (Some(rows), Some(shares(hb)));
             }
         }
-        if !table["cells"].as_array().is_some_and(|x| x.is_empty()) || table.get("hands").is_some() {
-            out.entry(pos.clone()).or_insert_with(|| json!({}))[spot.as_str()] = table;
+        if !table.cells.is_empty() || table.hands.is_some() {
+            out.at(pos.clone()).push(spot.clone(), table);
         }
     }
-    Value::Object(out)
+    out
+}
+
+#[derive(Deserialize)]
+struct Args {
+    db: Option<String>,
+    player: Option<String>,
+    include_hero: Option<bool>,
+    site: Option<String>,
+    format: Option<String>,
+    tour_type: Option<String>,
+    min_players: Option<u64>,
+    max_players: Option<u64>,
+    min_bb: Option<f64>,
+    max_bb: Option<f64>,
+    since: Option<String>,
+    until: Option<String>,
+    min_n: Option<u64>,
+    corrections: Option<bool>,
+    save: Option<String>,
+    overwrite: Option<bool>,
+    description: Option<String>,
+    dir: Option<String>,
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
     let keys = ["db", "player", "include_hero", "site", "format", "tour_type", "min_players", "max_players", "min_bb", "max_bb", "since", "until", "min_n", "corrections", "save", "overwrite", "description", "dir"];
     super::only(args, &keys)?;
-    let s = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_string);
-    let db = s("db").map(PathBuf::from).or_else(default_db).ok_or("no VAULT database: give db")?;
-    let mut wh = vec!["1=1".to_string()];
-    if let Some(x) = s("site") {
-        wh.push(format!("json_extract(data,'$.hand.site') = {}", quote(&x)));
-    }
-    if let Some(x) = s("format") {
-        wh.push(format!("format = {}", quote(&x)));
-    }
-    if let Some(x) = s("tour_type") {
-        wh.push(format!("tour_type = {}", quote(&x)));
-    }
-    if let Some(x) = args.get("min_players").and_then(Value::as_u64) {
-        wh.push(format!("players_dealt >= {x}"));
-    }
-    if let Some(x) = args.get("max_players").and_then(Value::as_u64) {
-        wh.push(format!("players_dealt <= {x}"));
-    }
-    if let Some(x) = s("since") {
-        wh.push(format!("played_at >= {}", quote(&x)));
-    }
-    if let Some(x) = s("until") {
-        wh.push(format!("played_at < {}", quote(&x)));
-    }
-    let player = s("player");
-    if let Some(p) = &player {
-        // A first cut in SQL; the replay checks the name exactly.
-        wh.push(format!("instr(data, {}) > 0", quote(&format!("\"name\":{}", serde_json::to_string(p).unwrap_or_default()))));
-    }
+    let a: Args = crate::parse(args)?;
+    let db = a.db.map(PathBuf::from).or_else(default_db).ok_or("no VAULT database: give db")?;
+    let is = |what: &str, x: &Option<String>| x.as_ref().map(|x| format!("{what} {}", quote(x)));
+    // (Of the player a first cut in SQL; the replay checks the name exactly.)
+    let named = a.player.as_ref().map(|p| format!("instr(data, {}) > 0", quote(&format!("\"name\":{}", serde_json::to_string(p).unwrap_or_default()))));
+    let wh: Vec<String> = [
+        Some("1=1".to_string()), is("json_extract(data,'$.hand.site') =", &a.site), is("format =", &a.format), is("tour_type =", &a.tour_type),
+        a.min_players.map(|x| format!("players_dealt >= {x}")), a.max_players.map(|x| format!("players_dealt <= {x}")),
+        is("played_at >=", &a.since), is("played_at <", &a.until), named,
+    ].into_iter().flatten().collect();
+    let player = a.player;
     let sql = format!("SELECT big_blind, data FROM hands WHERE {} ORDER BY played_at", wh.join(" AND "));
     let rows = query(&db, &sql)?;
-    let filter = Filter { corrections: args.get("corrections").and_then(Value::as_bool).unwrap_or(true), player: player.clone(), include_hero: args.get("include_hero").and_then(Value::as_bool).unwrap_or(false),
-                          min_bb: args.get("min_bb").and_then(Value::as_f64), max_bb: args.get("max_bb").and_then(Value::as_f64) };
+    let filter = Filter { corrections: a.corrections.unwrap_or(true), player: player.clone(), include_hero: a.include_hero.unwrap_or(false), min_bb: a.min_bb, max_bb: a.max_bb };
     let mut c = Counts::default();
     let mut unreadable = 0;
     for line in &rows {
         let Some((bb, data)) = line.split_once('\t') else { unreadable += 1; continue };
-        let Ok(hand) = serde_json::from_str::<Value>(data) else { unreadable += 1; continue };
-        let bb = bb.parse::<f64>().ok().filter(|b| *b > 0.0).or_else(|| hand["hand"]["level"]["bb"].as_f64()).unwrap_or(0.0);
+        let Ok(Row { hand }) = serde_json::from_str::<Row>(data) else { unreadable += 1; continue };
+        let bb = bb.parse::<f64>().ok().filter(|b| *b > 0.0).or_else(|| hand.level.as_ref()?.bb).unwrap_or(0.0);
         if bb <= 0.0 {
             unreadable += 1;
             continue;
@@ -436,8 +475,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if c.hands == 0 {
         return Err(format!("no hand in VAULT matches ({} hands read){}", rows.len(), player.map(|p| format!(" for player \"{p}\"")).unwrap_or_default()));
     }
-    let min_n = args.get("min_n").and_then(Value::as_u64).unwrap_or(20);
-    let body = profile_of(&mut c, min_n);
+    let min_n = a.min_n.unwrap_or(20);
+    let Numbers { preflop, postflop, corrections } = numbers_of(&mut c, min_n);
     let who = player.clone().unwrap_or_else(|| "population".into());
     let mut filters = Map::new();
     for k in ["site", "format", "tour_type", "min_players", "max_players", "min_bb", "max_bb", "since", "until", "include_hero"] {
@@ -445,29 +484,36 @@ pub fn run(args: &Value) -> Result<Output, String> {
             filters.insert(k.into(), v.clone());
         }
     }
-    let profile = json!({
-        "description": s("description").unwrap_or_else(|| format!("VAULT, {who}: {} hands, {} decisions", c.hands, c.decisions)),
-        "kind": "vault",
-        "source": {"vault": {"db": db, "who": who, "filters": filters, "hands": c.hands, "decisions": c.decisions, "min_n": min_n, "read": "read-only (sqlite3 mode=ro, query_only)"}},
-        "preflop": body["preflop"], "postflop": body["postflop"], "corrections": body["corrections"],
-    });
-    let p = super::normalize(&profile, s("save").as_deref().unwrap_or(&format!("vault {who}")))?;
-    let mut out = json!({"profile": p, "evidence": super::evidence_counts(&p), "hands": c.hands, "decisions": c.decisions, "unreadable": unreadable});
-    let mut text = format!("VAULT {who}: {} hands, {} decisions; {} numbers measured (min n {min_n})", c.hands, c.decisions, out["evidence"]["measured"]);
-    if p.get("corrections").is_some() {
-        let k = super::corrections::counts(&p);
-        out["corrections"] = k.clone();
-        text.push_str(&format!("; raise corrections: {} situations, {} cells, {} hand rows", k["tables"], k["cells"], k["hand_rows"]));
+    let p = Profile {
+        name: a.save.clone().unwrap_or_else(|| format!("vault {who}")),
+        description: a.description.unwrap_or_else(|| format!("VAULT, {who}: {} hands, {} decisions", c.hands, c.decisions)),
+        kind: "vault".into(),
+        preflop,
+        postflop,
+        source: Some(json!({"vault": {"db": db, "who": who, "filters": filters, "hands": c.hands, "decisions": c.decisions, "min_n": min_n, "read": "read-only (sqlite3 mode=ro, query_only)"}})),
+        created: None,
+        updated: None,
+        version: (!corrections.is_empty()).then_some(super::PROFILE_VERSION),
+        corrections: Some(corrections).filter(|c| !c.is_empty()),
+    };
+    // (As a file with it is read: a count that no profile can hold is no profile.)
+    let p = normalize(&json!(p), &p.name)?;
+    let evidence = evidence_counts(&p);
+    let mut text = format!("VAULT {who}: {} hands, {} decisions; {} numbers measured (min n {min_n})", c.hands, c.decisions, evidence.measured);
+    let mut out = json!({"profile": p, "evidence": evidence, "hands": c.hands, "decisions": c.decisions, "unreadable": unreadable});
+    if let Some(k) = super::corrections_of(&p) {
+        out["corrections"] = json!(k);
+        text.push_str(&format!("; raise corrections: {} situations, {} cells, {} hand rows", k.tables, k.cells, k.hand_rows));
     }
     if c.unknown_cards && !c.corr.is_empty() {
         out["hand_corrections"] = json!("not counted: opponents' cards are known only at a showdown (no folds), so a hand table would be biased; build a model of the hero (player = the hero's name) for one");
     }
-    if let Some(name) = s("save") {
-        let (path, saved) = save(&name, &p, args.get("overwrite").and_then(Value::as_bool).unwrap_or(false), s("dir").as_deref())?;
+    if let Some(name) = &a.save {
+        let place = Place::of(name, a.overwrite.unwrap_or(false), a.dir.as_deref())?;
         out["saved"] = json!(name);
-        out["path"] = json!(path);
-        out["profile"] = saved;
-        text.push_str(&format!("\nsaved as {name} ({})", path.display()));
+        out["path"] = json!(place.path);
+        out["profile"] = place.write(p)?;
+        text.push_str(&format!("\nsaved as {name} ({})", place.path.display()));
     }
     Ok(Output { json: out, text })
 }
@@ -518,6 +564,7 @@ mod tests {
     /// One hand replayed: the context of a decision facing a raise and the hero's hand group.
     #[test]
     fn counts_the_context_and_the_heros_hand() {
+        let read = |v: &Value| serde_json::from_value::<Row>(v.clone()).unwrap().hand;
         let p = |seat: i64, name: &str, stack: f64, pos: &str, hero: bool, cards: Value| {
             json!({"seat": seat, "name": name, "stackStart": stack, "position": pos, "isHero": hero, "holeCards": cards})
         };
@@ -527,7 +574,7 @@ mod tests {
                                    "streets": [{"street": "preflop", "actions": [a(1, "raise", 250.0), a(3, "fold", 0.0), a(2, "call", 250.0)]}]}});
         let mut c = Counts::default();
         let f = Filter { corrections: true, player: Some("me".into()), include_hero: false, min_bb: None, max_bb: None };
-        count_hand(&mut c, &hand, 100.0, &f);
+        count_hand(&mut c, &read(&hand), 100.0, &f);
         assert!(!c.unknown_cards);
         // CO raised to 2.5bb; effective stack min(24, 30) = 24bb (the SB folded): 10.4 % of it.
         let key = ("BB".to_string(), "vs_open".to_string(), ["CO".to_string(), "10-20%".to_string(), "20-35bb".to_string()]);
@@ -538,7 +585,12 @@ mod tests {
         let f = Filter { corrections: true, player: None, include_hero: true, min_bb: None, max_bb: None };
         let mut h2 = hand.clone();
         h2["hand"]["players"][1]["isHero"] = json!(false);
-        count_hand(&mut c, &h2, 100.0, &f);
+        count_hand(&mut c, &read(&h2), 100.0, &f);
+        // A row whose names are others is no hand of nobody: it does not read.
+        let mut h3 = hand.clone();
+        let players = h3["hand"].as_object_mut().unwrap().remove("players").unwrap();
+        h3["hand"]["playrs"] = players;
+        assert!(serde_json::from_value::<Row>(h3).is_err());
         assert!(c.unknown_cards && c.hand_rows.is_empty());
     }
 
