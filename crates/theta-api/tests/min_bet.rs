@@ -184,6 +184,38 @@ fn no_bet_is_below_a_big_blind() {
     assert!(legal_already > 40 && lifted > 100, "{legal_already} {lifted}");
 }
 
+/// The training data: every recipe and every trial kind. (Small ranges, nobody folded: neither moves a bet.)
+#[test]
+fn no_recipe_of_the_data_has_a_bet_below_a_big_blind() {
+    use theta_api::datagen::{call, mixes};
+    fixed();
+    let kinds = mixes::parse(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
+    let judged = mixes::parse(include_str!("../../../datagen/fixtures/judge_kinds.json")).unwrap();
+    let (mut trees, mut bets) = (0, 0);
+    for m in mixes::builtin().iter().chain(&kinds).chain(&judged) {
+        for n in 0..3 {
+            let d = m.draw.drawn(n).unwrap();
+            let (_, mut a) = call::call(&d, &m.solve, &m.engine).unwrap();
+            let big = d.table.blinds.bb;
+            assert_eq!(a["caps"], json!({"min_bet": big}), "{} spot {n}", m.entry.name);
+            a["bunching"] = json!("none");
+            let few = ["AA,KQs", "QQ,JTs", "TT,98s", "77,65s"];
+            let stacks: Vec<f64> = if d.players.len() == 2 {
+                (a["oop_range"], a["ip_range"]) = (json!(few[0]), json!(few[1]));
+                vec![d.players.iter().fold(f64::INFINITY, |x, p| x.min(p.1)); 2]
+            } else {
+                a["players"].as_array_mut().unwrap().iter_mut().zip(few).for_each(|(p, r)| p["range"] = json!(r));
+                d.players.iter().map(|p| p.1).collect()
+            };
+            let seen = tree(&a, &stacks, big).0;
+            assert_eq!(seen.illegal, 0, "{} spot {n}: {a}", m.entry.name);
+            (trees, bets) = (trees + 1, bets + seen.bets);
+        }
+    }
+    println!("{trees} trees of the data, {bets} bets");
+    assert!(trees > 100 && bets > 0);
+}
+
 fn call(op: &str, args: &Value) -> Result<Value, String> {
     theta_api::call(op, args).map(|o| o.json)
 }

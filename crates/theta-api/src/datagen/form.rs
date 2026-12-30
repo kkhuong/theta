@@ -474,7 +474,9 @@ impl View {
         if t["runout_rules"].as_array().map_or(n == 2, |r| !r.is_empty()) {
             unusual.push("runout_rules".into());
         }
-        if t["caps"].as_object().is_none_or(|c| c.values().any(|v| !v.is_null())) {
+        // (One big blind is the smallest bet of every spot of the data; none, another one, or a cap is another game.)
+        let usual = |(k, v): (&String, &Value)| if k == "min_bet" { v.is_number() && *v == list["big_blind"] } else { v.is_null() };
+        if t["caps"].as_object().is_none_or(|c| !c.contains_key("min_bet") || !c.iter().all(usual)) {
             unusual.push("bet_caps".into());
         }
         Ok(View { board: at(list, "/tree/board")?.as_str().ok_or("inputs.tree.board: cards")?.to_string(), pot, behind, weights: hands.iter().map(weights).collect::<Result<_, _>>()?, ante: (ante.0, ante.1.to_string()), payoff, most_rake, bunching, folded, others, payouts, unusual })
@@ -524,7 +526,7 @@ mod tests {
         let menu = json!({"bet": [50.0], "raise": [], "reraise": [], "donk": null, "allin": true});
         json!({"version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": "fixed", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": true, "ante": 1.0, "ante_type": "big_blind_ante_first",
             "tree": {"board": "Ks7d2c", "pot": 10.0, "stacks": vec![20.0; players], "bets": vec![vec![menu; 3]; players], "bets_and_raises_per_street": 1, "allin_threshold": 0.0, "allin_commit": [0.0, 0.0, 0.0],
-                "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "runout_rules": []},
+                "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": 1.0}, "runout_rules": []},
             "hands": vec![json!([[1.0, "AsAh AsAd"], [0.25, "QcJc"]]); players], "rake": null, "payoffs": null, "bunching": null})
     }
 
@@ -544,6 +546,12 @@ mod tests {
         assert_eq!(View::of(&l).unwrap().requires(), ["start:flop", "players:3", "payoff:icm", "rake", "bunching:exact", "runout_rules"]);
         l["payoffs"]["model"]["bounty"] = json!({"type": "knockout", "amount": 1.0});
         assert_eq!(View::of(&l).unwrap().payoff, "bounty");
+        // No smallest bet, another than the big blind, a cap: a tree of another game.
+        for (k, v) in [("min_bet", json!(null)), ("min_bet", json!(0.5)), ("min_bet", json!(2.0)), ("max_bet", json!(9.0))] {
+            let mut l = list(2);
+            l["tree"]["caps"][k] = v;
+            assert_eq!(View::of(&l).unwrap().requires()[3..], ["bet_caps"], "{k}");
+        }
     }
 
     #[test]

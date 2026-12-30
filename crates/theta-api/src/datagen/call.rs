@@ -8,7 +8,6 @@ use super::drawn::{floored, Drawn, CLASS169, MAX_PLAYERS};
 use super::mixes::Engine;
 use serde_json::{json, Value};
 use theta_preflop::realize::Settings;
-use theta_study::spots::min_bet::{MinBet, Unbound};
 
 /// (The operation, its arguments without how it is run) of a spot.
 pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value), String> {
@@ -16,9 +15,8 @@ pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value)
     let mut a = json!({"board": d.board, "pot": d.pot_bb, "bets": bets(s, two), "cap": s.bets.cap});
     // Bets are multiples of a hundredth of a big blind.
     a[if two { "chip_unit" } else { "round_to" }] = json!(0.01);
-    // No smallest bet: every recipe so far is of such trees, its records are drawn again to check them and the shipped nets were taught on them. One with
-    // no-limit's smallest bet (`spots::min_bet`) is a new recipe, which has to say so.
-    a["caps"] = json!({"min_bet": MinBet::By(Unbound::None)});
+    // The smallest bet is the big blind, and with it no-limit's smallest raise (`spots::min_bet`): said, and in every record's list.
+    a["caps"] = json!({"min_bet": d.table.blinds.bb});
     let ranges = d.players.iter().map(|p| range(&d.range_format, &p.2, s.floor)).collect::<Result<Vec<_>, String>>()?;
     let behind: Vec<f64> = d.players.iter().map(|p| p.1).collect();
     if two {
@@ -40,9 +38,6 @@ pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value)
     (a["ante"], a["ante_type"]) = (json!(t.ante.bb), json!(t.ante.ante_type()));
     payoffs(d, &behind, two, &mut a)?;
     a["bunching"] = folded(d, e)?;
-    // As every record of the recipe: what the amounts need, not what a new hand of the program gets by its big blind.
-    let grain = if two { theta_study::spots::icm::grain_of_amounts(&a) } else { crate::postflop::multiway::grain_of_amounts(&a) };
-    a["parts_of_a_chip"] = json!(grain.per_chip());
     Ok((if two { "postflop_solve" } else { "postflop_solve_multiway" }, a))
 }
 
