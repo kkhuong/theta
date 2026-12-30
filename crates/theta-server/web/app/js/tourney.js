@@ -11,7 +11,6 @@
 //   modelOf(form)                       'icm' (final table: everyone left is seated) or 'mtt_icm'
 //   placesPaid(form), standing(form)    places paid; where the table stands on the ladder (text)
 //   ladderText(payouts)                 a ladder as lobby lines ("10-11\t748900"), read back exactly
-//   seatLabels(n)                       our position names counted back from the BB
 //   resizeTable(stacks, n, fill)        the table's stacks for n seats, the BB's side kept
 //   blindsText(form), parseBlinds(text) the blinds in one compact form: 100/200(200) with a BB ante,
 //                                       100(25)/200(25) with an ante from everyone, 100/200 with none; 2M/4M(4M)
@@ -24,19 +23,11 @@
 // field's stacks in chips or in big blinds (form.unit), sent as chips.
 
 import { applySettings, moreFrom } from './preflopsettings.js';
+import { seatLabels } from './positions.js';
 import { Problem } from './problem.js';
 
 /** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked, but not where it has no value yet, nor where the model plays the next hands (`playsOn`), which have one. */
 export const sbFieldState = (form, playsOn = false) => ({ disabled: !!form.skipSb && !playsOn && String(form.sb ?? '') !== '', title: !form.skipSb ? '' : playsOn ? 'Dead small blind: none is posted in this hand; the next hands have this one' : 'Dead small blind: no small blind is posted' });
-
-/** Seat names counted back from the BB: n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB
- * (heads-up: SB, BB). Ten or more players add U10, U11 ... before U9. */
-const OUR_SEATS = ['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-export const seatLabels = (n) => {
-  if (n <= 2) return ['SB', 'BB'].slice(2 - n);
-  const extra = Array.from({ length: Math.max(0, n - 9) }, (_, i) => `U${n - i}`);
-  return [...extra, ...OUR_SEATS.slice(Math.max(0, 9 - n))];
-};
 
 /** The owner's default share of the field paid, and WSOP's. */
 export const PAID_SHARE = 12.5;

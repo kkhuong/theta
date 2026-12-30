@@ -1,10 +1,11 @@
 // The tournament spot: its form, presets and the nash arguments it stands for.
 // Stacks are entered in big blinds; the server gets chips at 100 a big blind.
 
+import { APP, SOLVER } from './defaults.js';
 import { run, schemaOf } from './api.js';
 import { settings } from './settings.js';
 import { betArgs, defaultBet } from './treeform.js';
-import { seatLabels } from './tourney.js';
+import { seatLabels } from './positions.js';
 import { applySettings } from './preflopsettings.js';
 import { Problem } from './problem.js';
 
@@ -36,7 +37,6 @@ export function gameKind(args) {
 }
 
 /** Seat names counted back from the BB (tourney.js, the one copy). */
-export { seatLabels };
 
 /** The seat labels of a form: a dead small blind (skip_sb) leaves the SB out. */
 export const formLabels = (form) => (form.skipSb ? seatLabels(form.players + 1).filter((l) => l !== 'SB') : seatLabels(form.players));
@@ -72,8 +72,8 @@ export function defaultForm() {
     preset: 'final', players: 9, stacks: [22, 14, 31, 9, 17, 6, 19, 12, 25], bounties: [], sb: 0.5, anteMode: '', ante: '', // (who posts an ante is the user's word, never the form's)
    
     model: 'icm', left: 9, payouts: typicalPayouts(9, 100000).join(', '), satSeats: 10, satValue: 215, avgStack: 25,
-    bountyMode: 'none', koAmount: 25, mysteryPool: 50000, mysteryEnvelopes: 200, otherBounty: 50, engine: 'pushfold', iterations: 300,
-    openSize: 2.2, threeBet: 3, postflop: true, geo: 66, samples: 10_000_000, targetCi: '', name: '',
+    bountyMode: 'none', koAmount: 25, mysteryPool: 50000, mysteryEnvelopes: 200, otherBounty: 50, engine: 'pushfold', iterations: SOLVER.iterations,
+    openSize: APP.open, threeBet: APP.threeBet, postflop: true, geo: SOLVER.geo, samples: APP.deals, targetCi: '', name: '',
     bbAnteOrder: 'blind_first', straddle: 'off', splash: 0, skipSb: false, movingButton: false, chipBB: '',
     fgsAuto: true, fgsDepth: 2, fgsDepth3: '', nextLevel: { on: false, at: 2, sb: 1, bb: 2, ante: '', from: '' }, satFgs: false,
     pkoFactor: 50, chips: null, mttMode: 'average', mttText: '', solver: 'auto', bet: defaultBet(),
@@ -298,7 +298,7 @@ export async function argsOf(form) {
       sizes_open_others: `${form.openSize}bb`, sizes_open_bu: `${form.openSize}bb`,
       sizes_3bet_ip: `${form.threeBet}x`, sizes_3bet_bb_vs_other: `${form.threeBet + 0.5}x`, sizes_3bet_sb_vs_other: `${form.threeBet + 0.5}x`,
     };
-    if (mc) args.postflop = form.postflop ? { type: 'basic', postflop_geo: [[Number(form.geo) || 66], [Number(form.geo) || 66]] } : { type: 'off' };
+    if (mc) args.postflop = form.postflop ? { type: 'basic', postflop_geo: [[Number(form.geo) || SOLVER.geo], [Number(form.geo) || SOLVER.geo]] } : { type: 'off' };
     if (form.bet) {
       const b = await betArgs(form.bet, { mc });
       if (b.tree) { args.tree = b.tree; if (b.tree.type === 'script') delete args.postflop; }
@@ -319,7 +319,7 @@ export async function spotOf(form, kind = 'tournament') {
   return {
     kind, name: form.name || PRESETS[form.preset]?.title || 'Tournament spot', form: structuredClone(form), args,
     engine: engineOf(form),
-    iterations: engineOf(form) === 'monte_carlo' ? Math.round(form.samples) || 1_000_000 : Math.round(form.iterations) || 300,
+    iterations: engineOf(form) === 'monte_carlo' ? Math.round(form.samples) || SOLVER.deals : Math.round(form.iterations) || SOLVER.iterations,
     targetCi: engineOf(form) === 'monte_carlo' && Number(form.targetCi) > 0 ? Number(form.targetCi) : null,
     seats: formLabels(form), bb: CHIPS,
     prizePool: form.model === 'chip' ? null : payoutsOf(form).slice(0, args.equity?.other_stacks ? n + args.equity.other_stacks.length : Math.round(form.left)).reduce((a, b) => a + b, 0) + (form.bountyMode === 'pko' ? form.bounties.reduce((a, b) => a + (b || 0), 0) : form.bountyMode === 'mystery' ? Number(form.mysteryPool) || 0 : form.bountyMode === 'ko' ? (Number(form.koAmount) || 0) * Math.round(form.left) : 0),

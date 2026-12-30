@@ -74,11 +74,14 @@ pub fn board_cards(board: &str) -> usize {
 /// Fast: a postflop solve stops after this many seconds even when the target is not reached yet, and says
 /// the accuracy it reached.
 pub const FAST_TIME_LIMIT_S: f64 = 60.0;
-/// Fast: iterations of the enumerated preflop engine (Default: 300, the engine's default). Fictitious play is not
+/// Default: iterations of the enumerated preflop engine, and dealt hands of the Monte Carlo one.
+pub const ENUMERATED_ITERATIONS: u32 = 300;
+pub const MC_DEALS: u64 = 1_000_000;
+/// Fast: iterations of the enumerated preflop engine. Fictitious play is not
 /// monotone; measured: 8-max MTT ICM 1.6 % of the pot at 150 (0.33 % at 300), 6-max 25bb chip EV 0.45 %
 /// (results/break_mode_2026-12-17).
 pub const FAST_ENUMERATED_ITERATIONS: u64 = 150;
-/// Fast: dealt hands of the Monte Carlo preflop engine (Default: 1,000,000, the engine's default).
+/// Fast: dealt hands of the Monte Carlo preflop engine.
 pub const FAST_MC_DEALS: u64 = 250_000;
 
 /// The operations that take a mode.

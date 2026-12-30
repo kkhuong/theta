@@ -30,7 +30,7 @@ use serde_json::{json, Map, Value};
 /// Spots that face a raise: the only ones a table can belong to.
 pub const RAISE_SPOTS: [&str; 6] = ["vs_open", "cold_vs_3bet", "vs_3bet", "vs_4bet", "limp_vs_raise", "call_vs_raise"];
 /// The raiser's position group.
-pub const RAISERS: [&str; 7] = ["EP", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
+pub const RAISERS: [&str; 7] = theta_preflop::positions::GROUPS;
 /// The raise faced (raise-to, at most the player's stack) as a share of the effective stack.
 pub const SIZES: [&str; 5] = ["<10%", "10-20%", "20-35%", "35-60%", "60%+"];
 const SIZE_CUTS: [f64; 4] = [0.10, 0.20, 0.35, 0.60];
@@ -138,7 +138,7 @@ fn round(x: f64, d: i32) -> f64 {
 pub fn normalize(v: &Value) -> Result<Value, String> {
     let mut out = Map::new();
     for (pos, spots) in v.as_object().ok_or("corrections: an object of positions")? {
-        if !super::POSITIONS.contains(&pos.as_str()) && !super::preflop::is_seat_name(pos) {
+        if !super::is_position(pos) {
             return Err(format!("corrections: position \"{pos}\""));
         }
         let mut sp = Map::new();

@@ -30,7 +30,14 @@ use std::path::PathBuf;
 
 /// Positions a preflop entry may name. `EP` stands for every seat before the lojack (UTG,
 /// UTG+1, UTG+2; VAULT's U7, U8, U9); `any` is the fallback for every position.
-pub const POSITIONS: [&str; 8] = ["EP", "LJ", "HJ", "CO", "BTN", "SB", "BB", "any"];
+pub fn positions() -> Vec<&'static str> {
+    [&theta_preflop::positions::GROUPS[..], &["any"]].concat()
+}
+
+/// Whether a profile may have numbers under this name: a group, or a seat of theta's tables.
+pub(crate) fn is_position(name: &str) -> bool {
+    positions().contains(&name) || preflop::is_seat_name(name)
+}
 
 /// Preflop spots (the player's decision, by what happened before it on the street).
 pub const SPOTS: [(&str, &str); 9] = [
@@ -203,8 +210,8 @@ pub fn normalize(v: &Value, name: &str) -> Result<Value, String> {
     let mut pre = Map::new();
     if let Some(p) = o.get("preflop").filter(|p| !p.is_null()) {
         for (pos, spots) in p.as_object().ok_or("preflop: an object of positions")? {
-            if !POSITIONS.contains(&pos.as_str()) && !preflop::is_seat_name(pos) {
-                return Err(format!("preflop: position \"{pos}\" ({} or a seat name such as UTG+1)", POSITIONS.join(", ")));
+            if !is_position(pos) {
+                return Err(format!("preflop: position \"{pos}\" ({} or a seat name such as UTG+1)", positions().join(", ")));
             }
             let mut sp = Map::new();
             for (spot, acts) in spots.as_object().ok_or(format!("preflop.{pos}: an object of spots"))? {
@@ -557,7 +564,7 @@ pub fn list_op(args: &Value) -> Result<Output, String> {
 
 fn vocabulary() -> Value {
     json!({
-        "positions": POSITIONS, "spots": SPOTS.iter().map(|s| json!({"key": s.0, "meaning": s.1})).collect::<Vec<_>>(),
+        "positions": positions(), "spots": SPOTS.iter().map(|s| json!({"key": s.0, "meaning": s.1})).collect::<Vec<_>>(),
         "actions": ACTIONS, "sizes": SIZES.iter().map(|s| json!({"key": s.0, "meaning": s.1})).collect::<Vec<_>>(),
         "streets": STREETS, "stats": STATS.iter().map(|s| json!({"key": s.0, "meaning": s.1})).collect::<Vec<_>>(),
         "evidence": {"measured": "counted in hand histories (n = how many times the decision was seen)",

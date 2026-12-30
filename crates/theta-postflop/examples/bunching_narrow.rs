@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 use theta_postflop::bunching::{
-    default_folded, misdealt_share, Bunching, BunchingMethod, Counting, SEATS_8MAX,
+    default_folded, misdealt_share, Bunching, BunchingMethod, Counting,
 };
 use theta_postflop::cards::{card_str, Card};
 use theta_postflop::range::Range;
@@ -126,7 +126,7 @@ fn main() {
             _ => {
                 let opener = r.below(7);
                 let depth = [10.0, 20.0, 40.0, 100.0][r.below(4)];
-                let f = default_folded("8max", &[SEATS_8MAX[opener], "BB"], depth)
+                let f = default_folded("8max", &[theta_cards::positions::names(8)[opener], "BB"], depth)
                     .unwrap()
                     .0;
                 let from = r.below(f.len());

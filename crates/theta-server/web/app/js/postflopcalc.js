@@ -12,6 +12,7 @@
 // The 2-way exact "Flop after Call" of the preflop page stays the quick way to a flop; this is
 // HRC's Monte Carlo way (multiway, bunching).
 
+import { SOLVER } from './defaults.js';
 import { run as call } from './api.js';
 import { h, clear, field, num, select, text, toast, runJob, progressBar, fmt } from './ui.js';
 import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, nameOf, subtreeOf, boardField, parseCards, STREET_NAMES, workDialog, busyNote, flushWork, reopen, isMc } from './handkit.js';
@@ -63,7 +64,7 @@ export async function createPostflopCalc(ctx) {
   const board = boardField({ value: '', label: 'Board' });
   const round = select([1, 2, 3, 4, 5].map((n) => [n, `${n} digit${n > 1 ? 's' : ''}`]), 2, null, { label: 'Round range weights' });
   const base = ctx.spot.args;
-  const geo = base.postflop?.postflop_geo?.[0]?.[0] || 66;
+  const geo = base.postflop?.postflop_geo?.[0]?.[0] || SOLVER.geo;
   const betting = select([['basic', 'Simple: one size a street (% of the pot)'], ['hand', 'As the hand (its postflop settings)']], base.postflop && base.postflop.type !== 'off' ? 'hand' : 'basic', null, { label: 'Postflop betting' });
   const size = num(geo, { min: 10, max: 300, step: 1, label: 'Bet size % of the pot' });
   const fSize = field('Bet size (% of the pot)', size);
@@ -101,7 +102,7 @@ export async function createPostflopCalc(ctx) {
     delete args.subtree;
     args.engine = 'monte_carlo';
     args.tree = args.tree || { type: 'push_fold' };
-    if (betting.value === 'basic' || !args.postflop || args.postflop.type === 'off') args.postflop = { type: 'basic', postflop_geo: [[Number(size.value) || 66], [Number(size.value) || 66]] };
+    if (betting.value === 'basic' || !args.postflop || args.postflop.type === 'off') args.postflop = { type: 'basic', postflop_geo: [[Number(size.value) || SOLVER.geo], [Number(size.value) || SOLVER.geo]] };
     args.abstraction = kinds.map((k) => k.value).join(',');
     return args;
   }

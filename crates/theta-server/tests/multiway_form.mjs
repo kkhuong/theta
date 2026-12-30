@@ -88,7 +88,7 @@ if (mode === '--cases') {
 }
 if (mode === '--seats') {
   // Which seat each position of a form has, and the order the form puts the players in: held to the engine's.
-  const { POSITIONS, seatOf } = await load('payouts.js');
+  const { POSITIONS, seatOf } = await load('positions.js');
   const all = [];
   for (let n = 2; n <= 9; n++) for (const dead of n > 2 ? [false, true] : [false]) {
     const at = POSITIONS.map((pos) => [pos, seatOf(pos, n, dead)]).filter((x) => x[1] >= 0 && !(n === 2 && x[0] === 'BTN'));

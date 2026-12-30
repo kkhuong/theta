@@ -83,33 +83,6 @@ pub struct PlayedHand<'a> {
     pub actions: &'a [Action],
 }
 
-const POSITIONS: [&str; 11] = [
-    "",
-    "BB",
-    "SB,BB",
-    "BU,SB,BB",
-    "CO,BU,SB,BB",
-    "HJ,CO,BU,SB,BB",
-    "UTG,HJ,CO,BU,SB,BB",
-    "UTG,MP,HJ,CO,BU,SB,BB",
-    "UTG,EP,MP,HJ,CO,BU,SB,BB",
-    "UTG,EP,MP1,MP2,HJ,CO,BU,SB,BB",
-    "UTG,EP1,EP2,MP1,MP2,HJ,CO,BU,SB,BB",
-];
-/// The same without a small blind.
-const POSITIONS_NO_SB: [&str; 11] = [
-    "",
-    "BB",
-    "BU,BB",
-    "CO,BU,BB",
-    "HJ,CO,BU,BB",
-    "UTG,HJ,CO,BU,BB",
-    "UTG,MP,HJ,CO,BU,BB",
-    "UTG,EP,MP,HJ,CO,BU,BB",
-    "UTG,EP,MP1,MP2,HJ,CO,BU,BB",
-    "UTG,EP1,EP2,MP1,MP2,HJ,CO,BU,BB",
-    "UTG,EP1,EP2,MP1,MP2,MP3,HJ,CO,BU,BB",
-];
 const FOLDED_WHEN: [&str; 4] = [
     "before the Flop",
     "before the Turn",
@@ -125,17 +98,10 @@ pub fn player_names(
     prefix: Option<&str>,
     postfix: Option<&str>,
 ) -> Result<Vec<String>, String> {
-    let table = if skip_sb {
-        &POSITIONS_NO_SB
-    } else {
-        &POSITIONS
-    };
-    let names = table
-        .get(players)
-        .filter(|_| players > 0)
+    let names = theta_preflop::positions::hrc_names(players, skip_sb)
         .ok_or("position names exist for 1 to 10 players")?;
     Ok(names
-        .split(',')
+        .iter()
         .map(|name| format!("{}{name}{}", prefix.unwrap_or(""), postfix.unwrap_or("")))
         .collect())
 }

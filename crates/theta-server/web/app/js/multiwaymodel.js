@@ -3,12 +3,14 @@
 //
 // The server keeps no open 3-way spot: a solve writes its file, and every decision is read from that file by its line
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
+import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
 import { AMOUNTS, blindFields, blindOf, exact, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
 import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
-import { PAYOUT_DEFAULTS, POSITIONS, equityFields, numbersIn, positionOf, seatOf } from './payouts.js';
+import { PAYOUT_DEFAULTS, equityFields, numbersIn } from './payouts.js';
+import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
 const round = (x) => Math.round(x * 1e4) / 1e4;
@@ -23,16 +25,13 @@ const RANGES = {
 export const DEFAULT_FORM = {
   board: 'Kh7d2c5s9h', pot: 7.5,
   players: [{ pos: 'BB', stack: 22.5, range: RANGES.BB, put: '' }, { pos: 'CO', stack: 22.5, range: RANGES.CO, put: '' }, { pos: 'BTN', stack: 22.5, range: RANGES.BTN, put: '' }],
-  bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: 2, cash: '', rake: '', rakeCap: '',
+  bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: APP.cap, cash: '', rake: '', rakeCap: '',
   iterations: '', accuracy: '', threads: 0, locks: [],
   bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false, foldedPut: '', blindsOf: '',
   ...PAYOUT_DEFAULTS, seated: true, ...AMOUNTS,
   ...defaultsOf(MULTIWAY_SETTINGS),
 };
 const KEPT = ['amounts', 'iterations', 'accuracy', 'threads', ...MULTIWAY_SETTINGS.filter((s) => s.how).map((s) => s.key)];
-
-/** After the flop the small blind acts first, then the big blind, then the others in order, the button last. */
-const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.indexOf(pos) + 20);
 
 /** What a player is called: as the file or the call named him, else by his position. */
 export const nameOf = (p) => p.name || p.pos;
@@ -53,7 +52,7 @@ function saidPositions(a) {
   const n = a.table_stacks?.length;
   if (n && a.players.every((p) => p.seat != null)) return a.players.map((p) => positionOf(p.seat, n, deadSmall(a)));
   const named = (a.seats?.in_pot || []).map((x) => String(x).toUpperCase());
-  return named.length === a.players.length ? named.sort((x, y) => order(x) - order(y)) : null;
+  return named.length === a.players.length ? named.sort((x, y) => afterFlop(x) - afterFlop(y)) : null;
 }
 
 /** Whether a player is all-in before the board: then what each put in before it says who can win which pot. */
@@ -61,7 +60,7 @@ export const allInBefore = (f) => f.players.some((p) => String(p.stack) !== '' &
 
 /** Puts the players into the order they act in after the flop and the positions where payouts and bunching read them. */
 export function settle(f) {
-  f.players.sort((a, b) => order(a.pos) - order(b.pos));
+  f.players.sort((a, b) => afterFlop(a.pos) - afterFlop(b.pos));
   f.live = f.players.map((p) => p.pos);
   // Kept from before 2026-12-26, when nothing chosen was the CPU.
   if (!f.device) f.device = 'auto';
@@ -78,7 +77,7 @@ export const freshForm = () => settle(structuredClone(DEFAULT_FORM));
 export function moving(f, edit) {
   const was = f.players.map((p) => [p, nameOf(p), p.pos]);
   edit();
-  for (const [p, name, pos] of was) if (p.pos !== pos && (name === 'BU' || POSITIONS.includes(name))) delete p.name;
+  for (const [p, name, pos] of was) if (p.pos !== pos && positionNamed(name)) delete p.name;
   f.locks = (f.locks || []).map((l) => { const p = was.find((x) => x[1] === l.player)?.[0]; return p && f.players.includes(p) ? { ...l, player: nameOf(p) } : l; });
 }
 
@@ -117,7 +116,7 @@ export function requestOf(form) {
   const n = board.length / 2;
   const args = {
     board, pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
-    cap: capOf(f.cap, 2), round_to: 0.01,
+    cap: capOf(f.cap, APP.cap), round_to: APP.multiwayRoundTo,
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);
   if (its > 0) args.iterations = Math.round(its);
@@ -150,9 +149,9 @@ export function requestFields(a) {
   const pots = Object.fromEntries(Object.entries(POTS).map(([k, read]) => [k, read(a)]));
   const { deadSb } = pots;
   const said = saidPositions(a);
-  const names = said || a.players.map((p) => (POSITIONS.includes(p.name) ? p.name : p.name === 'BU' ? 'BTN' : null));
+  const names = said || a.players.map((p) => positionNamed(p.name));
   // Positions in another order than the one they act in are only names: sorted by them it would be another game.
-  const known = names.every((x, i) => x && (i === 0 || order(names[i - 1]) < order(x)));
+  const known = names.every((x, i) => x && (i === 0 || afterFlop(names[i - 1]) < afterFlop(x)));
   const free = names.length === 4 ? ['BB', 'HJ', 'CO', 'BTN'] : ['BB', 'CO', 'BTN'];
   const pos = names.map((x, i) => (known ? x : free[i]));
   // Positions that are only names say nothing of who posted what: with a player all-in before the board that is another game.
@@ -176,12 +175,12 @@ export function requestFields(a) {
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: a.pot,
       players: a.players.map((p, i) => ({ pos: pos[i], ...(p.name && p.name !== pos[i] ? { name: p.name } : {}), stack: p.stack, range: p.range, put: p.invested ?? '' })),
-      bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
+      bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? SOLVER.multiway.cap,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap || '',
       ...folds, ...pots, posGuess: guessed,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
       // Without a unit of its own the solver bets whole chips.
-      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }), ...model, seated: true, ...blindFields(a),
+      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? SOLVER.multiway.roundTo }), ...model, seated: true, ...blindFields(a),
     },
   };
 }
@@ -198,10 +197,9 @@ export function flopSpot({ args, pot, players, table, folded = null }) {
   const at = { table: { stacks: table, seats: players.slice(0, 2).map((p) => p.seat), deadSb: !!args.skip_sb, moving_button: args.moving_button, straddle: args.straddle } };
   const supported = !['continuation'].includes(args.equity?.model) && !args.equity?.milestone;
   const { note = null, oopPos: _, ipPos: __, ...model } = supported ? equityFields(args.equity, at, 1) : { note: 'chip EV: 3-way solves have no such payout model' };
-  const pos = (p) => (p.pos === 'BU' ? 'BTN' : p.pos);
   return {
     note,
-    fields: { board: '', pot, players: players.map((p) => ({ pos: pos(p), stack: p.stack, range: p.range, put: p.put })), folded, lineFolded: folded, ...handLimits(args), ...model, ...handBlinds(args, 'roundTo'), seated: true },
+    fields: { board: '', pot, players: players.map((p) => ({ pos: positionNamed(p.pos) || p.pos, stack: p.stack, range: p.range, put: p.put })), folded, lineFolded: folded, ...handLimits(args), ...model, ...handBlinds(args, 'roundTo'), seated: true },
   };
 }
 

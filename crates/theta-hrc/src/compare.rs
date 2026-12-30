@@ -3,7 +3,7 @@
 //! with both numbers. The ends show what the starting values cannot: with chip EV those are the stacks, whatever the rake.
 
 use theta_preflop::mc::{End, McSolver};
-use theta_preflop::named::seat_names;
+use theta_preflop::positions::seat_names;
 use theta_preflop::nash::EquityModel;
 
 /// Of the largest value beside it. (The file's ends are in single precision, about 6e-8.)

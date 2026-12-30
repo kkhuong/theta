@@ -369,7 +369,7 @@ fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
     if !locks.is_empty() {
         nash["locks"] = Value::Array(locks);
     }
-    let names = line::seat_names(n);
+    let names = theta_preflop::positions::names(n);
     let mut ranges = Vec::new();
     let seats: Vec<usize> = [Some(e.hero.as_str()), e.villain.as_deref()].into_iter().flatten().filter_map(|s| names.iter().position(|x| *x == s)).collect();
     for s in seats {
@@ -480,7 +480,7 @@ pub fn spot(a: SpotArgs) -> Result<Output, String> {
     let e = c.find(&a.id).ok_or_else(|| format!("no spot {:?} in the library or the reference folders", a.id))?;
     if let Some(at) = &a.line {
         let pack = c.pack_of(e).ok_or("line: only a reference spot's pack can be walked")?;
-        let names = line::seat_names(pack.players);
+        let names = theta_preflop::positions::names(pack.players);
         let node = pack.node(at).map(|n| {
             json!({"line": n.line, "seat": n.seat, "actor": names.get(n.seat), "grid": n.grid.to_json(),
                    "reach": n.reach.as_ref().map(|r| r.iter().map(|x| (*x as f64 * 1e4).round() / 1e4).collect::<Vec<_>>())})

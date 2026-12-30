@@ -134,7 +134,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     let (decisions, ends) = built?;
 
     let seats = seat_names(players, setup.skip_sb);
-    let positions = theta_library::units::position_names(players, setup.skip_sb).ok_or("between 1 and 10 players")?;
+    let positions = theta_preflop::positions::hrc_names(players, setup.skip_sb).ok_or("between 1 and 10 players")?;
     const STREETS: [&str; 4] = ["PRE", "FLOP", "TURN", "RIVER"];
     let big_blind = setup.big_blind as f64;
     let mut per_street = [0usize; 4];

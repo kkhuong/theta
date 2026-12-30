@@ -5,10 +5,8 @@
 // Amounts of chips are in big blinds in the form; prizes and bounties are in the prizes' own unit. A mistake is a Problem
 // with `field`, the API's name of the setting ("equity.payouts"): the form marks the field that has it as data-arg.
 import { anteWithoutSize, blindOf, noAnte, shown, smallOf } from './amounts.js';
+import { positionOf, seatOf } from './positions.js';
 import { Problem } from './problem.js';
-
-/** Our position names, counted back from the BB. */
-export const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
 
 /** The models: value, label, tooltip. */
 export const MODELS = [
@@ -107,16 +105,6 @@ export function numbersIn(text) {
 const round = (x) => Math.round(x * 1e4) / 1e4;
 /** Chips (or dollars) as big blinds; null for none. */
 export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : bigBlind === 1 ? Number(chips) : round(chips / bigBlind));
-
-/** The place of a position in a table of `n` in preflop order (the big blind last), -1 for none. `deadSb`: no small blind. */
-export function seatOf(position, n, deadSb = false) {
-  if (n === 2) return position === 'BB' ? 1 : ['SB', 'BTN'].includes(position) ? 0 : -1;
-  const back = POSITIONS.filter((p) => !(deadSb && p === 'SB')).indexOf(position);
-  return back < 0 ? -1 : n - 1 - back;
-}
-
-/** The position of a place in a table of `n`, null for one without a name here. */
-export const positionOf = (seat, n, deadSb = false) => POSITIONS.find((p) => (n > 2 || p !== 'BTN') && seatOf(p, n, deadSb) === seat && seat >= 0) || null;
 
 /** The form's stacks are entered by seat: chosen, or needed by the model. */
 export const bySeat = (f) => isTournament(f) && (!!f.seated || playsOn(f));

@@ -14,10 +14,11 @@
 // The solving is solve.js (a live session on the server, kept across reloads); node commands
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
+import { APP, SOLVER } from './defaults.js';
 import { handTree, joinPath as childPath } from './hand.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
-import { seatLabels } from './spot.js';
+import { seatLabels } from './positions.js';
 import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
 import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong } from './handdata.js';
@@ -194,13 +195,13 @@ export function preflopPage() {
     if (!run || solver.busy()) return;
     if (notSampledOn(run.spot.args)) { toast(notSampledOn(run.spot.args)); return; }
     if (run.spot.engine === 'monte_carlo') {
-      const o = { samples: 10_000_000, custom: '', targetCi: '', reset: 'none', ...store.get('preflop.runOpts', {}), sampling: run.spot.args.sampling || 'pruned' };
+      const o = { samples: APP.deals, custom: '', targetCi: '', reset: 'none', ...store.get('preflop.runOpts', {}), sampling: run.spot.args.sampling || 'pruned' };
       const samplesSel = select([[2_000_000, '+2 million'], [10_000_000, '+10 million'], [50_000_000, '+50 million'], [0, 'Other…']], o.samples, null, { label: 'Samples' });
       const custom = num(o.custom, { min: 1000, step: 1000, label: 'Samples (other)' });
       const ci = num(o.targetCi, { min: 0, step: 0.1, label: 'Target CI' });
       const reset = select([['none', 'Continue (keep everything)'], ['sums', 'Reset strategies (keep EVs)'], ['all', 'Reset regret (start over)']], o.reset, null, { label: 'Before sampling' });
       const sampling = select([['pruned', 'Pruned (HRC\'s default)'], ['explore', 'Explore'], ['plain', 'Plain']], o.sampling, null, { label: 'Sampling' });
-      const rs = Number(store.get('preflop.mcResample', 1_000_000));
+      const rs = Number(store.get('preflop.mcResample', SOLVER.deals));
       const resample = select([...MC_RESAMPLE, ...(MC_RESAMPLE.some(([v]) => v === rs) ? [] : [[rs, fmt.num(rs, 0)]])], rs, null, { label: 'After a node change' });
       const ok = await dialog({
         title: 'Run options (full tree)',
@@ -216,12 +217,12 @@ export function preflopPage() {
       });
       store.set('preflop.mcResample', Number(resample.value));
       if (!ok) return;
-      const samples = Number(samplesSel.value) || Math.round(Number(custom.value)) || 1_000_000;
+      const samples = Number(samplesSel.value) || Math.round(Number(custom.value)) || SOLVER.deals;
       store.set('preflop.runOpts', { samples: Number(samplesSel.value), custom: custom.value, targetCi: ci.value, reset: reset.value, sampling: sampling.value });
       solver.cont(samples, Number(ci.value) > 0 ? Number(ci.value) : null, { reset: reset.value, sampling: sampling.value });
       return;
     }
-    const o = { iterations: 300, ...store.get('preflop.enumOpts', {}), algorithm: run.spot.args.algorithm || 'fictitious_play', seed: run.spot.args.seed ?? 1 };
+    const o = { iterations: SOLVER.iterations, ...store.get('preflop.enumOpts', {}), algorithm: run.spot.args.algorithm || 'fictitious_play', seed: run.spot.args.seed ?? 1 };
     let how = 'continue';
     const its = num(o.iterations, { min: 1, step: 50, label: 'Iterations' });
     const alg = select([['fictitious_play', 'Fictitious play (HRC)'], ['cfr_plus', 'CFR+']], o.algorithm, null, { label: 'Algorithm' });
@@ -238,8 +239,8 @@ export function preflopPage() {
     });
     if (!ok) return;
     store.set('preflop.enumOpts', { iterations: Number(its.value), algorithm: alg.value, seed: Number(seed.value) });
-    if (how === 'restart') { solver.solve({ ...run.spot, iterations: Number(its.value) || 300 }); return; }
-    solver.iterate({ iterations: Number(its.value) || 300, reset: how === 'reset', algorithm: alg.value, seed: alg.value === 'cfr_plus' ? Number(seed.value) : null });
+    if (how === 'restart') { solver.solve({ ...run.spot, iterations: Number(its.value) || SOLVER.iterations }); return; }
+    solver.iterate({ iterations: Number(its.value) || SOLVER.iterations, reset: how === 'reset', algorithm: alg.value, seed: alg.value === 'cfr_plus' ? Number(seed.value) : null });
   }
 
   /** Lab's planner: a few seconds into sampling, how long the rest takes; fewer samples on a click. */
@@ -907,7 +908,7 @@ export function preflopPage() {
     if (!run) { toast('Solve or open a hand first.', 'error'); return; }
     lockBefore = last.result.ev?.slice() || null;
     const before = replies(p);
-    const its = iterations ?? (mc() ? Number(store.get('preflop.mcResample', 1_000_000)) : 300);
+    const its = iterations ?? (mc() ? Number(store.get('preflop.mcResample', SOLVER.deals)) : SOLVER.iterations);
     try {
       await solver.applySteps(steps, { iterations: its });
     } catch (e) {

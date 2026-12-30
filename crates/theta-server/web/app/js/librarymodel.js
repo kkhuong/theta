@@ -14,12 +14,10 @@
 //   refNode(answer, { players, line })   a reference decision as preflopNode's input (simspremodel.js)
 //   tokensOf(line)                     'F-F-R2' -> ['F', 'F', 'R2']
 //   decodeChart(chart)                 library_spots' compact chart ({ actions, enc }: 2 % steps) as a grid
-//   SEATS(n)                           the owner's names: the last n of U9 U8 U7 LJ HJ CO BTN SB BB (heads-up SB BB)
 
+import { seatLabels } from './positions.js';
 import { ACTION_COLORS } from './simsmodel.js';
 
-const ALL_SEATS = ['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-export const SEATS = (n) => (n === 2 ? ['SB', 'BB'] : ALL_SEATS.slice(9 - Math.min(9, n)));
 export const tokensOf = (line) => String(line || '').split('-').filter(Boolean);
 
 const FORMAT_LABEL = { cash: 'Cash', chipev: 'MTT ChipEV', icm: 'MTT ICM', bounty: 'Bounty' };
@@ -141,7 +139,7 @@ const toServer = (row) => { const out = Array(169).fill(0); row.forEach((x, k) =
  */
 export function refNode(answer, { players, line }) {
   const node = answer.node;
-  const seats = SEATS(players);
+  const seats = seatLabels(players);
   const st = answer.table;
   const acts = (node.grid.actions || []).map((a) => {
     const code = String(a.code);

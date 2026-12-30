@@ -11,7 +11,7 @@
 import * as solver from './solve.js';
 import { handTree, joinPath, describeEntry } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
-import { seatLabels } from './spot.js';
+import { seatLabels } from './positions.js';
 import { rangeText } from './range.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot, livePlayers } from './multiwaymodel.js';

@@ -5,45 +5,6 @@
 //! Seats are the owner's names (n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB; heads-up SB
 //! and BB), seat 0 acts first preflop, the big blind last. Sizes are "to Xbb".
 
-/// The names of the seats of an n-handed table in the order they act preflop.
-pub fn seat_names(players: usize) -> Vec<&'static str> {
-    const ALL: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
-    match players {
-        0 | 1 => Vec::new(),
-        2 => vec!["SB", "BB"],
-        n => ALL[9 - n.min(9)..].to_vec(),
-    }
-}
-
-/// The seat (index in action order) of a name of an n-handed table: the owner's names, and GTO Wizard's
-/// (UTG, UTG+1, UTG+2: its names counted from the first seat) as the packs store them.
-pub fn seat_of(name: &str, players: usize) -> Option<usize> {
-    let name = name
-        .trim()
-        .to_ascii_uppercase()
-        .replace("UTG1", "UTG+1")
-        .replace("UTG2", "UTG+2");
-    if let Some(i) = seat_names(players).iter().position(|s| *s == name) {
-        return Some(i);
-    }
-    const GTOW: [(usize, &[&str]); 8] = [
-        (
-            9,
-            &["UTG", "UTG+1", "UTG+2", "LJ", "HJ", "CO", "BTN", "SB", "BB"],
-        ),
-        (8, &["UTG", "UTG+1", "LJ", "HJ", "CO", "BTN", "SB", "BB"]),
-        (7, &["UTG", "LJ", "HJ", "CO", "BTN", "SB", "BB"]),
-        (6, &["UTG", "HJ", "CO", "BTN", "SB", "BB"]),
-        (5, &["HJ", "CO", "BTN", "SB", "BB"]),
-        (4, &["CO", "BTN", "SB", "BB"]),
-        (3, &["BTN", "SB", "BB"]),
-        (2, &["SB", "BB"]),
-    ];
-    GTOW.iter()
-        .find(|(n, _)| *n == players)
-        .and_then(|(_, names)| names.iter().position(|s| *s == name))
-}
-
 /// One action of a line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
@@ -186,7 +147,7 @@ fn bb(x: f64) -> String {
 
 /// Names the decision after `line` of an n-handed table of `depth` big blinds, `hero` the seat to act.
 pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<SpotName, String> {
-    let names = seat_names(players);
+    let names = theta_preflop::positions::names(players);
     let seat = |s: usize| names.get(s).copied().unwrap_or("?").to_string();
     let w = walk(acts, players, depth)?;
     let mut raises = 0usize;
@@ -278,6 +239,7 @@ pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<Spo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use theta_preflop::positions::names;
 
     fn named(line: &str, players: usize, depth: f64) -> SpotName {
         let acts = parse(line).unwrap();
@@ -287,16 +249,9 @@ mod tests {
 
     #[test]
     fn seats_are_the_last_n_of_owners_names() {
-        assert_eq!(
-            seat_names(8),
-            ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"]
-        );
-        assert_eq!(seat_names(6), ["LJ", "HJ", "CO", "BTN", "SB", "BB"]);
-        assert_eq!(seat_names(2), ["SB", "BB"]);
-        assert_eq!(seat_of("UTG+1", 8), Some(1));
-        assert_eq!(seat_of("UTG", 6), Some(0));
-        assert_eq!(seat_of("U7", 8), Some(1));
-        assert_eq!(seat_of("BTN", 8), Some(5));
+        assert_eq!(names(8), ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"]);
+        assert_eq!(names(6), ["LJ", "HJ", "CO", "BTN", "SB", "BB"]);
+        assert_eq!(names(2), ["SB", "BB"]);
     }
 
     #[test]

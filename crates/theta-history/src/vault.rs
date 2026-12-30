@@ -62,12 +62,3 @@ pub fn query(db: &std::path::Path, sql: &str) -> Result<Vec<String>, String> {
 pub fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
-
-/// VAULT's position names (U7, U8, U9 for the seats before the lojack) as a model's keys.
-pub fn position_key(p: &str) -> &str {
-    match p {
-        "BTN" | "BU" => "BTN",
-        "CO" | "HJ" | "LJ" | "SB" | "BB" => p,
-        _ => "EP",
-    }
-}

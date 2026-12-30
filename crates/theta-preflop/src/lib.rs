@@ -7,7 +7,7 @@
 //! The foundations live in theta-runtime, theta-cards and theta-payout (refactor phase 1); this crate re-exports
 //! them under their old paths (`theta_preflop::tuning`, `crate::cards`, ...).
 
-pub use theta_cards::{categories, eval, hands, range, range_warn};
+pub use theta_cards::{categories, eval, hands, positions, range, range_warn};
 /// Cards (theta-cards). `parse_card` here is HRC's reading (the suit in lower case), as theta-core's was;
 /// theta-cards' own `parse_card` is the hiros-rs reading (refactor phase 1 report).
 pub mod cards {

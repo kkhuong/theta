@@ -15,6 +15,7 @@
 //                      enumerated hand, a live run on a Monte Carlo one
 //   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
+import { SOLVER } from './defaults.js';
 import { fs, joinPath, live, run as call, schemaOf, unique } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
 import { chipTwin, notSampledOn } from './preflopsettings.js';
@@ -22,7 +23,7 @@ import { asProblem, problemOf } from './problem.js';
 
 /** Fast mode's sample count for Monte Carlo, from the server's nash schema (mode x-fast.mc_deals). */
 async function fastDeals() {
-  try { return (await schemaOf('nash'))?.properties?.mode?.['x-fast']?.mc_deals || 250_000; } catch { return 250_000; }
+  try { return (await schemaOf('nash'))?.properties?.mode?.['x-fast']?.mc_deals || SOLVER.fastDeals; } catch { return SOLVER.fastDeals; }
 }
 
 /** How often a Monte Carlo hand on the server is written to its work file (Settings). */
@@ -286,7 +287,7 @@ async function solveMc(run) {
   run.saved = false;
 }
 
-const defaultDeals = async (spot) => spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : 1_000_000);
+const defaultDeals = async (spot) => spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : SOLVER.deals);
 
 /** A hand with exact flop values (or the leaf net's): the rounds and every deal in one go, as nash does it (the values are not kept). */
 async function solveValued(run, work) {
@@ -485,7 +486,7 @@ export async function startCompare() {
     if (spot.engine === 'monte_carlo') {
       const info = await fs.info();
       const work = joinPath(info.work, `preflop-cmp-${unique()}.theta`, info.separator);
-      const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || 1_000_000, 50_000_000));
+      const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || SOLVER.deals, 50_000_000));
       const whole = !!notSampledOn(args);
       cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });
       const built = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
@@ -505,7 +506,7 @@ export async function startCompare() {
         cmp.revision = (await request).revision;
       }
     } else {
-      cmp.session = await live.create({ ...args, iterations: spot.iterations || 300 });
+      cmp.session = await live.create({ ...args, iterations: spot.iterations || SOLVER.iterations });
       const status = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
       cmp.revision = status.revision;
     }
@@ -640,7 +641,7 @@ async function settle(run) {
 }
 
 /** Enumerated: more iterations ({ iterations, reset: true | false, algorithm, seed }). */
-export async function iterate({ iterations = 300, reset = false, algorithm = null, seed = null } = {}) {
+export async function iterate({ iterations = SOLVER.iterations, reset = false, algorithm = null, seed = null } = {}) {
   const run = current;
   if (!run?.session || run.spot.engine === 'monte_carlo' || busy()) return;
   const step = { iterations, reset };

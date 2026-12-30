@@ -13,10 +13,12 @@
 // the app's recent files (File > Open Recent, the Start page), and finished solves are saved on their
 // own into the Sims folder (autosave()). In a browser the in-page dialogs below stay.
 
+import { APP, SOLVER } from './defaults.js';
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
-import { gameKind, seatLabels } from './spot.js';
+import { gameKind } from './spot.js';
+import { seatLabels } from './positions.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 import * as desktop from './desktop.js';
 
@@ -310,7 +312,7 @@ export function spotFromArgs(args, name, path) {
   return {
     kind: gameKind(args), name, args, file: path,
     engine: args.engine === 'monte_carlo' ? 'monte_carlo' : 'enumerated',
-    iterations: args.engine === 'monte_carlo' ? 10_000_000 : 300,
+    iterations: args.engine === 'monte_carlo' ? APP.deals : SOLVER.iterations,
     seats: seatLabels(args.stacks.length), bb: args.big_blind,
     model: model === 'chip_ev' ? 'chip' : model === 'fgs' ? 'fgs' : flat ? 'satellite' : 'icm',
     form: flat ? { satValue: payouts[0] } : null,

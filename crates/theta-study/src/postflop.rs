@@ -1002,13 +1002,16 @@ fn action_freqs(node: &Value) -> Vec<(String, String, f64, f64)> {
         .collect()
 }
 
+/// A report's accuracy where the call names none (% of the pot).
+pub const REPORT_ACCURACY_PCT: f64 = 1.5;
+
 fn report_defaults(spot: &Value) -> Result<Value, String> {
     let mut s = spot.clone();
     let m = s.as_object_mut().ok_or("spot: an object of postflop_solve's arguments")?;
     if m.contains_key("board") {
         return Err("spot: leave out board (the report sets each flop)".into());
     }
-    m.entry("accuracy").or_insert(json!(1.5));
+    m.entry("accuracy").or_insert(json!(REPORT_ACCURACY_PCT));
     m.entry(Rule::KEY).or_insert(json!(Rule::default()));
     // Each flop stops at the target only once its first decisions have settled (crate::settle), so the cap is
     // only a safety net: REPORT_SETTLE_MAX_ITERATIONS iterations and REPORT_FLOP_SECONDS seconds a flop. Without the
@@ -1218,7 +1221,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let skipped_p = skipped.clone();
         let done_p = done.clone();
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
-        let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
+        let acc = spot["accuracy"].as_f64().unwrap_or(REPORT_ACCURACY_PCT);
         let elapsed0 = started.elapsed().as_secs_f64();
         let with_model = model.is_some();
         // The control of the flop's solve (`again` false) and of the solve against the model after it: on the GPU

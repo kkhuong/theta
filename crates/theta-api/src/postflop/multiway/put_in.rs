@@ -5,6 +5,7 @@
 use super::*;
 use theta_postflop::multiway::payoff::Before;
 use theta_preflop::betting::{AnteType, BettingState};
+use theta_preflop::positions::Position;
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::bunching::Seats;
 
@@ -55,7 +56,7 @@ impl Table {
     /// Of the seats a call names (`seats`: `in_pot`, `players`, `dead_sb`) for players with `stacks`, who act in the order of their places. (Not told how many
     /// were dealt in, the table is the players and the blinds: a folded player's part of a regular ante is then nobody's.)
     pub fn named(seats: &Seats, stacks: &[i64]) -> Option<Table> {
-        let place = |name: &String| ["SB", "BB", "U9", "U8", "U7", "LJ", "HJ", "CO", "BTN"].iter().position(|x| x.eq_ignore_ascii_case(name));
+        let place = |name: &String| Position::of(name).map(Position::after_flop);
         let mut places = seats.in_pot.as_ref()?.iter().map(place).collect::<Option<Vec<usize>>>()?;
         places.sort_unstable();
         places.dedup();

@@ -19,6 +19,7 @@
 use super::line::{self, Kind};
 use super::{grid_classes, Ante, AnteKind, Entry, Format, Grid, GridAction, Source, Stage, State};
 use serde_json::Value;
+use theta_preflop::positions::Position;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -306,7 +307,7 @@ impl Pack {
             }
             let bad = |what: &str| err(&format!("node {name:?}: {what}"));
             let line = g["line"].as_str().unwrap_or("").to_string();
-            let Some(seat) = g["actor"].as_str().and_then(|a| line::seat_of(a, players)) else {
+            let Some(seat) = g["actor"].as_str().and_then(|a| Position::at_table(a, players)).map(|p| p as usize + players - 9) else {
                 continue;
             };
             if !seen.insert(line.clone()) {

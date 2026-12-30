@@ -15,6 +15,7 @@
 //
 // Only fields the operation returns are drawn; a cell the answer cannot fill is left out.
 
+import { APP } from './defaults.js';
 import { blindOf, sayBlinds, stepOf } from './amounts.js';
 import { pct, orderActions } from './simsmodel.js';
 import { changedOf } from './advancedmodel.js';
@@ -114,7 +115,7 @@ export function requestOf(form, state, limits = {}) {
   const n = board.length / 2;
   const bets = {};
   for (const st of STREETS.slice(n - 3)) bets[st] = { bet: String(form.bets?.[st]?.[0] || ''), raise: String(form.bets?.[st]?.[1] || '') };
-  const spot = { board, pot: Number(form.pot), stack: Number(form.stack), oop_range: form.oop, ip_range: form.ip, bets, cap: Math.round(form.cap) || 3, ...limits };
+  const spot = { board, pot: Number(form.pot), stack: Number(form.stack), oop_range: form.oop, ip_range: form.ip, bets, cap: Math.round(form.cap) || APP.blankCap, ...limits };
   delete spot.equity;
   delete spot.table;
   // Blank fields leave the operation's own defaults.

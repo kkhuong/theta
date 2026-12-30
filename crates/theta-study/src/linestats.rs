@@ -368,10 +368,7 @@ pub fn sample(
     let unit = unit_of(if a.display == "base" { "table_equity" } else { &a.display })?;
     let unit = if a.display == "base" { unit.base.as_deref().cloned().unwrap_or(unit) } else { unit };
     // HRC's own position names (`PositionNames`); the other operations name seats differently.
-    let names: Vec<String> = match theta_library::units::position_names(n, solver.setup.skip_sb) {
-        Some(names) => names.into_iter().map(str::to_string).collect(),
-        None => (0..n).map(|p| format!("P{p}")).collect(),
-    };
+    let names: Vec<String> = theta_preflop::positions::hrc_names(n, solver.setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
     let big_blind = solver.setup.big_blind;
     let labels: Vec<String> = d.children.iter().map(|&c| action_label(&solver.nodes[c].edge[0], big_blind)).collect();
 

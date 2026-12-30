@@ -23,23 +23,19 @@ use serde_json::{json, Map, Value};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::hands::{class_weight, NUM_CLASSES as N};
 use theta_preflop::nash::{EquityModel, Hands, NodeKind, Solver};
+use theta_preflop::positions::{self, our_button, seat_names};
 
 const GROUPS: [&str; 4] = ["allin", "raise", "call", "fold"];
 
 /// A seat name of theta's tables (`nash` `seats`), or BTN.
 pub fn is_seat_name(s: &str) -> bool {
-    matches!(s, "UTG" | "UTG+1" | "UTG+2" | "LJ" | "HJ" | "CO" | "BU" | "BTN" | "SB" | "BB")
+    s == "BTN" || seat_names(9, false).iter().any(|x| x == s)
 }
 
 /// The keys a seat's numbers are looked up under, most specific first.
 fn position_keys(seat: &str) -> Vec<String> {
-    let group = match seat {
-        "BU" | "BTN" => "BTN",
-        s if s.starts_with("UTG") || s.starts_with('U') && s[1..].parse::<u32>().is_ok() => "EP",
-        s => s,
-    };
     let mut keys = vec![seat.to_string()];
-    for k in [group, "any"] {
+    for k in [positions::group_of(seat), "any"] {
         if !keys.iter().any(|x| x == k) {
             keys.push(k.to_string());
         }
@@ -133,7 +129,7 @@ pub fn situation(eq: &Solver, path: &[Action], actor: usize) -> Option<super::co
     let folded: Vec<usize> = pre.iter().filter(|a| a.kind == ActionKind::Fold).map(|a| a.player as usize).collect();
     let other = (0..stacks.len()).filter(|&i| i != actor && !folded.contains(&i)).map(|i| stacks[i] as f64).fold(0.0, f64::max);
     Some(super::corrections::Situation {
-        raiser: theta_history::vault::position_key(&names[last.player as usize]).to_string(),
+        raiser: positions::group_of(&names[last.player as usize]).to_string(),
         faced_bb: (last.amount as f64).min(own) / bb,
         effective_bb: own.min(other) / bb,
     })
@@ -149,10 +145,9 @@ struct Assignment {
 }
 
 fn seat_index(names: &[String], key: &str) -> Result<usize, String> {
-    let k = if key.eq_ignore_ascii_case("BTN") { "BU" } else { key };
     names
         .iter()
-        .position(|n| n.eq_ignore_ascii_case(k))
+        .position(|n| our_button(n).eq_ignore_ascii_case(our_button(key)))
         .or_else(|| key.parse::<usize>().ok().filter(|&i| i < names.len()))
         .ok_or_else(|| format!("models: no seat \"{key}\" at this table ({})", names.join(", ")))
 }
@@ -545,7 +540,6 @@ pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) 
     out["models"] = m;
 }
 
-pub use theta_preflop::named::seat_names;
 
 #[cfg(test)]
 mod tests {

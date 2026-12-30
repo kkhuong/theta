@@ -7,7 +7,8 @@
 //   icmTool()  the Tools page tab: { el, run }
 
 import { run } from './api.js';
-import { CHIPS, isMilestone, postChips, seatLabels, typedOthers, typicalPayouts } from './spot.js';
+import { CHIPS, isMilestone, postChips, typedOthers, typicalPayouts } from './spot.js';
+import { seatLabels } from './positions.js';
 import { h, clear, fmt, field, num, select, segmented, button, toast, store, showProblem } from './ui.js';
 import { bubbleGrid } from './bubble.js';
 import { seatValueOf } from './payouts.js';

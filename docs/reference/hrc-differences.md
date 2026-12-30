@@ -210,7 +210,7 @@ Deliberate or harmless: other formats, orders, rounding in the last digits, or w
   double-to-decimal routine; the port rounds the shortest digits, which are the same except
   for rare doubles where that routine gives one digit more. No such case in 127,600 compared.
 - **Seat names.** The operations name seats `UTG, UTG+1, .., LJ, HJ, CO, BU, SB, BB`; HRC's
-  names (`UTG, EP1, EP2, MP1, MP2, HJ, ..`) are in `theta_library::units::position_names` and
+  names (`UTG, EP1, EP2, MP1, MP2, HJ, ..`) are in `theta_cards::positions::hrc_names` and
   not used by the operations.
 
 ## Where theta handles what HRC cannot, and additions

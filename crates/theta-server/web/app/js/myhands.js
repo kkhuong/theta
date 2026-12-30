@@ -17,6 +17,7 @@
 // the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
 // bluff needs), computed by my_hands from the solve; the page only draws them.
 
+import { SOLVER } from './defaults.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { MY_HANDS_SETTINGS } from './pagesettings.js';
 import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, showProblem } from './ui.js';
@@ -24,7 +25,8 @@ import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
-import { POSITIONS, spotForm, solveSpotFields, treeFits } from './postflopform.js';
+import { POSITIONS } from './positions.js';
+import { spotForm, solveSpotFields, treeFits } from './postflopform.js';
 import { REASONS, COSTS, partWords, baseOf, bestSide, handNames } from './whymodel.js';
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */
@@ -54,7 +56,7 @@ function played(text) {
 }
 
 export function myHandsPage() {
-  const pref = { payouts: '', maxPush: 15, postflop: true, postflopIcm: true, maxPost: 12, ...store.get('myhands.settings', {}) };
+  const pref = { payouts: '', maxPush: SOLVER.review.pushBb, postflop: true, postflopIcm: true, maxPost: SOLVER.review.flops, ...store.get('myhands.settings', {}) };
   const save = () => store.set('myhands.settings', pref);
   pref.more ??= {};
   const adv = pageAdvanced({ id: 'myhands', settings: MY_HANDS_SETTINGS, more: pref.more, form: () => ({ postflop: pref.postflop }), save });
@@ -131,7 +133,7 @@ export function myHandsPage() {
     if (!textValue.trim()) { toast('Drop or paste hand histories first.'); return; }
     err.hidden = true;
     const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => x >= 0);
-    const args = { text: textValue, max_push_bb: Number(pref.maxPush) || 15, postflop: !!pref.postflop, max_postflop: Math.round(pref.maxPost) || 0 };
+    const args = { text: textValue, max_push_bb: Number(pref.maxPush) || SOLVER.review.pushBb, postflop: !!pref.postflop, max_postflop: Math.round(pref.maxPost) || 0 };
     if (payouts.length > 1) {
       args.payouts = payouts;
       if (pref.postflopIcm === false) args.postflop_icm = false;
