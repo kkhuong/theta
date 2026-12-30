@@ -405,6 +405,8 @@ fn every_way_to_say_a_hand_goes_through_the_form() {
         }
         if roll(6) == 0 {
             ["small_blind", "big_blind"].iter().for_each(|k| drop(a.as_object_mut().unwrap().remove(*k)));
+            // (The form names its blinds, and a big blind has a say in how finely chips are counted: said here, both are counted alike.)
+            a["parts_of_a_chip"] = json!(10_000);
         }
         if roll(8) == 0 {
             a.as_object_mut().unwrap().remove("folded_invested");

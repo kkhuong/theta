@@ -721,7 +721,9 @@ mod tests {
         let finer = |more: Value| {
             let mut v = json!({"pot": 100, "stack": 1000, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [1000, 2000], "other_stacks": [500]}});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            grain_of_call(&v) != Grain::ONE
+            // (The tests run in HRC mode, which counts hundredths whatever is asked.)
+            let amounts: Vec<f64> = table_of_call(&v).unwrap().0.into_iter().map(|a| a.1).collect();
+            Grain::for_hand(&amounts, None) != Grain::ONE
         };
         assert!(!finer(json!({})));
         for more in [json!({"pot": 100.125}), json!({"stack": 999.875}), json!({"chip_unit": 0.125}), json!({"table": {"stacks": [1000.125, 2000]}}), json!({"table": {"stacks": [1000, 2000], "other_stacks": [0.125]}})] {
