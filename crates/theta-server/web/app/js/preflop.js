@@ -652,7 +652,7 @@ export function preflopPage() {
     if (!entry || entry.next) return null;
     const st = entry.table;
     // In the order they act after the flop.
-    const live = last.result.postflop_order.filter((i) => st && !st.folded[i]);
+    const live = last.result.order_after_flop.filter((i) => st && !st.folded[i]);
     if (live.length < 2 || live.length > 4 || live.some((i) => st.all_in[i])) return null;
     const [oop, ip] = live;
     const steps = [...lineOf(last.nodes, last.root, path).slice(0, -1), { node, taken: a.index }];

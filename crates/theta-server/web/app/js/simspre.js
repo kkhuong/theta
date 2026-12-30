@@ -126,7 +126,7 @@ export function preflopSims({ edit, classic, flop }) {
     const { weights, folded } = rangesAlong(steps, up.tree, spot, n);
     const where = `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`;
     const st = end.state;
-    const live = view.result.postflop_order.filter((k) => !st.folded[k]);
+    const live = view.result.order_after_flop.filter((k) => !st.folded[k]);
     const [oop, ip] = live;
     const lineFolded = lineFolds(up.seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where);
     if (live.length > 2 && live.some((i) => !(st.stacks[i] > 0))) { toast('A player is all-in: a 3-way flop study needs chips behind every one.'); return; }

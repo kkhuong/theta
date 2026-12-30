@@ -458,7 +458,9 @@ fn pack_table(e: &Entry, line: &str) -> Result<theta_preflop::table::Table, Stri
         AnteKind::BigBlind => (e.ante.bb, "bb_ante_first"),
         AnteKind::None | AnteKind::NotStated => (0.0, "regular"),
     };
-    let hand = crate::nash::handconfig::hand_of_arguments(&parse(&json!({"stacks": pack_stacks(e), "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": payer}))?)?;
+    // The line's sizes go along: the hand is counted as finely as they need.
+    let sizes: Vec<String> = line.split('-').filter_map(|t| t.strip_prefix('R')).map(|x| format!("{x}bb")).collect();
+    let hand = crate::nash::handconfig::hand_of_arguments(&parse(&json!({"stacks": pack_stacks(e), "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": payer, "tree": {"type": "simple", "preflop_sizes": sizes}}))?)?;
     let grain = hand.grain;
     let mut at = theta_preflop::table::Line::new(&hand);
     for token in line.split('-').filter(|t| !t.is_empty()) {
