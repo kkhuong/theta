@@ -94,7 +94,9 @@ a pot is made of what each put in over the whole hand.
   said, chips that one player alone put in above everybody else are taken for it (`warnings`: `invested_taken_as_ante`), and an ante whose payer is not named is told (`ante_not_placed`). An
   ante everybody posts is as any other chips.
 - Folded players: with the same words their blinds and antes count against each player's own (a folded big blind of 1 gives 0.2 to one all-in for 0.2, the rest is side pot). What else they put
-  in, no call says: it is in the main pot.
+  in, `folded_invested` says: a number for each, the whole of it (an ante everybody posts too), beside the blinds that are known; without seats, everybody's. A folded blind that put in more than
+  the blind cannot be said there. Chips of the pot that nobody is named for are main pot, and `warnings` says how many (`pot_not_explained`). A pot up to 1 % too small for what everybody put in
+  is a rounded one; below that the folded players' chips are cut to it, with a warning (`pot_too_small`).
 
  With nobody all-in, or equal amounts, there is one pot. Each pot is raked, the main pot first, up to the hand's cap; a bounty goes to who wins
 the pot with the busted player's last chips.

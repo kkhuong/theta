@@ -25,7 +25,7 @@ export const DEFAULT_FORM = {
   players: [{ pos: 'BB', stack: 22.5, range: RANGES.BB, put: '' }, { pos: 'CO', stack: 22.5, range: RANGES.CO, put: '' }, { pos: 'BTN', stack: 22.5, range: RANGES.BTN, put: '' }],
   bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: 2, cash: '', rake: '', rakeCap: '',
   iterations: '', accuracy: '', threads: 0, locks: [],
-  bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false,
+  bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false, foldedPut: '', blindsOf: '',
   ...PAYOUT_DEFAULTS, seated: true, ...AMOUNTS,
   ...defaultsOf(MULTIWAY_SETTINGS),
 };
@@ -37,8 +37,27 @@ const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.index
 /** What a player is called: as the file or the call named him, else by his position. */
 export const nameOf = (p) => p.name || p.pos;
 
+/** What a request says beside the players, the pot and the blinds that decides who can win which pot when one is all-in before the board, as form fields:
+ *  the one list, read by requestFields and sent by requestOf (`seats`: seatsArg). */
+export const POTS = {
+  dealt: (a) => a.seats?.players ?? a.table_stacks?.length ?? '',
+  deadSb: (a) => deadSmall(a),
+  foldedPut: (a) => (a.folded_invested || []).join(' '),
+  // Blinds nobody named: until they are changed they are not said, or the blinds of folded players would count.
+  blindsOf: (a) => (a.big_blind == null && !a.cash ? 'nobody' : ''),
+};
+/** Nobody posted a small blind. The last to act after the flop sits right before the big blind only then. */
+const deadSmall = (a) => { const n = a.table_stacks?.length; return !!a.seats?.dead_sb || (n > 2 && a.players.at(-1).seat === n - 2); };
+/** The positions a request says its players had: their seats', else the ones it names, in the order they act. */
+function saidPositions(a) {
+  const n = a.table_stacks?.length;
+  if (n && a.players.every((p) => p.seat != null)) return a.players.map((p) => positionOf(p.seat, n, deadSmall(a)));
+  const named = (a.seats?.in_pot || []).map((x) => String(x).toUpperCase());
+  return named.length === a.players.length ? named.sort((x, y) => order(x) - order(y)) : null;
+}
+
 /** Whether a player is all-in before the board: then what each put in before it says who can win which pot. */
-export const allInBefore = (f) => f.model === 'chip' && f.players.some((p) => String(p.stack) !== '' && Number(p.stack) === 0);
+export const allInBefore = (f) => f.players.some((p) => String(p.stack) !== '' && Number(p.stack) === 0);
 
 /** Puts the players into the order they act in after the flop and the positions where payouts and bunching read them. */
 export function settle(f) {
@@ -92,7 +111,8 @@ export function requestOf(form) {
     // What a player put in before the flop: his stack at the start of the hand (bounties, FGS). Not said: equal shares.
     const put = String(p.put ?? '').trim() === '' ? (blindOf(f) === 1 ? round : exact)(Number(f.pot) / f.players.length) : Number(p.put);
     if (!(put >= 0)) fail('players', `${p.pos}: chips put in before the flop, at least 0.`);
-    return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...(equity ? { invested: put, seat: table.seats[i] } : early && said(p) ? { invested: put } : {}) };
+    // (With a player all-in, shares nobody typed are the server's to fill in: typed, the big blind's would have an ante in it.)
+    return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...((early ? said(p) : equity) ? { invested: put } : {}), ...(equity ? { seat: table.seats[i] } : {}) };
   });
   const n = board.length / 2;
   const args = {
@@ -114,21 +134,29 @@ export function requestOf(form) {
     }
   }
   Object.assign(args, foldArgs(f));
+  const foldedPut = numbersIn(f.foldedPut);
+  if (foldedPut.some((x) => !(x >= 0))) fail('folded_invested', 'What folded players put in: numbers of at least 0, one for each.');
+  if (early && foldedPut.length) args.folded_invested = foldedPut;
   if (f.locks?.length) args.locks = f.locks;
-  return sayBlinds(f, sendSettings(MULTIWAY_SETTINGS, f, args));
+  const out = sayBlinds(f, sendSettings(MULTIWAY_SETTINGS, f, args));
+  if (early && f.blindsOf === 'nobody' && out.small_blind === 0.5 && out.big_blind === 1) { delete out.small_blind; delete out.big_blind; }
+  return out;
 }
 
 /** A request (a saved file's) as form fields, in its own chips with its blinds; `note` says what the form cannot hold. */
 export function requestFields(a) {
   const n = a.table_stacks?.length;
   const live = a.players.map((p) => p.seat);
-  // The last to act after the flop sits right before the big blind only after a dead small blind.
-  const deadSb = n > 2 && (live.at(-1) === n - 2 || !!a.seats?.dead_sb);
-  const names = a.players.map((p, i) => (POSITIONS.includes(p.name) ? p.name : p.name === 'BU' ? 'BTN' : n ? positionOf(live[i], n, deadSb) : null));
+  const pots = Object.fromEntries(Object.entries(POTS).map(([k, read]) => [k, read(a)]));
+  const { deadSb } = pots;
+  const said = saidPositions(a);
+  const names = said || a.players.map((p) => (POSITIONS.includes(p.name) ? p.name : p.name === 'BU' ? 'BTN' : null));
   // Positions in another order than the one they act in are only names: sorted by them it would be another game.
   const known = names.every((x, i) => x && (i === 0 || order(names[i - 1]) < order(x)));
   const free = names.length === 4 ? ['BB', 'HJ', 'CO', 'BTN'] : ['BB', 'CO', 'BTN'];
   const pos = names.map((x, i) => (known ? x : free[i]));
+  // Positions that are only names say nothing of who posted what: with a player all-in before the board that is another game.
+  const guessed = !known || (!said && a.players.some((p) => Number(p.stack) === 0));
   const at = n ? { table: { stacks: a.table_stacks, seats: live, early: live, deadSb, moving_button: a.moving_button } } : null;
   const eq = a.equity && a.equity.model !== 'chip_ev' ? a.equity : null;
   // Without seats the tournament stacks are the players' in action order, then the others: seated as far as that goes.
@@ -144,13 +172,13 @@ export function requestFields(a) {
   // The 3-way solver has the marginal method only, whatever was asked.
   if (method) folds.bunching = 'auto';
   return {
-    note: [note || (known ? null : 'the players\' positions are not in the file'), method && `bunching is marginal with three or more players (the file asks for ${method})`].filter(Boolean).join('; ') || null,
+    note: [note || (!guessed ? null : 'the players\' positions are not in the file'), method && `bunching is marginal with three or more players (the file asks for ${method})`].filter(Boolean).join('; ') || null,
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: a.pot,
       players: a.players.map((p, i) => ({ pos: pos[i], ...(p.name && p.name !== pos[i] ? { name: p.name } : {}), stack: p.stack, range: p.range, put: p.invested ?? '' })),
       bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap || '',
-      ...folds, posGuess: !known,
+      ...folds, ...pots, posGuess: guessed,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
       // Without a unit of its own the solver bets whole chips.
       ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }), ...model, seated: true, ...blindFields(a),

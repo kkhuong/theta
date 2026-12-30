@@ -22,6 +22,9 @@ pub(super) fn amounts(call: &Call, equity: &EquityArgs) -> Result<Vec<(String, f
         add(&format!("players[{i}].stack"), Some(p.stack));
         add(&format!("players[{i}].invested"), p.invested);
     }
+    for (i, x) in call.folded_invested.iter().flatten().enumerate() {
+        add(&format!("folded_invested[{i}]"), Some(*x));
+    }
     if let Some(c) = &call.caps {
         for (k, v) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.min_bet)] {
             add(&format!("caps.{k}"), v);
@@ -120,6 +123,13 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     // What each put into the pot counts where a hand's end is worth more than its chips, and where a player is all-in already: who can win which part of it. Not said: equal shares, as with two players (`spots::icm`).
     let all_in = players.iter().any(|p| p.stack == 0.0);
     let counts = tournament || all_in;
+    let of_folded = call.folded_invested.as_deref().unwrap_or(&[]);
+    if of_folded.iter().any(|x| *x < 0.0) {
+        return Err("'folded_invested' can't be negative".into());
+    }
+    if all_in && !of_folded.is_empty() && players.iter().all(|p| p.invested.is_none()) {
+        return Err("folded_invested without invested: say what each player in the pot put in too".into());
+    }
     let share = match call.players.iter().filter(|p| p.invested.is_some()).count() {
         0 if counts && pot > 0.0 => {
             let decides = if all_in { ". It decides who can win which pot: a player with a stack of 0 wins no side pot of the others, and with equal shares there is none" } else { "" };
@@ -258,13 +268,15 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
             let table = if table_stacks.is_empty() {
                 places.and_then(|s| put_in::Table::named(s, &stacks))
             } else {
-                Some(put_in::Table { behind: behind.clone(), seat: seat.clone(), dead_sb: places.and_then(|s| s.dead_sb).unwrap_or(false) })
+                Some(put_in::Table::seated(behind.clone(), seat.clone(), places))
             };
-            let said = put_in::Said { invested, pot: units(pot), table, blinds };
-            let (live, folded, told) = put_in::read(said, &units, &|p| name_of(&players[p], p))?;
+            let others = call.folded_invested.iter().flatten().map(|&x| units(x)).collect();
+            let said = put_in::Said { invested, all_in: stacks.iter().map(|&s| s == 0).collect(), others, pot: units(pot), table, blinds };
+            let chips = |u: i64| u as f64 / count as f64;
+            let (live, folded, told) = put_in::read(said, &units, &chips, &|p| name_of(&players[p], p))?;
             warnings.extend(told);
-            let chips = |l: Vec<i64>| l.into_iter().map(|u| u as f64 / count as f64).collect();
-            put_in::PutIn { by_player: chips(live), folded: chips(folded) }
+            let list = |l: Vec<i64>| l.into_iter().map(chips).collect();
+            put_in::PutIn { by_player: list(live), folded: list(folded) }
         }
         None => put_in::PutIn { by_player: vec![], folded: vec![] },
     };

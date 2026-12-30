@@ -92,8 +92,12 @@ export function multiwayPage() {
       movePositions(f);
       redraw();
     }, { label: 'Players in the pot' });
+    // Who can win which pot goes by what everybody put in, the folded players too.
+    const early = M.allInBefore(f) ? h('div', { class: 'row', 'data-arg': 'folded_invested seats.dead_sb' },
+      field('Folded players put in', text(f.foldedPut, { mono: true, label: 'What folded players put in before the flop', onInput: (v) => { f.foldedPut = v; save(); } }), 'one number each, without the blinds'),
+      tournament ? null : h('label', { class: 'check', title: 'Nobody posted the small blind this hand' }, h('input', { type: 'checkbox', checked: !!f.deadSb, onchange: (e) => { f.deadSb = e.target.checked; save(); } }), 'Dead small blind')) : null;
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Players in the pot', count),
-      f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows);
+      f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows, early);
   }
   /** Another position for a player: two that would share one swap. The table's stacks stay with the seats. */
   function movePlayer(p, pos) {

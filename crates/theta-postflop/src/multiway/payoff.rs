@@ -74,13 +74,17 @@ impl Before {
             return Err("what a player put in before the board can't be negative".into());
         }
         let before = Before { put: put_in.to_vec(), folded: folded.iter().map(|&x| x.min(top)).collect(), level };
-        // (What each put in is typed, or a pot divided by a page: 6.67 three times in a pot of 20.)
         let left = before.main(pot);
         let lowest = before.level.iter().copied().min().unwrap_or(0);
-        if left < -(pot / 100).max(n as i64) || left + (0..n).map(|p| before.within(p, 0, 0, lowest)).sum::<i64>() + before.of_folded(0, lowest).0 < 0 {
+        if left < -Before::slack(pot, n) || left + (0..n).map(|p| before.within(p, 0, 0, lowest)).sum::<i64>() + before.of_folded(0, lowest).0 < 0 {
             return Err(format!("the players put in more before the board than is in the pot: {} and {pot}, in parts of a chip", pot - left));
         }
         Ok(before)
+    }
+
+    /// How far what `n` players typed may be from the pot: 6.67 three times in a pot of 20.
+    pub fn slack(pot: i64, n: usize) -> i64 {
+        (pot / 100).max(n as i64)
     }
 
     fn level(&self, p: usize) -> i64 {

@@ -1661,6 +1661,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `board` | string | yes |  | 3 to 5 cards. |
 | `pot` | number | yes |  | Chips in the pot at the start. |
 | `players` | array of object | yes |  | In postflop action order: {name, stack, range, bets?, invested?, seat?}. invested: chips put into the pot before the board; with a player all-in already (stack 0) it says who can win which pot. range: text, or {"gtow": {file, line, actor}} as postflop_solve's. |
+| `folded_invested` | array of number |  |  | What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained). |
 | `bets` | object |  |  | {bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river. |
 | `cap` | integer |  |  |  |
 | `allin_threshold` | number |  |  |  |

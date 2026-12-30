@@ -232,3 +232,199 @@ fn positions_and_their_order_are_the_engines() {
         }
     }
 }
+
+/// The calls after their files were opened in the form and asked again.
+fn asked_again(calls: &[Value]) -> Option<Vec<Value>> {
+    let dir = theta_runtime::tempdir::TempDir::new("multiway-again");
+    let spots: Vec<Value> = calls
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let mut a = c.clone();
+            a["save"] = json!(dir.join(format!("{i}.theta")));
+            call(&a).unwrap_or_else(|e| panic!("{e}: {c}"));
+            theta_api::call("postflop_load_multiway", &json!({"file": a["save"]})).unwrap_or_else(|e| panic!("{e}: {c}")).json["spot"].clone()
+        })
+        .collect();
+    let file = dir.join("spots.json");
+    std::fs::write(&file, json!(spots).to_string()).unwrap();
+    let (out, err, ok) = node(&["--again", file.to_str().unwrap()])?;
+    assert!(ok, "{err}");
+    Some(serde_json::from_str(&out).unwrap())
+}
+
+/// A river nobody bets on: `players` as (stack, invested, hand).
+fn river(pot: f64, players: &[(f64, f64, &str)], more: Value) -> Value {
+    let players: Vec<Value> = players.iter().zip(["A", "B", "C", "D"]).map(|((stack, put, hand), name)| json!({"name": name, "stack": stack, "invested": put, "range": hand})).collect();
+    let mut v = json!({"board": "Kc Qd 7h 4s 2c", "pot": pot, "players": players, "bets": {"river": {"bet": [], "raise": [], "allin": false}}, "iterations": 1, "bunching": "none", "ante": 0, "small_blind": 0.5, "big_blind": 1});
+    v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    v
+}
+
+/// Who can win which part of the pot, worked by hand, from the call and from the form after its file was opened there; and what the call is told.
+#[test]
+fn the_form_asks_the_same_pots_again() {
+    let codes = |r: &Value| r["warnings"].as_array().map_or(vec![], |w| w.iter().map(|x| x["code"].as_str().unwrap().to_string()).collect::<Vec<_>>());
+    let hj = |bb: f64| [(50.0, 8.0, "QsQh"), (0.0, bb, "KsKh"), (50.0, 8.0, "JsJh")];
+    let six = json!({"in_pot": ["LJ", "CO", "BTN"], "players": 6});
+    let with = |seats: &Value, more: Value| {
+        let mut v = json!({"seats": seats});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        v
+    };
+    let table = |v: &mut Value, stacks: Value, seats: [usize; 3]| {
+        v["table_stacks"] = stacks;
+        seats.iter().enumerate().for_each(|(i, s)| v["players"][i]["seat"] = json!(s));
+    };
+    let mut ante = river(22.6, &[(30.0, 10.0, "QsQh"), (0.0, 0.1, "KsKh"), (30.0, 10.0, "JsJh")], json!({"ante": 0.2, "ante_type": "regular"}));
+    table(&mut ante, json!([40, 40, 40, 30, 0, 30, 40, 40]), [3, 4, 5]);
+    let dead = json!({"in_pot": ["HJ", "CO", "BTN"], "players": 4, "dead_sb": true});
+    let list: Vec<(&str, Value, [f64; 3], Vec<&str>)> = vec![
+        ("folded blinds", river(17.7, &hj(0.2), with(&six, json!({}))), [16.7, 1.0, 0.0], vec![]),
+        ("a pot a hundredth short", river(17.69, &hj(0.2), with(&six, json!({}))), [16.69, 1.0, 0.0], vec![]),
+        ("a pot far too small", river(17.0, &hj(0.2), with(&six, json!({}))), [16.0, 1.0, 0.0], vec!["pot_too_small"]),
+        ("an opener who folded, not said", river(21.0, &hj(1.0), with(&six, json!({}))), [14.0, 7.0, 0.0], vec!["pot_not_explained"]),
+        ("an opener who folded, said", river(21.0, &hj(1.0), with(&six, json!({"folded_invested": [2.5]}))), [15.5, 5.5, 0.0], vec![]),
+        ("everybody who folded, no seats", river(21.0, &hj(1.0), json!({"folded_invested": [2.5, 0.5, 1]})), [15.5, 5.5, 0.0], vec![]),
+        ("no seats", river(17.7, &hj(0.2), json!({})), [15.6, 2.1, 0.0], vec!["pot_not_explained"]),
+        ("part of a regular ante at eight seats", ante, [21.8, 0.8, 0.0], vec![]),
+        ("a dead small blind", river(22.2, &[(30.0, 10.0, "QsQh"), (0.0, 0.2, "KsKh"), (30.0, 10.0, "JsJh")], with(&dead, json!({"ante": 1, "ante_type": "bb_ante_first"}))), [20.4, 1.8, 0.0], vec![]),
+    ];
+    let calls: Vec<Value> = list.iter().map(|x| x.1.clone()).collect();
+    let Some(again) = asked_again(&calls) else { return };
+    for ((what, first, want, told), back) in list.iter().zip(&again) {
+        for (which, a) in [("the call", first), ("from the form", back)] {
+            let r = call(a).unwrap_or_else(|e| panic!("{what}, {which}: {e}"));
+            let got: Vec<f64> = r["players"].as_array().unwrap().iter().map(|p| p["ev"].as_f64().unwrap()).collect();
+            assert!(got.iter().zip(want).all(|(x, y)| (x - y).abs() < 1e-3), "{what}, {which}: {got:?}, not {want:?}: {a}");
+            assert_eq!(codes(&r), *told, "{what}, {which}");
+        }
+    }
+    for (more, says) in [(json!({"folded_invested": [2.5, 9]}), "and the pot is 21"), (json!({"folded_invested": [1, 1, 1, 1]}), "folded_invested: 4 players"), (json!({"folded_invested": [-1]}), "folded_invested")] {
+        let e = call(&river(21.0, &hj(1.0), with(&six, more.clone()))).unwrap_err();
+        assert!(e.contains(says), "{more}: {e}");
+    }
+}
+
+/// Random hands with a player all-in before the board, as a call can say them (seats or table_stacks or neither, every ante, a dead small blind, 3 to 9 seats, chips and
+/// prizes, folded players told of or not, a pot a little off): the file opened in the form and asked again has the same pots.
+#[test]
+fn every_way_to_say_a_hand_goes_through_the_form() {
+    use theta_api::postflop::multiway::parse;
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    let mut roll = |k: usize| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x >> 20) as usize % k
+    };
+    let mut calls = vec![];
+    while calls.len() < 240 {
+        let (n, k) = (3 + roll(7), 3 + roll(2));
+        let dead_sb = roll(4) == 0;
+        if k > n {
+            continue;
+        }
+        // Seats in preflop order; with a dead small blind the last but one is the button.
+        let names: Vec<&str> = {
+            let all = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
+            let all: Vec<&str> = all.into_iter().filter(|x| !dead_sb || *x != "SB").collect();
+            if n > all.len() {
+                continue;
+            }
+            all[all.len() - n..].to_vec()
+        };
+        let mut seats: Vec<usize> = (0..n).collect();
+        (1..n).rev().for_each(|i| seats.swap(i, roll(i + 1)));
+        seats.truncate(k);
+        seats.sort_by_key(|&s| match names[s] { "SB" => 0, "BB" => 1, _ => 2 + s });
+        let kind = ["none", "regular", "bb_ante_first", "bb_blind_first"][roll(4)];
+        let ante = if kind == "none" { 0.0 } else { [0.15, 1.0][roll(2)] };
+        let to = 2.0 + roll(12) as f64;
+        let mut pot = 0.0;
+        let mut table = vec![0.0; n];
+        let mut folded = vec![];
+        for s in 0..n {
+            let blind = match names[s] { "SB" => 0.5, "BB" => 1.0, _ => 0.0 };
+            let own = if kind == "regular" || kind != "none" && names[s] == "BB" { ante } else { 0.0 };
+            if seats.contains(&s) {
+                continue;
+            }
+            table[s] = 20.0 + roll(50) as f64;
+            let opened = blind == 0.0 && roll(3) == 0;
+            let put = if opened { to.min(2.5) } else { blind } + own;
+            if opened {
+                folded.push(put);
+            }
+            pot += put;
+        }
+        let players: Vec<Value> = seats
+            .iter()
+            .enumerate()
+            .map(|(i, &s)| {
+                let own = if kind == "regular" || kind != "none" && names[s] == "BB" { ante } else { 0.0 };
+                let short = i == k - 1 && roll(2) == 0 || i == 1;
+                let start = if short { 0.05 * (1 + roll(60)) as f64 } else { to + own + roll(60) as f64 };
+                let put = f64::min(start, to + own);
+                table[s] = ((start - put) * 100.0).round() / 100.0;
+                pot += put;
+                let (name, hand) = [("A", "QsQh"), ("B", "KsKh"), ("C", "JsJh"), ("D", "7s7c")][i];
+                json!({"name": name, "stack": table[s], "invested": (put * 100.0).round() / 100.0, "range": hand})
+            })
+            .collect();
+        let off = [0.0, 0.0, -0.01, 0.01][roll(4)];
+        let mut a = river(((pot + off) * 100.0).round() / 100.0, &[], json!({"players": players, "ante": ante}));
+        if kind != "none" {
+            a["ante_type"] = json!(kind);
+        }
+        let how = roll(5);
+        if how < 2 {
+            a["seats"] = json!({"in_pot": seats.iter().map(|&s| names[s]).collect::<Vec<_>>()});
+            if roll(4) > 0 {
+                a["seats"]["players"] = json!(n);
+            }
+            if dead_sb {
+                a["seats"]["dead_sb"] = json!(true);
+            }
+        } else if how < 4 {
+            a["table_stacks"] = json!(table);
+            seats.iter().enumerate().for_each(|(i, &s)| a["players"][i]["seat"] = json!(s));
+            // (Said where the button folded: his place alone does not show it.)
+            if dead_sb && !seats.contains(&(n - 2)) {
+                a["seats"] = json!({"in_pot": seats.iter().map(|&s| names[s]).collect::<Vec<_>>(), "players": n, "dead_sb": true});
+            }
+            if roll(2) == 0 {
+                a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+            }
+        } else if roll(2) == 0 {
+            // Called by positions, and nothing said of who sits where.
+            seats.iter().enumerate().for_each(|(i, &s)| a["players"][i]["name"] = json!(names[s]));
+        }
+        if !folded.is_empty() && roll(2) == 0 {
+            a["folded_invested"] = json!(folded);
+        }
+        if roll(6) == 0 {
+            ["small_blind", "big_blind"].iter().for_each(|k| drop(a.as_object_mut().unwrap().remove(*k)));
+        }
+        if roll(8) == 0 {
+            a.as_object_mut().unwrap().remove("folded_invested");
+            (0..k).for_each(|i| drop(a["players"][i].as_object_mut().unwrap().remove("invested")));
+        }
+        // (A big blind all-in for part of the ante and the like may be no hand at all.)
+        if parse(&a).is_ok() {
+            calls.push(a);
+        }
+    }
+    let Some(again) = asked_again(&calls) else { return };
+    let (mut wrong, mut layered) = (vec![], 0);
+    for (a, b) in calls.iter().zip(&again) {
+        let before = parse(a).unwrap().payoff.before;
+        layered += u32::from(before != Default::default());
+        match parse(b) {
+            Ok(p) if p.payoff.before == before && p.cfg.pot == parse(a).unwrap().cfg.pot => {}
+            r => wrong.push(format!("{a}\n  -> {b}\n  {before:?}\n  {:?}", r.map(|p| p.payoff.before))),
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {}:\n{}", wrong.len(), calls.len(), wrong.iter().take(3).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(layered > 150, "{layered}");
+}

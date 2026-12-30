@@ -58,6 +58,9 @@ pub struct Call {
     pub bunching: Option<Value>,
     #[serde(default)]
     pub seats: Option<theta_study::spots::bunching::Seats>,
+    /// What players who folded put in before the board (`super::put_in::Said::others`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folded_invested: Option<Vec<f64>>,
     /// How it is solved and shown (`super::solve_with`).
     #[serde(default, deserialize_with = "theta_study::objects::maybe_list", skip_serializing)]
     pub locks: Option<Vec<Lock>>,
@@ -305,6 +308,7 @@ impl Call {
         }
         let sizes = |b: Option<&Bets>| menus(b, &Default::default()).and_then(|m| m.iter().flat_map(|m| m.bet.iter().chain(&m.raise)).try_for_each(|x| above("bet, raise", Some(*x))));
         sizes(self.bets.as_ref()).map_err(|e| format!("bets: {e}"))?;
+        self.folded_invested.iter().flatten().try_for_each(|x| above("folded_invested", Some(*x)))?;
         for (i, p) in self.players.iter().enumerate() {
             sizes(p.bets.as_ref()).and_then(|()| above("stack", Some(p.stack))).and_then(|()| above("invested", p.invested)).map_err(|e| format!("players[{i}].{e}"))?;
             range_of(p, i)?;

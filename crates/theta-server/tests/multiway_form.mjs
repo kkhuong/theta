@@ -2,6 +2,7 @@
 //
 //   node tests/multiway_form.mjs WEB_APP_JS_DIR             the checks
 //   node tests/multiway_form.mjs WEB_APP_JS_DIR --cases     JSON: what the form sends (multiway_form.rs solves it)
+//   node tests/multiway_form.mjs WEB_APP_JS_DIR --again F   F: [spot]: opened, the request to solve again
 //   node tests/multiway_form.mjs WEB_APP_JS_DIR --names F   F: [{ spot, node }]: opened, its first decision locked, the request to solve again
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -97,6 +98,12 @@ if (mode === '--seats') {
   writeFileSync(1, JSON.stringify(all));
   process.exit(0);
 }
+if (mode === '--again') {
+  // Files' calls ([spot]) opened in the form and asked again.
+  writeFileSync(1, JSON.stringify(JSON.parse(readFileSync(file, 'utf8')).map((spot) => M.requestOf(M.spotForm(null, M.requestFields(spot).fields)))));
+  process.exit(0);
+}
+
 if (mode === '--names') {
   // Files whose players are not called by their positions: [{ spot, node }] as the server answers them. Opened, locked, asked again.
   writeFileSync(1, JSON.stringify(JSON.parse(readFileSync(file, 'utf8')).map(({ spot, node }) => {

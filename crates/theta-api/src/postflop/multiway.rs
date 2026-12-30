@@ -675,6 +675,7 @@ pub fn schema() -> Value {
                     }
                 }
             },
+            "folded_invested": {"type": "array", "items": {"type": "number"}, "description": "What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained)."},
             "bets": bets,
             "cap": {"type": "integer", "default": 4},
             "allin_threshold": {"type": "number", "default": 0},

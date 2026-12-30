@@ -75,8 +75,8 @@ function dealtOf(f) {
   // Without a small blind there are names for eight; a ninth player's cards stay random.
   return isTournament(f) && tableSize(f) > livePositions(f).length ? Math.min(deadSb(f) ? 8 : 9, tableSize(f)) : null;
 }
-/** Nobody sat in the small blind (a tournament's table, by its seats). */
-const deadSb = (f) => bySeat(f) && !!f.deadSb;
+/** Nobody sat in the small blind (a tournament's table, by its seats; a 3-way pot, by its positions). */
+const deadSb = (f) => (bySeat(f) || (!!f.live && !isTournament(f))) && !!f.deadSb;
 
 /** Why the positions cannot say who folded, as a request to the user; null when they can. */
 export function seatsAsk(f) {

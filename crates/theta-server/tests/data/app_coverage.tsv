@@ -718,6 +718,7 @@ postflop_solve_multiway.ante	app	amounts.js
 postflop_solve_multiway.ante_type	app	amounts.js
 postflop_solve_multiway.rules	app	amounts.js#rules
 postflop_solve_multiway.players	app	multiwaymodel.js
+postflop_solve_multiway.folded_invested	app	multiwaymodel.js
 postflop_solve_multiway.bets	app	multiwaymodel.js
 postflop_solve_multiway.cap	app	multiwaymodel.js
 postflop_solve_multiway.rake	app	multiwaymodel.js
