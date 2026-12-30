@@ -105,9 +105,6 @@ pub struct Cache {
     pub build: String,
 }
 
-/// In the key of a call whose amounts hundredths of a chip cannot hold (an ante of 0.125 with a big blind of 1): its answer is
-/// the exact hand's, not the one with rounded amounts that theta gave until 2026-12-24. The key of every other call is as it was.
-
 /// The directory the cache uses on this system (see the module documentation): theta's cache
 /// directory, shared with the preflop table cache (`tables/` in it, theta-preflop's
 /// `native::mapped`), whose files this cache neither counts nor removes.
