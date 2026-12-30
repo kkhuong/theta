@@ -1401,7 +1401,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `max_bet_total` | number |  |  | Largest total a player may bet on a street. |
 | `max_raises_per_street` | integer |  |  | Raises after the opening bet on each street. |
 | `bet_increment` | number |  |  | Bet and raise totals are multiples of this, in chips. |
-| `min_bet` | number |  |  | Smallest bet and raise increment, in chips. |
+| `min_bet` | number \| string |  |  | The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm or HRC's rules, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's. |
 
 #### `bunching`: fields
 

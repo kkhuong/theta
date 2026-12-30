@@ -7,6 +7,7 @@ import { averagingLabel, bunchingLabel } from './postflopform.js';
 import { contextOf, preflopSettings } from './preflopsettings.js';
 import { weakerBeside } from './problem.js';
 import { STOP_RULES } from './stoprule.js';
+import { viewNow } from './answerunit.js';
 
 const n = (x, d = 0) => Number(x).toLocaleString('en-US', { maximumFractionDigits: d });
 const STORAGE = { f32: '32-bit', '16bit': '16-bit', compact: 'compact', compact_avg: 'compact, averaged' };
@@ -47,6 +48,9 @@ export function fileNotes(r) {
 /** What an opened file holds, where that is less than a solve ('' it is all there). */
 export const fileHolds = (r) => (r?.file_info?.contents === 'strategy' ? 'strategies only: to study; solving on starts anew' : '');
 
+/** The row of the smallest bet a solve allowed (`x`: in the unit on screen, answerunit.js), 2-way and 3-way. */
+export const smallestBet = (x) => ['Smallest bet', `${n(x, 2)} ${viewNow().unit}`, 'No raise goes up by less, nor by less than the last bet or raise. All-in for less is allowed'];
+
 /** The rows [name, value, tooltip, whether it stands out] of a solved or opened spot: `r` the answer, `args` its request (an opened tree: r.spot). */
 export function usedRows(r, args) {
   const run = r?.run || {};
@@ -63,6 +67,7 @@ export function usedRows(r, args) {
   rows.push(['Payouts', payoutsText(spot.equity, spot.table, chipsABlind(spot) ?? 1, spot), '']);
   const b = bunchingLabel(r?.run ? r : { spot });
   if (b) rows.push(['Bunching', b.label.replace(/^Bunching$/, 'On, marginal').replace(/^Bunching, /, 'On, ').replace(/^No bunching$/, 'Off'), b.tip]);
+  if (r?.tree?.smallest_bet) rows.push(smallestBet(r.tree.smallest_bet));
   if (run.device) rows.push(['Solved on', { cpu: 'CPU', gpu: 'GPU', both: 'CPU and GPU' }[run.device] || run.device, run.device_warning || run.device_note || '']);
   if (est.storage) rows.push(['Storage', `${STORAGE[est.storage] || est.storage}${est.low_memory && est.storage === 'f32' ? ', low memory' : ''}${est.memory_bytes ? `, ${n(est.memory_bytes / 1e6)} MB` : ''}`, est.storage_reason || '']);
   const s = readSettings(POSTFLOP_SETTINGS, spot);

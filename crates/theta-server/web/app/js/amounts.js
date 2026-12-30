@@ -77,6 +77,12 @@ export function setBlinds(f, { sb, bigBlind }) {
   if (f.locks?.length) f.locks = f.locks.map((l) => ({ ...l, ...(l.line == null ? {} : { line: lineBy(l.line, k) }), ...(l.strategy ? { strategy: Object.fromEntries(Object.entries(l.strategy).map(([a, r]) => [lineBy(a, k), r])) } : {}) }));
 }
 
+/** A smallest bet after the flop is asked for only where a game has one of its own, more than the big blind that the server takes by itself: the one of a cash game,
+ *  or of a spot that came with it. */
+export const hasMinBet = (f) => !!f.cash || Number(f.minBet) > blindOf(f);
+/** The smallest bet of a request as a form field: nothing where it is the big blind, or none was wanted ("none"). */
+export const ownMinBet = (x, big = 1) => (typeof x === 'number' && x > Number(big) ? x : null);
+
 /** The small blind of a form, chips. */
 export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));
 

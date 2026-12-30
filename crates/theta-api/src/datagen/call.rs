@@ -29,7 +29,8 @@ pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value)
         }
         a["rake"] = json!({"fraction": r.pct / 100.0, "cap": r.cap_bb});
     }
-    // The blinds and the ante of every spot, whether or not its payoffs read them: said, never filled in.
+    // The blinds and the ante of every spot, whether or not its payoffs read them: said, never filled in. The smallest bet follows from the big blind
+    // (no-limit's rule, `spots::min_bet`), and the record's list says it.
     let t = &d.table;
     t.ante.check()?;
     (a["small_blind"], a["big_blind"]) = (json!(t.blinds.sb), json!(t.blinds.bb));

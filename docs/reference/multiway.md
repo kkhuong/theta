@@ -105,7 +105,8 @@ the pot with the busted player's last chips.
 
 Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
 a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
-bet and raise is `round_to` (one chip unless given), or `min_bet`, rounded up to a multiple of `round_to`. Bounty lists and `others` are in
+bet and raise is one big blind where `big_blind` or `cash` is given (`caps.min_bet`: a larger one, or `"none"`; docs/reference/solver.md), rounded up to a
+multiple of `round_to`, else `round_to` (one chip unless given). Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
@@ -372,7 +373,7 @@ report leaves such flops out and lists them (`skipped_flops`).
   uncontested too (no-flop-no-drop is moot after a flop). Uncalled chips are returned before raking.
 - All-ins for less than a full raise follow TDA rule 49A: a player who has already acted on the street may raise again only
   when facing at least the last full raise, whether one all-in or several short ones together put it there; else they call or fold.
-  The big blind is not known here: a checker facing a bet all-in for less than it may raise, unless `min_bet` gives the smallest bet.
+  So a checker facing a bet all-in for less than the big blind may only call or fold; where the call names no big blind (and no `min_bet`) it is not known, and he may raise.
   (Until 2026-12-24 any raise reopened the betting.)
 - A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
 - Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or

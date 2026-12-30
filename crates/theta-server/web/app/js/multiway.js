@@ -18,7 +18,7 @@ import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
 import { usedList, saidLines, sayInPassing } from './usedsettings.js';
-import { answerSays, fileHolds, payoutsText } from './usedmodel.js';
+import { answerSays, fileHolds, payoutsText, smallestBet } from './usedmodel.js';
 import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
 import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
@@ -269,6 +269,7 @@ export function multiwayPage() {
     // An answer that does not say it (a file, one kept from before): nothing is claimed.
     if (r.run?.device) rows.push(['Solved on', r.run.device === 'gpu' ? 'GPU' : 'CPU', r.run.device_note || '']);
     rows.push(['Storage', `${r.compressed ? '16-bit' : '32-bit'}, ${mb(r.memory_mb)}`, '']);
+    if (r.smallest_bet) rows.push(smallestBet(r.smallest_bet));
     if (r.algorithm && r.algorithm !== 'dcfr') rows.push(['Algorithm', r.algorithm.toUpperCase(), '']);
     if (args.locks?.length) rows.push(['Nodelocks', args.locks.map((l) => `${l.player} ${l.line || 'first decision'}`).join(', '), '']);
     return rows;
