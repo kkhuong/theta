@@ -34,11 +34,12 @@ rake, three-way flops (they agree with the public operation; the judge's tables 
 
 ## Files here
 
-- `mixes.json`: the mixes. A mix is a frozen recipe: `kind` (hu_chips, hu_icm, solve), `tags`,
+- `mixes.json`: the mixes. A mix is a recipe, frozen once the mix is open (all are proposed so far, and no real record has been made): `kind` (hu_chips, hu_icm, solve), `tags`,
   `draw` (integer parameters and the frozen class order), `solve` (theta-preflop realization's Settings, every
   field listed), `engine` (algorithm: dcfr or dcfr+, averaging weight, storage, rounding, iterations between checks, folded
   players' cards), `label_version`, `accuracy_target_pct`, `retry_max_iterations`, `record_schema`. Every draw names the blinds, the
-  ante and who pays it (`stakes`, or the table's own); one that leaves them out is refused. `sha256` is SHA-256 of the canonical recipe (keys
+  ante and who pays it (`stakes`, or the table's own); one that leaves them out is refused. The smallest bet of every spot is its big blind, and raises follow
+  no-limit's smallest raise (`inputs.tree.caps.min_bet`; since 2026-12-30): a record of another tree says `bet_caps` in `requires` and is passed over. `sha256` is SHA-256 of the canonical recipe (keys
   sorted, compact JSON); a load refuses a mismatch, so a changed recipe is a new mix once it opens. A proposed
   recipe may still change (its targets are provisional until the pilot). `status` (proposed, open, closed) and
   `target_records` sit outside the recipe. Workers refuse closed mixes, proposed ones without
@@ -133,7 +134,7 @@ A new kind of spot is a recipe, not a new program.
 
 ## What kind of data (tags)
 
-Every mix carries required `tags` in its recipe (frozen with it): `net` (flop-leaf, turn-leaf, ...), `start`
+Every mix carries required `tags` in its recipe (part of it): `net` (flop-leaf, turn-leaf, ...), `start`
 (flop, turn or river), `source` (invented, tournament, live), `visibility` (public, private), `pot_players` (who sees
 the flop, whatever the table size), `table_size` (seats dealt preflop, or any), `payoff` (chip, icm, fgs,
 bounty, milestone, continuation) with `payoff_detail`, `players_left` and `others_stacks` (icm / fgs; null for chip), `game` (mtt, cash,
@@ -224,6 +225,9 @@ A shard's header must say what it was made for (`made_for`), and the same as its
 by their version, in words.
 
 ## What the nets read, and what another net could
+
+The nets that ship were taught by the older tools (`leafnet_data` and its kin, "To remove" below), whose trees had no smallest bet and no smallest raise.
+Records of these recipes have both.
 
 The three nets use, per player and hand class: the class values and weights of both ranges on the board; the stack to pot
 ratio; who acts last; for ICM the pot, both stacks, the other stacks and the prizes (`icm_features`); for the tournament net the

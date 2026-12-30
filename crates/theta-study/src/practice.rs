@@ -19,9 +19,11 @@
 //! EVs are in big blinds against folding now (My Hands' `ev_bb`). Preflop push / call decisions under ICM have no
 //! bb EVs (My Hands grades them in prizes): they are graded by Theta's action alone.
 
+use crate::equity::AnteKind;
+use crate::myhands::answer::{Decision, MixKind, Replay, Review, Street, Verb};
 use crate::Output;
-use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
 const BYS: [&str; 5] = ["spot", "class", "position", "street", "line"];
@@ -29,7 +31,7 @@ const BYS: [&str; 5] = ["spot", "class", "position", "street", "line"];
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RoundArgs {
-    review: Value,
+    review: Review,
     #[serde(default)]
     by: Option<String>,
     #[serde(default)]
@@ -68,6 +70,7 @@ pub fn round_schema() -> Value {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GradeArgs {
+    /// [`Item`].
     item: Value,
     choice: Value,
 }
@@ -85,7 +88,7 @@ pub fn grade_schema() -> Value {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ScoreArgs {
-    answers: Vec<Value>,
+    answers: Vec<Graded>,
 }
 
 pub fn score_schema() -> Value {
@@ -97,20 +100,117 @@ pub fn score_schema() -> Value {
     })
 }
 
-fn r3(x: f64) -> Value {
-    if x.is_finite() {
-        json!((x * 1000.0).round() / 1000.0)
-    } else {
-        Value::Null
-    }
+/// A hand to practise: the table as it was faced, the choices, and Theta's answer (for `practice_grade`).
+#[derive(Serialize, Deserialize, Clone)]
+struct Item {
+    id: String,
+    hand: String,
+    date: String,
+    street: Street,
+    spot: String,
+    spot_label: String,
+    seat: String,
+    /// The other player's seat ("": nobody known).
+    villain: String,
+    cards: String,
+    class: String,
+    board: String,
+    pot_bb: Option<f64>,
+    to_call_bb: Option<f64>,
+    behind_bb: Option<f64>,
+    big_blind: f64,
+    ante: Option<f64>,
+    ante_type: Option<AnteKind>,
+    small_blind: Option<f64>,
+    players: usize,
+    line: Vec<Said>,
+    choices: Vec<Choice>,
+    /// What was played there.
+    table: Played,
+    open: Value,
+    answer: Answer,
+    /// The leak it is of, in the grouping asked for.
+    key: String,
 }
 
-fn f(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|x| x.is_finite())
+/// An action before the decision, in the app's words.
+#[derive(Serialize, Deserialize, Clone)]
+struct Said {
+    street: usize,
+    seat: String,
+    text: String,
 }
 
-fn s(v: &Value) -> &str {
-    v.as_str().unwrap_or("")
+#[derive(Serialize, Deserialize, Clone)]
+struct Choice {
+    name: String,
+    kind: MixKind,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Played {
+    action: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    loss_bb: Option<f64>,
+    verdict: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Answer {
+    /// Most aggressive first.
+    mix: Vec<Mixed>,
+    equity: Option<f64>,
+    eqr: Option<f64>,
+    pot_odds: Option<f64>,
+    units: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Mixed {
+    name: String,
+    kind: MixKind,
+    #[serde(deserialize_with = "Option::deserialize")]
+    frequency: Option<f64>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    ev_bb: Option<f64>,
+}
+
+/// The answer of `practice_grade`.
+#[derive(Serialize, Deserialize)]
+struct Graded {
+    id: String,
+    pick: usize,
+    picked: String,
+    best: usize,
+    best_name: String,
+    verdict: String,
+    as_theta: bool,
+    #[serde(deserialize_with = "Option::deserialize")]
+    loss_bb: Option<f64>,
+    ev_loss_bb: Option<f64>,
+    frequency: Option<f64>,
+    mix: Vec<Cost>,
+    theta_does: Vec<String>,
+    ev_bb: Option<f64>,
+    equity: Option<f64>,
+    eqr: Option<f64>,
+    pot_odds: Option<f64>,
+    table: Played,
+    spot_label: String,
+    cards: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Cost {
+    #[serde(flatten)]
+    of: Mixed,
+    cost_bb: Option<f64>,
+    best: bool,
+    picked: bool,
+}
+
+fn r3(x: f64) -> Option<f64> {
+    x.is_finite().then(|| (x * 1000.0).round() / 1000.0)
 }
 
 /// "flop" -> "Flop".
@@ -121,12 +221,12 @@ fn cap(x: &str) -> String {
 
 /// Most aggressive first (the owner's rule for every list): all-in, raises and bets biggest first, call or check,
 /// fold.
-fn rank(kind: &str) -> u8 {
+fn rank(kind: MixKind) -> u8 {
     match kind {
-        "allin" => 0,
-        "raise" | "bet" => 1,
-        "call" | "check" => 3,
-        _ => 4,
+        MixKind::Allin => 0,
+        MixKind::Raise | MixKind::Bet => 1,
+        MixKind::Call | MixKind::Check => 3,
+        MixKind::Fold => 4,
     }
 }
 
@@ -136,20 +236,21 @@ fn size_of(name: &str) -> f64 {
     inner.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect::<String>().parse().unwrap_or(0.0)
 }
 
-fn kind_from_name(name: &str) -> &'static str {
+/// (Of a review from before its mix said the kinds.)
+fn kind_from_name(name: &str) -> MixKind {
     let n = name.to_lowercase();
     if n.starts_with("all-in") || n.starts_with("push") {
-        "allin"
+        MixKind::Allin
     } else if n.starts_with('r') && n.chars().nth(1).is_some_and(|c| c.is_ascii_digit()) || n.starts_with("raise") {
-        "raise"
+        MixKind::Raise
     } else if n.starts_with('b') && n.chars().nth(1).is_some_and(|c| c.is_ascii_digit()) || n.starts_with("bet") {
-        "bet"
+        MixKind::Bet
     } else if n.starts_with("call") {
-        "call"
+        MixKind::Call
     } else if n.starts_with("check") {
-        "check"
+        MixKind::Check
     } else {
-        "fold"
+        MixKind::Fold
     }
 }
 
@@ -172,105 +273,87 @@ impl Mix {
 }
 
 /// One decision of the review as a practice hand, or None when it cannot be dealt (no mix to grade against).
-fn item_of(d: &Value, id: String, replay: Option<&Value>) -> Option<Value> {
-    let street = s(&d["street"]);
-    let bb = replay.and_then(|r| f(&r["big_blind"])).filter(|b| *b > 0.0).unwrap_or(1.0);
-    let positions: Vec<String> = replay.and_then(|r| r["positions"].as_array()).map(|v| v.iter().map(|x| s(x).to_string()).collect()).unwrap_or_default();
-    let hero = replay.and_then(|r| r["hero"].as_u64()).map(|x| x as usize);
-    let seat_of = |p: usize| positions.get(p).cloned().unwrap_or_default();
-    let seat = hero.map(seat_of).unwrap_or_else(|| s(&d["position"]).to_string());
-    let at = d["table"]["at"].as_u64().map(|x| x as usize);
+fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<Item> {
+    let d = decision.common();
+    let before_the_flop = d.street == Street::Preflop;
+    let bb = replay.map(|r| r.big_blind).filter(|b| *b > 0.0).unwrap_or(1.0);
+    let hero = replay.map(|r| r.hero);
+    let seat_of = |p: usize| replay.and_then(|r| r.positions.get(p)).cloned().unwrap_or_default();
+    let seat = hero.map_or_else(|| d.position.to_string(), seat_of);
     // Preflop actions up to the decision (all of them for a postflop one), in the app's words: "to 2.2bb".
-    let mut line: Vec<Value> = Vec::new();
-    if let Some(acts) = replay.and_then(|r| r["actions"].as_array()) {
-        for (k, a) in acts.iter().enumerate() {
-            if a["street"].as_u64().unwrap_or(0) != 0 || at.is_some_and(|x| street == "preflop" && k >= x) {
-                continue;
-            }
-            let amount = f(&a["amount"]).unwrap_or(0.0) / bb;
-            let text = match s(&a["verb"]) {
-                "fold" => "fold".to_string(),
-                "check" => "check".to_string(),
-                "call" => format!("call {}bb", fmt_bb(amount)),
-                _ if a["all_in"] == json!(true) => format!("all-in {}bb", fmt_bb(amount)),
-                _ => format!("to {}bb", fmt_bb(amount)),
-            };
-            line.push(json!({"street": 0, "seat": seat_of(a["player"].as_u64().unwrap_or(0) as usize), "text": text}));
+    let mut line: Vec<Said> = Vec::new();
+    for (k, a) in replay.iter().flat_map(|r| r.actions.iter().enumerate()) {
+        if a.act.street != 0 || d.table.at.is_some_and(|x| before_the_flop && k >= x) {
+            continue;
         }
+        let amount = fmt_bb(a.act.chips() / bb);
+        let text = match a.verb {
+            Verb::Fold => "fold".to_string(),
+            Verb::Check => "check".to_string(),
+            Verb::Call => format!("call {amount}bb"),
+            _ if a.act.is_all_in() => format!("all-in {amount}bb"),
+            _ => format!("to {amount}bb"),
+        };
+        line.push(Said { street: 0, seat: seat_of(a.act.player), text });
     }
     let mut villain = String::new();
-    for a in d["table"]["line"].as_array().into_iter().flatten() {
-        let p = a["player"].as_u64().unwrap_or(0) as usize;
-        if Some(p) != hero && villain.is_empty() {
-            villain = seat_of(p);
+    for a in d.table.line.iter().flatten() {
+        if Some(a.player) != hero && villain.is_empty() {
+            villain = seat_of(a.player);
         }
-        line.push(json!({"street": a["street"], "seat": seat_of(p), "text": a["name"]}));
+        line.push(Said { street: a.street, seat: seat_of(a.player), text: a.name.clone() });
     }
-    if villain.is_empty() && street != "preflop" {
+    if villain.is_empty() && !before_the_flop {
         // The other player in the pot: the last one who acted preflop and is not the hero.
-        villain = line.iter().rev().filter(|l| l["street"] == 0 && s(&l["seat"]) != seat && s(&l["text"]) != "fold").map(|l| s(&l["seat"]).to_string()).next().unwrap_or_default();
+        villain = line.iter().rev().find(|l| l.street == 0 && l.seat != seat && l.text != "fold").map(|l| l.seat.clone()).unwrap_or_default();
     }
 
-    // The choices and Theta's answer, most aggressive first.
-    let mut mix: Vec<(String, &'static str, f64, Option<f64>, String)> = Vec::new(); // name, kind, frequency, ev_bb, My Hands label
-    if street == "preflop" {
-        let act = s(&d["action"]);
-        let best = s(&d["best"]);
-        let other = if act != "fold" { act } else if best != "fold" { best } else { "push" };
-        let stack = replay.and_then(|r| hero.and_then(|h| f(&r["players"][h]["stack"]))).unwrap_or(0.0) / bb;
-        let name = if other == "call" { "Call all-in".to_string() } else { format!("All-in {}bb", fmt_bb(stack)) };
-        let edge = f(&d["edge_bb"]);
-        let ev_other = edge.map(|e| if act == "fold" { -e } else { e });
-        let bf = if best == "fold" { 0.0 } else { 1.0 };
-        mix.push((name, if other == "call" { "call" } else { "allin" }, bf, ev_other, other.to_string()));
-        mix.push(("Fold".into(), "fold", 1.0 - bf, edge.map(|_| 0.0), "fold".into()));
-    } else {
-        for m in d["mix"].as_array()? {
-            let label = s(&m["label"]).to_string();
-            let name = m["name"].as_str().map(str::to_string).unwrap_or_else(|| label.clone());
-            let kind = match s(&m["kind"]) {
-                "allin" => "allin",
-                "raise" => "raise",
-                "bet" => "bet",
-                "call" => "call",
-                "check" => "check",
-                "fold" => "fold",
-                _ => kind_from_name(&name),
-            };
-            mix.push((name, kind, f(&m["frequency"]).unwrap_or(0.0), f(&m["ev_bb"]), label));
+    // The choices and Theta's answer, most aggressive first, each with My Hands' label.
+    let of = |name: String, kind, frequency, ev_bb: Option<f64>| Mixed { name, kind, frequency: r3(frequency), ev_bb: ev_bb.and_then(r3) };
+    let (mut mix, call, open, edge): (Vec<(Mixed, String)>, _, _, _) = match decision {
+        Decision::Preflop(p) => {
+            let other = [d.action, d.best].into_iter().find(|x| *x != "fold").unwrap_or("push");
+            let stack = replay.and_then(|r| r.players.get(r.hero)).map_or(0.0, |p| p.stack) / bb;
+            let (name, kind) = if other == "call" { ("Call all-in".to_string(), MixKind::Call) } else { (format!("All-in {}bb", fmt_bb(stack)), MixKind::Allin) };
+            let ev_other = p.edge_bb.map(|e| if d.action == "fold" { -e } else { e });
+            let bf = if d.best == "fold" { 0.0 } else { 1.0 };
+            let mix = vec![(of(name, kind, bf, ev_other), other.to_string()), (of("Fold".into(), MixKind::Fold, 1.0 - bf, p.edge_bb.map(|_| 0.0)), "fold".into())];
+            (mix, None, Value::Null, p.edge_bb)
         }
-    }
+        Decision::Postflop(p) => {
+            let mix = p.mix.iter().map(|m| {
+                let name = m.name.clone().unwrap_or_else(|| m.label.clone());
+                let kind = m.kind.unwrap_or_else(|| kind_from_name(&name));
+                (of(name, kind, m.frequency.unwrap_or(0.0), m.ev_bb), m.label.clone())
+            }).collect();
+            (mix, p.odds.as_ref().and_then(|o| o.call.as_ref()), p.open.clone(), None)
+        }
+    };
     if mix.len() < 2 {
         return None;
     }
-    mix.sort_by(|x, y| rank(x.1).cmp(&rank(y.1)).then(size_of(&y.0).total_cmp(&size_of(&x.0))));
-    let table_action = mix.iter().find(|m| m.4 == s(&d["action"])).map(|m| m.0.clone()).unwrap_or_else(|| s(&d["action"]).to_string());
-    let call = &d["odds"]["call"];
-    let pot = f(&d["table"]["pot_bb"]);
-    let to_call = f(&d["table"]["to_call_bb"]);
-    let pot_odds = match (f(&call["pot_odds"]), pot, to_call) {
-        (Some(x), _, _) => Some(x),
-        (None, Some(p), Some(c)) if c > 0.0 => Some(c / (p + c)),
-        _ => None,
-    };
-    let spot_label = if street == "preflop" { format!("Preflop · {}", s(&d["spot"])) } else { format!("{} · {}", cap(street), s(&d["spot"])) };
-    Some(json!({
-        "id": id, "hand": d["hand"], "date": d["date"], "street": street, "spot": d["spot"], "spot_label": spot_label,
-        "seat": seat, "villain": villain, "cards": d["cards"], "class": d["class"],
-        "board": d["table"]["board"].as_str().unwrap_or(""),
-        "pot_bb": pot.map_or(Value::Null, r3), "to_call_bb": to_call.map_or(Value::Null, r3), "behind_bb": f(&d["table"]["behind_bb"]).map_or(Value::Null, r3),
-        "big_blind": bb, "ante": replay.map_or(Value::Null, |r| r["ante"].clone()), "ante_type": replay.map_or(Value::Null, |r| r["ante_type"].clone()), "small_blind": replay.map_or(Value::Null, |r| r["small_blind"].clone()),
-        "players": positions.len(),
-        "line": line,
-        "choices": mix.iter().map(|m| json!({"name": m.0, "kind": m.1})).collect::<Vec<_>>(),
-        "table": {"action": table_action, "loss_bb": d["loss_bb"], "verdict": d["verdict"]},
-        "open": d["open"],
-        "answer": {
-            "mix": mix.iter().map(|m| json!({"name": m.0, "kind": m.1, "frequency": r3(m.2), "ev_bb": m.3.map_or(Value::Null, r3)})).collect::<Vec<_>>(),
-            "equity": call["equity"], "eqr": call["eqr"], "pot_odds": pot_odds.map_or(Value::Null, |x| json!((x * 1e6).round() / 1e6)),
-            "units": if street == "preflop" && f(&d["edge_bb"]).is_none() { "prizes" } else { "bb" },
+    mix.sort_by(|(x, _), (y, _)| rank(x.kind).cmp(&rank(y.kind)).then(size_of(&y.name).total_cmp(&size_of(&x.name))));
+    let table_action = mix.iter().find(|m| m.1 == d.action).map_or_else(|| d.action.to_string(), |m| m.0.name.clone());
+    let mix: Vec<Mixed> = mix.into_iter().map(|m| m.0).collect();
+    let pot_odds = call.and_then(|c| c.pot_odds).or_else(|| {
+        let (pot, call) = (d.table.pot_bb?, d.table.to_call_bb.filter(|c| *c > 0.0)?);
+        Some(call / (pot + call))
+    });
+    let spot_label = format!("{} · {}", cap(d.street.name()), d.spot);
+    let cut = |x: Option<f64>| x.and_then(r3);
+    Some(Item {
+        id, hand: d.hand.into(), date: d.date.into(), street: d.street, spot: d.spot.into(), spot_label, seat, villain, cards: d.cards.into(), class: d.class.into(),
+        board: d.table.board.clone(), pot_bb: cut(d.table.pot_bb), to_call_bb: cut(d.table.to_call_bb), behind_bb: cut(d.table.behind_bb),
+        big_blind: bb, ante: replay.and_then(|r| r.ante), ante_type: replay.and_then(|r| r.ante_type), small_blind: replay.and_then(|r| r.small_blind),
+        players: replay.map_or(0, |r| r.positions.len()), line,
+        choices: mix.iter().map(|m| Choice { name: m.name.clone(), kind: m.kind }).collect(),
+        table: Played { action: table_action, loss_bb: d.loss_bb, verdict: d.verdict.into() }, open,
+        answer: Answer {
+            mix, equity: call.and_then(|c| c.equity), eqr: call.and_then(|c| c.eqr), pot_odds: pot_odds.map(|x| (x * 1e6).round() / 1e6),
+            units: if before_the_flop && edge.is_none() { "prizes" } else { "bb" }.into(),
         },
-    }))
+        key: String::new(),
+    })
 }
 
 /// Big blinds as the app writes them: two decimals under 10, one from 10, trailing zeros dropped.
@@ -284,28 +367,32 @@ fn fmt_bb(x: f64) -> String {
 }
 
 /// A decision's leak key in a grouping (My Hands' own keys for spot, class, street and line; position as the seats).
-fn key_of(by: &str, d: &Value, item: &Value) -> String {
-    match by {
-        "class" => s(&d["class"]).to_string(),
-        "street" => cap(s(&d["street"])),
-        "line" => d["line"].as_str().map(|l| format!("{} {l}", cap(s(&d["street"])))).unwrap_or_else(|| s(&item["spot_label"]).to_string()),
-        "position" => {
-            let v = s(&item["villain"]);
-            if v.is_empty() { s(&item["seat"]).to_string() } else { format!("{} vs {v}", s(&item["seat"])) }
-        }
-        _ => s(&item["spot_label"]).to_string(),
+fn key_of(by: &str, d: &Decision, item: &Item) -> String {
+    match (by, d.common().line) {
+        ("class", _) => item.class.clone(),
+        ("street", _) => cap(item.street.name()),
+        ("line", Some(line)) => format!("{} {line}", cap(item.street.name())),
+        ("position", _) if item.villain.is_empty() => item.seat.clone(),
+        ("position", _) => format!("{} vs {}", item.seat, item.villain),
+        _ => item.spot_label.clone(),
     }
 }
 
 /// The two best EVs within `close` bb of each other.
-fn is_close(item: &Value, close: f64) -> bool {
-    let mut evs: Vec<f64> = item["answer"]["mix"].as_array().into_iter().flatten().filter_map(|m| f(&m["ev_bb"])).collect();
+fn is_close(item: &Item, close: f64) -> bool {
+    let mut evs: Vec<f64> = item.answer.mix.iter().filter_map(|m| m.ev_bb).collect();
     evs.sort_by(|a, b| b.total_cmp(a));
     evs.len() >= 2 && evs[0] - evs[1] <= close
 }
 
-fn missed(d: &Value) -> bool {
-    f(&d["loss_bb"]).is_some_and(|x| x > crate::tolerances::LOSES) || d["verdict"] == "mistake"
+/// Decisions of one kind, by what they cost.
+#[derive(Serialize)]
+struct Leak {
+    key: String,
+    decisions: usize,
+    misses: usize,
+    loss_bb: Option<f64>,
+    loss_per_decision: Option<f64>,
 }
 
 pub fn round(args: &Value) -> Result<Output, String> {
@@ -316,62 +403,55 @@ pub fn round(args: &Value) -> Result<Output, String> {
     }
     let n = a.hands.unwrap_or(12).clamp(1, 200);
     let close = a.close_bb.unwrap_or(0.3);
-    let decisions = a.review["decisions"].as_array().ok_or("review: a my_hands result (no decisions)")?;
-    let replays: HashMap<&str, &Value> = a.review["replays"].as_array().into_iter().flatten().filter_map(|r| r["hand"].as_str().map(|h| (h, r))).collect();
+    let decisions = a.review.decisions()?;
+    let replays: HashMap<&str, &Replay> = a.review.replays.iter().map(|r| (r.hand.as_str(), r)).collect();
     // Every drillable decision, with its key and whether it was a miss at the table.
     let mut per_hand: HashMap<String, usize> = HashMap::new();
-    let mut all: Vec<(String, bool, Value)> = Vec::new();
+    let mut all: Vec<(bool, Item)> = Vec::new();
     let mut skipped = 0;
-    for d in decisions {
-        let hand = s(&d["hand"]).to_string();
-        let k = per_hand.entry(hand.clone()).or_default();
+    for d in &decisions {
+        let hand = d.common().hand;
+        let k = per_hand.entry(hand.to_string()).or_default();
         let id = format!("{hand}:{k}");
         *k += 1;
-        match item_of(d, id, replays.get(hand.as_str()).copied()) {
+        match item_of(d, id, replays.get(hand).copied()) {
             Some(mut item) => {
-                let key = key_of(by, d, &item);
-                item["key"] = json!(key);
-                all.push((key, missed(d), item));
+                item.key = key_of(by, d, &item);
+                all.push((d.missed(), item));
             }
             None => skipped += 1,
         }
     }
     // The leaks: decisions, misses and EV lost by key, worst first.
     let mut groups: BTreeMap<String, (usize, usize, f64)> = BTreeMap::new();
-    for (key, miss, item) in &all {
-        let e = groups.entry(key.clone()).or_default();
+    let lost = |x: &Item| x.table.loss_bb.unwrap_or(0.0);
+    for (miss, item) in &all {
+        let e = groups.entry(item.key.clone()).or_default();
         e.0 += 1;
         e.1 += *miss as usize;
-        e.2 += f(&item["table"]["loss_bb"]).unwrap_or(0.0);
+        e.2 += lost(item);
     }
-    let mut leaks: Vec<Value> = groups
-        .into_iter()
-        .map(|(k, (dn, mn, l))| json!({"key": k, "decisions": dn, "misses": mn, "loss_bb": r3(l), "loss_per_decision": r3(l / dn as f64)}))
-        .collect();
-    leaks.sort_by(|x, y| f(&y["loss_bb"]).unwrap_or(0.0).total_cmp(&f(&x["loss_bb"]).unwrap_or(0.0)).then(y["misses"].as_u64().cmp(&x["misses"].as_u64())));
+    let mut leaks: Vec<Leak> = groups.into_iter().map(|(key, (n, misses, l))| Leak { key, decisions: n, misses, loss_bb: r3(l), loss_per_decision: r3(l / n as f64) }).collect();
+    leaks.sort_by(|x, y| y.loss_bb.unwrap_or(0.0).total_cmp(&x.loss_bb.unwrap_or(0.0)).then(y.misses.cmp(&x.misses)));
 
     let mut rng = Mix(a.seed.unwrap_or(1));
-    let mut items: Vec<Value> = if let Some(only) = &a.only {
-        let mut v: Vec<Value> = only.iter().filter_map(|id| all.iter().find(|x| s(&x.2["id"]) == id).map(|x| x.2.clone())).collect();
+    let mut items: Vec<&Item> = if let Some(only) = &a.only {
+        let mut v: Vec<&Item> = only.iter().filter_map(|id| all.iter().map(|x| &x.1).find(|x| x.id == *id)).collect();
         rng.shuffle(&mut v);
         v
     } else {
-        let pool: Vec<&(String, bool, Value)> = all
-            .iter()
-            .filter(|x| a.leak.as_deref().is_none_or(|l| x.0 == l))
-            .filter(|x| !a.close_only.unwrap_or(false) || is_close(&x.2, close))
-            .collect();
-        let mut misses: Vec<&Value> = pool.iter().filter(|x| x.1).map(|x| &x.2).collect();
-        let mut right: Vec<&Value> = pool.iter().filter(|x| !x.1).map(|x| &x.2).collect();
+        let pool = || all.iter().filter(|x| a.leak.as_deref().is_none_or(|l| x.1.key == l)).filter(|x| !a.close_only.unwrap_or(false) || is_close(&x.1, close));
+        let mut misses: Vec<&Item> = pool().filter(|x| x.0).map(|x| &x.1).collect();
+        let mut right: Vec<&Item> = pool().filter(|x| !x.0).map(|x| &x.1).collect();
         // Worst misses first when there are more than fit, then shuffled.
-        misses.sort_by(|x, y| f(&y["table"]["loss_bb"]).unwrap_or(0.0).total_cmp(&f(&x["table"]["loss_bb"]).unwrap_or(0.0)));
+        misses.sort_by(|x, y| lost(y).total_cmp(&lost(x)));
         rng.shuffle(&mut right);
         let mix_right = a.mix_right.unwrap_or(true);
         let want_misses = if mix_right { n - n / 3 } else { n };
         let take_m = want_misses.min(misses.len());
         let take_r = (n - take_m).min(if mix_right { right.len() } else { 0 });
         let take_m = (n - take_r).min(misses.len());
-        let mut v: Vec<Value> = misses[..take_m].iter().chain(right[..take_r].iter()).map(|x| (*x).clone()).collect();
+        let mut v: Vec<&Item> = misses[..take_m].iter().chain(&right[..take_r]).copied().collect();
         rng.shuffle(&mut v);
         v
     };
@@ -381,23 +461,24 @@ pub fn round(args: &Value) -> Result<Output, String> {
         leaks.len(),
         items.len(),
         a.leak.as_deref().map(|l| format!(" from {l}")).unwrap_or_default(),
-        leaks.iter().take(10).map(|l| format!("  {:<36} {:>3}/{:<4} {:>8} bb\n", s(&l["key"]), l["misses"], l["decisions"], l["loss_bb"])).collect::<String>()
+        leaks.iter().take(10).map(|l| format!("  {:<36} {}/{} {} bb\n", l.key, l.misses, l.decisions, json!(l.loss_bb))).collect::<String>()
     );
     Ok(Output { json: json!({"by": by, "leaks": leaks, "items": items, "drillable": all.len(), "skipped": skipped}), text })
 }
 
 pub fn grade(args: &Value) -> Result<Output, String> {
     let a: GradeArgs = crate::parse(args)?;
-    let mix = a.item["answer"]["mix"].as_array().ok_or("item: a practice_round item with its answer")?;
+    let mut item: Item = theta_runtime::words::part(&a.item).map_err(|e| format!("item: a practice_round item with its answer ({e})"))?;
+    let mix = std::mem::take(&mut item.answer.mix);
     let pick = match &a.choice {
         Value::Number(x) => x.as_u64().map(|i| i as usize).filter(|&i| i < mix.len()).ok_or_else(|| format!("choice: 0 to {}", mix.len().saturating_sub(1)))?,
-        Value::String(t) => mix.iter().position(|m| s(&m["name"]).eq_ignore_ascii_case(t.trim())).ok_or_else(|| {
-            format!("no choice \"{t}\"; the choices: {}", mix.iter().map(|m| s(&m["name"])).collect::<Vec<_>>().join(", "))
+        Value::String(t) => mix.iter().position(|m| m.name.eq_ignore_ascii_case(t.trim())).ok_or_else(|| {
+            format!("no choice \"{t}\"; the choices: {}", mix.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", "))
         })?,
         _ => return Err("choice: an index or a name".into()),
     };
-    let freqs: Vec<f64> = mix.iter().map(|m| f(&m["frequency"]).unwrap_or(0.0)).collect();
-    let evs: Vec<f64> = mix.iter().map(|m| f(&m["ev_bb"]).unwrap_or(f64::NAN)).collect();
+    let freqs: Vec<f64> = mix.iter().map(|m| m.frequency.unwrap_or(0.0)).collect();
+    let evs: Vec<f64> = mix.iter().map(|m| m.ev_bb.unwrap_or(f64::NAN)).collect();
     let has_ev = evs.iter().all(|e| e.is_finite());
     let (best, loss, counted, verdict) = if has_ev {
         // My Hands' grading: in bb, a loss under 0.5bb is a small mistake.
@@ -410,66 +491,47 @@ pub fn grade(args: &Value) -> Result<Output, String> {
     };
     let as_theta = counted.map_or(pick == best, |c| c <= 0.0);
     let hand_ev: Option<f64> = has_ev.then(|| freqs.iter().zip(&evs).map(|(p, e)| p * e).sum());
-    let out_mix: Vec<Value> = mix
-        .iter()
-        .enumerate()
-        .map(|(j, m)| {
-            let cost = if has_ev { r3((evs[best] - evs[j]).max(0.0)) } else { Value::Null };
-            json!({"name": m["name"], "kind": m["kind"], "frequency": m["frequency"], "ev_bb": m["ev_bb"], "cost_bb": cost, "best": j == best, "picked": j == pick})
-        })
-        .collect();
     // In words: what Theta does, most aggressive first ("raises r50 27.6% of the time, calls 72.4% of the time").
-    let does: Vec<String> = mix
-        .iter()
-        .filter(|m| f(&m["frequency"]).unwrap_or(0.0) >= crate::tolerances::WORTH_SAYING)
-        .map(|m| format!("{} {:.1}% of the time", s(&m["name"]), f(&m["frequency"]).unwrap_or(0.0) * 100.0))
-        .collect();
-    let item = &a.item;
-    let json = json!({
-        "id": item["id"], "pick": pick, "picked": mix[pick]["name"], "best": best, "best_name": mix[best]["name"],
-        "verdict": verdict, "as_theta": as_theta, "loss_bb": counted.map_or(Value::Null, r3), "ev_loss_bb": loss.map_or(Value::Null, r3),
-        "frequency": mix[pick]["frequency"], "mix": out_mix, "theta_does": does,
-        "ev_bb": hand_ev.map_or(Value::Null, r3), "equity": item["answer"]["equity"], "eqr": item["answer"]["eqr"], "pot_odds": item["answer"]["pot_odds"],
-        "table": item["table"], "spot_label": item["spot_label"], "cards": item["cards"],
-    });
+    let theta_does: Vec<String> = mix.iter().zip(&freqs).filter(|x| *x.1 >= crate::tolerances::WORTH_SAYING).map(|(m, x)| format!("{} {:.1}% of the time", m.name, x * 100.0)).collect();
     let text = format!(
         "{}: {} ({}) · Theta: {}{}\n",
-        s(&item["cards"]),
-        s(&mix[pick]["name"]),
+        item.cards,
+        mix[pick].name,
         if as_theta { "as Theta".to_string() } else { format!("miss{}", counted.map(|c| format!(", {:.2} bb", c)).unwrap_or_default()) },
-        does.join(", "),
+        theta_does.join(", "),
         hand_ev.map(|e| format!(" · EV {e:+.2} bb")).unwrap_or_default()
     );
-    Ok(Output { json, text })
+    let graded = Graded {
+        id: item.id, pick, picked: mix[pick].name.clone(), best, best_name: mix[best].name.clone(), verdict: verdict.into(), as_theta,
+        loss_bb: counted.and_then(r3), ev_loss_bb: loss.and_then(r3), frequency: mix[pick].frequency,
+        mix: mix.into_iter().enumerate().map(|(j, of)| Cost { of, cost_bb: if has_ev { r3((evs[best] - evs[j]).max(0.0)) } else { None }, best: j == best, picked: j == pick }).collect(),
+        theta_does, ev_bb: hand_ev.and_then(r3), equity: item.answer.equity, eqr: item.answer.eqr, pot_odds: item.answer.pot_odds,
+        table: item.table, spot_label: item.spot_label, cards: item.cards,
+    };
+    Ok(Output { json: json!(graded), text })
 }
 
 pub fn score(args: &Value) -> Result<Output, String> {
     let a: ScoreArgs = crate::parse(args)?;
     // The first answer of each hand counts (trying again does not).
     let mut seen = std::collections::HashSet::new();
-    let first: Vec<&Value> = a.answers.iter().filter(|x| seen.insert(x["id"].to_string())).collect();
+    let first: Vec<&Graded> = a.answers.iter().filter(|x| seen.insert(x.id.as_str())).collect();
     let done = first.len();
-    let right = first.iter().filter(|x| x["as_theta"] == json!(true)).count();
-    let loss: f64 = first.iter().filter_map(|x| f(&x["loss_bb"])).sum();
-    let table: f64 = first.iter().filter_map(|x| f(&x["table"]["loss_bb"])).sum();
-    let misses: Vec<Value> = first.iter().filter(|x| x["as_theta"] != json!(true)).map(|x| x["id"].clone()).collect();
+    let right = first.iter().filter(|x| x.as_theta).count();
+    let loss: f64 = first.iter().filter_map(|x| x.loss_bb).sum();
+    let table: f64 = first.iter().filter_map(|x| x.table.loss_bb).sum();
+    let misses: Vec<&str> = first.iter().filter(|x| !x.as_theta).map(|x| x.id.as_str()).collect();
     let mut by_spot: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for x in &first {
-        let e = by_spot.entry(s(&x["spot_label"]).to_string()).or_default();
+        let e = by_spot.entry(x.spot_label.clone()).or_default();
         e.0 += 1;
-        e.1 += (x["as_theta"] == json!(true)) as usize;
+        e.1 += x.as_theta as usize;
     }
-    let mut json = Map::new();
-    json.insert("done".into(), json!(done));
-    json.insert("as_theta".into(), json!(right));
-    json.insert("misses".into(), json!(done - right));
-    json.insert("share".into(), if done > 0 { r3(right as f64 / done as f64) } else { Value::Null });
-    json.insert("loss_bb".into(), r3(loss));
-    json.insert("table_loss_bb".into(), r3(table));
-    json.insert("miss_ids".into(), json!(misses));
-    json.insert("by_spot".into(), json!(by_spot.into_iter().map(|(k, (n, r))| json!({"spot": k, "done": n, "as_theta": r})).collect::<Vec<_>>()));
+    let by_spot: Vec<Value> = by_spot.into_iter().map(|(k, (n, r))| json!({"spot": k, "done": n, "as_theta": r})).collect();
+    let share = if done > 0 { r3(right as f64 / done as f64) } else { None };
+    let json = json!({"done": done, "as_theta": right, "misses": done - right, "share": share, "loss_bb": r3(loss), "table_loss_bb": r3(table), "miss_ids": misses, "by_spot": by_spot});
     let text = format!("{right} of {done} as Theta · {loss:.2} bb lost · {table:.2} bb at the table\n");
-    Ok(Output { json: Value::Object(json), text })
+    Ok(Output { json, text })
 }
 
 #[cfg(test)]
@@ -478,6 +540,7 @@ mod tests {
 
     /// A made-up review: two postflop decisions (one miss, one right) and a preflop push fold.
     fn review() -> Value {
+        let seats = |stacks: &[f64]| stacks.iter().enumerate().map(|(i, x)| json!({"name": "", "seat": i, "stack": x})).collect::<Vec<_>>();
         let mix = |fold: f64, call: f64, raise: f64| {
             json!([
                 {"label": "Fold", "name": "Fold", "kind": "fold", "frequency": 0.0, "ev_bb": fold},
@@ -499,14 +562,37 @@ mod tests {
                  "action": "fold", "best": "push", "verdict": "mistake", "loss_bb": 0.42, "edge_bb": -0.42, "table": {"board": "", "at": 2}},
             ],
             "replays": [
-                {"hand": "h1", "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "players": [{"stack": 4000.0}, {"stack": 4000.0}],
-                 "actions": [{"street": 0, "player": 0, "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "verb": "call", "amount": 120.0}]},
-                {"hand": "h2", "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "players": [{"stack": 4000.0}, {"stack": 4000.0}],
-                 "actions": [{"street": 0, "player": 0, "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "verb": "call", "amount": 120.0}]},
-                {"hand": "h3", "hero": 2, "positions": ["CO", "U9", "BTN", "SB", "BB"], "big_blind": 100.0, "players": [{}, {}, {"stack": 700.0}, {}, {}],
-                 "actions": [{"street": 0, "player": 0, "verb": "fold"}, {"street": 0, "player": 1, "verb": "fold"}, {"street": 0, "player": 2, "verb": "fold"}]},
+                {"hand": "h1", "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "players": seats(&[4000.0, 4000.0]),
+                 "actions": [{"street": 0, "player": 0, "action": "raise", "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "action": "call", "verb": "call", "amount": 120.0}]},
+                {"hand": "h2", "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "players": seats(&[4000.0, 4000.0]),
+                 "actions": [{"street": 0, "player": 0, "action": "raise", "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "action": "call", "verb": "call", "amount": 120.0}]},
+                {"hand": "h3", "hero": 2, "positions": ["CO", "U9", "BTN", "SB", "BB"], "big_blind": 100.0, "players": seats(&[0.0, 0.0, 700.0, 0.0, 0.0]),
+                 "actions": [{"street": 0, "player": 0, "action": "fold", "verb": "fold"}, {"street": 0, "player": 1, "action": "fold", "verb": "fold"}, {"street": 0, "player": 2, "action": "fold", "verb": "fold"}]},
             ],
         })
+    }
+
+    /// A review comes from outside: a decision without a name Practice needs, or with it misspelled, is refused with its place, not dealt with nothing there.
+    #[test]
+    fn a_missing_or_misspelled_name_is_refused() {
+        for (i, names) in [(0, vec!["street", "spot", "action", "best", "mix", "loss_bb", "verdict", "table", "cards"]), (2, vec!["street", "action", "best", "verdict", "table"])] {
+            for name in names {
+                for misspelled in [false, true] {
+                    let mut r = review();
+                    let d = r["decisions"][i].as_object_mut().unwrap();
+                    let x = d.remove(name).unwrap();
+                    if misspelled {
+                        d.insert(format!("{name}x"), x);
+                    }
+                    let refused = round(&json!({"review": r})).err();
+                    assert!(refused.as_ref().is_some_and(|e| e.starts_with(&format!("review.decisions[{i}]: missing field `{name}`"))), "{i} {name}: {refused:?}");
+                }
+            }
+        }
+        assert_eq!(round(&json!({"review": {}})).unwrap_err(), "review: a my_hands result (no decisions)");
+        let mut item = round(&json!({"review": review()})).unwrap().json["items"][0].clone();
+        item["answer"].as_object_mut().unwrap().remove("mix");
+        assert_eq!(grade(&json!({"item": item, "choice": 0})).unwrap_err(), "item: a practice_round item with its answer (answer: missing field `mix`)");
     }
 
     #[test]

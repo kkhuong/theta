@@ -1,4 +1,4 @@
-//! Mixes (`theta/datagen/mixes.json`): frozen recipes. A record is identified by (mix, number); a mix's `recipe`
+//! Mixes (`theta/datagen/mixes.json`): recipes, frozen once a mix is open. A record is identified by (mix, number); a mix's `recipe`
 //! (draw, payoff model, solve settings, accuracy target) is never edited once published: its `sha256` over the
 //! canonical recipe is checked on every load, so an edit is refused until it becomes a new mix. `status` and
 //! `target_records` sit outside the recipe and may change (proposed -> open -> closed).
@@ -463,8 +463,8 @@ pub fn builtin() -> &'static [Mix] {
     static M: std::sync::OnceLock<Vec<Mix>> = std::sync::OnceLock::new();
     M.get_or_init(|| {
         let mut all = parse(MIXES_JSON).unwrap_or_else(|e| panic!("built-in {e}"));
-        if let Some(path) = std::env::var_os("THETA_DATAGEN_MIXES").filter(|p| !p.is_empty()) {
-            let more = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| parse(&t)).unwrap_or_else(|e| panic!("THETA_DATAGEN_MIXES {}: {e}", std::path::Path::new(&path).display()));
+        if let Some(path) = theta_runtime::environment::DATAGEN_MIXES.get() {
+            let more = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| parse(&t)).unwrap_or_else(|e| panic!("THETA_DATAGEN_MIXES {}: {e}", path.display()));
             if let Some(m) = more.iter().find(|m| all.iter().any(|a| a.id() == m.id())) {
                 panic!("THETA_DATAGEN_MIXES: mix {} is a built-in one's id", m.id());
             }

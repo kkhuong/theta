@@ -40,9 +40,17 @@
 //! by street, spot and hand class, the hero's stats beside the solve's on the same decisions
 //! (VPIP, PFR, 3-bet, c-bet, fold to a c-bet, ...), the loss by day, and each hand's replay data.
 
+pub mod answer;
+mod hand;
 mod line;
 
+use answer::{Against, Bluff, CallOdds, Common, Decision, Mdf, MixKind, Mixed, Odds, Postflop, Prizes, PushFold, Replay, Replayed, Step, Street, Table, Verb, Why};
+use hand::{Does, Hand};
 use line::ROLES;
+use crate::equity::AnteKind;
+use crate::spots::action::{Action, Kind, Taken};
+use crate::spots::exploit::{explain, WhyArgs};
+use crate::spots::same_combo;
 use theta_preflop::grade::grade;
 use theta_preflop::positions::{Position, GROUPS};
 use crate::Output;
@@ -107,51 +115,38 @@ pub fn schema() -> Value {
     })
 }
 
-const STREETS: [&str; 3] = ["flop", "turn", "river"];
-
 /// Prize units to 6 decimals (payouts may be shares of 1).
-fn r6(x: f64) -> Value {
-    if x.is_finite() {
-        json!((x * 1e6).round() / 1e6)
-    } else {
-        Value::Null
-    }
+fn r6(x: f64) -> Option<f64> {
+    x.is_finite().then(|| (x * 1e6).round() / 1e6)
 }
 
-fn r3(x: f64) -> Value {
-    if x.is_finite() {
-        json!((x * 1000.0).round() / 1000.0)
-    } else {
-        Value::Null
-    }
+fn r3(x: f64) -> Option<f64> {
+    x.is_finite().then(|| (x * 1000.0).round() / 1000.0)
 }
 
 /// A player's flop range text for a role: a range given, or the top share by theta's ranking. An error for a role with
 /// neither: a pot is never graded against a range that does not fit its line.
 fn role_range(a: &Args, role: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Range {
+        notation: String,
+    }
     let given = a.ranges.as_ref().and_then(|m| m.get(role));
     if let Some(Value::String(t)) = given {
         return Ok(t.clone());
     }
     let share = given.and_then(Value::as_f64).or_else(|| ROLES.iter().find(|r| r.0 == role).and_then(|r| r.1)).ok_or_else(|| format!("no range for {role}"))?;
-    let r = crate::host::call("range", &json!({"range": "", "fill": share}))?;
-    r.json["notation"].as_str().map(str::to_string).ok_or_else(|| "range".into())
+    ask::<Range>("range", &json!({"range": "", "fill": share})).map(|r| r.notation)
+}
+
+/// The answer of another operation, by the type that has what is read of it.
+fn ask<T: serde::de::DeserializeOwned>(operation: &str, args: &Value) -> Result<T, String> {
+    serde_json::from_value(crate::host::call(operation, args)?.json).map_err(|e| format!("{operation}: {e}"))
 }
 
 /// The class name ("AKs") of two cards "AhKd".
 fn class_of(cards: &str) -> String {
-    let c: Vec<char> = cards.chars().collect();
-    if c.len() != 4 {
-        return String::new();
-    }
-    const R: &str = "23456789TJQKA";
-    let (a, b) = (R.find(c[0]).unwrap_or(0), R.find(c[2]).unwrap_or(0));
-    let (hi, lo) = if a >= b { (c[0], c[2]) } else { (c[2], c[0]) };
-    if a == b {
-        format!("{hi}{lo}")
-    } else {
-        format!("{hi}{lo}{}", if c[1] == c[3] { 's' } else { 'o' })
-    }
+    if cards.len() == 4 { crate::spots::class_of(cards) } else { String::new() }
 }
 
 fn position_name(i: usize, n: usize, skip_sb: bool) -> &'static str {
@@ -179,55 +174,82 @@ struct Preflop {
     role: Vec<Option<&'static str>>,
 }
 
-/// The hand was played with a dead small blind.
-fn dead_sb(h: &Value) -> bool {
-    h["skip_sb"].as_bool().unwrap_or(false)
-}
 
-fn preflop(h: &Value) -> Preflop {
-    let n = h["players"].as_array().map_or(0, |p| p.len());
-    let bb = h["big_blind"].as_f64().unwrap_or(1.0);
-    let sb = h["small_blind"].as_f64().unwrap_or(0.0);
+fn preflop(h: &Hand) -> Preflop {
+    let n = h.count();
     let mut p = Preflop { invested: vec![0.0; n], folded: vec![false; n], vpip: vec![false; n], pfr: vec![false; n], three_bet: vec![false; n], three_bet_chance: vec![false; n], role: vec![None; n], ..Default::default() };
     if n >= 2 {
-        if !dead_sb(h) {
-            p.invested[n - 2] = sb;
+        if !h.skip_sb {
+            p.invested[n - 2] = h.small_blind;
         }
-        p.invested[n - 1] = bb;
+        p.invested[n - 1] = h.big_blind;
     }
     let mut limped = false;
-    for a in h["actions"].as_array().into_iter().flatten().filter(|a| a["street"] == 0) {
-        let i = a["player"].as_u64().unwrap_or(0) as usize;
-        if i >= n {
-            continue;
-        }
-        let amount = a["amount"].as_f64().unwrap_or(0.0);
+    for a in h.preflop().filter(|a| a.player < n) {
+        let i = a.player;
         if p.raises == 1 && p.last_raiser != Some(i) {
             p.three_bet_chance[i] = true;
         }
-        match a["action"].as_str().unwrap_or("") {
-            "fold" => p.folded[i] = true,
-            "call" => {
-                p.invested[i] += amount;
+        match a.action {
+            Does::Fold => p.folded[i] = true,
+            Does::Check => {}
+            Does::Call => {
+                p.invested[i] += a.chips();
                 p.vpip[i] = true;
-                p.role[i] = Some(line::call_role(p.raises, p.role[i], position_name(i, n, dead_sb(h)) == "BB"));
+                p.role[i] = Some(line::call_role(p.raises, p.role[i], position_name(i, n, h.skip_sb) == "BB"));
                 limped |= p.raises == 0;
             }
-            "raise" | "bet" => {
-                p.invested[i] = amount;
+            Does::Raise => {
+                p.invested[i] = a.chips();
                 p.vpip[i] = true;
                 p.pfr[i] = true;
                 if p.raises == 1 {
                     p.three_bet[i] = true;
                 }
-                p.role[i] = Some(line::raise_role(p.raises, p.role[i], limped, position_name(i, n, dead_sb(h))));
+                p.role[i] = Some(line::raise_role(p.raises, p.role[i], limped, position_name(i, n, h.skip_sb)));
                 p.raises += 1;
                 p.last_raiser = Some(i);
             }
-            _ => {}
         }
     }
     p
+}
+
+#[derive(Deserialize)]
+struct Imported {
+    hands: Vec<Hand>,
+}
+
+/// `review_hands`' answer: a hand it skipped has no `eq_diff`, and nothing after it.
+#[derive(Deserialize)]
+struct Reviewed {
+    hands: Vec<ReviewedHand>,
+}
+
+#[derive(Deserialize)]
+struct ReviewedHand {
+    id: Option<String>,
+    /// What the play gained over the alternative, in prize units (chip EV with payouts [1]: a share of all chips).
+    eq_diff: Option<f64>,
+    #[serde(default)]
+    played: bool,
+    #[serde(default)]
+    in_range: bool,
+    #[serde(default)]
+    decision: String,
+    #[serde(default)]
+    verdict: String,
+    #[serde(default)]
+    range: String,
+}
+
+/// Hits and chances of a stat.
+type Stats = BTreeMap<&'static str, (f64, f64)>;
+
+fn bump(m: &mut Stats, k: &'static str, hit: f64) {
+    let e = m.entry(k).or_default();
+    e.0 += hit;
+    e.1 += 1.0;
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
@@ -236,8 +258,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         line::check_ranges(given)?;
     }
     let text = theta_history::view::source(a.text.clone(), a.path.as_deref())?;
-    let imported = crate::host::call("import_hands", &json!({"text": text, "include_text": true}))?.json;
-    let mut hands: Vec<Value> = imported["hands"].as_array().cloned().unwrap_or_default();
+    let Imported { mut hands } = ask("import_hands", &json!({"text": text, "include_text": true}))?;
     // Graded postflop hands solved with the folded players' cards (""), and without, by reason.
     let mut bunched: BTreeMap<&'static str, usize> = BTreeMap::new();
     if hands.is_empty() {
@@ -253,31 +274,24 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     // The limits of a warning and a mistake are shares of the prizes; review_hands takes them in the unit of eq_diff.
     let prizes: f64 = a.payouts.as_ref().map_or(1.0, |p| p.iter().sum());
-    let review = crate::host::call(
+    let reviewed: Reviewed = ask(
         "review_hands",
         &json!({"warning_percent": 0.1 * prizes, "mistake_percent": -0.2 * prizes, "text": text, "payouts": a.payouts.clone().unwrap_or(vec![1.0]), "max_effective_bb": a.max_push_bb.unwrap_or(15.0), "strict": false, "normalize": false}),
-    )?
-    .json;
-    let reviewed: Vec<Value> = review["hands"].as_array().cloned().unwrap_or_default();
-    let mut decisions: Vec<Value> = Vec::new();
+    )?;
+    let mut decisions: Vec<Decision> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     if duplicates > 0 {
         notes.push(format!("{duplicates} hand{} read more than once, each kept once", if duplicates == 1 { " was" } else { "s were" }));
     }
     // Stats: hero's count and the solve's on the same graded decisions.
-    let mut stats: BTreeMap<&str, (f64, f64)> = BTreeMap::new(); // name -> (hits, chances)
-    let mut solve_stats: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
-    let bump = |m: &mut BTreeMap<&'static str, (f64, f64)>, k: &'static str, hit: f64| {
-        let e = m.entry(k).or_insert((0.0, 0.0));
-        e.0 += hit;
-        e.1 += 1.0;
-    };
+    let mut stats = Stats::new();
+    let mut solve_stats = Stats::new();
     let mut replays = Vec::new();
     let mut postflop_done = 0usize;
     let max_post = a.max_postflop.unwrap_or(12);
     // Most recent first for the postflop budget.
     let mut order: Vec<usize> = (0..hands.len()).collect();
-    order.sort_by(|&x, &y| hands[y]["date"].as_str().unwrap_or("").cmp(hands[x]["date"].as_str().unwrap_or("")));
+    order.sort_by(|&x, &y| hands[y].date().cmp(hands[x].date()));
     let mut post_ok = vec![false; hands.len()];
     // Short-stack preflop decisions that were no push and no call of one: reason -> hands.
     let mut not_push_fold: BTreeMap<&str, usize> = BTreeMap::new();
@@ -285,7 +299,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         if a.postflop.unwrap_or(true) && postflop_done < max_post && two_way_flop(&hands[k]).is_some() {
             // A line without an assumed range is not graded (and uses none of the budget).
             if let Err(e) = flop_roles(&a, &hands[k]) {
-                notes.push(format!("{}: postflop not graded: {e}", hands[k]["id"].as_str().unwrap_or("")));
+                notes.push(format!("{}: postflop not graded: {e}", hands[k].id()));
                 continue;
             }
             post_ok[k] = true;
@@ -293,12 +307,11 @@ pub fn run(args: &Value) -> Result<Output, String> {
         }
     }
     for (k, h) in hands.iter().enumerate() {
-        let Some(hero) = h["hero"].as_u64().map(|x| x as usize) else { continue };
-        let n = h["players"].as_array().map_or(0, |p| p.len());
-        let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
-        let id = h["id"].as_str().unwrap_or("").to_string();
-        let date = h["date"].as_str().unwrap_or("").to_string();
-        let cards = h["players"][hero]["cards"].as_str().unwrap_or("").to_string();
+        let Some(hero) = h.hero else { continue };
+        let n = h.count();
+        let bb = h.big_blind.max(crate::tolerances::NOT_ZERO);
+        let (id, date) = (h.id().to_string(), h.date().to_string());
+        let cards = h.players[hero].cards.clone().unwrap_or_default();
         let class = class_of(&cards);
         let pf = preflop(h);
         bump(&mut stats, "VPIP", pf.vpip[hero] as u8 as f64);
@@ -309,15 +322,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let mut hand_decisions = Vec::new();
         let mut not_graded: Option<&str> = None;
         // Preflop, push/fold.
-        if let Some(r) = reviewed.iter().find(|r| r["id"].as_str() == Some(id.as_str())) {
+        if let Some(r) = reviewed.hands.iter().find(|r| r.id.as_deref() == Some(id.as_str())) {
             let push_fold = if ante_unsaid(h) { Err(ANTE_UNSAID) } else { line::push_fold_decision(h, hero, &antes(h)) };
-            if let (Some(_), Err(reason)) = (r["eq_diff"].as_f64(), push_fold) {
+            if let (Some(_), Err(reason)) = (r.eq_diff, push_fold) {
                 not_graded = Some(reason);
                 *not_push_fold.entry(reason).or_default() += 1;
-            } else if let Some(eq) = r["eq_diff"].as_f64() {
-                // review_hands: eq_diff is what the play gained over the alternative, in prize units
-                // (chip EV with payouts [1]: a share of all chips).
-                let chips: f64 = h["players"].as_array().into_iter().flatten().map(|p| p["stack"].as_f64().unwrap_or(0.0)).sum();
+            } else if let Some(eq) = r.eq_diff {
+                let chips: f64 = h.players.iter().map(|p| p.stack).sum();
                 let loss_units = (-eq).max(0.0);
                 // Under ICM the loss is prize money; in big blinds, what those chips are worth in the hand's own pot
                 // (the rule of the postflop decisions).
@@ -326,28 +337,24 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     line::prizes_per_bb(h, p, hero, raiser.unwrap_or(if hero + 1 == n { n.saturating_sub(2) } else { n - 1 }), &posted(h)).unwrap_or(f64::NAN)
                 });
                 let loss_bb = per_bb.map_or(loss_units * chips / bb, |v| loss_units / v);
-                let played = r["played"].as_bool().unwrap_or(false);
-                let in_range = r["in_range"].as_bool().unwrap_or(false);
-                let decision = r["decision"].as_str().unwrap_or("push");
-                bump(&mut stats, if decision == "push" { "Push (short)" } else { "Call a push" }, played as u8 as f64);
-                bump(&mut solve_stats, if decision == "push" { "Push (short)" } else { "Call a push" }, in_range as u8 as f64);
-                hand_decisions.push(json!({
-                    "hand": id, "date": date, "street": "preflop", "spot": if decision == "push" { "push or fold" } else { "call a push" },
-                    "position": position_name(hero, n, dead_sb(h)), "cards": cards, "class": class,
-                    "action": if played { decision } else { "fold" }, "best": if in_range { decision } else { "fold" },
-                    "verdict": r["verdict"], "loss_bb": r3(loss_bb), "loss": if icm { r6(loss_units) } else { r3(loss_bb) }, "units": if icm { "prizes" } else { "bb" },
-                    "prizes_per_bb": per_bb.map(r6),
-                    "range": r["range"],
-                    // For Practice (practice.rs): what the play gained over the other action in bb (negative: lost; chip EV
-                    // only, null under ICM), and the hero's preflop action as the table had it (index in the hand).
-                    "edge_bb": r3(if icm { f64::NAN } else { eq * chips / bb }),
-                    "table": {"board": "", "at": h["actions"].as_array().and_then(|v| v.iter().position(|x| x["street"].as_u64() == Some(0) && x["player"].as_u64() == Some(hero as u64)))},
-                }));
+                let push = r.decision == "push";
+                let stat = if push { "Push (short)" } else { "Call a push" };
+                bump(&mut stats, stat, r.played as u8 as f64);
+                bump(&mut solve_stats, stat, r.in_range as u8 as f64);
+                let does = |it: bool| if it { r.decision.clone() } else { "fold".into() };
+                hand_decisions.push(Decision::Preflop(Box::new(PushFold {
+                    hand: id.clone(), date: date.clone(), street: Street::Preflop, spot: if push { "push or fold" } else { "call a push" }.into(),
+                    position: position_name(hero, n, h.skip_sb).into(), cards: cards.clone(), class: class.clone(),
+                    action: does(r.played), best: does(r.in_range),
+                    verdict: r.verdict.clone(), loss_bb: r3(loss_bb), loss: if icm { r6(loss_units) } else { r3(loss_bb) }, units: if icm { "prizes" } else { "bb" }.into(),
+                    prizes_per_bb: per_bb.and_then(r6), range: r.range.clone(), edge_bb: if icm { None } else { r3(eq * chips / bb) },
+                    table: Table { at: h.actions.iter().position(|x| x.street == 0 && x.player == hero), ..Table::default() },
+                })));
             }
         }
         // Postflop, 2-way.
         if post_ok[k] {
-            match postflop_review(&a, h, hero, &pf, &mut stats, &mut solve_stats) {
+            match postflop_review(&a, h, hero, &pf, &class, &mut stats, &mut solve_stats) {
                 Ok((list, said)) => {
                     let why = match two_way_flop(h).map(|two| folded_charts(h, &pf, two)) {
                         _ if a.bunching.is_some() => "asked for",
@@ -355,72 +362,66 @@ pub fn run(args: &Value) -> Result<Output, String> {
                         _ => "",
                     };
                     *bunched.entry(why).or_default() += 1;
-                    hand_decisions.extend(list.into_iter().map(|mut d| {
-                        d["hand"] = json!(id);
-                        d["date"] = json!(date);
-                        d["cards"] = json!(cards);
-                        d["class"] = json!(class);
-                        d
-                    }));
+                    hand_decisions.extend(list.into_iter().map(|d| Decision::Postflop(Box::new(d))));
                     notes.extend(said.into_iter().map(|n| format!("{id}: {n}")));
                 }
                 Err(e) => notes.push(format!("{id}: postflop not graded: {e}")),
             }
         }
-        let loss: f64 = hand_decisions.iter().filter_map(|d| d["loss_bb"].as_f64()).sum();
-        let positions: Vec<&str> = (0..n).map(|i| position_name(i, n, dead_sb(h))).collect();
-        replays.push(json!({"hand": id, "date": date, "cards": cards, "class": class, "position": position_name(hero, n, dead_sb(h)),
-                            "players": h["players"], "positions": positions, "hero": hero, "actions": replay_actions(h), "board": h["board"],
-                            "big_blind": bb, "small_blind": h["small_blind"], "ante": h["ante"], "ante_type": h["ante_type"], "loss_bb": r3(loss),
-                            "decisions": hand_decisions.len(), "preflop_not_graded": not_graded, "end": ending(h)}));
+        let loss: f64 = hand_decisions.iter().filter_map(|d| d.common().loss_bb).sum();
+        replays.push(Replay {
+            hand: id, date, cards, class, position: position_name(hero, n, h.skip_sb).into(), players: h.players.clone(),
+            positions: (0..n).map(|i| position_name(i, n, h.skip_sb).into()).collect(), hero, actions: replay_actions(h), board: h.board.clone(),
+            big_blind: bb, small_blind: Some(h.small_blind), ante: Some(h.ante), ante_type: h.ante_type, loss_bb: r3(loss),
+            decisions: hand_decisions.len(), preflop_not_graded: not_graded.map(String::from), end: ending(h),
+        });
         decisions.extend(hand_decisions);
     }
     for (reason, hands) in &not_push_fold {
         notes.push(format!("preflop not graded in {hands} short-stack hand{}: {reason} (only pushes, and calls and folds facing one, are graded)", if *hands == 1 { "" } else { "s" }));
     }
     // Mistakes, worst first.
-    let mut mistakes: Vec<Value> = decisions.iter().filter(|d| d["loss_bb"].as_f64().is_some_and(|x| x > crate::tolerances::LOSES) || d["verdict"] == "mistake").cloned().collect();
-    mistakes.sort_by(|x, y| y["loss_bb"].as_f64().unwrap_or(0.0).total_cmp(&x["loss_bb"].as_f64().unwrap_or(0.0)));
+    let lost = |d: &Decision| d.common().loss_bb.unwrap_or(0.0);
+    let mut mistakes: Vec<&Decision> = decisions.iter().filter(|d| d.missed()).collect();
+    mistakes.sort_by(|x, y| lost(y).total_cmp(&lost(x)));
     // Leaks: grouped by street, spot and hand class.
-    let group = |key: &dyn Fn(&Value) -> String| -> Vec<Value> {
+    let group = |key: &dyn Fn(Common) -> String| -> Vec<Value> {
         let mut m: BTreeMap<String, (usize, usize, f64)> = BTreeMap::new();
         for d in &decisions {
-            let e = m.entry(key(d)).or_default();
+            let e = m.entry(key(d.common())).or_default();
             e.0 += 1;
-            let l = d["loss_bb"].as_f64().unwrap_or(0.0);
+            let l = lost(d);
             if l > crate::tolerances::LOSES {
                 e.1 += 1;
             }
             e.2 += l;
         }
-        let mut v: Vec<Value> = m.into_iter().map(|(k, (n, bad, l))| json!({"key": k, "decisions": n, "mistakes": bad, "loss_bb": r3(l), "loss_per_decision": r3(l / n as f64)})).collect();
-        v.sort_by(|x, y| y["loss_bb"].as_f64().unwrap_or(0.0).total_cmp(&x["loss_bb"].as_f64().unwrap_or(0.0)));
-        v
+        let mut v: Vec<(String, (usize, usize, f64))> = m.into_iter().collect();
+        v.sort_by(|x, y| r3(y.1.2).unwrap_or(0.0).total_cmp(&r3(x.1.2).unwrap_or(0.0)));
+        v.into_iter().map(|(k, (n, bad, l))| json!({"key": k, "decisions": n, "mistakes": bad, "loss_bb": r3(l), "loss_per_decision": r3(l / n as f64)})).collect()
     };
     let leaks = json!({
-        "street": group(&|d| d["street"].as_str().unwrap_or("").to_string()),
-        "spot": group(&|d| format!("{} {}", d["street"].as_str().unwrap_or(""), d["spot"].as_str().unwrap_or(""))),
-        "line": group(&|d| d["line"].as_str().map(|l| format!("{} {l}", d["street"].as_str().unwrap_or(""))).unwrap_or_else(|| d["spot"].as_str().unwrap_or("").to_string())),
-        "class": group(&|d| d["class"].as_str().unwrap_or("").to_string()),
-        "position": group(&|d| d["position"].as_str().unwrap_or("").to_string()),
+        "street": group(&|d| d.street.name().into()),
+        "spot": group(&|d| format!("{} {}", d.street.name(), d.spot)),
+        "line": group(&|d| d.line.map_or_else(|| d.spot.to_string(), |l| format!("{} {l}", d.street.name()))),
+        "class": group(&|d| d.class.into()),
+        "position": group(&|d| d.position.into()),
     });
     // Trend: loss per day, per 100 hands.
     let mut days: BTreeMap<String, (usize, f64)> = BTreeMap::new();
     for r in &replays {
-        let day = r["date"].as_str().unwrap_or("").get(..10).unwrap_or("").to_string();
+        let day = r.date.get(..10).unwrap_or("").to_string();
         let e = days.entry(day).or_default();
         e.0 += 1;
-        e.1 += r["loss_bb"].as_f64().unwrap_or(0.0);
+        e.1 += r.loss_bb.unwrap_or(0.0);
     }
     let trend: Vec<Value> = days.into_iter().map(|(d, (n, l))| json!({"day": d, "hands": n, "loss_bb": r3(l), "loss_per_100": r3(l / n as f64 * 100.0)})).collect();
-    let stat_rows: Vec<Value> = stats
-        .iter()
-        .map(|(k, (hit, n))| {
-            let solve = solve_stats.get(k);
-            json!({"stat": k, "you": r3(hit / n), "chances": n, "solve": solve.map(|(h2, n2)| r3(h2 / n2)), "solve_chances": solve.map(|x| x.1)})
-        })
-        .collect();
-    let total_loss: f64 = decisions.iter().filter_map(|d| d["loss_bb"].as_f64()).sum::<f64>() + 0.0; // (nothing lost is 0, not -0)
+    let share = |(hit, n): (f64, f64)| r3(hit / n);
+    let stat_rows: Vec<Value> = stats.iter().map(|(k, you)| {
+        let solve = solve_stats.get(k).copied();
+        json!({"stat": k, "you": share(*you), "chances": you.1, "solve": solve.map(share), "solve_chances": solve.map(|x| x.1)})
+    }).collect();
+    let total_loss: f64 = decisions.iter().filter_map(|d| d.common().loss_bb).sum::<f64>() + 0.0; // (nothing lost is 0, not -0)
     let mut text = format!(
         "{} hands, {} decisions graded ({} postflop spots solved), {} mistakes, {:.2} bb lost in all ({:.2} bb / 100 hands)\n",
         hands.len(),
@@ -428,26 +429,18 @@ pub fn run(args: &Value) -> Result<Output, String> {
         postflop_done,
         mistakes.len(),
         total_loss,
-        per_100(total_loss, &replays)
+        per_100(total_loss, replays.len())
     );
-    for m in mistakes.iter().take(10) {
-        text.push_str(&format!(
-            "  {:<14} {:<7} {:<5} {:<24} {} instead of {}: {:.2} bb\n",
-            m["hand"].as_str().unwrap_or(""),
-            m["street"].as_str().unwrap_or(""),
-            m["class"].as_str().unwrap_or(""),
-            m["spot"].as_str().unwrap_or(""),
-            m["action"].as_str().unwrap_or(""),
-            m["best"].as_str().unwrap_or(""),
-            m["loss_bb"].as_f64().unwrap_or(0.0)
-        ));
+    for m in mistakes.iter().take(10).map(|m| m.common()) {
+        text.push_str(&format!("  {:<14} {:<7} {:<5} {:<24} {} instead of {}: {:.2} bb\n", m.hand, m.street.name(), m.class, m.spot, m.action, m.best, m.loss_bb.unwrap_or(0.0)));
     }
-    for s in &stat_rows {
-        text.push_str(&format!("  {:<14} you {:>5.1}%  solve {}\n", s["stat"].as_str().unwrap_or(""), s["you"].as_f64().unwrap_or(0.0) * 100.0, s["solve"].as_f64().map(|x| format!("{:.1}%", x * 100.0)).unwrap_or("-".into())));
+    for (k, you) in &stats {
+        let solve = solve_stats.get(k).and_then(|s| share(*s)).map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
+        text.push_str(&format!("  {k:<14} you {:>5.1}%  solve {solve}\n", share(*you).unwrap_or(0.0) * 100.0));
     }
     Ok(Output {
         json: json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
-                     "loss_per_100": r3(per_100(total_loss, &replays)), "decisions": decisions, "mistakes": mistakes,
+                     "loss_per_100": r3(per_100(total_loss, replays.len())), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
                      "postflop_bunching": {"marginal": bunched.get("").copied().unwrap_or(0), "none": bunched.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>()},
                      "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"}),
@@ -458,66 +451,58 @@ pub fn run(args: &Value) -> Result<Output, String> {
 /// Why a hand is not graded: its pot is not known.
 const ANTE_UNSAID: &str = "the hand does not say who posted its ante";
 
-fn ante_unsaid(h: &Value) -> bool {
-    h["ante"].as_f64().is_some_and(|x| x > 0.0) && h["ante_type"].is_null() && !h["antes"].is_array()
+fn ante_unsaid(h: &Hand) -> bool {
+    h.ante > 0.0 && h.ante_type.is_none() && h.antes.is_none()
 }
 
 /// The ante each player posted, none where the hand does not say who did ([`ante_unsaid`]): every player's, or the big blind's alone (`ante_type`), and no more than the stack; a big
 /// blind who posts the blind first has the ante from what is left.
-fn antes(h: &Value) -> Vec<f64> {
-    let n = h["players"].as_array().map_or(0, |p| p.len());
-    if let Some(posted) = h["antes"].as_array().filter(|a| a.len() == n) {
-        return posted.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
+fn antes(h: &Hand) -> Vec<f64> {
+    let n = h.count();
+    if let Some(posted) = h.antes.as_ref().filter(|a| a.len() == n) {
+        return posted.clone();
     }
-    let ante = h["ante"].as_f64().unwrap_or(0.0);
-    let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0);
-    let blind = h["big_blind"].as_f64().unwrap_or(0.0);
-    (0..n)
-        .map(|i| match h["ante_type"].as_str() {
+    h.players
+        .iter()
+        .enumerate()
+        .map(|(i, p)| match h.ante_type {
             None => 0.0,
-            Some("regular") => ante.min(stack(i)),
+            Some(AnteKind::Regular) => h.ante.min(p.stack),
             Some(_) if i + 1 != n => 0.0,
-            Some("bb_blind_first") => ante.min((stack(i) - blind).max(0.0)),
-            Some(_) => ante.min(stack(i)),
+            Some(AnteKind::BbBlindFirst) => h.ante.min((p.stack - h.big_blind).max(0.0)),
+            Some(AnteKind::BbAnteFirst) => h.ante.min(p.stack),
         })
         .collect()
 }
 
 /// The two players who see the flop 2-way with chips behind, with the hero among them:
 /// (oop, ip) in the hand's player indexes.
-fn two_way_flop(h: &Value) -> Option<(usize, usize)> {
-    let hero = h["hero"].as_u64()? as usize;
-    let n = h["players"].as_array()?.len();
+fn two_way_flop(h: &Hand) -> Option<(usize, usize)> {
+    let (hero, n) = (h.hero?, h.count());
     let pf = preflop(h);
     let antes = antes(h);
     let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
-    if live.len() != 2 || !live.contains(&hero) || ante_unsaid(h) {
+    if live.len() != 2 || !live.contains(&hero) || ante_unsaid(h) || h.board.is_empty() {
         return None;
     }
-    if h["board"].as_array().is_none_or(|b| b.is_empty()) {
+    if live.iter().any(|&i| h.players[i].stack - antes[i] - pf.invested[i] <= theta_runtime::amount::CHIPS_APART) {
         return None;
     }
-    for &i in &live {
-        let stack = h["players"][i]["stack"].as_f64().unwrap_or(0.0);
-        if stack - antes[i] - pf.invested[i] <= theta_runtime::amount::CHIPS_APART {
-            return None;
-        }
-    }
-    let post = |i: usize| theta_preflop::betting::postflop_place(n, dead_sb(h), i);
+    let post = |i: usize| theta_preflop::betting::postflop_place(n, h.skip_sb, i);
     let (a, b) = (live[0], live[1]);
     Some(if post(a) < post(b) { (a, b) } else { (b, a) })
 }
 
 /// The flop's two players' roles (OOP, IP), an error naming the player whose line has no range.
-fn flop_roles(a: &Args, h: &Value) -> Result<(&'static str, &'static str), String> {
+fn flop_roles(a: &Args, h: &Hand) -> Result<(&'static str, &'static str), String> {
     let (oop, ip) = two_way_flop(h).ok_or("not a 2-way flop")?;
-    let n = h["players"].as_array().map_or(0, |p| p.len());
+    let n = h.count();
     let pf = preflop(h);
     let role = |i: usize| -> Result<&'static str, String> {
         // A player still in who never put chips in on purpose is the big blind of a limped pot.
         let (name, share, did) = *ROLES.iter().find(|r| r.0 == pf.role[i].unwrap_or("check_bb")).ok_or("unknown role")?;
         if share.is_none() && !a.ranges.as_ref().is_some_and(|m| m.contains_key(name)) {
-            return Err(format!("no range for this line: the {} {did} (ranges.{name} gives one)", position_name(i, n, dead_sb(h))));
+            return Err(format!("no range for this line: the {} {did} (ranges.{name} gives one)", position_name(i, n, h.skip_sb)));
         }
         Ok(name)
     };
@@ -526,7 +511,7 @@ fn flop_roles(a: &Args, h: &Value) -> Result<(&'static str, &'static str), Strin
 
 /// The folded players of a hand that saw the flop 2-way, as postflop_solve's `bunching`: theta's 8-max charts for the
 /// hand's preflop line, at the depth of the shorter of the two left. An error says why the charts know none of the folds.
-fn folded_charts(h: &Value, pf: &Preflop, two: (usize, usize)) -> Result<Value, &'static str> {
+fn folded_charts(h: &Hand, pf: &Preflop, two: (usize, usize)) -> Result<Value, &'static str> {
     if theta_preflop::compat::hrc() { Err("HRC mode") } else { charts_of_line(h, pf, two) }
 }
 
@@ -538,25 +523,25 @@ fn none_said(why: &str) -> Value {
 }
 
 /// [`folded_charts`] in every mode.
-fn charts_of_line(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
+fn charts_of_line(h: &Hand, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
     let n = pf.folded.len();
     if n == 2 {
         return Err("nobody folded");
     }
     // Counted back from the BB, as the charts' seats; a dead small blind keeps its place, empty.
-    let dead = dead_sb(h);
+    let dead = h.skip_sb;
     let seat = |i: usize| Position::at(i, n, dead).map(Position::name);
     let Some((a, b)) = seat(oop.min(ip)).zip(seat(oop.max(ip))) else {
         return Err("a player before the charts' first seat (U9)");
     };
-    let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) / h["big_blind"].as_f64().unwrap_or(1.0);
+    let stack = |i: usize| h.players[i].stack / h.big_blind;
     let mut out = json!({"default": "8max", "players": n.min(9 - dead as usize), "in_pot": [a, b], "depth_bb": r3(stack(oop).min(stack(ip)))});
     if dead {
         out["dead_sb"] = json!(true);
     }
     // Who limped, raised first and 3-bet; who put chips in and folded (the charts do not know what those held).
     let raisers = raisers(h);
-    let limped = h["actions"].as_array().into_iter().flatten().take_while(|x| x["street"] == 0 && !is_raise(x)).any(|x| x["action"] == "call");
+    let limped = h.actions.iter().take_while(|x| x.street == 0 && x.action != Does::Raise).any(|x| x.action == Does::Call);
     if limped {
         out["limped"] = json!(true);
     }
@@ -573,57 +558,72 @@ fn charts_of_line(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<
     if crate::spots::bunching::charts_know(&out) { Ok(out) } else { Err(crate::spots::bunching::ONLY_UNKNOWN) }
 }
 
-fn is_raise(action: &Value) -> bool {
-    matches!(action["action"].as_str(), Some("raise" | "bet"))
-}
 
 /// The players who raised before the flop, in order, each once.
-fn raisers(h: &Value) -> Vec<usize> {
+fn raisers(h: &Hand) -> Vec<usize> {
     let mut out: Vec<usize> = vec![];
-    for p in h["actions"].as_array().into_iter().flatten().filter(|a| a["street"] == 0 && is_raise(a)).filter_map(|a| a["player"].as_u64()) {
-        if !out.contains(&(p as usize)) {
-            out.push(p as usize);
+    for a in h.preflop().filter(|a| a.action == Does::Raise) {
+        if !out.contains(&a.player) {
+            out.push(a.player);
         }
     }
     out
 }
 
 /// Ante and blind of each player, no more than the stack.
-fn posted(h: &Value) -> Vec<f64> {
+fn posted(h: &Hand) -> Vec<f64> {
     let mut out = antes(h);
     let n = out.len();
     if n < 2 {
         return out;
     }
-    let blinds = [(n - 1, h["big_blind"].as_f64().unwrap_or(0.0)), (n - 2, if dead_sb(h) { 0.0 } else { h["small_blind"].as_f64().unwrap_or(0.0) })];
-    for (i, blind) in blinds {
-        out[i] = (out[i] + blind).min(h["players"][i]["stack"].as_f64().unwrap_or(0.0));
+    for (i, blind) in [(n - 1, h.big_blind), (n - 2, if h.skip_sb { 0.0 } else { h.small_blind })] {
+        out[i] = (out[i] + blind).min(h.players[i].stack);
     }
     out
 }
 
+/// What is read of the hand's solve.
+#[derive(Deserialize)]
+struct Solved {
+    handle: String,
+    pot_value: Option<f64>,
+    run: SolvedRun,
+}
+
+#[derive(Deserialize)]
+struct SolvedRun {
+    cfr_variant: Option<String>,
+    bunching: Bunched,
+}
+
+#[derive(Deserialize)]
+struct Bunched {
+    warning: Option<String>,
+}
+
 fn postflop_review(
     a: &Args,
-    h: &Value,
+    h: &Hand,
     hero: usize,
     pf: &Preflop,
-    stats: &mut BTreeMap<&'static str, (f64, f64)>,
-    solve_stats: &mut BTreeMap<&'static str, (f64, f64)>,
-) -> Result<(Vec<Value>, Vec<String>), String> {
-    if let Some(reason) = h["not_solvable"].as_str() {
-        return Err(reason.into());
+    class: &str,
+    stats: &mut Stats,
+    solve_stats: &mut Stats,
+) -> Result<(Vec<Postflop>, Vec<String>), String> {
+    if let Some(reason) = &h.not_solvable {
+        return Err(reason.clone());
     }
     let (oop, ip) = two_way_flop(h).ok_or("not a 2-way flop")?;
-    let bb = h["big_blind"].as_f64().unwrap_or(1.0);
-    let n = h["players"].as_array().map_or(0, |p| p.len());
+    let (bb, n) = (h.big_blind, h.count());
     let antes = antes(h);
     let pot = antes.iter().sum::<f64>() + pf.invested.iter().sum::<f64>();
-    let behind = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) - antes[i] - pf.invested[i];
+    let behind = |i: usize| h.players[i].stack - antes[i] - pf.invested[i];
     let stack = behind(oop).min(behind(ip));
     let (oop_role, ip_role) = flop_roles(a, h)?;
-    let board: Vec<String> = h["board"].as_array().into_iter().flatten().filter_map(|b| b.as_str().map(str::to_string)).collect();
+    let board = &h.board;
     let flop = board.first().cloned().ok_or("no flop")?;
-    let hero_cards = h["players"][hero]["cards"].as_str().ok_or("the hero's cards are unknown")?.to_string();
+    let hero_cards = h.players[hero].cards.clone().ok_or("the hero's cards are unknown")?;
     let mut oop_range = role_range(a, oop_role)?;
     let mut ip_range = role_range(a, ip_role)?;
     // The hero's own combo is in his range whatever the assumption.
@@ -637,13 +637,10 @@ fn postflop_review(
         "bets": {"flop": {"bet": "50", "raise": "a"}, "turn": {"bet": "70", "raise": "a"}, "river": {"bet": "70", "raise": "a"}},
         "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "accuracy_of": a.accuracy_of.unwrap_or_default(), "max_iterations": a.max_iterations.unwrap_or(200),
     });
-    if let Some(bb) = h["big_blind"].as_f64().filter(|b| *b > 0.0) {
-        (spot["small_blind"], spot["big_blind"]) = (h["small_blind"].clone(), json!(bb));
-        if h["ante"].is_number() {
-            spot["ante"] = h["ante"].clone();
-            if h["ante"].as_f64().is_some_and(|x| x > 0.0) {
-                spot["ante_type"] = h["ante_type"].clone();
-            }
+    if bb > 0.0 {
+        (spot["small_blind"], spot["big_blind"], spot["ante"]) = (json!(h.small_blind), json!(bb), json!(h.ante));
+        if h.ante > 0.0 {
+            spot["ante_type"] = json!(h.ante_type);
         }
     }
     spot["bunching"] = if a.bunching.as_deref() == Some("none") { json!("none") } else { folded_charts(h, pf, (oop, ip)).unwrap_or_else(none_said) };
@@ -653,7 +650,7 @@ fn postflop_review(
     if icm {
         let others: Vec<f64> = (0..n)
             .filter(|&i| i != oop && i != ip)
-            .map(|i| (h["players"][i]["stack"].as_f64().unwrap_or(0.0) - antes[i] - pf.invested[i]).max(0.0))
+            .map(|i| behind(i).max(0.0))
             .filter(|&s| s > 0.0)
             .collect();
         spot["equity"] = json!({"model": "icm", "payouts": a.payouts.clone().unwrap_or_default()});
@@ -681,16 +678,14 @@ fn postflop_review(
         }
         other => other?,
     };
-    if let Some(w) = solved.json["run"]["bunching"]["warning"].as_str() {
-        said.push(w.to_string());
-    }
-    let handle = solved.json["handle"].as_str().ok_or("no handle")?.to_string();
+    let Solved { handle, pot_value, run } = serde_json::from_value(solved.json).map_err(|e| format!("postflop_solve: {e}"))?;
+    said.extend(run.bunching.warning);
     // The spot to open in Postflop, without the handle of this private solve.
     if let Some(o) = spot.as_object_mut() {
         o.remove("handle");
     }
     // Prize units per chip of this pot (1: chip EV, the EVs are chips).
-    let rate = if icm { solved.json["pot_value"].as_f64().filter(|v| *v > 0.0).ok_or("the ICM solve gave no pot value")? / pot } else { 1.0 };
+    let rate = if icm { pot_value.filter(|v| *v > 0.0).ok_or("the ICM solve gave no pot value")? / pot } else { 1.0 };
     let close = || {
         let _ = crate::host::call("postflop_close", &json!({"handle": handle}));
     };
@@ -701,7 +696,7 @@ fn postflop_review(
     let mut street = 1;
     let mut line_words: Vec<String> = Vec::new();
     // The postflop actions so far in Theta's names (b33 (1.9bb), r50 (6.8bb), Call 1.9bb), with the street, for Practice.
-    let mut line_names: Vec<Value> = Vec::new();
+    let mut line_names: Vec<Step> = Vec::new();
     let hero_pos = if hero == oop { "OOP" } else { "IP" };
     let aggressor = pf.last_raiser;
     let mut facing_cbet = false;
@@ -712,8 +707,8 @@ fn postflop_review(
     let mut post_inv: BTreeMap<usize, f64> = BTreeMap::new();
     let mut last_bet: Option<(usize, f64, bool, f64)> = None;
     let result = (|| -> Result<(), String> {
-        for (at, act) in h["actions"].as_array().into_iter().flatten().enumerate().filter(|(_, x)| x["street"].as_u64().unwrap_or(0) >= 1) {
-            let st = act["street"].as_u64().unwrap_or(1) as usize;
+        for (at, act) in h.actions.iter().enumerate().filter(|(_, x)| x.street >= 1) {
+            let st = act.street;
             while street < st {
                 let card = board.get(street).ok_or("missing card")?.clone();
                 path = format!("{path}:{card}");
@@ -722,34 +717,32 @@ fn postflop_review(
                 street_inv.clear();
                 last_bet = None;
             }
-            let p = act["player"].as_u64().unwrap_or(0) as usize;
-            let node = crate::host::call("postflop_node", &json!({"handle": handle, "line": path, "hands": p == hero}))?.json;
-            if node["type"] != "decision" {
+            let p = act.player;
+            let Some(node) = crate::spots::decision(&handle, &path, (p == hero).then_some(&hero_cards))? else {
                 return Err(format!("the tree ends before the hand did at {path}"));
-            }
-            let actions = node["actions"].as_array().cloned().unwrap_or_default();
-            let kind = act["action"].as_str().unwrap_or("");
-            let amount = act["amount"].as_f64().unwrap_or(0.0);
+            };
+            let actions = &node.actions;
+            let kind = act.action;
             let added_now = match kind {
-                "raise" => amount - street_inv.get(&p).copied().unwrap_or(0.0),
-                "bet" | "call" => amount,
-                _ => 0.0,
+                Does::Raise => act.chips() - street_inv.get(&p).copied().unwrap_or(0.0),
+                Does::Call => act.chips(),
+                Does::Fold | Does::Check => 0.0,
             };
             // The hand's own action, in bb, and the tree action it is graded as.
             let aggressive_before = street_inv.values().any(|&x| x > 0.0);
-            let played = played_text(kind, aggressive_before, added_now, act["all_in"].as_bool().unwrap_or(false), bb);
-            let pick = pick_action(kind, added_now, act["all_in"].as_bool().unwrap_or(false), &actions);
+            let played = played_text(kind, aggressive_before, added_now, act.is_all_in(), bb);
+            let pick = pick_action(kind, added_now, act.is_all_in(), actions);
             let (inv_before, post_before, bet_before) = (street_inv.clone(), post_inv.clone(), last_bet);
             *street_inv.entry(p).or_default() += added_now;
             *post_inv.entry(p).or_default() += added_now;
-            if matches!(kind, "bet" | "raise") {
-                last_bet = Some((p, added_now, kind == "raise", street_inv[&p]));
+            if kind == Does::Raise {
+                last_bet = Some((p, added_now, true, street_inv[&p]));
             }
             let Some(i) = pick else {
-                let sizes: Vec<String> = actions.iter().map(|x| label_bb(x, bb)).collect();
+                let sizes: Vec<String> = actions.iter().map(|x| label_bb(&x.action, bb)).collect();
                 return Err(format!(
                     "graded up to the {}: {} ({}) is not in the solved tree, which has {}",
-                    STREETS[(street - 1).min(2)],
+                    Street::of(street).name(),
                     if p == hero { "your ".to_string() + &played.to_lowercase() } else { format!("the {} {}", if p == oop { "OOP" } else { "IP" }, played.to_lowercase()) },
                     fmt_chips(added_now),
                     sizes.join(", ")
@@ -757,123 +750,89 @@ fn postflop_review(
             };
             if p == hero {
                 // The hero's combo: its EV per action and theta's frequencies.
-                let hand = node["hands"].as_array().into_iter().flatten().find(|x| {
-                    let s = x["hand"].as_str().unwrap_or("");
-                    s == hero_cards || (s.len() == 4 && format!("{}{}", &s[2..], &s[..2]) == hero_cards)
-                });
-                if let Some(x) = hand {
-                    let mut evs: Vec<f64> = x["action_ev"].as_array().map(|v| v.iter().map(|e| e.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+                if let Some((name, x)) = &node.hand {
+                    let mut evs = x.action_ev.clone();
                     // (An action the solve never plays: as in postflop_quiz. It was graded "best".)
                     if evs.iter().any(|e| e.is_nan()) {
-                        evs = crate::spots::best_values(&handle, &path, x["hand"].as_str().unwrap_or(""))?;
+                        evs = crate::spots::best_values(&handle, &path, name)?;
                     }
-                    let freqs: Vec<f64> = x["strategy"].as_array().map(|v| v.iter().map(|e| e.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
+                    let freqs = &x.strategy;
                     if evs.len() == actions.len() {
-                        let g = grade(&evs, &freqs, i, 0.5 * bb * rate);
-                        let to_call = node["to_call"].as_f64().unwrap_or(0.0);
-                        let spot_name = match (to_call > 0.0, street) {
+                        let g = grade(&evs, freqs, i, 0.5 * bb * rate);
+                        let spot_name = match (node.to_call > 0.0, street) {
                             (false, 1) if Some(hero) == aggressor && first_flop_action_for(&line_words, hero == oop) => "c-bet or check",
                             (false, _) => "bet or check",
                             (true, _) if facing_cbet => "facing a c-bet",
                             (true, _) => "facing a bet",
                         };
                         // Stats on the same decisions: you and the solve (theta's frequency for the combo).
-                        let aggressive = |j: usize| actions[j]["to"].is_number();
+                        let aggressive = |j: usize| actions[j].action.to.is_some();
                         let solve_aggr: f64 = (0..actions.len()).filter(|&j| aggressive(j)).map(|j| freqs.get(j).copied().unwrap_or(0.0)).sum();
                         if spot_name == "c-bet or check" {
-                            let e = stats.entry("C-bet flop").or_default();
-                            e.0 += aggressive(i) as u8 as f64;
-                            e.1 += 1.0;
-                            let s = solve_stats.entry("C-bet flop").or_default();
-                            s.0 += solve_aggr;
-                            s.1 += 1.0;
+                            bump(stats, "C-bet flop", aggressive(i) as u8 as f64);
+                            bump(solve_stats, "C-bet flop", solve_aggr);
                         }
                         if spot_name == "facing a c-bet" {
-                            let fold_j = actions.iter().position(|x| x["action"] == "fold");
-                            let e = stats.entry("Fold to c-bet").or_default();
-                            e.0 += (Some(i) == fold_j) as u8 as f64;
-                            e.1 += 1.0;
-                            let s = solve_stats.entry("Fold to c-bet").or_default();
-                            s.0 += fold_j.map_or(0.0, |j| freqs.get(j).copied().unwrap_or(0.0));
-                            s.1 += 1.0;
+                            let fold_j = actions.iter().position(|x| x.action.action == Kind::Fold);
+                            bump(stats, "Fold to c-bet", (Some(i) == fold_j) as u8 as f64);
+                            bump(solve_stats, "Fold to c-bet", fold_j.map_or(0.0, |j| freqs.get(j).copied().unwrap_or(0.0)));
                         }
                         // Labels in bb as the replay's stacks (2026-12-17 audit: "Bet 625 (50%)" beside stacks in bb);
                         // the solve's own chip labels stay beside them (`*_chips`, for a hover).
-                        let label = |j: usize| label_bb(&actions[j], bb);
-                        let chips = |j: usize| actions[j]["label"].as_str().unwrap_or("").to_string();
-                        let mut d = json!({
-                            "street": STREETS[(street - 1).min(2)], "spot": spot_name, "position": hero_pos,
-                            "line": line_words.join(" "), "action": label(i), "best": label(g.best),
-                            "action_chips": chips(i), "best_chips": chips(g.best), "played": played,
-                            "verdict": g.verdict, "frequency": r3(freqs.get(i).copied().unwrap_or(0.0)),
-                            "ev_loss_bb": r3(g.ev_loss / rate / bb), "loss_bb": r3(g.counted_loss / rate / bb), "units": "bb",
-                            "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": label(j), "name": theta_name(x, inv_before.get(&p).copied().unwrap_or(0.0), bb), "kind": kind_of_action(x), "label_chips": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": if icm { r6(evs[j]) } else { r3(evs[j]) }, "ev_bb": r3(evs[j] / rate / bb)})).collect::<Vec<_>>(),
-                            "open": {"spot": spot, "line": path, "sizes": sizes, "oop": oop, "ip": ip},
-                        });
+                        let label = |j: usize| label_bb(&actions[j].action, bb);
                         // A size the tree does not have is graded as its nearest one: say so.
-                        let tree_amount = actions[i]["amount"].as_f64().unwrap_or(0.0);
-                        if actions[i]["to"].is_number() && (tree_amount - added_now).abs() > 0.1 * added_now.max(crate::tolerances::NOT_ZERO) {
-                            d["mapped"] = json!(format!("graded as {}, the nearest size in the solved tree", label(i)));
-                        }
-                        // The averaging weight the flop was solved with (run.cfr_variant).
-                        if let Some(v) = solved.json["run"].get("cfr_variant") {
-                            d["cfr_variant"] = v.clone();
-                        }
-                        if let Some(t) = tree_note {
-                            d["tree_note"] = json!(t);
-                        }
+                        let tree_amount = actions[i].action.amount.unwrap_or(0.0);
+                        let mapped = (aggressive(i) && (tree_amount - added_now).abs() > 0.1 * added_now.max(crate::tolerances::NOT_ZERO))
+                            .then(|| format!("graded as {}, the nearest size in the solved tree", label(i)));
+                        let at_it = Graded { handle: &handle, path: &path, actions, evs: &evs, freqs, i, best: g.best, hero_cards: &hero_cards, rate, bb, label: &label };
                         // WHY against every other choice, then ODDS (which reads the kinds of bet off them).
-                        let whys = if a.why != Some(false) {
-                            let range_freq = |j: usize| node["actions"][j]["frequency"].as_f64().unwrap_or(0.0);
-                            whys_for(&handle, &path, &actions, &evs, &freqs, i, g.best, &range_freq, &hero_cards, rate * bb, &label)
-                        } else {
-                            Vec::new()
-                        };
+                        let whys = if a.why != Some(false) { whys_for(&at_it) } else { Vec::new() };
                         let villain = other_of(hero, oop, ip);
                         let money = Money::at(Seat { pot, behind: behind(hero), street: &inv_before, post: &post_before }, hero, villain, behind(villain), bet_before);
-                        let equity = x["equity"].as_f64().filter(|e| e.is_finite());
-                        let odds = odds_for(&handle, &path, &actions, &evs, i, g.best, &freqs, &money, equity, &whys, &hero_cards, added_now, rate, bb, &label);
-                        if !whys.is_empty() {
-                            d["whys"] = json!(whys.iter().map(|w| w.2.clone()).collect::<Vec<_>>());
-                        }
-                        if let Some(o) = odds {
-                            d["odds"] = o;
-                        }
-                        // The table as the hero faced it, for Practice (practice.rs): the board so far, the pot with every
-                        // bet in it, what there is to call, the hero's chips behind, and the action's index in the hand.
-                        d["table"] = json!({
-                            "board": board[..street.min(board.len())].concat(), "pot_bb": r3(money.pot / bb), "to_call_bb": r3(money.call / bb),
-                            "behind_bb": r3((behind(hero) - post_before.get(&hero).copied().unwrap_or(0.0)) / bb), "at": at, "line": line_names.clone(),
-                        });
-                        if a.why != Some(false) && kind != "fold" {
-                            let target = actions[i]["to"].is_number().then(|| actions[i]["token"].clone());
-                            if let Some(mut w) = why_for(&handle, &path, None, target, &hero_cards, rate * bb) {
-                                // Its two actions in bb too (the solve's labels are chips).
-                                for k in ["target", "base"] {
-                                    if let Some(j) = actions.iter().position(|x| x["label"] == w[k]) {
-                                        w[k] = json!(label(j));
-                                    }
+                        let odds = odds_for(&at_it, &money, x.equity, &whys, added_now);
+                        let mut why = None;
+                        if a.why != Some(false) && kind != Does::Fold {
+                            let target = aggressive(i).then_some(&actions[i].action);
+                            why = why_for(&handle, &path, None, target, &hero_cards, rate * bb);
+                            // Its two actions in bb too (the solve's labels are chips).
+                            for name in why.iter_mut().flat_map(|w| [&mut w.target, &mut w.base]) {
+                                if let Some(j) = actions.iter().position(|x| x.action.label == *name) {
+                                    *name = label(j);
                                 }
-                                d["why"] = w;
                             }
                         }
-                        if icm {
-                            // Prize money, and loss_bb as its big blinds at this pot's prize value per chip.
-                            d["units"] = json!("prizes");
-                            d["loss"] = r6(g.counted_loss);
-                            d["ev_loss"] = r6(g.ev_loss);
-                            d["prizes_per_bb"] = r6(rate * bb);
-                        }
-                        out.push(d);
+                        let mine = inv_before.get(&p).copied().unwrap_or(0.0);
+                        out.push(Postflop {
+                            street: Street::of(street), spot: spot_name.into(), position: hero_pos.into(), line: Some(line_words.join(" ")),
+                            action: label(i), best: label(g.best), action_chips: actions[i].action.label.clone(), best_chips: actions[g.best].action.label.clone(), played,
+                            verdict: g.verdict.into(), frequency: r3(freqs.get(i).copied().unwrap_or(0.0)),
+                            ev_loss_bb: r3(g.ev_loss / rate / bb), loss_bb: r3(g.counted_loss / rate / bb), units: if icm { "prizes" } else { "bb" }.into(),
+                            mix: actions.iter().enumerate().map(|(j, x)| Mixed {
+                                label: label(j), name: Some(theta_name(&x.action, mine, bb)), kind: Some(kind_of_action(&x.action)), label_chips: x.action.label.clone(),
+                                frequency: r3(freqs.get(j).copied().unwrap_or(0.0)), ev: if icm { r6(evs[j]) } else { r3(evs[j]) }, ev_bb: r3(evs[j] / rate / bb),
+                            }).collect(),
+                            open: json!({"spot": spot, "line": path, "sizes": sizes, "oop": oop, "ip": ip}), mapped,
+                            // The averaging weight the flop was solved with (run.cfr_variant).
+                            cfr_variant: run.cfr_variant.clone(), tree_note: tree_note.map(String::from), whys: whys.into_iter().map(|w| w.2).collect(), odds,
+                            // The table as the hero faced it, for Practice (practice.rs): the board so far, the pot with every
+                            // bet in it, what there is to call, the hero's chips behind, and the action's index in the hand.
+                            table: Table {
+                                board: board[..street.min(board.len())].concat(), pot_bb: r3(money.pot / bb), to_call_bb: r3(money.call / bb),
+                                behind_bb: r3((behind(hero) - post_before.get(&hero).copied().unwrap_or(0.0)) / bb), at: Some(at), line: Some(line_names.clone()),
+                            },
+                            why,
+                            prizes: icm.then(|| Prizes { loss: r6(g.counted_loss), ev_loss: r6(g.ev_loss), prizes_per_bb: r6(rate * bb) }),
+                            hand: h.id().into(), date: h.date().into(), cards: hero_cards.clone(), class: class.into(),
+                        });
                     }
                 }
-            } else if street == 1 && Some(p) == aggressor && actions[i]["to"].is_number() && first_flop_action_for(&line_words, p == oop) {
+            } else if street == 1 && Some(p) == aggressor && actions[i].action.to.is_some() && first_flop_action_for(&line_words, p == oop) {
                 facing_cbet = true;
             }
-            line_names.push(json!({"street": st, "player": p, "name": theta_name(&actions[i], inv_before.get(&p).copied().unwrap_or(0.0), bb)}));
-            let tok = actions[i]["token"].as_str().unwrap_or("").to_string();
-            line_words.push(if p == oop { format!("OOP {}", short(&actions[i], bb)) } else { format!("IP {}", short(&actions[i], bb)) });
-            path = format!("{path}:{tok}");
+            let action = &actions[i].action;
+            line_names.push(Step { street: st, player: p, name: theta_name(action, inv_before.get(&p).copied().unwrap_or(0.0), bb) });
+            line_words.push(format!("{} {}", if p == oop { "OOP" } else { "IP" }, short(action, bb)));
+            path = format!("{path}:{}", action.token);
         }
         Ok(())
     })();
@@ -896,10 +855,14 @@ fn first_flop_action_for(line: &[String], oop: bool) -> bool {
     }
 }
 
-fn short(a: &Value, bb: f64) -> String {
-    match a["action"].as_str().unwrap_or("") {
-        "bet" | "raise" => format!("{} {} bb", a["action"].as_str().unwrap_or(""), fmt_bb(a["amount"].as_f64().unwrap_or(0.0) / bb)),
-        x => x.to_string(),
+fn short(a: &Action, bb: f64) -> String {
+    let amount = fmt_bb(a.amount.unwrap_or(0.0) / bb);
+    match a.action {
+        Kind::Fold => "fold".into(),
+        Kind::Check => "check".into(),
+        Kind::Call => "call".into(),
+        Kind::Bet => format!("bet {amount} bb"),
+        Kind::Raise => format!("raise {amount} bb"),
     }
 }
 
@@ -921,31 +884,28 @@ fn fmt_bb(x: f64) -> String {
 /// A tree action in Theta's own names, as the app writes them (simsmodel.js postflopLabel): "Fold", "Check",
 /// "Call 1.9bb", "b33 (1.9bb)", "r50 (6.8bb)" (rNN: the raise as % of the pot after calling, Pio's convention, to
 /// the street total shown), "All-in 36.8bb" (what it puts in now). `mine`: the player's chips on the street before it.
-fn theta_name(a: &Value, mine: f64, bb: f64) -> String {
-    let amount = a["amount"].as_f64().unwrap_or(0.0);
-    let pct = a["pct_pot"].as_f64().unwrap_or(0.0).round();
-    match a["action"].as_str().unwrap_or("") {
-        "fold" => "Fold".into(),
-        "check" => "Check".into(),
-        "call" => format!("Call {}bb", fmt_bb(amount / bb)),
-        _ if a["allin"] == json!(true) => format!("All-in {}bb", fmt_bb(amount / bb)),
-        "bet" => format!("b{pct} ({}bb)", fmt_bb(amount / bb)),
-        "raise" => format!("r{pct} ({}bb)", fmt_bb((mine + amount) / bb)),
-        _ => a["label"].as_str().unwrap_or("").to_string(),
+fn theta_name(a: &Action, mine: f64, bb: f64) -> String {
+    let amount = a.amount.unwrap_or(0.0);
+    let pct = a.pct_pot.unwrap_or(0.0).round();
+    match a.action {
+        Kind::Fold => "Fold".into(),
+        Kind::Check => "Check".into(),
+        Kind::Call => format!("Call {}bb", fmt_bb(amount / bb)),
+        _ if a.is_allin() => format!("All-in {}bb", fmt_bb(amount / bb)),
+        Kind::Bet => format!("b{pct} ({}bb)", fmt_bb(amount / bb)),
+        Kind::Raise => format!("r{pct} ({}bb)", fmt_bb((mine + amount) / bb)),
     }
 }
 
 /// An action's kind for ordering (most aggressive first): allin, raise, bet, call, check, fold.
-fn kind_of_action(a: &Value) -> &'static str {
-    if a["allin"] == json!(true) && a["action"] != "call" && a["action"] != "fold" && a["action"] != "check" {
-        return "allin";
-    }
-    match a["action"].as_str().unwrap_or("") {
-        "fold" => "fold",
-        "check" => "check",
-        "call" => "call",
-        "raise" => "raise",
-        _ => "bet",
+fn kind_of_action(a: &Action) -> MixKind {
+    match a.action {
+        Kind::Fold => MixKind::Fold,
+        Kind::Check => MixKind::Check,
+        Kind::Call => MixKind::Call,
+        _ if a.is_allin() => MixKind::Allin,
+        Kind::Raise => MixKind::Raise,
+        Kind::Bet => MixKind::Bet,
     }
 }
 
@@ -958,31 +918,30 @@ fn fmt_chips(x: f64) -> String {
 /// A tree action (postflop_node's `actions`, in the solve's chips) in big blinds: "Fold", "Check", "Call 3.13 bb",
 /// "Bet 3.13 bb (50%)", "Raise 9.38 bb (60%)", "All-in 34.3 bb" (the amount is what the action puts in now, as the
 /// tree's own labels).
-fn label_bb(a: &Value, bb: f64) -> String {
-    let amount = fmt_bb(a["amount"].as_f64().unwrap_or(0.0) / bb);
-    match a["action"].as_str().unwrap_or("") {
-        "fold" => "Fold".into(),
-        "check" => "Check".into(),
-        "call" => format!("Call {amount} bb"),
-        _ if a["allin"] == json!(true) => format!("All-in {amount} bb"),
-        "bet" => format!("Bet {amount} bb ({:.0}%)", a["pct_pot"].as_f64().unwrap_or(0.0)),
-        "raise" => format!("Raise {amount} bb ({:.0}%)", a["pct_pot"].as_f64().unwrap_or(0.0)),
-        _ => a["label"].as_str().unwrap_or("").to_string(),
+fn label_bb(a: &Action, bb: f64) -> String {
+    let (amount, pct) = (fmt_bb(a.amount.unwrap_or(0.0) / bb), a.pct_pot.unwrap_or(0.0));
+    match a.action {
+        Kind::Fold => "Fold".into(),
+        Kind::Check => "Check".into(),
+        Kind::Call => format!("Call {amount} bb"),
+        _ if a.is_allin() => format!("All-in {amount} bb"),
+        Kind::Bet => format!("Bet {amount} bb ({pct:.0}%)"),
+        Kind::Raise => format!("Raise {amount} bb ({pct:.0}%)"),
     }
 }
 
 /// The hand's own postflop action in bb, as the tree's labels count it (what it puts in now): "Bet 7.5 bb", "Raise
 /// 6 bb", "Call 2 bb", "All-in 34.3 bb", "Check", "Fold". A hand history's "raise" is a bet when nobody has bet on
 /// the street yet.
-fn played_text(kind: &str, bet_before: bool, added: f64, all_in: bool, bb: f64) -> String {
+fn played_text(kind: Does, bet_before: bool, added: f64, all_in: bool, bb: f64) -> String {
     let amount = fmt_bb(added / bb);
     match kind {
-        "fold" => "Fold".into(),
-        "check" => "Check".into(),
-        "call" => format!("Call {amount} bb"),
-        _ if all_in => format!("All-in {amount} bb"),
-        _ if bet_before => format!("Raise {amount} bb"),
-        _ => format!("Bet {amount} bb"),
+        Does::Fold => "Fold".into(),
+        Does::Check => "Check".into(),
+        Does::Call => format!("Call {amount} bb"),
+        Does::Raise if all_in => format!("All-in {amount} bb"),
+        Does::Raise if bet_before => format!("Raise {amount} bb"),
+        Does::Raise => format!("Bet {amount} bb"),
     }
 }
 
@@ -991,25 +950,24 @@ fn played_text(kind: &str, bet_before: bool, added: f64, all_in: bool, bb: f64) 
 /// not all-in is read as the tree's all-in only when it puts in at least half of it (2026-12-17 audit: a 7.5 bb river
 /// bet, 34 bb behind, was graded as "All-in 6850" in the smaller tree, whose river has check and all-in only); with
 /// no other size the line has left the tree (None). An all-in maps to the tree's all-in.
-fn pick_action(kind: &str, added: f64, all_in: bool, actions: &[Value]) -> Option<usize> {
+fn pick_action(kind: Does, added: f64, all_in: bool, actions: &[Taken]) -> Option<usize> {
+    let of = |kind: Kind| actions.iter().position(|x| x.action.action == kind);
     match kind {
-        "fold" | "check" | "call" => return actions.iter().position(|x| x["action"] == kind),
-        _ => {}
+        Does::Fold => return of(Kind::Fold),
+        Does::Check => return of(Kind::Check),
+        Does::Call => return of(Kind::Call),
+        Does::Raise => {}
     }
-    let sized: Vec<usize> = (0..actions.len()).filter(|&i| actions[i]["to"].is_number()).collect();
-    let is_allin = |i: usize| actions[i]["allin"] == json!(true);
-    let nearest = |list: &mut dyn Iterator<Item = usize>| {
-        list.min_by(|&x, &y| {
-            let d = |i: usize| (actions[i]["amount"].as_f64().unwrap_or(0.0) - added).abs();
-            d(x).total_cmp(&d(y))
-        })
-    };
+    let amount = |i: usize| actions[i].action.amount.unwrap_or(0.0);
+    let sized: Vec<usize> = (0..actions.len()).filter(|&i| actions[i].action.to.is_some()).collect();
+    let is_allin = |i: usize| actions[i].action.is_allin();
+    let nearest = |list: &mut dyn Iterator<Item = usize>| list.min_by(|&x, &y| (amount(x) - added).abs().total_cmp(&(amount(y) - added).abs()));
     let jam = sized.iter().copied().find(|&i| is_allin(i));
     if all_in {
         return jam.or_else(|| nearest(&mut sized.iter().copied()));
     }
     match jam {
-        Some(j) if added < 0.5 * actions[j]["amount"].as_f64().unwrap_or(0.0) => nearest(&mut sized.iter().copied().filter(|&i| !is_allin(i))),
+        Some(j) if added < 0.5 * amount(j) => nearest(&mut sized.iter().copied().filter(|&i| !is_allin(i))),
         _ => nearest(&mut sized.iter().copied()),
     }
 }
@@ -1018,94 +976,78 @@ fn pick_action(kind: &str, added: f64, all_in: bool, actions: &[Value]) -> Optio
 /// (fold, check, call, bet or raise: a hand history's "raise" is a bet when nobody has bet on the street; preflop the
 /// big blind is the first bet), `text` in bb ("bets 2 bb", "raises to 7.5 bb", "calls 1.5 bb", "(all-in)") and
 /// `chips`, the same in the hand's chips.
-fn replay_actions(h: &Value) -> Value {
-    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
-    let mut at = u64::MAX;
+fn replay_actions(h: &Hand) -> Vec<Replayed> {
+    let bb = h.big_blind.max(crate::tolerances::NOT_ZERO);
+    let mut at = usize::MAX;
     let mut bet = false;
-    let list: Vec<Value> = h["actions"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    h.actions
+        .iter()
         .map(|a| {
-            let st = a["street"].as_u64().unwrap_or(0);
-            if st != at {
-                at = st;
-                bet = st == 0;
+            if a.street != at {
+                at = a.street;
+                bet = at == 0;
             }
-            let amount = a["amount"].as_f64().unwrap_or(0.0);
-            let kind = a["action"].as_str().unwrap_or("");
-            let verb = match kind {
-                "raise" | "bet" if !bet => "bet",
-                "raise" | "bet" => "raise",
-                k => k,
+            let verb = match a.action {
+                Does::Fold => Verb::Fold,
+                Does::Check => Verb::Check,
+                Does::Call => Verb::Call,
+                Does::Raise if bet => Verb::Raise,
+                Does::Raise => Verb::Bet,
             };
-            if matches!(kind, "raise" | "bet") {
-                bet = true;
-            }
-            let all_in = if a["all_in"] == json!(true) { " (all-in)" } else { "" };
+            bet |= a.action == Does::Raise;
+            let all_in = if a.is_all_in() { " (all-in)" } else { "" };
             let words = |x: String| match verb {
-                "fold" => "folds".to_string(),
-                "check" => "checks".to_string(),
-                "call" => format!("calls {x}{all_in}"),
-                "bet" => format!("bets {x}{all_in}"),
-                "raise" => format!("raises to {x}{all_in}"),
-                other => format!("{other} {x}"),
+                Verb::Fold => "folds".to_string(),
+                Verb::Check => "checks".to_string(),
+                Verb::Call => format!("calls {x}{all_in}"),
+                Verb::Bet => format!("bets {x}{all_in}"),
+                Verb::Raise => format!("raises to {x}{all_in}"),
             };
-            let mut v = a.clone();
-            v["verb"] = json!(verb);
-            v["text"] = json!(words(format!("{} bb", fmt_bb(amount / bb))));
-            v["chips"] = json!(words(fmt_chips(amount)));
-            v
+            Replayed { act: a.clone(), verb, text: words(format!("{} bb", fmt_bb(a.chips() / bb))), chips: words(fmt_chips(a.chips())) }
         })
-        .collect();
-    json!(list)
+        .collect()
 }
 
 /// Keeps the first copy of each hand (by site and hand number); returns how many copies were dropped. Hands
 /// without a number are all kept.
-fn dedupe(hands: &mut Vec<Value>) -> usize {
+fn dedupe(hands: &mut Vec<Hand>) -> usize {
     let before = hands.len();
     let mut seen = std::collections::HashSet::new();
-    hands.retain(|h| match h["id"].as_str() {
-        Some(id) if !id.is_empty() => seen.insert(format!("{}|{id}", h["site"].as_str().unwrap_or(""))),
-        _ => true,
-    });
+    hands.retain(|h| h.id().is_empty() || seen.insert(format!("{}|{}", h.site, h.id())));
     before - hands.len()
 }
 
 /// Chips each player put in over the whole hand (antes, blinds, every street; before anything came back), and
 /// who folded.
-fn put_in(h: &Value) -> (Vec<f64>, Vec<bool>) {
-    let n = h["players"].as_array().map_or(0, |p| p.len());
+fn put_in(h: &Hand) -> (Vec<f64>, Vec<bool>) {
+    let n = h.count();
     let mut total = antes(h);
     let mut street = vec![0.0; n];
     if n >= 2 {
-        if !dead_sb(h) {
-            street[n - 2] = h["small_blind"].as_f64().unwrap_or(0.0);
+        if !h.skip_sb {
+            street[n - 2] = h.small_blind;
         }
-        street[n - 1] = h["big_blind"].as_f64().unwrap_or(0.0);
+        street[n - 1] = h.big_blind;
     }
     let mut folded = vec![false; n];
     let mut at = 0;
-    for act in h["actions"].as_array().into_iter().flatten() {
-        let st = act["street"].as_u64().unwrap_or(0);
-        if st != at {
+    for act in &h.actions {
+        if act.street != at {
             for i in 0..n {
                 total[i] += street[i];
                 street[i] = 0.0;
             }
-            at = st;
+            at = act.street;
         }
-        let i = act["player"].as_u64().unwrap_or(0) as usize;
+        let i = act.player;
         if i >= n {
             continue;
         }
-        let amount = act["amount"].as_f64().unwrap_or(0.0);
-        match act["action"].as_str().unwrap_or("") {
-            "fold" => folded[i] = true,
-            "call" => street[i] += amount,
-            "raise" | "bet" => street[i] = amount,
-            _ => {}
+        match act.action {
+            Does::Fold => folded[i] = true,
+            Does::Check => {}
+            Does::Call => street[i] += act.chips(),
+            Does::Raise => street[i] = act.chips(),
         }
     }
     for i in 0..n {
@@ -1119,12 +1061,12 @@ fn put_in(h: &Value) -> (Vec<f64>, Vec<bool>) {
 /// does not say and a showdown decided it), what came back uncalled, the cards turned over and the site's words for
 /// them, the hero's net in chips, and `rake`: the pot less what was paid out, only where it can be rake (more
 /// than nothing, at most 15 % of the pot or 1 bb); a larger gap is `unexplained`. Chips as the hand's.
-fn ending(h: &Value) -> Value {
-    let n = h["players"].as_array().map_or(0, |p| p.len());
-    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
+fn ending(h: &Hand) -> Value {
+    let n = h.count();
+    let bb = h.big_blind.max(crate::tolerances::NOT_ZERO);
     let (total, folded) = put_in(h);
-    let names: Vec<&str> = (0..n).map(|i| h["players"][i]["name"].as_str().unwrap_or("")).collect();
-    let said = theta_history::ending::Ending::read_text(h["text"].as_str().unwrap_or(""), &names);
+    let names: Vec<&str> = h.players.iter().map(|p| p.name.as_str()).collect();
+    let said = theta_history::ending::Ending::read_text(&h.text, &names);
     let live: Vec<bool> = folded.iter().map(|f| !f).collect();
     let in_hand = live.iter().filter(|x| **x).count();
     // The part of the largest bet nobody matched goes back (the text's own number where it gives one).
@@ -1147,7 +1089,7 @@ fn ending(h: &Value) -> Value {
     } else {
         None
     };
-    let (mut rake, mut unexplained) = (Value::Null, Value::Null);
+    let (mut rake, mut unexplained) = (None, None);
     if paid {
         let gap = pot - won.as_ref().map_or(0.0, |w| w.iter().sum());
         if gap > 0.005 * bb && gap <= (0.15 * pot).max(bb) {
@@ -1156,10 +1098,9 @@ fn ending(h: &Value) -> Value {
             unexplained = r3(gap);
         }
     }
-    let hero = h["hero"].as_u64().map(|x| x as usize);
-    let net = match (&won, hero) {
+    let net = match (&won, h.hero) {
         (Some(w), Some(p)) if p < n => r3(w[p] + returned[p] - total[p]),
-        _ => Value::Null,
+        _ => None,
     };
     let shown: Vec<Value> = (0..n).map(|i| said.as_ref().and_then(|e| e.shown[i].clone()).map_or(Value::Null, Value::from)).collect();
     let rank: Vec<Value> = (0..n).map(|i| said.as_ref().and_then(|e| e.rank[i].clone()).map_or(Value::Null, Value::from)).collect();
@@ -1175,46 +1116,44 @@ fn ending(h: &Value) -> Value {
 
 /// The bet and raise sizes of the hand after the flop, by street, as postflop_solve's bets take them: a bet in %
 /// of the pot, a raise in % of the pot after calling, an all-in as "a" (after GTOpen 1.47.0's Open in Browse).
-fn hand_sizes(h: &Value, flop_pot: f64) -> Value {
+fn hand_sizes(h: &Hand, flop_pot: f64) -> Value {
     let mut out = Map::new();
     let mut pot = flop_pot;
     let mut street: BTreeMap<usize, f64> = BTreeMap::new();
     let mut at = 1;
     let add = |st: usize, kind: &str, v: Value, out: &mut Map<String, Value>| {
-        let e = out.entry(STREETS[(st - 1).min(2)]).or_insert_with(|| json!({"bet": [], "raise": []}));
+        let e = out.entry(Street::of(st).name()).or_insert_with(|| json!({"bet": [], "raise": []}));
         let list = e[kind].as_array_mut().expect("list");
         if !list.contains(&v) {
             list.push(v);
         }
     };
-    for act in h["actions"].as_array().into_iter().flatten().filter(|x| x["street"].as_u64().unwrap_or(0) >= 1) {
-        let st = act["street"].as_u64().unwrap_or(1) as usize;
+    for act in h.actions.iter().filter(|x| x.street >= 1) {
+        let st = act.street;
         if st != at {
             street.clear();
             at = st;
         }
-        let p = act["player"].as_u64().unwrap_or(0) as usize;
-        let amount = act["amount"].as_f64().unwrap_or(0.0);
+        let (p, amount) = (act.player, act.chips());
         let mine = street.get(&p).copied().unwrap_or(0.0);
         let top = street.values().copied().fold(0.0, f64::max);
-        match act["action"].as_str().unwrap_or("") {
-            "call" => {
+        match act.action {
+            Does::Call => {
                 pot += amount;
                 *street.entry(p).or_default() += amount;
             }
-            "raise" | "bet" => {
-                let all_in = act["all_in"].as_bool().unwrap_or(false);
+            Does::Raise => {
                 let (kind, pct) = if top <= 0.0 {
                     ("bet", amount / pot.max(crate::tolerances::NOT_ZERO) * 100.0)
                 } else {
                     ("raise", (amount - top) / (pot + top - mine).max(crate::tolerances::NOT_ZERO) * 100.0)
                 };
-                let v = if all_in { json!("a") } else { json!(pct.round().max(1.0)) };
+                let v = if act.is_all_in() { json!("a") } else { json!(pct.round().max(1.0)) };
                 add(st, kind, v, &mut out);
                 pot += amount - mine;
                 street.insert(p, amount);
             }
-            _ => {}
+            Does::Fold | Does::Check => {}
         }
     }
     Value::Object(out)
@@ -1224,47 +1163,29 @@ fn hand_sizes(h: &Value, flop_pot: f64) -> Value {
 /// the bet or raise `target` (default: the one the range uses most) against the check or call, its gain split
 /// into parts, in bb (`per_bb`: the EV units of one big blind). None where the spot has no bet to explain or the
 /// hero's combo is not in the split.
-fn why_for(handle: &str, path: &str, base: Option<Value>, target: Option<Value>, hero_cards: &str, per_bb: f64) -> Option<Value> {
-    let mut args = json!({"handle": handle, "line": path, "hands": true, "aside": false});
-    if let Some(b) = base.filter(|t| t.as_str().is_some_and(|s| !s.is_empty())) {
-        args["base"] = b;
-    }
-    if let Some(t) = target.filter(|t| t.as_str().is_some_and(|s| !s.is_empty())) {
-        args["target"] = t;
-    }
-    let w = crate::host::call("postflop_why", &args).ok()?.json;
-    let row = w["hands"].as_array()?.iter().find(|x| same_combo(x["hand"].as_str().unwrap_or(""), hero_cards))?.clone();
-    let bb = |x: &Value| r3(x.as_f64().unwrap_or(0.0) / per_bb);
-    let parts: Map<String, Value> = row["parts"].as_object()?.iter().map(|(k, v)| (k.clone(), bb(v))).collect();
-    let who: Map<String, Value> = row["who"]
-        .as_object()
-        .map(|m| {
-            m.iter()
-                .map(|(k, list)| (k.clone(), json!(list.as_array().into_iter().flatten().filter(|o| (o["amount"].as_f64().unwrap_or(0.0) / per_bb).abs() >= 5e-4).map(|o| json!({"kind": o["kind"], "amount": bb(&o["amount"])})).collect::<Vec<_>>())))
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut out = json!({
-        "target": w["target"]["label"], "base": w["base"]["label"],
-        "solved": w["target"]["solved"].as_bool().unwrap_or(true) && w["base"]["solved"].as_bool().unwrap_or(true),
-        "gain_bb": bb(&row["gain"]), "kind": row["kind"], "bet": row["bet"], "frequency": row["frequency"],
-        "parts": parts, "who": who, "notes": w["notes"], "units": "bb",
-    });
-    // A call against the fold: the call's four parts (value = favourite, draw = underdog that gains, pays = underdog
-    // that loses, bloat = favourite that loses) and a kind of call in `bet`.
-    if w["closes"] == true {
-        out["closes"] = json!(true);
-    }
-    Some(out)
+fn why_for(handle: &str, path: &str, base: Option<&Action>, target: Option<&Action>, hero_cards: &str, per_bb: f64) -> Option<Why> {
+    let token = |a: Option<&Action>| a.map(|a| a.token.clone());
+    let ask = WhyArgs { handle: handle.into(), line: path.into(), base: token(base), target: token(target), hands: true, threads: None, aside: false };
+    let (w, _) = explain(ask).ok()?;
+    let row = w.hands?.into_iter().find(|x| same_combo(&x.hand, hero_cards))?;
+    let bb = |x: Option<f64>| r3(x.unwrap_or(0.0) / per_bb);
+    let parts = row.parts.into_iter().map(|(k, x)| (k.to_string(), json!(bb(x)))).collect();
+    let who = row.who.into_iter()
+        .map(|(k, list)| (k.to_string(), json!(list.iter().filter(|o| (o.amount.unwrap_or(0.0) / per_bb).abs() >= 5e-4).map(|o| json!({"kind": o.kind, "amount": bb(o.amount)})).collect::<Vec<_>>())))
+        .collect();
+    Some(Why {
+        target: w.target.label, base: w.base.label, solved: w.target.solved && w.base.solved, gain_bb: bb(row.gain), kind: row.kind.into(), bet: row.bet.into(), frequency: row.frequency,
+        parts, who, notes: w.notes, units: "bb".into(), closes: w.closes, against: None,
+    })
 }
 
 /// How loud a tree action is (`theta_postflop::solver::why::loudness`): fold 0, check or call 1, a bet or raise 2 +
 /// its street total. WHY explains the louder of two actions against the quieter.
-fn loudness(a: &Value) -> f64 {
-    match a["action"].as_str() {
-        Some("fold") => 0.0,
-        Some("check" | "call") => 1.0,
-        _ => 2.0 + a["to"].as_f64().unwrap_or(0.0),
+fn loudness(a: &Action) -> f64 {
+    match a.action {
+        Kind::Fold => 0.0,
+        Kind::Check | Kind::Call => 1.0,
+        Kind::Bet | Kind::Raise => 2.0 + a.to.unwrap_or(0.0),
     }
 }
 
@@ -1279,42 +1200,48 @@ fn other_of(hero: usize, oop: usize, ip: usize) -> usize {
 /// with both), with the indices of the louder and the quieter action. `yours`: which of the two the hero played; `edge_bb`: EV(yours) - EV(other) for the combo, in bb.
 /// Order: where the hero's action is not the best, the best first (`best`); then by how often the solve plays each
 /// with the combo, most first.
-#[allow(clippy::too_many_arguments)]
-fn whys_for(
-    handle: &str,
-    path: &str,
-    actions: &[Value],
-    evs: &[f64],
-    freqs: &[f64],
-    i: usize,
-    best: usize,
-    range_freq: &dyn Fn(usize) -> f64,
-    hero_cards: &str,
-    per_bb: f64,
-    label: &dyn Fn(usize) -> String,
-) -> Vec<(usize, usize, Value)> {
-    let played = theta_postflop::solver::why::PLAYED;
-    let mut others: Vec<usize> = (0..actions.len()).filter(|&j| j != i && (actions[j]["action"] == "fold" || range_freq(j) >= played)).collect();
+fn whys_for(d: &Graded) -> Vec<(usize, usize, Why)> {
+    let &Graded { actions, evs, freqs, i, best, label, .. } = d;
+    let per_bb = d.rate * d.bb;
+    let mut others: Vec<usize> = (0..actions.len()).filter(|&j| j != i && d.solved(j)).collect();
     others.sort_by(|&x, &y| {
         let b = |j: usize| (j == best && best != i) as u8;
         b(y).cmp(&b(x)).then(freqs.get(y).copied().unwrap_or(0.0).total_cmp(&freqs.get(x).copied().unwrap_or(0.0))).then(x.cmp(&y))
     });
     let mut out = Vec::new();
     for j in others {
-        let (quiet, loud) = if loudness(&actions[i]) < loudness(&actions[j]) { (i, j) } else { (j, i) };
-        let Some(mut w) = why_for(handle, path, Some(actions[quiet]["token"].clone()), Some(actions[loud]["token"].clone()), hero_cards, per_bb) else {
+        let (quiet, loud) = if loudness(&actions[i].action) < loudness(&actions[j].action) { (i, j) } else { (j, i) };
+        let Some(w) = why_for(d.handle, d.path, Some(&actions[quiet].action), Some(&actions[loud].action), d.hero_cards, per_bb) else {
             continue;
         };
-        w["target"] = json!(label(loud));
-        w["base"] = json!(label(quiet));
-        let m = w.as_object_mut().expect("an object");
-        m.insert("other".into(), json!(label(j)));
-        m.insert("yours".into(), json!(if loud == i { "target" } else { "base" }));
-        m.insert("edge_bb".into(), r3((evs[i] - evs[j]) / per_bb));
-        m.insert("best".into(), json!(j == best && best != i));
-        out.push((loud, quiet, w));
+        let against = Against { other: label(j), yours: if loud == i { "target" } else { "base" }.into(), edge_bb: r3((evs[i] - evs[j]) / per_bb), best: j == best && best != i };
+        out.push((loud, quiet, Why { target: label(loud), base: label(quiet), against: Some(against), ..w }));
     }
     out
+}
+
+/// One of the hero's decisions as it is graded: the solve's actions there, what each is worth to the hero's cards (in the solve's units, `rate` of
+/// them per chip: 1 under chip EV) and how often they take it; `i` the one played.
+struct Graded<'a> {
+    handle: &'a str,
+    path: &'a str,
+    actions: &'a [Taken],
+    evs: &'a [f64],
+    freqs: &'a [f64],
+    i: usize,
+    best: usize,
+    hero_cards: &'a str,
+    rate: f64,
+    /// Chips per big blind.
+    bb: f64,
+    label: &'a dyn Fn(usize) -> String,
+}
+
+impl Graded<'_> {
+    /// Whether the play after action `j` is solved: a fold, or one the range takes often enough.
+    fn solved(&self, j: usize) -> bool {
+        self.actions[j].action.action == Kind::Fold || self.actions[j].frequency.unwrap_or(0.0) >= theta_postflop::solver::why::PLAYED
+    }
 }
 
 /// The chips at the table as one player is about to act (all in the hand's chips): the pot when the flop came,
@@ -1385,81 +1312,56 @@ const MIXED: f64 = 0.05;
 ///   under `WEAK` and no made hand): `needs` = risk / (risk + pot), beside `folds`, how often the solve's other
 ///   player folds to it as the solve answers the hero's two cards (`spots::exploit::odds_reads`). Two at most, the
 ///   hero's own first.
-#[allow(clippy::too_many_arguments)]
-fn odds_for(
-    handle: &str,
-    path: &str,
-    actions: &[Value],
-    evs: &[f64],
-    i: usize,
-    best: usize,
-    freqs: &[f64],
-    m: &Money,
-    equity: Option<f64>,
-    whys: &[(usize, usize, Value)],
-    hero_cards: &str,
-    did: f64,
-    rate: f64,
-    bb: f64,
-    label: &dyn Fn(usize) -> String,
-) -> Option<Value> {
+fn odds_for(d: &Graded, m: &Money, equity: Option<f64>, whys: &[(usize, usize, Why)], did: f64) -> Option<Odds> {
+    let &Graded { actions, evs, freqs, i, best, rate, label, .. } = d;
     if actions.len() < 2 {
         return None;
     }
-    let played = theta_postflop::solver::why::PLAYED;
-    let range_freq = |j: usize| actions[j]["frequency"].as_f64().unwrap_or(0.0);
-    let solved = |j: usize| j == i || actions[j]["action"] == "fold" || range_freq(j) >= played;
-    let b = |chips: f64| chips / bb;
-    let mut o = Map::new();
-    let call_at = actions.iter().position(|x| x["action"] == "call");
-    let fold_at = actions.iter().position(|x| x["action"] == "fold");
+    let range_freq = |j: usize| actions[j].frequency.unwrap_or(0.0);
+    let solved = |j: usize| j == i || d.solved(j);
+    let b = |chips: f64| r3(chips / d.bb);
+    let mut o = Odds::default();
+    let place = |kind: Kind| actions.iter().position(|x| x.action.action == kind);
+    let (call_at, fold_at) = (place(Kind::Call), place(Kind::Fold));
     if let (true, Some(c)) = (m.call > 0.0, call_at) {
         let total = m.pot + m.call;
         let odds = m.call / total;
-        let mut call = json!({"pot": r3(b(m.pot)), "call": r3(b(m.call)), "bet": r3(b(m.bet)), "before": r3(b(m.before)), "raise": m.raise,
-                              "pot_odds": r6(odds), "equity": equity.map_or(Value::Null, r6)});
-        if m.raise {
-            call["to"] = r3(b(m.to));
-        }
+        let mut call = CallOdds {
+            pot: b(m.pot), call: b(m.call), bet: b(m.bet), before: b(m.before), raise: m.raise, pot_odds: r6(odds), equity: equity.and_then(r6),
+            to: b(m.to).filter(|_| m.raise), ..CallOdds::default()
+        };
         if let (Some(f), true) = (fold_at, solved(c)) {
             // In chips: the units of the EVs over their rate.
             let gain = (evs[c] - evs[f]) / rate;
             if gain.is_finite() {
                 let got = (gain + m.call) / total;
-                call["gain"] = r6(b(gain));
-                call["got"] = r6(got);
-                call["net"] = r6(got - odds);
-                if let Some(e) = equity.filter(|e| *e > 0.005) {
-                    call["eqr"] = r6(got / e);
-                }
+                (call.gain, call.got, call.net) = (r6(gain / d.bb), r6(got), r6(got - odds));
+                call.eqr = equity.filter(|e| *e > 0.005).and_then(|e| r6(got / e));
             }
         }
-        o.insert("call".into(), call);
+        o.call = Some(call);
         if m.bet > 0.0 && m.before > 0.0 {
-            let share = |kinds: &[&str]| (0..actions.len()).filter(|&j| kinds.contains(&actions[j]["action"].as_str().unwrap_or(""))).map(range_freq).sum::<f64>();
-            let (calls, raises) = (share(&["call"]), share(&["raise", "bet"]));
-            o.insert("mdf".into(), json!({"mdf": r6(m.before / (m.before + m.bet)), "defends": r6(calls + raises), "calls": r6(calls), "raises": r6(raises),
-                                          "bet": r3(b(m.bet)), "before": r3(b(m.before))}));
+            let share = |kinds: &[Kind]| (0..actions.len()).filter(|&j| kinds.contains(&actions[j].action.action)).map(range_freq).sum::<f64>();
+            let (calls, raises) = (share(&[Kind::Call]), share(&[Kind::Raise, Kind::Bet]));
+            o.mdf = Some(Mdf { mdf: r6(m.before / (m.before + m.bet)), defends: r6(calls + raises), calls: r6(calls), raises: r6(raises), bet: b(m.bet), before: b(m.before) });
         }
     }
+    let said = |o: Odds| (o.call.is_some() || !o.bluffs.is_empty()).then_some(o);
     // Bluffs: which bets the WHY splits call a bluff or a semi-bluff (against a quieter action that is no bet).
-    let loud = |j: usize| matches!(actions[j]["action"].as_str(), Some("bet" | "raise"));
+    let loud = |j: usize| matches!(actions[j].action.action, Kind::Bet | Kind::Raise);
     let kind_of = |j: usize| -> Option<(bool, bool)> {
-        let mine: Vec<&(usize, usize, Value)> = whys.iter().filter(|w| w.0 == j && !loud(w.1)).collect();
+        let mine: Vec<&(usize, usize, Why)> = whys.iter().filter(|w| w.0 == j && !loud(w.1)).collect();
         // The check or call it is compared with says most; a fold will do.
-        let w = mine.iter().find(|w| actions[w.1]["action"] != "fold").or(mine.first())?;
-        let bet = w.2["bet"].as_str().unwrap_or("");
-        Some((bet == "bluff" || bet == "semi-bluff", bet == "semi-bluff"))
+        let w = mine.iter().find(|w| actions[w.1].action.action != Kind::Fold).or(mine.first())?;
+        let semi = w.2.bet == "semi-bluff";
+        Some((semi || w.2.bet == "bluff", semi))
     };
     let has_split = whys.iter().any(|w| loud(w.0) && !loud(w.1));
     let reads_wanted: Vec<usize> = (0..actions.len()).filter(|&j| loud(j) && solved(j) && (j == i || j == best || freqs.get(j).copied().unwrap_or(0.0) >= MIXED)).collect();
     if reads_wanted.is_empty() || !(m.pot > 0.0) {
-        return if o.is_empty() { None } else { Some(Value::Object(o)) };
+        return said(o);
     }
-    let (hand_kind, has_draw, folds) = match crate::spots::exploit::odds_reads(handle, path, hero_cards, &reads_wanted) {
-        Ok(x) => x,
-        Err(_) => return if o.is_empty() { None } else { Some(Value::Object(o)) },
-    };
+    let Ok((hand_kind, has_draw, folds)) = crate::spots::exploit::odds_reads(d.handle, d.path, d.hero_cards, &reads_wanted) else { return said(o) };
     let own_kind = if loud(i) { kind_of(i) } else { None };
     // No split to read the kind from: a bet with no made hand that is behind the range is a bluff (a draw's a
     // semi-bluff before the river).
@@ -1467,41 +1369,33 @@ fn odds_for(
         let weak = equity.is_some_and(|e| e < WEAK) && hand_kind > 14;
         weak.then_some((true, has_draw || theta_postflop::exploit::is_draw_kind(hand_kind)))
     };
-    let mut bluffs: Vec<(usize, Value)> = Vec::new();
+    let mut bluffs: Vec<(usize, Bluff)> = Vec::new();
     for (k, &j) in reads_wanted.iter().enumerate() {
         let kind = kind_of(j).or(own_kind).or_else(|| if has_split { None } else { plain() });
         let Some((true, semi)) = kind else { continue };
         let mine = j == i;
-        let amount = actions[j]["amount"].as_f64().unwrap_or(0.0);
+        let amount = actions[j].action.amount.unwrap_or(0.0);
         let risk = (if mine && did > 0.0 { did } else { amount }).min(m.room);
         if !(risk > 0.0) {
             continue;
         }
-        bluffs.push((j, json!({
-            "action": label(j), "mine": mine, "best": j == best, "risk": r3(b(risk)), "pot": r3(b(m.pot)),
-            "needs": r6(risk / (risk + m.pot)), "folds": folds.get(k).copied().flatten().map_or(Value::Null, r6), "semi": semi,
-        })));
+        bluffs.push((j, Bluff {
+            action: label(j), mine, best: j == best, risk: b(risk), pot: b(m.pot),
+            needs: r6(risk / (risk + m.pot)), folds: folds.get(k).copied().flatten().and_then(r6), semi,
+        }));
     }
     bluffs.sort_by(|x, y| {
         let key = |j: usize| ((j == i) as u8, (j == best) as u8);
         key(y.0).cmp(&key(x.0)).then(freqs.get(y.0).copied().unwrap_or(0.0).total_cmp(&freqs.get(x.0).copied().unwrap_or(0.0)))
     });
-    bluffs.truncate(2);
-    if !bluffs.is_empty() {
-        o.insert("bluffs".into(), json!(bluffs.into_iter().map(|x| x.1).collect::<Vec<_>>()));
-    }
-    if o.is_empty() { None } else { Some(Value::Object(o)) }
-}
-
-/// "AhKd" and "KdAh" are one combo.
-fn same_combo(a: &str, b: &str) -> bool {
-    a == b || (a.len() == 4 && b.len() == 4 && a[..2] == b[2..] && a[2..] == b[..2])
+    o.bluffs = bluffs.into_iter().take(2).map(|x| x.1).collect();
+    said(o)
 }
 
 /// Loss per 100 hands over the hands with a hero (the replays): a hand without one has no decision to grade, and the
 /// trend counts the same hands, so the total and the trend agree.
-fn per_100(loss: f64, replays: &[Value]) -> f64 {
-    loss / replays.len().max(1) as f64 * 100.0
+fn per_100(loss: f64, replays: usize) -> f64 {
+    loss / replays.max(1) as f64 * 100.0
 }
 
 #[cfg(test)]
@@ -1509,11 +1403,11 @@ mod tests {
     #[test]
     fn loss_per_100_counts_hero_hands_like_the_trend() {
         // Two hero hands (2 bb lost) among four hands read: 100 bb / 100, not 50.
-        let replays = vec![serde_json::json!({"loss_bb": 2.0}), serde_json::json!({"loss_bb": 0.0})];
-        assert_eq!(super::per_100(2.0, &replays), 100.0);
-        assert_eq!(super::per_100(0.0, &[]), 0.0);
+        assert_eq!(super::per_100(2.0, 2), 100.0);
+        assert_eq!(super::per_100(0.0, 0), 0.0);
     }
 
+    use super::hand::of_a_test;
     use super::*;
 
     /// Which charts a hand's folds come from: the open, a 3-bet pot (the seats behind the 3-bettor folded to two raises: left
@@ -1523,7 +1417,7 @@ mod tests {
         let folds = |n: usize, line: &[(usize, &str, f64)]| {
             let players: Vec<Value> = (0..n).map(|_| json!({"stack": 4000.0})).collect();
             let actions: Vec<Value> = line.iter().map(|&(p, a, x)| json!({"street": 0, "player": p, "action": a, "amount": x})).collect();
-            let h = json!({"players": players, "big_blind": 100.0, "small_blind": 50.0, "actions": actions});
+            let h = of_a_test(json!({"players": players, "big_blind": 100.0, "small_blind": 50.0, "actions": actions}));
             let pf = preflop(&h);
             let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
             charts_of_line(&h, &pf, (live[0], live[1]))
@@ -1560,9 +1454,9 @@ mod tests {
     /// The first fixture hand of the golden tests (crates/theta-api/tests/data/my_hands.txt) as import_hands
     /// gives it: antes 25, blinds 100/200, CO opens to 500, the hero (BB) calls; flop 400 called, turn checked,
     /// the hero bets 1500 on the river and is not called.
-    fn hand() -> Value {
+    fn hand() -> Hand {
         let players: Vec<Value> = ["alpha", "bravo", "charlie", "delta", "echo", "Hero"].iter().map(|n| json!({"name": n, "stack": 8000.0})).collect();
-        json!({
+        of_a_test(json!({
             "site": "pokerstars", "id": "1", "players": players, "hero": 5, "big_blind": 200.0, "small_blind": 100.0, "ante": 25.0, "ante_type": "regular",
             "actions": [
                 {"street": 0, "player": 0, "action": "fold"}, {"street": 0, "player": 1, "action": "fold"},
@@ -1575,7 +1469,7 @@ mod tests {
                 {"street": 3, "player": 5, "action": "raise", "amount": 1500.0, "all_in": false}, {"street": 3, "player": 2, "action": "fold"},
             ],
             "text": "Hero: bets 1500\ncharlie: folds\nUncalled bet (1500) returned to Hero\nHero collected 2000 from pot\n*** SUMMARY ***\n",
-        })
+        }))
     }
 
     /// Who is out of position on the flop, and the positions' names, with a small blind, heads-up and with a dead
@@ -1584,8 +1478,8 @@ mod tests {
     fn the_flop_order_and_the_names_know_a_dead_small_blind() {
         let hand = |n: usize, skip_sb: bool, a: usize, b: usize| {
             let actions: Vec<Value> = (0..n).filter(|&i| i != a && i != b).map(|i| json!({"street": 0, "player": i, "action": "fold"})).collect();
-            json!({"hero": a, "players": vec![json!({"stack": 4000}); n], "big_blind": 100, "small_blind": 50, "ante": 0,
-                   "skip_sb": skip_sb, "board": ["Ks7d2c"], "actions": actions})
+            of_a_test(json!({"hero": a, "players": vec![json!({"stack": 4000}); n], "big_blind": 100, "small_blind": 50, "ante": 0,
+                   "skip_sb": skip_sb, "board": ["Ks7d2c"], "actions": actions}))
         };
         // Four players with a small blind: CO, BTN, SB, BB.
         assert_eq!(two_way_flop(&hand(4, false, 1, 3)), Some((3, 1)), "BB before BTN");
@@ -1607,9 +1501,9 @@ mod tests {
     fn who_posts_the_ante_is_asked_of_the_hand() {
         let hand = |kind: Value, last: f64| {
             let stacks: Vec<Value> = (0..9).map(|i| json!({"stack": if i == 8 { last } else { 3000.0 }})).collect();
-            json!({"hero": 0, "players": stacks, "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": kind, "actions": [], "board": []})
+            of_a_test(json!({"hero": 0, "players": stacks, "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": kind, "actions": [], "board": []}))
         };
-        let sum = |h: &Value| (antes(h).iter().sum::<f64>(), posted(h).iter().sum::<f64>());
+        let sum = |h: &Hand| (antes(h).iter().sum::<f64>(), posted(h).iter().sum::<f64>());
         assert_eq!(sum(&hand(json!("regular"), 3000.0)), (900.0, 1050.0));
         assert_eq!(sum(&hand(json!("bb_blind_first"), 3000.0)), (100.0, 250.0));
         assert_eq!(sum(&hand(json!("bb_ante_first"), 3000.0)), (100.0, 250.0));
@@ -1635,12 +1529,12 @@ mod tests {
         assert_eq!(e["hero_net"], json!(2000.0 + 1500.0 - 2425.0));
         // Half the pot missing is not rake.
         let mut h = hand();
-        h["text"] = json!("Hero collected 1000 from pot\n");
+        h.text = "Hero collected 1000 from pot\n".into();
         let e = ending(&h);
         assert_eq!(e["rake"], Value::Null);
         assert_eq!(e["unexplained"], json!(1050.0));
         // Nothing in the text: the one player left takes the pot, the rake is unknown.
-        h["text"] = json!("");
+        h.text = String::new();
         let e = ending(&h);
         assert_eq!(e["won"][5], json!(2050.0));
         assert_eq!(e["from_text"], false);
@@ -1683,12 +1577,16 @@ mod tests {
         assert!(s.get("turn").is_none());
     }
 
-    /// postflop_node's actions as describe_action writes them (chips of the fixture hand: 200 a big blind).
-    fn tree(sizes: &[(f64, bool)]) -> Vec<Value> {
-        let mut v = vec![json!({"token": "c", "action": "check", "label": "Check"})];
+    fn taken(v: Value) -> Taken {
+        Taken { action: serde_json::from_value(v).unwrap(), frequency: None, ev: None }
+    }
+
+    /// A decision's actions (chips of the fixture hand: 200 a big blind).
+    fn tree(sizes: &[(f64, bool)]) -> Vec<Taken> {
+        let mut v = vec![taken(json!({"token": "c", "action": "check", "label": "Check"}))];
         for &(amount, allin) in sizes {
-            v.push(json!({"token": format!("b{amount}"), "action": "bet", "allin": allin, "amount": amount, "to": 625.0 + amount,
-                          "pct_pot": amount / 2500.0 * 100.0, "label": if allin { format!("All-in {amount}") } else { format!("Bet {amount} ({:.0}%)", amount / 25.0) }}));
+            v.push(taken(json!({"token": format!("b{amount}"), "action": "bet", "allin": allin, "amount": amount, "to": 625.0 + amount,
+                          "pct_pot": amount / 2500.0 * 100.0, "label": if allin { format!("All-in {amount}") } else { format!("Bet {amount} ({:.0}%)", amount / 25.0) }})));
         }
         v
     }
@@ -1698,41 +1596,39 @@ mod tests {
         // The fixture hand's river: the hero bets 1500 (7.5 bb) with 6850 behind in the tree. The smaller tree
         // (over the memory limit) has check and all-in only: the bet is not in it (it used to be graded as the all-in).
         let small = tree(&[(6850.0, true)]);
-        assert_eq!(pick_action("raise", 1500.0, false, &small), None);
+        assert_eq!(pick_action(Does::Raise, 1500.0, false, &small), None);
         // The full tree has a 70% bet: that one.
         let full = tree(&[(1750.0, false), (6850.0, true)]);
-        assert_eq!(pick_action("raise", 1500.0, false, &full), Some(1));
+        assert_eq!(pick_action(Does::Raise, 1500.0, false, &full), Some(1));
         // An all-in is the all-in; a bet of at least half the all-in may be read as it; check, call and fold map.
-        assert_eq!(pick_action("raise", 6850.0, true, &full), Some(2));
-        assert_eq!(pick_action("raise", 5000.0, false, &small), Some(1));
-        assert_eq!(pick_action("raise", 5000.0, false, &full), Some(2));
-        assert_eq!(pick_action("check", 0.0, false, &full), Some(0));
-        assert_eq!(pick_action("call", 625.0, false, &full), None, "no call at a check / bet node");
+        assert_eq!(pick_action(Does::Raise, 6850.0, true, &full), Some(2));
+        assert_eq!(pick_action(Does::Raise, 5000.0, false, &small), Some(1));
+        assert_eq!(pick_action(Does::Raise, 5000.0, false, &full), Some(2));
+        assert_eq!(pick_action(Does::Check, 0.0, false, &full), Some(0));
+        assert_eq!(pick_action(Does::Call, 625.0, false, &full), None, "no call at a check / bet node");
         // The golden hand: 4000 into 4750 with 5775 behind maps to the 50% bet (2375), as before.
-        let flop = vec![json!({"token": "c", "action": "check", "label": "Check"}),
-                        json!({"action": "bet", "allin": false, "amount": 2375.0, "to": 2375.0, "pct_pot": 50.0, "label": "Bet 2375 (50%)"}),
-                        json!({"action": "bet", "allin": true, "amount": 5775.0, "to": 5775.0, "pct_pot": 121.6, "label": "All-in 5775"})];
-        assert_eq!(pick_action("raise", 4000.0, false, &flop), Some(1));
+        let flop = tree(&[(2375.0, false), (5775.0, true)]);
+        assert_eq!(pick_action(Does::Raise, 4000.0, false, &flop), Some(1));
     }
 
     #[test]
     fn labels_are_in_big_blinds() {
         let full = tree(&[(1750.0, false), (6850.0, true)]);
-        assert_eq!(label_bb(&full[0], 200.0), "Check");
-        assert_eq!(label_bb(&full[1], 200.0), "Bet 8.75 bb (70%)");
-        assert_eq!(label_bb(&full[2], 200.0), "All-in 34.3 bb");
-        assert_eq!(label_bb(&json!({"action": "call", "amount": 625.0, "label": "Call 625"}), 200.0), "Call 3.13 bb");
-        assert_eq!(label_bb(&json!({"action": "fold", "label": "Fold"}), 200.0), "Fold");
-        assert_eq!(played_text("raise", false, 1500.0, false, 200.0), "Bet 7.5 bb");
-        assert_eq!(played_text("raise", true, 1200.0, false, 200.0), "Raise 6 bb");
-        assert_eq!(played_text("call", true, 400.0, false, 200.0), "Call 2 bb");
+        assert_eq!(label_bb(&full[0].action, 200.0), "Check");
+        assert_eq!(label_bb(&full[1].action, 200.0), "Bet 8.75 bb (70%)");
+        assert_eq!(label_bb(&full[2].action, 200.0), "All-in 34.3 bb");
+        assert_eq!(label_bb(&taken(json!({"token": "c", "action": "call", "amount": 625.0, "label": "Call 625"})).action, 200.0), "Call 3.13 bb");
+        assert_eq!(label_bb(&taken(json!({"token": "f", "action": "fold", "label": "Fold"})).action, 200.0), "Fold");
+        assert_eq!(played_text(Does::Raise, false, 1500.0, false, 200.0), "Bet 7.5 bb");
+        assert_eq!(played_text(Does::Raise, true, 1200.0, false, 200.0), "Raise 6 bb");
+        assert_eq!(played_text(Does::Call, true, 400.0, false, 200.0), "Call 2 bb");
         assert_eq!(fmt_bb(11.875), "11.9");
         assert_eq!(fmt_bb(2.0), "2");
     }
 
     #[test]
     fn the_replay_says_bet_or_raise_in_big_blinds() {
-        let r = replay_actions(&hand());
+        let r = json!(replay_actions(&hand()));
         let at = |k: usize| (r[k]["verb"].as_str().unwrap().to_string(), r[k]["text"].as_str().unwrap_or("").to_string(), r[k]["chips"].as_str().unwrap_or("").to_string());
         // Preflop the big blind is the first bet: the open is a raise (to 2.5 bb).
         assert_eq!(at(2), ("raise".into(), "raises to 2.5 bb".into(), "raises to 500".into()));
@@ -1751,7 +1647,7 @@ mod tests {
 
     #[test]
     fn a_hand_read_twice_is_kept_once() {
-        let mut v = vec![hand(), hand(), json!({"site": "gg", "id": "1"}), json!({"id": null}), json!({"id": null})];
+        let mut v = vec![hand(), hand(), of_a_test(json!({"site": "gg", "id": "1"})), of_a_test(json!({"id": null})), of_a_test(json!({"id": null}))];
         assert_eq!(dedupe(&mut v), 1);
         assert_eq!(v.len(), 4);
     }

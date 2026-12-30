@@ -61,6 +61,18 @@ impl Compat {
     }
 }
 
+impl crate::choice::Choice for Compat {
+    const ALL: &'static [Self] = &[Compat::Fixed, Compat::Hrc];
+
+    fn name(self) -> &'static str {
+        Compat::name(self)
+    }
+
+    fn unknown(_: &str) -> String {
+        "fixed, or hrc: HRC's own bugs reproduced".into()
+    }
+}
+
 const UNSET: u8 = 0;
 const FIXED: u8 = 1;
 const HRC: u8 = 2;
@@ -100,12 +112,9 @@ pub fn set(mode: Compat) {
     MODE.store(if mode == Compat::Hrc { HRC } else { FIXED }, Ordering::Relaxed);
 }
 
-/// The mode `THETA_COMPAT` asks for: `hrc` (any case) for HRC mode, anything else for fixed.
+/// The mode `THETA_COMPAT` asks for; not set: fixed.
 pub fn from_env() -> Compat {
-    match std::env::var("THETA_COMPAT") {
-        Ok(v) if v.trim().eq_ignore_ascii_case("hrc") => Compat::Hrc,
-        _ => Compat::Fixed,
-    }
+    crate::environment::COMPAT.or(Compat::Fixed)
 }
 
 /// The mode's name, as reported by the programs: `"fixed"` or `"hrc"`.

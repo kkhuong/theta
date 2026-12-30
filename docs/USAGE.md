@@ -538,7 +538,7 @@ back, with the same numbers, the next time their handle is used.
   the player's chips behind becomes all-in (kept once). A number for every street, or `{"flop": 0.65, "turn": 0.65}`;
   off by default. GTO Wizard's library trees use 0.65 on the flop and turn (measured on its turns; its river menus keep
   bigger raises). Not Pio's `allin_threshold` (which looks at the pot left behind). With raises by level and
-  `caps: {"min_bet": 1}` (no-limit's min-raise, which GTO Wizard enforces and Pio's trees do not), theta builds GTO
+  no-limit's smallest raise (on where `big_blind` is given, else `caps: {"min_bet": 1}`; Pio's trees do not have it), theta builds GTO
   Wizard's library turn trees decision for decision.
 - **Bet menus by runout and line** (`runout_bets`, 2026-12-19): GTO Wizard's library trees pick one bet size per
   player per runout and per line (on Ks7d2c4h the BB's river lead is b20, b33, b50, b75 or b100 and the BTN's bet b51,
@@ -693,6 +693,8 @@ back, with the same numbers, the next time their handle is used.
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-preflop's semantics: sizes above
   a cap become the cap, rounded down to a whole `chip_unit`; all-in only within the cap as typed; where the smallest raise is more
   than the stack, all-in for less; a cap below one `chip_unit` is refused; `min_bet` is rounded up to a whole one) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
+  **The smallest bet is one big blind** where `big_blind` (or a cash game) is given, and raises follow no-limit's smallest raise; `min_bet` is for a larger one, or
+  `"none"` for a tree that has to equal PioSolver's. Without `big_blind` there is no smallest bet: name it (docs/reference/solver.md).
 
 - **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
   weaker, so high cards stay in the deck a little more often). Name the folded players' folding ranges and every
@@ -1214,7 +1216,7 @@ one call:
   `chip_unit` (whole chips by default, hundredths where whole chips would move a first-street bet by more than 3 %).
   The all-in is the exact `stack` (before 2026-12-22 a fractional stack built a tree whose all-in was its whole
   chips, 97.5 -> 97; Pio's algorithms still do, with a warning). `allin_threshold` (Pio) and `allin_commit` (GTO
-  Wizard) as above; both look at the size that is played, after `min_bet` and the caps. No-limit's minimum raise is applied only with `caps.min_bet` (Pio's trees allow a raise below it,
+  Wizard) as above; both look at the size that is played, after `min_bet` and the caps. No-limit's smallest bet and raise apply where `big_blind` is given or `caps.min_bet` is (Pio's trees allow less,
   e.g. r33 against a 2x-pot bet raises by less than the bet).
 
 **Study patterns** (`postflop_patterns`): how one spot family plays across flops, made for AI agents that look for
@@ -2390,6 +2392,9 @@ Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.
 
 ## 15. Speed: threads and memory
 
+**Environment variables.** Every `THETA_` variable, with its values and what happens without it: [environment](reference/environment.md). A program
+does not start with a value it cannot read (it says which there are), and tells of a `THETA_` name it does not know.
+
 **One thread setting.** Every parallel part of theta takes its thread count from one place
 (`theta_preflop::resources`): the enumerated and Monte Carlo preflop solvers, end valuation, FGS, DE-ICM, hand reviews,
 hand histories and line statistics, the 2-way postflop kernels, theta-upi and the multiway solver.
@@ -3138,7 +3143,7 @@ highest number anyone has touched. Reference: crates/theta-ledger/README.md.
 Many machines (the Mac, Runpod pods, later Colab and collaborators) make leaf-net training records with no
 collisions and upload them to one Hugging Face dataset. Design and file formats: [datagen/README.md](../datagen/README.md).
 
-- A record is (mix, number). A **mix** is a frozen recipe in `datagen/mixes.json` (draw, payoffs, solve settings,
+- A record is (mix, number). A **mix** is a recipe in `datagen/mixes.json`, frozen once the mix is open (draw, payoffs, solve settings,
   accuracy target); its `sha256` is checked on every load, so an edited recipe is refused and must become a new mix.
   Every mix is `proposed` until the owner opens it. A recipe names the blinds, the ante and who pays it; one that does not is
   refused. Lines of the old generator (`leafnet_data`) are refused by their version.

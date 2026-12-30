@@ -455,7 +455,7 @@ fn compared_at(stack: f64) -> (u32, f64, f64) {
 fn the_gpu_follows_the_same_rule() {
     fixed();
     if !theta_study::spots::gpu_ready() {
-        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no GPU");
+        assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no GPU");
         eprintln!("skipped: no GPU in this build or machine");
         return;
     }

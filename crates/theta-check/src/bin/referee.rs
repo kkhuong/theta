@@ -22,6 +22,7 @@ const TARGET: f32 = 0.005;
 const MAX_ITERS: u32 = 1000;
 
 fn main() {
+    theta_runtime::environment::start();
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 5 {
         eprintln!(
@@ -78,14 +79,9 @@ fn main() {
         // (THETA_MEM_GB, default 10; scripts/referee_par.sh sets it per job). 9 GB uncompressed per flop pushed an 18 GB
         // Mac 12 GB into swap; compressed is about half the size and only slightly less precise.
         let (raw, comp) = g.memory_usage();
-        let budget = std::env::var("THETA_MEM_GB")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(10.0)
+        let budget = theta_runtime::environment::MEM_GB.or(10.0)
             * 1e9;
-        let compress = std::env::var("THETA_COMPRESS")
-            .map(|v| v == "1")
-            .unwrap_or(raw as f64 > budget);
+        let compress = theta_runtime::environment::COMPRESS.or(raw as f64 > budget);
         if (if compress { comp } else { raw }) as f64 > budget {
             eprintln!(
                 "warning: {board} needs {:.1} GB, over the {:.1} GB budget",

@@ -86,11 +86,11 @@ fn now() -> f64 {
 }
 
 fn store_path() -> Option<std::path::PathBuf> {
-    match std::env::var("THETA_REPORT_QUEUE") {
-        Ok(v) if v.eq_ignore_ascii_case("off") => None,
-        Ok(v) if !v.trim().is_empty() => Some(v.into()),
-        _ if theta_runtime::cache::disabled_by_env() => None,
-        _ => theta_runtime::cache::cache_dir().map(|d| d.join("report_queue.json")),
+    match theta_runtime::environment::REPORT_QUEUE.get() {
+        Some(theta_runtime::environment::ReportQueue::Off) => None,
+        Some(theta_runtime::environment::ReportQueue::At(file)) => Some(file),
+        None if theta_runtime::cache::disabled_by_env() => None,
+        None => theta_runtime::cache::cache_dir().map(|d| d.join("report_queue.json")),
     }
 }
 

@@ -199,6 +199,8 @@ operations only and never re-implements solver rules; every API call it makes is
   solve fills it in, a file has it, and one function builds from it. No other code gives a solver its tree, rake, payoffs, bunching or trust: the places that still do are on
   `scripts/setup_places.txt` with the part of the work in which they go, and may only get fewer. A hand before the flop has the same: the list is
   `theta-save/src/inputs.rs`, the function that builds from it `theta-save/src/setup.rs`; a file's hand, which has its tree, is built in `theta-hrc/src/lib.rs`.
+- **One table of environment variables**: `theta_runtime::environment` has a row for every `THETA_` variable (type, values, default, who it is for,
+  when it is read) and is the only place that reads them; a program checks them all at its start. `docs/reference/environment.md` is made from it.
 - **What was cleaned up does not grow back** (the owner, 2026-12-30; check-arch group 14, `scripts/check-repeats.sh`): per crate, the lines that
   read a value by text, compare a choice by text, or write out a list of positions may only get fewer (`scripts/repeats_counts.txt`). New code
   reads a field, matches an enum, asks the one list. After a clean-up run `--lower`; a number that goes up needs its reason in the commit message.

@@ -22,9 +22,13 @@
 pub mod corrections;
 pub mod postflop;
 pub mod preflop;
+pub mod profile;
 pub mod vault;
 
 use crate::Output;
+pub use profile::Profile;
+use profile::{name_of, named, names_of, Act, Evidence, List, Number, Stat};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
@@ -53,28 +57,26 @@ pub const SPOTS: [(&str, &str); 9] = [
 ];
 
 /// The actions of a preflop spot entry; the sizes are optional.
-pub const ACTIONS: [&str; 4] = ["fold", "call", "raise", "allin"];
-pub const SIZES: [(&str, &str); 2] = [("raise_to_bb", "a first raise's size in big blinds"), ("raise_x", "a re-raise as a multiple of the raise it faces")];
+pub const ACTIONS: [Act; 4] = [Act::Fold, Act::Call, Act::Raise, Act::Allin];
+pub const SIZES: [(Act, &str); 2] = [(Act::RaiseToBb, "a first raise's size in big blinds"), (Act::RaiseX, "a re-raise as a multiple of the raise it faces")];
 
 /// Postflop tendencies by street (`flop`, `turn`, `river`, `any`).
-pub const STATS: [(&str, &str); 9] = [
-    ("cbet", "bets when he made the last raise of the street before and nobody has bet yet"),
-    ("lead", "bets first into the player who made the last raise of the street before (donk bet)"),
-    ("stab", "bets when checked to, or first with no aggressor, as the non-aggressor"),
-    ("fold_to_bet", "folds facing a bet"),
-    ("raise_vs_bet", "raises facing a bet"),
-    ("fold_to_raise", "folds facing a raise"),
-    ("reraise", "re-raises facing a raise"),
-    ("bet_size_pct", "usual bet size, % of the pot (bets go to the nearest size of the tree)"),
-    ("raise_size_pct", "usual raise size, % of the pot after calling (default: bet_size_pct)"),
+pub const STATS: [(Stat, &str); 9] = [
+    (Stat::Cbet, "bets when he made the last raise of the street before and nobody has bet yet"),
+    (Stat::Lead, "bets first into the player who made the last raise of the street before (donk bet)"),
+    (Stat::Stab, "bets when checked to, or first with no aggressor, as the non-aggressor"),
+    (Stat::FoldToBet, "folds facing a bet"),
+    (Stat::RaiseVsBet, "raises facing a bet"),
+    (Stat::FoldToRaise, "folds facing a raise"),
+    (Stat::Reraise, "re-raises facing a raise"),
+    (Stat::BetSizePct, "usual bet size, % of the pot (bets go to the nearest size of the tree)"),
+    (Stat::RaiseSizePct, "usual raise size, % of the pot after calling (default: bet_size_pct)"),
 ];
 pub const STREETS: [&str; 4] = ["flop", "turn", "river", "any"];
 
 /// The newest profile file version theta writes: 2 adds `corrections` (raise corrections); a file
 /// without a version is 1 and still loads.
 pub const PROFILE_VERSION: u64 = 2;
-
-pub const EVIDENCE: [&str; 3] = ["measured", "estimated", "equilibrium"];
 
 // ------------------------------------------------------------------ storage
 
@@ -85,8 +87,8 @@ pub fn dir(given: Option<&str>) -> Result<PathBuf, String> {
     if let Some(d) = given.filter(|d| !d.is_empty()) {
         return Ok(PathBuf::from(d));
     }
-    if let Some(p) = std::env::var_os("THETA_MODELS_DIR").filter(|p| !p.is_empty()) {
-        return Ok(PathBuf::from(p));
+    if let Some(p) = theta_runtime::environment::MODELS_DIR.get() {
+        return Ok(p);
     }
     let home = || std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     let base = if cfg!(target_os = "macos") {
@@ -125,7 +127,7 @@ pub fn preset_names() -> Vec<&'static str> {
 }
 
 /// A model by name: a preset or a saved profile.
-pub fn load(name: &str, dir_arg: Option<&str>) -> Result<Value, String> {
+pub fn load(name: &str, dir_arg: Option<&str>) -> Result<Profile, String> {
     if let Some(p) = preset(name) {
         return Ok(p);
     }
@@ -155,252 +157,225 @@ fn list_names(d: &std::path::Path) -> Vec<String> {
 }
 
 /// A model given by name or inline (an object): the normalised profile.
-pub fn resolve(v: &Value, dir_arg: Option<&str>) -> Result<Value, String> {
+pub fn resolve(v: &Value, dir_arg: Option<&str>) -> Result<Profile, String> {
     match v {
         Value::String(name) => load(name, dir_arg),
-        Value::Object(o) => normalize(v, o.get("name").and_then(Value::as_str).unwrap_or("inline")),
+        Value::Object(_) => normalize(v, &given_name(v)),
         _ => Err("a player model is a name or a profile object".into()),
     }
 }
 
-// ------------------------------------------------------------------ the profile
-
-/// One number with its evidence: a bare number is `estimated`.
-pub fn number(v: &Value, what: &str, max: f64) -> Result<Value, String> {
-    let (value, evidence, n) = match v {
-        Value::Number(x) => (x.as_f64().unwrap_or(f64::NAN), "estimated".to_string(), None),
-        Value::Object(o) => {
-            let value = o.get("value").and_then(Value::as_f64).ok_or(format!("{what}: value"))?;
-            let evidence = o.get("evidence").and_then(Value::as_str).unwrap_or("estimated").to_string();
-            let n = o.get("n").and_then(Value::as_u64);
-            (value, evidence, n)
-        }
-        Value::Null => return Ok(Value::Null),
-        _ => return Err(format!("{what}: a number or {{value, evidence, n}}")),
-    };
-    if !(value.is_finite() && (0.0..=max).contains(&value)) {
-        return Err(format!("{what}: {value} is not between 0 and {max}"));
+/// What a profile calls itself.
+fn given_name(profile: &Value) -> String {
+    #[derive(Deserialize)]
+    struct Called {
+        name: String,
     }
-    if !EVIDENCE[..2].contains(&evidence.as_str()) {
-        return Err(format!("{what}: evidence \"{evidence}\" (measured or estimated; leave a number out for equilibrium)"));
-    }
-    if evidence == "measured" && n.is_none() {
-        return Err(format!("{what}: a measured number needs its sample size n"));
-    }
-    let mut out = json!({"value": value, "evidence": evidence});
-    if let Some(n) = n {
-        out["n"] = json!(n);
-    }
-    Ok(out)
+    Called::deserialize(profile).map_or("inline".into(), |c| c.name)
 }
 
+// ------------------------------------------------------------------ the profile
+
+/// The fields of a profile, for what is refused.
+const FIELDS: [&str; 10] = ["name", "description", "kind", "source", "preflop", "postflop", "created", "updated", "version", "corrections"];
+
 /// Checks a profile and writes every number as {value, evidence, n}.
-pub fn normalize(v: &Value, name: &str) -> Result<Value, String> {
-    let o = v.as_object().ok_or("a profile is an object")?;
-    for k in o.keys() {
-        if !["name", "description", "kind", "source", "preflop", "postflop", "created", "updated", "version", "corrections"].contains(&k.as_str()) {
+pub fn normalize(v: &Value, name: &str) -> Result<Profile, String> {
+    #[derive(Deserialize)]
+    struct Given {
+        description: Option<String>,
+        kind: Option<String>,
+        source: Option<Value>,
+        preflop: Option<Value>,
+        postflop: Option<Value>,
+        created: Option<Value>,
+        updated: Option<Value>,
+        version: Option<Value>,
+        corrections: Option<Value>,
+    }
+    for k in v.as_object().ok_or("a profile is an object")?.keys() {
+        if !FIELDS.contains(&k.as_str()) {
             return Err(format!("profile: unknown field \"{k}\""));
         }
     }
+    let given: Given = theta_runtime::words::part(v).map_err(|e| format!("profile: {e}"))?;
     // The file version: 1 (no field) up to theta 2026-12-15; 2 adds raise corrections.
-    let version = o.get("version").map(|v| v.as_u64().ok_or("profile: version is a whole number")).transpose()?.unwrap_or(1);
+    let version = given.version.map(|v| v.as_u64().ok_or("profile: version is a whole number")).transpose()?.unwrap_or(1);
     if version > PROFILE_VERSION {
         return Err(format!("profile: version {version} was written by a newer theta (this one reads up to {PROFILE_VERSION})"));
     }
-    let mut pre = Map::new();
-    if let Some(p) = o.get("preflop").filter(|p| !p.is_null()) {
+    let mut preflop = List::default();
+    if let Some(p) = &given.preflop {
         for (pos, spots) in p.as_object().ok_or("preflop: an object of positions")? {
             if !is_position(pos) {
                 return Err(format!("preflop: position \"{pos}\" ({} or a seat name such as UTG+1)", positions().join(", ")));
             }
-            let mut sp = Map::new();
+            let mut sp = List::default();
             for (spot, acts) in spots.as_object().ok_or(format!("preflop.{pos}: an object of spots"))? {
                 if !SPOTS.iter().any(|s| s.0 == spot) {
                     return Err(format!("preflop.{pos}: spot \"{spot}\" ({})", SPOTS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")));
                 }
-                let mut a = Map::new();
-                let mut total = 0.0;
-                for (act, x) in acts.as_object().ok_or(format!("preflop.{pos}.{spot}: an object of actions"))? {
-                    let what = format!("preflop.{pos}.{spot}.{act}");
-                    let n = if ACTIONS.contains(&act.as_str()) {
-                        number(x, &what, 1.0)?
-                    } else if SIZES.iter().any(|s| s.0 == act) {
-                        number(x, &what, 1000.0)?
-                    } else {
-                        return Err(format!("{what}: not one of {} or {}", ACTIONS.join(", "), SIZES.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")));
-                    };
-                    if ACTIONS.contains(&act.as_str()) {
-                        total += n["value"].as_f64().unwrap_or(0.0);
-                    }
-                    if !n.is_null() {
-                        a.insert(act.clone(), n);
-                    }
-                }
-                if total > 1.0 + 1e-3 {
-                    return Err(format!("preflop.{pos}.{spot}: the frequencies add up to {total:.3}, more than 1"));
-                }
-                if !a.is_empty() {
-                    sp.insert(spot.clone(), Value::Object(a));
+                let entry = entry_of(acts, &format!("preflop.{pos}.{spot}"))?;
+                if !entry.is_empty() {
+                    sp.push(spot.clone(), entry);
                 }
             }
             if !sp.is_empty() {
-                pre.insert(pos.clone(), Value::Object(sp));
+                preflop.push(pos.clone(), sp);
             }
         }
     }
-    let mut post = Map::new();
-    if let Some(p) = o.get("postflop").filter(|p| !p.is_null()) {
+    let mut postflop = List::default();
+    if let Some(p) = &given.postflop {
         for (street, stats) in p.as_object().ok_or("postflop: an object of streets")? {
             if !STREETS.contains(&street.as_str()) {
                 return Err(format!("postflop: street \"{street}\" ({})", STREETS.join(", ")));
             }
-            let mut st = Map::new();
-            let sum = |a: &str, b: &str, m: &Map<String, Value>| -> Result<(), String> {
-                let x = m.get(a).and_then(|v| v["value"].as_f64()).unwrap_or(0.0) + m.get(b).and_then(|v| v["value"].as_f64()).unwrap_or(0.0);
-                if x > 1.0 + 1e-3 {
-                    return Err(format!("postflop.{street}: {a} + {b} = {x:.3}, more than 1"));
-                }
-                Ok(())
-            };
-            for (stat, x) in stats.as_object().ok_or(format!("postflop.{street}: an object of tendencies"))? {
-                let what = format!("postflop.{street}.{stat}");
-                if !STATS.iter().any(|s| s.0 == stat) {
-                    return Err(format!("{what}: not one of {}", STATS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")));
-                }
-                let n = number(x, &what, if stat.ends_with("_pct") { 1000.0 } else { 1.0 })?;
-                if !n.is_null() {
-                    st.insert(stat.clone(), n);
-                }
+            let stats = tendencies_of(stats, &format!("postflop.{street}"))?;
+            if !stats.is_empty() {
+                postflop.push(street.clone(), stats);
             }
-            sum("fold_to_bet", "raise_vs_bet", &st)?;
-            sum("fold_to_raise", "reraise", &st)?;
-            if !st.is_empty() {
-                post.insert(street.clone(), Value::Object(st));
-            }
-        }
-    }
-    let mut out = json!({
-        "name": name,
-        "description": o.get("description").and_then(Value::as_str).unwrap_or(""),
-        "kind": o.get("kind").and_then(Value::as_str).unwrap_or("custom"),
-        "preflop": pre,
-        "postflop": post,
-    });
-    for k in ["source", "created", "updated"] {
-        if let Some(x) = o.get(k).filter(|x| !x.is_null()) {
-            out[k] = x.clone();
         }
     }
     // Raise corrections (version 2). A profile without them is written as before (no version field).
-    if let Some(c) = o.get("corrections").filter(|c| !c.is_null()) {
-        let c = corrections::normalize(c)?;
-        if c.as_object().is_some_and(|m| !m.is_empty()) {
-            out["version"] = json!(PROFILE_VERSION);
-            out["corrections"] = c;
+    let corrections = given.corrections.as_ref().map(corrections::normalize).transpose()?.filter(|c| !c.is_empty());
+    Ok(Profile {
+        name: name.into(), description: given.description.unwrap_or_default(), kind: given.kind.unwrap_or("custom".into()), preflop, postflop,
+        source: given.source, created: given.created, updated: given.updated, version: corrections.as_ref().map(|_| PROFILE_VERSION), corrections,
+    })
+}
+
+/// The numbers of one spot.
+fn entry_of(acts: &Value, at: &str) -> Result<List<Act, Number>, String> {
+    let mut entry = List::default();
+    let mut total = 0.0;
+    for (act, x) in acts.as_object().ok_or(format!("{at}: an object of actions"))? {
+        let what = format!("{at}.{act}");
+        let Some(act) = named::<Act>(act) else {
+            return Err(format!("{what}: not one of {} or {}", names_of(ACTIONS), names_of(SIZES.map(|s| s.0))));
+        };
+        let share = ACTIONS.contains(&act);
+        if let Some(n) = Number::read(x, &what, if share { 1.0 } else { 1000.0 })? {
+            total += if share { n.value } else { 0.0 };
+            entry.push(act, n);
+        }
+    }
+    if total > 1.0 + 1e-3 {
+        return Err(format!("{at}: the frequencies add up to {total:.3}, more than 1"));
+    }
+    Ok(entry)
+}
+
+/// The numbers of one street.
+fn tendencies_of(stats: &Value, at: &str) -> Result<List<Stat, Number>, String> {
+    let mut out = List::default();
+    for (stat, x) in stats.as_object().ok_or(format!("{at}: an object of tendencies"))? {
+        let what = format!("{at}.{stat}");
+        let stat: Stat = named(stat).ok_or_else(|| format!("{what}: not one of {}", names_of(STATS.map(|s| s.0))))?;
+        if let Some(n) = Number::read(x, &what, if stat.is_size() { 1000.0 } else { 1.0 })? {
+            out.push(stat, n);
+        }
+    }
+    for (a, b) in [(Stat::FoldToBet, Stat::RaiseVsBet), (Stat::FoldToRaise, Stat::Reraise)] {
+        let x: f64 = [a, b].iter().filter_map(|s| out.of(s)).map(|n: &Number| n.value).sum();
+        if x > 1.0 + 1e-3 {
+            return Err(format!("{at}: {} + {} = {x:.3}, more than 1", name_of(a), name_of(b)));
         }
     }
     Ok(out)
 }
 
 /// How many numbers of each evidence a profile has.
-pub fn evidence_counts(p: &Value) -> Value {
-    let mut c = [0usize; 2];
-    let mut n_total = 0u64;
-    let mut walk = |m: &Value| {
-        for v in m.as_object().into_iter().flat_map(|o| o.values()) {
-            for x in v.as_object().into_iter().flat_map(|o| o.values()) {
-                // preflop: position -> spot -> action; postflop: street -> stat
-                if x.get("value").is_some() {
-                    if x["evidence"] == "measured" {
-                        c[0] += 1;
-                        n_total += x["n"].as_u64().unwrap_or(0);
-                    } else {
-                        c[1] += 1;
-                    }
-                } else {
-                    for y in x.as_object().into_iter().flat_map(|o| o.values()) {
-                        if y["evidence"] == "measured" {
-                            c[0] += 1;
-                            n_total += y["n"].as_u64().unwrap_or(0);
-                        } else {
-                            c[1] += 1;
-                        }
-                    }
-                }
-            }
-        }
-    };
-    walk(&p["preflop"]);
-    walk(&p["postflop"]);
-    json!({"measured": c[0], "estimated": c[1], "measured_samples": n_total})
+#[derive(Serialize, Default)]
+pub struct Counted {
+    pub measured: usize,
+    pub estimated: usize,
+    pub measured_samples: u64,
 }
 
-/// A number of a profile: its value and evidence, `None` when the profile has none.
-pub fn value(x: &Value) -> Option<(f64, String, Option<u64>)> {
-    let v = x.get("value")?.as_f64()?;
-    Some((v, x["evidence"].as_str().unwrap_or("estimated").to_string(), x["n"].as_u64()))
+pub fn evidence_counts(p: &Profile) -> Counted {
+    let mut c = Counted::default();
+    let preflop = p.preflop.0.iter().flat_map(|(_, spots)| &spots.0).flat_map(|(_, acts)| &acts.0).map(|x| &x.1);
+    for x in preflop.chain(p.postflop.0.iter().flat_map(|(_, stats)| &stats.0).map(|x| &x.1)) {
+        match x.evidence {
+            Evidence::Measured => {
+                c.measured += 1;
+                c.measured_samples += x.n.unwrap_or(0);
+            }
+            Evidence::Estimated => c.estimated += 1,
+        }
+    }
+    c
 }
 
 // ------------------------------------------------------------------ presets
 
+/// The `kind` of the built-in ones, and what their numbers are.
+const PRESET: &str = "preset";
+const NOT_MEASURED: &str = "estimated, typical values; not measured";
+
 /// Generic player types. Estimated, typical values (not measured); the station / nit / maniac /
 /// reg shape follows the player types GTOpen measured on 2009 25-50NL cash data
 /// (docs/player_types.md), simplified to four types and adjusted for tournament play.
-pub fn preset(name: &str) -> Option<Value> {
-    let e = |x: f64| json!({"value": x, "evidence": "estimated"});
-    let spot = |fold: f64, call: f64, raise: f64| json!({"fold": e(fold), "call": e(call), "raise": e(raise)});
+pub fn preset(name: &str) -> Option<Profile> {
+    let e = Number::estimated;
+    let spot = |fold: f64, call: f64, raise: f64| List(vec![(Act::Fold, e(fold)), (Act::Call, e(call)), (Act::Raise, e(raise))]);
+    fn list<T>(of: Vec<(&str, T)>) -> List<String, T> {
+        List(of.into_iter().map(|(name, x)| (name.to_string(), x)).collect())
+    }
     let post = |cbet: f64, lead: f64, stab: f64, ftb: f64, rvb: f64, ftr: f64, rr: f64, size: f64| {
-        json!({"any": {"cbet": e(cbet), "lead": e(lead), "stab": e(stab), "fold_to_bet": e(ftb), "raise_vs_bet": e(rvb),
-                       "fold_to_raise": e(ftr), "reraise": e(rr), "bet_size_pct": e(size)}})
+        list(vec![("any", List(vec![(Stat::Cbet, e(cbet)), (Stat::Lead, e(lead)), (Stat::Stab, e(stab)), (Stat::FoldToBet, e(ftb)), (Stat::RaiseVsBet, e(rvb)),
+                                    (Stat::FoldToRaise, e(ftr)), (Stat::Reraise, e(rr)), (Stat::BetSizePct, e(size))]))])
     };
     let (description, preflop, postflop) = match name {
         "station" => (
             "Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
-            json!({
-                "any": {"rfi": spot(0.70, 0.18, 0.12), "vs_limp": spot(0.45, 0.45, 0.10), "vs_open": spot(0.55, 0.40, 0.05),
-                        "cold_vs_3bet": spot(0.80, 0.17, 0.03), "vs_3bet": spot(0.35, 0.57, 0.08), "vs_4bet": spot(0.30, 0.60, 0.10),
-                        "limp_vs_raise": spot(0.35, 0.60, 0.05), "call_vs_raise": spot(0.40, 0.55, 0.05)},
-                "BB": {"vs_open": spot(0.35, 0.60, 0.05)}
-            }),
+            list(vec![
+                ("any", list(vec![("rfi", spot(0.70, 0.18, 0.12)), ("vs_limp", spot(0.45, 0.45, 0.10)), ("vs_open", spot(0.55, 0.40, 0.05)),
+                        ("cold_vs_3bet", spot(0.80, 0.17, 0.03)), ("vs_3bet", spot(0.35, 0.57, 0.08)), ("vs_4bet", spot(0.30, 0.60, 0.10)),
+                        ("limp_vs_raise", spot(0.35, 0.60, 0.05)), ("call_vs_raise", spot(0.40, 0.55, 0.05))])),
+                ("BB", list(vec![("vs_open", spot(0.35, 0.60, 0.05))]))
+            ]),
             post(0.55, 0.15, 0.35, 0.33, 0.05, 0.30, 0.02, 50.0),
         ),
         "nit" => (
             "Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
-            json!({
-                "EP": {"rfi": spot(0.92, 0.0, 0.08)}, "LJ": {"rfi": spot(0.90, 0.0, 0.10)}, "HJ": {"rfi": spot(0.88, 0.0, 0.12)},
-                "CO": {"rfi": spot(0.85, 0.0, 0.15)}, "BTN": {"rfi": spot(0.80, 0.0, 0.20)}, "SB": {"rfi": spot(0.84, 0.04, 0.12)},
-                "any": {"vs_limp": spot(0.80, 0.08, 0.12), "vs_open": spot(0.92, 0.05, 0.03), "cold_vs_3bet": spot(0.97, 0.01, 0.02),
-                        "vs_3bet": spot(0.55, 0.30, 0.15), "vs_4bet": spot(0.40, 0.25, 0.35), "limp_vs_raise": spot(0.58, 0.32, 0.10),
-                        "call_vs_raise": spot(0.70, 0.22, 0.08)},
-                "BB": {"vs_open": spot(0.75, 0.21, 0.04)}
-            }),
+            list(vec![
+                ("EP", list(vec![("rfi", spot(0.92, 0.0, 0.08))])), ("LJ", list(vec![("rfi", spot(0.90, 0.0, 0.10))])), ("HJ", list(vec![("rfi", spot(0.88, 0.0, 0.12))])),
+                ("CO", list(vec![("rfi", spot(0.85, 0.0, 0.15))])), ("BTN", list(vec![("rfi", spot(0.80, 0.0, 0.20))])), ("SB", list(vec![("rfi", spot(0.84, 0.04, 0.12))])),
+                ("any", list(vec![("vs_limp", spot(0.80, 0.08, 0.12)), ("vs_open", spot(0.92, 0.05, 0.03)), ("cold_vs_3bet", spot(0.97, 0.01, 0.02)),
+                        ("vs_3bet", spot(0.55, 0.30, 0.15)), ("vs_4bet", spot(0.40, 0.25, 0.35)), ("limp_vs_raise", spot(0.58, 0.32, 0.10)),
+                        ("call_vs_raise", spot(0.70, 0.22, 0.08))])),
+                ("BB", list(vec![("vs_open", spot(0.75, 0.21, 0.04))]))
+            ]),
             post(0.70, 0.05, 0.25, 0.70, 0.04, 0.80, 0.05, 60.0),
         ),
         "maniac" => (
             "Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
-            json!({
-                "any": {"rfi": spot(0.45, 0.15, 0.40), "vs_limp": spot(0.40, 0.25, 0.35), "vs_open": spot(0.45, 0.25, 0.30),
-                        "cold_vs_3bet": spot(0.70, 0.12, 0.18), "vs_3bet": spot(0.30, 0.35, 0.35), "vs_4bet": spot(0.30, 0.30, 0.40),
-                        "limp_vs_raise": spot(0.40, 0.35, 0.25), "call_vs_raise": spot(0.40, 0.35, 0.25)}
-            }),
+            list(vec![
+                ("any", list(vec![("rfi", spot(0.45, 0.15, 0.40)), ("vs_limp", spot(0.40, 0.25, 0.35)), ("vs_open", spot(0.45, 0.25, 0.30)),
+                        ("cold_vs_3bet", spot(0.70, 0.12, 0.18)), ("vs_3bet", spot(0.30, 0.35, 0.35)), ("vs_4bet", spot(0.30, 0.30, 0.40)),
+                        ("limp_vs_raise", spot(0.40, 0.35, 0.25)), ("call_vs_raise", spot(0.40, 0.35, 0.25))]))
+            ]),
             post(0.85, 0.35, 0.65, 0.40, 0.20, 0.35, 0.15, 85.0),
         ),
         "reg" => (
             "Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
-            json!({
-                "EP": {"rfi": spot(0.85, 0.0, 0.15)}, "LJ": {"rfi": spot(0.82, 0.0, 0.18)}, "HJ": {"rfi": spot(0.78, 0.0, 0.22)},
-                "CO": {"rfi": spot(0.72, 0.0, 0.28)}, "BTN": {"rfi": spot(0.55, 0.0, 0.45)}, "SB": {"rfi": spot(0.55, 0.10, 0.35)},
-                "any": {"vs_limp": spot(0.70, 0.08, 0.22), "vs_open": spot(0.82, 0.10, 0.08), "cold_vs_3bet": spot(0.94, 0.02, 0.04),
-                        "vs_3bet": spot(0.55, 0.30, 0.15), "vs_4bet": spot(0.45, 0.25, 0.30), "limp_vs_raise": spot(0.55, 0.35, 0.10),
-                        "call_vs_raise": spot(0.65, 0.27, 0.08)},
-                "BB": {"vs_open": spot(0.50, 0.40, 0.10), "vs_limp": spot(0.0, 0.75, 0.25)}
-            }),
+            list(vec![
+                ("EP", list(vec![("rfi", spot(0.85, 0.0, 0.15))])), ("LJ", list(vec![("rfi", spot(0.82, 0.0, 0.18))])), ("HJ", list(vec![("rfi", spot(0.78, 0.0, 0.22))])),
+                ("CO", list(vec![("rfi", spot(0.72, 0.0, 0.28))])), ("BTN", list(vec![("rfi", spot(0.55, 0.0, 0.45))])), ("SB", list(vec![("rfi", spot(0.55, 0.10, 0.35))])),
+                ("any", list(vec![("vs_limp", spot(0.70, 0.08, 0.22)), ("vs_open", spot(0.82, 0.10, 0.08)), ("cold_vs_3bet", spot(0.94, 0.02, 0.04)),
+                        ("vs_3bet", spot(0.55, 0.30, 0.15)), ("vs_4bet", spot(0.45, 0.25, 0.30)), ("limp_vs_raise", spot(0.55, 0.35, 0.10)),
+                        ("call_vs_raise", spot(0.65, 0.27, 0.08))])),
+                ("BB", list(vec![("vs_open", spot(0.50, 0.40, 0.10)), ("vs_limp", spot(0.0, 0.75, 0.25))]))
+            ]),
             post(0.60, 0.08, 0.40, 0.48, 0.09, 0.55, 0.06, 55.0),
         ),
         _ => return None,
     };
-    Some(json!({"name": name, "description": description, "kind": "preset", "preflop": preflop, "postflop": postflop,
-                "source": {"preset": "estimated, typical values; not measured"}}))
+    Some(Profile {
+        name: name.into(), description: description.into(), kind: PRESET.into(), preflop, postflop, source: Some(json!({"preset": NOT_MEASURED})), created: None, updated: None, version: None, corrections: None,
+    })
 }
 
 // ------------------------------------------------------------------ operations' work
@@ -415,7 +390,7 @@ pub fn inline(name: &str, args: &Value) -> Result<Value, String> {
         if let Some(seats) = m.get_mut("seats").and_then(Value::as_object_mut) {
             for (_, v) in seats.iter_mut() {
                 if v.is_string() {
-                    *v = load(v.as_str().unwrap_or(""), dir.as_deref())?;
+                    *v = json!(load(v.as_str().unwrap_or(""), dir.as_deref())?);
                 }
             }
         }
@@ -436,7 +411,7 @@ pub fn inline(name: &str, args: &Value) -> Result<Value, String> {
             if let Some(v) = a.get_mut("villain_model").filter(|v| v.is_object()) {
                 let dir = v.get("dir").and_then(Value::as_str).map(str::to_string);
                 if let Some(m) = v.get_mut("model").filter(|m| m.is_string()) {
-                    *m = load(m.as_str().unwrap_or(""), dir.as_deref())?;
+                    *m = json!(load(m.as_str().unwrap_or(""), dir.as_deref())?);
                 }
             }
         }
@@ -445,16 +420,24 @@ pub fn inline(name: &str, args: &Value) -> Result<Value, String> {
     Ok(a)
 }
 
-/// Refuses a profile without a number in `part` ("preflop" or "postflop"): it would nodelock nothing, and the answer would pass for one
+/// Refuses a profile without a number for `part` of the hand: it would nodelock nothing, and the answer would pass for one
 /// against the model.
-pub fn must_play(profile: &Value, part: &str) -> Result<(), String> {
-    fn any(v: &Value) -> bool {
-        v.get("value").is_some_and(Value::is_number) || v.as_object().is_some_and(|m| m.values().any(any))
+pub fn must_play(profile: &Profile, part: Part) -> Result<(), String> {
+    // (A profile keeps no empty entry.)
+    let (word, none) = match part {
+        Part::Preflop => ("preflop", profile.preflop.is_empty()),
+        Part::Postflop => ("postflop", profile.postflop.is_empty()),
+    };
+    if none {
+        return Err(format!("the player model \"{}\" has no {word} number: nothing to nodelock", profile.name));
     }
-    if any(&profile[part]) {
-        return Ok(());
-    }
-    Err(format!("the player model \"{}\" has no {part} number: nothing to nodelock", profile["name"].as_str().unwrap_or("inline")))
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+pub enum Part {
+    Preflop,
+    Postflop,
 }
 
 /// What a file calls a player model without a name. (And every model in a report's file.)
@@ -482,9 +465,10 @@ pub fn for_a_file(model: &Value) -> Value {
     let mut streets = Map::new();
     for street in STREETS {
         // (A plain number too: a file's own model, read again.)
-        let of = |stat: &str| {
-            let x = &model["postflop"][street][stat];
-            Some((stat.to_string(), json!(x.as_f64().or_else(|| x["value"].as_f64())?)))
+        let of = |stat: Stat| {
+            let stat = name_of(stat);
+            let x = Number::read(&model["postflop"][street][&stat], &stat, f64::MAX).ok()??;
+            Some((stat, json!(x.value)))
         };
         let stats: Map<String, Value> = STATS.iter().filter_map(|s| of(s.0)).collect();
         if !stats.is_empty() {
@@ -517,12 +501,32 @@ pub fn answers_for_a_file(v: &mut Value) {
     }
 }
 
-fn dir_arg(args: &Value) -> Option<&str> {
-    args.get("dir").and_then(Value::as_str)
+/// The arguments of the operations on models; each takes its own of them ([`only`]).
+#[derive(Deserialize)]
+struct Args {
+    name: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    profile: Option<Value>,
+    #[serde(default)]
+    overwrite: Option<bool>,
+    dir: Option<String>,
 }
 
-fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
-    args.get(key).and_then(Value::as_str).ok_or(format!("missing field `{key}` (a name)"))
+impl Args {
+    fn read(args: &Value, keys: &[&str]) -> Result<Args, String> {
+        only(args, keys)?;
+        crate::parse(args)
+    }
+
+    fn dir(&self) -> Option<&str> {
+        self.dir.as_deref()
+    }
+}
+
+/// The name given under `key`.
+fn must<'a>(given: &'a Option<String>, key: &str) -> Result<&'a str, String> {
+    given.as_deref().ok_or(format!("missing field `{key}` (a name)"))
 }
 
 pub fn only(args: &Value, keys: &[&str]) -> Result<(), String> {
@@ -534,32 +538,33 @@ pub fn only(args: &Value, keys: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-fn summary(p: &Value) -> Value {
-    json!({"name": p["name"], "kind": p["kind"], "description": p["description"], "evidence": evidence_counts(p),
-           "positions": p["preflop"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
-           "streets": p["postflop"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
-           "source": p.get("source").cloned().unwrap_or(Value::Null),
-           "corrections": if p.get("corrections").is_some() { corrections::counts(p) } else { Value::Null }})
+fn corrections_of(p: &Profile) -> Option<corrections::Counted> {
+    p.corrections.as_ref().map(corrections::counts)
+}
+
+fn summary(p: &Profile) -> Value {
+    json!({"name": p.name, "kind": p.kind, "description": p.description, "evidence": evidence_counts(p),
+           "positions": p.preflop.names().collect::<Vec<_>>(), "streets": p.postflop.names().collect::<Vec<_>>(),
+           "source": p.source, "corrections": corrections_of(p)})
 }
 
 pub fn list_op(args: &Value) -> Result<Output, String> {
-    only(args, &["dir"])?;
-    let d = dir(dir_arg(args))?;
-    let mut models: Vec<Value> = preset_names().into_iter().filter_map(preset).map(|p| summary(&p)).collect();
+    let a = Args::read(args, &["dir"])?;
+    let d = dir(a.dir())?;
+    let mut models: Vec<Profile> = preset_names().into_iter().filter_map(preset).collect();
     let mut bad = Vec::new();
     for name in list_names(&d) {
-        match load(&name, dir_arg(args)) {
-            Ok(p) => models.push(summary(&p)),
+        match load(&name, a.dir()) {
+            Ok(p) => models.push(p),
             Err(e) => bad.push(json!({"name": name, "error": e})),
         }
     }
-    let text = models
-        .iter()
-        .map(|m| format!("{:<20} {:<7} {} measured, {} estimated  {}", m["name"].as_str().unwrap_or(""), m["kind"].as_str().unwrap_or(""),
-                         m["evidence"]["measured"], m["evidence"]["estimated"], m["description"].as_str().unwrap_or("")))
-        .collect::<Vec<_>>()
-        .join("\n");
-    Ok(Output { json: json!({"dir": d, "models": models, "unreadable": bad}), text })
+    let line = |m: &Profile| {
+        let c = evidence_counts(m);
+        format!("{:<20} {:<7} {} measured, {} estimated  {}", m.name, m.kind, c.measured, c.estimated, m.description)
+    };
+    let text = models.iter().map(line).collect::<Vec<_>>().join("\n");
+    Ok(Output { json: json!({"dir": d, "models": models.iter().map(summary).collect::<Vec<_>>(), "unreadable": bad}), text })
 }
 
 fn vocabulary() -> Value {
@@ -578,35 +583,29 @@ fn vocabulary() -> Value {
 }
 
 pub fn get_op(args: &Value) -> Result<Output, String> {
-    only(args, &["name", "dir"])?;
-    let name = str_arg(args, "name")?;
-    let p = load(name, dir_arg(args))?;
-    let mut text = format!("{} ({}): {}\n", name, p["kind"].as_str().unwrap_or(""), p["description"].as_str().unwrap_or(""));
-    let fmt = |x: &Value| match value(x) {
-        Some((v, e, n)) if e == "measured" => format!("{:.1}% (n={})", v * 100.0, n.unwrap_or(0)),
-        Some((v, _, _)) => format!("{:.1}% (est.)", v * 100.0),
-        None => "-".into(),
+    let a = Args::read(args, &["name", "dir"])?;
+    let name = must(&a.name, "name")?;
+    let p = load(name, a.dir())?;
+    let mut text = format!("{name} ({}): {}\n", p.kind, p.description);
+    let share = |x: &Number| match x.evidence {
+        Evidence::Measured => format!("{:.1}% (n={})", x.value * 100.0, x.n.unwrap_or(0)),
+        Evidence::Estimated => format!("{:.1}% (est.)", x.value * 100.0),
     };
-    for (pos, spots) in p["preflop"].as_object().into_iter().flatten() {
-        for (spot, acts) in spots.as_object().into_iter().flatten() {
-            let line: Vec<String> = acts.as_object().into_iter().flatten().map(|(a, x)| {
-                if a.starts_with("raise_") { format!("{a} {}", x["value"]) } else { format!("{a} {}", fmt(x)) }
-            }).collect();
-            text.push_str(&format!("  {pos:<4} {spot:<14} {}\n", line.join(", ")));
+    for (pos, spots) in &p.preflop.0 {
+        for (spot, acts) in &spots.0 {
+            let one = |(a, x): &(Act, Number)| format!("{} {}", name_of(a), if ACTIONS.contains(a) { share(x) } else { json!(x.value).to_string() });
+            text.push_str(&format!("  {pos:<4} {spot:<14} {}\n", acts.0.iter().map(one).collect::<Vec<_>>().join(", ")));
         }
     }
-    for (street, stats) in p["postflop"].as_object().into_iter().flatten() {
-        let line: Vec<String> = stats.as_object().into_iter().flatten().map(|(a, x)| {
-            if a.ends_with("_pct") { format!("{a} {:.0}", x["value"].as_f64().unwrap_or(0.0)) } else { format!("{a} {}", fmt(x)) }
-        }).collect();
-        text.push_str(&format!("  {street:<5} {}\n", line.join(", ")));
+    for (street, stats) in &p.postflop.0 {
+        let one = |(s, x): &(Stat, Number)| format!("{} {}", name_of(s), if s.is_size() { format!("{:.0}", x.value) } else { share(x) });
+        text.push_str(&format!("  {street:<5} {}\n", stats.0.iter().map(one).collect::<Vec<_>>().join(", ")));
     }
-    if p.get("corrections").is_some() {
-        let c = corrections::counts(&p);
-        text.push_str(&format!("  raise corrections: {} situations, {} cells ({} measured), {} hand rows\n", c["tables"], c["cells"], c["measured_cells"], c["hand_rows"]));
+    let corrections = corrections_of(&p);
+    if let Some(c) = &corrections {
+        text.push_str(&format!("  raise corrections: {} situations, {} cells ({} measured), {} hand rows\n", c.tables, c.cells, c.measured_cells, c.hand_rows));
     }
-    let corr = if p.get("corrections").is_some() { corrections::counts(&p) } else { Value::Null };
-    Ok(Output { json: json!({"profile": p, "evidence": evidence_counts(&p), "corrections": corr, "vocabulary": vocabulary()}), text: text.trim_end().into() })
+    Ok(Output { json: json!({"profile": p, "evidence": evidence_counts(&p), "corrections": corrections, "vocabulary": vocabulary()}), text: text.trim_end().into() })
 }
 
 fn now() -> String {
@@ -626,68 +625,84 @@ fn now() -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
 }
 
-/// Writes a profile (normalised) under `name`.
-pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>) -> Result<(PathBuf, Value), String> {
-    check_name(name)?;
-    if preset(name).is_some() {
-        return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset: save under another name (model_copy from {name})")));
+/// Where a model of the name may be written.
+struct Place<'a> {
+    name: &'a str,
+    dir: PathBuf,
+    path: PathBuf,
+    existed: bool,
+}
+
+impl Place<'_> {
+    fn of<'a>(name: &'a str, overwrite: bool, dir_arg: Option<&str>) -> Result<Place<'a>, String> {
+        check_name(name)?;
+        if preset(name).is_some() {
+            return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset: save under another name (model_copy from {name})")));
+        }
+        let dir = dir(dir_arg)?;
+        let path = file_of(&dir, name);
+        let existed = path.exists();
+        if existed && !overwrite {
+            return Err(format!("a model \"{name}\" exists: overwrite true to replace it"));
+        }
+        Ok(Place { name, dir, path, existed })
     }
-    let d = dir(dir_arg)?;
-    let path = file_of(&d, name);
-    let existed = path.exists();
-    if existed && !overwrite {
-        return Err(format!("a model \"{name}\" exists: overwrite true to replace it"));
+
+    /// Writes `p` there, with the day it was first saved. Returns what the file says.
+    fn write(&self, mut p: Profile) -> Result<Value, String> {
+        #[derive(Deserialize)]
+        struct Saved {
+            created: Option<Value>,
+        }
+        p.name = self.name.into();
+        if p.kind == PRESET {
+            p.kind = "custom".into();
+        }
+        let before = if self.existed { std::fs::read_to_string(&self.path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).and_then(|s| s.created) } else { None };
+        let created = before.or(p.created.clone()).unwrap_or_else(|| json!(now()));
+        let mut said = json!(p);
+        said["created"] = created;
+        said["updated"] = json!(now());
+        std::fs::create_dir_all(&self.dir).map_err(|e| format!("{}: {e}", self.dir.display()))?;
+        let text = serde_json::to_string_pretty(&said).map_err(|e| e.to_string())?;
+        theta_runtime::files::write_whole(&self.path, text + "\n").map_err(|e| format!("{}: {e}", self.path.display()))?;
+        Ok(said)
     }
-    let mut p = normalize(profile, name)?;
-    if p["kind"] == "preset" {
-        p["kind"] = json!("custom");
-    }
-    let created = if existed {
-        std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("created").cloned())
-    } else {
-        None
-    };
-    p["created"] = created.or_else(|| profile.get("created").cloned()).filter(|c| !c.is_null()).unwrap_or_else(|| json!(now()));
-    p["updated"] = json!(now());
-    std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
-    let text = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
-    theta_runtime::files::write_whole(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok((path, p))
 }
 
 pub fn save_op(args: &Value) -> Result<Output, String> {
-    only(args, &["name", "profile", "overwrite", "dir"])?;
-    let name = str_arg(args, "name")?;
-    let profile = args.get("profile").ok_or("missing field `profile` (an object)")?;
-    let overwrite = args.get("overwrite").and_then(Value::as_bool).unwrap_or(false);
-    let (path, p) = save(name, profile, overwrite, dir_arg(args))?;
+    let a = Args::read(args, &["name", "profile", "overwrite", "dir"])?;
+    let name = must(&a.name, "name")?;
+    let profile = a.profile.as_ref().ok_or("missing field `profile` (an object)")?;
+    let place = Place::of(name, a.overwrite.unwrap_or(false), a.dir())?;
+    let p = normalize(profile, name)?;
     let ev = evidence_counts(&p);
-    Ok(Output { text: format!("saved {name} ({} measured, {} estimated numbers) to {}", ev["measured"], ev["estimated"], path.display()),
-                json: json!({"saved": name, "path": path, "profile": p, "evidence": ev}) })
+    let said = place.write(p)?;
+    Ok(Output { text: format!("saved {name} ({} measured, {} estimated numbers) to {}", ev.measured, ev.estimated, place.path.display()),
+                json: json!({"saved": name, "path": place.path, "profile": said, "evidence": ev}) })
 }
 
 pub fn copy_op(args: &Value) -> Result<Output, String> {
-    only(args, &["from", "to", "overwrite", "dir"])?;
-    let from = str_arg(args, "from")?;
-    let to = str_arg(args, "to")?;
-    let mut p = load(from, dir_arg(args))?;
-    if p["kind"] == "preset" {
-        p["kind"] = json!("custom");
-        p["source"] = json!({"copied_from": from, "preset": "estimated, typical values; not measured"});
+    let a = Args::read(args, &["from", "to", "overwrite", "dir"])?;
+    let (from, to) = (must(&a.from, "from")?, must(&a.to, "to")?);
+    let mut p = load(from, a.dir())?;
+    if p.kind == PRESET {
+        p.source = Some(json!({"copied_from": from, "preset": NOT_MEASURED}));
     }
-    p.as_object_mut().map(|o| o.remove("created"));
-    let (path, p) = save(to, &p, args.get("overwrite").and_then(Value::as_bool).unwrap_or(false), dir_arg(args))?;
-    Ok(Output { text: format!("copied {from} to {to} ({})", path.display()), json: json!({"saved": to, "path": path, "profile": p}) })
+    p.created = None;
+    let place = Place::of(to, a.overwrite.unwrap_or(false), a.dir())?;
+    let said = place.write(p)?;
+    Ok(Output { text: format!("copied {from} to {to} ({})", place.path.display()), json: json!({"saved": to, "path": place.path, "profile": said}) })
 }
 
 pub fn delete_op(args: &Value) -> Result<Output, String> {
-    only(args, &["name", "dir"])?;
-    let name = str_arg(args, "name")?;
+    let a = Args::read(args, &["name", "dir"])?;
+    let name = must(&a.name, "name")?;
     if preset(name).is_some() {
         return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset and cannot be deleted")));
     }
     check_name(name)?;
-    let path = file_of(&dir(dir_arg(args))?, name);
+    let path = file_of(&dir(a.dir())?, name);
     std::fs::remove_file(&path).map_err(|_| format!("no saved model \"{name}\""))?;
     Ok(Output { text: format!("deleted {name}"), json: json!({"deleted": name, "path": path}) })
 }
@@ -711,16 +726,16 @@ mod tests {
         // A version 1 file (W27's VAULT model, no version field) loads and is written back unchanged in form.
         let v1: Value = serde_json::from_str(include_str!("../../../../results/models_2026-12-15/e5_vault_population.json")).unwrap();
         let p = normalize(&v1["profile"], "v1").unwrap();
-        assert!(p.get("version").is_none() && p.get("corrections").is_none());
+        assert!(p.version.is_none() && p.corrections.is_none());
         // Version 2 with corrections round-trips; a newer version is refused with a clear message.
         let n = |x: f64| json!({"value": x, "evidence": "measured", "n": 30});
         let v2 = json!({"version": 2, "preflop": {"BB": {"vs_open": {"fold": n(0.6), "call": n(0.4)}}},
                         "corrections": {"BB": {"vs_open": {"base": {"fold": n(0.6), "call": n(0.4)},
                                                            "cells": [{"raiser": "BTN", "fold": n(0.5), "call": n(0.5)}]}}}});
         let p = normalize(&v2, "v2").unwrap();
-        assert_eq!(p["version"], 2);
-        assert_eq!(p["corrections"]["BB"]["vs_open"]["cells"][0]["size"], "*");
-        assert_eq!(normalize(&p, "v2").unwrap(), p);
+        assert_eq!(p.version, Some(2));
+        assert_eq!(json!(p)["corrections"]["BB"]["vs_open"]["cells"][0]["size"], "*");
+        assert_eq!(normalize(&json!(p), "v2").unwrap(), p);
         let mut v3 = v2.clone();
         v3["version"] = json!(3);
         assert!(normalize(&v3, "v3").unwrap_err().contains("newer theta"));
@@ -731,12 +746,28 @@ mod tests {
         }
     }
 
+    /// A name nobody knows, anywhere in a profile, and a value of another kind are refused with their place.
+    #[test]
+    fn a_misspelled_name_or_another_kind_is_refused() {
+        let n = json!({"value": 0.5, "evidence": "measured", "n": 30});
+        let right = json!({"description": "d", "kind": "custom", "preflop": {"BB": {"vs_open": {"fold": n, "call": 0.4}}}, "postflop": {"flop": {"cbet": n, "bet_size_pct": 50}},
+                           "corrections": {"BB": {"vs_open": {"base": {"fold": n}, "cells": [{"raiser": "BTN", "fold": n}], "hands": [{"hand": "pair", "fold": n}], "hands_base": {"fold": n}}}}});
+        normalize(&right, "m").unwrap();
+        theta_runtime::words::each_wrong(&right, &mut |at, what, v| {
+            if matches!(what, "unknown" | "of another kind") {
+                assert!(normalize(v, "m").is_err(), "{at} {what}: {v}");
+            }
+        });
+        let e = normalize(&json!({"postflop": {"any": {"stab": {"value": 0.5, "evidnce": "measured", "n": 9}}}}), "m").unwrap_err();
+        assert!(e.starts_with("postflop.any.stab: ") && e.contains("evidnce"), "{e}");
+    }
+
     #[test]
     fn presets_are_valid() {
         for name in preset_names() {
             let p = preset(name).unwrap();
-            normalize(&p, name).unwrap();
-            assert_eq!(evidence_counts(&p)["measured"], 0);
+            assert_eq!(normalize(&json!(p), name).unwrap(), p);
+            assert_eq!(evidence_counts(&p).measured, 0);
         }
     }
 }

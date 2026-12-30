@@ -86,7 +86,7 @@ type Jobs = Registry<u64, Job>;
 fn jobs() -> &'static Jobs {
     static JOBS: OnceLock<&'static Jobs> = OnceLock::new();
     JOBS.get_or_init(|| {
-        let keep = std::time::Duration::from_secs(registry::setting("JOBS_KEEP_S", 3600));
+        let keep = std::time::Duration::from_secs(registry::setting(&theta_runtime::environment::JOBS_KEEP_S, 3600));
         Registry::new("api.jobs", Limits { idle: Some(keep), ..Default::default() })
             .in_use(|job: &Job| job.outcome.lock().unwrap().is_none())
             .global()

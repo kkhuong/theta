@@ -933,8 +933,8 @@ type Reports = Registry<String, Value>;
 fn cache() -> &'static Reports {
     static C: OnceLock<&'static Reports> = OnceLock::new();
     C.get_or_init(|| {
-        let entries = registry::setting("REPORT_CACHE", 64).max(1) as usize;
-        let mb = registry::setting("REPORT_CACHE_MB", 256);
+        let entries = registry::setting(&theta_runtime::environment::REPORT_CACHE, 64).max(1) as usize;
+        let mb = registry::setting(&theta_runtime::environment::REPORT_CACHE_MB, 256);
         Registry::new("study.reports", Limits { max_entries: entries, max_bytes: mb << 20, idle: None }).global()
     })
 }
@@ -1080,6 +1080,8 @@ fn report_spot(a: &ReportArgs) -> Result<Value, String> {
     if !lead.trim().is_empty() {
         with_lead_raise(&mut spot["bets"], lead.trim());
     }
+    // (Here already, so that the report says it.)
+    crate::spots::min_bet::fill(&mut spot)?;
     Ok(spot)
 }
 
@@ -1604,7 +1606,7 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
     model_player(vm).map_err(|e| format!("villain_model: {e}"))?;
     crate::models::postflop::Fit::parse(&vm["fit"]).map_err(|e| format!("villain_model: {e}"))?;
     let profile = crate::models::resolve(vm.get("model").unwrap_or(&Value::Null), vm.get("dir").and_then(Value::as_str));
-    profile.and_then(|p| crate::models::must_play(&p, "postflop")).map_err(|e| format!("villain_model: {e}"))?;
+    profile.and_then(|p| crate::models::must_play(&p, crate::models::Part::Postflop)).map_err(|e| format!("villain_model: {e}"))?;
     if let Some(who) = vm.get("aggressor").and_then(Value::as_str).filter(|x| *x != "none") {
         crate::models::postflop::player_index(who).map_err(|_| format!("villain_model: aggressor \"{who}\": oop, ip or none"))?;
     }
@@ -1706,7 +1708,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if all < 4 || cores < 4 {
         return refuse(format!("{all} threads: too few to give the GPU worker its own"));
     }
-    let gpu_threads = std::env::var("THETA_BATCH_GPU_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&t| t > 0).unwrap_or(2);
+    let gpu_threads = theta_runtime::environment::BATCH_GPU_THREADS.count().unwrap_or(2);
     // Memory: the first flop stands for all (the estimate counts the tree, nothing is built).
     let mut e = solve_args(&flops[0].0, "study-report-plan");
     e["estimate_only"] = json!(true);

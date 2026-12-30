@@ -42,7 +42,9 @@ const NARROW3: [&str; 3] = [
 
 /// The board of `BOARD` or `BOARD@X`.
 fn parse_board(text: &str) -> Result<Vec<u8>, String> {
-    theta_postflop::cards::parse_board(text.split('@').next().unwrap_or(text))
+    Ok(theta_postflop::cards::parse_board(
+        text.split('@').next().unwrap_or(text),
+    )?)
 }
 
 /// The X of `BOARD@X` on the command line: pots behind.

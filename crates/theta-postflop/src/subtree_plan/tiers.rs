@@ -128,9 +128,7 @@ impl Tree<'_> {
 
 /// `THETA_GPU_TIERS=T,F` (tuning): the most terminals of a unit and the most cost of an upper walk.
 pub fn forced() -> Option<(usize, usize)> {
-    let v = std::env::var("THETA_GPU_TIERS").ok()?;
-    let (t, f) = v.split_once(',')?;
-    Some((t.trim().parse().ok()?, f.trim().parse().ok()?))
+    theta_runtime::environment::GPU_TIERS.get()
 }
 
 /// The cut with the least estimated time a pass on a device that runs `par` workgroups side by side at full speed, or

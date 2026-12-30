@@ -198,7 +198,7 @@ fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool,
 /// The GPU's error, where a run that asked for it ended on the CPU for one: it broke, or had no memory. (A tree the kernel does not take is a
 /// refusal: the CPU's for good.)
 fn gpu_failure(ran: &Value) -> Option<String> {
-    let note = ran["note"].as_str().filter(|n| theta_runtime::gpu_fault::is_no_memory(n));
+    let note = ran["note"].as_str().filter(|n| theta_runtime::gpu_fault::says_no_memory(n));
     ran["failure"].as_str().or(note).map(String::from)
 }
 
@@ -765,7 +765,7 @@ mod tests {
     fn every_run_of_a_race_starts_from_nothing() {
         let s = Session::new(Profile::Default, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);
         let mut devices = vec!["cpu"];
-        if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") && crate::postflop::gpu_ready() {
+        if theta_runtime::environment::GPU_TEST.on() && crate::postflop::gpu_ready() {
             devices.push("gpu");
         }
         let river = |c: &ClassSpot| c.work != Work::Multiway && c.args["board"].as_str().is_some_and(|b| b.len() == 10);
@@ -848,7 +848,7 @@ mod tests {
     /// the CPU, 3-way too, where the timed solves are too short to settle; a path far behind has one run and says so.
     #[test]
     fn a_race_decides_and_the_devices_agree() {
-        if !std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") || !crate::postflop::gpu_ready() {
+        if !theta_runtime::environment::GPU_TEST.on() || !crate::postflop::gpu_ready() {
             return;
         }
         let mut s = Session::new(Profile::Default, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);
@@ -879,7 +879,7 @@ mod tests {
         assert_eq!(ran(json!({"device": "cpu", "note": "why", "failure": "lost"})).as_deref(), Some("lost"));
         assert!(ran(json!({"device": "cpu", "note": format!("solved on the CPU: CubeCL: {NO_MEMORY} (24 bytes)"), "failure": null})).is_some());
         assert_eq!(ran(json!({"device": "cpu", "note": "storage 16bit is not on this kernel", "failure": null})), None, "a refusal");
-        if !std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") || !crate::postflop::gpu_ready() {
+        if !theta_runtime::environment::GPU_TEST.on() || !crate::postflop::gpu_ready() {
             return;
         }
         let mut s = Session::new(Profile::Default, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);

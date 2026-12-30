@@ -48,7 +48,7 @@ import { POSITIONS } from './positions.js';
 import { payoutSection } from './payoutform.js';
 import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
-import { keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
+import { hasMinBet, keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
 import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { asksAnte, isTournament } from './payouts.js';
@@ -151,7 +151,7 @@ export function postflopPage() {
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, disabled: !!f.treePreset, onInput: (v) => { f.cap = v; save(); } })),
         amountField(f, 'Max bet', f.maxBet, (v) => { f.maxBet = v ?? ''; save(); }, { min: 0, hint: 'live cap; blank: none', step: 1 }),
         amountField(f, 'Bet step', f.increment, (v) => { f.increment = v ?? ''; save(); }, { min: 0, hint: 'blank: any size', step: 0.5 }),
-        amountField(f, 'Min bet', f.minBet, (v) => { f.minBet = v ?? ''; save(); }, { min: 0, hint: 'blank: none', step: 1 }),
+        hasMinBet(f) ? amountField(f, 'Min bet', f.minBet, (v) => { f.minBet = v ?? ''; save(); }, { min: 0, hint: 'blank: the game\'s own', step: 1 }) : null,
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }

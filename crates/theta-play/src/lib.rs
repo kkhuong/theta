@@ -78,7 +78,7 @@ type Locks = Registry<String, Arc<Mutex<()>>>;
 fn locks() -> &'static Locks {
     static R: OnceLock<&'static Locks> = OnceLock::new();
     R.get_or_init(|| {
-        let idle = std::time::Duration::from_secs(registry::setting("PLAY_LOCK_IDLE_S", 600));
+        let idle = std::time::Duration::from_secs(registry::setting(&theta_runtime::environment::PLAY_LOCK_IDLE_S, 600));
         Registry::new(
             "play.locks",
             Limits {

@@ -1972,7 +1972,7 @@ fn put_tiles(client: &Client, src: &Handle, m: usize, dst: &Handle, len: usize, 
 /// The game's f32 rows into `bufs` (regrets, sums; `entries` floats each, the sums only with sums), one chunk of at
 /// most `chunk` bytes at a time, each written and waited for before the next is built. A chunk of zeros (a new game's
 /// every one: gigabytes on a real flop) is written by the device itself. The rows are read and copied on every core.
-fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2], entries: usize, chunk: usize) -> Result<(), String> {
+fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2], entries: usize, chunk: usize) -> Result<(), DeviceError> {
     use rayon::prelude::*;
     let per = (chunk / 4).max(1);
     let rows = rows_of(plan, game);
@@ -2011,20 +2011,12 @@ fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2]
     Ok(())
 }
 
-pub(crate) use theta_runtime::cubecl_device::device_error;
+pub(crate) use theta_runtime::cubecl_device::{device_error, no_panic};
+use theta_runtime::gpu_fault::DeviceError;
 #[cfg(not(target_os = "macos"))] // no wgpu in a Mac build
 pub use theta_runtime::cubecl_device::wgpu_client_minimal;
 use theta_runtime::cubecl_memory::{self, GivesBack};
 pub use theta_runtime::cubecl_device::{client, device, runtimes, CubeBuf, DeviceInfo};
-
-/// `f`, a panic of the CubeCL runtime (some report a lost device or a failed allocation so) returned as an error. The
-/// solver is not used again after one (`gpu_kernel::GpuRun::failed`).
-fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-        Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
-    })
-}
 
 /// Polls a future that the runtimes resolve without an executor.
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
@@ -2068,16 +2060,16 @@ impl CubeclSolver {
     /// Everything else is refused with the reason (`support::refusal`).
     pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
         // A runtime may panic on a buffer it cannot make: an error here, so that the CPU solves.
-        cubecl_memory::once_more(&client, || no_panic(|| Self::with_options(client.clone(), game, None)))
+        Ok(cubecl_memory::once_more(&client, || no_panic(|| Self::with_options(client.clone(), game, None)))?)
     }
 
     /// `new` with an explicit unit target.
-    pub fn with_options(client: Client, game: &mut Game, units: Option<usize>) -> Result<Self, String> {
+    pub fn with_options(client: Client, game: &mut Game, units: Option<usize>) -> Result<Self, DeviceError> {
         Self::with_variant(client, game, units, Variant::default())
     }
 
     /// `with_options` with the kernel's variant chosen (tests, A/Bs); `Variant::default()` reads the environment.
-    pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
+    pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, DeviceError> {
         // First, so that a set-up that fails gives back what it made.
         let back = GivesBack::new(&client);
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
@@ -2090,9 +2082,9 @@ impl CubeclSolver {
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
         if max_tg < 32 {
-            return Err(format!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more"));
+            return Err(format!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more").into());
         }
-        let asked = variant.threads.or_else(|| std::env::var("THETA_CUBECL_TG").ok().and_then(|v| v.parse().ok()));
+        let asked = variant.threads.or_else(|| theta_runtime::environment::CUBECL_TG.get().map(|n| n as usize));
         // Few units wait on one another's memory reads: a thread a hand and `visit`. Many keep every multiprocessor busy:
         // `flat` with two hands a thread, half the threads and so twice the workgroups side by side ([`BUSY`]).
         let par = parallel(&client);
@@ -2104,18 +2096,18 @@ impl CubeclSolver {
         };
         let hpt = maxh.div_ceil(max_tg);
         if hpt > 4 {
-            return Err(format!("CubeCL: {max_tg} threads per cube is too few for {maxh} hands"));
+            return Err(format!("CubeCL: {max_tg} threads per cube is too few for {maxh} hands").into());
         }
         let tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let parts = (tg / 52).max(1);
         let hw = &props.hardware;
-        let plane = variant.plane.unwrap_or_else(|| std::env::var("THETA_CUBECL_PLANE").is_ok_and(|v| v == "1")) && hw.plane_size_min == 32 && hw.plane_size_max == 32;
+        let plane = variant.plane.unwrap_or_else(|| theta_runtime::environment::CUBECL_PLANE.on()) && hw.plane_size_min == 32 && hw.plane_size_max == 32;
         let wg_limit = variant.wg_limit.map_or(props.hardware.max_shared_memory_size, |w| w.min(props.hardware.max_shared_memory_size));
         // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
         // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
         // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (the owner's rule: GPU changes ship on by
         // default only when measured better); the bits are the same either way, with workgroup memory poisoned too (tests).
-        let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1"));
+        let cache = variant.cache.unwrap_or_else(|| theta_runtime::environment::CUBECL_CACHE.on());
         let per_node = if cache { 48 } else { 0 };
         // Rows as long as the workgroup is wide: one kernel for every range of that size (`PlanOptions::row`). Not where only
         // the exact length leaves room for the split sums.
@@ -2133,10 +2125,10 @@ impl CubeclSolver {
             crate::gpu_df_cube::df_refusal(&client).map(|why| format!("f32 terminal sums: {why}"))
         };
         let split = sums_note.is_none();
-        let nb = if workgroup_bytes(maxh, tg, 2, parts, split, mirrors) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        let nb = if workgroup_bytes(maxh, tg, 2, parts, split, mirrors) + 128 * per_node <= wg_limit && theta_runtime::environment::GPU_SUBTREE_NB.get() != Some(1) { 2 } else { 1 };
         let need = workgroup_bytes(maxh, tg, nb, parts, split, mirrors);
         if need > wg_limit {
-            return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"));
+            return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}").into());
         }
         // 16 bytes of slack per cached array (the allocator's alignment).
         let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
@@ -2146,7 +2138,7 @@ impl CubeclSolver {
         #[cfg(test)]
         let plan = tests::tampered(plan);
         debug_assert_eq!(plan.maxh, maxh);
-        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy, |v| v == "1"));
+        let flat = variant.flat.unwrap_or_else(|| theta_runtime::environment::CUBECL_FLAT.or(busy));
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
@@ -2175,7 +2167,7 @@ impl CubeclSolver {
         // a write past a buffer lands in the next one (results/no_wgsl_2026-12-24).
         subtree_plan::index32("the plan's table", tab.len())?;
         check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
-        let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
+        let want_unchecked = variant.unchecked.unwrap_or_else(|| theta_runtime::environment::CUBECL_UNCHECKED.on());
         // The split sums always take the checked launch: no test compares the two launches there (`setup::check` proves their
         // second halves' places).
         if want_unchecked && shape.split {
@@ -2184,7 +2176,7 @@ impl CubeclSolver {
         let unchecked = want_unchecked && !shape.split;
         let page = client.properties().memory.max_page_size;
         if 4 * mats.len() as u64 > page {
-            return Err(format!("CubeCL: the bunching weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000));
+            return Err(format!("CubeCL: the bunching weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000).into());
         }
         let entries = plan.entries.max(1);
         let ssum_len = if li { 4 } else { entries };
@@ -2198,7 +2190,10 @@ impl CubeclSolver {
         let ssum = if li { client.create_from_slice(&bytes_f32(&[0.0; 4])) } else { client.empty(4 * entries) };
         // A buffer the device has no room for shows at the first wait after it: here, or at the end of the set-up.
         let need = need >> 20;
-        let why = |e: String| if e.contains("not enough memory") { format!("{e}; this game needs about {need} MB there") } else { e };
+        let why = |e| match e {
+            DeviceError::NoMemory(_) => e.and(&format!("; this game needs about {need} MB there")),
+            other => other,
+        };
         upload_rows(&client, &plan, game, [&regrets, &ssum], entries, variant.chunk.unwrap_or(CHUNK)).map_err(why)?;
         let vrow = client.create_from_slice(&bytes_f32(&vec![0f32; vrow_len]));
         let (fp8_len, sc8_len, bmat_len) = (fp8.len(), sc8.len(), mats.len());
@@ -2285,7 +2280,7 @@ impl CubeclSolver {
             }
             block_on(self.client.sync()).map_err(|e| device_error(&e))?;
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
-                return Err(format!("CubeCL: {INJECTED}"));
+                return Err(format!("CubeCL: {INJECTED}").into());
             }
             if self.shape.probe != 0 {
                 return Ok(());
@@ -2294,8 +2289,9 @@ impl CubeclSolver {
             // broke is in it too (a sum or product with NaN is NaN), but for lines no hand reaches, where no walk is read.
             let at = self.plan.nodes[0].vslot as usize * self.shape.maxh;
             let b = self.read(&span(&self.vrow, at, self.plan.n[1] as usize, self.vrow_len))?;
-            written(&floats(&b), "the root's values")
+            Ok(written(&floats(&b), "the root's values")?)
         })
+        .map_err(String::from)
     }
 
     fn launch(&mut self, count: u32) {
@@ -2384,17 +2380,17 @@ impl CubeclSolver {
 
     /// The regrets, sums and iteration count back into `game`.
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
-        no_panic(|| self.read_back(game))
+        Ok(no_panic(|| self.read_back(game))?)
     }
 
     /// One buffer's bytes (CubeCL's read; the device's error, if any, as a string).
-    fn read(&self, h: &Handle) -> Result<impl std::ops::Deref<Target = [u8]>, String> {
+    fn read(&self, h: &Handle) -> Result<impl std::ops::Deref<Target = [u8]>, DeviceError> {
         self.client.read_one(h.clone()).map_err(|e| device_error(&e))
     }
 
     /// The f32 rows (the regrets and / or the sums) chunk by chunk (`CHUNK`), straight from the device into the game's
     /// rows: no whole-tree host copy.
-    fn read_rows(&self, game: &mut Game, regrets: bool, sums: bool) -> Result<(), String> {
+    fn read_rows(&self, game: &mut Game, regrets: bool, sums: bool) -> Result<(), DeviceError> {
         use rayon::prelude::*;
         game.unpark_last_iterate();
         let total = self.plan.entries.max(1);
@@ -2411,7 +2407,7 @@ impl CubeclSolver {
                 let b = self.read(&span(h, lo, n, total))?;
                 let got = floats(&b);
                 if got.len() != n {
-                    return Err(format!("CubeCL: read {} floats of a chunk of {n}", got.len()));
+                    return Err(format!("CubeCL: read {} floats of a chunk of {n}", got.len()).into());
                 }
                 let range = rows_in(&rows, lo, n);
                 rows[range].par_iter_mut().for_each(|(off, r, s)| {
@@ -2426,7 +2422,7 @@ impl CubeclSolver {
         Ok(())
     }
 
-    fn read_back(&self, game: &mut Game) -> Result<(), String> {
+    fn read_back(&self, game: &mut Game) -> Result<(), DeviceError> {
         self.read_rows(game, true, !self.plan.li)?;
         if !self.plan.sc8.is_empty() {
             let wb = self.read(&self.fp8)?;
@@ -2463,6 +2459,7 @@ impl CubeclSolver {
             game.iteration = self.iteration;
             Ok(())
         })
+        .map_err(String::from)
     }
 
     pub fn finish(self, game: &mut Game) -> Result<(), String> {

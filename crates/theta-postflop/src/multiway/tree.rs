@@ -16,7 +16,7 @@
 //! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
 use super::scratch::Buf;
-use crate::betting_rules::{act, most_wagers, new_street, next_to_act, Chips, Limits, Play, Seat, Turn, Wagers};
+use crate::betting_rules::{act, most_wagers, new_street, next_to_act, plays_differ, Chips, Limits, Play, Seat, Turn, Wagers};
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use std::ops::Deref;
 use crate::cards::Card;
@@ -109,6 +109,19 @@ impl TreeConfig {
             no_call: None,
         }
     }
+}
+
+/// As `crate::tree::smallest_bet_matters`.
+pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
+    let mut without = cfg.clone();
+    without.caps.min_bet = None;
+    cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).any(|street| {
+        let menu = |p: usize, bets: u32| {
+            let m = &cfg.menus[p][street];
+            (if bets == 0 { &m.bet[..] } else { &m.raise[..] }, m.allin)
+        };
+        plays_differ(cfg, [&cfg.limits(), &without.limits()], &cfg.stacks, cfg.pot, &menu)
+    })
 }
 
 impl Chips<i64> for TreeConfig {
@@ -305,8 +318,7 @@ pub fn stochastic_rounding() -> bool {
     if m != 255 {
         return m == 1;
     }
-    let off = matches!(std::env::var("THETA_MULTIWAY_STOCHASTIC").ok().as_deref().map(str::trim), Some("0") | Some("off") | Some("false"));
-    let on = !off;
+    let on = theta_runtime::environment::MULTIWAY_STOCHASTIC.or(true);
     STOCHASTIC.store(on as u8, std::sync::atomic::Ordering::Relaxed);
     on
 }
@@ -997,7 +1009,7 @@ mod packed_rounding_tests {
     /// On by default: `store` rounds as the 2-way rows unless `THETA_MULTIWAY_STOCHASTIC` turns it off.
     #[test]
     fn store_rounds_stochastically_by_default() {
-        if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_some() {
+        if theta_runtime::environment::MULTIWAY_STOCHASTIC.get().is_some() {
             return;
         }
         assert!(super::stochastic_rounding());

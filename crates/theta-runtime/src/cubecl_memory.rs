@@ -10,7 +10,7 @@
 //! says it has no memory. Buffers that something still holds (a running solve's on another thread, a finished one's) are not
 //! given back: CubeCL frees pages that nothing holds. Native Metal kernels do not come here: their buffers are the system's.
 
-use crate::gpu_fault::is_no_memory;
+use crate::gpu_fault::DeviceError;
 use cubecl::prelude::Client;
 
 /// What this process has taken of the device's memory, over all of CubeCL's streams.
@@ -100,9 +100,9 @@ pub fn make_room(client: &Client, need: u64) {
 
 /// `run`, which leaves nothing behind when it fails; when the device has no memory for it, all free pages go back and it is tried once
 /// more. The second error stands.
-pub fn once_more<T>(client: &Client, mut run: impl FnMut() -> Result<T, String>) -> Result<T, String> {
+pub fn once_more<T>(client: &Client, mut run: impl FnMut() -> Result<T, DeviceError>) -> Result<T, DeviceError> {
     match run() {
-        Err(e) if is_no_memory(&e) => {
+        Err(DeviceError::NoMemory(_)) => {
             give_back(client, 0);
             run()
         }
@@ -114,12 +114,11 @@ pub fn once_more<T>(client: &Client, mut run: impl FnMut() -> Result<T, String>)
 mod tests {
     use super::*;
     use crate::cubecl_device::{device, CubeBuf};
-    use crate::gpu_fault::NO_MEMORY;
 
     fn dev() -> Option<Client> {
         match device() {
             Ok((c, _)) => Some(c),
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}"),
+            Err(e) if crate::environment::GPU_TEST.on() => panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}"),
             Err(_) => None,
         }
     }
@@ -161,17 +160,18 @@ mod tests {
         make_room(&c, limit + 1);
         assert!(held(&c).free() < 24 << 20, "{:?}", held(&c));
         // No memory: once more, with the pages back; the second answer stands. Another error is not tried again.
-        for (error, runs, ends) in [(NO_MEMORY, 2, Ok(7)), ("lost", 1, Err("lost".to_string()))] {
+        let (full, lost) = (DeviceError::no_memory("0 bytes left"), DeviceError::from("lost"));
+        for (error, runs, ends) in [(&full, 2, Ok(7)), (&lost, 1, Err(lost.clone()))] {
             leave();
             let mut free = Vec::new();
             let got = once_more(&c, || {
                 free.push(held(&c).free());
-                if free.len() == 1 { Err(error.to_string()) } else { Ok(7) }
+                if free.len() == 1 { Err(error.clone()) } else { Ok(7) }
             });
             assert_eq!((got, free.len()), (ends, runs));
             assert!(free[0] > 24 << 20 && free.get(1).is_none_or(|f| *f < 24 << 20), "{free:?}");
         }
-        assert_eq!(once_more(&c, || Err::<(), _>(NO_MEMORY.to_string())), Err(NO_MEMORY.to_string()));
+        assert_eq!(once_more(&c, || Err::<(), _>(full.clone())), Err(full.clone()));
         assert_eq!(held_one.read_u32(&c, 1000).unwrap(), (0..1000).map(|i| i * 3).collect::<Vec<u32>>());
     }
 }

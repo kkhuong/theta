@@ -26,7 +26,7 @@ pub enum Level {
 
 impl Level {
     pub fn parse(s: &str) -> Option<Level> {
-        [Level::Quick, Level::Default, Level::Thorough].into_iter().find(|l| l.name() == s)
+        crate::choice::Choice::read(s).ok()
     }
     pub fn name(self) -> &'static str {
         match self {
@@ -42,6 +42,18 @@ impl Level {
             Level::Default => "theta tune",
             Level::Thorough => "theta tune --thorough",
         }
+    }
+}
+
+impl crate::choice::Choice for Level {
+    const ALL: &'static [Self] = &[Level::Quick, Level::Default, Level::Thorough];
+
+    fn name(self) -> &'static str {
+        Level::name(self)
+    }
+
+    fn unknown(_: &str) -> String {
+        "quick, default or thorough".into()
     }
 }
 

@@ -64,12 +64,6 @@ pub(crate) fn grain_of_call(args: &Value) -> Grain {
     read().unwrap_or_default()
 }
 
-/// The same by the call's amounts alone, whatever its big blind (`theta_study::spots::icm::grain_of_amounts`).
-pub(crate) fn grain_of_amounts(args: &Value) -> Grain {
-    let read = || Call::read(args).and_then(|c| amounts(&c, &c.equity()?));
-    read().map_or(Grain::ONE, |a| theta_study::equity::grain_of(&a, None, theta_preflop::compat::mode()))
-}
-
 pub struct Parsed {
     pub cfg: TreeConfig,
     pub ranges: Vec<Vec<f32>>,
@@ -433,6 +427,9 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "nodes": nodes,
             "lines": lines,
         });
+        if let Some(x) = parsed.cfg.caps.min_bet {
+            out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
+        }
         let mut warnings = suits::with_apart(parsed.warnings.clone(), &g);
         // (Under a tournament model a solve has no target.)
         if low_memory && solves && parsed.chip_ev && target > 0.0 && gain.iter().any(|x| 100.0 * x / pot > target) {
@@ -688,7 +685,7 @@ pub fn schema() -> Value {
             "round_to": {"type": "number", "default": 1, "description": "bet totals rounded to this many chips"},
             "caps": {"type": "object", "properties": {
                 "max_bet": {"type": "number"}, "max_bet_total": {"type": "number"},
-                "max_raises_per_street": {"type": "integer"}, "bet_increment": {"type": "number"}, "min_bet": {"type": "number"}}},
+                "max_raises_per_street": {"type": "integer"}, "bet_increment": {"type": "number"}, "min_bet": theta_study::spots::min_bet::schema()}},
             "rake": {"type": "object", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
             "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | satellite | fgs, payouts, bounty, other_stacks, seats, seat_value, depth, ...}"},
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},

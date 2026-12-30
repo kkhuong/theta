@@ -1,7 +1,7 @@
 //! The leaf-net data fleet (theta/datagen/README.md): many machines make leaf-net training records with no
 //! collisions and upload them to one Hugging Face dataset.
 //!
-//! - [`mixes`]: frozen recipes (`theta/datagen/mixes.json`); [`blocks`]: who makes which numbers
+//! - [`mixes`]: recipes, frozen once a mix is open (`theta/datagen/mixes.json`); [`blocks`]: who makes which numbers
 //!   (`theta/datagen/blocks.json`) and the reserved test ranges.
 //! - [`draw`]: spot number -> spot, integers only (the same spot on every chip); [`draw_v3`]: int-v3, the tournament
 //!   around the spot (stage, field, live/online, table, ladder, stacks; datagen/README.md); [`draw_v4`]: int-v4, any number

@@ -99,14 +99,9 @@ pub fn sweep_all() {
     }
 }
 
-/// A limit setting `name` (upper case, e.g. `OPEN_SOLVES_MB`): `THETA_<NAME>`, else the tuning file's
-/// `limits.<name in lower case>`, else `default`. A value that is not a whole number is ignored.
-pub fn setting(name: &str, default: u64) -> u64 {
-    std::env::var(format!("THETA_{name}"))
-        .ok()
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .or_else(|| crate::tuning::limit(&name.to_ascii_lowercase()))
-        .unwrap_or(default)
+/// The limit a variable sets, else the tuning file's `limits` (`THETA_OPEN_SOLVES_MB` is `open_solves_mb` there), else `default`.
+pub fn setting(var: &crate::environment::Var<u64>, default: u64) -> u64 {
+    var.get().or_else(|| crate::tuning::limit(&var.name.trim_start_matches("THETA_").to_ascii_lowercase())).unwrap_or(default)
 }
 
 /// `share` of this machine's memory in MB (at least `floor_mb`; `floor_mb` when it is unknown).
@@ -475,9 +470,10 @@ mod tests {
 
     #[test]
     fn settings_from_the_environment() {
-        std::env::set_var("THETA_REGISTRY_TEST_LIMIT", "7");
-        assert_eq!(setting("REGISTRY_TEST_LIMIT", 3), 7);
-        assert_eq!(setting("REGISTRY_TEST_OTHER", 3), 3);
+        use crate::environment::{PLAY_BLUEPRINTS, PLAY_LOCK_IDLE_S};
+        std::env::set_var(PLAY_BLUEPRINTS.name, "7");
+        assert_eq!(setting(&PLAY_BLUEPRINTS, 3), 7);
+        assert_eq!(setting(&PLAY_LOCK_IDLE_S, 3), 3);
         assert!(memory_share_mb(0.25, 64) >= 64);
     }
 }

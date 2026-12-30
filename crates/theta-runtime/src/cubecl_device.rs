@@ -4,7 +4,7 @@
 //! its driver starts, CubeCL's native Metal runtime where built, else its wgpu runtime on a device Theta requests itself, with
 //! the adapter rule [`pick_adapter`]), and [`CubeBuf`], a device buffer of four-byte words with its length.
 
-use crate::gpu_fault::{guard_holds, GUARD, GUARD_WORD};
+use crate::gpu_fault::{guard_holds, DeviceError, GUARD, GUARD_WORD};
 /// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'
 /// `client` constructor is that trait's.
 pub use cubecl::__private::Runtime;
@@ -232,8 +232,8 @@ fn wgpu_client_and_note() -> Result<(Client, Option<String>), String> {
     // Linux has no second API to ask: the cards on the PCI bus that no Vulkan adapter is.
     let listed: Vec<(u32, u32)> = all.iter().map(|a| a.get_info()).map(|i| (i.vendor, i.device)).collect();
     described.extend(cards_not_listed(&crate::sysinfo::pci_cards(), &listed));
-    let want = std::env::var("THETA_GPU_ADAPTER").ok();
-    let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
+    let want = crate::environment::GPU_ADAPTER.get();
+    let fallback = crate::environment::GPU_FALLBACK.on();
     let ((device, queue), pick, note) = first_usable(&described, want.as_deref(), fallback, |i| {
         let name = &described[i].0;
         if name.contains("SwiftShader") {
@@ -375,7 +375,7 @@ impl CubeBuf {
     pub fn read_guarded(
         client: &Client,
         buffers: &[(&str, &CubeBuf, usize)],
-    ) -> Result<Vec<Vec<u32>>, String> {
+    ) -> Result<Vec<Vec<u32>>, DeviceError> {
         let mut handles = Vec::new();
         for (_, b, n) in buffers {
             let (n, all) = ((*n).min(b.len), b.len + b.guard);
@@ -420,7 +420,7 @@ impl CubeBuf {
     }
 
     /// The whole buffer, as f32.
-    pub fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
+    pub fn read_f32(&self, client: &Client) -> Result<Vec<f32>, DeviceError> {
         let bytes = client
             .read_one(self.h.clone().offset_end(4 * self.guard as u64))
             .map_err(|e| device_error(&e))?;
@@ -433,7 +433,7 @@ impl CubeBuf {
     }
 
     /// The first `n` words of the buffer (a read copies `n` words, not the whole buffer), as u32.
-    pub fn read_u32(&self, client: &Client, n: usize) -> Result<Vec<u32>, String> {
+    pub fn read_u32(&self, client: &Client, n: usize) -> Result<Vec<u32>, DeviceError> {
         let bytes = client
             .read_one(
                 self.h
@@ -472,15 +472,24 @@ impl CubeBuf {
 /// A runtime's error in one line. CubeCL lists every launch skipped after the first failure (thousands of lines on a flop);
 /// the cause is what a reader needs: a buffer the device had no room for (CUDA's and wgpu's words for it) is said as such,
 /// else the last of the causes it names.
-pub fn device_error(e: &dyn std::fmt::Debug) -> String {
+pub fn device_error(e: &dyn std::fmt::Debug) -> DeviceError {
     let all = format!("{e:?}");
     let lines: Vec<&str> = all.lines().map(str::trim).collect();
     let cut = |l: &str| l.chars().take(300).collect::<String>();
     if let Some(l) = lines.iter().find(|l| l.contains("out of device memory") || l.contains("can't allocate buffer")) {
-        return format!("CubeCL: {} ({})", crate::gpu_fault::NO_MEMORY, cut(l));
+        return DeviceError::no_memory(&cut(l));
     }
     let cause = lines.iter().rposition(|l| *l == "Caused by:").and_then(|i| lines.get(i + 1));
-    format!("CubeCL: {}", cut(cause.or(lines.first()).unwrap_or(&"")))
+    DeviceError::Other(format!("CubeCL: {}", cut(cause.or(lines.first()).unwrap_or(&""))))
+}
+
+/// `f`, with a panic of the CubeCL runtime (some report a lost device, a launch or a failed allocation so) as an error. What panicked is
+/// not used again.
+pub fn no_panic<T>(f: impl FnOnce() -> Result<T, DeviceError>) -> Result<T, DeviceError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        Err(DeviceError::Other(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message"))))
+    })
 }
 
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
@@ -529,7 +538,7 @@ fn client_of(runtime: &str) -> Result<(Client, &'static str, Option<String>), St
         "wgpu" => std::panic::catch_unwind(wgpu_client_and_note)
             .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
             .map(|(c, note)| (c, "wgpu-vulkan-spirv", note)),
-        other => Err(crate::device::wgpu_refusal("", other, cfg!(target_os = "macos")).unwrap_or_else(|| {
+        other => Err(crate::device::wgpu_refused_here().unwrap_or_else(|| {
             format!(
             "THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {} (wgpu: on Vulkan)",
             runtimes().join(", ")
@@ -545,12 +554,9 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
     static DEV: std::sync::OnceLock<Result<(Client, DeviceInfo), String>> =
         std::sync::OnceLock::new();
     DEV.get_or_init(|| {
-        let asked = std::env::var("THETA_CUBECL_RUNTIME")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_ascii_lowercase());
-        let order: Vec<String> = match &asked {
-            Some(r) => vec![r.clone()],
+        let asked = crate::environment::CUBECL_RUNTIME.get();
+        let order: Vec<String> = match asked {
+            Some(r) => vec![crate::choice::Choice::name(r).to_string()],
             None => runtimes().into_iter().map(str::to_string).collect(),
         };
         let mut failed: Vec<String> = vec![];
@@ -613,7 +619,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
 /// CubeCL has SPIR-V on Vulkan only). Unset: any device will do.
 #[doc(hidden)]
 pub fn wanted_device() -> Option<String> {
-    std::env::var("THETA_GPU_TEST_DEVICE").ok().filter(|w| !w.trim().is_empty())
+    crate::environment::GPU_TEST_DEVICE.get()
 }
 
 /// The first word of `wanted` that `device` lacks.
@@ -644,7 +650,7 @@ mod tests {
     fn dev() -> Option<Client> {
         match device() {
             Ok((c, _)) => Some(c),
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+            Err(e) if crate::environment::GPU_TEST.on() => {
                 panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}")
             }
             Err(_) => None,
@@ -698,7 +704,7 @@ mod tests {
                 assert_eq!(b.read_f32(&c).unwrap().len(), n);
                 go(b, n + GUARD - 1, 1);
                 let e = CubeBuf::read_guarded(&c, &[(what, b, n)]).unwrap_err();
-                assert!(e.contains(&format!("`{what}`")), "{e}");
+                assert_eq!(e, DeviceError::PastEnd(format!("the kernel wrote past the end of its buffer `{what}`")));
             }
             assert_eq!(
                 filled.read_u32(&c, n).unwrap()[..n - 1],

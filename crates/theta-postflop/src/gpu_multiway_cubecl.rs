@@ -1516,6 +1516,8 @@ pub fn up(
 
 
 use crate::gpu_cubecl::CubeBuf as Buf;
+use theta_runtime::cubecl_device::no_panic;
+use theta_runtime::gpu_fault::DeviceError;
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
 use theta_runtime::cubecl_memory::{self, GivesBack};
@@ -1641,7 +1643,7 @@ fn zeros(client: &Client, n: usize) -> Buf {
     Buf::from_words(client, n, |_| 0)
 }
 
-pub(crate) fn read_f32(client: &Client, b: &Buf, n: usize) -> Result<Vec<f32>, String> {
+pub(crate) fn read_f32(client: &Client, b: &Buf, n: usize) -> Result<Vec<f32>, DeviceError> {
     let mut v = b.read_f32(client)?;
     v.truncate(n);
     Ok(v)
@@ -1667,16 +1669,8 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
-fn sync(client: &Client) -> Result<(), String> {
+fn sync(client: &Client) -> Result<(), DeviceError> {
     block_on(client.sync()).map_err(|e| crate::gpu_cubecl::device_error(&e))
-}
-
-/// `f`, with a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
-pub(crate) fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-        Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
-    })
 }
 
 /// Seconds per kernel kind while profiling (`set_profile`): a sync before and after each launch.
@@ -1715,7 +1709,7 @@ impl GpuMultiwayCubecl {
     /// Flatten `game` onto `client`'s device from its current regrets, strategy sums and iteration count.
     pub fn new(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
         // As the Metal solver reads it: a number, 0 off, anything else (or unset) on.
-        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1)) > 0;
+        let df = theta_runtime::environment::GPU3_DF.or(true);
         Self::with_options(client, game, df)
     }
 
@@ -1731,22 +1725,22 @@ impl GpuMultiwayCubecl {
     /// `new` on a client whose double-float the caller has already probed (`gpu_df_cube::df_refusal`; the router does
     /// once per process).
     pub(crate) fn new_probed(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
-        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1)) > 0;
+        let df = theta_runtime::environment::GPU3_DF.or(true);
         Self::build(client, game, df)
     }
 
     fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
-        cubecl_memory::once_more(&client, || Self::on(client.clone(), game, df, plan::build(game)?))
+        Ok(cubecl_memory::once_more(&client, || Self::on(client.clone(), game, df, plan::build(game)?))?)
     }
 
     /// The solver of `game` on its plan `p`.
-    fn on(client: Client, game: &Game, df: bool, mut p: Plan3) -> Result<GpuMultiwayCubecl, String> {
+    fn on(client: Client, game: &Game, df: bool, mut p: Plan3) -> Result<GpuMultiwayCubecl, DeviceError> {
         p.df = df;
         Self::from_plan(client, game, p)
     }
 
     /// `build` from a host plan already made (tests plant faults in it).
-    pub(crate) fn from_plan(client: Client, game: &Game, p: Plan3) -> Result<GpuMultiwayCubecl, String> {
+    pub(crate) fn from_plan(client: Client, game: &Game, p: Plan3) -> Result<GpuMultiwayCubecl, DeviceError> {
         // First, so that a set-up that fails gives back what it made.
         let back = GivesBack::new(&client);
         let table_floats = (p.tabg + 53) as usize * 3 * p.words();
@@ -1828,7 +1822,7 @@ impl GpuMultiwayCubecl {
             marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
         // As the 2-way solver: a buffer without room is an error of the set-up, with what the game needs.
-        let why = |e: String| format!("{e}; this game needs about {} MB there", p.bytes(slots as usize) >> 20);
+        let why = |e: DeviceError| e.and(&format!("; this game needs about {} MB there", p.bytes(slots as usize) >> 20));
         sync(&client).map_err(why)?;
         // CUDA tells of a buffer it had no room for only to who reads it: a word of each big one.
         for big in [&b.tab, &b.val, &b.regrets, &b.ssum, &b.strat] {
@@ -1894,7 +1888,7 @@ impl GpuMultiwayCubecl {
     /// `gpu_fault::inject`.
     /// `n` values of `val` from `at`, through the one-row buffer: the read copies `n` floats, not the whole value
     /// buffer (every depth's rows; read whole once per iteration before 2026-12-22).
-    fn row(&self, at: u32, n: u32) -> Result<Vec<f32>, String> {
+    fn row(&self, at: u32, n: u32) -> Result<Vec<f32>, DeviceError> {
         assert!(n as usize <= self.b.row.len(), "a value row of {n} hands, the row buffer holds {}", self.b.row.len());
         get_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&self.b.val), arg(&self.b.row), at, n);
         read_f32(&self.client, &self.b.row, n as usize)
@@ -1902,7 +1896,7 @@ impl GpuMultiwayCubecl {
 
     /// `f`'s passes, waited for; with `last` (a traverser) the root's value row is marked unwritten first and returned,
     /// checked to be written, after.
-    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<Vec<f32>, String> {
+    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<Vec<f32>, DeviceError> {
         use crate::gpu_fault::{next, written, Fault, INJECTED};
         let fault = next();
         let root = last.map(|t| (self.plan.vs[0], self.plan.n[t as usize]));
@@ -1933,13 +1927,13 @@ impl GpuMultiwayCubecl {
                 };
                 f(&self.plan, &mut e, &mut self.state);
                 if let Some(why) = e.failed {
-                    return Err(why);
+                    return Err(why.into());
                 }
                 expected = e.expected;
             }
             sync(&self.client)?;
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
-                return Err(format!("CubeCL: {INJECTED}"));
+                return Err(format!("CubeCL: {INJECTED}").into());
             }
             match root {
                 Some((at, n)) => {
@@ -1966,8 +1960,8 @@ impl GpuMultiwayCubecl {
             for _ in 0..count {
                 plan::iterate(p, d, s);
             }
-        })
-        .map(drop)
+        })?;
+        Ok(())
     }
 
     /// Each player's EV under the average strategies and best-response gain against the others' (the CPU's
@@ -2015,7 +2009,7 @@ impl GpuMultiwayCubecl {
                 d.pairs(&Params { lo, ..base });
             }
         })?;
-        self.row(self.plan.vs[v], self.plan.n[trav as usize])
+        Ok(self.row(self.plan.vs[v], self.plan.n[trav as usize])?)
     }
 
     /// Take `game`'s nodelocks again (`plan::Solver3::relock`): the next iteration matches every decision.
@@ -2129,7 +2123,7 @@ impl Enc<'_> {
     /// Profiling: waits for the launches so far, keeping the first error.
     fn wait(&mut self) {
         if let Err(e) = sync(self.client) {
-            self.failed.get_or_insert(e);
+            self.failed.get_or_insert(e.into());
         }
     }
 
@@ -2410,7 +2404,7 @@ pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), 
 /// `THETA_GPU3_DF=0`: compensated f32 sums, which need no probe, so software Vulkan can run the 3-way tests (looser bars).
 #[cfg(test)]
 pub(crate) fn df_off() -> bool {
-    std::env::var("THETA_GPU3_DF").as_deref() == Ok("0")
+    theta_runtime::environment::GPU3_DF.off()
 }
 
 /// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; not on a
@@ -2442,10 +2436,10 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
     try_rt("cuda", &|| <cubecl::cuda::CudaRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);
     let _ = &try_rt;
     // `THETA_CUBECL_RUNTIME`: only that runtime (the CI's software adapters run wgpu alone).
-    if let Some(only) = std::env::var("THETA_CUBECL_RUNTIME").ok().filter(|s| !s.is_empty()) {
+    if let Some(only) = theta_runtime::environment::CUBECL_RUNTIME.get() {
         // Never a run of no tests: a Mac asked for the WGSL route fails with the reason.
         assert_eq!(theta_runtime::device::wgpu_refused_here(), None);
-        v.retain(|(n, _)| *n == only.as_str());
+        v.retain(|(n, _)| *n == theta_runtime::choice::Choice::name(only));
     }
     v
 }
@@ -2598,7 +2592,7 @@ mod tests {
             assert!(GpuMultiwayCubecl::on(client.clone(), &g, false, plan()).is_ok(), "{name}");
             let mut p = plan();
             *p.vs.last_mut().unwrap() = p.value_len as u32;
-            let e = GpuMultiwayCubecl::on(client.clone(), &g, false, p).err().expect("a broken plan was taken");
+            let e = GpuMultiwayCubecl::on(client.clone(), &g, false, p).err().expect("a broken plan was taken").to_string();
             assert!(e.contains("the 3-way kernel's bounds"), "{name}: {e}");
             eprintln!("{name}, debug assertions {}: {e}", cfg!(debug_assertions));
         }

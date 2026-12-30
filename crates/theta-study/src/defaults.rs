@@ -12,6 +12,8 @@ pub struct Defaults {
     pub raise: &'static str,
     /// Bets and raises per street.
     pub cap: u32,
+    /// The smallest bet after the flop, in big blinds (`spots::min_bet`).
+    pub smallest_bet: f64,
     /// The chip unit where whole chips would move a bet.
     pub fine_chip_unit: f64,
     /// A pot won by a fold is raked.
@@ -38,6 +40,7 @@ pub const TODAY: Defaults = Defaults {
     bet: "33,75",
     raise: "60",
     cap: 4,
+    smallest_bet: 1.0,
     fine_chip_unit: 0.01,
     rake_folds: true,
     small_blind: 0.5,
@@ -57,6 +60,7 @@ pub const OTHERS: Defaults = Defaults {
     bet: "45",
     raise: "90",
     cap: 2,
+    smallest_bet: 2.0,
     fine_chip_unit: 0.05,
     rake_folds: false,
     small_blind: 5.0,

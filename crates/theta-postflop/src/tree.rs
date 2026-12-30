@@ -1215,18 +1215,17 @@ impl Packed {
 }
 
 /// 0 off (round to nearest), 1 regrets and strategy sums, 2 strategy sums only (the default since
-/// 2026-12-20), 255 not set yet (read `THETA_STOCHASTIC_ROUNDING`: `stochastic_mode_from_env`).
+/// 2026-12-20), 255 not set yet (read `THETA_STOCHASTIC_ROUNDING`).
 static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
-/// `THETA_STOCHASTIC_ROUNDING`'s value as a mode: unset, empty or `strategy` 2 (the default: the
-/// strategy sums rounded stochastically, the regrets to nearest); `0` / `off` / `false` / `nearest`
-/// 0 (everything to nearest, the behaviour before 2026-12-20); `1` / `on` / `true` / `all` 1
-/// (regrets too). Anything else keeps the default.
-pub fn stochastic_mode_from_env(v: Option<&str>) -> u8 {
-    match v.map(str::trim) {
-        Some("0") | Some("off") | Some("false") | Some("nearest") => 0,
-        Some("1") | Some("on") | Some("true") | Some("all") => 1,
-        _ => 2,
+/// The strategy sums by chance, the regrets to the nearest (since 2026-12-20; before, both to the nearest).
+const DEFAULT_ROUNDING: theta_runtime::environment::Rounding = theta_runtime::environment::Rounding::Sums;
+
+fn mode_of(r: theta_runtime::environment::Rounding) -> u8 {
+    match r {
+        theta_runtime::environment::Rounding::Nearest => 0,
+        theta_runtime::environment::Rounding::All => 1,
+        theta_runtime::environment::Rounding::Sums => 2,
     }
 }
 
@@ -1235,7 +1234,7 @@ pub(crate) fn stochastic_mode() -> u8 {
     if m != 255 {
         return m;
     }
-    let m = stochastic_mode_from_env(std::env::var("THETA_STOCHASTIC_ROUNDING").ok().as_deref());
+    let m = mode_of(theta_runtime::environment::STOCHASTIC_ROUNDING.or(DEFAULT_ROUNDING));
     STOCHASTIC.store(m, std::sync::atomic::Ordering::Relaxed);
     m
 }
@@ -1276,14 +1275,8 @@ fn stochastic_strategy() -> bool {
     stochastic_mode() != 0
 }
 
-/// 0 off, 1 on, 255 not set yet (read `THETA_EXACT_DITHER`: `exact_dither_from_env`).
+/// 0 off, 1 on, 255 not set yet (read `THETA_EXACT_DITHER`).
 static EXACT_DITHER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
-
-/// `THETA_EXACT_DITHER`'s value: `1` / `on` / `true` / `exact` turn the exact stochastic rounding on (`sr16_exact`);
-/// anything else, or unset, keeps the default (`floor(x f + dither)` in f32).
-pub fn exact_dither_from_env(v: Option<&str>) -> bool {
-    matches!(v.map(str::trim), Some("1") | Some("on") | Some("true") | Some("exact"))
-}
 
 /// Whether the 16-bit rows' stochastic rounding uses every bit of the dither (`sr16_exact`). Off by default: it changes
 /// default answers in their last bits (BUGS.md row 7, results/sr16_exact_2026-12-22).
@@ -1292,7 +1285,7 @@ pub fn exact_dither() -> bool {
     if m != 255 {
         return m == 1;
     }
-    let on = exact_dither_from_env(std::env::var("THETA_EXACT_DITHER").ok().as_deref());
+    let on = theta_runtime::environment::EXACT_DITHER.on();
     EXACT_DITHER.store(on as u8, std::sync::atomic::Ordering::Relaxed);
     on
 }
@@ -1743,6 +1736,22 @@ pub fn size_played(cfg: &TreeConfig, [mine, theirs, all_in, pot]: [f64; 4], perc
     let wagers = Wagers { count: 0, last: theirs.max(mine) - mine };
     let t = Turn::new(&seats, 0, wagers, &money.limits, pot).sizes(&money, percent.as_slice(), percent.is_none()).pop()?;
     Some(money.invested(t))
+}
+
+/// Whether `caps.min_bet` makes the tree of `cfg` another one than it is without: looked for on every street that is still to be played, as it starts when nobody
+/// has bet before. Never said without cause; not found where only a pot that has grown, a donk bet or a menu by the runout has such a size.
+pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
+    let mut without = cfg.clone();
+    without.caps.min_bet = None;
+    let (ours, free) = (Counted::new(cfg), Counted::new(&without));
+    let by_runout = |street: usize| cfg.runout.rules.iter().any(|r| r.street == street);
+    cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).filter(|s| !by_runout(*s)).any(|street| {
+        let menu = |p: usize, bets: u32| {
+            let m = &cfg.sizes[p][street];
+            (if bets == 0 { &m.bet[..] } else { m.raise_sizes(bets) }, m.allin)
+        };
+        crate::betting_rules::plays_differ(&ours, [&ours.limits, &free.limits], &[ours.stack; 2], ours.pot, &menu)
+    })
 }
 
 pub struct Builder<'a> {
@@ -2511,13 +2520,29 @@ pub fn number_decisions(root: &mut Node) {
     go(root, &mut 0);
 }
 
+/// Why a path names no node, each with its text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NoNode {
+    /// It is no path: it does not start at the root.
+    NotAPath(String),
+    /// The tree has no such child on the way.
+    Missing(String),
+}
+
+impl From<NoNode> for String {
+    fn from(e: NoNode) -> String {
+        let (NoNode::NotAPath(e) | NoNode::Missing(e)) = e;
+        e
+    }
+}
+
 /// Follow a node path such as `r:0:c:b50:2c:c`. Tokens after `r:0` are `f`, `c`,
 /// `bN`, and dealt cards. `bN` is the larger of the two chip shorts on the child.
-pub fn find<'n>(root: &'n Node, path: &str) -> Result<&'n Node, String> {
-    let toks = path_tokens(path)?;
+pub fn find<'n>(root: &'n Node, path: &str) -> Result<&'n Node, NoNode> {
+    let toks = path_tokens(path).map_err(NoNode::NotAPath)?;
     let mut n = root;
     for t in toks {
-        n = step(n, &t).ok_or_else(|| missing(n, &t, path))?;
+        n = step(n, &t).ok_or_else(|| NoNode::Missing(missing(n, &t, path)))?;
     }
     Ok(n)
 }

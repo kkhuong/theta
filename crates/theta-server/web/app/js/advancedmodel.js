@@ -27,8 +27,12 @@ export const cellsOf = (s, v) => s.rows.flatMap(([r]) => s.cols.map(([c]) => [r,
 
 const valueOf = (s, f) => (f[s.key] === undefined ? (s.kind === 'grid' ? {} : s.def) : f[s.key]);
 
+/** Whether a setting is offered at all (`only`: where the form has a use for it). */
+export const isThere = (s, f) => !s.only || s.only(f);
+
 /** Whether a setting differs from its default. */
 export function isChanged(s, f) {
+  if (!isThere(s, f)) return false;
   const v = valueOf(s, f);
   if (s.kind === 'grid') return cellsOf(s, v).length > 0;
   // The step of the bets goes with the big blind: its default is no change (amounts.js).

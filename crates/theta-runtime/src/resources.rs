@@ -22,13 +22,8 @@
 //! memory available now without swapping ([`crate::sysinfo::available_memory`]), at least RAM / 8. Solves whose predicted size is
 //! above the limit are refused with the estimate in the message ([`check_memory`]).
 
+use crate::environment::{MEMORY_MB, THREADS};
 use std::cell::Cell;
-
-/// The environment variable that sets the default number of threads (0 or unset: every core).
-pub const THREADS_ENV: &str = "THETA_THREADS";
-/// The environment variable that sets the default memory limit in MiB (0 or unset: the
-/// memory available).
-pub const MEMORY_ENV: &str = "THETA_MEMORY_MB";
 
 const MB: u64 = 1 << 20;
 
@@ -37,22 +32,18 @@ thread_local! {
     static BUDGET: Cell<usize> = const { Cell::new(0) };
 }
 
-fn env_number(name: &str) -> Option<u64> {
-    std::env::var(name).ok()?.trim().parse::<u64>().ok().filter(|&n| n > 0)
-}
-
-/// `THETA_MEMORY_MB` in bytes, also a fraction (41.5 was passed over without a word until 2026-12-26). None: unset, 0 or no number.
+/// `THETA_MEMORY_MB` in bytes, also a fraction. None: unset or 0.
 fn env_memory() -> Option<u64> {
-    megabytes(&std::env::var(MEMORY_ENV).ok()?)
+    MEMORY_MB.get().and_then(bytes)
 }
 
-fn megabytes(text: &str) -> Option<u64> {
-    text.trim().parse::<f64>().ok().filter(|mb| mb.is_finite() && *mb > 0.0).map(|mb| (mb * MB as f64) as u64)
+fn bytes(mb: f64) -> Option<u64> {
+    (mb > 0.0).then_some((mb * MB as f64) as u64)
 }
 
 /// The default number of threads: `THETA_THREADS`, else every core.
 pub fn default_threads() -> usize {
-    env_number(THREADS_ENV).map_or_else(crate::sysinfo::cores, |n| n as usize)
+    THREADS.count().unwrap_or_else(crate::sysinfo::cores)
 }
 
 /// How many threads the work on this thread may use (at least 1): the budget of
@@ -171,7 +162,7 @@ pub fn memory_limit(requested_mb: Option<u64>) -> Option<u64> {
 pub fn check_memory(what: &str, need: u64, requested_mb: Option<u64>) -> Result<(), String> {
     match memory_limit(requested_mb) {
         Some(limit) if need > limit => Err(crate::fault::said::memory_preflop(need as f64 / 1e6, limit as f64 / 1e6).text(format!(
-            "{what} needs about {:.0} MB, above the memory limit of {:.0} MB (memory_mb, {MEMORY_ENV}, or the \
+            "{what} needs about {:.0} MB, above the memory limit of {:.0} MB (memory_mb, THETA_MEMORY_MB, or the \
              memory available): raise the limit, or make the tree smaller",
             need as f64 / MB as f64,
             limit as f64 / MB as f64
@@ -194,7 +185,8 @@ mod tests {
 
     #[test]
     fn a_limit_may_be_a_fraction() {
-        assert_eq!([" 41.5", "3", "0", "-2", "much", "inf"].map(megabytes), [Some(83 << 19), Some(3 << 20), None, None, None, None]);
+        assert_eq!([" 41.5", "3", "0"].map(|t| MEMORY_MB.read(t).unwrap().and_then(bytes)), [Some(83 << 19), Some(3 << 20), None]);
+        assert!(["-2", "much", "inf"].iter().all(|t| MEMORY_MB.read(t).is_err()));
     }
 
     #[test]

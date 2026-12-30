@@ -102,16 +102,6 @@ pub fn missing_compiled_features() -> Vec<&'static str> {
     v3_features().into_iter().filter(|&(_, compiled, detected)| compiled && !detected).map(|(name, _, _)| name).collect()
 }
 
-/// What `THETA_X86_LEVEL` asks for: `Ok(true)` for unset, empty or `auto` (the default since 2026-12-20),
-/// `Ok(false)` for `baseline`, `v1` or `off`, `Err` (with the message) for anything else.
-pub fn wants_v3(value: Option<&str>) -> Result<bool, String> {
-    match value.map(str::trim).unwrap_or("") {
-        "baseline" | "v1" | "off" => Ok(false),
-        "" | "auto" => Ok(true),
-        other => Err(format!("THETA_X86_LEVEL={other}: expected `auto` or `baseline`; running this build")),
-    }
-}
-
 /// Where the v3 build of the program `exe` lives: `<exe's folder>/x86-64-v3/<exe's file name>`.
 pub fn v3_sibling(exe: &Path) -> Option<PathBuf> {
     Some(exe.parent()?.join(V3_DIR).join(exe.file_name()?))
@@ -127,7 +117,7 @@ pub fn select_build() {
     }
     let missing = missing_compiled_features();
     if !missing.is_empty() {
-        if std::env::var("THETA_X86_UNCHECKED").is_ok_and(|v| v.trim() == "1") {
+        if crate::environment::X86_UNCHECKED.on() {
             return;
         }
         eprintln!(
@@ -141,13 +131,8 @@ pub fn select_build() {
     if build_level() == Some(3) {
         return;
     }
-    let want = match wants_v3(std::env::var("THETA_X86_LEVEL").ok().as_deref()) {
-        Ok(want) => want,
-        Err(message) => {
-            eprintln!("{message}");
-            false
-        }
-    };
+    // (A value that cannot be read is told by `environment::start`, in this build.)
+    let want = crate::environment::X86_LEVEL.asked() == Ok(None);
     if !want || !missing_v3_features().is_empty() {
         return;
     }
@@ -191,13 +176,14 @@ mod tests {
 
     #[test]
     fn the_switch_is_on_unless_turned_off() {
-        for off in [Some("baseline"), Some(" v1 "), Some("off")] {
-            assert_eq!(wants_v3(off), Ok(false), "{off:?}");
+        let read = |word: &str| crate::environment::X86_LEVEL.read(word);
+        for off in ["baseline", " v1 ", "off"] {
+            assert_eq!(read(off), Ok(Some(crate::environment::X86Level::Baseline)), "{off:?}");
         }
-        for on in [None, Some(""), Some("auto"), Some(" auto ")] {
-            assert_eq!(wants_v3(on), Ok(true), "{on:?}");
+        for on in ["", "auto", " auto "] {
+            assert_eq!(read(on), Ok(None), "{on:?}");
         }
-        assert!(wants_v3(Some("v3")).unwrap_err().contains("expected `auto`"));
+        assert!(read("v3").unwrap_err().contains("baseline"));
     }
 
     #[test]
@@ -222,7 +208,7 @@ mod tests {
         assert_eq!(build_level() == Some(3), compiled == features.len(), "{features:?}");
         // A test that runs at all runs on a processor with what the build was compiled for (or an emulator that
         // hides it: THETA_X86_UNCHECKED).
-        if std::env::var_os("THETA_X86_UNCHECKED").is_none() {
+        if !crate::environment::X86_UNCHECKED.on() {
             assert!(missing_compiled_features().is_empty(), "{features:?}");
         }
         eprintln!("x86-64 build level {:?}, processor lacks {:?}", build_level(), missing_v3_features());

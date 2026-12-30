@@ -45,7 +45,7 @@ fn ask_at(i: [usize; 9]) -> Ask {
 
 /// Whether the tests here go through every combination (`THETA_EVERY_COMBINATION=1`: a nightly run, the Mac), or through some.
 fn all_of_them() -> bool {
-    std::env::var("THETA_EVERY_COMBINATION").is_ok_and(|v| v == "1")
+    theta_runtime::environment::EVERY_COMBINATION.on()
 }
 
 /// Every combination, two players. (Some variants never prune: `KernelOptions::as_run`.)

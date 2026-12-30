@@ -339,6 +339,10 @@ while read -r f; do
       echo "  [ ] $f:${hit%%:*}: reads the process-wide HRC mode (take a Compat from the caller)" >> "$TMPL"
     done
 done < "$TMPL.files"
+# Setting it is the start of a program's, before its threads: a test beside the code that sets it changes the rules under the tests that run with it
+# (until 2026-12-30 three of theta-api's failed so, now and then). Such a test is a program of its own, in tests/.
+grep -rnE '\bcompat::set\(|\bset\(Compat::' crates/*/src --include=*.rs | grep -vE '^crates/[a-z-]+/src/(main\.rs|bin/)|^[^:]+:[0-9]+:\s*//' |
+  while IFS= read -r hit; do echo "  [ ] ${hit%%:*}: sets the whole process's HRC mode (a program's start or a test in tests/ may)"; done >> "$TMPL"
 N_COMPAT=$(wc -l < "$TMPL" | tr -d ' ')
 cat "$TMPL" >> "$REPORT"
 say "  count: $N_COMPAT"

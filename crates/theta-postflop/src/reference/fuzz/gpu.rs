@@ -21,10 +21,7 @@ const LOOSE: f64 = 2.0;
 const PLAIN: f64 = 1.0;
 
 fn seeds() -> u64 {
-    std::env::var("THETA_FUZZ_SEEDS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(40)
+    theta_runtime::environment::FUZZ_SEEDS.or(40)
 }
 
 fn finish(name: &str, t: &Tally, bad: &[String]) {

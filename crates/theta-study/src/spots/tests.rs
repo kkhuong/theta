@@ -10,7 +10,7 @@ use super::*;
 #[test]
 #[ignore = "a measurement run by hand (THETA_BUILD_REQUEST), results/arena_storage_2026-12-18"]
 fn build_only_memory() {
-    let Ok(path) = std::env::var("THETA_BUILD_REQUEST") else { return };
+    let Some(path) = theta_runtime::environment::BUILD_REQUEST.get() else { return };
     let mut req: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     for k in ["save", "estimate_only", "cache"] {
         req.as_object_mut().unwrap().remove(k);
@@ -24,7 +24,7 @@ fn build_only_memory() {
     let e = &est["estimate"];
     println!(
         "build_only {}: {} nodes, storage {}, built in {:.1} s, peak RSS {} (before the build {}), estimate {} = parts {}",
-        path,
+        path.display(),
         e["nodes"],
         e["storage"],
         t.elapsed().as_secs_f64(),
@@ -134,10 +134,7 @@ fn all_in_with_a_fractional_stack() {
     let a: SolveArgs = crate::parse(&req).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
     assert_eq!(spot.tree_stack, 37.71);
-    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> {
-        let NodeKind::Decision { player, pot, invested, .. } = spot.node(path).unwrap() else { panic!("{path}: not a decision") };
-        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path))).collect()
-    };
+    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> { spot.actions(path).unwrap().iter().map(|a| json!(a)).collect() };
     let root = acts(&mut spot, "r:0");
     let jam: Vec<&Value> = root.iter().filter(|x| x["allin"] == true).collect();
     assert_eq!(jam.len(), 1, "{root:?}");
@@ -151,7 +148,7 @@ fn all_in_with_a_fractional_stack() {
     assert!((jam[0]["to"].as_f64().unwrap() - 37.71).abs() < 1e-9, "{root:?}");
 }
 
-/// The menu names and street totals of bets and raises (`describe_action`), by hand: pot 600 on the river, OOP bets 198
+/// The menu names and street totals of bets and raises (`Action`), by hand: pot 600 on the river, OOP bets 198
 /// (b33), IP raises to 527 (r33: 198 + 0.33 x 996 = 526.7), OOP re-raises (r55: OOP calls 329 into 600 + 198 + 527
 /// = 1325, pot after calling 1654; 527 + 0.55 x 1654 = 1436.7 -> 1437).
 #[test]
@@ -160,10 +157,7 @@ fn bet_and_raise_names_and_street_totals() {
                      "bets": {"river": {"bet": "33", "raise": "33 | 55"}}, "cap": 4, "max_iterations": 1, "threads": 1});
     let a: SolveArgs = crate::parse(&req).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
-    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> {
-        let NodeKind::Decision { player, pot, invested, .. } = spot.node(path).unwrap() else { panic!("{path}: not a decision") };
-        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path))).collect()
-    };
+    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> { spot.actions(path).unwrap().iter().map(|a| json!(a)).collect() };
     let root = acts(&mut spot, "r:0");
     assert_eq!(root[1]["size"], "b33", "{root:?}");
     assert_eq!(root[1]["street_to"], 198.0);
@@ -268,7 +262,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
 /// solve is counted merged.
 #[test]
 fn a_solve_that_a_model_builds_out_is_counted_built_out() {
-    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+    if theta_runtime::environment::DEAD_RIVERS.get().is_some() {
         return;
     }
     let bytes = |after: storage::After, storage: &str, dead: Option<bool>| {
@@ -297,7 +291,7 @@ fn a_solve_that_a_model_builds_out_is_counted_built_out() {
 /// it held both trees) and is counted so. Turned off, or with nobody folded, the tree is merged and counted merged.
 #[test]
 fn bunching_builds_the_rivers_out_at_once_and_off_keeps_them_merged() {
-    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+    if theta_runtime::environment::DEAD_RIVERS.get().is_some() {
         return;
     }
     let solve = |bunching: Value, dead: Option<bool>| {
@@ -377,7 +371,7 @@ fn gpu_runs_count_a_models_nodelocks() {
 /// dead-card rivers merged, so the tree is counted merged; with a method it is counted built out.
 #[test]
 fn bunching_that_is_off_counts_the_merged_tree() {
-    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+    if theta_runtime::environment::DEAD_RIVERS.get().is_some() {
         return;
     }
     let bytes = |bunching: Value| {

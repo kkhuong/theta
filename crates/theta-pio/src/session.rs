@@ -54,7 +54,7 @@ use crate::walk::{
     FLAG_DEAD, FLAG_MARKED, set_combo_lock, payload_qword_is_null, PioGame, PioNodes,
 };
 use theta_postflop::tree::{
-    child_id, child_tokens, describe, effective_stack_word, find, Node, StreetSizes, TreeConfig,
+    child_id, child_tokens, describe, effective_stack_word, find, NoNode, Node, StreetSizes, TreeConfig,
 };
 
 use crate::preflop::{self, PfNode};
@@ -441,11 +441,7 @@ const TREE_FREE: &[&str] = &[
 impl Session {
     pub fn new() -> Self {
         // theta's thread setting (THETA_THREADS, as theta_preflop::resources reads it), else every core.
-        let threads = std::env::var("THETA_THREADS")
-            .ok()
-            .and_then(|v| v.trim().parse::<i32>().ok())
-            .filter(|&n| n > 0)
-            .unwrap_or_else(|| thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1));
+        let threads = theta_runtime::environment::THREADS.count().and_then(|n| i32::try_from(n).ok()).unwrap_or_else(|| thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1));
         Session {
             cfg: TreeConfig { pio_rounding: true, ..TreeConfig::default() },
             ranges: Default::default(),
@@ -6100,7 +6096,7 @@ impl Session {
             } else {
                 match find(&g.root, path) {
                     Ok(n) => n,
-                    Err(e) if e.contains("must start with r:0") => {
+                    Err(NoNode::NotAPath(_)) => {
                         return Err("incorrect path".into());
                     }
                     Err(_) => return Err("incorrect node".into()),

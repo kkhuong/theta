@@ -132,35 +132,55 @@ fn read_meta_precision(path: &str) -> Option<Precision> {
         .map(|i| i.precision())
 }
 
+/// Why a file's settings are not read, each with its text.
+#[derive(Debug)]
+pub enum NoSettings {
+    /// The file itself, which the text names.
+    File(String),
+    /// What is in it: the text names no file.
+    Entry(String),
+}
+
+impl From<NoSettings> for String {
+    fn from(e: NoSettings) -> String {
+        let (NoSettings::File(e) | NoSettings::Entry(e)) = e;
+        e
+    }
+}
+
 /// The text of a save file's `settings.json` as the file spells it (a `.hrcz`), or the settings
 /// of a `.theta` file written as JSON, without reading the nodes.
-pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String, String> {
+pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String, NoSettings> {
+    let of_entry = |e: &dyn std::fmt::Display| NoSettings::Entry(format!("settings.json: {e}"));
     let path = path.as_ref();
-    let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
+    let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))
+        .map_err(NoSettings::File)?;
     if is_theta_file(path) {
-        let index = Index::read(&mut file).map_err(|e| format!("{}: {e}", path.display()))?;
-        return serde_json::to_string_pretty(&inputs::without_ours(&index.settings)).map_err(|e| e.to_string());
+        let index = Index::read(&mut file).map_err(|e| NoSettings::File(format!("{}: {e}", path.display())))?;
+        return serde_json::to_string_pretty(&inputs::without_ours(&index.settings)).map_err(|e| NoSettings::Entry(e.to_string()));
     }
     let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(|e| theta_runtime::fault::said::file_unreadable(&path.display().to_string()).text(format!("{}: {}", path.display(), crate::format::not_a_save(&e))))?;
+        .map_err(|e| theta_runtime::fault::said::file_unreadable(&path.display().to_string()).text(format!("{}: {}", path.display(), crate::format::not_a_save(&e))))
+        .map_err(NoSettings::File)?;
     let mut text = String::new();
     zip.by_name("settings.json")
-        .map_err(|e| format!("settings.json: {e}"))?
+        .map_err(|e| of_entry(&e))?
         .read_to_string(&mut text)
-        .map_err(|e| format!("settings.json: {e}"))?;
+        .map_err(|e| of_entry(&e))?;
     Ok(text)
 }
 
 /// The settings of a save file of either format, without reading its nodes; a `.theta` file's with what the hand is built from.
-pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, String> {
+pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, NoSettings> {
     let path = path.as_ref();
     if is_theta_file(path) {
-        let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        return Index::read(&mut file).map(|i| i.settings).map_err(|e| format!("{}: {e}", path.display()));
+        let of_file = |e: String| NoSettings::File(format!("{}: {e}", path.display()));
+        let mut file = std::fs::File::open(path).map_err(|e| of_file(e.to_string()))?;
+        return Index::read(&mut file).map(|i| i.settings).map_err(of_file);
     }
     let text = settings_text_of_file(path)?;
     serde_json::from_str(&format::bare_nan_to_null(&text))
-        .map_err(|e| format!("settings.json: {e}"))
+        .map_err(|e| NoSettings::Entry(format!("settings.json: {e}")))
 }
 
 #[cfg(test)]

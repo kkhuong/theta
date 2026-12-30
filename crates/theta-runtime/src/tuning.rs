@@ -20,15 +20,12 @@
 //! solve on a machine (or after the machine or theta's version changed). `THETA_TUNE=off`
 //! ignores the file and never measures (tests: `.cargo/config.toml`).
 
+use crate::environment::{self as env, Row};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 
-/// The environment variable that names the tuning file.
-pub const FILE_ENV: &str = "THETA_TUNING_FILE";
-/// `THETA_TUNE=off`: built-in defaults, no tuning file read, never a calibration on first use.
-pub const TUNE_ENV: &str = "THETA_TUNE";
 /// Layout of the file; another number is ignored (and replaced at the next calibration).
 /// 2 (2026-12-19): the device table's values may be `{"both": share}` and each class lists the devices measured
 /// (`postflop.device`), and the batch device (`batch.device`) is new. A format-1 file measured only the CPU and the
@@ -50,11 +47,11 @@ const FORMAT_2_KNOBS: &[&str] = &[
 ];
 
 /// One speed-only setting.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Knob {
     pub name: &'static str,
     /// Environment variables that set it, most specific first.
-    pub env: &'static [&'static str],
+    pub env: &'static [&'static dyn Row],
     /// The built-in default, in words.
     pub default: &'static str,
     pub what: &'static str,
@@ -67,44 +64,44 @@ const DETERMINISTIC_THREADS: &str =
 
 /// Every speed-only knob theta has.
 pub const KNOBS: &[Knob] = &[
-    Knob { name: "threads.mc", env: &["THETA_THREADS_MC", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.mc", env: &[&env::THREADS_MC, &env::THREADS], default: "every core",
            what: "threads of Monte Carlo preflop sampling (nash engine mc)",
            neutral: "multi-thread Monte Carlo is timing-dependent at any thread count (one thread is repeatable and stays the user's choice: threads 1)" },
-    Knob { name: "threads.nash", env: &["THETA_THREADS_NASH", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.nash", env: &[&env::THREADS_NASH, &env::THREADS], default: "every core",
            what: "threads of the enumerated nash solver's end valuation and tasks", neutral: DETERMINISTIC_THREADS },
-    Knob { name: "threads.fgs", env: &["THETA_THREADS_FGS", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.fgs", env: &[&env::THREADS_FGS, &env::THREADS], default: "every core",
            what: "threads of Future Game Simulation (breadth-first batches, end equities)", neutral: DETERMINISTIC_THREADS },
-    Knob { name: "threads.icm", env: &["THETA_THREADS_ICM", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.icm", env: &[&env::THREADS_ICM, &env::THREADS], default: "every core",
            what: "threads of DE-ICM (MTT ICM) fields", neutral: DETERMINISTIC_THREADS },
-    Knob { name: "threads.postflop", env: &["THETA_THREADS_POSTFLOP", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.postflop", env: &[&env::THREADS_POSTFLOP, &env::THREADS], default: "every core",
            what: "rayon threads of theta's postflop DCFR kernel (postflop_solve, postflop_report)",
            neutral: "the kernel writes each child into its own row and sums in order: the same bits on any number of threads" },
-    Knob { name: "threads.pio", env: &["THETA_THREADS_PIO", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.pio", env: &[&env::THREADS_PIO, &env::THREADS], default: "every core",
            what: "threads of postflop_solve with Pio's algorithms (UPI set_threads)", neutral: DETERMINISTIC_THREADS },
-    Knob { name: "threads.multiway", env: &["THETA_THREADS_MULTIWAY", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.multiway", env: &[&env::THREADS_MULTIWAY, &env::THREADS], default: "every core",
            what: "rayon threads of the 3-way postflop solver", neutral: DETERMINISTIC_THREADS },
-    Knob { name: "threads.realize", env: &["THETA_THREADS_REALIZE", "THETA_THREADS"], default: "every core",
+    Knob { name: "threads.realize", env: &[&env::THREADS_REALIZE, &env::THREADS], default: "every core",
            what: "threads of the flop solves of equity realization",
            neutral: "each flop is solved on its own and collected in order" },
-    Knob { name: "mc.deal_batch", env: &["THETA_MC_DEAL_BATCH"], default: "1024",
+    Knob { name: "mc.deal_batch", env: &[&env::MC_DEAL_BATCH], default: "1024",
            what: "deals a Monte Carlo thread takes from the shared counter at a time",
            neutral: "one thread deals the same sequence whatever the batch; with several threads the order was never fixed" },
-    Knob { name: "fgs.chunk", env: &["THETA_FGS_CHUNK"], default: "64",
+    Knob { name: "fgs.chunk", env: &[&env::FGS_CHUNK], default: "64",
            what: "most FGS hands a thread takes from the shared counter at a time",
            neutral: "each hand is valued by the same code and stored by its index" },
-    Knob { name: "icm.lanes", env: &["THETA_ICM_LANES"], default: "8",
+    Knob { name: "icm.lanes", env: &[&env::ICM_LANES], default: "8",
            what: "ICM states valued side by side (4, 8 or 16 vector lanes)",
            neutral: "each lane does the operations of the one-at-a-time ICM in the same order: the same bits" },
-    Knob { name: "deicm.lanes", env: &["THETA_DEICM_LANES"], default: "4",
+    Knob { name: "deicm.lanes", env: &[&env::DEICM_LANES], default: "4",
            what: "DE-ICM tables and field nodes worked on side by side (2, 4 or 8 lanes)",
            neutral: "each lane does the scalar operations in the same order: the same bits" },
-    Knob { name: "postflop.split", env: &["THETA_POSTFLOP_SPLIT"], default: "5",
+    Knob { name: "postflop.split", env: &[&env::POSTFLOP_SPLIT], default: "5",
            what: "the postflop kernel splits an action node across threads while the board has fewer cards than this (4: flop nodes only, 5: flop and turn, 6: every street)",
            neutral: "children go to disjoint rows, summed in order: the same bits split or not" },
-    Knob { name: "postflop.device", env: &["THETA_DEVICE"], default: "the GPU only with exact bunching",
+    Knob { name: "postflop.device", env: &[&env::DEVICE], default: "the GPU only with exact bunching",
            what: "postflop_solve device auto: CPU, GPU or both (the CPU and the GPU on one solve, with the GPU's share) per tree class (street x size x chip EV / payoffs / exact bunching)",
            neutral: "the GPU runs the same DCFR in f32; agreement tests vs the CPU kernel (exploitability, values, per-hand EVs)" },
-    Knob { name: "batch.device", env: &["THETA_BATCH_DEVICE"], default: "CPU workers only",
+    Knob { name: "batch.device", env: &[&env::BATCH_DEVICE], default: "CPU workers only",
            what: "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
            neutral: "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order" },
     Knob { name: "device", env: &[], default: "not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too)",
@@ -198,11 +195,7 @@ fn env_values() -> &'static HashMap<&'static str, String> {
         KNOBS
             .iter()
             .flat_map(|k| k.env.iter())
-            .filter_map(|&name| {
-                let v = std::env::var(name).ok()?.trim().to_string();
-                // "auto", empty and THETA_THREADS's 0 mean "not set".
-                (!v.is_empty() && !v.eq_ignore_ascii_case("auto") && v != "0").then_some((name, v))
-            })
+            .filter_map(|v| Some((v.name(), v.word()?)))
             .collect()
     })
 }
@@ -243,6 +236,11 @@ fn knob(name: &str) -> Option<&'static Knob> {
     KNOBS.iter().find(|k| k.name == name)
 }
 
+/// Whether a calibration has set knob `name` ([`with_override`]).
+pub(crate) fn is_overridden(name: &str) -> bool {
+    overrides().read().unwrap().contains_key(name)
+}
+
 /// The value of knob `name` below an explicit argument, and where it came from: a calibration
 /// override, its environment variable, the tuning file; None: the built-in default.
 pub fn value(name: &str) -> Option<(Value, Source)> {
@@ -250,8 +248,8 @@ pub fn value(name: &str) -> Option<(Value, Source)> {
         return Some((v.clone(), Source::Calibration));
     }
     if let Some(k) = knob(name) {
-        for env in k.env {
-            if let Some(v) = env_values().get(env) {
+        for var in k.env {
+            if let Some(v) = env_values().get(var.name()) {
                 let v = v.parse::<u64>().map_or_else(|_| Value::String(v.clone()), Value::from);
                 return Some((v, Source::Environment));
             }
@@ -270,36 +268,19 @@ pub fn number_from(name: &str, explicit: Option<usize>, default: usize) -> (usiz
     if let Some(n) = explicit.filter(|&n| n > 0) {
         return (n, Source::Argument);
     }
-    let envs: Vec<(&str, Option<&String>)> = knob(name).map_or(Vec::new(), |k| k.env.iter().map(|&e| (e, env_values().get(e))).collect());
+    let set = knob(name).and_then(|k| k.env.iter().find_map(|v| env_values().get(v.name())));
     let over = overrides().read().unwrap().get(name).cloned();
-    match first_number(over.as_ref(), &envs, loaded().knobs.get(name)) {
+    match first_number(over.as_ref(), set, loaded().knobs.get(name)) {
         Some((n, src)) => (n as usize, src),
         None => (default.max(1), Source::Default),
     }
 }
 
-/// The first positive number among a calibration override, the environment variables in order and the tuning
-/// file. A variable that is not a positive number is skipped with a warning: `THETA_THREADS_MC=x` used to hide
-/// `THETA_THREADS` and the tuned value and fall to the default (every core) without a word.
-fn first_number(over: Option<&Value>, envs: &[(&str, Option<&String>)], tuned: Option<&Value>) -> Option<(u64, Source)> {
-    if let Some(n) = over.and_then(Value::as_u64).filter(|&n| n > 0) {
-        return Some((n, Source::Calibration));
-    }
-    for (name, v) in envs {
-        let Some(v) = v else { continue };
-        match v.parse::<u64>() {
-            Ok(n) if n > 0 => return Some((n, Source::Environment)),
-            _ => {
-                static WARNED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-                let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
-                if !warned.iter().any(|w| w == name) {
-                    eprintln!("theta: {name}={v:?} is not a positive whole number; ignored");
-                    warned.push(name.to_string());
-                }
-            }
-        }
-    }
-    tuned.and_then(Value::as_u64).filter(|&n| n > 0).map(|n| (n, Source::Tuned))
+/// The first positive number among a calibration override, the variable that is set, and the tuning file.
+fn first_number(over: Option<&Value>, set: Option<&String>, tuned: Option<&Value>) -> Option<(u64, Source)> {
+    let positive = |v: Option<&Value>| v.and_then(Value::as_u64).filter(|&n| n > 0);
+    let variable = || set.and_then(|v| v.parse().ok()).map(|n| (n, Source::Environment));
+    positive(over).map(|n| (n, Source::Calibration)).or_else(variable).or_else(|| positive(tuned).map(|n| (n, Source::Tuned)))
 }
 
 /// Threads of `w` when no thread budget is set: `THETA_THREADS_<W>` / `THETA_THREADS`, the tuning
@@ -609,8 +590,8 @@ pub fn speed(name: &str) -> Option<f64> {
 /// (macOS), `$XDG_CONFIG_HOME/theta/tuning.json` or `~/.config/theta/tuning.json` (Linux and
 /// others), `%APPDATA%\theta\tuning.json` (Windows).
 pub fn path() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os(FILE_ENV).filter(|p| !p.is_empty()) {
-        return Some(PathBuf::from(p));
+    if let Some(p) = env::TUNING_FILE.get() {
+        return Some(p);
     }
     let home = || std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     let dir = if cfg!(target_os = "macos") {
@@ -627,7 +608,7 @@ pub fn path() -> Option<PathBuf> {
 
 /// `THETA_TUNE=off` (or 0, false, no).
 pub fn disabled() -> bool {
-    std::env::var(TUNE_ENV).is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false" | "no"))
+    env::TUNE.off()
 }
 
 /// theta's version as the fingerprint has it: the crate version and the release number
@@ -1579,14 +1560,12 @@ mod tests {
     }
 
     #[test]
-    fn a_malformed_variable_does_not_hide_the_next_one() {
-        let (bad, good) = ("x".to_string(), "6".to_string());
-        let envs = [("THETA_THREADS_MC", Some(&bad)), ("THETA_THREADS", Some(&good))];
-        assert_eq!(first_number(None, &envs, Some(&Value::from(4))), Some((6, Source::Environment)));
-        let envs = [("THETA_THREADS_MC", Some(&bad)), ("THETA_THREADS", None)];
-        assert_eq!(first_number(None, &envs, Some(&Value::from(4))), Some((4, Source::Tuned)), "the tuned value");
-        assert_eq!(first_number(Some(&Value::from(3)), &envs, None), Some((3, Source::Calibration)));
-        assert_eq!(first_number(None, &envs, None), None);
+    fn a_number_is_the_calibration_s_then_the_variable_s_then_the_file_s() {
+        let (six, four, three) = ("6".to_string(), Value::from(4), Value::from(3));
+        assert_eq!(first_number(Some(&three), Some(&six), Some(&four)), Some((3, Source::Calibration)));
+        assert_eq!(first_number(None, Some(&six), Some(&four)), Some((6, Source::Environment)));
+        assert_eq!(first_number(None, None, Some(&four)), Some((4, Source::Tuned)));
+        assert_eq!(first_number(None, None, None), None);
     }
 
     /// The take-over of a lock seen stale: a fresh lock found in its place (another process took it over in

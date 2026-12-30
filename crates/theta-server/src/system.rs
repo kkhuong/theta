@@ -67,13 +67,10 @@ fn live_sessions() -> Value {
 /// The memory the trees of the live sessions may take together: `THETA_LIVE_MAX_BYTES`, or else
 /// `THETA_LIVE_MEMORY_PERCENT` (default 50) of the machine's memory.
 pub fn limit_live_memory() {
-    if std::env::var("THETA_LIVE_MAX_BYTES").is_ok() {
+    if theta_runtime::environment::LIVE_MAX_BYTES.get().is_some() {
         return;
     }
-    let percent = std::env::var("THETA_LIVE_MEMORY_PERCENT")
-        .ok()
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .unwrap_or(50)
+    let percent = theta_runtime::environment::LIVE_MEMORY_PERCENT.or(50)
         .min(100);
     if let (Some(total), _) = machine_memory() {
         let limits = theta_api::live::limits();

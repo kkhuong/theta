@@ -503,11 +503,6 @@ pub(crate) fn backend() -> Result<Box<dyn Backend>, String> {
     }
 }
 
-/// Whether device warnings are on (`THETA_DEVICE_WARNINGS` not `off`: the test suite's setting).
-fn warnings_on() -> bool {
-    !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"))
-}
-
 /// The tree of an enumerated solve, as its device class names it (extra `tree=`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeKind {
@@ -605,7 +600,7 @@ fn decide_refused(
     why: Option<String>,
 ) -> Result<Decision, String> {
     let cx = Context {
-        gpu_worth_telling: ready().is_ok() && warnings_on(),
+        gpu_worth_telling: ready().is_ok() && theta_runtime::device::warnings_on(),
         gpu_built: cfg!(all(feature = "gpu", target_os = "macos")),
         warn_on_refusal: !compat.is_hrc(),
         ..Context::default()

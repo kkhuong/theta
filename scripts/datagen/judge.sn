@@ -277,10 +277,12 @@ class Spot:
             pot_now = self.pot + sum(paid)
             sizes = menu["raise"] if facing else menu["bet"]
             to = set()
+            # The smallest bet of the list, and the least a raise goes up by.
+            least = self.l["tree"]["caps"]["min_bet"] or 0.0
             for s in sizes:
                 x = self.cents(high + s / 100 * pot_now)
                 last = high - max([v for v in inv if v < high - 1e-9], default=high) if facing else 0.0
-                to.add(round(min(max(x, high + last if facing else x), most), 6))
+                to.add(round(min(max(x, high + max(last, least)), most), 6))
             if menu["allin"]:
                 to.add(round(most, 6))
             for x in sorted(to):

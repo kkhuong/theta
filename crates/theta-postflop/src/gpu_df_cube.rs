@@ -112,7 +112,7 @@ pub fn df_canary(x: &[f32], out: &mut [f32], n: u32) {
 
 /// Run `df_canary` on `client`: (hi, lo) of the sum of `x`, of `y * y` by `df_mul` and by `df_mulf`,
 /// and of `1 + y * y` with the product in f32.
-pub(crate) fn run_canary(client: &Client, x: &[f32], y: f32) -> Result<((f32, f32), Products), String> {
+pub(crate) fn run_canary(client: &Client, x: &[f32], y: f32) -> Result<((f32, f32), Products), theta_runtime::gpu_fault::DeviceError> {
     let input: Vec<f32> = x.iter().copied().chain([y]).collect();
     let (xin, out) = (up_f32(client, &input), up_f32(client, &[0.0; 8]));
     df_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), arg(&xin), arg(&out), x.len() as u32);
@@ -129,8 +129,8 @@ pub fn df_refusal(client: &Client) -> Option<String> {
     let mut x = vec![1.0f32];
     x.extend(std::iter::repeat_n(2f32.powi(-30), 1000));
     for y in PRODUCT_INPUTS {
-        match crate::gpu_multiway_cubecl::no_panic(|| run_canary(client, &x, y)) {
-            Err(e) => return Some(e),
+        match theta_runtime::cubecl_device::no_panic(|| run_canary(client, &x, y)) {
+            Err(e) => return Some(e.into()),
             Ok((sum, products)) => {
                 if let Some(why) = sum_fault(sum).or_else(|| product_fault(y, products)) {
                     return Some(why);
@@ -160,8 +160,8 @@ mod gpu_df_tests {
                 continue;
             }
             assert_eq!(refused, None, "CubeCL {name}");
-            check_df_canary(|x| run_canary(&c, x, 1.0).map(|r| r.0));
-            crate::gpu_df_check::check_df_products(|y| run_canary(&c, &[1.0], y).map(|r| r.1));
+            check_df_canary(|x| Ok(run_canary(&c, x, 1.0)?.0));
+            crate::gpu_df_check::check_df_products(|y| Ok(run_canary(&c, &[1.0], y)?.1));
             eprintln!("CubeCL {name}: df canary exact");
         }
     }

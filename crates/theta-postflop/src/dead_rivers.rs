@@ -14,13 +14,9 @@ use crate::Game;
 /// unmerged tree wherever a solve may run on native Metal, and nowhere else.
 pub const METAL_SOLVES_DEAD_RIVERS: bool = true;
 
-/// `THETA_DEAD_RIVERS`: `0` never merges, `1` always does (native Metal included); anything else, or unset: by device.
+/// `THETA_DEAD_RIVERS`: `0` never merges, `1` always does (native Metal included); unset: by device.
 fn by_hand() -> Option<bool> {
-    match std::env::var("THETA_DEAD_RIVERS").ok()?.as_str() {
-        "0" => Some(false),
-        "1" => Some(true),
-        _ => None,
-    }
+    theta_runtime::environment::DEAD_RIVERS.get()
 }
 
 /// Whether an isomorphic build merges for a solve on the CPU.

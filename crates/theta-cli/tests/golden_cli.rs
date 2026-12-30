@@ -143,6 +143,9 @@ fn run(case: &Value, base: &Path) -> String {
     for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_CACHE_DIR"] {
         c.env_remove(k);
     }
+    for k in theta_runtime::environment::strangers() {
+        c.env_remove(k);
+    }
     if let Some(env) = case.get("env").and_then(Value::as_object) {
         for (k, v) in env {
             c.env(k, v.as_str().unwrap().replace("{TMP}", &tmp_s));

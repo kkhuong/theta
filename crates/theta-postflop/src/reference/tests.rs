@@ -370,10 +370,6 @@ mod three {
 mod fuzzed {
     use super::super::fuzz::{small2, small3, spot2, spot3, sweep, Report};
 
-    fn env(k: &str, d: u64) -> u64 {
-        std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
-    }
-
     /// `run` without the seeds `slow`.
     fn but(slow: &[u64], run: fn(u64) -> Report) -> impl Fn(u64) -> Report + Sync + '_ {
         move |s| if slow.contains(&s) { Report::new(s) } else { run(s) }
@@ -439,7 +435,7 @@ mod fuzzed {
             s.locks = vec![LockSpec { at: 0, until: None, node: seed as usize * 7919, kind: LockKind::First, partial: false, seed }];
             spot2::run(&s)
         };
-        let (tally, bad) = sweep(0..env("THETA_FUZZ_SEEDS", 1_500), one, f64::MAX);
+        let (tally, bad) = sweep(0..theta_runtime::environment::FUZZ_SEEDS.or(1_500), one, f64::MAX);
         let met = tally.counts.get("saves with dead-card rivers built one by one").copied().unwrap_or(0);
         println!("{met} such saves, {} opened in all", tally.counts.get("saves reloaded").unwrap_or(&0));
         assert!(bad.is_empty(), "{:?}", bad.iter().map(|r| (r.seed, &r.bad)).collect::<Vec<_>>());
@@ -450,8 +446,8 @@ mod fuzzed {
     #[test]
     #[ignore = "the long search (THETA_FUZZ_SEEDS, default 20,000 of each kind: about an hour on 4 cores)"]
     fn random_spots_at_length() {
-        let from = env("THETA_FUZZ_FROM", 0);
-        let to = from + env("THETA_FUZZ_SEEDS", 20_000);
+        let from = theta_runtime::environment::FUZZ_FROM.or(0);
+        let to = from + theta_runtime::environment::FUZZ_SEEDS.or(20_000);
         done("2-way", 1, sweep(from..to, spot2::check, f64::MAX), small2);
         done("multiway", 1, sweep(from..to, spot3::check, f64::MAX), small3);
         let (from, to) = (from + super::super::fuzz::gen::EDGE, from + (to - from) / 10 + super::super::fuzz::gen::EDGE);

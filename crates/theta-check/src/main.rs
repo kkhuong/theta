@@ -55,7 +55,7 @@ const SPOTS: &[Spot] = &[
 
 /// `THETA_CHECK_COMPRESS=1`: both engines store regrets and strategies in 16 bits (half the memory).
 fn compress() -> bool {
-    std::env::var("THETA_CHECK_COMPRESS").is_ok_and(|v| v == "1")
+    theta_runtime::environment::CHECK_COMPRESS.on()
 }
 
 const TARGET: f64 = 0.003; // stop at 0.3% of the pot
@@ -94,7 +94,7 @@ fn run_hiros(s: &Spot) -> Out {
     // Suit isomorphism, as postflop-solver does (nothing to skip on a rainbow flop): the
     // isomorphic build by default (cards of an isomorphic class built once), or with
     // THETA_CHECK_FULL=1 the full tree with the walk skipping them (`set_fast_isomorphism`).
-    let full = std::env::var("THETA_CHECK_FULL").is_ok_and(|v| v == "1");
+    let full = theta_runtime::environment::CHECK_FULL.on();
     let opts = theta_postflop::solver::BuildOptions { compressed: compress(), isomorphic: !full };
     let mut g = Game::with_options(cfg, [&ro, &ri], opts).unwrap();
     g.set_fast_isomorphism(full);
@@ -104,7 +104,7 @@ fn run_hiros(s: &Spot) -> Out {
     #[allow(unused_mut)]
     let mut done = false;
     #[cfg(all(feature = "gpu", target_os = "macos"))]
-    if std::env::var("THETA_CHECK_GPU").is_ok_and(|v| v == "1") {
+    if theta_runtime::environment::CHECK_GPU.on() {
         done = true;
         // The `device: "gpu"` kernel (subtree-major, else breadth-first; theta_postflop::gpu_kernel): 10 iterations
         // per command buffer, state written back for the check.
@@ -129,9 +129,9 @@ fn run_hiros(s: &Spot) -> Out {
         it = MAX_ITERS.min(it);
     }
     let opts = theta_postflop::kernel::KernelOptions {
-        variant: std::env::var("THETA_CHECK_VARIANT").map_or(Default::default(), |v| theta_postflop::kernel::CfrVariant::parse(&v).unwrap()),
-        prune: std::env::var("THETA_CHECK_PRUNE").is_ok_and(|v| v == "1").then(Default::default),
-        last_iterate: std::env::var("THETA_CHECK_LAST_ITERATE").is_ok_and(|v| v == "1"),
+        variant: theta_runtime::environment::CHECK_VARIANT.get().map_or(Default::default(), |v| theta_postflop::kernel::CfrVariant::parse(&v).unwrap()),
+        prune: theta_runtime::environment::CHECK_PRUNE.on().then(Default::default),
+        last_iterate: theta_runtime::environment::CHECK_LAST_ITERATE.on(),
     }
     .as_run();
     if opts != Default::default() {
@@ -243,6 +243,7 @@ fn run_pf(s: &Spot) -> Out {
 }
 
 fn main() {
+    theta_runtime::environment::start();
     let want: Vec<String> = std::env::args().skip(1).collect();
     let mut ok = true;
     for s in SPOTS.iter().filter(|s| want.is_empty() || want.iter().any(|w| w == s.name)) {

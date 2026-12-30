@@ -310,9 +310,7 @@ pub fn best_section(tag: &[u8; 4], values: &[u32], level: i32) -> Section<'stati
 /// The directories data files are looked for in: `$THETA_DATA_DIR` if set, then this crate's `data/`.
 pub fn data_dirs() -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
-    if let Ok(dir) = std::env::var("THETA_DATA_DIR") {
-        dirs.push(std::path::PathBuf::from(dir));
-    }
+    dirs.extend(theta_runtime::environment::DATA_DIR.get());
     dirs.push(std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data")));
     dirs
 }

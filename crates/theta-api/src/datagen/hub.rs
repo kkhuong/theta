@@ -18,14 +18,62 @@ pub struct RemoteFile {
     pub size: u64,
 }
 
+/// Why records or a status did not get to their place, each with its text. The text is for this machine alone (it can hold its paths);
+/// what the status file, which is uploaded, says of it is [`StoreError::code`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum StoreError {
+    /// The server answered with this HTTP status.
+    Http(u16, String),
+    /// A shard that our own check refuses, before anything of it is sent.
+    Refused(String),
+    Other(String),
+}
+
+impl StoreError {
+    /// The step and, from a server, its HTTP status ("upload-http-503").
+    pub fn code(&self, step: &str) -> String {
+        match self {
+            StoreError::Http(status, _) => format!("{step}-http-{status}"),
+            StoreError::Refused(_) => format!("{step}-refused"),
+            StoreError::Other(_) => format!("{step}-failed"),
+        }
+    }
+}
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (StoreError::Http(_, e) | StoreError::Refused(e) | StoreError::Other(e)) = self;
+        f.write_str(e)
+    }
+}
+
+impl From<String> for StoreError {
+    fn from(e: String) -> StoreError {
+        StoreError::Other(e)
+    }
+}
+
+impl From<&str> for StoreError {
+    fn from(e: &str) -> StoreError {
+        StoreError::Other(e.into())
+    }
+}
+
+impl From<StoreError> for String {
+    fn from(e: StoreError) -> String {
+        let (StoreError::Http(_, e) | StoreError::Refused(e) | StoreError::Other(e)) = e;
+        e
+    }
+}
+
 /// A place records go.
 pub trait Store {
     /// Every file under `prefix` (a folder path, no trailing slash), recursively; none when it does not exist.
-    fn list(&self, prefix: &str) -> Result<Vec<RemoteFile>, String>;
+    fn list(&self, prefix: &str) -> Result<Vec<RemoteFile>, StoreError>;
     /// One commit: each (path in the store, local file).
-    fn commit(&self, files: &[(String, PathBuf)], message: &str) -> Result<(), String>;
+    fn commit(&self, files: &[(String, PathBuf)], message: &str) -> Result<(), StoreError>;
     /// Downloads the file at `path` into `dest`.
-    fn fetch(&self, path: &str, dest: &Path) -> Result<(), String>;
+    fn fetch(&self, path: &str, dest: &Path) -> Result<(), StoreError>;
     /// What it is, for logs.
     fn describe(&self) -> String;
     /// Whether records marked private may go there: a folder of this machine, never a dataset others can read.
@@ -81,7 +129,7 @@ pub struct DryRunStore {
 }
 
 impl Store for DryRunStore {
-    fn list(&self, prefix: &str) -> Result<Vec<RemoteFile>, String> {
+    fn list(&self, prefix: &str) -> Result<Vec<RemoteFile>, StoreError> {
         safe_path(prefix)?;
         let mut out = Vec::new();
         let mut stack = vec![self.root.join(prefix)];
@@ -103,7 +151,7 @@ impl Store for DryRunStore {
         Ok(out)
     }
 
-    fn commit(&self, files: &[(String, PathBuf)], message: &str) -> Result<(), String> {
+    fn commit(&self, files: &[(String, PathBuf)], message: &str) -> Result<(), StoreError> {
         let mut plan = Vec::new();
         for (path, local) in files {
             safe_path(path)?;
@@ -119,12 +167,12 @@ impl Store for DryRunStore {
         std::fs::create_dir_all(self.root.join(".plan")).map_err(|e| e.to_string())?;
         let line = serde_json::json!({"message": message, "files": plan});
         let mut f = std::fs::OpenOptions::new().create(true).append(true).open(self.root.join(".plan/commits.jsonl")).map_err(|e| e.to_string())?;
-        writeln!(f, "{line}").map_err(|e| e.to_string())
+        Ok(writeln!(f, "{line}").map_err(|e| e.to_string())?)
     }
 
-    fn fetch(&self, path: &str, dest: &Path) -> Result<(), String> {
+    fn fetch(&self, path: &str, dest: &Path) -> Result<(), StoreError> {
         safe_path(path)?;
-        std::fs::copy(self.root.join(path), dest).map(|_| ()).map_err(|e| format!("{path}: {e}"))
+        Ok(std::fs::copy(self.root.join(path), dest).map(|_| ()).map_err(|e| format!("{path}: {e}"))?)
     }
 
     fn describe(&self) -> String {
@@ -367,16 +415,16 @@ impl HubStore {
         format!("{}/api/datasets/{}/{what}", self.endpoint, self.repo)
     }
 
-    fn json_ok(&self, r: Response, what: &str) -> Result<serde_json::Value, String> {
+    fn json_ok(&self, r: Response, what: &str) -> Result<serde_json::Value, StoreError> {
         if !(200..300).contains(&r.status) {
             // Redacted before it is cut, by characters: no half of the token, and no cut inside a character.
             let t: String = self.token.redact(&r.text()).chars().take(500).collect();
-            return Err(format!("{what}: HTTP {}: {t}", r.status));
+            return Err(StoreError::Http(r.status, format!("{what}: HTTP {}: {t}", r.status)));
         }
-        serde_json::from_slice(&r.body).map_err(|e| format!("{what}: {e}"))
+        serde_json::from_slice(&r.body).map_err(|e| format!("{what}: {e}").into())
     }
 
-    fn upload_lfs(&self, objects: &[(String, PathBuf, String, u64)]) -> Result<(), String> {
+    fn upload_lfs(&self, objects: &[(String, PathBuf, String, u64)]) -> Result<(), StoreError> {
         let req = serde_json::json!({
             "operation": "upload", "transfers": ["basic", "multipart"], "hash_algo": "sha256", "ref": {"name": "refs/heads/main"},
             "objects": objects.iter().map(|(_, _, oid, size)| serde_json::json!({"oid": oid, "size": size})).collect::<Vec<_>>(),
@@ -390,7 +438,7 @@ impl HubStore {
             let oid = o.get("oid").and_then(|x| x.as_str()).unwrap_or("");
             let (_, local, _, size) = objects.iter().find(|x| x.2 == oid).ok_or("LFS batch: an object we did not send")?;
             if let Some(e) = o.get("error") {
-                return Err(self.token.redact(&format!("LFS batch: {oid}: {e}")));
+                return Err(self.token.redact(&format!("LFS batch: {oid}: {e}")).into());
             }
             let Some(actions) = o.get("actions") else { continue }; // already stored
             if let Some(up) = actions.get("upload") {
@@ -402,7 +450,7 @@ impl HubStore {
                     let hs: Vec<(&str, String)> = header.iter().filter_map(|(k, v)| Some((k.as_str(), v.as_str()?.to_string()))).collect();
                     let r = self.request("PUT", href, &hs, Body::Upload(local))?;
                     if !(200..300).contains(&r.status) {
-                        return Err(format!("LFS upload {oid}: HTTP {}", r.status));
+                        return Err(StoreError::Http(r.status, format!("LFS upload {oid}: HTTP {}", r.status)));
                     }
                 }
             }
@@ -413,7 +461,7 @@ impl HubStore {
                 let body = serde_json::json!({"oid": oid, "size": size}).to_string();
                 let r = self.request("POST", href, &hs, Body::Bytes(body.as_bytes()))?;
                 if !(200..300).contains(&r.status) {
-                    return Err(self.token.redact(&format!("LFS verify {oid}: HTTP {}: {}", r.status, r.text())));
+                    return Err(StoreError::Http(r.status, self.token.redact(&format!("LFS verify {oid}: HTTP {}: {}", r.status, r.text()))));
                 }
             }
         }
@@ -421,12 +469,12 @@ impl HubStore {
     }
 
     /// Hugging Face's multipart LFS upload: PUT each chunk to its numbered URL, then POST the parts' ETags.
-    fn upload_multipart(&self, completion: &str, header: &serde_json::Map<String, serde_json::Value>, local: &Path, oid: &str, size: u64) -> Result<(), String> {
+    fn upload_multipart(&self, completion: &str, header: &serde_json::Map<String, serde_json::Value>, local: &Path, oid: &str, size: u64) -> Result<(), StoreError> {
         let chunk: u64 = header.get("chunk_size").and_then(|c| c.as_str().and_then(|s| s.parse().ok()).or(c.as_u64())).ok_or("multipart upload without chunk_size")?;
         let mut parts: Vec<(u64, &str)> = header.iter().filter_map(|(k, v)| Some((k.parse::<u64>().ok()?, v.as_str()?))).collect();
         parts.sort();
         if chunk == 0 || parts.len() as u64 != size.div_ceil(chunk) {
-            return Err(format!("multipart upload: {} part URLs for {size} bytes in chunks of {chunk}", parts.len()));
+            return Err(format!("multipart upload: {} part URLs for {size} bytes in chunks of {chunk}", parts.len()).into());
         }
         let mut f = std::fs::File::open(local).map_err(|e| e.to_string())?;
         let mut etags = Vec::new();
@@ -440,7 +488,7 @@ impl HubStore {
             std::fs::remove_file(&part).ok();
             let r = r?;
             if !(200..300).contains(&r.status) {
-                return Err(format!("multipart part {number}: HTTP {}", r.status));
+                return Err(StoreError::Http(r.status, format!("multipart part {number}: HTTP {}", r.status)));
             }
             etags.push(serde_json::json!({"partNumber": number, "etag": r.header("etag").ok_or("multipart part without an ETag")?}));
         }
@@ -448,14 +496,14 @@ impl HubStore {
         let lfs = "application/vnd.git-lfs+json".to_string();
         let r = self.request("POST", completion, &[("Accept", lfs.clone()), ("Content-Type", lfs)], Body::Bytes(body.as_bytes()))?;
         if !(200..300).contains(&r.status) {
-            return Err(format!("multipart completion: HTTP {}", r.status));
+            return Err(StoreError::Http(r.status, format!("multipart completion: HTTP {}", r.status)));
         }
         Ok(())
     }
 }
 
 impl Store for HubStore {
-    fn list(&self, prefix: &str) -> Result<Vec<RemoteFile>, String> {
+    fn list(&self, prefix: &str) -> Result<Vec<RemoteFile>, StoreError> {
         safe_path(prefix)?;
         let mut url = self.api(&format!("tree/main/{prefix}?recursive=true&expand=false"));
         let mut out = Vec::new();
@@ -480,7 +528,7 @@ impl Store for HubStore {
         }
     }
 
-    fn commit(&self, files: &[(String, PathBuf)], message: &str) -> Result<(), String> {
+    fn commit(&self, files: &[(String, PathBuf)], message: &str) -> Result<(), StoreError> {
         only_public(files)?;
         let mut meta = Vec::new();
         for (path, local) in files {
@@ -514,14 +562,14 @@ impl Store for HubStore {
         self.json_ok(r, "commit").map(|_| ())
     }
 
-    fn fetch(&self, path: &str, dest: &Path) -> Result<(), String> {
+    fn fetch(&self, path: &str, dest: &Path) -> Result<(), StoreError> {
         safe_path(path)?;
         let url = format!("{}/datasets/{}/resolve/main/{path}", self.endpoint, self.repo);
         let r = self.request("GET", &url, &[], Body::Follow)?;
         if r.status != 200 {
-            return Err(format!("download {path}: HTTP {}", r.status));
+            return Err(StoreError::Http(r.status, format!("download {path}: HTTP {}", r.status)));
         }
-        std::fs::write(dest, &r.body).map_err(|e| format!("{}: {e}", dest.display()))
+        Ok(std::fs::write(dest, &r.body).map_err(|e| format!("{}: {e}", dest.display()))?)
     }
 
     fn describe(&self) -> String {
@@ -568,7 +616,8 @@ impl HubStore {
     pub fn write_probe(&self) -> Result<(), String> {
         let pre = serde_json::json!({"files": [{"path": "control/write-probe.txt", "size": 5, "sample": base64(b"probe")}]});
         let r = self.request("POST", &self.api("preupload/main"), &[("Content-Type", "application/json".into())], Body::Bytes(pre.to_string().as_bytes()))?;
-        self.json_ok(r, "write probe (preupload)").map(|_| ())
+        self.json_ok(r, "write probe (preupload)")?;
+        Ok(())
     }
 }
 

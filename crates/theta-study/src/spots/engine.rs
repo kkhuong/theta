@@ -117,7 +117,7 @@ impl Engine {
                     .unwrap_or_else(|| "no message".into());
                 let first = line.split_whitespace().next().unwrap_or("").to_string();
                 self.broken = Some(format!("{first}: {detail}"));
-                let shown = if std::env::var_os("THETA_DEBUG").is_some() { format!(" [{detail}]") } else { String::new() };
+                let shown = if theta_runtime::environment::DEBUG.on() { format!(" [{detail}]") } else { String::new() };
                 Err(format!(
                     "\"{first}\" is not supported in this state (PioSOLVER itself crashes here); start a new spot.{shown}"
                 ))

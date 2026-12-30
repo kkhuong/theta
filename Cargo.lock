@@ -4376,6 +4376,7 @@ dependencies = [
  "postflop-solver",
  "serde_json",
  "theta-postflop",
+ "theta-runtime",
 ]
 
 [[package]]
@@ -4592,6 +4593,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.4",
  "serde_json",
+ "theta-runtime",
 ]
 
 [[package]]

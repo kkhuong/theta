@@ -95,7 +95,7 @@ fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
         eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
         c
     });
-    assert!(ok.is_ok() || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
+    assert!(ok.is_ok() || !theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no CubeCL device");
     let Ok(c) = ok else { return false };
     crate::gpu_check::on_the_wanted_device(&c);
     true
@@ -124,7 +124,7 @@ fn gpu_cubecl_the_adapters_and_the_device() {
         }
         Err(e) => {
             eprintln!("THETA no device: {e}");
-            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+            assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
         }
     }
     gpu_or_skip::<cubecl::wgpu::WgpuRuntime>();
@@ -382,7 +382,7 @@ fn encoder_bits<R: Runtime<Device: Default>>(strict: bool) {
         codes += r.len();
     }
     eprintln!("CubeCL 8-bit encoder: {} of {} rows differ from the CPU ({codes} codes)", bad.len(), rows.len());
-    if strict || std::env::var("THETA_CUBECL_BITS").is_ok_and(|v| v == "1") {
+    if strict || theta_runtime::environment::CUBECL_BITS.on() {
         assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }
@@ -560,7 +560,7 @@ fn encoder16_bits<R: Runtime<Device: Default>>(strict: bool) {
     if !gpu_or_skip::<R>() {
         return;
     }
-    let strict = strict || std::env::var("THETA_CUBECL_BITS").is_ok_and(|v| v == "1");
+    let strict = strict || theta_runtime::environment::CUBECL_BITS.on();
     let mut x = 0x9E37_79B9_7F4A_7C15u64;
     let mut rnd = move || {
         x ^= x << 13;

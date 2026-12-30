@@ -9,9 +9,7 @@ use std::path::PathBuf;
 /// `theta-preflop`'s `data` directory in the source tree.
 pub fn data_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Ok(dir) = std::env::var("THETA_DATA_DIR") {
-        dirs.push(PathBuf::from(dir));
-    }
+    dirs.extend(theta_runtime::environment::DATA_DIR.get());
     dirs.push(PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../theta-preflop/data"

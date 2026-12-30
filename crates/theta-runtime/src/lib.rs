@@ -10,6 +10,7 @@
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`amount`]: chips counted in whole millionths, for every tree;
 //! - [`cache`]: theta's cache directory;
+//! - [`environment`]: every `THETA_` variable, in one table, and the only place that reads them;
 //! - [`files`]: files written whole and renamed into place, and names every system accepts (what Windows does differently);
 //! - [`file_notes`]: what a `.theta` file says beside its game: full or strategies only, the machines, changes of method;
 //! - [`stored`]: reading the parts of such a file, whoever made it;
@@ -33,6 +34,7 @@ pub mod cubecl_device;
 #[cfg(feature = "cubecl")]
 pub mod cubecl_memory;
 pub mod control;
+pub mod environment;
 pub mod file_notes;
 pub mod files;
 /// A failed GPU step never passes for one that ran: proof-of-work marks and injected failures (every GPU kernel;

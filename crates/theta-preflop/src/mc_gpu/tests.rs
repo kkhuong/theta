@@ -294,7 +294,7 @@ fn a_seed_gives_the_same_hand_whatever_the_batches_do() {
 /// two CPU runs. `THETA_MC_GPU_SPOTS=all` runs every spot (minutes).
 #[test]
 fn the_twin_is_within_the_cpu_run_to_run_spread() {
-    let all = std::env::var("THETA_MC_GPU_SPOTS").is_ok_and(|v| v == "all");
+    let all = theta_runtime::environment::MC_GPU_SPOTS.get() == Some(theta_runtime::environment::TestSpots::All);
     within_the_cpus_spread(&accuracy::spots(!all));
 }
 
@@ -573,7 +573,7 @@ pub(crate) fn sanitizer() -> Option<&'static [&'static str]> {
             "#include <vector>\nint main(int n, char**) { std::vector<int> v(4); return v.data()[n + 3]; }\n",
         )
         .unwrap();
-        let cxx = std::env::var("THETA_CXX").unwrap_or_else(|_| "c++".into());
+        let cxx = theta_runtime::environment::CXX.or("c++".into());
         let built = std::process::Command::new(cxx)
             .args(FLAGS)
             .arg(&source)
@@ -588,7 +588,7 @@ pub(crate) fn sanitizer() -> Option<&'static [&'static str]> {
                 .is_ok_and(|o| String::from_utf8_lossy(&o.stderr).contains("AddressSanitizer"))
     });
     assert!(
-        works || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+        works || !theta_runtime::environment::GPU_TEST.on(),
         "THETA_GPU_TEST=1 and no C++ compiler with an address sanitizer"
     );
     if !works {
@@ -603,7 +603,7 @@ impl CppShim {
     }
 
     pub(crate) fn with(flags: &'static [&'static str]) -> Option<CppShim> {
-        let cxx = std::env::var("THETA_CXX").unwrap_or_else(|_| "c++".into());
+        let cxx = theta_runtime::environment::CXX.or("c++".into());
         std::process::Command::new(cxx)
             .arg("--version")
             .output()
@@ -625,7 +625,7 @@ impl CppShim {
         }
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/mc_gpu");
         let exe = self.dir.join(format!("harness_{}_{}", shape.0, shape.1));
-        let cxx = std::env::var("THETA_CXX").unwrap_or_else(|_| "c++".into());
+        let cxx = theta_runtime::environment::CXX.or("c++".into());
         let out = std::process::Command::new(cxx)
             .args(self.flags)
             .args(["-std=c++17", "-O2", "-Wno-attributes", "-I"])
@@ -744,7 +744,7 @@ impl Backend for CppShim {
 fn the_metal_source_run_as_cpp_is_the_twin() {
     let Some(mut shim) = CppShim::new() else {
         assert!(
-            std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+            !theta_runtime::environment::GPU_TEST.on(),
             "THETA_GPU_TEST=1 and no C++ compiler"
         );
         eprintln!("no C++ compiler; skipping");

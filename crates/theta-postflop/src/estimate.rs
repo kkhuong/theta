@@ -71,7 +71,7 @@ impl Platform {
     /// This build's OS, unless `THETA_MEMORY_OVERHEAD=none` (the tests and goldens set it, so recorded estimates are
     /// the same on every OS; `.cargo/config.toml`).
     pub fn current() -> Platform {
-        if std::env::var("THETA_MEMORY_OVERHEAD").is_ok_and(|v| v == "none") {
+        if theta_runtime::environment::MEMORY_OVERHEAD.get().is_some() {
             return Platform::Model;
         }
         if cfg!(target_os = "linux") {
@@ -554,7 +554,7 @@ mod tests {
             assert!(os_overhead(Platform::Linux, threads, deals) as f64 / (1 << 20) as f64 >= worst / 1.048576);
         }
         // Tests and goldens pin the model (.cargo/config.toml), so recorded estimates match on every OS.
-        if std::env::var("THETA_MEMORY_OVERHEAD").is_ok_and(|v| v == "none") {
+        if theta_runtime::environment::MEMORY_OVERHEAD.get().is_some() {
             assert_eq!(Platform::current(), Platform::Model);
         }
     }

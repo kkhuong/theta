@@ -566,11 +566,11 @@ pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, divide: &mut dyn FnMut
                 far = far.max(now.far(&best));
                 wrong.push(format!("{what}: {}; the nearest way {way:?}", now.against(&best)));
                 eprintln!("{}", wrong.last().unwrap());
-                if let Ok(dir) = std::env::var("THETA_CODES_DUMP") {
+                if let Some(dir) = theta_runtime::environment::CODES_DUMP.get() {
                     let mut out: Vec<u8> = now.codes.iter().flat_map(|c| c.to_le_bytes()).collect();
                     out.extend(now.rows.iter().flat_map(|r| r.1.to_le_bytes()));
                     out.extend(div.known.iter().flat_map(|(k, q)| [k.0, k.1, q.to_bits()]).flat_map(u32::to_le_bytes));
-                    std::fs::write(std::path::Path::new(&dir).join(format!("{}.bin", what.replace([' ', ','], "_"))), out).unwrap();
+                    std::fs::write(dir.join(format!("{}.bin", what.replace([' ', ','], "_"))), out).unwrap();
                 }
             }
         });

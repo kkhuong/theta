@@ -779,7 +779,7 @@ fn the_uploader_speaks_the_hub_api_and_sends_the_token_only_to_the_hub() {
         let private = scratch.path().join("p.jsonl.zst");
         for h in [json!({"tags": {"visibility": "private"}}), json!({"tags": {}}), json!(null)] {
             shard::compress(&lines, &private, &h).unwrap();
-            let e = store.commit(&[("data/mix-1/x.jsonl.zst".to_string(), private.clone())], "test").unwrap_err();
+            let e = store.commit(&[("data/mix-1/x.jsonl.zst".to_string(), private.clone())], "test").unwrap_err().to_string();
             assert!(e.contains("does not leave this machine"), "{e}");
         }
         assert!(mock.seen.lock().unwrap().iter().all(|r| r.method == "GET"), "nothing was sent of them");
@@ -870,8 +870,10 @@ fn a_long_error_page_is_cut_between_characters_and_after_the_token_is_taken_out(
         store.commit(&[], "x").unwrap_err()
     };
     let e = answer(format!("x{}", "\u{e9}".repeat(600)));
+    assert_eq!(e.code("upload"), "upload-http-404");
+    let e = e.to_string();
     assert!(e.contains("HTTP 404") && e.ends_with('\u{e9}'), "{e}");
-    let e = answer(format!("{}{TOKEN}", "x".repeat(495)));
+    let e = answer(format!("{}{TOKEN}", "x".repeat(495))).to_string();
     assert!(!e.contains(&TOKEN[..5]), "{e}");
 }
 
@@ -947,8 +949,10 @@ fn an_early_stop_stores_the_finished_records_and_the_status_has_no_paths() {
     let status = std::fs::read_to_string(hub.path().join("status/1-1-0.json")).unwrap();
     let st: worker::Status = serde_json::from_str(&status).unwrap();
     assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("solver-failed")));
-    for (e, code) in [("LFS batch: HTTP 503: /home/x", "upload-http-503"), ("/home/x: no space", "upload-failed"), ("a: refused before upload: b", "upload-refused")] {
-        assert_eq!(worker::error_code("upload", e), code);
+    use theta_api::datagen::hub::StoreError::{Http, Other, Refused};
+    let text = || "/home/x: HTTP 404".to_string();
+    for (e, code) in [(Http(503, text()), "upload-http-503"), (Other(text()), "upload-failed"), (Refused(text()), "upload-refused")] {
+        assert_eq!(e.code("upload"), code);
     }
 }
 
@@ -961,7 +965,7 @@ fn a_failed_upload_keeps_the_shard_for_the_next_run_and_redacts_errors() {
     std::thread::spawn(move || deaf.incoming().for_each(drop));
     let mut bad = HubStore::new(format!("http://127.0.0.1:{port}"), "owner/x".into(), HfToken::new(TOKEN.into()).unwrap(), scratch.path().to_path_buf()).unwrap();
     bad.backoff = vec![];
-    let e = bad.list("data").unwrap_err();
+    let e = bad.list("data").unwrap_err().to_string();
     assert!(!e.contains(TOKEN), "{e}");
     // A dry run that fails mid-commit (a file where its folder should be) leaves the shards waiting.
     let hub = TempDir::new("datagen-fh");

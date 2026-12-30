@@ -7,8 +7,8 @@ use std::path::PathBuf;
 /// `%LOCALAPPDATA%\theta\cache` (Windows), `$XDG_CACHE_HOME/theta` or `~/.cache/theta` (Linux
 /// and other Unix). The solve cache (theta-api) and the table cache share it.
 pub fn cache_dir() -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("THETA_CACHE_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(d));
+    if let Some(d) = crate::environment::CACHE_DIR.get() {
+        return Some(d);
     }
     if cfg!(target_os = "macos") {
         return std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Caches/theta"));
@@ -24,7 +24,7 @@ pub fn cache_dir() -> Option<PathBuf> {
 
 /// `THETA_CACHE=off` (or 0, false, no): the solve cache is off (theta-api, theta-study's report queue).
 pub fn disabled_by_env() -> bool {
-    std::env::var("THETA_CACHE").is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false" | "no"))
+    crate::environment::CACHE.off()
 }
 
 /// The folder `name` in theta's cache directory, after moving into it once per process what an older theta

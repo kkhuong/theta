@@ -38,6 +38,21 @@ use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
 use theta_save::{Body, Save, SavedNode};
 
+/// Why an entry of a save is not read where it lies.
+enum NoPlace {
+    /// It is there, in a form no single node can be read from: no other name is tried.
+    Compressed(String),
+    /// Not there, or nothing in it.
+    Unread(String),
+}
+
+impl From<NoPlace> for String {
+    fn from(e: NoPlace) -> String {
+        let (NoPlace::Compressed(e) | NoPlace::Unread(e)) = e;
+        e
+    }
+}
+
 /// What HRC writes as a viewer save of this hand (see the module
 /// documentation). Ids are given anew, in the order a walk from the
 /// root meets the nodes that stay, as HRC numbers them (`pZ.a(DecisionNode, Predicate)`).
@@ -172,23 +187,23 @@ impl<R: Read + Seek> Viewer<R> {
         };
         let settings = json("settings.json")?;
         let state = json("state.json")?;
-        let mut place = |name: &str| -> Result<(u64, u64), String> {
-            let file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
+        let mut place = |name: &str| -> Result<(u64, u64), NoPlace> {
+            let file = zip.by_name(name).map_err(|e| NoPlace::Unread(format!("{name}: {e}")))?;
             if file.compression() != zip::CompressionMethod::Stored {
-                return Err(format!("{name} is compressed; HRC stores it as it is, and so it must be to read single nodes"));
+                return Err(NoPlace::Compressed(format!("{name} is compressed; HRC stores it as it is, and so it must be to read single nodes")));
             }
             let start = file
                 .data_start()
-                .ok_or_else(|| format!("{name}: no data"))?;
+                .ok_or_else(|| NoPlace::Unread(format!("{name}: no data")))?;
             Ok((start, file.size()))
         };
         // `ViewHandCommand`: `idx.dat`, else the older `index.dat`, else "Invalid save format".
         let (index, index_size, legacy) = match place("idx.dat") {
             Ok((start, size)) => (start, size, false),
-            Err(error) if error.contains("compressed") => return Err(error),
+            Err(error @ NoPlace::Compressed(_)) => return Err(error.into()),
             Err(_) => match place("index.dat") {
                 Ok((start, size)) => (start, size, true),
-                Err(error) if error.contains("compressed") => return Err(error),
+                Err(error @ NoPlace::Compressed(_)) => return Err(error.into()),
                 Err(_) => {
                     return Err(
                         "Invalid save format: the file has neither idx.dat nor index.dat".into(),

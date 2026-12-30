@@ -143,6 +143,14 @@ pub fn ante(field: &str) -> Fault {
     .field(field)
 }
 
+pub fn max_bet(cap: &str) -> Fault {
+    say(Code::Blinds, "The largest bet is less than a big blind.", "No bet can be smaller than one big blind: enter a larger limit, or leave it blank.").field(format!("caps.{cap}"))
+}
+
+pub fn min_bet() -> Fault {
+    say(Code::Blinds, "The smallest bet is less than a big blind.", "The smallest bet in no-limit hold'em is one big blind: leave it blank, or enter a larger one.").field("caps.min_bet")
+}
+
 pub fn blinds(field: &str) -> Fault {
     say(
         Code::Blinds,
@@ -323,7 +331,7 @@ pub fn gpu() -> Fault {
         Code::Gpu,
         "This solve may only run on a GPU, and Theta cannot use one here.",
         // Set for every solve, it is what "let Theta choose" would run into again.
-        if std::env::var("THETA_DEVICE").is_ok_and(|d| d == "gpu_only") {
+        if crate::environment::DEVICE.get() == Some(crate::device::Wanted::GpuOnly) {
             "Use the CPU, or start Theta without the setting THETA_DEVICE: the answer is the same, only slower."
         } else {
             "Let Theta choose the device, or use the CPU: the answer is the same, only slower."

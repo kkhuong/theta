@@ -1,8 +1,8 @@
 //! Timing of Future Game Simulation and ICM on final-table spots (results/batch_2026-12-14.md).
 //!
 //! usage: cargo run --release --example fgs_bench -- <spot> <depth> [repeats]
-//!        cargo run --release --example fgs_bench -- icm <players> [repeats]     (THETA_FGS=many: icm_many)
-//!        cargo run --release --example fgs_bench -- mtt <others> [repeats]     (THETA_FGS=hrc|de|demany)
+//!        cargo run --release --example fgs_bench -- icm <players> [repeats]     (THETA_FGS_METHOD=many: icm_many)
+//!        cargo run --release --example fgs_bench -- mtt <others> [repeats]     (THETA_FGS_METHOD=hrc|de|demany|hrcmtt)
 //!        cargo run --release --example fgs_bench -- mtt<others> 0 [repeats]   (MTT ICM Nash tree, DE-ICM)
 //!        cargo run --release --example fgs_bench -- tables                     (load time of the equity tables)
 //!
@@ -45,7 +45,7 @@ fn spot(name: &str, depth: usize) -> (HandSetup, EquityModel) {
             let payouts: Vec<f64> = (0..others + 9).map(|i| if i < 27 { 2_000.0 / (1.0 + 0.3 * i as f64) } else { 0.0 }).collect();
             let mut setup = HandSetup::new(bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0, 23.0]), bb, bb / 2, bb).with_compat(theta_preflop::compat::mode());
             setup.ante_type = AnteType::BigBlindAnteFirst;
-            let method = if std::env::var("THETA_FGS").as_deref() == Ok("hrcmtt") { MttMethod::Hrc } else { MttMethod::Auto };
+            let method = if std::env::var("THETA_FGS_METHOD").as_deref() == Ok("hrcmtt") { MttMethod::Hrc } else { MttMethod::Auto };
             return (setup, EquityModel::MttIcm { payouts, other_stacks: field, bounty: None, other_bounty: 0.0, method });
         }
         _ => panic!("unknown spot {name}"),
@@ -69,7 +69,7 @@ fn main() {
     let what = args.get(1).map(String::as_str).unwrap_or("ft6");
     let arg = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1usize);
     let repeats = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(3usize);
-    let mode = std::env::var("THETA_FGS").unwrap_or_else(|_| "default".into());
+    let mode = std::env::var("THETA_FGS_METHOD").unwrap_or_else(|_| theta_runtime::environment::FGS.get().map_or("default", theta_runtime::choice::Choice::name).into());
     let mut times = Vec::new();
     let mut checksum = 0.0f64;
     let mut detail = String::new();

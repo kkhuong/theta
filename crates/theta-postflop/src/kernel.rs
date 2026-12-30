@@ -77,18 +77,8 @@ pub fn split_below() -> usize {
 /// gives the same bits.
 pub const PHASES_DEFAULT: bool = true;
 
-/// 0 off, 1 on, 255 not set yet (read `THETA_RIVER_PHASES`: `phases_from_env`).
+/// 0 off, 1 on, 255 not set yet (read `THETA_RIVER_PHASES`).
 static PHASES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
-
-/// `THETA_RIVER_PHASES`'s value: `1` / `on` / `true` or `0` / `off` / `false`; anything else, or unset, is
-/// [`PHASES_DEFAULT`].
-pub fn phases_from_env(v: Option<&str>) -> bool {
-    match v.map(str::trim) {
-        Some("1") | Some("on") | Some("true") => true,
-        Some("0") | Some("off") | Some("false") => false,
-        _ => PHASES_DEFAULT,
-    }
-}
 
 /// Whether the CPU walks take river subtrees in phases ([`PHASES_DEFAULT`], `THETA_RIVER_PHASES`, [`set_phases`]).
 /// Answer-neutral.
@@ -96,7 +86,7 @@ pub fn phases_from_env(v: Option<&str>) -> bool {
 pub fn phases() -> bool {
     match PHASES.load(std::sync::atomic::Ordering::Relaxed) {
         255 => {
-            let on = phases_from_env(std::env::var("THETA_RIVER_PHASES").ok().as_deref());
+            let on = theta_runtime::environment::RIVER_PHASES.or(PHASES_DEFAULT);
             // `set_phases` on another thread meanwhile stands.
             use std::sync::atomic::Ordering::Relaxed;
             PHASES.compare_exchange(255, on as u8, Relaxed, Relaxed).map_or_else(|set| set == 1, |_| on)

@@ -278,7 +278,7 @@ thread_local! {
 
 /// Whether the GPU kernels may use the split terminal sums: yes, unless `THETA_GPU_SUMS=f32` (the A/B's old sums).
 pub(crate) fn split_sums() -> bool {
-    std::env::var("THETA_GPU_SUMS").map_or(true, |v| v != "f32")
+    theta_runtime::environment::GPU_SUMS.get() != Some(theta_runtime::environment::GpuSums::F32)
 }
 
 #[cfg(test)]
@@ -295,7 +295,7 @@ pub fn split_sums_required() -> bool {
     if REQUIRE_SPLIT.with(|r| r.get()) {
         return true;
     }
-    std::env::var("THETA_GPU_SUMS").is_ok_and(|v| v == "split")
+    theta_runtime::environment::GPU_SUMS.get() == Some(theta_runtime::environment::GpuSums::Split)
 }
 
 /// Below this share of the opponent's range left compatible with one of a player's hands at the root, the GPU's f32
@@ -661,7 +661,7 @@ impl Plan {
         if amax > 4095 || nn > (1 << 30) {
             return Err("the tree is too big for the subtree kernel".into());
         }
-        let target = opts.units.or_else(|| std::env::var("THETA_GPU_SUBTREE_UNITS").ok().and_then(|s| s.parse().ok()));
+        let target = opts.units.or_else(|| theta_runtime::environment::GPU_SUBTREE_UNITS.get().map(|n| n as usize));
         let (units, walks) = match (target, opts.parallel) {
             (Some(t), _) => (cut(&kids_of, &terms, &size, t, opts.cap).0, vec![vec![0u32]]),
             (None, None) => (best_cut(&kids_of, &terms, &size, opts.cap).0, vec![vec![0]]),

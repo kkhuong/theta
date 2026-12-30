@@ -110,6 +110,10 @@ pub(super) fn warnings(spot: &Spot, a: &SolveArgs) -> Result<Vec<String>, String
         ));
     }
     said.extend(weight::asked_in_vain(a));
+    // (A file's spot has the smallest bet it was solved with.)
+    if a.inputs.is_none() && spot.engine.with_game(|g| theta_postflop::tree::smallest_bet_matters(&g.cfg))? {
+        said.extend(super::min_bet::lifted(a.caps.as_ref().and_then(super::CapsArgs::smallest_bet), a.blinds()?));
+    }
     said.extend(of_the_mix(spot)?);
     Ok(said)
 }

@@ -5,8 +5,8 @@ mod datagen_common;
 
 use datagen_common::*;
 use serde_json::json;
-use theta_api::datagen::arrays;
-use theta_api::datagen::hub::{DryRunStore, Store};
+use theta_api::datagen::{arrays, call};
+use theta_api::datagen::hub::{DryRunStore, Store, StoreError};
 use theta_api::datagen::form::Spot;
 use theta_api::datagen::mixes::{self, Mix};
 use theta_api::datagen::record::{self, validate_line, Expect, Record};
@@ -290,9 +290,9 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     // A store that is not this machine's: refused before anything is solved, and again by the store itself.
     struct Away(DryRunStore);
     impl Store for Away {
-        fn list(&self, p: &str) -> Result<Vec<theta_api::datagen::hub::RemoteFile>, String> { self.0.list(p) }
-        fn fetch(&self, p: &str, to: &std::path::Path) -> Result<(), String> { self.0.fetch(p, to) }
-        fn commit(&self, f: &[(String, std::path::PathBuf)], m: &str) -> Result<(), String> { self.0.commit(f, m) }
+        fn list(&self, p: &str) -> Result<Vec<theta_api::datagen::hub::RemoteFile>, StoreError> { self.0.list(p) }
+        fn fetch(&self, p: &str, to: &std::path::Path) -> Result<(), StoreError> { self.0.fetch(p, to) }
+        fn commit(&self, f: &[(String, std::path::PathBuf)], m: &str) -> Result<(), StoreError> { self.0.commit(f, m) }
         fn describe(&self) -> String { "another machine".into() }
     }
     let e = worker::run(&o, &ms, blocks(), &Away(DryRunStore { root: hub.path().to_path_buf() }), &solve, "cpu").unwrap_err();
@@ -417,7 +417,7 @@ fn up_to_ten_players_read() {
         let t = &mut l["tree"];
         let menu = json!({"bet": [33.0], "raise": [], "allin": true});
         *t = json!({"board": t["board"], "pot": t["pot"], "stacks": vec![t["stacks"][0].clone(); n], "bets": vec![vec![menu; 3]; n], "bets_and_raises_per_street": 1, "allin_threshold": 0.0,
-            "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "sits_out": vec![false; n], "parts_of_a_chip": 100});
+            "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": 1.0}, "sits_out": vec![false; n], "parts_of_a_chip": 100});
         l["hands"] = (0..n).map(|p| two["hands"][p % 2].clone()).collect();
         s.inputs = theta_api::datagen::form::List::parse(&l).unwrap();
         s.beside.players = (0..n).map(|p| theta_api::datagen::form::Person { seat: format!("S{p}"), ..s.beside.players[p % 2].clone() }).collect();
@@ -430,5 +430,27 @@ fn up_to_ten_players_read() {
         assert!(unknown.is_empty() && back.spot.beside.players.len() == n && back.spot == rec.spot);
         theta_api::datagen::facts::check_outputs(&back.spot, back.outputs.as_ref().unwrap()).unwrap_or_else(|e| panic!("{n}: {e}"));
         assert!(rec.spot.solvable().is_err(), "{n} players at 16 bits");
+    }
+}
+
+/// Every trial kind and every recipe is a call its operation takes by the rules the data is made with, with every name spelled as the
+/// operation spells it, and nothing left for the program to fill in. (Here, not beside `call`: the rules are the whole process's.)
+#[test]
+fn every_kind_is_a_call_the_operations_take() {
+    fixed_rules();
+    let kinds = mixes::parse(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
+    for m in kinds.iter().chain(mixes::builtin()) {
+        let (s, e) = (&m.solve, &m.engine);
+        let d = m.draw.drawn(3).unwrap();
+        let (op, mut a) = call::call(&d, s, e).unwrap_or_else(|x| panic!("mix {}: {x}", m.id()));
+        a.as_object_mut().unwrap().extend(call::run(d.players.len(), s, e, 40).unwrap().as_object().unwrap().clone());
+        // (The multiway operation takes a cache switch and no estimate alone; its reader is the whole check.)
+        let read = if op == "postflop_solve" {
+            a["estimate_only"] = json!(true);
+            theta_api::call(op, &a).map(|_| ())
+        } else {
+            theta_api::postflop::multiway::parse(&a).map(|_| ())
+        };
+        read.unwrap_or_else(|x| panic!("mix {} ({}): {x}", m.id(), m.entry.name));
     }
 }

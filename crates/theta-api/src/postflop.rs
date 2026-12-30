@@ -219,12 +219,13 @@ fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, mul
     let out = match bunching {
         None => {
             let mut out = multiway::solve_with(call, None, &beside)?;
-            out["bunching"] = crate::postflop_bunching::used(&Value::Null, false, crate::postflop_bunching::why_none(asked.as_ref(), true));
+            out["bunching"] = crate::postflop_bunching::used(None, &crate::postflop_bunching::why_none(asked.as_ref(), true));
             out
         }
         Some(b) => {
             let board = call.board.clone();
-            let (tables, mut info) = crate::postflop_bunching::build(&b, &board, true)?;
+            let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
+            let mut info = json!(info);
             if let Some(n) = crate::postflop_bunching::narrow(&b, &board, &multiway::ranges(&call, &beside)?)? {
                 n.report(&mut info);
             }
