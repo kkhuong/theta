@@ -16,6 +16,8 @@ pub trait Chips<T: Money> {
     fn share(&self, base: T, percent: f64, of: T) -> T;
     /// Whether a bet that leaves `behind` in a pot of `pot` with it becomes the all-in.
     fn near_all_in(&self, behind: T, pot: T) -> bool;
+    /// The largest whole number of the tree's steps (`chip_unit`, `round_to`) that is not above `x`.
+    fn whole(&self, x: T) -> T;
     /// The largest multiple of the caps' increment that is not above `x`, and the smallest not below it.
     fn down(&self, x: T) -> T;
     fn up(&self, x: T) -> T;
@@ -67,19 +69,31 @@ pub struct Limits<T> {
     /// The least a bet or raise goes up by, whatever came before.
     pub least: T,
     pub min_bet: T,
-    /// The most a bet or raise goes up by, and the most a player has in on a street.
+    /// The most a bet or raise goes up by, and the most a player has in on a street, as typed: an all-in of exactly that is within it, a size stops at the
+    /// last whole step.
     pub max_bet: Option<T>,
     pub max_total: Option<T>,
     /// Whether any live-game cap is set.
     pub capped: bool,
-    /// Pio's trees: a raise may be smaller than the last, any that is this much above the player's own bet, and counts as a full one. `None`: no-limit's
-    /// smallest raise.
-    pub any_raise: Option<T>,
+    /// Pio's trees: a raise may be smaller than the last, and counts as a full one. Otherwise no-limit's smallest raise.
+    pub any_raise: bool,
+    /// A size that comes to no more than a call is left out (2-way), in this step; `None`: it is the smallest raise.
+    pub no_call: Option<T>,
 }
 
 /// The wagers a street may have by the tree's `cap` and `max_raises` after the opening bet.
 pub fn most_wagers(cap: u32, max_raises: Option<u32>) -> u32 {
     cap.min(max_raises.map_or(u32::MAX, |m| m.saturating_add(1)))
+}
+
+/// Refuses a largest bet, or most on a street, that is less than the smallest bet there is: `limits` in chips, bets are multiples of `unit`.
+pub fn check_limits(limits: [Option<f64>; 2], unit: f64) -> Result<(), String> {
+    for (name, limit) in ["max_bet", "max_bet_total"].into_iter().zip(limits) {
+        if let Some(x) = limit.filter(|&x| x < unit) {
+            return Err(format!("{name} {x}: less than the smallest bet, {unit} (bets are multiples of it), so nobody could bet. Give a larger {name} or smaller steps"));
+        }
+    }
+    Ok(())
 }
 
 /// A new street: nobody has bet, everyone with chips has to act. The first of them, or `None` where fewer than two could bet.
@@ -112,7 +126,7 @@ pub fn act<T: Money>(seats: &mut [Seat<T>], p: usize, play: Play<T>, wagers: &mu
     (me.bet, me.behind) = (me.bet + add, me.behind - add);
     if let Play::Bet(total) = play {
         let up = total - top;
-        *wagers = Wagers { count: wagers.count + 1, last: if limits.any_raise.is_some() { up } else { wagers.last.max(up) } };
+        *wagers = Wagers { count: wagers.count + 1, last: if limits.any_raise { up } else { wagers.last.max(up) } };
         for (_, s) in seats.iter_mut().enumerate().filter(|&(q, _)| q != p) {
             s.pending |= s.can_act();
         }
@@ -159,62 +173,77 @@ impl<'a, T: Money> Turn<'a, T> {
         self.me.behind > facing && self.wagers.count < self.limits.wagers && answers && self.top > self.faced && (!TDA_RAISES || !self.me.acted || facing >= self.full_raise())
     }
 
-    /// The largest total the caps allow.
-    fn most(&self) -> T {
-        let most = self.limits.max_bet.map_or(self.top, |by| self.top.min(self.faced + by));
-        self.limits.max_total.map_or(most, |total| most.min(total))
+    /// The largest total the caps allow, and whether that is all-in. (All-in is held to the limits as typed: 42 behind are in under a limit of 42.)
+    fn most(&self, chips: &impl Chips<T>) -> (T, bool) {
+        let by = self.limits.max_bet.map(|by| self.faced + by);
+        match by.into_iter().chain(self.limits.max_total).min() {
+            Some(most) if most < self.top => (chips.whole(most), false),
+            _ => (self.top, true),
+        }
     }
 
     /// Whether the caps let the player go all-in. Where they do not there is no all-in for a size to become.
-    pub fn all_in_allowed(&self) -> bool {
-        self.most() == self.top
+    pub fn all_in_allowed(&self, chips: &impl Chips<T>) -> bool {
+        self.most(chips).1
     }
 
-    /// The totals of the menu's `percents` of the pot after calling, and all-in. A size is lifted to the smallest raise, cut to what can be called, and
-    /// all-in where it leaves (nearly) nothing behind. Each once, in the menu's order; smallest first under caps.
+    /// The totals of the menu's `percents` of the pot after calling, and all-in. A size is lifted to the smallest raise, cut to what can be called and to the
+    /// caps, and then all-in where it leaves (nearly) nothing of what can be called: the size really played decides. Each once, in the menu's order; smallest
+    /// first under caps.
     pub fn sizes(&self, chips: &impl Chips<T>, percents: &[f64], all_in: bool) -> Vec<T> {
-        let (own, stack) = (self.me.bet, self.me.bet + self.me.behind);
+        let own = self.me.bet;
         let least = self.faced + self.full_raise().max(self.limits.least);
-        let lift = self.limits.any_raise.map_or(least.min(stack), |by| own + by);
-        let allowed = self.all_in_allowed();
+        let allowed = self.all_in_allowed(chips);
         let mut out = Vec::with_capacity(percents.len() + 1);
         let mut add = |t: T| {
             if t > self.faced && !out.contains(&t) {
                 out.push(t);
             }
         };
+        let nearly = |t: T| t < self.top && allowed && chips.near_all_in(self.top - t, self.pot + t - own);
         for &percent in percents {
-            let t = chips.share(self.faced, percent, self.pot + self.faced - own).max(lift).min(self.top);
-            let nearly = t < self.top && allowed && chips.near_all_in(stack - t, self.pot + t - own);
-            add(if nearly { self.top } else { t });
+            let mut t = chips.share(self.faced, percent, self.pot + self.faced - own);
+            if let Some(step) = self.limits.no_call {
+                t = t.max(own + step);
+                if t <= self.faced {
+                    // (Unless a call would leave so little that it is all-in.)
+                    if !nearly(t) {
+                        continue;
+                    }
+                    t = self.top;
+                }
+            }
+            if !self.limits.any_raise {
+                t = t.max(least);
+            }
+            if let Some(t) = self.capped(chips, t.min(self.top), least) {
+                add(if nearly(t) { self.top } else { t });
+            }
         }
-        if all_in {
-            add(self.top);
+        if let Some(t) = self.capped(chips, self.top, least).filter(|_| all_in) {
+            add(t);
         }
-        if self.limits.capped { self.apply_caps(chips, out, least) } else { out }
+        if self.limits.capped {
+            out.sort_unstable();
+        }
+        out
     }
 
-    /// A live game's caps: every size a multiple of the increment, from `least` rounded up to the largest bet rounded down; none where that is less than
-    /// `least`. An all-in within the caps stays the exact stack.
-    fn apply_caps(&self, chips: &impl Chips<T>, mut sizes: Vec<T>, least: T) -> Vec<T> {
-        let most = self.most();
-        if most < least.min(self.top) {
-            return vec![];
+    /// `x` under a live game's caps: the nearest multiple of the increment, from `least` rounded up to the largest bet rounded down. Where none lies between,
+    /// all-in for less, or no size where the caps do not allow that. An all-in within the caps stays the exact stack.
+    fn capped(&self, chips: &impl Chips<T>, x: T, least: T) -> Option<T> {
+        if !self.limits.capped {
+            return Some(x);
         }
+        let (most, all_in) = self.most(chips);
         let (low, high) = (chips.up(least), chips.down(most));
-        sizes.retain_mut(|x| {
-            if *x >= most && most == self.top {
-                *x = self.top;
-                return true;
-            }
-            let wanted = (*x).min(most);
-            let (down, up) = (chips.down(wanted), chips.up(wanted));
-            *x = if up - wanted <= wanted - down { up } else { down }.max(low).min(high);
-            low <= high
-        });
-        sizes.sort_unstable();
-        sizes.dedup();
-        sizes
+        if all_in && (x >= most || low > high) {
+            return Some(self.top);
+        }
+        let wanted = x.min(most);
+        let (down, up) = (chips.down(wanted), chips.up(wanted));
+        let nearest = if up - wanted <= wanted - down { up } else { down };
+        (low <= high).then(|| nearest.max(low).min(high))
     }
 
     /// Every action: fold and call, or check, then `bets` or `raises`.
@@ -243,6 +272,9 @@ mod tests {
         fn near_all_in(&self, behind: i64, pot: i64) -> bool {
             10 * behind < pot
         }
+        fn whole(&self, x: i64) -> i64 {
+            x
+        }
         fn down(&self, x: i64) -> i64 {
             x.div_euclid(5) * 5
         }
@@ -251,7 +283,7 @@ mod tests {
         }
     }
 
-    const NO_LIMIT: Limits<i64> = Limits { wagers: 9, least: 1, min_bet: 0, max_bet: None, max_total: None, capped: false, any_raise: None };
+    const NO_LIMIT: Limits<i64> = Limits { wagers: 9, least: 1, min_bet: 0, max_bet: None, max_total: None, capped: false, any_raise: false, no_call: None };
 
     /// A street with 100 in the pot played so far; the player to act, if any.
     fn street(stacks: &[i64], limits: &Limits<i64>, plays: &[Play<i64>]) -> (Vec<Seat<i64>>, Wagers<i64>, Option<usize>) {
@@ -313,7 +345,7 @@ mod tests {
         assert_eq!(sizes(&[250; 2], &NO_LIMIT, &[], &[75.0, 50.0, 230.0, 75.0], true), [75, 50, 250]);
         // A bet of 50 called: 200. 50 + 100 % of 200; 10 % is lifted to the smallest raise, or stays where any raise may be made.
         assert_eq!(sizes(&[1000; 2], &NO_LIMIT, &[Bet(50)], &[10.0, 100.0], false), [100, 250]);
-        assert_eq!(sizes(&[1000; 2], &Limits { any_raise: Some(1), ..NO_LIMIT }, &[Bet(50)], &[0.0, 10.0, 100.0], false), [70, 250]);
+        assert_eq!(sizes(&[1000; 2], &Limits { any_raise: true, no_call: Some(1), ..NO_LIMIT }, &[Bet(50)], &[0.0, 10.0, 100.0], false), [70, 250]);
         // All-in for less than a raise, and no more than the deepest opponent can call.
         assert_eq!(sizes(&[1000, 80], &NO_LIMIT, &[Bet(50)], &[10.0], false), [80]);
         assert_eq!(sizes(&[1000, 300, 200], &NO_LIMIT, &[], &[400.0], true), [300]);
@@ -323,7 +355,7 @@ mod tests {
     #[test]
     fn caps_by_hand() {
         let caps = Limits { capped: true, max_bet: Some(62), ..NO_LIMIT };
-        let sizes = |stack: i64, limits: &Limits<i64>, plays: &[Play<i64>], percents: &[f64]| turn(&[stack; 2], limits, plays, |t| (t.sizes(&Whole, percents, true), t.all_in_allowed()));
+        let sizes = |stack: i64, limits: &Limits<i64>, plays: &[Play<i64>], percents: &[f64]| turn(&[stack; 2], limits, plays, |t| (t.sizes(&Whole, percents, true), t.all_in_allowed(&Whole)));
         // At most 62, so 60; 33 is 35; no all-in, unless the stack is within the cap: then exact.
         assert_eq!(sizes(500, &caps, &[], &[33.0, 75.0]), (vec![35, 60], false));
         assert_eq!(sizes(61, &caps, &[], &[33.0, 75.0]), (vec![35, 61], true));

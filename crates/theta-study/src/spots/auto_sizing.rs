@@ -21,7 +21,6 @@
 //! Every solve also says how its first decisions play ([`decisions_json`]: both players' EV, EQ and EQR and how often
 //! each action is taken, read by `postflop_node`'s own reader), and every slot its whole split ([`shares`]).
 
-use theta_runtime::amount::{Amount, Step as BetStep};
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -381,34 +380,10 @@ impl Chips {
         }
     }
 
-    /// The total a menu size plays under a live game's caps, as `betting_rules` of theta-postflop work it
-    /// out: whole chips and near all-ins (where the largest bet allows the all-in) first, then cut down to the largest bet, raised to the smallest (`min_bet`, a full
-    /// raise), in whole steps.
-    fn under_caps(&self, cfg: &theta_postflop::tree::TreeConfig, size: Size) -> f64 {
-        let caps = &cfg.caps;
-        let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
-        let step = BetStep::new(caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit));
-        // (Counted in steps before anything is added, as the tree does: its nodes' chips are to the nearest millionth.)
-        let of = |chips: f64| step.count(chips);
-        let [mine, theirs, all_in, pot_now, one] = [self.mine, self.theirs, self.all_in, self.pot, unit].map(of);
-        let largest = mine.max(theirs);
-        let top = [caps.max_bet.map(|by| largest + of(by)), caps.max_bet_total.map(of)].into_iter().flatten().fold(all_in, Amount::min);
-        let low = largest + of(caps.min_bet.unwrap_or(0.0)).max((theirs - mine).max(one));
-        let (base, pot) = self.base();
-        let x = match size {
-            Size::Pct(m) => {
-                let unit = BetStep::new(unit);
-                let x = unit.nearest_share(base + m / 100.0 * pot).max(mine + unit.one());
-                let behind = all_in - x;
-                let nearly = theta_postflop::tree::near_all_in(cfg, behind, pot_now + x - mine);
-                if behind <= Amount::ZERO || nearly && top >= all_in { all_in } else { x }
-            }
-            Size::AllIn => all_in,
-        };
-        if x >= top && top == all_in {
-            return self.all_in;
-        }
-        step.chips(step.nearest(x.min(top)).max(step.up(low)).min(step.down(top)))
+    /// The total a menu size plays, by the tree's own rules (NaN: no bet).
+    fn played(&self, cfg: &theta_postflop::tree::TreeConfig, size: Size) -> f64 {
+        let percent = if let Size::Pct(m) = size { Some(m) } else { None };
+        theta_postflop::tree::size_played(cfg, [self.mine, self.theirs, self.all_in, self.pot], percent).unwrap_or(f64::NAN)
     }
 }
 
@@ -432,7 +407,7 @@ fn menu_size(
     if cfg.caps.is_off() {
         return nearest(&|_| true);
     }
-    let plays_it = |s: &Size| (at.under_caps(cfg, *s) - t).abs() < 2e-6;
+    let plays_it = |s: &Size| (at.played(cfg, *s) - t).abs() < 2e-6;
     nearest(&plays_it)
         .or_else(|| menu.iter().copied().find(plays_it))
         .or_else(|| nearest(&|_| true))

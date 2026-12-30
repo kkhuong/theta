@@ -92,14 +92,12 @@ fn two_players_get_the_same_tree_from_both_builders() {
     for i in 0..300 {
         let street = rng.pick(&[2, 2, 1]);
         let (cap, most) = [(0, 0), (3, 2), (6, 3)][street];
-        // Sizes close to all-in (`allin_threshold`), or raises lifted to the smallest and stacks apart; both at once: the test below.
-        let near = rng.below(2) == 0;
         let mut cfg = TreeConfig {
             board: [0, 5, 10, 15, 21][..3 + street].to_vec(),
             pot: 10.0 + rng.below(300) as f64,
             eff_stack: 5.0 + rng.below(900) as f64,
             cap: 1 + rng.below(cap) as u32,
-            allin_threshold: if near { rng.pick(&[0.1, 0.2, 0.33, 0.67]) } else { 0.0 },
+            allin_threshold: rng.pick(&[0.0, 0.1, 0.2, 0.33, 0.67]),
             chip_unit: rng.pick(&[1.0, 1.0, 2.0, 5.0]),
             ..Default::default()
         };
@@ -109,24 +107,24 @@ fn two_players_get_the_same_tree_from_both_builders() {
                 sizes.sort_by(f64::total_cmp);
                 sizes
             };
-            let raise = sorted(rng.sizes(most), if near { 50.0 } else { 10.0 });
+            let raise = sorted(rng.sizes(most), 10.0);
             // (Smallest first, no raise of nothing. By level: the builder for more players has one list for every level.)
-            *s = StreetSizes { bet: sorted(rng.sizes(most), 0.0), reraise: vec![raise.clone(); rng.below(3) as usize], raise, donk: None, allin: !near || rng.below(2) == 0 };
+            *s = StreetSizes { bet: sorted(rng.sizes(most), 0.0), reraise: vec![raise.clone(); rng.below(3) as usize], raise, donk: None, allin: rng.below(2) == 0 };
         }
         if rng.below(2) == 0 {
             cfg.caps = StreetCaps {
-                max_bet: rng.maybe(&[30.0, 100.0, 280.0]),
-                max_bet_total: rng.maybe(&[90.0, 420.0]),
+                max_bet: rng.maybe(&[30.0, 42.0, 100.0, 282.0]),
+                max_bet_total: rng.maybe(&[42.0, 90.0, 416.0]),
                 max_raises: rng.maybe(&[0, 1, 3]),
                 bet_increment: rng.maybe(&[1.0, 5.0]),
-                min_bet: if near { None } else { rng.maybe(&[1.0, 5.0, 20.0]) },
+                min_bet: rng.maybe(&[cfg.chip_unit, 5.0 * cfg.chip_unit, 20.0]),
             };
         }
         if cfg.caps.is_off() {
             cfg.caps.min_bet = Some(cfg.chip_unit);
         }
         // Often one player has more than the other can call.
-        let more = if !near && i % 2 == 0 { 1.0 + rng.below(300) as f64 } else { 0.0 };
+        let more = if i % 2 == 0 { 1.0 + rng.below(300) as f64 } else { 0.0 };
         let stacks = if rng.below(2) == 0 { [cfg.eff_stack, cfg.eff_stack + more] } else { [cfg.eff_stack + more, cfg.eff_stack] };
         match compare(&cfg, stacks) {
             Ok(n) => nodes += n,
@@ -157,9 +155,9 @@ fn offered(bet: &[f64], raise: &[f64], facing: bool, stacks: [f64; 2], set: impl
     [two, multi]
 }
 
-/// Where the builders give two answers (found 2026-12-29): the smallest case of each, 2-way first. A change of either is a change of trees.
+/// Until 2026-12-30 the builders gave two answers in the last four; the first four stay apart: the smallest case of each, 2-way first.
 #[test]
-fn where_the_builders_differ() {
+fn where_the_builders_differ_and_where_they_did() {
     let even = [1000.0; 2];
     let min_raise = |cfg: &mut TreeConfig| cfg.caps.min_bet = Some(1.0);
     // The menu's order is kept, or sorted: the same game.
@@ -168,16 +166,89 @@ fn where_the_builders_differ() {
     assert_eq!(offered(&[100.0], &[10.0], true, even, |_| ()), [vec![130.0], vec![200.0]]);
     // A raise of 0 % is left out, or is the smallest raise.
     assert_eq!(offered(&[100.0], &[0.0], true, even, min_raise), [vec![], vec![200.0]]);
-    // The smallest raise, to 200, is more than the stack: no raise at all, or all-in for less, which the TDA rules allow.
-    assert_eq!(offered(&[100.0], &[10.0], true, [150.0; 2], min_raise), [vec![], vec![150.0]]);
-    // 130 is lifted to 200 and leaves 30, less than a tenth of 400: the threshold is asked before the lift, or after it, as documented.
+    // (All-in in both where a call leaves less than the threshold: 190 of 300.)
+    let much = |cfg: &mut TreeConfig| cfg.allin_threshold = 0.67;
+    assert_eq!(offered(&[100.0], &[0.0], true, [290.0; 2], much), [vec![290.0], vec![290.0]]);
+    // A smallest bet that is no multiple of the unit: the next multiple, or the smallest bet itself.
+    let twos = |cfg: &mut TreeConfig| (cfg.chip_unit, cfg.caps.min_bet) = (2.0, Some(5.0));
+    assert_eq!(offered(&[1.0], &[], false, even, twos), [vec![6.0], vec![5.0]]);
+    let same = |got: [Vec<f64>; 2], want: &[f64]| assert_eq!(got, [want, want]);
+    // The smallest raise, to 200, is more than the stack: all-in for less, as the TDA rules allow. Not beyond a largest bet.
+    same(offered(&[100.0], &[10.0], true, [150.0; 2], min_raise), &[150.0]);
+    same(offered(&[100.0], &[10.0], true, [150.0; 2], |cfg| (cfg.caps.min_bet, cfg.caps.max_bet_total) = (Some(1.0), Some(140.0))), &[]);
+    // No multiple of 5 from the smallest bet of 3 to the stack of 4.
+    same(offered(&[3.0], &[], false, [4.0; 2], |cfg| (cfg.caps.min_bet, cfg.caps.bet_increment) = (Some(3.0), Some(5.0))), &[4.0]);
+    // 130 is lifted to 200, which leaves 30, less than a tenth of 400: the size that is played decides.
     let tenth = |cfg: &mut TreeConfig| (cfg.caps.min_bet, cfg.allin_threshold) = (Some(1.0), 0.1);
-    assert_eq!(offered(&[100.0], &[10.0], true, [230.0; 2], tenth), [vec![200.0], vec![230.0]]);
-    // A largest bet that is no multiple of the unit: a multiple, as documented, or the largest bet itself.
-    let fives = |cfg: &mut TreeConfig| (cfg.chip_unit, cfg.caps.max_bet_total) = (5.0, Some(42.0));
-    assert_eq!(offered(&[100.0], &[], false, even, fives), [vec![40.0], vec![42.0]]);
-    // 75 into 100 leaves 25 of the 100 that play, less than a fifth of 175. The builder for more players counts what the bettor has beyond them too.
+    same(offered(&[100.0], &[10.0], true, [230.0; 2], tenth), &[230.0]);
+    same(offered(&[100.0], &[10.0], true, [250.0; 2], tenth), &[200.0]);
+    // A limit that is no multiple of the unit is rounded down; a stack is not: 42 behind are all-in under a limit of 42.
+    for total in [true, false] {
+        let fives = |cfg: &mut TreeConfig| {
+            cfg.chip_unit = 5.0;
+            *(if total { &mut cfg.caps.max_bet_total } else { &mut cfg.caps.max_bet }) = Some(42.0);
+        };
+        same(offered(&[100.0], &[], false, even, fives), &[40.0]);
+        same(offered(&[100.0], &[], false, [42.0; 2], fives), &[42.0]);
+        same(offered(&[100.0], &[], false, [43.0; 2], fives), &[40.0]);
+    }
+    // 75 into 100 leaves 25 of the 100 that play, less than a fifth of 175, whoever has more.
     let fifth = |cfg: &mut TreeConfig| cfg.allin_threshold = 0.2;
-    assert_eq!(offered(&[75.0], &[], false, [1000.0, 100.0], fifth), [vec![100.0], vec![75.0]]);
-    assert_eq!(offered(&[75.0], &[], false, [100.0, 1000.0], fifth), [vec![100.0], vec![100.0]]);
+    same(offered(&[75.0], &[], false, [1000.0, 100.0], fifth), &[100.0]);
+    same(offered(&[75.0], &[], false, [100.0, 1000.0], fifth), &[100.0]);
+}
+
+/// 1,000 against 100 and 300: all-in is 300, for the threshold too, and there is no bet above it.
+#[test]
+fn what_can_be_called_is_the_all_in() {
+    let menu = many::StreetMenu { bet: vec![100.0, 250.0, 400.0], raise: vec![], allin: false };
+    let mut cfg = as_many(&TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: 1.0, allin_threshold: 0.2, ..Default::default() }, [1.0; 2]);
+    (cfg.stacks, cfg.menus, cfg.sit_out) = ([1000.0, 100.0, 300.0].map(units).to_vec(), vec![[menu.clone(), menu.clone(), menu]; 3], vec![false; 3]);
+    let built = many::build(&cfg, 1000).unwrap();
+    let many::Node::Action(root) = &built.root else { panic!() };
+    // 100 leaves 200; 250 leaves 50, less than a fifth of 350.
+    assert_eq!(root.actions[..], [Act::Check, Act::Bet(units(100.0)), Act::Bet(units(300.0))]);
+}
+
+/// A limit below the smallest bet is refused in words.
+#[test]
+fn a_limit_nobody_could_bet_under() {
+    let caps = StreetCaps { max_bet: Some(4.0), ..Default::default() };
+    let cfg = TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: 100.0, chip_unit: 5.0, caps, ..Default::default() };
+    let e = many::build(&as_many(&cfg, [100.0; 2]), 1000).err().unwrap();
+    assert!(e.contains("max_bet 4: less than the smallest bet, 5"), "{e}");
+    let r = theta_postflop::range::Range::parse("AA,KK").unwrap();
+    assert_eq!(theta_postflop::Game::new(cfg, [&r, &r]).err().unwrap(), e);
+}
+
+/// A file proves its tree: solved by the sizes of before 2026-12-30 (made here by settings that give them today), it does not open under its own settings,
+/// whose sizes are others now, and says why.
+#[test]
+fn a_file_solved_with_the_sizes_of_before_is_refused() {
+    use theta_postflop::save;
+    let r = theta_postflop::range::Range::parse("AA,KK").unwrap();
+    let cfg = |stack: f64, raise: &[f64], unit: f64, threshold: f64, caps: StreetCaps| {
+        let menu = StreetSizes { bet: vec![100.0], raise: raise.to_vec(), ..Default::default() };
+        let sizes = [0; 2].map(|_| [0; 3].map(|_| menu.clone()));
+        TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: stack, sizes, chip_unit: unit, allin_threshold: threshold, caps, ..Default::default() }
+    };
+    let min_raise = StreetCaps { min_bet: Some(1.0), ..Default::default() };
+    let limit = StreetCaps { max_bet_total: Some(42.0), bet_increment: Some(1.0), ..Default::default() };
+    for (before, now) in [
+        // No raise where all-in is less than one; 200 of 230; 42 in steps of 5.
+        (cfg(150.0, &[], 1.0, 0.0, min_raise), cfg(150.0, &[10.0], 1.0, 0.0, min_raise)),
+        (cfg(230.0, &[10.0], 1.0, 0.0, min_raise), cfg(230.0, &[10.0], 1.0, 0.1, min_raise)),
+        (cfg(1000.0, &[], 1.0, 0.0, limit), cfg(1000.0, &[], 5.0, 0.0, limit)),
+    ] {
+        let game = |cfg: &TreeConfig| theta_postflop::Game::new(cfg.clone(), [&r, &r]).unwrap();
+        let mut file = std::io::Cursor::new(vec![]);
+        save::save(&game(&before), "{}", &mut file, Default::default()).unwrap();
+        let mut open = |cfg: &TreeConfig| {
+            file.set_position(0);
+            save::install(&mut game(cfg), &mut file).map(drop)
+        };
+        open(&before).unwrap();
+        let e = open(&now).unwrap_err();
+        assert!(e.contains("solved on another tree") && e.contains("Solve it again"), "{e}");
+    }
 }

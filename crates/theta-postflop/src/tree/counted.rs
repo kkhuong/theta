@@ -42,10 +42,16 @@ impl<'a> Counted<'a> {
                 max_bet: caps.max_bet.map(given),
                 max_total: caps.max_bet_total.map(given),
                 capped: !caps.is_off(),
-                any_raise: Some(step.one()),
+                any_raise: caps.is_off(),
+                no_call: Some(step.one()),
             },
             given_stack: cfg.eff_stack,
         }
+    }
+
+    /// An amount of chips in the tree, counted.
+    pub fn count(&self, chips: f64) -> Amount {
+        self.increment.count(chips)
     }
 
     /// Chips put in since the root, for a node.
@@ -75,6 +81,10 @@ impl Chips<Amount> for Counted<'_> {
         near_all_in(self.cfg, behind, pot)
     }
 
+    fn whole(&self, x: Amount) -> Amount {
+        self.unit.down(x)
+    }
+
     fn down(&self, x: Amount) -> Amount {
         self.increment.down(x)
     }
@@ -90,10 +100,12 @@ pub(crate) fn check(cfg: &TreeConfig) -> Result<(), String> {
     let given = [("pot", Some(cfg.pot)), ("effective stack", Some(cfg.eff_stack)), ("chip_unit", Some(cfg.chip_unit)), ("max_bet", caps.max_bet), ("max_bet_total", caps.max_bet_total),
         ("min_bet", caps.min_bet), ("bet_increment", caps.bet_increment)];
     given.into_iter().filter_map(|(what, x)| Some((what, x?))).try_for_each(|(what, x)| Amount::of(what, x).map(drop))?;
+    let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
+    betting_rules::check_limits([caps.max_bet, caps.max_bet_total], unit)?;
     // Every raise of every menus, the runout rules' too.
     let menus = cfg.sizes.iter().flatten().chain(cfg.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
     let raises = menus.flat_map(|m| m.raise.iter().chain(m.reraise.iter().flatten()).copied());
-    let step = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 }.max(caps.min_bet.unwrap_or(0.0));
+    let step = unit.max(caps.min_bet.unwrap_or(0.0));
     crate::raises::check(cfg.pot, cfg.eff_stack, step, raises, betting_rules::most_wagers(cfg.cap, caps.max_raises))
 }
 

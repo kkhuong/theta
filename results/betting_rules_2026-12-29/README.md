@@ -1,7 +1,7 @@
 # The betting rules after the flop, written once (2026-12-29)
 
 `crates/theta-postflop/src/betting_rules.rs` has who acts next, who may raise, the sizes, a live game's caps and what an action does. The 2-way builder, its
-counter and the builder for 2 to 4 players ask it; each had its own copy. No tree changes.
+counter and the builder for 2 to 4 players ask it; each had its own copy. No tree changed by that; four rules were corrected after it (below).
 
 ## What could have gone wrong, and what would notice
 
@@ -24,9 +24,9 @@ streets; only the "may raise" line is common, and calling it would take more lin
 - Time, medians, old and new alternating, one machine with 4 cores: 2-way flop tree of 6.8 million nodes, 7 runs of a median of 5: 797 to 758 ms. 3-way flop
   tree of 5.8 million decisions, 3 runs: 2,604 to 1,753 ms (fewer lists copied per action), measured one small edit before the last.
 
-## Where the two builders differ (not changed)
+## Where the two builders differed
 
-Two players, whole chips. The smallest case of each is in `tests/betting_rules.rs`, `where_the_builders_differ`; elsewhere 300 random menus give the same tree.
+Two players, whole chips. The smallest case of each is in `tests/betting_rules.rs`, `where_the_builders_differ_and_where_they_did`; elsewhere 300 random menus give the same tree.
 A river, 100 in the pot:
 
 | Case | 2-way | 2 to 4 players | Right |
@@ -41,6 +41,19 @@ A river, 100 in the pot:
 
 The builder for 2 to 4 players has no raise sizes by level; the test gives both one list for every level.
 
-## Still a copy
+## Four of them corrected (2026-12-30)
 
-`theta-study/src/spots/auto_sizing.rs`, `under_caps`: what a menu size plays under caps, with the 2-way order of the steps. It could ask `Turn::sizes`.
+(a) A raise of the menu is all-in for less where the smallest raise is more than the stack. (b) `allin_threshold` is asked of the size really played, after the
+smallest raise, the unit and the caps. (c) It looks at what the deepest opponent still in can call. (d) A largest bet is rounded down to a whole unit for a size;
+an all-in is held to it as typed; one below a unit is refused in words. 2-way trees without caps are the same to the bit, as Pio's.
+
+- Which trees move: 270 of the 3,000, listed with the rules that move them in `moved.tsv`. 2-way: (b) 4, (d) 37. Builder for 2 to 4: (c) 163, (d) 63, (c) and
+  (d) 1, (b) and (c) 2. Of 44,000 with another seed 4,297, (a) in 12 of them. Found by switching each rule on alone and together in a trial build: with all off
+  it makes every old tree, and each moved tree is reached by the rules named and by nothing else.
+- That comparison caught a mistake in the first version, which the 3,000 did not: a 2-way raise of 0 % with a threshold is all-in where a call leaves little.
+- Files: a `.theta` file holds every line and a fingerprint of the tree, so one solved with the sizes of before is refused ("solved on another tree", solve it
+  again): `tests/betting_rules.rs`. A `.cfr` with Theta's settings has a digest since 2026-12-26; an older one is now refused also where a largest bet, or caps
+  and a threshold, stand beside amounts that are not whole chips, because the format cannot show the difference.
+- `theta-study`'s auto sizing asks the tree (`tree::size_played`) instead of its own copy.
+- Stays apart, not asked for: menu order, Pio's smallest raise, a raise of 0 %, and a new one: a `min_bet` that is no multiple of the unit (5 in steps of 2) is 6
+  in 2-way trees and 5 in the other builder.

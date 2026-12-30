@@ -686,7 +686,8 @@ back, with the same numbers, the next time their handle is used.
   token `b7.50`.
 - **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-preflop's semantics: sizes above
-  a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
+  a cap become the cap, rounded down to a whole `chip_unit`; all-in only within the cap as typed; where the smallest raise is more
+  than the stack, all-in for less; a cap below one `chip_unit` is refused) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
 
 - **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
   weaker, so high cards stay in the deck a little more often). Name the folded players' folding ranges and every
@@ -1208,7 +1209,7 @@ one call:
   `chip_unit` (whole chips by default, hundredths where whole chips would move a first-street bet by more than 3 %).
   The all-in is the exact `stack` (before 2026-12-22 a fractional stack built a tree whose all-in was its whole
   chips, 97.5 -> 97; Pio's algorithms still do, with a warning). `allin_threshold` (Pio) and `allin_commit` (GTO
-  Wizard) as above. No-limit's minimum raise is applied only with `caps.min_bet` (Pio's trees allow a raise below it,
+  Wizard) as above; both look at the size that is played, after `min_bet` and the caps. No-limit's minimum raise is applied only with `caps.min_bet` (Pio's trees allow a raise below it,
   e.g. r33 against a 2x-pot bet raises by less than the bet).
 
 **Study patterns** (`postflop_patterns`): how one spot family plays across flops, made for AI agents that look for
@@ -1763,12 +1764,13 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
 - **Players** in postflop action order (first to act first): `name`, `stack` (behind), `range` (any syntax of section 3,
   or 1326 weights), optional per-player `bets`, `invested` (chips put into the pot before the board: who can win which pot when a player is all-in already, `stack` 0, and the stack at the start of the hand under tournament payoffs; for every player or none), `seat`.
 - **Bets:** `{"bet": [% pot], "raise": [% pot after calling], "allin": true}` for every street, or per street
-  (`flop`, `turn`, `river`); `cap` (bets + raises per street), `allin_threshold`, `round_to` (bet totals rounded to
+  (`flop`, `turn`, `river`); `cap` (bets + raises per street), `allin_threshold` (of the pot, against what is
+  left of the most an opponent still in can call: with 1,000 against 100 and 300 all-in is 300), `round_to` (bet totals rounded to
   this many chips; default 1, use 0.1 for stacks in big blinds).
 - **Cash games:** `rake: {"fraction": 0.05, "cap": 3}` (each pot, main and side, raked with the per-hand cap shared, so
   about fraction x the contested pot up to the cap; a postflop pot is always raked, uncontested too) and
   `caps: {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1, "min_bet": null, "max_bet_total": null}`
-  with section 7's meaning (Washington: bet + 3 raises, $300 max wager).
+  with section 7's meaning (Washington: bet + 3 raises, $300 max wager), the largest bet rounded down to a whole `round_to`.
 - **Tournaments:** `equity` exactly as for `nash` (section 6); `others` (stacks of the seats not in the hand) or
   `table_stacks` + each player's `seat` (`fgs` needs these; with `small_blind`, `big_blind`, `ante`, `ante_type` and
   `moving_button` for the next hands); bounty lists in table order. Example:

@@ -1734,6 +1734,17 @@ struct State {
     street_line: u64,
 }
 
+/// The street total that a menu size (`percent` of the pot, `None`: all-in) plays in a tree of `cfg`, by its own rules; `None`: no bet. In chips: what the
+/// player and the other have in on the street, the player's all-in, and the pot with both bets. (`TreeConfig::allin_commit` comes after.)
+pub fn size_played(cfg: &TreeConfig, [mine, theirs, all_in, pot]: [f64; 4], percent: Option<f64>) -> Option<f64> {
+    let money = Counted::new(cfg);
+    let [mine, theirs, all_in, pot] = [mine, theirs, all_in, pot].map(|x| money.count(x));
+    let seats = [mine, theirs].map(|bet| Seat { bet, ..Seat::new(all_in - bet) });
+    let wagers = Wagers { count: 0, last: theirs.max(mine) - mine };
+    let t = Turn::new(&seats, 0, wagers, &money.limits, pot).sizes(&money, percent.as_slice(), percent.is_none()).pop()?;
+    Some(money.invested(t))
+}
+
 pub struct Builder<'a> {
     pub cfg: &'a TreeConfig,
     /// Its amounts, counted: what the tree is built with.
@@ -2335,7 +2346,7 @@ impl<'a> Builder<'a> {
         let turn = Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s));
         // (Raise level: the street's opening bet and every raise so far.)
         let plays = turn.plays(&self.money, bets, menu.raise_sizes(s.wagers.count), menu.allin);
-        self.apply_commit(s, plays, turn.all_in_allowed())
+        self.apply_commit(s, plays, turn.all_in_allowed(&self.money))
     }
 
     /// `TreeConfig::allin_commit`: bets and raises that put in at least that share of the actor's

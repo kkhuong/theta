@@ -80,16 +80,9 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
         .into_iter()
         .map(|w| {
             // (To a millionth of a step, then half a step upwards.)
-            let t = (((w / grid as f64 * 1e6).round() / 1e6 + 0.5).floor() as i64 * grid)
+            (((w / grid as f64 * 1e6).round() / 1e6 + 0.5).floor() as i64 * grid)
                 .max(min_to)
-                .min(top);
-            let rest = all_in - t;
-            let pot_after = (pot + t - s.street[p]) as f64;
-            if shove_legal && rest < (cfg.allin_threshold * pot_after).round() as i64 {
-                top
-            } else {
-                t
-            }
+                .min(top)
         })
         .collect();
     if menu.allin {
@@ -99,24 +92,16 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
         if caps.max_raises.is_some_and(|m| s.bets > m) {
             return vec![];
         }
-        let mut most = top;
-        if let Some(m) = caps.max_bet {
-            most = most.min(high + m);
-        }
-        if let Some(m) = caps.max_bet_total {
-            most = most.min(m);
-        }
-        if most < top && most < min_to {
-            return vec![];
-        }
-        let low = min_to.max(high + caps.min_bet.unwrap_or(0));
+        // The largest total: what can be called where the limits as typed allow it, else their last whole step.
+        let limit = [caps.max_bet.map(|m| high + m), caps.max_bet_total].into_iter().flatten().min();
+        let most = if shove_legal { top } else { limit.unwrap().div_euclid(grid) * grid };
         let g = caps.bet_increment.unwrap_or(1).max(1);
-        let lo = (low + g - 1).div_euclid(g) * g;
+        let lo = (high + least + g - 1).div_euclid(g) * g;
         let hi = most.div_euclid(g) * g;
         out = out
             .into_iter()
             .filter_map(|x| {
-                if most == top && x >= top {
+                if shove_legal && (x >= top || lo > hi) {
                     Some(top)
                 } else if lo > hi {
                     None
@@ -125,6 +110,15 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
                 }
             })
             .collect();
+    }
+    // The size that is played leaves too little of what can be called: all-in.
+    if shove_legal {
+        for t in out.iter_mut() {
+            let pot_after = (pot + *t - s.street[p]) as f64;
+            if top - *t < (cfg.allin_threshold * pot_after).round() as i64 {
+                *t = top;
+            }
+        }
     }
     out.retain(|&t| t > high);
     out.sort_unstable();

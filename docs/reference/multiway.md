@@ -374,7 +374,9 @@ report leaves such flops out and lists them (`skipped_flops`).
   (Until 2026-12-24 any raise reopened the betting.)
 - A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
 - Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
-  set `round_to` (e.g. 0.1 for stacks in big blinds).
+  set `round_to` (e.g. 0.1 for stacks in big blinds). A largest bet (`caps`) is rounded down to a multiple; one below it is refused.
+- `allin_threshold` compares what is left of the most an opponent still in can call, for the size really played (after the smallest raise and the caps). Until
+  2026-12-30 it counted chips nobody could call.
 - Values are per dealt combination of hands (all players' starting ranges, exact card removal).
 - Suit isomorphism (`"isomorphism"`, on by default): at a chance node, a card that is the mirror of an earlier
   card under a swap of two suits that fixes the board and every range (e.g. clubs and hearts on Ks8s4s7d with

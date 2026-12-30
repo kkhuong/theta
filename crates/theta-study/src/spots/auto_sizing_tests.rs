@@ -429,7 +429,7 @@ fn sizes_under_caps_are_the_trees() {
                 }
                 for t in a.actions.iter().filter_map(|x| if let Action::Bet(t) = x { Some(*t) } else { None }) {
                     seen += 1;
-                    assert!(menu.iter().any(|s| (at.under_caps(&cfg, *s) - t).abs() < 2e-6), "step {step}, pot {pot}, {theirs} bet: {t} is none of {:?}", menu.map(|s| at.under_caps(&cfg, s)));
+                    assert!(menu.iter().any(|s| (at.played(&cfg, *s) - t).abs() < 2e-6), "step {step}, pot {pot}, {theirs} bet: {t} is none of {:?}", menu.map(|s| at.played(&cfg, s)));
                 }
             }
         }
