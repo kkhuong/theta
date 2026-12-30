@@ -86,7 +86,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
 }
 
 /// Position names in action order.
-pub use theta_study::models::preflop::seat_names;
+pub use theta_preflop::positions::seat_names;
 
 /// One action of a decision: label, how often it is taken, the range and
 /// (with `full`) the frequency of every hand class. Appends a line to `text`.

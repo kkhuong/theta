@@ -4,7 +4,7 @@
 import { run, schemaOf } from './api.js';
 import { settings } from './settings.js';
 import { betArgs, defaultBet } from './treeform.js';
-import { seatLabels } from './tourney.js';
+import { seatLabels } from './positions.js';
 import { applySettings } from './preflopsettings.js';
 import { Problem } from './problem.js';
 
@@ -36,7 +36,6 @@ export function gameKind(args) {
 }
 
 /** Seat names counted back from the BB (tourney.js, the one copy). */
-export { seatLabels };
 
 /** The seat labels of a form: a dead small blind (skip_sb) leaves the SB out. */
 export const formLabels = (form) => (form.skipSb ? seatLabels(form.players + 1).filter((l) => l !== 'SB') : seatLabels(form.players));

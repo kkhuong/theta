@@ -51,6 +51,7 @@ use rayon::prelude::*;
 
 use crate::cards::{combo_index, Card, NUM_CARDS};
 use crate::combo_range::ComboRange as Range;
+use crate::positions::{names, Position};
 
 /// Cards left after removing the flop.
 pub const N: usize = 49;
@@ -855,11 +856,6 @@ pub fn misdealt_share(b: &Bunching, board: &[Card], live: &[LiveHands]) -> f64 {
 /// `cargo run --release -p theta-library --example bunching_folds -- <gtow dir> <file>`.
 const TABLE_8MAX: &str = include_str!("../data/bunching_8max.txt");
 
-/// Seats of an 8-max table in action order (our names: U8 = GTO Wizard's UTG).
-pub const SEATS_8MAX: [&str; 8] = ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
-/// The same for nine players.
-pub const SEATS_9MAX: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
-
 /// Depths (bb) of the default 8-max table.
 pub fn default_depths() -> Vec<f64> {
     TABLE_8MAX.lines().filter_map(|l| l.strip_prefix("depth ")).filter_map(|l| l.split_whitespace().next()?.parse().ok()).collect()
@@ -875,23 +871,23 @@ pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Ve
     if table != "8max" {
         return Err(format!("no default folding table '{table}' (available: 8max)"));
     }
-    let seat = |s: &str| SEATS_8MAX.iter().position(|&x| x.eq_ignore_ascii_case(s)).ok_or(format!("unknown seat '{s}' (8-max: U8 U7 LJ HJ CO BTN SB BB)"));
-    let mut pot: Vec<usize> = in_pot.iter().map(|s| seat(s)).collect::<Result<_, _>>()?;
+    let seat = |s: &str| Position::of(s).filter(|&p| p != Position::U9).ok_or(format!("unknown seat '{s}' (8-max: {})", names(8).join(" ")));
+    let mut pot: Vec<Position> = in_pot.iter().map(|s| seat(s)).collect::<Result<_, _>>()?;
     pot.sort_unstable();
     pot.dedup();
     if pot.len() < 2 {
         return Err("name at least two seats in the pot".into());
     }
     let opener = pot[0];
-    if opener == 7 {
+    if opener == Position::BB {
         return Err("the BB cannot open".into());
     }
     let mut out = vec![];
     let mut depth = depth_bb;
-    for s in (0..8).filter(|s| !pot.contains(s)) {
-        let (r, d) = chart_fold(table, depth_bb, (s > opener).then_some(SEATS_8MAX[opener]), SEATS_8MAX[s])?;
+    for s in Position::ALL.into_iter().skip(1).filter(|s| !pot.contains(s)) {
+        let (r, d) = chart_fold(table, depth_bb, (s > opener).then_some(opener.name()), s.name())?;
         depth = d;
-        out.push((SEATS_8MAX[s].to_string(), r));
+        out.push((s.name().to_string(), r));
     }
     Ok((out, depth))
 }
@@ -903,15 +899,14 @@ pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) 
     if table != "8max" {
         return Err(format!("no default folding table '{table}' (available: 8max)"));
     }
-    let at = |s: &str| SEATS_9MAX.iter().position(|x| x.eq_ignore_ascii_case(s)).ok_or(format!("unknown seat '{s}' ({})", SEATS_9MAX.join(" ")));
-    let (seat, raiser) = (at(seat)?, raiser.map(at).transpose()?);
-    if raiser.is_some_and(|r| r >= seat) {
-        return Err(format!("{} does not act after {}'s open", SEATS_9MAX[seat], SEATS_9MAX[raiser.unwrap()]));
+    let (seat, raiser) = (Position::read(seat)?, raiser.map(Position::read).transpose()?);
+    if let Some(r) = raiser.filter(|&r| r >= seat) {
+        return Err(format!("{} does not act after {}'s open", seat.name(), r.name()));
     }
     let key = match raiser {
-        None => format!("first {}", SEATS_9MAX[seat.max(1)]),
-        Some(0) => format!("vs U8 {}", SEATS_9MAX[seat.max(2)]),
-        Some(r) => format!("vs {} {}", SEATS_9MAX[r], SEATS_9MAX[seat]),
+        None => format!("first {}", seat.max(Position::U8).name()),
+        Some(Position::U9) => format!("vs U8 {}", seat.max(Position::U7).name()),
+        Some(r) => format!("vs {} {}", r.name(), seat.name()),
     };
     let depth = default_depths().into_iter().min_by(|a, b| (a - depth_bb).abs().total_cmp(&(b - depth_bb).abs())).ok_or("empty table")?;
     // Class names -> grid index.

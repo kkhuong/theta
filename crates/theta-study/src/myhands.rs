@@ -44,6 +44,7 @@ mod line;
 
 use line::ROLES;
 use theta_preflop::grade::grade;
+use theta_preflop::positions::{Position, GROUPS};
 use crate::Output;
 use serde::Deserialize;
 use theta_runtime::gains::Rule;
@@ -158,16 +159,7 @@ fn position_name(i: usize, n: usize, skip_sb: bool) -> &'static str {
     if n == 2 {
         return if i == 0 { "BTN" } else { "BB" };
     }
-    let before_bb = n - 1 - i;
-    match before_bb + usize::from(skip_sb && before_bb > 0) {
-        0 => "BB",
-        1 => "SB",
-        2 => "BTN",
-        3 => "CO",
-        4 => "HJ",
-        5 => "LJ",
-        _ => "EP",
-    }
+    Position::at(i, n, skip_sb).map_or(GROUPS[0], Position::group)
 }
 
 /// What happened preflop, for the stats and the flop ranges.
@@ -553,10 +545,7 @@ fn charts_of_line(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<
     }
     // Counted back from the BB, as the charts' seats; a dead small blind keeps its place, empty.
     let dead = dead_sb(h);
-    let seat = |i: usize| {
-        let back = n - 1 - i + usize::from(dead && i < n - 1);
-        (back < 9).then(|| theta_postflop::bunching::SEATS_9MAX[8 - back])
-    };
+    let seat = |i: usize| Position::at(i, n, dead).map(Position::name);
     let Some((a, b)) = seat(oop.min(ip)).zip(seat(oop.max(ip))) else {
         return Err("a player before the charts' first seat (U9)");
     };

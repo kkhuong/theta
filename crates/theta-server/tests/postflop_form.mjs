@@ -8,7 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir] = process.argv.slice(2);
-const { seatOf, positionOf, flopSpotFields, solveSpotFields, spotForm, limitArgs, treeSize, treeFits, targetFields, typeHow, againArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+const { seatOf, positionOf } = await import(pathToFileURL(path.join(jsDir, 'positions.js')).href);
+const { flopSpotFields, solveSpotFields, spotForm, limitArgs, treeSize, treeFits, targetFields, typeHow, againArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 const refuses = (name, form, says) => { try { limitArgs(form); bad.push(`${name}: not refused`); } catch (e) { if (!e.message.includes(says)) bad.push(`${name}: ${e.message}`); } };

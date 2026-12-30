@@ -2,7 +2,8 @@
 // straddle), and the bet caps of a capped game when the server has them.
 
 import { applySettings } from './preflopsettings.js';
-import { capSettings, seatLabels, setCap } from './spot.js';
+import { capSettings, setCap } from './spot.js';
+import { seatLabels } from './positions.js';
 import { betArgs, defaultBet } from './treeform.js';
 import { cashFields, capChips } from './cashgames.js';
 import { Problem } from './problem.js';

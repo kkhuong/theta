@@ -7,7 +7,8 @@
 //   await askFolds(f)                      asks who folded; true: solve (with the folds, or without by choice)
 import { h, clear, field, num, text, select, segmented, button, dialog } from './ui.js';
 import { openDialog } from './files.js';
-import { BUNCHING, POSITIONS, POT_TYPES, asksFolds, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
+import { BUNCHING, POT_TYPES, asksFolds, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
+import { POSITIONS } from './positions.js';
 import { bunchingOff } from './postflopsettings.js';
 
 const TITLE = 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards';

@@ -31,7 +31,7 @@
 
 use crate::jfmt::{double_to_string, float_to_string, Gson};
 use crate::structure::stream_sum;
-use crate::units::position_names;
+use theta_preflop::positions::hrc_names;
 use theta_preflop::betting::{Action, ActionKind, HandSetup};
 use theta_preflop::cards::{cards_to_string, CardSet};
 use theta_preflop::compat;
@@ -738,7 +738,7 @@ pub fn text(hand: &Hand, scope: &Scope, threshold: f64) -> Result<String, String
     let tree = hand.tree;
     let parents = parents(tree);
     let setup = tree.setup();
-    let names = position_names(setup.players(), setup.skip_sb)
+    let names = hrc_names(setup.players(), setup.skip_sb)
         .ok_or("HRC has no seat names for this many players")?;
     let mut out = String::new();
     // Nodes still to visit, last first.

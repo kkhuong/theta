@@ -11,11 +11,11 @@ use theta_preflop::hands::class_name;
 use theta_preflop::spot::Spot;
 
 use crate::jfmt::Gson;
-use crate::units::position_names;
+use theta_preflop::positions::hrc_names;
 
 /// The text HRC writes to the export file, for a spot of `setup`'s hand; `chip_ev`: the hand is valued in chips.
 pub fn to_json(spot: &Spot, setup: &HandSetup, chip_ev: bool) -> Result<String, String> {
-    let names = position_names(setup.players(), setup.skip_sb).ok_or("HRC has no seat names for this number of players")?;
+    let names = hrc_names(setup.players(), setup.skip_sb).ok_or("HRC has no seat names for this number of players")?;
     let chips = |x: i64| Gson::Double(setup.grain.chips(x));
     // Under chip EV the values are chips too.
     let value = |x: f64| Gson::Double(if chip_ev { setup.grain.value(x) } else { x });

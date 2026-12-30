@@ -9,7 +9,7 @@
 
 import { run, fs, splitPath } from './api.js';
 import { h, clear, fmt, field, num, button, segmented, select, dialog, progressBar, store, toast, copyText, handoff, showProblem, problemEl } from './ui.js';
-import { seatLabels } from './spot.js';
+import { POSITIONS, seatLabels } from './positions.js';
 import { CLASS_INDEX } from './range.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
@@ -117,7 +117,7 @@ export function importPage() {
   const more = button('Show more', () => { shown += PAGE; drawHands(); }, { kind: 'ghost sm' });
   const textIn = h('input', { type: 'search', placeholder: 'Search: cards, position, action, tournament', 'aria-label': 'Search the hands', spellcheck: 'false' });
   textIn.addEventListener('input', () => { filter.text = textIn.value.trim().toLowerCase(); shown = PAGE; drawHands(); });
-  const posSel = select([['', 'Any position'], ...['BTN', 'SB', 'BB', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'].map((p) => [p, p])], '', (v) => { filter.pos = v; shown = PAGE; drawHands(); }, { label: 'Position' });
+  const posSel = select([['', 'Any position'], ...['BTN', 'SB', 'BB', ...POSITIONS.slice(3)].map((p) => [p, p])], '', (v) => { filter.pos = v; shown = PAGE; drawHands(); }, { label: 'Position' });
   const resSel = select([['', 'Any result'], ['analyzed', 'Analyzed'], ['none', 'Not analyzed'], ['flagged', 'Mistakes and warnings'], ['mistake', 'Mistakes'], ['warning', 'Warnings'], ['good', 'Good']], '', (v) => { filter.result = v; shown = PAGE; drawHands(); }, { label: 'Result' });
   const maxIn = num('', { min: 0, step: 1, label: 'Max BB (eff)', width: '70px', onInput: (v) => { filter.maxBb = v ?? ''; shown = PAGE; drawHands(); } });
   maxIn.placeholder = 'max bb';

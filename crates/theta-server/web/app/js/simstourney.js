@@ -15,11 +15,12 @@
 import { run } from './api.js';
 import { h, clear, fmt, segmented, button, toast, kv, problemEl } from './ui.js';
 import { quickParts } from './tourneyform.js';
+import { seatLabels } from './positions.js';
 import { preflopAdvanced } from './preflopadvanced.js';
 import {
   contextOfForm,
   blindsText, parseBlinds, stages, prizeAt, nextJump, payoutBands, leftToSlider, sliderToLeft, placesPaid, modelOf,
-  tableChips, fieldChips, seatLabels,
+  tableChips, fieldChips,
 } from './tourney.js';
 
 const usd = (x) => (x == null || !Number.isFinite(x) ? '–' : `$${Math.round(x).toLocaleString('en-US')}`);

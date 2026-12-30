@@ -17,6 +17,7 @@
 import { pageAdvanced } from './pageadvanced.js';
 import { AS_MODEL_SETTINGS, VAULT_SETTINGS } from './pagesettings.js';
 import { run } from './api.js';
+import { GROUPS } from './positions.js';
 import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store, problemEl } from './ui.js';
 import { trustPanel } from './exploit.js';
 
@@ -156,7 +157,7 @@ export function modelsPage() {
     let pos = 'any';
     let spot = 'rfi';
     const add = ro ? null : h('div', { class: 'row', style: { alignItems: 'center', gap: '4px' } },
-      select(['EP', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB', 'any'].map((x) => [x, x]), pos, (v) => { pos = v; }, { label: 'Position' }),
+      select([...GROUPS, 'any'].map((x) => [x, x]), pos, (v) => { pos = v; }, { label: 'Position' }),
       select(Object.entries(SPOT_LABELS), spot, (v) => { spot = v; }, { label: 'Spot' }),
       button('Add row', () => { p.preflop[pos] ||= {}; p.preflop[pos][spot] ||= {}; touch(); drawEditor(); }, { kind: 'sm' }));
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Preflop', h('span', { class: 'faint' }, 'percent of the decisions; a seat uses its position, then EP / BTN, then any')),

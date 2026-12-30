@@ -16,7 +16,8 @@
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
-import { gameKind, seatLabels } from './spot.js';
+import { gameKind } from './spot.js';
+import { seatLabels } from './positions.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 import * as desktop from './desktop.js';
 

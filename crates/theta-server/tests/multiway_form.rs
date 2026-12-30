@@ -212,7 +212,7 @@ fn positions_and_their_order_are_the_engines() {
     assert_eq!(all.len(), 15);
     for x in all {
         let (n, dead) = (x["n"].as_u64().unwrap() as usize, x["dead"].as_bool().unwrap());
-        let names = theta_preflop::named::seat_names(n, dead);
+        let names = theta_preflop::positions::seat_names(n, dead);
         let at = x["at"].as_array().unwrap();
         // Nine with a dead small blind: the first seat is one more than the names the app has.
         let first = usize::from(n == 9 && dead);

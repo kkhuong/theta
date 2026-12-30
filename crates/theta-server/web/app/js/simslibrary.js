@@ -23,7 +23,8 @@ import { askPath } from './ask.js';
 import { createSimScreen, handPanel } from './simscreen.js';
 import { bb } from './simsmodel.js';
 import { preflopNode, preflopEnd, preflopStrip } from './simspremodel.js';
-import { selCrumbs, spotsArgs, selOf, depthsAt, chartActions, miniCell, refNode, tokensOf, SEATS, decodeChart } from './librarymodel.js';
+import { selCrumbs, spotsArgs, selOf, depthsAt, chartActions, miniCell, refNode, tokensOf, decodeChart } from './librarymodel.js';
+import { seatLabels } from './positions.js';
 
 const pct1 = (f) => `${(Math.round(f * 1000) / 10).toFixed(1)}%`;
 
@@ -457,7 +458,7 @@ export function libraryPage() {
 /** A reference pack's line on the Sims screen: the strategy at every decision of the pack (no EV, EQ or EQR). */
 function referenceScreen(e, folders) {
   const players = e.players;
-  const seats = SEATS(players);
+  const seats = seatLabels(players);
   const stacks = {};
   const join = (line, tok) => (line ? `${line}-${tok}` : tok);
   async function nodeAt(line) {

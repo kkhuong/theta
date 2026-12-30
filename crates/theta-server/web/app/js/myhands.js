@@ -24,7 +24,8 @@ import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
-import { POSITIONS, spotForm, solveSpotFields, treeFits } from './postflopform.js';
+import { POSITIONS } from './positions.js';
+import { spotForm, solveSpotFields, treeFits } from './postflopform.js';
 import { REASONS, COSTS, partWords, baseOf, bestSide, handNames } from './whymodel.js';
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */

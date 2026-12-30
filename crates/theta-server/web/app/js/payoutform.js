@@ -6,7 +6,8 @@
 import { run } from './api.js';
 import { blindOf, exact, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTE_CHOICES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
+import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
+import { POSITIONS, positionOf, seatOf } from './positions.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });

@@ -16,8 +16,9 @@ const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, w
 const near = (name, got, want, tol = 1e-9) => checks.push({ name, ok: Math.abs(got - want) <= tol, got, want });
 
 // Seats: the last n of U9 .. BB; heads-up SB BB.
-eq('seats: 8-max', L.SEATS(8), ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']);
-eq('seats: heads-up', L.SEATS(2), ['SB', 'BB']);
+const { seatLabels } = await import(pathToFileURL(path.join(jsDir, 'positions.js')).href);
+eq('seats: 8-max', seatLabels(8), ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']);
+eq('seats: heads-up', seatLabels(2), ['SB', 'BB']);
 eq('tokens', L.tokensOf('F-F-R2'), ['F', 'F', 'R2']);
 eq('tokens: root', L.tokensOf(''), []);
 

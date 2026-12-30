@@ -2,9 +2,10 @@
 //! the Library's tree and switches, the near spots when nothing matches exactly (other depths,
 //! other stages, other formats), and the tree's counts (Format › stage › players › depth).
 
-use super::line::{self, Kind};
+use super::line::Kind;
 use super::{players_label, Entry, Format, Source, Stage, State};
 use serde_json::{json, Value};
+use theta_preflop::positions::Position;
 
 /// What a query or the tree asks for. Empty fields do not filter.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -32,8 +33,6 @@ pub struct Token {
     pub field: &'static str,
     pub text: String,
 }
-
-const POSITIONS: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
 
 /// Reads a search into filters. Phrases ("near bubble", "final table", "range library", "heads
 /// up", "chip ev") count as one token; "vs" and "mtt" are skipped.
@@ -73,7 +72,7 @@ pub fn parse_query(text: &str) -> (Filter, Vec<Token>) {
             .filter(|x| *x > 0.0 && *x <= 1000.0);
         match w {
             "vs" | "v" | "mtt" | "versus" => continue,
-            _ if POSITIONS.contains(&upper.as_str()) => {
+            _ if Position::of(w).is_some() => {
                 if !f.positions.contains(&upper) {
                     f.positions.push(upper.clone());
                     push("position", &upper);
@@ -257,7 +256,7 @@ impl Filter {
 /// depth, Theta before the reference sources.
 pub fn sort(list: &mut [&Entry]) {
     let seat = |e: &Entry| {
-        line::seat_names(e.players)
+        theta_preflop::positions::names(e.players)
             .iter()
             .position(|s| *s == e.hero)
             .unwrap_or(9)

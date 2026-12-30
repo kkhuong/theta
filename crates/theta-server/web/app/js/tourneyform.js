@@ -16,7 +16,8 @@
 
 import { run } from './api.js';
 import { h, fmt, field, num, text, select, segmented, button, toast, named } from './ui.js';
-import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
+import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
+import { seatLabels } from './positions.js';
 
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
 const money = (x) => (x == null || !Number.isFinite(x) ? '–' : fmt.num(x, x >= 1000 || Number.isInteger(x) ? 0 : 2));

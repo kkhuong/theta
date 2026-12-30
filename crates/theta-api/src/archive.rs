@@ -124,10 +124,7 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
     };
     let factors = theta_preflop::bubble::bubble_factors(&setup, &model)?;
     let n = setup.players();
-    let names: Vec<String> = match theta_library::units::position_names(n, setup.skip_sb) {
-        Some(names) => names.into_iter().map(str::to_string).collect(),
-        None => (0..n).map(|p| format!("P{p}")).collect(),
-    };
+    let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
     let rows: Vec<Value> = factors.iter().map(|row| Value::Array(row.iter().map(|&x| number(x)).collect())).collect();
     let text = bubble_text(&names, &factors);
     let mut out = json!({"seats": names, "bubble_factors": rows});

@@ -3,6 +3,7 @@
 
 use crate::betting::{AnteType, HandSetup, Straddle};
 use crate::nash::{Bounty, EquityModel};
+use crate::positions::seat_names;
 use serde_json::{json, Value};
 
 /// Who posts an ante, as every file names it: a hand before the flop and a spot after it.
@@ -20,32 +21,6 @@ fn bounty(b: &Option<Bounty>) -> Value {
         Some(Bounty::Knockout(amount)) => json!({"type": "knockout", "each": amount}),
         Some(Bounty::Progressive { bounties, factor }) => json!({"type": "progressive", "by_seat": bounties, "share_paid_out": factor}),
     }
-}
-
-/// The seat names of theta's tables for `players` players (BB last; SB before it unless `skip_sb`; then BU,
-/// CO, HJ, LJ, UTG+n): the names `nash` gives seats and model assignments use.
-pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
-    let blinds = if skip_sb || players == 2 { 1 } else { 2 };
-    let mut names: Vec<String> = Vec::with_capacity(players);
-    for i in 0..players {
-        let from_end = players - 1 - i;
-        let name = if from_end == 0 {
-            "BB".to_string()
-        } else if players == 2 || (from_end == 1 && !skip_sb) {
-            "SB".to_string()
-        } else {
-            match from_end - blinds {
-                0 => "BU".to_string(),
-                1 => "CO".to_string(),
-                2 => "HJ".to_string(),
-                3 => "LJ".to_string(),
-                _ if i == 0 => "UTG".to_string(),
-                _ => format!("UTG+{i}"),
-            }
-        };
-        names.push(name);
-    }
-    names
 }
 
 /// Who posts the ante, by its name in a file; null where nothing is posted, now or at FGS's next level, and nobody named the big blind for it: that every

@@ -5,7 +5,6 @@ use super::bunching::{PotType, Seats};
 use super::Spot;
 use serde::Serialize;
 use serde_json::{json, Value};
-pub(crate) use theta_postflop::bunching::SEATS_9MAX as SEATS;
 
 #[derive(Serialize)]
 pub struct Summary {
@@ -37,7 +36,7 @@ pub struct Table<'a> {
 pub fn of(t: Table) -> Summary {
     let none = Seats::default();
     let seats = t.seats.unwrap_or(&none);
-    let is_seat = |s: &str| crate::models::preflop::is_seat_name(s) || SEATS.contains(&s);
+    let is_seat = |s: &str| crate::models::preflop::is_seat_name(s) || theta_preflop::positions::NAMES.contains(&s);
     let list = |v: Vec<Option<&str>>| v.into_iter().map(|s| s.filter(|s| is_seat(s)).map(String::from)).collect();
     // (Names typed into a spot of three and more that are no seats may be people's: not here.)
     let positions = match (t.names, &seats.in_pot) {

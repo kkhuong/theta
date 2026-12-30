@@ -10,12 +10,13 @@
 
 import { AMOUNTS, blindFields, blindOf, exact, stepOf } from './amounts.js';
 import { cashGame, capField } from './cashgames.js';
-import { ANTES, POSITIONS, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, seatOf, positionOf, equityArgs, equityFields, stacksOf } from './payouts.js';
+import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, stacksOf } from './payouts.js';
+import { POSITIONS, SEATS, afterFlop, seatOf } from './positions.js';
 import { AVERAGING, bunchingOff, POSTFLOP_SETTINGS, sizeText } from './postflopsettings.js';
 export { AVERAGING };
 import { defaultsOf, readSettings } from './advancedmodel.js';
 
-export { ANTES, POSITIONS, inBb, seatOf, positionOf };
+export { ANTES, inBb };
 import { Problem } from './problem.js';
 
 /** The sizes of a fresh form: a single-raised pot. */
@@ -62,9 +63,6 @@ export const BUNCHING = [
   ['separable', 'More exact', 'Separable: also the card pairs between the two hands. About 5x the time, CPU only'],
   ['exact', 'Exact', 'A weight for every pair of hands. Much slower the earlier the street'],
 ];
-
-/** Every seat, first to act before the flop first. */
-const SEATS = [...POSITIONS].reverse();
 
 /** The pots the charts tell apart (seats.pot_type): value, label. */
 export const POT_TYPES = [['auto', 'Auto'], ['raised', 'Raised'], ['3bet', '3-bet'], ['limped', 'Limped']];
@@ -223,8 +221,7 @@ export function foldArgs(f) {
 /** The two in the pot as postflop order has them (the blinds first), from a line's `in_pot`. */
 function potFields(line) {
   if (line?.in_pot?.length !== 2) return {};
-  const place = (s) => (SEATS.indexOf(s) + 2) % SEATS.length;
-  const [oopPos, ipPos] = [...line.in_pot].sort((a, b) => place(a) - place(b));
+  const [oopPos, ipPos] = [...line.in_pot].sort((a, b) => afterFlop(a) - afterFlop(b));
   return { oopPos, ipPos };
 }
 
@@ -322,8 +319,7 @@ export function flopSpotFields({ args, pot, behind, others = [], table = null, s
 /** The two seats of a request that names them for its folds (`bunching.in_pot`): positions as form fields, {} for none. A table
  *  by seat has them already, but for a dead small blind: that seating fits two pairs of names, and the folds say which. */
 function potSeats(b, table) {
-  const after = (p) => ['SB', 'BB'].indexOf(p) + 1 || 3 + SEATS.indexOf(p);
-  const two = [...(b?.in_pot || [])].sort((x, y) => after(x) - after(y));
+  const two = [...(b?.in_pot || [])].sort((x, y) => afterFlop(x) - afterFlop(y));
   if (two.length !== 2 || !two.every((p) => POSITIONS.includes(p))) return {};
   const [oopPos, ipPos] = two;
   if (!table?.table_stacks) return { oopPos, ipPos };

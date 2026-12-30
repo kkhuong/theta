@@ -18,7 +18,8 @@
 // Import page or a review) fills the form when it is created.
 
 import { run } from './api.js';
-import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, seatLabels, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
+import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
+import { seatLabels } from './positions.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
@@ -30,7 +31,7 @@ import { moreFrom } from './preflopsettings.js';
 import { preflopAdvanced } from './preflopadvanced.js';
 import { pickStructure, loadStructureFile, saveStructureAs } from './structpick.js';
 import { quickForm, quickSpot } from './tourneyform.js';
-import { contextOfForm as quickContext, defaultQuick, formFromSpotFile, seatLabels as quickLabels, sbFieldState } from './tourney.js';
+import { contextOfForm as quickContext, defaultQuick, formFromSpotFile, sbFieldState } from './tourney.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite'], ['continuation', 'Continuation']];
 const MODEL_TOPIC = { chip: 'chipev', icm: 'icm', fgs: 'fgs', satellite: 'satellite' };
@@ -635,7 +636,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     get kind() { return kind; }, get tForm() { return tForm; }, get cForm() { return cForm; },
     get qForm() { return qForm; },
     current: () => (kind === 'cash' ? cForm : kind === 'quick' ? qForm : tForm),
-    labels: () => (kind === 'cash' ? seatLabels(cForm.players) : kind === 'quick' ? quickLabels(qForm.players) : formLabels(tForm)),
+    labels: () => (kind === 'cash' ? seatLabels(cForm.players) : kind === 'quick' ? seatLabels(qForm.players) : formLabels(tForm)),
     openSpot: (k, f) => { openSpot(k, f).catch((e) => toast(e, 'error')); },
     // The redesign's tournament setup (simstourney.js) edits the quick form too.
     save: () => saveForms(),

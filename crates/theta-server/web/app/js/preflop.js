@@ -17,7 +17,7 @@
 import { handTree, joinPath as childPath } from './hand.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
-import { seatLabels } from './spot.js';
+import { seatLabels } from './positions.js';
 import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
 import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong } from './handdata.js';

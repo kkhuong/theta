@@ -9,7 +9,7 @@
 //! street), and each number is the share of those decisions, measured, with its count as `n`.
 //! Spots seen fewer than `min_n` times are left out (the model then falls back to equilibrium).
 
-use super::{save, POSITIONS};
+use super::{positions, save};
 use crate::Output;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -41,7 +41,8 @@ pub fn schema() -> Value {
     })
 }
 
-use theta_history::vault::{default_db, position_key, quote, query};
+use theta_history::vault::{default_db, quote, query};
+use theta_preflop::positions::group_of;
 
 #[derive(Default)]
 struct Counts {
@@ -113,7 +114,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
         let cards: Vec<&str> = p["holeCards"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
         let known = if p["isHero"].as_bool().unwrap_or(false) { super::corrections::cards_group(&cards) } else { None };
         seat_info.insert(p["seat"].as_i64().unwrap_or(-1), (p["stackStart"].as_f64().unwrap_or(0.0) / bb,
-                         position_key(p["position"].as_str().unwrap_or("")).to_string(), known, p["isHero"].as_bool().unwrap_or(false)));
+                         group_of(p["position"].as_str().unwrap_or("")).to_string(), known, p["isHero"].as_bool().unwrap_or(false)));
     }
     for p in &players {
         let seat = p["seat"].as_i64().unwrap_or(-1);
@@ -126,7 +127,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
         let stack_bb = p["stackStart"].as_f64().unwrap_or(0.0) / bb;
         let deep_ok = f.min_bb.is_none_or(|m| stack_bb >= m) && f.max_bb.is_none_or(|m| stack_bb <= m);
         if ok && deep_ok {
-            targets.insert(seat, position_key(p["position"].as_str().unwrap_or("")).to_string());
+            targets.insert(seat, group_of(p["position"].as_str().unwrap_or("")).to_string());
         }
     }
     if targets.is_empty() {
@@ -323,7 +324,7 @@ fn profile_of(c: &mut Counts, min_n: u64) -> Value {
     }
     // Keep the positions in table order.
     let mut ordered = Map::new();
-    for p in POSITIONS {
+    for p in positions() {
         if let Some(v) = pre.remove(p) {
             ordered.insert(p.to_string(), v);
         }
