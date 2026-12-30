@@ -5,11 +5,15 @@
 
 use theta_runtime::device::Wanted;
 use super::McOptions;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
+use theta_preflop::betting::HandSetup;
 use theta_preflop::mc::{McSolver, NodeKind};
 use theta_preflop::realize::{FlopEvs, FlopRequest};
+use theta_study::spots::min_bet::{self, MinBet, Unbound};
+use theta_study::spots::CapsArgs;
 
 fn flop_bets(r: &FlopRequest) -> theta_postflop::realize::FlopBets {
     let b = &r.bets;
@@ -21,6 +25,7 @@ fn flop_bets(r: &FlopRequest) -> theta_postflop::realize::FlopBets {
         donk: b.donk.clone(),
         allin: b.allin,
         cap: b.cap,
+        min_bet: r.min_bet,
     }
 }
 
@@ -233,6 +238,23 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     theta_preflop::realize::key_of(&text)
 }
 
+/// The smallest bet of the flop solves, big blinds (`Settings::min_bet`): what a spot of this hand's big blind has (`theta_study::spots::min_bet`).
+pub(super) fn min_bet(given: Option<MinBet>, setup: &HandSetup) -> Result<Option<f64>, String> {
+    #[derive(Deserialize)]
+    struct Filled {
+        caps: Option<CapsArgs>,
+    }
+    let mut spot = json!({"big_blind": setup.grain.chips(setup.big_blind), "caps": CapsArgs { min_bet: given, ..Default::default() }});
+    min_bet::fill(&mut spot).map_err(|e| format!("postflop: {e}"))?;
+    let Filled { caps } = serde_json::from_value(spot).map_err(|e| e.to_string())?;
+    Ok(caps.and_then(|c| c.smallest_bet()).map(|x| setup.grain.units(x) as f64 / setup.big_blind as f64))
+}
+
+/// [`min_bet`] back as the call's: chips, or that there is none, which a call that names nothing does not have.
+pub(super) fn min_bet_said(big_blinds: Option<f64>, setup: &HandSetup) -> MinBet {
+    big_blinds.map_or(MinBet::By(Unbound::None), |x| MinBet::Chips(setup.grain.chips((x * setup.big_blind as f64).round() as i64)))
+}
+
 /// The flop values among what the hand is built from.
 pub(super) fn listed(r: &RealizeOptions, a: &McOptions) -> Result<theta_save::inputs::FlopValues, String> {
     let nets = super::leafnet::nets(&r.settings)?;
@@ -392,6 +414,7 @@ mod tests {
             pot: 5.0,
             eff_stack: 15.0,
             bets: theta_preflop::realize::Bets::default(),
+            min_bet: None,
             ranges: [(0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect(), (0..1326).map(|i| if i % 5 == 1 { 1.0 } else { 0.0 }).collect()],
             target: 2.0.into(),
             max_iterations: 60,

@@ -1237,7 +1237,8 @@ every level.
   a cash game with a larger smallest bet keeps that. `caps.min_bet`: a larger one, or `"none"`; less than the big blind is refused.
   There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands, under HRC's
   rules (`rules: "hrc"`), and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
-  with `realization` values are solved on its own small tree, which has no such rule; nor have the recipes of the training data, which stay as they are. A file solved before opens and goes on with the tree it has.
+  with `realization` values follow the same rule by the hand's big blind (`postflop.caps.min_bet`, a larger one or `"none"`; the file keeps it in `flop_values.min_bet`): it
+  counts in pots under about 3bb, where 33 % is less than a big blind (results/realize_min_bet_2026-12-30). The recipes of the training data have none and stay as they are. A file solved before opens and goes on with the tree it has.
 - GTO Wizard builds its trees with the same smallest raise. Without a big blind, `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
   and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).
 

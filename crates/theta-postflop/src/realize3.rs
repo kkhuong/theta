@@ -161,7 +161,7 @@ mod tests {
     fn three_way_flop_values_add_up_to_the_pot() {
         let r = |s: &str| crate::range::Range::parse(s).unwrap().0;
         let (a, b, c) = (r("AA,KK,QQ,AKs"), r("JJ,TT,AQs"), r("99,88,KQs"));
-        let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None };
         let out = solve_flop_evs3("Ks7d2c", 9.0, [20.0, 20.0, 20.0], &bets, [&a, &b, &c], 1.0, 200, 20, 1 << 30, &|| {}).unwrap();
         assert!(out.iterations > 0 && out.exploitability.is_finite());
         for p in 0..3 {
@@ -176,7 +176,7 @@ mod tests {
         let r = |s: &str| crate::range::Range::parse(s).unwrap().0;
         let (a, b, mut c) = (r("AA,KK,QQ,AKs"), r("JJ,TT,AQs"), r("99,88,KQs"));
         c.iter_mut().filter(|x| **x > 0.0).for_each(|x| *x = f32::INFINITY);
-        let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None };
         let e = solve_flop_evs3("Ks7d2c", 9.0, [20.0; 3], &bets, [&a, &b, &c], 100.0, 40, 20, 1 << 30, &|| {}).unwrap_err();
         assert!(e.contains("player 3 has a hand with the weight inf"), "{e}");
         let e = crate::realize::solve_flop_evs("Ks7d2c", 9.0, 20.0, &bets, [&a, &c], 100.0, 40).unwrap_err();
@@ -189,7 +189,7 @@ mod tests {
     fn three_way_values_add_up_when_stacks_are_off_the_chip_grid() {
         let r = |s: &str| crate::range::Range::parse(s).unwrap().0;
         let (a, b, c) = (r("AA,AKs:0.4,77"), r("AA:0.5,AKs,JTs"), r("AKs,AA,87s:0.3"));
-        let bets = FlopBets { flop: vec![33.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2 };
+        let bets = FlopBets { flop: vec![33.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2, min_bet: None };
         let pot = 10.0;
         let behind = [55.559326258600485, 54.30873562208339, 61.87776180376429];
         let out = solve_flop_evs3("Jc7c6d", pot, behind, &bets, [&a, &b, &c], 1.0, 20, 20, 1 << 30, &|| {}).unwrap();

@@ -369,7 +369,7 @@ fn label_device(r: &FlopRequest, worker: usize, tournament: bool) -> FlopDevice 
         return FlopDevice::Cpu;
     }
     let b = &r.bets;
-    let bets = theta_postflop::realize::FlopBets { flop: b.flop.clone(), turn: b.turn.clone(), river: b.river.clone(), raise: b.raise.clone(), donk: b.donk.clone(), allin: b.allin, cap: b.cap };
+    let bets = theta_postflop::realize::FlopBets { flop: b.flop.clone(), turn: b.turn.clone(), river: b.river.clone(), raise: b.raise.clone(), donk: b.donk.clone(), allin: b.allin, cap: b.cap, min_bet: r.min_bet };
     let class = theta_postflop::flop_device::class("label", &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], tournament, r.target.pct);
     match class.and_then(|c| theta_postflop::flop_device::decide(asked, &c)) {
         Ok(d) => theta_postflop::flop_device::device_for(&d, Some(theta_runtime::workers::Worker::Gpu)),

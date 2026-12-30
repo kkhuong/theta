@@ -197,6 +197,7 @@ fn main() {
         donk: vec![],
         allin: true,
         cap: envf("LEAF3_CAP", 2.0) as u32,
+        min_bet: None,
     };
     let tree = format!("flop {:?} / turn {:?} / river {:?}, all-in always, raises all-in only, cap {}", bets.flop, bets.turn, bets.river, bets.cap);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");

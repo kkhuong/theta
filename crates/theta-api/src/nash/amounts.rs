@@ -5,6 +5,7 @@ use super::*;
 use theta_preflop::grain::Grain;
 use theta_preflop::tree::notation::Unit;
 use theta_study::equity::{check_table, grain_of, table_amounts};
+use theta_study::spots::min_bet::MinBet;
 
 /// Every amount of the call that the engine keeps in whole units, by name. Sizes in big blinds are amounts of chips too;
 /// those that follow the action ("3x", "90%") are not known before the tree is built, and are rounded as chips are.
@@ -17,6 +18,7 @@ pub(super) fn of_call(a: &NashArgs) -> Vec<(String, f64)> {
         return out;
     }
     out.extend(caps::amounts(&a.tree, &a.postflop));
+    out.extend(a.postflop.flop_min_bet().and_then(MinBet::chips).map(|x| ("postflop.caps.min_bet".into(), x)));
     let add = a.add_branch.as_ref();
     let trees = [Some(&a.tree), add.and_then(|b| b.tree.as_ref())];
     let postflops = [Some(&a.postflop), add.and_then(|b| b.postflop.as_ref())];

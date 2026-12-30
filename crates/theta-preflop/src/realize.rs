@@ -171,6 +171,10 @@ pub struct Settings {
     /// Flops per spot ([`flops`]).
     pub flops: usize,
     pub bets: Bets,
+    /// The smallest bet of the flop solves, big blinds, and with it no-limit's smallest raise. None: neither, as every solve from before the rule
+    /// (2026-12-30), whose settings do not name it, under HRC's rules, and in what the leaf nets were taught on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_bet: Option<f64>,
     /// Stop a postflop solve at this exploitability (% of the pot) ...
     pub target_pct: f64,
     /// ... held against this number of a solve for chips (`Rule`); under a tournament model it is the larger gain by either rule. Settings from
@@ -427,7 +431,7 @@ pub fn value_curve(
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, accuracy_of: Rule::default(), max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false, leafnet3: false }
+        Settings { flops: 8, bets: Bets::default(), min_bet: None, target_pct: 2.0, accuracy_of: Rule::default(), max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false, leafnet3: false }
     }
 }
 
@@ -566,6 +570,8 @@ pub struct FlopRequest {
     pub pot: f64,
     pub eff_stack: f64,
     pub bets: Bets,
+    /// [`Settings::min_bet`].
+    pub min_bet: Option<f64>,
     /// Per player, the weight of each of the 1326 combos (theta-cards' combo index).
     pub ranges: [Vec<f32>; 2],
     /// Stop the solve at this exploitability (% of the pot) or after this many iterations.
@@ -670,6 +676,7 @@ pub fn solve_flops_raked(
             pot: spot.pot,
             eff_stack: eff,
             bets: settings.bets.clone(),
+            min_bet: settings.min_bet,
             ranges: ranges.clone(),
             target: Target { pct: settings.target_pct, rule: settings.accuracy_of },
             max_iterations: settings.max_iterations,
@@ -727,6 +734,7 @@ pub fn solve_flops_raked(
             pot: spot.pot,
             eff_stack: eff,
             bets: settings.bets.clone(),
+            min_bet: settings.min_bet,
             ranges: ranges.clone(),
             target: Target { pct: settings.target_pct, rule: settings.accuracy_of },
             max_iterations: settings.max_iterations,

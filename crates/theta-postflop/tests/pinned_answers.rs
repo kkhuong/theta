@@ -197,7 +197,7 @@ fn two_players_iterate() {
 #[test]
 fn realize_flops() {
     let mut t = Table::open(FILE, "realize");
-    let bets = FlopBets { flop: vec![75.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: false, cap: 1 };
+    let bets = FlopBets { flop: vec![75.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: false, cap: 1, min_bet: None };
     let (a, b) = (Range::parse("AA,KK,AKs,QJs").unwrap().0, Range::parse("QQ,AQs,KQs,JTs").unwrap().0);
     let (board, r) = ("Ks7s2c", [&a[..], &b[..]]);
     let icm = FlopIcm { behind: [25.0, 30.0], others: vec![40.0, 9.0], payouts: vec![50.0, 30.0, 20.0] };
@@ -215,7 +215,7 @@ fn realize_flops() {
         t.row(row);
     }
     let c = Range::parse("99,A5s,T9s").unwrap().0;
-    let bets = FlopBets { flop: vec![75.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: false, cap: 1 };
+    let bets = FlopBets { flop: vec![75.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: false, cap: 1, min_bet: None };
     let x = theta_postflop::realize3::solve_flop_evs3(board, 9.0, [20.0; 3], &bets, [&a, &b, &c], 2.0, 40, 10, 1 << 30, &|| {}).unwrap();
     let mut h = Hash::default();
     x.hands.iter().flatten().for_each(|&(c, p, d)| [c as u64, p.to_bits(), d.to_bits()].into_iter().for_each(|v| h.add(v)));

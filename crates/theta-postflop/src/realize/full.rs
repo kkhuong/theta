@@ -226,7 +226,7 @@ mod tests {
     use crate::range::Range;
 
     fn bets() -> FlopBets {
-        FlopBets { flop: vec![50.0], turn: vec![66.0], river: vec![75.0], raise: vec![60.0], donk: vec![], allin: true, cap: 2 }
+        FlopBets { flop: vec![50.0], turn: vec![66.0], river: vec![75.0], raise: vec![60.0], donk: vec![], allin: true, cap: 2, min_bet: None }
     }
 
     /// A small spot of these tests, built as the label solves build theirs.

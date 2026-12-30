@@ -48,7 +48,7 @@ const ROUNDS: Target = Target { pct: TARGET_PCT, max_it: MAX_IT };
 
 fn bets() -> FlopBets {
     let b = theta_preflop::realize::Bets::default();
-    FlopBets { flop: b.flop, turn: b.turn, river: b.river, raise: b.raise, donk: b.donk, allin: b.allin, cap: b.cap }
+    FlopBets { flop: b.flop, turn: b.turn, river: b.river, raise: b.raise, donk: b.donk, allin: b.allin, cap: b.cap, min_bet: None }
 }
 
 /// A third of the combos (every third combo index, weights 1 and 0.5): a small representative tree.

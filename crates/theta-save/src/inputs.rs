@@ -287,6 +287,10 @@ pub struct FlopValues {
     pub nodelocks_in_rounds: bool,
     pub flops: usize,
     pub bets: FlopBets,
+    /// The smallest bet of the flop solves and with it no-limit's smallest raise, big blinds. Neither, as in every file from before the rule (2026-12-30):
+    /// it is not written, and those versions of Theta open the file then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_bet: Option<f64>,
     pub target_pct: f64,
     /// As in a postflop file's `target`. By the mean, the rule of every file from before it (2026-12-28), it is not written: those versions of Theta
     /// open the file then, and read what it is.
@@ -351,14 +355,14 @@ impl FlopValues {
     /// `s` taken apart by name: a setting added to the rounds does not compile until the file has it.
     pub fn of(s: &theta_preflop::realize::Settings, rounds: usize, round_iterations: Option<u64>, nodelocks_in_rounds: bool, nets: Option<Nets>) -> FlopValues {
         let theta_preflop::realize::Settings {
-            flops, bets, target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average, leafnet, leafnet_icm, tournament, leafnet3,
+            flops, bets, min_bet, target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average, leafnet, leafnet_icm, tournament, leafnet3,
         } = s.clone();
         let theta_preflop::realize::Bets { flop, turn, river, raise, donk, allin, cap } = bets;
         FlopValues {
             kind: if leafnet { "leafnet" } else { "realization" }.into(),
             rounds, round_iterations, nodelocks_in_rounds, flops,
             bets: FlopBets { flop, turn, river, raise, donk, allin, cap },
-            target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average,
+            min_bet, target_pct, accuracy_of, max_iterations, min_frequency, floor, damping, max_spots, smooth, average,
             icm: leafnet_icm, tournament, three_way: leafnet3, nets,
         }
     }
