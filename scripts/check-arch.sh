@@ -27,6 +27,8 @@
 #  12 desktop     the desktop app's lock file out of date (scripts/check-desktop-lock.sh)
 #  13 file-words  a word of a .theta file looked up by text outside the module that knows it (scripts/check-file-words.sh,
 #                 scripts/file_words_places.txt: the places that may, with the reason)
+#  14 repeats     more values looked up by text, text choices or written-out lists of positions than a crate had
+#                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -424,8 +426,16 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_WORDS"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS)"
+# ---------------------------------------------------------------------------------------------
+say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
+{ bash scripts/check-repeats.sh --self-test | grep -v ': ok$'; bash scripts/check-repeats.sh; } | sed 's/^/  [ ] /' > "$TMPL"
+N_REPEATS=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_REPEATS"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"
