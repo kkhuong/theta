@@ -21,7 +21,7 @@ fn review() -> Value {
                        "line": [{"street": 1, "player": 1, "name": "Check"}, {"street": 1, "player": 0, "name": "b33 (1.95bb)"}]});
     let replay = |h: &str| {
         json!({"hand": h, "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "ante": 12.5, "ante_type": "regular", "players": [{"name": "a", "seat": 1, "stack": 4000.0}, {"name": "b", "seat": 2, "stack": 4000.0}],
-        "actions": [{"street": 0, "player": 0, "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "verb": "call", "amount": 120.0}]})
+        "actions": [{"street": 0, "player": 0, "action": "raise", "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "action": "call", "verb": "call", "amount": 120.0}]})
     };
     json!({
         "decisions": [
