@@ -94,7 +94,7 @@ fn run_chunks(solver: &mut McSolver, input: &Value, node: usize, total: u64) -> 
     while done < total && !target.is_some_and(|t| convergence.reached(t)) {
         let deals = if target.is_some() { interval.min(total - done) } else { total - done };
         match &branch {
-            Some(branch) => solver.run_branch(branch, deals),
+            Some(branch) => solver.run_branch(branch, deals).map(drop).unwrap(),
             None => solver.run(deals),
         }
         done += deals;

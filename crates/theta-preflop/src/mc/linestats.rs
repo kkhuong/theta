@@ -49,7 +49,7 @@
 //!   this or the previous street, has not checked. "Probe": the same
 //!   against a continuation bettor of two streets before.
 
-use super::branch::Branch;
+use super::branch::{Branch, NoDeal, NEVER_FITS};
 use super::playout::play;
 use super::ranges::{deal_board_around, RangeDealer, Subtree};
 use super::{combos, Deal, McSolver, NodeKind, Rng};
@@ -640,6 +640,7 @@ impl<'a> LineSampler<'a> {
         let unreachable = "This line can't be reached, sampling is not available.";
         let (dealing, strategy) = if d.street == 0 {
             let branch = solver.class_branch(node).map_err(|_| unreachable.to_string())?;
+            branch.check_fits(&[None], boards.last().copied().unwrap_or(0), &solver.seats())?;
             let strategy = (0..NUM_CLASSES).map(|class| Some(d.average(class))).collect();
             (Dealing::Classes(branch), strategy)
         } else {
@@ -670,6 +671,15 @@ impl<'a> LineSampler<'a> {
         })
     }
 
+    /// `stop` is asked while hands that fit together are looked for ([`Branch::stop_when`]).
+    ///
+    /// [`Branch::stop_when`]: super::branch::Branch::stop_when
+    pub fn stop_when(&mut self, stop: super::branch::Stop) {
+        if let Dealing::Classes(branch) = &mut self.shared.dealing {
+            branch.stop_when(stop);
+        }
+    }
+
     /// One more random stream, with its own generator, for one more thread.
     /// To be called before the first hand is sampled.
     pub fn add_stream(&mut self, rng: Rng) {
@@ -684,16 +694,18 @@ impl<'a> LineSampler<'a> {
 
     /// Deals and plays `count` more hands (the loop of the panel's workers):
     /// with one stream on the calling thread, with more on a thread each.
-    pub fn sample(&mut self, count: u64) -> Result<(), String> {
+    /// Returns the number of hands: fewer than `count` when it was stopped
+    /// ([`Self::stop_when`]); nothing is to be sampled after that.
+    pub fn sample(&mut self, count: u64) -> Result<u64, String> {
         let streams = self.streams.len() as u64;
         // Hands below `x` that belong to stream `t`.
         let share = |x: u64, t: u64| (x + streams - 1 - t) / streams;
         let (from, to) = (self.done, self.done + count);
         let shared = &self.shared;
-        if streams == 1 {
-            shared.run(&mut self.streams[0], count)?;
+        let dealt: u64 = if streams == 1 {
+            shared.run(&mut self.streams[0], count)?
         } else {
-            let results: Vec<Result<(), String>> = std::thread::scope(|scope| {
+            let results: Vec<Result<u64, String>> = std::thread::scope(|scope| {
                 let handles: Vec<_> = self
                     .streams
                     .iter_mut()
@@ -713,9 +725,9 @@ impl<'a> LineSampler<'a> {
                     .collect();
                 handles.into_iter().map(|h| h.join().expect("a sampling thread panicked")).collect()
             });
-            results.into_iter().collect::<Result<(), String>>()?;
-        }
-        self.done = to;
+            results.into_iter().sum::<Result<u64, String>>()?
+        };
+        self.done = from + dealt;
         let mut total = self.streams[0].tally.clone();
         for stream in &self.streams[1..] {
             total.merge(&stream.tally);
@@ -723,7 +735,7 @@ impl<'a> LineSampler<'a> {
         self.values = total.values;
         self.overall = total.overall;
         self.by_action = total.by_action;
-        Ok(())
+        Ok(dealt)
     }
 
     /// The decision sampled.
@@ -763,8 +775,8 @@ pub fn sampled_action(strategy: &[f64], mut r: f64, compat: Compat) -> usize {
 }
 
 impl Shared<'_> {
-    /// `count` hands of one stream.
-    fn run(&self, stream: &mut Stream, count: u64) -> Result<(), String> {
+    /// `count` hands of one stream, fewer when it is stopped: how many.
+    fn run(&self, stream: &mut Stream, count: u64) -> Result<u64, String> {
         let solver = self.solver;
         let d = solver.nodes[self.node].decision().expect("a decision");
         let n = stream.hands.len();
@@ -774,10 +786,14 @@ impl Shared<'_> {
         // One deal, filled anew for every hand: its lists keep their memory.
         let mut deal =
             Deal { buckets: [Some(Vec::with_capacity(n + 16)), None, None, None], hands: Vec::with_capacity(n + 16), boards: [0; 4], strength: Vec::new(), runouts: None };
-        for _ in 0..count {
+        for done in 0..count {
             let boards = match &self.dealing {
                 Dealing::Classes(branch) => {
-                    let used = McSolver::deal_branch_hands(branch, rng, hands, None, dead);
+                    let used = match McSolver::deal_branch_hands(branch, rng, hands, None, dead) {
+                        Ok(used) => used,
+                        Err(NoDeal::Stopped) => return Ok(done),
+                        Err(NoDeal::NeverFits) => return Err(NEVER_FITS.into()),
+                    };
                     // `lu.a(rng, long[], long)` without a board; the same draws as around an empty one.
                     deal_board_around(rng, used, &self.boards)
                 }
@@ -806,6 +822,6 @@ impl Shared<'_> {
             tally.overall.add(path);
             tally.by_action[action].add(path);
         }
-        Ok(())
+        Ok(count)
     }
 }

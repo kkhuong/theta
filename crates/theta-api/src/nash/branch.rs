@@ -307,11 +307,19 @@ pub(super) fn sample_more(
         if more.solves_branch() {
             solver.leave_gpu(BRANCH_ON_CPU.into())?;
         }
-        let prepared = solver.branch(node)?;
+        let mut prepared = solver.branch(node)?;
+        if let Some(control) = crate::control::current() {
+            // Ranges that seldom fit together: a stop is seen in the middle of a chunk too.
+            prepared.stop_when(std::sync::Arc::new(move || control.cancel.load(std::sync::atomic::Ordering::Relaxed)));
+        }
+        let cut_short = std::cell::Cell::new(false);
         let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            match mc_threads(a) {
+            let dealt = match mc_threads(a) {
                 None => solver.run_branch(&prepared, deals),
                 Some(t) => solver.run_branch_parallel(&prepared, deals, t, chunk_seed(chunk)),
+            }?;
+            if dealt < deals {
+                cut_short.set(true);
             }
             crate::control::chunk_done(solver);
             Ok(())
@@ -326,7 +334,7 @@ pub(super) fn sample_more(
         if more.target_ci.is_some() {
             ci = Some(found);
         }
-        if cancelled {
+        if cancelled || cut_short.get() {
             return Ok((ci, true, warnings));
         }
     }

@@ -49,7 +49,7 @@ fn updates(mc: &mut McSolver, node: usize, deals: u64) -> u64 {
     let branch = mc.branch(node).unwrap();
     assert!(branch.per_player(), "both players have ranges here");
     let before = mc.nodes[node].decision().unwrap().visits();
-    mc.run_branch(&branch, deals);
+    mc.run_branch(&branch, deals).unwrap();
     mc.nodes[node].decision().unwrap().visits() - before
 }
 
@@ -67,7 +67,7 @@ fn every_deal_below_a_node_updates_it() {
     // Also on several threads.
     let branch = mc.branch(node).unwrap();
     let before = mc.nodes[node].decision().unwrap().visits();
-    mc.run_branch_parallel(&branch, 4000, 4, 77);
+    mc.run_branch_parallel(&branch, 4000, 4, 77).unwrap();
     assert_eq!(mc.nodes[node].decision().unwrap().visits() - before, 4000);
 
     // Without pruning nothing changes: both modes walk the same way with the same numbers.

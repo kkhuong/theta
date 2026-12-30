@@ -84,7 +84,7 @@ fn run(mode: Compat, deals: u64, seed: u64) -> Run {
     let mut convergence = Convergence::new(&mc, node);
     let before = mc.nodes[node].decision().unwrap().visits();
     let started = Instant::now();
-    mc.run_branch(&branch, deals);
+    mc.run_branch(&branch, deals).unwrap();
     let seconds = started.elapsed().as_secs_f64();
     convergence.update(&mc);
     let updates = mc.nodes[node].decision().unwrap().visits() - before;

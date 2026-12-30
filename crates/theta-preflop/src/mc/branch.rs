@@ -32,9 +32,89 @@ pub struct Branch {
     samplers: Vec<Option<GuideTable>>,
     /// The hand's mode, for the draws ([`GuideTable::sample`]).
     compat: Compat,
+    /// Asked while a deal is looked for, see [`Self::stop_when`].
+    stop: Option<Stop>,
 }
 
+/// Whether the work is to stop: a caller's cancel flag.
+pub type Stop = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// Why no hands came for a deal below a decision.
+#[derive(Debug)]
+pub(super) enum NoDeal {
+    /// The caller's [`Stop`] said so.
+    Stopped,
+    /// [`MAX_TRIES`] draws in a row shared a card.
+    NeverFits,
+}
+
+/// The draws of the trial before anything is dealt below a decision ([`Branch::check_fits`]). When none of them fits,
+/// fewer than about one in a million does.
+const TRIAL: u64 = 2_000_000;
+/// The same for some of the players only, to find those whose ranges collide.
+const TRIAL_FEW: u64 = 200_000;
+/// Draws in a row for one deal. Ranges that pass the trial need about a million at the very most, so this is never met; it
+/// is here so that no change of the ranges can make the loop endless again.
+const MAX_TRIES: u64 = 1_000_000_000;
+
 impl Branch {
+    /// `stop` is asked again and again while hands that fit together are looked for: a run below a decision whose ranges
+    /// seldom fit can then be stopped in the middle of its deals.
+    pub fn stop_when(&mut self, stop: Stop) {
+        self.stop = Some(stop);
+    }
+
+    /// Whether hands of `players` (all of them with a range) fit together in one of `tries` draws.
+    fn fits(&self, players: &[usize], dead: CardSet, tries: u64) -> bool {
+        // Numbers of its own: the run's generators are not touched.
+        let mut rng = Rng::new([0x9E37_79B9_7F4A_7C15, 2, 3, 4]);
+        let mut hands = vec![0; self.samplers.len()];
+        (0..tries).any(|_| McSolver::try_branch_hands(self, &mut rng, &mut hands, |p| players.contains(&p), dead).is_some())
+    }
+
+    /// Refuses ranges that (nearly) never fit together: three players on only AA. HRC, and this port until 2026-12-30,
+    /// would look for a deal for hours or for ever. `skip`: the players who in turn get any two cards
+    /// ([`McSolver::iterate_branch`]), `None` where everybody is dealt from the ranges. The error names the fewest
+    /// players whose ranges collide.
+    pub(super) fn check_fits(&self, skip: &[Option<usize>], dead: CardSet, seats: &[String]) -> Result<(), String> {
+        for &skip in skip {
+            let players: Vec<usize> = (0..self.samplers.len()).filter(|&p| self.samplers[p].is_some() && Some(p) != skip).collect();
+            if self.fits(&players, dead, TRIAL) {
+                continue;
+            }
+            let mut groups: Vec<Vec<usize>> =
+                (1..1u32 << players.len()).map(|m| (0..players.len()).filter(|i| m >> i & 1 == 1).map(|i| players[i]).collect()).collect();
+            groups.sort_by_key(Vec::len);
+            let collide = groups.into_iter().find(|g| g.len() < players.len() && !self.fits(g, dead, TRIAL_FEW)).unwrap_or(players);
+            let named: Vec<String> = collide.iter().map(|&p| format!("{} ({})", seats[p], self.top_hands(p))).collect();
+            return Err(format!(
+                "this line practically never happens: in {TRIAL} tries the ranges of {} never fit together, because their \
+                 hands need the same cards. To study the line, give one of them other hands there (a lock or a player model).",
+                match named.split_last() {
+                    Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+                    _ => named.concat(),
+                }
+            ));
+        }
+        Ok(())
+    }
+
+    /// The hands that make up most of a player's range at the node: "AA 67%, KK 33%".
+    fn top_hands(&self, player: usize) -> String {
+        let mut weights = [0.0; NUM_CLASSES];
+        for &c in &combos().class {
+            weights[c as usize] += self.ranges[player][c as usize];
+        }
+        let total: f64 = weights.iter().sum();
+        let mut order: Vec<usize> = (0..NUM_CLASSES).filter(|&c| weights[c] >= 0.01 * total).collect();
+        order.sort_by(|&a, &b| weights[b].total_cmp(&weights[a]));
+        let names = crate::realize::class_names();
+        let mut text: Vec<String> = order.iter().take(3).map(|&c| format!("{} {:.0}%", names[c], 100.0 * weights[c] / total)).collect();
+        if order.len() > 3 {
+            text.push("..".into());
+        }
+        text.join(", ")
+    }
     /// HRC's two ways of sampling below a node. While every player who acts
     /// below has all hands (mode 1, `false`), a deal is one walk that
     /// updates every decision on its line, as for a whole tree. Otherwise
@@ -46,6 +126,9 @@ impl Branch {
         self.actors.iter().any(|&p| self.samplers[p].is_some())
     }
 }
+
+/// The words for [`NoDeal::NeverFits`].
+pub(super) const NEVER_FITS: &str = "the ranges at this decision never fit together: no hands could be dealt";
 
 /// Flop, turn and river from the cards not in `used` (`lu.a(rng, long[], long)`).
 pub(super) fn deal_board(rng: &mut Rng, mut used: CardSet) -> [CardSet; 4] {
@@ -176,7 +259,14 @@ impl McSolver {
             // `mn.a(int, mc, md)`: "Sampling mode not yet implemented for postflop".
             return Err("HRC cannot sample below a node after the flop unless every player acting there has all hands".into());
         }
+        let skip = if branch.per_player() { branch.actors.iter().map(|&p| Some(p)).collect() } else { vec![None] };
+        branch.check_fits(&skip, 0, &self.seats())?;
         Ok(branch)
+    }
+
+    /// The seats' names, for the words of a refusal.
+    pub(super) fn seats(&self) -> Vec<String> {
+        crate::named::seat_names(self.setup.players(), self.setup.skip_sb)
     }
 
     /// The ranges by hand class with which the players reach `node`, and
@@ -230,16 +320,16 @@ impl McSolver {
                 Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
             });
         }
-        Ok(Branch { node, actors, ranges, samplers, compat: self.setup.compat })
+        Ok(Branch { node, actors, ranges, samplers, compat: self.setup.compat, stop: None })
     }
 
-    /// One attempt to draw the hands of the players with a sampler, except
-    /// `skip` (`lw.a(int[], long, int)`).
-    fn try_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, dead: CardSet) -> Option<CardSet> {
+    /// One attempt to draw the hands of the players with a sampler who are
+    /// `dealt` (`lw.a(int[], long, int)`, whose number is the one left out).
+    fn try_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], dealt: impl Fn(usize) -> bool, dead: CardSet) -> Option<CardSet> {
         let cards = &combos().cards;
         let mut used = dead;
         for (player, sampler) in branch.samplers.iter().enumerate() {
-            if let (Some(sampler), true) = (sampler, Some(player) != skip) {
+            if let (Some(sampler), true) = (sampler, dealt(player)) {
                 let combo = sampler.sample(rng, branch.compat);
                 if cards[combo] & used != 0 {
                     return None;
@@ -254,11 +344,24 @@ impl McSolver {
     /// Hole cards for everyone: from the ranges, and any two cards for
     /// `skip` and for the players without a sampler (`lw.a(int[], long,
     /// int, BooleanSupplier)`). No hand has a card of `dead`.
-    pub(super) fn deal_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, dead: CardSet) -> CardSet {
+    ///
+    /// Everything that deals below a decision before the flop deals here (`solve_branch`, `line_stats`,
+    /// `hand_histories`), after [`Branch::check_fits`]. The search ends when the branch's [`Stop`] says so.
+    pub(super) fn deal_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, dead: CardSet) -> Result<CardSet, NoDeal> {
         let cards = &combos().cards;
+        let mut tries = 0u64;
         let mut used = loop {
-            if let Some(used) = Self::try_branch_hands(branch, rng, hands, skip, dead) {
+            if let Some(used) = Self::try_branch_hands(branch, rng, hands, |p| Some(p) != skip, dead) {
                 break used;
+            }
+            tries += 1;
+            if tries % 256 == 0 {
+                if branch.stop.as_ref().is_some_and(|stop| stop()) {
+                    return Err(NoDeal::Stopped);
+                }
+                if tries >= MAX_TRIES {
+                    return Err(NoDeal::NeverFits);
+                }
             }
         };
         for (player, sampler) in branch.samplers.iter().enumerate() {
@@ -272,7 +375,7 @@ impl McSolver {
                 used |= cards[hands[player]];
             }
         }
-        used
+        Ok(used)
     }
 
     fn branch_deal(worker: &Worker, boards: [CardSet; 4]) -> Deal {
@@ -282,17 +385,17 @@ impl McSolver {
     }
 
     /// One iteration of `mn`'s loop in mode 1 or 2.
-    fn iterate_branch(&self, branch: &Branch, worker: &mut Worker) {
+    fn iterate_branch(&self, branch: &Branch, worker: &mut Worker) -> Result<(), NoDeal> {
         if !branch.per_player() {
-            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, None, 0);
+            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, None, 0)?;
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
             self.walk_all(worker, &mut deal, branch.node, 0);
-            return;
+            return Ok(());
         }
         let class = &combos().class;
         for &player in &branch.actors {
-            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, Some(player), 0);
+            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, Some(player), 0)?;
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
             let reach = branch.ranges[player][class[worker.hands[player]] as usize];
@@ -303,6 +406,20 @@ impl McSolver {
                 self.walk_line(worker, &mut deal, branch.node, player, reach, 0);
             }
         }
+        Ok(())
+    }
+
+    /// `iterations` deals below the node of `branch` with one worker: how many were dealt, fewer than asked when the
+    /// branch's [`Stop`] said so.
+    fn iterate_branch_times(&self, branch: &Branch, worker: &mut Worker, iterations: u64) -> Result<u64, String> {
+        for done in 0..iterations {
+            match self.iterate_branch(branch, worker) {
+                Ok(()) => {}
+                Err(NoDeal::Stopped) => return Ok(done),
+                Err(NoDeal::NeverFits) => return Err(NEVER_FITS.into()),
+            }
+        }
+        Ok(iterations)
     }
 
     /// The per-player walk below a node outside HRC mode: as [`Self::walk_all`] does for every
@@ -339,14 +456,14 @@ impl McSolver {
     /// Samples `iterations` deals below the node of `branch` on the calling
     /// thread; with the same generator state as HRC's loop, the same deals.
     /// The sampled EVs of the hand are not touched: HRC keeps those of the
-    /// last run over the whole tree.
-    pub fn run_branch(&mut self, branch: &Branch, iterations: u64) {
+    /// last run over the whole tree. Returns the number of deals: fewer than
+    /// `iterations` when it was stopped ([`Branch::stop_when`]).
+    pub fn run_branch(&mut self, branch: &Branch, iterations: u64) -> Result<u64, String> {
         let n = self.setup.players();
         let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
-        for _ in 0..iterations {
-            self.iterate_branch(branch, &mut worker);
-        }
+        let done = self.iterate_branch_times(branch, &mut worker, iterations);
         self.rng = worker.rng;
+        done
     }
 
     /// The seed [`Self::run_branch_parallel`] starts from at `node`: `seed` itself where nothing was learnt, else mixed with the
@@ -363,22 +480,21 @@ impl McSolver {
     /// seed. Until 2026-12-22 every call started the threads' generators from `(seed, thread)` only, so a second
     /// solve_branch with the same seed dealt the branch's hands of the first one again. A node never updated keeps
     /// the seed.
-    pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) {
+    pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) -> Result<u64, String> {
         let n = self.setup.players();
         let threads = threads.max(1) as u64;
         let seed = self.branch_seed(branch.node, seed);
         let this = &*self;
         std::thread::scope(|scope| {
-            for t in 0..threads {
-                scope.spawn(move || {
+            let workers: Vec<_> = (0..threads)
+                .map(|t| scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
                     let mut worker = Worker { rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
-                    for _ in 0..share {
-                        this.iterate_branch(branch, &mut worker);
-                    }
-                });
-            }
-        });
+                    this.iterate_branch_times(branch, &mut worker, share)
+                }))
+                .collect();
+            workers.into_iter().map(|w| w.join().expect("a sampling thread panicked")).sum()
+        })
     }
 
     /// The betting position at a decision, on the decision's street.
@@ -775,7 +891,7 @@ mod seed_tests {
             })
             .expect("the big blind facing a raise");
         let branch = mc.branch(node).unwrap();
-        let runs: Vec<Vec<usize>> = (0..6).map(|_| touched(&mut mc, node, |mc| mc.run_branch_parallel(&branch, 1, 1, 77))).collect();
+        let runs: Vec<Vec<usize>> = (0..6).map(|_| touched(&mut mc, node, |mc| mc.run_branch_parallel(&branch, 1, 1, 77).map(drop).unwrap())).collect();
         assert!(runs.iter().all(|r| !r.is_empty()), "every deal updates the node: {runs:?}");
         assert!(runs.windows(2).any(|w| w[0] != w[1]), "six one-deal runs with seed 77 dealt the same hands: {runs:?}");
     }
