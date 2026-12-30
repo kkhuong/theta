@@ -178,9 +178,10 @@ fn pair_entries(game: &Game, p: &Plan3, limit: usize) -> Vec<Entry> {
             let all: Vec<u32> = p.pair[trav as usize].iter().flat_map(|&(a, b)| a..b).collect();
             // One part from each kind, evenly spread.
             let (live, gone): (Vec<u32>, Vec<u32>) = all.iter().partition(|&&i| !ctx.folded[p.tpay[i as usize] as usize][trav as usize]);
-            assert!(!live.is_empty() && !gone.is_empty(), "trav {trav}: {} three-way showdowns, {} with it folded", live.len(), gone.len());
+            // (Who is all-in from the start never folds.)
+            assert!(!live.is_empty() && (!gone.is_empty() || ctx.cfg.stacks[trav as usize] == 0), "trav {trav}: {} three-way showdowns, {} with it folded", live.len(), gone.len());
             let some = |v: Vec<u32>| {
-                let step = v.len().div_ceil(limit / 6 + 1);
+                let step = v.len().div_ceil(limit / 6 + 1).max(1);
                 v.into_iter().step_by(step)
             };
             [live, gone].into_iter().flat_map(some).map(|i| (i, trav)).collect::<Vec<_>>()
