@@ -173,8 +173,7 @@ fn pots_are_named_as_pokerstars_names_them() {
 #[test]
 fn odd_chip_goes_where_the_stacks_put_it() {
     // An ante of 0.01 makes the pot 200.03; SB and BB split it with the board's royal flush.
-    // The stacks give the odd chip to the first of the tied players in HRC's order (the best
-    // hand, then the smaller investment, then the higher seat): BB.
+    // The stacks give the odd chip to the tied player in the worst position: SB.
     let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 1)
         .with_compat(theta_preflop::compat::mode());
     let mut actions = vec![
@@ -192,12 +191,12 @@ fn odd_chip_goes_where_the_stacks_put_it() {
     assert_eq!(
         collected(&fixed),
         [
-            ("SB".into(), "100.01 from pot".into()),
-            ("BB".into(), "100.02 from pot".into())
+            ("SB".into(), "100.02 from pot".into()),
+            ("BB".into(), "100.01 from pot".into())
         ]
     );
     assert!(
-        fixed.contains("Seat 3: BB (big blind) showed [3c 2d] and won (100.02)"),
+        fixed.contains("Seat 3: BB (big blind) showed [3c 2d] and won (100.01)"),
         "{fixed}"
     );
     let (hrc, _) = write(Compat::Hrc, &setup, &hands, "AsKsQsJsTs", &actions, None);

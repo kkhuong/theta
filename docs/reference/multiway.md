@@ -308,7 +308,7 @@ O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested again
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
 still in, the pots are distributed exactly as theta-preflop's `betting::end_state` (uncalled bet returned
-first, side pots by investment, odd chip to the smallest investment among tied winners, `busted_by` for
+first, side pots by investment, what a pot does not divide into one unit each to the tied winners, the worst position first and the button last, `busted_by` for
 bounties), then valued by theta-preflop's `Valuation::end` (ICM, MTT ICM, FGS, KO, PKO), each distinct
 end state once.
 

@@ -451,7 +451,7 @@ impl Table {
     }
 
     /// Settle the pot: uncalled chips go back, then fold or showdown (an odd chip of a split
-    /// goes to the big blind, the first seat after the button).
+    /// goes to the big blind, the worst position).
     fn finish(&mut self) {
         self.to_act = None;
         self.finished = true;
@@ -483,10 +483,8 @@ impl Table {
             } else if s[1] > s[0] {
                 self.won[1] = pot;
             } else {
-                let half = pot / 2;
-                let bb = other(self.button);
-                self.won[bb] = pot - half;
-                self.won[other(bb)] = half;
+                let in_order = [other(self.button), self.button];
+                in_order.into_iter().zip(theta_postflop::pots::chop(pot, 2)).for_each(|(p, share)| self.won[p] = share);
             }
         }
         for p in 0..2 {

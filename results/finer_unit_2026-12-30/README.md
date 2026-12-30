@@ -57,3 +57,11 @@ All have a big blind of 1 (largest change). Recorded on this branch, these files
 | `nash_pushfold_3way_icm`, `nash_pushfold_hu` | exploitability in the last digit (1e-14) |
 | `nash_splash` (`golden_api`, `golden_cli`) | frequency 0.3 points; the settings hold the hand in chips a hundred times larger, with `chipScale` |
 | `golden_cli` `ops_json` | the new argument `parts_of_a_chip` |
+
+## Split pots (the same day, the owner's rule)
+
+"Chop as even as possible; the leftovers one unit each from the worst position to the best until they run out." What a pot does not divide into went to one player, the tied one who had put in least
+(HRC's rule, which HRC mode keeps). Now each tied player gets one unit in turn: small blind first, button last; heads-up and after a dead small blind the big blind first. A unit is
+what the hand is counted in (0.0001bb at a big blind of 1). The rule is `theta_cards::pots::chop`, asked by the preflop engine's `end_state` (Monte Carlo, FGS's next hands and 2-way
+payouts go through it), the ends with 3 and more players, written histories and Play; the reference solver writes it out by itself, to check the others. Two players under chip EV halve a pot
+exactly, in doubles. The FGS method number is 2: values kept in older files are worked out again, and that is said. Old files open and solve on; their next solves split by the new rule.

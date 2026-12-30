@@ -208,8 +208,8 @@ shows for his cards, and the hands are written in PokerStars format (`nX`; `nY` 
 - Pots, side pots, rake, uncalled bets, the showdown and bounty payments ("wins $7.50 for the
   elimination of ..") are worked out as HRC does (`history/writer.rs`); sampling is
   `mc/playout.rs`. HRC's slips in the text are fixed by default and kept in HRC mode (see
-  "HRC bugs fixed"): the pots are named as PokerStars names them, the odd chip of a split pot
-  is shown where the stacks put it, a short ante is all the player posts (his empty "calls 0"
+  "HRC bugs fixed"): the pots are named as PokerStars names them, the odd chips of a split pot
+  are shown where the stacks put them (one each, from the worst position on), a short ante is all the player posts (his empty "calls 0"
   is not written), bounty lines follow any elimination, and an all-in raise is the whole stack
   going in, the part nobody can call coming back as an uncalled bet. Hands with a straddle, and
   hands in which a seat never acts, are refused in both modes.

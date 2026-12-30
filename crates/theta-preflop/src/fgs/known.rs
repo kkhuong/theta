@@ -12,7 +12,8 @@ use std::sync::Arc;
 
 /// The number of the way the values are worked out. One more whenever a change of the code changes a value by more than a rounding: the values in older
 /// files are then worked out again, and that is said (`the_way_fgs_values_are_worked_out_has_a_number` fails when it was forgotten).
-pub const METHOD: u32 = 1;
+/// 2 (2026-12-30): what a split pot leaves over goes a unit each to the tied players ([`theta_cards::pots::chop`]).
+pub const METHOD: u32 = 2;
 
 /// One next hand: what tells it from the others, and what it is worth to each player.
 #[derive(Debug, Clone, PartialEq)]

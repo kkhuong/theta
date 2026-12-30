@@ -288,6 +288,8 @@ pub struct BettingState {
     pub raises: u32,
     /// Calls since the last raise.
     pub calls: u32,
+    /// [`HandSetup::skip_sb`]: who is in the worst position.
+    pub skip_sb: bool,
     /// The hand's mode ([`HandSetup::compat`]), for the pots at its end ([`end_state`]).
     pub compat: Compat,
 }
@@ -345,7 +347,7 @@ impl BettingState {
             }
             Straddle::Button => straddle(setup.button(), 2 * setup.big_blind),
         }
-        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0, compat: setup.compat }
+        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0, skip_sb: setup.skip_sb, compat: setup.compat }
     }
 
     pub fn players(&self) -> usize {
@@ -405,6 +407,14 @@ impl BettingState {
         s.raises = 0;
         s.calls = 0;
         s
+    }
+
+    /// Each of the tied `winners` of `pot` and what he gets ([`theta_cards::pots::chop`]).
+    pub fn shares(&self, pot: i64, winners: &[usize]) -> impl Iterator<Item = (usize, i64)> {
+        let mut winners = winners.to_vec();
+        winners.sort_by_key(|&w| postflop_place(self.players(), self.skip_sb, w));
+        let ties = winners.len();
+        winners.into_iter().zip(theta_cards::pots::chop(pot, ties))
     }
 
     pub(crate) fn apply(&self, action: Action) -> BettingState {
@@ -755,10 +765,11 @@ impl std::hash::Hash for EndState {
 ///
 /// `ranks[i]` is the hand strength of the i-th unfolded player; higher wins
 /// and equal values tie. Side pots are built from the amounts invested, each
-/// pot is raked separately, and an odd chip goes to the tied winner with the
-/// smallest investment (the highest seat among equals).
+/// pot is raked separately, and what a pot does not divide into goes a unit each
+/// to the tied winners from the worst position on ([`theta_cards::pots::chop`]).
 ///
-/// In HRC mode (the hand's [`BettingState::compat`]) a bet nobody called is part of the pot
+/// In HRC mode (the hand's [`BettingState::compat`]) all of that goes to the tied winner with
+/// the smallest investment (the highest seat among equals), and a bet nobody called is part of the pot
 /// when rake is taken, as in HRC, so an uncontested pot (raked under `Full`,
 /// and under `GgNetwork` after a re-raise) and a pot won by the bigger stack
 /// pay rake on the uncalled chips too. Otherwise the chips that nobody
@@ -836,10 +847,12 @@ pub fn end_state(final_state: &BettingState, ranks: &[i32], rake: Option<&Rake>,
                 raked += fee;
             }
         }
-        for &w in &winners {
-            stacks[w] += pot / ties as i64;
+        if final_state.compat.is_hrc() {
+            winners.iter().for_each(|&w| stacks[w] += pot / ties as i64);
+            stacks[order[i].player] += pot % ties as i64;
+        } else {
+            final_state.shares(pot, &winners).for_each(|(w, share)| stacks[w] += share);
         }
-        stacks[order[i].player] += pot % ties as i64;
     }
     for p in 0..n {
         if invested[p] > level {
@@ -915,6 +928,39 @@ mod tests {
             };
         }
         pos
+    }
+
+    /// What a split pot leaves over goes a unit each to the tied players from the worst position on: small blind, big blind, then from the first seat to
+    /// the button; heads-up and after a dead small blind the big blind first. In HRC mode one player gets all of it.
+    #[test]
+    fn odd_units_go_round_from_the_worst_position() {
+        // Everybody all-in for the same but for `splash`, which makes the pot no multiple; what each has more than an even share, by seat (BTN, SB, BB last).
+        let more = |players: usize, splash: i64, skip_sb: bool, compat: Compat| {
+            let mut setup = HandSetup::new(vec![1_000; players], 100, 50, 0).with_compat(compat);
+            (setup.splash, setup.skip_sb) = (splash, skip_sb);
+            let pos = play(&setup, &format!("r{}", " c".repeat(players - 1)));
+            let end = end_state(&pos.state, &vec![7; players], None, &pos.actions);
+            assert!(end.split && end.stacks.iter().sum::<i64>() == 1_000 * players as i64 + splash);
+            end.stacks.iter().map(|s| s - 1_000).collect::<Vec<_>>()
+        };
+        for (players, splash, skip_sb, want) in [
+            (3, 1, false, vec![0, 1, 0]),
+            (3, 2, false, vec![0, 1, 1]),
+            (3, 5, false, vec![1, 2, 2]),
+            (6, 3, false, vec![1, 0, 0, 0, 1, 1]),
+            (6, 5, false, vec![1, 1, 1, 0, 1, 1]),
+            (2, 1, false, vec![0, 1]),
+            (3, 2, true, vec![1, 0, 1]),
+        ] {
+            assert_eq!(more(players, splash, skip_sb, Compat::Fixed), want, "{players} players, {splash} over, dead small blind {skip_sb}");
+        }
+        assert_eq!(more(3, 2, false, Compat::Hrc), [0, 0, 2]);
+        // Of two pots each goes round by itself: 301 of the button's 300 in and the splash, by three; the other 2 x 700 by the blinds.
+        let mut setup = HandSetup::new(vec![301, 1_000, 1_001], 100, 50, 0).with_compat(Compat::Fixed);
+        setup.splash = 1;
+        let pos = play(&setup, "r r c");
+        let end = end_state(&pos.state, &[7, 7, 7], None, &pos.actions);
+        assert_eq!(end.stacks, [301, 1_001, 1_001]);
     }
 
     #[test]

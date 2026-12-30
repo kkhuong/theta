@@ -225,6 +225,8 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
   blind 1, ante 0.125), or whose big blind needs it (every hand typed in big blinds: USAGE.md, Conventions), in 100 or 10,000 times finer units and keeps every answer in the caller's chips; its saves hold the
   same hand in larger chips with the theta-only key `handdata.chipScale`. HRC does not know the key: it opens such an `.hrcz` as the hand in the larger chips
   (big blind 100 for 1), with every amount and chip EV that many times larger; strategies and prize values are the same. HRC mode rounds to hundredths and says so.
+- **Odd chips of a split pot.** HRC gives all that a pot does not divide into to one of the tied players, the one who put in least. Theta gives one unit each
+  (what the hand is counted in, at most 0.001bb), from the worst position on: small blind first, button last, heads-up the big blind first. HRC mode does as HRC.
 - **Pio export.** HRC asks before it exports an FGS hand with ICM values or a raked hand with
   unraked ones; the port does it and reports `replaced_model`. Selecting the root is an error
   (HRC selects actions, never the root; its code would fail there). A pot below a tenth of a
@@ -504,8 +506,7 @@ postflop calculation the port made with it.
   only after a showdown; a raise that the tree marks as all-in while the player has chips behind
   (the tree caps an all-in at what an opponent can call) is printed as a plain raise. Now: the
   main pot is the first pot everywhere and the side pots are numbered in the order they were made,
-  the side pots collected first, as PokerStars writes them; the odd chip with the first of the
-  tied players; the short ante is all he posts, no blind and no empty call follow; bounty lines
+  the side pots collected first, as PokerStars writes them; the odd chips where the stacks have them; the short ante is all he posts, no blind and no empty call follow; bounty lines
   after any elimination (with played hands every elimination is at a showdown, so this changes no
   text so far); the all-in raise is written as the whole stack, the part nobody can call coming
   back as an uncalled bet. The written files read back with the port's PokerStars reader with

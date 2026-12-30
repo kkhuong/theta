@@ -7,7 +7,8 @@
 //! `betting::end_state` does outside HRC mode: the uncalled part of the largest investment goes back
 //! first, side pots are built from the amounts invested, each pot is raked separately with the per-hand
 //! cap shared between them (so the total rake is fraction x the contested pot, at most the cap, up to
-//! rounding), and an odd chip goes to the tied winner with the smallest investment. A pot that reached
+//! rounding), and what a pot does not divide into goes a unit each to the tied winners, the first to act first
+//! (`theta_cards::pots::chop`). A pot that reached
 //! the flop is always raked, uncontested or not ("no flop no drop" never applies postflop).
 //! Pots made before the board are layers of the same kind where a player has no chips behind: [`Before`].
 //! The resulting [`HandEnd`] (final stacks of the whole table and who busted whom) is valued once per
@@ -270,10 +271,10 @@ impl PayoffModel {
                     }
                 }
             }
-            for &w in &winners {
-                stacks[w] += pot / ties as i64;
-            }
-            stacks[order[i].player] += pot % ties as i64;
+            // (The players are in the order they act.)
+            let mut in_order = winners.clone();
+            in_order.sort_by_key(|&s| player[s]);
+            in_order.iter().zip(theta_cards::pots::chop(pot, ties)).for_each(|(&s, share)| stacks[s] += share);
         }
         for p in 0..seats {
             if invested[p] > level {

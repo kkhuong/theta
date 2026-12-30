@@ -432,7 +432,7 @@ impl RefGame3 {
                 .map(|&p| strength[p].unwrap())
                 .max()
                 .unwrap();
-            let mut winners: Vec<usize> = eligible
+            let winners: Vec<usize> = eligible
                 .iter()
                 .cloned()
                 .filter(|&p| strength[p].unwrap() == best)
@@ -443,12 +443,10 @@ impl RefGame3 {
                     taker[p] = winners.clone();
                 }
             }
-            for &w in &winners {
-                win[w] += amount / ties;
+            // The odd units: one each, from the first to act on. (Written out here: this is what the engine is checked by.)
+            for (k, &w) in winners.iter().enumerate() {
+                win[w] += amount / ties + i64::from((k as i64) < amount % ties);
             }
-            // The odd units: to the tied winner who put in least, then the highest seat.
-            winners.sort_by(|&a, &b| inv[a].cmp(&inv[b]).then(b.cmp(&a)));
-            win[winners[0]] += amount % ties;
             lo = hi;
         }
         let Some(m) = &self.money else {

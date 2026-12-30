@@ -26,6 +26,7 @@ pub mod eval;
 pub mod hands;
 pub mod iso;
 pub mod positions;
+pub mod pots;
 pub mod range;
 pub mod range_warn;
 pub mod ranked;

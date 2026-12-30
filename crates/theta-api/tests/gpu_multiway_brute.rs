@@ -182,15 +182,15 @@ impl Model {
                 .filter(|&p| hand[p].is_some() && put[p] >= to)
                 .collect();
             let best = in_it.iter().map(|&p| hand[p].unwrap()).max().unwrap();
-            let mut won: Vec<usize> = in_it
+            let won: Vec<usize> = in_it
                 .iter()
                 .copied()
                 .filter(|&p| hand[p].unwrap() == best)
                 .collect();
-            // The odd chip: the smallest stake, then the later seat.
-            won.sort_by_key(|&p| (put[p], std::cmp::Reverse(p)));
-            won.iter().for_each(|&w| left[w] += pay / won.len() as i64);
-            left[won[0]] += pay % won.len() as i64;
+            // The odd chips: one each, from the first to act on.
+            for (k, &w) in won.iter().enumerate() {
+                left[w] += pay / won.len() as i64 + i64::from((k as i64) < pay % won.len() as i64);
+            }
             // A player's last chips are in the deepest pot it paid into.
             (0..3)
                 .filter(|&p| put[p] > from || i == 0)

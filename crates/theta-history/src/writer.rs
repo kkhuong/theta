@@ -25,8 +25,8 @@
 //! nobody can call comes back as an uncalled bet), the pots are named as
 //! PokerStars names them (main pot first, side pots in the order they were
 //! made, in the showdown and the summary alike, the side pots collected
-//! first), the odd chip goes where the stacks put it (the first of the tied
-//! players), a short ante is all the player posts (and an all-in player's
+//! first), the odd chips go where the stacks put them (one each, from the worst
+//! position on), a short ante is all the player posts (and an all-in player's
 //! empty call is not written), and bounty lines follow any elimination.
 //! Hands with a straddle or a seat that never acts are refused in both modes.
 
@@ -300,17 +300,14 @@ fn pots(
                 entry.rake = fee;
             }
         }
-        for &w in &winners {
-            entry.won[w] += pot / ties as i64;
-        }
-        // HRC's stacks give the odd chips to the first of the tied players, its pot record to the
-        // last; fixed, the record follows the stacks.
-        let odd = if compat::hrc() {
-            winners[ties - 1]
+        // HRC's stacks give all the odd chips to the first of the tied players, its pot record to the
+        // last; fixed, the record follows the stacks (`BettingState::shares`).
+        if compat::hrc() {
+            winners.iter().for_each(|&w| entry.won[w] += pot / ties as i64);
+            entry.won[winners[ties - 1]] += pot % ties as i64;
         } else {
-            winners[0]
-        };
-        entry.won[odd] += pot % ties as i64;
+            state.shares(pot, &winners).for_each(|(w, share)| entry.won[w] += share);
+        }
         result.push(entry);
     }
     for list in busted_by.iter_mut().flatten() {
