@@ -55,5 +55,15 @@ an all-in is held to it as typed; one below a unit is refused in words. 2-way tr
   again): `tests/betting_rules.rs`. A `.cfr` with Theta's settings has a digest since 2026-12-26; an older one is now refused also where a largest bet, or caps
   and a threshold, stand beside amounts that are not whole chips, because the format cannot show the difference.
 - `theta-study`'s auto sizing asks the tree (`tree::size_played`) instead of its own copy.
-- Stays apart, not asked for: menu order, Pio's smallest raise, a raise of 0 %, and a new one: a `min_bet` that is no multiple of the unit (5 in steps of 2) is 6
-  in 2-way trees and 5 in the other builder.
+- Stays apart, not asked for: menu order, Pio's smallest raise, a raise of 0 %.
+
+## The smallest bet is rounded up to the unit (2026-12-30)
+
+`min_bet` 5 in steps of 2 was 6 in 2-way trees and 5 in the builder for 2 to 4 players. It is 6 in both, as a largest bet of 5 is 4: rounded up to the unit first,
+then to `bet_increment` (with an increment of 1 a 2-way tree played 5 too). Each builder rounds it where it makes its `Limits`.
+
+- Which trees move: 14 of the 3,000 (`moved_min_bet.tsv`), all with a `min_bet` that is no multiple of the unit; 2-way only where an increment stands beside it.
+  206 have such a `min_bet`; in the others a full raise, a cap or the menu decides.
+- That list caught a mistake: a `min_bet` of 1 is three units of a third, not four (counted in the increment's units it was a millionth more).
+- Files: `.theta` files (2-way, more players) are refused by their decisions; a `.cfr` without a digest where the amounts are not whole chips too.
+- The fuzz referees have the rule in their own words, and their spots a `min_bet` of 1.5.

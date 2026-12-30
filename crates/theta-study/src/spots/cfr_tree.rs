@@ -6,6 +6,7 @@ use super::{said, sidecar, Engine};
 use serde_json::Value;
 use std::collections::HashSet;
 use theta_postflop::tree::Node;
+use theta_runtime::amount::Step;
 
 /// In the settings beside a `.cfr`.
 pub(super) const KEY: &str = "tree";
@@ -44,8 +45,8 @@ pub(super) fn again(path: &str) -> String {
 }
 
 /// Refuses the `.cfr` just loaded into `e` where its tree was another one by less than the format shows. A file from before 2026-12-26 has no digest: its
-/// tree can be another one where a largest bet, or caps beside `allin_threshold`, had other rules until 2026-12-30, and where that is in whole chips
-/// throughout the format has shown it already.
+/// tree can be another one where a largest bet, or caps beside `allin_threshold`, had other rules until 2026-12-30, or a smallest
+/// bet that is no multiple of the unit beside an increment, and where that is in whole chips throughout the format has shown it already.
 pub(super) fn check(e: &Engine, meta: &Value, path: &str) -> Result<(), String> {
     let why = match meta[KEY].as_str() {
         Some(then) if then == digest(e)? => return Ok(()),
@@ -54,12 +55,14 @@ pub(super) fn check(e: &Engine, meta: &Value, path: &str) -> Result<(), String> 
             let unsure = e.with_game(|g| {
                 let (c, whole) = (&g.cfg, |x: f64| x.fract() == 0.0);
                 let largest = c.caps.max_bet.is_some() || c.caps.max_bet_total.is_some();
-                (largest || c.allin_threshold > 0.0 && !c.caps.is_off()) && !(whole(c.chip_unit) && c.caps.bet_increment.is_none_or(whole))
+                let unit = Step::new(if c.chip_unit > 0.0 { c.chip_unit } else { 1.0 });
+                let odd = c.caps.bet_increment.is_some() && c.caps.min_bet.is_some_and(|x| unit.up(unit.count(x)) != unit.count(x));
+                (largest || odd || c.allin_threshold > 0.0 && !c.caps.is_off()) && !(whole(c.chip_unit) && c.caps.bet_increment.is_none_or(whole))
             })?;
             if !unsure {
                 return Ok(());
             }
-            "a spot with a largest bet, or caps and an all-in threshold, saved before 2026-12-26 can have had other sizes, and a .cfr counts whole chips and cannot show which"
+            "a spot with a largest bet, a smallest bet between two steps, or caps and an all-in threshold, saved before 2026-12-26 can have had other sizes, and a .cfr counts whole chips and cannot show which"
         }
     };
     Err(said::file_tree().text(format!("loading {path}: {}: {why}. {}", theta_pio::OTHER_TREE, again(path))))

@@ -1230,7 +1230,7 @@ every level.
   stays that size where the cap allows no all-in (it became the cap). Since 2026-12-30 the threshold looks at the size that is really played, after the smallest raise
   and the caps: a raise lifted to 200 of 230 is all-in at 0.1. Where the smallest raise is more than the stack, a raise of the menu is all-in for less, as the TDA
   rules allow (2-way there was none). `max_bet` and `max_bet_total` are rounded down to a whole `chip_unit` for a size (42 in steps of 5: 40), not for an all-in
-  (42 behind are all-in under a limit of 42); one below a unit is refused. A file solved with the sizes of before is refused when it is opened.
+  (42 behind are all-in under a limit of 42); one below a unit is refused. `min_bet` is rounded up to one (5 in steps of 2: 6), whatever `bet_increment` is. A file solved with the sizes of before is refused when it is opened.
   Before the flop the all-in threshold of the simple and general trees does the same.
 - GTO Wizard builds its trees with no-limit's min-raise (a raise is at least the bet or raise it faces); theta's plain
   trees, like Pio's, do not enforce it. `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level

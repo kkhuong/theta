@@ -155,7 +155,7 @@ fn offered(bet: &[f64], raise: &[f64], facing: bool, stacks: [f64; 2], set: impl
     [two, multi]
 }
 
-/// Until 2026-12-30 the builders gave two answers in the last four; the first four stay apart: the smallest case of each, 2-way first.
+/// Until 2026-12-30 the builders gave two answers in the last five; the first three stay apart: the smallest case of each, 2-way first.
 #[test]
 fn where_the_builders_differ_and_where_they_did() {
     let even = [1000.0; 2];
@@ -169,10 +169,15 @@ fn where_the_builders_differ_and_where_they_did() {
     // (All-in in both where a call leaves less than the threshold: 190 of 300.)
     let much = |cfg: &mut TreeConfig| cfg.allin_threshold = 0.67;
     assert_eq!(offered(&[100.0], &[0.0], true, [290.0; 2], much), [vec![290.0], vec![290.0]]);
-    // A smallest bet that is no multiple of the unit: the next multiple, or the smallest bet itself.
-    let twos = |cfg: &mut TreeConfig| (cfg.chip_unit, cfg.caps.min_bet) = (2.0, Some(5.0));
-    assert_eq!(offered(&[1.0], &[], false, even, twos), [vec![6.0], vec![5.0]]);
     let same = |got: [Vec<f64>; 2], want: &[f64]| assert_eq!(got, [want, want]);
+    // A smallest bet that is no multiple of the unit is rounded up to one, as a largest is rounded down; then to the increment.
+    for (increment, want) in [(None, 6.0), (Some(1.0), 6.0), (Some(5.0), 10.0)] {
+        let twos = |cfg: &mut TreeConfig| (cfg.chip_unit, cfg.caps.min_bet, cfg.caps.bet_increment) = (2.0, Some(5.0), increment);
+        same(offered(&[1.0], &[], false, even, twos), &[want]);
+    }
+    // (Three thirds of a chip are a smallest bet of 1.)
+    let thirds = |cfg: &mut TreeConfig| (cfg.chip_unit, cfg.caps.min_bet, cfg.caps.bet_increment) = (1.0 / 3.0, Some(1.0), Some(0.25));
+    assert_eq!(offered(&[0.1], &[], false, even, thirds)[0], [1.0]);
     // The smallest raise, to 200, is more than the stack: all-in for less, as the TDA rules allow. Not beyond a largest bet.
     same(offered(&[100.0], &[10.0], true, [150.0; 2], min_raise), &[150.0]);
     same(offered(&[100.0], &[10.0], true, [150.0; 2], |cfg| (cfg.caps.min_bet, cfg.caps.max_bet_total) = (Some(1.0), Some(140.0))), &[]);
@@ -233,12 +238,14 @@ fn a_file_solved_with_the_sizes_of_before_is_refused() {
         TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: stack, sizes, chip_unit: unit, allin_threshold: threshold, caps, ..Default::default() }
     };
     let min_raise = StreetCaps { min_bet: Some(1.0), ..Default::default() };
+    let least = |min: f64| StreetCaps { min_bet: Some(min), bet_increment: Some(1.0), ..Default::default() };
     let limit = StreetCaps { max_bet_total: Some(42.0), bet_increment: Some(1.0), ..Default::default() };
     for (before, now) in [
-        // No raise where all-in is less than one; 200 of 230; 42 in steps of 5.
+        // No raise where all-in is less than one; 200 of 230; 42 in steps of 5; a smallest bet of 105 in steps of 2.
         (cfg(150.0, &[], 1.0, 0.0, min_raise), cfg(150.0, &[10.0], 1.0, 0.0, min_raise)),
         (cfg(230.0, &[10.0], 1.0, 0.0, min_raise), cfg(230.0, &[10.0], 1.0, 0.1, min_raise)),
         (cfg(1000.0, &[], 1.0, 0.0, limit), cfg(1000.0, &[], 5.0, 0.0, limit)),
+        (cfg(1000.0, &[], 1.0, 0.0, least(105.0)), cfg(1000.0, &[], 2.0, 0.0, least(105.0))),
     ] {
         let game = |cfg: &TreeConfig| theta_postflop::Game::new(cfg.clone(), [&r, &r]).unwrap();
         let mut file = std::io::Cursor::new(vec![]);
@@ -250,5 +257,46 @@ fn a_file_solved_with_the_sizes_of_before_is_refused() {
         open(&before).unwrap();
         let e = open(&now).unwrap_err();
         assert!(e.contains("solved on another tree") && e.contains("Solve it again"), "{e}");
+    }
+}
+
+/// The same of the builder for 2 to 4 players: a smallest bet of 105 in steps of 2 was 105 until 2026-12-30.
+#[test]
+fn a_file_of_more_players_with_the_smallest_bet_of_before_is_refused() {
+    use theta_postflop::multiway::{save, Game};
+    use theta_postflop::{multiway::payoff::PayoffModel, multiway::showdown::Kind, range::Range};
+    struct Chips;
+    impl theta_postflop::multiway::payoff::EndValue for Chips {
+        fn value(&self, end: &theta_postflop::multiway::payoff::HandEnd) -> Result<Vec<f64>, String> {
+            Ok(end.stacks.iter().map(|&s| s as f64).collect())
+        }
+        fn chip_ev(&self) -> bool {
+            true
+        }
+    }
+    let game = |round_to: f64| {
+        let mut cfg = as_many(&TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: 1000.0, ..Default::default() }, [1000.0; 2]);
+        let menu = many::StreetMenu { bet: vec![50.0], raise: vec![], allin: false };
+        (cfg.stacks, cfg.menus, cfg.sit_out) = (vec![units(1000.0); 3], vec![[menu.clone(), menu.clone(), menu]; 3], vec![false; 3]);
+        (cfg.round_to, cfg.caps) = (units(round_to), many::Caps { min_bet: Some(units(105.0)), ..Default::default() });
+        let ranges: Vec<Vec<f32>> = ["AA,KK", "QQ,JJ", "TT,99"].iter().map(|r| Range::parse(r).unwrap().0).collect();
+        let payoff = PayoffModel {
+            value: std::sync::Arc::new(Chips),
+            seat: vec![0, 1, 2],
+            behind: cfg.stacks.clone(),
+            pot: cfg.pot,
+            before: Default::default(),
+            rake: None,
+            baseline: vec![1000.0 * CHIP as f64; 3],
+        };
+        Game::new(cfg, &ranges, &payoff, Kind::Fast, 1 << 30).unwrap()
+    };
+    let mut file = std::io::Cursor::new(vec![]);
+    save::save(&game(1.0), &serde_json::json!({}), &mut file, Default::default()).unwrap();
+    for (steps, opens) in [(1.0, true), (2.0, false)] {
+        file.set_position(0);
+        let got = save::install(&mut game(steps), &mut file).map(drop);
+        assert_eq!(got.is_ok(), opens, "{got:?}");
+        assert!(opens || got.unwrap_err().contains("solve the spot again"));
     }
 }

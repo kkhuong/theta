@@ -101,7 +101,7 @@ impl TreeConfig {
         Limits {
             wagers: most_wagers(self.cap, self.caps.max_raises),
             least: self.round_to.max(1),
-            min_bet: self.caps.min_bet.unwrap_or(0),
+            min_bet: -self.whole(-self.caps.min_bet.unwrap_or(0)),
             max_bet: self.caps.max_bet,
             max_total: self.caps.max_bet_total,
             capped: !self.caps.is_off(),

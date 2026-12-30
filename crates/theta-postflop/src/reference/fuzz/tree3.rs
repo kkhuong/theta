@@ -48,7 +48,10 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     }
     // TDA rule 49A: who has acted may raise again only when facing at least the last full raise (all-ins for less lift the
     // bet and not that size, so it is the largest increment of the street).
-    let full = s.step.max(cfg.caps.min_bet.unwrap_or(0));
+    // (`min_bet` counts as the next whole step.)
+    let grid = cfg.round_to.max(1);
+    let smallest = (cfg.caps.min_bet.unwrap_or(0) + grid - 1).div_euclid(grid) * grid;
+    let full = s.step.max(smallest);
     if theta_runtime::rules::TDA_RAISES && s.spoke[p] && facing < full {
         return vec![];
     }
@@ -57,7 +60,7 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     let all_in = s.street[p] + behind;
     let top = all_in.min(match_to);
     // The smallest bet and raise: a step, the last raise, `min_bet`.
-    let least = s.step.max(cfg.round_to.max(1)).max(cfg.caps.min_bet.unwrap_or(0));
+    let least = s.step.max(grid).max(smallest);
     let min_to = (high + least).min(all_in);
     let share = |pct: f64, of: i64| pct / 100.0 * of as f64;
     let wanted: Vec<f64> = if facing == 0 {
@@ -71,7 +74,6 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
             .map(|&x| high as f64 + share(x, pot + facing))
             .collect()
     };
-    let grid = cfg.round_to.max(1);
     // The threshold turns a size into the all-in only where the largest bet leaves the all-in legal.
     let caps = &cfg.caps;
     let shove_legal =

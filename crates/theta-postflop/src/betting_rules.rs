@@ -68,6 +68,7 @@ pub struct Limits<T> {
     pub wagers: u32,
     /// The least a bet or raise goes up by, whatever came before.
     pub least: T,
+    /// The smallest bet, and the least a full raise goes up by: as typed, rounded up to a whole step (as a largest one is rounded down).
     pub min_bet: T,
     /// The most a bet or raise goes up by, and the most a player has in on a street, as typed: an all-in of exactly that is within it, a size stops at the
     /// last whole step.

@@ -687,7 +687,7 @@ back, with the same numbers, the next time their handle is used.
 - **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-preflop's semantics: sizes above
   a cap become the cap, rounded down to a whole `chip_unit`; all-in only within the cap as typed; where the smallest raise is more
-  than the stack, all-in for less; a cap below one `chip_unit` is refused) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
+  than the stack, all-in for less; a cap below one `chip_unit` is refused; `min_bet` is rounded up to a whole one) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
 
 - **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
   weaker, so high cards stay in the deck a little more often). Name the folded players' folding ranges and every

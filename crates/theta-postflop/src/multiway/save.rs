@@ -600,13 +600,13 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     let paths: Vec<String> = list.into_iter().map(|(p, _)| p).collect();
     if paths.len() != index.paths.len() {
         return Err(theta_runtime::fault::said::file_tree().text(format!(
-            "the file has {} decisions, the tree built from its settings {}: not the same game (another theta version, or a largest bet and an all-in threshold saved before 2026-12-26): solve the spot again",
+            "the file has {} decisions, the tree built from its settings {}: not the same game (another theta version, or bet limits or an all-in threshold saved before 2026-12-30, whose sizes were others): solve the spot again",
             index.paths.len(),
             paths.len()
         )));
     }
     if let Some(i) = (0..paths.len()).find(|&i| paths[i] != index.paths[i]) {
-        return Err(theta_runtime::fault::said::file_tree().text(format!("decision {i} is '{}' in the file and '{}' in the tree built from its settings (a spot with a largest bet and an all-in threshold saved before 2026-12-26 had other sizes): solve the spot again", index.paths[i], paths[i])));
+        return Err(theta_runtime::fault::said::file_tree().text(format!("decision {i} is '{}' in the file and '{}' in the tree built from its settings (a spot with bet limits or an all-in threshold saved before 2026-12-30 can have had other sizes): solve the spot again", index.paths[i], paths[i])));
     }
     // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
     let (theirs, ours) = (&index.words.layout.hands, &layout(game, Precision::F32).hands);

@@ -289,7 +289,7 @@ impl Spec3 {
                 max_bet_total: r.chance(0.3).then_some(units(pot * 1.7)),
                 max_raises: r.chance(0.5).then(|| r.below(3) as u32),
                 bet_increment: r.chance(0.3).then_some(units(1.0)),
-                min_bet: r.chance(0.5).then_some(units(1.0)),
+                min_bet: r.chance(0.5).then_some(units(1.5)),
             }
         } else {
             Caps::default()

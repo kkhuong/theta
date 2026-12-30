@@ -180,12 +180,15 @@ fn a_file_of_another_tree_is_refused_in_words() {
     let d = theta_runtime::tempdir::TempDir::new("cfr-tree");
     let small = json!({"pot": 1, "stack": 5, "chip_unit": 0.01, "bets": bets("250"), "allin_threshold": 1, "caps": {"max_bet": 3}});
     let small_was = json!({"pot": 1, "stack": 5, "chip_unit": 0.01, "bets": bets("300")});
+    // (A smallest bet of 0.7 in steps of 0.5 is 1 today.)
+    let least = |unit: f64| json!({"pot": 1, "stack": 5, "chip_unit": unit, "bets": bets("10"), "caps": {"min_bet": 0.7, "bet_increment": 0.1}});
+    let (least, least_was) = (least(0.5), least(0.1));
     let big = json!({"stack": 500, "bets": bets("250"), "allin_threshold": 1, "caps": {"max_bet": 300}});
     let big_was = json!({"stack": 500, "bets": bets("300")});
     for kind in ["cfr", "theta"] {
         let file = d.join(format!("x.{kind}")).to_string_lossy().into_owned();
         for digest in [false, true] {
-            for (was, is, says) in [(&small_was, &small, ""), (&big_was, &big, "r:0:c:b300 in the file and r:0:c:b250 today")] {
+            for (was, is, says) in [(&small_was, &small, ""), (&least_was, &least, ""), (&big_was, &big, "r:0:c:b300 in the file and r:0:c:b250 today")] {
                 from_another_tree(&file, was.clone(), is, digest, &|_| ());
                 let e = load_spot(&file, false, false, None).err().unwrap_or_else(|| panic!("{kind}, digest {digest}: opened {is}"));
                 assert!(e.contains("another tree") && e.contains("resolve: true") && !e.contains("damaged") && e.contains(&if kind == "theta" { says.replace("r:0:c:", "x-") } else { says.to_string() }), "{kind}: {e}");

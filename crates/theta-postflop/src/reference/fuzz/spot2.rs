@@ -376,7 +376,7 @@ impl Spec2 {
                 max_bet_total: r.chance(0.3).then_some((pot * 1.7f64).round()),
                 max_raises: r.chance(0.5).then(|| r.below(3) as u32),
                 bet_increment: r.chance(0.3).then_some(5.0),
-                min_bet: r.chance(0.5).then_some(1.0),
+                min_bet: r.chance(0.5).then_some(1.5),
             };
         }
         let rake = r.chance(0.3).then(|| {
