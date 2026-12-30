@@ -70,8 +70,11 @@ fn default_table_btn_vs_bb() {
 #[test]
 fn refusals() {
     let mut a = river(Some(json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20})));
-    a["algorithm"] = json!("pio");
+    a["algorithm"] = json!("pio_cfr");
     assert!(theta_api::call("postflop_solve", &a).unwrap_err().contains("bunching"));
+    // (No algorithm has this name: said before anything else.)
+    a["algorithm"] = json!("pio");
+    assert!(theta_api::call("postflop_solve", &a).unwrap_err().contains("theta, auto, original_pio, pio_cfr"));
     let b = river(Some(json!({"default": "8max", "in_pot": ["BTN", "XX"], "depth_bb": 20})));
     assert!(theta_api::call("postflop_solve", &b).unwrap_err().contains("unknown seat"));
     let c = river(Some(json!({"folded": [{"range": "AKs"}], "default": "8max"})));
