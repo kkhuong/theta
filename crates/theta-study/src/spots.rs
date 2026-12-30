@@ -26,7 +26,7 @@ pub mod bunching;
 mod engine;
 pub mod exploit;
 pub(crate) mod faults;
-use theta_runtime::amount::CHIPS_APART;
+use theta_runtime::amount::{is_whole, CHIPS_APART};
 use theta_runtime::fault::said;
 use theta_runtime::gains::Rule;
 use theta_postflop::check_timing::CheckTiming;
@@ -1917,7 +1917,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
 // ---------------------------------------------------------------- nodes
 
 fn fmt_num(x: f64) -> String {
-    if (x - x.round()).abs() < 1e-9 {
+    if is_whole(x) {
         format!("{}", x.round() as i64)
     } else {
         format!("{x:.2}")

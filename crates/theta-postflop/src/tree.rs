@@ -331,7 +331,7 @@ fn menu_key(actions: &[Action]) -> Vec<u64> {
 /// Chips as a name has them: whole, with two decimals ("7.50"), or with as many as the amount needs, six at most: antes of an eighth of a blind leave
 /// stacks of 40.125, and an all-in of it is another bet than one to 40.12.
 pub fn fmt_chips(x: f64) -> String {
-    if (x - x.round()).abs() < 1e-9 {
+    if is_whole(x) {
         return format!("{}", x.round() as i64);
     }
     let two = format!("{x:.2}");
@@ -2650,7 +2650,7 @@ fn child_chips(n: &Node) -> [u32; 2] {
 /// the lead, `c` when the two shorts are equal, and `f` on an unequal fold.
 /// The shorts are the chips invested since the root.
 pub fn child_id(parent_invested: [f64; 2], child: &Node) -> String {
-    let whole = |x: f64| (x - x.round()).abs() < 1e-9 && x.round() <= 65535.0;
+    let whole = |x: f64| is_whole(x) && x.round() <= 65535.0;
     let exact = child_invested(child);
     if !(parent_invested.iter().chain(&exact).all(|&x| whole(x))) {
         // Fractional chips (`TreeConfig::chip_unit` below 1): the same rule on the exact amounts.

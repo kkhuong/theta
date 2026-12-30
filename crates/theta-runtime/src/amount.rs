@@ -17,6 +17,11 @@ pub const MOST_CHIPS: f64 = 1e12;
 /// are off by.
 pub const CHIPS_APART: f64 = 1e-9;
 
+/// Whether `x` is a whole number, up to what doubles are off by ([`CHIPS_APART`]): it is written without decimals.
+pub fn is_whole(x: f64) -> bool {
+    (x - x.round()).abs() < CHIPS_APART
+}
+
 /// Millionths of a chip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Amount(i64);
