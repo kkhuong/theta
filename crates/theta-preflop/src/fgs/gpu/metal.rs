@@ -193,7 +193,12 @@ impl Backend for MetalBackend {
     }
 
     /// Solves the batch at once: with unified memory there is no upload to hide behind the work.
-    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), DeviceError> {
+    fn start(
+        &mut self,
+        tables: &Tables,
+        batch: &Batch,
+        rounds: &[Round],
+    ) -> Result<(), DeviceError> {
         let admitted = bounds::admit(tables, batch, rounds)?;
         let need = admitted.need;
         if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {

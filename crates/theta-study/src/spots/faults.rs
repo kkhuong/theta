@@ -137,12 +137,23 @@ mod tests {
     #[test]
     fn a_card_twice_is_not_a_board_that_cannot_be_read() {
         for (board, plain, text) in [
-            ("Ks7h2dKs", "A card is on the board twice.", "duplicate card Ks"),
+            (
+                "Ks7h2dKs",
+                "A card is on the board twice.",
+                "duplicate card Ks",
+            ),
             ("Ks7h2x", "\"Ks7h2x\" is not a board.", "bad card '2x'"),
-            ("duplicate", "\"duplicate\" is not a board.", "bad board 'duplicate'"),
+            (
+                "duplicate",
+                "\"duplicate\" is not a board.",
+                "bad board 'duplicate'",
+            ),
         ] {
             let e = crate::spots::solve(&serde_json::json!({"board": board, "pot": 10, "ante": 0, "stack": 10, "oop_range": "AA", "ip_range": "KK", "bunching": "none", "device": "cpu"})).err().unwrap();
-            assert!(e.contains(&format!("board \"{board}\": ")) && e.contains(text), "{e}");
+            assert!(
+                e.contains(&format!("board \"{board}\": ")) && e.contains(text),
+                "{e}"
+            );
             assert_eq!(theta_runtime::fault::of(&e).unwrap().plain, plain, "{e}");
         }
     }

@@ -41,7 +41,9 @@ pub fn guard_holds(guard: &[u32], what: &str) -> Result<(), DeviceError> {
     if guard.len() == GUARD && guard.iter().all(|&w| w == GUARD_WORD) {
         return Ok(());
     }
-    Err(DeviceError::PastEnd(format!("the kernel wrote past the end of its buffer `{what}`")))
+    Err(DeviceError::PastEnd(format!(
+        "the kernel wrote past the end of its buffer `{what}`"
+    )))
 }
 
 /// Why a device gave no answer, told apart where a caller goes on differently; each with its text. A function that only passes it on may
