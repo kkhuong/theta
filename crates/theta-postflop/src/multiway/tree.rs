@@ -16,6 +16,7 @@
 //! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
 use super::scratch::Buf;
+use crate::betting_rules::{act, most_wagers, new_street, next_to_act, Chips, Limits, Play, Seat, Turn, Wagers};
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use std::ops::Deref;
 use crate::cards::Card;
@@ -94,16 +95,45 @@ impl TreeConfig {
     pub fn players(&self) -> usize {
         self.stacks.len()
     }
+
+    /// What it allows on every street (`crate::betting_rules`).
+    fn limits(&self) -> Limits<i64> {
+        Limits {
+            wagers: most_wagers(self.cap, self.caps.max_raises),
+            least: self.round_to.max(1),
+            min_bet: self.caps.min_bet.unwrap_or(0),
+            max_bet: self.caps.max_bet,
+            max_total: self.caps.max_bet_total,
+            capped: !self.caps.is_off(),
+            any_raise: None,
+        }
+    }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Act {
-    Fold,
-    Check,
-    Call,
-    /// Bet or raise to this street total (units).
-    Bet(i64),
+impl Chips<i64> for TreeConfig {
+    /// (In whole steps, as 2-way.)
+    fn share(&self, base: i64, percent: f64, of: i64) -> i64 {
+        let r = self.round_to.max(1);
+        theta_runtime::amount::steps(base as f64 + percent / 100.0 * of as f64, r as f64) as i64 * r
+    }
+
+    /// (The product to the nearest unit, as 2-way: blinds and chips decide alike.)
+    fn near_all_in(&self, behind: i64, pot: i64) -> bool {
+        behind < (self.allin_threshold * pot as f64).round() as i64
+    }
+
+    fn down(&self, x: i64) -> i64 {
+        let step = self.caps.bet_increment.unwrap_or(1).max(1);
+        x.div_euclid(step) * step
+    }
+
+    fn up(&self, x: i64) -> i64 {
+        -self.down(-x)
+    }
 }
+
+/// An action; a bet or raise with its street total (units).
+pub type Act = Play<i64>;
 
 impl Act {
     /// `f`, `x`, `c` or `b` with the street total in chips of `chip` units.
@@ -539,18 +569,16 @@ pub struct EndKey {
 #[derive(Clone)]
 struct State {
     board: Vec<Card>,
-    invested: Vec<i64>,
-    street_bet: Vec<i64>,
-    folded: Vec<bool>,
-    /// Players who still have to act on this street.
-    pending: Vec<bool>,
-    /// Players who have acted on this street.
-    acted: Vec<bool>,
+    seats: Vec<Seat<i64>>,
+    wagers: Wagers<i64>,
     to_act: usize,
-    bets: u32,
-    /// Largest raise increment this street (min raise).
-    last_inc: i64,
-    first_decision: Vec<bool>,
+}
+
+impl State {
+    /// Players not folded.
+    fn live(&self) -> usize {
+        self.seats.iter().filter(|x| !x.folded).count()
+    }
 }
 
 /// Collected while building: payoff keys and river boards.
@@ -564,6 +592,7 @@ pub struct Built {
 
 pub struct Builder<'a> {
     cfg: &'a TreeConfig,
+    limits: Limits<i64>,
     ends: Vec<EndKey>,
     end_ids: std::collections::HashMap<EndKey, u32>,
     rivers: Vec<Vec<Card>>,
@@ -586,9 +615,10 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
     }
     let most = cfg.stacks.iter().copied().max().unwrap_or(0) as f64;
     let step = cfg.round_to.max(1).max(cfg.caps.min_bet.unwrap_or(0)) as f64;
-    crate::raises::check(cfg.pot as f64, most, step, cfg.menus.iter().flatten().flat_map(|m| m.raise.iter().copied()), cfg.cap.min(cfg.caps.max_raises.map_or(u32::MAX, |m| m.saturating_add(1))))?;
+    crate::raises::check(cfg.pot as f64, most, step, cfg.menus.iter().flatten().flat_map(|m| m.raise.iter().copied()), most_wagers(cfg.cap, cfg.caps.max_raises))?;
     let mut b = Builder {
         cfg,
+        limits: cfg.limits(),
         ends: vec![],
         end_ids: Default::default(),
         rivers: vec![],
@@ -599,22 +629,19 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
         limit: node_limit,
         nodes: NodeArena::with_capacity(0),
     };
-    let root = b.street_start(State::new(cfg))?;
+    let s = State { board: cfg.board.clone(), seats: cfg.stacks.iter().map(|&x| Seat::new(x)).collect(), wagers: Wagers::default(), to_act: 0 };
+    let root = b.street_start(s)?;
     Ok(Built { root, ends: b.ends, rivers: b.rivers, action_nodes: b.action_nodes, terminals: b.terminals })
 }
 
 impl<'a> Builder<'a> {
-    fn behind(&self, s: &State, p: usize) -> i64 {
-        self.cfg.stacks[p] - s.invested[p]
-    }
-
-    fn pot_now(&self, s: &State) -> i64 {
-        self.cfg.pot + s.invested.iter().sum::<i64>()
+    fn invested(&self, s: &State) -> Vec<i64> {
+        self.cfg.stacks.iter().zip(&s.seats).map(|(stack, x)| stack - x.behind).collect()
     }
 
     fn end(&mut self, s: &State) -> Result<Node, String> {
         self.terminals += 1;
-        let key = EndKey { invested: s.invested.clone(), folded: s.folded.clone() };
+        let key = EndKey { invested: self.invested(s), folded: s.seats.iter().map(|x| x.folded).collect() };
         let pay = match self.end_ids.get(&key) {
             Some(&i) => i,
             None => {
@@ -624,7 +651,7 @@ impl<'a> Builder<'a> {
                 i
             }
         };
-        let active = s.folded.iter().filter(|f| !**f).count();
+        let active = s.live();
         let river = if active >= 2 {
             debug_assert_eq!(s.board.len(), 5);
             self.current_river
@@ -636,7 +663,6 @@ impl<'a> Builder<'a> {
 
     /// A new street begins with board `s.board` (or the hand ends).
     fn street_start(&mut self, mut s: State) -> Result<Node, String> {
-        let n = self.cfg.players();
         if s.board.len() == 5 {
             // One context per distinct river board (terminals below refer to it).
             let mut key = s.board.clone();
@@ -651,25 +677,16 @@ impl<'a> Builder<'a> {
                 }
             };
         }
-        let live: Vec<usize> = (0..n).filter(|&p| !s.folded[p]).collect();
-        if live.len() == 1 {
-            return self.end(&s);
-        }
-        let can_act: Vec<usize> = live.iter().copied().filter(|&p| self.behind(&s, p) > 0).collect();
-        if can_act.len() <= 1 {
-            // Everyone (but one) is all-in: run the board out.
-            if s.board.len() == 5 {
-                return self.end(&s);
+        match new_street(&mut s.seats, &mut s.wagers) {
+            _ if s.live() == 1 => self.end(&s),
+            Some(first) => {
+                s.to_act = first;
+                self.action(s)
             }
-            return self.chance(s);
+            // Everyone (but one) is all-in: run the board out.
+            None if s.board.len() == 5 => self.end(&s),
+            None => self.chance(s),
         }
-        s.street_bet = vec![0; n];
-        s.bets = 0;
-        s.last_inc = 0;
-        s.pending = (0..n).map(|p| can_act.contains(&p)).collect();
-        s.acted = vec![false; n];
-        s.to_act = can_act[0];
-        self.action(s)
     }
 
     fn chance(&mut self, s: State) -> Result<Node, String> {
@@ -702,108 +719,22 @@ impl<'a> Builder<'a> {
         Ok(Node::Chance(body.init(ChanceNode { cards: cards_s, children, iso, work: 0 })))
     }
 
-    /// After an action: next player, or the street / hand ends.
-    fn next(&mut self, s: State) -> Result<Node, String> {
-        let n = self.cfg.players();
-        let live = s.folded.iter().filter(|f| !**f).count();
-        if live == 1 {
-            return self.end(&s);
-        }
-        if let Some(k) = (1..=n).map(|k| (s.to_act + k) % n).find(|&p| s.pending[p]) {
-            let mut t = s;
-            t.to_act = k;
-            return self.action(t);
-        }
-        // Street over.
-        if s.board.len() == 5 {
-            return self.end(&s);
-        }
-        self.chance(s)
-    }
-
-    /// A computed total (a share of the pot) in whole steps, as 2-way.
-    fn round(&self, t: f64) -> i64 {
-        let r = self.cfg.round_to.max(1);
-        theta_runtime::amount::steps(t, r as f64) as i64 * r
-    }
-
     fn action(&mut self, s: State) -> Result<Node, String> {
         self.action_nodes += 1;
         if self.action_nodes + self.terminals > self.limit {
             return Err(format!("the tree has more than {} nodes: use fewer bet sizes or a later street", self.limit));
         }
-        let cfg = self.cfg;
-        let n = cfg.players();
         let p = s.to_act;
-        let street = s.board.len() - 3;
-        let menu = &cfg.menus[p][street];
-        let max_bet = *s.street_bet.iter().max().unwrap();
-        let facing = max_bet - s.street_bet[p];
-        let behind = self.behind(&s, p);
-        let pot_now = self.pot_now(&s);
-        let all_in = s.street_bet[p] + behind;
-        // Deepest opponent still in who can call more: no point raising beyond what they can put in.
-        let opp_top = (0..n)
-            .filter(|&o| o != p && !s.folded[o])
-            .map(|o| s.street_bet[o] + self.behind(&s, o))
-            .max()
-            .unwrap_or(0);
-        let others_can_act = (0..n).any(|o| o != p && !s.folded[o] && self.behind(&s, o) > 0);
-        let mut actions = Vec::new();
-        if cfg.sit_out[p] && s.first_decision[p] {
-            actions.push(Act::Fold);
+        let menu = &self.cfg.menus[p][s.board.len() - 3];
+        let pot_now = self.cfg.pot + self.invested(&s).iter().sum::<i64>();
+        // (A player who sits out folds at the first decision, so there is no second.)
+        let mut actions = if self.cfg.sit_out[p] {
+            vec![Act::Fold]
         } else {
-            let mut wanted: Vec<f64> = Vec::new();
-            let full_raise = s.last_inc.max(cfg.caps.min_bet.unwrap_or(0));
-            let reopened = !theta_runtime::rules::TDA_RAISES || !s.acted[p] || facing >= full_raise;
-            let can_raise = behind > facing && others_can_act && s.bets < cfg.cap && opp_top > max_bet && reopened;
-            if facing <= 0 {
-                actions.push(Act::Check);
-                if can_raise {
-                    for &pct in &menu.bet {
-                        wanted.push(s.street_bet[p] as f64 + pct / 100.0 * pot_now as f64);
-                    }
-                }
-            } else {
-                actions.push(Act::Fold);
-                actions.push(Act::Call);
-                if can_raise {
-                    let after_call = pot_now + facing;
-                    for &pct in &menu.raise {
-                        wanted.push(max_bet as f64 + pct / 100.0 * after_call as f64);
-                    }
-                }
-            }
-            if can_raise {
-                let top = all_in.min(opp_top);
-                // A step, as 2-way: one of the caller's chips is a whole blind where he counts in blinds, and a five-thousandth of one in chips.
-                let min_inc = s.last_inc.max(cfg.round_to.max(1)).max(cfg.caps.min_bet.unwrap_or(0));
-                let min_to = (max_bet + min_inc).min(all_in);
-                // (As `crate::tree`: a largest bet that keeps the all-in out leaves no all-in for a size to become.)
-                let within = |most: Option<i64>| most.is_none_or(|m| top <= m);
-                let all_in_allowed = within(cfg.caps.max_bet.map(|by| max_bet + by)) && within(cfg.caps.max_bet_total);
-                let mut totals: Vec<i64> = Vec::new();
-                for w in wanted {
-                    let mut t = self.round(w).max(min_to).min(top);
-                    let left = all_in - t;
-                    let after_pot = pot_now + (t - s.street_bet[p]);
-                    // (The product to the nearest unit, as 2-way: blinds and chips decide alike.)
-                    if t >= top || all_in_allowed && left < (cfg.allin_threshold * after_pot as f64).round() as i64 {
-                        t = top;
-                    }
-                    totals.push(t);
-                }
-                if menu.allin {
-                    totals.push(top);
-                }
-                let totals = self.apply_caps(&s, p, totals, top, min_to, max_bet);
-                for t in totals {
-                    if t > max_bet && !actions.contains(&Act::Bet(t)) {
-                        actions.push(Act::Bet(t));
-                    }
-                }
-            }
-        }
+            Turn::new(&s.seats, p, s.wagers, &self.limits, pot_now).plays(self.cfg, &menu.bet, &menu.raise, menu.allin)
+        };
+        // Smallest first, whatever the menu's order.
+        actions.sort_by_key(|a| if let Act::Bet(t) = a { *t } else { 0 });
         let body = self.nodes.reserve::<ActionNode>();
         let acts = self.nodes.seq(actions.iter().copied());
         let mut children = self.nodes.reserve_seq::<Node>(actions.len());
@@ -827,168 +758,83 @@ impl<'a> Builder<'a> {
         })))
     }
 
-    /// theta-preflop `BetCaps::apply` on the totals offered (units): `top` is the largest legal total
-    /// (all-in, or what the deepest opponent can match), `min_to` the smallest legal raise total.
-    fn apply_caps(&self, s: &State, p: usize, sizes: Vec<i64>, top_legal: i64, min_to: i64, max_bet: i64) -> Vec<i64> {
-        let caps = &self.cfg.caps;
-        let mut sizes = sizes;
-        if caps.is_off() || sizes.is_empty() {
-            sizes.sort_unstable();
-            sizes.dedup();
-            return sizes;
-        }
-        // `bets` counts the opening bet and the raises after it.
-        if caps.max_raises.is_some_and(|m| s.bets > m) {
-            return vec![];
-        }
-        let mut top = top_legal;
-        if let Some(by) = caps.max_bet {
-            top = top.min(max_bet + by);
-        }
-        if let Some(t) = caps.max_bet_total {
-            top = top.min(t);
-        }
-        if top < min_to && top != top_legal {
-            return vec![];
-        }
-        let mut low = min_to;
-        if let Some(by) = caps.min_bet {
-            low = low.max(max_bet + by);
-        }
-        let step = caps.bet_increment.unwrap_or(1).max(1);
-        let (low, high) = ((low + step - 1).div_euclid(step) * step, top.div_euclid(step) * step);
-        let _ = p;
-        let mut out: Vec<i64> = sizes
-            .into_iter()
-            .filter_map(|x| {
-                if x >= top && top == top_legal {
-                    return Some(top_legal);
-                }
-                let nearest = (x.min(top) + step / 2).div_euclid(step) * step;
-                (low <= high).then(|| nearest.clamp(low, high))
-            })
-            .collect();
-        out.sort_unstable();
-        out.dedup();
-        out
-    }
-
+    /// After an action: the next player, or the street or the hand ends.
     fn after(&mut self, s: &State, a: Act) -> Result<Node, String> {
-        let t = s.after(self.cfg, a);
-        self.next(t)
-    }
-}
-
-impl State {
-    fn new(cfg: &TreeConfig) -> State {
-        let n = cfg.players();
-        State {
-            board: cfg.board.clone(),
-            invested: vec![0; n],
-            street_bet: vec![0; n],
-            folded: vec![false; n],
-            pending: (0..n).map(|p| cfg.stacks[p] > 0).collect(),
-            acted: vec![false; n],
-            to_act: 0,
-            bets: 0,
-            last_inc: 0,
-            first_decision: vec![true; n],
-        }
-    }
-
-    /// The chips after the player to act did `a`.
-    fn after(&self, cfg: &TreeConfig, a: Act) -> State {
-        let (s, n, p) = (self, cfg.players(), self.to_act);
-        let behind = |s: &State, p: usize| cfg.stacks[p] - s.invested[p];
         let mut t = s.clone();
-        t.first_decision[p] = false;
-        t.pending[p] = false;
-        t.acted[p] = true;
-        let max_bet = *s.street_bet.iter().max().unwrap();
-        match a {
-            Act::Fold => t.folded[p] = true,
-            Act::Check => {}
-            Act::Call => {
-                let add = (max_bet - s.street_bet[p]).min(behind(s, p));
-                t.street_bet[p] += add;
-                t.invested[p] += add;
-            }
-            Act::Bet(total) => {
-                let add = total - s.street_bet[p];
-                t.street_bet[p] = total;
-                t.invested[p] += add;
-                t.bets += 1;
-                t.last_inc = t.last_inc.max(total - max_bet);
-                // Everyone else still in with chips must act again.
-                for o in 0..n {
-                    if o != p && !t.folded[o] && behind(&t, o) > 0 {
-                        t.pending[o] = true;
-                    }
-                }
-            }
+        act(&mut t.seats, s.to_act, a, &mut t.wagers, &self.limits);
+        if t.live() == 1 {
+            return self.end(&t);
         }
-        t
+        match next_to_act(&t.seats, s.to_act) {
+            Some(next) => {
+                t.to_act = next;
+                self.action(t)
+            }
+            None if s.board.len() == 5 => self.end(&t),
+            None => self.chance(t),
+        }
     }
 }
 
-/// The chips along a line of the tree, moved as the tree was built: for readers, who have the nodes but not the state between them. Units.
-pub struct Chips<'a> {
+/// The chips along a line of the tree, moved by the betting rules it was built with: for readers, who have the nodes but not the state between
+/// them. Units.
+pub struct LineChips<'a> {
     cfg: &'a TreeConfig,
-    s: State,
-    /// What each player had put in before this street.
-    before: Vec<i64>,
+    limits: Limits<i64>,
+    seats: Vec<Seat<i64>>,
+    wagers: Wagers<i64>,
+    /// What each player had when this street began.
+    had: Vec<i64>,
 }
 
-impl<'a> Chips<'a> {
+impl<'a> LineChips<'a> {
     pub fn new(cfg: &'a TreeConfig) -> Self {
-        Chips { cfg, s: State::new(cfg), before: vec![0; cfg.players()] }
+        LineChips { cfg, limits: cfg.limits(), seats: cfg.stacks.iter().map(|&x| Seat::new(x)).collect(), wagers: Wagers::default(), had: cfg.stacks.clone() }
     }
 
     /// `player`, who acts at a node, does `a`.
     pub fn act(&mut self, player: usize, a: Act) {
-        self.s.to_act = player;
-        self.s = self.s.after(self.cfg, a);
+        act(&mut self.seats, player, a, &mut self.wagers, &self.limits);
     }
 
     /// A card is dealt.
     pub fn deal(&mut self) {
-        self.before.clone_from(&self.s.invested);
-        self.s.street_bet.fill(0);
+        new_street(&mut self.seats, &mut self.wagers);
+        self.had = self.behind();
     }
 
-    pub fn folded(&self) -> &[bool] {
-        &self.s.folded
+    pub fn folded(&self) -> Vec<bool> {
+        self.seats.iter().map(|s| s.folded).collect()
     }
 
     /// What each player put in on this street.
-    pub fn put(&self) -> &[i64] {
-        &self.s.street_bet
+    pub fn put(&self) -> Vec<i64> {
+        self.seats.iter().map(|s| s.bet).collect()
     }
 
     pub fn behind(&self) -> Vec<i64> {
-        self.cfg.stacks.iter().zip(&self.s.invested).map(|(stack, paid)| stack - paid).collect()
+        self.seats.iter().map(|s| s.behind).collect()
     }
 
     pub fn pot(&self) -> i64 {
-        self.cfg.pot + self.s.invested.iter().sum::<i64>()
+        self.cfg.pot + self.cfg.stacks.iter().sum::<i64>() - self.behind().iter().sum::<i64>()
     }
 
     /// The pot when the street began.
     pub fn pot_start(&self) -> i64 {
-        self.cfg.pot + self.before.iter().sum::<i64>()
+        self.cfg.pot + self.cfg.stacks.iter().sum::<i64>() - self.had.iter().sum::<i64>()
     }
 
     pub fn to_call(&self, player: usize) -> i64 {
-        let mut then = Chips { cfg: self.cfg, s: self.s.clone(), before: vec![] };
-        then.act(player, Act::Call);
-        then.s.invested[player] - self.s.invested[player]
+        let mut seats = self.seats.clone();
+        act(&mut seats, player, Act::Call, &mut self.wagers.clone(), &self.limits);
+        self.seats[player].behind - seats[player].behind
     }
 
     /// The effective stack of `player` when the street began, against the players still in.
     pub fn effective(&self, player: usize) -> i64 {
-        let had = |p: usize| self.cfg.stacks[p] - self.before[p];
-        let others = (0..self.cfg.players()).filter(|&p| p != player && !self.s.folded[p]).map(had).max();
-        had(player).min(others.unwrap_or(0))
+        let others = (0..self.seats.len()).filter(|&p| p != player && !self.seats[p].folded).map(|p| self.had[p]).max();
+        self.had[player].min(others.unwrap_or(0))
     }
 }
 

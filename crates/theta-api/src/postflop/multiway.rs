@@ -486,12 +486,12 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
 
 /// The chips at a node in the caller's chips, lists in the order of `players`; at a decision also what its player has to call, the
 /// stack-to-pot ratio of the street and what each action puts in.
-fn table(chips: &theta_postflop::multiway::tree::Chips, chip: i64, at: Option<&theta_postflop::multiway::tree::ActionNode>) -> Value {
+fn table(chips: &theta_postflop::multiway::tree::LineChips, chip: i64, at: Option<&theta_postflop::multiway::tree::ActionNode>) -> Value {
     use theta_postflop::multiway::tree::Act;
     let own = |x: i64| x as f64 / chip as f64;
     let list = |v: &[i64]| v.iter().map(|&x| own(x)).collect::<Vec<_>>();
     let (behind, put, pot) = (chips.behind(), chips.put(), chips.pot());
-    let mut t = json!({"pot": own(pot), "pot_start": own(chips.pot_start()), "behind": list(&behind), "put": list(put), "folded": chips.folded()});
+    let mut t = json!({"pot": own(pot), "pot_start": own(chips.pot_start()), "behind": list(&behind), "put": list(&put), "folded": chips.folded()});
     let Some(a) = at else { return t };
     let (p, top) = (a.player, put.iter().copied().max().unwrap_or(0));
     t["to_call"] = json!(own(chips.to_call(p)));
@@ -516,7 +516,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let mut reach: Vec<Vec<f64>> = g.ctx.init.iter().map(|v| v.iter().map(|&x| x as f64).collect()).collect();
     let mut node = &g.root;
     let mut board: Vec<String> = vec![];
-    let mut chips = theta_postflop::multiway::tree::Chips::new(&g.ctx.cfg);
+    let mut chips = theta_postflop::multiway::tree::LineChips::new(&g.ctx.cfg);
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         node = match node {
             Node::Action(a) => {

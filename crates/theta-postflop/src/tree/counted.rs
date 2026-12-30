@@ -1,50 +1,49 @@
 //! A tree's amounts, counted ([`Amount`]): made here from [`TreeConfig`], added and compared by the builder, and turned into chips for the nodes.
 
 use super::{Action, TreeConfig};
+use crate::betting_rules::{self, Chips, Limits};
 use theta_runtime::amount::{Amount, Step};
 
 /// `TreeConfig`'s amounts.
-pub(super) struct Counted {
+pub(super) struct Counted<'a> {
+    cfg: &'a TreeConfig,
     pub pot: Amount,
     pub stack: Amount,
     /// Bets are multiples of it (`chip_unit`).
-    pub unit: Step,
+    unit: Step,
     /// `caps.bet_increment`, else the unit.
-    pub increment: Step,
-    /// The smallest bet and raise: a unit.
-    pub least: Amount,
-    pub max_bet: Option<Amount>,
-    pub max_bet_total: Option<Amount>,
-    pub min_bet: Option<Amount>,
+    increment: Step,
+    pub limits: Limits<Amount>,
     /// The stack as given: a third of a chip is no whole number of units, and an all-in leaves nothing of it.
     given_stack: f64,
 }
 
 /// An action of the menu, its bet counted.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Play {
-    Fold,
-    Check,
-    Call,
-    Bet(Amount),
-}
+pub(super) type Play = betting_rules::Play<Amount>;
 
-impl Counted {
-    pub fn new(cfg: &TreeConfig) -> Counted {
+impl<'a> Counted<'a> {
+    pub fn new(cfg: &'a TreeConfig) -> Self {
         let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
         let caps = &cfg.caps;
         let increment = Step::new(caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit));
         // (In steps where they are whole numbers of it: three thirds are the bet of 1 that is legal.)
         let given = |x: f64| increment.count(x);
+        let step = Step::new(unit);
         Counted {
+            cfg,
             pot: given(cfg.pot),
             stack: given(cfg.eff_stack),
-            unit: Step::new(unit),
+            unit: step,
             increment,
-            least: given(unit),
-            max_bet: caps.max_bet.map(given),
-            max_bet_total: caps.max_bet_total.map(given),
-            min_bet: caps.min_bet.map(given),
+            limits: Limits {
+                wagers: betting_rules::most_wagers(cfg.cap, caps.max_raises),
+                least: given(unit),
+                min_bet: caps.min_bet.map_or(Amount::ZERO, given),
+                max_bet: caps.max_bet.map(given),
+                max_total: caps.max_bet_total.map(given),
+                capped: !caps.is_off(),
+                any_raise: Some(step.one()),
+            },
             given_stack: cfg.eff_stack,
         }
     }
@@ -66,6 +65,25 @@ impl Counted {
     }
 }
 
+impl Chips<Amount> for Counted<'_> {
+    fn share(&self, base: Amount, percent: f64, of: Amount) -> Amount {
+        let total = base.chips() + percent / 100.0 * of.chips();
+        if self.cfg.pio_rounding { self.unit.nearest_of_doubles(total) } else { self.unit.nearest_share(total) }
+    }
+
+    fn near_all_in(&self, behind: Amount, pot: Amount) -> bool {
+        near_all_in(self.cfg, behind, pot)
+    }
+
+    fn down(&self, x: Amount) -> Amount {
+        self.increment.down(x)
+    }
+
+    fn up(&self, x: Amount) -> Amount {
+        self.increment.up(x)
+    }
+}
+
 /// The amounts of `cfg` that cannot be counted, in words.
 pub(crate) fn check(cfg: &TreeConfig) -> Result<(), String> {
     let caps = &cfg.caps;
@@ -76,7 +94,7 @@ pub(crate) fn check(cfg: &TreeConfig) -> Result<(), String> {
     let menus = cfg.sizes.iter().flatten().chain(cfg.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
     let raises = menus.flat_map(|m| m.raise.iter().chain(m.reraise.iter().flatten()).copied());
     let step = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 }.max(caps.min_bet.unwrap_or(0.0));
-    crate::raises::check(cfg.pot, cfg.eff_stack, step, raises, cfg.cap.min(caps.max_raises.map_or(u32::MAX, |m| m.saturating_add(1))))
+    crate::raises::check(cfg.pot, cfg.eff_stack, step, raises, betting_rules::most_wagers(cfg.cap, caps.max_raises))
 }
 
 /// Whether a bet that leaves `behind` in a pot of `pot` with it becomes the all-in: less than `allin_threshold` of the pot, to the nearest unit, so that
