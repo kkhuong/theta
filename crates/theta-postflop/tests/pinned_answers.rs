@@ -260,7 +260,7 @@ fn many(board: &str, n: usize, sixteen: bool, icm: bool, rake: bool, iso: bool) 
         allin_threshold: 0.0, caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; n], iso_swaps: [iso; 6],
     };
     let rake = rake.then(|| RakeRule { fraction: 0.05, cap: u(1.0) });
-    let pay = PayoffModel::new(Arc::new(Pays { chip: UNIT, icm }), (0..n).collect(), stacks, u(10.0), &vec![0; n], rake, UNIT).unwrap();
+    let pay = PayoffModel::new(Arc::new(Pays { chip: UNIT, icm }), (0..n).collect(), stacks, u(10.0), Default::default(), rake, UNIT).unwrap();
     let r: Vec<Vec<f32>> = ["AA,KK,AKs,QJs", "QQ,AQs,KQs,JTs", "99,A5s,T9s,AJs", "88,ATs,98s"][..n].iter().map(|r| Range::parse(r).unwrap().0).collect();
     multiway::solver::Game::new_with(cfg, &r, &pay, Kind::Fast, 1 << 30, Some(sixteen)).unwrap()
 }

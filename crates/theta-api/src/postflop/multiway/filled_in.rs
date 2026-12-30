@@ -5,6 +5,7 @@ use super::typed::{menus, Call, Player};
 use super::*;
 use theta_study::equity::EquityArgs;
 use theta_study::spots::blinds;
+use theta_study::spots::bunching::Seats;
 
 /// The amounts of chips of a call that the engine keeps in whole units, by name.
 pub(super) fn amounts(call: &Call, equity: &EquityArgs) -> Result<Vec<(String, f64)>, String> {
@@ -77,7 +78,7 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
 }
 
 /// A call with everything it leaves out filled in: the only place that asks a default. Second: amounts that no grain holds.
-pub(super) fn filled_in(call: &Call, folds: Option<&Value>) -> Result<(inputs::Inputs, Vec<Value>), String> {
+pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seats>) -> Result<(inputs::Inputs, Vec<Value>), String> {
     let board = parse_board(&call.board)
         .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
     let equity = call.equity()?;
@@ -250,8 +251,24 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>) -> Result<(inputs::I
         None => (format!("Seat {}", at + 1), "table.table_stacks".into()),
     })?;
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
-    let invested = players.iter().map(|p| share.or(p.invested).unwrap_or(0.0)).collect();
-    let read = inputs::Read { cfg, invested, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
+    // (Equal shares are one pot, whoever paid the ante.)
+    let put_in = match share {
+        Some(x) => put_in::PutIn { by_player: vec![x; n], folded: vec![] },
+        None if all_in => {
+            let table = if table_stacks.is_empty() {
+                places.and_then(|s| put_in::Table::named(s, &stacks))
+            } else {
+                Some(put_in::Table { behind: behind.clone(), seat: seat.clone(), dead_sb: places.and_then(|s| s.dead_sb).unwrap_or(false) })
+            };
+            let said = put_in::Said { invested, pot: units(pot), table, blinds };
+            let (live, folded, told) = put_in::read(said, &units, &|p| name_of(&players[p], p))?;
+            warnings.extend(told);
+            let chips = |l: Vec<i64>| l.into_iter().map(|u| u as f64 / count as f64).collect();
+            put_in::PutIn { by_player: chips(live), folded: chips(folded) }
+        }
+        None => put_in::PutIn { by_player: vec![], folded: vec![] },
+    };
+    let read = inputs::Read { cfg, invested: put_in, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
     let mut inputs = inputs::Inputs::of(read)?;
     inputs.as_typed(call);
     Ok((inputs, warnings))
@@ -279,7 +296,7 @@ pub(super) mod tests {
 
     /// The list of a call, and what the call is told.
     fn list(more: Value) -> (Value, Vec<Value>) {
-        let (list, warnings) = filled_in(&typed(more.clone()), None).unwrap_or_else(|e| panic!("{more}: {e}"));
+        let (list, warnings) = filled_in(&typed(more.clone()), None, None).unwrap_or_else(|e| panic!("{more}: {e}"));
         (json!(list), warnings)
     }
 
@@ -305,7 +322,7 @@ pub(super) mod tests {
         let (v, said) = list(json!({"caps": {"bet_increment": third}, "pot": 12.0 + third}));
         assert_eq!((v["tree"]["parts_of_a_chip"].as_i64().unwrap() % 3, &v["tree"]["chip_unit"], said), (0, &json!(1.0), vec![]));
         assert_eq!(list(json!({"round_to": third, "pot": 12.0 + 1e-7})).1.len(), 1);
-        let built = filled_in(&typed(json!({"round_to": third, "caps": {"min_bet": 2.0 * third}})), None).unwrap().0.build(true, true).unwrap().cfg;
+        let built = filled_in(&typed(json!({"round_to": third, "caps": {"min_bet": 2.0 * third}})), None, None).unwrap().0.build(true, true).unwrap().cfg;
         let part = built.chip / 3;
         assert_eq!((built.chip % 3, built.pot, built.round_to, built.caps.min_bet, built.stacks), (0, 36 * part, part, Some(2 * part), vec![60 * part, 105 * part, 180 * part]));
     }
@@ -334,7 +351,7 @@ pub(super) mod tests {
         let streets = |more: Value| {
             let mut bets = json!({"flop": {"bet": [33]}, "river": {"bet": [75], "raise": [60]}});
             bets.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            filled_in(&typed(json!({"bets": bets})), None).map(|x| json!(x.0)["tree"]["bets"][0].clone())
+            filled_in(&typed(json!({"bets": bets})), None, None).map(|x| json!(x.0)["tree"]["bets"][0].clone())
         };
         let menus = streets(json!({})).unwrap();
         assert_eq!((&menus[0]["bet"], &menus[1]["bet"], &menus[2]["raise"]), (&json!([33.0]), &json!([]), &json!([60.0])));

@@ -86,8 +86,17 @@ player or for none: under a tournament model without it each is taken to have pu
 
 **A player all-in before the board** (`stack` 0) and `invested`: it says who can win which pot. This player wins of each other player what they put in themselves at most; the chips
 above it are a side pot of the others, and bets after the board go into that. With A 12, B 6 (all-in), C 12 and a pot of 30, B plays for 18 and A and C alone for the other 12; when C folds, A
-has the 12 at once and still plays B for the 18. In the main pot are also the folded players' chips (whatever of `pot` no `invested` says) and what one player alone put in above everybody else, a
-big blind's ante. Several short players make several pots. With nobody all-in, or equal amounts, there is one pot. Each pot is raked, the main pot first, up to the hand's cap; a bounty goes to who wins
+has the 12 at once and still plays B for the 18. Several short players make several pots, and all-ins after the board go on from them:
+a pot is made of what each put in over the whole hand.
+
+- The ante the big blind pays for the table is in the big blind's `invested`, and is dead money in the main pot: a big blind who starts with 1.5 and posts an ante of 1 first plays 0.5 against
+  each other player, and for the whole ante. For that the call says `ante`, `ante_type`, `small_blind`, `big_blind` and who sits where: `table_stacks` with each `seat`, or `seats.in_pot`. Not
+  said, chips that one player alone put in above everybody else are taken for it (`warnings`: `invested_taken_as_ante`), and an ante whose payer is not named is told (`ante_not_placed`). An
+  ante everybody posts is as any other chips.
+- Folded players: with the same words their blinds and antes count against each player's own (a folded big blind of 1 gives 0.2 to one all-in for 0.2, the rest is side pot). What else they put
+  in, no call says: it is in the main pot.
+
+ With nobody all-in, or equal amounts, there is one pot. Each pot is raked, the main pot first, up to the hand's cap; a bounty goes to who wins
 the pot with the busted player's last chips.
 
 `rules` ("fixed", "hrc"): the rules it has to be solved by; a Theta that solves by the others refuses it. The settings of a file solved by others name them (saves.md).

@@ -210,12 +210,13 @@ fn who_folded(call: &mut multiway::Call) -> Result<(Option<Value>, Option<Value>
 
 /// `given`: the settings for a save, as given (cash preset, bunching). `file`: the game of a file and how it was solved, which win over what `call` names.
 fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, multiway::Contents)>) -> Result<Output, String> {
+    let seats = call.seats.clone();
     let (asked, bunching) = who_folded(&mut call)?;
     if call.save.is_some() {
         call.save_settings = given;
     }
     let folds = bunching.clone();
-    let beside = multiway::Beside { file, folds };
+    let beside = multiway::Beside { file, folds, seats };
     let out = match bunching {
         None => {
             let mut out = multiway::solve_with(call, None, &beside)?;

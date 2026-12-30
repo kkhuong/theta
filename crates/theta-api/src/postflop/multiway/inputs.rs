@@ -5,6 +5,7 @@
 //! Lists by player are in the order the players act, for any number of them: how many this Theta solves is [`SOLVES`]'s to say.
 
 use super::amounts::grain_and_parts;
+use super::put_in::PutIn;
 use super::{Parsed, PreflopValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -44,10 +45,10 @@ pub struct Inputs {
     #[serde(deserialize_with = "named")]
     ante_type: Option<String>,
     tree: Tree,
-    /// By player: chips put into the pot before the board, which say who can win which part of it (`payoff::Before`). There where a player has no chips
-    /// behind, and only there: else everybody can win all of it.
+    /// What was put into the pot before the board, which says who can win which part of it (`payoff::Before`). There where a player has no chips behind, and
+    /// only there: else everybody can win all of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    invested: Option<Vec<f64>>,
+    invested: Option<PutIn>,
     /// By player.
     hands: Vec<Hands>,
     #[serde(deserialize_with = "named")]
@@ -62,8 +63,7 @@ pub struct Inputs {
 /// A call as `super::parse` read it: what [`Inputs::of`] writes down.
 pub(super) struct Read {
     pub cfg: TreeConfig,
-    /// By player, chips.
-    pub invested: Vec<f64>,
+    pub invested: PutIn,
     pub ranges: Vec<Vec<f32>>,
     pub setup: HandSetup,
     pub model: EquityModel,
@@ -127,8 +127,9 @@ impl Inputs {
     /// The list of a `postflop_solve_multiway` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
     pub fn of_call(args: &Value) -> Result<Inputs, String> {
         let (mut call, _) = crate::postflop::read_call(args)?;
+        let seats = call.seats.clone();
         let (_, folds) = crate::postflop::who_folded(&mut call)?;
-        let parsed = super::parse_with(&call, &super::Beside { folds, ..Default::default() })?;
+        let parsed = super::parse_with(&call, &super::Beside { folds, seats, ..Default::default() })?;
         parsed.check_deals(parsed.inputs.folded()?.as_deref())?;
         Ok(parsed.inputs)
     }
@@ -212,7 +213,7 @@ impl Inputs {
         let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || self.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
         let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(format!("an amount of {x} chips")) };
         let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
-        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()).chain(self.invested.iter().flatten().copied()), grain).map_err(of("tree.pot, stacks, chip_unit or caps, or invested"))?;
+        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()).chain(self.invested.iter().flat_map(|x| x.by_player.iter().chain(&x.folded)).copied()), grain).map_err(of("tree.pot, stacks, chip_unit or caps, or invested"))?;
         // (Who folded counts by each hand's weight alone with three and more.)
         if let Some(f) = self.bunching.as_ref().filter(|f| f.method() != "marginal") {
             return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
@@ -260,22 +261,27 @@ impl Inputs {
         let pot = cfg.pot;
         let shares: Vec<i64> = seats.iter().map(|&s| setup.stacks[s] - behind[s]).collect();
         let before = match &self.invested {
-            Some(x) => x.iter().map(|&x| amount(x)).collect::<Result<Vec<_>, _>>().map_err(of("invested"))?,
+            Some(x) => {
+                let list = |l: &[f64]| l.iter().map(|&x| amount(x)).collect::<Result<Vec<i64>, _>>();
+                let (put, folded) = (list(&x.by_player).map_err(of("invested"))?, list(&x.folded).map_err(of("invested"))?);
+                // (Its ante is in what the big blind put in, and not there.)
+                if !chip_ev && put.len() == n && put.iter().zip(&shares).any(|(a, b)| a - b > 1) {
+                    return Err("invested: more than the payoffs' table says a player put in (stacks less behind)".into());
+                }
+                Before::of(&put, &folded, &cfg.stacks, pot).map_err(of("invested"))?
+            }
             None if cfg.stacks.contains(&0) => {
                 // (A share is rounded with the stack it is a part of.)
                 let alike = shares.iter().max().zip(shares.iter().min()).is_some_and(|(a, b)| a - b <= 1);
                 if chip_ev || !alike {
                     return Err(theta_runtime::fault::said::file_version(Some(false)).text("invested: a player is all-in before the board (a stack of 0), and the file does not say what each player put in. The Theta that saved it let this player win the side pot of the others too, so its answer may be wrong: solve the spot again, with invested for every player"));
                 }
-                vec![0; n]
+                Before::default()
             }
-            None => vec![0; n],
+            None => Before::default(),
         };
-        if !chip_ev && self.invested.is_some() && (before.len() != n || before.iter().zip(&shares).any(|(a, b)| (a - b).abs() > 1)) {
-            return Err("invested: other chips than the payoffs' table says each put in (stacks less behind)".into());
-        }
         // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
-        let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, &before, rake, count).map_err(|e| if self.invested.is_some() { format!("invested: {e}") } else { e })?;
+        let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, before, rake, count)?;
         Ok(Parsed { cfg, ranges, names: (0..n).map(|i| format!("P{i}")).collect(), payoff, chip_ev, warnings: vec![], payoffs, tournament, inputs: self })
     }
 }

@@ -117,7 +117,8 @@ impl Spot {
             iso_swaps: [iso; 6],
         };
         let rake = self.rake.then_some(crate::multiway::payoff::RakeRule { fraction: 0.05, cap: u(3.0) });
-        let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(self.pot), &self.put_in.map(u), rake, crate::multiway::tree::UNIT).unwrap();
+        let before = crate::multiway::payoff::Before::of(&self.put_in.map(u), &[], &stacks, u(self.pot)).unwrap();
+        let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(self.pot), before, rake, crate::multiway::tree::UNIT).unwrap();
         Game::new_with(cfg, &self.ranges, &payoff, Kind::Fast, 8 << 30, Some(compress)).unwrap()
     }
 }

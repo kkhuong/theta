@@ -44,47 +44,41 @@ pub struct RakeRule {
 }
 
 /// The starting pot in layers, for a pot with a player who was all-in before the board: a layer above what this player put in is not theirs to win.
-/// The one place that makes them; empty where everybody can win the whole pot (nobody all-in, or everybody put in the same).
-///
-/// What one player alone put in above everybody else is an ante (the big blind's), and it, the folded players' chips and every other chip that
-/// nobody here put in are the main pot's.
+/// The one place that makes them; empty where everybody can win the whole pot (nobody all-in, or everybody put in the same). Bets after the board go on
+/// from here ([`PayoffModel::end_state`]): a pot is made of what each put in over the whole hand.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Before {
-    /// By player: chips put in, without an ante.
+    /// By player: chips put in that others had to match.
     put: Vec<i64>,
-    /// By player: the level up to which they can win, and from which their bets after the flop count on. An all-in player's is what they put in, the
+    /// The same of who folded, as far as it is known.
+    folded: Vec<i64>,
+    /// By player: the level up to which they can win, and from which their bets after the board count on. An all-in player's is what they put in, the
     /// others' is the highest there is.
     level: Vec<i64>,
 }
 
 impl Before {
-    /// `put_in` and `behind`: by player, what each put into `pot` before the board and has left.
-    pub fn of(put_in: &[i64], behind: &[i64], pot: i64) -> Result<Before, String> {
+    /// `put_in` and `behind`: by player, what each put into `pot` before the board that others had to match, and has left; `folded`: the same of each
+    /// player who folded. What else is in the pot (an ante the big blind paid for the table, calls of a folded player nobody told of) is the main pot's.
+    pub fn of(put_in: &[i64], folded: &[i64], behind: &[i64], pot: i64) -> Result<Before, String> {
         let n = behind.len();
         if put_in.len() != n {
             return Err(format!("what {} players put in before the board, for {n} players", put_in.len()));
         }
-        let mut sorted = put_in.to_vec();
-        sorted.sort_unstable();
-        let all_in = behind.contains(&0);
-        let Some(&top) = sorted.iter().rev().nth(1).filter(|_| all_in) else { return Ok(Before::default()) };
-        if sorted[0] < 0 {
-            return Err("what a player put in before the board can't be negative".into());
-        }
-        // (What each put in is typed, or a pot divided by a page: 6.67 three times in a pot of 20.)
-        let sum: i64 = put_in.iter().sum();
-        if sum > pot + (pot / 100).max(n as i64) {
-            return Err(format!("the players put in more before the board than is in the pot: {sum} and {pot}, in parts of a chip"));
-        }
-        let put: Vec<i64> = put_in.iter().map(|&x| x.min(top)).collect();
-        let level: Vec<i64> = put.iter().zip(behind).map(|(&x, &b)| if b == 0 { x } else { top }).collect();
+        let top = put_in.iter().copied().max().unwrap_or(0);
+        let level: Vec<i64> = put_in.iter().zip(behind).map(|(&x, &b)| if b == 0 { x } else { top }).collect();
         if level.iter().all(|&l| l == top) {
             return Ok(Before::default());
         }
-        let before = Before { put, level };
+        if put_in.iter().chain(folded).any(|&x| x < 0) {
+            return Err("what a player put in before the board can't be negative".into());
+        }
+        let before = Before { put: put_in.to_vec(), folded: folded.iter().map(|&x| x.min(top)).collect(), level };
+        // (What each put in is typed, or a pot divided by a page: 6.67 three times in a pot of 20.)
+        let left = before.main(pot);
         let lowest = before.level.iter().copied().min().unwrap_or(0);
-        if before.main(pot) + (0..n).map(|p| before.within(p, 0, 0, lowest)).sum::<i64>() < 0 {
-            return Err("the side pots made before the board are more than the pot".into());
+        if left < -(pot / 100).max(n as i64) || left + (0..n).map(|p| before.within(p, 0, 0, lowest)).sum::<i64>() + before.of_folded(0, lowest).0 < 0 {
+            return Err(format!("the players put in more before the board than is in the pot: {} and {pot}, in parts of a chip", pot - left));
         }
         Ok(before)
     }
@@ -93,15 +87,20 @@ impl Before {
         self.level.get(p).copied().unwrap_or(0)
     }
 
-    /// The chips of the pot that no player here put in, all the main pot's.
+    /// The chips of the pot that are in no layer: the main pot's.
     fn main(&self, pot: i64) -> i64 {
-        pot - self.put.iter().sum::<i64>()
+        pot - self.put.iter().chain(&self.folded).sum::<i64>()
     }
 
-    /// Player `p`'s chips between two levels, who put in `after` after the flop.
+    /// Player `p`'s chips between two levels, who put in `after` after the board.
     fn within(&self, p: usize, after: i64, from: i64, to: i64) -> i64 {
         let (put, level) = (self.put.get(p).copied().unwrap_or(0), self.level(p));
         (put.min(to) - from).max(0) + ((level + after).min(to) - level.max(from)).max(0)
+    }
+
+    /// The same of all who folded before the board, and how many of them have any there.
+    fn of_folded(&self, from: i64, to: i64) -> (i64, usize) {
+        self.folded.iter().map(|&x| x.min(to) - from).filter(|&x| x > 0).fold((0, 0), |(sum, k), x| (sum + x, k + 1))
     }
 }
 
@@ -158,10 +157,9 @@ impl PayoffModel {
     /// The payoffs of a hand with each player's baseline worked out: the stack behind under chip EV (in the
     /// caller's chips: `chip` units each, [`super::tree::TreeConfig::chip`]), and under any other valuation the player's lowest value when the hand is checked down (they
     /// win nothing). One rule for every model, whatever a value holds (bounties, prizes already locked up, later hands).
-    /// `put_in`: by player, chips put into the pot before the board ([`Before`]; all 0 where everybody can win all of it).
-    pub fn new(value: Arc<dyn EndValue>, seat: Vec<usize>, behind: Vec<i64>, pot: i64, put_in: &[i64], rake: Option<RakeRule>, chip: i64) -> Result<PayoffModel, String> {
+    /// `before`: who can win which part of the pot (default: everybody all of it).
+    pub fn new(value: Arc<dyn EndValue>, seat: Vec<usize>, behind: Vec<i64>, pot: i64, before: Before, rake: Option<RakeRule>, chip: i64) -> Result<PayoffModel, String> {
         let n = seat.len();
-        let before = Before::of(put_in, &seat.iter().map(|&s| behind[s]).collect::<Vec<_>>(), pot)?;
         let mut model = PayoffModel { value, seat, behind, pot, before, rake, baseline: vec![0.0; n] };
         if model.value.chip_ev() {
             model.baseline = model.seat.iter().map(|&s| model.behind[s] as f64 / chip as f64).collect();
@@ -208,9 +206,11 @@ impl PayoffModel {
         // The uncalled part of the biggest investment goes back first.
         if let Some(top) = (0..seats).max_by_key(|&p| (invested[p], std::cmp::Reverse(p))) {
             let second = (0..seats).filter(|&p| p != top).map(|p| invested[p]).max().unwrap_or(0);
-            if invested[top] > second {
-                start_stacks[top] += invested[top] - second;
-                invested[top] = second;
+            // (Only what was bet after the board: chips of before are in the pot.)
+            let back = player[top].map_or(0, |p| (invested[top] - second).min(key.invested[p]));
+            if back > 0 {
+                start_stacks[top] += back;
+                invested[top] -= back;
             }
         }
         // A seat's chips between two levels.
@@ -244,7 +244,8 @@ impl PayoffModel {
             split |= ties > 1;
             let winners: Vec<usize> = order[i..i + ties].iter().map(|e| e.player).collect();
             let mut pot = if i == 0 { self.before.main(self.pot) } else { 0 };
-            let mut contributors = 0;
+            let (of_folded, mut contributors) = self.before.of_folded(level, order[i].invested);
+            pot += of_folded;
             for p in 0..seats {
                 if (i == 0 && self.seat.contains(&p)) || invested[p] - level > 0 {
                     pot += within(p, &invested, level, order[i].invested);
@@ -383,7 +384,7 @@ mod tests {
     /// The final stacks, who is out and the rake with `put_in` before the board, everybody ranked by `hands` (0: folded).
     fn ends(put_in: &[i64], behind: &[i64], pot: i64, rake: Option<RakeRule>, after: &[i64], hands: &[u32]) -> (Vec<i64>, Vec<Option<Vec<usize>>>, i64) {
         let n = behind.len();
-        let before = Before::of(put_in, behind, pot).unwrap();
+        let before = Before::of(put_in, &[], behind, pot).unwrap();
         let model = PayoffModel { value: Arc::new(Contestants), seat: (0..n).collect(), behind: behind.to_vec(), pot, before, rake, baseline: vec![0.0; n] };
         let strength: Vec<Option<u32>> = hands.iter().map(|&h| (h > 0).then_some(h)).collect();
         let (end, raked) = model.end_state(&EndKey { invested: after.to_vec(), folded: hands.iter().map(|&h| h == 0).collect() }, &strength);
@@ -418,18 +419,38 @@ mod tests {
         assert_eq!(four([1, 2, 0, 3], [0; 4]).0, [0, 0, 8, 139]);
     }
 
-    /// One player's chips above everybody else's are an ante, in the main pot; equal amounts, or nobody all-in, are one pot; what cannot be is refused.
+    /// Chips that nobody told of are in the main pot (the ante the big blind paid); a folded player's above a short one's are not; equal amounts, or
+    /// nobody all-in, are one pot; what cannot be is refused.
     #[test]
-    fn an_ante_is_in_the_main_pot() {
-        assert_eq!(ends(&[6, 6, 7], &[0, 50, 50], 19, None, &[0; 3], &[3, 2, 1]).0, [19, 50, 50]);
-        assert_eq!(ends(&[12, 6, 14], &[50, 0, 50], 32, None, &[0; 3], &[2, 3, 1]).0, [62, 20, 50]);
-        // The short one's own: all-in with more than anybody, for the whole pot.
-        assert_eq!(ends(&[6, 9, 6], &[50, 0, 50], 21, None, &[0; 3], &[2, 3, 1]).0, [50, 21, 50]);
-        for (put_in, behind) in [([12, 6, 12], [50, 1, 50]), ([10, 10, 10], [50, 0, 50]), ([10, 10, 11], [50, 0, 50]), ([5, 10, 10], [50, 0, 50])] {
-            assert_eq!(Before::of(&put_in, &behind, 31).unwrap(), Before::default(), "{put_in:?} {behind:?}");
+    fn dead_chips_are_in_the_main_pot() {
+        // (6 x 3 and 2 dead.)
+        assert_eq!(ends(&[12, 6, 12], &[50, 0, 50], 32, None, &[0; 3], &[2, 3, 1]).0, [62, 20, 50]);
+        // All-in for 1 with an ante of 5 in the pot: 3 and 5.
+        assert_eq!(ends(&[5, 1, 5], &[50, 0, 50], 16, None, &[0; 3], &[2, 3, 1]).0, [58, 8, 50]);
+        // A folded blind of 5: 1 of it is the short player's to win.
+        let before = Before::of(&[10, 1, 10], &[5], &[50, 0, 50], 26).unwrap();
+        let model = PayoffModel { value: Arc::new(Contestants), seat: vec![0, 1, 2], behind: vec![50, 0, 50], pot: 26, before, rake: None, baseline: vec![0.0; 3] };
+        let (end, _) = model.end_state(&EndKey { invested: vec![0; 3], folded: vec![false; 3] }, &[Some(2), Some(3), Some(1)]);
+        assert_eq!(end.stacks, [72, 4, 50]);
+        for (put_in, behind) in [([12, 6, 12], [50, 1, 50]), ([10, 10, 10], [50, 0, 50]), ([5, 10, 10], [50, 0, 50])] {
+            assert_eq!(Before::of(&put_in, &[], &behind, 31).unwrap(), Before::default(), "{put_in:?} {behind:?}");
         }
-        assert!(Before::of(&[12, 6, 12], &[50, 0, 50], 20).unwrap_err().contains("more before the board"));
-        assert!(Before::of(&[-1, 6, 12], &[50, 0, 50], 20).is_err());
+        assert!(Before::of(&[12, 6, 12], &[], &[50, 0, 50], 20).unwrap_err().contains("more before the board"));
+        assert!(Before::of(&[-1, 6, 12], &[], &[50, 0, 50], 20).is_err());
+    }
+
+    /// B is all-in before the board, C on the flop, D on the river, A covers: a main pot and three side pots, each with its own players.
+    #[test]
+    fn all_ins_before_and_after_the_board_stack() {
+        let hand = |hands: [u32; 4]| ends(&[10, 4, 10, 10], &[90, 0, 5, 30], 36, None, &[40, 0, 5, 30], &hands).0;
+        // 4 x 4 + 2 dead = 18; 3 x 6 + 3 x 5 = 33; 2 x 25 = 50; A's last 10 go back.
+        assert_eq!(hand([1, 4, 3, 2]), [60, 18, 33, 50]);
+        assert_eq!(hand([1, 2, 4, 3]), [60, 0, 51, 50]);
+        assert_eq!(hand([4, 3, 2, 1]), [161, 0, 0, 0]);
+        // A bets all-in and C and D fold: the side pot is A's, B shows down for the main pot.
+        assert_eq!(ends(&[10, 4, 10, 10], &[90, 0, 5, 30], 36, None, &[90, 0, 0, 0], &[1, 4, 0, 0]).0, [108, 18, 5, 30]);
+        // Short and middle tie for the main pot, middle and big play the next one.
+        assert_eq!(hand([1, 3, 3, 2]), [60, 9, 42, 50]);
     }
 
     /// Every pot is raked, the main pot first, up to the hand's cap.
@@ -462,7 +483,7 @@ mod tests {
             let after: Vec<i64> = behind.iter().map(|&b| b.min(bet)).collect();
             let pot = put.iter().sum::<i64>() + 60 * roll(3) as i64;
             let hands: Vec<u32> = (0..n).map(|_| 1 + roll(4) as u32).collect();
-            let top = { let mut s = put.clone(); s.sort_unstable(); s[n - 2] };
+            let top = put.iter().copied().max().unwrap();
             let all_in = behind.contains(&0);
             let mut want: Vec<i64> = (0..n).map(|p| behind[p] - after[p]).collect();
             let mut give = |chips: i64, can: &dyn Fn(usize) -> bool| {
@@ -484,7 +505,7 @@ mod tests {
             }
             let (got, _, _) = ends(&put, &behind, pot, None, &after, &hands);
             assert_eq!(got, want, "put in {put:?} of {pot}, behind {behind:?}, after {after:?}, hands {hands:?}");
-            layered += (Before::of(&put, &behind, pot).unwrap() != Before::default()) as u32;
+            layered += (Before::of(&put, &[], &behind, pot).unwrap() != Before::default()) as u32;
         }
         assert!(layered > 5_000, "{layered}");
     }
