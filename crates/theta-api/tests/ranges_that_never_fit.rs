@@ -67,7 +67,12 @@ fn ranges_that_never_fit_are_refused_by_all_three() {
     }
     theta_api::call("nash", &with(hand, json!({"save": file}))).unwrap();
     assert_refused("line_stats", theta_api::call("line_stats", &json!({"path": file, "node": line(6), "hands": 1000, "threads": 2})), ["LJ", "HJ", "CO"]);
-    assert_refused("hand_histories", theta_api::call("hand_histories", &json!({"path": file, "from": line(6), "hands": 10})), ["LJ", "HJ", "CO"]);
+    // An archive that was there is kept when no new one comes.
+    let archive = dir.file("hands.zip");
+    std::fs::write(&archive, "an older one").unwrap();
+    let histories = json!({"path": file, "from": line(6), "hands": 10, "output": archive});
+    assert_refused("hand_histories", theta_api::call("hand_histories", &histories), ["LJ", "HJ", "CO"]);
+    assert_eq!(std::fs::read_to_string(&archive).unwrap(), "an older one");
     assert!(begun.elapsed() < Duration::from_secs(60), "{:?}", begun.elapsed());
 }
 

@@ -12,7 +12,7 @@
 
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// Called with the progress of the work, a JSON object (the operation decides its fields).
@@ -23,6 +23,13 @@ pub struct Control {
     /// Set it to stop the work at its next check.
     pub cancel: Arc<AtomicBool>,
     pub progress: Option<ProgressFn>,
+}
+
+impl Control {
+    /// Whether the work was told to stop, as a question a sampler can keep and ask from any thread.
+    pub fn stopped(self) -> Arc<dyn Fn() -> bool + Send + Sync> {
+        Arc::new(move || self.cancel.load(Ordering::Relaxed))
+    }
 }
 
 thread_local! {
@@ -51,7 +58,6 @@ pub fn current() -> Option<Control> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::Ordering;
 
     #[test]
     fn installed_and_restored() {

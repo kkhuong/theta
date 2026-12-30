@@ -135,3 +135,30 @@ fn archive() {
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(&bytes[..2], b"PK");
 }
+
+/// The archive's path is a person's choice: a folder is refused before a hand is played, a link is written through.
+#[test]
+fn archive_where_something_is() {
+    let dir = TempDir::new("selfplay-there");
+    let call = |output: &std::path::Path| {
+        theta_api::call("hand_histories", &json!({"path": fixture("mc_hu_simple_tree.hrcz").to_str().unwrap(), "hands": 5, "output": output.to_str().unwrap()}))
+    };
+    let folder = dir.join("folder");
+    std::fs::create_dir(&folder).unwrap();
+    let error = call(&folder).err().unwrap();
+    assert!(error.contains("is a folder") && error.contains("folder: "), "{error}");
+    let named = dir.join("named.zip");
+    std::fs::write(&named, "an older one").unwrap();
+    #[cfg(unix)]
+    let output = {
+        let link = dir.join("link.zip");
+        std::os::unix::fs::symlink(&named, &link).unwrap();
+        link
+    };
+    #[cfg(not(unix))]
+    let output = named.clone();
+    call(&output).unwrap();
+    assert_eq!(&std::fs::read(&named).unwrap()[..2], b"PK");
+    #[cfg(unix)]
+    assert!(std::fs::symlink_metadata(&output).unwrap().file_type().is_symlink());
+}
