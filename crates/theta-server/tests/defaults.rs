@@ -18,6 +18,9 @@ fn the_apps_defaults_are_the_solvers() {
     let all = theta_api::operations();
     let schema = |op: &str| all.iter().find(|o| o.name == op).unwrap_or_else(|| panic!("no operation {op}")).input_schema["properties"].clone();
     let of = |op: &str, arg: &str| schema(op)[arg]["default"].clone();
+    // (The operation lists a short form of its schema; the whole one says every default.)
+    let whole = theta_api::postflop::multiway::schema();
+    let multiway = |arg: &str| whole["properties"][arg]["default"].clone();
     let nash = |part: &str, kind: &str, arg: &str| {
         let s = schema("nash");
         s[part]["oneOf"].as_array().unwrap().iter().find(|v| v["properties"]["type"]["const"] == kind).unwrap()["properties"][arg]["default"].clone()
@@ -31,8 +34,8 @@ fn the_apps_defaults_are_the_solvers() {
         "flopIterations": mode::default_max_iterations(3), "laterIterations": mode::default_max_iterations(4),
         "reportAccuracy": theta_study::postflop::REPORT_ACCURACY_PCT,
         "sizes": {"bet": TODAY.bet, "raise": TODAY.raise, "cap": TODAY.cap},
-        "multiway": {"iterations": of("postflop_solve_multiway", "iterations"), "accuracy": of("postflop_solve_multiway", "target_exploitability"),
-                     "cap": of("postflop_solve_multiway", "cap"), "roundTo": of("postflop_solve_multiway", "round_to")},
+        "multiway": {"iterations": multiway("iterations"), "accuracy": multiway("target_exploitability"),
+                     "cap": multiway("cap"), "roundTo": multiway("round_to")},
         "review": {"pushBb": of("my_hands", "max_push_bb"), "flops": of("my_hands", "max_postflop"), "accuracy": of("my_hands", "accuracy"),
                    "iterations": of("my_hands", "max_iterations")},
     });
