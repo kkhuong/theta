@@ -70,7 +70,7 @@ it was wrong in 24 of 24 spots, by up to 19 chips of EV; Theta's answer lost a p
 | `side`, after the fix | 24 | 0 | 0.0003 chips | 0.0003 chips |
 
 Monte Carlo EVs carry Theta's own sampling noise: about 0.02 bb at a million deals, less with more deals.
-In `nine` two tables (seeds 11 and 15, progressive bounties) are marked BAD by the EV at a million deals, not by a pot. With 16 million deals seed 11 goes from 0.397 to 0.081 (noise); seed 15 is being run.
+In `nine` two tables (seeds 11 and 15, progressive bounties) are marked BAD by the EV at a million deals, not by a pot. With 16 million deals seed 11 goes from 0.397 to 0.081 and seed 15 from 0.316 to 0.051: sampling noise.
 
 Time on 4 shared cores, two spots at once: 100 rivers 4 minutes, 100 turns 24 minutes, 100 `short` 10 minutes, one `nine` 1 to 4 minutes (one at a time: it uses every core); `pre` was not timed.
 
