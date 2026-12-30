@@ -19,8 +19,9 @@
 
 use super::{bounds, Batch, Precision, LANES, TAB_CUM, TAB_TRIPLE};
 use cubecl::prelude::*;
-use theta_runtime::cubecl_device::{device, device_error, CubeBuf, DeviceInfo};
+use theta_runtime::cubecl_device::{device, device_error, no_panic, CubeBuf, DeviceInfo};
 use theta_runtime::cubecl_memory;
+use theta_runtime::gpu_fault::DeviceError;
 
 /// A number: `hi` alone (f64), or the unevaluated sum `hi + lo` (double-float).
 #[derive(CubeType, Clone, Copy)]
@@ -843,21 +844,6 @@ fn values<F: Float>(
     }
 }
 
-/// Runs a closure, a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
-fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let msg = p
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default();
-        Err(format!(
-            "CubeCL: the runtime panicked ({})",
-            msg.lines().next().unwrap_or("no message")
-        ))
-    })
-}
-
 /// The CubeCL device with one mode's tables on it.
 pub struct CubeclBackend {
     client: Client,
@@ -935,7 +921,7 @@ impl super::Backend for CubeclBackend {
         tables: &super::Tables,
         batch: &Batch,
         rounds: &[super::Round],
-    ) -> Result<(), String> {
+    ) -> Result<(), DeviceError> {
         let started = self.home.clone().on_its_stream(|| no_panic(|| {
             if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
                 self.tab = Some((
@@ -952,7 +938,7 @@ impl super::Backend for CubeclBackend {
         Ok(())
     }
 
-    fn finish(&mut self) -> Result<Vec<f64>, String> {
+    fn finish(&mut self) -> Result<Vec<f64>, DeviceError> {
         let s = self.started.pop_front().ok_or("no FGS batch was started")?;
         let words = self.home.on_its_stream(|| no_panic(|| {
             let mut buffers = vec![("out", &s.out, s.numbers * 2)];
@@ -991,7 +977,7 @@ impl CubeclBackend {
         tables: &super::Tables,
         batch: &Batch,
         rounds: &[super::Round],
-    ) -> Result<Started, String> {
+    ) -> Result<Started, DeviceError> {
         let admitted = bounds::admit(tables, batch, rounds)?;
         let need = admitted.need;
         let c = &self.client;
@@ -1308,6 +1294,7 @@ impl CubeclBackend {
                 all,
             ))
         })
+        .map_err(String::from)
     }
 
     /// The kernels' arithmetic: 0 f64, 1 double-float with a fused multiply-add, 2 double-float without.
@@ -1362,7 +1349,7 @@ mod tests {
         for what in ["out", "thr", "avg", "answer", "list", "count"] {
             let e = run(Some(what)).unwrap_err();
             assert!(
-                theta_runtime::gpu_fault::is_past_end(&e) && e.contains(&format!("`{what}`")),
+                matches!(&e, DeviceError::PastEnd(said) if said.contains(&format!("`{what}`"))),
                 "{what}: {e}"
             );
         }

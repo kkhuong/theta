@@ -261,19 +261,42 @@ impl<'a> IntoIterator for &'a BoardCards {
     }
 }
 
+/// Why a text is no board, each with its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoBoard {
+    /// Every card can be read and one is there twice.
+    Twice(String),
+    Unread(String),
+}
+
+impl std::fmt::Display for NoBoard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (NoBoard::Twice(e) | NoBoard::Unread(e)) = self;
+        f.write_str(e)
+    }
+}
+
+impl From<NoBoard> for String {
+    fn from(e: NoBoard) -> String {
+        let (NoBoard::Twice(e) | NoBoard::Unread(e)) = e;
+        e
+    }
+}
+
 /// Parse a board such as `Ks7h2d`, `Ks 7h 2d` or `Ks,7h,2d` (hiros-rs; any number of cards, no repeats).
-pub fn parse_board(s: &str) -> Result<Vec<Card>, String> {
+pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
+    let bad = || NoBoard::Unread(format!("bad board '{s}'"));
     let compact: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
     if compact.len() % 2 != 0 {
-        return Err(format!("bad board '{s}'"));
+        return Err(bad());
     }
     let mut out = Vec::new();
     for i in (0..compact.len()).step_by(2) {
         // (None: half of a letter that is not ASCII.)
-        let card = compact.get(i..i + 2).ok_or_else(|| format!("bad board '{s}'"))?;
-        let c = parse_card(card).ok_or_else(|| format!("bad card '{card}'"))?;
+        let card = compact.get(i..i + 2).ok_or_else(bad)?;
+        let c = parse_card(card).ok_or_else(|| NoBoard::Unread(format!("bad card '{card}'")))?;
         if out.contains(&c) {
-            return Err(format!("duplicate card {}", card_str(c)));
+            return Err(NoBoard::Twice(format!("duplicate card {}", card_str(c))));
         }
         out.push(c);
     }

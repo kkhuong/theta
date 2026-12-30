@@ -37,26 +37,75 @@ pub const GUARD: usize = 64;
 pub const GUARD_WORD: u32 = 0x5AFE_C0DE;
 
 /// Checks the guard words behind the buffer `what` after a launch.
-pub fn guard_holds(guard: &[u32], what: &str) -> Result<(), String> {
+pub fn guard_holds(guard: &[u32], what: &str) -> Result<(), DeviceError> {
     if guard.len() == GUARD && guard.iter().all(|&w| w == GUARD_WORD) {
         return Ok(());
     }
-    Err(format!("{PAST_END} `{what}`"))
+    Err(DeviceError::PastEnd(format!(
+        "the kernel wrote past the end of its buffer `{what}`"
+    )))
 }
 
-const PAST_END: &str = "the kernel wrote past the end of its buffer";
-
-/// Whether an error is [`guard_holds`]'s: the device ran the work and did something else with it, which trying again does not cure.
-pub fn is_past_end(error: &str) -> bool {
-    error.contains(PAST_END)
+/// Why a device gave no answer, told apart where a caller goes on differently; each with its text. A function that only passes it on may
+/// give a `String`: `?` makes one of it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DeviceError {
+    /// The device has no room ([`DeviceError::no_memory`]): it passes when others give theirs back.
+    NoMemory(String),
+    /// [`guard_holds`]: the device ran the work and did something else with it, which trying again does not cure.
+    PastEnd(String),
+    /// Anything else: lost, refused, a panic of its runtime.
+    Other(String),
 }
 
-/// The words for a device without room (`cubecl_device::device_error`).
+/// The words for a device without room.
 pub const NO_MEMORY: &str = "not enough memory on the GPU";
 
-/// Whether an error is the device's lack of memory: it passes when others give theirs back.
-pub fn is_no_memory(error: &str) -> bool {
-    error.contains(NO_MEMORY)
+impl DeviceError {
+    /// `said`: the device's own words.
+    pub fn no_memory(said: &str) -> DeviceError {
+        DeviceError::NoMemory(format!("CubeCL: {NO_MEMORY} ({said})"))
+    }
+
+    /// The same error with `more` behind its text.
+    pub fn and(self, more: &str) -> DeviceError {
+        match self {
+            DeviceError::NoMemory(e) => DeviceError::NoMemory(e + more),
+            DeviceError::PastEnd(e) => DeviceError::PastEnd(e + more),
+            DeviceError::Other(e) => DeviceError::Other(e + more),
+        }
+    }
+}
+
+impl std::fmt::Display for DeviceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (DeviceError::NoMemory(e) | DeviceError::PastEnd(e) | DeviceError::Other(e)) = self;
+        f.write_str(e)
+    }
+}
+
+impl From<String> for DeviceError {
+    fn from(e: String) -> DeviceError {
+        DeviceError::Other(e)
+    }
+}
+
+impl From<&str> for DeviceError {
+    fn from(e: &str) -> DeviceError {
+        DeviceError::Other(e.into())
+    }
+}
+
+impl From<DeviceError> for String {
+    fn from(e: DeviceError) -> String {
+        let (DeviceError::NoMemory(e) | DeviceError::PastEnd(e) | DeviceError::Other(e)) = e;
+        e
+    }
+}
+
+/// Whether the note of a run that ended on the CPU says that the GPU had no memory: an answer's JSON has the text only.
+pub fn says_no_memory(note: &str) -> bool {
+    note.contains(NO_MEMORY)
 }
 
 /// How an injected step fails.

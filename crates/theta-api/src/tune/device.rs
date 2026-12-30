@@ -198,7 +198,7 @@ fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool,
 /// The GPU's error, where a run that asked for it ended on the CPU for one: it broke, or had no memory. (A tree the kernel does not take is a
 /// refusal: the CPU's for good.)
 fn gpu_failure(ran: &Value) -> Option<String> {
-    let note = ran["note"].as_str().filter(|n| theta_runtime::gpu_fault::is_no_memory(n));
+    let note = ran["note"].as_str().filter(|n| theta_runtime::gpu_fault::says_no_memory(n));
     ran["failure"].as_str().or(note).map(String::from)
 }
 

@@ -2504,13 +2504,29 @@ pub fn number_decisions(root: &mut Node) {
     go(root, &mut 0);
 }
 
+/// Why a path names no node, each with its text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NoNode {
+    /// It is no path: it does not start at the root.
+    NotAPath(String),
+    /// The tree has no such child on the way.
+    Missing(String),
+}
+
+impl From<NoNode> for String {
+    fn from(e: NoNode) -> String {
+        let (NoNode::NotAPath(e) | NoNode::Missing(e)) = e;
+        e
+    }
+}
+
 /// Follow a node path such as `r:0:c:b50:2c:c`. Tokens after `r:0` are `f`, `c`,
 /// `bN`, and dealt cards. `bN` is the larger of the two chip shorts on the child.
-pub fn find<'n>(root: &'n Node, path: &str) -> Result<&'n Node, String> {
-    let toks = path_tokens(path)?;
+pub fn find<'n>(root: &'n Node, path: &str) -> Result<&'n Node, NoNode> {
+    let toks = path_tokens(path).map_err(NoNode::NotAPath)?;
     let mut n = root;
     for t in toks {
-        n = step(n, &t).ok_or_else(|| missing(n, &t, path))?;
+        n = step(n, &t).ok_or_else(|| NoNode::Missing(missing(n, &t, path)))?;
     }
     Ok(n)
 }

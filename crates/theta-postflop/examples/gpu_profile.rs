@@ -129,7 +129,7 @@ fn rotated(g: &mut Game, spot: &str, mode: &str, kernels: &[(String, Option<usiz
             let mut s = match CubeclSolver::with_variant(device().unwrap().0, g, *units, *v) {
                 Ok(s) => s,
                 Err(e) => {
-                    info[k] = format!("\"error\":\"{}\"", e.replace('"', "'"));
+                    info[k] = format!("\"error\":\"{}\"", e.to_string().replace('"', "'"));
                     continue;
                 }
             };

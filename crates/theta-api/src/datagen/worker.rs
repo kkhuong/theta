@@ -10,7 +10,7 @@
 
 use super::blocks::{Blocks, Slot};
 use super::form::Spot;
-use super::hub::Store;
+use super::hub::{Store, StoreError};
 use super::mixes::Mix;
 use super::record::{self, Expect, Record};
 use super::shard::{self, ShardName};
@@ -102,7 +102,7 @@ pub struct Status {
     pub uploaded_shards_run: u64,
     pub pending_shards: u64,
     #[serde(default)]
-    /// A short code ([`error_code`]): this file is uploaded, so no text of an error, which can hold paths of the machine.
+    /// A short code ([`StoreError::code`]): this file is uploaded, so no text of an error, which can hold paths of the machine.
     pub last_error: Option<String>,
     /// What this machine costs per hour (US dollars; from THETA_DATAGEN_USD_PER_HOUR, set by runpod.sh from the pod's
     /// price) and what this run has cost so far (rate x run time): the fleet page shows spend and cost per 1,000
@@ -111,17 +111,6 @@ pub struct Status {
     pub usd_per_hour: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd_run: Option<f64>,
-}
-
-/// What the status file says of an error: the step and, from a server, its HTTP status ("upload-http-503"). The text itself goes
-/// to the worker's own output only.
-pub fn error_code(step: &str, e: &str) -> String {
-    let http = e.split("HTTP ").nth(1).map(|x| x.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).filter(|x| x.len() == 3);
-    match http {
-        Some(status) => format!("{step}-http-{status}"),
-        None if e.contains("refused before upload") => format!("{step}-refused"),
-        None => format!("{step}-failed"),
-    }
 }
 
 /// A run's cost so far: rate x seconds / 3,600, in dollars rounded to a cent tenth.
@@ -181,13 +170,13 @@ struct Run<'a> {
 const FAULTS_IN_A_ROW: u32 = 3;
 
 /// Why the loop ended early: the step (for the status file) and the whole text (for this machine).
-type Early = (&'static str, String);
+type Early = (&'static str, StoreError);
 
 impl Run<'_> {
     /// An error the run goes on after: its text here, its code in the status file.
-    fn note(&mut self, step: &str, what: &str, e: &str) {
+    fn note(&mut self, step: &str, what: &str, e: &StoreError) {
         eprintln!("datagen: {what}: {e}");
-        self.status.last_error = Some(error_code(step, e));
+        self.status.last_error = Some(e.code(step));
     }
 
     fn partial(&self) -> PathBuf {
@@ -234,15 +223,16 @@ impl Run<'_> {
     }
 
     /// Uploads every ready shard (each with the status file), oldest first; a failure leaves them for later.
-    fn upload_ready(&mut self) -> Result<(), String> {
+    fn upload_ready(&mut self) -> Result<(), StoreError> {
         for name in ready_shards(&self.ready(), self.o, &self.mix.tags.path()) {
             let local = self.ready().join(name.file());
             // Validate the header and every record once more before it leaves the machine.
             let expect = self.expect();
+            let refused = |r: record::Refusal| StoreError::Refused(format!("{}: refused before upload: {r}", name.file()));
             let (header, lines) = (shard::read_header(&local)?, shard::read_lines(&local)?);
-            record::check_shard(header.as_ref(), Some(&name), self.mixes, &expect).and_then(|_| record::check_lines(header.as_ref(), &lines)).map_err(|r| format!("{}: refused before upload: {r}", name.file()))?;
+            record::check_shard(header.as_ref(), Some(&name), self.mixes, &expect).and_then(|_| record::check_lines(header.as_ref(), &lines)).map_err(refused)?;
             for line in lines {
-                record::validate_line(&line, self.mixes, self.blocks, &expect).map_err(|r| format!("{}: refused before upload: {r}", name.file()))?;
+                record::validate_line(&line, self.mixes, self.blocks, &expect).map_err(refused)?;
             }
             self.write_status()?;
             let files = vec![(name.path(), local.clone()), (format!("status/{}", self.status_name()), self.status_local())];
@@ -254,14 +244,14 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn upload_status(&mut self) -> Result<(), String> {
+    fn upload_status(&mut self) -> Result<(), StoreError> {
         self.write_status()?;
         let files = vec![(format!("status/{}", self.status_name()), self.status_local())];
         self.store.commit(&files, &format!("datagen: status {}", self.status_name()))
     }
 
     /// A STOP for every worker or for this block and slot, locally or (with `remote`) in the dataset.
-    fn stop_requested(&self, remote: bool) -> Result<bool, String> {
+    fn stop_requested(&self, remote: bool) -> Result<bool, StoreError> {
         let mine = format!("STOP-{}-{}", self.o.block, self.o.slot);
         let local = self.o.work.join("control");
         if local.join("STOP").exists() || local.join(&mine).exists() {
@@ -427,30 +417,31 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             run.status.state = state.into();
             None
         }
-        (Err((step, e)), closed) => Some((step, closed.err().map_or(e.clone(), |c| format!("{e}; and the open shard could not be closed: {c}")))),
-        (Ok(_), Err(e)) => Some(("write", e)),
+        (Err((step, e)), closed) => Some((step, closed.err().map_or(e.clone(), |c| format!("{e}; and the open shard could not be closed: {c}").into()))),
+        (Ok(_), Err(e)) => Some(("write", e.into())),
     };
     if let Some((step, e)) = &early {
         run.status.state = "error".into();
-        run.status.last_error = Some(error_code(step, e));
+        run.status.last_error = Some(e.code(step));
     }
     let upload = run.upload_ready().and_then(|_| run.upload_status());
     if let Err(e) = &upload {
         run.status.state = "error".into();
         if early.is_none() {
-            run.status.last_error = Some(error_code("upload", e));
+            run.status.last_error = Some(e.code("upload"));
         }
         run.write_status().ok();
     }
     if let Some((_, e)) = early {
         return Err(match upload {
-            Ok(()) => e,
+            Ok(()) => e.into(),
             Err(u) => format!("{e}; and the finished shards wait here, their upload failed: {u}"),
         });
     }
     let pending = ready_shards(&run.ready(), o, &run.mix.tags.path()).len() as u64;
     let summary = Summary { state: run.status.state.clone(), made, skipped: run.status.skipped_run, errors: run.status.errors_run, uploaded: run.uploaded.clone(), resumed_from, pending };
-    upload.map(|_| summary)
+    upload?;
+    Ok(summary)
 }
 
 /// The worker's loop: number by number until the block is done, a STOP, the limit, or an error (`i`: the next index of the slot).
@@ -500,7 +491,7 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
             }
         };
         faults = if fault { faults + 1 } else { 0 };
-        let broken = (faults >= FAULTS_IN_A_ROW).then(|| ("solver", format!("{faults} spots in a row failed by the program's own fault, the last one {n}")));
+        let broken = (faults >= FAULTS_IN_A_ROW).then(|| ("solver", format!("{faults} spots in a row failed by the program's own fault, the last one {n}").into()));
         let Some(rec) = rec else {
             run.status.skipped_run += 1;
             *run.status.skipped_by_reason.entry("no spot".into()).or_default() += 1;
@@ -519,8 +510,8 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
             *run.status.skipped_by_reason.entry(reason).or_default() += 1;
         }
         *run.status.device_by_region.entry(region(&rec)).or_default().entry(rec.device.clone()).or_default() += 1;
-        let line = record::to_line(&rec).map_err(|e| ("write", e))?;
-        shard::append_line(&partial, &line).map_err(|e| ("write", format!("{}: {e}", partial.display())))?;
+        let line = record::to_line(&rec).map_err(|e| ("write", e.into()))?;
+        shard::append_line(&partial, &line).map_err(|e| ("write", format!("{}: {e}", partial.display()).into()))?;
         *made += 1;
         run.status.done_run += 1;
         if let Some(b) = broken {
@@ -528,7 +519,7 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
         }
         let size = std::fs::metadata(&partial).map(|m| m.len()).unwrap_or(0);
         if size >= o.shard_bytes || now() - shard_started >= o.shard_seconds {
-            run.close_partial().map_err(|e| ("write", e))?;
+            run.close_partial().map_err(|e| ("write", e.into()))?;
             shard_started = now();
             match run.upload_ready() {
                 Ok(()) => last_upload = now(),
@@ -540,7 +531,7 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
         }
         if now() - last_status >= o.status_seconds {
             last_status = now();
-            run.write_status().map_err(|e| ("write", e))?;
+            run.write_status().map_err(|e| ("write", e.into()))?;
         }
         if now() - last_upload >= o.status_upload_seconds {
             last_upload = now();

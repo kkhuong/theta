@@ -27,7 +27,7 @@ use objc2_metal::{
     MTLComputeCommandEncoder, MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice,
     MTLLibrary, MTLResourceOptions, MTLSize,
 };
-use theta_runtime::gpu_fault::{guard_holds, GUARD, GUARD_WORD};
+use theta_runtime::gpu_fault::{guard_holds, DeviceError, GUARD, GUARD_WORD};
 use theta_runtime::metal_submit::{command_buffer, commit};
 
 use super::{
@@ -173,7 +173,7 @@ fn dispatch(enc: &ProtocolObject<dyn MTLComputeCommandEncoder>, pipe: &Pipeline,
 }
 
 /// The `len` words of a [`MetalBackend::guarded`] buffer once the commands that wrote it are over; an error if one wrote past them.
-fn read_guarded<'b>(b: &'b mut Buffer, len: usize, what: &str) -> Result<&'b [u32], String> {
+fn read_guarded<'b>(b: &'b mut Buffer, len: usize, what: &str) -> Result<&'b [u32], DeviceError> {
     // SAFETY: called after every command that writes `b` was waited for and succeeded; no other command uses it.
     let (words, guard) = unsafe { view(b, len + GUARD) }.split_at(len);
     guard_holds(guard, what)?;
@@ -193,7 +193,12 @@ impl Backend for MetalBackend {
     }
 
     /// Solves the batch at once: with unified memory there is no upload to hide behind the work.
-    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
+    fn start(
+        &mut self,
+        tables: &Tables,
+        batch: &Batch,
+        rounds: &[Round],
+    ) -> Result<(), DeviceError> {
         let admitted = bounds::admit(tables, batch, rounds)?;
         let need = admitted.need;
         if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
@@ -294,7 +299,7 @@ impl Backend for MetalBackend {
         Ok(())
     }
 
-    fn finish(&mut self) -> Result<Vec<f64>, String> {
+    fn finish(&mut self) -> Result<Vec<f64>, DeviceError> {
         self.done
             .pop_front()
             .ok_or_else(|| "no FGS batch was started".into())

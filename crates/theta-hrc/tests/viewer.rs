@@ -177,3 +177,45 @@ fn reads_the_older_index() {
         .unwrap()
         .contains("Invalid save format"));
 }
+
+/// `idx.dat` is there but compressed: no single node can be read, and the older name is not tried. Without either, the format is not HRC's.
+#[test]
+fn a_compressed_index_is_named_and_a_missing_one_is_no_save() {
+    use std::io::Write;
+    let open = |entries: &[(&str, zip::CompressionMethod)]| {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, how) in entries {
+            zip.start_file(
+                *name,
+                zip::write::SimpleFileOptions::default().compression_method(*how),
+            )
+            .unwrap();
+            zip.write_all(b"{}").unwrap();
+        }
+        theta_hrc::viewer::Viewer::new(zip.finish().unwrap())
+            .err()
+            .unwrap()
+    };
+    let (stored, packed) = (
+        zip::CompressionMethod::Stored,
+        zip::CompressionMethod::Deflated,
+    );
+    let head = [("settings.json", stored), ("state.json", stored)];
+    let compressed = |name: &str| {
+        format!(
+            "{name} is compressed; HRC stores it as it is, and so it must be to read single nodes"
+        )
+    };
+    assert_eq!(
+        open(&[head[0], head[1], ("idx.dat", packed), ("index.dat", stored)]),
+        compressed("idx.dat")
+    );
+    assert_eq!(
+        open(&[head[0], head[1], ("index.dat", packed)]),
+        compressed("index.dat")
+    );
+    assert_eq!(
+        open(&head),
+        "Invalid save format: the file has neither idx.dat nor index.dat"
+    );
+}

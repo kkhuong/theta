@@ -27,6 +27,7 @@
 )]
 
 use super::*;
+use theta_runtime::gpu_fault::DeviceError;
 use theta_runtime::device::{Class, Context, Decision, Refusals, RunDevice};
 
 mod bounds;
@@ -256,9 +257,9 @@ pub(super) trait Backend: Send {
     fn name(&self) -> String;
     /// Uploads a batch and queues its work, without waiting for it where the device can (the next batch is then uploaded
     /// while this one is solved).
-    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String>;
+    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), DeviceError>;
     /// Every player's value of every hand of the oldest batch started, `[hand * n + player]`.
-    fn finish(&mut self) -> Result<Vec<f64>, String>;
+    fn finish(&mut self) -> Result<Vec<f64>, DeviceError>;
     /// Forgets the batches started (after a failure).
     fn clear(&mut self);
     /// Gives device memory that no buffer is in back: all of it, or what is over the little that may stay for the next solve.
@@ -272,7 +273,7 @@ pub(super) trait Backend: Send {
         tables: &Tables,
         batch: &Batch,
         rounds: &[Round],
-    ) -> Result<Vec<f64>, String> {
+    ) -> Result<Vec<f64>, DeviceError> {
         self.start(tables, batch, rounds)?;
         self.finish()
     }
@@ -284,7 +285,7 @@ static DEVICE: Mutex<Option<Box<dyn Backend>>> = Mutex::new(None);
 /// The process's device for FGS: kept, so that its tables and compiled kernels serve every later solve. A new one first has to
 /// pass [`self_check`]. One that computes something else is refused for good; one that could not run the check (out of memory while
 /// another program uses the card) is an error now and tried again by the next solve.
-fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>, String> {
+fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>, DeviceError> {
     static REFUSED: OnceLock<String> = OnceLock::new();
     let mut d = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
     checked_device(&mut d, &REFUSED, new_backend)?;
@@ -295,21 +296,21 @@ fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>,
 fn checked_device(
     device: &mut Option<Box<dyn Backend>>,
     refused: &OnceLock<String>,
-    make: impl FnOnce() -> Result<Box<dyn Backend>, String>,
-) -> Result<(), String> {
+    make: impl FnOnce() -> Result<Box<dyn Backend>, DeviceError>,
+) -> Result<(), DeviceError> {
     if let Some(why) = refused.get() {
-        return Err(why.clone());
+        return Err(why.clone().into());
     }
     if device.is_none() {
         let mut new = make()?;
         let mut checked = self_check(&mut *new);
-        if checked.as_ref().is_err_and(|e| theta_runtime::gpu_fault::is_no_memory(e)) {
+        if matches!(checked, Err(DeviceError::NoMemory(_))) {
             new.clear();
             new.give_back(true);
             checked = self_check(&mut *new);
         }
         if let Some(why) = checked? {
-            return Err(refused.get_or_init(|| why).clone());
+            return Err(refused.get_or_init(|| why).clone().into());
         }
         *device = Some(new);
     }
@@ -332,7 +333,7 @@ const HALF: Round = Round {
 /// reorder sums (the kernels hide them from it, `fixed`) and leave open how one is rounded, and double-float falls back to f32's
 /// seven digits, in silence, where either goes wrong. A fused average (NVIDIA's Vulkan driver did it) shows in one hand of many
 /// thousands, so the hands alone would let it pass: hence [`HALF`]. An error: the check could not run.
-fn self_check(device: &mut dyn Backend) -> Result<Option<String>, String> {
+fn self_check(device: &mut dyn Backend) -> Result<Option<String>, DeviceError> {
     const PLAYERS: usize = 4;
     const BB: i64 = 200_000;
     let table = tables(Compat::Fixed)?;
@@ -383,7 +384,7 @@ fn self_check(device: &mut dyn Backend) -> Result<Option<String>, String> {
         let got = match ran {
             Ok(got) => got,
             // Not a passing failure: a device that writes past its buffers is refused for good.
-            Err(e) if theta_runtime::gpu_fault::is_past_end(&e) => {
+            Err(e @ DeviceError::PastEnd(_)) => {
                 return Ok(Some(format!(
                     "{}: failed FGS's check ({what}: {e})",
                     device.name()
@@ -427,7 +428,7 @@ fn largest() -> Result<usize, String> {
 
 /// Native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else CubeCL (CUDA, Vulkan).
 #[allow(unreachable_code)]
-fn new_backend() -> Result<Box<dyn Backend>, String> {
+fn new_backend() -> Result<Box<dyn Backend>, DeviceError> {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     if !cfg!(feature = "gpu-cubecl")
         || theta_runtime::environment::GPU_KERNEL.get() != Some(theta_runtime::environment::GpuKernel::Cubecl)
@@ -463,7 +464,8 @@ fn built() -> bool {
 
 /// Whether this build and machine have a device for the kernel.
 pub fn ready() -> Result<(), String> {
-    backend().map(|_| ())
+    drop(backend()?);
+    Ok(())
 }
 
 /// The class of a calculation, for the tuned device table: `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>`.
@@ -835,7 +837,7 @@ impl Calculator {
         };
         let batches = (table, &rounds[..], batch_bytes);
         let mut done = self.solve_batches(run, &shapes, batches, depth, threads);
-        if done.as_ref().is_err_and(|e| theta_runtime::gpu_fault::is_no_memory(e)) && !self.stopped() {
+        if matches!(done, Err(DeviceError::NoMemory(_))) && !self.stopped() {
             {
                 let cache = self.cache[depth].lock().unwrap();
                 let left = |i: &&Item| !cache.contains_key(&Self::cache_key(&i.stacks, i.skip_sb, i.bounty.as_ref()));
@@ -844,7 +846,7 @@ impl Calculator {
             done = self.solve_batches(run, &shapes, batches, depth, threads);
         }
         if let Err(e) = done {
-            fail(e);
+            fail(e.into());
         }
         run.lock().wall += start.elapsed().as_secs_f64();
     }
@@ -858,9 +860,9 @@ impl Calculator {
         (table, rounds, batch_bytes): (&'static Tables, &[Round], usize),
         depth: usize,
         threads: usize,
-    ) -> Result<(), String> {
+    ) -> Result<(), DeviceError> {
         let failed = Mutex::new(None);
-        let fail = |why: String| {
+        let fail = |why: DeviceError| {
             failed.lock().unwrap().get_or_insert(why);
         };
         type Work<'w> = (&'w Shape, &'w [&'w Item], Vec<Group>);
@@ -916,7 +918,7 @@ impl Calculator {
                 // Up to two batches on the device.
                 let mut started: std::collections::VecDeque<(usize, &[&Item])> =
                     std::collections::VecDeque::new();
-                let go = || -> Result<(), String> {
+                let go = || -> Result<(), DeviceError> {
                     let mut left = receive.into_iter();
                     loop {
                         let next = left.next();
@@ -945,7 +947,7 @@ impl Calculator {
                 };
                 if let Err(e) = go() {
                     device.clear();
-                    if theta_runtime::gpu_fault::is_no_memory(&e) {
+                    if matches!(e, DeviceError::NoMemory(_)) {
                         device.give_back(true);
                     }
                     fail(e);

@@ -576,9 +576,17 @@ fn reach(class: &Class, (d, measured, source): &(Choice, String, Source)) -> Rea
     }
 }
 
+/// [`stand_in`]'s answer: the device, why, how far it reaches, and the tree it was timed on in words.
+struct StandIn {
+    choice: Choice,
+    why: String,
+    reach: Reach,
+    tree: String,
+}
+
 /// What the same tree without its nodelocks or marginal weights says of a class that was not raced at its size: the device, why (for the
 /// note), and how far it reaches; the first of the best reach.
-fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
+fn stand_in(class: &Class) -> Option<StandIn> {
     let (reach, c, (d, measured, source)) = class.plainer().into_iter().filter_map(|c| on_record(&c).map(|r| (reach(&c, &r), c, r))).min_by_key(|x| x.0)?;
     let locked = |c: &Class| c.extras.iter().any(|e| e == "locked");
     let without = match (locked(class) && !locked(&c), class.bunching != c.bunching) {
@@ -586,15 +594,16 @@ fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
         (true, false) => "nodelocks",
         _ => "bunching",
     };
-    let tree = if reach == Reach::Own { "the same tree" } else { "a smaller tree" };
+    let tree = format!("{} without {without}", if reach == Reach::Own { "the same tree" } else { "a smaller tree" });
     let failed = crate::tuning::class_gpu_failure(measured.split(' ').next().unwrap_or("")).filter(|_| source == Source::Tuned);
-    Some(match d {
+    let (choice, why) = match d {
         // Nothing was found faster.
-        Choice::Cpu if failed.is_some() => (d, format!("the GPU failed when {tree} without {without} was measured here: {}", failed.unwrap_or_default()), reach),
+        Choice::Cpu if failed.is_some() => (d, format!("the GPU failed when {tree} was measured here: {}", failed.unwrap_or_default())),
         // The split takes no nodelocks.
-        Choice::Both(_) if locked(class) => (Choice::Cpu, format!("the CPU and the GPU together were faster on {tree} without {without}, but that takes no nodelocks"), reach),
-        d => (d, format!("{} faster on {tree} without {without}", if matches!(d, Choice::Both(_)) { "they were" } else { "it was" }), reach),
-    })
+        Choice::Both(_) if locked(class) => (Choice::Cpu, format!("the CPU and the GPU together were faster on {tree}, but that takes no nodelocks")),
+        d => (d, format!("{} faster on {tree}", if matches!(d, Choice::Both(_)) { "they were" } else { "it was" })),
+    };
+    Some(StandIn { choice, why, reach, tree })
 }
 
 /// The note of a class that is the CPU's because the GPU failed when `theta tune` raced it: nothing was found faster.
@@ -648,9 +657,9 @@ pub fn decide(requested: Wanted, class: &Class, refusals: &Refusals, cx: &Contex
         let behind = own.as_ref().filter(|(r, (d, ..))| *r == Reach::CpuFromSmaller && d.uses_gpu())
             .map(|(_, (d, measured, _))| (Choice::Cpu, falls_behind(*d, &format!("a smaller tree ({})", measured.split(' ').next().unwrap_or("")))));
         // (The plainer tree's win where it does not carry: `stand_in` says on which tree it was.)
-        let plainer = stand_in(class).map(|(c, why, r)| match c.uses_gpu() && r == Reach::CpuFromSmaller {
-            true => (Choice::Cpu, falls_behind(c, why.split_once("faster on ").map_or("a smaller tree", |x| x.1)), r),
-            false => (c, why, r),
+        let plainer = stand_in(class).map(|s| match s.choice.uses_gpu() && s.reach == Reach::CpuFromSmaller {
+            true => (Choice::Cpu, falls_behind(s.choice, &s.tree), s.reach),
+            false => (s.choice, s.why, s.reach),
         });
         let default = match plainer {
             None | Some((_, _, Reach::CpuFromSmaller)) if gpu_default => cx.unmeasured.clone(),
@@ -659,7 +668,7 @@ pub fn decide(requested: Wanted, class: &Class, refusals: &Refusals, cx: &Contex
             Some((choice, why, _)) => Some((choice, why)),
             None => cx.unmeasured.clone(),
         };
-        let tuned = own.filter(|(mine, (d, ..))| match (mine, stand_in(class).map(|s| s.2)) {
+        let tuned = own.filter(|(mine, (d, ..))| match (mine, stand_in(class).map(|s| s.reach)) {
             (Reach::Own, _) => true,
             (_, Some(Reach::Own)) => false,
             (Reach::GpuFromSmaller, _) => true,
