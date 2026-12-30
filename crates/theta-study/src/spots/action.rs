@@ -97,10 +97,12 @@ fn said<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<f64>>, D
 }
 
 /// A hand at a decision, by its place among the 1326.
-pub(super) struct Hand {
+pub(crate) struct Hand {
     pub at: usize,
     pub weight: f64,
     pub equity: Option<f64>,
+    /// How often it takes each action.
+    pub strategy: Vec<f64>,
     /// NaN where the hand never takes the action.
     pub action_ev: Vec<f64>,
 }
@@ -114,6 +116,7 @@ pub(super) struct Node {
     pub hands: Vec<Hand>,
     /// OOP's and IP's.
     pub ev: [Option<f64>; 2],
+    pub to_call: f64,
 }
 
 impl Spot {

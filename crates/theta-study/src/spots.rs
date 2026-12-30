@@ -395,7 +395,7 @@ fn rank_of(c: char) -> usize {
 }
 
 /// "AhKh" -> "AKs", "7d7c" -> "77", "Kd9c" -> "K9o".
-fn class_of(hand: &str) -> String {
+pub(crate) fn class_of(hand: &str) -> String {
     let c: Vec<char> = hand.chars().collect();
     if c.len() != 4 {
         return hand.to_string();
@@ -2303,7 +2303,8 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
             out["pot_value"] = json!(if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] });
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
-            out["to_call"] = json!(invested[0].max(invested[1]) - invested[p]);
+            node.to_call = invested[0].max(invested[1]) - invested[p];
+            out["to_call"] = json!(node.to_call);
             // The street began with both players level at what the last one had put in.
             let before = street_chips(path);
             out["behind"] = json!({"oop": spot.tree_stack - invested[0], "ip": spot.tree_stack - invested[1]});
@@ -2319,6 +2320,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             if with_hands {
                 node.hands = (0..NUM_COMBOS).filter(|&i| range[i] > 0.0).map(|i| action::Hand {
                     at: i, weight: range[i], equity: eq.as_ref().map(|e| e[i]).filter(|x| x.is_finite()),
+                    strategy: strat.iter().map(|r| if r[i].is_finite() { r[i] } else { 0.0 }).collect(),
                     action_ev: action_ev.iter().map(|a| a.as_ref().map_or(f64::NAN, |a| if a[i].is_finite() { a[i] } else { f64::NAN })).collect(),
                 }).collect();
                 let hands: Vec<Value> = (0..NUM_COMBOS)
@@ -2511,6 +2513,31 @@ pub fn node(args: &Value) -> Result<Output, String> {
     }
     let text = node_text(&n);
     Ok(Output { json: n, text })
+}
+
+/// A decision of an open spot, as `postflop_node` has it, and one hand there.
+pub(crate) struct Decision {
+    pub actions: Vec<action::Taken>,
+    pub to_call: f64,
+    /// Its name as the spot has it; none: not in the range there, or not asked for.
+    pub hand: Option<(String, action::Hand)>,
+}
+
+/// None: no decision (a card, or the end of the hand).
+pub(crate) fn decision(handle: &str, path: &str, hand: Option<&str>) -> Result<Option<Decision>, String> {
+    let spot = get(handle)?;
+    let mut spot = spot.lock().unwrap();
+    if !matches!(spot.node(path)?, NodeKind::Decision { .. }) {
+        return Ok(None);
+    }
+    let node = read_node(&mut spot, path, vec![], hand.is_some())?;
+    let hand = hand.and_then(|h| node.hands.into_iter().find(|x| same_combo(&spot.hands[x.at], h))).map(|x| (spot.hands[x.at].clone(), x));
+    Ok(Some(Decision { actions: node.actions, to_call: node.to_call, hand }))
+}
+
+/// "AhKd" and "KdAh" are one combo.
+pub(crate) fn same_combo(a: &str, b: &str) -> bool {
+    a == b || (a.len() == 4 && b.len() == 4 && a[..2] == b[2..] && a[2..] == b[..2])
 }
 
 // ---------------------------------------------------------------- save, load, close
