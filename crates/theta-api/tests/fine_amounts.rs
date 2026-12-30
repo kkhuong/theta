@@ -299,7 +299,7 @@ fn random_hands_in_random_chips() {
     for seed in 0..seeds {
         let d = &mut Dice(seed ^ 0xf17e);
         let n = 2 + d.below(5);
-        let bb = d.pick(&[1.0, 0.25, 0.02, 1.5, 3.0, 0.375, 0.1, 25.0, 0.0125]);
+        let bb = d.pick(&[1.0, 0.25, 0.02, 1.5, 100.0, 0.375, 40.0, 25.0, 0.0125]);
         // To six decimals: what the finest count holds.
         let chips = |x: f64| (x * bb * 1e6).round() / 1e6;
         let depth = [0.3, 1.0, 1.0625, 2.5, 7.99, 10.0, 20.03125, 50.0, 200.0];
