@@ -54,7 +54,7 @@ use crate::walk::{
     FLAG_DEAD, FLAG_MARKED, set_combo_lock, payload_qword_is_null, PioGame, PioNodes,
 };
 use theta_postflop::tree::{
-    child_id, child_tokens, describe, effective_stack_word, find, Node, StreetSizes, TreeConfig,
+    child_id, child_tokens, describe, effective_stack_word, find, NoNode, Node, StreetSizes, TreeConfig,
 };
 
 use crate::preflop::{self, PfNode};
@@ -6100,7 +6100,7 @@ impl Session {
             } else {
                 match find(&g.root, path) {
                     Ok(n) => n,
-                    Err(e) if e.contains("must start with r:0") => {
+                    Err(NoNode::NotAPath(_)) => {
                         return Err("incorrect path".into());
                     }
                     Err(_) => return Err("incorrect node".into()),

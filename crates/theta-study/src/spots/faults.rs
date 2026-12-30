@@ -3,6 +3,7 @@
 
 use super::{set_range, Engine, SolveArgs};
 use serde_json::{json, Value};
+use theta_postflop::cards::NoBoard;
 use theta_runtime::fault::{said, within, Fault};
 
 /// The argument that holds a player's range (`who`: OOP or IP).
@@ -48,10 +49,9 @@ pub(super) fn pot_or_stack(pot: f64) -> Fault {
 
 /// A board that cannot be set (`error`: why).
 pub(super) fn board(text: &str, error: &str) -> String {
-    let problem = if error.contains("duplicate") {
-        "A card is on the board twice.".to_string()
-    } else {
-        format!("\"{}\" is not a board.", text.trim())
+    let problem = match theta_postflop::cards::parse_board(text) {
+        Err(NoBoard::Twice(_)) => "A card is on the board twice.".to_string(),
+        _ => format!("\"{}\" is not a board.", text.trim()),
     };
     said::board(&problem).text(format!("board \"{text}\": {error}"))
 }
@@ -129,4 +129,21 @@ pub(crate) fn skipped_text(v: &Value) -> Option<String> {
         },
         few[0]
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    /// Told apart by the board itself, not by a word in the text (a board typed as "duplicate" was once "on the board twice").
+    #[test]
+    fn a_card_twice_is_not_a_board_that_cannot_be_read() {
+        for (board, plain, text) in [
+            ("Ks7h2dKs", "A card is on the board twice.", "duplicate card Ks"),
+            ("Ks7h2x", "\"Ks7h2x\" is not a board.", "bad card '2x'"),
+            ("duplicate", "\"duplicate\" is not a board.", "bad board 'duplicate'"),
+        ] {
+            let e = crate::spots::solve(&serde_json::json!({"board": board, "pot": 10, "ante": 0, "stack": 10, "oop_range": "AA", "ip_range": "KK", "bunching": "none", "device": "cpu"})).err().unwrap();
+            assert!(e.contains(&format!("board \"{board}\": ")) && e.contains(text), "{e}");
+            assert_eq!(theta_runtime::fault::of(&e).unwrap().plain, plain, "{e}");
+        }
+    }
 }

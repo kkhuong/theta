@@ -21,6 +21,7 @@ use theta_preflop::jmath;
 use theta_preflop::nash::{Bounty, EquityModel};
 use theta_preflop::tree::notation::Unit;
 use theta_preflop::tree::{BasicPostflop, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SimpleRules, Sizings, TreeRules};
+use theta_hrc::files::NoSettings;
 use theta_library::jfmt::{double_to_string, DecimalFormat};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -793,7 +794,10 @@ fn read_settings(path: &str) -> Result<Value, String> {
         return serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"));
     }
     // A .hrcz's settings.json, or a .theta file's settings.
-    theta_hrc::files::settings_of_file(path).map_err(|e| if e.starts_with(path) { e } else { format!("{path}: {e}") })
+    theta_hrc::files::settings_of_file(path).map_err(|e| match e {
+        NoSettings::File(e) => e,
+        NoSettings::Entry(e) => format!("{path}: {e}"),
+    })
 }
 
 /// The settings as HRC writes a hand config (`SaveFiles.a(McHandEditorInput, Path)`): pretty-printed JSON.
@@ -856,6 +860,21 @@ pub fn run(a: HandConfigArgs) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The file is named once, whether it is not there, no save, or a save without settings.
+    #[test]
+    fn an_error_of_a_file_names_it_once() {
+        let d = theta_runtime::tempdir::TempDir::new("hand-config");
+        let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+        std::fs::write(at("text.hrcz"), "no archive").unwrap();
+        // An archive with nothing in it: its closing record alone.
+        std::fs::write(at("empty.hrcz"), [&b"PK\x05\x06"[..], &[0; 18]].concat()).unwrap();
+        for (name, entry) in [("none.hrcz", false), ("text.hrcz", false), ("empty.hrcz", true)] {
+            let (path, e) = (at(name), read_settings(&at(name)).unwrap_err());
+            assert!(e.starts_with(&format!("{path}: ")) && e.matches(&path).count() == 1, "{e}");
+            assert_eq!(e.contains(": settings.json: "), entry, "{e}");
+        }
+    }
 
     #[test]
     fn notation() {

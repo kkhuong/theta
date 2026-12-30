@@ -366,7 +366,7 @@ pub fn some_hands(hands: &[Hands], folds: Option<&Folds>) -> Result<(), (&'stati
 pub fn board_and_rules(board: &str, rules: &str) -> Result<(), String> {
     let unreadable = |e: String| theta_runtime::fault::said::file_unreadable("This file").text(e);
     rules_of(rules).map_err(|e| unreadable(format!("what the spot is built from: rules: {e}")))?;
-    match theta_postflop::cards::parse_board(board).map_err(unreadable)?.len() {
+    match theta_postflop::cards::parse_board(board).map_err(|e| unreadable(e.into()))?.len() {
         3..=5 => Ok(()),
         n => Err(unreadable(format!("what the spot is built from: the board '{board}' has {n} cards: 3 to 5"))),
     }
