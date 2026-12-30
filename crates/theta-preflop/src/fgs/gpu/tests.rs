@@ -346,7 +346,7 @@ impl Backend for CppShim {
         "fgs.metal as C++".into()
     }
 
-    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
+    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), DeviceError> {
         if !self.unproven {
             bounds::admit(tables, batch, rounds)?;
         }
@@ -414,7 +414,7 @@ impl Backend for CppShim {
             .status()
             .map_err(|e| e.to_string())?;
         if !status.success() {
-            return Err(format!("the harness ended with {status}"));
+            return Err(format!("the harness ended with {status}").into());
         }
         let out = std::fs::read(&output).map_err(|e| e.to_string())?;
         let out: Vec<u32> = out
@@ -433,7 +433,7 @@ impl Backend for CppShim {
         Ok(())
     }
 
-    fn finish(&mut self) -> Result<Vec<f64>, String> {
+    fn finish(&mut self) -> Result<Vec<f64>, DeviceError> {
         self.done
             .pop_front()
             .ok_or_else(|| "nothing started".into())
@@ -501,7 +501,7 @@ fn the_check_has_room_for_other_roundings() {
         fn name(&self) -> String {
             "shaken".into()
         }
-        fn start(&mut self, t: &Tables, b: &Batch, rounds: &[Round]) -> Result<(), String> {
+        fn start(&mut self, t: &Tables, b: &Batch, rounds: &[Round]) -> Result<(), DeviceError> {
             let mut noise = || {
                 self.1 = self
                     .1
@@ -525,7 +525,7 @@ fn the_check_has_room_for_other_roundings() {
                 rounds,
             )
         }
-        fn finish(&mut self) -> Result<Vec<f64>, String> {
+        fn finish(&mut self) -> Result<Vec<f64>, DeviceError> {
             self.0.finish()
         }
         fn clear(&mut self) {
@@ -716,13 +716,13 @@ impl Backend for Broken {
         "a device that breaks".into()
     }
 
-    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
+    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), DeviceError> {
         if self.good == 0 && self.fault == Fault::Start {
             return Err("lost the device".into());
         }
         if let (0, Fault::NoMemory(times @ 1..)) = (self.good, &mut self.fault) {
             *times -= 1;
-            return Err(format!("CubeCL: {} (out of device memory allocating 1 bytes)", theta_runtime::gpu_fault::NO_MEMORY));
+            return Err(DeviceError::no_memory("out of device memory allocating 1 bytes"));
         }
         if batch.groups.iter().map(|g| g.eq.len() * 8).sum::<usize>() > self.most {
             return Err("the buffer is too big".into());
@@ -743,7 +743,7 @@ impl Backend for Broken {
         self.inner.start(tables, batch, rounds)
     }
 
-    fn finish(&mut self) -> Result<Vec<f64>, String> {
+    fn finish(&mut self) -> Result<Vec<f64>, DeviceError> {
         let mut out = self.inner.finish()?;
         if self.good == 0 {
             match self.fault {
@@ -927,12 +927,12 @@ fn a_passing_failure_does_not_refuse_a_device_for_good() {
     let (mut device, refused) = (None, OnceLock::new());
     for fault in [Fault::Start, Fault::Finish] {
         let e = checked_device(&mut device, &refused, || Ok(broken(fault))).unwrap_err();
-        assert!(e.contains("lost the device") && device.is_none(), "{e}");
+        assert!(e == DeviceError::from("lost the device") && device.is_none(), "{e}");
     }
-    let good = || -> Result<Box<dyn Backend>, String> { Ok(Box::new(CppShim::new().unwrap())) };
+    let good = || -> Result<Box<dyn Backend>, DeviceError> { Ok(Box::new(CppShim::new().unwrap())) };
     // No memory for the check: free pages go back and it is run once more.
     let e = checked_device(&mut device, &refused, || Ok(broken(Fault::NoMemory(2)))).unwrap_err();
-    assert!(theta_runtime::gpu_fault::is_no_memory(&e) && device.is_none(), "{e}");
+    assert!(matches!(e, DeviceError::NoMemory(_)) && device.is_none(), "{e}");
     checked_device(&mut device, &refused, || Ok(broken(Fault::NoMemory(1)))).unwrap();
     device = None;
     checked_device(&mut device, &refused, good).unwrap();
@@ -942,7 +942,7 @@ fn a_passing_failure_does_not_refuse_a_device_for_good() {
     for fault in [Fault::Rounded, Fault::PastEnd] {
         let refused = OnceLock::new();
         let e = checked_device(&mut device, &refused, || Ok(broken(fault))).unwrap_err();
-        assert!(fault != Fault::PastEnd || e.contains("past the end"), "{e}");
+        assert!(fault != Fault::PastEnd || e.to_string().contains("past the end"), "{e}");
         assert_eq!(checked_device(&mut device, &refused, good), Err(e));
     }
 }

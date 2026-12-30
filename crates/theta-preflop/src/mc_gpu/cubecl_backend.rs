@@ -17,7 +17,7 @@
 
 use super::*;
 use cubecl::prelude::*;
-use theta_runtime::cubecl_device::{CubeBuf, DeviceInfo, device};
+use theta_runtime::cubecl_device::{CubeBuf, DeviceInfo, device, no_panic};
 use theta_runtime::cubecl_memory::{self, once_more};
 
 // The per-deal scratch (`me`), in words: the twin's `Walk` fields.
@@ -701,21 +701,6 @@ pub fn walk(
     }
 }
 
-/// Runs a closure, a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
-fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let msg = p
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default();
-        Err(format!(
-            "CubeCL: the runtime panicked ({})",
-            msg.lines().next().unwrap_or("no message")
-        ))
-    })
-}
-
 /// The plan's tables on the device.
 struct Tables {
     nodes: CubeBuf,
@@ -887,6 +872,7 @@ impl Backend for CubeclBackend {
                 fault,
             })
         }))
+        .map_err(String::from)
     }
 }
 
