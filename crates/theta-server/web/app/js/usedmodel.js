@@ -7,6 +7,7 @@ import { averagingLabel, bunchingLabel } from './postflopform.js';
 import { contextOf, preflopSettings } from './preflopsettings.js';
 import { weakerBeside } from './problem.js';
 import { STOP_RULES } from './stoprule.js';
+import { NO_MIN_BET } from './amounts.js';
 import { viewNow } from './answerunit.js';
 
 const n = (x, d = 0) => Number(x).toLocaleString('en-US', { maximumFractionDigits: d });
@@ -67,6 +68,7 @@ export function usedRows(r, args) {
   rows.push(['Payouts', payoutsText(spot.equity, spot.table, chipsABlind(spot) ?? 1, spot), '']);
   const b = bunchingLabel(r?.run ? r : { spot });
   if (b) rows.push(['Bunching', b.label.replace(/^Bunching$/, 'On, marginal').replace(/^Bunching, /, 'On, ').replace(/^No bunching$/, 'Off'), b.tip]);
+  if (spot.caps?.min_bet === NO_MIN_BET) rows.push(['Smallest bet', 'None', 'As PioSolver builds its trees: the spot came with that']);
   if (r?.tree?.smallest_bet) rows.push(smallestBet(r.tree.smallest_bet));
   if (run.device) rows.push(['Solved on', { cpu: 'CPU', gpu: 'GPU', both: 'CPU and GPU' }[run.device] || run.device, run.device_warning || run.device_note || '']);
   if (est.storage) rows.push(['Storage', `${STORAGE[est.storage] || est.storage}${est.low_memory && est.storage === 'f32' ? ', low memory' : ''}${est.memory_bytes ? `, ${n(est.memory_bytes / 1e6)} MB` : ''}`, est.storage_reason || '']);

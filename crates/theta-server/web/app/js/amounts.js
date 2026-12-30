@@ -72,7 +72,7 @@ export function setBlinds(f, { sb, bigBlind }) {
   f.parts_of_a_chip = ''; // (Other chips: no more the file's count of them.)
   for (const key of STEPS) if (Number(f[key]) === stepOf(was)) f[key] = stepOf(now);
   if (inChips(f) && f.chipsTyped) return;
-  const by = (o, key) => { if (o && !blank(o[key])) o[key] = exact(Number(o[key]) * k); };
+  const by = (o, key) => { if (o && !blank(o[key]) && o[key] !== NO_MIN_BET) o[key] = exact(Number(o[key]) * k); };
   for (const key of AMOUNT_FIELDS.one) by(f, key);
   for (const key of STEPS) if (f[key] !== undefined && Number(f[key]) !== stepOf(now)) by(f, key);
   for (const key of AMOUNT_FIELDS.lists) if (f[key]) f[key] = listOf(f[key], (x) => exact(x * k));
@@ -84,8 +84,10 @@ export function setBlinds(f, { sb, bigBlind }) {
 /** A smallest bet after the flop is asked for only where a game has one of its own, more than the big blind that the server takes by itself: the one of a cash game,
  *  or of a spot that came with it. */
 export const hasMinBet = (f) => !!f.cash || Number(f.minBet) > blindOf(f);
-/** The smallest bet of a request as a form field: nothing where it is the big blind, or none was wanted ("none"). */
-export const ownMinBet = (x, big = 1) => (typeof x === 'number' && x > Number(big) ? x : null);
+/** The smallest bet of a request as a form field: nothing where it is the big blind. "none" (a tree that has to equal PioSolver's) is kept: nobody is
+ *  offered it, and a spot that came with it is solved again as the tree it is. */
+export const ownMinBet = (x, big = 1) => (x === NO_MIN_BET || (typeof x === 'number' && x > Number(big)) ? x : null);
+export const NO_MIN_BET = 'none';
 
 /** The small blind of a form, chips. */
 export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));

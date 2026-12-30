@@ -187,6 +187,9 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         sit_out,
         iso_swaps: [false; 6],
     };
+    if let Some(x) = caps_v.smallest_bet().filter(|_| theta_postflop::multiway::tree::smallest_bet_matters(&cfg)) {
+        warnings.push(json!({"code": "smallest_bet", "message": theta_study::spots::min_bet::lifted(x)}));
+    }
     // Table: the players in the hand, then the other seats (`others`: chips), unless seats are given.
     let others = call.others()?;
     let table_stacks = call.table_stacks()?;

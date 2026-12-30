@@ -1738,6 +1738,21 @@ pub fn size_played(cfg: &TreeConfig, [mine, theirs, all_in, pot]: [f64; 4], perc
     Some(money.invested(t))
 }
 
+/// Whether `caps.min_bet` makes the tree of `cfg` another one than it is without: looked for on every street that is still to be played, as it starts when nobody
+/// has bet before. Never said without cause; not found where only a pot that has grown, a donk bet or a menu by the runout has such a size.
+pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
+    let without = TreeConfig { caps: StreetCaps { min_bet: None, ..cfg.caps }, ..cfg.clone() };
+    let (ours, free) = (Counted::new(cfg), Counted::new(&without));
+    let by_runout = |street: usize| cfg.runout.rules.iter().any(|r| r.street == street);
+    cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).filter(|s| !by_runout(*s)).any(|street| {
+        let menu = |p: usize, bets: u32| {
+            let m = &cfg.sizes[p][street];
+            (if bets == 0 { &m.bet[..] } else { m.raise_sizes(bets) }, m.allin)
+        };
+        crate::betting_rules::plays_differ(&ours, [&ours.limits, &free.limits], &[ours.stack; 2], ours.pot, &menu)
+    })
+}
+
 pub struct Builder<'a> {
     pub cfg: &'a TreeConfig,
     /// Its amounts, counted: what the tree is built with.

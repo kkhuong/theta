@@ -16,7 +16,7 @@
 //! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
 use super::scratch::Buf;
-use crate::betting_rules::{act, most_wagers, new_street, next_to_act, Chips, Limits, Play, Seat, Turn, Wagers};
+use crate::betting_rules::{act, most_wagers, new_street, next_to_act, plays_differ, Chips, Limits, Play, Seat, Turn, Wagers};
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use std::ops::Deref;
 use crate::cards::Card;
@@ -109,6 +109,18 @@ impl TreeConfig {
             no_call: None,
         }
     }
+}
+
+/// As `crate::tree::smallest_bet_matters`.
+pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
+    let without = TreeConfig { caps: Caps { min_bet: None, ..cfg.caps }, ..cfg.clone() };
+    cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).any(|street| {
+        let menu = |p: usize, bets: u32| {
+            let m = &cfg.menus[p][street];
+            (if bets == 0 { &m.bet[..] } else { &m.raise[..] }, m.allin)
+        };
+        plays_differ(cfg, [&cfg.limits(), &without.limits()], &cfg.stacks, cfg.pot, &menu)
+    })
 }
 
 impl Chips<i64> for TreeConfig {
