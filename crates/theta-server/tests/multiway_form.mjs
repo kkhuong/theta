@@ -176,7 +176,7 @@ for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['r
 const cashLine = { ...args, ante: 0, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 200 } };
 const raked = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: cashLine, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args: cashLine, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
 eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0.05, cap: 300 }, { max_bet: 5000, max_bet_total: 8000, max_raises_per_street: 3, bet_increment: 50, min_bet: 200 }]);
-eq('the smallest bet: only one above the big blind is the form\'s', [1, 'none', 0.5, 3].map((min_bet) => M.requestOf(M.spotForm(null, M.requestFields({ ...api({}), caps: { min_bet } }).fields)).caps?.min_bet), [undefined, undefined, undefined, 3]);
+eq('the smallest bet: only one above the big blind, or a file\'s "none"', [1, 'none', 0.5, 3].map((min_bet) => M.requestOf(M.spotForm(null, M.requestFields({ ...api({}), caps: { min_bet } }).fields)).caps?.min_bet), [undefined, 'none', undefined, 3]);
 
 // Every field of the form is an amount, which goes with the blinds and is shown in the unit on screen, or it is said here that it is none: a new one is asked.
 {

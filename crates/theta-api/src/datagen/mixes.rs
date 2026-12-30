@@ -1,4 +1,4 @@
-//! Mixes (`theta/datagen/mixes.json`): frozen recipes. A record is identified by (mix, number); a mix's `recipe`
+//! Mixes (`theta/datagen/mixes.json`): recipes, frozen once a mix is open. A record is identified by (mix, number); a mix's `recipe`
 //! (draw, payoff model, solve settings, accuracy target) is never edited once published: its `sha256` over the
 //! canonical recipe is checked on every load, so an edit is refused until it becomes a new mix. `status` and
 //! `target_records` sit outside the recipe and may change (proposed -> open -> closed).

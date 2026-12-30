@@ -3143,7 +3143,7 @@ highest number anyone has touched. Reference: crates/theta-ledger/README.md.
 Many machines (the Mac, Runpod pods, later Colab and collaborators) make leaf-net training records with no
 collisions and upload them to one Hugging Face dataset. Design and file formats: [datagen/README.md](../datagen/README.md).
 
-- A record is (mix, number). A **mix** is a frozen recipe in `datagen/mixes.json` (draw, payoffs, solve settings,
+- A record is (mix, number). A **mix** is a recipe in `datagen/mixes.json`, frozen once the mix is open (draw, payoffs, solve settings,
   accuracy target); its `sha256` is checked on every load, so an edited recipe is refused and must become a new mix.
   Every mix is `proposed` until the owner opens it. A recipe names the blinds, the ante and who pays it; one that does not is
   refused. Lines of the old generator (`leafnet_data`) are refused by their version.

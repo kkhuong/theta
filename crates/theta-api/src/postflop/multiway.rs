@@ -64,12 +64,6 @@ pub(crate) fn grain_of_call(args: &Value) -> Grain {
     read().unwrap_or_default()
 }
 
-/// The same by the call's amounts alone, whatever its big blind (`theta_study::spots::icm::grain_of_amounts`).
-pub(crate) fn grain_of_amounts(args: &Value) -> Grain {
-    let read = || Call::read(args).and_then(|c| amounts(&c, &c.equity()?));
-    read().map_or(Grain::ONE, |a| theta_study::equity::grain_of(&a, None, theta_preflop::compat::mode()))
-}
-
 pub struct Parsed {
     pub cfg: TreeConfig,
     pub ranges: Vec<Vec<f32>>,

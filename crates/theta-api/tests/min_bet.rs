@@ -8,9 +8,13 @@ use theta_postflop::multiway::tree as many;
 use theta_postflop::tree::{Action, Node};
 use theta_study::spots::resolved::Inputs;
 
-fn fixed() {
+/// The program's own rules; they are the whole process's, so one test at a time.
+fn fixed() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_CACHE", "off");
     theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
+    one
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,7 +143,7 @@ impl Dice {
 
 #[test]
 fn no_bet_is_below_a_big_blind() {
-    fixed();
+    let _one = fixed();
     let mut d = Dice(20261230);
     let (mut legal_already, mut lifted, mut bets) = (0, 0, 0);
     for k in 0..300 {
@@ -184,6 +188,38 @@ fn no_bet_is_below_a_big_blind() {
     assert!(legal_already > 40 && lifted > 100, "{legal_already} {lifted}");
 }
 
+/// The training data: every recipe and every trial kind. (Small ranges, nobody folded: neither moves a bet.)
+#[test]
+fn no_recipe_of_the_data_has_a_bet_below_a_big_blind() {
+    use theta_api::datagen::{call, mixes};
+    let _one = fixed();
+    let kinds = mixes::parse(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
+    let judged = mixes::parse(include_str!("../../../datagen/fixtures/judge_kinds.json")).unwrap();
+    let (mut trees, mut bets) = (0, 0);
+    for m in mixes::builtin().iter().chain(&kinds).chain(&judged) {
+        for n in 0..3 {
+            let d = m.draw.drawn(n).unwrap();
+            let (_, mut a) = call::call(&d, &m.solve, &m.engine).unwrap();
+            let big = d.table.blinds.bb;
+            assert_eq!(a["caps"], json!({"min_bet": big}), "{} spot {n}", m.entry.name);
+            a["bunching"] = json!("none");
+            let few = ["AA,KQs", "QQ,JTs", "TT,98s", "77,65s"];
+            let stacks: Vec<f64> = if d.players.len() == 2 {
+                (a["oop_range"], a["ip_range"]) = (json!(few[0]), json!(few[1]));
+                vec![d.players.iter().fold(f64::INFINITY, |x, p| x.min(p.1)); 2]
+            } else {
+                a["players"].as_array_mut().unwrap().iter_mut().zip(few).for_each(|(p, r)| p["range"] = json!(r));
+                d.players.iter().map(|p| p.1).collect()
+            };
+            let seen = tree(&a, &stacks, big).0;
+            assert_eq!(seen.illegal, 0, "{} spot {n}: {a}", m.entry.name);
+            (trees, bets) = (trees + 1, bets + seen.bets);
+        }
+    }
+    println!("{trees} trees of the data, {bets} bets");
+    assert!(trees > 100 && bets > 0);
+}
+
 fn call(op: &str, args: &Value) -> Result<Value, String> {
     theta_api::call(op, args).map(|o| o.json)
 }
@@ -210,7 +246,7 @@ fn used(more: Value) -> [Value; 2] {
 
 #[test]
 fn who_has_which_smallest_bet() {
-    fixed();
+    let _one = fixed();
     for (more, smallest) in [
         (json!({"big_blind": 1}), json!(1.0)),
         (json!({"big_blind": 1, "caps": {"max_bet": 9}}), json!(1.0)),
@@ -240,7 +276,7 @@ fn who_has_which_smallest_bet() {
 /// Four sizes under a big blind are one bet of it; the answer says so; a file keeps what it was solved with, also none, and goes on with it.
 #[test]
 fn the_answer_and_the_file_say_it() {
-    fixed();
+    let _one = fixed();
     let dir = theta_runtime::tempdir::TempDir::new("min-bet");
     for (op, load, call_of) in [("postflop_solve", "postflop_load", two as fn(Value) -> Value), ("postflop_solve_multiway", "postflop_load_multiway", three)] {
         let bets = |r: &Value| -> Vec<f64> {
@@ -258,6 +294,51 @@ fn the_answer_and_the_file_say_it() {
             assert_eq!(sizes.len(), if smallest.is_null() { 4 } else { 2 }, "{op}: {sizes:?} {}", r["root"]);
             let opened = call(load, &json!({"file": path})).unwrap();
             assert_eq!(bets(&opened), sizes, "{load}");
+        }
+    }
+}
+
+/// A file of before has no smallest bet and names none: opened and solved again as the file it is, it keeps its bets. Its settings as a new solve play by the rule,
+/// and the answer says so, where the tree is another. A file that says "none" gives the word back and stays its tree.
+#[test]
+fn a_file_of_before_solved_as_a_new_spot_says_what_changed() {
+    let _one = fixed();
+    let dir = theta_runtime::tempdir::TempDir::new("min-bet-before");
+    let bets = |op: &str, r: &Value| -> usize {
+        let first = if op == "postflop_solve" { &r["root"]["actions"] } else { &r["nodes"][0]["actions"] };
+        first.as_array().unwrap().len() - 1
+    };
+    for (op, load, call_of) in [("postflop_solve", "postflop_load", two as fn(Value) -> Value), ("postflop_solve_multiway", "postflop_load_multiway", three)] {
+        // (Spot, sizes of the file, sizes as a new solve, whether that is said.)
+        for (k, (more, before, now, said)) in [
+            (json!({"big_blind": 1}), 4, 2, true),
+            (json!({"big_blind": 1, "caps": {"min_bet": "none"}}), 4, 4, false),
+            (json!({"big_blind": 1, "pot": 20, "bets": if op == "postflop_solve" { json!({"river": {"bet": "33,75", "raise": "60"}}) } else { json!({"bet": [33, 75], "raise": [60]}) }}), 2, 2, false),
+        ].into_iter().enumerate() {
+            let mut a = call_of(more);
+            let path = dir.path().join(format!("{op}-{k}.theta"));
+            a["save"] = json!(path);
+            // By HRC's rules nothing is filled in: under chip EV that is a file of before.
+            theta_preflop::compat::set(theta_preflop::compat::Compat::Hrc);
+            assert_eq!(bets(op, &call(op, &a).unwrap()), before);
+            theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
+            let opened = call(load, &json!({"file": path})).unwrap();
+            assert_eq!(bets(op, &opened), before, "{op} {k}: opened");
+            assert!(!opened.to_string().contains("smallest bet ("), "{op} {k}: an opened file is as it is");
+            assert_eq!(opened["spot"]["caps"].get("min_bet"), a["caps"].get("min_bet"), "{op} {k}: the settings given back");
+            if op == "postflop_solve" {
+                assert_eq!(bets(op, &call(load, &json!({"file": path, "resolve": true})).unwrap()), before, "{k}: solved again as the file");
+            }
+            let mut spot = opened["spot"].clone();
+            spot[if op == "postflop_solve" { "max_iterations" } else { "iterations" }] = json!(5);
+            let new = call(op, &spot).unwrap();
+            assert_eq!(bets(op, &new), now, "{op} {k}: a new solve");
+            assert_eq!(new["warnings"].to_string().contains("smallest bet (1 chips)"), said, "{op} {k}: {}", new["warnings"]);
+        }
+        // A largest bet under a big blind leaves no bet at all: refused, in both.
+        for cap in ["max_bet", "max_bet_total"] {
+            let e = call(op, &call_of(json!({"big_blind": 1, "caps": {cap: 0.5}}))).unwrap_err();
+            assert!(e.contains("nobody could bet"), "{op}: {e}");
         }
     }
 }

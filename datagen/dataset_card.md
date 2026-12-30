@@ -83,7 +83,8 @@ Every shard starts with a header in a zstd skippable frame (kind, tags, mix, num
 field means); ordinary zstd readers skip it. `theta datagen validate` checks a shard and works its totals out again;
 `theta datagen export` turns records into the class values and features Theta's nets train on.
 
-The pot is 10 big blinds of dead money postflop, the blinds and the ante in it; each record says what they were. Recipes are frozen: datagen/mixes.json
+The pot is 10 big blinds of dead money postflop, the blinds and the ante in it; each record says what they were. No bet is below one big blind and no raise
+below the last bet or raise, all-in for less apart (`inputs.tree.caps.min_bet`). A recipe is frozen once its mix is open: datagen/mixes.json
 in the Theta repository, each with the SHA-256 of its recipe.
 
 ## Layout

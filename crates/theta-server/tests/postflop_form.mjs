@@ -173,7 +173,7 @@ eq('rake and bet limits', [limitArgs(cashForm).rake, limitArgs(cashForm).caps, c
 // The smallest bet is the big blind, which the server takes by itself: only a larger one of the game's own is asked for and sent.
 {
   const from = (more) => limitArgs(spotForm({}, solveSpotFields({ ...chips, big_blind: 100, ...more }).fields)).caps?.min_bet;
-  eq('smallest bet of a spot', [from({}), from({ caps: { min_bet: 100 } }), from({ caps: { min_bet: 'none' } }), from({ caps: { min_bet: 50 } }), from({ caps: { min_bet: 250 } })], [undefined, undefined, undefined, undefined, 250]);
+  eq('smallest bet of a spot', [from({}), from({ caps: { min_bet: 100 } }), from({ caps: { min_bet: 'none' } }), from({ caps: { min_bet: 50 } }), from({ caps: { min_bet: 250 } })], [undefined, undefined, 'none', undefined, 250]);
   const to = (straddle) => limitArgs(spotForm({}, flopSpotFields({ ...line, args: { ...args, straddle } }).fields)).caps?.min_bet;
   eq('smallest bet after a straddle', ['off', 'single', 'double'].map(to), [undefined, 2 * args.big_blind, 4 * args.big_blind]);
 }

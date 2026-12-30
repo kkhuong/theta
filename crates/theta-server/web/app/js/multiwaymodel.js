@@ -5,7 +5,7 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
-import { AMOUNTS, blindFields, blindOf, exact, sayBlinds } from './amounts.js';
+import { AMOUNTS, blindFields, blindOf, exact, NO_MIN_BET, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
 import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
@@ -100,7 +100,7 @@ export function requestOf(form) {
   if (new Set(f.live).size < f.live.length) fail('players', `Two players are in the ${f.live.find((p, i) => f.live.indexOf(p) !== i)}.`);
   const names = f.players.map(nameOf);
   if (new Set(names).size < names.length) fail('players', `Two players are called ${names.find((p, i) => names.indexOf(p) !== i)}.`);
-  const { equity, table, rake, caps } = limitArgs({ ...f, maxBet: '', maxRaises: '', increment: '', minBet: '' });
+  const { equity, table, rake, caps } = limitArgs({ ...f, maxBet: '', maxRaises: '', increment: '', minBet: f.minBet === NO_MIN_BET ? f.minBet : '' });
   const early = allInBefore(f);
   const said = (p) => String(p.put ?? '').trim() !== '';
   if (early && f.players.some(said) && !f.players.every(said)) fail('players', 'A player is all-in before the board: say what each player put in before it, or of nobody.');

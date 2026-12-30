@@ -23,7 +23,7 @@
           "ante": "none 0.0 bb, bb 1.0 bb, all 0.125 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 8.0,
@@ -111,7 +111,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "a8724192c19cf15b0b951411f9c171ce800505e8365f9b74f997223d666ae3a1"
+      "sha256": "6d5132a839f19081ded68b7e74bd1e14959a637bce5e7acdd0f1259a221d5623"
     },
     {
       "id": 9002,
@@ -137,7 +137,7 @@
           "ante": "none 0.0 bb, bb 1.0 bb, all 0.125 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -231,7 +231,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "acc8c3e62a1de8ab812f1ec9520284c18d6dd48ea795b54b04b39537290eea6d"
+      "sha256": "29f179fa847bb0015f9e76bbec14ca20c0adfede0f1aca0e1a749c8a6c40773e"
     },
     {
       "id": 9003,
@@ -257,7 +257,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -351,7 +351,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "a9c359c7be8cd770911f7e78194a688e5bb9a71c156c9bfcacac5f67502faef0"
+      "sha256": "873039c1a73fe72a3ac0613c498fb5c51e160afaaca497bf88c6bd702f533619"
     },
     {
       "id": 9004,
@@ -377,7 +377,7 @@
           "ante": "bb 1.0 bb, all 0.125 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -471,7 +471,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "c96626ead79ef55b6b64dd662fb7fb0cbd6a98802596b6b0679b6d5afae4bb1f"
+      "sha256": "26a8b17624eb9fc1ae83ddcdcec4fa2dface98f43ce72fed85d77b0b4497349c"
     },
     {
       "id": 9005,
@@ -497,7 +497,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -594,7 +594,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "7df3e482a1455f58fbbdf203207ed39e455a1df10d20589ceb404a5edff420c3"
+      "sha256": "0b2d9515ffd34a68ad58b59876426ccc5a3fb7242f05a35e58c01fd9ae2153d7"
     },
     {
       "id": 9006,
@@ -620,7 +620,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -717,7 +717,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "941226f925f779e9ad69e0d76c4d21e61cf11881455ad62af8cdd2ef4e24b6e2"
+      "sha256": "42c3d13dbdb288b70a64cfdb611c9b8fdd38ac278a6143db54c4c1b84fe7cd46"
     },
     {
       "id": 9007,
@@ -743,7 +743,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -836,7 +836,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "920d574182044a0a057dd31ec9b232754c7c97c3b1973ef366ef43db2145178f"
+      "sha256": "0d2a680bdc969d0b692deea57dfcbbae93089d2b395534f11fa51c5f71034bb8"
     },
     {
       "id": 9008,
@@ -860,7 +860,7 @@
           "ante": "none 0.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -951,7 +951,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "8534f9a0e62af427a99c613ce05fec014df5ed7d226328d32e9a06623559d36d"
+      "sha256": "b387ff2715fa08a09a8bc0e718d5edf846da597c2a16088831ce9ed1f7f92b84"
     },
     {
       "id": 9009,
@@ -975,7 +975,7 @@
           "ante": "none 0.0 bb, bb 1.0 bb, all 0.125 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 5.0,
@@ -1082,7 +1082,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "463ff4563ff2b4b90a55df2977734bc0904af769b1ba5a4b3f98c1a36e42ae05"
+      "sha256": "56330dbdb1b5b21065bab6c36168649996e09de33b5effe7e81d655b38110e7a"
     },
     {
       "id": 9010,
@@ -1106,7 +1106,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [0.6, 2.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 5.0,
@@ -1211,7 +1211,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "4ec89e4a0b8713161fe6a4e57f81989a41bd1ee19badddb73d1ebb0ab5e42641"
+      "sha256": "afd6a405a27289ac96fe3e26f68cbc2fe9718770fb06963ff140581b46a5a5c9"
     },
     {
       "id": 9011,
@@ -1237,7 +1237,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 5.0,
@@ -1346,7 +1346,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "431f3eab6d967632036c00a66179f3afb208ad9abdf35eaaae32ab5993350d6f"
+      "sha256": "d19f5fc06d08aef22af663361c4239120ec5073ca3a3bbd9296b314db4fdfc7e"
     },
     {
       "id": 9012,
@@ -1370,7 +1370,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 1.0,
@@ -1475,7 +1475,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "b65f95ef72490fc3cca2d182c44cfffe2e122da59989054a18e0aa8c996ac66d"
+      "sha256": "4db676ef3b98394532f3fd08524f8fb4073e39cc63c5a7884422e3cb3ecf2b4c"
     },
     {
       "id": 9013,
@@ -1499,7 +1499,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 0.5,
@@ -1596,7 +1596,7 @@
         "retry_max_iterations": 3000,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "9a55b340683d4894ac9f6d6a8adb13a6140605647ba6d25fc04cc94896c7540e"
+      "sha256": "c9f3810c5339ef4af1a0d85294c81b4356841cbf0b6de18a9b5e4d57fa772d51"
     },
     {
       "id": 9014,
@@ -1622,7 +1622,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -1722,7 +1722,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "7258e35df59c51499faebb8d77a3aa49c77229c71ff2215f889709ada8838e19"
+      "sha256": "67cf8bde48ecb2203a20f63dc68448f221d8c34717df33ad593e1c5fd7d19b04"
     },
     {
       "id": 9015,
@@ -1748,7 +1748,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [0.6, 1.2],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 8.0,
@@ -1853,7 +1853,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "17f143d61098b6fdad67c49102c538c85bde8d8fb92e2fa73fe652197286a233"
+      "sha256": "6be3fdb4bf09a570761b84c959b2bcdea52604ea1076cd75214ee4c7e47b3820"
     },
     {
       "id": 9016,
@@ -1879,7 +1879,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 5.0,
@@ -1982,7 +1982,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "66962858430bbda8e905c8386b7370f583c2846b1bceb8078d3928b47140a313"
+      "sha256": "30a2721c0bb4559afb864ecce919710b0ac7e57d5e9a618a269406737d16ba32"
     },
     {
       "id": 9017,
@@ -2008,7 +2008,7 @@
           "ante": "bb_blind_first 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 3.0,
@@ -2102,7 +2102,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "57dd027b15eb8fdc8fb06000a949e68e4333a32aff819e06730e6b8475f41c38"
+      "sha256": "b66d5d787461e308e9a2a814a51649f07a741865d633a813a7bf27b8e26b30d5"
     },
     {
       "id": 9018,
@@ -2128,7 +2128,7 @@
           "ante": "bb 1.0 bb",
           "blinds": "0.5 / 1.0 bb",
           "spr": [1.0, 3.0],
-          "tree": "a small trial tree",
+          "tree": "a small trial tree. No bet below 1 bb, and no raise by less than the last bet or raise (all-in for less is allowed)",
           "solver": "theta-postflop",
           "device_policy": "cpu",
           "accuracy_target_pct": 2.0,
@@ -2228,7 +2228,7 @@
         "retry_max_iterations": 600,
         "note": "A trial of one kind of spot: loose, small, never data."
       },
-      "sha256": "2e9c0362306f915157383a3ea146510b0857cf361f158f6d1993b87f3e922cf8"
+      "sha256": "76597a5dfef19cb429e1ccc0d9b39fb380548926347d48037f9bf3d19864899d"
     }
   ]
 }

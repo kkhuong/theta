@@ -9,7 +9,7 @@
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
 import { APP, SOLVER } from './defaults.js';
-import { AMOUNTS, blindFields, blindOf, exact, hasMinBet, ownMinBet, stepOf } from './amounts.js';
+import { AMOUNTS, blindFields, blindOf, exact, hasMinBet, NO_MIN_BET, ownMinBet, stepOf } from './amounts.js';
 import { cashGame, capField } from './cashgames.js';
 import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, stacksOf } from './payouts.js';
 import { POSITIONS, SEATS, afterFlop, seatOf } from './positions.js';
@@ -406,7 +406,7 @@ export function limitArgs(f) {
     max_bet: numberIn(f.maxBet) || dollars(game?.maxBet),
     max_raises_per_street: numberIn(f.maxRaises) >= 0 && numberIn(f.maxRaises) != null ? Math.round(numberIn(f.maxRaises)) : game?.maxRaises,
     bet_increment: numberIn(f.increment) || dollars(game?.increment),
-    min_bet: (hasMinBet(f) && numberIn(f.minBet)) || dollars(game?.minBet),
+    min_bet: (f.minBet === NO_MIN_BET ? f.minBet : hasMinBet(f) && numberIn(f.minBet)) || dollars(game?.minBet),
   };
   for (const k of Object.keys(caps)) if (caps[k] == null) delete caps[k];
   if (Object.keys(caps).length) out.caps = caps;

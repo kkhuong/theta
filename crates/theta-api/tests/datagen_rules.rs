@@ -417,7 +417,7 @@ fn up_to_ten_players_read() {
         let t = &mut l["tree"];
         let menu = json!({"bet": [33.0], "raise": [], "allin": true});
         *t = json!({"board": t["board"], "pot": t["pot"], "stacks": vec![t["stacks"][0].clone(); n], "bets": vec![vec![menu; 3]; n], "bets_and_raises_per_street": 1, "allin_threshold": 0.0,
-            "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "sits_out": vec![false; n], "parts_of_a_chip": 100});
+            "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": 1.0}, "sits_out": vec![false; n], "parts_of_a_chip": 100});
         l["hands"] = (0..n).map(|p| two["hands"][p % 2].clone()).collect();
         s.inputs = theta_api::datagen::form::List::parse(&l).unwrap();
         s.beside.players = (0..n).map(|p| theta_api::datagen::form::Person { seat: format!("S{p}"), ..s.beside.players[p % 2].clone() }).collect();

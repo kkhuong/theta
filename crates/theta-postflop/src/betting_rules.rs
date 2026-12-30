@@ -260,6 +260,27 @@ impl<'a, T: Money> Turn<'a, T> {
     }
 }
 
+/// Whether a street that starts with `pot` and nobody's bet has other actions under the first limits than under the second. `menu`: a player's sizes after so many
+/// bets and raises (0: of a bet), and whether all-in is one. Walked in step, so that it ends at the first difference.
+pub fn plays_differ<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2], stacks: &[T], pot: T, menu: &impl Fn(usize, u32) -> (&'m [f64], bool)) -> bool {
+    let (mut seats, mut wagers): (Vec<_>, _) = (stacks.iter().map(|&x| Seat::new(x)).collect(), Wagers::default());
+    new_street(&mut seats, &mut wagers).is_some_and(|p| differ_from(chips, limits, &seats, p, wagers, pot, menu))
+}
+
+fn differ_from<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2], seats: &[Seat<T>], p: usize, wagers: Wagers<T>, pot: T, menu: &impl Fn(usize, u32) -> (&'m [f64], bool)) -> bool {
+    let (sizes, all_in) = menu(p, wagers.count);
+    let [ours, theirs] = limits.map(|l| Turn::new(seats, p, wagers, l, pot).plays(chips, sizes, sizes, all_in));
+    if ours.len() != theirs.len() || ours.iter().any(|x| !theirs.contains(x)) {
+        return true;
+    }
+    ours.into_iter().any(|play| {
+        let (mut next, mut now) = (seats.to_vec(), wagers);
+        act(&mut next, p, play, &mut now, limits[0]);
+        let pot = pot + (next[p].bet - seats[p].bet);
+        next_to_act(&next, p).is_some_and(|q| differ_from(chips, limits, &next, q, now, pot, menu))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,6 +386,16 @@ mod tests {
         // No raise fits under a total of 90; a smallest bet of 20.
         assert_eq!(sizes(500, &Limits { max_total: Some(90), ..caps.clone() }, &[Bet(50)], &[50.0]).0, [0; 0]);
         assert_eq!(sizes(500, &Limits { min_bet: 20, ..caps.clone() }, &[], &[3.0]).0, [20, 60]);
+    }
+
+    #[test]
+    fn where_a_smallest_bet_changes_a_street() {
+        let differ = |stack: i64, sizes: &[f64], min_bet: i64| plays_differ(&Whole, [&Limits { min_bet, ..NO_LIMIT }, &Limits { any_raise: true, ..NO_LIMIT }], &[stack; 3], 100, &|_, _| (sizes, true));
+        assert!(!differ(1000, &[33.0, 75.0], 30), "every bet and raise is legal by itself");
+        assert!(differ(1000, &[33.0, 75.0], 40), "33");
+        // A raise by 10 % of 100 + 2 x 80 over a bet of 80: no more than 26.
+        assert!(differ(1000, &[10.0, 80.0], 5));
+        assert!(!differ(20, &[33.0], 40), "all-in for less either way");
     }
 
     #[test]
