@@ -14,6 +14,7 @@
 //   await quickSpot(form)                          the spot to solve (as spot.js spotOf)
 //   refreshLadder(form)                            the payouts from the form's ladder settings (payout_ladder)
 
+import { SOLVER } from './defaults.js';
 import { run } from './api.js';
 import { h, fmt, field, num, text, select, segmented, button, toast, named } from './ui.js';
 import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
@@ -43,7 +44,7 @@ export async function quickSpot(form) {
   const left = Math.round(Number(form.left));
   return {
     kind: 'tournament', quick: true, name: form.name || `MTT, ${left} left`, form: structuredClone(form), args,
-    engine: 'enumerated', iterations: 300, targetCi: null, seats: seatLabels(form.players), bb: args.big_blind,
+    engine: 'enumerated', iterations: SOLVER.iterations, targetCi: null, seats: seatLabels(form.players), bb: args.big_blind,
     prizePool: args.equity.payouts.reduce((a, b) => a + b, 0), straddle: null, model: 'icm',
   };
 }

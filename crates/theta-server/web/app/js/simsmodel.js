@@ -17,6 +17,7 @@
 //   defaultAccuracyPct(board)              the accuracy target a blank form asks for: 0.05 on a flop, 0.5 later
 //   defaultMaxIterations(board)            the iteration cap a blank form asks for: 2000 on a flop, 1200 later
 
+import { SOLVER } from './defaults.js';
 import { setView, viewNow } from './answerunit.js';
 import { weakerSide } from './problem.js';
 import { ruleWords } from './stoprule.js';
@@ -159,22 +160,14 @@ export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc
 /** A number with at most `d` decimals, trailing zeros dropped (1 -> "1", 0.625 -> "0.63"). */
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
 
-/** Default mode's accuracy target (% of the pot) when the form leaves it blank, as the server's (theta-study
- * mode::default_accuracy_pct): 0.05 on a flop (the owner 2026-12-20, results/flop_target_2026-12-20), 0.5 on a turn or
- * river. */
-export const FLOP_ACCURACY_PCT = 0.05;
-export const HOME_ACCURACY_PCT = 0.5;
-/** Default mode's iteration cap when the form leaves it blank, as the server's (theta-study
- * mode::default_max_iterations): 2000 on a flop, 1200 on a turn or river (the owner 2026-12-20). */
-export const FLOP_MAX_ITERATIONS = 2000;
-export const HOME_MAX_ITERATIONS = 1200;
+/** Default mode's iteration cap and accuracy target (% of the pot) where the form leaves them blank: the solver's. */
 export function defaultMaxIterations(board) {
   const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? FLOP_MAX_ITERATIONS : HOME_MAX_ITERATIONS;
+  return cards <= 3 ? SOLVER.flopIterations : SOLVER.laterIterations;
 }
 export function defaultAccuracyPct(board) {
   const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? FLOP_ACCURACY_PCT : HOME_ACCURACY_PCT;
+  return cards <= 3 ? SOLVER.flopAccuracy : SOLVER.laterAccuracy;
 }
 
 /**

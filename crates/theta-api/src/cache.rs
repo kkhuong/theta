@@ -742,7 +742,7 @@ impl Plan {
             let threads = obj.get("threads").and_then(Value::as_u64).unwrap_or(0);
             json!({
                 "seed": obj.get("seed").and_then(Value::as_u64).unwrap_or(1),
-                "deals": obj.get("iterations").and_then(Value::as_u64).unwrap_or(1_000_000),
+                "deals": obj.get("iterations").and_then(Value::as_u64).unwrap_or(theta_study::mode::MC_DEALS),
                 "runouts": if theta_preflop::compat::hrc() { json!(1) } else { obj.get("runouts").cloned().unwrap_or(json!(crate::nash::DEFAULT_RUNOUTS)) },
                 "threads": threads,
                 "repeatable": threads == 1,

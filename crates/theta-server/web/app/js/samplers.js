@@ -9,6 +9,7 @@
 //                     the line, the range, samples passed, unknown cards, the rank distribution
 //                     and the card density                          (job bunching)
 
+import { SOLVER } from './defaults.js';
 import { run as call } from './api.js';
 import { h, clear, field, num, select, segmented, button, runJob, progressBar, fmt, showProblem } from './ui.js';
 import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, subtreeOf, boardField, cardsNeeded, STREET_NAMES, workDialog, chipEv } from './handkit.js';
@@ -104,7 +105,7 @@ function lineStatsTab(ctx) {
   const node = select(choices, choices.some((c) => c[0] === firstChild) ? firstChild : ctx.path, null, { label: 'Decision' });
   const nodeOf = () => ctx.last.nodes.get(node.value);
   const amount = select([['stopped', 'Until stopped'], ['hands', 'A number of hands']], 'hands', null, { label: 'How long' });
-  const hands = num(100000, { min: 1, step: 1, label: 'Hands' });
+  const hands = num(SOLVER.statHands, { min: 1, step: 1, label: 'Hands' });
   const unit = select([['table_equity', 'Big blinds, or % of the table\'s equity'], ['regular_prizes', 'Big blinds, or % of the regular prizes'], ['base', 'Chips or prize money']], displayArg(), null, { label: 'Display unit' });
   if (chipEv(ctx)) unit.value = 'table_equity';
   const player = select(seats.map((s, i) => [i, s]), d.node.player, null, { label: 'Player' });
@@ -221,7 +222,7 @@ function bunchingTab(ctx) {
   const d = decisionOf(ctx);
   if (d.street > 0) return { el: h('p', { class: 'small muted' }, 'Bunching is for an action of a decision before the flop: it tells what the preflop actions say about the cards left in the deck.') };
   const actSel = actionSelect(d.acts, defaultAction(ctx, d.acts));
-  const samples = num(1000000, { min: 1, step: 1, label: 'Samples' });
+  const samples = num(SOLVER.bunchingSamples, { min: 1, step: 1, label: 'Samples' });
   const tbody = h('tbody');
   const table = h('table', { class: 'tbl' },
     h('thead', null, h('tr', null, h('th', null, 'Charts'), h('th', null, 'Player'), h('th', null, 'Action'),

@@ -8,6 +8,7 @@
 //
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
+import { APP, SOLVER } from './defaults.js';
 import { AMOUNTS, blindFields, blindOf, exact, stepOf } from './amounts.js';
 import { cashGame, capField } from './cashgames.js';
 import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, stacksOf } from './payouts.js';
@@ -20,7 +21,7 @@ export { ANTES, inBb };
 import { Problem } from './problem.js';
 
 /** The sizes of a fresh form: a single-raised pot. */
-export const SRP_SIZES = { bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 };
+export const SRP_SIZES = { bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: APP.cap };
 
 export const DEFAULT_FORM = {
   board: 'Kh7d2c', pot: 6, stack: 97, preset: 'srp',
@@ -327,8 +328,6 @@ function potSeats(b, table) {
   return !fits(false) && fits(true) ? { oopPos, ipPos, deadSb: true } : {};
 }
 
-/** What postflop_solve takes for a street's bets and raises, and for the bets and raises of a street, where a request leaves them out. */
-export const SERVER_SIZES = { bet: '33,75', raise: '60', cap: 4 };
 /** The sizes of a request's street for both players: [bets, raises]. What is left out is as the spot was solved with it (`tree`: an opened file's
  *  `inputs.tree`, whatever today's sizes are), else as the server fills it. */
 function streetSizes(bets, street, tree) {
@@ -336,7 +335,7 @@ function streetSizes(bets, street, tree) {
   const of = x != null && (typeof x !== 'object' || Array.isArray(x)) ? { bet: x } : x || {}; // sizes alone: its bets
   // (Both players' alike, but where a player's own were given.)
   const solved = (k) => tree?.bets[bets?.ip?.[street]?.[k] == null ? 1 : 0][['flop', 'turn', 'river'].indexOf(street)][k];
-  return ['bet', 'raise'].map((k) => (of[k] != null ? sizeText(of[k]) : solved(k)?.length ? solved(k).join(',') : SERVER_SIZES[k]));
+  return ['bet', 'raise'].map((k) => (of[k] != null ? sizeText(of[k]) : solved(k)?.length ? solved(k).join(',') : SOLVER.sizes[k]));
 }
 
 /** Bets and raises a street where a request gives only the raises: a bet and that many, as the server takes it. */
@@ -356,7 +355,7 @@ export function solveSpotFields(s, big = 1, amounts = undefined, tree = null) {
       bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st, tree)])),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? tree?.bets_and_raises_per_street ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? tree?.bets_and_raises_per_street ?? SOLVER.sizes.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }

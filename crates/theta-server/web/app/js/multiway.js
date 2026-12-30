@@ -4,6 +4,7 @@
 //
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
+import { APP, SOLVER } from './defaults.js';
 import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
@@ -150,8 +151,8 @@ export function multiwayPage() {
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, placeholder: cashGame(f.cash) ? String(cashGame(f.cash).rake.fraction * 100) : null, onInput: (v) => { f.rake = v ?? ''; save(); } })), amountField(f, 'Rake cap', f.rakeCap, (v) => { f.rakeCap = v ?? ''; save(); }, { min: 0, placeholder: cashGame(f.cash)?.rake.cap })),
         payoutSection({ f, save: () => change(() => M.settle(f)), redraw, models: M.MODELS, target: false })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'How much any one player could still gain by changing alone' }, 'Accuracy'),
-        h('div', { class: 'grid3' }, field('% of pot', num(f.accuracy, { min: 0.001, step: 0.1, placeholder: isTournament(f) ? 'not used' : '0.3', disabled: isTournament(f), label: 'Accuracy', onInput: (v) => { f.accuracy = v ?? ''; save(); } }), isTournament(f) ? 'tournament payouts: all iterations are run' : null),
-          field('Max iterations', num(f.iterations, { min: 1, step: 100, placeholder: '1000', label: 'Max iterations', onInput: (v) => { f.iterations = v ?? ''; save(); } })),
+        h('div', { class: 'grid3' }, field('% of pot', num(f.accuracy, { min: 0.001, step: 0.1, placeholder: isTournament(f) ? 'not used' : String(SOLVER.multiway.accuracy), disabled: isTournament(f), label: 'Accuracy', onInput: (v) => { f.accuracy = v ?? ''; save(); } }), isTournament(f) ? 'tournament payouts: all iterations are run' : null),
+          field('Max iterations', num(f.iterations, { min: 1, step: 100, placeholder: String(SOLVER.multiway.iterations), label: 'Max iterations', onInput: (v) => { f.iterations = v ?? ''; save(); } })),
           field('Threads', num(f.threads, { min: 0, step: 1, label: 'Threads', onInput: (v) => { f.threads = v ?? 0; save(); } }), '0 = all'))),
       advanced.el);
     advanced.refresh();
@@ -288,7 +289,7 @@ export function multiwayPage() {
   async function further() {
     if (!solved || job) return;
     if (fileHolds(solved.result)) { toast('Opened to study: this file has the strategies only, nothing to solve further from. Press Solve: it is solved again from the start.'); return; }
-    const its = num(300, { min: 1, step: 100, label: 'More iterations' });
+    const its = num(APP.furtherIterations, { min: 1, step: 100, label: 'More iterations' });
     const target = num('', { min: 0.01, step: 0.1, label: 'Target', placeholder: 'as before' });
     const ok = await dialog({ title: 'Solve further', body: h('div', { class: 'grid2' }, field('More iterations, at most', its), field('Stop at (% of the pot)', target)), buttons: [['Cancel', null], ['Solve', true, 'primary']] });
     if (!ok) return;

@@ -18,8 +18,8 @@ export const ROLES = [['open_early', 'Opens early', 15], ['open_middle', 'Opens 
 const share = (t) => (/^\d*\.?\d+\s*%?$/.test(t.trim()) ? Number(t.replace('%', '')) / 100 : t.trim());
 const noFlops = (f) => (f.postflop ? '' : 'no flops are solved');
 export const MY_HANDS_SETTINGS = [
-  { key: 'accuracy', arg: 'accuracy', label: 'Accuracy of the flops', kind: 'num', def: '', unit: '% of the pot', min: 0.05, max: 20, off: noFlops, defText: () => '1.5', help: 'Lower finds smaller mistakes and takes longer' },
-  { key: 'maxIterations', arg: 'max_iterations', label: 'Most iterations', kind: 'num', def: '', int: true, min: 10, max: 100000, off: noFlops, defText: () => '200', help: 'A flop stops here even when the accuracy is not reached' },
+  { key: 'accuracy', arg: 'accuracy', label: 'Accuracy of the flops', kind: 'num', def: '', unit: '% of the pot', min: 0.05, max: 20, off: noFlops, defText: () => String(SOLVER.review.accuracy), help: 'Lower finds smaller mistakes and takes longer' },
+  { key: 'maxIterations', arg: 'max_iterations', label: 'Most iterations', kind: 'num', def: '', int: true, min: 10, max: 100000, off: noFlops, defText: () => String(SOLVER.review.iterations), help: 'A flop stops here even when the accuracy is not reached' },
   { key: 'bunching', arg: 'bunching', label: 'Bunching', kind: 'select', def: '', options: [['', 'On', 'The hand says who folded'], ['none', 'Off']], off: noFlops, help: 'The cards of the players who folded' },
   { key: 'why', arg: 'why', label: 'Explain the bets', kind: 'select', def: 'on', options: onOff('Yes', 'No'), off: noFlops, ...bool('why'), help: 'What each bet gains and costs. Without it the review is faster' },
   { key: 'ranges', arg: 'ranges', label: 'Flop ranges', kind: 'grid', rows: ROLES.map(([k, l, d]) => [k, `${l} (${d}%)`]), cols: [['range', 'Top %, or range']], off: noFlops,
@@ -45,5 +45,6 @@ export const AS_MODEL_SETTINGS = [
   { key: 'streets', arg: 'streets', label: 'Streets', kind: 'select', def: '', options: [['', 'All'], ['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River'], ['flop,turn', 'Flop and turn'], ['turn,river', 'Turn and river']], help: 'On the other streets the player adapts like the other one',
     send: (v, a) => { a.streets = v.split(','); }, read: (a) => (a.streets && a.streets.length < ALL.length ? a.streets.join(',') : null) },
   { key: 'accuracy', arg: 'accuracy', label: 'Accuracy', kind: 'num', def: '', unit: '% of the pot', min: 0.01, max: 20, defText: () => 'as the spot', help: 'Of the solve against the model' },
-  { key: 'maxIterations', arg: 'max_iterations', label: 'Most iterations', kind: 'num', def: '', int: true, min: 0, max: 100000, defText: () => 'as the spot, at least 2000 on a flop, 1200 later', help: '0 only locks: solve later with Re-solve' },
-];
+  { key: 'maxIterations', arg: 'max_iterations', label: 'Most iterations', kind: 'num', def: '', int: true, min: 0, max: 100000, defText: () => 'as the spot, at least ' + `${SOLVER.flopIterations} on a flop, ${SOLVER.laterIterations} later`, help: '0 only locks: solve later with Re-solve' },
+];import { SOLVER } from './defaults.js';
+

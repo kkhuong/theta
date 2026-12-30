@@ -14,6 +14,7 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
+import { APP, SOLVER } from './defaults.js';
 import { run, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
@@ -58,7 +59,7 @@ import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
 import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
-import { amountUnit, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
+import { amountUnit, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, defaultMaxIterations } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
 import { fileHolds, solveSays } from './usedmodel.js';
@@ -215,8 +216,8 @@ export function postflopPage() {
         field('Accuracy holds for', segmented(STOP_RULES, f.accuracyOf || stopRule(), (v) => { settings.set('accuracyOf', v); f.accuracyOf = ''; ruleTyped = v; save(); }, { label: 'Accuracy holds for', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
-          : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { typeHow(f, 'accuracy', v); save(); } })),
-        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { typeHow(f, 'maxIterations', v); save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
+          : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${SOLVER.flopAccuracy} % on a flop, ${SOLVER.laterAccuracy} % on a turn or river`, onInput: (v) => { typeHow(f, 'accuracy', v); save(); } })),
+        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${SOLVER.flopIterations} on a flop, ${SOLVER.laterIterations} on a turn or river`, onInput: (v) => { typeHow(f, 'maxIterations', v); save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
       advanced.el);
     advanced.refresh();
   }
@@ -230,7 +231,7 @@ export function postflopPage() {
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, 3), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
+    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, APP.blankCap), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
@@ -564,7 +565,7 @@ export function postflopPage() {
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
     // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
-    const target = studyMode() === 'fast' && !job?.exact ? 1.5 : accuracyOf();
+    const target = studyMode() === 'fast' && !job?.exact ? SOLVER.fastAccuracy : accuracyOf();
     const held = heldPct(p, p.accuracy_of);
     if (held > 0 && target > 0) {
       const start = Math.max(held, startPct ??= held * 1.0001);

@@ -1,6 +1,7 @@
 // The cash game page: chip EV with rake, live presets (Washington 1-3 and 3-5-10 with a
 // straddle), and the bet caps of a capped game when the server has them.
 
+import { APP, SOLVER } from './defaults.js';
 import { applySettings } from './preflopsettings.js';
 import { capSettings, setCap } from './spot.js';
 import { seatLabels } from './positions.js';
@@ -21,7 +22,7 @@ export const CASH_PRESETS = {
 
 export function defaultCashForm() {
   const f = CASH_PRESETS.wa13.form;
-  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), engine: 'preflop', iterations: 150, samples: 10_000_000, geo: 66, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, more: {}, bet: defaultBet() };
+  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), engine: 'preflop', iterations: APP.cashIterations, samples: APP.deals, geo: SOLVER.geo, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, more: {}, bet: defaultBet() };
 }
 
 function applyCashPreset(id) {
@@ -59,15 +60,15 @@ export async function argsOf(form, caps) {
   else if (form.straddle) args.straddle = 'single';
   if (Number(form.splash) > 0) args.splash = Number(form.splash);
   if (form.rake > 0) args.equity.rake = { fraction: form.rake / 100, cap: capChips(form.rakeCap), type: form.rakeType };
-  const open = Number(form.openSize) || 3;
-  const three = Number(form.threeBet) || 3;
+  const open = Number(form.openSize) || APP.cashOpen;
+  const three = Number(form.threeBet) || APP.threeBet;
   args.tree = {
     type: 'general',
     sizes_open_others: `${open}bb + 1.0bb`, sizes_open_bu: `${open}bb + 1.0bb`, sizes_open_sb: `${open + 0.5}bb + 1.0bb`, sizes_open_bb: `${open + 0.5}bb + 1.0bb`,
     sizes_3bet_ip: `${three}x`, sizes_3bet_bb_vs_other: `${three + 0.5}x`, sizes_3bet_sb_vs_other: `${three + 0.5}x`,
   };
   const mc = form.engine === 'full';
-  if (mc) args.postflop = { type: 'basic', postflop_geo: [[Number(form.geo) || 66], [Number(form.geo) || 66]] };
+  if (mc) args.postflop = { type: 'basic', postflop_geo: [[Number(form.geo) || SOLVER.geo], [Number(form.geo) || SOLVER.geo]] };
   // A tree chosen under "Betting tree" replaces the quick sizes and the advanced box above it.
   const b = form.bet ? await betArgs(form.bet, { mc }) : {};
   if (!b.tree) applyAdvanced(args, form, { postflop: !b.postflop });
@@ -184,7 +185,7 @@ function applyAdvanced(args, form, { postflop: withPostflop = true } = {}) {
   const spr = String(a.allinSpr ?? '').trim();
   if (!post && !spr && !a.donk) return;
   const pair = (x) => [x, x];
-  const geo = `${Number(form.geo) || 66}%`;
+  const geo = `${Number(form.geo) || SOLVER.geo}%`;
   const list = (key, name) => ((a[key] || '').trim() ? sizeList(a[key], '%', name) : null);
   const p = { type: 'general', postflop_flop_bet: pair(list('flopBet', 'Flop bets') || geo) };
   const add = (key, field, name) => { const x = list(key, name); if (x) p[field] = pair(x); };

@@ -16,6 +16,7 @@
 //                                                      tree / postflop undefined = the form's quick settings
 //   previewTree(nash)                                  the Preview dialog
 
+import { SOLVER } from './defaults.js';
 import { run, fs, schemaOf } from './api.js';
 import { h, clear, fmt, field, num, select, button, toast, dialog, problemEl } from './ui.js';
 import { fileIn } from './files.js';
@@ -256,7 +257,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
       return h('div', { class: 'bt-box' },
         h('div', { class: 'bt-sizes' }, RAISES.map((r, i) => [h('span', { class: 'fld-l' }, r), sizingInput('preflop', s.preflop_sizes[i] === 'all-in' ? '' : s.preflop_sizes[i], (v) => { s.preflop_sizes[i] = v || 'all-in'; changed(); }, { label: `${r} sizing`, placeholder: 'all-in' })])),
         h('div', { class: 'fld' }, h('span', { class: 'fld-l', title: help('simple', 'allowed_flats_per_raise') }, 'Flat calls allowed against'), flatsRow(s.allowed_flats_per_raise, (v) => { s.allowed_flats_per_raise = v; changed(); }, 'Flats')),
-        h('div', { class: 'grid2' }, field('All-in threshold (%)', num(s.preflop_allin_threshold, { min: 0, max: 100, onInput: (v) => { s.preflop_allin_threshold = v ?? 40; changed(); } }), help('simple', 'preflop_allin_threshold')),
+        h('div', { class: 'grid2' }, field('All-in threshold (%)', num(s.preflop_allin_threshold, { min: 0, max: 100, onInput: (v) => { s.preflop_allin_threshold = v ?? SOLVER.allinThreshold; changed(); } }), help('simple', 'preflop_allin_threshold')),
           h('div', { class: 'fld' }, checkbox('Add SB complete', s.allow_sb_complete, (v) => { s.allow_sb_complete = v; changed(); }, help('simple', 'allow_sb_complete')))));
     }
     if (bet.tree === 'general') {
@@ -266,8 +267,8 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
           h('div', { class: 'bt-sizes' }, list.map(([k, name]) => [h('span', { class: 'small' }, name), sizingInput('preflop', g[k], (v) => { g[k] = v; changed(); }, { label: `${group}: ${name}`, placeholder: 'none' })])))),
         h('div', { class: 'fld' }, h('span', { class: 'fld-l', title: help('general', 'allowed_flats_per_raise') }, 'Flat calls allowed against'), flatsRow(g.allowed_flats_per_raise, (v) => { g.allowed_flats_per_raise = v; changed(); }, 'Flats')),
         h('div', { class: 'grid2' },
-          field('All-in threshold (%)', num(g.preflop_allin_threshold, { min: 0, max: 100, onInput: (v) => { g.preflop_allin_threshold = v ?? 40; changed(); } }), help('general', 'preflop_allin_threshold')),
-          field('Add all-in below SPR', num(g.preflop_add_allin_spr, { onInput: (v) => { g.preflop_add_allin_spr = v ?? 7; changed(); } }), help('general', 'preflop_add_allin_spr'))),
+          field('All-in threshold (%)', num(g.preflop_allin_threshold, { min: 0, max: 100, onInput: (v) => { g.preflop_allin_threshold = v ?? SOLVER.allinThreshold; changed(); } }), help('general', 'preflop_allin_threshold')),
+          field('Add all-in below SPR', num(g.preflop_add_allin_spr, { onInput: (v) => { g.preflop_add_allin_spr = v ?? SOLVER.addAllinSpr; changed(); } }), help('general', 'preflop_add_allin_spr'))),
         h('div', { class: 'bt-checks' },
           checkbox('Add SB complete', g.allow_sb_complete, (v) => { g.allow_sb_complete = v; changed(); }, help('general', 'allow_sb_complete')),
           checkbox('Cold calls', g.allow_cold_calls, (v) => { g.allow_cold_calls = v; changed(); }, help('general', 'allow_cold_calls')),

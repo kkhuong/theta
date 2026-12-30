@@ -493,7 +493,7 @@ pub fn subtree_from_schema() -> Value {
             "check_nodes": take("check_nodes"),
             "max_active": {"type": "integer", "description": "Players allowed in a pot; default: as in the file."},
             "abstraction": take("abstraction"),
-            "iterations": {"type": "integer", "default": 1000000, "description": "Deals to sample."},
+            "iterations": {"type": "integer", "default": theta_study::mode::MC_DEALS, "description": "Deals to sample."},
             "threads": take("threads"),
             "sampling": take("sampling"),
             "rng_state": take("rng_state"),
@@ -623,7 +623,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         a.max_active.or(theta_hrc::settings::players_in_a_pot(&save.settings)?).unwrap_or(n).clamp(2, n);
     let options = McOptions {
         device: None,
-        iterations: a.iterations.unwrap_or(1_000_000),
+        iterations: a.iterations.unwrap_or(theta_study::mode::MC_DEALS),
         threads: a.threads,
         memory_mb: None,
         sampling: a.sampling,

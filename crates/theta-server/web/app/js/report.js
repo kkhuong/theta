@@ -18,6 +18,7 @@
 //   reportPrefs(), reportArgs(spot, pref, flops)   the saved report settings and a report's arguments from them
 //                                                 (the Sims report page, simsreport.js, runs its reports with them)
 
+import { SOLVER } from './defaults.js';
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast, problemEl } from './ui.js';
 import { about, problemOf, skippedText, weakerBeside, weakerSide } from './problem.js';
@@ -40,7 +41,7 @@ export const setReportUnit = (unit) => store.set('report.unit', unit);
 
 /** The saved report settings (flop set, the tree's bet menu, accuracy, iteration cap, WHY). */
 export function reportPrefs(pos) {
-  const pref = store.get('report.settings', { flops: 'quick', sizes: 'gtow', accuracy: 1.5 });
+  const pref = store.get('report.settings', { flops: 'quick', sizes: 'gtow', accuracy: SOLVER.reportAccuracy });
   // The iteration cap: 0 = auto (each flop solves until its first decisions settle; the server's safety cap). A new key, so
   // the old saved 300 does not carry over.
   if (pref.cap == null) pref.cap = 0;
@@ -60,7 +61,7 @@ export function labelOf(args) {
 
 /** postflop_report's arguments for a spot and the settings; the settle check stays on (the report default). */
 export function reportArgs(spot, pref, flops = pref.flops) {
-  const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5 };
+  const s = { ...spot, accuracy: Number(pref.accuracy) || SOLVER.reportAccuracy };
   delete s.max_iterations;
   delete s.time_limit;
   if (Math.round(pref.cap) > 0) s.max_iterations = Math.round(pref.cap);

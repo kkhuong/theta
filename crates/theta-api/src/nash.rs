@@ -364,7 +364,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         }
         let options = McOptions {
             device: a.device,
-            iterations: a.iterations.unwrap_or(1_000_000) as u64,
+            iterations: a.iterations.map_or(theta_study::mode::MC_DEALS, |n| n as u64),
             threads: a.threads,
             memory_mb: a.memory_mb,
             sampling: a.sampling,
@@ -414,7 +414,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     if a.estimate_only {
         return Err(theta_runtime::fault::said::estimate().text("estimate_only needs the monte_carlo engine"));
     }
-    let iterations = a.iterations.unwrap_or(300);
+    let iterations = a.iterations.unwrap_or(theta_study::mode::ENUMERATED_ITERATIONS as _);
     // What HRC keeps as the settings of such a hand (`HandSetupWizard.m1222_a`).
     let json_settings = {
         let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&called.setup, &called.model);

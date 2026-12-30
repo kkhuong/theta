@@ -3,6 +3,7 @@
 //
 // The server keeps no open 3-way spot: a solve writes its file, and every decision is read from that file by its line
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
+import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
 import { AMOUNTS, blindFields, blindOf, exact, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
@@ -24,7 +25,7 @@ const RANGES = {
 export const DEFAULT_FORM = {
   board: 'Kh7d2c5s9h', pot: 7.5,
   players: [{ pos: 'BB', stack: 22.5, range: RANGES.BB, put: '' }, { pos: 'CO', stack: 22.5, range: RANGES.CO, put: '' }, { pos: 'BTN', stack: 22.5, range: RANGES.BTN, put: '' }],
-  bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: 2, cash: '', rake: '', rakeCap: '',
+  bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: APP.cap, cash: '', rake: '', rakeCap: '',
   iterations: '', accuracy: '', threads: 0, locks: [],
   bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false, foldedPut: '', blindsOf: '',
   ...PAYOUT_DEFAULTS, seated: true, ...AMOUNTS,
@@ -115,7 +116,7 @@ export function requestOf(form) {
   const n = board.length / 2;
   const args = {
     board, pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
-    cap: capOf(f.cap, 2), round_to: 0.01,
+    cap: capOf(f.cap, APP.cap), round_to: APP.multiwayRoundTo,
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);
   if (its > 0) args.iterations = Math.round(its);
@@ -174,12 +175,12 @@ export function requestFields(a) {
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: a.pot,
       players: a.players.map((p, i) => ({ pos: pos[i], ...(p.name && p.name !== pos[i] ? { name: p.name } : {}), stack: p.stack, range: p.range, put: p.invested ?? '' })),
-      bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
+      bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? SOLVER.multiway.cap,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap || '',
       ...folds, ...pots, posGuess: guessed,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
       // Without a unit of its own the solver bets whole chips.
-      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }), ...model, seated: true, ...blindFields(a),
+      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? SOLVER.multiway.roundTo }), ...model, seated: true, ...blindFields(a),
     },
   };
 }
