@@ -46,38 +46,7 @@ pub const MIN_CHECKS: usize = 3;
 /// The trend's checks: the latest and those at or after this share of its iteration (at least [`MIN_CHECKS`]).
 pub const WINDOW: f64 = 0.4;
 
-/// Which check timing a solve uses.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum CheckTiming {
-    /// Every grid point is a check (the plain spacing, as before 2026-12-22).
-    Fixed,
-    /// [`CheckPlan`] leaves out grid points before the predicted target.
-    Predict,
-}
-
-impl CheckTiming {
-    /// `THETA_CHECK_TIMING`: `fixed` or `predict` (unset, empty: predict). Anything else is an error.
-    pub fn from_env() -> Result<Self, String> {
-        Self::parse(std::env::var("THETA_CHECK_TIMING").ok().as_deref())
-    }
-
-    pub fn parse(v: Option<&str>) -> Result<Self, String> {
-        match v.map(str::trim) {
-            None | Some("") => Ok(CheckTiming::Predict),
-            Some(s) if s.eq_ignore_ascii_case("predict") => Ok(CheckTiming::Predict),
-            Some(s) if s.eq_ignore_ascii_case("fixed") => Ok(CheckTiming::Fixed),
-            Some(s) => Err(format!("THETA_CHECK_TIMING={s}: fixed (the plain spacing) or predict (the default)")),
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            CheckTiming::Fixed => "fixed",
-            CheckTiming::Predict => "predict",
-        }
-    }
-}
+pub use theta_runtime::environment::CheckTiming;
 
 /// The check plan of one solve loop. The loop iterates in the grid's chunks; at the end of each chunk it asks
 /// [`CheckPlan::due`] (and checks anyway at its limits, on a cancel, while the spike guard extends); after every
@@ -179,15 +148,6 @@ mod tests {
             plan.measured(&checks, spacing(done));
         }
         (checks.iter().map(|c| c.iteration).collect(), done)
-    }
-
-    #[test]
-    fn parses_the_env_value() {
-        assert_eq!(CheckTiming::parse(None), Ok(CheckTiming::Predict));
-        assert_eq!(CheckTiming::parse(Some("")), Ok(CheckTiming::Predict));
-        assert_eq!(CheckTiming::parse(Some("Fixed")), Ok(CheckTiming::Fixed));
-        assert_eq!(CheckTiming::parse(Some("predict")), Ok(CheckTiming::Predict));
-        assert!(CheckTiming::parse(Some("sometimes")).is_err());
     }
 
     /// A power law is predicted where it reaches the target.

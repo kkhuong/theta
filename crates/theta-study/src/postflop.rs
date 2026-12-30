@@ -933,8 +933,8 @@ type Reports = Registry<String, Value>;
 fn cache() -> &'static Reports {
     static C: OnceLock<&'static Reports> = OnceLock::new();
     C.get_or_init(|| {
-        let entries = registry::setting("REPORT_CACHE", 64).max(1) as usize;
-        let mb = registry::setting("REPORT_CACHE_MB", 256);
+        let entries = registry::setting(&theta_runtime::environment::REPORT_CACHE, 64).max(1) as usize;
+        let mb = registry::setting(&theta_runtime::environment::REPORT_CACHE_MB, 256);
         Registry::new("study.reports", Limits { max_entries: entries, max_bytes: mb << 20, idle: None }).global()
     })
 }
@@ -1706,7 +1706,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if all < 4 || cores < 4 {
         return refuse(format!("{all} threads: too few to give the GPU worker its own"));
     }
-    let gpu_threads = std::env::var("THETA_BATCH_GPU_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&t| t > 0).unwrap_or(2);
+    let gpu_threads = theta_runtime::environment::BATCH_GPU_THREADS.count().unwrap_or(2);
     // Memory: the first flop stands for all (the estimate counts the tree, nothing is built).
     let mut e = solve_args(&flops[0].0, "study-report-plan");
     e["estimate_only"] = json!(true);

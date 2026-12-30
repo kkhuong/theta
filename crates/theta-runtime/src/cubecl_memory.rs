@@ -119,7 +119,7 @@ mod tests {
     fn dev() -> Option<Client> {
         match device() {
             Ok((c, _)) => Some(c),
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}"),
+            Err(e) if crate::environment::GPU_TEST.on() => panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}"),
             Err(_) => None,
         }
     }

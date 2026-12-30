@@ -838,8 +838,7 @@ static PF_TABLES: &[u8] = include_bytes!("../../../re/bin/pf_tables.dat");
 
 /// `$THETA_DATA_DIR/pf_tables.dat` when that file exists, else the copy built into the program.
 pub fn load_plane() -> Option<Vec<[f64; CLASSES]>> {
-    let from_dir = std::env::var_os("THETA_DATA_DIR")
-        .and_then(|d| std::fs::read(std::path::Path::new(&d).join("pf_tables.dat")).ok());
+    let from_dir = theta_runtime::environment::DATA_DIR.get().and_then(|d| std::fs::read(d.join("pf_tables.dat")).ok());
     match from_dir {
         Some(raw) => derived_plane(&raw),
         None => derived_plane(PF_TABLES),

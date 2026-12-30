@@ -1867,9 +1867,9 @@ pub fn set_mode(mode: Option<FgsMode>) -> Option<FgsMode> {
 
 /// The mode a calculator made now on this thread gets.
 pub fn mode() -> FgsMode {
-    MODE.with(|m| m.get()).unwrap_or_else(|| match std::env::var("THETA_FGS").as_deref() {
-        Ok("classic") => FgsMode::Classic,
-        _ => FgsMode::Batched,
+    MODE.with(|m| m.get()).unwrap_or_else(|| match theta_runtime::environment::FGS.or(theta_runtime::environment::Way::Batched) {
+        theta_runtime::environment::Way::Classic => FgsMode::Classic,
+        theta_runtime::environment::Way::Batched => FgsMode::Batched,
     })
 }
 

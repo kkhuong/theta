@@ -22,6 +22,7 @@
 //! **Every rule of `auto` goes through [`decide`]**, with a class of [`crate::tuning_plan::AXES`]: a feature that a kernel
 //! runs but nobody timed is an unmeasured class, never a fixed "the CPU" beside this module (the owner 2026-12-25).
 
+use crate::environment::{self, CubeclRuntime, GpuKernel};
 use serde_json::{json, Map, Value};
 
 /// The tree sizes of a class, smallest first (the full tree's bytes: [`size_bucket`]).
@@ -252,31 +253,25 @@ pub const NO_WGPU_ON_MACOS: &str = "CubeCL's WGSL route (wgpu) is not offered on
     native Metal kernels (THETA_GPU_KERNEL=metal, the default with feature gpu) and CubeCL's own Metal runtime \
     (THETA_GPU_KERNEL=cubecl with THETA_CUBECL_RUNTIME unset or metal, feature gpu-cubecl)";
 
-/// [`NO_WGPU_ON_MACOS`] with the variable that asked for the route: `kernel` is `THETA_GPU_KERNEL`'s value, `runtime`
-/// `THETA_CUBECL_RUNTIME`'s (empty: not set). None off macOS, or when neither names it.
-pub fn wgpu_refusal(kernel: &str, runtime: &str, macos: bool) -> Option<String> {
-    let names_it = |v: &str| {
-        let v = v.trim().to_ascii_lowercase();
-        v == "wgsl" || v.starts_with("wgpu")
+/// Whether a GPU left alone is told of ([`environment::DEVICE_WARNINGS`]).
+pub fn warnings_on() -> bool {
+    environment::DEVICE_WARNINGS.or(true)
+}
+
+/// [`NO_WGPU_ON_MACOS`] with the variable that asked for the route. None off macOS, or where neither names it.
+pub fn wgpu_refusal(kernel: Option<GpuKernel>, runtime: Option<CubeclRuntime>, macos: bool) -> Option<String> {
+    let var = match (kernel, runtime) {
+        (Some(GpuKernel::Wgsl), _) => "THETA_GPU_KERNEL=wgsl",
+        (_, Some(CubeclRuntime::Wgpu)) => "THETA_CUBECL_RUNTIME=wgpu",
+        _ => return None,
     };
-    [
-        ("THETA_GPU_KERNEL", kernel),
-        ("THETA_CUBECL_RUNTIME", runtime),
-    ]
-    .into_iter()
-    .find(|(_, v)| macos && names_it(v))
-    .map(|(var, v)| format!("{var}={}: {NO_WGPU_ON_MACOS}", v.trim()))
+    macos.then(|| format!("{var}: {NO_WGPU_ON_MACOS}"))
 }
 
 /// [`wgpu_refusal`] for this process: the request is refused on every path ([`decide`], the postflop kernels' own
 /// choice), whichever kernel the path would have run, never answered with another route.
 pub fn wgpu_refused_here() -> Option<String> {
-    let var = |name: &str| std::env::var(name).unwrap_or_default();
-    wgpu_refusal(
-        &var("THETA_GPU_KERNEL"),
-        &var("THETA_CUBECL_RUNTIME"),
-        cfg!(target_os = "macos"),
-    )
+    wgpu_refusal(environment::GPU_KERNEL.get(), environment::CUBECL_RUNTIME.get(), cfg!(target_os = "macos"))
 }
 
 /// What a class runs on, as the tuning file names it (format 3): `"cpu"`, `"gpu"`, `{"gpu": "<kernel>"}`,
@@ -450,13 +445,11 @@ impl<'de> serde::Deserialize<'de> for Wanted {
 /// The device asked for: the argument, else `THETA_DEVICE` (the `postflop.device` knob's variable), else "auto".
 /// "auto" as an argument is not a request. The one place that resolves it. An error: the variable names none.
 pub fn requested(argument: Option<Wanted>) -> Result<Wanted, String> {
-    let env = || {
-        crate::tuning::value("postflop.device")
-            .and_then(|(v, src)| (src == crate::tuning::Source::Environment).then(|| v.as_str().map(str::to_string)).flatten())
-    };
     match argument.filter(|w| *w != Wanted::Auto) {
         Some(w) => Ok(w),
-        None => env().map_or(Ok(Wanted::Auto), |w| crate::choice::Choice::read(&w)),
+        // (A calibration's own device stands before the variable, and is no request.)
+        None if crate::tuning::is_overridden("postflop.device") => Ok(Wanted::Auto),
+        None => Ok(environment::DEVICE.asked()?.unwrap_or(Wanted::Auto)),
     }
 }
 
@@ -1083,34 +1076,35 @@ mod tests {
     /// Linux and Windows keep it, and nothing else is refused.
     #[test]
     fn a_mac_refuses_the_wgsl_route_by_name() {
-        for (kernel, runtime, var) in [
-            ("wgpu", "", "THETA_GPU_KERNEL=wgpu"),
-            (" WGSL ", "", "THETA_GPU_KERNEL=WGSL"),
+        let (kernel, runtime) = (|w: &str| environment::GPU_KERNEL.read(w).unwrap(), |w: &str| environment::CUBECL_RUNTIME.read(w).unwrap());
+        for (k, r, var) in [
+            ("wgpu", "", "THETA_GPU_KERNEL=wgsl"),
+            (" WGSL ", "", "THETA_GPU_KERNEL=wgsl"),
             ("", "wgpu", "THETA_CUBECL_RUNTIME=wgpu"),
-            ("cubecl", "Wgpu-Metal", "THETA_CUBECL_RUNTIME=Wgpu-Metal"),
-            ("metal", "wgsl", "THETA_CUBECL_RUNTIME=wgsl"),
+            ("cubecl", "Wgpu", "THETA_CUBECL_RUNTIME=wgpu"),
+            ("metal", "wgpu", "THETA_CUBECL_RUNTIME=wgpu"),
         ] {
-            let why = wgpu_refusal(kernel, runtime, true)
-                .unwrap_or_else(|| panic!("{kernel:?} {runtime:?}: accepted on a Mac"));
+            let why = wgpu_refusal(kernel(k), runtime(r), true)
+                .unwrap_or_else(|| panic!("{k:?} {r:?}: accepted on a Mac"));
             assert!(why.starts_with(&format!("{var}: ")), "{why}");
             assert!(
                 why.contains("native Metal") && why.contains("CubeCL's own Metal runtime"),
                 "{why}"
             );
-            assert_eq!(wgpu_refusal(kernel, runtime, false), None);
+            assert_eq!(wgpu_refusal(kernel(k), runtime(r), false), None);
         }
-        for (kernel, runtime) in [
+        for (k, r) in [
             ("", ""),
             ("metal", ""),
             ("metal-bf", ""),
             ("cubecl", "metal"),
             ("cubecl", ""),
-            ("vulkan", "cuda"),
+            ("metal", "cuda"),
         ] {
             assert_eq!(
-                wgpu_refusal(kernel, runtime, true),
+                wgpu_refusal(kernel(k), runtime(r), true),
                 None,
-                "{kernel:?} {runtime:?}"
+                "{k:?} {r:?}"
             );
         }
     }

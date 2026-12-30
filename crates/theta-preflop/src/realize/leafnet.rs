@@ -535,7 +535,7 @@ pub fn identity() -> String {
 /// The leaf net theta ships (`data/leafnet.tdat`), or the file named by `THETA_LEAFNET`.
 pub fn shipped() -> Result<&'static LeafNet, String> {
     static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
-    NET.get_or_init(|| match std::env::var_os("THETA_LEAFNET") {
+    NET.get_or_init(|| match theta_runtime::environment::LEAFNET.get() {
         Some(path) => std::fs::read(&path)
             .map_err(|e| format!("THETA_LEAFNET: {e}"))
             .and_then(|b| LeafNet::from_bytes(&b))
@@ -553,7 +553,7 @@ pub fn shipped() -> Result<&'static LeafNet, String> {
 pub fn shipped_icm() -> Result<&'static LeafNet, String> {
     static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
     NET.get_or_init(|| {
-        let net = match std::env::var_os("THETA_LEAFNET_ICM") {
+        let net = match theta_runtime::environment::LEAFNET_ICM.get() {
             Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET_ICM: {e}")).and_then(|b| LeafNet::from_bytes(&b)),
             None => LeafNet::from_bytes(include_bytes!("../../data/leafnet_icm.tdat")),
         }?;
@@ -572,7 +572,7 @@ pub fn shipped_icm() -> Result<&'static LeafNet, String> {
 pub fn shipped_tour() -> Result<Option<&'static LeafNet>, String> {
     static NET: std::sync::OnceLock<Result<Option<LeafNet>, String>> = std::sync::OnceLock::new();
     NET.get_or_init(|| {
-        let net = match std::env::var_os("THETA_LEAFNET_TOUR") {
+        let net = match theta_runtime::environment::LEAFNET_TOUR.get() {
             Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET_TOUR: {e}")).and_then(|b| LeafNet::from_bytes(&b))?,
             None => match SHIPPED_TOUR {
                 Some(bytes) => LeafNet::from_bytes(bytes)?,

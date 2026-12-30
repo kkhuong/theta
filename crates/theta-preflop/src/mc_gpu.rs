@@ -578,7 +578,7 @@ pub fn backend() -> Result<Box<dyn Backend>, String> {
     }
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     {
-        if std::env::var("THETA_GPU_KERNEL").map_or(true, |k| !k.eq_ignore_ascii_case("cubecl")) {
+        if theta_runtime::environment::GPU_KERNEL.get() != Some(theta_runtime::environment::GpuKernel::Cubecl) {
             return Ok(Box::new(metal::MetalBackend::new()?));
         }
     }
@@ -621,11 +621,6 @@ pub fn ready() -> Result<(), String> {
     backend().map(|_| ())
 }
 
-/// Whether device warnings are on (`THETA_DEVICE_WARNINGS` not `off`: the test suite's setting).
-fn warnings_on() -> bool {
-    !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"))
-}
-
 /// The class of a Monte Carlo run, for the tuned device table:
 /// `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32[+locked]+tree=<pushfold|raise>`, the size from the tree's bytes, `payoff` chipev or icm
 /// (every tournament model), `push`: every decision has two actions, `locked`: a nodelock or a frequency target is on the hand.
@@ -660,7 +655,7 @@ pub fn decide(
 ) -> Result<Decision, String> {
     let why = refusal(compat).or(why_not);
     let cx = Context {
-        gpu_worth_telling: warnings_on() && ready().is_ok(),
+        gpu_worth_telling: theta_runtime::device::warnings_on() && ready().is_ok(),
         gpu_built: gpu_built(),
         warn_on_refusal: !compat.is_hrc(),
         ..Context::default()

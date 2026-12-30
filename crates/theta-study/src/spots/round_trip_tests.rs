@@ -663,7 +663,7 @@ fn a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu() {
                 // (No suits to tie on the rainbow board: its tree is reduced by its rivers alone, unless `THETA_DEAD_RIVERS` turns that off or bunching builds them out.)
                 let dead = tree == "dead rivers";
                 assert!(built.0 == "16bit" && (dead || built.1 == (tree == "reduced")) && (dead || !built.2), "{from}: {built:?}");
-                if dead && bunching == "none" && std::env::var_os("THETA_DEAD_RIVERS").is_none() {
+                if dead && bunching == "none" && theta_runtime::environment::DEAD_RIVERS.get().is_none() {
                     assert!(built.1 && built.2, "{from}: {built:?}");
                 }
                 save_spot(&mut spot, &file, false).unwrap();

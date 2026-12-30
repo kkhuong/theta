@@ -94,12 +94,12 @@ impl Limits {
     /// `THETA_LIVE_IDLE_SECONDS`, `THETA_LIVE_MAX_BYTES` and `THETA_LIVE_AUTOSAVE_SECONDS` in the
     /// environment change them (the server sets the memory limit from the machine's memory).
     fn from_environment() -> Limits {
-        let number = |name: &str, default: u64| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(default);
+        use theta_runtime::environment::{LIVE_AUTOSAVE_SECONDS, LIVE_IDLE_SECONDS, LIVE_MAX_BYTES, LIVE_SESSIONS};
         Limits {
-            max_sessions: number("THETA_LIVE_SESSIONS", 8).max(1) as usize,
-            idle: Duration::from_secs(number("THETA_LIVE_IDLE_SECONDS", 3600)),
-            max_bytes: number("THETA_LIVE_MAX_BYTES", 0),
-            autosave: Duration::from_secs(number("THETA_LIVE_AUTOSAVE_SECONDS", 300)),
+            max_sessions: LIVE_SESSIONS.or(8).max(1) as usize,
+            idle: Duration::from_secs(LIVE_IDLE_SECONDS.or(3600)),
+            max_bytes: LIVE_MAX_BYTES.or(0),
+            autosave: Duration::from_secs(LIVE_AUTOSAVE_SECONDS.or(300)),
         }
     }
 }

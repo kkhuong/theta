@@ -321,7 +321,7 @@ mod tests {
             Ok(mut b) => {
                 super::super::tests::device_matches_the_cpu(&mut b, Precision::DoubleFloat, false)
             }
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+            Err(e) if theta_runtime::environment::GPU_TEST.on() => {
                 panic!("THETA_GPU_TEST=1: {e}")
             }
             Err(e) => eprintln!("no Metal device ({e}); skipping"),

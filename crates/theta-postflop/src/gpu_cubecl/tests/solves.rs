@@ -35,7 +35,7 @@ fn suite<R: Runtime<Device: Default>>() {
         return;
     }
     // THETA_GPU_TEST_SPOTS=small: the smallest river only.
-    if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+    if theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small) {
         compare::<R>(&|| game("Ks 7d 2c 5h 9s", &[50.0], 2, false), Some(1), true, "small river units 1");
         return;
     }
@@ -360,7 +360,7 @@ fn compact_suite<R: Runtime<Device: Default>>() {
         return;
     }
     const ITERS: u32 = 200;
-    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    let small = theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small);
     let boards: &[&str] = if small { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
     let levers_all: &[crate::tree::CompactLevers] = if small { &[crate::tree::CompactLevers::ON] } else { &crate::tree::CompactLevers::ALL };
     for &board in boards {
@@ -439,7 +439,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
     if !gpu_or_skip::<R>() {
         return;
     }
-    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    let small = theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small);
     let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
     let boards: &[&str] = if small { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
     for &board in boards {
@@ -833,7 +833,7 @@ fn sixteen_suite<R: Runtime<Device: Default>>() {
         return;
     }
     const ITERS: u32 = 200;
-    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    let small = theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small);
     let boards: &[&str] = if small { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
     let plain = |mut g: Game| {
         g.set_compression(false);
@@ -965,7 +965,7 @@ fn marginal_suite<R: Runtime<Device: Default>>() {
     if !gpu_or_skip::<R>() {
         return;
     }
-    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    let small = theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small);
     let list = spots(!small);
     agrees_with_the_cpu(&list, &mut |g, iters| {
         let reduced = g.is_isomorphic();
@@ -996,7 +996,7 @@ fn sixteen_bit_twins_suite<R: Runtime<Device: Default>>() {
     if !gpu_or_skip::<R>() {
         return;
     }
-    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    let small = theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small);
     crate::bunching_spots::sixteen_bit_twins_stay_alike(!small, &mut |g, iters| {
         let mut s = CubeclSolver::new(client::<R>(), g)?;
         s.iterate(iters)?;
@@ -1019,7 +1019,7 @@ fn sixteen_bit_twins_suite<R: Runtime<Device: Default>>() {
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught() {
     let Ok((client, _)) = crate::gpu_cubecl::device() else {
-        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
+        assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no CubeCL device");
         return;
     };
     let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1041,7 +1041,7 @@ fn gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught() {
 fn gpu_cubecl_16bit_twins_that_come_back_apart_are_an_error() {
     use crate::gpu_kernel::{Family, GpuRun};
     if let Err(e) = crate::gpu_cubecl::device() {
-        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+        assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
         return;
     }
     let spot = || crate::bunching_spots::spots(false).into_iter().find(|s| s.name == "two-tone turn 16bit").unwrap().make(false);

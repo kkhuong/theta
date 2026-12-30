@@ -331,13 +331,12 @@ mod tests {
     /// all); THETA_FLOP_REPS=0 runs each path once (gaps only, no timing). Each line also has the CPU's one-step spread.
     fn measure_flop_paths() {
         let never = std::sync::atomic::AtomicBool::new(false);
-        let env = |k: &str| std::env::var(k).ok();
-        let reps: usize = env("THETA_FLOP_REPS").and_then(|v| v.parse().ok()).unwrap_or(3);
-        let at = Target { pct: env("THETA_FLOP_TARGET").and_then(|v| v.parse().ok()).unwrap_or(TARGET_PCT), max_it: env("THETA_FLOP_MAX_IT").and_then(|v| v.parse().ok()).unwrap_or(MAX_IT) };
-        let paths = env("THETA_FLOP_PATHS").unwrap_or_else(|| "cpu,workers,gpu".into());
+        let reps = theta_runtime::environment::FLOP_REPS.or(3) as usize;
+        let at = Target { pct: theta_runtime::environment::FLOP_TARGET.or(TARGET_PCT), max_it: theta_runtime::environment::FLOP_MAX_IT.get().map_or(MAX_IT, |n| n as u32) };
+        let paths = theta_runtime::environment::FLOP_PATHS.or("cpu,workers,gpu".into());
         let mut names: Vec<&str> = vec!["cpu"];
         names.extend(paths.split(',').filter(|p| *p != "cpu"));
-        let classes = env("THETA_FLOP_CLASSES");
+        let classes = theta_runtime::environment::FLOP_CLASSES.get();
         for spot in spots(Profile::Thorough) {
             let payoff = if spot.icm.is_some() { "icm" } else { "chipev" };
             let key = format!("{}/{payoff}", spot.path);

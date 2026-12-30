@@ -257,7 +257,7 @@ pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_
         levers_bytes = with_locks(levers_bytes, lock_bytes);
     }
     // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
-    let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers()?, levers_bytes.map(|b| (b + ask.beside).max(ask.least)), limit_mb);
+    let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers(), levers_bytes.map(|b| (b + ask.beside).max(ask.least)), limit_mb);
     let compact_avg_bytes = memory(unmerged, est.hands, board_len, est.threads, estimate::Storage::CompactSums).total() + lock_bytes;
     // What the CPU can do in each storage with what comes afterwards. (DCFR+ where the call names no variant: the compact storages' own.)
     let method = Method::Two(ask.variant.unwrap_or(CfrVariant::DcfrPlus));
@@ -310,12 +310,15 @@ pub fn with_locks(bytes: [u64; 4], locks: u64) -> [u64; 4] {
     })
 }
 
-/// THETA_COMPACT_LEVERS (off, trim, share, on; auto or unset: None, `choose_levers` decides).
-pub fn forced_levers() -> Result<Option<CompactLevers>, String> {
-    match std::env::var("THETA_COMPACT_LEVERS").ok().filter(|x| !x.is_empty() && x != "auto") {
-        Some(x) => CompactLevers::parse(&x).map(Some).ok_or_else(|| format!("THETA_COMPACT_LEVERS {x:?}: auto, off, trim, share or on")),
-        None => Ok(None),
-    }
+/// THETA_COMPACT_LEVERS; None: `choose_levers` decides.
+fn forced_levers() -> Option<CompactLevers> {
+    use theta_runtime::environment::Levers;
+    theta_runtime::environment::COMPACT_LEVERS.get().map(|l| match l {
+        Levers::Off => CompactLevers::OFF,
+        Levers::Trim => CompactLevers { trim: true, share: false },
+        Levers::Share => CompactLevers { trim: false, share: true },
+        Levers::On => CompactLevers::ON,
+    })
 }
 
 /// The lever sets `choose_levers` tries after "off", cheapest in time first (results/compact_river_2026-12-19,

@@ -912,10 +912,10 @@ impl CubeclBackend {
 
     /// f64 where the device has it, else double-float (`THETA_FGS_PRECISION=f64|df` for measurements).
     pub fn best() -> Result<Self, String> {
-        match std::env::var("THETA_FGS_PRECISION").as_deref() {
-            Ok("f64") => Self::new(Precision::F64),
-            Ok("df") => Self::new(Precision::DoubleFloat),
-            _ => Self::new(Precision::F64).or_else(|_| Self::new(Precision::DoubleFloat)),
+        match theta_runtime::environment::FGS_PRECISION.get() {
+            Some(theta_runtime::environment::FgsPrecision::F64) => Self::new(Precision::F64),
+            Some(theta_runtime::environment::FgsPrecision::Df) => Self::new(Precision::DoubleFloat),
+            None => Self::new(Precision::F64).or_else(|_| Self::new(Precision::DoubleFloat)),
         }
     }
 
@@ -1332,7 +1332,7 @@ mod tests {
     fn every_written_buffer_has_its_guard_compared() {
         let mut b = match CubeclBackend::best() {
             Ok(b) => b,
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+            Err(e) if theta_runtime::environment::GPU_TEST.on() => {
                 panic!("THETA_GPU_TEST=1: {e}")
             }
             Err(e) => return eprintln!("no CubeCL device ({e}); skipping"),

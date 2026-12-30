@@ -2092,7 +2092,7 @@ impl CubeclSolver {
         if max_tg < 32 {
             return Err(format!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more"));
         }
-        let asked = variant.threads.or_else(|| std::env::var("THETA_CUBECL_TG").ok().and_then(|v| v.parse().ok()));
+        let asked = variant.threads.or_else(|| theta_runtime::environment::CUBECL_TG.get().map(|n| n as usize));
         // Few units wait on one another's memory reads: a thread a hand and `visit`. Many keep every multiprocessor busy:
         // `flat` with two hands a thread, half the threads and so twice the workgroups side by side ([`BUSY`]).
         let par = parallel(&client);
@@ -2109,13 +2109,13 @@ impl CubeclSolver {
         let tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let parts = (tg / 52).max(1);
         let hw = &props.hardware;
-        let plane = variant.plane.unwrap_or_else(|| std::env::var("THETA_CUBECL_PLANE").is_ok_and(|v| v == "1")) && hw.plane_size_min == 32 && hw.plane_size_max == 32;
+        let plane = variant.plane.unwrap_or_else(|| theta_runtime::environment::CUBECL_PLANE.on()) && hw.plane_size_min == 32 && hw.plane_size_max == 32;
         let wg_limit = variant.wg_limit.map_or(props.hardware.max_shared_memory_size, |w| w.min(props.hardware.max_shared_memory_size));
         // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
         // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
         // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (the owner's rule: GPU changes ship on by
         // default only when measured better); the bits are the same either way, with workgroup memory poisoned too (tests).
-        let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1"));
+        let cache = variant.cache.unwrap_or_else(|| theta_runtime::environment::CUBECL_CACHE.on());
         let per_node = if cache { 48 } else { 0 };
         // Rows as long as the workgroup is wide: one kernel for every range of that size (`PlanOptions::row`). Not where only
         // the exact length leaves room for the split sums.
@@ -2133,7 +2133,7 @@ impl CubeclSolver {
             crate::gpu_df_cube::df_refusal(&client).map(|why| format!("f32 terminal sums: {why}"))
         };
         let split = sums_note.is_none();
-        let nb = if workgroup_bytes(maxh, tg, 2, parts, split, mirrors) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        let nb = if workgroup_bytes(maxh, tg, 2, parts, split, mirrors) + 128 * per_node <= wg_limit && theta_runtime::environment::GPU_SUBTREE_NB.get() != Some(1) { 2 } else { 1 };
         let need = workgroup_bytes(maxh, tg, nb, parts, split, mirrors);
         if need > wg_limit {
             return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"));
@@ -2146,7 +2146,7 @@ impl CubeclSolver {
         #[cfg(test)]
         let plan = tests::tampered(plan);
         debug_assert_eq!(plan.maxh, maxh);
-        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy, |v| v == "1"));
+        let flat = variant.flat.unwrap_or_else(|| theta_runtime::environment::CUBECL_FLAT.or(busy));
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
@@ -2175,7 +2175,7 @@ impl CubeclSolver {
         // a write past a buffer lands in the next one (results/no_wgsl_2026-12-24).
         subtree_plan::index32("the plan's table", tab.len())?;
         check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
-        let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
+        let want_unchecked = variant.unchecked.unwrap_or_else(|| theta_runtime::environment::CUBECL_UNCHECKED.on());
         // The split sums always take the checked launch: no test compares the two launches there (`setup::check` proves their
         // second halves' places).
         if want_unchecked && shape.split {

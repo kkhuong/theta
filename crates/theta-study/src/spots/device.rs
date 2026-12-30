@@ -244,7 +244,7 @@ pub(super) fn loud(why: &str) -> Option<String> {
 
 /// A GPU is there and the device warnings are on (`THETA_DEVICE_WARNINGS` not `off`, or [`with_device_warnings`]).
 pub(super) fn gpu_worth_telling() -> bool {
-    let on = FORCE_WARNINGS.with(|r| r.get()) || !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+    let on = FORCE_WARNINGS.with(|r| r.get()) || theta_runtime::device::warnings_on();
     on && gpu_present()
 }
 
@@ -707,7 +707,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
 #[cfg(test)]
 pub(super) fn gpu_for_tests() -> bool {
     let ready = gpu_ready();
-    let must = engine::gpu_built() && std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1");
+    let must = engine::gpu_built() && theta_runtime::environment::GPU_TEST.on();
     assert!(ready || !must, "THETA_GPU_TEST=1 and no GPU: {}", gpu_unready_reason().unwrap_or_default());
     #[cfg(feature = "gpu-cubecl")]
     if let (true, Ok((client, _))) = (ready, theta_postflop::gpu_cubecl::device()) {
@@ -768,7 +768,7 @@ mod tests {
     /// out the solves that may run on native Metal, and a CPU solve on a Mac still merges.
     #[test]
     fn dead_rivers_are_merged_where_the_device_may_solve_them() {
-        if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+        if theta_runtime::environment::DEAD_RIVERS.get().is_some() {
             return;
         }
         #[cfg(all(feature = "gpu", target_os = "macos"))]

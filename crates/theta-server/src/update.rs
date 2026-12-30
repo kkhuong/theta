@@ -132,7 +132,7 @@ pub fn start_checking() {
     if let Some(exe) = own_exe() {
         theta_update::updater::remove_set_aside_beside(&exe);
     }
-    if std::env::var_os("THETA_NO_UPDATE_CHECK").is_some_and(|v| !v.is_empty() && v != "0") {
+    if theta_runtime::environment::NO_UPDATE_CHECK.on() {
         return;
     }
     STARTED.call_once(|| {
@@ -430,7 +430,7 @@ pub fn update_rebuilds(exe: &Path, root: &Path, target: Option<&Path>) -> bool {
 
 /// Whether this process is the restart after an update.
 pub fn restarted() -> bool {
-    std::env::var_os("THETA_RESTARTED").is_some()
+    theta_runtime::environment::RESTARTED.on()
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use super::*;
 #[test]
 #[ignore = "a measurement run by hand (THETA_BUILD_REQUEST), results/arena_storage_2026-12-18"]
 fn build_only_memory() {
-    let Ok(path) = std::env::var("THETA_BUILD_REQUEST") else { return };
+    let Some(path) = theta_runtime::environment::BUILD_REQUEST.get() else { return };
     let mut req: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     for k in ["save", "estimate_only", "cache"] {
         req.as_object_mut().unwrap().remove(k);
@@ -24,7 +24,7 @@ fn build_only_memory() {
     let e = &est["estimate"];
     println!(
         "build_only {}: {} nodes, storage {}, built in {:.1} s, peak RSS {} (before the build {}), estimate {} = parts {}",
-        path,
+        path.display(),
         e["nodes"],
         e["storage"],
         t.elapsed().as_secs_f64(),
@@ -262,7 +262,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
 /// solve is counted merged.
 #[test]
 fn a_solve_that_a_model_builds_out_is_counted_built_out() {
-    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+    if theta_runtime::environment::DEAD_RIVERS.get().is_some() {
         return;
     }
     let bytes = |after: storage::After, storage: &str, dead: Option<bool>| {
@@ -291,7 +291,7 @@ fn a_solve_that_a_model_builds_out_is_counted_built_out() {
 /// it held both trees) and is counted so. Turned off, or with nobody folded, the tree is merged and counted merged.
 #[test]
 fn bunching_builds_the_rivers_out_at_once_and_off_keeps_them_merged() {
-    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+    if theta_runtime::environment::DEAD_RIVERS.get().is_some() {
         return;
     }
     let solve = |bunching: Value, dead: Option<bool>| {
@@ -371,7 +371,7 @@ fn gpu_runs_count_a_models_nodelocks() {
 /// dead-card rivers merged, so the tree is counted merged; with a method it is counted built out.
 #[test]
 fn bunching_that_is_off_counts_the_merged_tree() {
-    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+    if theta_runtime::environment::DEAD_RIVERS.get().is_some() {
         return;
     }
     let bytes = |bunching: Value| {

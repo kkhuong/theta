@@ -232,8 +232,8 @@ fn wgpu_client_and_note() -> Result<(Client, Option<String>), String> {
     // Linux has no second API to ask: the cards on the PCI bus that no Vulkan adapter is.
     let listed: Vec<(u32, u32)> = all.iter().map(|a| a.get_info()).map(|i| (i.vendor, i.device)).collect();
     described.extend(cards_not_listed(&crate::sysinfo::pci_cards(), &listed));
-    let want = std::env::var("THETA_GPU_ADAPTER").ok();
-    let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
+    let want = crate::environment::GPU_ADAPTER.get();
+    let fallback = crate::environment::GPU_FALLBACK.on();
     let ((device, queue), pick, note) = first_usable(&described, want.as_deref(), fallback, |i| {
         let name = &described[i].0;
         if name.contains("SwiftShader") {
@@ -529,7 +529,7 @@ fn client_of(runtime: &str) -> Result<(Client, &'static str, Option<String>), St
         "wgpu" => std::panic::catch_unwind(wgpu_client_and_note)
             .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
             .map(|(c, note)| (c, "wgpu-vulkan-spirv", note)),
-        other => Err(crate::device::wgpu_refusal("", other, cfg!(target_os = "macos")).unwrap_or_else(|| {
+        other => Err(crate::device::wgpu_refused_here().unwrap_or_else(|| {
             format!(
             "THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {} (wgpu: on Vulkan)",
             runtimes().join(", ")
@@ -545,12 +545,9 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
     static DEV: std::sync::OnceLock<Result<(Client, DeviceInfo), String>> =
         std::sync::OnceLock::new();
     DEV.get_or_init(|| {
-        let asked = std::env::var("THETA_CUBECL_RUNTIME")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_ascii_lowercase());
-        let order: Vec<String> = match &asked {
-            Some(r) => vec![r.clone()],
+        let asked = crate::environment::CUBECL_RUNTIME.get();
+        let order: Vec<String> = match asked {
+            Some(r) => vec![crate::choice::Choice::name(r).to_string()],
             None => runtimes().into_iter().map(str::to_string).collect(),
         };
         let mut failed: Vec<String> = vec![];
@@ -613,7 +610,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
 /// CubeCL has SPIR-V on Vulkan only). Unset: any device will do.
 #[doc(hidden)]
 pub fn wanted_device() -> Option<String> {
-    std::env::var("THETA_GPU_TEST_DEVICE").ok().filter(|w| !w.trim().is_empty())
+    crate::environment::GPU_TEST_DEVICE.get()
 }
 
 /// The first word of `wanted` that `device` lacks.
@@ -644,7 +641,7 @@ mod tests {
     fn dev() -> Option<Client> {
         match device() {
             Ok((c, _)) => Some(c),
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+            Err(e) if crate::environment::GPU_TEST.on() => {
                 panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}")
             }
             Err(_) => None,

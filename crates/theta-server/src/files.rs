@@ -150,7 +150,7 @@ pub fn work_dir() -> PathBuf {
     if let Some(root) = root() {
         return root.join("work");
     }
-    std::env::var_os("THETA_WORK_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("theta-work"))
+    theta_runtime::environment::WORK_DIR.get().unwrap_or_else(|| std::env::temp_dir().join("theta-work"))
 }
 
 /// `path` with `..` and `.` undone and links resolved on the part that exists (the file need not

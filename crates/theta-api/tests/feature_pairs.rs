@@ -82,7 +82,7 @@ fn reports_under_fgs_take_the_seats_and_the_automatic_depth() {
 fn reports_under_fgs_agree_on_every_device() {
     let ready = theta_study::spots::gpu_ready();
     assert!(
-        ready || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+        ready || !theta_runtime::environment::GPU_TEST.on(),
         "THETA_GPU_TEST=1 and no GPU"
     );
     if !ready {

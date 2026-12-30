@@ -1,4 +1,4 @@
-use super::{dither, dither_seed, exact_dither_from_env, sr16_exact, sr_fill_u16};
+use super::{dither, dither_seed, sr16_exact, sr_fill_u16};
 
 const N: u64 = 1 << 24;
 
@@ -77,15 +77,5 @@ fn a_row_mean_is_the_true_value_with_exact_rounding() {
     sr_fill_u16(&mut dst, &src, enc, seed, true);
     for i in [0usize, 1, 2, 1000, src.len() - 1] {
         assert_eq!(dst[i], sr16_exact(src[i], enc, dither(seed, i)).clamp(0.0, 65535.0) as u16);
-    }
-}
-
-#[test]
-fn the_setting_is_off_unless_asked_for() {
-    for off in [None, Some(""), Some("0"), Some("off"), Some("bogus")] {
-        assert!(!exact_dither_from_env(off), "{off:?}");
-    }
-    for on in ["1", "on", "true", "exact", " exact "] {
-        assert!(exact_dither_from_env(Some(on)), "{on}");
     }
 }

@@ -781,7 +781,7 @@ fn development_path(file: &str) -> bool {
 }
 
 fn development_file(file: &str, reading: bool) -> Option<Reply> {
-    let dir = std::env::var_os("THETA_WEB_DIR")?;
+    let dir = theta_runtime::environment::WEB_DIR.get()?;
     if !development_path(file) {
         return None;
     }

@@ -5,7 +5,7 @@ mod datagen_common;
 
 use datagen_common::*;
 use serde_json::json;
-use theta_api::datagen::arrays;
+use theta_api::datagen::{arrays, call};
 use theta_api::datagen::hub::{DryRunStore, Store};
 use theta_api::datagen::form::Spot;
 use theta_api::datagen::mixes::{self, Mix};
@@ -430,5 +430,27 @@ fn up_to_ten_players_read() {
         assert!(unknown.is_empty() && back.spot.beside.players.len() == n && back.spot == rec.spot);
         theta_api::datagen::facts::check_outputs(&back.spot, back.outputs.as_ref().unwrap()).unwrap_or_else(|e| panic!("{n}: {e}"));
         assert!(rec.spot.solvable().is_err(), "{n} players at 16 bits");
+    }
+}
+
+/// Every trial kind and every recipe is a call its operation takes by the rules the data is made with, with every name spelled as the
+/// operation spells it, and nothing left for the program to fill in. (Here, not beside `call`: the rules are the whole process's.)
+#[test]
+fn every_kind_is_a_call_the_operations_take() {
+    fixed_rules();
+    let kinds = mixes::parse(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
+    for m in kinds.iter().chain(mixes::builtin()) {
+        let (s, e) = (&m.solve, &m.engine);
+        let d = m.draw.drawn(3).unwrap();
+        let (op, mut a) = call::call(&d, s, e).unwrap_or_else(|x| panic!("mix {}: {x}", m.id()));
+        a.as_object_mut().unwrap().extend(call::run(d.players.len(), s, e, 40).unwrap().as_object().unwrap().clone());
+        // (The multiway operation takes a cache switch and no estimate alone; its reader is the whole check.)
+        let read = if op == "postflop_solve" {
+            a["estimate_only"] = json!(true);
+            theta_api::call(op, &a).map(|_| ())
+        } else {
+            theta_api::postflop::multiway::parse(&a).map(|_| ())
+        };
+        read.unwrap_or_else(|x| panic!("mix {} ({}): {x}", m.id(), m.entry.name));
     }
 }

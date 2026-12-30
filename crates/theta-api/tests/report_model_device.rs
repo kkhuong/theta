@@ -17,7 +17,7 @@ use theta_postflop::gpu_fault::{inject, Fault};
 fn gpu() -> bool {
     let ready = theta_study::spots::gpu_ready();
     assert!(
-        ready || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+        ready || !theta_runtime::environment::GPU_TEST.on(),
         "THETA_GPU_TEST=1 and no GPU"
     );
     if !ready {

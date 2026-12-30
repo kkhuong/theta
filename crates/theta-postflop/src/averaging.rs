@@ -386,7 +386,7 @@ mod tests {
             ("Kh7h2c", 50.0, CfrVariant::Dcfr),
         ];
         // `small`: no flop, as in the other suites.
-        let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+        let small = theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small);
         for (board, stack, v) in cases {
             if board.len() == 6 {
                 assert_eq!(CfrVariant::automatic(3, 100.0, stack), v);

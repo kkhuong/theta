@@ -43,8 +43,8 @@ pub struct Ship<'a> {
 
 /// `~/.theta-release`, or `THETA_RELEASE_DIR`.
 pub fn release_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("THETA_RELEASE_DIR").filter(|dir| !dir.is_empty()) {
-        return PathBuf::from(dir);
+    if let Some(dir) = theta_runtime::environment::RELEASE_DIR.get() {
+        return dir;
     }
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
     home.join(".theta-release")

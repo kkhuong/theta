@@ -63,7 +63,7 @@ fn every_gpu_kernel_against_the_reference() {
             info.runtime, info.name, info.software
         );
     }
-    let strict = std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1");
+    let strict = theta_runtime::environment::GPU_TEST.on();
     let mut failures = vec![];
     for (label, spot, target) in spots() {
         for (name, run) in &kernels {

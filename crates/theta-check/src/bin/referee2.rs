@@ -260,6 +260,7 @@ fn solve_theta(
 }
 
 fn main() {
+    theta_runtime::environment::start();
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 7 {
         eprintln!("usage: referee2 <ranges.json> <flops.json> <octopi|gtow> <a|b|c> <out.jsonl> <flop index> [...]");
@@ -273,7 +274,7 @@ fn main() {
     let engine = std::env::var("ENGINE").unwrap_or_else(|_| "pf".into());
     let target = env_f("TARGET", 0.003);
     let max_iters = env_f("MAX_ITERS", 2000.0) as u32;
-    let compress = env_f("THETA_COMPRESS", 1.0) != 0.0;
+    let compress = theta_runtime::environment::COMPRESS.or(true);
     let dry = std::env::var("DRY").is_ok_and(|v| v == "1");
     for i in a[6..].iter().map(|s| s.parse::<usize>().unwrap()) {
         let f = &flops[i];

@@ -78,8 +78,8 @@ pub struct Desktop {
 impl Desktop {
     pub fn new(config_file: PathBuf, documents: Option<PathBuf>, answers: PanelAnswers) -> Desktop {
         let kept = Kept::load(&config_file);
-        let sims = std::env::var_os("THETA_SIMS_DIR")
-            .map(PathBuf::from)
+        let sims = theta_runtime::environment::SIMS_DIR
+            .get()
             .or_else(|| kept.sims_dir.clone().map(PathBuf::from))
             .unwrap_or_else(|| {
                 store::default_sims_dir(

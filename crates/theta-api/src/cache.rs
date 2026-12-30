@@ -142,7 +142,7 @@ impl Cache {
         if disabled_by_env() {
             return None;
         }
-        let mb = std::env::var("THETA_CACHE_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(DEFAULT_MB);
+        let mb = theta_runtime::environment::CACHE_MB.or(DEFAULT_MB);
         Some(Cache { dir: default_dir()?, limit_bytes: mb << 20, version: env!("CARGO_PKG_VERSION").into(), build: build_stamp() })
     }
 

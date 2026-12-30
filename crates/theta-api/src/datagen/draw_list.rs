@@ -154,8 +154,8 @@ impl ListDraw {
         if let Some(s) = read.get(&self.file_sha256) {
             return Ok(s.clone());
         }
-        let dir = std::env::var("THETA_DATAGEN_LISTS").map_err(|_| "the list of spots is not here (THETA_DATAGEN_LISTS names its folder)")?;
-        let path = std::path::Path::new(&dir).join(format!("{}.jsonl", self.file_sha256));
+        let dir = theta_runtime::environment::DATAGEN_LISTS.get().ok_or("the list of spots is not here (THETA_DATAGEN_LISTS names its folder)")?;
+        let path = dir.join(format!("{}.jsonl", self.file_sha256));
         let bytes = std::fs::read(&path).map_err(|e| format!("the list of spots {}: {e}", path.display()))?;
         if super::mixes::sha256_hex(&bytes) != self.file_sha256 {
             return Err(format!("{}: not the file the recipe pins", path.display()));

@@ -1215,18 +1215,17 @@ impl Packed {
 }
 
 /// 0 off (round to nearest), 1 regrets and strategy sums, 2 strategy sums only (the default since
-/// 2026-12-20), 255 not set yet (read `THETA_STOCHASTIC_ROUNDING`: `stochastic_mode_from_env`).
+/// 2026-12-20), 255 not set yet (read `THETA_STOCHASTIC_ROUNDING`).
 static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
-/// `THETA_STOCHASTIC_ROUNDING`'s value as a mode: unset, empty or `strategy` 2 (the default: the
-/// strategy sums rounded stochastically, the regrets to nearest); `0` / `off` / `false` / `nearest`
-/// 0 (everything to nearest, the behaviour before 2026-12-20); `1` / `on` / `true` / `all` 1
-/// (regrets too). Anything else keeps the default.
-pub fn stochastic_mode_from_env(v: Option<&str>) -> u8 {
-    match v.map(str::trim) {
-        Some("0") | Some("off") | Some("false") | Some("nearest") => 0,
-        Some("1") | Some("on") | Some("true") | Some("all") => 1,
-        _ => 2,
+/// The strategy sums by chance, the regrets to the nearest (since 2026-12-20; before, both to the nearest).
+const DEFAULT_ROUNDING: theta_runtime::environment::Rounding = theta_runtime::environment::Rounding::Sums;
+
+fn mode_of(r: theta_runtime::environment::Rounding) -> u8 {
+    match r {
+        theta_runtime::environment::Rounding::Nearest => 0,
+        theta_runtime::environment::Rounding::All => 1,
+        theta_runtime::environment::Rounding::Sums => 2,
     }
 }
 
@@ -1235,7 +1234,7 @@ pub(crate) fn stochastic_mode() -> u8 {
     if m != 255 {
         return m;
     }
-    let m = stochastic_mode_from_env(std::env::var("THETA_STOCHASTIC_ROUNDING").ok().as_deref());
+    let m = mode_of(theta_runtime::environment::STOCHASTIC_ROUNDING.or(DEFAULT_ROUNDING));
     STOCHASTIC.store(m, std::sync::atomic::Ordering::Relaxed);
     m
 }
@@ -1276,14 +1275,8 @@ fn stochastic_strategy() -> bool {
     stochastic_mode() != 0
 }
 
-/// 0 off, 1 on, 255 not set yet (read `THETA_EXACT_DITHER`: `exact_dither_from_env`).
+/// 0 off, 1 on, 255 not set yet (read `THETA_EXACT_DITHER`).
 static EXACT_DITHER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
-
-/// `THETA_EXACT_DITHER`'s value: `1` / `on` / `true` / `exact` turn the exact stochastic rounding on (`sr16_exact`);
-/// anything else, or unset, keeps the default (`floor(x f + dither)` in f32).
-pub fn exact_dither_from_env(v: Option<&str>) -> bool {
-    matches!(v.map(str::trim), Some("1") | Some("on") | Some("true") | Some("exact"))
-}
 
 /// Whether the 16-bit rows' stochastic rounding uses every bit of the dither (`sr16_exact`). Off by default: it changes
 /// default answers in their last bits (BUGS.md row 7, results/sr16_exact_2026-12-22).
@@ -1292,7 +1285,7 @@ pub fn exact_dither() -> bool {
     if m != 255 {
         return m == 1;
     }
-    let on = exact_dither_from_env(std::env::var("THETA_EXACT_DITHER").ok().as_deref());
+    let on = theta_runtime::environment::EXACT_DITHER.on();
     EXACT_DITHER.store(on as u8, std::sync::atomic::Ordering::Relaxed);
     on
 }

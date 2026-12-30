@@ -87,8 +87,8 @@ pub fn dir(given: Option<&str>) -> Result<PathBuf, String> {
     if let Some(d) = given.filter(|d| !d.is_empty()) {
         return Ok(PathBuf::from(d));
     }
-    if let Some(p) = std::env::var_os("THETA_MODELS_DIR").filter(|p| !p.is_empty()) {
-        return Ok(PathBuf::from(p));
+    if let Some(p) = theta_runtime::environment::MODELS_DIR.get() {
+        return Ok(p);
     }
     let home = || std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     let base = if cfg!(target_os = "macos") {

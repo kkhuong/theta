@@ -93,7 +93,7 @@ c_ops() {
     done
   fi
   [ -n "$b" ] && [ -x "$b" ] || { echo "SKIP no theta binary (--bin FILE or build one)"; return 99; }
-  "$b" ops --markdown 2>&1 | cmp -s - "$tree/docs/operations.md" \
+  "$b" ops --markdown | cmp -s - "$tree/docs/operations.md" \
     || { echo "docs/operations.md differs from \`$b ops --markdown\` (regenerate: $b ops --markdown > docs/operations.md; if the binary is older than REF, rebuild it first)"; return 1; }
   echo "ok ($b)"
 }

@@ -7,7 +7,7 @@
 mod phase_bits;
 
 use theta_postflop::kernel::{
-    phases_from_env, set_phase_rows, set_phases, PHASES_DEFAULT, PHASE_ROWS,
+    set_phase_rows, set_phases, PHASES_DEFAULT, PHASE_ROWS,
 };
 
 /// Short spots (`phase_bits`' text says what each is): 2-way rivers and turns with each of the 12 variants, the four
@@ -21,18 +21,8 @@ const SEEDS: [u64; 30] = [
 /// One test, so that nothing else in this process moves the switch.
 #[test]
 fn phases_on_and_off_give_the_same_bits() {
-    // The switch: on by default on every target, the variable over it.
-    assert!(phases_from_env(None));
-    for (v, on) in [
-        (None, PHASES_DEFAULT),
-        (Some("nonsense"), PHASES_DEFAULT),
-        (Some("1"), true),
-        (Some(" on "), true),
-        (Some("0"), false),
-        (Some("off"), false),
-    ] {
-        assert_eq!(phases_from_env(v), on, "{v:?}");
-    }
+    // On by default on every target.
+    const { assert!(PHASES_DEFAULT) };
     for seed in SEEDS {
         set_phases(false);
         let off = phase_bits::fingerprint(seed);

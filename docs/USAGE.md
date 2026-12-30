@@ -2390,6 +2390,9 @@ Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.
 
 ## 15. Speed: threads and memory
 
+**Environment variables.** Every `THETA_` variable, with its values and what happens without it: [environment](reference/environment.md). A program
+does not start with a value it cannot read (it says which there are), and tells of a `THETA_` name it does not know.
+
 **One thread setting.** Every parallel part of theta takes its thread count from one place
 (`theta_preflop::resources`): the enumerated and Monte Carlo preflop solvers, end valuation, FGS, DE-ICM, hand reviews,
 hand histories and line statistics, the 2-way postflop kernels, theta-upi and the multiway solver.

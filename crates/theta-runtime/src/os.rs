@@ -747,7 +747,7 @@ mod tests {
     /// The child of `a_child_s_peak_memory`: touches THETA_TEST_ALLOC_MB megabytes when that is set, else nothing.
     #[test]
     fn allocating_child() {
-        if let Some(mb) = std::env::var("THETA_TEST_ALLOC_MB").ok().and_then(|v| v.parse::<usize>().ok()) {
+        if let Some(mb) = crate::environment::TEST_ALLOC_MB.count() {
             let block = vec![1u8; mb << 20];
             std::hint::black_box(&block);
         }

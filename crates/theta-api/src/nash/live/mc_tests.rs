@@ -281,7 +281,7 @@ fn random_runs_equal_the_working_file(shard: u64) {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
     // THETA_LIVE_MC_SEED tries other hands.
-    let seed = std::env::var("THETA_LIVE_MC_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x2545_F491_4F6C_DD1D_u64);
+    let seed = theta_runtime::environment::LIVE_MC_SEED.or(0x2545_F491_4F6C_DD1D_u64);
     let mut rng = Random(if shard == 0 { seed } else { seed ^ shard.wrapping_mul(0x9E37_79B9_7F4A_7C15) });
     let (mut hands, mut runs, mut refused) = (0, 0, 0);
     while hands < 6 {

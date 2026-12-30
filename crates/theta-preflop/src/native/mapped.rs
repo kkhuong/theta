@@ -134,12 +134,11 @@ pub use theta_runtime::cache::cache_dir;
 /// The directory of the table cache, `None` when it is off (`THETA_TABLE_CACHE=off`, `0`,
 /// `false`, `no`) or there is no cache directory.
 pub fn tables_dir() -> Option<PathBuf> {
-    let off = std::env::var("THETA_TABLE_CACHE").is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false" | "no"));
-    if off {
+    if theta_runtime::environment::TABLE_CACHE.off() {
         return None;
     }
-    if let Some(d) = std::env::var_os("THETA_TABLE_CACHE_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(d));
+    if let Some(d) = theta_runtime::environment::TABLE_CACHE_DIR.get() {
+        return Some(d);
     }
     cache_dir().map(|d| d.join("tables"))
 }

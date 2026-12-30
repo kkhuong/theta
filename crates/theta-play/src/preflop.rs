@@ -61,8 +61,8 @@ fn key(s: &Structure, rule: Rule) -> String {
 }
 
 pub fn dir() -> Option<std::path::PathBuf> {
-    if let Ok(d) = std::env::var("THETA_PLAY_DIR") {
-        return Some(d.into());
+    if let Some(d) = theta_runtime::environment::PLAY_DIR.get() {
+        return Some(d);
     }
     theta_runtime::cache::cache_dir().map(|d| d.join("play"))
 }
@@ -106,7 +106,7 @@ type Blueprints = Registry<String, Arc<Blueprint>>;
 fn memory() -> &'static Blueprints {
     static MEMORY: OnceLock<&'static Blueprints> = OnceLock::new();
     MEMORY.get_or_init(|| {
-        let n = registry::setting("PLAY_BLUEPRINTS", 8).max(1) as usize;
+        let n = registry::setting(&theta_runtime::environment::PLAY_BLUEPRINTS, 8).max(1) as usize;
         Registry::new(
             "play.blueprints",
             Limits {

@@ -85,13 +85,12 @@ pub struct GpuRun {
 }
 
 pub fn max_batch() -> u64 {
-    batch_of(std::env::var("THETA_MC_GPU_BATCH").ok().as_deref())
+    batch_of(theta_runtime::environment::MC_GPU_BATCH.get())
 }
 
 /// [`max_batch`] for the variable's `value`.
-fn batch_of(value: Option<&str>) -> u64 {
+fn batch_of(value: Option<u64>) -> u64 {
     value
-        .and_then(|v| v.parse::<u64>().ok())
         .filter(|&b| b >= 64)
         .map_or(MAX_BATCH, |b| b.min(BATCH_LIMIT))
 }
@@ -687,11 +686,11 @@ mod tests {
     #[test]
     fn a_launch_fits_in_32_bits() {
         assert_eq!(
-            (batch_of(None), batch_of(Some("63"))),
+            (batch_of(None), batch_of(Some(63))),
             (MAX_BATCH, MAX_BATCH)
         );
-        assert_eq!(batch_of(Some("4096")), 4096);
-        let batch = batch_of(Some("10000000000"));
+        assert_eq!(batch_of(Some(4096)), 4096);
+        let batch = batch_of(Some(10_000_000_000));
         assert_eq!(batch.div_ceil(64), 65_535, "one launch's groups");
         for (decisions, stride) in [(6, 7), (100_000, 35)] {
             let entries = log_limit(batch, decisions, stride);

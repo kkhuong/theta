@@ -342,13 +342,13 @@ fn flops_report_what_their_answer_gives_up() {
 #[cfg(feature = "gpu-cubecl")]
 #[test]
 fn gpu_turns_report_what_their_answer_gives_up() {
-    if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+    if theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small) {
         eprintln!("THETA_GPU_TEST_SPOTS=small: rivers only, skipped");
         return;
     }
     if let Err(e) = theta_postflop::gpu_cubecl::device() {
         assert!(
-            std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+            !theta_runtime::environment::GPU_TEST.on(),
             "THETA_GPU_TEST=1 and no CubeCL device: {e}"
         );
         eprintln!("no CubeCL device ({e}): skipped");

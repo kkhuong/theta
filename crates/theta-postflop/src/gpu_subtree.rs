@@ -1008,7 +1008,7 @@ impl SubtreeSolver {
         // The CPU+GPU split (`keep_reduced` false) walks the one top tree on the CPU.
         // The core count only shapes the cut, never the answer: 10 (an M3's) where the system does not say.
         let tiers = (keep_reduced && unit_target.is_none())
-            .then(|| std::env::var("THETA_METAL_TIERS").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| theta_runtime::sysinfo::gpu_cores().unwrap_or(10)))
+            .then(|| theta_runtime::environment::METAL_TIERS.get().map(|n| n as usize).unwrap_or_else(|| theta_runtime::sysinfo::gpu_cores().unwrap_or(10)))
             .filter(|&n| n > 0);
         Self::build_on(game, share, unit_target, keep_reduced, tiers, room)
     }
@@ -2383,7 +2383,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
     fn subtree_kernel_compiles() {
         let Some(dev) = MTLCreateSystemDefaultDevice() else {
-            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no Metal device");
+            assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no Metal device");
             return;
         };
         for s in crate::bunching_spots::spots(false) {
@@ -2776,7 +2776,7 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
             return;
         }
         const ITERS: u32 = 200;
-        let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+        let small = theta_runtime::environment::GPU_TEST_SPOTS.get() == Some(theta_runtime::environment::TestSpots::Small);
         let boards: &[&str] = if small { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
         let plain = |g: &mut Game| {
             g.set_compression(false);

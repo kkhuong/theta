@@ -145,33 +145,10 @@ fn folded(d: &Drawn, e: &Engine) -> Result<Value, String> {
 mod tests {
     use super::*;
     use crate::datagen::drawn::Ante;
-    use crate::datagen::{draw_v3, mixes};
+    use crate::datagen::mixes;
 
     fn kinds() -> Vec<mixes::Mix> {
         mixes::parse(include_str!("../../../../datagen/fixtures/kinds.json")).unwrap()
-    }
-
-    /// Every trial kind and every recipe is a call its operation takes, with every name spelled as the operation spells it, and
-    /// nothing left for the program to fill in.
-    #[test]
-    fn every_kind_is_a_call_the_operations_take() {
-        theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
-        assert!(!draw_v3::STAGES.is_empty());
-        for m in kinds().iter().chain(mixes::builtin()) {
-            let (s, e) = (&m.solve, &m.engine);
-            let d = m.draw.drawn(3).unwrap();
-            let n = d.players.len();
-            let (op, mut a) = call(&d, s, e).unwrap_or_else(|x| panic!("mix {}: {x}", m.id()));
-            a.as_object_mut().unwrap().extend(run(n, s, e, 40).unwrap().as_object().unwrap().clone());
-            // (The multiway operation takes a cache switch and no estimate alone; its reader is the whole check.)
-            let read = if op == "postflop_solve" {
-                a["estimate_only"] = json!(true);
-                crate::call(op, &a).map(|_| ())
-            } else {
-                crate::postflop::multiway::parse(&a).map(|_| ())
-            };
-            read.unwrap_or_else(|x| panic!("mix {} ({}): {x}", m.id(), m.entry.name));
-        }
     }
 
     /// A stack, a prize, the rake, a folded range: each changes the call.

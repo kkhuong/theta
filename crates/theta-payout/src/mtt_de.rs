@@ -116,8 +116,7 @@ const TAIL: f64 = 44.0;
 /// The paper's whole window for every table (`THETA_DEICM_WINDOW=paper`), else the window cut at
 /// [`TAIL`] for the table's smallest stack.
 fn paper_window() -> bool {
-    static PAPER: OnceLock<bool> = OnceLock::new();
-    *PAPER.get_or_init(|| std::env::var("THETA_DEICM_WINDOW").is_ok_and(|v| v == "paper"))
+    theta_runtime::environment::DEICM_WINDOW.get() == Some(theta_runtime::environment::DeicmWindow::Paper)
 }
 
 /// Nodes of the paper's window for step `h`.

@@ -124,12 +124,6 @@ pub fn error_code(step: &str, e: &str) -> String {
     }
 }
 
-/// The hourly price from an environment value: a finite number from 0 to 100, else None (never a guess).
-pub fn parse_usd_per_hour(v: Option<&str>) -> Option<f64> {
-    let x: f64 = v?.trim().parse().ok()?;
-    (x.is_finite() && (0.0..=100.0).contains(&x)).then_some(x)
-}
-
 /// A run's cost so far: rate x seconds / 3,600, in dollars rounded to a cent tenth.
 pub fn run_cost_usd(rate: f64, started: f64, heartbeat: f64) -> f64 {
     (rate * (heartbeat - started).max(0.0) / 3600.0 * 1000.0).round() / 1000.0
@@ -140,12 +134,11 @@ mod spend_tests {
     use super::*;
     #[test]
     fn the_hourly_price_is_read_strictly_and_the_cost_follows_the_run_time() {
-        assert_eq!(parse_usd_per_hour(Some("0.39")), Some(0.39));
-        assert_eq!(parse_usd_per_hour(Some(" 2 ")), Some(2.0));
-        for bad in ["", "abc", "-1", "NaN", "inf", "1000"] {
-            assert_eq!(parse_usd_per_hour(Some(bad)), None, "{bad}");
+        let read = |v: &str| theta_runtime::environment::DATAGEN_USD_PER_HOUR.read(v);
+        assert_eq!((read("0.39"), read(" 2 "), read("")), (Ok(Some(0.39)), Ok(Some(2.0)), Ok(None)));
+        for bad in ["abc", "-1", "NaN", "inf", "1000"] {
+            assert!(read(bad).is_err(), "{bad}");
         }
-        assert_eq!(parse_usd_per_hour(None), None);
         assert_eq!(run_cost_usd(1.2, 100.0, 100.0 + 1800.0), 0.6);
         assert_eq!(run_cost_usd(1.2, 100.0, 50.0), 0.0);
     }
@@ -381,7 +374,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             uploaded_shards_run: 0,
             pending_shards: 0,
             last_error: None,
-            usd_per_hour: parse_usd_per_hour(std::env::var("THETA_DATAGEN_USD_PER_HOUR").ok().as_deref()),
+            usd_per_hour: theta_runtime::environment::DATAGEN_USD_PER_HOUR.get(),
             cost_usd_run: None,
         },
         uploaded: vec![],

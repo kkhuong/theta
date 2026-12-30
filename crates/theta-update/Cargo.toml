@@ -15,6 +15,7 @@ name = "theta-release"
 path = "src/bin/theta-release.rs"
 
 [dependencies]
+theta-runtime = { path = "../theta-runtime" }
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
 getrandom = "0.4"

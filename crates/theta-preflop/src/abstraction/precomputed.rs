@@ -293,9 +293,7 @@ impl Registry {
         static R: OnceLock<Registry> = OnceLock::new();
         R.get_or_init(|| {
             let mut dirs = Vec::new();
-            if let Ok(dir) = std::env::var("THETA_DATA_DIR") {
-                dirs.push(PathBuf::from(dir).join("abstractions"));
-            }
+            dirs.extend(theta_runtime::environment::DATA_DIR.get().map(|d| d.join("abstractions")));
             dirs.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/abstractions")));
             let mut registry = Registry::from_dirs(&dirs);
             // The files built into the program, where no file on disk has the same id.

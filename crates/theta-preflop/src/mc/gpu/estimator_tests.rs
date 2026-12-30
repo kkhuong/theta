@@ -240,7 +240,7 @@ const BAR: f64 = 5.0;
 #[test]
 fn the_kernel_samples_what_the_cpu_samples() {
     use rayon::prelude::*;
-    let deals = std::env::var("THETA_MC_GPU_DEALS").map_or(393_216, |v| v.parse().unwrap());
+    let deals = theta_runtime::environment::MC_GPU_DEALS.or(393_216);
     let mut cases: Vec<(usize, bool)> = (0..accuracy::kernel_spots().len())
         .map(|i| (i, false))
         .collect();

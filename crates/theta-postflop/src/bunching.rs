@@ -228,7 +228,7 @@ impl GameBunching {
 /// Most memory `Game::set_bunching` gives `Exact` weights: `THETA_BUNCHING_EXACT_MB`, default
 /// 2048 MB (a turn root fits easily, a flop root with full ranges does not).
 pub fn exact_limit_bytes() -> u64 {
-    std::env::var("THETA_BUNCHING_EXACT_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(2048) << 20
+    theta_runtime::environment::BUNCHING_EXACT_MB.or(2048) << 20
 }
 
 /// What bunching adds to a solve (`estimate_game`).
