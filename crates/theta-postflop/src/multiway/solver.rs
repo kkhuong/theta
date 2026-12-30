@@ -1891,7 +1891,7 @@ mod nan_tests {
             iso_swaps: [false; 6],
         };
         let ranges: Vec<Vec<f32>> = (0..3).map(|p| (0..1326).map(|c| if c % 7 == p { 1.0 } else { 0.0 }).collect()).collect();
-        let pay = PayoffModel { value: Arc::new(BrokenFolds), seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, rake: None::<RakeRule>, baseline: vec![0.0; 3] };
+        let pay = PayoffModel { value: Arc::new(BrokenFolds), seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, before: Default::default(), rake: None::<RakeRule>, baseline: vec![0.0; 3] };
         let mut g = Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(false)).unwrap();
         g.iterate();
         let br = g.best_response();
@@ -1950,7 +1950,7 @@ pub(crate) mod zero_reach_tests {
         };
         let texts = ["KQs,KJs,K9s,A7s,77,99,QJs,JTs,T8s,65s,A5s,QTo", "AK,KT,98s,97s,88,TT,JJ,Q9s,A2s,76s", "AA,K8s,KJo,A9s,T9s,22,44,QQ,J9s,53s"];
         let ranges: Vec<Vec<f32>> = texts.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
-        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(10.0), rake: None, baseline: vec![behind; 3] };
+        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(10.0), before: Default::default(), rake: None, baseline: vec![behind; 3] };
         Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap()
     }
 

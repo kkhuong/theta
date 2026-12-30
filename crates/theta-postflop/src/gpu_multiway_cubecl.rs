@@ -2666,6 +2666,7 @@ mod tests {
     #[test]
     fn gpu3_cubecl_terminals_match_the_cpu_river() {
         terminals(river_wide, 0x9e3779b97f4a7c15);
+        terminals(river_side_pot, 0x9e3779b97f4a7c17);
     }
 
     #[test]

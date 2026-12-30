@@ -260,6 +260,7 @@ fn three(
         seat: vec![0, 1, 2],
         behind: behind.map(u).to_vec(),
         pot: u(9.0),
+        before: Default::default(),
         rake: None,
         baseline: vec![0.0; 3],
     };

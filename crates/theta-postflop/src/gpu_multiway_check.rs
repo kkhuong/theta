@@ -76,6 +76,8 @@ pub(crate) struct Spot {
     pub board: &'static str,
     pub pot: f64,
     pub stacks: [f64; 3],
+    /// Put in before the board (with a stack of 0: who can win which part of the pot).
+    pub put_in: [f64; 3],
     pub menus: [StreetMenu; 3],
     pub cap: u32,
     pub ranges: [Vec<f32>; 3],
@@ -115,7 +117,8 @@ impl Spot {
             iso_swaps: [iso; 6],
         };
         let rake = self.rake.then_some(crate::multiway::payoff::RakeRule { fraction: 0.05, cap: u(3.0) });
-        let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(self.pot), rake, crate::multiway::tree::UNIT).unwrap();
+        let before = crate::multiway::payoff::Before::of(&self.put_in.map(u), &[], &stacks, u(self.pot)).unwrap();
+        let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(self.pot), before, rake, crate::multiway::tree::UNIT).unwrap();
         Game::new_with(cfg, &self.ranges, &payoff, Kind::Fast, 8 << 30, Some(compress)).unwrap()
     }
 }
@@ -126,6 +129,7 @@ pub(crate) fn river_wide() -> Spot {
         board: "Ks 8d 4c 7h 2s",
         pot: 9.0,
         stacks: [97.5, 60.0, 80.0],
+        put_in: [0.0; 3],
         menus: [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)],
         cap: 2,
         ranges: [range(1, 0.35, false), range(2, 0.25, false), range(3, 0.2, false)],
@@ -141,12 +145,18 @@ pub(crate) fn river_growing() -> Spot {
     Spot { ranges: [range(1, 0.2, false), range(2, 0.25, false), range(3, 0.35, false)], ..river_wide() }
 }
 
+/// A river with a side pot made before the board: the second player was all-in with half of what the others put in, and the third is all-in for less than the first bets.
+pub(crate) fn river_side_pot() -> Spot {
+    Spot { pot: 30.0, stacks: [97.5, 0.0, 40.0], put_in: [12.0, 6.0, 12.0], ..river_wide() }
+}
+
 /// A river whose ranges are a few heavy combos over near-zero weights (`range_stress`).
 pub(crate) fn river_stress() -> Spot {
     Spot {
         board: "Ah Td 6c 3s 2h",
         pot: 10.0,
         stacks: [30.0, 45.0, 60.0],
+        put_in: [0.0; 3],
         menus: [menu(&[], &[], false), menu(&[], &[], false), menu(&[75.0], &[], true)],
         cap: 2,
         ranges: [range(21, 0.3, false), range_stress(22, 0.3, 4), range_stress(23, 0.3, 3)],
@@ -161,6 +171,7 @@ pub(crate) fn turn_small() -> Spot {
         board: "Qh 9c 5d 2s",
         pot: 12.0,
         stacks: [40.0, 55.0, 30.0],
+        put_in: [0.0; 3],
         menus: [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)],
         cap: 1,
         ranges: [range(4, 0.08, false), range(5, 0.06, false), range(6, 0.07, false)],
@@ -176,6 +187,7 @@ pub(crate) fn flop_label_small() -> Spot {
         board: "Jc 7c 6d",
         pot: 10.0,
         stacks: [45.0, 50.0, 90.0],
+        put_in: [0.0; 3],
         menus: [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)],
         cap: 2,
         ranges: [range(7, 0.025, false), range(8, 0.02, false), range(9, 0.02, false)],
@@ -190,6 +202,7 @@ pub(crate) fn turn_iso() -> Spot {
         board: "Ks 8s 4d 7d",
         pot: 10.0,
         stacks: [50.0, 50.0, 50.0],
+        put_in: [0.0; 3],
         menus: [menu(&[], &[], false), menu(&[50.0], &[], true), menu(&[50.0], &[], true)],
         cap: 1,
         ranges: [range(10, 0.07, true), range(11, 0.06, true), range(12, 0.06, true)],
@@ -1063,6 +1076,7 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_terminals_match_the_cpu_river() {
         terminals(river_wide(), 0x9e3779b97f4a7c15);
+        terminals(river_side_pot(), 0x9e3779b97f4a7c17);
     }
 
     /// Two and three hands live, with the second opponent's range the larger one for every traverser.

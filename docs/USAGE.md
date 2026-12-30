@@ -1761,7 +1761,7 @@ Result (250 iterations, 255 decisions, 1 MB): EV BB 2.32, CO 2.94, BTN 3.75 bb (
 player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
 
 - **Players** in postflop action order (first to act first): `name`, `stack` (behind), `range` (any syntax of section 3,
-  or 1326 weights), optional per-player `bets`, `invested` (preflop chips, for bust-out accounting), `seat`.
+  or 1326 weights), optional per-player `bets`, `invested` (chips put into the pot before the board: who can win which pot when a player is all-in already, `stack` 0, and the stack at the start of the hand under tournament payoffs; for every player or none), `seat`.
 - **Bets:** `{"bet": [% pot], "raise": [% pot after calling], "allin": true}` for every street, or per street
   (`flop`, `turn`, `river`); `cap` (bets + raises per street), `allin_threshold`, `round_to` (bet totals rounded to
   this many chips; default 1, use 0.1 for stacks in big blinds).

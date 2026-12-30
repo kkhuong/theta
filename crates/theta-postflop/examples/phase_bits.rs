@@ -570,6 +570,7 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
         seat: (0..n).collect(),
         behind,
         pot: u(9.0),
+        before: Default::default(),
         rake,
         baseline: vec![0.0; n],
     };

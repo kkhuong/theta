@@ -38,7 +38,7 @@ fn game(board: &str, menus: [StreetMenu; 3], ranges: [&str; 3], iso: bool, sixte
         sit_out: vec![false; 3],
         iso_swaps: [iso; 6],
     };
-    let payoff = PayoffModel { value: Arc::new(Chips), seat: vec![0, 1, 2], behind: stacks, pot: u(10.0), rake: None, baseline: vec![60.0; 3] };
+    let payoff = PayoffModel { value: Arc::new(Chips), seat: vec![0, 1, 2], behind: stacks, pot: u(10.0), before: Default::default(), rake: None, baseline: vec![60.0; 3] };
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| Range::parse(r).unwrap().0).collect();
     Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 8 << 30, Some(sixteen)).unwrap()
 }

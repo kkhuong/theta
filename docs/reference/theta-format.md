@@ -81,6 +81,7 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 | Field | What |
 |---|---|
 | `inputs.tree.stacks` | by player, each player's own (not the smaller of two) |
+| `inputs.invested` | chips put into the pot before the board that count against each other, which say who can win which part of it (docs/reference/multiway.md): `by_player`, without the ante a big blind pays for the table, and `folded`, what is known of the players who folded. What else is in the pot is the main pot's. There only where a player's stack is 0. A file without it that has such a player, and does not show equal amounts (`payoffs.stacks` less `.behind`), was solved with this player winning the others' side pot too (until 2026-12-29), and is refused |
 | `inputs.tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `allin` |
 | `inputs.tree.sits_out` | by player: can only fold at the first decision |
 | `inputs.tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip; under chip EV also in a whole fraction of those (300 where bets go in steps of 1/3) |
@@ -94,7 +95,7 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 | `settings.spot` | what was typed, every setting of a call (null: not typed), a choice by its own name (files of before 2026-12-30 may have another word a call takes for it, "dcfr_plus" for "dcfr+": it is read as that); the players' names and how it runs are read from it, nothing of the game |
 | `settings.locks` | the nodelocks as given: `line`, `player` (place by player), `strategy` (by action: a range, or 1326 weights), `combos` (null: the hands the strategy names), `until_iteration` (null: to the end). As they hold, they are in the records; a file whose records have other nodelocks than these is refused. An answer gives `player` by name, as a call does |
 
-Side pots are not in the file: they follow from the stacks and what each player put in, by one rule for any number of players (`PayoffModel::end_state`, checked for 4 to 9 players against a count of
+Side pots are not in the file: they follow from the stacks and what each player put in (before the board: `inputs.invested`), by one rule for any number of players (`PayoffModel::end_state`, checked for 4 to 9 players against a count of
 its own: `theta-postflop/tests/side_pots.rs`).
 
 **What is refused.** More than 300 raises on one street (raises by a sliver of the pot with no limit); both for two players and more. More chips together than 2^53 parts of a chip (three and more, and every table with prizes); one amount above 1e12 chips (two players).

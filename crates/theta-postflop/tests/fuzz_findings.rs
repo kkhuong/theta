@@ -172,6 +172,7 @@ fn three(compress: bool) -> multiway::solver::Game {
         seat: vec![0, 1, 2],
         behind: cfg.stacks.clone(),
         pot: cfg.pot,
+        before: Default::default(),
         rake: None,
         baseline: vec![60.0 * UNIT as f64; 3],
     };

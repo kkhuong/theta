@@ -49,6 +49,7 @@ fn game() -> Game {
         seat: vec![0, 1, 2],
         behind: vec![1000; 3],
         pot: 100,
+        before: Default::default(),
         rake: None,
         baseline: vec![1000.0; 3],
     };

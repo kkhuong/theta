@@ -85,7 +85,7 @@ fn many_players_one_setting_at_a_time() {
         let good = many::plain(parse_board("Kh9h5d2d3c").unwrap(), 1_200, vec![2_000; n], [menu.clone(), menu.clone(), menu.clone()], 2, 100, [false; 6]);
         let ranges: Vec<Vec<f32>> = ["QQ", "JJ", "TT", "88"][..n].iter().map(|r| Range::parse(r).unwrap().0).collect();
         // (The payoffs are the good pot's: what is asked is whether the tree is refused.)
-        let payoff = PayoffModel::new(Arc::new(Chips), (0..n).collect(), good.stacks.clone(), good.pot, None, 100).unwrap();
+        let payoff = PayoffModel::new(Arc::new(Chips), (0..n).collect(), good.stacks.clone(), good.pot, Default::default(), None, 100).unwrap();
         let build = |change: &dyn Fn(&mut many_tree::TreeConfig)| {
             let mut tree = good.clone();
             change(&mut tree);

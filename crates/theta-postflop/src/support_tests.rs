@@ -276,7 +276,7 @@ fn the_list_says_what_the_solvers_for_more_players_say() {
         let stacks = vec![20 * UNIT; n];
         let menu = StreetMenu { allin: true, ..Default::default() };
         let tree = inputs::plain(parse_board("Ks7s2c4c9d").unwrap(), 10 * UNIT, stacks.clone(), std::array::from_fn(|_| menu.clone()), 1, UNIT, [false; 6]);
-        let payoff = PayoffModel::new(Arc::new(Chips), (0..n).collect(), stacks, 10 * UNIT, None, UNIT).unwrap();
+        let payoff = PayoffModel::new(Arc::new(Chips), (0..n).collect(), stacks, 10 * UNIT, Default::default(), None, UNIT).unwrap();
         let mk = || inputs::Spot { tree: &tree, ranges: &ranges[..n], payoff: &payoff }.game(kind, 1 << 30, Some(packed)).unwrap();
         let mut g = if low { build_without_sums(mk) } else { mk() };
         g.algorithm = algorithm;

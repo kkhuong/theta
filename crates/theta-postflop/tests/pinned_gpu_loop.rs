@@ -32,7 +32,7 @@ fn game(last_iterate: bool) -> Game {
         board: parse_board("Ks7s2c4c9h").unwrap(), pot: 10 * UNIT, stacks: stacks.clone(), menus: vec![[menu.clone(), menu.clone(), menu]; 3], cap: 2,
         allin_threshold: 0.0, caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; 3], iso_swaps: [false; 6],
     };
-    let pay = PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], stacks, 10 * UNIT, None, UNIT).unwrap();
+    let pay = PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], stacks, 10 * UNIT, Default::default(), None, UNIT).unwrap();
     let r: Vec<Vec<f32>> = ["AA,KK,AKs,QJs", "QQ,AQs,KQs,JTs", "99,A5s,T9s,AJs"].iter().map(|r| Range::parse(r).unwrap().0).collect();
     let mut g = Game::new_with(cfg, &r, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap();
     if last_iterate {

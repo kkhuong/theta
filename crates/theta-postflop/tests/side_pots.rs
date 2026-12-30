@@ -48,7 +48,7 @@ fn every_end_of_four_to_nine_players_is_paid_as_counted() {
             pot += ante;
         }
         let rake = c["rake"].as_object().map(|r| RakeRule { fraction: r["fraction"].as_f64().unwrap(), cap: r["cap"].as_f64().map_or(i64::MAX / 4, |x| (x * PARTS).round() as i64) });
-        let model = PayoffModel::new(Arc::new(Chips), (0..n).collect(), behind, pot, rake, PARTS as i64).unwrap();
+        let model = PayoffModel::new(Arc::new(Chips), (0..n).collect(), behind, pot, Default::default(), rake, PARTS as i64).unwrap();
         let folded: Vec<bool> = c["folded"].as_array().unwrap().iter().map(|x| x.as_bool().unwrap()).collect();
         // (1 is the best hand there; the larger the better here.)
         let strength: Vec<Option<u32>> = c["hands"].as_array().unwrap().iter().map(|h| h.as_u64().map(|h| 1000 - h as u32)).collect();

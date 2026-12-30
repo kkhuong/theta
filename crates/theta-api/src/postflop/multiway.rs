@@ -11,6 +11,7 @@ pub mod inputs;
 #[cfg(test)]
 mod inputs_tests;
 mod filled_in;
+mod put_in;
 mod suits;
 mod typed;
 
@@ -125,6 +126,8 @@ pub struct Beside {
     pub file: Option<(String, Contents)>,
     /// Who folded, as `bunching` says it, for the list of a call.
     pub folds: Option<Value>,
+    /// The call's `seats`: who posted what, for the pots made before the board.
+    pub seats: Option<theta_study::spots::bunching::Seats>,
 }
 
 /// Every player's range of a spot (1326 weights each).
@@ -151,7 +154,7 @@ fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
     let isomorphism = call.isomorphism.unwrap_or(true) && call.locks.as_ref().is_none_or(Vec::is_empty) && call.algorithm != Some(Algorithm::Mccfr);
     let (inputs, warnings) = match &beside.file {
         Some((_, said)) => (said.inputs.clone(), vec![]),
-        None => filled_in(call, beside.folds.as_ref())?,
+        None => filled_in(call, beside.folds.as_ref(), beside.seats.as_ref().or(call.seats.as_ref()))?,
     };
     let built = inputs.build(isomorphism, depth_ruled);
     let mut parsed = match &beside.file {
@@ -655,7 +658,7 @@ pub fn schema() -> Value {
         "required": ["board", "pot", "players"],
         "properties": {
             "board": {"type": "string", "description": "3, 4 or 5 cards, e.g. \"Ks8d4c\""},
-            "pot": {"type": "number", "description": "chips in the pot at the start (contested by every player)"},
+            "pot": {"type": "number", "description": "chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says"},
             "players": {
                 "type": "array", "minItems": 2, "maxItems": 4,
                 "description": "postflop action order: the first acts first",
@@ -666,7 +669,7 @@ pub fn schema() -> Value {
                         "stack": {"type": "number", "description": "chips behind"},
                         "range": {"type": "string", "description": "range text or 1326 weights (space/comma separated)"},
                         "bets": bets.clone(),
-                        "invested": {"type": "number", "description": "chips put in preflop (bust-out accounting)"},
+                        "invested": {"type": "number", "description": "chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts"},
                         "seat": {"type": "integer", "description": "seat at the table, with table_stacks"},
                         "sit_out": {"type": "boolean"}
                     }

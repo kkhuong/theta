@@ -1660,7 +1660,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 |---|---|---|---|---|
 | `board` | string | yes |  | 3 to 5 cards. |
 | `pot` | number | yes |  | Chips in the pot at the start. |
-| `players` | array of object | yes |  | In postflop action order: {name, stack, range, bets?, invested?, seat?}. range: text, or {"gtow": {file, line, actor}} as postflop_solve's. |
+| `players` | array of object | yes |  | In postflop action order: {name, stack, range, bets?, invested?, seat?}. invested: chips put into the pot before the board; with a player all-in already (stack 0) it says who can win which pot. range: text, or {"gtow": {file, line, actor}} as postflop_solve's. |
 | `bets` | object |  |  | {bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river. |
 | `cap` | integer |  |  |  |
 | `allin_threshold` | number |  |  |  |

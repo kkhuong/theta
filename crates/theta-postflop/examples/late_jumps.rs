@@ -204,7 +204,7 @@ fn three(board: &str, behind: f64, label: &str, extra: &str, its: u32, every: u3
         iso_swaps: [true; 6],
     };
     let ranges: Vec<Vec<f32>> = THREE.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
-    let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(6.0), rake: None, baseline: vec![behind; 3] };
+    let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(6.0), before: Default::default(), rake: None, baseline: vec![behind; 3] };
     let mut g = theta_postflop::multiway::Game::new_with(cfg, &ranges, &pay, Kind::Fast, 6 << 30, Some(mode == "16bit")).unwrap();
     g.hold_from = hold;
     match mode {

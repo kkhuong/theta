@@ -9,6 +9,7 @@
 #      own    sets a spot up by itself: to go, "why" names the part in which. No line is added here, no number raised.
 crates/theta-api/src/postflop/multiway.rs | bunching | 1 | setup | 3+ way: the folded players of the list
 crates/theta-api/src/postflop/multiway/filled_in.rs | table | 1 | setup | 3+ way: what was typed, filled in
+crates/theta-api/src/postflop/multiway/put_in.rs | table | 1 | setup | 3+ way: what a call says of the pot before the board, split into blinds and antes by BettingState::new; no hand is solved or paid on it
 crates/theta-api/src/postflop/multiway/filled_in.rs | tree | 1 | setup | 3+ way: what was typed, filled in
 crates/theta-api/src/postflop/multiway/inputs.rs | payoffs | 1 | setup | 3+ way: what the ends of the list pay
 crates/theta-postflop/src/multiway/payoff.rs | payoffs | 1 | engine | PayoffModel::new itself

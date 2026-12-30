@@ -164,8 +164,8 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
         // The short stack only calls: no decision says how much.
         ("a short stack that only calls", json!({"bets": {"bet": [], "raise": [], "allin": false}, "players": [{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 50, "range": "AA,KJ"},
             {"name": "CO", "stack": 100, "range": "TT,22", "bets": {"bet": [], "raise": [], "allin": true}}]})),
-        // Nobody can bet: there is no decision.
-        ("a short stack and a pot nobody bets at", json!({"bets": {"bet": [50]}, "players": [{"name": "SB", "stack": 0, "invested": 10, "range": "KK,QQ"}, {"name": "BB", "stack": 0, "invested": 10, "range": "AA,KJ"}, {"name": "CO", "stack": 100, "range": "TT,22"}]})),
+        // Nobody can bet: there is no decision. (And a side pot made before the board.)
+        ("a short stack and a pot nobody bets at", json!({"bets": {"bet": [50]}, "players": [{"name": "SB", "stack": 0, "invested": 4, "range": "KK,QQ"}, {"name": "BB", "stack": 0, "invested": 10, "range": "AA,KJ"}, {"name": "CO", "stack": 100, "invested": 10, "range": "TT,22"}]})),
         ("four, a short one", four(json!({"iterations": 4}))),
     ];
     let read = |f: &str| {
