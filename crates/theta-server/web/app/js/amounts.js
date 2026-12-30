@@ -49,9 +49,14 @@ export const rulesBy = (text, k) => (typeof text !== 'string' || k === 1 ? text 
 export const shownRules = (f, text) => (plain(f) ? text : rulesBy(text, 1 / blindOf(f)));
 export const keptRules = (f, text) => (plain(f) ? text : rulesBy(text, blindOf(f)));
 
-/** The settings that are amounts, on both pages. */
-const FIELDS = ['pot', 'stack', 'rakeCap', 'satTarget', 'ante', 'nextSb', 'nextBb', 'nextAnte', 'fieldAvg', 'maxBet', 'maxBetTotal', 'increment', 'minBet'];
-const STEPS = ['chipUnit', 'roundTo'];
+/** Every field of the forms of both pages that holds amounts, the one list: a number each (`one`), a list as text (`lists`), and those of each player. What is not here
+ *  stays as it is when the blinds change; tests/multiway_form.mjs asks of every field of the form which it is. `STEPS` have a default of their own. */
+export const AMOUNT_FIELDS = {
+  one: ['pot', 'stack', 'rakeCap', 'satTarget', 'ante', 'nextSb', 'nextBb', 'nextAnte', 'fieldAvg', 'maxBet', 'maxBetTotal', 'increment', 'minBet'],
+  lists: ['behind', 'others', 'table', 'fieldStacks', 'foldedPut'],
+  player: ['stack', 'put'],
+};
+export const STEPS = ['chipUnit', 'roundTo'];
 
 /** Another size of the blinds. What was typed in chips stays; a spot typed in big blinds stays that, so its chips change. */
 export function setBlinds(f, { sb, bigBlind }) {
@@ -64,10 +69,10 @@ export function setBlinds(f, { sb, bigBlind }) {
   for (const key of STEPS) if (Number(f[key]) === stepOf(was)) f[key] = stepOf(now);
   if (inChips(f) && f.chipsTyped) return;
   const by = (o, key) => { if (o && !blank(o[key])) o[key] = exact(Number(o[key]) * k); };
-  for (const key of FIELDS) by(f, key);
+  for (const key of AMOUNT_FIELDS.one) by(f, key);
   for (const key of STEPS) if (f[key] !== undefined && Number(f[key]) !== stepOf(now)) by(f, key);
-  for (const key of ['behind', 'others', 'table', 'fieldStacks']) if (f[key]) f[key] = listOf(f[key], (x) => exact(x * k));
-  for (const p of f.players || []) { by(p, 'stack'); by(p, 'put'); }
+  for (const key of AMOUNT_FIELDS.lists) if (f[key]) f[key] = listOf(f[key], (x) => exact(x * k));
+  for (const p of f.players || []) for (const key of AMOUNT_FIELDS.player) by(p, key);
   if (f.runoutBets) f.runoutBets = rulesBy(f.runoutBets, k);
   if (f.locks?.length) f.locks = f.locks.map((l) => ({ ...l, ...(l.line == null ? {} : { line: lineBy(l.line, k) }), ...(l.strategy ? { strategy: Object.fromEntries(Object.entries(l.strategy).map(([a, r]) => [lineBy(a, k), r])) } : {}) }));
 }

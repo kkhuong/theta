@@ -123,7 +123,7 @@ pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, chips: &dyn Fn(i64) -
         let put = |s: usize| posted.committed[s] + posted.bets[s];
         let (in_blinds, rest): (Vec<usize>, Vec<usize>) = (0..=bb).filter(|&s| player(s).is_none()).partition(|&s| s == bb || s + 1 == bb && !dead_sb);
         if *whole && others.len() > rest.len() {
-            return Err(format!("folded_invested: {} players, and {} folded who were not in the blinds: what the blinds and the antes say is not said twice", others.len(), rest.len()));
+            return Err(format!("folded_invested: {} players, and {} folded who were not in the blinds: what the blinds and the antes say is not said twice. If a blind folded after it put in more: leave out who sits where (seats, table_stacks) and give what every folded player put in, the blinds too", others.len(), rest.len()));
         }
         let least = rest.first().map_or(0, |&s| put(s));
         if let Some(&x) = others.iter().find(|&&x| x < least) {

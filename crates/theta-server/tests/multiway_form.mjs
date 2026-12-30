@@ -177,6 +177,39 @@ const cashLine = { ...args, ante: 0, equity: { model: 'chip_ev', rake: { fractio
 const raked = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: cashLine, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args: cashLine, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
 eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0.05, cap: 300 }, { max_bet: 5000, max_bet_total: 8000, max_raises_per_street: 3, bet_increment: 50, min_bet: 100 }]);
 
+// Every field of the form is an amount, which goes with the blinds and is shown in the unit on screen, or it is said here that it is none: a new one is asked.
+{
+  const U = await load('amounts.js');
+  const NONE = `board bets cap cash rake iterations accuracy threads bunching folded lineFolded bunchCount dealt potType depth posGuess blindsOf model payouts seated deadSb
+    fieldLeft mttMethod satSeats satValue satExtra bountyMode koAmount bounties pkoFactor otherBounty mysteryPool mysteryEnvelopes anteType movingButton fgsDepth fgsDepth3 nextAt nextAnteType
+    contPlayers contSteps contPot amounts bigBlind chipsTyped rules allinThreshold maxRaises spikeGuard spikeGrace cache storage lowMemory memoryMb device algorithm samples isomorphic
+    ownSizes live players locks sb`.split(/\s+/); // (The last three have amounts inside, and setBlinds looks there.)
+  const { one, lists, player } = U.AMOUNT_FIELDS;
+  const all = [...one, ...lists, ...U.STEPS];
+  eq('every field of the form is an amount or none', Object.keys(M.freshForm()).filter((k) => all.includes(k) === NONE.includes(k)), []);
+  eq('every field of a player', Object.keys(M.freshForm().players[0]).filter((k) => !player.includes(k) && !['pos', 'range', 'name'].includes(k)), []);
+  const f = form({});
+  for (const k of one) f[k] = 2.5;
+  for (const k of U.STEPS) f[k] = 0.02;
+  for (const k of lists) f[k] = '2.5 0.5';
+  for (const p of f.players) for (const k of player) p[k] = 2.5;
+  U.setBlinds(f, { sb: 50, bigBlind: 100 });
+  eq('each goes with the blinds', [...one.map((k) => f[k]), ...f.players.flatMap((p) => player.map((k) => p[k]))].filter((x) => x !== 250), []);
+  eq('and each list and step', [lists.map((k) => f[k]).filter((x) => x !== '250, 50'), U.STEPS.map((k) => f[k])], [[], U.STEPS.map(() => 2)]);
+  // Shown and typed in big blinds: no box takes the form's own number.
+  for (const page of ['multiway.js', 'payoutform.js']) {
+    const code = readFileSync(path.join(jsDir, page), 'utf8');
+    eq(`${page}: no amount beside the unit`, [...one, ...lists, ...player].filter((k) => new RegExp(`\\b(num|text)\\([fp]\\.${k}\\b`).test(code)), []);
+  }
+  // A file at 50/100, in big blinds and back in chips.
+  const file = { board: 'Kh7d2c5s9h', pot: 2100, players: [['LJ', 5000, 800], ['CO', 0, 100], ['BTN', 5000, 800]].map(([name, stack, invested]) => ({ name, stack, invested, range: 'AA' })), bets: RIVER, small_blind: 50, big_blind: 100, ante: 0, folded_invested: [250], seats: { in_pot: ['LJ', 'CO', 'BTN'], players: 6 } };
+  const g = M.spotForm(null, M.requestFields(file).fields);
+  g.amounts = 'bb';
+  eq('folded players in big blinds', [U.shownList(g, g.foldedPut), U.shown(g, g.pot), M.requestOf(g).folded_invested], ['2.5', 21, [250]]);
+  g.foldedPut = U.keptList(g, '3 1.5');
+  eq('typed there', [M.requestOf(g).folded_invested, M.requestOf(g).pot], [[300, 150], 2100]);
+}
+
 // A decision as the Sims screen's node.
 const ctx = { board: 'Kh7d2c5s9h', pot: 9, players: [{ pos: 'BB', stack: 20 }, { pos: 'CO', stack: 25 }, { pos: 'BTN', stack: 30 }] };
 const n = M.multiwayNode({ table: { pot: 22.5, pot_start: 9, behind: [20, 18.25, 23.25], put: [0, 6.75, 6.75], folded: [false, false, false], to_call: 6.75, spr: 20 / 9, actions: [{}, {}, { to: 20, all_in: true, pct_pot: 45 }] }, path: 'x-b6.75-c', player: 'BB', pot: '22.5', actions: ['f', 'c', 'b20'], frequencies: [0.5, 0.3, 0.2], range_combos: [10, 5, 5], ev: [1, 2, 3], strategy: { AhAd: [0, 0.5, 0.5] }, hand_ev: { AhAd: 4 }, classes: { AA: { combos: 6, strategy: [0, 0.5, 0.5], ev: 4 } } }, ctx);

@@ -21,7 +21,7 @@ import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
 import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
-import { keptAnte, showIn, takeGame } from './amounts.js';
+import { keptAnte, keptList, showIn, shownList, takeGame, unitText } from './amounts.js';
 import { amountField, amountSwitch } from './amountswitch.js';
 import { bb, isCard, setAmountUnit, stripCards } from './simsmodel.js';
 import { openRangeEditor } from './editor.js';
@@ -94,7 +94,7 @@ export function multiwayPage() {
     }, { label: 'Players in the pot' });
     // Who can win which pot goes by what everybody put in, the folded players too.
     const early = M.allInBefore(f) ? h('div', { class: 'row', 'data-arg': 'folded_invested seats.dead_sb' },
-      field('Folded players put in', text(f.foldedPut, { mono: true, label: 'What folded players put in before the flop', onInput: (v) => { f.foldedPut = v; save(); } }), 'one number each, without the blinds'),
+      field(`Folded players put in (${unitText(f)})`, text(shownList(f, f.foldedPut), { mono: true, label: `What folded players put in before the flop (${unitText(f)})`, onInput: (v) => { f.foldedPut = keptList(f, v); save(); } }), 'one number each, without the blinds'),
       tournament ? null : h('label', { class: 'check', title: 'Nobody posted the small blind this hand' }, h('input', { type: 'checkbox', checked: !!f.deadSb, onchange: (e) => { f.deadSb = e.target.checked; save(); } }), 'Dead small blind')) : null;
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Players in the pot', count),
       f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows, early);
