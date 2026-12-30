@@ -11,12 +11,13 @@ fn main() {
         Some("missing") => { let c = load(&a[1]); let r: Vec<J> = a[2..].iter().map(|p| load(p)).collect(); let r: Vec<&J> = r.iter().collect(); let s = post::read(&c); let t = post::Tree::new(&s, &r); println!("[{}]", t.missing.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(",")); }
         Some("check") => { let v = a.iter().any(|x| x == "-v"); let f: Vec<&String> = a[1..].iter().filter(|x| *x != "-v").collect(); let c = load(f[0]); let r: Vec<J> = f[1..].iter().map(|p| load(p)).collect(); check(&c, &r, v); }
         Some("gen") if a[1] == "side" => println!("{}", gen::side(a[2].parse().unwrap())),
+        Some("gen") if a[1] == "nine" => println!("{}", pre::nine(a[2].parse().unwrap())),
         Some("gen") if a[1] == "short" => println!("{}", pre::short(a[2].parse().unwrap())),
         Some("gen") if a[1] == "pre" => println!("{}", pre::gen(a[2].parse().unwrap())),
         Some("checkpre") => pre::check(&load(&a[1]), &load(&a[2]), a.get(3).map_or(6_000_000, |x| x.parse().unwrap())),
         Some("gen") => println!("{}", gen::post(a[2].parse().unwrap(), if a[1] == "turn" { 4 } else { 5 })),
         // the arguments of the call that opens the file and asks for the decisions still missing
-        _ => eprintln!("pots_check gen river|turn|side|pre|short SEED | checkpre CALL ANSWER [DEALS] | missing CALL ANSWER.. | check CALL ANSWER.. [-v]"),
+        _ => eprintln!("pots_check gen river|turn|side|pre|short|nine SEED | checkpre CALL ANSWER [DEALS] | missing CALL ANSWER.. | check CALL ANSWER.. [-v]"),
     }
 }
 fn check(c: &J, r: &[J], verbose: bool) {
