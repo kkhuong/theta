@@ -2125,8 +2125,8 @@
             "measured": true
           },
           "tables": {
-            "bytes": 93175627,
-            "size": "88.9 MB",
+            "bytes": 178331347,
+            "size": "170 MB",
             "parts": [
               {
                 "name": "hand evaluator",
@@ -2145,8 +2145,8 @@
               },
               {
                 "name": "three-way equities (3wh)",
-                "bytes": 0,
-                "size": "0 B"
+                "bytes": 85155720,
+                "size": "81.2 MB"
               },
               {
                 "name": "FGS range tables",
@@ -2156,8 +2156,8 @@
             ]
           },
           "total": {
-            "bytes": 93473539,
-            "size": "89.1 MB"
+            "bytes": 178629259,
+            "size": "170 MB"
           },
           "allocated_bytes": 297912
         },
