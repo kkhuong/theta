@@ -7828,6 +7828,7 @@
             }
           }
         ],
+        "smallest_bet": 3.0,
         "saved": {
           "file": "{TMP}/three.theta",
           "format": "theta",
@@ -10650,6 +10651,7 @@
               }
             }
           ],
+          "smallest_bet": 3.0,
           "saved": {
             "file": "{TMP}/three.theta",
             "format": "theta",
@@ -13467,6 +13469,7 @@
             }
           }
         ],
+        "smallest_bet": 3.0,
         "loaded": {
           "file": "{TMP}/three.theta",
           "iteration": 40,
@@ -16329,6 +16332,7 @@
               }
             }
           ],
+          "smallest_bet": 3.0,
           "loaded": {
             "file": "{TMP}/three.theta",
             "iteration": 40,
@@ -19202,6 +19206,7 @@
             }
           }
         ],
+        "smallest_bet": 3.0,
         "run": {
           "device": "cpu",
           "device_note": null
@@ -22076,6 +22081,7 @@
               }
             }
           ],
+          "smallest_bet": 3.0,
           "run": {
             "device": "cpu",
             "device_note": null
