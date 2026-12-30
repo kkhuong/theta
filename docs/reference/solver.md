@@ -1237,7 +1237,8 @@ every level.
   a cash game with a larger smallest bet keeps that. `caps.min_bet`: a larger one, or `"none"`; less than the big blind is refused.
   There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands, under HRC's
   rules (`rules: "hrc"`), and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
-  with `realization` values are solved on its own small tree, which has no such rule. A file solved before opens and goes on with the tree it has,
+  with `realization` values follow the same rule by the hand's big blind (`postflop.caps.min_bet`, a larger one or `"none"`; the file keeps it in `flop_values.min_bet`): it
+  counts in pots under about 3bb, where 33 % is less than a big blind (results/realize_min_bet_2026-12-30). A file solved before opens and goes on with the tree it has,
   and is solved again so with `resolve`; its settings solved as a new spot play by the rule, and the answer says in `warnings` that sizes were lifted to it, where they
   were (looked for on each street as it starts with nobody having bet before). A file that says `"none"` gives the word back. A `max_bet` or `max_bet_total` below the big
   blind is refused: nobody could bet.

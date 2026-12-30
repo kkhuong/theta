@@ -63,7 +63,7 @@ mod tests {
     use theta_runtime::tuning::with_override;
 
     fn bets() -> FlopBets {
-        FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 }
+        FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None }
     }
 
     #[test]

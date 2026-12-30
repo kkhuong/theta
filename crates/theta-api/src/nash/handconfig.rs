@@ -638,10 +638,13 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
     if let Some(values) = list.flop_values() {
         let Value::Object(mut v) = json!(values) else { return Err("flop_values: no settings".into()) };
         v.shift_remove("nets");
+        // (In chips, and a file without a smallest bet says so: a call that names none has the big blind.)
+        v.shift_remove("min_bet");
+        v.insert("caps".into(), json!({"min_bet": super::realize::min_bet_said(values.min_bet, &list.hand()?.0)}));
         // (A file by the mean names no rule, and a call that names none solves by the largest gain.)
         v.insert(theta_runtime::gains::Rule::KEY.into(), json!(values.accuracy_of));
         // (The settings of exact solves are not the leaf nets', and the other way round.)
-        let others: &[&str] = if values.kind == "leafnet" { &["flops", "bets", "target_pct", "accuracy_of", "max_iterations", "min_frequency", "floor", "damping", "max_spots", "smooth", "tournament"] } else { &["icm"] };
+        let others: &[&str] = if values.kind == "leafnet" { &["flops", "bets", "caps", "target_pct", "accuracy_of", "max_iterations", "min_frequency", "floor", "damping", "max_spots", "smooth", "tournament"] } else { &["icm"] };
         others.iter().for_each(|k| drop(v.shift_remove(*k)));
         out.insert("postflop".into(), Value::Object(v));
         if values.nets.is_some() && !super::leafnet::are_these(values) {
@@ -925,6 +928,7 @@ mod tests {
             let mut out = Map::new();
             from_the_list(&list, &json!({}), &mut out, &mut vec![]).unwrap();
             assert_eq!(out["postflop"].get(Rule::KEY), (!leafnet).then(|| json!(rule)).as_ref(), "{out:?}");
+            assert_eq!(out["postflop"].get("caps"), (!leafnet).then(|| json!({"min_bet": "none"})).as_ref(), "{out:?}");
             let mut again = a.clone();
             again["postflop"] = out["postflop"].clone();
             NashArgs::deserialize(&again).unwrap();

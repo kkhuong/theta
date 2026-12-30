@@ -2,6 +2,7 @@
 //! into the preflop engine's settings (tree rules, postflop rules, locks, equity model, rake).
 
 use super::*;
+use theta_study::spots::min_bet::MinBet;
 
 /// A calculation that starts on the flop, turn or river (HRC's "postflop
 /// calculation"): the hand of the other arguments after the actions `start`.
@@ -826,6 +827,8 @@ pub(super) enum PostflopArgs {
         rounds: usize,
         #[serde(default)]
         bets: Option<theta_preflop::realize::Bets>,
+        #[serde(default)]
+        caps: FlopCaps,
         #[serde(default = "d_realize_target")]
         target_pct: f64,
         #[serde(default)]
@@ -927,6 +930,14 @@ pub(super) enum PostflopArgs {
     },
 }
 
+/// The caps of the flop solves of `Realization`: of a spot's (`theta_study::spots::CapsArgs`), the smallest bet.
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FlopCaps {
+    #[serde(default, deserialize_with = "not_null")]
+    pub(super) min_bet: Option<MinBet>,
+}
+
 #[derive(Deserialize, Default)]
 pub(super) struct PostflopCommonArgs {
     #[serde(default, deserialize_with = "not_null")]
@@ -994,12 +1005,22 @@ impl PostflopArgs {
     }
 
     /// The settings of `postflop: realization`.
+    /// `caps.min_bet` of the flop solves, as given.
+    pub(super) fn flop_min_bet(&self) -> Option<MinBet> {
+        match self {
+            PostflopArgs::Realization { caps, .. } => caps.min_bet,
+            _ => None,
+        }
+    }
+
+    /// (The smallest bet and the leaf net go by the hand: `called`.)
     pub(super) fn realization(&self) -> Option<realize::RealizeOptions> {
         match self {
             PostflopArgs::Realization {
                 flops,
                 rounds,
                 bets,
+                caps: _,
                 target_pct,
                 accuracy_of,
                 max_iterations,
@@ -1019,6 +1040,7 @@ impl PostflopArgs {
                     settings: theta_preflop::realize::Settings {
                         flops: *flops,
                         bets: bets.clone().unwrap_or_default(),
+                        min_bet: None,
                         target_pct: *target_pct,
                         accuracy_of: *accuracy_of,
                         max_iterations: *max_iterations,

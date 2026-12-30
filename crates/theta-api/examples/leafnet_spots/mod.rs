@@ -387,6 +387,7 @@ pub fn solve_on_device(
         donk: b.donk.clone(),
         allin: b.allin,
         cap: b.cap,
+        min_bet: r.min_bet,
     };
     let s = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target, r.max_iterations, payoff)?;
     let e = s.evs;
@@ -580,6 +581,7 @@ impl Gen {
             donk: b.donk.clone(),
             allin: b.allin,
             cap: b.cap,
+            min_bet: r.min_bet,
         };
         let mut g = theta_postflop::realize::GenSolve { check_every: self.check_every, keep: self.warm.is_some(), ..Default::default() };
         if let Some(w) = self.warm {

@@ -125,7 +125,7 @@ fn main() {
         class_of[theta_preflop::cards::combo_index(t.high[c], t.low[c])] = t.class[c] as usize;
     }
     let share: Vec<f64> = (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect();
-    let bets = FlopBets { flop: vec![33.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2 };
+    let bets = FlopBets { flop: vec![33.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2, min_bet: None };
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
     let mut checked = Vec::new();
     for spot in &three {

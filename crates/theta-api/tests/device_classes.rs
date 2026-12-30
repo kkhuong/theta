@@ -35,7 +35,7 @@ fn every_class_the_program_builds_is_listed() {
         }
     }
     // The flops of the realization and of the leaf net's labels, at the accuracy a call names.
-    let bets = theta_postflop::realize::FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+    let bets = theta_postflop::realize::FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None };
     let range: Vec<f32> = (0..1326).map(|i| if i % 7 == 0 { 1.0 } else { 0.0 }).collect();
     for path in ["realize", "label"] {
         for icm in [false, true] {

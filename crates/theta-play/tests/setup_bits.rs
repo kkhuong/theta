@@ -57,8 +57,8 @@ fn all() -> String {
     let (wide, tight) = (range("AA,77,AKs,A5s,KQs:0.5,QJs"), range("KK,88,AQs,KJs:0.33333,98s"));
     let r = [&wide[..], &tight[..]];
     let bets = [
-        ("one size", FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![75.0], raise: vec![60.0], donk: vec![], allin: false, cap: 2 }),
-        ("more", FlopBets { flop: vec![33.0, 75.0], turn: vec![66.0], river: vec![75.0, 150.0], raise: vec![50.0], donk: vec![25.0], allin: true, cap: 3 }),
+        ("one size", FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![75.0], raise: vec![60.0], donk: vec![], allin: false, cap: 2, min_bet: None }),
+        ("more", FlopBets { flop: vec![33.0, 75.0], turn: vec![66.0], river: vec![75.0, 150.0], raise: vec![50.0], donk: vec![25.0], allin: true, cap: 3, min_bet: None }),
     ];
     let icm = FlopIcm { behind: [20.0, 32.5], others: vec![15.0, 41.25, 8.0], payouts: vec![50.0, 30.0, 20.0] };
     let stacks: Vec<f64> = (0..=23).map(|k| 2.0 * k as f64).collect();

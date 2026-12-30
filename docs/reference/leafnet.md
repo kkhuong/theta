@@ -42,7 +42,8 @@ trained on them; the text stays as their record.
 
 Random 2-way spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with realization's
 default tree and accuracy (flop 33 %, turn 75 %, river check / all-in, all-in the only raise, cap 2, 2 % of the pot or
-60 iterations, 16-bit, floor 0.002): both ranges the top 6-65 % of hands by all-in equity, sometimes capped (the top
+60 iterations, 16-bit, floor 0.002; every pot is 10bb, where each of these sizes is a legal bet: in pots under about 3bb, limped ones, the nets know nothing
+of the smallest bet of one big blind that exact flop solves have there since 2026-12-30): both ranges the top 6-65 % of hands by all-in equity, sometimes capped (the top
 2-10 % removed: a caller's range), with noisy weights and a mixed edge; SPR log-uniform from 0.6 to 15. One flop per
 spot: the targets are noisy (a single flop's value of a class varies by ~0.24 pot), but the net learns their mean over
 flops, which is what a preflop solve needs. Rows are weighted by the class's weight on the board plus 0.02, so classes

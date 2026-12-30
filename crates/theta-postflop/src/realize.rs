@@ -24,6 +24,8 @@ pub struct FlopBets {
     pub allin: bool,
     /// Bets and raises per street.
     pub cap: u32,
+    /// The smallest bet, big blinds, and with it no-limit's smallest raise (the tree's `caps.min_bet`). None: neither.
+    pub min_bet: Option<f64>,
 }
 
 /// What [`solve_flop_evs`] gives.
@@ -57,8 +59,10 @@ pub(crate) fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
 /// The spot every solve here is, with `bets` or (None) checked down, for the solves and for what they are estimated to take. In hundredths of a big blind.
 pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&FlopBets>, ranges: [Range; 2], rake: Option<FlopRake>) -> Result<Spot, String> {
     let (menus, cap) = bets.map_or((Default::default(), 0), |b| (sizes(b), b.cap));
+    let mut tree = crate::inputs::plain(crate::cards::parse_board(board)?, pot, eff_stack, menus, cap, 0.01);
+    tree.caps.min_bet = bets.and_then(|b| b.min_bet);
     Ok(Spot {
-        tree: crate::inputs::plain(crate::cards::parse_board(board)?, pot, eff_stack, menus, cap, 0.01),
+        tree,
         ranges,
         rake: rake.map(|r| Rake { fraction: r.fraction, cap: Some(r.cap), on_folds: true }),
     })
@@ -905,8 +909,28 @@ impl Clock {
 mod tests {
     use super::*;
 
+    /// The big blind as the smallest bet: in a pot of two a third of it is lifted to 1; in a pot of ten, the leaf nets' (docs/reference/leafnet.md), every
+    /// size was legal before, and the tree and its answer are the same to the bit.
+    #[test]
+    fn a_smallest_bet_changes_small_pots_alone() {
+        let menu = |min_bet| FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2, min_bet };
+        let range = |k: usize| (0..1326).map(|i| if i % 40 == k { 1.0f32 } else { 0.0 }).collect::<Vec<_>>();
+        let (a, b) = (range(0), range(1));
+        let solve = |pot: f64, min_bet| {
+            let ranges = [Range(a.clone()), Range(b.clone())];
+            let tree = flop_spot("Kh7d2c", pot, 15.0, Some(&menu(min_bet)), ranges, None).unwrap().game(SMALL, None).unwrap();
+            let crate::tree::Node::Action(root) = &tree.root else { panic!("nobody acts") };
+            let first: Vec<f64> = root.actions.iter().filter_map(|a| if let crate::tree::Action::Bet(x) = a { Some(*x) } else { None }).collect();
+            (first, format!("{:?}", solve_flop_evs("Kh7d2c", pot, 15.0, &menu(min_bet), [&a, &b], 0.5, 40).unwrap()))
+        };
+        let (before, after) = (solve(2.0, None), solve(2.0, Some(1.0)));
+        assert_eq!((before.0[0], after.0[0]), (0.66, 1.0));
+        assert!(before.1 != after.1);
+        assert_eq!(solve(10.0, None), solve(10.0, Some(1.0)));
+    }
+
     fn bets() -> FlopBets {
-        FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 }
+        FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None }
     }
 
     /// Under ICM with very different swings (a short stack covered by a big one), the solve stops only when each
@@ -1112,7 +1136,7 @@ mod tests {
         let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else if i % 5 == 1 { 0.5 } else { 0.0 }).collect();
         let icm = FlopIcm { behind: [20.0, 30.0], others: vec![25.0, 12.0], payouts: vec![0.5, 0.3, 0.2] };
         let (pot, eff) = (6.0, 20.0);
-        let bets = FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        let bets = FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None };
         for board in ["7c7dAh", "Kh9h5d"] {
             for payoff in [FlopPayoff::Chips, FlopPayoff::Icm(&icm)] {
                 let solve = |d| solve_flop_evs_on(d, board, pot, eff, &bets, [&ranges, &ranges], 2.0, 60, payoff).unwrap();
@@ -1145,7 +1169,7 @@ mod tests {
         let mut ip = Range::parse("KK,AK").unwrap();
         let qq = Range::parse("QQ").unwrap();
         ip.0.iter_mut().zip(&qq.0).for_each(|(w, &q)| *w += q * 1e-6);
-        let bets = FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        let bets = FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None };
         let solve = |device, board: &str| solve_flop_evs_on(device, board, 10.0, 20.0, &bets, [&kings.0, &ip.0], 2.0, 20, FlopPayoff::Chips);
         let bits = |e: &FlopEvs| e.hands.iter().flatten().map(|h| (h.0, h.1.to_bits(), h.2.to_bits())).collect::<Vec<_>>();
         let (cpu, gpu) = (solve(FlopDevice::Cpu, "KhKd2c").unwrap(), solve(FlopDevice::Gpu, "KhKd2c").unwrap());

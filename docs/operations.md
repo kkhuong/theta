@@ -412,6 +412,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `rounds` | integer |  | `2` | Times the tables are computed from the current preflop ranges (0: check-down). |
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). The final sampling has iterations deals. |
 | `bets` | object |  |  | Bet tree of the postflop solves, both players: sizes in % of the pot. |
+| `caps` | object |  |  |  |
 | `target_pct` | number |  | `2.0` | Each postflop solve stops at this exploitability (% of the pot) ... |
 | `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What target_pct is held against in each postflop solve for chips (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Under a tournament model (tournament) it is always the larger. |
 | `max_iterations` | integer |  | `60` | ... or after this many iterations. |
@@ -944,6 +945,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `rounds` | integer |  | `2` | Times the tables are computed from the current preflop ranges (0: check-down). |
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). The final sampling has iterations deals. |
 | `bets` | object |  |  | Bet tree of the postflop solves, both players: sizes in % of the pot. |
+| `caps` | object |  |  |  |
 | `target_pct` | number |  | `2.0` | Each postflop solve stops at this exploitability (% of the pot) ... |
 | `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What target_pct is held against in each postflop solve for chips (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Under a tournament model (tournament) it is always the larger. |
 | `max_iterations` | integer |  | `60` | ... or after this many iterations. |

@@ -30,6 +30,9 @@ pub(super) fn called(a: &mut NashArgs) -> Result<Called, String> {
     if let (Some(r), PostflopArgs::Leafnet { icm, .. }) = (&mut realization, &a.postflop) {
         r.settings.leafnet_icm = leafnet::for_payouts(*icm, &model, players)?;
     }
+    if let (Some(r), PostflopArgs::Realization { .. }) = (&mut realization, &a.postflop) {
+        r.settings.min_bet = realize::min_bet(a.postflop.flop_min_bet(), &setup)?;
+    }
     let (tree, postflop) = (std::mem::take(&mut a.tree), std::mem::take(&mut a.postflop));
     let script = tree.script_rules()?;
     let (before, after) = match &script {
