@@ -11,7 +11,7 @@ mkdir -p "$OUT"; THETA_DATA_DIR=$(mktemp -d); export THETA_DATA_DIR
 one() {
   kind=$1 seed=$2; w=$(mktemp -d); "$PC" gen "$kind" "$seed" > "$w/spot.json"
   if [ "$kind" = pre ] || [ "$kind" = short ] || [ "$kind" = nine ]; then
-    sed 's/^{"tag":"[^"]*",/{/' "$w/spot.json" > "$w/call.json"; "$THETA" --json call nash @"$w/call.json" > "$w/a0.json" 2> "$w/err" ; line=$("$PC" checkpre "$w/spot.json" "$w/a0.json" $(case "$kind" in short) echo 800000 ;; nine) echo 320000 ;; esac) 2>&1)
+    sed 's/^{"tag":"[^"]*",/{/' "$w/spot.json" > "$w/call.json"; "$THETA" --json call nash @"$w/call.json" > "$w/a0.json" 2> "$w/err" ; line=$("$PC" checkpre "$w/spot.json" "$w/a0.json" $(case "$kind" in (short) echo 800000 ;; (nine) echo 320000 ;; esac) 2>&1)
   else
     # always saved and opened again: the second half of the answer comes from the file. The tag is this program's own.
     ante=',"ante":0'; case "$(sed 's/.*"board"//' "$w/spot.json")" in *'"ante"'*) ante= ;; esac
