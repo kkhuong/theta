@@ -140,6 +140,8 @@ nash.postflop.bets.raise	app	preflopsettings.js
 nash.postflop.bets.donk	app	preflopsettings.js
 nash.postflop.bets.allin	app	preflopsettings.js
 nash.postflop.bets.cap	app	preflopsettings.js#cap
+nash.postflop.caps	app	preflopsettings.js
+nash.postflop.caps.min_bet	app	preflopsettings.js#caps.min_bet
 nash.postflop.target_pct	app	preflopsettings.js#target_pct
 nash.postflop.accuracy_of	app	stoprule.js
 nash.postflop.max_iterations	app	preflopsettings.js#max_iterations
