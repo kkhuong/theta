@@ -305,7 +305,7 @@ fn is_close(item: &Value, close: f64) -> bool {
 }
 
 fn missed(d: &Value) -> bool {
-    f(&d["loss_bb"]).is_some_and(|x| x > 1e-6) || d["verdict"] == "mistake"
+    f(&d["loss_bb"]).is_some_and(|x| x > crate::tolerances::LOSES) || d["verdict"] == "mistake"
 }
 
 pub fn round(args: &Value) -> Result<Output, String> {
@@ -421,7 +421,7 @@ pub fn grade(args: &Value) -> Result<Output, String> {
     // In words: what Theta does, most aggressive first ("raises r50 27.6% of the time, calls 72.4% of the time").
     let does: Vec<String> = mix
         .iter()
-        .filter(|m| f(&m["frequency"]).unwrap_or(0.0) >= 0.005)
+        .filter(|m| f(&m["frequency"]).unwrap_or(0.0) >= crate::tolerances::WORTH_SAYING)
         .map(|m| format!("{} {:.1}% of the time", s(&m["name"]), f(&m["frequency"]).unwrap_or(0.0) * 100.0))
         .collect();
     let item = &a.item;

@@ -295,7 +295,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     for (k, h) in hands.iter().enumerate() {
         let Some(hero) = h["hero"].as_u64().map(|x| x as usize) else { continue };
         let n = h["players"].as_array().map_or(0, |p| p.len());
-        let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(1e-9);
+        let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
         let id = h["id"].as_str().unwrap_or("").to_string();
         let date = h["date"].as_str().unwrap_or("").to_string();
         let cards = h["players"][hero]["cards"].as_str().unwrap_or("").to_string();
@@ -379,7 +379,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         notes.push(format!("preflop not graded in {hands} short-stack hand{}: {reason} (only pushes, and calls and folds facing one, are graded)", if *hands == 1 { "" } else { "s" }));
     }
     // Mistakes, worst first.
-    let mut mistakes: Vec<Value> = decisions.iter().filter(|d| d["loss_bb"].as_f64().is_some_and(|x| x > 1e-6) || d["verdict"] == "mistake").cloned().collect();
+    let mut mistakes: Vec<Value> = decisions.iter().filter(|d| d["loss_bb"].as_f64().is_some_and(|x| x > crate::tolerances::LOSES) || d["verdict"] == "mistake").cloned().collect();
     mistakes.sort_by(|x, y| y["loss_bb"].as_f64().unwrap_or(0.0).total_cmp(&x["loss_bb"].as_f64().unwrap_or(0.0)));
     // Leaks: grouped by street, spot and hand class.
     let group = |key: &dyn Fn(&Value) -> String| -> Vec<Value> {
@@ -388,7 +388,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
             let e = m.entry(key(d)).or_default();
             e.0 += 1;
             let l = d["loss_bb"].as_f64().unwrap_or(0.0);
-            if l > 1e-6 {
+            if l > crate::tolerances::LOSES {
                 e.1 += 1;
             }
             e.2 += l;
@@ -499,7 +499,7 @@ fn two_way_flop(h: &Value) -> Option<(usize, usize)> {
     }
     for &i in &live {
         let stack = h["players"][i]["stack"].as_f64().unwrap_or(0.0);
-        if stack - antes[i] - pf.invested[i] <= 1e-9 {
+        if stack - antes[i] - pf.invested[i] <= theta_runtime::amount::CHIPS_APART {
             return None;
         }
     }
@@ -812,7 +812,7 @@ fn postflop_review(
                         });
                         // A size the tree does not have is graded as its nearest one: say so.
                         let tree_amount = actions[i]["amount"].as_f64().unwrap_or(0.0);
-                        if actions[i]["to"].is_number() && (tree_amount - added_now).abs() > 0.1 * added_now.max(1e-9) {
+                        if actions[i]["to"].is_number() && (tree_amount - added_now).abs() > 0.1 * added_now.max(crate::tolerances::NOT_ZERO) {
                             d["mapped"] = json!(format!("graded as {}, the nearest size in the solved tree", label(i)));
                         }
                         // The averaging weight the flop was solved with (run.cfr_variant).
@@ -1019,7 +1019,7 @@ fn pick_action(kind: &str, added: f64, all_in: bool, actions: &[Value]) -> Optio
 /// big blind is the first bet), `text` in bb ("bets 2 bb", "raises to 7.5 bb", "calls 1.5 bb", "(all-in)") and
 /// `chips`, the same in the hand's chips.
 fn replay_actions(h: &Value) -> Value {
-    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(1e-9);
+    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
     let mut at = u64::MAX;
     let mut bet = false;
     let list: Vec<Value> = h["actions"]
@@ -1121,7 +1121,7 @@ fn put_in(h: &Value) -> (Vec<f64>, Vec<bool>) {
 /// than nothing, at most 15 % of the pot or 1 bb); a larger gap is `unexplained`. Chips as the hand's.
 fn ending(h: &Value) -> Value {
     let n = h["players"].as_array().map_or(0, |p| p.len());
-    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(1e-9);
+    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
     let (total, folded) = put_in(h);
     let names: Vec<&str> = (0..n).map(|i| h["players"][i]["name"].as_str().unwrap_or("")).collect();
     let said = theta_history::ending::Ending::read_text(h["text"].as_str().unwrap_or(""), &names);
@@ -1205,9 +1205,9 @@ fn hand_sizes(h: &Value, flop_pot: f64) -> Value {
             "raise" | "bet" => {
                 let all_in = act["all_in"].as_bool().unwrap_or(false);
                 let (kind, pct) = if top <= 0.0 {
-                    ("bet", amount / pot.max(1e-9) * 100.0)
+                    ("bet", amount / pot.max(crate::tolerances::NOT_ZERO) * 100.0)
                 } else {
-                    ("raise", (amount - top) / (pot + top - mine).max(1e-9) * 100.0)
+                    ("raise", (amount - top) / (pot + top - mine).max(crate::tolerances::NOT_ZERO) * 100.0)
                 };
                 let v = if all_in { json!("a") } else { json!(pct.round().max(1.0)) };
                 add(st, kind, v, &mut out);

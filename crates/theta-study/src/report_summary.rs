@@ -160,7 +160,7 @@ fn side_summary(report: &Value, side: &str) -> Value {
     let passive = overall.iter().find(|(k, _)| k == "check").or_else(|| overall.iter().find(|(k, _)| k == "fold"));
     let place = if side == "oop" { "first to act" } else { "after a check" };
     if !aggressive.is_empty() {
-        let parts: Vec<String> = aggressive.iter().filter(|x| x.1 >= 0.005).map(|(k, f)| format!("{} {} of the time", doing(k), pct(*f))).collect();
+        let parts: Vec<String> = aggressive.iter().filter(|x| x.1 >= crate::tolerances::WORTH_SAYING).map(|(k, f)| format!("{} {} of the time", doing(k), pct(*f))).collect();
         let mut s = format!("{who} ({place}) {}", if parts.is_empty() { format!("almost never bets ({} of the time)", pct(acts)) } else { parts.join(", ") });
         if aggressive.len() > 1 && !parts.is_empty() {
             s.push_str(&format!(" ({} in all)", pct(acts)));

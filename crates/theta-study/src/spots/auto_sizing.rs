@@ -373,7 +373,7 @@ impl Chips {
 
     fn base(&self) -> (f64, f64) {
         let owed = self.theirs - self.mine;
-        if owed > 1e-9 {
+        if owed > theta_runtime::amount::CHIPS_APART {
             (self.theirs, self.pot + owed)
         } else {
             (self.mine, self.pot)

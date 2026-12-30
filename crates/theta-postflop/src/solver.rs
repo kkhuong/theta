@@ -909,7 +909,7 @@ impl Game {
         start: [f64; 2],
         utility: impl Fn(usize, [f64; 2]) -> f64 + Send + Sync,
     ) -> Result<(), String> {
-        if start.iter().any(|&s| s < self.cfg.eff_stack - 1e-9) {
+        if start.iter().any(|&s| s < self.cfg.eff_stack - theta_runtime::amount::CHIPS_APART) {
             return Err(format!(
                 "start stacks {start:?} must be at least the effective stack {}",
                 self.cfg.eff_stack
@@ -956,7 +956,7 @@ impl Game {
         base: [f64; 2],
         mut value: impl FnMut(&crate::payoff::Terminal) -> crate::payoff::OutcomeValues,
     ) -> Result<(), String> {
-        if start.iter().any(|&s| s < self.cfg.eff_stack - 1e-9) {
+        if start.iter().any(|&s| s < self.cfg.eff_stack - theta_runtime::amount::CHIPS_APART) {
             return Err(format!(
                 "start stacks {start:?} must be at least the effective stack {}",
                 self.cfg.eff_stack

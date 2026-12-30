@@ -87,7 +87,7 @@ pub fn push_fold_decision(h: &Value, hero: usize, antes: &[f64]) -> Result<(), &
         }
         match a["action"].as_str().unwrap_or("") {
             "raise" | "bet" => {
-                let to = a["amount"].as_f64().unwrap_or(0.0) + 1e-9;
+                let to = a["amount"].as_f64().unwrap_or(0.0) + theta_runtime::amount::CHIPS_APART;
                 let others = (0..n).filter(|&j| j != i && !folded[j]).map(|j| can[j]).fold(0.0, f64::max);
                 let all_in = a["all_in"] == true || to >= can[i] || to >= others || (i != hero && to >= can[hero]);
                 if i == hero {

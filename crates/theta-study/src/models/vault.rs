@@ -150,7 +150,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
                 let mut t = a["type"].as_str().unwrap_or("").to_string();
                 let to = a["toAmount"].as_f64().unwrap_or(0.0);
                 if t == "allin" {
-                    t = if to > last_to + 1e-9 { "raise".into() } else { "call".into() };
+                    t = if to > last_to + theta_runtime::amount::CHIPS_APART { "raise".into() } else { "call".into() };
                 }
                 if t == "bet" {
                     t = "raise".into();
@@ -168,7 +168,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
                     if let Some(g) = g {
                         c.decisions += 1;
                         let size = if t == "raise" {
-                            if raises == 0 { Some(("raise_to_bb", to / bb)) } else { Some(("raise_x", to / last_to.max(1e-9))) }
+                            if raises == 0 { Some(("raise_to_bb", to / bb)) } else { Some(("raise_x", to / last_to.max(crate::tolerances::NOT_ZERO))) }
                         } else {
                             None
                         };
@@ -237,7 +237,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
             let to = a["toAmount"].as_f64().unwrap_or(0.0);
             let pot = a["potBefore"].as_f64().unwrap_or(0.0);
             if t == "allin" {
-                t = if bets == 0 { "bet".into() } else if to > faced + 1e-9 { "raise".into() } else { "call".into() };
+                t = if bets == 0 { "bet".into() } else if to > faced + theta_runtime::amount::CHIPS_APART { "raise".into() } else { "call".into() };
             }
             let aggressive = t == "bet" || t == "raise";
             if targets.contains_key(&seat) && (aggressive || t == "check" || t == "call" || t == "fold") {
@@ -250,7 +250,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
                     };
                     add_post(c, street, stat, aggressive);
                     if aggressive {
-                        add_size(c, street, "bet_size_pct", 100.0 * to / pot.max(1e-9));
+                        add_size(c, street, "bet_size_pct", 100.0 * to / pot.max(crate::tolerances::NOT_ZERO));
                     }
                 } else {
                     let (fold_stat, raise_stat) = if bets == 1 { ("fold_to_bet", "raise_vs_bet") } else { ("fold_to_raise", "reraise") };
@@ -259,7 +259,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
                     if aggressive {
                         let mine = committed.get(&seat).copied().unwrap_or(0.0);
                         let after_call = pot + (faced - mine);
-                        add_size(c, street, "raise_size_pct", 100.0 * (to - faced) / after_call.max(1e-9));
+                        add_size(c, street, "raise_size_pct", 100.0 * (to - faced) / after_call.max(crate::tolerances::NOT_ZERO));
                     }
                 }
             }

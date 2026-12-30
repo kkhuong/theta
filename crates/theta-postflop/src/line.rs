@@ -15,7 +15,7 @@ struct Street {
 
 impl Street {
     fn faces_a_bet(&self) -> bool {
-        self.here[1 - self.player] > self.here[self.player] + 1e-9
+        self.here[1 - self.player] > self.here[self.player] + theta_runtime::amount::CHIPS_APART
     }
 
     /// A check or call: IP's check and every call end the street.

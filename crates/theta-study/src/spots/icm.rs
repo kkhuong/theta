@@ -203,7 +203,7 @@ fn seat(table: &TableArgs, stack: f64, next_hands: bool) -> Result<Seating, Stri
         }
     };
     let [oop, ip] = out.seats.map(|s| out.behind[s]);
-    if oop.min(ip) + 1e-9 < stack {
+    if oop.min(ip) + theta_runtime::amount::CHIPS_APART < stack {
         return Err(said::icm_stacks_short().text(format!("table: the stacks of OOP and IP, {oop} and {ip}, are smaller than the effective stack {stack}")));
     }
     Ok(out)

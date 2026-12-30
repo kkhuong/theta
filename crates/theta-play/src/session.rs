@@ -520,7 +520,7 @@ pub fn label(t: &Table, m: Move) -> String {
 }
 
 pub fn fmt_bb(x: f64) -> String {
-    if (x - x.round()).abs() < 1e-9 {
+    if theta_runtime::amount::is_whole(x) {
         format!("{}bb", x.round())
     } else {
         format!("{:.1}bb", x)

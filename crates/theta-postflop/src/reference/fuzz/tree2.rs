@@ -93,7 +93,9 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
         let base = theirs.max(mine);
         let grid = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
         let floor = |x: f64, of: f64| (x / of + 1e-9).floor() * of;
-        let low = (base + s.step.max(unit).max(caps.min_bet.unwrap_or(0.0))) / grid;
+        // (`min_bet` counts as the next whole step.)
+        let smallest = (caps.min_bet.unwrap_or(0.0) / unit - 1e-9).ceil() * unit;
+        let low = (base + s.step.max(unit).max(smallest)) / grid;
         let lo = (low - 1e-9).ceil() * grid;
         let limit = caps.max_bet.map_or(f64::INFINITY, |m| base + m).min(caps.max_bet_total.unwrap_or(f64::INFINITY));
         let hi = floor(if shove_legal { stack } else { floor(limit, unit) }, grid);

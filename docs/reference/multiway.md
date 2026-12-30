@@ -105,7 +105,7 @@ the pot with the busted player's last chips.
 
 Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
 a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
-bet and raise is `round_to` (one chip unless given), or `min_bet`. Bounty lists and `others` are in
+bet and raise is `round_to` (one chip unless given), or `min_bet`, rounded up to a multiple of `round_to`. Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the

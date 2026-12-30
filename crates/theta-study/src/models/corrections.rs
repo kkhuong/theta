@@ -121,7 +121,7 @@ impl Situation {
     }
     pub fn to_json(&self) -> Value {
         json!({"raiser": self.raiser, "faced_bb": round(self.faced_bb, 2), "effective_bb": round(self.effective_bb, 2),
-               "faced_pct": round(100.0 * (self.faced_bb.min(self.effective_bb) / self.effective_bb.max(1e-9)), 1),
+               "faced_pct": round(100.0 * (self.faced_bb.min(self.effective_bb) / self.effective_bb.max(crate::tolerances::NOT_ZERO)), 1),
                "size": self.size(), "stack": self.stack()})
     }
 }

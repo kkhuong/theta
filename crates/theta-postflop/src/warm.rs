@@ -181,7 +181,7 @@ fn kinds(a: &ActionNode, eff_stack: f64) -> Vec<Kind> {
                 let after = invested_of(child).unwrap_or(a.invested);
                 let added = after[p] - a.invested[p];
                 let share = ((added - facing) / (pot_now + facing)).max(1e-9);
-                Kind::Bet { share, allin: after[p] >= eff_stack - 1e-9 }
+                Kind::Bet { share, allin: after[p] >= eff_stack - theta_runtime::amount::CHIPS_APART }
             }
         })
         .collect()

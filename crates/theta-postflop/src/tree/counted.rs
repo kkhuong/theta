@@ -38,7 +38,7 @@ impl<'a> Counted<'a> {
             limits: Limits {
                 wagers: betting_rules::most_wagers(cfg.cap, caps.max_raises),
                 least: given(unit),
-                min_bet: caps.min_bet.map_or(Amount::ZERO, given),
+                min_bet: caps.min_bet.map_or(Amount::ZERO, |x| given(step.chips(step.up(step.count(x))))),
                 max_bet: caps.max_bet.map(given),
                 max_total: caps.max_bet_total.map(given),
                 capped: !caps.is_off(),

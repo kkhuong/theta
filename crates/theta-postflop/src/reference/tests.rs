@@ -421,6 +421,31 @@ mod fuzzed {
         done("multiway edge cases", 14, sweep(EDGE..EDGE + 14, spot3::check, f64::MAX), small3);
     }
 
+    /// A nodelock on a river that treats suit twins alike builds the dead-card rivers one by one and leaves the tree reduced: such a solve saved, opened and
+    /// gone on with. Until 2026-12-30 the referee rebuilt it with merged rivers, which the file refuses (seed 910942), and compared nothing.
+    #[test]
+    #[cfg_attr(miri, ignore = "minutes of solving")]
+    fn saves_with_rivers_a_nodelock_built_one_by_one() {
+        use super::super::fuzz::spot2::{Extra, LockKind, LockSpec, Spec2};
+        let one = |seed: u64| {
+            let mut s = Spec2::random(seed);
+            if s.cfg.board.len() != 4 || s.folded.is_some() {
+                return Report::new(seed);
+            }
+            (s.iso, s.fast_iso, s.extra) = (true, false, Extra::Save);
+            s.iterations = s.iterations.min(12);
+            s.steps = vec![s.iterations - 1];
+            // (Most decisions of a turn tree are on a river; the first action for every hand is the same for twins.)
+            s.locks = vec![LockSpec { at: 0, until: None, node: seed as usize * 7919, kind: LockKind::First, partial: false, seed }];
+            spot2::run(&s)
+        };
+        let (tally, bad) = sweep(0..env("THETA_FUZZ_SEEDS", 1_500), one, f64::MAX);
+        let met = tally.counts.get("saves with dead-card rivers built one by one").copied().unwrap_or(0);
+        println!("{met} such saves, {} opened in all", tally.counts.get("saves reloaded").unwrap_or(&0));
+        assert!(bad.is_empty(), "{:?}", bad.iter().map(|r| (r.seed, &r.bad)).collect::<Vec<_>>());
+        assert!(met >= 3, "only {met} such saves");
+    }
+
     /// THETA_FUZZ_SEEDS=20000 cargo test -p theta-postflop --profile fast-test --lib reference::tests::fuzzed -- --ignored --nocapture
     #[test]
     #[ignore = "the long search (THETA_FUZZ_SEEDS, default 20,000 of each kind: about an hour on 4 cores)"]

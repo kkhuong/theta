@@ -26,6 +26,7 @@ pub mod bunching;
 mod engine;
 pub mod exploit;
 pub(crate) mod faults;
+use theta_runtime::amount::{is_whole, CHIPS_APART};
 use theta_runtime::fault::said;
 use theta_runtime::gains::Rule;
 use theta_postflop::check_timing::CheckTiming;
@@ -1916,7 +1917,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
 // ---------------------------------------------------------------- nodes
 
 fn fmt_num(x: f64) -> String {
-    if (x - x.round()).abs() < 1e-9 {
+    if is_whole(x) {
         format!("{}", x.round() as i64)
     } else {
         format!("{x:.2}")
@@ -1955,7 +1956,7 @@ fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64
     let to_call = max - inv[player];
     match tok {
         "f" => json!({"token": "f", "action": "fold", "label": "Fold"}),
-        "c" if to_call > 1e-9 => {
+        "c" if to_call > CHIPS_APART => {
             json!({"token": "c", "action": "call", "amount": to_call, "label": format!("Call {}", fmt_num(to_call))})
         }
         "c" => json!({"token": "c", "action": "check", "label": "Check"}),
@@ -1966,8 +1967,8 @@ fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64
             let extra = to - max;
             let base = pot + inv[0] + inv[1] + to_call;
             let pct = if base > 0.0 { extra / base * 100.0 } else { 0.0 };
-            let raise = to_call > 1e-9;
-            let allin = to >= stack - 1e-9;
+            let raise = to_call > CHIPS_APART;
+            let allin = to >= stack - CHIPS_APART;
             let amount = to - inv[player];
             let street_to = to - street0;
             let label = if allin {
