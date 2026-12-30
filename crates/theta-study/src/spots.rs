@@ -1355,7 +1355,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let mut tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     if let Some(x) = a.caps.as_ref().and_then(CapsArgs::smallest_bet) {
-        tree["smallest_bet"] = json!(x);
+        tree.as_object_mut().unwrap().insert("smallest_bet".into(), json!(x));
     }
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
     if quick && run.get("spike_guard").is_none() {
@@ -1826,7 +1826,7 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
         m.insert("saved".into(), saved);
     }
     let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
-    if let Some(x) = info["tree"]["smallest_bet"].as_f64() {
+    if let Some(x) = a.caps.as_ref().and_then(CapsArgs::smallest_bet) {
         text.push_str(&format!("\n{}", min_bet::in_words(x)));
     }
     // A storage other than f32 (spots::storage): which and why.

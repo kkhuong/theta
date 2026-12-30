@@ -35,38 +35,51 @@ impl MinBet {
     }
 }
 
-/// Whether the spot of `args` has the rule: not Pio's algorithms, not HRC's rules.
-fn has_the_rule(args: &Value) -> bool {
-    let pio = matches!(serde_json::from_value(args["algorithm"].clone()), Ok(Algorithm::Pio(_)));
-    !pio && !theta_preflop::compat::hrc()
+/// What of a spot's arguments decides it, two players or more.
+#[derive(Deserialize)]
+struct Asked {
+    #[serde(default)]
+    algorithm: Option<Solver>,
+    #[serde(default)]
+    cash: Option<String>,
+    #[serde(default)]
+    caps: Option<super::CapsArgs>,
+}
+
+/// Two players' algorithms, or the name of another (three players').
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Solver {
+    Two(Algorithm),
+    Other(serde::de::IgnoredAny),
 }
 
 /// Fills in `caps.min_bet` of a spot's arguments, of two players or more: the big blind, or the cash game's own smallest bet where that is larger (three blinds,
 /// a straddle). An error where the call gives one below the big blind.
 pub fn fill(args: &mut Value) -> Result<(), String> {
-    if !args.is_object() || !has_the_rule(args) {
+    // (Arguments and blinds that cannot be are refused by who reads them.)
+    let (Ok(asked), Ok(blinds)) = (Asked::deserialize(&*args), Blinds::of(args)) else { return Ok(()) };
+    if !blinds.named || theta_preflop::compat::hrc() || matches!(asked.algorithm, Some(Solver::Two(Algorithm::Pio(_)))) {
         return Ok(());
     }
-    // (Blinds that cannot be are refused by who reads them.)
-    let Some(big) = Blinds::of(args).ok().filter(|b| b.named).map(|b| b.big) else { return Ok(()) };
-    match &args["caps"]["min_bet"] {
-        Value::Null => {
-            let games = args["cash"].as_str().and_then(crate::cash::find).and_then(|g| g.min_bet);
-            if args["caps"].is_null() {
-                args["caps"] = json!({});
-            }
-            if let Some(caps) = args["caps"].as_object_mut() {
-                caps.insert("min_bet".into(), json!(games.unwrap_or(0.0).max(big * crate::defaults::now().smallest_bet)));
+    let big = blinds.big;
+    match asked.caps.and_then(|c| c.min_bet) {
+        // (A double's own error is no smaller bet: a third of a blind times three.)
+        Some(MinBet::Chips(x)) if x < big * (1.0 - 1e-9) => Err(theta_runtime::fault::said::min_bet().text(format!(
+            "caps.min_bet {x}: less than the big blind, {big}. No-limit hold'em's smallest bet is one big blind: leave min_bet out for that, or give a larger one (\"none\": a tree without a smallest bet, as PioSolver builds)"
+        ))),
+        Some(_) => Ok(()),
+        None => {
+            let games = asked.cash.as_deref().and_then(crate::cash::find).and_then(|g| g.min_bet).unwrap_or(0.0);
+            let smallest = json!(games.max(big * crate::defaults::now().smallest_bet));
+            if let Some(spot) = args.as_object_mut() {
+                match spot.entry("caps").or_insert(Value::Null) {
+                    Value::Object(caps) => drop(caps.insert("min_bet".into(), smallest)),
+                    caps => *caps = json!({"min_bet": smallest}),
+                }
             }
             Ok(())
         }
-        typed => match typed.as_f64() {
-            // (A double's own error is no smaller bet: a third of a blind times three.)
-            Some(x) if x < big * (1.0 - 1e-9) => Err(theta_runtime::fault::said::min_bet().text(format!(
-                "caps.min_bet {x}: less than the big blind, {big}. No-limit hold'em's smallest bet is one big blind: leave min_bet out for that, or give a larger one (\"none\": a tree without a smallest bet, as PioSolver builds)"
-            ))),
-            _ => Ok(()),
-        },
     }
 }
 
@@ -86,7 +99,7 @@ mod tests {
 
     fn filled(mut v: Value) -> Value {
         fill(&mut v).unwrap();
-        v["caps"]["min_bet"].clone()
+        v.pointer("/caps/min_bet").cloned().unwrap_or_default()
     }
 
     /// HRC's rules, which the tests of this crate run by, fill in nothing (tests/min_bet.rs of theta-api has the program's own).
