@@ -22,6 +22,7 @@
 //! where they cannot, `never_folds` in the answer says what was asked and what was reached.
 
 use super::value;
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use theta_postflop::Game;
@@ -484,6 +485,44 @@ pub fn fit_ev(d: &Decision<'_>, t_agg: Option<f64>, t_fold: Option<f64>, size: O
 /// Why a number of folds was not reached (every tool's answer that aims at one).
 pub const NEVER_FOLDS: &str = "on the river a hand that nothing in the other player's range beats never folds";
 
+/// What a model's lock is (`postflop_locks`' `model`).
+#[derive(Serialize)]
+pub struct Fitted {
+    pub player: &'static str,
+    pub player_index: usize,
+    pub model: Value,
+    pub kind: Value,
+    /// Decisions locked, and those left free for want of a number.
+    pub decisions: usize,
+    pub free: usize,
+    pub aggressor: Option<&'static str>,
+    pub by_kind: BTreeMap<&'static str, usize>,
+    /// The model's numbers that were used, by "street.name": value, evidence and hands they came from.
+    pub evidence: Map<String, Value>,
+    pub fit: &'static str,
+    pub frequencies: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sizes_from_noise: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub never_folds: Option<NeverFolds>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over_100: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+/// Decisions where the folds asked for were out of reach: how many, and the worst.
+#[derive(Serialize)]
+pub struct NeverFolds {
+    pub decisions: usize,
+    pub at: String,
+    pub asked: f64,
+    pub reached: f64,
+    why: &'static str,
+}
+
 /// Locks `profile`'s postflop tendencies onto every decision of player `p` (0 OOP, 1 IP) of `game` (theta's
 /// kernel), each node fitted from the solved strategy, except the paths `keep` names (the user's own locks).
 /// `aggressor`: who made the last raise before the spot's first street (`first_street`: the board's cards
@@ -497,7 +536,7 @@ pub fn lock_model(
     first_street: usize,
     keep: &(dyn Fn(&str) -> bool + Sync),
     how: Fit,
-) -> Result<Value, String> {
+) -> Result<Fitted, String> {
     let post = profile["postflop"].clone();
     let stat = |street: &str, name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
     let root_pot = game.cfg.pot;
@@ -629,10 +668,11 @@ pub fn lock_model(
             }
         }
     }
-    let who = if p == 0 { "OOP" } else { "IP" };
-    let mut info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": notes.locked.len(), "free": free,
-                      "aggressor": aggressor.map(|a| if a == 0 { "OOP" } else { "IP" }), "by_kind": by_kind, "evidence": evidence,
-                          "fit": how.name(), "frequencies": "the model's, not the solve's"});
+    let who = |p: usize| if p == 0 { "OOP" } else { "IP" };
+    let mut info = Fitted {
+        player: who(p), player_index: p, model: profile["name"].clone(), kind: profile["kind"].clone(), decisions: notes.locked.len(), free, aggressor: aggressor.map(who), by_kind, evidence,
+        fit: how.name(), frequencies: "the model's, not the solve's", size_warning: None, sizes_from_noise: None, never_folds: None, over_100: None, warning: None,
+    };
     let stake: f64 = later.values().map(|x| x[0]).sum();
     if !named.is_empty() || stake >= THIN_LATER_STAKE_PCT {
         let mut noise = json!({"decisions": named});
@@ -642,12 +682,12 @@ pub fn lock_model(
             let of = |x: f64| (x / weight * 1e4).round() / 1e2;
             noise["later_streets"] = json!({"pct_pot_in": stake.round(), "most_at": decision, "solved_pct": of(solved), "model_pct": of(fitted), "set": set});
         }
-        info["size_warning"] = json!(size_warning(&noise));
-        info["sizes_from_noise"] = noise;
+        info.size_warning = Some(size_warning(&noise));
+        info.sizes_from_noise = Some(noise);
     }
     if short.0 > 0 {
         let of = |x: f64| (x * 1e4).round() / 1e4;
-        info["never_folds"] = json!({"decisions": short.0, "at": short.2, "asked": of(short.3), "reached": of(short.3 - short.1 as f64), "why": NEVER_FOLDS});
+        info.never_folds = Some(NeverFolds { decisions: short.0, at: short.2, asked: of(short.3), reached: of(short.3 - short.1 as f64), why: NEVER_FOLDS });
     }
     // (A street's own number beside one of "any": each profile adds up by itself.)
     let over: Vec<String> = met.iter().filter_map(|&(street, kind)| {
@@ -656,7 +696,7 @@ pub fn lock_model(
         (agg + fold > 1.0 + 1e-3).then(|| format!("{street}: {} {:.0} % and {agg_key} {:.0} % are more than 100 %, the raises get what the folds leave", fold_key.unwrap_or(""), fold * 100.0, agg * 100.0))
     }).collect();
     if !over.is_empty() {
-        info["over_100"] = json!(over.join("; "));
+        info.over_100 = Some(over.join("; "));
     }
     Ok(info)
 }

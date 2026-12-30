@@ -4,15 +4,26 @@
 
 use super::{get, results_json, run_solver, spot_results, Spot};
 use super::aim::{Again, Goal};
+use super::solving::Ran;
 use crate::models::resolve;
 use crate::Output;
+use serde::Deserialize;
 use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use theta_runtime::registry::{Limits, Registry};
 use crate::models::postflop::{lock_model, Fit, player_index, unlock_model, NEVER_FOLDS};
 
-type Models = Registry<String, Value>;
+/// What is on a spot: whose decisions the model holds (0 OOP, 1 IP), and what `postflop_locks` says of it.
+#[derive(Clone)]
+struct On {
+    player: usize,
+    chip: Value,
+    /// The fit scaled sizes up from solver noise (`models::postflop::size_warning`).
+    size_warning: Option<String>,
+}
+
+type Models = Registry<String, On>;
 
 /// What is on each open spot: handle -> the model lock (the resource manager's registry `postflop.models`;
 /// an entry goes with its spot, `postflop_close`).
@@ -23,18 +34,19 @@ fn models() -> &'static Models {
 
 /// The model chip of a spot for `postflop_locks` (null when none).
 pub fn chip(handle: &str) -> Value {
-    models().peek(handle).unwrap_or(Value::Null)
+    models().peek(handle).map_or(Value::Null, |on| on.chip)
 }
 
 /// The player (0 OOP, 1 IP) a model is locked onto, if any.
 pub fn player(handle: &str) -> Option<usize> {
-    models().peek(handle).and_then(|v| v["player_index"].as_u64()).map(|p| p as usize)
+    models().peek(handle).map(|on| on.player)
 }
 
 /// A file opened as `handle` with a player model on it (whose, by which fit).
 pub(super) fn opened(handle: &str, of_file: Option<&super::contents::PlayedAs>) {
     let Some(m) = of_file else { return };
-    models().insert(handle.to_string(), json!({"player": m.player, "player_index": m.player as usize, "model": Some(&m.name).filter(|n| *n != crate::models::IN_A_FILE), "fit": m.fit, "from_file": true}), 0);
+    let chip = json!({"player": m.player, "player_index": m.player as usize, "model": Some(&m.name).filter(|n| *n != crate::models::IN_A_FILE), "fit": m.fit, "from_file": true});
+    models().insert(handle.to_string(), On { player: m.player as usize, chip, size_warning: None }, 0);
 }
 
 /// A model put on, for the same call again, which must change nothing.
@@ -76,51 +88,114 @@ pub fn schema() -> Value {
     })
 }
 
+#[derive(Deserialize)]
+struct Args {
+    handle: Option<String>,
+    model: Option<Value>,
+    player: Option<String>,
+    aggressor: Option<String>,
+    streets: Option<Vec<String>>,
+    #[serde(default)]
+    off: Option<bool>,
+    accuracy: Option<f64>,
+    accuracy_of: Option<Rule>,
+    max_iterations: Option<u64>,
+    check_every: Option<u64>,
+    dir: Option<String>,
+    /// [`Fit::parse`].
+    #[serde(default)]
+    fit: Value,
+}
+
+/// The answer in parts, for the reports (`for_report`).
+struct Done {
+    handle: String,
+    on: On,
+    /// Null: no solve was asked for.
+    run: Value,
+    results: Value,
+    exploitability_pct: Option<f64>,
+    /// The run without the model that was on before; null: there was none.
+    without: Value,
+    text: String,
+}
+
 pub fn run(args: &Value) -> Result<Output, String> {
     crate::models::only(args, &["handle", "model", "player", "aggressor", "streets", "off", "accuracy", "accuracy_of", "max_iterations", "check_every", "dir", "fit"])?;
-    let handle = args["handle"].as_str().ok_or("missing field `handle`")?.to_string();
-    let spot = get(&handle)?;
-    let mut spot = spot.lock().unwrap();
+    Rule::named(args)?; // (Refused in its own words, before serde's.)
+    let a: Args = crate::parse(args)?;
+    if a.off == Some(true) {
+        return take_off(a);
+    }
+    let Done { handle, on, run, results, without, text, .. } = put_on(a)?;
+    let mut json = json!({"handle": handle, "model": on.chip, "run": run, "results": results});
+    if without.is_object() {
+        json["solved_without"] = without;
+    }
+    Ok(Output { json, text })
+}
+
+/// What both ways do first.
+struct Ready {
+    accuracy: f64,
+    max_iterations: u64,
+    again: Again,
+}
+
+fn ready(spot: &Spot, a: &Args) -> Result<Ready, String> {
     if !spot.fast {
         return Err("play as model needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
-    let (named, named_max) = (args.get("accuracy").and_then(Value::as_f64), args.get("max_iterations").and_then(Value::as_u64));
-    let Goal { accuracy, max: max_iterations, .. } = spot.goal(named, named_max);
+    let Goal { accuracy, max: max_iterations, .. } = spot.goal(a.accuracy, a.max_iterations);
     // Before anything changes: a refusal half-way would leave the model's nodelocks on.
     spot.engine.may_edit_locks()?;
-    super::may_solve_on(&spot, max_iterations)?;
-    let again = Again { accuracy: named, accuracy_of: Rule::named(args)?, max: named_max };
-    let check_every = args.get("check_every").and_then(Value::as_u64);
+    super::may_solve_on(spot, max_iterations)?;
+    Ok(Ready { accuracy, max_iterations, again: Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations } })
+}
+
+const NO_HANDLE: &str = "missing field `handle`";
+
+fn take_off(a: Args) -> Result<Output, String> {
+    let handle = a.handle.as_deref().ok_or(NO_HANDLE)?;
+    let spot = get(handle)?;
+    let mut spot = spot.lock().unwrap();
+    let Ready { again, .. } = ready(&spot, &a)?;
+    let p = match &a.player {
+        Some(s) => player_index(s)?,
+        None => player(handle).ok_or("no model is on this spot")?,
+    };
     let user_locks = spot.kept.locked.clone();
-    if args.get("off").and_then(Value::as_bool).unwrap_or(false) {
-        let p = match args.get("player").and_then(Value::as_str) {
-            Some(s) => player_index(s)?,
-            None => player(&handle).ok_or("no model is on this spot")?,
-        };
-        let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
-        forget(&handle);
-        (spot.kept.model, spot.nodelocks.put) = (None, None);
-        let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
-        let mut text = format!("model off: {removed} decisions unlocked");
-        crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
-        return Ok(Output { text, json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
-    }
-    let profile = resolve(args.get("model").ok_or("model: a name or a profile")?, args.get("dir").and_then(Value::as_str))?;
+    let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
+    forget(handle);
+    (spot.kept.model, spot.nodelocks.put) = (None, None);
+    let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(handle)))?;
+    let mut text = format!("model off: {removed} decisions unlocked");
+    crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
+    Ok(Output { text, json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) })
+}
+
+fn put_on(a: Args) -> Result<Done, String> {
+    let handle = a.handle.clone().ok_or(NO_HANDLE)?;
+    let spot = get(&handle)?;
+    let mut spot = spot.lock().unwrap();
+    let Ready { accuracy, max_iterations, again } = ready(&spot, &a)?;
+    let (check_every, user_locks) = (a.check_every, spot.kept.locked.clone());
+    let profile = resolve(a.model.as_ref().ok_or("model: a name or a profile")?, a.dir.as_deref())?;
     crate::models::must_play(&profile, "postflop")?;
-    let p = player_index(args.get("player").and_then(Value::as_str).ok_or("player: oop or ip")?)?;
-    let how = Fit::parse(&args["fit"])?;
-    let aggressor = match args.get("aggressor").and_then(Value::as_str).unwrap_or("none") {
+    let p = player_index(a.player.as_deref().ok_or("player: oop or ip")?)?;
+    let how = Fit::parse(&a.fit)?;
+    let aggressor = match a.aggressor.as_deref().unwrap_or("none") {
         "none" => None,
         s => Some(player_index(s)?),
     };
-    let streets: Option<Vec<String>> = args.get("streets").and_then(|v| serde_json::from_value(v.clone()).ok());
-    let asked = json!({"model": profile, "player": p, "fit": how.name(), "aggressor": aggressor, "streets": streets, "locks": user_locks, "incentives": spot.nodelocks.incentives});
+    let asked = json!({"model": profile, "player": p, "fit": how.name(), "aggressor": aggressor, "streets": a.streets, "locks": user_locks, "incentives": spot.nodelocks.incentives});
     let before = player(&handle);
     let who = if p == 0 { "OOP" } else { "IP" };
-    if let (Some(_), Some(put), None) = (before, &spot.nodelocks.put, &spot.kept.stale) {
+    if let (Some(on), Some(put), None) = (models().peek(&handle), &spot.nodelocks.put, &spot.kept.stale) {
         if put.asked == asked && put.results == results_json(&spot) {
-            let done = max_iterations == 0 || put.run["exact_best_response"] == true
-                || (put.run["converged"] == true && put.run["target_exploitability_pct"].as_f64().is_some_and(|x| x <= accuracy) && args.get("accuracy_of").is_none());
+            let ran = Option::<Ran>::deserialize(&put.run).map_err(|e| e.to_string())?;
+            let there = |r: Ran| r.exact_best_response == Some(true) || r.converged && r.target_exploitability_pct <= accuracy && a.accuracy_of.is_none();
+            let done = max_iterations == 0 || ran.is_some_and(there);
             let mut run = put.run.clone();
             if done {
                 if run.is_object() {
@@ -131,11 +206,11 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 let results = results_json(&spot);
                 spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
             }
-            let mut text = format!("{who} plays as {} already: its decisions stay as they are{}", profile["name"].as_str().unwrap_or("model"), if done { "" } else { "; solved again" });
+            let mut text = format!("{who} plays as {} already: its decisions stay as they are{}", name_of(&profile), if done { "" } else { "; solved again" });
             if !done {
                 crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
             }
-            return Ok(Output { json: json!({"handle": handle, "model": chip(&handle), "run": run, "results": results_json(&spot)}), text });
+            return Ok(Done { on, handle, run, results: results_json(&spot), exploitability_pct: pct_of(&spot), without: Value::Null, text });
         }
     }
     // A model on the spot goes off and the spot is solved without it first: the strategies here answer that model, and its player's are
@@ -146,52 +221,56 @@ pub fn run(args: &Value) -> Result<Output, String> {
         forget(&handle);
         (spot.kept.model, spot.nodelocks.put) = (None, None);
         // (Also where the new model is only to be nodelocked.)
-        let first = Again { max: named_max.filter(|n| *n > 0), ..again };
+        let first = Again { max: a.max_iterations.filter(|n| *n > 0), ..again };
         without = spot.solve_again(first, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
-        if without["cancelled"] == true {
+        if Ran::of(&without)?.cancelled {
             return Err("cancelled: the model that was on is off, the new one is not on".into());
         }
     }
     let first_street = spot.board.len() / 2;
     let keep = |path: &str| user_locks.iter().any(|l| l == path);
-    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep, how));
+    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, a.streets.as_deref(), first_street, &keep, how));
     // No solve follows that would let the threads go: an open spot keeps none between calls.
     if max_iterations == 0 || !matches!(info, Ok(Ok(_))) {
         spot.engine.release_pool();
     }
     let mut info = info??;
-    if info["decisions"] == 0 {
-        info["warning"] = json!("the model has no number for any decision of its player here: nothing is nodelocked");
+    if info.decisions == 0 {
+        info.warning = Some("the model has no number for any decision of its player here: nothing is nodelocked".into());
     }
-    let info = info;
-    let locked = info["decisions"].as_u64().unwrap_or(0);
-    let free = info["free"].as_u64().unwrap_or(0);
-    models().insert(handle.clone(), info.clone(), 0);
+    let (locked, free) = (info.decisions, info.free);
+    let on = On { player: p, chip: json!(info), size_warning: info.size_warning.clone() };
+    models().insert(handle.clone(), on.clone(), 0);
     spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: super::ladder_record::Side::of(p), fit: how, name: crate::models::name_in_a_file(&profile["name"]) });
     let run = if max_iterations > 0 { spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))? } else { Value::Null };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
-    let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
+    let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", name_of(&profile), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
-    for w in ["warning", "size_warning", "over_100"].iter().filter_map(|k| info[*k].as_str()) {
+    for w in [&info.warning, &info.size_warning, &info.over_100].into_iter().flatten() {
         text.push_str(&format!("\nwarning: {w}"));
     }
     crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
-    if let Some(n) = info.get("never_folds") {
-        let pct = |k: &str| n[k].as_f64().unwrap_or(0.0) * 100.0;
-        text.push_str(&format!("\nwarning: {} decision(s) fold less than the model's number, at worst {:.1} % of {:.1} % ({}): {NEVER_FOLDS}", n["decisions"], pct("reached"), pct("asked"), n["at"].as_str().unwrap_or("")));
+    if let Some(n) = &info.never_folds {
+        text.push_str(&format!("\nwarning: {} decision(s) fold less than the model's number, at worst {:.1} % of {:.1} % ({}): {NEVER_FOLDS}", n.decisions, n.reached * 100.0, n.asked * 100.0, n.at));
     }
-    let mut json = json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)});
     if without.is_object() {
         text.push_str("\nthe model that was on went off first, and the spot was solved without it");
-        if without["converged"] == false {
+        if !Ran::of(&without)?.converged {
             text.push_str(" (stopped before its accuracy: the new model is fitted on that)");
         }
-        json["solved_without"] = without;
     }
-    Ok(Output { json, text })
+    Ok(Done { handle, on, run, results: results_json(&spot), exploitability_pct: pct_of(&spot), without, text })
 }
 
+/// None: not a number.
+fn pct_of(spot: &Spot) -> Option<f64> {
+    Some(spot.exploitability_pct()).filter(|x| x.is_finite())
+}
+
+fn name_of(profile: &Value) -> &str {
+    profile["name"].as_str().unwrap_or("model")
+}
 
 /// The other player's answer to the model on `p`. Where the model (with the user's nodelocks) fixes every decision of
 /// `p`, it is the exact best response, written in one walk (theta-postflop `Game::install_best_response`): no
@@ -218,7 +297,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
             spot.engine.with_game(|g| g.restart_cold_hero(1 - p))??;
             let mut run = run_solver(spot, accuracy, max_iterations, check_every, Some(handle))?;
             run["cold_restart"] = json!(true);
-            if let Some(w) = cold_restart_warning(&run, 1 - p) {
+            if let Some(w) = cold_restart_warning(&Ran::of(&run)?, 1 - p) {
                 run["cold_restart_warning"] = json!(w);
             }
             run["exact_best_response"] = json!(false);
@@ -231,14 +310,14 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
 /// A re-solve after the cold restart that stopped before its accuracy (cancelled, or out of iterations): the hero's
 /// strategy is then that short re-solve from nothing, not the equilibrium he had nor his answer to the model yet; said
 /// so in the run (`cold_restart_warning`) rather than shown as an answer.
-pub(super) fn cold_restart_warning(run: &Value, hero: usize) -> Option<String> {
-    let finished = run["converged"].as_bool().unwrap_or(false) && !run["cancelled"].as_bool().unwrap_or(false);
+pub(super) fn cold_restart_warning(run: &Ran, hero: usize) -> Option<String> {
+    let finished = run.converged && !run.cancelled;
     let who = if hero == 0 { "OOP" } else { "IP" };
     (!finished).then(|| {
         format!(
             "stopped after {} iterations of a re-solve that restarted {who}'s regrets from nothing ({}): {who}'s strategy is that partial re-solve, not his answer to the model yet; postflop_resolve goes on from here",
-            run["iterations"].as_u64().unwrap_or(0),
-            if run["cancelled"].as_bool().unwrap_or(false) { "cancelled" } else { "before the accuracy" }
+            run.iterations,
+            if run.cancelled { "cancelled" } else { "before the accuracy" }
         )
     })
 }
@@ -246,48 +325,75 @@ pub(super) fn cold_restart_warning(run: &Value, hero: usize) -> Option<String> {
 /// For the reports' `villain_model` ({model, player, aggressor, trust, dir}): the model on the
 /// flop's solved spot, solved again, and at trust below 1 trust the read for the other player.
 pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -> Result<Value, String> {
-    let mut a = json!({"handle": handle, "model": v.get("model").cloned().ok_or("villain_model.model")?,
-                       "player": v.get("player").cloned().unwrap_or(json!("ip")), "aggressor": v.get("aggressor").cloned().unwrap_or(json!("none")),
-                       "accuracy": accuracy, "max_iterations": max_iterations});
-    for k in ["dir", "fit"] {
-        if let Some(x) = v.get(k) {
-            a[k] = x.clone();
-        }
-    }
-    let r = run(&a)?.json;
-    let mut out = json!({"model": r["model"]});
-    if r["model"]["size_warning"].is_string() {
-        out["size_warning"] = r["model"]["size_warning"].clone();
+    let said: ForReport = crate::objects::one(v).map_err(|e: serde_json::Error| e.to_string())?;
+    let (accuracy, max_iterations, handle) = (Some(accuracy), Some(max_iterations), Some(handle.to_string()));
+    let done = put_on(Args {
+        handle: handle.clone(), model: Some(said.model.ok_or("villain_model.model")?), player: Some(said.player.unwrap_or("ip".into())), aggressor: said.aggressor,
+        streets: None, off: None, accuracy, accuracy_of: None, max_iterations, check_every: None, dir: said.dir, fit: said.fit,
+    })?;
+    let mut out = json!({"model": done.on.chip});
+    if let Some(w) = done.on.size_warning {
+        out["size_warning"] = json!(w);
     }
     // The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
-    let run = &r["run"];
+    let ran = Ran::of(&done.run)?;
     // Rounded: an exact answer leaves float noise there.
-    let pct = r["results"]["exploitability_pct"].as_f64().map(|x| (x * 1e4).round() / 1e4);
-    out["solved_again"] = json!({"device": run["device"], "iterations": run["iterations"], "exploitability_pct": pct,
-                                 "worst_gain": r["results"]["worst_gain"], "weaker_side": r["results"]["weaker_side"], "exact_best_response": run["exact_best_response"]});
-    out["solved_again"]["note"] = if run["exact_best_response"] == true {
-        json!("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations")
-    } else {
-        run["device_note"].clone()
+    let pct = done.exploitability_pct.map(|x| (x * 1e4).round() / 1e4);
+    let mut again = json!({"device": ran.device, "iterations": ran.iterations, "exploitability_pct": pct});
+    crate::worst_gain::copy(&mut again, &done.results);
+    again["exact_best_response"] = json!(ran.exact_best_response);
+    again["note"] = match ran.exact_best_response {
+        Some(true) => json!("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations"),
+        _ => json!(ran.device_note),
     };
+    out["solved_again"] = again;
     // The settled-root check of the solve again, when the spot has it on (crate::settle; the reports do).
-    if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
-        out["settled"] = st["settled"].clone();
-        out["settle_warning"] = r["run"].get("settle_warning").cloned().unwrap_or(Value::Null);
+    if let Some(st) = ran.settle {
+        out["settled"] = st.settled;
+        out["settle_warning"] = json!(ran.settle_warning);
     }
-    if let Some(t) = v.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0) {
-        let hero = if r["model"]["player_index"] == 0 { "ip" } else { "oop" };
-        let tr = super::exploit::call("postflop_trust", &json!({"handle": handle, "trust": t, "hero": hero, "accuracy": accuracy, "max_iterations": max_iterations}))
-            .expect("an exploit operation")?
-            .json;
-        out["trust"] = tr["points"].get(0).cloned().unwrap_or(Value::Null);
+    if let Some(trust) = said.trust.filter(|t| *t < 1.0) {
+        let hero = if done.on.player == 0 { "ip" } else { "oop" };
+        let ask = super::exploit::TrustArgs { handle: handle.unwrap_or_default(), hero: Some(hero.into()), trust: Some(trust), accuracy, max_iterations, ..Default::default() };
+        out["trust"] = super::exploit::trust_levels(ask)?.0.into_iter().next().unwrap_or(Value::Null);
     }
     Ok(out)
+}
+
+/// A report's `villain_model`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ForReport {
+    model: Option<Value>,
+    player: Option<String>,
+    aggressor: Option<String>,
+    trust: Option<f64>,
+    dir: Option<String>,
+    #[serde(default)]
+    fit: Value,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A name nobody knows, or a value that would have been passed over (an accuracy in quotes solved to the default one until 2026-12-30), is refused.
+    #[test]
+    fn a_misspelled_name_or_another_kind_is_refused() {
+        let refused = |more: Value| {
+            let mut a = json!({"handle": "t-none", "model": "nit", "player": "ip"});
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            run(&a).unwrap_err()
+        };
+        assert!(refused(json!({"acuracy": 1})).contains("unknown field `acuracy`"));
+        for wrong in [json!({"accuracy": "1"}), json!({"streets": "river"}), json!({"off": "yes"}), json!({"max_iterations": -1}), json!({"dir": 5})] {
+            assert!(refused(wrong.clone()).starts_with("invalid arguments: invalid"), "{wrong}");
+        }
+        assert!(refused(json!({"accuracy_of": "x"})).starts_with("accuracy_of is"));
+        assert!(for_report("t-none", &json!({"model": "nit", "trst": 0.5}), 1.0, 10).unwrap_err().contains("unknown field `trst`"));
+        assert_eq!(for_report("t-none", &json!({"player": "ip"}), 1.0, 10).unwrap_err(), "villain_model.model");
+        assert!(Ran::of(&json!({"iterations": 1})).is_err_and(|e| e.contains("missing field `converged`")));
+    }
 
     /// A model put on a spot, solved against (a second solve, or one walk) or not at all: the spot keeps no threads after.
     #[test]
@@ -326,8 +432,8 @@ mod tests {
             assert_eq!(r.get("cold_restart_warning").is_some(), short, "{handle}: {r}");
             crate::spots::close(&json!({"handle": handle})).unwrap();
         }
-        let cancelled = json!({"converged": false, "cancelled": true, "iterations": 7});
-        assert!(cold_restart_warning(&cancelled, 0).unwrap().contains("cancelled"));
-        assert!(cold_restart_warning(&json!({"converged": true, "cancelled": false}), 0).is_none());
+        let ran = |converged: bool, cancelled: bool| Ran::of(&json!({"iterations": 7, "converged": converged, "cancelled": cancelled, "target_exploitability_pct": 0.5, "accuracy_of": "largest gain", "device": "cpu"})).unwrap();
+        assert!(cold_restart_warning(&ran(false, true), 0).unwrap().contains("cancelled"));
+        assert!(cold_restart_warning(&ran(true, false), 0).is_none());
     }
 }

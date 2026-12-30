@@ -134,10 +134,7 @@ fn all_in_with_a_fractional_stack() {
     let a: SolveArgs = crate::parse(&req).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
     assert_eq!(spot.tree_stack, 37.71);
-    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> {
-        let NodeKind::Decision { player, pot, invested, .. } = spot.node(path).unwrap() else { panic!("{path}: not a decision") };
-        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path))).collect()
-    };
+    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> { spot.actions(path).unwrap().iter().map(|a| json!(a)).collect() };
     let root = acts(&mut spot, "r:0");
     let jam: Vec<&Value> = root.iter().filter(|x| x["allin"] == true).collect();
     assert_eq!(jam.len(), 1, "{root:?}");
@@ -151,7 +148,7 @@ fn all_in_with_a_fractional_stack() {
     assert!((jam[0]["to"].as_f64().unwrap() - 37.71).abs() < 1e-9, "{root:?}");
 }
 
-/// The menu names and street totals of bets and raises (`describe_action`), by hand: pot 600 on the river, OOP bets 198
+/// The menu names and street totals of bets and raises (`Action`), by hand: pot 600 on the river, OOP bets 198
 /// (b33), IP raises to 527 (r33: 198 + 0.33 x 996 = 526.7), OOP re-raises (r55: OOP calls 329 into 600 + 198 + 527
 /// = 1325, pot after calling 1654; 527 + 0.55 x 1654 = 1436.7 -> 1437).
 #[test]
@@ -160,10 +157,7 @@ fn bet_and_raise_names_and_street_totals() {
                      "bets": {"river": {"bet": "33", "raise": "33 | 55"}}, "cap": 4, "max_iterations": 1, "threads": 1});
     let a: SolveArgs = crate::parse(&req).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
-    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> {
-        let NodeKind::Decision { player, pot, invested, .. } = spot.node(path).unwrap() else { panic!("{path}: not a decision") };
-        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path))).collect()
-    };
+    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> { spot.actions(path).unwrap().iter().map(|a| json!(a)).collect() };
     let root = acts(&mut spot, "r:0");
     assert_eq!(root[1]["size"], "b33", "{root:?}");
     assert_eq!(root[1]["street_to"], 198.0);
