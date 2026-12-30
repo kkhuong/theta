@@ -33,6 +33,7 @@ before. Action labels of the API are exact, being names: `R5.175` where it said 
 - 110 random hands in big blinds, 2 to 8 players, chip EV, rake, ICM, satellites: each is, to the bit, what the old program gives for the same hand typed in chips of 1/100 of a blind.
   Old against new, the largest change of an EV: exact engine 0.007bb (median 0.001) and 0.08 of prizes of 100 a seat; Monte Carlo at 20,000 deals 0.24bb, where another seed of the old
   program moves EVs by up to 0.22bb. The causes: odd units of shared pots, bets that follow the action (2.3x of 2.25 is 5.175, was 5.18), and other deals once a strategy differs.
+- pots_check with every amount in big blinds, all ok: `pre` 1 3 5 460, `short` 1 to 6, `nine` 2 4 (`nine` 3 was stopped, its checker was slow).
 - 12 random hands typed in chips (big blind 100): the same to the bit.
 - `theta-api/tests/finer_unit.rs`: files in each of the three grains, preflop (`.theta`, `.hrcz`, exact), 3-way and 2-way: opened, solved on, solved again.
 
