@@ -342,14 +342,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 bump(&mut stats, stat, r.played as u8 as f64);
                 bump(&mut solve_stats, stat, r.in_range as u8 as f64);
                 let does = |it: bool| if it { r.decision.clone() } else { "fold".into() };
-                hand_decisions.push(Decision::Preflop(PushFold {
+                hand_decisions.push(Decision::Preflop(Box::new(PushFold {
                     hand: id.clone(), date: date.clone(), street: Street::Preflop, spot: if push { "push or fold" } else { "call a push" }.into(),
                     position: position_name(hero, n, h.skip_sb).into(), cards: cards.clone(), class: class.clone(),
                     action: does(r.played), best: does(r.in_range),
                     verdict: r.verdict.clone(), loss_bb: r3(loss_bb), loss: if icm { r6(loss_units) } else { r3(loss_bb) }, units: if icm { "prizes" } else { "bb" }.into(),
                     prizes_per_bb: per_bb.and_then(r6), range: r.range.clone(), edge_bb: if icm { None } else { r3(eq * chips / bb) },
                     table: Table { at: h.actions.iter().position(|x| x.street == 0 && x.player == hero), ..Table::default() },
-                }));
+                })));
             }
         }
         // Postflop, 2-way.

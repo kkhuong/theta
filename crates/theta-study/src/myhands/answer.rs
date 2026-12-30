@@ -31,7 +31,7 @@ impl Street {
 #[derive(Serialize, Clone)]
 #[serde(untagged)]
 pub enum Decision {
-    Preflop(PushFold),
+    Preflop(Box<PushFold>),
     Postflop(Box<Postflop>),
 }
 
@@ -44,7 +44,7 @@ impl<'de> Deserialize<'de> for Decision {
         }
         let v = Value::deserialize(d)?;
         match At::deserialize(&v).map_err(Error::custom)?.street {
-            Street::Preflop => PushFold::deserialize(v).map(Decision::Preflop),
+            Street::Preflop => PushFold::deserialize(v).map(|p| Decision::Preflop(Box::new(p))),
             _ => Postflop::deserialize(v).map(|p| Decision::Postflop(Box::new(p))),
         }
         .map_err(Error::custom)

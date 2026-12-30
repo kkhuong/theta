@@ -346,7 +346,7 @@ struct Numbers {
 fn numbers_of(c: &mut Counts, min_n: u64) -> Numbers {
     let mut pre: List<String, List<String, List<Act, Number>>> = List::default();
     // (A size needs fewer: every one is the player's own.)
-    let few = min_n.min(10).max(1);
+    let few = min_n.clamp(1, 10);
     for ((pos, spot), (g, sizes)) in c.pre.iter_mut().filter(|x| x.1.0.iter().sum::<u64>() >= min_n) {
         let mut entry = List(super::ACTIONS.into_iter().zip(numbers(g)).collect());
         if sizes.len() as u64 >= few {
