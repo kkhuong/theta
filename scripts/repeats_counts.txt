@@ -1,8 +1,8 @@
 # crate, kind, lines at most (scripts/check-repeats.sh). They may only fall: --lower after a clean-up.
 theta-api lookup 368
-theta-api positions 1
+theta-api positions 0
 theta-api word 339
-theta-cards positions 2
+theta-cards positions 0
 theta-cards word 3
 theta-check lookup 5
 theta-check word 5
@@ -12,7 +12,7 @@ theta-data word 14
 theta-desktop word 12
 theta-ledger lookup 2
 theta-library lookup 89
-theta-library positions 7
+theta-library positions 0
 theta-library word 32
 theta-payout word 2
 theta-play lookup 61
@@ -29,7 +29,7 @@ theta-script lookup 5
 theta-server lookup 29
 theta-server word 23
 theta-study lookup 1268
-theta-study positions 2
+theta-study positions 0
 theta-study word 332
 theta-tracker lookup 2
 theta-tracker word 11

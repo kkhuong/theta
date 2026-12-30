@@ -6,7 +6,7 @@
 # Counts, crate by crate, what should be a field, an enum or one shared list, and compares with scripts/repeats_counts.txt. More than there fails:
 #   lookup     a value read by text (`answer["ev"]`, `.get("ev")`): read a struct's field instead
 #   word       a choice compared by text (`x == "cpu"`, a match arm `"cpu" =>`): an enum, read once where the text comes in
-#   positions  a list of positions written out: ask the one that is there
+#   positions  a list of positions written out: ask the one that is there (theta-cards/src/positions.rs, not counted)
 # Fewer is fine: run --lower with the change, so that it stays. A number goes up only with a reason in the commit message. Not counted: tests, tuning
 # and the crates whose words are another program's (theta-pio, theta-hrc, theta-history). It counts lines, it doesn't judge them: the reader does.
 # Exit 1 with one line per fault. Plain bash 3.2 / awk; no cargo.
@@ -36,7 +36,7 @@ counts() {
     c=$(basename "$d")
     case $c in theta-pio | theta-hrc | theta-history) continue ;; esac
     [ -d "crates/$c/src" ] || continue
-    files=$(find "crates/$c/src" -name '*.rs' | grep -v -e '/tune/' -e '/tune\.rs$' -e '/tuning\.rs$' -e '_tests\.rs$' -e '/tests\.rs$' -e '/reference/' | sort)
+    files=$(find "crates/$c/src" -name '*.rs' | grep -v -e '/tune/' -e '/tune\.rs$' -e '/tuning\.rs$' -e '_tests\.rs$' -e '/tests\.rs$' -e '/reference/' -e '/theta-cards/src/positions\.rs$' | sort)
     [ -n "$files" ] || continue
     # (No path of the repository holds a space.)
     kinds $files | sort | uniq -c | awk -v c="$c" '{ print c, $2, $1 }'
