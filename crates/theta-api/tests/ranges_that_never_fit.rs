@@ -87,6 +87,7 @@ fn a_stop_is_seen_while_a_deal_is_looked_for() {
         let control = Control::default();
         let cancel = control.cancel.clone();
         let job = std::thread::spawn(move || (call_with(operation, &args, control).map(|o| o.json), Instant::now()));
+        // windows: nothing has to have happened by then: a stop is right at any moment, this only lets the dealing begin.
         std::thread::sleep(Duration::from_secs(3));
         assert!(!job.is_finished(), "{operation} was over before it was stopped: {:?}", job.join().unwrap().0.map(|_| ()));
         let asked = Instant::now();
