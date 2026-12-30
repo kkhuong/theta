@@ -165,11 +165,11 @@ fn settle(hand: &mut Hand) {
                     .position(|p| p.seat == only && p.big_blind == big_blind)
             };
             let blind = at(true).map_or(0.0, |i| posts[i].chips);
-            let nothing_left = hand.seats[only].stack - blind - largest <= 1e-9;
+            let nothing_left = hand.seats[only].stack - blind - largest <= theta_runtime::amount::CHIPS_APART;
             // The order matters to a big blind who cannot cover both: the one posted second is the one cut short.
             // Hand histories list the ante first whatever the order, so the amounts say it where they can.
             let ante_first = if nothing_left {
-                blind < hand.blind_chips[0] - 1e-9
+                blind < hand.blind_chips[0] - theta_runtime::amount::CHIPS_APART
             } else {
                 at(false) < at(true)
             };
@@ -183,7 +183,7 @@ fn settle(hand: &mut Hand) {
             hand.ante_type = Some(AnteType::Regular);
             // Everyone posts the ante, or what they have.
             if let Some(i) =
-                (0..n).find(|&i| (paid[i] - largest.min(hand.seats[i].stack)).abs() > 1e-9)
+                (0..n).find(|&i| (paid[i] - largest.min(hand.seats[i].stack)).abs() > theta_runtime::amount::CHIPS_APART)
             {
                 hand.unsolvable = Some(format!(
                     "{} posted an ante of {} and is not all-in, where the largest is {largest}",

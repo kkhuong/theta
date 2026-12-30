@@ -10,7 +10,7 @@ pub(crate) use counted::check as check_amounts;
 pub use counted::near_all_in;
 use counted::{Counted, Play};
 use crate::betting_rules::{act, new_street, next_to_act, Seat, Turn, Wagers};
-use theta_runtime::amount::Amount;
+use theta_runtime::amount::{is_whole, Amount, CHIPS_APART};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -2655,17 +2655,17 @@ pub fn child_id(parent_invested: [f64; 2], child: &Node) -> String {
     if !(parent_invested.iter().chain(&exact).all(|&x| whole(x))) {
         // Fractional chips (`TreeConfig::chip_unit` below 1): the same rule on the exact amounts.
         let (parent, chips) = (parent_invested, exact);
-        let eq = |a: f64, b: f64| (a - b).abs() < 1e-9;
-        let bet = if parent[0] <= parent[1] + 1e-9 {
-            if chips[1] < chips[0] - 1e-9 {
+        let eq = |a: f64, b: f64| (a - b).abs() < CHIPS_APART;
+        let bet = if parent[0] <= parent[1] + CHIPS_APART {
+            if chips[1] < chips[0] - CHIPS_APART {
                 true
             } else if !eq(parent[0], parent[1]) {
                 false
             } else {
-                chips[1] > chips[0] + 1e-9
+                chips[1] > chips[0] + CHIPS_APART
             }
         } else {
-            chips[1] > chips[0] + 1e-9
+            chips[1] > chips[0] + CHIPS_APART
         };
         let fold = matches!(child, Node::Fold { .. });
         return if bet && !fold {

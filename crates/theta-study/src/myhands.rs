@@ -507,7 +507,7 @@ fn two_way_flop(h: &Value) -> Option<(usize, usize)> {
     }
     for &i in &live {
         let stack = h["players"][i]["stack"].as_f64().unwrap_or(0.0);
-        if stack - antes[i] - pf.invested[i] <= 1e-9 {
+        if stack - antes[i] - pf.invested[i] <= theta_runtime::amount::CHIPS_APART {
             return None;
         }
     }

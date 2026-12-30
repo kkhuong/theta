@@ -149,7 +149,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
                 let mut t = a["type"].as_str().unwrap_or("").to_string();
                 let to = a["toAmount"].as_f64().unwrap_or(0.0);
                 if t == "allin" {
-                    t = if to > last_to + 1e-9 { "raise".into() } else { "call".into() };
+                    t = if to > last_to + theta_runtime::amount::CHIPS_APART { "raise".into() } else { "call".into() };
                 }
                 if t == "bet" {
                     t = "raise".into();
@@ -236,7 +236,7 @@ fn count_hand(c: &mut Counts, hand: &Value, bb: f64, f: &Filter) {
             let to = a["toAmount"].as_f64().unwrap_or(0.0);
             let pot = a["potBefore"].as_f64().unwrap_or(0.0);
             if t == "allin" {
-                t = if bets == 0 { "bet".into() } else if to > faced + 1e-9 { "raise".into() } else { "call".into() };
+                t = if bets == 0 { "bet".into() } else if to > faced + theta_runtime::amount::CHIPS_APART { "raise".into() } else { "call".into() };
             }
             let aggressive = t == "bet" || t == "raise";
             if targets.contains_key(&seat) && (aggressive || t == "check" || t == "call" || t == "fold") {

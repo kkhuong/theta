@@ -13,6 +13,10 @@ const PER_CHIP: f64 = 1e6;
 /// The most chips one amount may be: sums of a hand's amounts stay far inside an `i64`.
 pub const MOST_CHIPS: f64 = 1e12;
 
+/// Chips in doubles, outside [`Amount`], are the same amount up to this: a thousandth of the smallest amount that is counted, far above what sums of doubles
+/// are off by.
+pub const CHIPS_APART: f64 = 1e-9;
+
 /// Millionths of a chip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Amount(i64);
