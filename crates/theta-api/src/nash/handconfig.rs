@@ -484,8 +484,16 @@ fn abstraction_argument(settings: &Value) -> Option<String> {
 /// The arguments of `nash` that set up the hand of a `settings.json`, and
 /// notes on what the file does not say. `restored` is false when the bet
 /// sizing could not be taken over (HRC then says so and leaves its pages as
-/// they are).
+/// they are). They say how finely the hand is counted where a new hand of them would be counted otherwise.
 pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool), String> {
+    let (mut arguments, notes, restored) = arguments_without_the_grain(settings)?;
+    if let Some(parts) = theta_study::equity::parts_of_a_file(theta_save::grain_of(settings)?, super::amounts::grain_of_call(&arguments)) {
+        arguments["parts_of_a_chip"] = parts;
+    }
+    Ok((arguments, notes, restored))
+}
+
+fn arguments_without_the_grain(settings: &Value) -> Result<(Value, Vec<String>, bool), String> {
     if settings.get("handdata").is_none() && !theta_save::inputs::listed(settings) {
         // StartHandFromSaveFileCommand's test of a `.json`.
         return Err(theta_runtime::fault::said::file_unreadable("This file").text("The selected file is not a valid hand configuration."));

@@ -1,9 +1,12 @@
 //! How finely the chips of a hand are counted.
 //!
-//! The engine counts whole hundredths of a chip (HRC's unit). A hand whose amounts need more, such as an ante of 0.125
-//! with a big blind of 1, is counted as the same hand in larger numbers: every amount of chips is multiplied by 100 or
-//! by 10,000 ([`Grain::times`]) before it becomes hundredths, so the engine plays big blind 100 with ante 12.5, to the
-//! bit. The grain stays on the hand ([`crate::betting::HandSetup::grain`]) and on its actions
+//! The engine counts whole hundredths of a chip (HRC's unit). A hand that needs more is counted as the same hand in larger
+//! numbers: every amount of chips is multiplied by 100 or by 10,000 ([`Grain::times`]) before it becomes hundredths. A hand
+//! needs more when its amounts do (an ante of 0.125 with a big blind of 1: the engine plays big blind 100 with ante 12.5, to
+//! the bit), or when a hundredth of a chip is more than [`SMALLEST_OF_BIG_BLIND`] of its big blind: a hand typed in big blinds
+//! is played as the same hand in chips of a hundredth of a blind. [`Grain::for_hand`] is the one choice, made once for a new
+//! hand; a file says the grain its hand was solved in and keeps it, whatever the choice is by then.
+//! The grain stays on the hand ([`crate::betting::HandSetup::grain`]) and on its actions
 //! ([`crate::betting::Action::grain`]), and whoever shows an amount or an EV in chips divides by it.
 //!
 //! Three kinds of numbers:
@@ -22,6 +25,11 @@ pub const MOST_CHIPS: f64 = 1e13;
 
 /// A finer grain is taken only while every amount stays below this many of the hand's chips: a saved action has 48 bits.
 pub const MOST_CHIPS_FINER: f64 = 1e12;
+
+/// The most that the unit of a new hand may be of its big blind: the pots that players share, the bets that follow the
+/// action ("2.3x", "33%") and the stacks of the next hands are whole units. To count new hands finer or coarser, change this
+/// line; saved hands stay as they are.
+pub const SMALLEST_OF_BIG_BLIND: f64 = 0.001;
 
 /// See the module's documentation.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -47,6 +55,11 @@ impl Grain {
     /// The grain with [`Self::times`] `times`, if there is one.
     pub fn of_times(times: i64) -> Option<Grain> {
         Grain::ALL.into_iter().find(|g| g.times() == times)
+    }
+
+    /// The grain with [`Self::per_chip`] `parts`, if there is one.
+    pub fn of_parts(parts: i64) -> Option<Grain> {
+        Grain::ALL.into_iter().find(|g| g.per_chip() == parts)
     }
 
     /// How many units one of the caller's chips is: 100, 10,000 or 1,000,000.
@@ -101,10 +114,17 @@ impl Grain {
         ((kept - chips).abs() > (1e-14 * chips.abs()).max(1e-9)).then_some(kept)
     }
 
-    /// The grain that a hand with these amounts (the caller's chips) needs: the coarsest that holds all of them. When none
-    /// does (a third of a chip), the coarsest that comes as near as the finest one allowed. A finer grain is allowed while
-    /// every amount stays below [`MOST_CHIPS_FINER`] in it.
-    pub fn for_amounts(amounts: &[f64]) -> Grain {
+    /// The grain of a new hand with these amounts (the caller's chips): the coarsest whose unit is at most
+    /// [`SMALLEST_OF_BIG_BLIND`] of the big blind and that holds all of them. When none holds them (a third of a chip), the
+    /// coarsest of those that comes as near as the finest one allowed. A finer grain is allowed while every amount stays below
+    /// [`MOST_CHIPS_FINER`] in it; when no allowed one is fine enough for the blind, the finest. `big_blind` None: a spot after
+    /// the flop whose call names none, where the amounts alone decide.
+    pub fn for_hand(amounts: &[f64], big_blind: Option<f64>) -> Grain {
+        Grain::with_unit_of(SMALLEST_OF_BIG_BLIND, amounts, big_blind)
+    }
+
+    /// [`Self::for_hand`] with another share of the big blind.
+    fn with_unit_of(smallest: f64, amounts: &[f64], big_blind: Option<f64>) -> Grain {
         let largest = amounts.iter().fold(0f64, |m, x| m.max(x.abs()));
         let allowed = Grain::ALL.into_iter().filter(|g| *g == Grain::ONE || largest * (g.times() as f64) < MOST_CHIPS_FINER);
         let finest = allowed.clone().next_back().unwrap_or(Grain::ONE);
@@ -113,7 +133,9 @@ impl Grain {
                 g.rounded(x).is_none() || (finest.rounded(x).is_some() && g.units(x) != 0 && g.chips(g.units(x)) == finest.chips(finest.units(x)))
             })
         };
-        allowed.into_iter().find(|&g| holds(g)).unwrap_or(finest)
+        // (A double's own error: 0.01 is a thousandth of 10.)
+        let fine = |g: Grain| big_blind.is_none_or(|b| g.smallest() <= smallest * b * (1.0 + 1e-9));
+        allowed.into_iter().find(|&g| fine(g) && holds(g)).unwrap_or(finest)
     }
 }
 
@@ -123,7 +145,7 @@ mod tests {
 
     #[test]
     fn the_coarsest_grain_that_holds_every_amount() {
-        let times = |amounts: &[f64]| Grain::for_amounts(amounts).times();
+        let times = |amounts: &[f64]| Grain::for_hand(amounts, None).times();
         assert_eq!(times(&[100.0, 12.5, 1500.0]), 1);
         assert_eq!(times(&[1.0, 0.5, 0.13, 40.25]), 1);
         assert_eq!(times(&[1.0, 0.125]), 100);
@@ -142,6 +164,33 @@ mod tests {
         assert_eq!(times(&[9.9e9, 0.12345]), 100);
         // A thousandth beside a billion is not a double's error.
         assert_eq!(times(&[1e9 + 0.001]), 100);
+    }
+
+    /// The one line to change: what the choice is with a hundredth, a thousandth and a ten-thousandth of the big blind.
+    #[test]
+    fn the_unit_follows_the_big_blind() {
+        // Big blind, stack; the grain's times at 0.01, 0.001 and 0.0001 of the big blind.
+        for (big, stack, times) in [
+            (1.0, 40.0, [1, 100, 100]),
+            (0.02, 2.0, [100, 10_000, 10_000]),
+            (2.0, 200.0, [1, 100, 100]),
+            (10.0, 400.0, [1, 1, 100]),
+            (100.0, 1500.0, [1, 1, 1]),
+            (1e4, 1e6, [1, 1, 1]),
+            // What was typed is held all the same.
+            (100.0, 12.125, [100; 3]),
+            (1.0, 15.43125, [10_000; 3]),
+            // Too many chips for a finer count of a small blind: the finest that a file can hold.
+            (1.0, 9.9e9, [1, 100, 100]),
+            (0.02, 9.9e9, [100; 3]),
+            (1.0, 1e10, [1; 3]),
+        ] {
+            let of = |smallest: f64| Grain::with_unit_of(smallest, &[big, big / 2.0, stack], Some(big)).times();
+            assert_eq!([0.01, 0.001, 0.0001].map(of), times, "{stack} chips at a big blind of {big}");
+        }
+        let (amounts, big) = ([1.0, 0.5, 40.0], Some(1.0));
+        assert_eq!(Grain::for_hand(&amounts, big), Grain::with_unit_of(SMALLEST_OF_BIG_BLIND, &amounts, big));
+        assert_eq!(Grain::for_hand(&amounts, None), Grain::ONE, "no big blind: the amounts alone");
     }
 
     /// Counting an amount first changes no unit: HRC's hundredths are to the bit what they were.

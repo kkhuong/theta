@@ -129,6 +129,7 @@ pub(super) fn nash_schema() -> Value {
                                 pot and the flop pot includes it. Not with the continuation model."
             },
             "rules": theta_study::rules::schema(),
+            "parts_of_a_chip": theta_study::equity::parts_schema(),
             "skip_sb": {"type": "boolean", "default": false, "description": "Dead small blind."},
             "moving_button": {
                 "type": "boolean", "default": false,

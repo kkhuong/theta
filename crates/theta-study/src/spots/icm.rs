@@ -29,6 +29,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use theta_preflop::betting::{EndState, HandSetup};
+use theta_preflop::grain::Grain;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 use theta_runtime::fault::said;
 
@@ -101,20 +102,29 @@ fn amounts_of(equity: &crate::equity::EquityArgs, table: &TableArgs, blinds: Bli
     out
 }
 
-/// Whether hundredths of a chip cannot hold the table of a 2-way postflop call with an equity model: until 2026-12-24 its
-/// ends were valued with the nearest ones. The solve cache's key says so. Chip EV counts in doubles and has no such table.
-pub fn finer_than_hundredths(args: &Value) -> bool {
+/// How finely the table of a new 2-way postflop call with an equity model is counted, for the solve cache's key and for the settings a file gives back. Chip
+/// EV counts in doubles and has no such table: hundredths, as for a call that cannot be read.
+pub fn grain_of_call(args: &Value) -> Grain {
+    let Some((amounts, blinds)) = table_of_call(args) else { return Grain::ONE };
+    let given = args["parts_of_a_chip"].as_i64().and_then(Grain::of_parts);
+    given.unwrap_or_else(|| crate::equity::grain_of(&amounts, blinds.big_if_named(), theta_preflop::compat::mode()))
+}
+
+/// The same by the table's amounts alone: how it was counted before the big blind had a say (2026-12-30).
+pub fn grain_of_amounts(args: &Value) -> Grain {
+    table_of_call(args).map_or(Grain::ONE, |(amounts, _)| crate::equity::grain_of(&amounts, None, theta_preflop::compat::mode()))
+}
+
+fn table_of_call(args: &Value) -> Option<(Vec<(String, f64)>, Blinds)> {
     let number = |k: &str| args[k].as_f64();
-    let Ok(equity) = crate::parse::<crate::equity::EquityArgs>(&args["equity"]) else { return false };
+    let Ok(equity) = crate::parse::<crate::equity::EquityArgs>(&args["equity"]) else { return None };
     if matches!(equity, crate::equity::EquityArgs::ChipEv { .. }) {
-        return false;
+        return None;
     }
     let table = crate::parse::<TableArgs>(&args["table"]).unwrap_or_default();
-    let (Some(pot), Some(stack)) = (number("pot"), number("stack")) else { return false };
-    let Ok(blinds) = Blinds::of(args) else { return false };
-    amounts_of(&equity, &table, blinds, stack, pot, number("chip_unit"))
-        .iter()
-        .any(|(_, x)| x.is_finite() && theta_preflop::grain::Grain::ONE.rounded(*x).is_some())
+    let (Some(pot), Some(stack)) = (number("pot"), number("stack")) else { return None };
+    let Ok(blinds) = Blinds::of(args) else { return None };
+    Some((amounts_of(&equity, &table, blinds, stack, pot, number("chip_unit")), blinds))
 }
 
 /// The table as the valuation takes it.
@@ -255,12 +265,12 @@ impl Payoffs {
     /// `equity` as nash takes it, the table, the blinds, the pot, the effective stack and the chip unit of the bets of the spot. The
     /// table is counted as finely as these amounts need ([`theta_preflop::grain`]).
     pub fn new(equity: &Value, table: &TableArgs, blinds: Blinds, pot: f64, stack: f64, chip_unit: Option<f64>) -> Result<Payoffs, String> {
-        let (seated, warnings) = Self::seat(equity, table, blinds, pot, stack, chip_unit)?;
+        let (seated, warnings) = Self::seat(equity, table, blinds, pot, stack, chip_unit, None)?;
         Self::build(seated, warnings)
     }
 
-    /// The table of a call, what it leaves out filled in; and the amounts no count of the chips holds.
-    pub(super) fn seat(equity: &Value, table: &TableArgs, blinds: Blinds, pot: f64, stack: f64, chip_unit: Option<f64>) -> Result<(Seated, Vec<String>), String> {
+    /// The table of a call, what it leaves out filled in; and the amounts no count of the chips holds. `given`: how finely it is counted, where the call says it.
+    pub(super) fn seat(equity: &Value, table: &TableArgs, blinds: Blinds, pot: f64, stack: f64, chip_unit: Option<f64>, given: Option<Grain>) -> Result<(Seated, Vec<String>), String> {
         let args: crate::equity::EquityArgs = crate::equity::EquityArgs::read(equity)?;
         let next_hands = matches!(args, crate::equity::EquityArgs::Fgs { .. } | crate::equity::EquityArgs::Continuation { .. });
         let seating = seat(table, stack, next_hands)?;
@@ -268,7 +278,7 @@ impl Payoffs {
             blinds.for_next_hands(args.raised_ante())?;
         }
         let amounts = amounts_of(&args, table, blinds, stack, pot, chip_unit);
-        let grain = crate::equity::grain_of(&amounts, theta_preflop::compat::mode());
+        let grain = given.unwrap_or_else(|| crate::equity::grain_of(&amounts, blinds.big_if_named(), theta_preflop::compat::mode()));
         if let Some((name, x)) = amounts.iter().find(|a| a.1 > 0.0 && grain.units(a.1) == 0) {
             return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this table can hold", grain.smallest()));
         }
@@ -485,7 +495,7 @@ mod tests {
     use theta_preflop::betting::AnteType;
 
     fn units(chips: f64) -> i64 {
-        theta_preflop::grain::Grain::ONE.units(chips)
+        Grain::ONE.units(chips)
     }
 
     fn payoffs(equity: Value, other: Vec<f64>) -> Payoffs {
@@ -703,7 +713,7 @@ mod tests {
         let finer = |more: Value| {
             let mut v = json!({"pot": 100, "stack": 1000, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [1000, 2000], "other_stacks": [500]}});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            finer_than_hundredths(&v)
+            grain_of_call(&v) != Grain::ONE
         };
         assert!(!finer(json!({})));
         for more in [json!({"pot": 100.125}), json!({"stack": 999.875}), json!({"chip_unit": 0.125}), json!({"table": {"stacks": [1000.125, 2000]}}), json!({"table": {"stacks": [1000, 2000], "other_stacks": [0.125]}})] {

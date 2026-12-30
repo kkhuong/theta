@@ -5,6 +5,7 @@
 //! Lists by player are in the order the players act, for any number of them: how many this Theta solves is [`SOLVES`]'s to say.
 
 use super::amounts::grain_and_parts;
+use theta_preflop::grain::Grain;
 use super::put_in::PutIn;
 use super::{Parsed, PreflopValue};
 use serde::{Deserialize, Serialize};
@@ -192,6 +193,11 @@ impl Inputs {
 
     pub fn rules(&self) -> &str {
         &self.rules
+    }
+
+    /// How finely the chips are counted (without the parts a bet's step cuts a unit into).
+    pub fn grain(&self) -> Option<Grain> {
+        grain_and_parts(self.tree.parts_of_a_chip).map(|(grain, _)| grain)
     }
 
     /// As a two-player list's.

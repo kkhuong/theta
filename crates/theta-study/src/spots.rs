@@ -92,6 +92,7 @@ pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_re
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
 use theta_preflop::evunits;
+use theta_preflop::grain::Grain;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -688,6 +689,9 @@ struct SolveArgs {
     #[serde(default, deserialize_with = "crate::rules::held_to")]
     #[allow(dead_code)]
     rules: (),
+    /// How finely the table of an equity model is counted (`crate::equity::parts_given`).
+    #[serde(default, deserialize_with = "crate::equity::parts_given")]
+    parts_of_a_chip: Option<Grain>,
     #[serde(default)]
     accuracy: Option<f64>,
     #[serde(default)]
@@ -964,7 +968,7 @@ fn check_amounts(a: &SolveArgs) -> Result<(), String> {
 fn seat_and_pay(a: &SolveArgs) -> Result<(Option<icm::Seated>, Option<Arc<icm::Payoffs>>), String> {
     let table = match (&a.inputs, &a.equity) {
         (Some(i), _) => i.payoffs()?.map(|t| (t, vec![])),
-        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit)?),
+        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit, a.parts_of_a_chip)?),
         (None, None) => None,
     };
     Ok(match table {
@@ -1448,8 +1452,8 @@ impl SolveArgs {
             // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
             runout_bets: runout::as_saved(&self.runout_bets),
             prune: self.prune.map(|p| p && weight::asked_in_vain(self).is_none()),
-            // (`Kept::target` has it.)
-            accuracy_of: None,
+            // (`Kept::target` and `Kept::inputs` have them.)
+            accuracy_of: None, parts_of_a_chip: None,
             threads: None, memory_mb: None, estimate_only: false, save: None, save_precision: None, handle: None, hands: false,
             build_only: false, saved: false, dead_rivers: None, opened: None, inputs: None, again: None, held: false,
             ..self.clone()
@@ -1497,7 +1501,7 @@ impl serde::Serialize for SolveArgs {
             accuracy, max_iterations, algorithm, isomorphic, equity, table, bunching, seats, cfr_variant, prune, low_memory, storage, mode, time_limit, spike_guard,
             spike_grace, settle, check_timing, check_every,
             // (The machine's, not the spot's: in no file, `SolveArgs::without_machine`.)
-            device: _, gpu_share: _, rules: _, accuracy_of: _, threads: _, memory_mb: _, estimate_only: _, save: _, save_precision: _, handle: _, hands: _,
+            device: _, gpu_share: _, rules: _, parts_of_a_chip: _, accuracy_of: _, threads: _, memory_mb: _, estimate_only: _, save: _, save_precision: _, handle: _, hands: _,
             build_only: _, saved: _, dead_rivers: _, opened: _, inputs: _, again: _, held: _,
         } = self;
         json!({
@@ -2616,6 +2620,8 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted
         weight::keep(a, built.filter(|g| *g > 0));
         unpruned = weight::asked_in_vain(a);
         a.prune = a.prune.map(|p| p && unpruned.is_none());
+        // (The table is seated again below: as the file's list says, never as a new call's. One without a list is of before the big blind had a say.)
+        a.parts_of_a_chip = Some(contents.kept.inputs.as_ref().and_then(|i| i.grain()).unwrap_or_else(|| icm::grain_of_amounts(&json!(a))));
     }
     let kept = contents.kept;
     if resolve_again {
@@ -2642,7 +2648,7 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted
     let mut solved: Option<SolveArgs> = None;
     if let Some(a) = kept.typed.as_deref().cloned() {
         configure(&mut e, &a)?;
-        let table = a.equity.as_ref().map(|eq| icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit)).transpose()?;
+        let table = a.equity.as_ref().map(|eq| icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit, a.parts_of_a_chip)).transpose()?;
         let table = table.filter(|(t, _)| !matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. })).map(|(t, w)| Ok::<_, String>((resolved::through_a_file(&t)?, w))).transpose()?;
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).

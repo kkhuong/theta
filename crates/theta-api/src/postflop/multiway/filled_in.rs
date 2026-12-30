@@ -80,6 +80,12 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
     }
 }
 
+/// How finely the chips of a call with these amounts are counted: as it says, or as a new hand's.
+pub(super) fn counted(call: &Call, given: &[(String, f64)]) -> Result<Grain, String> {
+    let new = || Ok(theta_study::equity::grain_of(given, call.blinds()?.big_if_named(), theta_preflop::compat::mode()));
+    call.parts_of_a_chip.map_or_else(new, Ok)
+}
+
 /// A call with everything it leaves out filled in: the only place that asks a default. Second: amounts that no grain holds.
 pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seats>) -> Result<(inputs::Inputs, Vec<Value>), String> {
     let board = parse_board(&call.board)
@@ -91,7 +97,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     }
     let players = &call.players;
     let given = amounts(call, &equity)?;
-    let grain = theta_study::equity::grain_of(&given, theta_preflop::compat::mode());
+    let grain = counted(call, &given)?;
     for (name, x) in &given {
         if *x > 0.0 && grain.units(*x) == 0 {
             return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest()));
@@ -315,7 +321,7 @@ pub(super) mod tests {
     /// Every amount says how finely the hand is counted; but a rake's cap of a million chips and more, which is no cap.
     #[test]
     fn every_amount_is_looked_at() {
-        let finer = |more: Value| finer_than_hundredths(&call(more));
+        let finer = |more: Value| grain_of_call(&call(more)) != Grain::ONE;
         let capped = |cap: f64| json!({"fraction": 0.05, "cap": cap});
         let raised = |big: f64| json!({"equity": {"model": "fgs", "payouts": [5, 3], "next_level": {"at_depth": 1, "big_blind": big, "small_blind": 1, "ante": 1}}});
         for more in [json!({}), json!({"rake": capped(2.0)}), json!({"rake": capped(2e6 + 0.125)}), json!({"equity": {"model": "chip_ev", "rake": capped(2e6 + 0.125)}}), raised(2e6)] {

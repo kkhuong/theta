@@ -422,6 +422,10 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     if let Some(rules) = spot.kept.inputs.as_ref().and_then(|i| i.rules_of_payoffs()).and_then(crate::rules::of_a_file) {
         out["spot"]["rules"] = rules;
     }
+    let solved = spot.kept.inputs.as_ref().filter(|_| out["spot"].is_object()).and_then(|i| i.grain());
+    if let Some(parts) = solved.and_then(|solved| crate::equity::parts_of_a_file(solved, super::icm::grain_of_call(&out["spot"]))) {
+        out["spot"]["parts_of_a_chip"] = parts;
+    }
     // (What the form shows where the call named no sizes.)
     if let Some(i) = &spot.kept.inputs {
         out["inputs"] = json!({"tree": i.tree_in_words()});

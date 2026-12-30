@@ -42,6 +42,9 @@ pub struct Call {
     /// This program's, or the call is refused.
     #[serde(default, deserialize_with = "theta_study::rules::held_to", skip_serializing)]
     pub rules: (),
+    /// How finely the chips are counted, where the call says it (a file's list has it).
+    #[serde(default, deserialize_with = "theta_study::equity::parts_given", skip_serializing)]
+    pub parts_of_a_chip: Option<theta_preflop::grain::Grain>,
     /// `theta_study::spots::blinds`.
     #[serde(default)]
     pub small_blind: Option<f64>,

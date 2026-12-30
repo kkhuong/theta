@@ -450,7 +450,7 @@ fn table_of(setup: &HandSetup) -> Result<Table, String> {
 }
 
 fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, String> {
-    let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
+    let grain = Grain::of_parts(t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     // (The user's own numbers, a third of a chip too: played as the nearest whole part of a chip.)
     let any = |what: &str, x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(format!("{what}: {x} chips cannot be")) };
     let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(format!("{what}: {x} chips are too many")) });

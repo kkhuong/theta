@@ -4,6 +4,7 @@
 //! `THETA_FUZZ_SEEDS` for more random hands.
 
 use serde_json::{json, Map, Value};
+use theta_preflop::grain::Grain;
 use theta_runtime::tempdir::TempDir;
 
 /// The keys of a call whose numbers are chips.
@@ -330,10 +331,11 @@ fn random_hands_in_random_chips() {
         }
         let mut all = Vec::new();
         amounts(&args, &mut all);
-        // The fewest decimals, two at a time, that write every amount.
-        let places = (0..3).map(|k| 2 * k).find(|&k| all.iter().all(|&x| (shift(x, k + 2) - shift(x, k + 2).round()).abs() < 1e-6)).unwrap();
-        finer[places as usize / 2] += 1;
-        ran += usize::from(!same_hand(&args, places).is_null());
+        // The chips in which hundredths are what the hand is counted in.
+        let grain = Grain::for_hand(&all, Some(bb));
+        let finer_by = Grain::ALL.iter().position(|g| *g == grain).unwrap();
+        finer[finer_by] += 1;
+        ran += usize::from(!same_hand(&args, 2 * finer_by as i32).is_null());
     }
     assert!(ran * 2 > seeds as usize && finer.iter().all(|&k| k * 12 > seeds as usize), "{ran} hands, by grain {finer:?}");
 }
@@ -471,7 +473,7 @@ fn the_finest_amount_and_the_largest() {
 fn a_new_size_must_fit_the_saved_hand() {
     let dir = TempDir::new("fine-branch");
     let file = dir.join("hand.theta").to_string_lossy().into_owned();
-    call("nash", &json!({"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1, "tree": {"type": "general"}, "save": file})).unwrap();
+    call("nash", &json!({"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1, "tree": {"type": "general"}, "parts_of_a_chip": 100, "save": file})).unwrap();
     let add = |size: &str| call("load", &json!({"path": file, "add_branch": {"node": "[]", "action": size}}));
     assert!(add("R2.875").unwrap_err().contains("the nearest is 2.88"));
     assert!(add("R2.88").is_ok());
@@ -486,14 +488,15 @@ fn the_cache_tells_exact_answers_from_rounded_ones() {
     let cache = Cache { dir: dir.path().to_path_buf(), limit_bytes: 1 << 24, version: "1".into(), build: "b".into() };
     let args = |ante: f64| json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": "regular", "iterations": 5});
     let solve = |a: &Value| theta_api::call_uncached("nash", a);
-    // An answer that this program would have stored before: same version and build, the key without the mark.
-    assert!(cache.is_counted_finer("nash", &args(0.125)) && !cache.is_counted_finer("nash", &args(0.13)));
-    assert!(cache.is_counted_finer("postflop_solve_multiway", &json!({"board": "Kh7d2c", "pot": 1.125, "players": []})));
+    let in_chips = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 13, "ante_type": "regular", "iterations": 5});
+    let finer = |name: &str, args: &Value| cache.grain_of(name, args) != Grain::ONE;
+    assert!(cache.grain_of("nash", &args(0.125)) == Grain::ALL[1] && cache.grain_of("nash", &in_chips) == Grain::ONE);
+    assert!(finer("postflop_solve_multiway", &json!({"board": "Kh7d2c", "pot": 1.125, "players": []})));
     let icm = |stack: f64| json!({"pot": 2, "stack": stack, "equity": {"model": "icm", "payouts": [1]}});
-    assert!(cache.is_counted_finer("postflop_solve", &icm(10.125)) && !cache.is_counted_finer("postflop_solve", &icm(10.0)));
-    assert!(!cache.is_counted_finer("postflop_solve", &json!({"pot": 2.125, "stack": 10})), "chip EV counts in doubles");
+    assert!(finer("postflop_solve", &icm(10.125)) && !finer("postflop_solve", &icm(10.0)));
+    assert!(!finer("postflop_solve", &json!({"pot": 2.125, "stack": 10})), "chip EV counts in doubles");
     let report = |stack: f64| json!({"spot": icm(stack), "flops": "quick"});
-    assert!(cache.is_counted_finer("postflop_report", &report(10.125)) && !cache.is_counted_finer("postflop_report", &report(10.0)));
+    assert!(finer("postflop_report", &report(10.125)) && !finer("postflop_report", &report(10.0)));
     let first = cache.through("nash", &args(0.125), solve).unwrap().json;
     let again = cache.through("nash", &args(0.125), |_| panic!("solved again")).unwrap().json;
     assert_eq!(first["ev"], again["ev"]);

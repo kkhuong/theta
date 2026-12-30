@@ -8,7 +8,7 @@ use theta_api::postflop::multiway;
 use theta_postflop::multiway::tree::{build, find_mut, Act};
 use theta_preflop::compat::{self, Compat};
 use theta_study::spots::blinds::Blinds;
-use theta_study::spots::icm::{finer_than_hundredths, Payoffs, TableArgs};
+use theta_study::spots::icm::{grain_of_call, Payoffs, TableArgs};
 
 fn call(op: &str, args: &Value) -> Value {
     compat::set(Compat::Fixed);
@@ -136,7 +136,7 @@ fn a_seated_table_in_fine_amounts() {
     }
     // The solve cache tells such a table from a rounded one by its seats too.
     let args = |stack: f64| json!({"pot": 3, "stack": 5, "equity": {"model": "icm", "payouts": [50, 30]}, "table": {"table_stacks": [stack, 14, 5], "seats": [2, 1]}});
-    assert!(finer_than_hundredths(&args(9.0625)) && !finer_than_hundredths(&args(9.06)));
+    assert!(grain_of_call(&args(9.0625)) > grain_of_call(&args(9.06)));
 }
 
 /// The effective stack is counted too where the table's stacks are not it: all-in for 4.03125 of 9 and 14 leaves 4.96875.

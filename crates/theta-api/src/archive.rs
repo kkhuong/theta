@@ -105,7 +105,7 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
             let ante = a.ante.unwrap_or(0.0);
             let mut amounts = table_amounts(&a.stacks, a.big_blind, a.small_blind, ante, 0.0);
             amounts.extend(equity.amounts());
-            let grain = grain_of(&amounts, theta_preflop::compat::mode());
+            let grain = grain_of(&amounts, Some(a.big_blind), theta_preflop::compat::mode());
             // The blinds are optional here: only the stacks count.
             check_table(&a.stacks, 1.0, 0.0, ante, 0.0, grain)?;
             amount("big_blind", a.big_blind, grain)?;

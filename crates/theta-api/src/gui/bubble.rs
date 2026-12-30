@@ -89,7 +89,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
             let big_blind = chips(&hand["big_blind"]);
             let mut amounts: Vec<(String, f64)> = stacks.iter().map(|&s| (String::new(), s)).collect();
             amounts.push((String::new(), big_blind));
-            let grain = theta_study::equity::grain_of(&amounts, theta_preflop::compat::mode());
+            let grain = theta_study::equity::grain_of(&amounts, Some(big_blind), theta_preflop::compat::mode());
             let equity: theta_study::equity::EquityArgs = serde_json::from_value(hand["equity"].clone()).map_err(|e| e.to_string())?;
             let model = equity.into_model(stacks.len(), grain)?;
             (stacks.into_iter().map(|s| grain.units(s)).collect(), grain.units(big_blind), model)

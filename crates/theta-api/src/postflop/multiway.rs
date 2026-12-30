@@ -58,10 +58,16 @@ impl EndValue for PreflopValue {
     }
 }
 
-/// As `nash`'s `finer_than_hundredths`, for a call of this operation.
-pub(crate) fn finer_than_hundredths(args: &Value) -> bool {
+/// As `nash`'s `grain_of_call`, for a call of this operation.
+pub(crate) fn grain_of_call(args: &Value) -> Grain {
+    let read = || Call::read(args).and_then(|c| filled_in::counted(&c, &amounts(&c, &c.equity()?)?));
+    read().unwrap_or_default()
+}
+
+/// The same by the call's amounts alone, whatever its big blind (`theta_study::spots::icm::grain_of_amounts`).
+pub(crate) fn grain_of_amounts(args: &Value) -> Grain {
     let read = || Call::read(args).and_then(|c| amounts(&c, &c.equity()?));
-    read().is_ok_and(|a| a.iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
+    read().map_or(Grain::ONE, |a| theta_study::equity::grain_of(&a, None, theta_preflop::compat::mode()))
 }
 
 pub struct Parsed {
