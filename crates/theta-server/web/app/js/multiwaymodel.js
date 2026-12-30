@@ -37,6 +37,9 @@ const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.index
 /** What a player is called: as the file or the call named him, else by his position. */
 export const nameOf = (p) => p.name || p.pos;
 
+/** Whether a player is all-in before the board: then what each put in before it says who can win which pot. */
+export const allInBefore = (f) => f.model === 'chip' && f.players.some((p) => String(p.stack) !== '' && Number(p.stack) === 0);
+
 /** Puts the players into the order they act in after the flop and the positions where payouts and bunching read them. */
 export function settle(f) {
   f.players.sort((a, b) => order(a.pos) - order(b.pos));
@@ -46,7 +49,7 @@ export function settle(f) {
   // Tournament stacks are the seats': a player's own is his seat's.
   if (f.model !== 'chip') {
     const t = numbersIn(f.table);
-    for (const p of f.players) { const s = seatOf(p.pos, t.length, f.deadSb); if (s >= 0 && t[s] > 0) p.stack = t[s]; }
+    for (const p of f.players) { const s = seatOf(p.pos, t.length, f.deadSb); if (s >= 0 && t[s] >= 0) p.stack = t[s]; }
   }
   return f;
 }
@@ -80,13 +83,16 @@ export function requestOf(form) {
   const names = f.players.map(nameOf);
   if (new Set(names).size < names.length) fail('players', `Two players are called ${names.find((p, i) => names.indexOf(p) !== i)}.`);
   const { equity, table, rake, caps } = limitArgs({ ...f, maxBet: '', maxRaises: '', increment: '', minBet: '' });
+  const early = allInBefore(f);
+  const said = (p) => String(p.put ?? '').trim() !== '';
+  if (early && f.players.some(said) && !f.players.every(said)) fail('players', 'A player is all-in before the board: say what each player put in before it, or of nobody.');
   const players = f.players.map((p, i) => {
-    if (!(Number(p.stack) > 0)) fail('players', `${p.pos}: enter a stack above 0.`);
+    if (!(Number(p.stack) >= 0) || String(p.stack) === '') fail('players', `${p.pos}: enter a stack, 0 for a player who is all-in already.`);
     if (!String(p.range || '').trim()) fail('players', `${p.pos}: enter a range.`);
     // What a player put in before the flop: his stack at the start of the hand (bounties, FGS). Not said: equal shares.
     const put = String(p.put ?? '').trim() === '' ? (blindOf(f) === 1 ? round : exact)(Number(f.pot) / f.players.length) : Number(p.put);
     if (!(put >= 0)) fail('players', `${p.pos}: chips put in before the flop, at least 0.`);
-    return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...(equity ? { invested: put, seat: table.seats[i] } : {}) };
+    return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...(equity ? { invested: put, seat: table.seats[i] } : early && said(p) ? { invested: put } : {}) };
   });
   const n = board.length / 2;
   const args = {
@@ -123,7 +129,7 @@ export function requestFields(a) {
   const known = names.every((x, i) => x && (i === 0 || order(names[i - 1]) < order(x)));
   const free = names.length === 4 ? ['BB', 'HJ', 'CO', 'BTN'] : ['BB', 'CO', 'BTN'];
   const pos = names.map((x, i) => (known ? x : free[i]));
-  const at = n ? { table: { stacks: a.table_stacks, seats: live, deadSb, moving_button: a.moving_button } } : null;
+  const at = n ? { table: { stacks: a.table_stacks, seats: live, early: live, deadSb, moving_button: a.moving_button } } : null;
   const eq = a.equity && a.equity.model !== 'chip_ev' ? a.equity : null;
   // Without seats the tournament stacks are the players' in action order, then the others: seated as far as that goes.
   let note = null;

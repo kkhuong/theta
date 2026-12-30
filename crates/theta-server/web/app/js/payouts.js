@@ -219,8 +219,10 @@ function tableArgs(f) {
   }
   const stacks = numbersIn(f.table);
   const n = stacks.length;
-  if (n < 2 || n > 9 || stacks.some((x) => !(x > 0))) fail('table.table_stacks', `${name}: enter every player's stack behind, 2 to 9 players, each above 0.`);
   const pos = livePositions(f);
+  // (With three or more in the pot one of them may be all-in already.)
+  const early = f.live ? pos.map((p) => seatOf(p, n, f.deadSb)) : [];
+  if (n < 2 || n > 9 || stacks.some((x, i) => !(x > 0 || (x === 0 && early.includes(i))))) fail('table.table_stacks', `${name}: enter every player's stack behind, 2 to 9 players, each above 0.`);
   const seats = pos.map((p) => seatOf(p, n, f.deadSb));
   seats.forEach((s, i) => { if (s < 0) fail('table.seats', `${name}: there is no ${pos[i]} at a table of ${n}${f.deadSb ? ' with a dead small blind' : ''}.`); });
   if (new Set(seats).size < seats.length) fail('table.seats', `${name}: ${pos.length === 2 ? 'the two players are' : 'two players are'} in the same seat.`);
@@ -338,7 +340,7 @@ export function equityFields(equity, at, bigBlind) {
   if (on && !t) return { note: `chip EV: this ${label} spot does not say who sits where` };
   if (on && t.straddle && t.straddle !== 'off') return { note: `chip EV: this form has no straddle for the next hands of ${label === 'FGS' ? 'FGS' : 'the continuation model'}` };
   let seats = null;
-  if (t && t.stacks.every((x) => x > 0)) {
+  if (t && t.stacks.every((x, i) => x > 0 || (x === 0 && t.early?.includes(i)))) {
     const n = t.stacks.length;
     const [oopPos, ipPos] = t.seats.map((i) => positionOf(i, n, t.deadSb));
     if (oopPos && ipPos) seats = { seated: true, table: list(t.stacks, bigBlind), oopPos, ipPos, deadSb: !!t.deadSb };

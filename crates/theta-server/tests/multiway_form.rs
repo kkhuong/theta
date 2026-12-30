@@ -162,6 +162,47 @@ fn players_keep_the_names_of_their_file() {
     }
 }
 
+/// A player all-in before the board: what each put in says who can win which pot, so the form sends it back as the file has it, for chips and for
+/// prizes; the table shows him with nothing behind and never to act.
+#[test]
+fn a_player_all_in_before_the_board_comes_back_whole() {
+    let Some(all) = cases() else { return };
+    let dir = theta_runtime::tempdir::TempDir::new("multiway-all-in");
+    let mut asked = vec![];
+    let mut first = vec![];
+    for (i, name) in ["nodelock", "ICM"].iter().enumerate() {
+        let mut a = all["cases"].as_array().unwrap().iter().find(|c| c["name"] == *name).unwrap()["form"].clone();
+        a.as_object_mut().unwrap().remove("locks");
+        for (k, v) in [("small_blind", json!(0.5)), ("big_blind", json!(1.0)), ("ante", json!(0.0)), ("bunching", json!("none")), ("iterations", json!(20)), ("save", json!(dir.join(format!("{i}.theta"))))] {
+            a[k] = v;
+        }
+        let pot = a["pot"].as_f64().unwrap();
+        for (p, put) in [(0, pot * 0.2), (1, pot * 0.4), (2, pot * 0.4)] {
+            a["players"][p]["invested"] = json!(put);
+        }
+        a["players"][0]["stack"] = json!(0);
+        if let Some(seat) = a["players"][0]["seat"].as_u64() {
+            a["table_stacks"][seat as usize] = json!(0);
+        }
+        let r = call(&a).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let t = &r["nodes"][0]["table"];
+        assert_eq!((&t["behind"][0], &r["nodes"][0]["player"]), (&json!(0.0), &a["players"][1]["name"]), "{name}: {t}");
+        let back = theta_api::call("postflop_load_multiway", &json!({"file": a["save"], "detail_depth": 1})).unwrap().json;
+        asked.push(json!({"spot": back["spot"], "node": back["nodes"][0]}));
+        first.push(r["players"].clone());
+    }
+    let file = dir.join("spots.json");
+    std::fs::write(&file, json!(asked).to_string()).unwrap();
+    let Some((out, err, ok)) = node(&["--names", file.to_str().unwrap()]) else { return };
+    assert!(ok, "{err}");
+    for (b, was) in serde_json::from_str::<Vec<Value>>(&out).unwrap().iter().zip(&first) {
+        let mut again = b["args"].clone();
+        again.as_object_mut().unwrap().remove("locks");
+        let r = call(&again).unwrap();
+        assert_eq!(&r["players"], was, "the same game again");
+    }
+}
+
 /// The forms name positions while no solver has been asked: the seats they mean and the order after the flop are the engine's.
 #[test]
 fn positions_and_their_order_are_the_engines() {
