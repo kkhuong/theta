@@ -310,7 +310,7 @@ pub(super) fn sample_more(
         let mut prepared = solver.branch(node)?;
         if let Some(control) = crate::control::current() {
             // Ranges that seldom fit together: a stop is seen in the middle of a chunk too.
-            prepared.stop_when(std::sync::Arc::new(move || control.cancel.load(std::sync::atomic::Ordering::Relaxed)));
+            prepared.stop_when(control.stopped());
         }
         let cut_short = std::cell::Cell::new(false);
         let step = |solver: &mut McSolver, deals: u64, chunk: u64| {

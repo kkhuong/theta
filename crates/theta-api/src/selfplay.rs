@@ -13,6 +13,8 @@ use theta_preflop::nash::EquityModel;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::Write as _;
+use std::path::Path;
+use theta_runtime::files::Staged;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,17 +105,6 @@ pub fn schema() -> Value {
 }
 
 pub fn run(a: Args) -> Result<Output, String> {
-    let output = a.output.clone();
-    let existed = output.as_ref().is_some_and(|p| std::path::Path::new(p).exists());
-    let result = write(a);
-    if let (Err(_), Some(path), false) = (&result, &output, existed) {
-        // As HRC: no half-written archive is left behind.
-        let _ = std::fs::remove_file(path);
-    }
-    result
-}
-
-fn write(a: Args) -> Result<Output, String> {
     if a.hands == 0 || a.hands > 100_000_000 {
         return Err("hands: between 1 and 100000000".into());
     }
@@ -198,10 +189,13 @@ fn write(a: Args) -> Result<Output, String> {
 
     // As HRC: ceil(hands / batch) files, the last one with what is left.
     let files = a.hands.div_ceil(a.batch_size);
+    // As HRC: no half-written archive is left behind; and one that was there stays until the new one is whole.
     let mut archive = match &a.output {
         Some(path) => {
-            let file = std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?;
-            Some(zip::ZipWriter::new(std::io::BufWriter::new(file)))
+            let failed = |e: std::io::Error| format!("{path}: {e}");
+            let staged = Staged::new(Path::new(path), []).map_err(failed)?;
+            let file = std::fs::File::create(staged.file()).map_err(failed)?;
+            Some((zip::ZipWriter::new(std::io::BufWriter::new(file)), staged))
         }
         None => None,
     };
@@ -212,7 +206,7 @@ fn write(a: Args) -> Result<Output, String> {
     let threads = theta_study::linestats::thread_count(a.threads) as u64;
     let mut first = SelfPlay::from_node(&solver, Rng::new([1, 2, 3, 4]), start, board.as_deref(), &mut buckets)?;
     if let Some(control) = crate::control::current() {
-        first.stop_when(std::sync::Arc::new(move || control.cancel.load(std::sync::atomic::Ordering::Relaxed)));
+        first.stop_when(control.stopped());
     }
     let first_hand = writer.next_hand;
     let hands_of = |file: u64| if file == files && a.hands % a.batch_size != 0 { a.hands % a.batch_size } else { a.batch_size };
@@ -250,7 +244,7 @@ fn write(a: Args) -> Result<Output, String> {
         if wave == 1 {
             let text = text_of(file)?;
             match &mut archive {
-                Some(zip) => {
+                Some((zip, _)) => {
                     zip.start_file(format!("{file}.txt"), options).map_err(|e| failed(&e))?;
                     zip.write_all(text.as_bytes()).map_err(|e| failed(&e))?;
                 }
@@ -271,7 +265,7 @@ fn write(a: Args) -> Result<Output, String> {
         for one in made {
             let (text, packed) = one?;
             match &mut archive {
-                Some(zip) => {
+                Some((zip, _)) => {
                     let mut source = zip::ZipArchive::new(std::io::Cursor::new(packed)).map_err(|e| failed(&e))?;
                     zip.raw_copy_file(source.by_index(0).map_err(|e| failed(&e))?).map_err(|e| failed(&e))?;
                 }
@@ -284,11 +278,11 @@ fn write(a: Args) -> Result<Output, String> {
     writer.next_hand = first_hand.wrapping_add(a.hands as i64);
     let mut result = json!({"hands": a.hands, "files": listing});
     let text = match (archive, &a.output) {
-        (Some(zip), Some(path)) => {
-            let done = zip.finish().map_err(|e| e.to_string()).and_then(|mut w| w.flush().map_err(|e| e.to_string()));
-            if let Err(e) = done {
-                return Err(format!("Failed to write archive. {e}"));
-            }
+        (Some((zip, staged)), Some(path)) => {
+            let mut file = zip.finish().map_err(|e| failed(&e))?;
+            file.flush().map_err(|e| failed(&e))?;
+            drop(file);
+            staged.place().map_err(|e| failed(&e))?;
             result["output"] = json!(path);
             format!("{} hands in {files} files written to {path}", a.hands)
         }
