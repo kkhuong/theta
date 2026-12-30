@@ -76,7 +76,8 @@ fn review_of_imported_hands() {
                 _ => false,
             };
             if !affected {
-                assert_eq!(old.eq_diff.to_bits(), new.eq_diff.to_bits(), "hand {i} {:?}", old.seats);
+                // (But for the odd units of split pots, which HRC gives to one player: far under a hundred-thousandth.)
+                assert!((old.eq_diff - new.eq_diff).abs() < 1e-5 || old.eq_diff.to_bits() == new.eq_diff.to_bits(), "hand {i} {:?}: {} {}", old.seats, old.eq_diff, new.eq_diff);
                 same += 1;
             } else if old.eq_diff.is_finite() && old.eq_diff != new.eq_diff {
                 changed += 1;

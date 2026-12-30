@@ -19,6 +19,8 @@ pub struct Hand {
     step: i64,
     /// Somebody has raised, all-in for less too.
     raised: bool,
+    /// Who acts first after the flop: the small blind, heads-up and without one the big blind.
+    first: usize,
 }
 
 fn pay(from: &mut i64, amount: i64) -> i64 {
@@ -40,6 +42,7 @@ impl Hand {
             level: 0,
             step: 0,
             raised: false,
+            first: if s.skip_sb || n == 2 { n - 1 } else { n - 2 },
         };
         if s.ante_type == AnteType::Regular {
             for p in 0..n {
@@ -199,12 +202,11 @@ impl Hand {
             if next == winners {
                 carried = std::mem::take(&mut pot);
             }
-            for &w in &winners {
-                stacks[w] += pot / winners.len() as i64;
-            }
-            // The odd hundredths: to the winner with the least in, the last seat among equals (the engine's rule).
-            let odd = *winners.iter().min_by_key(|&&w| (paid[w], std::cmp::Reverse(w))).unwrap();
-            stacks[odd] += pot % winners.len() as i64;
+            // One hundredth after the other to the next winner round the table, from the first to act after the flop on, until the pot is gone.
+            let round: Vec<usize> = (0..n).map(|k| (self.first + k) % n).filter(|p| winners.contains(p)).collect();
+            let even = pot / round.len() as i64;
+            round.iter().for_each(|&w| stacks[w] += even);
+            round.iter().take((pot - even * round.len() as i64) as usize).for_each(|&w| stacks[w] += 1);
             for p in 0..n {
                 // The last chips of `p` lie in this layer.
                 let last = paid[p] <= level && (paid[p] > below || k == 0);

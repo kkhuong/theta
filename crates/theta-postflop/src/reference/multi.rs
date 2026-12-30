@@ -7,8 +7,8 @@
 //!
 //! Payoff of a terminal, in the tree's integer units: the largest investment's uncalled part comes back; the pot is cut
 //! in layers at the distinct investment levels (the starting pot in the first layer); a layer goes to the best hand among
-//! the players who did not fold and put in at least the layer's top (ties split, the odd units to the tied player who
-//! put in least, then the highest seat); rake is `round(layer * fraction)` capped at what is left of the cap, taken from
+//! the players who did not fold and put in at least the layer's top (ties split, the odd units one each, from the
+//! first to act on); rake is `round(layer * fraction)` capped at what is left of the cap, taken from
 //! layers with more than one contributor, layer by layer from the bottom. A player's value is what he wins minus what he
 //! put in (chip EV, net of his stack).
 

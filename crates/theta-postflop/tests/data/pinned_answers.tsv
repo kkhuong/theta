@@ -57,4 +57,4 @@ realize/2way/icm	iterations=20	exploitability=2.316488124743976e-2	values=1e03a8
 realize/2way/icm/largest-gain	iterations=20	exploitability=2.316488124743976e-2	values=1e03a84c06a64d20
 realize/2way/rake	iterations=20	exploitability=2.4852191921737266e-2	values=205060171430f5d6
 realize/2way/rake/largest-gain	iterations=20	exploitability=2.4852191921737266e-2	values=205060171430f5d6
-realize/3way/chips	iterations=10	checks=1	exploitability=3.517735258061805e-2	values=c1d8f888757cd1c2
+realize/3way/chips	iterations=10	checks=1	exploitability=3.517466876523656e-2	values=235ce4037d07028d
