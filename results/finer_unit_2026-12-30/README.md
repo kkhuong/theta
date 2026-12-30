@@ -44,12 +44,12 @@ same under ICM 3.21 -> 3.26 s; Monte Carlo, general tree, 1M deals 1.40 -> 1.43 
 
 ## Recorded answers that move
 
-All have a big blind of 1 (largest change). Recorded by whoever lands this, not here.
+All have a big blind of 1 (largest change). Recorded on this branch, these files and no others.
 
 | golden | largest change |
 |---|---|
 | `golden_api` `gui_nash_session` | value of a hand 0.0047, EQR points of one hand 0.045, frequency 0.2 points |
-| `models_preflop` | one action's frequency 23 points, a class's raise and call 7.7 (few iterations; its file also loses or gains hands of mixed ranges) |
+| `models_preflop` | one action's frequency 23 points, the free SB's raise 7.7 (8.9 -> 16.6 %): 150 iterations. The hand without models at 3,000: 15.3 % old, 15.2 % new, EVs 0.0002bb apart |
 | `nash_eq_eqr` | EV 0.00015bb, frequency 0.06 points |
 | `nash_fgs_depth1` | EV 0.0049 of prizes, frequency 0.6 points |
 | `nash_general_tree` | EV 0.011bb, frequency 4.9 points |
