@@ -69,6 +69,7 @@ export function setBlinds(f, { sb, bigBlind }) {
   f.sb = sb ?? (Number(f.sb ?? 0.5 * was) === exact(was / 2) ? exact(now / 2) : f.sb);
   f.bigBlind = now;
   if (k === 1) return;
+  f.parts_of_a_chip = ''; // (Other chips: no more the file's count of them.)
   for (const key of STEPS) if (Number(f[key]) === stepOf(was)) f[key] = stepOf(now);
   if (inChips(f) && f.chipsTyped) return;
   const by = (o, key) => { if (o && !blank(o[key])) o[key] = exact(Number(o[key]) * k); };

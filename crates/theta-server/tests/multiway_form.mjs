@@ -182,7 +182,7 @@ eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0
   const U = await load('amounts.js');
   const NONE = `board bets cap cash rake iterations accuracy threads bunching folded lineFolded bunchCount dealt potType depth posGuess blindsOf model payouts seated deadSb
     fieldLeft mttMethod satSeats satValue satExtra bountyMode koAmount bounties pkoFactor otherBounty mysteryPool mysteryEnvelopes anteType movingButton fgsDepth fgsDepth3 nextAt nextAnteType
-    contPlayers contSteps contPot amounts bigBlind chipsTyped rules allinThreshold maxRaises spikeGuard spikeGrace cache storage lowMemory memoryMb device algorithm samples isomorphic
+    contPlayers contSteps contPot amounts bigBlind chipsTyped rules parts_of_a_chip allinThreshold maxRaises spikeGuard spikeGrace cache storage lowMemory memoryMb device algorithm samples isomorphic
     ownSizes live players locks sb`.split(/\s+/); // (The last three have amounts inside, and setBlinds looks there.)
   const { one, lists, player } = U.AMOUNT_FIELDS;
   const all = [...one, ...lists, ...U.STEPS];
@@ -238,6 +238,8 @@ for (const method of ['separable', 'exact']) {
 {
   const f = M.spotForm(null, M.requestFields({ ...deadSent, rules: 'hrc' }).fields);
   eq('the rules of a file', [M.requestOf(f).rules, 'rules' in M.requestOf(M.spotForm(f, M.requestFields(deadSent).fields)), 'rules' in M.requestOf(M.freshForm())], ['hrc', false, false]);
+  const counted = M.spotForm(null, M.requestFields({ ...deadSent, parts_of_a_chip: 100 }).fields);
+  eq('how finely a file counts chips', [M.requestOf(counted).parts_of_a_chip, 'parts_of_a_chip' in M.requestOf(M.spotForm(counted, M.requestFields(deadSent).fields)), 'parts_of_a_chip' in M.requestOf(M.freshForm())], [100, false, false]);
 }
 eq('marginal bunching in a file: nothing to say', M.requestFields(MODELS.bunching[1]).note, null);
 const limped = form({ pot: 3, bunching: 'auto', folded: null, players: [{ ...PLAYERS[0], pos: 'SB' }, PLAYERS[1], PLAYERS[2]] });

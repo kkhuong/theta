@@ -25,6 +25,7 @@
 //! (`Game::set_terminal_values`): the game becomes general-sum.
 
 use super::blinds::Blinds;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -106,8 +107,15 @@ fn amounts_of(equity: &crate::equity::EquityArgs, table: &TableArgs, blinds: Bli
 /// EV counts in doubles and has no such table: hundredths, as for a call that cannot be read.
 pub fn grain_of_call(args: &Value) -> Grain {
     let Some((amounts, blinds)) = table_of_call(args) else { return Grain::ONE };
-    let given = args["parts_of_a_chip"].as_i64().and_then(Grain::of_parts);
+    let given = Counted::deserialize(args).ok().and_then(|c| c.parts_of_a_chip);
     given.unwrap_or_else(|| crate::equity::grain_of(&amounts, blinds.big_if_named(), theta_preflop::compat::mode()))
+}
+
+/// What a call says itself of how finely it is counted.
+#[derive(Deserialize)]
+struct Counted {
+    #[serde(default, deserialize_with = "crate::equity::parts_given")]
+    parts_of_a_chip: Option<Grain>,
 }
 
 /// The same by the table's amounts alone: how it was counted before the big blind had a say (2026-12-30).

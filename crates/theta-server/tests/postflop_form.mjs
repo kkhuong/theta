@@ -79,6 +79,7 @@ for (const dead of [false, true]) for (let n = 2; n <= 8; n++) for (let s = 0; s
   const said = (s, was = null) => { const f = spotForm(was, solveSpotFields(s).fields); return [U.sayBlinds(f, {}).rules ?? null, f]; };
   const [rules, f] = said(spot);
   eq('the rules of a file', [rules, said({ ...spot, rules: undefined }, f)[0]], ['hrc', null]);
+  eq('how finely a file counts chips', U.sayBlinds(spotForm(null, solveSpotFields({ ...spot, parts_of_a_chip: 100 }).fields), {}).parts_of_a_chip, 100);
 }
 const equity = { model: 'fgs', payouts: [50, 30, 20], depth_rules: 'auto', depth_3way: 1, next_level: { at_depth: 2, big_blind: 200, small_blind: 100, ante: 200 } };
 const args = { big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_first', moving_button: true, equity };

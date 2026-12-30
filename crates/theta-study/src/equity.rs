@@ -436,7 +436,8 @@ pub fn parts_of_a_file(solved: Grain, new: Grain) -> Option<Value> {
 }
 
 pub fn parts_schema() -> Value {
-    serde_json::json!({"type": "integer", "enum": Grain::ALL.map(Grain::per_chip), "description": "How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most a thousandth of the big blind (HRC mode: always 100). The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was."})
+    let smallest = theta_preflop::grain::SMALLEST_OF_BIG_BLIND;
+    serde_json::json!({"type": "integer", "enum": Grain::ALL.map(Grain::per_chip), "description": format!("How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most {smallest} of the big blind (HRC mode: always 100). The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was.")})
 }
 
 /// The amounts of a table by name, as the checks and the warnings call them.

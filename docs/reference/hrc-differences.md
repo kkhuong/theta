@@ -222,8 +222,9 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
   keep them among the betting setup settings, which HRC reads without them; nothing changes
   where they are not given.
 - **Amounts finer than a hundredth of a chip.** HRC counts whole hundredths. Theta counts a hand whose amounts need more (big
-  blind 1, ante 0.125) in 100 or 10,000 times finer units and keeps every answer in the caller's chips; its saves hold the
-  same hand in larger chips with the theta-only key `handdata.chipScale`. HRC mode rounds to hundredths and says so.
+  blind 1, ante 0.125), or whose big blind needs it (every hand typed in big blinds: USAGE.md, Conventions), in 100 or 10,000 times finer units and keeps every answer in the caller's chips; its saves hold the
+  same hand in larger chips with the theta-only key `handdata.chipScale`. HRC does not know the key: it opens such an `.hrcz` as the hand in the larger chips
+  (big blind 100 for 1), with every amount and chip EV that many times larger; strategies and prize values are the same. HRC mode rounds to hundredths and says so.
 - **Pio export.** HRC asks before it exports an FGS hand with ICM values or a raked hand with
   unraked ones; the port does it and reports `replaced_model`. Selecting the root is an error
   (HRC selects actions, never the root; its code would fail there). A pot below a tenth of a

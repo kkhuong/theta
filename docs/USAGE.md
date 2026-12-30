@@ -50,12 +50,17 @@ operation directly. Add `--json` for machine-readable output.
 
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
   the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). Amounts in big
-  blinds are fine: `"big_blind": 1` with `"ante": 0.125` is the hand with 100 and 12.5, to the bit. The preflop engines count
-  hundredths of a chip; a hand that needs more is counted 100 or 10,000 times finer, down to a millionth of a chip, and
-  answers, labels and saves stay in your chips. What even that cannot hold (a third of a chip) is played as the nearest
+  blinds are fine: `"big_blind": 1` with `"ante": 0.125` is the hand with 100 and 12.5, to the bit. The engines count
+  hundredths of a chip, or 100 or 10,000 times finer, down to a millionth of a chip: a new hand gets the coarsest of the three
+  that holds its amounts and is at most 0.001 of the big blind (`SMALLEST_OF_BIG_BLIND`,
+  `crates/theta-preflop/src/grain.rs`, the one line to change). Typed in big blinds a hand is thus counted in ten-thousandths of a
+  blind, as the hand with 100 in chips is. A spot after the flop whose call names no big blind goes by its amounts alone; chip EV
+  between two players counts in doubles. Answers, labels and saves stay in your chips. A file keeps the count its hand was solved
+  in, whatever new hands get: opened, solved on and solved again (`parts_of_a_chip`). What even that cannot hold (a third of a chip) is played as the nearest
   amount, with a warning (`amount_rounded`). With stacks from 1e10 chips hundredths are the finest. Refused: amounts from 1e13
   chips, amounts so small that nothing is left of them, a small blind larger than the big blind, more than ten players.
-  Sizes that follow the action (`3x`, `90%`) are rounded to what the hand is counted in. HRC mode keeps HRC's hundredths.
+  Sizes that follow the action (`3x`, `90%`) are rounded to what the hand is counted in, and labels say them in full (`R5.175`:
+  2.3x of 2.25); the app shows them rounded, and hand histories have hundredths where the table's own amounts do. HRC mode keeps HRC's hundredths.
 - **Seats** are listed in action order ending with the blinds: `[..., CO, BTN, SB, BB]`; heads-up `[SB, BB]`. Stacks
   are before posting.
 - **Ranges:** `"22+, A2s+, KTo+"`, spans `"K8o-K2o"`, weights `"76s:0.5"`, single combos `"AsKd"`. See section 3.
