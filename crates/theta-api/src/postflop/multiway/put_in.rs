@@ -74,8 +74,11 @@ impl Table {
     }
 }
 
-/// By player and of who folded, and what the call is told.
-pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, name: &dyn Fn(usize) -> String) -> Result<(Vec<i64>, Vec<i64>, Vec<Value>), String> {
+/// By player, of who folded, and what the call is told.
+type Read = (Vec<i64>, Vec<i64>, Vec<Value>);
+
+/// Every chip of `invested` where it belongs.
+pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, name: &dyn Fn(usize) -> String) -> Result<Read, String> {
     let Said { invested, pot, table, blinds } = said;
     let (mut live, mut folded, mut warnings) = (invested.clone(), vec![], vec![]);
     let ante = blinds.ante.unwrap_or(0.0);
