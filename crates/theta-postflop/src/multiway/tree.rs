@@ -105,7 +105,8 @@ impl TreeConfig {
             max_bet: self.caps.max_bet,
             max_total: self.caps.max_bet_total,
             capped: !self.caps.is_off(),
-            any_raise: None,
+            any_raise: false,
+            no_call: None,
         }
     }
 }
@@ -120,6 +121,11 @@ impl Chips<i64> for TreeConfig {
     /// (The product to the nearest unit, as 2-way: blinds and chips decide alike.)
     fn near_all_in(&self, behind: i64, pot: i64) -> bool {
         behind < (self.allin_threshold * pot as f64).round() as i64
+    }
+
+    fn whole(&self, x: i64) -> i64 {
+        let step = self.round_to.max(1);
+        x.div_euclid(step) * step
     }
 
     fn down(&self, x: i64) -> i64 {
@@ -613,6 +619,8 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
     if cfg.menus.len() != n || cfg.sit_out.len() != n {
         return Err("one bet menu per player".into());
     }
+    let chips = |x: i64| x as f64 / cfg.chip as f64;
+    crate::betting_rules::check_limits([cfg.caps.max_bet.map(chips), cfg.caps.max_bet_total.map(chips)], chips(cfg.round_to.max(1)))?;
     let most = cfg.stacks.iter().copied().max().unwrap_or(0) as f64;
     let step = cfg.round_to.max(1).max(cfg.caps.min_bet.unwrap_or(0)) as f64;
     crate::raises::check(cfg.pot as f64, most, step, cfg.menus.iter().flatten().flat_map(|m| m.raise.iter().copied()), most_wagers(cfg.cap, cfg.caps.max_raises))?;

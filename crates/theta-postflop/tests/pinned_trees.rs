@@ -203,6 +203,7 @@ fn every_tree_is_the_one_of_before() {
         }
         got[group] = all.value();
     }
+    // (Recorded again 2026-12-30 for four corrected rules: which of the 3,000 trees moved, and by which, is in results/betting_rules_2026-12-29/moved.tsv.)
     // The 2-way builder; the multiway one with 2, 3 and 4 players.
-    assert_eq!(got, [0x1cc526fbf1aeaafa, 0x2a49ead40197f23a, 0x893df4db28a6688a, 0x28c53c6867b215ff], "{got:#x?}");
+    assert_eq!(got, [0xd7d2c2bf08c33a56, 0x2eda3dfdaa2d3077, 0x306ffba8533869ee, 0xe311b9c4538bdce0], "{got:#x?}");
 }

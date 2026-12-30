@@ -73,55 +73,43 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     let caps = &cfg.caps;
     let shove_legal = caps.max_bet.is_none_or(|m| stack - theirs.max(mine) <= m + EPS)
         && caps.max_bet_total.is_none_or(|m| stack <= m + EPS);
-    let mut out: Vec<f64> = vec![];
-    for w in wanted {
-        let t = ((units(w / unit) / 1e6 + 0.5).floor() * unit).max(mine + unit);
-        let left = stack - t;
-        let short = shove_legal && units(left) < units(cfg.allin_threshold * (pot + t - mine));
-        let t = if left <= EPS || short {
-            stack
-        } else {
-            t
-        };
-        if t > theirs + EPS {
-            out.push(t);
-        }
-    }
+    let near = |t: f64| shove_legal && units(stack - t) < units(cfg.allin_threshold * (pot + t - mine));
+    // In whole steps; a raise that comes to no more than the call is none, or all-in where that leaves too little behind.
+    let mut out: Vec<f64> = wanted
+        .into_iter()
+        .map(|w| ((units(w / unit) / 1e6 + 0.5).floor() * unit).max(mine + unit).min(stack))
+        .map(|t| if t <= theirs + EPS && near(t) { stack } else { t })
+        .filter(|&t| t > theirs + EPS)
+        .collect();
     if menu.allin {
         out.push(stack);
     }
-    if !caps.is_off() && !out.is_empty() {
+    if !caps.is_off() {
         // Raises allowed after the opening bet.
         if caps.max_raises.is_some_and(|m| s.bets > m) {
             return vec![];
         }
+        // The smallest raise in whole increments, and the largest total: the limit's last whole step, then increment.
         let base = theirs.max(mine);
-        let mut top = stack;
-        if let Some(m) = caps.max_bet {
-            top = top.min(base + m);
-        }
-        if let Some(m) = caps.max_bet_total {
-            top = top.min(m);
-        }
-        let low = (base + s.step.max(unit)).max(base + caps.min_bet.unwrap_or(0.0));
-        if top < stack - EPS && top < low - EPS {
-            return vec![];
-        }
         let grid = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
-        let lo = (low / grid - 1e-9).ceil() * grid;
-        let hi = (top / grid + 1e-9).floor() * grid;
+        let floor = |x: f64, of: f64| (x / of + 1e-9).floor() * of;
+        let low = (base + s.step.max(unit).max(caps.min_bet.unwrap_or(0.0))) / grid;
+        let lo = (low - 1e-9).ceil() * grid;
+        let limit = caps.max_bet.map_or(f64::INFINITY, |m| base + m).min(caps.max_bet_total.unwrap_or(f64::INFINITY));
+        let hi = floor(if shove_legal { stack } else { floor(limit, unit) }, grid);
         out = out
             .into_iter()
-            .filter_map(|x| {
-                if top >= stack - EPS && x >= stack - EPS {
-                    Some(stack)
-                } else if lo > hi + EPS {
-                    None
-                } else {
-                    Some(((x.min(top) / grid + 0.5).floor() * grid).clamp(lo, hi))
-                }
+            .filter_map(|x| match (lo > hi + EPS, shove_legal) {
+                // Nothing between: all-in for less, where it is legal.
+                (true, legal) => legal.then_some(stack),
+                (_, true) if x >= stack - EPS => Some(stack),
+                _ => Some(((x.min(limit) / grid + 0.5).floor() * grid).clamp(lo, hi)),
             })
             .collect();
+    }
+    // The size that is played leaves too little behind: all-in.
+    for t in out.iter_mut().filter(|t| near(**t)) {
+        *t = stack;
     }
     let share = cfg.allin_commit[s.cards - 3];
     if share > 0.0 && shove_legal {
