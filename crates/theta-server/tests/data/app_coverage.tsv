@@ -862,7 +862,7 @@ library_spots.query	app	simslibrary.js
 library_spots.format	out	the page filters the list it has
 library_spots.stage	out	the page filters the list it has
 library_spots.players	app	simslibrary.js
-library_spots.depth	app	simslibrary.js
+library_spots.depth	app	librarymodel.js#depth
 library_spots.kind	app	simslibrary.js
 library_spots.kind=vs_5bet	out	no library spot of the app faces a 5-bet
 library_spots.sources	app	simslibrary.js

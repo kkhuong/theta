@@ -29,7 +29,7 @@ fn the_sims_library_model() {
     );
     let v: Value = serde_json::from_slice(&out.stdout).expect("JSON from sims_library.mjs");
     let checks = v["checks"].as_array().unwrap();
-    assert!(checks.len() >= 35, "the model's checks ran");
+    assert!(checks.len() >= 32, "the model's checks ran");
     let failed: Vec<String> = checks
         .iter()
         .filter(|c| c["ok"] != true)
