@@ -1,5 +1,5 @@
 {
- "about": "nash: rare preflop lines (a lock makes the BB's node <0.1% reached, not_a_strategy, led_off)",
+ "about": "nash: rare preflop lines (a lock makes the BB's node <0.1% reached, mark, led_off)",
  "steps": [
   {
    "op": "nash",

@@ -11,7 +11,7 @@
 import * as solver from './solve.js';
 import { handTree, joinPath, describeEntry } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
-import { unsolvedText } from './rarespots.js';
+import { rareNote } from './rarenote.js';
 import { seatLabels } from './positions.js';
 import { rangeText } from './range.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
@@ -75,7 +75,8 @@ export function preflopSims({ edit, classic, flop }) {
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
       scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: !!nodelockText(node), reachedText: node.reached_text,
     });
-    made.notes = [unsolvedText(node, seats[node.player])].filter(Boolean);
+    made.shown = node;
+    made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;
     return made;
   }
   async function nodeAt(path) {
@@ -156,7 +157,7 @@ export function preflopSims({ edit, classic, flop }) {
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
-    note: (nd) => (nd.notes?.length ? nd.notes.map((x) => h('p', null, x)) : null),
+    note: (nd) => (nd.shown ? rareNote(nd.shown, nd.seats, nd.labelAt) : null),
     onNode: (nd) => store.set('preflop.simPath', nd.path),
     cardTools: (nd) => (nd?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this decision (the full browser: locks, node menu, best response, quiz)', run: () => classic(nd.path, 'grid') },

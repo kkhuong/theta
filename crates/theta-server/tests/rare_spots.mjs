@@ -12,6 +12,14 @@ const [R, P, M] = [await load('rarespots.js'), await load('simspremodel.js'), aw
 const checks = [];
 const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, want), got, want });
 
+// The marks, in the page's names of the seats.
+const seats = ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+const rare = (mark) => R.markOf({ mark, reached_text: '<0.1%', led_off: { player: 2, seat: 'LJ', action: 'C1237.5', frequency: 0.012 } }, seats, 'Call 12.38bb');
+eq('no mark', R.markOf({ reached_text: '12.0%' }, seats), null);
+eq('not solved yet', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'Too few deals came by, so the numbers here are not a strategy. The hand gets here <0.1% of the time. The solution leaves this line when LJ takes "Call 12.38bb" (1.2% of the hands that get there).']);
+eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
+eq('a rare line is solved', rare('rare_line').text.startsWith('This spot is solved, but for ranges that hardly ever get here.'), true);
+
 eq('all solved: nothing to say', R.unsolvedText({ actions: [] }, 'BB'), '');
 eq('a part', R.unsolvedText({ unsolved: { share: 0.125, hands: '22' } }, 'BB'), 'Not solved: 12.5% of BB\'s range. No deal has reached those hands here, and the averages leave them out.');
 eq('next to nothing', R.unsolvedText({ unsolved: { share: 0.0001 } }, 'BB').startsWith('Not solved: <0.1% of'), true);

@@ -23,7 +23,7 @@ import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
 import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { cellsOf } from './gridpng.js';
-import { unsolvedText } from './rarespots.js';
+import { rareNote } from './rarenote.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
@@ -454,32 +454,6 @@ export function preflopPage() {
   }
   function decisionData() { return decisionOf(path); }
 
-  // Lines the solution never plays (GTOpen's idea): reached under 0.1 %, the ranges here are not a strategy.
-  function rareNote(node) {
-    if (!node.not_a_strategy) return null;
-    const l = node.led_off || {};
-    const study = () => dialog({
-      title: 'How to study this line',
-      body: [h('p', null, node.study?.note || ''), h('ol', null, (node.study?.steps || []).map((x) => h('li', null, x)))],
-      buttons: [['Close', null], ['Open player models', 'model', 'primary']],
-    }).then((v) => {
-      if (v !== 'model') return;
-      // The player-model flow picks the seat, action and decision up from this event (stream W27).
-      const ev = new CustomEvent('theta:player-model', { detail: { ...node.study?.hook }, cancelable: true });
-      if (window.dispatchEvent(ev)) toast(`Player models: give ${l.seat || 'that seat'} a model that takes ${l.action || 'the action'}, then solve again`);
-    });
-    return h('div', { class: 'pf-rare small', role: 'note' },
-      h('b', null, `Not a strategy: reached ${node.reached_text}. `),
-      l.seat ? `The solution leaves this line when ${l.seat} takes ${l.action} (${fmt.pct1(l.frequency)} of the hands that get there). ` : '',
-      'Two solves can disagree completely here. ',
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: study }, 'How to study this line'));
-  }
-
-  function unsolvedNote(node, seat) {
-    const said = unsolvedText(node, seat);
-    return said ? h('div', { class: 'pf-rare small', role: 'note' }, said) : null;
-  }
-
   const mc = () => (solver.current?.spot?.engine || solver.current?.engine) === 'monte_carlo';
   const isPostflop = (node) => (node?.street ?? 0) > 0;
   let warnedAverages = null;
@@ -608,7 +582,7 @@ export function preflopPage() {
     } else {
       main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node), unsolvedNote(node, seats[node.player]), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node, seats, (at, token) => decisionOf(at)?.acts.find((a) => a.token === token)?.label || token), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
     // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
     if (mc() && isPostflop(node) && warnedAverages !== solver.current) {
       warnedAverages = solver.current;

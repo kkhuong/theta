@@ -286,11 +286,12 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   `solve_branch` on that decision, solve it. HRC mode shows every action equally often, as HRC does.
 - **Lines the solution never plays:** every preflop decision has `reached` (how often the hand gets there: the
   product over the players of the share of their hands that take their actions on the way; card removal between
-  players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it is `not_a_strategy`: the solver hardly works on
-  it and two solves can disagree completely. `led_off` names the seat and action that left the solution (and that
+  players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it has a `mark`: `"not_solved_yet"` (fewer than
+  10,000 deals came by: no strategy, two solves can disagree completely) or `"rare_line"` (solved, but for ranges that
+  hardly ever get here; another solve can have others). `led_off` names the seat and action that left the solution (and that
   action's frequency there), and `study` says how to study the line: give that seat a player model that takes the
   action, then solve again (`study.hook`: seat, action and decision for the player-model flow). The Preflop page
-  shows "Reached" beside the decision, a note on such spots and a "How to study this line" button.
+  shows "Reached" beside the decision, a note on such spots ("Not solved yet" or "Rare line") and a "How to study this line" button.
 - **Locks:** `steps: [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+"}}, {"iterate": {...}}]` locks a
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with

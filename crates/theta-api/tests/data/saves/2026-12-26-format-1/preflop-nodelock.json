@@ -167,9 +167,9 @@
     ],
     "reached": 0.0008991197142985898,
     "reached_text": "<0.1%",
-    "not_a_strategy": true,
+    "mark": "not_solved_yet",
     "study": {
-     "note": "Reached <0.1% of the time: the solution leaves this line when SB takes R887.5 (33.3% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give SB a player model that takes R887.5 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
+     "note": "Reached <0.1% of the time: the solution leaves this line when SB takes R887.5 (33.3% of the hands that get there). Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely. To study this line against a real opponent, give SB a player model that takes R887.5 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
      "steps": [
       "Open player models for SB (the seat that left the solution).",
       "Make the model take R887.5 at [F, C50, R300] (as often as you think the player does).",

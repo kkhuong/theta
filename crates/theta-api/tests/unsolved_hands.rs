@@ -73,6 +73,25 @@ fn a_hand_never_updated_has_no_strategy_and_no_part_in_the_averages() {
     assert!(parts > 20 && whole > 0 && none > 5, "the hand has decisions of every kind: {parts} in part, {whole} not at all, {none} solved");
 }
 
+/// A decision reached less than 0.1 % of the time has one of two marks, by its visits; every other one has none.
+#[test]
+fn a_rare_decision_is_not_solved_yet_or_a_rare_line() {
+    let plain = call("nash", hand(json!({})));
+    let rare = decisions(&plain).find(|d| d["mark"] == "not_solved_yet").expect("a rare decision");
+    let answer = call("nash", hand(json!({"solve_branch": {"node": rare["path"], "iterations": 20_000}})));
+    let mut seen = std::collections::BTreeMap::new();
+    for d in decisions(&answer) {
+        let mark = match (d["reached"].as_f64().unwrap() < 0.001, d["visits"].as_u64().unwrap() < 10_000) {
+            (false, _) => None,
+            (true, true) => Some("not_solved_yet"),
+            (true, false) => Some("rare_line"),
+        };
+        assert_eq!(d["mark"].as_str(), mark, "{}: {} visits", d["path"], d["visits"]);
+        *seen.entry(mark).or_insert(0) += 1;
+    }
+    assert!(seen.len() == 3, "{seen:?}");
+}
+
 /// Every way to look at the file says what the solve said: loaded, read decision by decision, in 16 bits, as a viewer save.
 #[test]
 fn every_file_keeps_which_hands_and_how_many_visits() {
@@ -81,6 +100,7 @@ fn every_file_keeps_which_hands_and_how_many_visits() {
     let solved = call("nash", hand(json!({"save": file, "save_viewer": viewer})));
     call("convert", json!({"input": file, "output": small, "precision": "strategy16"}));
     let paths: Vec<&str> = decisions(&solved).map(|d| d["path"].as_str().unwrap()).collect();
+    // (A viewer save has never said how often a line is reached, so it has no marks.)
     let views = [
         ("loaded", json!({"path": file})),
         ("lazy", json!({"path": file, "lazy": true, "nodes": {"open": paths, "depth": 0}})),
@@ -94,6 +114,9 @@ fn every_file_keeps_which_hands_and_how_many_visits() {
         for d in decisions(&shown) {
             let was = decisions(&solved).find(|w| w["path"] == d["path"]).unwrap();
             assert_eq!((&d["visits"], &d["unsolved"]["hands"]), (&was["visits"], &was["unsolved"]["hands"]), "{name}: {}", d["path"]);
+            if name != "viewer save" {
+                assert_eq!(d["mark"], was["mark"], "{name}: {}", d["path"]);
+            }
             if let Some(share) = was["unsolved"]["share"].as_f64() {
                 let is = d["unsolved"]["share"].as_f64().unwrap();
                 assert!((is - share).abs() < 1e-3, "{name}: {}: {is} for {share}", d["path"]);

@@ -1,11 +1,12 @@
 //! Lines the solution never plays (was theta-api `nash/rare.rs`; refactor phase 2): how often the
 //! hands reach a preflop decision, and a decision reached less than [`RARE`] (0.1 %) of the time is
-//! not a strategy, with the action that led off the solution. theta-api writes the result into the
-//! `nash` / `load` JSON (`reached`, `not_a_strategy`, `led_off`, `study`).
+//! marked ([`Mark`]), with the action that led off the solution. theta-api writes the result into the
+//! `nash` / `load` JSON (`reached`, `mark`, `led_off`, `study`).
 //!
-//! The solver works on a spot in proportion to how often hands reach it, so the ranges behind an
-//! action the solution almost never takes are not a strategy: two solves of the same game can
-//! disagree completely there.
+//! The Monte Carlo solver works on a spot in proportion to how often hands reach it. Behind an action
+//! the solution almost never takes a decision gets too few deals to be solved, and two solves can
+//! disagree completely. With enough deals (aimed at it, [`RarePass`]) it is solved, but against ranges
+//! that hardly ever come: the right answer to them, no proof of what they should be.
 //!
 //! How often a decision is reached: the product over the players of the share of their hands that
 //! take every action of theirs on the way (hand classes weighted by their combos; card removal
@@ -16,8 +17,21 @@ use crate::betting::format_path;
 use crate::hands::{class_weight, NUM_CLASSES};
 use std::collections::HashMap;
 
-/// A decision reached less often than this is not a strategy.
+/// A decision reached less often than this is marked ([`Mark`]).
 pub const RARE: f64 = 0.001;
+/// A rare decision with fewer visits than this is not solved yet. (Against GTO Wizard, all in or fold: from here on 0.3 points apart on
+/// average, below it 2 and more; results/gtow_multiway_2026-12-29.)
+pub const SOLVED_VISITS: u64 = 10_000;
+
+/// What there is to say of a rare decision. [`LineReach::mark`] decides it, and nothing else does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mark {
+    /// Too few deals came by: its numbers are not a strategy.
+    NotSolvedYet,
+    /// Solved, for ranges that hardly ever get there.
+    RareLine,
+}
 
 /// What the last pass over the rare spots of a hand did: kept with the hand and in its file.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -65,8 +79,14 @@ pub struct LineReach {
 }
 
 impl LineReach {
-    pub fn rare(&self) -> bool {
-        self.reached < RARE
+    /// The mark of the decision at the end of the line; None: it is no rare one. `solved`: enough deals came by
+    /// ([`crate::mc::Decision::visited_enough`]; always in the enumerated engine, which counts every deal).
+    pub fn mark(&self, solved: bool) -> Option<Mark> {
+        match (self.reached < RARE, solved) {
+            (false, _) => None,
+            (true, false) => Some(Mark::NotSolvedYet),
+            (true, true) => Some(Mark::RareLine),
+        }
     }
 }
 
@@ -197,12 +217,12 @@ mod tests {
         let r = line_reach(&steps, 2);
         assert!((r.reached - 6.0 / 1326.0 * 0.5).abs() < 1e-12);
         assert_eq!(reached_text(r.reached), "0.2%");
-        assert!(!r.rare());
+        assert_eq!((r.mark(false), r.mark(true)), (None, None), "no rare line, however few deals");
         assert_eq!(r.led_off, None);
         let mut deeper = steps;
         deeper.push(Step { parent: 2, actor: 0, label: "R2500".into(), strategy: only_aa(0.1) });
         let r = line_reach(&deeper, 2);
-        assert!(r.rare());
+        assert_eq!((r.mark(false), r.mark(true)), (Some(Mark::NotSolvedYet), Some(Mark::RareLine)));
         assert_eq!(reached_text(r.reached), "<0.1%");
         let l = r.led_off.unwrap();
         assert_eq!((l.actor, l.label.as_str(), l.at), (0, "R2500", 2));

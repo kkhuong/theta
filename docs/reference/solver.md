@@ -1482,8 +1482,18 @@ export to Pio, a flop studied from the page) leaves it out.
 Every preflop decision of a `nash` result (enumerated engine, and the Monte Carlo engine's preflop decisions by hand
 class) has `reached`: how often the hand gets there, the product over the players of the share of their hands (169
 classes weighted by combos) that take each of their actions on the way; card removal between the players is left
-out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision is `not_a_strategy`: CFR and fictitious play work on a spot
-in proportion to how often it is reached, so its ranges are noise and two solves can disagree completely. `led_off`
+out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of two:
+
+- `"not_solved_yet"`: fewer than 10,000 deals came by (`visits`). The Monte Carlo solve works on a spot in proportion to
+  how often it is reached, so its numbers are noise and two solves can disagree completely.
+- `"rare_line"`: it is solved, against ranges that hardly ever get there. Those ranges are what is left of hands that
+  almost never take these actions, so another solve can have others, and then another answer.
+
+The enumerated engine counts every deal at every decision, so its rare decisions are always `"rare_line"`; so is a
+decision whose whole strategy is locked. The numbers and the choice are in one place
+(`theta_preflop::rare`: `RARE`, `SOLVED_VISITS`, `LineReach::mark`); a decision that is not rare has no mark, however few deals.
+
+`led_off`
 is the step where the line fell under 0.1 %: the seat, the action (as the edge prints, `R2500`), the decision it was
 taken at (`at`, a path) and how often the hands that got there took it. `study` says how to study the line: give that
 seat a player model that takes the action and solve again (the result is how to play against that player, not the

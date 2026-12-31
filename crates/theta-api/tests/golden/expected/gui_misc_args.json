@@ -373,8 +373,8 @@
         "files": {
           "settings.json": "{\"handdata\":{\"stacks\":[200000,200000],\"blinds\":[10000,5000,0],\"skipSb\":false,\"movingBu\":false,\"anteType\":\"REGULAR\",\"straddleType\":\"OFF\"},\"eqmodel\":{\"id\":\"chipev\",\"raked\":false},\"treeconfig\":{\"mode\":\"basic\"},\"engine\":{\"type\":\"montecarlo\",\"maxactive\":2}}",
           "nodes/0.json": {
-            "$string_len": 13874,
-            "$sha": "0af87a86f305f90b",
+            "$string_len": 13862,
+            "$sha": "5973aa9c759b4f34",
             "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":25000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":15000},{\"type\":\"R\",\"amount\":200000}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.2704,0.5007,0.2289],\"evs\":[0.0,2.67244,4.95995]},\"32o\":{\"weight\":1.0"
           }
         }

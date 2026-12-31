@@ -38,9 +38,19 @@ pub fn saved_updated(kind: u32, actions: usize, values: &[f64], bucket: usize) -
 impl Decision {
     /// Whether the decision has a strategy for the bucket: it was updated here, or nodelocks say all it does.
     pub fn solved(&self, bucket: usize) -> bool {
+        self.decided_by_locks(bucket) || updated(self.store.kind, self.store.actions, bucket, |i| self.store.data[i].get())
+    }
+
+    /// Whether a rare decision counts as solved: enough updates came by, or nodelocks say all it does ([`crate::rare::LineReach::mark`]).
+    pub fn visited_enough(&self) -> bool {
+        self.visits() >= crate::rare::SOLVED_VISITS || self.is_locked() && (0..self.buckets()).all(|b| self.decided_by_locks(b))
+    }
+
+    /// Whether nodelocks leave a bucket nothing to choose.
+    fn decided_by_locks(&self, bucket: usize) -> bool {
         // (All actions but one locked: the last takes what they leave.)
         let locked = self.locks.iter().filter(|l| l.is_some()).count();
-        locked + 1 >= self.children.len() || self.holds(bucket) || updated(self.store.kind, self.store.actions, bucket, |i| self.store.data[i].get())
+        locked + 1 >= self.children.len() || self.holds(bucket)
     }
 
     /// The strategy of a bucket as every answer, grid and export has it: [`Self::average`], and [`NOT_SOLVED`] for every

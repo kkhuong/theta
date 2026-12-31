@@ -211,28 +211,28 @@
             "$head": "{\"player\":0,\"street\":0,\"children\":3,\"sequence\":[],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":5000,\"node\":1},{\"type\":\"R\",\"amount\":25000,\"node\":4}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.402,0.192,0.406],\"evs\":[0.0,-1.97065,-1.84432]},\"32o\":{\"weight\":1.0,\"played\":[0.0893,0.6933,0.2175],\""
           },
           "nodes/1.json": {
-            "$string_len": 13461,
-            "$sha": "d2a4567c8e698ee9",
+            "$string_len": 13455,
+            "$sha": "8a6965f9ed2e703d",
             "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"X\",\"amount\":0},{\"type\":\"R\",\"amount\":25000,\"node\":2}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.0,0.1406,0.8594],\"evs\":[0.0,8.17074,17.2626]},\"32o\":{\"weight\":1.0"
           },
           "nodes/2.json": {
-            "$string_len": 14389,
-            "$sha": "93d8e56dcf3ca3f0",
+            "$string_len": 14371,
+            "$sha": "4883957fb3fb0fff",
             "$head": "{\"player\":0,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":25000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":15000},{\"type\":\"R\",\"amount\":200000,\"node\":3}],\"hands\":{\"22\":{\"weight\":0.192,\"played\":[0.5906,3.0"
           },
           "nodes/3.json": {
-            "$string_len": 11498,
-            "$sha": "e7267b80b6ec5aca",
+            "$string_len": 11516,
+            "$sha": "8e348b4de0959bb0",
             "$head": "{\"player\":1,\"street\":0,\"children\":2,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":25000,\"street\":0},{\"player\":0,\"type\":\"R\",\"amount\":200000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":175000}],\"hands\":{\"22\":{\"weight\":0.8594,\"play"
           },
           "nodes/4.json": {
-            "$string_len": 13883,
-            "$sha": "88ce546e2e9c5bd3",
+            "$string_len": 13871,
+            "$sha": "2e04fb1115d44602",
             "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":25000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":15000},{\"type\":\"R\",\"amount\":200000,\"node\":5}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.2704,0.5007,0.2289],\"evs\":[0.0,2.67244,4.95995]},\"32o\":{\"we"
           },
           "nodes/5.json": {
-            "$string_len": 11659,
-            "$sha": "a23833e11005ccd0",
+            "$string_len": 11671,
+            "$sha": "48fc5802bbdd880b",
             "$head": "{\"player\":0,\"street\":0,\"children\":2,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":25000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":200000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":175000}],\"hands\":{\"22\":{\"weight\":0.406,\"played\":[0.8404,0.1596],\"evs\":[0.0,-17.5]},\"32o\":{\"wei"
           }
         }
