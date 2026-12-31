@@ -1,4 +1,4 @@
-//! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+//! For the satellite work (paused): see datagen/README.md, "To remove".
 //!
 //! Leaf nets against the exact answers of `leafnet_situations`: per spot, player and net, how far the net is off. One JSON line each, so
 //! that a script can group, weigh and compare them (results/leafnet_satellites_2026-12-26/table.mjs).
@@ -43,7 +43,7 @@ fn main() {
     for path in args[0].split(',') {
         for text in std::io::BufReader::new(std::fs::File::open(path).expect("truth")).lines().map_while(Result::ok) {
             let l: serde_json::Value = serde_json::from_str(&text).expect("a truth line");
-            // `leafnet_data`'s lines too (their table is in `icm` or `tour`; one flop, so no noise and no swing).
+            // The lines of the generator removed on 2026-12-31 too (their table is in `icm` or `tour`; one flop, so no noise and no swing).
             let table = if l.get("behind").is_some() { &l } else if l.get("tour").is_some() { &l["tour"] } else { &l["icm"] };
             let (pot, behind) = (l["pot"].as_f64().expect("pot"), f64s(&table["behind"]));
             let eff = behind[0].min(behind[1]);

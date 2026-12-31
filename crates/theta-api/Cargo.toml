@@ -58,5 +58,3 @@ sha2 = "0.10"
 [dev-dependencies]
 # tests/fgs_depth.rs writes a .theta file as older versions did (its compressed directory).
 zstd = "0.12"
-# The shared spot ledger (opt-in LEDGER= / LEDGER_RANGE= in examples/leafnet_data.rs; docs/USAGE.md "Spot ledger").
-theta-ledger = { path = "../theta-ledger" }

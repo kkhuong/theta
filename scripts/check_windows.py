@@ -48,8 +48,8 @@ RULES = {
 # Where a rule does not apply: the helper itself, or crates that may use no other theta crate.
 HOME = {
     "canonicalize": ("crates/theta-runtime/src/tempdir.rs", "crates/theta-update/src/lib.rs"),
-    "rename": ("crates/theta-runtime/src/files.rs", "crates/theta-update/", "crates/theta-ledger/"),
-    "hand-made-temp": ("crates/theta-runtime/src/tempdir.rs", "crates/theta-update/", "crates/theta-ledger/"),
+    "rename": ("crates/theta-runtime/src/files.rs", "crates/theta-update/"),
+    "hand-made-temp": ("crates/theta-runtime/src/tempdir.rs", "crates/theta-update/"),
 }
 # Programs every Windows that runs the code has (Windows' own, Rust's, or installed by CI for the test).
 PROGRAMS = {"git", "node", "cargo", "rustc", "curl", "sqlite3", "hostname", "powershell", "wmic", "explorer", "rundll32", "nvidia-smi"}

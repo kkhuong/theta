@@ -100,8 +100,7 @@ equity-realization ("EQR") preflop models work:
   BB-vs-CO referee spot on the 44 flops (per-flop results cached in the JSON file), R per player and per class, the
   BB's calls that lose, and the error of n-flop draws (raw and smoothed) against all 44 (results/realize2_2026-12-14).
   Env BETS, TARGET, MAXIT, AT_ONCE (flops at a time), SKIP, NOBOOT.
-- theta-api `examples/leafnet_data.rs` (old generator, its lines are refused by the trainers; use `theta datagen`), theta-preflop `examples/leafnet_train.rs`
-  and `examples/leafnet_eval.rs` (the leaf net).
+- theta-preflop `examples/leafnet_train.rs` and `examples/leafnet_eval.rs` (the leaf net; its data: `theta datagen`).
 - Tests: `cargo test --profile fast-test -p theta-preflop realize` (a stub flop solver: the requests and the
   aggregation; the flop draws; rounds draw other flops; smoothing keeps what the features explain and shrinks noise;
   the leaf net's file and split), `cargo test --profile fast-test -p theta-api --test realize` (real flops: no bets =

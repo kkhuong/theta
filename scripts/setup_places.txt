@@ -47,7 +47,7 @@ crates/theta-study/src/spots/resolved.rs | rake | 1 | setup | the game of the li
 crates/theta-api/src/postflop/multiway.rs | game | 1 | setup | 3+ way: the game of the list, through Spot::game
 crates/theta-api/src/datagen/solve.rs | game | 1 | setup | the labels of the leaf net: the games of a record's list, through Inputs::game
 crates/theta-play/src/exact.rs | game | 1 | setup | Play: a street played exactly, through Spot::game
-crates/theta-postflop/src/realize.rs | game | 3 | setup | realization and the labels of the leaf net, through Spot::game
+crates/theta-postflop/src/realize.rs | game | 2 | setup | realization and the labels of the leaf net, through Spot::game
 crates/theta-postflop/src/realize3.rs | game | 2 | setup | the same for three players
 crates/theta-study/src/spots/resolved.rs | payoffs | 1 | setup | the game of the list, for programs
 crates/theta-study/src/spots/setup.rs | game | 1 | setup | the size of a player model, counted
@@ -106,7 +106,7 @@ crates/theta-api/examples | bunching | 4 | check | the same (examples, counted t
 crates/theta-api/examples | game | 6 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-api/examples | hand | 2 | check | the same (examples, counted together)
 crates/theta-api/examples | payoffs | 1 | check | the same (examples, counted together)
-crates/theta-api/examples | table | 3 | check | the same (examples, counted together)
+crates/theta-api/examples | table | 2 | check | the same (examples, counted together)
 crates/theta-api/examples | tree | 2 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-pio/examples | game | 1 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-pio/examples | tree | 1 | check | benchmarks and checks of the engine (examples, counted together)

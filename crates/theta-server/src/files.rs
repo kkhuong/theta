@@ -433,7 +433,7 @@ fn body_path(body: &[u8]) -> Result<PathBuf, Answer> {
     struct Named {
         path: Option<String>,
     }
-    let Named { path } = serde_json::from_slice(body).map_err(|e| error(400, format!("the request body is not {{\"path\": \"...\"}}: {e}")))?;
+    let Named { path } = theta_runtime::words::body(body).map_err(|e| error(400, format!("the request body is not {{\"path\": \"...\"}}: {e}")))?;
     match path {
         Some(path) if !path.is_empty() => allowed(&path).map_err(|m| error(403, m)),
         _ => Err(error(400, "\"path\" is missing")),

@@ -12,7 +12,7 @@
 //! - [`name_problem`]: why a name from a person cannot be a file name on Windows. `a:b.txt` is the worst: Windows
 //!   writes a hidden stream of the file `a` and reports success. [`portable_name`] makes one it accepts.
 //!
-//! `scripts/check-windows.sh` finds `fs::rename` elsewhere (theta-update and theta-ledger use no theta crate).
+//! `scripts/check-windows.sh` finds `fs::rename` elsewhere (theta-update uses no theta crate).
 
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ fn patiently<T>(
 
 /// The name beside `file` under which one that cannot be read is kept, before another is written in its place: `x.unreadable-1.json` of `x.json`, the first
 /// that nothing has yet.
-pub fn beside_unreadable(file: &Path) -> std::path::PathBuf {
+pub fn beside_unreadable(file: &Path) -> PathBuf {
     (1..).map(|n| file.with_extension(format!("unreadable-{n}.json"))).find(|p| !p.exists()).expect("a free name")
 }
 

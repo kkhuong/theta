@@ -59,7 +59,6 @@ struct RowOpts<'a> {
     tour_limit: f64,
     /// The data has tournament lines (`icm` or `tour`): the ICM net, unless `tour`.
     icm: bool,
-    sub_weight: f64,
     chip_net: &'a LeafNet,
 }
 
@@ -68,7 +67,6 @@ struct RowOpts<'a> {
 fn spot_rows(l: &serde_json::Value, holdout: bool, o: &RowOpts) -> (Vec<Row>, usize) {
     // A value that is not a number (serde_json writes NaN as `null`) is NaN here, never 0: its class is left out below.
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default() };
-    let is_sub = l["source"].as_str() == Some("sub");
     let spr = l["spr"].as_f64().unwrap_or(1.0);
     let ranges = [f64s(&l["oop"]), f64s(&l["ip"])];
     let mut out = Vec::new();
@@ -98,7 +96,7 @@ fn spot_rows(l: &serde_json::Value, holdout: bool, o: &RowOpts) -> (Vec<Row>, us
             xs.iter_mut().for_each(|x| x.truncate(INPUTS));
         }
         for (c, x) in xs.into_iter().enumerate() {
-            let w = (weight.get(c).copied().unwrap_or(0.0) + 0.02) * if is_sub { o.sub_weight } else { 1.0 };
+            let w = weight.get(c).copied().unwrap_or(0.0) + 0.02;
             if !delta[c].is_finite() || !w.is_finite() || x.iter().any(|v| !v.is_finite()) {
                 continue;
             }
@@ -110,7 +108,7 @@ fn spot_rows(l: &serde_json::Value, holdout: bool, o: &RowOpts) -> (Vec<Row>, us
     (out, dropped)
 }
 
-/// Spot numbers of the accuracy test sets (theta-api's `examples/leafnet_spots` `TEST_SPOTS`, the same range): a spot is
+/// Spot numbers of the accuracy test sets (theta-api's `leafnet_icm_eval`; reserved in datagen/blocks.json): a spot is
 /// a function of its number in every mode, so a training line there is a test spot trained on.
 const TEST_SPOTS: std::ops::Range<u64> = 9_000_000..9_100_000;
 
@@ -193,15 +191,6 @@ fn main() {
         lines.extend(file.lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str::<serde_json::Value>(&l).unwrap_or_else(|e| panic!("{path}: not a line of data: {e}"))));
         from_eval.extend(std::iter::repeat_n(eval, lines.len() - before));
     }
-    // Subgame samples (`source: sub`, leafnet_data with LEAFNET_SUBS): trained on with LEAFNET_SUB_WEIGHT (1) times
-    // their class weights, never measured (the held-out error is the flop-rooted spots'); LEAFNET_SUB_WEIGHT=0 leaves
-    // them out.
-    let sub_weight: f64 = std::env::var("LEAFNET_SUB_WEIGHT").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-    let is_sub = |l: &serde_json::Value| l["source"].as_str() == Some("sub");
-    let n_sub = lines.iter().filter(|l| is_sub(l)).count();
-    if n_sub > 0 {
-        eprintln!("{n_sub} subgame samples, weight {sub_weight}");
-    }
     let leaked = test_spots_in_training(&lines, &from_eval);
     assert!(leaked.is_empty(), "{} training lines are test spots ({:?}, first {:?}): leave those files out", leaked.len(), TEST_SPOTS, &leaked[..leaked.len().min(5)]);
     let fraction: f64 = std::env::var("LEAFNET_FRACTION").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
@@ -211,8 +200,7 @@ fn main() {
         "split: {} spots read, {} exact repeats dropped, {} positions, {} held out ({} spots; {} moved there because their position was held out), {} left out by LEAFNET_FRACTION",
         split.read, split.duplicates_dropped, split.positions, split.heldout_positions, split.heldout_spots, split.moved_to_heldout, split.subsampled_out
     );
-    // The ICM net (`leafnet::INPUTS_ICM`) when any spot has tournament payouts (`icm`, from
-    // `leafnet_data` with LEAFNET_ICM=1); chip spots then train it too, with features 0.
+    // The ICM net (`leafnet::INPUTS_ICM`) when any spot has tournament payouts (`icm`); chip spots then train it too, with features 0.
     // LEAFNET_TOUR=1: the tournament net (`leafnet::INPUTS_TOUR`, the generic `tournament_features`
     // of any valuation): FGS / MTT spots carry them (`tour.features`), ICM spots get them from their
     // table (`tournament_features_icm`), chip spots 0.
@@ -238,14 +226,13 @@ fn main() {
         .spots
         .iter()
         .map(|&(i, h)| (lines[i].clone(), h || from_eval[i]))
-        .filter(|(l, h)| !(is_sub(l) && (*h || sub_weight <= 0.0)))
         .collect();
     let accuracy = above_target(&lines.iter().filter(|(_, h)| !*h).map(|(l, _)| l).collect::<Vec<_>>());
     eprintln!("training spots whose solve stopped above its own target (per kind: [above, of]): {accuracy}");
     let chip_net = theta_preflop::realize::leafnet::shipped().expect("the shipped chip net");
     let tour_limit: f64 = std::env::var("LEAFNET_TOUR_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
     let dropped = std::sync::atomic::AtomicUsize::new(0);
-    let opts = RowOpts { tour, tour_limit, icm, sub_weight, chip_net };
+    let opts = RowOpts { tour, tour_limit, icm, chip_net };
     let mut all: Vec<Row> = lines
         .par_iter()
         .flat_map_iter(|(l, holdout)| {
@@ -434,10 +421,10 @@ mod tests {
     use super::*;
 
     fn opts(tour: bool, icm: bool) -> RowOpts<'static> {
-        RowOpts { tour, tour_limit: 3.0, icm, sub_weight: 1.0, chip_net: theta_preflop::realize::leafnet::shipped().unwrap() }
+        RowOpts { tour, tour_limit: 3.0, icm, chip_net: theta_preflop::realize::leafnet::shipped().unwrap() }
     }
 
-    /// A chip line as leafnet_data writes it, with `delta[0][5]` replaced by `bad`.
+    /// A chip line as `theta datagen export` writes it, with `delta[0][5]` replaced by `bad`.
     fn chip_line(bad: serde_json::Value) -> serde_json::Value {
         let r: Vec<f64> = (0..NUM_CLASSES).map(|c| if c % 2 == 0 { 1.0 } else { 0.0 }).collect();
         let mut delta = vec![vec![0.05; NUM_CLASSES]; 2];
@@ -452,7 +439,7 @@ mod tests {
     /// of 0 (the check-down), nor any other non-number.
     #[test]
     fn a_label_that_is_not_a_number_is_not_trained_as_zero() {
-        // What leafnet_data writes for a NaN value.
+        // What serde_json writes for a NaN value.
         assert_eq!(serde_json::json!({"d": f64::NAN})["d"], serde_json::Value::Null);
         let (good, _) = spot_rows(&chip_line(serde_json::json!(0.3)), false, &opts(false, false));
         assert_eq!(good.len(), 2 * NUM_CLASSES);

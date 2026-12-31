@@ -1,5 +1,5 @@
 //! What the programs that set a postflop spot up beside the files give, every number at full precision: the flops of realization and of the leaf nets' labels
-//! (two players and three), the devices' sizes, the subgames of a flop, Play's turns and rivers. A change of how these spots are set up must not change one
+//! (two players and three), the devices' sizes, Play's turns and rivers. A change of how these spots are set up must not change one
 //! bit. The bits differ between machines (libm), so nothing is pinned here.
 //!
 //!     THETA_BITS=/tmp/before.txt cargo test --release -p theta-play --test setup_bits -- --ignored --nocapture
@@ -10,7 +10,7 @@ use std::fmt::Write;
 use theta_play::exact::ExactGame;
 use theta_play::rules::{AnteType, Move, Structure, Table};
 use theta_postflop::range::Range;
-use theta_postflop::realize::{self, FlopBets, FlopCurve, FlopIcm, FlopRake, GenSolve, SubOptions};
+use theta_postflop::realize::{self, FlopBets, FlopCurve, FlopIcm, FlopRake};
 use theta_postflop::{flop_device, realize3};
 
 fn range(s: &str) -> Vec<f32> {
@@ -84,13 +84,6 @@ fn all() -> String {
             put(&format!("icm: {board}, {name}"), ms, None, format!("{evs:?}"));
             let (ms, evs) = timed(1, || realize::solve_flop_evs_curve(board, 6.0, 20.0, b, r, 0.0, 6, &curve).unwrap());
             put(&format!("curve: {board}, {name}"), ms, None, format!("{evs:?}"));
-            let (ms, answer) = timed(1, || {
-                let mut gen = GenSolve { subs: Some(SubOptions { cards: 2, min_reach: 0.01, seed: 7 }), ..Default::default() };
-                let evs = realize::solve_flop_evs_gen(board, 5.5, 20.0, b, r, 0.0, 6, None, None, &mut gen).unwrap();
-                format!("{evs:?}\n{:?}", gen.samples)
-            });
-            assert!(answer.contains("SubSample"), "{board}, {name}: no subgame");
-            put(&format!("subgames: {board}, {name}"), ms, None, answer);
         }
         let three = [&range("AA,77,AKs")[..], &range("KK,88,AQs")[..], &range("QQ,A5s,98s")[..]];
         let (ms, answer) = timed(1, || {

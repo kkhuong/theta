@@ -1,7 +1,7 @@
-//! Old generator, its lines are refused by the trainers; use `theta datagen` (datagen/README.md, "To remove").
+//! For the satellite work (paused): see datagen/README.md, "To remove".
 //!
 //! How close the leaf nets come to exact flop solves under tournament payouts (ICM): test spots
-//! drawn as `leafnet_data` with LEAFNET_ICM=1 (other spot numbers than the training data), each
+//! drawn as the shipped nets' training data was (other spot numbers; the generator was removed on 2026-12-31), each
 //! solved exactly with ICM payoffs on FLOPS flops (`realize::flops`), the per-class values
 //! averaged over the flops as a preflop solve uses them; then the shipped chip net (what theta
 //! uses under ICM today: its share of the pot taken as a share of the pot's prize-money swing),
@@ -68,7 +68,7 @@ fn main() {
     let mut cases = 0usize;
     let mut tally = spots::Tally::from_env(&truth_path);
     for n in offset..offset + count {
-        // The same draws as leafnet_data's spot n.
+        // The draws of the shipped nets' data: a truth file's spot n stays the same spot.
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
         for _ in 0..4 {
             rng.next();
@@ -77,7 +77,7 @@ fn main() {
         let ip = range(&mut rng, &order, 0.15);
         let spr = (0.6f64.ln() + rng.next() * (spr_max.max(0.7).ln() - 0.6f64.ln())).exp();
         let pot = 10.0;
-        rng.next(); // leafnet_data's flop draw
+        rng.next(); // that data's flop draw
         let (icm, kind) = tournament(&mut rng, spr * pot);
         let spot = Spot {
             node: 0,

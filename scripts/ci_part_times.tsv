@@ -214,7 +214,6 @@
 3	theta-api::json_export	enumerated_hand_equals_hrc
 1	theta-api::json_export	equals_hrc
 1	theta-api::kept_fields	a_hand_made_from_hrcs_file_says_what_it_is
-69	theta-api::leafnet_sub_line	a_subgame_line_from_a_real_solve
 1	theta-api::leafnet_unchecked	a_saved_hand_says_which_net_it_used
 1	theta-api::leafnet_unchecked	chip_ev_keeps_the_chip_net
 6	theta-api::leafnet_unchecked	every_kind_of_payouts_gets_the_net_for_payouts
@@ -506,7 +505,6 @@
 2	theta-cli::partial_tree	whole_or_part_of_the_tree
 81	theta-cli::tune	quick_profile_within_budget_and_invalid_files_are_measured_again
 1	theta-history::history_fixtures	damaged_input_does_not_panic
-5	theta-ledger::ledger	killed_worker_lease_expires_and_numbers_are_reclaimed
 1	theta-payout::icm_independent	large_field_sums_to_the_prize_pool
 2	theta-payout::icm_many_players	many_ends_are_quick
 1	theta-payout::icm_many_players	stacks_a_billion_times_apart
@@ -646,13 +644,10 @@
 17	theta-postflop	realize::tests::a_flop_solve_whose_gain_is_not_a_number_makes_no_label
 4	theta-postflop	realize::tests::a_refused_gpu_spot_is_solved_on_the_cpu
 79	theta-postflop	realize::tests::a_smallest_bet_changes_small_pots_alone
-76	theta-postflop	realize::tests::gen_without_extras_is_the_plain_solve
 99	theta-postflop	realize::tests::icm_curve_matches_icm_payoffs
 139	theta-postflop	realize::tests::icm_of_a_big_field_solves_with_tournament_icm
 118	theta-postflop	realize::tests::icm_stops_on_each_players_own_swing
 65	theta-postflop	realize::tests::labels_of_a_pot_worth_a_tiny_share_of_the_equity
-294	theta-postflop	realize::tests::neighbour_warm_start_keeps_the_stop_rule
-35	theta-postflop	realize::tests::subgame_samples_are_consistent
 1	theta-postflop	reference::fuzz::model::tests::sampled_folded_hands_match_the_listing
 23	theta-postflop	reference::tests::every_walk_on_turn_spots_including_emptied_lines
 23	theta-postflop	reference::tests::every_walk_with_a_locked_big_bet_nobody_calls

@@ -11,7 +11,7 @@
 //!   stack-to-pot ratio, and whether the player is out of position;
 //! - the target is the class's postflop minus check-down value, as a share of the pot (the
 //!   [`super::Solved::delta`] an exact solve gives), learned from single-flop solves of random
-//!   spots (theta-api's `examples/leafnet_data.rs`), so the net learns the mean over flops;
+//!   spots (today `theta datagen`; the shipped nets: docs/reference/leafnet.md), so the net learns the mean over flops;
 //! - an ensemble of MLPs (inputs normalised, two tanh hidden layers, linear output), averaged;
 //!   `tanh` is [`tanh_det`] (plain arithmetic) and `ln` the pinned `libm` crate's (2026-12-18): the same bits on every
 //!   OS (the C libraries' differed in the last bit and moved a golden frequency in its 9th digit on Linux;
@@ -780,20 +780,7 @@ pub fn position_key(line: &serde_json::Value) -> Vec<i64> {
 /// number `n` is used (always true outside a learning curve).
 pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -> Split {
     use std::collections::{HashMap, HashSet};
-    // Subgame samples (`source: sub`, results/leafnet_fast_2026-12-21) belong to their parent's family: they take the
-    // parent's position key (its ranges), so a parent and its children are always on the same side.
-    let is_sub = |l: &serde_json::Value| l["source"].as_str() == Some("sub");
-    let parent_key: HashMap<u64, Vec<i64>> =
-        lines.iter().filter(|l| !is_sub(l)).filter_map(|l| Some((l["n"].as_u64()?, position_key(l)))).collect();
-    let key_of = |l: &serde_json::Value| -> Vec<i64> {
-        if is_sub(l) {
-            if let Some(k) = l["parent"].as_u64().and_then(|n| parent_key.get(&n)) {
-                return k.clone();
-            }
-        }
-        position_key(l)
-    };
-    let keys: Vec<Vec<i64>> = lines.iter().map(key_of).collect();
+    let keys: Vec<Vec<i64>> = lines.iter().map(position_key).collect();
     let mut seen: HashSet<(Vec<i64>, i64, String)> = HashSet::new();
     let mut unique = Vec::new();
     for (i, l) in lines.iter().enumerate() {
@@ -805,9 +792,6 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
             if let Some(t) = l.get(k).filter(|t| !t.is_null()) {
                 flop = format!("{flop}|{k}|{t}|{}", l["pot"]);
             }
-        }
-        if is_sub(l) {
-            flop = format!("{flop}|sub|{}", l["path"].as_str().unwrap_or(""));
         }
         if seen.insert((keys[i].clone(), spr, flop)) {
             unique.push(i);
@@ -1041,31 +1025,6 @@ mod tests {
         let s = split(&lines, |_| false);
         assert_eq!(s.spots.iter().filter(|x| !x.1).count(), 0);
         assert_eq!(s.heldout_spots, 3);
-    }
-
-    /// Subgame samples go where their parent goes (its position, whatever their own ranges), and a child's
-    /// own number never moves a family: a held-out parent takes its children with it.
-    #[test]
-    fn split_keeps_subgame_families_together() {
-        let sub = |parent: u64, r: f64, path: &str| {
-            let mut l = line(parent, r, r, 1.0, "Kc9d5c");
-            l["source"] = "sub".into();
-            l["parent"] = parent.into();
-            l["path"] = path.into();
-            l
-        };
-        let lines = vec![
-            line(9, 0.5, 0.4, 3.0, "Kc9d5c"), // held out
-            sub(9, 0.11, "r:0:c:c:2h"),
-            sub(9, 0.12, "r:0:c:c:3h"),
-            line(3, 0.3, 0.3, 3.0, "Kc9d5c"), // training
-            sub(3, 0.13, "r:0:c:c:2h"),
-            sub(3, 0.13, "r:0:c:c:2h"), // exact repeat: dropped
-        ];
-        let s = split(&lines, |_| true);
-        assert_eq!(s.duplicates_dropped, 1);
-        assert_eq!(s.positions, 2);
-        assert_eq!(s.spots, vec![(0, true), (1, true), (2, true), (3, false), (4, false)]);
     }
 
     /// The shipped data (results/leafnet_2026-12-14): clean today, and the cost benchmark's spots,
