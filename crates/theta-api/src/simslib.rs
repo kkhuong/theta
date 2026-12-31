@@ -549,15 +549,20 @@ pub fn mark(a: MarkArgs) -> Result<Output, String> {
             _ => return Err("the spot is not downloaded".into()),
         }
     }
-    let favourites = match a.favourite {
+    let store::Favourites { ids: favourites, problem, .. } = match a.favourite {
         Some(on) => store::set_favourite(dir, &a.id, on)?,
         None => store::favourites(dir),
     };
     let favourite = favourites.contains(&a.id);
-    Ok(Output {
+    let mut out = Output {
         json: json!({"id": a.id, "favourite": favourite, "removed": removed, "favourites": favourites}),
         text: format!("{}{}{}", a.id, if favourite { " ★" } else { "" }, if removed { " (download removed)" } else { "" }),
-    })
+    };
+    if let Some(problem) = problem {
+        out.text.push_str(&format!("\nwarning: {problem}"));
+        out.json["warnings"] = json!([problem]);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

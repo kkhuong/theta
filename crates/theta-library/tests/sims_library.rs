@@ -361,15 +361,15 @@ fn ranges_along_the_line_and_favourites() {
         "a decision the pack does not have"
     );
 
-    assert!(store::favourites(&lib).is_empty());
+    assert!(store::favourites(&lib).ids.is_empty());
     store::set_favourite(&lib, &e.id, true).unwrap();
-    let ids = store::set_favourite(&lib, "theta:chipev-8max-40-btn", true).unwrap();
+    let ids = store::set_favourite(&lib, "theta:chipev-8max-40-btn", true).unwrap().ids;
     assert_eq!(
         ids,
         ["theta:chipev-8max-40-btn", e.id.as_str()],
         "newest first"
     );
-    let ids = store::set_favourite(&lib, &e.id, false).unwrap();
+    let ids = store::set_favourite(&lib, &e.id, false).unwrap().ids;
     assert_eq!(ids, ["theta:chipev-8max-40-btn"]);
     assert!(Catalog::load(Some(&lib), &refs).is_favourite("theta:chipev-8max-40-btn"));
     // The reference folders were not written.
@@ -425,4 +425,44 @@ fn an_ante_a_pack_does_not_state() {
     assert_eq!(of(&[("ante", json!(0.125))]), (AnteKind::NotStated, 0.125));
     assert_eq!(of(&[("ante", json!(0.125)), ("anteType", json!("REGULAR"))]), (AnteKind::Each, 0.125));
     assert_eq!(of(&[("bbAnte", json!(1)), ("model", json!("cash"))]), (AnteKind::BigBlind, 1.0));
+}
+
+/// A favourite that is no text loses itself alone, and a file that says nothing is put aside: marking one spot wiped the list.
+#[test]
+fn a_damaged_favourites_file_loses_nothing() {
+    let t = Temp::new("favourites");
+    let (lib, refs) = setup(&t);
+    let file = lib.join(store::FAVOURITES);
+    std::fs::write(&file, r#"{"ids": ["theta:a", 7, "theta:b"]}"#).unwrap();
+    let c = Catalog::load(Some(&lib), &refs);
+    assert_eq!(c.favourites, ["theta:a", "theta:b"]);
+    assert!(c.problems.iter().any(|(path, e)| path.ends_with(store::FAVOURITES) && e.contains("1 of 3 ids")), "{:?}", c.problems);
+    let marked = store::set_favourite(&lib, "theta:new", true).unwrap();
+    assert_eq!(marked.ids, ["theta:new", "theta:a", "theta:b"]);
+    assert!(marked.problem.unwrap().contains("1 of 3 ids"));
+    assert!(store::favourites(&lib).problem.is_none());
+    for (n, damaged) in ["{not json", r#"{"idss": ["theta:a"]}"#].into_iter().enumerate() {
+        std::fs::write(&file, damaged).unwrap();
+        let marked = store::set_favourite(&lib, "theta:new", true).unwrap();
+        let aside = lib.join(format!("favourites.unreadable-{}.json", n + 1));
+        assert_eq!((marked.ids, std::fs::read_to_string(&aside).unwrap().as_str()), (vec!["theta:new".to_string()], damaged));
+        assert!(marked.problem.unwrap().contains(aside.to_str().unwrap()));
+    }
+}
+
+/// A name nobody knows beside the entries is told, and the spots stay; an entry added keeps it.
+#[test]
+fn an_unknown_name_in_the_index_hides_no_spot() {
+    let t = Temp::new("index-names");
+    let (lib, _) = setup(&t);
+    let file = lib.join(store::INDEX);
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let before = store::read_index(&lib).unwrap();
+    v["made_with"] = json!("a newer Theta");
+    write(&file, &v);
+    let (entries, problems) = store::read_index(&lib).unwrap();
+    assert_eq!((entries.len(), before.1.len()), (before.0.len(), 0));
+    assert!(problems.len() == 1 && problems[0].contains("made_with"), "{problems:?}");
+    store::upsert(&lib, &theta_record("another", 25.0, "", "x.theta")).unwrap();
+    assert!(std::fs::read_to_string(&file).unwrap().contains("a newer Theta"));
 }

@@ -64,19 +64,32 @@ struct Rows {
 }
 
 #[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Index {
     format: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     /// Each one is read by itself ([`Record`]): a bad one is a problem of its own.
     entries: Vec<Value>,
+    /// Names nobody here knows: told, and written back as they are.
+    #[serde(flatten)]
+    others: serde_json::Map<String, Value>,
 }
 
+/// The favourites of a library folder, ids of any source, and what of their file could not be read.
+#[derive(Default)]
+pub struct Favourites {
+    pub ids: Vec<String>,
+    pub problem: Option<String>,
+    /// The file as a whole says nothing: it is put aside before another one is written.
+    unreadable: bool,
+}
+
+/// Their file.
 #[derive(Serialize, Deserialize)]
-struct Favourites {
+struct FavouritesFile<Id> {
+    #[serde(default)]
     format: String,
-    ids: Vec<String>,
+    ids: Vec<Id>,
 }
 
 /// Reads one index entry; `dir` is the library folder.
@@ -142,7 +155,9 @@ pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
     }
     let mut entries = Vec::new();
     let mut problems = Vec::new();
-    for r in &Index::read(&file)?.entries {
+    let index = Index::read(&file)?;
+    problems.extend(index.others.keys().map(|k| format!("unknown name `{k}` beside the entries: passed over")));
+    for r in &index.entries {
         match entry_of(r, dir) {
             Ok(e) => entries.push(e),
             Err(e) => problems.push(e),
@@ -179,7 +194,7 @@ pub fn upsert(dir: &Path, record: &Value) -> Result<(), String> {
     let mut index = if file.is_file() {
         Index::read(&file)?
     } else {
-        Index { format: INDEX_FORMAT.into(), name: Some("Theta library".into()), entries: vec![] }
+        Index { format: INDEX_FORMAT.into(), name: Some("Theta library".into()), entries: vec![], others: Default::default() }
     };
     match index.entries.iter_mut().find(|r| r["id"] == record["id"]) {
         Some(old) => *old = record.clone(),
@@ -188,22 +203,46 @@ pub fn upsert(dir: &Path, record: &Value) -> Result<(), String> {
     write_json(&file, &index)
 }
 
-/// The favourites of a library folder (ids of any source).
-pub fn favourites(dir: &Path) -> Vec<String> {
-    read_json(&dir.join(FAVOURITES)).map(|f: Favourites| f.ids).unwrap_or_default()
+/// The favourites of a library folder. A bad one never loses the others.
+pub fn favourites(dir: &Path) -> Favourites {
+    let file = dir.join(FAVOURITES);
+    if !file.exists() {
+        return Favourites::default();
+    }
+    match read_json::<FavouritesFile<Value>>(&file) {
+        Ok(FavouritesFile { ids, .. }) => {
+            let all = ids.len();
+            let ids: Vec<String> = ids.into_iter().filter_map(|id| Some(id.as_str()?.to_string())).collect();
+            let bad = all - ids.len();
+            let problem = (bad > 0).then(|| format!("{}: {bad} of {all} ids are no text and are left out", file.display()));
+            Favourites { ids, problem, unreadable: false }
+        }
+        Err(e) => Favourites { ids: vec![], problem: Some(format!("the favourites cannot be read: {e}")), unreadable: true },
+    }
+}
+
+/// Renames a file that cannot be read, so that the one written in its place loses nothing; the new name.
+fn put_aside(file: &Path) -> Result<PathBuf, String> {
+    let aside = (1..).map(|n| file.with_extension(format!("unreadable-{n}.json"))).find(|p| !p.exists()).expect("a free name");
+    std::fs::rename(file, &aside).map_err(|e| format!("{}: it cannot be read, and not be put aside ({e}): nothing was changed", file.display()))?;
+    Ok(aside)
 }
 
 /// Marks or unmarks a favourite; returns the favourites.
-pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Vec<String>, String> {
+pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Favourites, String> {
     let id = &pack::normalise_id(id);
-    let mut ids = favourites(dir);
+    let Favourites { mut ids, mut problem, unreadable } = favourites(dir);
+    if unreadable {
+        let aside = put_aside(&dir.join(FAVOURITES))?;
+        problem = problem.map(|p| format!("{p}. The file is kept as {}, and a new one is begun", aside.display()));
+    }
     ids.retain(|x| pack::normalise_id(x) != *id);
     if on {
         ids.insert(0, id.to_string());
     }
-    let kept = Favourites { format: FAVOURITES_FORMAT.into(), ids };
+    let kept = FavouritesFile { format: FAVOURITES_FORMAT.into(), ids };
     write_json(&dir.join(FAVOURITES), &kept)?;
-    Ok(kept.ids)
+    Ok(Favourites { ids: kept.ids, problem, unreadable: false })
 }
 
 /// A pack read from a file with its entries (what a cache keeps of a file).
@@ -253,7 +292,9 @@ impl Catalog {
                 }
                 Err(e) => problems.push((dir.display().to_string(), e)),
             }
-            favourites = self::favourites(dir)
+            let read = self::favourites(dir);
+            problems.extend(read.problem.map(|e| (dir.join(FAVOURITES).display().to_string(), e)));
+            favourites = read.ids
                 .iter()
                 .map(|f| pack::normalise_id(f))
                 .collect();
