@@ -20,6 +20,11 @@ pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
     read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))
 }
 
+/// The same from the body of a request.
+pub fn body<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
+    arguments(&serde_json::from_slice(bytes).map_err(|e| e.to_string())?)
+}
+
 /// The arguments of a call. A list is none: serde would take it for the names in their order. Null: none given.
 pub fn arguments<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
     if v.is_array() { Err("an object of arguments, not a list".into()) } else { part(v) }
@@ -231,6 +236,7 @@ mod tests {
         let list = json!([1, null]);
         assert!(part::<First>(&list).is_ok() && arguments::<First>(&list).is_err_and(|e| e.contains("not a list")));
         assert!(arguments::<First>(&json!({"a": 1})).is_ok());
+        assert!(body::<First>(b"{\"a\": 1}").is_ok() && body::<First>(b"[1, null]").is_err_and(|e| e.contains("not a list")) && body::<First>(b"{").is_err());
     }
 
     #[test]

@@ -143,6 +143,7 @@ async function toggleFavourite(e) {
   const folders = await libraryFolders();
   const out = await run('library_mark', { library: folders.library, id: e.id, favourite: !e.favourite });
   e.favourite = out.favourite;
+  for (const w of out.warnings || []) toast(w, 'error');
   return out;
 }
 

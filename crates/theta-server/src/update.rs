@@ -189,7 +189,7 @@ fn apply_args(body: &[u8]) -> Result<Apply, String> {
     if body.trim_ascii().is_empty() {
         return Ok(Apply::default());
     }
-    serde_json::from_slice(body).map_err(|e| format!("expected {{\"force\": true}}: {e}"))
+    theta_runtime::words::body(body).map_err(|e| format!("expected {{\"force\": true}}: {e}"))
 }
 
 /// A job was started through `/api/jobs`.
