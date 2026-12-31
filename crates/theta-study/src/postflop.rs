@@ -1803,9 +1803,9 @@ mod tests {
         assert_eq!(t("Kc9c5c").suits, "monotone");
         assert_eq!(t("9c5d5h").pairing, "paired");
         assert_eq!(t("5c5d5h").pairing, "trips");
-        assert_eq!(t("8c5c4d").connected, true);
-        assert_eq!(t("Ac5d4h").connected, true, "wheel");
-        assert_eq!(t("Kc9d5h").connected, false);
+        assert!(t("8c5c4d").connected);
+        assert!(t("Ac5d4h").connected, "wheel");
+        assert!(!t("Kc9d5h").connected);
         assert_eq!(t("Tc7d2h").high, "T");
         assert_eq!(FLOPS44.iter().map(|x| x.1).sum::<u32>(), 22100);
     }

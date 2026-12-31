@@ -139,7 +139,7 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Opti
 /// both ways). With the pot in chips a solve looked exact beside EVs in prizes, and noise between two sizes was called a difference.
 fn pot_in_ev_units(row: &Row) -> Option<f64> {
     let g = row.worst_gain.as_ref()?;
-    (g.gain > 0.0 && g.gain_pct > 0.0).then(|| g.gain / g.gain_pct * 100.0)
+    (g.gain > 0.0 && g.gain_pct > 0.0).then_some(g.gain / g.gain_pct * 100.0)
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {

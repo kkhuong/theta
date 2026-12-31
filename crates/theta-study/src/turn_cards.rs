@@ -125,7 +125,7 @@ fn r4(x: f64) -> Option<f64> {
 
 /// The decision after one turn card, or why there is none.
 #[derive(Serialize)]
-struct Card {
+struct OnTurn {
     card: String,
     groups: Vec<&'static str>,
     #[serde(flatten)]
@@ -233,11 +233,11 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 other => Read::Other { r#type: other.name() },
             },
         };
-        cards.push(Card { card, groups: classify(&flop, c), read });
+        cards.push(OnTurn { card, groups: classify(&flop, c), read });
     }
     let mut groups = Vec::new();
     for (group, label) in GROUPS {
-        let of: Vec<&Card> = cards.iter().filter(|c| c.groups.contains(&group)).collect();
+        let of: Vec<&OnTurn> = cards.iter().filter(|c| c.groups.contains(&group)).collect();
         if of.is_empty() {
             continue;
         }
@@ -285,7 +285,7 @@ mod tests {
     /// How often each action is taken after a card comes from the solve itself, by the names the app reads.
     #[test]
     fn a_card_says_its_decision_or_why_there_is_none() {
-        let of = |read: Read| json!(Card { card: "2c".into(), groups: vec!["blank"], read });
+        let of = |read: Read| json!(OnTurn { card: "2c".into(), groups: vec!["blank"], read });
         assert_eq!(of(Read::Failed { error: "x".into() }), json!({"card": "2c", "groups": ["blank"], "error": "x"}));
         assert_eq!(of(Read::Other { r#type: "end" }), json!({"card": "2c", "groups": ["blank"], "type": "end"}));
     }
