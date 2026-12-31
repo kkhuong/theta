@@ -2558,8 +2558,7 @@ moves the answer: GPU labels only where they are as precise as the CPU's) and wi
 EVs equal, and win by max(5 %, twice the noise). With a GPU choice, a realization round's flops run on the shared
 worker queue (Metal or CubeCL); each round's report says what ran (`rounds[i].run`: `device`, `workers` with the flops
 per worker). `THETA_DEVICE=gpu_only` runs every flop on the GPU and fails with the reason where it cannot. Rounds that
-may run on the GPU are cached under their own key. Leaf-net data: `LEAFNET_DEVICE` = `cpu` | `gpu` forces the device;
-unset or `auto` takes the label class's decision (only process worker 0 may take the GPU).
+may run on the GPU are cached under their own key.
 
 **The device: the fastest path on any machine** (2026-12-19, `results/tune_any_machine_2026-12-19/README.md`;
 the "never slower" promise on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /

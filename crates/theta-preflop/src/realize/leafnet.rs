@@ -621,8 +621,7 @@ pub fn compiled_in(net: &str) -> Option<&'static str> {
 ///   again) are kept once;
 /// - a position is held out when any of its spots is (spot number `n % 10 == 9`), so a position
 ///   is never on both sides;
-/// - `keep_training` (the learning curve's subsampling) only ever drops training spots;
-/// - a subgame sample (`source: sub`, with its parent's `n` and `parent`) is in its parent's position.
+/// - `keep_training` (the learning curve's subsampling) only ever drops training spots.
 ///
 /// The counts are printed by the trainer and stored in the net's meta (`split`).
 pub struct Split {

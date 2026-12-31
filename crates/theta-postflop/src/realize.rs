@@ -247,23 +247,6 @@ pub struct FlopTrace {
     pub gaps: [f64; 2],
 }
 
-/// [`solve_flop_evs_curve`] recording a [`FlopTrace`].
-#[allow(clippy::too_many_arguments)]
-pub fn solve_flop_evs_curve_traced(
-    board: &str,
-    pot: f64,
-    eff_stack: f64,
-    bets: &FlopBets,
-    ranges: [&[f32]; 2],
-    target: impl Into<Target>,
-    max_iterations: u32,
-    curve: &FlopCurve,
-    trace: &mut FlopTrace,
-) -> Result<FlopEvs, String> {
-    let curve = curve_checked(curve, pot, eff_stack)?;
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Curve(&curve)), Some(trace), FlopDevice::Cpu)
-}
-
 /// [`solve_flop_evs_icm`] recording a [`FlopTrace`].
 #[allow(clippy::too_many_arguments)]
 pub fn solve_flop_evs_icm_traced(
