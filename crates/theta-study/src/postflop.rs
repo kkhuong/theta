@@ -17,7 +17,7 @@
 use theta_runtime::control::{self, Control};
 use crate::Output;
 use crate::spots::action::{Action, Kind as Taking, Node, Rows, Worth};
-use crate::flop_report::{round, AfterCheck, Averages, ByDevice, ClassTaken, First, OfTheSpot, Played, Report, Row, RunDevice, Taken, Texture, Why};
+use crate::flop_report::{round, AfterCheck, Averages, ByDevice, ClassTaken, First, OfTheSpot, Played, Report, Row, RunDevice, TakenOnFlop, Texture, Why};
 use crate::named::Named;
 use crate::report_summary::InShort;
 use crate::spots::as_model::{Against, VillainModel};
@@ -1016,13 +1016,13 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
     Ok(s)
 }
 
-/// The spot a report solves (defaults and standard sizes applied) and how many flops it asks for:
-/// the report queue's time estimate goes by these.
 /// The spot a report solves on each flop.
 pub(crate) fn spot_of_a_report(args: &Value) -> Result<Value, String> {
     report_spot(&crate::parse(args)?)
 }
 
+/// The spot a report solves (defaults and standard sizes applied) and how many flops it asks for:
+/// the report queue's time estimate goes by these.
 pub fn report_plan(args: &Value) -> Result<(Value, usize), String> {
     let a: ReportArgs = crate::parse(args)?;
     let spot = report_spot(&a)?;
@@ -1323,12 +1323,12 @@ fn make(args: &Value) -> Result<Made, String> {
         };
         let [oop, ip] = root.values.each_ref();
         let first = First {
-            equity: oop.eq, ev: oop.ev, eqr: oop.eqr, actions: Taken::all(&root), why: why_at(""),
+            equity: oop.eq, ev: oop.ev, eqr: oop.eqr, actions: TakenOnFlop::all(&root), why: why_at(""),
             // By coarse hand class (categories::GROUPS), as IP's reply below.
             by_class: node("", true).ok().and_then(|n| ClassTaken::of(&n)),
         };
         let reply = AfterCheck {
-            equity: ip.eq, ev: ip.ev, eqr: ip.eqr, actions_after_check: after_check.as_ref().map(Taken::all), by_class_after_check: after_check.as_ref().and_then(ClassTaken::of), why_after_check: why_at("c"),
+            equity: ip.eq, ev: ip.ev, eqr: ip.eqr, actions_after_check: after_check.as_ref().map(TakenOnFlop::all), by_class_after_check: after_check.as_ref().and_then(ClassTaken::of), why_after_check: why_at("c"),
         };
         in_words.get_or_init(|| crate::spots::in_words(&handle));
         let _ = crate::spots::close(&json!({"handle": handle}));
@@ -1428,8 +1428,7 @@ fn make(args: &Value) -> Result<Made, String> {
         unsettled_flops: rows.iter().any(|r| r.settled.is_some()).then(|| of_flops(&|r| r.settled == Some(false))),
         bunching: crate::spots::bunching::of_solves(&a.spot), narrow_fold_flops: (!narrow.is_empty()).then_some(narrow), flops_asked: n_asked,
         skipped_flops: (!skipped.is_empty()).then_some(skipped), flops_by_storage: by_storage,
-        // (As the spots' own answers say it: Pio's algorithms stop by the average.)
-        accuracy_of: own.accuracy_of.filter(|_| own.thetas()).unwrap_or(Rule::Average),
+        accuracy_of: own.stops_by(),
         least_exact: crate::worst_gain::least_exact(&rows),
         storage_note: (last > 0).then(|| format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len())),
         size_warning: guessed.first().map(|(flop, why)| format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {flop}: {why}", guessed.len(), rows.len(), guessed.iter().map(|x| x.0).collect::<Vec<_>>().join(", "))),
@@ -1694,6 +1693,26 @@ fn batch_plan(a: &ReportArgs, model: Option<&VillainModel>, flops: &[(String, f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A report says what its flops stopped by, also where the call says null: as each flop's own solve says it.
+    #[test]
+    fn a_report_says_the_rule_its_flops_stopped_by() {
+        let bets = json!({"flop": {"bet": "75"}, "turn": {"bet": "75"}, "river": {"bet": "75"}});
+        let spot = json!({"pot": 6, "ante": 0, "stack": 7, "oop_range": "AA,KK", "ip_range": "QQ,JTs", "bets": bets, "cap": 1, "accuracy": 0.1, "max_iterations": 3, "settle": false, "threads": 2});
+        for (rule, algorithm) in [(Value::Null, None), (json!(Rule::Average), None), (Value::Null, Some("pio_cfr"))] {
+            let mut spot = spot.clone();
+            spot[Rule::KEY] = rule;
+            if let Some(a) = algorithm {
+                spot["algorithm"] = json!(a);
+            }
+            let report = make_report(&json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true})).unwrap();
+            spot["board"] = json!("Kh7d2c");
+            let own = crate::spots::solve(&spot).unwrap().json;
+            assert_eq!(json!(report.accuracy_of), own["run"][Rule::KEY], "{spot}");
+            assert!(report.text().contains(&format!("above the target 0.1 %{}", crate::accuracy::words(report.accuracy_of))), "{}", report.text());
+            crate::spots::close(&json!({"handle": own["handle"]})).unwrap();
+        }
+    }
 
     /// The report's WHY parts come out in the order the lines list them, the same every time (they were summed in a
     /// HashMap, whose order changed from run to run and made the goldens differ by key order alone).

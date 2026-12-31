@@ -15,7 +15,7 @@
 //! The idea (an "In short" block on top of a report) comes from GTOpen
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
-use crate::flop_report::{taken, Averages, OfTheSpot, Row, Taken, KINDS};
+use crate::flop_report::{taken, Averages, OfTheSpot, Row, TakenOnFlop, KINDS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -221,7 +221,7 @@ fn side_summary(averages: &Averages, rows: &[Row], spot: &OfTheSpot, side: usize
             "Furthest from {who}'s average play: {}.",
             far.iter()
                 .filter_map(|(r, d)| {
-                    let often = |a: &Taken| a.frequency.unwrap_or(0.0);
+                    let often = |a: &TakenOnFlop| a.frequency.unwrap_or(0.0);
                     let top = r.side(side).actions.iter().max_by(|a, b| often(a).total_cmp(&often(b)))?;
                     Some(format!("{} ({} {} of the time; {} points off)", r.flop, doing(&top.key), pct(often(top)), (d * 100.0).round()))
                 })
@@ -270,7 +270,7 @@ mod tests {
     use crate::flop_report::{AfterCheck, ClassMean, First, Texture};
 
     fn row(flop: &str, weight: f64, high: &str, suits: &str, b75: f64, b33: f64, ev: f64) -> Row {
-        let taken = |l: &[(&str, f64)]| l.iter().map(|(k, f)| Taken { key: k.to_string(), label: k.to_string(), frequency: Some(*f), ev: None }).collect::<Vec<_>>();
+        let taken = |l: &[(&str, f64)]| l.iter().map(|(k, f)| TakenOnFlop { key: k.to_string(), label: k.to_string(), frequency: Some(*f), ev: None }).collect::<Vec<_>>();
         Row {
             flop: flop.into(), weight, texture: Texture { high: high.into(), pairing: "unpaired".into(), suits: suits.into(), connected: false },
             oop: First { ev: Some(ev), actions: taken(&[("check", 1.0 - b75 - b33), ("bet 33", b33), ("bet 75", b75)]), ..First::default() },

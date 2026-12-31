@@ -119,10 +119,6 @@ fn join(parts: &[&str]) -> String {
     parts.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
-fn r4(x: f64) -> Option<f64> {
-    x.is_finite().then(|| (x * 1e4).round() / 1e4)
-}
-
 /// The decision after one turn card, or why there is none.
 #[derive(Serialize)]
 struct OnTurn {
@@ -153,7 +149,7 @@ struct Decision {
     pot: f64,
     behind: Chips,
     invested: Chips,
-    actions: Vec<Taken>,
+    actions: Vec<TakenOnTurns>,
 }
 
 #[derive(Serialize)]
@@ -170,7 +166,7 @@ impl From<[f64; 2]> for Chips {
 
 /// Of one card its EV too.
 #[derive(Serialize)]
-struct Taken {
+struct TakenOnTurns {
     key: String,
     label: String,
     frequency: Option<f64>,
@@ -187,7 +183,7 @@ struct Group {
     card_list: Vec<String>,
     ev: Option<f64>,
     equity: Option<f64>,
-    actions: Vec<Taken>,
+    actions: Vec<TakenOnTurns>,
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
@@ -225,9 +221,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
                         }
                     }
                     Read::Decision(Decision {
-                        combos: r4(n.combos[p]), ev_weight: r4(n.dealt[p]), ev: n.values[p].ev, other_ev: n.values[1 - p].ev, equity: n.values[p].eq,
+                        combos: crate::flop_report::round(n.combos[p], 4), ev_weight: crate::flop_report::round(n.dealt[p], 4), ev: n.values[p].ev, other_ev: n.values[1 - p].ev, equity: n.values[p].eq,
                         pot: pot + invested[0] + invested[1], behind: n.behind.into(), invested: invested.into(),
-                        actions: n.actions.into_iter().map(|x| Taken { key: x.action.key(), label: x.action.label, frequency: x.frequency, ev: Some(x.ev.flatten()) }).collect(),
+                        actions: n.actions.into_iter().map(|x| TakenOnTurns { key: x.action.key(), label: x.action.label, frequency: x.frequency, ev: Some(x.ev.flatten()) }).collect(),
                     })
                 }
                 other => Read::Other { r#type: other.name() },
@@ -247,12 +243,12 @@ pub fn run(args: &Value) -> Result<Output, String> {
         }).collect();
         let mean = |by: &dyn Fn(&Decision) -> Option<f64>, f: &dyn Fn(&Decision) -> Option<f64>| {
             let w: f64 = members.iter().map(|d| by(d).unwrap_or(0.0)).sum();
-            (w > 0.0).then(|| members.iter().map(|d| by(d).unwrap_or(0.0) * f(d).unwrap_or(0.0)).sum::<f64>() / w).and_then(r4)
+            (w > 0.0).then(|| members.iter().map(|d| by(d).unwrap_or(0.0) * f(d).unwrap_or(0.0)).sum::<f64>() / w).and_then(|x| crate::flop_report::round(x, 4))
         };
         let taken = |k: &str| mean(&|d| d.combos, &|d| d.actions.iter().find(|x| x.key == k)?.frequency);
         groups.push(Group {
             group, label, cards: of.len(), card_list: of.iter().map(|c| c.card.clone()).collect(), ev: mean(&|d| d.ev_weight, &|d| d.ev), equity: mean(&|d| d.ev_weight, &|d| d.equity),
-            actions: keys.iter().map(|(k, l)| Taken { key: k.clone(), label: l.clone(), frequency: taken(k), ev: None }).collect(),
+            actions: keys.iter().map(|(k, l)| TakenOnTurns { key: k.clone(), label: l.clone(), frequency: taken(k), ev: None }).collect(),
         });
     }
     let mut text = format!("{} on the turn after {} ({}):\n", actor.unwrap_or("?"), if a.line.is_empty() { "the flop" } else { &a.line }, board_text);

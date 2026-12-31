@@ -161,10 +161,6 @@ fn doing(key: &str) -> String {
     }
 }
 
-fn r4(x: f64) -> Option<f64> {
-    round(x, 4)
-}
-
 fn card_name(c: u8) -> String {
     format!(
         "{}{}",
@@ -342,14 +338,14 @@ impl Acc {
         let side = |s: usize| {
             let often = |k: usize| self.side_f[s].get(k).copied().unwrap_or(0.0) / self.side_w[s];
             let bets: Vec<f64> = keys[s].iter().enumerate().filter(|(_, key)| is_aggressive(key)).map(|(k, _)| often(k)).collect();
-            let all = (!bets.is_empty()).then(|| (ALL_BETS.to_string(), r4(bets.iter().sum())));
-            (self.side_w[s] > 0.0).then(|| keys[s].iter().enumerate().map(|(k, key)| (key.clone(), r4(often(k)))).chain(all).collect())
+            let all = (!bets.is_empty()).then(|| (ALL_BETS.to_string(), round(bets.iter().sum(), 4)));
+            (self.side_w[s] > 0.0).then(|| keys[s].iter().enumerate().map(|(k, key)| (key.clone(), round(often(k), 4))).chain(all).collect())
         };
         let two = |of: &dyn Fn(usize) -> Option<f64>| (self.val_w > 0.0).then(|| Two { oop: of(0), ip: of(1) });
         ClassRow {
-            class: class.into(), by: by.into(), flops: self.flops.len(), points: self.points, share: r4(self.side_w[0].max(self.val_w) / total_w.max(1e-12)),
-            oop: side(0), ip: side(1), ev: two(&|s| r4(self.ev[s] / self.val_w)), eq: two(&|s| r4(self.eq[s] / self.val_w)),
-            eqr: two(&|s| r4(self.eqr_num[s] / self.eqr_den[s]).filter(|_| self.eqr_den[s] > 0.0)), same_as: None,
+            class: class.into(), by: by.into(), flops: self.flops.len(), points: self.points, share: round(self.side_w[0].max(self.val_w) / total_w.max(1e-12), 4),
+            oop: side(0), ip: side(1), ev: two(&|s| round(self.ev[s] / self.val_w, 4)), eq: two(&|s| round(self.eq[s] / self.val_w, 4)),
+            eqr: two(&|s| round(self.eqr_num[s] / self.eqr_den[s], 4).filter(|_| self.eqr_den[s] > 0.0)), same_as: None,
         }
     }
 }
@@ -499,7 +495,7 @@ fn patterns(
                 out.push((
                     diff.abs(),
                     Pattern {
-                        player, decision: decisions[s].clone(), action: key.clone(), class: r.class.clone(), by: r.by.clone(), frequency: r4(f), overall: r4(all), diff: r4(diff),
+                        player, decision: decisions[s].clone(), action: key.clone(), class: r.class.clone(), by: r.by.clone(), frequency: round(f, 4), overall: round(all, 4), diff: round(diff, 4),
                         flops: r.flops, text,
                     },
                 ));
@@ -620,11 +616,11 @@ fn flop_level(a: &Args) -> Result<(Value, String), String> {
         out["flop_rows"] = json!(points
             .iter()
             .map(|p| {
-                let m = |s: usize| p.sides[s].as_ref().map(|(l, _)| l.iter().map(|(k, f)| (k.clone(), r4(*f))).collect::<Named<_>>());
+                let m = |s: usize| p.sides[s].as_ref().map(|(l, _)| l.iter().map(|(k, f)| (k.clone(), round(*f, 4))).collect::<Named<_>>());
                 let two = |f: &dyn Fn(&Vals) -> Option<f64>| p.vals.as_ref().map(|(v, _)| Two { oop: f(&v[0]), ip: f(&v[1]) });
                 json!({"flop": p.flop, "weight": p.vals.as_ref().map_or(1.0, |x| x.1),
                        "classes": p.classes.iter().filter(|c| !c.1.contains('+')).map(|c| c.0.clone()).collect::<Vec<_>>(),
-                       "oop": m(0), "ip": m(1), "ev": two(&|x| r4(x.ev)), "eq": two(&|x| r4(x.eq)), "eqr": two(&|x| x.eqr.and_then(r4))})
+                       "oop": m(0), "ip": m(1), "ev": two(&|x| round(x.ev, 4)), "eq": two(&|x| round(x.eq, 4)), "eqr": two(&|x| x.eqr.and_then(|x| round(x, 4)))})
             })
             .collect::<Vec<_>>());
     }
@@ -904,7 +900,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
             narrow.push(flop.clone());
         }
         flops_out.push(Read {
-            flop: flop.clone(), weight: *weight, cards: pts.len(), skipped, skip_reason: why, exploitability_pct: exploitability_pct.and_then(r4), worst_gain, weaker_side,
+            flop: flop.clone(), weight: *weight, cards: pts.len(), skipped, skip_reason: why, exploitability_pct: exploitability_pct.and_then(|x| round(x, 4)), worst_gain, weaker_side,
             device: run.device, cfr_variant: run.cfr_variant,
         });
         all.extend(pts);
@@ -1148,14 +1144,14 @@ mod tests {
         // (0.2 x 1 + 0.8 x 3) / 4
         assert_eq!(x["oop"]["b50"], json!(0.65));
         assert_eq!(x["oop"]["bet"], json!(0.65));
-        assert_eq!(x["share"], json!(r4(4.0 / 6.0)));
+        assert_eq!(x["share"], json!(round(4.0 / 6.0, 4)));
         // EQR: (1 x 0.5 x 10 x 0.8 + 3 x 0.25 x 10 x 0.8) / (1 x 0.5 x 10 + 3 x 0.25 x 10) = 0.8
         assert_eq!(x["eqr"]["oop"], json!(0.8));
         assert_eq!(x["eq"]["oop"], json!((0.5 + 0.75) / 4.0));
         assert!(x["ip"].is_null());
         assert_eq!(all["flops"], 3);
         let eqr_all = (0.5 * 0.8 + 3.0 * 0.25 * 0.8 + 2.0 * 0.6 * 1.0) / (0.5 + 0.75 + 1.2);
-        assert_eq!(all["eqr"]["oop"], json!(r4(eqr_all)));
+        assert_eq!(all["eqr"]["oop"], json!(round(eqr_all, 4)));
     }
 
     #[test]

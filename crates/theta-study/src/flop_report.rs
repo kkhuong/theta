@@ -103,7 +103,7 @@ pub struct First {
     pub ev: Option<f64>,
     /// At the root (theta_postflop::eqr; nothing invested yet: EV / (EQ x pot)).
     pub eqr: Option<f64>,
-    pub actions: Vec<Taken>,
+    pub actions: Vec<TakenOnFlop>,
     pub by_class: Option<Vec<ClassTaken>>,
     pub why: Option<Why>,
 }
@@ -114,7 +114,7 @@ pub struct AfterCheck {
     pub equity: Option<f64>,
     pub ev: Option<f64>,
     pub eqr: Option<f64>,
-    pub actions_after_check: Option<Vec<Taken>>,
+    pub actions_after_check: Option<Vec<TakenOnFlop>>,
     pub by_class_after_check: Option<Vec<ClassTaken>>,
     pub why_after_check: Option<Why>,
 }
@@ -125,7 +125,7 @@ pub struct Side<'a> {
     pub equity: Option<f64>,
     pub ev: Option<f64>,
     pub eqr: Option<f64>,
-    pub actions: &'a [Taken],
+    pub actions: &'a [TakenOnFlop],
     pub by_class: &'a [ClassTaken],
     pub why: Option<&'a Why>,
 }
@@ -145,15 +145,15 @@ impl Row {
 
 /// An action by a name that is the same on every flop: "check", "bet 33", "allin" ...
 #[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Taken {
+pub struct TakenOnFlop {
     pub key: String,
     pub label: String,
     pub frequency: Option<f64>,
     pub ev: Option<f64>,
 }
 
-impl Taken {
-    fn of(a: &action::Taken) -> Taken {
+impl TakenOnFlop {
+    fn of(a: &action::Taken) -> TakenOnFlop {
         let key = a.action.key();
         let label = match key.split_once(' ') {
             Some(("bet", size)) => format!("Bet {size}%"),
@@ -161,11 +161,11 @@ impl Taken {
             None if a.action.is_allin() => "All-in".into(),
             None => a.action.label.split(' ').next().unwrap_or_default().into(),
         };
-        Taken { key, label, frequency: round(a.frequency.unwrap_or(0.0), 4), ev: a.ev.flatten().and_then(|x| round(x, 3)) }
+        TakenOnFlop { key, label, frequency: round(a.frequency.unwrap_or(0.0), 4), ev: a.ev.flatten().and_then(|x| round(x, 3)) }
     }
 
-    pub(crate) fn all(node: &Node) -> Vec<Taken> {
-        node.actions.iter().map(Taken::of).collect()
+    pub(crate) fn all(node: &Node) -> Vec<TakenOnFlop> {
+        node.actions.iter().map(TakenOnFlop::of).collect()
     }
 }
 
@@ -287,7 +287,7 @@ pub struct WhyKind {
 }
 
 /// How often `key` is taken, of a list of actions; 0 where it is none of them.
-pub(crate) fn taken(list: &[Taken], key: &str) -> f64 {
+pub(crate) fn taken(list: &[TakenOnFlop], key: &str) -> f64 {
     list.iter().find(|a| a.key == key).and_then(|a| a.frequency).unwrap_or(0.0)
 }
 
@@ -498,7 +498,12 @@ struct Equity {
 
 impl OfTheSpot {
     pub fn of(spot: &Value) -> Result<OfTheSpot, String> {
-        crate::parse(spot)
+        theta_runtime::words::part(spot).map_err(|e| format!("spot.{e}"))
+    }
+
+    /// What its solves stop by, as the spots' own answers say it: Pio's algorithms by the average.
+    pub fn stops_by(&self) -> Rule {
+        if self.thetas() { self.accuracy_of.unwrap_or_default() } else { Rule::Average }
     }
 
     /// Theta's own kernel.
@@ -553,11 +558,25 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    /// null is the default as nothing said is, and a wrong part of the spot is named.
+    #[test]
+    fn what_a_reports_solves_stop_by() {
+        let of = |spot: Value| OfTheSpot::of(&spot).unwrap().stops_by();
+        for (rule, want) in [(json!(null), Rule::default()), (json!(Rule::Worst), Rule::Worst), (json!(Rule::Average), Rule::Average)] {
+            assert_eq!(of(json!({"accuracy_of": rule})), want);
+            assert_eq!(of(json!({"accuracy_of": rule, "algorithm": "pio_cfr"})), Rule::Average);
+        }
+        assert_eq!(of(json!({})), Rule::default());
+        let refused = OfTheSpot::of(&json!({"equity": "chip_ev"})).err().unwrap();
+        assert!(refused.starts_with("spot.equity: "), "{refused}");
+    }
 
     /// A row is read back as it was written; a name misspelled is refused with its own, not a flop without actions or weight.
     #[test]
     fn a_row_with_a_wrong_name_is_refused() {
-        let actions = vec![Taken { key: "check".into(), label: "Check".into(), frequency: Some(1.0), ev: None }];
+        let actions = vec![TakenOnFlop { key: "check".into(), label: "Check".into(), frequency: Some(1.0), ev: None }];
         let row = Row { flop: "Kh7d2c".into(), weight: 3.0, oop: First { actions, ..First::default() }, root_movement_pp: Some(None), ..Row::default() };
         let said = serde_json::json!(row);
         assert_eq!(serde_json::json!(Row::deserialize(&said).unwrap()), said);

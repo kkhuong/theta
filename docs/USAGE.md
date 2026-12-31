@@ -343,7 +343,7 @@ table look 3 hands ahead, 5 to 7 players 2, more players 1. To change it: `"dept
 solve; `"depth_rules": "2,4,3;5,7,2;2,10,1"` (CLI `--fgs "2,4,3;5,7,2;2,10,1"`) takes your own rules, each "min players,
 max players, depth", first match wins (no match: 1); in the app, the spot's Depth field, or Settings for your default rules. Deeper is
 slower: each hand ahead multiplies the work. Before 2026-12-24 a request without a depth used depth 1: give `"depth": 1`
-for those numbers. Files keep the depth they were solved with, older ones too. Three-way all-ins are followed up only while the depth is below `depth_3way` (default 1, as in HRC).
+for those numbers. Files name the depth they were solved with; one that does not (an earlier Theta wrote it) is refused. Three-way all-ins are followed up only while the depth is below `depth_3way` (default 1, as in HRC).
 A future hand has at most three players all-in: when the blinds and the ante put more in, the all-in blinds keep their places and a player the
 ante put all-in is left out and loses it. After a bust-out the blinds move by the dead button rule, or `moving_button`; nobody posts the big
 blind twice in a row. A postflop solve needs to know who sits where for FGS (§9, "The seating").
@@ -1111,7 +1111,7 @@ one call:
   min" (`kind: "about"`: the pace, seconds per flop, of the newest report of the same spot times the flops asked for)
   or "Takes roughly" (`"roughly"`: the newest report of any spot); nothing (`kind: null`) before the first report.
   Reports answered from the cache do not count. The waiting reports and the paces are kept in `report_queue.json` in
-  the solve cache's directory (`THETA_REPORT_QUEUE`: another file or `off`), so a restart picks the queue up again.
+  the solve cache's directory (`THETA_REPORT_QUEUE`: another file or `off`), so a restart picks the queue up again. An entry of the file that cannot be read is left out: `add` and `list` say so (`warnings`), and the file as it was is kept beside it (`report_queue.unreadable-1.json`).
 
     theta --json call report_queue '{"action":"add","args":{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","standard_sizes":true}}'
     theta --json call report_queue '{"action":"list"}'
