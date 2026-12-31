@@ -269,8 +269,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     meta["game"] = named(game, &caller);
     meta["settings"] = Caller::taken_out(settings.clone());
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
-    let more = caller.summary;
-    let summary = serde_json::to_vec(&stored::summary(&meta, &more)).map_err(|e| e.to_string())?;
+    let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary)).map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| e.to_string();
     let mut offset = stored::header::begin(&mut w, &summary)?;
     let mut table = Vec::new();

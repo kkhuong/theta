@@ -15,7 +15,7 @@ use crate::hands::{combos, NUM_COMBOS};
 use std::io::Read;
 
 /// What the meta says.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct BucketsInfo {
     pub name: String,
     pub street: usize,
@@ -48,12 +48,13 @@ pub fn to_bytes(info: &BucketsInfo, table: &[i16], level: i32) -> Result<Vec<u8>
             }
         }
     }
-    let meta = serde_json::json!({
-        "name": info.name, "street": info.street, "buckets": info.buckets, "id": info.id,
-        "boards": boards.len(), "per_board": per_board(info.street),
-        "about": "bucket per unblocked combo of every canonical board; id = SHA-256 of HRC's 16-bit layout",
-    });
-    let mut file = Container::new(KIND_BUCKETS, meta);
+    let words = Words {
+        info: info.clone(),
+        boards: boards.len(),
+        per_board: per_board(info.street),
+        about: "bucket per unblocked combo of every canonical board; id = SHA-256 of HRC's 16-bit layout".into(),
+    };
+    let mut file = Container::new(KIND_BUCKETS, serde_json::json!(words));
     // 16-bit, as HRC lays them out: zstd compresses it better than bit-packing or byte planes
     // (`theta-data abs-bench`); the reader also takes bit-packed data.
     let section = Section::build(b"BKTS", FILTER_NONE, 2, count, &raw, level);
@@ -70,13 +71,18 @@ fn info_of(file: &Container) -> Result<BucketsInfo, String> {
     if file.kind != super::KIND_BUCKETS {
         return Err(format!("a theta data file of kind {}, not an abstraction", file.kind));
     }
-    let m = &file.meta;
-    Ok(BucketsInfo {
-        name: m["name"].as_str().unwrap_or_default().to_string(),
-        street: m["street"].as_u64().filter(|s| (1..=3).contains(s)).ok_or("the file has no street 1 to 3")? as usize,
-        buckets: m["buckets"].as_i64().unwrap_or(0) as i32,
-        id: m["id"].as_str().ok_or("the file has no id")?.to_string(),
-    })
+    let Words { info, .. } = theta_runtime::words::part(&file.meta)?;
+    if (1..=3).contains(&info.street) { Ok(info) } else { Err("the file has no street 1 to 3".into()) }
+}
+
+/// What the file of an abstraction says of it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Words {
+    #[serde(flatten)]
+    info: BucketsInfo,
+    boards: usize,
+    per_board: usize,
+    about: String,
 }
 
 /// Little-endian values of `width` bits (bit-packed) or `width` bytes (byte-aligned) from a stream.
