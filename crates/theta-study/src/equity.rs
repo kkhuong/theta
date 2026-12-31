@@ -160,14 +160,15 @@ pub fn name_fgs_depth(args: &mut Value) {
     }
 }
 
-/// The arguments kept in a postflop or report file, with the FGS depth it was solved with. Files name the depth since
-/// 2026-12-24 ([`name_fgs_depth`]); in an older one a missing depth is 1, and `depth_rules` was not followed postflop.
-pub fn saved_fgs_depth(args: &mut Value) {
-    let Some((equity, _)) = fgs_equity(args) else { return };
-    if equity.get("depth").is_none_or(Value::is_null) {
-        equity.insert("depth".into(), json!(1));
+/// Refuses the arguments of a file that do not name the FGS depth it was solved with, as every file does ([`name_fgs_depth`]): today's default would be a guess.
+pub fn saved_fgs_depth(args: &mut Value) -> Result<(), String> {
+    let named = |k: &str, equity: &serde_json::Map<String, Value>| equity.get(k).is_some_and(|v| !v.is_null());
+    match fgs_equity(args) {
+        Some((equity, _)) if !named("depth", equity) || named("depth_rules", equity) => {
+            Err(theta_runtime::fault::said::file_version(Some(false)).text("saved by an earlier Theta, before files named the FGS depth they were solved with: solve it again"))
+        }
+        _ => Ok(()),
     }
-    equity.remove("depth_rules");
 }
 
 #[derive(Deserialize)]

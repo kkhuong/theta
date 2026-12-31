@@ -81,7 +81,7 @@ fn title_of(r: &Report, path: &std::path::Path) -> String {
     if r.title.trim().is_empty() { stem(path) } else { r.title.clone() }
 }
 
-/// A report without paths and without the settings of the machine it was asked on, on its way into a file and out of an older one.
+/// A report without paths and without the settings of the machine it was asked on, on its way into a file and out of one, whoever wrote it.
 fn clean(r: &mut Report) {
     [&mut r.request, &mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(|v| {
         crate::inputs::without_paths(v);
@@ -226,7 +226,7 @@ pub fn save_report(args: &Value) -> Result<Output, String> {
 pub fn load_report(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;
     let (mut report, saved_at) = Report::read_file(&a.path)?;
-    crate::equity::saved_fgs_depth(&mut report.request);
+    crate::equity::saved_fgs_depth(&mut report.request)?;
     clean(&mut report);
     let title = title_of(&report, std::path::Path::new(&a.path));
     let flops = flop_count(&report.flop);

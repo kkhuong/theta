@@ -15,8 +15,6 @@ pub struct Run {
     pub total_iterations: u64,
     pub elapsed_ms: u64,
     pub target_exploitability_pct: f64,
-    /// (Of an answer from before the setting: the mean.)
-    #[serde(default = "before")]
     pub accuracy_of: Rule,
     pub converged: bool,
     /// Of an exact answer to a player model.
@@ -109,10 +107,6 @@ pub enum StoppedBy {
     /// The spike guard saw the last iterate back near its recent best.
     Recovered,
     Iterations,
-}
-
-fn before() -> Rule {
-    Rule::BEFORE
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -43,7 +43,7 @@ pub struct Weaker {
     pub seat: Option<String>,
 }
 
-/// Both null where a gain is not a number, and in an answer from before 2026-12-25.
+/// Both null where a gain is not a number.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 pub struct Sides {
     pub worst_gain: Option<Worst>,

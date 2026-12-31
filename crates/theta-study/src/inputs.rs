@@ -71,8 +71,8 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Takes every path out of a spot's or a report's arguments before they go into a file that others open, and out of an older file that has
-/// some (docs/reference/saves.md): wherever they stand, under the names arguments give them. What they named is in by now ([`resolve`]).
+/// Takes every path out of a spot's or a report's arguments before they go into a file that others open, and out of a file that has some, whoever
+/// wrote it (docs/reference/saves.md): wherever they stand, under the names arguments give them. What they named is in by now ([`resolve`]).
 pub fn without_paths(args: &mut Value) {
     match args {
         Value::Object(m) => {

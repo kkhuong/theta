@@ -1536,14 +1536,6 @@ impl serde::Serialize for SolveArgs {
     }
 }
 
-/// The settings of a saved spot, its arguments (`spot`) with the FGS depth it was solved with.
-fn saved_meta(mut meta: Value) -> Value {
-    if let Some(spot) = meta.get_mut("spot") {
-        crate::equity::saved_fgs_depth(spot);
-    }
-    meta
-}
-
 /// Iterates until the number the spot stops by ([`Spot::stops_by`]) is at most `accuracy`% of the pot, `max` more iterations are
 /// done, or the operation is cancelled. Reports progress between chunks.
 fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>, handle: Option<&str>) -> Result<Run, String> {
@@ -2596,11 +2588,12 @@ fn cfr_settings(path: &str) -> Result<Value, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(alone(&format!("its settings file {beside} is missing"), false)),
         Err(e) => return Err(said::file(&beside, &e).text(format!("{beside}: {e}"))),
     };
-    let meta: Value = serde_json::from_str(&text).map_err(|e| said::file_unreadable(&beside).text(format!("{beside}: {e}")))?;
+    let mut meta: Value = serde_json::from_str(&text).map_err(|e| said::file_unreadable(&beside).text(format!("{beside}: {e}")))?;
     if !meta["spot"].is_object() {
         return Err(alone(&format!("its settings file {beside} does not say how the spot was set up"), true));
     }
-    Ok(saved_meta(meta))
+    meta.get_mut("spot").map_or(Ok(()), crate::equity::saved_fgs_depth)?;
+    Ok(meta)
 }
 
 /// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
