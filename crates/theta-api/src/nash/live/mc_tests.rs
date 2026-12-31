@@ -611,7 +611,7 @@ fn the_status_says_how_a_run_went() {
     let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 1000, "seed": 3});
     let id = create(&hand).unwrap();
     wait(&id);
-    let args = json!({"iterations": 3000, "threads": 1, "target_ci": 1e9, "ci_interval": 1000, "steps": [{"lock": {"node": "[]", "action": 1, "range": "QQ+, ZZ"}}]});
+    let args = json!({"iterations": 3000, "threads": 1, "target_ci": 1e9, "ci_interval": 1000, "steps": [{"lock": {"node": "[]", "action": 1, "range": "AA, AA"}}]});
     let answer = run(&id, &args, true).unwrap().unwrap();
     let last = status(&id).unwrap()["last"].take();
     assert!(answer["result"]["ci"].is_number() && answer["result"]["range_warnings"][0]["warning"].is_string(), "{}", answer["result"]);
