@@ -1,5 +1,5 @@
 # crate, kind, lines at most (scripts/check-repeats.sh). They may only fall: --lower after a clean-up.
-theta-api lookup 282
+theta-api lookup 274
 theta-api word 334
 theta-cards word 3
 theta-check lookup 5
