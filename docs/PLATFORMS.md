@@ -185,7 +185,7 @@ Scripts (all in `scripts/`):
   each in three shards since 2026-12-18: cargo-nextest partitions of the fast-test suite, 100 minutes each, because
   the whole suite in one job passed 90 minutes on the 4-vCPU Windows and Intel macOS runners; shard 1 adds the
   doctests, check-docs, check-arch and the smoke test; every shard fails when its tests leave a file in the checkout),
-  `windows-first` (the tests that meet Windows itself, before the shards get to them),
+  `windows-first` (the tests that meet Windows itself, before the shards get to them; two parts that build only their programs),
   `theta-check` (the postflop-solver cross-check, Linux and macOS), `x86-v3` (Linux and Windows: the
   x86-64-v3 build's answers against the baseline's, the solver crates' tests on it, and `THETA_X86_LEVEL=auto` under `strace`),
   `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:
