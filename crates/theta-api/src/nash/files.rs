@@ -320,12 +320,8 @@ pub fn change_abstraction(a: AbstractionArgs) -> Result<Output, String> {
     if matches!(&argument, AbstractionArg::Named(name) if name == "classes") {
         return Err("a saved hand's abstraction can only be changed to one of HRC's precomputed ones".into());
     }
-    let (_, list) = super::abstraction_for(&argument)?.ok_or("no abstraction")?;
-    let entry = |street: usize| -> Result<(usize, String), String> {
-        let e = &list["abstractions"][street];
-        Ok((e["buckets"].as_u64().ok_or("no bucket count")? as usize, e["id"].as_str().ok_or("no id")?.to_string()))
-    };
-    let new = [entry(1)?, entry(2)?, entry(3)?];
+    let (_, groups) = super::abstraction_for(&argument)?.ok_or("no abstraction")?;
+    let new = groups.0.map(|(buckets, id)| (buckets as usize, id));
     let changed: Vec<bool> = (0..3).map(|i| current[i].1.as_deref() != Some(new[i].1.as_str())).collect();
     let reset = save.change_abstraction(&new)?;
     let after = values(&save);

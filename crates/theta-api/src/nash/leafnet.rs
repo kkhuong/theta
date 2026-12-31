@@ -71,14 +71,44 @@ pub(super) fn are_these(values: &FlopValues) -> bool {
     nets(&now).is_ok_and(|n| n == values.nets)
 }
 
-/// The net that valued a hand's flops, from its file's `engine.flopvalues`: None where no net did. Files from before 2026-12-26 do not name it:
-/// `leafnet_icm` tells.
-fn net_of(flopvalues: &Value) -> Option<&str> {
-    if flopvalues["type"] != "leafnet" || flopvalues["rounds"] == 0 {
-        return None;
+/// How a hand's flops were valued, as its file says it.
+#[derive(serde::Deserialize)]
+pub(super) struct Valued {
+    /// "leafnet", "realization" or "off".
+    #[serde(rename = "type")]
+    pub kind: String,
+    rounds: Option<usize>,
+    #[serde(default)]
+    settings: NetSettings,
+    net: Option<String>,
+    net_fingerprint: Option<String>,
+}
+
+#[derive(serde::Deserialize, Default)]
+struct NetSettings {
+    #[serde(default)]
+    leafnet_icm: bool,
+}
+
+impl Valued {
+    /// From HRC's words of the hand (`engine.flopvalues`, `realize::saved_model`), where there is no list. None: they say nothing of it.
+    pub fn by_hrcs_words(settings: &Value) -> Result<Option<Valued>, String> {
+        theta_runtime::words::part(&settings["engine"]["flopvalues"]).map_err(|e| format!("engine.flopvalues: {e}"))
     }
-    let by_setting = if flopvalues["settings"]["leafnet_icm"] == true { "tournament" } else { "chip" };
-    Some(flopvalues["net"].as_str().unwrap_or(by_setting))
+
+    fn of_the_list(v: &FlopValues) -> Valued {
+        let two = v.nets.as_ref().and_then(|n| n.of_two.as_ref());
+        Valued {
+            kind: v.kind.clone(), rounds: Some(v.rounds), settings: NetSettings { leafnet_icm: v.icm },
+            net: two.map(|n| n.name.clone()), net_fingerprint: two.map(|n| n.fingerprint.clone()),
+        }
+    }
+
+    /// The net that valued them: None where no net did. Files from before 2026-12-26 do not name it: `leafnet_icm` tells.
+    fn net(&self) -> Option<&str> {
+        let by_setting = if self.settings.leafnet_icm { "tournament" } else { "chip" };
+        (self.kind == "leafnet" && self.rounds != Some(0)).then(|| self.net.as_deref().unwrap_or(by_setting))
+    }
 }
 
 /// The payouts as the stored tests group them.
@@ -139,13 +169,12 @@ fn error_pct(net: &str, kind: Kind) -> f64 {
 }
 
 /// Whether the file's net is the one the figures were measured with. (A file that does not name it was solved with a shipped one, or says nothing.)
-fn measured(net: &str, flopvalues: &Value) -> bool {
-    let Some(file) = flopvalues["net_fingerprint"].as_str() else { return true };
-    leafnet::compiled_in(net).is_some_and(|shipped| shipped == file)
+fn measured(net: &str, fingerprint: Option<&str>) -> bool {
+    fingerprint.is_none_or(|file| leafnet::compiled_in(net) == Some(file))
 }
 
 /// What an answer warns of when a leaf net valued the hand's flops: how far the net is off, and what it was never tested with.
-fn warnings(net: &str, flopvalues: &Value, model: &EquityModel, players: usize) -> Vec<Value> {
+fn warnings(net: &str, fingerprint: Option<&str>, model: &EquityModel, players: usize) -> Vec<Value> {
     let said = |code: &str, message: String| json!({"code": code, "message": message});
     if let EquityModel::ChipEv { rake } = model {
         let raked = rake.as_ref().is_some_and(|r| r.fraction > 0.0 && r.cap > 0);
@@ -160,7 +189,7 @@ fn warnings(net: &str, flopvalues: &Value, model: &EquityModel, players: usize) 
     }
     let kind = kind_of(model, players);
     let off = |net| format!("{} % of the pot's prize money off", error_pct(net, kind));
-    let known = measured(net, flopvalues);
+    let known = measured(net, fingerprint);
     let mut out = vec![];
     if net == "chip" {
         let text = match known {
@@ -194,14 +223,13 @@ fn warnings(net: &str, flopvalues: &Value, model: &EquityModel, players: usize) 
 /// Names the net in an answer (`leaf_net`) and adds its warnings; `settings`: the hand's file's.
 pub(super) fn describe(settings: &Value, model: &EquityModel, players: usize, value: &mut Value, text: &mut String) {
     // A .theta file's own list; HRC's words where there is no list.
-    let listed = theta_save::inputs::Inputs::among(settings).ok().flatten().map(|l| l.flop_values().map_or(Value::Null, |v| {
-        let two = v.nets.as_ref().and_then(|n| n.of_two.as_ref());
-        json!({"type": v.kind, "rounds": v.rounds, "settings": {"leafnet_icm": v.icm}, "net": two.map(|n| &n.name), "net_fingerprint": two.map(|n| &n.fingerprint)})
-    }));
-    let flopvalues = listed.as_ref().unwrap_or(&settings["engine"]["flopvalues"]);
-    let Some(net) = net_of(flopvalues) else { return };
+    let valued = match theta_save::inputs::Inputs::among(settings).ok().flatten() {
+        Some(list) => list.flop_values().map(Valued::of_the_list),
+        None => Valued::by_hrcs_words(settings).ok().flatten(),
+    };
+    let Some((net, valued)) = valued.as_ref().and_then(|v| Some((v.net()?, v))) else { return };
     value["leaf_net"] = json!(net);
-    let said = warnings(net, flopvalues, model, players);
+    let said = warnings(net, valued.net_fingerprint.as_deref(), model, players);
     for w in &said {
         text.push_str(&format!("warning: {}\n", w["message"].as_str().unwrap_or_default()));
     }
@@ -255,21 +283,24 @@ mod tests {
     /// Files from before the net was named: their setting tells, and no rounds is no net.
     #[test]
     fn old_files_tell_their_net() {
+        let said = |words: Value| Valued::by_hrcs_words(&json!({"engine": {"flopvalues": words}}));
+        let net = |words: Value| said(words).unwrap().and_then(|v| v.net().map(String::from));
         let file = |settings: Value, rounds: u32| json!({"type": "leafnet", "rounds": rounds, "settings": settings});
-        assert_eq!(net_of(&file(json!({"leafnet": true}), 2)), Some("chip"));
-        assert_eq!(net_of(&file(json!({"leafnet": true, "leafnet_icm": true}), 2)), Some("tournament"));
-        assert_eq!(net_of(&file(json!({"leafnet": true}), 0)), None);
-        assert_eq!(net_of(&json!({"type": "realization", "rounds": 2})), None);
-        assert_eq!(net_of(&Value::Null), None);
+        assert_eq!(net(file(json!({"leafnet": true}), 2)).as_deref(), Some("chip"));
+        assert_eq!(net(file(json!({"leafnet": true, "leafnet_icm": true}), 2)).as_deref(), Some("tournament"));
+        assert_eq!(net(file(json!({"leafnet": true}), 0)), None);
+        assert_eq!(net(json!({"type": "realization", "rounds": 2})), None);
+        assert_eq!(net(Value::Null), None);
+        assert!(said(json!({"typ": "leafnet"})).is_err_and(|e| e.contains("missing field `type`")));
     }
 
     /// The figures are the shipped nets': another net in the file has none.
     #[test]
     fn another_net_has_no_figures() {
-        let say = |net: &str, print: Value| warnings(net, &json!({"net_fingerprint": print}), &icm(&[50.0, 50.0]), 3)[0]["message"].as_str().unwrap().to_string();
+        let say = |net: &str, print: &str| warnings(net, Some(print), &icm(&[50.0, 50.0]), 3)[0]["message"].as_str().unwrap().to_string();
         for net in ["tournament", "icm", "chip"] {
-            assert!(say(net, json!(leafnet::compiled_in(net).unwrap())).contains(&format!("{} %", error_pct(net, Kind::Satellite))), "{net}");
-            assert!(say(net, json!("other")).contains("not measured"), "{net}");
+            assert!(say(net, leafnet::compiled_in(net).unwrap()).contains(&format!("{} %", error_pct(net, Kind::Satellite))), "{net}");
+            assert!(say(net, "other").contains("not measured"), "{net}");
         }
     }
 }

@@ -27,6 +27,9 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 /// HRC's message for a hand whose tree was built by a script.
+mod hrc;
+use hrc::OfHrc;
+
 const SCRIPTED: &str = "The selected hand was built with a script.\n\nThe bet sizing setup can not be restored from this \
                         file, please manually configure bet sizing.";
 /// ... and for a file without `treeconfig`.
@@ -294,11 +297,11 @@ fn normalised(value: &Value, key: &str) -> Result<Value, String> {
 /// The arguments of one configuration: the type and every setting of its
 /// schema, from `settings` (names in upper case) or else the default, which
 /// is what HRC's script leaves it at.
-fn configuration(properties: &Map<String, Value>, kind: &str, settings: Option<&Value>) -> Result<Value, String> {
+fn configuration(properties: &Map<String, Value>, kind: &str, settings: Option<&Map<String, Value>>) -> Result<Value, String> {
     let mut out = Map::new();
     out.insert("type".into(), json!(kind));
     for (key, property) in properties.iter().filter(|(key, _)| *key != "type") {
-        let given = settings.and_then(|s| s.get(key.to_uppercase()));
+        let given = settings.and_then(|s| s.get(&key.to_uppercase()));
         // The bet caps (port only) are left out where the file has none.
         if given.is_none() && super::caps::KEYS.contains(&key.as_str()) {
             continue;
@@ -312,12 +315,12 @@ fn configuration(properties: &Map<String, Value>, kind: &str, settings: Option<&
 
 /// `tree` and `postflop` of the `nash` operation from a `treeconfig`, and
 /// what could not be restored (HRC's messages).
-fn tree_arguments(settings: &Value, monte_carlo: bool, out: &mut Map<String, Value>, notes: &mut Vec<String>) -> Result<bool, String> {
-    let Some(config) = settings.get("treeconfig").filter(|c| !c.is_null()) else {
+fn tree_arguments(settings: &OfHrc, monte_carlo: bool, out: &mut Map<String, Value>, notes: &mut Vec<String>) -> Result<bool, String> {
+    let Some(config) = &settings.treeconfig else {
         notes.push(OLDER.to_string());
         return Ok(false);
     };
-    match config["mode"].as_str() {
+    match config.mode.as_deref() {
         Some("basic") => {
             out.insert("tree".into(), json!({"type": "push_fold"}));
             return Ok(true);
@@ -330,8 +333,8 @@ fn tree_arguments(settings: &Value, monte_carlo: bool, out: &mut Map<String, Val
         other => return Err(format!("treeconfig has the unknown mode {other:?}")),
     }
     let (tree, postflop) = (tree_schema(), postflop_schema());
-    if let Some(preflop) = config.get("preflop").filter(|p| !p.is_null()) {
-        let kind = match preflop["id"].as_str() {
+    if let Some(preflop) = &config.preflop {
+        let kind = match preflop.id.as_deref() {
             Some("preflop.settings.simple") => Some("simple"),
             Some("preflop.settings.general") => Some("general"),
             // HRC keeps the configuration its page had.
@@ -340,13 +343,13 @@ fn tree_arguments(settings: &Value, monte_carlo: bool, out: &mut Map<String, Val
         match kind {
             Some(kind) => {
                 let properties = variant(&tree, kind).expect("a tree variant");
-                out.insert("tree".into(), configuration(properties, kind, preflop.get("settings"))?);
+                out.insert("tree".into(), configuration(properties, kind, preflop.settings.as_ref())?);
             }
-            None => notes.push(format!("unknown preflop configuration {}; the tree is left at its default", preflop["id"])),
+            None => notes.push(format!("unknown preflop configuration {}; the tree is left at its default", json!(preflop.id))),
         }
     }
-    if let Some(after) = config.get("postflop").filter(|p| !p.is_null()) {
-        let kind = match after["id"].as_str() {
+    if let Some(after) = &config.postflop {
+        let kind = match after.id.as_deref() {
             Some("postflop.settings.off") => Some("off"),
             Some("postflop.settings.simple") => Some("basic"),
             Some("postflop.settings.general") => Some("general"),
@@ -363,9 +366,9 @@ fn tree_arguments(settings: &Value, monte_carlo: bool, out: &mut Map<String, Val
             }
             Some(kind) => {
                 let properties = variant(&postflop, kind).expect("a postflop variant");
-                out.insert("postflop".into(), configuration(properties, kind, after.get("settings"))?);
+                out.insert("postflop".into(), configuration(properties, kind, after.settings.as_ref())?);
             }
-            None => notes.push(format!("unknown postflop configuration {}; postflop is left at its default", after["id"])),
+            None => notes.push(format!("unknown postflop configuration {}; postflop is left at its default", json!(after.id))),
         }
     }
     Ok(true)
@@ -462,21 +465,16 @@ fn subtree_arguments(settings: &Value, board: &str, ranges: Value) -> Result<Val
 }
 
 /// The `abstraction` argument that names the abstractions of the settings.
-fn abstraction_argument(settings: &Value) -> Option<String> {
-    let list = settings["engine"]["configuration"]["abstractions"].as_array()?;
-    let subtree = settings.get("subtree").is_some_and(|s| !s.is_null());
+fn abstraction_argument(settings: &OfHrc) -> Option<String> {
+    let list = &settings.engine.configuration.as_ref()?.abstractions;
     let mut names = Vec::new();
     for street in 1..=3 {
-        let entry = list.iter().find(|e| e["street"] == street)?;
-        let buckets = entry["buckets"].as_i64()?;
-        names.push(if !subtree {
-            buckets.to_string()
-        } else if buckets == 0 {
-            "off".to_string()
-        } else if buckets > 0 {
-            "ir".to_string()
-        } else {
-            entry["id"].as_str()?.to_string()
+        let entry = list.iter().find(|e| e.street == street)?;
+        names.push(match entry.buckets {
+            buckets if settings.subtree.is_none() => buckets.to_string(),
+            0 => "off".to_string(),
+            1.. => "ir".to_string(),
+            _ => entry.id.clone()?,
         });
     }
     Some(names.join(","))
@@ -534,25 +532,24 @@ fn arguments_without_the_grain(settings: &Value) -> Result<(Value, Vec<String>, 
         return Ok((Value::Object(out), notes, restored));
     }
     // `TreeMode.a(JsonObject)`: anything but "montecarlo" is the enumerated engine, three to a pot.
-    let engine = &settings["engine"];
-    let monte_carlo = engine["type"] == "montecarlo";
+    let hrc = OfHrc::read(settings)?;
+    let monte_carlo = hrc.engine.kind.as_deref() == Some("montecarlo");
     out.insert("engine".into(), json!(if monte_carlo { "monte_carlo" } else { "enumerated" }));
     if monte_carlo {
-        if let Some(max) = engine["maxactive"].as_u64() {
+        if let Some(max) = hrc.engine.maxactive {
             out.insert("max_active".into(), json!(max));
         }
     }
-    let restored = tree_arguments(settings, monte_carlo, &mut out, &mut notes)?;
-    let subtree = settings.get("subtree").filter(|s| !s.is_null());
+    let restored = tree_arguments(&hrc, monte_carlo, &mut out, &mut notes)?;
     let postflop_on = out.get("postflop").is_some_and(|p| p["type"] != "off");
-    if monte_carlo && (postflop_on || subtree.is_some()) {
-        if let Some(abstraction) = abstraction_argument(settings) {
+    if monte_carlo && (postflop_on || hrc.subtree.is_some()) {
+        if let Some(abstraction) = abstraction_argument(&hrc) {
             out.insert("abstraction".into(), json!(abstraction));
         }
     }
-    if let Some(subtree) = subtree {
-        let ranges = (0..setup.players()).map(|p| subtree["players"][p.to_string()]["range"].as_str().map_or(Value::Null, |r| json!(r))).collect();
-        match subtree["board"].as_str().ok_or("the subtree has no board".to_string()).and_then(|board| subtree_arguments(settings, board, ranges)) {
+    if let Some(subtree) = &hrc.subtree {
+        let ranges = (0..setup.players()).map(|p| json!(subtree.players.get(&p.to_string()).and_then(|p| p.range.as_ref()))).collect();
+        match subtree.board.as_ref().ok_or("the subtree has no board".to_string()).and_then(|board| subtree_arguments(settings, board, ranges)) {
             Ok(arguments) => {
                 out.insert("subtree".into(), arguments);
                 notes.push(FROM_A_LATER_STREET.to_string());
@@ -614,10 +611,11 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
         return Ok(false);
     }
     if matches!(before, Before::Hrc {}) {
-        if let Some(abstraction) = abstraction_argument(settings) {
+        let hrc = OfHrc::read(settings)?;
+        if let Some(abstraction) = abstraction_argument(&hrc) {
             out.insert("abstraction".into(), json!(abstraction));
         }
-        return tree_arguments(settings, monte_carlo, out, notes);
+        return tree_arguments(&hrc, monte_carlo, out, notes);
     }
     let capped = |rules: Value, caps: &Caps, prefix: &str| {
         let Value::Object(mut rules) = rules else { return rules };
@@ -724,8 +722,8 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
     settings["engine"] = if monte_carlo {
         let mut engine = json!({"type": "montecarlo", "maxactive": a.max_active.unwrap_or(players)});
         if postflop != PostflopRules::Off && a.subtree.is_none() {
-            if let Some((_, configuration)) = super::abstraction_for(&a.abstraction)? {
-                engine["configuration"] = configuration;
+            if let Some((_, groups)) = super::abstraction_for(&a.abstraction)? {
+                engine["configuration"] = groups.configuration();
             }
         }
         engine
