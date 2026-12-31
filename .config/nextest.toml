@@ -68,7 +68,7 @@ path = "junit.xml"
 # these tests again with the rest. Solver arithmetic is not here: the shards have it. Add a test here when it fails on Windows only.
 [profile.windows-first]
 default-filter = """
-package(theta-update) | package(theta-ledger) | package(theta-runtime) | package(theta-library) | package(theta-save) | package(theta-hrc)
+package(theta-update) | package(theta-runtime) | package(theta-library) | package(theta-save) | package(theta-hrc)
 | (package(theta-history) & test(/vault/))
 | (package(theta-cli) & binary(golden_cli))
 | (package(theta-server) & (kind(lib) | binary(update) | binary(http) | binary(confine) | binary(mcp)))

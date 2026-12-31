@@ -202,7 +202,7 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
             continue;
         }
         // The GPU alone is not raced: both users of these classes run a GPU choice as a GPU worker beside the CPU ones
-        // (the rounds' worker queue; leafnet_data's process worker 0), so `workers` is what a GPU choice would run
+        // (the rounds' worker queue), so `workers` is what a GPU choice would run
         // (measure_flop_paths below times the GPU alone too). A third less calibration time.
         let names = ["cpu", "workers"];
         // Warm-up (Metal pipelines, tables); a path that fails is not measured.

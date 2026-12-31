@@ -1,7 +1,7 @@
 # Leaf-net data fleet
 
 Machines that make leaf-net training records (theta's learned flop values, `theta_preflop::realize::leafnet`) with
-no collisions, into one Hugging Face dataset, with a fleet page. Commands: docs/USAGE.md section 21. Code:
+no collisions, into one Hugging Face dataset, with a fleet page. Commands: docs/USAGE.md section 20. Code:
 crates/theta-api/src/datagen/, scripts/datagen/, scripts/gpu-cloud/datagen_pod.sh, datagen/space/ (the fleet page), .github/workflows/fleet-resolve.yml.
 Ideas from GTOpen's tools/cloud-datagen (Apache-2.0; blocks of 2^24 numbers per contributor, slot stride, skip and
 resume, STOP files), re-implemented in theta's own design.
@@ -226,7 +226,7 @@ by their version, in words.
 
 ## What the nets read, and what another net could
 
-The nets that ship were taught by the older tools (`leafnet_data` and its kin, "To remove" below), whose trees had no smallest bet and no smallest raise.
+The nets that ship were taught by the older tools (removed on 2026-12-31: docs/reference/leafnet.md), whose trees had no smallest bet and no smallest raise.
 Records of these recipes have both.
 
 The three nets use, per player and hand class: the class values and weights of both ranges on the board; the stack to pot
@@ -353,17 +353,11 @@ A portable binary cached by solver id; the Colab notebook; the scheduled 1 % re-
 
 ## To remove
 
-The old generator. Its lines are refused by the trainers and by `theta datagen`; nothing here uses it. It stays until the refactor plan
-is approved, because the evaluators may still be wanted for the satellite work.
+What is left of the generator before this one (the rest went on 2026-12-31). Nothing here uses it; it stays because the satellite work
+(paused) may still want the evaluators.
 
 | What | Lines | Who uses it | In its place |
 |---|---|---|---|
-| crates/theta-api/examples/leafnet_data.rs | 376 | nobody; docs/reference/leafnet.md describes it | `theta datagen worker`, then `export` |
-| crates/theta-api/examples/leafnet3_data.rs | 332 | nobody | the same with a three-player recipe |
-| crates/theta-api/examples/leafnet_fast_bench.rs | 188 | nobody | nothing: its measurement is in results/leafnet_fast_2026-12-21 |
-| crates/theta-api/examples/leafnet_spots/ | 643 | the three above, leafnet_icm_eval | int-v1 to int-v4 |
-| crates/theta-api/examples/leafnet_icm_eval.rs | 189 | the satellite work (paused) | a held-out recipe and `pilot-targets` |
-| crates/theta-api/examples/leafnet_situations_eval.rs | 90 | the satellite work (paused) | the same |
-| scripts/leafnet_preflight.sn, scripts/test_leafnet_preflight.sn | 261, 161 | runs of the above | `theta datagen validate` |
-| crates/theta-ledger/ | 2662 | leafnet_data and leafnet_spots alone | blocks and slots |
-| `solve_flop_evs_gen`, `GenSolve`'s seed and subs (theta-postflop realize.rs) | part of a file | leafnet_data, leafnet_fast_bench | nothing |
+| crates/theta-api/examples/leafnet_icm_eval.rs | 191 | the satellite work (paused) | a held-out recipe and `pilot-targets` |
+| crates/theta-api/examples/leafnet_spots/ | 204 | leafnet_icm_eval; tests/label_version.rs, leafnet_tally.rs and truth_reuse.rs | int-v1 to int-v4 |
+| crates/theta-api/examples/leafnet_situations_eval.rs | 92 | the satellite work (paused) | the same |

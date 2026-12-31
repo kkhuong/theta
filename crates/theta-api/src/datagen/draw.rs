@@ -4,7 +4,7 @@
 //! in 1/10,000, the stack-to-pot ratio in hundredths, stacks in hundredths of a big blind, payouts as integer
 //! weights. The solver converts them to f64 with one division each (IEEE, the same on every chip).
 //!
-//! The shapes follow the old generator's (examples/leafnet_spots): ranges 6-65 % wide from the
+//! The shapes follow the generator's before it (removed on 2026-12-31): ranges 6-65 % wide from the
 //! top of a frozen strength order, sometimes capped, a mixed last tenth, noisy weights; a log-uniform SPR; a flop
 //! class by weight; and, for tournament mixes, a final table, its bubble, a satellite or winner-take-all.
 //!

@@ -12,7 +12,7 @@
 //! - [`name_problem`]: why a name from a person cannot be a file name on Windows. `a:b.txt` is the worst: Windows
 //!   writes a hidden stream of the file `a` and reports success. [`portable_name`] makes one it accepts.
 //!
-//! `scripts/check-windows.sh` finds `fs::rename` elsewhere (theta-update and theta-ledger use no theta crate).
+//! `scripts/check-windows.sh` finds `fs::rename` elsewhere (theta-update uses no theta crate).
 
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};

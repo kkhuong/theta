@@ -35,10 +35,10 @@ hundred solved spots already give ~10^5 rows, and the net is ~5k weights. GTOpen
 caller's flats (v4 prices the caller ~1 % of the pot higher than v3; calls of a small 3-bet 28.6 % vs 23-26 % in exact
 solves); theta's bias is measured below the same way (mean net minus truth over each player's range).
 
-## Training data (`examples/leafnet_data.rs`)
+## Training data
 
-**Old generator: its lines are refused by the trainers; use `theta datagen` ([datagen/README.md](../../datagen/README.md)).** The nets of today were
-trained on them; the text stays as their record.
+New data comes from `theta datagen` ([datagen/README.md](../../datagen/README.md)); the trainers read nothing else. The nets of today were taught by a
+tool removed on 2026-12-31 (`leafnet_data`, three players `leafnet3_data`; last in commit ffd8b1a9). This is what it made:
 
 Random 2-way spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with realization's
 default tree and accuracy (flop 33 %, turn 75 %, river check / all-in, all-in the only raise, cap 2, 2 % of the pot or
@@ -49,44 +49,14 @@ spot: the targets are noisy (a single flop's value of a class varies by ~0.24 po
 flops, which is what a preflop solve needs. Rows are weighted by the class's weight on the board plus 0.02, so classes
 outside a range (the floor) are still learned: their values decide whether a preflop solve brings them in.
 
-The generator is resumable (it counts the lines of its output and goes on), waits while `theta tune` runs or while swap
-grows (256 MB in a minute), sleeps while a file `PAUSE` sits beside its output, stops at `LEAFNET_STOP_AT` (unix
-seconds) and uses `THETA_THREADS` threads; `LEAFNET_TARGET`, `LEAFNET_MAXIT`, `LEAFNET_SPR_MAX` trade accuracy for
-speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` split the spots over processes,
-`LEAFNET_OFFSET` starts at another spot number. `LEDGER=path` (or `LEDGER_RANGE=a..b` on a pod) takes the spot numbers from the shared
-spot ledger instead (several machines, no duplicates or gaps, crashed workers reclaimed: docs/USAGE.md section 20). The trainer takes several files (comma-separated) and
-`LEAFNET_FRACTION` for a learning curve:
+The shipped file was trained with these settings (its lines are of the old form, which `leafnet_train` refuses now). The trainer takes several
+files (comma-separated), `LEAFNET_FRACTION` for a learning curve and `LEAFNET_EVAL_ONLY` files whose spots only measure:
 
-    THETA_THREADS=6 LEAFNET_TARGET=3 LEAFNET_MAXIT=40 LEAFNET_SPR_MAX=8 LEAFNET_OFFSET=1000000 \
-      cargo run --release -p theta-api --example leafnet_data -- results/leafnet_2026-12-14/data_v2.jsonl 20000
     cargo run --release -p theta-preflop --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl crates/theta-preflop/data/leafnet.tdat 40 5 48   # the shipped file's settings
     cargo run --release -p theta-preflop --example leafnet_eval -- results/referee_bb_vs_co_20bb/ranges.json octopi results/realize2_2026-12-14/perflop_octopi_default.json
 
-### Opt-in: warm starts, check cadence and turn-subgame samples
-
-`leafnet_data` has three opt-in switches (`spots::Gen` in `examples/leafnet_spots/mod.rs`; measured in
-`results/leafnet_fast_2026-12-21/README.md`). **None of them paid, so they stay off**: warm starts needed more
-iterations than cold solves (their label bias was not settled), a finer check cadence saved iterations but no CPU, and
-subgame samples did not lower the net's held-out error. None of them changes the stop rule: a solve still runs until its own
-exploitability, measured exactly on its own game, is within `LEAFNET_TARGET` or `LEAFNET_MAXIT` iterations have run.
-
-- `LEAFNET_WARM=strategy` (or `regrets`, `as-regrets`): each solve starts from the last solve on the same flop, mapped onto its own
-  tree by `theta_postflop::warm::transfer_from_neighbour` (the same board and hands, other weights and stacks). The
-  spots are taken in blocks of `LEAFNET_BLOCK` (220), each block by flop and then SPR. `LEAFNET_WARM_EQ` (2) is the
-  number of iterations the seed counts as; `LEAFNET_WARM_WEIGHT` (0.3) is the weight of the two regret methods.
-- `LEAFNET_CHECK_EVERY`: iterations between exploitability checks (default 20).
-- `LEAFNET_SUBS=k`: after the solve, `k` turn cards on every flop line that reaches the turn (check-check, bet-call,
-  raise-call; `LEAFNET_SUB_MIN_REACH`, default 0.05, is the share of both flop ranges a line needs). Each card is read
-  as an extra sample: the turn-rooted subgame's class values under the flop solve's strategies, as a share of the
-  node's pot. Each sample has its own exploitability, and it is kept only when that is within the target. Samples go
-  to OUT's `.sub.jsonl` with `source: sub` and the parent's `n` and `parent`. Chip spots only.
-
-With any switch on, the lines gain `iterations`, `cpu_seconds`, `check_every`, `warm` and `subs`, and resuming goes by
-the spot numbers already written. Subgame samples are correlated with their parent: `leafnet::split` puts them in their
-parent's position, so a parent and its children are always on the same side. The trainer measures the held-out error
-on flop-rooted spots only, weights the samples by `LEAFNET_SUB_WEIGHT` (1; 0 leaves them out) and takes
-`LEAFNET_EVAL_ONLY` files whose spots only measure. `examples/leafnet_fast_bench.rs` compares the switches against the
-cold solve on the same spots.
+Warm starts from a neighbouring spot, a finer check cadence and turn subgames as extra samples were tried and did not pay
+(`results/leafnet_fast_2026-12-21/README.md`); they went with the tool.
 
 ## Held-out positions
 
@@ -128,7 +98,7 @@ stack-off rule; theta trains on ICM solves directly):
   other) `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's ICM value and `E`
   the effective stack behind: what winning the stacks behind adds over what losing them costs. 0 in a chip game and
   winner-take-all, negative where ICM makes losing hurt more.
-- **Data**: `leafnet_data` with `LEAFNET_ICM=1`: the chip generator's spots (same ranges, SPR and flop for the same
+- **Data** (by the removed tool): the chip net's spots (same ranges, SPR and flop for the same
   spot number) under a tournament around the pot: 3-9 players left; a final table (all paid, top-heavy), its bubble
   (one fewer paid), a satellite (equal seats) or winner-take-all; one player covering the other by up to 3x; the
   others' stacks log-normal around an average of 8-60 big blinds. The line gains `icm` (features, kind, stacks,
@@ -159,8 +129,8 @@ The tournament net prices that under any valuation:
 - **Target**: as the ICM net's: postflop minus check-down value as a share of the player's swing, from exact flop
   solves whose terminals are paid the valuation's value of the stacks after the hand
   (`theta_postflop::realize::solve_flop_evs_curve`, `Game::set_utility` on the bet tree and the check-down tree).
-- **Data**: `leafnet_data` with `LEAFNET_ICM=1` (features from the spot's ICM table,
-  `tournament_features_icm`) and with `LEAFNET_FGS=1` (the same tournaments valued by FGS at depth 2: the two
+- **Data** (by the removed tool): spots under ICM (features from the spot's ICM table,
+  `tournament_features_icm`) and under FGS (the same tournaments valued by FGS at depth 2: the two
   players on the button and in the big blind, blinds 0.5/1, BB ante 1bb posted first from the stack; the line gains
   `tour` with the features and the curve). `leafnet_train` with `LEAFNET_TOUR=1` trains it (chip spots get
   features 0).
@@ -217,7 +187,7 @@ means there); four-way ends keep the kind means.
   each opponent's stack relative to the player's, the position (first, middle, last after the flop), and the
   **2-way net's value of the class against each opponent alone** (a prior from theta's two-way knowledge; the net
   learns the three-way correction). Flop-blind: one random flop per training spot, so it learns the mean over flops.
-- **Labels** (`theta-api/examples/leafnet3_data.rs`, `theta_postflop::realize3::solve_flop_evs3`): exact three-way
+- **Labels** (by the removed tool, `theta_postflop::realize3::solve_flop_evs3`): exact three-way
   single-flop solves, flop 33 % (and all-in), turn and river check or all-in, raises all-in only, cap 2, 3 % of the
   pot or 30 iterations, 16-bit, one solver thread per worker; random spots of four kinds (open-flat-BB, called
   squeeze, limped, random ranges). Stacks and the pot are rounded to 0.01 bb, and each hand's value is net of that

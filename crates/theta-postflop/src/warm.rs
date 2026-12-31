@@ -552,7 +552,7 @@ pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Resul
     transfer_with(coarse, fine, opts, false)
 }
 
-/// [`transfer`] from a **neighbouring spot** (the leaf-net data generator's warm start, `LEAFNET_WARM`;
+/// [`transfer`] from a **neighbouring spot** (`examples/speed_exp.rs`;
 /// results/leafnet_fast_2026-12-21): the same board and the same hands (every combo not blocked by the board, as
 /// realization's floored ranges give), but other range weights, pot and stacks (so other bet trees; actions map by
 /// size as between a coarse and a fine tree). Only the seed changes: the fine solve still runs to its own target,
