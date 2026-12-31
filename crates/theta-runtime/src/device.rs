@@ -287,37 +287,56 @@ pub enum Choice {
     Workers { gpu: u32, cpu_threads: u32 },
 }
 
+/// How a [`Choice`] is written.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum Written {
+    Word(Word),
+    With(With),
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Word {
+    Cpu,
+    Gpu,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum With {
+    Gpu(String),
+    Both(f64),
+    Workers {
+        gpu: u32,
+        #[serde(default)]
+        cpu_threads: u32,
+    },
+}
+
+/// The most GPU workers a tuning file may ask for.
+const GPU_WORKERS_MAX: u32 = 16;
+
 impl Choice {
     /// One of the forms above; anything else (another format's value, a share outside (0, 1)) is not a device.
     pub fn parse(v: &Value) -> Option<Choice> {
-        match v {
-            Value::String(s) if s == "cpu" => Some(Choice::Cpu),
-            Value::String(s) if s == "gpu" => Some(Choice::Gpu),
-            Value::Object(m) if m.len() == 1 => {
-                if let Some(share) = m.get("both") {
-                    let share = share.as_f64()? as f32;
-                    return (share > 0.0 && share < 1.0).then_some(Choice::Both(share));
-                }
-                if let Some(k) = m.get("gpu") {
-                    return Kernel::parse(k.as_str()?).map(Choice::GpuKernel);
-                }
-                let w = m.get("workers")?.as_object()?;
-                let gpu = w.get("gpu")?.as_u64().filter(|&n| (1..=16).contains(&n))? as u32;
-                let cpu_threads = w.get("cpu_threads").map_or(Some(0), Value::as_u64)? as u32;
-                Some(Choice::Workers { gpu, cpu_threads })
-            }
-            _ => None,
+        match serde::Deserialize::deserialize(v).ok()? {
+            Written::Word(Word::Cpu) => Some(Choice::Cpu),
+            Written::Word(Word::Gpu) => Some(Choice::Gpu),
+            Written::With(With::Gpu(k)) => Kernel::parse(&k).map(Choice::GpuKernel),
+            Written::With(With::Both(share)) => Some(share as f32).filter(|s| *s > 0.0 && *s < 1.0).map(Choice::Both),
+            Written::With(With::Workers { gpu, cpu_threads }) => (1..=GPU_WORKERS_MAX).contains(&gpu).then_some(Choice::Workers { gpu, cpu_threads }),
         }
     }
 
     pub fn to_json(self) -> Value {
-        match self {
-            Choice::Cpu => json!("cpu"),
-            Choice::Gpu => json!("gpu"),
-            Choice::GpuKernel(k) => json!({"gpu": k.name()}),
-            Choice::Both(share) => json!({"both": (share as f64 * 1000.0).round() / 1000.0}),
-            Choice::Workers { gpu, cpu_threads } => json!({"workers": {"gpu": gpu, "cpu_threads": cpu_threads}}),
-        }
+        json!(match self {
+            Choice::Cpu => Written::Word(Word::Cpu),
+            Choice::Gpu => Written::Word(Word::Gpu),
+            Choice::GpuKernel(k) => Written::With(With::Gpu(k.name().into())),
+            Choice::Both(share) => Written::With(With::Both((share as f64 * 1000.0).round() / 1000.0)),
+            Choice::Workers { gpu, cpu_threads } => Written::With(With::Workers { gpu, cpu_threads }),
+        })
     }
 
     /// "cpu", "gpu", "both" or "workers".
@@ -888,6 +907,9 @@ mod tests {
         assert_eq!(Choice::parse(&json!({"gpu": "wgsl"})), None);
         assert_eq!(Choice::parse(&json!({"gpu": "wgpu"})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 0}})), None);
+        // (A misspelled name was the default without a word.)
+        assert_eq!(Choice::parse(&json!({"workers": {"gpu": 1, "cpu_thread": 4}})), None);
+        assert_eq!(Choice::parse(&json!({"both": 0.5, "gpu": "metal-bf"})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 1}})), Some(Choice::Workers { gpu: 1, cpu_threads: 0 }));
         assert_eq!(Kernel::parse("Metal-Subtree"), Some(Kernel::MetalSubtree));
     }

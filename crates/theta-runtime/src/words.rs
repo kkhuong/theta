@@ -20,6 +20,11 @@ pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
     read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))
 }
 
+/// The arguments of a call. A list is none: serde would take it for the names in their order. Null: none given.
+pub fn arguments<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
+    if v.is_array() { Err("an object of arguments, not a list".into()) } else { part(v) }
+}
+
 fn said(at: &str, e: &str) -> String {
     if at.is_empty() { e.into() } else { format!("{at}: {e}") }
 }
@@ -219,6 +224,13 @@ mod tests {
     struct Second {
         c: u64,
         d: String,
+    }
+
+    #[test]
+    fn a_list_is_no_arguments() {
+        let list = json!([1, null]);
+        assert!(part::<First>(&list).is_ok() && arguments::<First>(&list).is_err_and(|e| e.contains("not a list")));
+        assert!(arguments::<First>(&json!({"a": 1})).is_ok());
     }
 
     #[test]

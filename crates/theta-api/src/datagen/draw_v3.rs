@@ -232,9 +232,32 @@ fn data() -> Result<&'static Data, String> {
     D.get_or_init(load).as_ref().map_err(|e| e.clone())
 }
 
-fn centi(x: &serde_json::Value) -> Option<u64> {
-    x.as_f64()
-        .filter(|v| v.is_finite() && *v >= 0.0)
+/// What is read of field_stacks.json.
+#[derive(Deserialize)]
+struct FieldStacks {
+    online_by_stage: BTreeMap<String, OfAStage>,
+}
+
+#[derive(Deserialize)]
+struct OfAStage {
+    tournaments: u64,
+    hands: u64,
+    /// The opponents' stacks in big blinds.
+    stacks_opp: Quantiles,
+}
+
+/// Null: too few stacks to say it.
+#[derive(Deserialize)]
+struct Quantiles {
+    p10: Option<f64>,
+    p25: Option<f64>,
+    p50: Option<f64>,
+    p75: Option<f64>,
+    p90: Option<f64>,
+}
+
+fn centi(x: Option<f64>) -> Option<u64> {
+    x.filter(|v| v.is_finite() && *v >= 0.0)
         .map(|v| (v * 100.0).round() as u64)
 }
 
@@ -273,21 +296,12 @@ fn load() -> Result<Data, String> {
     }
     let a: AntesFile =
         serde_json::from_str(ANTES_JSON).map_err(|e| format!("online_antes.json: {e}"))?;
-    let f: serde_json::Value =
+    let f: FieldStacks =
         serde_json::from_str(FIELD_STACKS_JSON).map_err(|e| format!("field_stacks.json: {e}"))?;
     let mut shapes = BTreeMap::new();
-    for (name, v) in f["online_by_stage"]
-        .as_object()
-        .ok_or("field_stacks.json: online_by_stage")?
-    {
-        let s = &v["stacks_opp"];
-        let (p10, p25, p50, p75, p90) = (
-            centi(&s["p10"]),
-            centi(&s["p25"]),
-            centi(&s["p50"]),
-            centi(&s["p75"]),
-            centi(&s["p90"]),
-        );
+    for (name, v) in f.online_by_stage {
+        let s = v.stacks_opp;
+        let [p10, p25, p50, p75, p90] = [s.p10, s.p25, s.p50, s.p75, s.p90].map(centi);
         let (Some(p10), Some(p25), Some(p50), Some(p75), Some(p90)) = (p10, p25, p50, p75, p90)
         else {
             continue;
@@ -301,9 +315,7 @@ fn load() -> Result<Data, String> {
                 "field_stacks.json: {name}: quantiles not ascending"
             ));
         }
-        let tours = v["tournaments"].as_u64().unwrap_or(0);
-        let hands = v["hands"].as_u64().unwrap_or(0);
-        shapes.insert(name.clone(), (Shape { q }, tours, hands));
+        shapes.insert(name, (Shape { q }, v.tournaments, v.hands));
     }
     Ok(Data {
         ladders: l.ladders,

@@ -20,12 +20,13 @@
 //! [`file_kind`] names any `.theta` file by its header flag (preflop, postflop, multiway, report),
 //! for the GUI's Open and the desktop app's recent files.
 
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
 use std::path::Path;
 
 use crate::native::MAGIC;
-use theta_runtime::stored;
+use theta_runtime::{stored, words};
 
 /// The kind of a report file.
 pub const FLAG_REPORT: u16 = stored::header::REPORT;
@@ -69,12 +70,33 @@ pub struct Report {
     pub remarks: stored::header::Remarks,
 }
 
+const FORMAT: &str = "theta-report";
+
+/// What says that a document is a report this Theta can read.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Form {
+    format: String,
+    version: u64,
+}
+
+/// What is read of a document: the rest of its words are of these, for people.
+#[derive(Deserialize)]
+struct Document {
+    title: Option<String>,
+    saved_at: u64,
+    request: Value,
+    flop: Map<String, Value>,
+    turn: Map<String, Value>,
+    river: Map<String, Value>,
+}
+
 impl Report {
     /// The document as stored, with the time it is saved.
     pub fn document(&self, saved_at: u64) -> Value {
         let flop = |k: &str| self.flop.get(k).cloned().unwrap_or(Value::Null);
         json!({
-            "format": "theta-report",
+            "format": FORMAT,
             "version": DOCUMENT_VERSION,
             "kind": "report",
             "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
@@ -107,42 +129,16 @@ impl Report {
 
     /// A report from a stored document; checks its shape.
     pub fn from_document(doc: Value) -> Result<(Report, u64), String> {
-        let Value::Object(mut doc) = doc else {
-            return Err("not a report document".into());
-        };
-        if doc.get("format").and_then(Value::as_str) != Some("theta-report") {
+        let Form { format, version } = words::part(&doc)?;
+        if format != FORMAT {
             return Err("not a theta report".into());
         }
-        let version = doc.get("version").and_then(Value::as_u64).unwrap_or(0);
         if version == 0 || version > DOCUMENT_VERSION {
             return Err(theta_runtime::fault::said::file_version(Some(version > DOCUMENT_VERSION)).text(format!("report version {version}: this theta reads version {DOCUMENT_VERSION}; update theta")));
         }
-        theta_runtime::file_notes::needs(&json!({"needs": doc.get("needs")}))?;
-        let object = |value: Option<Value>, what: &str| match value {
-            None | Some(Value::Null) => Ok(Map::new()),
-            Some(Value::Object(map)) => Ok(map),
-            Some(_) => Err(format!("the report's {what} reports are not an object")),
-        };
-        let flop = doc.remove("flop").unwrap_or(Value::Null);
-        if !flop.is_object() {
-            return Err("the file holds no flop report".into());
-        }
-        let report = Report {
-            title: doc
-                .get("title")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            request: doc.remove("request").unwrap_or(Value::Null),
-            flop,
-            turn: object(doc.remove("turn"), "turn")?,
-            river: object(doc.remove("river"), "river")?,
-            remarks: Default::default(),
-        };
-        Ok((
-            report,
-            doc.get("saved_at").and_then(Value::as_u64).unwrap_or(0),
-        ))
+        theta_runtime::file_notes::needs(&json!({"needs": doc["needs"]}))?;
+        let Document { title, saved_at, request, flop, turn, river } = serde_json::from_value(doc).map_err(|e| format!("the report cannot be read: {e}"))?;
+        Ok((Report { title: title.unwrap_or_default(), request, flop: flop.into(), turn, river, remarks: Default::default() }, saved_at))
     }
 
     /// Writes the report to `path` (whole, then renamed over the old file, so a failed write
@@ -151,7 +147,8 @@ impl Report {
         let path = path.as_ref();
         let doc = self.document(saved_at);
         let flops = self.flop["flops"].as_array().map_or(0, Vec::len);
-        let mut summary = theta_runtime::stored::summary(&doc, more);
+        let more: Option<stored::OfTheSpot> = words::part(more).map_err(|e| format!("summary: {e}"))?;
+        let mut summary = stored::summary(&doc, &more.unwrap_or_default());
         summary["board"] = json!(format!("{flops} flops"));
         let summary = serde_json::to_vec(&summary).map_err(|e| e.to_string())?;
         let body = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
@@ -264,10 +261,12 @@ mod tests {
         assert!(Report::from_document(doc)
             .unwrap_err()
             .contains("update theta"));
-        assert!(
-            Report::from_document(json!({"format": "theta-report", "version": 1}))
-                .unwrap_err()
-                .contains("no flop report")
-        );
+        // A part that is missing or misspelled is named: a report without its turns opened as one that never had any.
+        for part in ["saved_at", "request", "flop", "turn", "river"] {
+            let mut doc = sample().document(0);
+            let gone = doc.as_object_mut().unwrap().remove(part).unwrap();
+            doc[format!("{part}x")] = gone;
+            assert!(Report::from_document(doc).unwrap_err().contains(part), "{part}");
+        }
     }
 }

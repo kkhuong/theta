@@ -892,16 +892,26 @@ fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::O
     if !progress {
         return theta_api::call(name, args);
     }
+    /// What any operation may say of itself while it runs.
+    #[derive(serde::Deserialize, Default)]
+    #[serde(default)]
+    struct Progress {
+        status: Option<String>,
+        deals: u64,
+        total: u64,
+        elapsed_ms: f64,
+        fraction: f64,
+        deals_per_second: Option<f64>,
+    }
     let tell = |p: &Value| {
-        let (deals, total) = (p["deals"].as_u64().unwrap_or(0), p["total"].as_u64().unwrap_or(0));
-        let seconds = p["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0;
-        match p["status"].as_str() {
-            Some(status) if !status.is_empty() => eprintln!("{seconds:7.1}s  {status}"),
-            _ => eprintln!(
-                "{seconds:7.1}s  {deals} / {total} deals, {:.0}%, {:.3} mio/s",
-                p["fraction"].as_f64().unwrap_or(0.0) * 100.0,
-                p["deals_per_second"].as_f64().unwrap_or(0.0) / 1e6
-            ),
+        let p: Progress = match theta_runtime::words::part(p) {
+            Ok(p) => p,
+            Err(e) => return eprintln!("progress: {e}"),
+        };
+        let seconds = p.elapsed_ms / 1000.0;
+        match p.status.filter(|s| !s.is_empty()) {
+            Some(status) => eprintln!("{seconds:7.1}s  {status}"),
+            None => eprintln!("{seconds:7.1}s  {} / {} deals, {:.0}%, {:.3} mio/s", p.deals, p.total, p.fraction * 100.0, p.deals_per_second.unwrap_or(0.0) / 1e6),
         }
     };
     let control = theta_api::control::Control { progress: Some(std::sync::Arc::new(tell)), ..Default::default() };
@@ -1261,11 +1271,10 @@ fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), String> {
         caps.push(("min_bet", json!(x)));
     }
     if !caps.is_empty() {
-        let tree = arguments["tree"]["type"].as_str().unwrap_or_default().to_string();
-        if tree == "push_fold" {
+        let script = a.tree_script.is_some();
+        if !script && a.tree.replace('-', "_") == "push_fold" {
             return Err("bet caps need --tree simple|general or --tree-script".into());
         }
-        let postflop_off = arguments["postflop"]["type"] == "off";
         for (key, value) in caps {
             let fill = |object: &mut Value, key: String| {
                 if object.get(&key).is_none() {
@@ -1273,9 +1282,9 @@ fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), String> {
                 }
             };
             fill(&mut arguments["tree"], key.to_string());
-            if tree == "script" {
+            if script {
                 fill(&mut arguments["tree"], format!("postflop_{key}"));
-            } else if !postflop_off {
+            } else if a.postflop != "off" {
                 fill(&mut arguments["postflop"], format!("postflop_{key}"));
             }
         }
@@ -1288,6 +1297,13 @@ fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), String> {
         return Err("--blinds is required (or --cash)".into());
     }
     Ok(())
+}
+
+/// The `tree` argument of `--tree-script`, with the settings its script reads (a "type" among them is of another tree).
+fn script_tree(file: &str, mut settings: Value) -> Result<Value, String> {
+    let source = std::fs::read_to_string(file).map_err(|e| format!("--tree-script {file}: {e}"))?;
+    settings.as_object_mut().map(|s| s.remove("type"));
+    Ok(json!({"type": "script", "source": source, "settings": settings}))
 }
 
 fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
@@ -1412,11 +1428,9 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     if !tree.is_object() {
         return Err("--tree-settings must be a JSON object".into());
     }
-    tree["type"] = json!(a.tree.replace('-', "_"));
-    if let Some(file) = &a.tree_script {
-        let source = std::fs::read_to_string(file).map_err(|e| format!("--tree-script {file}: {e}"))?;
-        tree = json!({"type": "script", "source": source, "settings": tree});
-        tree["settings"].as_object_mut().expect("an object").remove("type");
+    match &a.tree_script {
+        Some(file) => tree = script_tree(file, tree)?,
+        None => tree["type"] = json!(a.tree.replace('-', "_")),
     }
     let mut postflop = match &a.postflop_settings {
         Some(text) => serde_json::from_str::<Value>(text).map_err(|e| format!("--postflop-settings is not JSON: {e}"))?,
@@ -1611,7 +1625,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             if let Some(seed) = seed {
                 args["seed"] = json!(seed);
             }
-            if let Some(how) = sampling.clone().or_else(|| (!theta_api::is_enumerated_file(args["path"].as_str()?)).then(|| "pruned".into())) {
+            if let Some(how) = sampling.clone().or_else(|| (!theta_api::is_enumerated_file(file)).then(|| "pruned".into())) {
                 args["sampling"] = json!(how);
             }
             if !rng_state.is_empty() {
@@ -1655,19 +1669,16 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             save_viewer,
         } => {
             let mut tree_value = settings_object(tree_settings, "--tree-settings")?;
-            tree_value["type"] = json!(tree.replace('-', "_"));
+            match tree_script {
+                Some(file) => tree_value = script_tree(file, tree_value)?,
+                None => tree_value["type"] = json!(tree.replace('-', "_")),
+            }
             let mut args = json!({
                 "path": file, "node": selector(node), "board": board, "round": round, "tree": tree_value,
                 "check_nodes": check_nodes, "threads": threads, "sampling": sampling, "seed": seed, "full": full,
                 "ci_interval": ci_interval,
             });
-            if let Some(file) = tree_script {
-                let source = std::fs::read_to_string(file).map_err(|e| format!("--tree-script {file}: {e}"))?;
-                args["tree"]["type"] = json!("script");
-                let settings = args["tree"].clone();
-                args["tree"] = json!({"type": "script", "source": source, "settings": settings});
-                args["tree"]["settings"].as_object_mut().expect("an object").remove("type");
-            } else {
+            if tree_script.is_none() {
                 let mut postflop_value = settings_object(postflop_settings, "--postflop-settings")?;
                 postflop_value["type"] = json!(postflop);
                 args["postflop"] = postflop_value;
@@ -1877,12 +1888,12 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                     let s = cache.stats();
                     let text = format!(
                         "{} entries, {:.1} MB of {:.0} MB, in {}",
-                        s["entries"],
-                        s["bytes"].as_f64().unwrap_or(0.0) / 1048576.0,
-                        s["limit_bytes"].as_f64().unwrap_or(0.0) / 1048576.0,
+                        s.entries,
+                        s.bytes as f64 / 1048576.0,
+                        s.limit_bytes as f64 / 1048576.0,
                         cache.dir.display()
                     );
-                    Ok(theta_api::Output { json: s, text })
+                    Ok(theta_api::Output { json: json!(s), text })
                 }
                 CacheAction::Clear => {
                     let n = cache.clear();
@@ -1952,19 +1963,47 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
     }
 }
 
-/// `postflop_load` for a command that goes on with the spot: what the file has to say goes to stderr, one line each.
-fn open_spot(args: &Value) -> Result<theta_api::Output, String> {
-    let loaded = theta_api::call("postflop_load", args)?;
-    let notes = [&loaded.json["warnings"], &loaded.json["file_info"]["notes"]];
-    let notes = notes.into_iter().filter_map(Value::as_array).flatten().chain([&loaded.json["storage_note"]]);
-    notes.filter_map(Value::as_str).for_each(|n| eprintln!("note: {n}"));
-    Ok(loaded)
+/// An operation's answer, as far as `T` reads it.
+fn answer<T: serde::de::DeserializeOwned>(operation: &str, args: &Value) -> Result<(T, theta_api::Output), String> {
+    let out = theta_api::call(operation, args)?;
+    let read = theta_runtime::words::part(&out.json).map_err(|e| format!("the answer of {operation}: {e}"))?;
+    Ok((read, out))
+}
+
+/// What a command reads of `postflop_load`'s answer.
+#[derive(serde::Deserialize)]
+struct Opened {
+    handle: String,
+    #[serde(default)]
+    warnings: Vec<Value>,
+    #[serde(default)]
+    file_info: FileInfo,
+    storage_note: Option<String>,
+}
+
+#[derive(serde::Deserialize, Default)]
+struct FileInfo {
+    #[serde(default)]
+    notes: Vec<Value>,
+}
+
+/// Opens a spot for a command that goes on with it (the handle): what the file has to say goes to stderr, one line each.
+fn open_spot(args: &Value) -> Result<String, String> {
+    let (spot, _) = answer::<Opened>("postflop_load", args)?;
+    let notes = spot.warnings.iter().chain(&spot.file_info.notes).filter_map(Value::as_str);
+    notes.chain(spot.storage_note.as_deref()).for_each(|n| eprintln!("note: {n}"));
+    Ok(spot.handle)
 }
 
 /// `postflop_save`, with what is not in the file on stderr.
 fn save_spot(args: &Value) -> Result<(), String> {
-    let saved = theta_api::call("postflop_save", args)?.json;
-    saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|w| eprintln!("not in the file: {w}"));
+    #[derive(serde::Deserialize)]
+    struct Saved {
+        #[serde(default)]
+        warnings: Vec<Value>,
+    }
+    let (saved, _) = answer::<Saved>("postflop_save", args)?;
+    saved.warnings.iter().filter_map(Value::as_str).for_each(|w| eprintln!("not in the file: {w}"));
     Ok(())
 }
 
@@ -2064,12 +2103,11 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             call_watched(*progress, "postflop_solve", &args)
         }
         PostflopAction::Node { file, line, hands, resolve } => {
-            let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
-            theta_api::call("postflop_node", &json!({"handle": loaded.json["handle"], "line": line, "hands": hands}))
+            let handle = open_spot(&json!({"file": file, "resolve": resolve}))?;
+            theta_api::call("postflop_node", &json!({"handle": handle, "line": line, "hands": hands}))
         }
         PostflopAction::Lock { file, line, strategy, accuracy, accuracy_of, max_iterations, resolve, earlier, all_runouts, partial, save } => {
-            let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
-            let handle = loaded.json["handle"].clone();
+            let handle = open_spot(&json!({"file": file, "resolve": resolve}))?;
             let mut args = json!({"handle": handle, "line": line, "accuracy": accuracy, "max_iterations": max_iterations,
                                   "all_runouts": all_runouts, "partial": partial, "accuracy_of": rule_word(accuracy_of)});
             if let Some(e) = earlier {
@@ -2086,16 +2124,20 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             Ok(out)
         }
         PostflopAction::Ladder { file, line, leak, steps, accuracy, accuracy_of, max_iterations, earlier_free, save_to, save, csv } => {
-            let loaded = open_spot(&json!({"file": file}))?;
-            let handle = loaded.json["handle"].clone();
+            let handle = open_spot(&json!({"file": file}))?;
             let mut args = json!({"handle": handle, "line": line, "leak": leak, "steps": steps, "accuracy": accuracy,
                                   "max_iterations": max_iterations, "earlier_at_theory": !earlier_free, "accuracy_of": rule_word(accuracy_of)});
             if let Some(d) = save_to {
                 args["save_to"] = json!(d);
             }
-            let mut out = theta_api::call("postflop_ladder", &args)?;
+            #[derive(serde::Deserialize)]
+            struct Kept {
+                /// Its place among the spot's ladders.
+                index: usize,
+            }
+            let (Kept { index }, mut out) = answer("postflop_ladder", &args)?;
             if let Some(path) = csv {
-                theta_api::call("postflop_ladders", &json!({"handle": handle, "index": out.json["index"], "format": "csv", "file": path}))?;
+                theta_api::call("postflop_ladders", &json!({"handle": handle, "index": index, "format": "csv", "file": path}))?;
                 out.text.push_str(&format!("\nCSV written to {path}"));
             }
             if let Some(path) = save {
@@ -2115,6 +2157,11 @@ fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Str
         Some(text) => Box::new(text.lines().map(String::from).collect::<Vec<_>>().into_iter()),
         None => Box::new(std::io::stdin().lock().lines().map_while(Result::ok)),
     };
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        handle: Option<Value>,
+        replies: Vec<Value>,
+    }
     let mut handle: Option<Value> = None;
     let mut out = std::io::stdout().lock();
     for line in lines {
@@ -2126,12 +2173,10 @@ fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Str
             Some(h) => args["handle"] = h.clone(),
             None => args["keep"] = json!(true),
         }
-        let reply = theta_api::call("upi", &args)?;
-        if handle.is_none() {
-            handle = Some(reply.json["handle"].clone());
-        }
+        let (said, reply) = answer::<Reply>("upi", &args)?;
+        handle = handle.or(said.handle);
         if as_json {
-            for r in reply.json["replies"].as_array().into_iter().flatten() {
+            for r in &said.replies {
                 let _ = writeln!(out, "{r}");
             }
         } else {
@@ -2159,8 +2204,29 @@ fn play_terminal(
     extra: serde_json::Value,
 ) -> Result<theta_api::Output, String> {
     use std::io::BufRead;
-    let first = match resume {
-        Some(id) => theta_api::call("play_state", &json!({"session": id}))?,
+    /// What the terminal reads of Play's answers.
+    #[derive(serde::Deserialize)]
+    struct Game {
+        session: String,
+        hand: Option<Hand>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Hand {
+        number: u64,
+        finished: bool,
+        log: Vec<Action>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Action {
+        who: String,
+        street: String,
+        kind: String,
+        amount_bb: f64,
+        to_bb: f64,
+        allin: bool,
+    }
+    let (first, shown) = match resume {
+        Some(id) => answer::<Game>("play_state", &json!({"session": id}))?,
         None => {
             let mut args = json!({"stack_bb": stack, "time_ms": time_ms});
             if let Some(a) = ante_bb {
@@ -2178,32 +2244,30 @@ fn play_terminal(
                 args[k] = v.clone();
             }
             eprintln!("theta is getting its preflop strategy ready...");
-            theta_api::call("play_new", &args)?
+            answer("play_new", &args)?
         }
     };
-    let id = first.json["session"].as_str().unwrap_or("").to_string();
+    let id = first.session.clone();
     println!("Session {id} (resume with: theta play --resume {id})\n");
     let mut seen = 0usize;
-    let show = |out: &theta_api::Output, seen: &mut usize| {
-        let h = &out.json["hand"];
-        if let Some(log) = h["log"].as_array() {
-            for a in log.iter().skip(*seen) {
-                let kind = a["kind"].as_str().unwrap_or("");
-                if !matches!(kind, "ante" | "small_blind" | "big_blind") {
-                    let who = a["who"].as_str().unwrap_or("");
-                    let amount = match kind {
-                        "call" => format!(" {}bb", a["amount_bb"]),
-                        "bet" | "raise" => format!(" to {}bb", a["to_bb"]),
+    let show = |hand: &Option<Hand>, text: &str, seen: &mut usize| {
+        if let Some(Hand { log, .. }) = hand {
+            for Action { who, street, kind, amount_bb, to_bb, allin } in log.iter().skip(*seen) {
+                if !matches!(kind.as_str(), "ante" | "small_blind" | "big_blind") {
+                    let amount = match kind.as_str() {
+                        "call" => format!(" {amount_bb:?}bb"),
+                        "bet" | "raise" => format!(" to {to_bb:?}bb"),
                         _ => String::new(),
                     };
-                    println!("  [{}] {who} {kind}{amount}{}", a["street"].as_str().unwrap_or(""), if a["allin"].as_bool() == Some(true) { " (all-in)" } else { "" });
+                    println!("  [{street}] {who} {kind}{amount}{}", if *allin { " (all-in)" } else { "" });
                 }
             }
             *seen = log.len();
         }
-        println!("{}", out.text);
+        println!("{text}");
     };
-    show(&first, &mut seen);
+    show(&first.hand, &shown.text, &mut seen);
+    let act = |args: Value| answer::<Game>("play_act", &args).map(Some);
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -2218,7 +2282,7 @@ fn play_terminal(
             "r" => {
                 let mut args = json!({"session": id});
                 let n = words.get(1).and_then(|w| w.parse::<u64>().ok()).or_else(|| {
-                    theta_api::call("play_state", &json!({"session": id})).ok().and_then(|o| o.json["hand"]["number"].as_u64())
+                    answer::<Game>("play_state", &json!({"session": id})).ok().and_then(|(g, _)| Some(g.hand?.number))
                 });
                 if let Some(n) = n {
                     args["hand"] = json!(n);
@@ -2228,25 +2292,25 @@ fn play_terminal(
                     None
                 })
             }
-            "p" | "u" => theta_api::call("play_act", &json!({"session": id, "action": if cmd == "p" { "pause" } else { "resume" }})).map(Some),
+            "p" | "u" => act(json!({"session": id, "action": if cmd == "p" { "pause" } else { "resume" }})),
             "d" => {
                 seen = 0;
-                theta_api::call("play_act", &json!({"session": id, "action": "deal"})).map(Some)
+                act(json!({"session": id, "action": "deal"}))
             }
-            "f" | "x" | "c" | "a" => theta_api::call("play_act", &json!({"session": id, "action": cmd})).map(Some),
+            "f" | "x" | "c" | "a" => act(json!({"session": id, "action": cmd})),
             "b" => match words.get(1).and_then(|w| w.trim_end_matches("bb").parse::<f64>().ok()) {
-                Some(to) => theta_api::call("play_act", &json!({"session": id, "action": "bet", "to_bb": to})).map(Some),
+                Some(to) => act(json!({"session": id, "action": "bet", "to_bb": to})),
                 None => Err("b needs the total in big blinds, e.g. b 7.5".into()),
             },
             _ => Err("moves: f x c b <bb> a; d deal; r [hand] review; s stats; p pause, u resume (tournament); q quit".into()),
         };
         match result {
-            Ok(Some(out)) => {
-                if out.json["hand"]["number"].as_u64().is_some() && seen > out.json["hand"]["log"].as_array().map_or(0, |a| a.len()) {
+            Ok(Some((Game { hand, .. }, out))) => {
+                if hand.as_ref().is_some_and(|h| seen > h.log.len()) {
                     seen = 0;
                 }
-                show(&out, &mut seen);
-                if out.json["hand"]["finished"].as_bool() == Some(true) {
+                show(&hand, &out.text, &mut seen);
+                if hand.is_some_and(|h| h.finished) {
                     println!("(d: next hand, r: review this hand)");
                 }
             }

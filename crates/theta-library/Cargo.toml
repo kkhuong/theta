@@ -11,6 +11,7 @@ theta-preflop = { path = "../theta-preflop" }
 theta-history = { path = "../theta-history" }
 # preserve_order: files keep the order of their keys. float_roundtrip: numbers are read as
 # Java's Double.parseDouble reads them (correctly rounded), since they are written back.
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # HRC's data files (structures.json, htmlexport.template): theta_hrc::data.
 theta-hrc = { path = "../theta-hrc" }

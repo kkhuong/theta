@@ -363,12 +363,54 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
 /// What a shard says it is: its header (a zstd skippable frame, see `shard`). `records_sha256`: of the shard's lines
 /// (uncompressed, each with its newline).
 pub fn shard_header(mix: &Mix, name: &ShardName, records_sha256: &str) -> Value {
-    serde_json::json!({
-        "theta_shard": 2, "kind": name.kind, "label": mix.tags.label(), "tags": mix.tags,
-        "mix": mix.id(), "mix_name": mix.entry.name, "mix_sha256": mix.entry.sha256, "record_schema": SCHEMA, "label_version": mix.label_version,
-        "block": name.block, "slot": name.slot, "of": name.of, "first": name.first, "last": name.last, "count": name.count,
-        "records_sha256": records_sha256, "label_schema": label_schema(), "made_for": made_for(mix),
+    serde_json::json!(Header {
+        theta_shard: 2, kind: name.kind.clone(), label: mix.tags.label(), tags: mix.tags.clone(),
+        mix: mix.id(), mix_name: mix.entry.name.clone(), mix_sha256: mix.entry.sha256.clone(), record_schema: SCHEMA, label_version: mix.label_version,
+        block: name.block, slot: name.slot, of: name.of, first: name.first, last: name.last, count: name.count,
+        records_sha256: records_sha256.into(), label_schema: label_schema(), made_for: Some(made_for(mix)),
     })
+}
+
+/// The words of a shard's header, written and read.
+#[derive(Serialize, Deserialize)]
+struct Header {
+    theta_shard: u32,
+    kind: String,
+    label: String,
+    tags: Tags,
+    mix: u32,
+    mix_name: String,
+    mix_sha256: String,
+    record_schema: u32,
+    label_version: u32,
+    block: u64,
+    slot: u64,
+    of: u64,
+    first: u64,
+    last: u64,
+    count: u64,
+    records_sha256: String,
+    label_schema: Value,
+    /// One that does not say it is of another mix than any.
+    made_for: Option<Value>,
+}
+
+impl Header {
+    /// The form first: another one has other words.
+    fn read(header: Option<&Value>) -> Result<Header, Refusal> {
+        #[derive(Deserialize)]
+        struct Form {
+            record_schema: Option<Value>,
+        }
+        let h = header.ok_or_else(|| Refusal::Schema("a shard without a header".into()))?;
+        let wrong = |e: String| Refusal::Schema(format!("shard header: {e}"));
+        let form = theta_runtime::words::part::<Form>(h).map_err(wrong)?.record_schema.unwrap_or_default();
+        match form.as_u64() {
+            Some(v) if v == SCHEMA as u64 => theta_runtime::words::part(h).map_err(wrong),
+            Some(v) if v > SCHEMA as u64 => Err(Refusal::Unknown(format!("a shard of record schema {form} (this build reads {SCHEMA})"))),
+            _ => Err(Refusal::Schema(format!("a shard of record form {form}, of an older generator. This program reads form {SCHEMA} alone; make the data again (theta datagen worker)"))),
+        }
+    }
 }
 
 /// What a mix's records are made for, for whoever has the file alone: the net, the spots, the game's money and how it is solved.
@@ -412,35 +454,24 @@ pub fn label_schema() -> Value {
 
 /// Checks a shard's header against its mix, its path (when known) and the net being trained.
 pub fn check_shard(header: Option<&Value>, name: Option<&ShardName>, mixes: &[Mix], expect: &Expect) -> Result<(), Refusal> {
-    let h = header.ok_or_else(|| Refusal::Schema("a shard without a header".into()))?;
-    if h["record_schema"].as_u64().is_some_and(|v| v > SCHEMA as u64) {
-        return Err(Refusal::Unknown(format!("a shard of record schema {} (this build reads {SCHEMA})", h["record_schema"])));
-    }
-    if h["record_schema"].as_u64() != Some(SCHEMA as u64) {
-        return Err(Refusal::Schema(format!("a shard of record form {}, of an older generator. This program reads form {SCHEMA} alone; make the data again (theta datagen worker)", h["record_schema"])));
-    }
-    let id = h["mix"].as_u64().ok_or_else(|| Refusal::Schema("shard header without mix".into()))? as u32;
+    let h = Header::read(header)?;
+    let id = h.mix;
     let mix = mixes::find(mixes, id).ok_or_else(|| Refusal::Unknown(format!("a shard of mix {id}, which is not in this build's mixes.json")))?;
     if let Some(m) = expect.mix.filter(|&m| m != id) {
         return Err(Refusal::WrongMix(format!("a shard of mix {id} where mix {m} was expected")));
     }
-    let tags: Tags = serde_json::from_value(h["tags"].clone()).map_err(|e| Refusal::Schema(format!("shard header tags: {e}")))?;
-    if tags != mix.tags || h["kind"].as_str() != Some(&mix.tags.path()) || h["mix_sha256"].as_str() != Some(&mix.entry.sha256) {
-        return Err(Refusal::WrongTags(format!("the shard header says {} ({}), mix {id} is {} ({})", tags.label(), h["kind"], mix.tags.label(), mix.tags.path())));
+    if h.tags != mix.tags || h.kind != mix.tags.path() || h.mix_sha256 != mix.entry.sha256 {
+        return Err(Refusal::WrongTags(format!("the shard header says {} (\"{}\"), mix {id} is {} ({})", h.tags.label(), h.kind, mix.tags.label(), mix.tags.path())));
     }
-    check_net(&tags, expect)?;
-    if h.get("made_for") != Some(&made_for(mix)) {
-        return Err(Refusal::WrongMix(format!("the shard says it was made for {}, mix {id} is for {}", h["made_for"], made_for(mix))));
-    }
-    if h.get("label_schema").is_none() {
-        return Err(Refusal::Schema("shard header: label_schema expected".into()));
+    check_net(&h.tags, expect)?;
+    if h.made_for.as_ref() != Some(&made_for(mix)) {
+        return Err(Refusal::WrongMix(format!("the shard says it was made for {}, mix {id} is for {}", h.made_for.unwrap_or_default(), made_for(mix))));
     }
     if let Some(n) = name {
         if n.kind != mix.tags.path() {
             return Err(Refusal::WrongTags(format!("a mix {id} shard ({}) in the folder {}", mix.tags.path(), n.kind)));
         }
-        let same = [("mix", n.mix as u64), ("block", n.block), ("slot", n.slot), ("of", n.of), ("first", n.first), ("last", n.last), ("count", n.count)].iter().all(|(k, v)| h[*k].as_u64() == Some(*v));
-        if !same {
+        if (h.mix, h.block, h.slot, h.of, h.first, h.last, h.count) != (n.mix, n.block, n.slot, n.of, n.first, n.last, n.count) {
             return Err(Refusal::WrongBlock(format!("the shard header does not match its name {}", n.file())));
         }
     }
@@ -449,10 +480,10 @@ pub fn check_shard(header: Option<&Value>, name: Option<&ShardName>, mixes: &[Mi
 
 /// Whether a shard's lines are the ones its header was made for (their number and SHA-256).
 pub fn check_lines(header: Option<&Value>, lines: &[String]) -> Result<(), Refusal> {
-    let h = header.ok_or_else(|| Refusal::Schema("a shard without a header".into()))?;
+    let h = Header::read(header)?;
     let sum = mixes::sha256_hex(lines.iter().flat_map(|l| [l.as_str(), "\n"]).collect::<String>().as_bytes());
-    if h["count"].as_u64() != Some(lines.len() as u64) || h["records_sha256"].as_str() != Some(&sum) {
-        return Err(Refusal::Checksum(format!("the shard holds {} lines of SHA-256 {sum}, its header says {} of {}", lines.len(), h["count"], h["records_sha256"])));
+    if h.count != lines.len() as u64 || h.records_sha256 != sum {
+        return Err(Refusal::Checksum(format!("the shard holds {} lines of SHA-256 {sum}, its header says {} of \"{}\"", lines.len(), h.count, h.records_sha256)));
     }
     Ok(())
 }

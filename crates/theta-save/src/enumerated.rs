@@ -365,9 +365,8 @@ impl Save {
         let (ev, gains) = accuracy(&solver)?;
         let start = solver.start_equity()?;
         let scale = start.iter().fold(0.0f64, |m, v| m.max(v.abs())).max(f64::MIN_POSITIVE);
-        for (what, file, here) in [("the players' stacks before the hand", &self.state["eqpre"], &start), ("the strategies", &self.state["eqpost"], &ev), ("the best responses to them", &json!(exact.words.accuracy.gains), &gains)] {
-            let file: Vec<f64> = file.as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
-            if file.len() != here.len() || file.iter().zip(here).any(|(a, b)| (a - b).abs() > SAME * scale) {
+        for (what, file, here) in [("the players' stacks before the hand", self.before(), &start), ("the strategies", self.after(), &ev), ("the best responses to them", exact.words.accuracy.gains.clone(), &gains)] {
+            if file.len() != here.len() || file.iter().zip(here).any(|(a, b)| a.is_nan() || (a - b).abs() > SAME * scale) {
                 let list = |v: &[f64]| v.iter().map(|&v| shown(v).to_string()).collect::<Vec<_>>().join(", ");
                 told.push(format!("This Theta values {what} otherwise than the file: {} in the file, {} here. {WHY}", list(&file), list(here)));
             }

@@ -171,7 +171,7 @@ fn least_recently_used_entries_are_evicted() {
     let n = Cell::new(0);
     let args = |bb: u32| json!({"stacks": [1000, 1000], "big_blind": bb, "small_blind": 50, "ante": 0, "iterations": 20});
     cache.through("nash", &args(100), solve_counted(&n)).unwrap();
-    let one = cache.stats()["bytes"].as_u64().unwrap();
+    let one = cache.stats().bytes;
     // Room for two entries.
     cache.limit_bytes = one * 2 + one / 2;
     // The order of use is the files' times: set by hand, minutes apart, so no clock's step can make two of them equal.
@@ -187,14 +187,14 @@ fn least_recently_used_entries_are_evicted() {
     cache.through("nash", &args(100), solve_counted(&n)).unwrap();
     assert_eq!(n.get(), 2);
     cache.through("nash", &args(120), solve_counted(&n)).unwrap();
-    assert_eq!(cache.stats()["entries"], 2);
+    assert_eq!(cache.stats().entries, 2);
     // 110 was the least recently used: gone; 100 still answers.
     cache.through("nash", &args(100), solve_counted(&n)).unwrap();
     assert_eq!(n.get(), 3);
     cache.through("nash", &args(110), solve_counted(&n)).unwrap();
     assert_eq!(n.get(), 4);
     assert_eq!(cache.clear(), 2);
-    assert_eq!(cache.stats()["entries"], 0);
+    assert_eq!(cache.stats().entries, 0);
 }
 
 #[test]

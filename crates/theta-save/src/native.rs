@@ -569,7 +569,7 @@ impl Save {
         });
         (meta["settings"], meta["state"]) = (crate::inputs::to_file(&self.settings, &self.state)?, self.state.clone());
         self.notes.write(&mut meta, small);
-        let summary = serde_json::to_vec(&stored::summary(&meta, &Value::Null)).map_err(|e| e.to_string())?;
+        let summary = serde_json::to_vec(&stored::summary(&meta, &Default::default())).map_err(|e| e.to_string())?;
         let failed = |e: std::io::Error| e.to_string();
         let mut offset = stored::header::begin(&mut writer, &summary)?;
         let mut chunk_table = Vec::with_capacity(16 * groups.len());

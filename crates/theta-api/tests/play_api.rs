@@ -78,3 +78,21 @@ fn play_operations_without_arguments_name_the_missing_field() {
         assert!(err.contains("missing field"), "{}: {err}", op.name);
     }
 }
+
+/// A misspelled name or a value of another kind was the default without a word: a bet without its size, the summary for the hand asked for.
+#[test]
+fn a_misspelled_argument_is_refused() {
+    let state = theta_api::call("play_new", &json!({"stack_bb": 20, "ante": "none", "seed": 3, "iterations": 20, "stateless": true})).unwrap().json["state"].clone();
+    for (operation, name, value) in [("play_act", "actoin", json!("call")), ("play_act", "to_bb", json!("3")), ("play_review", "hands", json!(1)), ("play_review", "hand", json!("1")), ("play_end", "delete", json!("yes"))] {
+        let mut call = json!({"state": state});
+        call[name] = value;
+        let e = theta_api::call(operation, &call).unwrap_err();
+        assert!(e.starts_with("invalid arguments: ") && e.contains(name), "{operation} {name}: {e}");
+    }
+    for (name, value) in [("seed", json!("7")), ("stateless", json!("yes")), ("iteration", json!(20))] {
+        let mut call = json!({"stack_bb": 20, "ante": "none"});
+        call[name] = value;
+        let e = theta_api::call("play_new", &call).unwrap_err();
+        assert!(e.starts_with("invalid arguments: ") && e.contains(name), "play_new {name}: {e}");
+    }
+}

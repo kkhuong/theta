@@ -18,7 +18,7 @@ use crate::Output;
 use theta_preflop::betting::{format_path, Action, ActionKind};
 use theta_preflop::tree::preview::{preview, Decision};
 use theta_library::jfmt::{fixed, DecimalFormat};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 #[derive(Deserialize)]
@@ -119,7 +119,95 @@ fn rows(decisions: &[Decision], start: usize) -> Vec<[usize; 2]> {
     out
 }
 
+/// The tree of a hand, as the operation answers it.
+#[derive(Serialize)]
+pub struct Preview {
+    seats: Vec<String>,
+    positions: Vec<String>,
+    big_blind: f64,
+    start_equity: Vec<f64>,
+    columns: [&'static str; 4],
+    counts: Counts,
+    preview_decisions: usize,
+    root_rows: Vec<[usize; 2]>,
+    pub decisions: Vec<DecisionShown>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lines: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    warnings: Vec<Value>,
+}
+
+/// Nodes of the engine's tree.
+#[derive(Serialize)]
+struct Counts {
+    preflop: usize,
+    flop: usize,
+    turn: usize,
+    river: usize,
+    decisions: usize,
+    ends: usize,
+    nodes: usize,
+}
+
+#[derive(Serialize)]
+pub struct DecisionShown {
+    index: usize,
+    pub path: String,
+    parent: Option<[usize; 2]>,
+    player: usize,
+    seat: String,
+    position: String,
+    street: u8,
+    street_name: &'static str,
+    pub actions: Vec<ActionShown>,
+    rows: Vec<[usize; 2]>,
+}
+
+#[derive(Serialize)]
+pub struct ActionShown {
+    pub action: String,
+    #[serde(serialize_with = "kind_in_words")]
+    pub kind: ActionKind,
+    label: String,
+    amount: f64,
+    pub amount_bb: f64,
+    amount_text: String,
+    pub all_in: bool,
+    /// The decision it leads to; None: an end.
+    pub child: Option<usize>,
+}
+
+fn kind_in_words<S: serde::Serializer>(kind: &ActionKind, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(match kind {
+        ActionKind::Fold => "fold",
+        ActionKind::Check => "check",
+        ActionKind::Call => "call",
+        ActionKind::Raise => "raise",
+    })
+}
+
+/// The tree of `nash`, the operation's arguments, for another operation. (What its ranges are warned of is that one's to say.)
+pub fn of(nash: Value, limit: usize) -> Result<Preview, String> {
+    theta_preflop::range_warn::collect(|| shown(PreviewArgs { nash, limit, lines: false })).0
+}
+
 pub fn run(a: PreviewArgs) -> Result<Output, String> {
+    let p = shown(a)?;
+    let Counts { preflop, flop, turn, river, decisions, ends, .. } = p.counts;
+    let mut text = format!("{decisions} decisions (preflop {preflop}, flop {flop}, turn {turn}, river {river}), {ends} ends\n");
+    if decisions == 0 {
+        text.push_str("The tree has zero nodes with nothing left to calculate.");
+    }
+    // The first two levels, as HRC's preview opens.
+    for &[at, action] in &p.root_rows {
+        let d = &p.decisions[at];
+        let row = &d.actions[action];
+        text.push_str(&format!("{:<4} {:>8} {:<5} {}\n", row.label, row.amount_text, d.position, d.street_name));
+    }
+    Ok(Output { json: json!(p), text: text.trim_end().to_string() })
+}
+
+fn shown(a: PreviewArgs) -> Result<Preview, String> {
     let mut args: NashArgs = NashArgs::deserialize(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let rounded = super::rounding_warnings(&args);
     let super::called::Called { setup, model, rules, script, .. } = super::called::called(&mut args)?;
@@ -145,93 +233,57 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
         if d.edges.len() > 1 {
             per_street[d.street as usize] += 1;
         }
-        let actions: Vec<Value> = d
+        let actions = d
             .edges
             .iter()
             .enumerate()
             .map(|(i, edge)| {
                 let first = edge.actions[0];
-                let kind = match first.kind {
-                    ActionKind::Fold => "fold",
-                    ActionKind::Check => "check",
-                    ActionKind::Call => "call",
-                    ActionKind::Raise => "raise",
-                };
-                let big_blinds = first.amount as f64 / big_blind;
-                json!({
-                    "action": format_path(&edge.actions).trim_matches(['[', ']']),
-                    "kind": kind,
-                    "label": label(&decisions, index, i),
-                    "amount": setup.grain.chips(first.amount),
-                    "amount_bb": big_blinds,
-                    "amount_text": format!("{} ", amount_text(big_blinds)),
-                    "all_in": first.all_in,
-                    "child": edge.child,
-                })
+                let amount_bb = first.amount as f64 / big_blind;
+                ActionShown {
+                    action: format_path(&edge.actions).trim_matches(['[', ']']).into(),
+                    kind: first.kind,
+                    label: label(&decisions, index, i),
+                    amount: setup.grain.chips(first.amount),
+                    amount_bb,
+                    amount_text: format!("{} ", amount_text(amount_bb)),
+                    all_in: first.all_in,
+                    child: edge.child,
+                }
             })
             .collect();
-        listed.push(json!({
-            "index": index,
-            "path": format_path(&d.path),
-            "parent": d.parent.map(|(p, e)| [p, e]),
-            "player": d.actor,
-            "seat": seats[d.actor],
-            "position": positions[d.actor],
-            "street": d.street,
-            "street_name": STREETS[d.street as usize],
-            "actions": actions,
-            "rows": rows(&decisions, index),
-        }));
+        listed.push(DecisionShown {
+            index,
+            path: format_path(&d.path),
+            parent: d.parent.map(|(p, e)| [p, e]),
+            player: d.actor,
+            seat: seats[d.actor].clone(),
+            position: positions[d.actor].clone(),
+            street: d.street,
+            street_name: STREETS[d.street as usize],
+            actions,
+            rows: rows(&decisions, index),
+        });
         if a.lines {
             let edges: Vec<String> = d.edges.iter().map(|e| format_path(&e.actions)).collect();
             lines.push(format!("{}|{}|{}", format_path(&d.path), d.actor, edges.join(";")));
         }
     }
-    let counted: usize = per_street.iter().sum();
-    let mut value = json!({
-        "seats": seats,
-        "positions": positions,
-        "big_blind": setup.grain.chips(setup.big_blind),
-        "start_equity": start_equity,
-        "columns": ["Action", "Amt [BB]", "Player", "Street"],
-        "counts": {
-            "preflop": per_street[0], "flop": per_street[1], "turn": per_street[2], "river": per_street[3],
-            "decisions": counted, "ends": ends, "nodes": counted + ends,
-        },
-        "preview_decisions": decisions.len(),
-        "root_rows": if decisions.is_empty() { Vec::new() } else { rows(&decisions, 0) },
-        "decisions": listed,
-    });
-    if a.lines {
-        value["lines"] = json!(lines);
-    }
-    if !rounded.is_empty() {
-        value["warnings"] = Value::Array(rounded);
-    }
-    let mut text = format!(
-        "{} decisions (preflop {}, flop {}, turn {}, river {}), {} ends\n",
-        counted,
-        per_street[0],
-        per_street[1],
-        per_street[2],
-        per_street[3],
-        ends
-    );
-    if counted == 0 {
-        text.push_str("The tree has zero nodes with nothing left to calculate.");
-    }
-    // The first two levels, as HRC's preview opens.
-    for [at, action] in value["root_rows"].as_array().cloned().unwrap_or_default().iter().filter_map(|r| serde_json::from_value::<[usize; 2]>(r.clone()).ok()) {
-        let row = &value["decisions"][at]["actions"][action];
-        text.push_str(&format!(
-            "{:<4} {:>8} {:<5} {}\n",
-            row["label"].as_str().unwrap_or(""),
-            row["amount_text"].as_str().unwrap_or(""),
-            positions[decisions[at].actor],
-            STREETS[decisions[at].street as usize]
-        ));
-    }
-    Ok(Output { json: value, text: text.trim_end().to_string() })
+    let [preflop, flop, turn, river] = per_street;
+    let counted = preflop + flop + turn + river;
+    Ok(Preview {
+        seats,
+        positions,
+        big_blind: setup.grain.chips(setup.big_blind),
+        start_equity,
+        columns: ["Action", "Amt [BB]", "Player", "Street"],
+        counts: Counts { preflop, flop, turn, river, decisions: counted, ends, nodes: counted + ends },
+        preview_decisions: decisions.len(),
+        root_rows: if decisions.is_empty() { Vec::new() } else { rows(&decisions, 0) },
+        decisions: listed,
+        lines: a.lines.then_some(lines),
+        warnings: rounded,
+    })
 }
 
 // ---------------------------------------------------------------- preflop_memory
@@ -281,12 +333,11 @@ pub(crate) fn memory_run(args: &Value) -> Result<Output, String> {
         let counted = e["memory"]["tables"]["bytes"].as_u64().unwrap_or(0);
         (tree, mc_tables_peak(counted), json!({"decisions": e["memory"]["decisions"], "ends": e["memory"]["ends"]["nodes"], "method": "the tree is counted, not built (nash estimate_only): bytes as this program holds them, and the run's lookup tables"}))
     } else {
-        let p = crate::call("tree_preview", &json!({"nash": nash, "limit": 2_000_000}))?.json;
-        let actions: u64 = p["decisions"].as_array().into_iter().flatten().map(|d| d["actions"].as_array().map_or(0, |a| a.len() as u64)).sum();
-        let ends = p["counts"]["ends"].as_u64().unwrap_or(0);
-        let players = p["seats"].as_array().map_or(2, |s| s.len());
-        let (tree, tables) = exact_tree(actions, ends, players);
-        (tree, tables, json!({"decisions": p["counts"]["decisions"], "actions": actions, "ends": ends,
+        let p = of(nash, 2_000_000)?;
+        let actions: usize = p.decisions.iter().map(|d| d.actions.len()).sum();
+        let ends = p.counts.ends;
+        let (tree, tables) = exact_tree(actions as u64, ends as u64, p.seats.len());
+        (tree, tables, json!({"decisions": p.counts.decisions, "actions": actions, "ends": ends,
             "method": "decisions, actions and end nodes counted (tree_preview), priced per node: 4 rows of 169 doubles per action, reach and outcome rows per end; plus the equity tables"}))
     };
     let needed = needed_bytes(tree_bytes, tables_bytes);

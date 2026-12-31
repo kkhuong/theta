@@ -26,13 +26,15 @@ pub const REPORT: u16 = 3;
 const REMARKS_MAX: u64 = 4 << 20;
 
 /// What the user wrote to a file: a text and tags. No part of the game, its fingerprint or its answers.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Remarks {
     pub text: String,
     pub tags: Vec<String>,
     /// What the user knows of the tournament: `name`, `buy_in` (`amount`, `currency`), `entries`, each as typed or null; null: none. No answer depends on it.
+    #[serde(default)]
     pub tournament: Value,
     /// What a newer Theta keeps there: written back as it is.
+    #[serde(flatten)]
     pub others: serde_json::Map<String, Value>,
 }
 
@@ -45,9 +47,7 @@ impl Remarks {
         if self.is_empty() {
             return Ok(vec![]);
         }
-        let mut v = json!({"text": self.text, "tags": self.tags, "tournament": self.tournament});
-        v.as_object_mut().unwrap().extend(self.others.clone());
-        let v = serde_json::to_vec(&v).map_err(|e| e.to_string())?;
+        let v = serde_json::to_vec(&json!(self)).map_err(|e| e.to_string())?;
         if v.len() as u64 > REMARKS_MAX {
             return Err("the notes are too long to save (4 MB at most)".into());
         }
@@ -56,12 +56,7 @@ impl Remarks {
 
     fn unpack(frame: &[u8]) -> Option<Remarks> {
         let size = zstd::zstd_safe::get_frame_content_size(frame).ok()??;
-        let mut v: serde_json::Map<String, Value> = serde_json::from_slice(&unpack(frame, size, REMARKS_MAX).ok()?).ok()?;
-        let tags = v["tags"].as_array()?.iter().map(|t| t.as_str().map(String::from)).collect::<Option<_>>()?;
-        let text = v["text"].as_str()?.into();
-        let tournament = v.remove("tournament").unwrap_or_default();
-        ["text", "tags"].iter().for_each(|k| drop(v.remove(*k)));
-        Some(Remarks { text, tags, tournament, others: v })
+        serde_json::from_slice(&unpack(frame, size, REMARKS_MAX).ok()?).ok()
     }
 }
 

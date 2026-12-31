@@ -49,6 +49,15 @@ fn csv(names: &[String], factors: &[Vec<f64>], cell: &dyn Fn(f64) -> f64) -> Str
     out
 }
 
+/// What is taken here of the hand, whose arguments `bubble_factors` has read and checked.
+#[derive(serde::Deserialize)]
+struct Hand {
+    path: Option<String>,
+    stacks: Option<Vec<f64>>,
+    big_blind: Option<f64>,
+    equity: Option<theta_study::equity::EquityArgs>,
+}
+
 pub fn run(args: &Value) -> Result<Output, String> {
     let mut rest = args.as_object().cloned().ok_or("invalid arguments: expected an object")?;
     let format = rest.remove("format");
@@ -78,20 +87,17 @@ pub fn run(args: &Value) -> Result<Output, String> {
         .map(|rows| rows.iter().map(|row| row.as_array().map(|r| r.iter().map(number).collect()).unwrap_or_default()).collect())
         .unwrap_or_default();
     // The stacks in big blinds, as the dialog's constructor has them.
-    let (stacks, big_blind, model): (Vec<i64>, i64, EquityModel) = match hand["path"].as_str() {
-        Some(path) => {
-            let (setup, model) = theta_hrc::settings::hand_of(&theta_hrc::files::settings_of_file(path)?)?;
+    let (stacks, big_blind, model): (Vec<i64>, i64, EquityModel) = match crate::parse(&hand)? {
+        Hand { path: Some(path), .. } => {
+            let (setup, model) = theta_hrc::settings::hand_of(&theta_hrc::files::settings_of_file(&path)?)?;
             (setup.stacks, setup.big_blind, model)
         }
-        None => {
-            let chips = |v: &Value| v.as_f64().unwrap_or(0.0);
-            let stacks: Vec<f64> = hand["stacks"].as_array().map(|s| s.iter().map(chips).collect()).unwrap_or_default();
-            let big_blind = chips(&hand["big_blind"]);
+        Hand { stacks, big_blind, equity, .. } => {
+            let (stacks, big_blind) = (stacks.unwrap_or_default(), big_blind.unwrap_or(0.0));
             let mut amounts: Vec<(String, f64)> = stacks.iter().map(|&s| (String::new(), s)).collect();
             amounts.push((String::new(), big_blind));
             let grain = theta_study::equity::grain_of(&amounts, Some(big_blind), theta_preflop::compat::mode());
-            let equity: theta_study::equity::EquityArgs = serde_json::from_value(hand["equity"].clone()).map_err(|e| e.to_string())?;
-            let model = equity.into_model(stacks.len(), grain)?;
+            let model = equity.ok_or("missing field `equity`")?.into_model(stacks.len(), grain)?;
             (stacks.into_iter().map(|s| grain.units(s)).collect(), grain.units(big_blind), model)
         }
     };

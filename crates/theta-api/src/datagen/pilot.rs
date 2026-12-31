@@ -7,7 +7,7 @@ use super::check;
 use super::form::Spot;
 use super::mixes;
 use super::solve;
-use serde_json::{json, Value};
+use serde::Serialize;
 use theta_postflop::realize::FlopDevice;
 
 /// The first pilot number: inside the reserved range 9,000,000-9,099,999 (blocks.json), clear of the eval sets.
@@ -31,8 +31,33 @@ fn quantile(v: &mut [f64], q: f64) -> f64 {
     v[((v.len() - 1) as f64 * q).round() as usize]
 }
 
+/// What the sweep measured.
+#[derive(Serialize)]
+pub struct Sweep {
+    mix: u32,
+    first: u64,
+    count: u64,
+    reference_pct: f64,
+    reference_mean_seconds: f64,
+    max_iterations: u32,
+    pub targets: Vec<OfATarget>,
+}
+
+/// Against the reference, % of the pot.
+#[derive(Serialize)]
+pub struct OfATarget {
+    pub target_pct: f64,
+    pub mean_seconds: f64,
+    pub mean_iterations: f64,
+    converged: usize,
+    spots: usize,
+    pub drift_pct_mean: f64,
+    pub drift_pct_p95: f64,
+    pub drift_pct_max: f64,
+}
+
 /// Runs the sweep; `progress` gets one line per spot.
-pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Value, String> {
+pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Sweep, String> {
     let mix = mixes::find(mixes::builtin(), o.mix).ok_or(format!("mix {} is not in mixes.json", o.mix))?;
     let mut rows: Vec<Vec<(f64, f64, f64, bool)>> = vec![Vec::new(); o.targets.len()];
     let mut ref_seconds = Vec::new();
@@ -53,7 +78,7 @@ pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Value, St
         }
         progress(&format!("spot {n} ({}/{}) {}: reference {:.1} s", k + 1, o.count, spot.view()?.board, reference.outputs.seconds));
     }
-    let per_target: Vec<Value> = o
+    let per_target: Vec<OfATarget> = o
         .targets
         .iter()
         .zip(&rows)
@@ -62,12 +87,16 @@ pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Value, St
             let secs: f64 = r.iter().map(|x| x.1).sum::<f64>() / r.len().max(1) as f64;
             let iters: f64 = r.iter().map(|x| x.2).sum::<f64>() / r.len().max(1) as f64;
             let conv = r.iter().filter(|x| x.3).count();
-            json!({"target_pct": t, "mean_seconds": secs, "mean_iterations": iters, "converged": conv, "spots": r.len(),
-                   "drift_pct_mean": d.iter().sum::<f64>() / d.len().max(1) as f64,
-                   "drift_pct_p95": quantile(&mut d, 0.95), "drift_pct_max": quantile(&mut d, 1.0)})
+            OfATarget {
+                target_pct: t, mean_seconds: secs, mean_iterations: iters, converged: conv, spots: r.len(),
+                drift_pct_mean: d.iter().sum::<f64>() / d.len().max(1) as f64,
+                drift_pct_p95: quantile(&mut d, 0.95), drift_pct_max: quantile(&mut d, 1.0),
+            }
         })
         .collect();
-    Ok(json!({"mix": o.mix, "first": PILOT_FIRST, "count": o.count, "reference_pct": o.reference,
-              "reference_mean_seconds": ref_seconds.iter().sum::<f64>() / ref_seconds.len().max(1) as f64,
-              "max_iterations": o.max_iterations, "targets": per_target}))
+    Ok(Sweep {
+        mix: o.mix, first: PILOT_FIRST, count: o.count, reference_pct: o.reference,
+        reference_mean_seconds: ref_seconds.iter().sum::<f64>() / ref_seconds.len().max(1) as f64,
+        max_iterations: o.max_iterations, targets: per_target,
+    })
 }

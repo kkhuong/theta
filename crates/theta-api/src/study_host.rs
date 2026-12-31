@@ -27,7 +27,7 @@ impl theta_study::host::Host for Api {
     }
 
     fn pinned(&self) -> Value {
-        crate::cache::Cache::from_env().map_or(Value::Array(Vec::new()), |c| c.pinned())
+        crate::cache::Cache::from_env().map_or(Value::Array(Vec::new()), |c| c.pinned().into())
     }
 }
 

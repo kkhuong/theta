@@ -11,6 +11,7 @@ use super::record::{self, Expect};
 use super::shard::{self, ShardName};
 use super::arrays;
 use super::solve::{Outputs, Solved};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -70,10 +71,23 @@ pub fn compare(spot: &Spot, old: &Outputs, new: &Outputs, tolerance_pct: f64) ->
 /// The re-solver: a record's spot and the device that made it (to solve on the other one).
 pub type ResolveFn<'a> = &'a dyn Fn(&Spot, &str) -> Result<Solved, String>;
 
+/// A record solved again and compared ([`resolve_one`]).
+#[derive(Serialize)]
+pub struct Again {
+    shard: String,
+    pub mix: u32,
+    pub n: u64,
+    pub device: String,
+    resolved_on: String,
+    pub diff_pct: f64,
+    pub bar_pct: f64,
+    pub agree: bool,
+}
+
 /// Re-solves one record of the dataset outside block `not_block` (datagen-ci): the `pick`-th shard (mod their
 /// count) of an open or proposed mix, its first record with combo outputs. None when there is none yet.
 #[allow(clippy::too_many_arguments)]
-pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block: u64, pick: u64, tolerance_pct: f64, solve: ResolveFn, scratch: &std::path::Path) -> Result<Option<Value>, String> {
+pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block: u64, pick: u64, tolerance_pct: f64, solve: ResolveFn, scratch: &std::path::Path) -> Result<Option<Again>, String> {
     let mut shards: Vec<ShardName> = store.list("data")?.iter().filter_map(|f| ShardName::parse(&f.path)).filter(|s| s.block != not_block).collect();
     if shards.is_empty() {
         return Ok(None);
@@ -93,7 +107,7 @@ pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block:
         let Some(old) = rec.outputs.as_ref().filter(|x| x.level == "combo") else { continue };
         let out = solve(&rec.spot, &rec.device)?;
         let c = compare(&rec.spot, old, &out.outputs, tolerance_for(tolerance_pct, &rec, out.device))?;
-        return Ok(Some(json!({"shard": s.path(), "mix": rec.mix, "n": rec.n, "device": rec.device, "resolved_on": out.device, "diff_pct": c.diff_pct, "bar_pct": c.bar_pct, "agree": c.agree})));
+        return Ok(Some(Again { shard: s.path(), mix: rec.mix, n: rec.n, device: rec.device.clone(), resolved_on: out.device.to_string(), diff_pct: c.diff_pct, bar_pct: c.bar_pct, agree: c.agree }));
     }
     Ok(None)
 }
@@ -120,14 +134,67 @@ pub struct CheckOptions {
     pub git: String,
 }
 
-fn bump(e: &mut Value, k: &str) {
-    e[k] = json!(e[k].as_u64().unwrap_or(0) + 1);
+/// The result of a check, as its file has it: of every run so far.
+#[derive(Serialize, Deserialize, Default)]
+pub struct Checked {
+    generated: u64,
+    git: String,
+    per_10000: u64,
+    tolerance: f64,
+    pub new_shards: usize,
+    /// The shards seen, by their paths.
+    checked: Vec<String>,
+    mixes: BTreeMap<String, OfAMix>,
+}
+
+/// What came of a mix's records.
+#[derive(Serialize, Deserialize, Default)]
+struct OfAMix {
+    validated: u64,
+    /// By the refusal's code, in the order they were met.
+    refused: serde_json::Map<String, Value>,
+    resolved: u64,
+    disagreements: u64,
+    failed: u64,
+    /// The largest differences, the largest first.
+    worst: Vec<Resolved>,
+    /// Of a kind this build does not know.
+    #[serde(default, skip_serializing_if = "none")]
+    passed_over: u64,
+}
+
+fn none(n: &u64) -> bool {
+    *n == 0
+}
+
+#[derive(Serialize, Deserialize)]
+struct Resolved {
+    n: u64,
+    diff: f64,
+    bar: f64,
+    device: String,
+    resolved_on: String,
+}
+
+/// How many of the largest differences are kept.
+const WORST: usize = 5;
+
+impl OfAMix {
+    fn refuse(&mut self, code: &str) {
+        let n = self.refused.get(code).and_then(Value::as_u64).unwrap_or(0);
+        self.refused.insert(code.into(), json!(n + 1));
+    }
+}
+
+impl Checked {
+    pub fn disagreements(&self) -> u64 {
+        self.mixes.values().map(|m| m.disagreements).sum()
+    }
 }
 
 /// Runs the check over the shards `previous` (the last result) has not seen; returns the new cumulative result.
-pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&Value>, o: &CheckOptions, solve: ResolveFn, scratch: &std::path::Path) -> Result<Value, String> {
-    let mut checked: Vec<String> = previous.and_then(|p| p.get("checked")).and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-    let mut per_mix: BTreeMap<String, Value> = previous.and_then(|p| p.get("mixes")).and_then(|m| m.as_object()).map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<Checked>, o: &CheckOptions, solve: ResolveFn, scratch: &std::path::Path) -> Result<Checked, String> {
+    let Checked { mut checked, mixes: mut per_mix, .. } = previous.unwrap_or_default();
     let seen: std::collections::HashSet<String> = checked.iter().cloned().collect();
     let mut todo: Vec<ShardName> = store.list("data")?.iter().filter_map(|f| ShardName::parse(&f.path)).filter(|s| !seen.contains(&s.path())).collect();
     todo.sort_by_key(|s| (s.mix, s.block, s.slot, s.first));
@@ -139,11 +206,11 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
         let header = shard::read_header(&local);
         let lines = shard::read_lines(&local);
         std::fs::remove_file(&local).ok();
-        let entry = per_mix.entry(s.mix.to_string()).or_insert_with(|| json!({"validated": 0, "refused": {}, "resolved": 0, "disagreements": 0, "failed": 0, "worst": []}));
+        let entry = per_mix.entry(s.mix.to_string()).or_default();
         let expect = Expect { mix: Some(s.mix), block: Some(s.block), slot: Some((s.slot, s.of)), ..Default::default() };
         // A shard whose header (kind, tags, numbers) does not match its folder and mix: none of its records count.
         if let Err(r) = header.map_err(record::Refusal::Schema).and_then(|h| record::check_shard(h.as_ref(), Some(s), mixes, &expect).and_then(|_| lines.as_ref().map_or(Ok(()), |l| record::check_lines(h.as_ref(), l)))) {
-            bump(&mut entry["refused"], &format!("shard_{}", r.code()));
+            entry.refuse(&format!("shard_{}", r.code()));
             eprintln!("{}: {r}", s.path());
             checked.push(s.path());
             continue;
@@ -151,7 +218,7 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
         let lines = match lines {
             Ok(l) => l,
             Err(e) => {
-                bump(&mut entry["refused"], "unreadable_shard");
+                entry.refuse("unreadable_shard");
                 eprintln!("{}: {e}", s.path());
                 checked.push(s.path());
                 continue;
@@ -161,16 +228,16 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
             let v = match record::validate_line(&line, mixes, blocks, &expect) {
                 // A kind this build does not know: passed over, no fault of the record.
                 Err(r) if r.passed_over() => {
-                    bump(entry, "passed_over");
+                    entry.passed_over += 1;
                     continue;
                 }
                 Err(r) => {
-                    bump(&mut entry["refused"], r.code());
+                    entry.refuse(r.code());
                     continue;
                 }
                 Ok(v) => v,
             };
-            bump(entry, "validated");
+            entry.validated += 1;
             if v.failed || !chosen(v.mix, v.n, o.per_10000) {
                 continue;
             }
@@ -179,27 +246,23 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
             let Some(old) = rec.outputs.as_ref().filter(|x| x.level == "combo") else { continue };
             match solve(&rec.spot, &rec.device) {
                 Ok(out) => {
-                    bump(entry, "resolved");
+                    entry.resolved += 1;
                     let c = compare(&rec.spot, old, &out.outputs, tolerance_for(o.tolerance, &rec, out.device)).unwrap_or(Comparison { diff_pct: f64::INFINITY, bar_pct: 0.0, agree: false });
                     if !c.agree {
-                        bump(entry, "disagreements");
+                        entry.disagreements += 1;
                     }
                     let d = c.diff_pct;
-                    let worst = entry["worst"].as_array_mut().expect("worst");
-                    worst.push(json!({"n": v.n, "diff": if d.is_finite() { d } else { 1e9 }, "bar": c.bar_pct, "device": rec.device, "resolved_on": out.device}));
-                    worst.sort_by(|a, b| b["diff"].as_f64().unwrap_or(0.0).total_cmp(&a["diff"].as_f64().unwrap_or(0.0)));
-                    worst.truncate(5);
+                    entry.worst.push(Resolved { n: v.n, diff: if d.is_finite() { d } else { 1e9 }, bar: c.bar_pct, device: rec.device.clone(), resolved_on: out.device.to_string() });
+                    entry.worst.sort_by(|a, b| b.diff.total_cmp(&a.diff));
+                    entry.worst.truncate(WORST);
                 }
                 Err(e) => {
-                    bump(entry, "failed");
+                    entry.failed += 1;
                     eprintln!("re-solve {} of mix {}: {e}", v.n, v.mix);
                 }
             }
         }
         checked.push(s.path());
     }
-    Ok(json!({
-        "generated": super::worker::now() as u64, "git": o.git, "per_10000": o.per_10000, "tolerance": o.tolerance,
-        "new_shards": todo.len(), "checked": checked, "mixes": per_mix,
-    }))
+    Ok(Checked { generated: super::worker::now() as u64, git: o.git.clone(), per_10000: o.per_10000, tolerance: o.tolerance, new_shards: todo.len(), checked, mixes: per_mix })
 }
