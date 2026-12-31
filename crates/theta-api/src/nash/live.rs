@@ -49,7 +49,7 @@ mod stop;
 mod selection_tests;
 pub(crate) use mc::{live_hand, Solved};
 pub use mc::{run, save};
-pub use stop::{resume_after_failed_exit, write_before_exit};
+pub use stop::{resume_after_failed_exit, write_before_exit, Closed};
 
 /// Why a call on a session was not carried out.
 #[derive(Debug, Clone, PartialEq)]

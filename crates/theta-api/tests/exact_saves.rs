@@ -452,6 +452,10 @@ fn a_live_session_saves_and_opens() {
     };
     let first = live::create(&hand).unwrap();
     idle(&first);
+    for (name, value) in [("viewers", json!(true)), ("viewer", json!("yes")), ("precision", json!("half"))] {
+        let e = live::save(&first, &json!({"path": path, name: value})).unwrap_err().to_string();
+        assert!(e.contains(name) && !std::path::Path::new(&path).exists(), "{name}: {e}");
+    }
     let wrote = live::save(&first, &json!({"path": path})).unwrap();
     assert_eq!(wrote["bytes"], std::fs::metadata(&path).unwrap().len());
     assert!(live::save(&first, &json!({"path": dir.join("live.hrcz")})).is_err() && live::save(&first, &json!({})).is_err());

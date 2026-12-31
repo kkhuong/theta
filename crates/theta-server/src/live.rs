@@ -178,22 +178,19 @@ fn run(id: &str, mut request: Value) -> Answer {
 }
 
 fn steps(id: &str, request: &Value) -> Answer {
-    let known = ["steps", "wait", "view"];
-    let Some(object) = request
-        .as_object()
-        .filter(|o| o.keys().all(|k| known.contains(&k.as_str())))
-    else {
-        return Answer::Json(
-            400,
-            json!({"error": "expected {\"steps\": [..], \"wait\": false, \"view\": {..}}"}),
-        );
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Steps {
+        steps: Option<Value>,
+        #[serde(default)]
+        wait: bool,
+        view: Option<Value>,
+    }
+    let Steps { steps, wait, view } = match theta_runtime::words::part(request) {
+        Ok(asked) => asked,
+        Err(e) => return Answer::Json(400, json!({"error": format!("expected {{\"steps\": [..], \"wait\": false, \"view\": {{..}}}}: {e}")})),
     };
-    let wait = match object.get("wait") {
-        None => false,
-        Some(Value::Bool(wait)) => *wait,
-        Some(_) => return Answer::Json(400, json!({"error": "wait is true or false"})),
-    };
-    let view = object.get("view").filter(|view| !view.is_null());
+    let view = view.as_ref();
     if view.is_some() && !wait {
         return Answer::Json(
             400,
@@ -204,7 +201,7 @@ fn steps(id: &str, request: &Value) -> Answer {
     if let Some(Err(error)) = view.map(live::check_view) {
         return failure(error);
     }
-    if let Err(error) = live::apply(id, object.get("steps").unwrap_or(&json!([]))) {
+    if let Err(error) = live::apply(id, &steps.unwrap_or(json!([]))) {
         return failure(error);
     }
     if !wait {

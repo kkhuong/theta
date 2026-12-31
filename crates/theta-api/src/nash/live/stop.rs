@@ -20,48 +20,59 @@ pub(super) fn closing() -> bool {
     CLOSING.load(Ordering::SeqCst)
 }
 
+/// What [`write_before_exit`] did.
+pub struct Closed {
+    /// The working files written.
+    pub written: Vec<String>,
+    pub failed: Vec<NotWritten>,
+}
+
+pub struct NotWritten {
+    pub path: String,
+    pub error: String,
+}
+
 /// Writes the working file of every Monte Carlo session with unwritten changes, waiting at most
-/// `patience` for all of them, and returns `{"written": [{"session", "path", "bytes"}],
-/// "failed": [{"session", "path", "error"}]}`. Sessions stay as they are; new ones and new runs
+/// `patience` for all of them. Sessions stay as they are; new ones and new runs
 /// are refused from now on.
-pub fn write_before_exit(patience: Duration) -> Value {
+pub fn write_before_exit(patience: Duration) -> Closed {
     CLOSING.store(true, Ordering::SeqCst);
     let deadline = Instant::now() + patience;
-    let targets: Vec<(String, Sender<Command>, String)> = {
+    let targets: Vec<(Sender<Command>, String)> = {
         let registry = registry().lock().unwrap();
         registry
             .sessions
-            .iter()
-            .filter(|(_, session)| session.hand.is_some() && !session.shared.discard.load(Ordering::Relaxed))
-            .filter_map(|(id, session)| {
+            .values()
+            .filter(|session| session.hand.is_some() && !session.shared.discard.load(Ordering::Relaxed))
+            .filter_map(|session| {
                 let status = session.shared.status.lock().unwrap();
                 let work = status.mc.as_ref()?.unwritten(status.state == State::Running)?.to_string();
-                Some((id.clone(), session.commands.clone(), work))
+                Some((session.commands.clone(), work))
             })
             .collect()
     };
     let mut pending = Vec::new();
     let mut failed = Vec::new();
-    for (id, commands, work) in targets {
+    for (commands, work) in targets {
         let (reply, answer) = channel();
         match commands.send(Command::Mc(McCommand::Save(None, false, false, reply))) {
-            Ok(()) => pending.push((id, work, answer)),
-            Err(_) => failed.push(json!({"session": id, "path": work, "error": "the session has ended"})),
+            Ok(()) => pending.push((work, answer)),
+            Err(_) => failed.push(NotWritten { path: work, error: "the session has ended".into() }),
         }
     }
     let mut written = Vec::new();
-    for (id, work, answer) in pending {
+    for (work, answer) in pending {
         match answer.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(Ok(done)) => written.push(json!({"session": id, "path": work, "bytes": done["bytes"]})),
-            Ok(Err(error)) => failed.push(json!({"session": id, "path": work, "error": error})),
-            Err(_) => failed.push(json!({"session": id, "path": work, "error": "not written in time"})),
+            Ok(Ok(_)) => written.push(work),
+            Ok(Err(error)) => failed.push(NotWritten { path: work, error }),
+            Err(_) => failed.push(NotWritten { path: work, error: "not written in time".into() }),
         }
     }
     // Writes already under way: autosaves, sessions dropped for the limits writing their hand.
     while mc::writing() > 0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }
-    json!({"written": written, "failed": failed})
+    Closed { written, failed }
 }
 
 /// After [`write_before_exit`], when the program did not exit after all (a restart that failed):
