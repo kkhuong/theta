@@ -33,7 +33,7 @@ export function kept(f, typed) {
   return blindOf(f) === 1 ? typed : chipsOf(typed, blindOf(f));
 }
 /** Big blinds as chips. A fraction cut off at its fifth digit or later is what a third of a blind looks like (0.333333 at 1/3): the roundest chips that read so. */
-function chipsOf(typed, blind) {
+export function chipsOf(typed, blind) {
   const x = Number(typed) * blind;
   const digits = (String(typed).split('.')[1] || '').length;
   if (digits < 5) return exact(x);

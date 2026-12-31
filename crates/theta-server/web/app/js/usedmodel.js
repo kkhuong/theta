@@ -106,7 +106,9 @@ export function usedPreflop({ args = {}, engine, result = {}, did = {} }) {
   const list = preflopSettings({ unit: 'bb', chips: bb });
   const all = { ...readSettings(list, args), ...contextOf(args, engine) };
   const rest = changedOf(list, all).filter((s) => !['bunching', 'flopValues', 'device'].includes(s.key));
-  const value = (s) => (s.kind === 'grid' ? '' : ` ${s.kind === 'select' ? s.options.find((o) => String(o[0]) === String(all[s.key]))?.[1] : `${n(all[s.key], 3)}${s.unit ? ` ${s.unit}` : ''}`}`);
+  // (A setting that takes a word too, like "none", shows the word.)
+  const typed = (s, x) => (Number.isFinite(Number(x)) ? `${n(x, 3)}${s.unit ? ` ${s.unit}` : ''}` : x);
+  const value = (s) => (s.kind === 'grid' ? '' : ` ${s.kind === 'select' ? s.options.find((o) => String(o[0]) === String(all[s.key]))?.[1] : typed(s, all[s.key])}`);
   if (rest.length) rows.push(['Also changed', rest.map((s) => `${s.label}:${value(s) || ' own'}`).join(', '), '']);
   return rows;
 }

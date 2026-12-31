@@ -24,6 +24,7 @@ globalThis.fetch = async (url, init) => {
 };
 const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const S = await load('preflopsettings.js');
+const { usedPreflop } = await load('usedmodel.js');
 const M = await load('advancedmodel.js');
 const T = await load('spot.js');
 const C = await load('cash.js');
@@ -158,6 +159,14 @@ for (const [name, make, unit, chips, x] of [['tournament', tournament, 'bb', 100
     const { args, engine } = await make({ ...x, more });
     eq(`${name}, ${k} read back`, S.moreFrom({ ...args, engine }, { unit, chips }), more);
   }
+}
+// The smallest bet a hand brings for its flop solves, in its own chips: read in big blinds, sent back whole (thirds too), and said in "Solved with".
+for (const [blind, own, said] of [[3, 5, '1.667 bb'], [1000, 2500, '2.5 bb'], [1, 2.5, '2.5 bb'], [100, 'none', 'none'], [100, 100, null]]) {
+  const hand = (postflop) => ({ engine: 'monte_carlo', big_blind: blind, stacks: [20 * blind, 20 * blind], tree: { type: 'general' }, postflop: { type: 'realization', ...postflop } });
+  const came = hand({ caps: { min_bet: own } });
+  const again = S.applySettings(hand({}), 'monte_carlo', S.moreFrom(came));
+  const row = usedPreflop({ args: came, engine: 'monte_carlo' }).find((r) => r[0] === 'Also changed')?.[1];
+  eq(`a smallest bet of ${own} at ${blind}`, [again.postflop.caps?.min_bet, row], said ? [own, `Smallest bet in the flop solves: ${said}`] : [undefined, undefined]);
 }
 // The rules of a file that was solved by others (amounts.js AMOUNTS): kept by the form, and said by its solve.
 for (const make of [tournament, cash]) eq('the rules of a file', S.moreFrom({ ...(await make({ engine: 'full', more: { rules: 'hrc' } })).args, engine: 'monte_carlo' }).rules, 'hrc');
