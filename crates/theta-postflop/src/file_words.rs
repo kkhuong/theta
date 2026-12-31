@@ -237,7 +237,7 @@ pub struct Caller {
     pub payoffs: Option<Value>,
     pub table: Option<Value>,
     pub mode: Value,
-    pub summary: theta_runtime::stored::OfTheSpot,
+    pub summary: Option<theta_runtime::stored::OfTheSpot>,
     /// What was typed.
     spot: Option<Typed>,
     pub inputs: Value,

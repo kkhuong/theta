@@ -147,7 +147,8 @@ impl Report {
         let path = path.as_ref();
         let doc = self.document(saved_at);
         let flops = self.flop["flops"].as_array().map_or(0, Vec::len);
-        let mut summary = theta_runtime::stored::summary(&doc, &words::part(more).map_err(|e| format!("summary: {e}"))?);
+        let more: Option<stored::OfTheSpot> = words::part(more).map_err(|e| format!("summary: {e}"))?;
+        let mut summary = stored::summary(&doc, &more.unwrap_or_default());
         summary["board"] = json!(format!("{flops} flops"));
         let summary = serde_json::to_vec(&summary).map_err(|e| e.to_string())?;
         let body = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
@@ -216,7 +217,7 @@ mod tests {
         let dir = TempDir::new("report-rt");
         let path = dir.join("r.theta");
         let report = sample();
-        let bytes = report.write_file(&path, 1_766_000_000, &json!({})).unwrap();
+        let bytes = report.write_file(&path, 1_766_000_000, &Value::Null).unwrap();
         assert_eq!(bytes, std::fs::metadata(&path).unwrap().len());
         assert_eq!(
             std::fs::read_dir(&*dir).unwrap().count(),
@@ -251,7 +252,7 @@ mod tests {
             .contains("a postflop spot with two players, not of a report"));
         // Cut short.
         let path = dir.join("r.theta");
-        sample().write_file(&path, 0, &json!({})).unwrap();
+        sample().write_file(&path, 0, &Value::Null).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         std::fs::write(&path, &bytes[..bytes.len() - 5]).unwrap();
         assert!(Report::read_file(&path).unwrap_err().contains("cut short"));
