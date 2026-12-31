@@ -10,7 +10,6 @@ crates/theta-api/src/nash/leafnet.rs | 1 | hrc: HRC's own words of a hand (setti
 crates/theta-api/src/nash/live/mc.rs | 2 | answer: an operation's answer is given a word
 crates/theta-api/src/nash/load.rs | 1 | answer: an operation's answer is given a word
 crates/theta-api/src/nash/montecarlo.rs | 3 | hrc: HRC's own words of a hand (settings.hrc of a file), for the form or for an .hrcz
-crates/theta-cli/src/main.rs | 2 | call: arguments the program makes
 crates/theta-hrc/src/edit.rs | 2 | hrc: HRC's own words, of an .hrcz
 crates/theta-hrc/src/format.rs | 1 | hrc: HRC's own words, of an .hrcz
 crates/theta-hrc/src/settings.rs | 15 | hrc: HRC's own words, of an .hrcz
