@@ -71,8 +71,7 @@ What theta does wrong or lacks. The rest of this section is differences from HRC
   UTF-8, UTF-16 with a byte-order mark, and otherwise Windows-1252.
 - **The range parser** is a faithful port and so ignores much of what it cannot read instead of
   rejecting it; what it ignored is reported as `range_warnings` (see "Not ported" above the hand
-  histories), not refused. Outside HRC mode a solve refuses such a range (`range_warn::unread`,
-  2026-12-24): solving without the hand would answer another question without a word.
+  histories), not refused. A solve refuses such a range (`range_warn::unread`): solving without the hand would answer another question without a word.
 - **Structures and saved ranges, JSON reading.** HRC reads these files with Gson in lenient
   mode; the port wants strict JSON. A number given as a string must be plain decimal (`"NaN"`,
   hexadecimal and the like are refused), a name given as a number is rewritten (`1.50` becomes
@@ -102,8 +101,8 @@ Deliberate or harmless: other formats, orders, rounding in the last digits, or w
   are read, also where HRC would build a tree (its scripts take a null number for 0 and a
   null flag for false, and fail on a null list only when a decision indexes it).
 - **Range filling: the share is a single-precision number**, as in HRC, so "6 of 1326 combos"
-  can come out a hair above AA and the percent field then gives KK a weight around 1e-7 (in HRC
-  mode; otherwise such a share snaps to the whole classes, "HRC bugs fixed").
+  can come out a hair above AA and HRC's percent field then gives KK a weight around 1e-7 (Theta's snaps such a
+  share to the whole classes, "Range sampler and percent field").
 - **Sampled EV with `lock_after` or `steps`.** The port adds the EV sums of the deals before and
   after the locks, and of each `iterate` step, in parts; the total differs from HRC's in the last
   digits (about 1e-7 relative at most). Strategies are identical.
@@ -471,7 +470,7 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   gives the first index with a weight, using no other number, so every other draw is HRC's.
   The range editor's percent field means to snap a share that is a whole number of classes to
   those classes but tests `Math.abs(..) < 0`, never true; the port snaps a share within a
-  millionth of all hands of a class boundary.
+  millionth of all hands of a class boundary (`theta-cards/src/ranked.rs`).
 - **Pio export.** From a decision where the player may check, HRC follows the fold its trees
   offer beside the check, so a limped or checked pot is refused from its last decision; the
   port follows the check. A raked chip-EV hand is exported with unraked values ("chip EV
@@ -538,9 +537,9 @@ postflop calculation the port made with it.
   street becomes a file containing `null`. Theta: `null`; the unit asked for (`display`:
   `table_equity` or `regular_prizes`, named in `equityUnit` as `TABLE_EQUITY_PERCENT` or
   `REGULAR_PRIZE_PERCENT`); an error that names the decision and asks for the board.
-- **Bunching** (`mc/bunching.rs`, `bunching_fixed.rs`). HRC: the sample counter ends one above the
+- **Bunching** (`theta-cards/src/bunching/panel.rs`, `bunching_fixed.rs`). HRC: the sample counter ends one above the
   number of samples drawn, so "Passed of Total" is a hair low; a player's hand is dealt when he
-  first acts, so players who have not acted yet take no cards out of the deck. Now: the counter
+  first acts, so players who have not acted yet take no cards out of the deck. Theta: the counter
   counts the samples; every player is dealt a hand at the start of each sample, so the panel's
   unknown cards are the deck left after all hands are dealt (`52 - 2 x players` at every row)
   and its ranks count that deck, conditioned on the actions so far.
@@ -570,12 +569,13 @@ postflop calculation the port made with it.
   its number).
 - **The range parser and percentages** (`range.rs`, `fixed_range_parser.rs`). HRC: only a text
   starting with `"100.0%"` is read as a share of hands (all of them), so `"100%"`, `"50%"` and
-  `"50.0%"` are the empty range. Now: a text that is just a percentage up to 100, with or without
+  `"50.0%"` are the empty range. Theta: a text that is just a percentage up to 100, with or without
   decimals, is that share of all hands, the best first in the order of `sklansky.range` and the
   class at the boundary in part (as the range editor's percent field fills it); above 100% it
-  is still nothing. Either way `range_warnings` says what was read as nothing.
-- **`AK-A8` in a range** (`range.rs`, 2026-12-24). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Now it is both,
-  as Pio reads it (theta's 2-way postflop ranges did already; a nodelock written so left those hands out). `AK@25` is a quarter of both.
+  is nothing, and `range_warnings` says so.
+- **`AK-A8` in a range** (`range.rs`). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Theta: it is both,
+  as Pio reads it, and `AK@25` is a quarter of both.
+- **The same card twice** (`range.rs`). HRC reads `AsAs` as a combo of AA. Theta: it is no hand, and the range is refused or warned about.
 - **Libraries** (`organize.rs`, `gui/library.rs`, tests `organize.rs`). HRC: "Import Ranges"
   means to call a nameless folder "Imported" but compares the name with `==` (never true), and
   its message speaks of "Custom/Imported" whatever the folder is called; "Import Structures"

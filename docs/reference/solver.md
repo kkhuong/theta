@@ -1512,11 +1512,11 @@ misread comes back with every operation that reads a range as `range_warnings`
 (`[{"range", "warning"}]`, `theta_preflop::range_warn`; the text output has a line `warning: range
 ".."` each): a token that is not a hand, a weight outside 0..1 or not written `0.x`/`1`, a
 weight above 1 that is cut to 1, a hand given twice, a group whose closing weight differs, a
-percentage HRC reads as nothing (`"100%"`; outside HRC mode a text that is just a percentage is
-that share of hands, see "HRC bugs fixed"), characters dropped by the clean-up, text after
+percentage inside a longer text (a text that is just a percentage is
+that share of hands, see [HRC differences](hrc-differences.md), "The range parser and percentages"), characters dropped by the clean-up, text after
 `"100.0%"`. A solve does not go on without a hand it was given (2026-12-24): a range, a folded player's range, a locked range or
 strategy with a part that cannot be read (a token that is no hand, a weight that is none, a dropped character) is refused, naming
-the part; HRC mode solves with the rest, as HRC. The key is there only when there is something to say (`warnings` is taken by other
+the part. The key is there only when there is something to say (`warnings` is taken by other
 remarks of some operations). The live sessions put them in `last` (steps and runs); the GUI
 shows them under each range input (range editor, saved ranges, Range Equity, the postflop
 wizard's ranges, the tracker filter) and as a toast after a lock or a paste.

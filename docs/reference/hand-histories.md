@@ -301,8 +301,8 @@ players still to act; HRC mode does the same ("HRC bugs fixed").
   `baseline_density`). The text is the panel's table, and the ranks after the last action.
 - HRC's button draws 9,999,999 samples per press on the calling thread; the port draws
   `--samples`, with `--threads N` (0 = all cores, default 1) on N threads as `line-stats` does:
-  a random stream per thread, sample `i` to stream `i mod N`, the counters summed. HRC's sample counter ("Samples Passed" of the first row) ends one above the
-  samples drawn, and so does the port's in HRC mode; fixed, it is the number of samples drawn.
+  a random stream per thread, sample `i` to stream `i mod N`, the counters summed. "Samples Passed" of the first row counts the
+  samples drawn (HRC's ends one above).
 
 Checked with `re/harness/compare_bunching.py`: `BunchingHarness.java` repeats the panel's set-up
 and loop on HRC's dealer, counters (`BunchingCounters`) and label provider (`BunchingLabelProvider`) from a fixed generator
