@@ -1,5 +1,6 @@
 //! The `load` operation: a saved hand, shown and optionally solved further.
 
+use serde::Serialize;
 use super::*;
 use theta_save::inputs::Method;
 
@@ -212,16 +213,33 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
         out.json["file_info"]["notes"] = json!(told);
     }
     if !nodelocks.is_empty() {
-        let at = |l: &Value| format!("{} ({})", l["path"].as_str().unwrap_or(""), l["seat"].as_str().unwrap_or(""));
+        let at = |l: &Nodelocked| format!("{} ({})", l.path, l.seat.as_deref().unwrap_or(""));
         out.text += &format!("\nnodelocked in the file: {}", nodelocks.iter().map(at).collect::<Vec<_>>().join("; "));
         out.json["file_info"]["nodelocks"] = json!(nodelocks);
     }
     Ok(out)
 }
 
+/// A decision that does not play its solved strategy.
+#[derive(Serialize)]
+struct Nodelocked {
+    path: String,
+    seat: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    ranges: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frequencies: Option<Vec<Asked>>,
+}
+
+#[derive(Serialize)]
+struct Asked {
+    action: String,
+    frequency: Option<f64>,
+}
+
 /// The decisions of a file that do not play their solved strategy: per decision the actions with a nodelocked range, and the frequencies
 /// asked of its actions (a frequency lock; null: left to the solve). Without it a hand with such a decision looked like any other.
-fn nodelocks_of(solver: &theta_preflop::mc::McSolver) -> Vec<Value> {
+fn nodelocks_of(solver: &theta_preflop::mc::McSolver) -> Vec<Nodelocked> {
     let seats = seat_names(solver.setup.stacks.len(), solver.setup.skip_sb);
     let of = |(i, node): (usize, &theta_preflop::mc::Node)| {
         let d = node.decision()?;
@@ -230,14 +248,8 @@ fn nodelocks_of(solver: &theta_preflop::mc::McSolver) -> Vec<Value> {
         if actions.is_empty() && targets.is_none() {
             return None;
         }
-        let mut lock = json!({"path": solver.nodes[i].path_string(), "seat": seats.get(d.actor)});
-        if !actions.is_empty() {
-            lock["ranges"] = json!(actions);
-        }
-        if let Some(t) = targets {
-            lock["frequencies"] = json!(d.children.iter().zip(t).map(|(&c, t)| json!({"action": last_action(&solver.nodes[c].path_string()), "frequency": t.map(|t| (t * 1e6).round() / 1e6)})).collect::<Vec<_>>());
-        }
-        Some(lock)
+        let asked = |t: Vec<Option<f64>>| d.children.iter().zip(t).map(|(&c, t)| Asked { action: last_action(&solver.nodes[c].path_string()), frequency: t.map(|t| (t * 1e6).round() / 1e6) }).collect();
+        Some(Nodelocked { path: solver.nodes[i].path_string(), seat: seats.get(d.actor).cloned(), ranges: actions, frequencies: targets.map(asked) })
     };
     solver.nodes.iter().enumerate().filter_map(of).collect()
 }

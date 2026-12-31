@@ -11,6 +11,7 @@ use theta_preflop::mc::{Rng, Sampling};
 use theta_library::archive::{self, ExportTree, Hand, Scope};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use theta_runtime::warnings::Warning;
 use std::io::Write;
 
 #[derive(Deserialize)]
@@ -84,6 +85,24 @@ fn bubble_text(names: &[String], factors: &[Vec<f64>]) -> String {
 }
 
 pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
+    let Factors { names, factors, warnings } = factors_of(a)?;
+    let rows: Vec<Value> = factors.iter().map(|row| Value::Array(row.iter().map(|&x| number(x)).collect())).collect();
+    let text = bubble_text(&names, &factors);
+    let mut out = json!({"seats": names, "bubble_factors": rows});
+    if !warnings.is_empty() {
+        out["warnings"] = json!(warnings);
+    }
+    Ok(Output { json: out, text })
+}
+
+/// Every pair's bubble factor, `factors[of][against]`.
+pub struct Factors {
+    pub names: Vec<String>,
+    pub factors: Vec<Vec<f64>>,
+    warnings: Vec<Warning>,
+}
+
+pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
     use theta_study::equity::{amount, check_table, grain_of, rounding_warnings, table_amounts};
     let mut warnings = Vec::new();
     let (setup, model) = match &a.path {
@@ -125,13 +144,7 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
     let factors = theta_preflop::bubble::bubble_factors(&setup, &model)?;
     let n = setup.players();
     let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
-    let rows: Vec<Value> = factors.iter().map(|row| Value::Array(row.iter().map(|&x| number(x)).collect())).collect();
-    let text = bubble_text(&names, &factors);
-    let mut out = json!({"seats": names, "bubble_factors": rows});
-    if !warnings.is_empty() {
-        out["warnings"] = Value::Array(warnings);
-    }
-    Ok(Output { json: out, text })
+    Ok(Factors { names, factors, warnings })
 }
 
 /// The export's settings, HRC's dialog's.

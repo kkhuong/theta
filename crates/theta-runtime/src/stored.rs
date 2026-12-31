@@ -137,7 +137,7 @@ const SUMMARY_MAX: u64 = 1 << 20;
 /// What only the caller of a save knows of a file's [`summary`]. None: not known.
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
-pub struct OfTheSpot {
+pub struct SpotSummary {
     pub positions: Option<Vec<String>>,
     pub line_before_the_flop: Option<String>,
     pub pot_type: Option<String>,
@@ -151,7 +151,7 @@ pub struct OfTheSpot {
 
 /// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15): read with
 /// two small reads, no number unpacked. `meta`: the file's own words. Every name is there, null where it is not known. Nothing opens or solves a file by it.
-pub fn summary(meta: &Value, more: &OfTheSpot) -> Value {
+pub fn summary(meta: &Value, more: &SpotSummary) -> Value {
     let (game, table) = (&meta["game"], &meta["game"]["table"]);
     let first = |of: &[&Value]| of.iter().find(|v| !v.is_null()).map_or(Value::Null, |v| (*v).clone());
     let pay = first(&[&game["payoffs"], &game["payoff"]]);

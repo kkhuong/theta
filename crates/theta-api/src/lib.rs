@@ -31,6 +31,7 @@ pub mod play;
 mod play_ops;
 mod study_ops;
 pub mod postflop;
+use theta_runtime::objects::call as parse;
 use theta_study::spots::bunching as postflop_bunching;
 mod review;
 mod selfplay;
@@ -517,13 +518,6 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),
     }
-}
-
-fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    if args.is_array() {
-        return Err("invalid arguments: an object of arguments, not a list".into());
-    }
-    T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
 }
 
 #[derive(Deserialize)]

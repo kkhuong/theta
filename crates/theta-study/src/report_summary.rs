@@ -15,7 +15,7 @@
 //! The idea (an "In short" block on top of a report) comes from GTOpen
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
-use crate::flop_report::{taken, Averages, OfTheSpot, Row, TakenOnFlop, KINDS};
+use crate::flop_report::{taken, Averages, ReportSpot, Row, TakenOnFlop, KINDS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -126,7 +126,7 @@ fn extremes(kinds: &[(&str, &str, Vec<&Row>)], f: &dyn Fn(&Row) -> Option<f64>) 
 }
 
 /// The summary of one decision of a report: OOP's first (`side` 0) or IP's after a check (1). None: no flop has it.
-fn side_summary(averages: &Averages, rows: &[Row], spot: &OfTheSpot, side: usize) -> Option<Summary> {
+fn side_summary(averages: &Averages, rows: &[Row], spot: &ReportSpot, side: usize) -> Option<Summary> {
     let who = ["OOP", "IP"][side];
     let all: Vec<&Row> = rows.iter().filter(|r| !r.side(side).actions.is_empty()).collect();
     if all.is_empty() {
@@ -252,7 +252,7 @@ fn noun(key: &str) -> String {
 
 impl InShort {
     /// Of the flops `rows`, their averages and the spot they are of.
-    pub(crate) fn of(averages: &Averages, rows: &[Row], spot: &OfTheSpot) -> InShort {
+    pub(crate) fn of(averages: &Averages, rows: &[Row], spot: &ReportSpot) -> InShort {
         InShort { oop: side_summary(averages, rows, spot, 0), ip_after_check: side_summary(averages, rows, spot, 1), min_flops_per_kind: MIN_FLOPS }
     }
 
@@ -292,7 +292,7 @@ mod tests {
         let mut averages = Averages::of(&flops);
         let class = |group: &str, share: f64, f: [f64; 3]| ClassMean { group: group.into(), share: Some(share), actions: f.map(Some).to_vec() };
         averages.by_class.oop = vec![class("strong made hands", 0.2, [0.1, 0.1, 0.8]), class("air", 0.5, [0.7, 0.2, 0.1])];
-        let short = |averages: &Averages, flops: &[Row], spot: Value| json!(InShort::of(averages, flops, &OfTheSpot::of(&spot).unwrap()));
+        let short = |averages: &Averages, flops: &[Row], spot: Value| json!(InShort::of(averages, flops, &ReportSpot::of(&spot).unwrap()));
         let v = short(&averages, &flops, json!({"pot": 10.0}));
         let o = &v["oop"];
         // Weighted (A-high weights 1+1+2, low 1+1+1): b75 = (0.6*4 + 0.1)/7 = 0.357.

@@ -9,6 +9,7 @@
 //!
 //! A game carries its [`Notes`] from file to file.
 
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 /// Entries kept of each list: the newest.
@@ -185,6 +186,12 @@ pub struct Stretch {
     pub seconds: f64,
 }
 
+#[derive(Deserialize, Default)]
+pub struct LastStretch {
+    pub iterations_to: Option<u64>,
+    pub algorithm: Option<String>,
+}
+
 /// The facts of this machine and program that do not change while it runs.
 fn here() -> &'static Map<String, Value> {
     static HERE: std::sync::OnceLock<Map<String, Value>> = std::sync::OnceLock::new();
@@ -286,6 +293,11 @@ impl Notes {
         }
         self.solved_with.push(Value::Object(e));
         self.solved_with = newest(std::mem::take(&mut self.solved_with));
+    }
+
+    /// What the last stretch was solved by, and to which iteration; nothing where nothing was solved or its entry cannot be read.
+    pub fn last_stretch(&self) -> LastStretch {
+        self.solved_with.last().and_then(|e| LastStretch::deserialize(e).ok()).unwrap_or_default()
     }
 
     /// Notes a change of the method or a device that refused, once in a row.

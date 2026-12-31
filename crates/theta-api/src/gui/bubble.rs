@@ -74,18 +74,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         _ => return Err("invalid arguments: format must be bf_csv, rp_csv or json".into()),
     };
     let hand = Value::Object(rest);
-    let base = crate::call("bubble_factors", &hand)?;
-    let names: Vec<String> = serde_json::from_value(base.json["seats"].clone()).map_err(|e| e.to_string())?;
-    let number = |v: &Value| match v.as_str() {
-        Some("NaN") => f64::NAN,
-        Some("Infinity") => f64::INFINITY,
-        Some("-Infinity") => f64::NEG_INFINITY,
-        _ => v.as_f64().unwrap_or(f64::NAN),
-    };
-    let factors: Vec<Vec<f64>> = base.json["bubble_factors"]
-        .as_array()
-        .map(|rows| rows.iter().map(|row| row.as_array().map(|r| r.iter().map(number).collect()).unwrap_or_default()).collect())
-        .unwrap_or_default();
+    let crate::archive::Factors { names, factors, .. } = crate::archive::factors_of(crate::parse(&hand)?)?;
     // The stacks in big blinds, as the dialog's constructor has them.
     let (stacks, big_blind, model): (Vec<i64>, i64, EquityModel) = match crate::parse(&hand)? {
         Hand { path: Some(path), .. } => {

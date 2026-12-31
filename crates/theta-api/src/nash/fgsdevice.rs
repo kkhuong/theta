@@ -53,11 +53,8 @@ impl FgsDevice {
 
 /// Adds where the future hands were solved to an answer as `run.fgs`.
 pub(super) fn describe(block: Option<Value>, answer: &mut Value) {
-    if let Some(block) = block {
-        if answer["run"].is_null() {
-            // The engine's own decision had nothing to say: the CPU.
-            answer["run"] = json!({"device": "cpu"});
-        }
-        answer["run"]["fgs"] = block;
+    if let (Some(block), Some(answer)) = (block, answer.as_object_mut()) {
+        // (The engine's own decision had nothing to say: the CPU.)
+        answer.entry("run").or_insert_with(|| json!({"device": "cpu"}))["fgs"] = block;
     }
 }

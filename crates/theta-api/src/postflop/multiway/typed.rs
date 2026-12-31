@@ -15,9 +15,9 @@ use theta_study::spots::{CapsArgs, RakeArgs};
 pub struct Call {
     pub board: String,
     pub pot: f64,
-    #[serde(deserialize_with = "theta_study::objects::list")]
+    #[serde(deserialize_with = "theta_runtime::objects::list")]
     pub players: Vec<Player>,
-    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub bets: Option<Bets>,
     #[serde(default)]
     pub cap: Option<u32>,
@@ -25,9 +25,9 @@ pub struct Call {
     pub allin_threshold: Option<f64>,
     #[serde(default)]
     pub round_to: Option<f64>,
-    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub caps: Option<CapsArgs>,
-    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub rake: Option<RakeArgs>,
     /// [`Call::equity`].
     #[serde(default)]
@@ -65,7 +65,7 @@ pub struct Call {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folded_invested: Option<Vec<f64>>,
     /// How it is solved and shown (`super::solve_with`).
-    #[serde(default, deserialize_with = "theta_study::objects::maybe_list", skip_serializing)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe_list", skip_serializing)]
     pub locks: Option<Vec<Lock>>,
     #[serde(default)]
     pub iterations: Option<u32>,
@@ -145,7 +145,7 @@ pub struct Player {
     /// `range_of`.
     #[serde(default)]
     pub range: Value,
-    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub bets: Option<Bets>,
     #[serde(default)]
     pub invested: Option<f64>,
@@ -165,11 +165,11 @@ pub struct Bets {
     raise: Value,
     #[serde(default)]
     allin: Option<bool>,
-    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub flop: Option<Street>,
-    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub turn: Option<Street>,
-    #[serde(default, deserialize_with = "theta_study::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub river: Option<Street>,
 }
 
@@ -291,10 +291,8 @@ impl Call {
 
     /// The game's and the solve's settings, for a file. The FGS depth is the number it is solved with.
     pub fn kept(&self) -> Call {
-        let mut paid = json!({"equity": self.equity, "table_stacks": self.table_stacks});
-        theta_study::equity::name_fgs_depth(&mut paid);
         let mut call = Call {
-            equity: self.equity.as_ref().map(|_| paid["equity"].take()),
+            equity: theta_study::equity::with_fgs_depth(&self.equity, ("table_stacks", json!(self.table_stacks))),
             ..self.clone()
         };
         let values = call.players.iter_mut().map(|p| &mut p.range).chain([&mut call.bunching, &mut call.equity].into_iter().flatten());
@@ -326,7 +324,10 @@ impl Call {
 
     /// The rake's cap, by either name.
     pub fn capped_at(&self) -> Option<f64> {
-        self.rake.as_ref().map_or_else(|| self.equity.as_ref()?["rake"]["cap"].as_f64(), |r| r.cap)
+        match &self.rake {
+            Some(r) => r.cap,
+            None => theta_study::equity::rake_of(self.equity.as_ref()?)?.cap,
+        }
     }
 
     pub fn others(&self) -> Result<Vec<f64>, String> {

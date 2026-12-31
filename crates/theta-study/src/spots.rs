@@ -689,9 +689,9 @@ struct SolveArgs {
     /// Bet and raise totals are rounded to multiples of this many chips (`TreeConfig::chip_unit`).
     #[serde(default)]
     chip_unit: Option<f64>,
-    #[serde(default, deserialize_with = "crate::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     rake: Option<RakeArgs>,
-    #[serde(default, deserialize_with = "crate::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     caps: Option<CapsArgs>,
     #[serde(default)]
     cash: Option<String>,
@@ -758,7 +758,7 @@ struct SolveArgs {
     hands: bool,
     #[serde(default)]
     equity: Option<Value>,
-    #[serde(default, deserialize_with = "crate::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     table: Option<icm::TableArgs>,
     /// The bunching effect (`postflop_bunching`): folded players' ranges and the model.
     #[serde(default)]
@@ -1466,10 +1466,8 @@ impl SolveArgs {
     /// What was typed, for a spot to keep: without where it is kept, how it is shown and what a file adds.
     fn typed(&self) -> Box<SolveArgs> {
         // (The FGS depth as the number it is solved with, whatever is the default by the time a file is opened.)
-        let mut paid = json!({"equity": self.equity, "table": self.table});
-        crate::equity::name_fgs_depth(&mut paid);
         Box::new(SolveArgs {
-            equity: self.equity.as_ref().map(|_| paid["equity"].take()),
+            equity: crate::equity::with_fgs_depth(&self.equity, ("table", json!(self.table))),
             // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
             runout_bets: runout::as_saved(&self.runout_bets),
             prune: self.prune.map(|p| p && weight::asked_in_vain(self).is_none()),

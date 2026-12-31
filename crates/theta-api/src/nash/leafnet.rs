@@ -6,6 +6,7 @@
 //! gives the same warnings as the solve did.
 
 use serde_json::{json, Value};
+use theta_runtime::warnings::Warning;
 use theta_preflop::nash::EquityModel;
 use theta_preflop::realize::{leafnet, leafnet3, Settings};
 use theta_save::inputs::{FlopValues, Net, Nets};
@@ -172,8 +173,8 @@ fn measured(net: &str, fingerprint: Option<&str>) -> bool {
 }
 
 /// What an answer warns of when a leaf net valued the hand's flops: how far the net is off, and what it was never tested with.
-fn warnings(net: &str, fingerprint: Option<&str>, model: &EquityModel, players: usize) -> Vec<Value> {
-    let said = |code: &str, message: String| json!({"code": code, "message": message});
+fn warnings(net: &str, fingerprint: Option<&str>, model: &EquityModel, players: usize) -> Vec<Warning> {
+    let said = |code: &'static str, message: String| Warning { code, message };
     if let EquityModel::ChipEv { rake } = model {
         let raked = rake.as_ref().is_some_and(|r| r.fraction > 0.0 && r.cap > 0);
         return raked.then(|| said("leafnet_unraked", "The leaf net was trained without rake: rake after the flop is not counted.".into())).into_iter().collect();
@@ -226,20 +227,15 @@ pub(super) fn describe(settings: &Value, model: &EquityModel, players: usize, va
         None => Valued::by_hrcs_words(settings),
     });
     let said = match &valued {
-        Err(e) => vec![json!({"code": "flop_values_unreadable", "message": format!("How the file's flops were valued cannot be read ({e}): if a leaf net valued them, nothing here says so.")})],
+        Err(e) => vec![Warning { code: "flop_values_unreadable", message: format!("How the file's flops were valued cannot be read ({e}): if a leaf net valued them, nothing here says so.") }],
         Ok(valued) => {
             let Some((net, valued)) = valued.as_ref().and_then(|v| Some((v.net()?, v))) else { return };
             value["leaf_net"] = json!(net);
             warnings(net, valued.net_fingerprint.as_deref(), model, players)
         }
     };
-    for w in &said {
-        text.push_str(&format!("warning: {}\n", w["message"].as_str().unwrap_or_default()));
-    }
-    match value["warnings"].as_array_mut() {
-        Some(list) => list.extend(said),
-        None if said.is_empty() => {}
-        None => value["warnings"] = json!(said),
+    for line in theta_runtime::warnings::say(&said, value) {
+        text.push_str(&format!("{line}\n"));
     }
 }
 
@@ -309,7 +305,7 @@ mod tests {
     /// The figures are the shipped nets': another net in the file has none.
     #[test]
     fn another_net_has_no_figures() {
-        let say = |net: &str, print: &str| warnings(net, Some(print), &icm(&[50.0, 50.0]), 3)[0]["message"].as_str().unwrap().to_string();
+        let say = |net: &str, print: &str| warnings(net, Some(print), &icm(&[50.0, 50.0]), 3)[0].message.clone();
         for net in ["tournament", "icm", "chip"] {
             assert!(say(net, leafnet::compiled_in(net).unwrap()).contains(&format!("{} %", error_pct(net, Kind::Satellite))), "{net}");
             assert!(say(net, "other").contains("not measured"), "{net}");

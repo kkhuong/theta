@@ -51,10 +51,8 @@ pub fn run(a: PayoutLadderArgs) -> Result<Output, String> {
         }
     };
     let total: f64 = payouts.iter().sum();
-    let bands: Vec<Value> = ladder::bands(&payouts)
-        .into_iter()
-        .map(|(a, b, p)| json!({"places": if a == b { a.to_string() } else { format!("{a}-{b}") }, "first": a, "last": b, "prize": p}))
-        .collect();
+    let places = |a: usize, b: usize| if a == b { a.to_string() } else { format!("{a}-{b}") };
+    let bands = ladder::bands(&payouts);
     let mut text = format!(
         "{} ladder: {} places paid, {} in prizes{}",
         source,
@@ -62,9 +60,10 @@ pub fn run(a: PayoutLadderArgs) -> Result<Output, String> {
         num(total),
         share.map(|s| format!(" ({}% of {} entries)", num(s * 100.0), a.entries.unwrap_or(0))).unwrap_or_default()
     );
-    for b in &bands {
-        text.push_str(&format!("\n{:>9}  {}", b["places"].as_str().unwrap_or(""), num(b["prize"].as_f64().unwrap_or(0.0))));
+    for &(a, b, prize) in &bands {
+        text.push_str(&format!("\n{:>9}  {}", places(a, b), num(prize)));
     }
+    let bands: Vec<Value> = bands.into_iter().map(|(a, b, prize)| json!({"places": places(a, b), "first": a, "last": b, "prize": prize})).collect();
     let mut value = json!({
         "source": source,
         "payouts": payouts,
