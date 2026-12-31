@@ -88,8 +88,12 @@ report() {
 # is public: the first error, without paths.
 outcome() {
   local names why
-  names=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sort -u | head -20 | tr '\n' ' ')
-  if grep -q 'No space left on device' "$1"; then echo "NOT RUN: the disk is full"
+  # (Of the list at a program's end too: what a test writes can stand between its name and its FAILED.)
+  names=$({ sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1"
+    awk '/^failures:$/ { n = 0 } /^    [^ ]/ { name[++n] = substr($0, 5) } /^test result: FAILED/ { for (i = 1; i <= n; i++) print name[i]; n = 0 }' "$1"
+  } | sort -u | head -20 | tr '\n' ' ')
+  # (A full disk has no room for the log's own word of it either.)
+  if disk_full || grep -q 'No space left on device' "$1"; then echo "NOT RUN: the disk is full"
   elif [ -n "$names" ] && ! grep -q '^error: could not compile' "$1"; then echo "FAILED: $names"
   else
     # (Of a program that does not build before the word that a test failed.)
@@ -103,7 +107,14 @@ without_paths() {
     | tr -d '\033' | tr '\t' ' ' | sed -E -e "s#[^][ \`'\"(),]*/target/([^][ \`'\"(),]*/)?([^][/ \`'\"(),]+)#\2#g" -e "s#[^][ \`'\"(),]*[/\\\\][^][ \`'\"(),]*#(path)#g" | cut -c1-200
 }
 
+# What is remembered between looks: whole or not at all, so that a full disk never leaves an empty note, which reads as "never". Exit 1: not kept.
+keep() { # NAME TEXT
+  { echo "$2" > "$HOME_DIR/$1.new"; } 2>/dev/null && [ "$(cat "$HOME_DIR/$1.new")" = "$2" ] && mv -f "$HOME_DIR/$1.new" "$HOME_DIR/$1"
+}
+kept() { cat "$HOME_DIR/$1" 2>/dev/null; }
+
 free_gb() { df -Pk "$HOME_DIR" | awk 'NR == 2 { print int($4 / 1048576) }'; }
+disk_full() { [ "$(free_gb)" -lt 1 ]; }
 built_gb() { du -sk "$HOME_DIR/repo/theta/target" 2>/dev/null | awk '{ print int($1 / 1048576) }'; }
 # Before a run: with less free than it may need, this script's own build folder goes, and nothing else.
 make_room() {
@@ -116,34 +127,40 @@ make_room() {
   rm -rf "$target"
 }
 
-# A run and its line: WHAT, then the command. Exit 1: it did not run whole and is to be tried once more, at the next look.
+# A run and its line: WHAT, then the command. Exit 1: it did not run whole and is to be tried once more, at the next look. The try is noted before
+# it starts, and what cannot be noted does not start: whatever a run leaves behind, it is made twice at most.
 tested() {
-  local what=$1 log=$HOME_DIR/last.log said=passed; shift
+  local what=$1 log=$HOME_DIR/last.log said=passed try=once; shift
   make_room
+  case "$(kept again)" in
+    "$head $what: twice") return 0 ;;
+    "$head $what: once") try=twice ;;
+  esac
+  keep again "$head $what: $try" || { echo "no room for a note in $HOME_DIR: nothing was run" >&2; return 1; }
   "$@" > "$log" 2>&1 || said=$(outcome "$log")
-  report "${head:0:9}" "$what" "$said"
   [ "$said" = passed ] || cp "$log" "$HOME_DIR/failed-${head:0:9}.log"
-  case "$said" in "NOT RUN"*) if [ "$(cat "$HOME_DIR/again" 2>/dev/null)" != "$head $what" ]; then echo "$head $what" > "$HOME_DIR/again"; return 1; fi ;; esac
-  rm -f "$HOME_DIR/again"
+  ! disk_full || make_room # (the result needs some too)
+  report "${head:0:9}" "$what" "$said"
+  case "$said" in "NOT RUN"*) [ $try = twice ] ;; esac
 }
 
 # One look at main, at HEAD, whose theta/ is TREE.
 look() {
   local head=$1 tree=$2 base what today
-  base=$(cat "$HOME_DIR/tested" 2>/dev/null); today=$(date +%F)
+  base=$(kept tested); today=$(date +%F)
   if [ "$head" != "$base" ]; then
     git checkout -q -f --detach "$head" || return 1 # (-f: a test may have left a file changed)
     what=$(needed "${base:-none}" "$head" | tr '\n' ' ')
     [ -z "$what" ] || tested "$what" run_groups $what || return 0
-    echo "$head" > "$HOME_DIR/tested" # (a failure is reported once; the night looks at everything again)
+    keep tested "$head" # (a failure is reported once; the night looks at everything again)
   # Everything: the first look after two in the morning (a Mac that slept: when it wakes), if main moved since the last such run. A night without
   # news is over too, or the next landing's look would start it by day.
-  elif [ "$(date +%H)" -ge 2 ] && [ "$(cat "$HOME_DIR/night-day" 2>/dev/null)" != "$today" ]; then
-    if [ "$(cat "$HOME_DIR/night" 2>/dev/null)" != "$tree" ]; then
+  elif [ "$(date +%H)" -ge 2 ] && [ "$(kept night-day)" != "$today" ]; then
+    if [ "$(kept night)" != "$tree" ]; then
       tested everything run_all || return 0
-      echo "$tree" > "$HOME_DIR/night"
+      keep night "$tree"
     fi
-    echo "$today" > "$HOME_DIR/night-day"
+    keep night-day "$today"
   fi
 }
 
@@ -152,6 +169,7 @@ watch() {
   export THETA_DATA_DIR=$HOME_DIR/data; mkdir -p "$THETA_DATA_DIR"
   unset CARGO_TARGET_DIR # (make_room empties the clone's own)
   cd "$HOME_DIR/repo/theta" || exit 2
+  ! disk_full || make_room # (git writes before a run does)
   git fetch -q origin main || { echo "$(date -u +%FT%TZ) main could not be fetched" >&2; exit 0; } # (offline: the next look; watch.log says if it never can)
   look "$(git rev-parse FETCH_HEAD)" "$(git rev-parse FETCH_HEAD:theta)"
 }
@@ -162,7 +180,7 @@ install() {
   mkdir -p "$HOME_DIR" "$(dirname "$AGENT")"
   [ -d "$HOME_DIR/repo/.git" ] || git clone -q --filter=blob:none --sparse "$origin" "$HOME_DIR/repo" || exit 1
   (cd "$HOME_DIR/repo" && git sparse-checkout set theta && git fetch -q origin main && git checkout -q --detach FETCH_HEAD) || exit 1
-  [ -f "$HOME_DIR/tested" ] || git -C "$HOME_DIR/repo" rev-parse HEAD > "$HOME_DIR/tested"
+  [ -s "$HOME_DIR/tested" ] || keep tested "$(git -C "$HOME_DIR/repo" rev-parse HEAD)" || exit 1
   cat > "$AGENT" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -203,6 +221,19 @@ self_test_looks() (
   log_is="test postflop::x ... FAILED"
   see "a failed test" "[bbbb api : FAILED: postflop::x ]" bbbb
   see "a failed test is reported once" "" bbbb
+  log_is="test a::c ... a word of the test
+FAILED
+failures:
+
+---- a::c stdout ----
+    left: 1
+
+failures:
+    a::c
+
+test result: FAILED. 0 passed
+error: test failed, to rerun pass"
+  see "a failed test that wrote something" "[b2 api : FAILED: a::c ]" b2
   log_is="error: linking with \`cc\` failed: $HOME/.theta-mac/repo/x.o, see /private/tmp/a b"
   see "it does not build" "[cccc api : NOT RUN: error: linking with \`cc\` failed: (path), see (path) b]" cccc
   log_is=
@@ -242,6 +273,23 @@ error: could not compile"
   see "no night by day" "" abcd
   day=2027-01-08 hour=09
   see "the next night, late" "[abcd everything: passed]" abcd
+  # A disk that is really full: a write leaves an empty file, as there. (A limit on the size of a file does it, with its signal ignored.)
+  rm "$HOME_DIR/repo"; mv "$W/moved" "$HOME_DIR/repo"; mkdir -p "$HOME_DIR/repo/theta/target"
+  trap '' XFSZ
+  fill() { gb=0; ulimit -S -f 0; }
+  empty() { gb=42; ulimit -S -f unlimited; }
+  rm() { command rm "$@"; case "$*" in *"/target") [ $others = 1 ] || empty ;; esac; }
+  run_groups() { runs=$((runs + 1)); mkdir -p "$HOME_DIR/repo/theta/target"; fill; return 1; }
+  looks() { runs=0 told=; for i in 1 2 3 4 5; do look "$1" "tree-$1" 2>/dev/null; done; }
+  day=2027-01-08 hour=15 changed=api others=0
+  looks full1; empty
+  is "a build that fills the disk is made twice, in five looks" '[ $runs = 2 ] && [ "$told" = "[full1 api : NOT RUN: the disk is full][full1 api : NOT RUN: the disk is full]" ] && [ "$(kept tested)" = full1 ]'
+  others=1; fill; looks full2; empty
+  is "a disk that others fill: nothing is run, nothing is forgotten" '[ $runs = 0 ] && [ -z "$told" ] && [ "$(kept tested)" = full1 ]'
+  others=0; looks full2; empty
+  is "and once there is room it is" '[ $runs = 2 ] && [ "$(kept tested)" = full2 ]'
+  day=2027-01-09 hour=03; looks full2; empty
+  is "a night that fills the disk is made twice" '[ $runs = 2 ] && [ "$(kept night-day)" = $day ]'
   exit $bad
 )
 

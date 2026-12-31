@@ -27,7 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Each schedule has a group of its own: a nightly that waited behind main's push would be cancelled by the next landing.
+  group: ci-${{ github.ref }}-${{ github.event.schedule }}
   # main's runs are never cancelled by the next push: each push's extras (Windows above all) must finish and be
   # checked (integrate.sh reads main's latest finished run).
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
