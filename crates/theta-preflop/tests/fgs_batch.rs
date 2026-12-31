@@ -2,6 +2,7 @@
 //! `theta_preflop::fgs::FgsMode`) against the classic one (`THETA_FGS=classic`): the equities of
 //! every end of the tree and the solved strategies must agree to the last bit.
 
+use theta_preflop::compat::Compat;
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::fgs::{self, FgsMode, NextLevel};
 use theta_preflop::nash::{AlgorithmKind, Bounty, EquityModel, NodeKind, Solver};
@@ -27,7 +28,7 @@ fn solve(setup: &HandSetup, model: &EquityModel, mode: FgsMode) -> (Vec<u64>, Ve
 }
 
 fn same(name: &str, setup: HandSetup, model: EquityModel) {
-    if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_err() {
+    if theta_preflop::preflop3::table(Compat::Fixed).is_err() {
         eprintln!("3wh.dat not available; skipping");
         return;
     }
@@ -44,7 +45,7 @@ fn fgs(payouts: &[f64], depth: usize, bounty: Option<Bounty>, next_level: Option
 }
 
 fn table(bbs: &[f64]) -> HandSetup {
-    let mut setup = HandSetup::new(bbs.iter().map(|b| (b * 10_000.0) as i64).collect(), 10_000, 5_000, 10_000).with_compat(theta_preflop::compat::mode());
+    let mut setup = HandSetup::new(bbs.iter().map(|b| (b * 10_000.0) as i64).collect(), 10_000, 5_000, 10_000);
     setup.ante_type = AnteType::BigBlindAnteFirst;
     setup
 }
@@ -65,7 +66,7 @@ fn three_and_four_players_deep() {
 
 #[test]
 fn five_and_six_players() {
-    same("5p depth 2 regular ante", HandSetup::new(vec![150_000, 90_000, 230_000, 60_000, 120_000], 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode()), fgs(&PAYOUTS[..4], 2, None, None));
+    same("5p depth 2 regular ante", HandSetup::new(vec![150_000, 90_000, 230_000, 60_000, 120_000], 10_000, 5_000, 1_000), fgs(&PAYOUTS[..4], 2, None, None));
     let mut setup = table(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]);
     setup.skip_sb = true;
     same("6p depth 2 dead small blind, knockout", setup, fgs(&PAYOUTS[..6], 2, Some(Bounty::Knockout(4.0)), None));
@@ -95,7 +96,7 @@ fn eight_and_nine_players() {
 /// The start equity (the value of the stacks one hand on) is the same too.
 #[test]
 fn start_value() {
-    if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_err() {
+    if theta_preflop::preflop3::table(Compat::Fixed).is_err() {
         return;
     }
     let setup = table(&[12.0, 7.5, 20.0, 9.0, 15.0]);
@@ -152,13 +153,13 @@ fn hrc_fixtures_same_bits() {
     }
 }
 
-/// theta's own mode (the tests above run in HRC mode, .cargo/config.toml), where FGS seats the last two players and holds
+/// Where FGS seats the last two players and holds
 /// all-in players in by rules HRC does not have: the button busts with a moving button in a hand further on, and stacks
 /// that the ante or a blind puts all-in.
 #[test]
 fn own_mode_same_bits() {
     let own = |stacks: &[f64], moving: bool| {
-        let mut setup = table(stacks).with_compat(theta_preflop::betting::Compat::Fixed);
+        let mut setup = table(stacks);
         setup.moving_button = moving;
         setup
     };

@@ -168,9 +168,8 @@ pub(crate) fn locked_spots() -> Vec<Spot> {
         }
     }
     fn target(s: &mut McSolver) {
-        let compat = s.setup.compat;
         decision(s, 0)
-            .set_targets(&[None, Some(0.3)], &[0.0; 2], compat)
+            .set_targets(&[None, Some(0.3)], &[0.0; 2], theta_runtime::compat::Compat::Fixed)
             .unwrap();
     }
     fn seat(s: &mut McSolver) {

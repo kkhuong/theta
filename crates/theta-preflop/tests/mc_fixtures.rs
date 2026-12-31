@@ -1,12 +1,13 @@
 //! Replays Monte Carlo runs recorded from HRC (`re/harness/compare_mc.py
 //! --save`): one thread, fixed generator state. The port deals the same
-//! cards and makes the same updates, so everything must match.
+//! cards and makes the same updates, so everything must match. (`differs_from_hrc` in a recording: tests/nash_fixtures.rs.)
 
 mod common;
 #[path = "common/abstraction_dump.rs"]
 mod abstraction_dump;
 
 use common::{check_rules, close, fixture, floats, hand_for, ints, tree_rules};
+use theta_preflop::compat::Compat;
 use theta_preflop::abstraction::Registry;
 use theta_preflop::betting::{format_path, Position};
 use theta_preflop::cards::Board;
@@ -157,7 +158,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             let wanted: Vec<Option<f64>> = target["wanted"].as_array().unwrap().iter().map(Value::as_f64).collect();
             let edge = target.get("edge").map_or_else(|| vec![0.0; wanted.len()], floats);
-            d.set_targets(&wanted, &edge, theta_preflop::compat::mode()).unwrap();
+            d.set_targets(&wanted, &edge, Compat::Fixed).unwrap();
         }
         for lock in input["locks"].as_array().into_iter().flatten() {
             let node = decisions[lock["node"].as_u64().unwrap() as usize];
@@ -165,7 +166,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             match lock["range"].as_str() {
                 Some(range) => {
-                    let range = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap();
+                    let range = theta_preflop::range::parse_range(range, Compat::Fixed).unwrap();
                     d.lock(action, &range.iter().map(|&x| x as f64).collect::<Vec<_>>()).unwrap();
                 }
                 None => d.lock_current(action).unwrap(),
@@ -174,7 +175,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
         if let Some(reset) = input["reset"].as_str() {
             for node in &mut solver.nodes {
                 if let NodeKind::Decision(d) = &mut node.kind {
-                    d.reset(reset == "all", theta_preflop::compat::mode());
+                    d.reset(reset == "all", Compat::Fixed);
                 }
             }
         }
@@ -441,7 +442,7 @@ fn subtree_from_the_flop() {
 }
 
 /// The "relaxed" river from the flop on a paired flop, where HRC's rule splits runouts that
-/// are the same up to suits (README "HRC bugs fixed"): HRC's rule in HRC mode.
+/// are the same up to suits: files of HRC keep its rule (docs/reference/hrc-differences.md).
 #[test]
 fn subtree_from_the_flop_relaxed_river() {
     check_subtree("subtree_hu_flop_relaxed_river", false);

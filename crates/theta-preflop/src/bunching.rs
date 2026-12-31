@@ -72,13 +72,9 @@ impl Bunching {
         }
     }
 
-    /// The default of a solve: on, except in HRC mode, which promises HRC's numbers.
-    pub fn default_for(compat: theta_runtime::compat::Compat) -> Self {
-        if compat.is_hrc() {
-            Bunching::None
-        } else {
-            Bunching::Folded
-        }
+    /// The default of a solve: on.
+    pub fn default_for(_compat: theta_runtime::compat::Compat) -> Self {
+        Bunching::Folded
     }
 }
 

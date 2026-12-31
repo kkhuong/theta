@@ -851,7 +851,7 @@ pub struct CubeclBackend {
     precision: Precision,
     /// On the stream every batch uses, whichever thread it comes from: each has a new one, and a stream's free pages serve only itself.
     home: CubeBuf,
-    tab: Option<(crate::betting::Compat, CubeBuf)>,
+    tab: Option<CubeBuf>,
     started: std::collections::VecDeque<Started>,
 }
 
@@ -923,11 +923,8 @@ impl super::Backend for CubeclBackend {
         rounds: &[super::Round],
     ) -> Result<(), DeviceError> {
         let started = self.home.clone().on_its_stream(|| no_panic(|| {
-            if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
-                self.tab = Some((
-                    tables.compat,
-                    self.numbers(super::TABLE_LEN, |i| super::table_number(tables, i)),
-                ));
+            if self.tab.is_none() {
+                self.tab = Some(self.numbers(super::TABLE_LEN, |i| super::table_number(tables, i)));
             }
             match self.precision {
                 Precision::F64 => self.launch::<f64>(tables, batch, rounds),
@@ -1310,7 +1307,7 @@ impl CubeclBackend {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{tables, Backend, Compat, Group, Shape};
+    use super::super::{tables, Backend, Group, Shape};
     use super::*;
 
     /// Every buffer the kernels write has its own guard, compared at the end of the batch: each one changed in turn ends the batch with an
@@ -1333,7 +1330,7 @@ mod tests {
             shape: &shape,
             groups: &groups,
         };
-        let (table, rounds) = (tables(Compat::Fixed).unwrap(), super::super::rounds(2));
+        let (table, rounds) = (tables().unwrap(), super::super::rounds(2));
         let mut run = |spoil: Option<&str>| {
             b.start(table, &batch, &rounds).unwrap();
             let s = b.started.back().expect("started");

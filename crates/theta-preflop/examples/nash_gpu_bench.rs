@@ -25,7 +25,6 @@ use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::bunching::Bunching;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
-use theta_runtime::compat::Compat;
 
 fn spot(name: &str) -> (Solver, usize) {
     let (players, bb_stack, tree, icm, cfr, iterations) = match name {
@@ -51,8 +50,7 @@ fn spot(name: &str) -> (Solver, usize) {
         10_000,
         5_000,
         10_000,
-    )
-    .with_compat(Compat::Fixed);
+    );
     setup.ante_type = AnteType::BigBlindAnteFirst;
     let model = match icm {
         Some(payouts) => EquityModel::Icm {

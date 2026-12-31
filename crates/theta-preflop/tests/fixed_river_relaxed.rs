@@ -10,10 +10,6 @@ use theta_preflop::abstraction::{build_subtree, Registry, RiverSuits, Rule, Rule
 use theta_preflop::cards::{parse_cards, CardSet};
 use theta_preflop::hands::NUM_COMBOS;
 
-fn fixed() {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
-}
-
 fn full() -> Vec<Option<Vec<f64>>> {
     vec![Some(vec![1.0; NUM_COMBOS]), Some(vec![1.0; NUM_COMBOS])]
 }
@@ -67,7 +63,6 @@ fn runouts(flop: CardSet) -> Vec<[CardSet; 4]> {
 /// HRC's rule does not.
 #[test]
 fn isomorphic_runouts_share_buckets() {
-    fixed();
     let flop = parse_cards("AhAd7c").unwrap();
     assert_eq!(parse_cards("AhAd7c").unwrap(), permute(flop, &swap(suit('h'), suit('d'))));
     let perm = swap(suit('h'), suit('d'));
@@ -110,7 +105,6 @@ fn isomorphic_runouts_share_buckets() {
 /// interchangeable once they matter for a flush.
 #[test]
 fn bucket_counts_shrink_never_grow() {
-    fixed();
     let cases = [("AhAd7c", true), ("QhQdQc", true), ("8h8c4d", true), ("7h6h2c", false), ("Ks8d3c", false), ("9s8s7s", false), ("KcQc2h", false), ("AsKd5c", false)];
     for (flop, shrinks) in cases {
         let flop = parse_cards(flop).unwrap();
@@ -146,7 +140,6 @@ fn streets() -> Vec<StreetConfig> {
 /// that carry HRC's bucket counts only build with HRC's rule.
 #[test]
 fn choice_of_rule_in_a_calculation() {
-    fixed();
     let registry = Registry::global();
     let river = |flop: &str, suits| build_subtree(&streets(), &spec(flop, suits), registry).unwrap();
     let set = river("AhAd7c", RiverSuits::Fewer);

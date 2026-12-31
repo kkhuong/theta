@@ -147,7 +147,7 @@ fn cpu(lists: &[Vec<f64>], jobs: &[(u32, [usize; 3])], abs: bool) -> Vec<JobOut>
             v.clone()
         }
     };
-    let freq = crate::nash::three_way_frequency(Compat::Fixed).unwrap();
+    let freq = crate::nash::three_way_frequency().unwrap();
     jobs.iter()
         .map(|&(kind, [a, b, c])| {
             let (d, o, p) = (f(&lists[a]), f(&lists[b]), f(&lists[c]));
@@ -303,12 +303,10 @@ fn unwritten_or_broken_results_are_refused() {
     assert!(batch.unpack(&out[..3]).is_err());
 }
 
-/// HRC's mode is refused (it promises HRC's bits), and so is every GPU request in a build or on a machine without the
-/// kernel; `gpu_only` then fails loudly, auto and cpu give the CPU.
+/// Every GPU request is refused in a build or on a machine without the kernel; `gpu_only` then fails loudly, auto and cpu give the CPU.
 #[test]
 fn refusals_and_gpu_only() {
     let _serial = theta_runtime::tuning::device_test_guard();
-    assert!(refusal(Compat::Hrc).unwrap().contains("HRC"));
     let c = pf_class(6, 1 << 20, false);
     assert_eq!(
         c.key(),
@@ -318,18 +316,6 @@ fn refusals_and_gpu_only() {
         pf_class(9, 1 << 20, true).key(),
         "preflop.nash/9/preflop/small/icm/none/f32+alg=fp+tree=pushfold"
     );
-    let err = decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Hrc, true, None).unwrap_err();
-    assert!(
-        err.starts_with(theta_runtime::device::DEVICE_REFUSED) && err.contains("HRC"),
-        "{err}"
-    );
-    for asked in [theta_runtime::device::Wanted::Auto, theta_runtime::device::Wanted::Cpu, theta_runtime::device::Wanted::Gpu] {
-        assert_eq!(
-            decide(asked, &c, Compat::Hrc, true, None).unwrap().choice,
-            theta_runtime::device::Choice::Cpu,
-            "{asked:?}"
-        );
-    }
     assert!(!matches!(
         decide(theta_runtime::device::Wanted::Both, &c, Compat::Fixed, true, None)
             .unwrap()
@@ -349,17 +335,6 @@ fn refusals_and_gpu_only() {
                 .contains(&why)
         ),
     }
-    // The solver refuses HRC's mode too, whatever the caller decided.
-    let setup = HandSetup::new(vec![100_000; 3], 10_000, 5_000, 0).with_compat(Compat::Hrc);
-    if let Ok(mut s) = Solver::new(
-        setup,
-        EquityModel::ChipEv { rake: None },
-        3,
-        AlgorithmKind::FictitiousPlay,
-    ) {
-        assert!(s.use_gpu(true).unwrap_err().contains("HRC"));
-        assert!(s.gpu().is_none());
-    }
 }
 
 /// A raise tree with the bunching effect has bunched two-way ends that also have three-way updates (a third player put
@@ -371,7 +346,7 @@ fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
     use crate::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
     use theta_runtime::device::{Choice, DEVICE_REFUSED};
     let _serial = theta_runtime::tuning::device_test_guard();
-    let setup = HandSetup::new(vec![250_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![250_000; 3], 10_000, 5_000, 0);
     let rules = TreeRules::Simple(SimpleRules {
         sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
         ..SimpleRules::default()
@@ -395,7 +370,7 @@ fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
     theta_runtime::tuning::with_override("device", table, || {
         for asked in [theta_runtime::device::Wanted::Gpu, theta_runtime::device::Wanted::Auto] {
             // As a build with a kernel and a device decides.
-            let d = decide_refused(asked, &c, Compat::Fixed, true, why.clone()).unwrap();
+            let d = decide_refused(asked, &c, true, why.clone()).unwrap();
             assert_eq!(d.choice, Choice::Cpu, "{asked:?}");
             assert!(
                 asked == theta_runtime::device::Wanted::Auto || d.note.as_deref().is_some_and(|n| n.contains("bunching")),
@@ -406,10 +381,10 @@ fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
             assert_eq!(d.choice, Choice::Cpu, "{asked:?}");
         }
         // Without the refusal the tuning file's pick stands: the refusal is what keeps the CPU.
-        let d = decide_refused(theta_runtime::device::Wanted::Auto, &c, Compat::Fixed, true, None).unwrap();
+        let d = decide_refused(theta_runtime::device::Wanted::Auto, &c, true, None).unwrap();
         assert_eq!(d.choice, Choice::Gpu);
     });
-    let err = decide_refused(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, why.clone()).unwrap_err();
+    let err = decide_refused(theta_runtime::device::Wanted::GpuOnly, &c, true, why.clone()).unwrap_err();
     assert!(
         err.starts_with(DEVICE_REFUSED) && err.contains("bunching"),
         "{err}"
@@ -485,7 +460,7 @@ fn classes_split_by_tree_and_algorithm() {
             && exact(TreeKind::Raise, cfr)
     );
     assert!(!exact(TreeKind::Raise, fp));
-    let setup = HandSetup::new(vec![250_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![250_000; 3], 10_000, 5_000, 0);
     let raise = TreeRules::Simple(SimpleRules {
         sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
         ..SimpleRules::default()
@@ -575,7 +550,7 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
 fn bunched_spots_all() -> Vec<(&'static str, HandSetup, usize, EquityModel)> {
     use crate::betting::AnteType;
     let fixed = |stacks: Vec<i64>, ante: i64| {
-        HandSetup::new(stacks, 10_000, 5_000, ante).with_compat(Compat::Fixed)
+        HandSetup::new(stacks, 10_000, 5_000, ante)
     };
     let chip = EquityModel::ChipEv { rake: None };
     let icm = |n: usize| EquityModel::Icm {
@@ -609,7 +584,7 @@ fn bunched_spots_all() -> Vec<(&'static str, HandSetup, usize, EquityModel)> {
 /// The spots of the whole-solve tests: (name, setup, model). Every one has three-way showdowns.
 pub(crate) fn spots() -> Vec<(&'static str, HandSetup, EquityModel)> {
     let fixed = |stacks: Vec<i64>, ante: i64| {
-        HandSetup::new(stacks, 10_000, 5_000, ante).with_compat(Compat::Fixed)
+        HandSetup::new(stacks, 10_000, 5_000, ante)
     };
     let chip = EquityModel::ChipEv { rake: None };
     let icm = EquityModel::Icm {
@@ -971,7 +946,7 @@ fn raise_trees_match_the_cpu() {
         return;
     }
     let mut setup =
-        HandSetup::new(vec![250_000; 3], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+        HandSetup::new(vec![250_000; 3], 10_000, 5_000, 10_000);
     setup.ante_type = AnteType::BigBlindAnteFirst;
     let rules = TreeRules::Simple(SimpleRules {
         sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
