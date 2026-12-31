@@ -47,12 +47,11 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
-  # The suite in three shards per platform (cargo-nextest partitions), fast-test profile (release optimisation, no
+  # The suite in three shards per platform, twelve on a train (cargo-nextest partitions), fast-test profile (release optimisation, no
   # LTO, debug assertions on: what the Mac's merge gates run). One job of the whole suite took more than 90 minutes on
   # GitHub's 4-vCPU Windows and Intel macOS runners (run 50385295227 was cancelled there at 90 minutes, 2026-12-18);
-  # a shard builds once (cache shared per platform) and runs a third of the tests. Shard 1 also runs the doctests,
-  # the docs and architecture checks and the smoke test; on a train (ci/train-*) the doctests and those checks run on
-  # Linux x86_64 only (they are the same everywhere; macOS shard 1 was a train's slowest job, 24 min, 2026-12-20).
+  # a shard builds once (cache shared per platform) and runs its part of the tests. Shard 1 also runs the doctests,
+  # the docs and architecture checks and the smoke test (a train has Linux x86_64 only; they are the same everywhere).
   test:
     name: test ${{ matrix.platform.name }} ${{ matrix.shard }}/${{ startsWith(github.ref, 'refs/heads/ci/train-') && 12 || 3 }}
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/page-') }}
@@ -61,11 +60,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A code-tier train (ci/train-*) runs Linux x86_64 and macOS arm64 only (the other platforms on main's push
-        # after the merge). Any other ci/** run leaves out Intel macOS (and runs theta-check and the satellites without
+        # A code-tier train (ci/train-*) runs Linux x86_64 only (the other platforms on main's push after the merge). Any other ci/** run leaves out Intel macOS (and runs theta-check and the satellites without
         # macOS, the unsafe checks not at all: main's push runs them): GitHub's macos-15-intel runners are few and queue
-        # for an hour or more (2026-12-18). main's push runs the platforms its train did not (Linux aarch64, Windows;
-        # Linux x86_64 and macOS arm64 ran on the train's exact tree); the nightly schedule (07:40 UTC), pull requests
+        # for an hour or more (2026-12-18). main's push runs the platforms its train did not (Linux aarch64, macOS arm64, Windows;
+        # Linux x86_64 ran on the train's exact tree, or, after a ci/page-* landing, runs in the next nightly); the nightly schedule (07:40 UTC), pull requests
         # and workflow_dispatch run all five, Intel macOS included.
         platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"}]' || startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && '[{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
         # A train waits for the slowest part: twelve even ones (slice), where the others have three.
@@ -96,10 +94,10 @@ jobs:
       - name: Build
         run: cargo build --profile fast-test --locked --workspace
       - name: Docs cover every operation and command
-        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-')) && runner.os != 'Windows'
+        if: matrix.shard == 1 && runner.os != 'Windows'
         run: sh scripts/check-docs.sh target/fast-test/theta
       - name: Architecture (scripts/check-arch.sh --strict)
-        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-')) && runner.os != 'Windows'
+        if: matrix.shard == 1 && runner.os != 'Windows'
         run: bash scripts/check-arch.sh --strict
       - name: Test, this shard's part (all but theta-check)
         run: >-
@@ -115,7 +113,7 @@ jobs:
           cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
           --no-fail-fast --run-ignored only -E 'test(/nightly_/)'
       - name: Doctests
-        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-'))
+        if: matrix.shard == 1
         run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check
       - name: Smoke test the binaries
         if: matrix.shard == 1
@@ -207,8 +205,8 @@ jobs:
 
   # Windows trouble early (results/windows_kinds_2026-12-24): the tests that meet Windows itself (.config/nextest.toml, profile
   # `windows-first`: paths, files, processes, sockets, the system's texts, and every test that failed only there) in one job that
-  # builds only their crates. Until 2026-12-24 a Windows failure was known 17 to 44 minutes into a run (median 35). Not on
-  # trains (ci/train-*), which run the core jobs only (the owner 2026-12-20).
+  # builds only their crates. Until 2026-12-24 a Windows failure was known 17 to 44 minutes into a run (median 35). On trains too
+  # (ci/train-*): the only Windows check a landing waits for.
   windows-first:
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/page-') }}
     runs-on: windows-2025

@@ -485,9 +485,9 @@ not depend on the machine.
     (any name but `train-*` and `page-*` runs every platform).
   - **Core CI before the merge, the rest after** (decided 2026-12-20): a code train waits only for the core jobs.
     **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3, satellites),
-    Linux arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 and macOS arm64 suites and
+    Linux arm64, macOS arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 suite and
     theta-check ran on the train's exact tree and are not repeated; no other macOS job either: the account gets five
-    macOS runners at a time, and trains were queueing 20-30 minutes for them, 2026-12-20). A running main run is never
+    macOS runners at a time). A running main run is never
     cancelled by the next push (a newer pending one replaces an older pending one), so each run finishes. The
     expensive, rarely failing checks run **nightly** (the 07:40 UTC schedule) and on demand: every platform's suite
     including Intel macOS (whose runners queue for hours), macOS theta-check and satellites, the Intel Mac tune

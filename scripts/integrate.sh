@@ -92,7 +92,7 @@
 # results changed (scripts/page-tests.sh and lint, one part), train for other code, full for tier full. When in doubt, train.
 # No test twice (the owner 2026-12-20): theta-check runs in the public CI, not here (here only when CI is unavailable,
 # exit 3, or INTEGRATE_CI=off: then the whole suite and theta-check run here instead).
-# After the merge, main's push runs what the train did not wait for (Windows, Linux arm64, gpu, setup,
+# After the merge, main's push runs what the train did not wait for (the Windows, macOS arm64 and Linux arm64 suites, gpu, setup,
 # perf, satellites, windows-gnu, x86-64-v3), and the nightly schedule everything (Intel macOS, Miri / ASan on every
 # unsafe module); ci.yml's main-report job sums each run up. Every run of this script warns at its start and in its summary when main's latest finished CI run failed,
 # naming the jobs and the run: fix it or report it (docs/agents.md section 9).
@@ -836,7 +836,7 @@ record() { # BRANCH OUTCOME [COMMIT]
 }
 
 # ------------------------------------------------------------------ main's own CI
-# Merge trains wait only for CI's core jobs; main's push runs the rest (Windows, Linux arm64, the gpu, setup and
+# Merge trains wait only for CI's core jobs; main's push runs the rest (the Windows, macOS arm64 and Linux arm64 suites, the gpu, setup and
 # perf jobs, satellites, x86-64-v3), the nightly schedule everything (Intel macOS, Miri / ASan on every unsafe module). Every run warns at its start, and again
 # in its summary, when main's latest finished CI run failed, naming the jobs and the run: agents fix it or report it
 # (docs/agents.md section 9). Never blocks.
