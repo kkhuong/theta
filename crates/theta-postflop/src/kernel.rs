@@ -229,7 +229,7 @@ impl CfrVariant {
     }
 
     pub fn parse(s: &str) -> Result<CfrVariant, String> {
-        Choice::read(s)
+        Choice::read(s).map_err(String::from)
     }
 
     /// Whether the variant stores a prediction (one more f32 per regret entry).

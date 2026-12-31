@@ -466,8 +466,8 @@ fn check_range(range: &Value) -> Result<(), String> {
             if read.is_some_and(|r| r.iter().any(|w| *w > 0.0)) { Ok(()) } else { Err(e) }
         }),
         _ => match the_one(range) {
-            Some(("gtow", v)) => theta_runtime::words::part::<crate::gtow::Source>(v).map(drop),
-            Some(("combos", v)) => theta_runtime::words::part::<Vec<f64>>(v).map(drop),
+            Some(("gtow", v)) => theta_runtime::words::part::<crate::gtow::Source>(v).map(drop).map_err(String::from),
+            Some(("combos", v)) => theta_runtime::words::part::<Vec<f64>>(v).map(drop).map_err(String::from),
             _ => Err("a string, {\"gtow\": {..}} or {\"combos\": [1326 weights]}".into()),
         },
     }
@@ -1669,6 +1669,12 @@ enum Stopped {
 impl From<String> for Stopped {
     fn from(e: String) -> Stopped {
         Stopped::Error(e)
+    }
+}
+
+impl From<theta_runtime::error::Error> for Stopped {
+    fn from(e: theta_runtime::error::Error) -> Stopped {
+        Stopped::Error(e.into())
     }
 }
 

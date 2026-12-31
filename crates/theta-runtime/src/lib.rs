@@ -35,6 +35,7 @@ pub mod cubecl_device;
 pub mod cubecl_memory;
 pub mod control;
 pub mod environment;
+pub mod error;
 pub mod file_notes;
 pub mod files;
 /// A failed GPU step never passes for one that ran: proof-of-work marks and injected failures (every GPU kernel;

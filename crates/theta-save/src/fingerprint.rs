@@ -6,6 +6,7 @@
 //! nodes from the root, each before its children: the actions on the way to it, and of a decision its street, player, number of card groups and actions, of an
 //! end its players and the street it is on.
 
+use theta_runtime::error::Error;
 use crate::encode_action;
 use theta_preflop::abstraction::sha256::Sha256;
 use theta_preflop::betting::{Action, AnteType, HandSetup, Straddle};
@@ -65,7 +66,7 @@ pub fn of_its_settings(solver: &McSolver, settings: &serde_json::Value) -> Strin
     fingerprint(solver, settings.get(crate::inputs::KEY).unwrap_or(&serde_json::Value::Null))
 }
 
-pub fn of_a_save(save: &crate::Save, setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, list: &serde_json::Value) -> Result<String, String> {
+pub fn of_a_save(save: &crate::Save, setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, list: &serde_json::Value) -> Result<String, Error> {
     use crate::Body;
     // Who is still in, node by node (a parent has the smaller number or is met first: the walk goes down from the root).
     let mut players: Vec<Vec<usize>> = vec![vec![]; save.nodes.len()];

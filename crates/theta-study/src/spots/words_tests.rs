@@ -61,7 +61,7 @@ fn a_wrong_word_is_refused_by_its_name() {
     mangled::meta(&bytes, |m| words = m.clone());
     let refused = all_refused(&words, "bad.theta", PASSED, &mut |w| {
         std::fs::write(&bad, mangled::meta(&bytes, |m| *m = w.clone())).unwrap();
-        load_spot(&bad, false, false, None).map(drop)
+        Ok(load_spot(&bad, false, false, None).map(drop)?)
     });
     assert!(refused.is_empty(), "{} of them:\n{}", refused.len(), refused.join("\n"));
 }

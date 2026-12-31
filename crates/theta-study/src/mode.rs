@@ -143,7 +143,7 @@ impl Mode {
     }
 
     pub fn parse(text: &str) -> Result<Mode, String> {
-        Choice::read(text)
+        Choice::read(text).map_err(String::from)
     }
 
     /// The mode a call names (`"mode"`), if the operation takes one and the call names it.

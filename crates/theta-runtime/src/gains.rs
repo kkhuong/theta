@@ -6,16 +6,19 @@
 //! maximum over the actions with [`max32`] / [`max64`], which keep a NaN: `f32::max` would drop the broken action and
 //! the exploitability would read too low.
 
+use crate::error::Error;
+use crate::err;
+
 /// An error naming the first of `values` that is not a finite number (`what`: what they are).
-pub fn all_finite(what: &str, values: &[f64]) -> Result<(), String> {
+pub fn all_finite(what: &str, values: &[f64]) -> Result<(), Error> {
     let Some(i) = values.iter().position(|x| !x.is_finite()) else { return Ok(()) };
     let which = if values.len() > 1 { format!(" ({} of {})", i + 1, values.len()) } else { String::new() };
-    Err(crate::fault::said::broke_down().text(format!("the solve broke down: {what}{which} is {}, not a finite number. No result is given: its strategies cannot be trusted", values[i])))
+    Err(crate::fault::said::broke_down().error(format!("the solve broke down: {what}{which} is {}, not a finite number. No result is given: its strategies cannot be trusted", values[i])))
 }
 
 /// The largest best-response gain of a player, 0 where none is above 0 (rounding can put a gain just below 0).
 /// An error when any gain is not a finite number.
-pub fn worst_gain(gains: &[f64]) -> Result<f64, String> {
+pub fn worst_gain(gains: &[f64]) -> Result<f64, Error> {
     all_finite("a player's best-response gain", gains)?;
     Ok(gains.iter().copied().fold(0.0, f64::max))
 }
@@ -56,12 +59,12 @@ impl Rule {
         }
     }
 
-    pub fn parse(s: &str) -> Result<Rule, String> {
-        [Rule::Average, Rule::Worst].into_iter().find(|r| r.name() == s).ok_or_else(|| format!("accuracy_of is \"largest gain\" (every player's mistake within the accuracy) or \"mean gain\" (the average of the two), not {s:?}"))
+    pub fn parse(s: &str) -> Result<Rule, Error> {
+        [Rule::Average, Rule::Worst].into_iter().find(|r| r.name() == s).ok_or_else(|| err!("accuracy_of is \"largest gain\" (every player's mistake within the accuracy) or \"mean gain\" (the average of the two), not {s:?}"))
     }
 
     /// The rule `args` name under [`Rule::KEY`]; None where they name none.
-    pub fn named(args: &serde_json::Value) -> Result<Option<Rule>, String> {
+    pub fn named(args: &serde_json::Value) -> Result<Option<Rule>, Error> {
         match &args[Rule::KEY] {
             serde_json::Value::Null => Ok(None),
             serde_json::Value::String(s) => Rule::parse(s).map(Some),
@@ -141,7 +144,7 @@ impl Gains {
     }
 
     /// The number to hold against a target. An error where it is not finite, so no loop can take a broken solve for a solved one.
-    pub fn held(&self) -> Result<f64, String> {
+    pub fn held(&self) -> Result<f64, Error> {
         if self.rule == Rule::Worst {
             all_finite("a player's best-response gain", &self.gain)?;
         }
@@ -177,7 +180,7 @@ mod tests {
         }
         assert_eq!(Rule::named(&serde_json::json!({"accuracy": 1})), Ok(None));
         for bad in [serde_json::json!("average"), serde_json::json!(1)] {
-            assert!(Rule::named(&serde_json::json!({"accuracy_of": bad})).unwrap_err().contains("largest gain"));
+            assert!(Rule::named(&serde_json::json!({"accuracy_of": bad})).unwrap_err().to_string().contains("largest gain"));
         }
     }
 
@@ -189,7 +192,7 @@ mod tests {
                 let mut g = [0.5, 0.0, 2.0];
                 g[i] = bad;
                 let e = worst_gain(&g).unwrap_err();
-                assert!(e.contains(&format!("({} of 3)", i + 1)), "{e}");
+                assert!(e.to_string().contains(&format!("({} of 3)", i + 1)), "{e}");
             }
         }
         assert_eq!(worst_gain(&[0.5, -1e-9, 2.0]), Ok(2.0));
@@ -206,8 +209,8 @@ mod tests {
         assert_eq!(of(Rule::Average, &[], 0.5).held(), Ok(0.5));
         assert!(of(Rule::Worst, &[], 0.5).held().is_err(), "gains nobody measured are not 0");
         for bad in [f64::NAN, f64::INFINITY] {
-            assert!(of(Rule::Average, &[], bad).held().unwrap_err().contains("the exploitability"));
-            assert!(of(Rule::Worst, &[0.5, bad], 0.5).held().unwrap_err().contains("(2 of 2)"));
+            assert!(of(Rule::Average, &[], bad).held().unwrap_err().to_string().contains("the exploitability"));
+            assert!(of(Rule::Worst, &[0.5, bad], 0.5).held().unwrap_err().to_string().contains("(2 of 2)"));
             assert!(!of(Rule::Worst, &[bad, 0.5], 0.5).number().is_finite());
         }
     }

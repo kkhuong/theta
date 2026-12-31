@@ -298,7 +298,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     dir.extend(&table);
     dir.extend(&index);
     let dir = stored::pack(&dir, 9)?;
-    stored::header::end(&mut w, stored::header::MULTIWAY, &summary, offset, &dir, &game.notes.remarks)
+    stored::header::end(&mut w, stored::header::MULTIWAY, &summary, offset, &dir, &game.notes.remarks).map_err(String::from)
 }
 
 /// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
@@ -459,7 +459,7 @@ impl Index {
             paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
         }
         stored::in_order(&chunks, &places, None)?;
-        Ok(Index { words, meta, paths, chunks, places, remarks })
+        Ok(Index { words, meta, paths, chunks, places, remarks: remarks.map_err(String::from) })
     }
 
     pub fn read_file(path: &str) -> Result<Index, String> {

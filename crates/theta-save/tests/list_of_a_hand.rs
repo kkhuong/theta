@@ -2,6 +2,7 @@
 //! fingerprint; every field of the list does, or is among those written here that do not; amounts are kept as they were typed, each by its own name. From
 //! faults planted in `inputs.rs` and `fingerprint.rs` that no test noticed (2026-12-28).
 
+use theta_runtime::error::Error;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use theta_preflop::betting::{AnteType, Compat, HandSetup, Rake, RakeType, Straddle};
@@ -19,7 +20,7 @@ fn rules(players_in_a_pot: usize) -> Rules {
     Rules { before: TreeRules::PushFold, after: PostflopRules::Off, players_in_a_pot, check: CheckRules::app(false) }
 }
 
-fn list_of(setup: &HandSetup, model: &EquityModel, typed: &[(String, f64)]) -> Result<Inputs, String> {
+fn list_of(setup: &HandSetup, model: &EquityModel, typed: &[(String, f64)]) -> Result<Inputs, Error> {
     let rules = rules(3);
     Inputs::of(Parts { setup, model, rules: Some(&rules), players_in_a_pot: 3, engine: Engine::MonteCarlo, start: None, groups: None, flop_values: None, typed })
 }
@@ -163,7 +164,7 @@ fn a_hand_that_would_come_back_otherwise_has_no_list() {
     let chips = EquityModel::ChipEv { rake: None };
     let mut setup = hand();
     setup.caps.preflop.max_bet = Some((1 << 60) + 1);
-    assert!(list_of(&setup, &chips, &[]).unwrap_err().contains("cannot be written down"));
+    assert!(list_of(&setup, &chips, &[]).unwrap_err().to_string().contains("cannot be written down"));
     // And no list holds a stack of more chips than are counted.
     let whole = list_of(&hand(), &chips, &[]).unwrap().to_value().unwrap();
     let with = |stack: f64| {
@@ -172,7 +173,7 @@ fn a_hand_that_would_come_back_otherwise_has_no_list() {
         Inputs::parse(&v).map(drop)
     };
     with(MOST_CHIPS / 2.0).unwrap();
-    assert!(with(MOST_CHIPS).unwrap_err().contains("too many"));
+    assert!(with(MOST_CHIPS).unwrap_err().to_string().contains("too many"));
 }
 
 /// What other crates ask a list, and a list of another version: which of the two Thetas is newer.
@@ -185,7 +186,7 @@ fn a_list_answers_for_its_hand() {
     list.set_tables(["d", "b", "c"]);
     assert_eq!(list.tables().unwrap()[0], "d");
     for (version, fix) in [(2, "Update Theta"), (0, "Solve the spot again")] {
-        let fault = theta_runtime::fault::of(&Inputs::parse(&json!({"version": version})).unwrap_err()).unwrap();
+        let fault = Inputs::parse(&json!({"version": version})).unwrap_err().fault().cloned().unwrap();
         assert!(fault.code == Code::FileVersion && fault.fix.as_ref().unwrap().contains(fix), "version {version}: {:?}", fault.fix);
     }
 }
@@ -201,7 +202,7 @@ fn a_list_has_one_bounty_per_player() {
         for bounties in [json!([]), json!([1.0, 2.0]), json!([1.0, 2.0, 3.0, 4.0])] {
             let mut v = list.clone();
             v["payoffs"]["bounty"]["bounties"] = bounties.clone();
-            assert!(Inputs::parse(&v).unwrap_err().contains("one per player"), "{model:?}: {bounties}");
+            assert!(Inputs::parse(&v).unwrap_err().to_string().contains("one per player"), "{model:?}: {bounties}");
         }
     }
 }

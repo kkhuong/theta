@@ -12,7 +12,7 @@ pub(super) fn may_solve_on(spot: &Spot, max: u64) -> Result<bool, String> {
         false => return Ok(false),
     };
     match notes.may_solve_on("postflop_resolve with from_start solves the spot again from the start, its nodelocks kept (or postflop_load with resolve)") {
-        Err(why) if !spot.from_cache => Err(why),
+        Err(why) if !spot.from_cache => Err(why.into()),
         refused => Ok(refused.is_err()),
     }
 }

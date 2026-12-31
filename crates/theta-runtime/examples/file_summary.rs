@@ -17,7 +17,7 @@ fn main() {
     let started = std::time::Instant::now();
     let mut bad = 0;
     for p in &files {
-        let read = std::fs::File::open(p).map_err(|e| e.to_string()).and_then(|mut f| theta_runtime::stored::read_summary(&mut f));
+        let read = std::fs::File::open(p).map_err(theta_runtime::error::Error::from).and_then(|mut f| theta_runtime::stored::read_summary(&mut f));
         match read {
             Ok(s) if !quiet => println!("{}\n{s:#}", p.display()),
             Ok(_) => {}

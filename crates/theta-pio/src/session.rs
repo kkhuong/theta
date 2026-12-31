@@ -671,7 +671,7 @@ impl Session {
         }
         if matches!(cmd.as_str(), "dump_tree" | "load_tree") && !self.cfr_inside {
             let refused = theta_runtime::fault::said::cfr_refused(args.first().copied().unwrap_or(".cfr"));
-            return self.fail_cmd(cmd, &refused);
+            return self.fail_cmd(cmd, &refused.to_string());
         }
         if matches!(cmd.as_str(), "load_tree" | "free_tree") {
             self.payload_pending = false;

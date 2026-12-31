@@ -60,7 +60,7 @@ pub fn unmeasured(backend: &str, decisions: usize, first: bool) -> (Choice, Stri
 fn auto(class: &Class, backend: &str, decisions: usize, first: bool) -> Result<Decision, String> {
     let cx = Context { gpu_built: true, unmeasured: Some(unmeasured(backend, decisions, first)), ..Context::default() };
     let refusals = Refusals { gpu: None, split: Some("the CPU+GPU split is not on 3-way solves".into()) };
-    decide(theta_runtime::device::Wanted::Auto, class, &refusals, &cx)
+    decide(theta_runtime::device::Wanted::Auto, class, &refusals, &cx).map_err(String::from)
 }
 
 /// The device asked for.
@@ -99,7 +99,7 @@ impl<'de> serde::Deserialize<'de> for Device {
 
 impl Device {
     pub fn parse(s: &str) -> Result<Device, String> {
-        choice::Choice::read(s)
+        choice::Choice::read(s).map_err(String::from)
     }
 
     /// The device of a call that names `named`; none: `THETA_DEVICE`, else auto, as every other solve.

@@ -362,7 +362,7 @@ pub enum Algorithm {
 
 impl Algorithm {
     pub fn parse(s: &str) -> Result<Algorithm, String> {
-        Choice::read(s)
+        Choice::read(s).map_err(String::from)
     }
 
     /// The word a call names it by, and a file says.

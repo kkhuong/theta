@@ -1,0 +1,302 @@
+//! The one error of Theta: a value that knows what went wrong, from where it is made to the edge (command line, website, MCP, app,
+//! saved answer).
+//!
+//! **What it carries.** Its text, for whoever called (it may name arguments and files); the [`Fault`] of an error a person meets at the app
+//! (the stable [`Code`], the field, a plain sentence, the way out); the contexts it passed through (which file, flop, player), each with
+//! its place in the program; the foreign error behind it; and where it was made. It is one box: a `Result<(), Error>` is a pointer.
+//!
+//! **Making one.** `err!("board {b}: ...")`, or `said::board(..).error(text)` where a person needs a sentence of their own. A text says WHAT was
+//! wrong, WHERE (the argument, file, player, flop), the value found and what was expected.
+//! **Context** is added one way, everywhere: `.context(path.display())?` on the `Result` ([`Context`]). It stands before the text with ": ", and
+//! is only written out when there is an error.
+//! **A foreign error** (io, serde, zip) becomes the cause and lends its text: `?` and `.context(..)` do that for io and JSON,
+//! [`Error::from_cause`] for any other, and `err!(..).caused_by(e)` where the text is ours.
+//! **A decision** asks [`Error::is`] or [`Error::fault`], never the text. A module has an enum of its own only where a caller goes on
+//! differently by it and no [`Code`] says it (`gpu_fault::DeviceError`, theta-cards' `NoBoard`); it holds an `Error` and turns into one.
+//!
+//! **Printing.** `{e}`: the contexts and the text, as a user reads them. [`Error::json`]: `error`, and `code`, `field`, `plain`, `fix` of the
+//! fault. `{e:?}` and [`Error::log`] (stderr, with `THETA_DEBUG`): the whole chain with file and line. The chain never goes into an answer.
+//!
+//! **Why one struct and not an enum in each crate** (thiserror's way):
+//! 1. An enum in each crate wraps those below it: one new error is a variant, a text and a conversion in every crate above.
+//! 2. Of about 2,700 places, callers decide by fewer than twenty, and nearly all of those by a `Code`: the variants would be read by nobody.
+//! 3. Contexts, causes and places would be written again in each enum; here they are written once.
+//! 4. What an enum does better, a `match` the compiler holds complete, is kept where it is needed: see "A decision".
+//! 5. A new `Code` stays one line and its sentence in `fault::said`; nothing between the source and the edge changes.
+//!
+//! **The way across.** Crates that still answer `Result<_, String>` go through [`bridge`], and only there. It goes away with the last of them
+//! (scripts/check-repeats.sh counts what is left, `string-error`).
+
+pub mod bridge;
+
+use crate::fault::{Code, Fault};
+use serde_json::{json, Value};
+use std::fmt::{self, Display};
+use std::panic::Location;
+use std::sync::Arc;
+
+/// See the module.
+#[derive(Clone)]
+pub struct Error(Box<Inner>);
+
+type Cause = Arc<dyn std::error::Error + Send + Sync>;
+type Place = &'static Location<'static>;
+
+#[derive(Clone)]
+struct Inner {
+    text: String,
+    fault: Option<Fault>,
+    made: Place,
+    /// From the inside out.
+    passed: Vec<(String, Place)>,
+    /// The first of `passed` that the text says already ([`Error::reworded`]).
+    reworded: usize,
+    cause: Option<Cause>,
+}
+
+/// An [`Error`] with a text made as by `format!`.
+#[macro_export]
+macro_rules! err {
+    ($($text:tt)*) => { $crate::error::Error::new(format!($($text)*)) };
+}
+
+impl Error {
+    #[track_caller]
+    pub fn new(text: impl Into<String>) -> Error {
+        Error(Box::new(Inner { text: text.into(), fault: None, made: Location::caller(), passed: vec![], reworded: 0, cause: None }))
+    }
+
+    /// The error `cause` of another library, with its text.
+    #[track_caller]
+    pub fn from_cause(cause: impl std::error::Error + Send + Sync + 'static) -> Error {
+        Error::new(cause.to_string()).caused_by(cause)
+    }
+
+    pub fn caused_by(mut self, cause: impl std::error::Error + Send + Sync + 'static) -> Error {
+        self.0.cause = Some(Arc::new(cause));
+        self
+    }
+
+    /// What it passed through on its way: `"{context}: {error}"`. On a `Result`: [`Context::context`].
+    #[track_caller]
+    pub fn context(mut self, context: impl Display) -> Error {
+        self.0.passed.push((context.to_string(), Location::caller()));
+        self
+    }
+
+    /// As [`Error::context`], said in the plain sentence too: for what the person must know to find the fault (which flop of a report).
+    #[track_caller]
+    pub fn within(mut self, context: impl Display) -> Error {
+        if let Some(f) = &mut self.0.fault {
+            f.plain = format!("{context}: {}", f.plain);
+        }
+        self.context(context).known()
+    }
+
+    /// With other words for all it says so far, where a context cannot say it (words behind it, a sentence around it).
+    pub fn reworded(mut self, words: impl FnOnce(&str) -> String) -> Error {
+        self.0.text = words(&self.to_string());
+        self.0.reworded = self.0.passed.len();
+        self.known()
+    }
+
+    /// With `fault`, unless it has one already: what is said nearer to the source is the more exact.
+    pub fn or_fault(mut self, fault: impl FnOnce() -> Fault) -> Error {
+        if self.0.fault.is_none() {
+            self.0.fault = Some(fault());
+        }
+        self.known()
+    }
+
+    /// Crates that hand on a text find the fault again by it.
+    fn known(self) -> Error {
+        bridge::remember(&self);
+        self
+    }
+
+    pub fn fault(&self) -> Option<&Fault> {
+        self.0.fault.as_ref()
+    }
+
+    pub fn is(&self, code: Code) -> bool {
+        self.fault().is_some_and(|f| f.code == code)
+    }
+
+    /// `"error"`, and the fault's fields beside it.
+    pub fn json(&self) -> Value {
+        let mut out = json!({});
+        self.join(&mut out);
+        out
+    }
+
+    /// Puts the fields of [`Error::json`] into an answer.
+    pub fn join(&self, answer: &mut Value) {
+        answer["error"] = json!(self.to_string());
+        if let Some(Value::Object(fields)) = self.fault().map(Fault::json) {
+            for (k, v) in fields {
+                answer[k] = v;
+            }
+        }
+    }
+
+    /// Prints the whole chain where `THETA_DEBUG` is set. Every edge does it for the errors it answers with.
+    pub fn log(&self) {
+        if crate::environment::DEBUG.on() {
+            eprintln!("{self:?}");
+        }
+    }
+}
+
+/// Says the same: for `assert_eq!`. (A decision asks [`Error::is`].)
+impl PartialEq for Error {
+    fn eq(&self, other: &Error) -> bool {
+        self.fault() == other.fault() && self.to_string() == other.to_string()
+    }
+}
+
+impl Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (context, _) in self.0.passed[self.0.reworded..].iter().rev() {
+            write!(f, "{context}: ")?;
+        }
+        f.write_str(&self.0.text)
+    }
+}
+
+/// For a developer: the text, then a line for each step with its place, the source last.
+impl fmt::Debug for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self}")?;
+        if let Some(fault) = self.fault() {
+            write!(f, "\n  code {}", fault.code.as_str())?;
+            if let Some(field) = &fault.field {
+                write!(f, ", field {field}")?;
+            }
+        }
+        for (context, at) in self.0.passed.iter().rev() {
+            write!(f, "\n  {at}: in {context}")?;
+        }
+        write!(f, "\n  {}: made here: {}", self.0.made, self.0.text)?;
+        let mut cause = self.0.cause.as_deref().map(|c| c as &dyn std::error::Error);
+        while let Some(c) = cause {
+            if let Some(ours) = c.downcast_ref::<Error>() {
+                return write!(f, "\n  because: {ours:?}");
+            }
+            write!(f, "\n  because: {c}")?;
+            cause = c.source();
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.cause.as_deref().map(|c| c as &dyn std::error::Error)
+    }
+}
+
+impl From<&'static str> for Error {
+    #[track_caller]
+    fn from(text: &'static str) -> Error {
+        Error::new(text)
+    }
+}
+
+impl From<std::io::Error> for Error {
+    #[track_caller]
+    fn from(e: std::io::Error) -> Error {
+        Error::from_cause(e)
+    }
+}
+
+impl From<serde_json::Error> for Error {
+    #[track_caller]
+    fn from(e: serde_json::Error) -> Error {
+        Error::from_cause(e)
+    }
+}
+
+impl Fault {
+    /// An error with this fault; `text`: its own, for whoever called.
+    #[track_caller]
+    pub fn error(self, text: impl Into<String>) -> Error {
+        let mut e = Error::new(text);
+        e.0.fault = Some(self);
+        e.known()
+    }
+}
+
+/// Adds the context to the error of a `Result`.
+pub trait Context<T> {
+    /// `context` may be a `format_args!(..)`: nothing is written out unless there is an error.
+    fn context(self, context: impl Display) -> Result<T, Error>;
+}
+
+impl<T, E: Into<Error>> Context<T> for Result<T, E> {
+    #[track_caller]
+    fn context(self, context: impl Display) -> Result<T, Error> {
+        match self {
+            Ok(v) => Ok(v),
+            Err(e) => Err(e.into().context(context)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fault::said;
+
+    fn read(path: &str) -> Result<String, Error> {
+        std::fs::read_to_string(path).context(path)
+    }
+
+    fn report(path: &str) -> Result<String, Error> {
+        let text = read(path).context(format_args!("flop {}", "Kh7d2c"))?;
+        Ok(text)
+    }
+
+    #[test]
+    fn a_result_stays_small() {
+        assert_eq!(size_of::<Result<(), Error>>(), size_of::<usize>());
+    }
+
+    #[test]
+    fn the_chain_says_each_step_its_place_and_the_cause() {
+        let e = report("not-there").unwrap_err();
+        let io = std::io::Error::from_raw_os_error(2).to_string();
+        assert_eq!(e.to_string(), format!("flop Kh7d2c: not-there: {io}"));
+        let chain = format!("{e:?}");
+        let lines: Vec<&str> = chain.lines().map(str::trim).collect();
+        assert_eq!(lines.len(), 5, "{chain}");
+        assert_eq!(lines[0], e.to_string());
+        for (line, end) in [(1, "in flop Kh7d2c"), (2, "in not-there"), (3, &format!("made here: {io}"))] {
+            assert!(lines[line].contains("error.rs:") && lines[line].ends_with(end), "{chain}");
+        }
+        assert_eq!(lines[4], format!("because: {io}"));
+        let cause = std::error::Error::source(&e).unwrap().downcast_ref::<std::io::Error>();
+        assert_eq!(cause.unwrap().kind(), std::io::ErrorKind::NotFound);
+    }
+
+    /// `?` names the line it stands on, not one of the standard library.
+    #[test]
+    fn a_question_mark_is_a_place() {
+        let number = || -> Result<i32, Error> { Ok(serde_json::from_str("x")?) };
+        assert!(format!("{:?}", number().unwrap_err()).contains("error.rs:"));
+        let fixed = || -> Result<i32, Error> { Ok(None.ok_or("nothing there")?) };
+        assert!(format!("{:?}", fixed().unwrap_err()).contains("error.rs:"));
+    }
+
+    #[test]
+    fn the_fault_stays_through_every_context() {
+        let e = said::pot().error("test 1: pot -3").context("a.theta").reworded(|e| format!("{e} (player 2)"));
+        assert_eq!(e.to_string(), "a.theta: test 1: pot -3 (player 2)");
+        assert!(e.is(Code::Stacks) && !e.is(Code::Rake));
+        let plain = said::pot().plain;
+        assert_eq!(e.json()["plain"], json!(plain));
+        assert_eq!(e.clone().or_fault(said::rake).fault(), e.fault());
+        assert_eq!(e.within("Kh7d2c").fault().unwrap().plain, format!("Kh7d2c: {plain}"));
+        assert_eq!(err!("test 1, no fault").json(), json!({"error": "test 1, no fault"}));
+        assert!(err!("test 1").or_fault(said::rake).is(Code::Rake));
+    }
+}

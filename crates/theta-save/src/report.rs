@@ -20,6 +20,8 @@
 //! [`file_kind`] names any `.theta` file by its header flag (preflop, postflop, multiway, report),
 //! for the GUI's Open and the desktop app's recent files.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
@@ -128,62 +130,61 @@ impl Report {
     }
 
     /// A report from a stored document; checks its shape.
-    pub fn from_document(doc: Value) -> Result<(Report, u64), String> {
+    pub fn from_document(doc: Value) -> Result<(Report, u64), Error> {
         let Form { format, version } = words::part(&doc)?;
         if format != FORMAT {
             return Err("not a theta report".into());
         }
         if version == 0 || version > DOCUMENT_VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(version > DOCUMENT_VERSION)).text(format!("report version {version}: this theta reads version {DOCUMENT_VERSION}; update theta")));
+            return Err(theta_runtime::fault::said::file_version(Some(version > DOCUMENT_VERSION)).error(format!("report version {version}: this theta reads version {DOCUMENT_VERSION}; update theta")));
         }
         theta_runtime::file_notes::needs(&json!({"needs": doc["needs"]}))?;
-        let Document { title, saved_at, request, flop, turn, river } = serde_json::from_value(doc).map_err(|e| format!("the report cannot be read: {e}"))?;
+        let Document { title, saved_at, request, flop, turn, river } = serde_json::from_value(doc).context("the report cannot be read")?;
         Ok((Report { title: title.unwrap_or_default(), request, flop: flop.into(), turn, river, remarks: Default::default() }, saved_at))
     }
 
     /// Writes the report to `path` (whole, then renamed over the old file, so a failed write
     /// never leaves half a report). `more`: what the summary takes from the spot ([`theta_runtime::stored::summary`]). Returns the bytes written.
-    pub fn write_file(&self, path: impl AsRef<Path>, saved_at: u64, more: &Value) -> Result<u64, String> {
+    pub fn write_file(&self, path: impl AsRef<Path>, saved_at: u64, more: &Value) -> Result<u64, Error> {
         let path = path.as_ref();
         let doc = self.document(saved_at);
         let flops = self.flop["flops"].as_array().map_or(0, Vec::len);
-        let more: Option<stored::OfTheSpot> = words::part(more).map_err(|e| format!("summary: {e}"))?;
+        let more: Option<stored::OfTheSpot> = words::part(more).context("summary")?;
         let mut summary = stored::summary(&doc, &more.unwrap_or_default());
         summary["board"] = json!(format!("{flops} flops"));
-        let summary = serde_json::to_vec(&summary).map_err(|e| e.to_string())?;
-        let body = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
+        let summary = serde_json::to_vec(&summary)?;
+        let body = serde_json::to_vec(&doc)?;
         let packed = stored::pack(&body, 9)?;
         let mut bytes = std::io::Cursor::new(Vec::with_capacity(stored::header::LEN + summary.len() + packed.len()));
         let offset = stored::header::begin(&mut bytes, &summary)?;
         stored::header::end(&mut bytes, FLAG_REPORT, &summary, offset, &packed, &self.remarks)?;
         let bytes = bytes.into_inner();
         path.file_name()
-            .ok_or_else(|| format!("{}: not a file name", path.display()))?;
+            .ok_or_else(|| err!("{}: not a file name", path.display()))?;
         // Its own temporary file: two saves of one report (the app and a CLI, two tabs) shared `<name>.part`.
-        crate::write_file_atomically(path, |out| out.write_all(&bytes).map_err(|e| e.to_string()))?;
+        crate::write_file_atomically(path, |out| Ok(out.write_all(&bytes)?))?;
         Ok(bytes.len() as u64)
     }
 
     /// Reads a report file. Returns the report and the time it was saved.
-    pub fn read_file(path: impl AsRef<Path>) -> Result<(Report, u64), String> {
+    pub fn read_file(path: impl AsRef<Path>) -> Result<(Report, u64), Error> {
         let path = path.as_ref();
-        let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
-        let named = |e: String| format!("{}: {e}", path.display());
-        let (header, _) = stored::header::Header::read(&mut file).map_err(named)?;
-        header.expect(FLAG_REPORT).map_err(named)?;
+        let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).error(format!("{}: {e}", path.display())).caused_by(e))?;
+        let (header, _) = stored::header::Header::read(&mut file).context(path.display())?;
+        header.expect(FLAG_REPORT).context(path.display())?;
         let (offset, length) = header.directory;
         if length > MAX_BODY {
-            return Err(format!("{}: a damaged report file", path.display()));
+            return Err(err!("{}: a damaged report file", path.display()));
         }
-        let packed = stored::read_at(&mut file, offset, length).map_err(|_| format!("{}: the report file is cut short", path.display()))?;
+        let packed = stored::read_at(&mut file, offset, length).map_err(|e| err!("{}: the report file is cut short", path.display()).caused_by(e))?;
         let remarks = header.remarks(&mut file).unwrap_or_default();
         let mut body = Vec::new();
         zstd::stream::read::Decoder::new(&packed[..])
             .and_then(|d| d.take(MAX_BODY).read_to_end(&mut body))
-            .map_err(|e| format!("{}: a damaged report file ({e})", path.display()))?;
+            .map_err(|e| err!("{}: a damaged report file ({e})", path.display()).caused_by(e))?;
         let doc: Value = serde_json::from_slice(&body)
-            .map_err(|e| format!("{}: a damaged report file ({e})", path.display()))?;
-        let (report, saved_at) = Report::from_document(doc).map_err(|e| format!("{}: {e}", path.display()))?;
+            .map_err(|e| err!("{}: a damaged report file ({e})", path.display()).caused_by(e))?;
+        let (report, saved_at) = Report::from_document(doc).context(path.display())?;
         Ok((Report { remarks, ..report }, saved_at))
     }
 }
@@ -236,7 +237,7 @@ mod tests {
         let text = dir.join("a.theta");
         std::fs::write(&text, b"hello, not a theta file at all").unwrap();
         assert!(Report::read_file(&text)
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("not a .theta file"));
         assert_eq!(file_kind(&text), None);
         // A postflop tree's header: named, and refused as a report.
@@ -248,25 +249,25 @@ mod tests {
         std::fs::write(&tree, &head).unwrap();
         assert_eq!(file_kind(&tree), Some("postflop"));
         assert!(Report::read_file(&tree)
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("a postflop spot with two players, not of a report"));
         // Cut short.
         let path = dir.join("r.theta");
         sample().write_file(&path, 0, &Value::Null).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         std::fs::write(&path, &bytes[..bytes.len() - 5]).unwrap();
-        assert!(Report::read_file(&path).unwrap_err().contains("cut short"));
+        assert!(Report::read_file(&path).unwrap_err().to_string().contains("cut short"));
         // A newer document version.
         let doc = json!({"format": "theta-report", "version": 99, "flop": {}});
         assert!(Report::from_document(doc)
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("update theta"));
         // A part that is missing or misspelled is named: a report without its turns opened as one that never had any.
         for part in ["saved_at", "request", "flop", "turn", "river"] {
             let mut doc = sample().document(0);
             let gone = doc.as_object_mut().unwrap().remove(part).unwrap();
             doc[format!("{part}x")] = gone;
-            assert!(Report::from_document(doc).unwrap_err().contains(part), "{part}");
+            assert!(Report::from_document(doc).unwrap_err().to_string().contains(part), "{part}");
         }
     }
 }

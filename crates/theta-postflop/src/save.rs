@@ -543,7 +543,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     dir.extend(&table);
     dir.extend(&index);
     let dir = stored::pack(&dir, 9)?;
-    stored::header::end(&mut w, stored::header::TWO_PLAYERS, &summary, offset, &dir, &game.notes.remarks)
+    stored::header::end(&mut w, stored::header::TWO_PLAYERS, &summary, offset, &dir, &game.notes.remarks).map_err(String::from)
 }
 
 /// How the records lie in the file, in the file's own words: another program can read it by them (the bytes are in this module's comment).
@@ -827,7 +827,7 @@ impl Index {
             paths.push(line.into());
         }
         stored::in_order(&chunks, &places, None)?;
-        Ok(Index { only_strategies: theta_runtime::file_notes::Notes::read(&meta).strategy_only, words, meta, paths, chunks, places, cache: None, remarks })
+        Ok(Index { only_strategies: theta_runtime::file_notes::Notes::read(&meta).strategy_only, words, meta, paths, chunks, places, cache: None, remarks: remarks.map_err(String::from) })
     }
 
     /// Whether the file was saved from a game with dead-card rivers (`Game::has_dead_rivers`).

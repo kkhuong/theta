@@ -2,36 +2,37 @@
 //! the place in it (`target.check_every: …`): a field missing, a misspelled one, a value the struct would take for another. So a struct with a default
 //! somewhere, for the calls it is of as well, reads a file no more lightly than one without.
 
+use crate::err;
+use crate::error::Error;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 
 /// `v` as a `T`, and the names in it that `T` does not know (a struct that denies unknown fields has refused them).
-pub fn read<T: DeserializeOwned + Serialize>(v: &Value) -> Result<(T, Vec<String>), String> {
-    let read = |v: &Value| T::deserialize(v).map_err(|e| e.to_string());
-    let t = read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))?;
+pub fn read<T: DeserializeOwned + Serialize>(v: &Value) -> Result<(T, Vec<String>), Error> {
+    let t = part(v)?;
     let mut beyond = vec![];
     same(v, &json!(t), "", &mut beyond)?;
     Ok((t, beyond))
 }
 
 /// `v` as a `T` whose own defaults count: a part that a call gives in one of several forms.
-pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
-    let read = |v: &Value| T::deserialize(v).map_err(|e| e.to_string());
-    read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))
+pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, Error> {
+    let refused = |v: &Value| T::deserialize(v).err().map(|e| e.to_string());
+    T::deserialize(v).map_err(|e| said(&place(v, &e.to_string(), &refused), e.into()))
 }
 
 /// The same from the body of a request.
-pub fn body<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    arguments(&serde_json::from_slice(bytes).map_err(|e| e.to_string())?)
+pub fn body<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
+    arguments(&serde_json::from_slice(bytes)?)
 }
 
 /// The arguments of a call. A list is none: serde would take it for the names in their order. Null: none given.
-pub fn arguments<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
+pub fn arguments<T: DeserializeOwned>(v: &Value) -> Result<T, Error> {
     if v.is_array() { Err("an object of arguments, not a list".into()) } else { part(v) }
 }
 
-fn said(at: &str, e: &str) -> String {
-    if at.is_empty() { e.into() } else { format!("{at}: {e}") }
+fn said(at: &str, e: Error) -> Error {
+    if at.is_empty() { e } else { e.context(at) }
 }
 
 fn under(at: &str, k: &str) -> String {
@@ -39,12 +40,12 @@ fn under(at: &str, k: &str) -> String {
 }
 
 /// `v`, said by a file, against `written`, how its reader writes what it read.
-fn same(v: &Value, written: &Value, at: &str, beyond: &mut Vec<String>) -> Result<(), String> {
+fn same(v: &Value, written: &Value, at: &str, beyond: &mut Vec<String>) -> Result<(), Error> {
     let short = |v: &Value| v.to_string().chars().take(60).collect::<String>();
     match (v, written) {
         (Value::Object(a), Value::Object(b)) => {
             if let Some(k) = b.keys().find(|k| !a.contains_key(*k)) {
-                return Err(said(at, &format!("missing field `{k}`")));
+                return Err(said(at, err!("missing field `{k}`")));
             }
             a.iter().try_for_each(|(k, x)| match b.get(k) {
                 Some(y) => same(x, y, &under(at, k), beyond),
@@ -57,7 +58,7 @@ fn same(v: &Value, written: &Value, at: &str, beyond: &mut Vec<String>) -> Resul
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).enumerate().try_for_each(|(i, (x, y))| same(x, y, &format!("{at}[{i}]"), beyond)),
         (Value::Number(a), Value::Number(b)) if a.as_f64() == b.as_f64() => Ok(()),
         _ if v == written => Ok(()),
-        _ => Err(said(at, &format!("{} is not how this Theta writes it ({})", short(v), short(written)))),
+        _ => Err(said(at, err!("{} is not how this Theta writes it ({})", short(v), short(written)))),
     }
 }
 
@@ -174,12 +175,13 @@ pub fn each_wrong(v: &Value, tell: &mut dyn FnMut(&str, &str, &Value)) {
 /// For tests: what `open` lets pass of the words `v` with one thing wrong ([`each_wrong`]), or refuses without the place's name or that of `file`, but for
 /// `passed`: beginnings of places (with `: what`, that alone; with `*` for anything between, to the end), and why. Each of those has to be needed; where the why
 /// begins with "refused", they are refused all the same, in other words.
-pub fn all_refused(v: &Value, file: &str, passed: &[(&str, &str)], open: &mut dyn FnMut(&Value) -> Result<(), String>) -> Vec<String> {
+pub fn all_refused(v: &Value, file: &str, passed: &[(&str, &str)], open: &mut dyn FnMut(&Value) -> Result<(), Error>) -> Vec<String> {
     let (mut bad, mut used) = (vec![], vec![false; passed.len()]);
     each_wrong(v, &mut |at, what, words| {
         let wrong = match open(words) {
             Ok(()) => "passes".to_string(),
             Err(e) => {
+                let e = e.to_string();
                 let name = at.rsplit('.').next().unwrap_or(at).split('[').next().unwrap_or(at);
                 // (Not in the file's own path: a temporary folder's name has any letter, "x" among them.)
                 let said: Vec<&str> = e.split_whitespace().filter(|w| !w.contains(file)).collect();
@@ -234,9 +236,9 @@ mod tests {
     #[test]
     fn a_list_is_no_arguments() {
         let list = json!([1, null]);
-        assert!(part::<First>(&list).is_ok() && arguments::<First>(&list).is_err_and(|e| e.contains("not a list")));
+        assert!(part::<First>(&list).is_ok() && arguments::<First>(&list).is_err_and(|e| e.to_string().contains("not a list")));
         assert!(arguments::<First>(&json!({"a": 1})).is_ok());
-        assert!(body::<First>(b"{\"a\": 1}").is_ok() && body::<First>(b"[1, null]").is_err_and(|e| e.contains("not a list")) && body::<First>(b"{").is_err());
+        assert!(body::<First>(b"{\"a\": 1}").is_ok() && body::<First>(b"[1, null]").is_err_and(|e| e.to_string().contains("not a list")) && body::<First>(b"{").is_err());
     }
 
     #[test]
@@ -259,7 +261,7 @@ mod tests {
             ("missing field `b`", &|v| drop_it(v, "b")),
         ] {
             let e = wrong(put).unwrap_err();
-            assert!(e.starts_with(at), "{at}: {e}");
+            assert!(e.to_string().starts_with(at), "{at}: {e}");
         }
         assert_eq!(wrong(&|v| v["list"][0]["new"] = json!(1)).unwrap(), "list[0].new");
         assert_eq!(wrong(&|v| v["b"] = json!(7)).unwrap(), "", "a whole number is one with a point");

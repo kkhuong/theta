@@ -10,6 +10,7 @@
 //!
 //! Little-endian. The zeros are for what comes: a reader that finds anything else there does not know the file. Every zstd frame has its own checksum.
 
+use crate::error::{Context, Error};
 use super::{read_at, unpack, SUMMARY_MAX};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -43,11 +44,11 @@ impl Remarks {
         self.text.is_empty() && self.tags.is_empty() && self.tournament.is_null() && self.others.is_empty()
     }
 
-    fn pack(&self) -> Result<Vec<u8>, String> {
+    fn pack(&self) -> Result<Vec<u8>, Error> {
         if self.is_empty() {
             return Ok(vec![]);
         }
-        let v = serde_json::to_vec(&json!(self)).map_err(|e| e.to_string())?;
+        let v = serde_json::to_vec(&json!(self))?;
         if v.len() as u64 > REMARKS_MAX {
             return Err("the notes are too long to save (4 MB at most)".into());
         }
@@ -69,8 +70,9 @@ pub struct Header {
     remarks: (u64, u32),
 }
 
-fn damaged(why: &str) -> String {
-    crate::fault::said::file_unreadable("This file").text(why)
+#[track_caller]
+fn damaged(why: &str) -> Error {
+    crate::fault::said::file_unreadable("This file").error(why)
 }
 
 impl Header {
@@ -90,8 +92,8 @@ impl Header {
     }
 
     /// The header and the summary behind it, both whole.
-    pub fn read<R: Read + Seek>(r: &mut R) -> Result<(Header, Vec<u8>), String> {
-        let early = |e: std::io::Error| damaged(&format!("the file ends early: {e}"));
+    pub fn read<R: Read + Seek>(r: &mut R) -> Result<(Header, Vec<u8>), Error> {
+        let early = |e: std::io::Error| damaged(&format!("the file ends early: {e}")).caused_by(e);
         let start = read_at(r, 0, 12).map_err(early)?;
         if &start[..8] != MAGIC {
             return Err(damaged("not a .theta file"));
@@ -100,8 +102,8 @@ impl Header {
             VERSION => {}
             // (A flipped bit in the version is damage, not another day's file: with ours in its place the checksum fits.)
             _ if with_our_version(r) => return Err(damaged("the start of the file is damaged (its version)")),
-            v if v > VERSION => return Err(crate::fault::said::file_version(Some(true)).text(format!("a .theta file of a newer version ({v}; this Theta reads version {VERSION}): update Theta"))),
-            _ => return Err(crate::fault::said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again")),
+            v if v > VERSION => return Err(crate::fault::said::file_version(Some(true)).error(format!("a .theta file of a newer version ({v}; this Theta reads version {VERSION}): update Theta"))),
+            _ => return Err(crate::fault::said::file_version(Some(false)).error("saved by a Theta from before the first release: solve the spot again")),
         }
         let b = read_at(r, 0, LEN as u64).map_err(early)?;
         let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
@@ -115,13 +117,13 @@ impl Header {
             return Err(damaged("the start of the file is damaged (its checksum does not fit)"));
         }
         if b[44..60].iter().any(|x| *x != 0) {
-            return Err(crate::fault::said::file_version(Some(true)).text("the file has something this Theta does not know: update Theta"));
+            return Err(crate::fault::said::file_version(Some(true)).error("the file has something this Theta does not know: update Theta"));
         }
         Ok((h, summary))
     }
 
     /// Refuses a file of another kind than `want`, with what it is and where it opens.
-    pub fn expect(&self, want: u16) -> Result<(), String> {
+    pub fn expect(&self, want: u16) -> Result<(), Error> {
         let name = |k: u16| match k {
             PREFLOP => Some(("a hand solved from preflop", Some("Preflop"))),
             TWO_PLAYERS => Some(("a postflop spot with two players", Some("Postflop"))),
@@ -133,13 +135,13 @@ impl Header {
             return Ok(());
         }
         let Some((what, page)) = name(self.kind) else {
-            return Err(crate::fault::said::file_version(Some(true)).text("a kind of file this Theta does not know: update Theta"));
+            return Err(crate::fault::said::file_version(Some(true)).error("a kind of file this Theta does not know: update Theta"));
         };
-        Err(crate::fault::said::file_kind(what, page).text(format!("a .theta file of {what}, not of {}", name(want).map_or("this kind", |n| n.0))))
+        Err(crate::fault::said::file_kind(what, page).error(format!("a .theta file of {what}, not of {}", name(want).map_or("this kind", |n| n.0))))
     }
 
     /// The user's remarks. Damaged ones do not close the file: none, and why.
-    pub fn remarks<R: Read + Seek>(&self, r: &mut R) -> Result<Remarks, String> {
+    pub fn remarks<R: Read + Seek>(&self, r: &mut R) -> Result<Remarks, Error> {
         if self.remarks.1 == 0 {
             return Ok(Remarks::default());
         }
@@ -164,34 +166,33 @@ fn checksum(header: &[u8], summary: &[u8]) -> u32 {
 }
 
 /// Leaves the room for the header and writes the summary: what every file begins with. The place behind it.
-pub fn begin<W: Write>(w: &mut W, summary: &[u8]) -> Result<u64, String> {
-    w.write_all(&[0; LEN]).and_then(|()| w.write_all(summary)).map_err(|e| e.to_string())?;
+pub fn begin<W: Write>(w: &mut W, summary: &[u8]) -> Result<u64, Error> {
+    w.write_all(&[0; LEN]).and_then(|()| w.write_all(summary))?;
     Ok((LEN + summary.len()) as u64)
 }
 
 /// Ends a file begun with [`begin`]: its directory (a report's document) at `offset`, the remarks, and the header last.
-pub fn end<W: Write + Seek>(w: &mut W, kind: u16, summary: &[u8], offset: u64, directory: &[u8], remarks: &Remarks) -> Result<(), String> {
+pub fn end<W: Write + Seek>(w: &mut W, kind: u16, summary: &[u8], offset: u64, directory: &[u8], remarks: &Remarks) -> Result<(), Error> {
     if summary.len() as u64 > SUMMARY_MAX {
         return Err("the summary of this file would be longer than a reader takes (1 MB): shorten the notes on its line and positions".into());
     }
     let remarks = remarks.pack()?;
     let length = directory.len() as u64;
-    let h = Header { kind, summary: u32::try_from(summary.len()).map_err(|e| e.to_string())?, directory: (offset, length), remarks: (offset + length, remarks.len() as u32) };
-    let io = |e: std::io::Error| e.to_string();
-    w.write_all(directory).map_err(io)?;
-    w.write_all(&remarks).map_err(io)?;
-    w.seek(SeekFrom::Start(0)).map_err(io)?;
-    w.write_all(&h.bytes(summary)).map_err(io)?;
-    w.flush().map_err(io)
+    let h = Header { kind, summary: summary.len() as u32, directory: (offset, length), remarks: (offset + length, remarks.len() as u32) };
+    w.write_all(directory)?;
+    w.write_all(&remarks)?;
+    w.seek(SeekFrom::Start(0))?;
+    w.write_all(&h.bytes(summary))?;
+    Ok(w.flush()?)
 }
 
 /// Puts other remarks into the file at `path`. They are added at its end and on the disk before the header, one write of 64 bytes, points at them: a
 /// change that fails on the way leaves the file as it was. No number is read or moved.
-pub fn set_remarks(path: impl AsRef<std::path::Path>, remarks: &Remarks) -> Result<(), String> {
+pub fn set_remarks(path: impl AsRef<std::path::Path>, remarks: &Remarks) -> Result<(), Error> {
     let path = path.as_ref();
-    let named = |e: std::io::Error| crate::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display()));
+    let named = |e: std::io::Error| crate::fault::said::file(&path.display().to_string(), &e).error(format!("{}: {e}", path.display())).caused_by(e);
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(path).map_err(named)?;
-    let (mut h, summary) = Header::read(&mut f).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (mut h, summary) = Header::read(&mut f).context(path.display())?;
     let packed = remarks.pack()?;
     h.remarks = (f.seek(SeekFrom::End(0)).map_err(named)?, packed.len() as u32);
     f.write_all(&packed).and_then(|()| f.sync_data()).map_err(named)?;
@@ -257,7 +258,7 @@ mod tests {
         b[n - 3] ^= 1;
         std::fs::write(&path, &b).unwrap();
         let mut f = std::fs::File::open(&path).unwrap();
-        assert!(Header::read(&mut f).unwrap().0.remarks(&mut f).unwrap_err().contains("not touched"));
+        assert!(Header::read(&mut f).unwrap().0.remarks(&mut f).unwrap_err().to_string().contains("not touched"));
     }
 
     #[test]
@@ -269,7 +270,7 @@ mod tests {
             let mut b = good.clone();
             b[at] ^= 4;
             // (A longer summary than there is ends early.)
-            assert!(["damaged", "ends early"].iter().any(|w| read(&b).unwrap_err().contains(w)), "byte {at}");
+            assert!(["damaged", "ends early"].iter().any(|w| read(&b).unwrap_err().to_string().contains(w)), "byte {at}");
         }
         let changed = |at: usize, to: u8| {
             let mut b = good.clone();
@@ -277,8 +278,8 @@ mod tests {
             seal(&mut b);
             read(&b).unwrap_err()
         };
-        assert!(changed(8, 1).contains("before the first release") && changed(8, 2).contains("solve the spot again"));
-        assert!(changed(8, 4).contains("update Theta") && changed(50, 1).contains("update Theta"));
+        assert!(changed(8, 1).to_string().contains("before the first release") && changed(8, 2).to_string().contains("solve the spot again"));
+        assert!(changed(8, 4).to_string().contains("update Theta") && changed(50, 1).to_string().contains("update Theta"));
         assert!(read(&good[..40]).is_err() && read(b"THETASAV").is_err() && read(b"PK").is_err());
     }
 }

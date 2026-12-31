@@ -34,7 +34,7 @@ arguments and returns `{"result": .., "text": ..}`, or `{"error": ".."}` with st
 ### What an error says
 
 `error` is the operation's own text, the same as the command line and MCP print. Where theta knows what it means to a person, the answer
-has more beside it (2026-12-24; theta-runtime `fault`): `code`, a stable name to act on; `plain`, one sentence on what is
+has more beside it (2026-12-24; theta-runtime `error`, `fault`): `code`, a stable name to act on; `plain`, one sentence on what is
 wrong; `fix`, one on what to do; `field`, the argument at fault (`"oop_range"`, `"bets.river.bet"`,
 `"players.1.range"`; left out where there is none). A failed job, a failed live session or its `last` steps, and a failed
 report in `report_queue`'s `done` have them too. Read `code`, not the texts: those change.
@@ -78,7 +78,7 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `internal` | A bug in theta. |
 
 An error without a `code` has its text only. In the code, whoever makes an error says it:
-`Err(said::range_empty("OOP", "oop_range").text("the OOP range is empty"))`; every sentence is in
+`Err(said::range_empty("OOP", "oop_range").error("the OOP range is empty"))` (the design: `crates/theta-runtime/src/error.rs`); every sentence is in
 `crates/theta-runtime/src/fault/said.rs`. The app shows `plain` and `fix`, marks the form's field and keeps the text behind "Details"
 (`js/problem.js`, `showProblem` and `toast` in `js/ui.js`; no screen reads an error's text to find out what happened).
 

@@ -7,6 +7,8 @@
 #   lookup     a value read by text (`answer["ev"]`, `.get("ev")`): read a struct's field instead
 #   word       a choice compared by text (`x == "cpu"`, a match arm `"cpu" =>`): an enum, read once where the text comes in
 #   positions  a list of positions written out: ask the one that is there (theta-cards/src/positions.rs, not counted)
+#   string-error  an error that is a text (`Result<_, String>`), or made one for a caller that takes no other (`map_err(String::from)`): theta_runtime::error.
+#              Counted in every crate. A crate at 0 is converted; with the last one theta-runtime/src/error/bridge.rs goes, and this count.
 # And one that is 0 in every crate, tests in src/ too:
 #   variable   a THETA_ variable read past the one table (crates/theta-runtime/src/environment.rs): give it a row there
 # Fewer is fine: run --lower with the change, so that it stays. A number goes up only with a reason in the commit message. Not counted: tests, tuning
@@ -33,7 +35,27 @@ kinds() {
   ' "$@" /dev/null
 }
 
+# "string-error" once for each line of FILE... with one, without tests and comments.
+string_errors() {
+  awk '
+    FNR == 1 { skip = 0; pending = 0 }
+    skip { if ($0 ~ /^}/) skip = 0; next }
+    /^#\[cfg\((all\()?test/ { pending = 1; next }
+    pending && /^#/ { next }
+    pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
+    /^ *\/\// { next }
+    /Result<.*, String>/ || /map_err\(String::from\)/ { print "string-error" }
+  ' "$@" /dev/null
+}
+
 counts() {
+  for d in crates/*/; do
+    c=$(basename "$d")
+    [ -d "crates/$c/src" ] || continue
+    # (The bridge itself is where they meet.)
+    files=$(find "crates/$c/src" -name '*.rs' | grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/error/bridge\.rs$' | sort)
+    string_errors $files | sort | uniq -c | awk -v c="$c" '{ print c, $2, $1 }'
+  done
   for d in crates/*/; do
     c=$(basename "$d")
     case $c in theta-pio | theta-hrc | theta-history) continue ;; esac
@@ -72,14 +94,19 @@ fn f() {
         "cpu" => 1,
     }
     const S: [&str; 3] = ["LJ", "HJ", "CO"];
+    fn g() -> Result<Vec<u8>, String> {}
+    // Result<(), String>
+    g().map_err(String::from)?;
 }
 #[cfg(test)]
 mod tests {
     let a = v["ev"];
+    fn h() -> Result<(), String> {}
 }
 X
     got=$(kinds "$T/a.rs" | sort | uniq -c | awk '{ printf "%s%s ", $2, $1 }')
     [ "$got" = "lookup3 positions1 word2 " ] && echo "check-repeats counts: ok" || echo "check-repeats counts: got $got"
+    [ "$(string_errors "$T/a.rs" | grep -c .)" = 2 ] && echo "check-repeats string-error: ok" || echo "check-repeats string-error: wrong"
     mkdir "$T/src"; printf '// var("THETA_A")\nstd::env::var("THETA_A");\nstd::env::var_os("THETA_A");\nstd::env::var("HOME");\n' > "$T/src/a.rs"
     [ "$(variables "$T/src" | grep -c .)" = 2 ] && echo "check-repeats variables: ok" || echo "check-repeats variables: wrong"
     printf 'a lookup 3\na word 2\n' > "$T/n"; printf 'a lookup 2\na word 5\n' > "$T/l"

@@ -4,7 +4,8 @@
 //! An enum says its words once ([`Choice`]); its serde is [`take`] and [`write`]. "auto" is a value of what is asked ([`Asked`]) and of no enum a
 //! solver works by, so that it cannot get as far as one.
 
-use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
+use crate::error::Error;
+use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
 use std::borrow::Cow;
 
 pub trait Choice: Copy + PartialEq + 'static {
@@ -29,10 +30,10 @@ pub trait Choice: Copy + PartialEq + 'static {
         word.into()
     }
 
-    fn read(word: &str) -> Result<Self, String> {
+    fn read(word: &str) -> Result<Self, Error> {
         let w = Self::tidy(word);
         let named = Self::ALL.iter().copied().find(|c| c.name() == w);
-        named.or_else(|| Self::ALSO.iter().find(|(also, _)| *also == w).map(|(_, c)| *c)).ok_or_else(|| Self::unknown(word))
+        named.or_else(|| Self::ALSO.iter().find(|(also, _)| *also == w).map(|(_, c)| *c)).ok_or_else(|| Error::new(Self::unknown(word)))
     }
 }
 
@@ -54,7 +55,7 @@ pub enum Asked<T> {
 }
 
 impl<T: Choice> Asked<T> {
-    pub fn read(word: &str) -> Result<Asked<T>, String> {
+    pub fn read(word: &str) -> Result<Asked<T>, Error> {
         if word == "auto" { Ok(Asked::Auto) } else { T::read(word).map(Asked::Named) }
     }
 

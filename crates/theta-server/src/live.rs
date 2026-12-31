@@ -240,7 +240,7 @@ fn steps(id: &str, request: &Value) -> Answer {
     };
     let Settled { error, last } = match theta_runtime::words::part(&status) {
         Ok(settled) => settled,
-        Err(e) => return failure(Error::Failed(e)),
+        Err(e) => return failure(Error::Failed(e.into())),
     };
     if let Some(why) = error {
         return failure(Error::Failed(why));

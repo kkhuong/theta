@@ -560,7 +560,7 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
 /// the tuning file's measurements, [`choose_device`]). The one place that resolves it: every check of the device before
 /// or after the choice reads this, not the bare argument.
 pub(super) fn requested_device(argument: Option<Wanted>) -> Result<Wanted, String> {
-    theta_runtime::device::requested(argument)
+    theta_runtime::device::requested(argument).map_err(String::from)
 }
 
 /// Whether a solve that asks for `requested` ([`requested_device`]) may use merged dead-card rivers: always on the CPU,

@@ -98,7 +98,7 @@ fn batch(spot: &FlopSpot, path: &str, at: Target, stop: &std::sync::atomic::Atom
         let d = if w == Worker::Gpu { FlopDevice::Gpu } else { FlopDevice::Cpu };
         match pool.install(|| solve(k, d)) {
             Ok(x) => Job::Done(x),
-            Err(e) => Job::Failed(e),
+            Err(e) => Job::Failed(e.into()),
         }
     }, |_| {});
     let secs = t.elapsed().as_secs_f64();

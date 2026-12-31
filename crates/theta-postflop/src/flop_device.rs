@@ -37,7 +37,7 @@ pub fn decide(requested: theta_runtime::device::Wanted, class: &Class) -> Result
         ..Context::default()
     };
     let refusals = Refusals { gpu: ready.err(), split: Some("the CPU+GPU split is not on flop solves (device gpu, or GPU workers, run them)".into()) };
-    theta_runtime::device::decide(requested, class, &refusals, &cx)
+    theta_runtime::device::decide(requested, class, &refusals, &cx).map_err(String::from)
 }
 
 /// The device one flop solve runs on under `d`, on the worker `w` of a batch (None: not in a batch): the GPU for a GPU

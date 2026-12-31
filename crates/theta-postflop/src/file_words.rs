@@ -163,7 +163,7 @@ fn named<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<
 fn read<T: DeserializeOwned + Serialize>(meta: &Value, possible: impl Fn(&T) -> Result<(), String>) -> Result<T, String> {
     // (The game in words is made and never read; a file without is not whole all the same.)
     let game = if meta["game"].is_object() { Ok(()) } else { Err("game: missing, or no object".to_string()) };
-    let read = theta_runtime::words::read(meta).and_then(|(t, _)| game.and(possible(&t)).map(|()| t));
+    let read = theta_runtime::words::read(meta).map_err(String::from).and_then(|(t, _)| game.and(possible(&t)).map(|()| t));
     read.map_err(|e| match theta_runtime::fault::of(&e) {
         Some(_) => e,
         None => said::file_unreadable("This file").text(format!("the file does not say what it holds, or says it in a way this Theta cannot read: {e}")),
@@ -191,7 +191,7 @@ impl TwoPlayers {
 impl Many {
     pub fn read(meta: &Value) -> Result<Many, String> {
         if meta["method"]["algorithm"] == "mccfr" && meta["method"].get("random_state").is_none() {
-            return Err(said::earlier_theta("where the random numbers of mccfr stand (method.random_state)", "solve the spot again"));
+            return Err(said::earlier_theta("where the random numbers of mccfr stand (method.random_state)", "solve the spot again").into());
         }
         if meta["suit_twins"] != "equal" {
             return Err(said::file_version(Some(false)).text("saved by a theta from before 2026-12-24 (suit_twins), whose 3-way solves with suits reduced could be wrong: solve the spot again"));

@@ -333,7 +333,7 @@ impl<R: Read + Seek> Viewer<R> {
             return Err(format!("the file has {} nodes, no node {id}", self.count));
         }
         if let Some(index) = &mut self.native {
-            return index.node(&mut self.reader, id, with_data);
+            return index.node(&mut self.reader, id, with_data).map_err(String::from);
         }
         if self.legacy {
             return self.legacy_node(id);

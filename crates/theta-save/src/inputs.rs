@@ -5,6 +5,8 @@
 //! Every field is needed, null where there is nothing: one left out, or one this program does not know, is an error by its name. Amounts are the user's
 //! chips, lists of players are by seat in the order they act before the flop. Every field with its unit: docs/reference/theta-format.md.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use crate::{groups, line};
 use serde::{Deserialize, Deserializer, Serialize};
 use theta_runtime::gains::Rule;
@@ -376,12 +378,12 @@ const RAKES: [(&str, RakeType); 3] = [("every_pot", RakeType::Full), ("at_a_show
 const CHECKS: [(&str, CheckNode); 4] = [("none", CheckNode::Plain), ("fold_then_checked_down", CheckNode::CheckDown), ("fold_once", CheckNode::FoldTree), ("fold", CheckNode::Fold)];
 const RULES: [(&str, Compat); 2] = [("fixed", Compat::Fixed), ("hrc", Compat::Hrc)];
 
-fn name_of<T: PartialEq>(list: &[(&'static str, T)], value: &T, what: &str) -> Result<String, String> {
-    list.iter().find(|x| x.1 == *value).map(|x| x.0.into()).ok_or_else(|| format!("{what} without a name"))
+fn name_of<T: PartialEq>(list: &[(&'static str, T)], value: &T, what: &str) -> Result<String, Error> {
+    list.iter().find(|x| x.1 == *value).map(|x| x.0.into()).ok_or_else(|| err!("{what} without a name"))
 }
 
-fn by_name<T: Copy>(list: &[(&str, T)], name: &str, what: &str) -> Result<T, String> {
-    list.iter().find(|x| x.0 == name).map(|x| x.1).ok_or_else(|| format!("{what}: this Theta does not know {name:?}"))
+fn by_name<T: Copy>(list: &[(&str, T)], name: &str, what: &str) -> Result<T, Error> {
+    list.iter().find(|x| x.0 == name).map(|x| x.1).ok_or_else(|| err!("{what}: this Theta does not know {name:?}"))
 }
 
 // ---------------------------------------------------------------- hands
@@ -398,17 +400,17 @@ fn hands_of(weights: &[f64]) -> Hands {
     out.into_iter().map(|(w, names)| (w, names.join(" "))).collect()
 }
 
-fn weights_of(hands: &Hands) -> Result<Vec<f64>, String> {
+fn weights_of(hands: &Hands) -> Result<Vec<f64>, Error> {
     let mut out = vec![0.0; NUM_COMBOS];
     for (w, names) in hands {
         if !(w.is_finite() && *w > 0.0) {
-            return Err(format!("hands: a hand with the weight {w}"));
+            return Err(err!("hands: a hand with the weight {w}"));
         }
         for name in names.split_whitespace() {
             let card = |s: Option<&str>| s.and_then(theta_preflop::cards::parse_card);
-            let (a, b) = card(name.get(..2)).zip(card(name.get(2..))).filter(|(a, b)| a != b).ok_or_else(|| format!("hands: no hand {name}"))?;
+            let (a, b) = card(name.get(..2)).zip(card(name.get(2..))).filter(|(a, b)| a != b).ok_or_else(|| err!("hands: no hand {name}"))?;
             if std::mem::replace(&mut out[combo_index(a, b)], *w) != 0.0 {
-                return Err(format!("hands: {name} is there twice"));
+                return Err(err!("hands: {name} is there twice"));
             }
         }
     }
@@ -423,7 +425,7 @@ fn caps_of(c: &StreetCaps, g: Grain) -> Caps {
     Caps { max_bet: chips(max_bet), max_bet_total: chips(max_bet_total), max_raises, bet_increment: chips(bet_increment), min_bet: chips(min_bet) }
 }
 
-fn street_caps(c: &Caps, units: &dyn Fn(&str, f64) -> Result<i64, String>) -> Result<StreetCaps, String> {
+fn street_caps(c: &Caps, units: &dyn Fn(&str, f64) -> Result<i64, Error>) -> Result<StreetCaps, Error> {
     let amount = |name: &str, x: Option<f64>| x.map(|x| units(name, x)).transpose();
     Ok(StreetCaps {
         max_bet: amount("max_bet", c.max_bet)?,
@@ -434,7 +436,7 @@ fn street_caps(c: &Caps, units: &dyn Fn(&str, f64) -> Result<i64, String>) -> Re
     })
 }
 
-fn table_of(setup: &HandSetup) -> Result<Table, String> {
+fn table_of(setup: &HandSetup) -> Result<Table, Error> {
     // (Taken apart by name: a setting added to the hand does not compile until it is saved.)
     let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat: _, grain } = setup;
     let chips = |u: i64| grain.chips(u);
@@ -453,11 +455,11 @@ fn table_of(setup: &HandSetup) -> Result<Table, String> {
     })
 }
 
-fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, String> {
+fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, Error> {
     let grain = Grain::of_parts(t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     // (The user's own numbers, a third of a chip too: played as the nearest whole part of a chip.)
-    let any = |what: &str, x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(format!("{what}: {x} chips cannot be")) };
-    let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(format!("{what}: {x} chips are too many")) });
+    let any = |what: &str, x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(err!("{what}: {x} chips cannot be")) };
+    let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(err!("{what}: {x} chips are too many")) });
     let stacks = t.stacks.iter().map(|&x| units("stacks", x)).collect::<Result<Vec<_>, _>>()?;
     let mut setup = HandSetup::new(stacks, units("big_blind", t.big_blind)?, units("small_blind", t.small_blind)?, units("ante", t.ante)?).with_compat(rules).with_grain(grain);
     setup.ante_type = t.ante_type.as_ref().map_or(Ok(AnteType::Regular), |k| by_name(&ANTES, k, "ante_type"))?;
@@ -478,7 +480,7 @@ fn bounty_of(b: &Option<Prize>) -> Option<BountyForm> {
     })
 }
 
-fn prize(b: &Option<BountyForm>, players: usize) -> Result<Option<Prize>, String> {
+fn prize(b: &Option<BountyForm>, players: usize) -> Result<Option<Prize>, Error> {
     Ok(match b {
         None => None,
         Some(BountyForm::Knockout { amount }) => Some(Prize::Knockout(*amount)),
@@ -487,12 +489,12 @@ fn prize(b: &Option<BountyForm>, players: usize) -> Result<Option<Prize>, String
     })
 }
 
-fn payoffs_of(model: &EquityModel, setup: &HandSetup) -> Result<Payoffs, String> {
+fn payoffs_of(model: &EquityModel, setup: &HandSetup) -> Result<Payoffs, Error> {
     let g = setup.grain;
     // (As it is used: "auto" alone says nothing to another program.)
     Ok(match &model.clone().with_method(setup) {
         EquityModel::ChipEv { rake } => Payoffs::ChipEv {
-            rake: rake.as_ref().map(|r| Ok::<_, String>(Rake { fraction: r.fraction, cap: g.chips(r.cap), taken: name_of(&RAKES, &r.kind, "a rake")? })).transpose()?,
+            rake: rake.as_ref().map(|r| Ok::<_, Error>(Rake { fraction: r.fraction, cap: g.chips(r.cap), taken: name_of(&RAKES, &r.kind, "a rake")? })).transpose()?,
         },
         EquityModel::Icm { payouts, bounty } => Payoffs::Icm { payouts: payouts.clone(), bounty: bounty_of(bounty) },
         EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => Payoffs::MttIcm {
@@ -518,11 +520,11 @@ fn payoffs_of(model: &EquityModel, setup: &HandSetup) -> Result<Payoffs, String>
     })
 }
 
-fn model_of(p: &Payoffs, setup: &HandSetup) -> Result<EquityModel, String> {
+fn model_of(p: &Payoffs, setup: &HandSetup) -> Result<EquityModel, Error> {
     let (g, n) = (setup.grain, setup.players());
     Ok(match p {
         Payoffs::ChipEv { rake } => EquityModel::ChipEv {
-            rake: rake.as_ref().map(|r| Ok::<_, String>(Raked { fraction: r.fraction, cap: g.units(r.cap), kind: by_name(&RAKES, &r.taken, "taken")? })).transpose()?,
+            rake: rake.as_ref().map(|r| Ok::<_, Error>(Raked { fraction: r.fraction, cap: g.units(r.cap), kind: by_name(&RAKES, &r.taken, "taken")? })).transpose()?,
         },
         Payoffs::Icm { payouts, bounty } => EquityModel::Icm { payouts: payouts.clone(), bounty: prize(bounty, n)? },
         Payoffs::MttIcm { payouts, other_stacks, bounty, other_bounty, method, method_chosen } => EquityModel::MttIcm {
@@ -559,11 +561,11 @@ fn text_of(s: &Option<Sizings>) -> Size {
     s.as_ref().and_then(text)
 }
 
-fn sizing(s: &Size) -> Result<Option<Sizings>, String> {
-    s.as_ref().map(|t| Sizings::parse(t)).transpose()
+fn sizing(s: &Size) -> Result<Option<Sizings>, Error> {
+    Ok(s.as_ref().map(|t| Sizings::parse(t)).transpose()?)
 }
 
-fn needed(s: &Size) -> Result<Sizings, String> {
+fn needed(s: &Size) -> Result<Sizings, Error> {
     Ok(sizing(s)?.unwrap_or_else(Sizings::null))
 }
 
@@ -595,7 +597,7 @@ fn before_of(r: &TreeRules) -> Before {
 }
 
 /// None: rules that are not in the list (a script's, a file of HRC's).
-fn tree_rules(b: &Before) -> Result<Option<TreeRules>, String> {
+fn tree_rules(b: &Before) -> Result<Option<TreeRules>, Error> {
     Ok(Some(match b {
         Before::Script {} | Before::Hrc {} => return Ok(None),
         Before::PushFold {} => TreeRules::PushFold,
@@ -616,7 +618,7 @@ fn tree_rules(b: &Before) -> Result<Option<TreeRules>, String> {
             threebet_sb_vs_other: sizing(sizes_3bet_sb_vs_other)?, fourbet_ip: needed(sizes_4bet_ip)?, fourbet_oop: needed(sizes_4bet_oop)?, fivebet_ip: needed(sizes_5bet_ip)?,
             fivebet_oop: needed(sizes_5bet_oop)?, allin_threshold: *preflop_allin_threshold, add_allin_spr: *preflop_add_allin_spr, flats: allowed_flats_per_raise.clone(),
             cold_calls: *allow_cold_calls, flats_closing_action: *allow_flats_closing_action, sb_complete: *allow_sb_complete, caller_extra: *caller_extra,
-            seat_sizes: seat_sizes.iter().map(|s| Ok(SeatSizes { seat: s.seat, open: sizing(&s.open)?, threebet: sizing(&s.threebet)?, fourbet: sizing(&s.fourbet)? })).collect::<Result<_, String>>()?,
+            seat_sizes: seat_sizes.iter().map(|s| Ok(SeatSizes { seat: s.seat, open: sizing(&s.open)?, threebet: sizing(&s.threebet)?, fourbet: sizing(&s.fourbet)? })).collect::<Result<_, Error>>()?,
         }),
     }))
 }
@@ -661,8 +663,8 @@ fn after_of(r: &PostflopRules) -> After {
     }
 }
 
-fn postflop_rules(a: &After) -> Result<Option<PostflopRules>, String> {
-    let two = |p: &Pair<Size>| -> Result<[Option<PostflopSizings>; 2], String> {
+fn postflop_rules(a: &After) -> Result<Option<PostflopRules>, Error> {
+    let two = |p: &Pair<Size>| -> Result<[Option<PostflopSizings>; 2], Error> {
         let one = |s: &Size| s.as_ref().map(|t| PostflopSizings::parse(t)).transpose();
         Ok([one(&p[0])?, one(&p[1])?])
     };
@@ -755,7 +757,7 @@ fn in_full(made: &mut Inputs, typed: &[(String, f64)], g: Grain) {
 
 impl Inputs {
     /// The list of a hand. What it is made from comes back from it to the bit ([`Inputs::hand`], [`Inputs::rules`]), or this is an error.
-    pub fn of(p: Parts) -> Result<Inputs, String> {
+    pub fn of(p: Parts) -> Result<Inputs, Error> {
         let algorithm = match p.engine {
             Engine::MonteCarlo => "monte_carlo",
             Engine::Enumerated(AlgorithmKind::FictitiousPlay, _) => "fictitious_play",
@@ -776,7 +778,7 @@ impl Inputs {
             None => Tree { before_the_flop: Before::Hrc {}, after_the_flop: After::Hrc {}, players_in_a_pot: p.players_in_a_pot, folds_beside_a_check: None },
         };
         let start = p.start.map(|f| {
-            Ok::<_, String>(Start {
+            Ok::<_, Error>(Start {
                 board: f.board.to_string_by_street(),
                 line: line::to_file(p.setup, f.line, f.board)?,
                 hands: f.ranges.iter().map(|r| r.as_ref().map(|r| hands_of(r))).collect(),
@@ -813,18 +815,18 @@ impl Inputs {
     }
 
     /// The list among a hand's settings; None: settings of HRC's (an `.hrcz`, a hand config).
-    pub fn among(settings: &Value) -> Result<Option<Inputs>, String> {
+    pub fn among(settings: &Value) -> Result<Option<Inputs>, Error> {
         settings.get(KEY).filter(|v| !v.is_null()).map(Inputs::parse).transpose()
     }
 
-    pub fn parse(v: &Value) -> Result<Inputs, String> {
+    pub fn parse(v: &Value) -> Result<Inputs, Error> {
         // The version first: a newer list may hold fields this one has no name for.
         if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
-            return Err(said::file_version(Some(n > u64::from(VERSION))).text(format!("what the hand is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
+            return Err(said::file_version(Some(n > u64::from(VERSION))).error(format!("what the hand is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
         }
         theta_runtime::poker::solved(v)?;
-        let list = theta_runtime::words::part::<Inputs>(v).map_err(|e| said::file_unreadable("This file").text(format!("what the hand is built from: {e}")))?;
-        list.check().map_err(|e| said::file_unreadable("This file").text(format!("what the hand is built from: {e}")))?;
+        let list = theta_runtime::words::part::<Inputs>(v).map_err(|e| said::file_unreadable("This file").error(format!("what the hand is built from: {e}")).caused_by(e))?;
+        list.check().map_err(|e| said::file_unreadable("This file").error(format!("what the hand is built from: {e}")).caused_by(e))?;
         Ok(list)
     }
 
@@ -834,7 +836,7 @@ impl Inputs {
     }
 
     /// What no field says by itself.
-    fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), Error> {
         if self.table.ante_type.is_none() && self.posts_an_ante() {
             return Err("table.ante_type is null: an ante says who posts it".into());
         }
@@ -843,45 +845,45 @@ impl Inputs {
         self.grown()?;
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err(format!("stacks: {n} players; this Theta plays 2 to 10"));
+            return Err(err!("stacks: {n} players; this Theta plays 2 to 10"));
         }
         if !(2..=n).contains(&self.tree.players_in_a_pot) {
-            return Err(format!("tree.players_in_a_pot: {}; it must be 2 to {n}, the players of the hand (table.stacks)", self.tree.players_in_a_pot));
+            return Err(err!("tree.players_in_a_pot: {}; it must be 2 to {n}, the players of the hand (table.stacks)", self.tree.players_in_a_pot));
         }
         if let Some(c) = &self.tree.folds_beside_a_check {
             c.iter().try_for_each(|c| by_name(&CHECKS, c, "folds_beside_a_check").map(drop))?;
         }
         if let Some(s) = &self.start {
             if s.hands.len() != n {
-                return Err(format!("start.hands: {} for {n} players", s.hands.len()));
+                return Err(err!("start.hands: {} for {n} players", s.hands.len()));
             }
             self.subtree()?;
             let board = self.board()?.ok_or("start.board")?;
             if line::to_file(&setup, &self.line()?, &board)? != s.line {
-                return Err(format!("start: the line {} is not one of the board {}", s.line, s.board));
+                return Err(err!("start: the line {} is not one of the board {}", s.line, s.board));
             }
         }
         Ok(())
     }
 
-    pub fn to_value(&self) -> Result<Value, String> {
-        serde_json::to_value(self).map_err(|e| e.to_string())
+    pub fn to_value(&self) -> Result<Value, Error> {
+        Ok(serde_json::to_value(self)?)
     }
 
     /// The table and the payoffs, for the engine.
-    pub fn hand(&self) -> Result<(HandSetup, EquityModel), String> {
+    pub fn hand(&self) -> Result<(HandSetup, EquityModel), Error> {
         let setup = setup_of(&self.table, by_name(&RULES, &self.rules, "rules")?)?;
         let model = model_of(&self.payoffs, &setup)?;
         Ok((setup, model))
     }
 
     /// The tree's rules before and after the flop; None: they are not in the list (a script's, a file of HRC's).
-    fn grown(&self) -> Result<Option<(TreeRules, PostflopRules)>, String> {
+    fn grown(&self) -> Result<Option<(TreeRules, PostflopRules)>, Error> {
         Ok(tree_rules(&self.tree.before_the_flop)?.zip(postflop_rules(&self.tree.after_the_flop)?))
     }
 
     /// What the tree grows by. `script`: the call's rules, where they are a script's.
-    pub fn rules(&self, script: Option<&Rules>) -> Result<Rules, String> {
+    pub fn rules(&self, script: Option<&Rules>) -> Result<Rules, Error> {
         let (before, after) = match (self.grown()?, script) {
             (Some(r), _) => r,
             (None, Some(s)) => (s.before.clone(), s.after.clone()),
@@ -900,35 +902,35 @@ impl Inputs {
     }
 
     /// Who solves it. The seed of `cfr_plus` is the call's.
-    pub fn engine(&self) -> Result<Engine, String> {
+    pub fn engine(&self) -> Result<Engine, Error> {
         let folded = match self.folded_cards.as_str() {
             "drawn" => Some(Bunching::Folded),
             "in_the_deck" => Some(Bunching::None),
             "dealt" => None,
-            other => return Err(format!("folded_cards: this Theta does not know {other:?}")),
+            other => return Err(err!("folded_cards: this Theta does not know {other:?}")),
         };
         match (self.algorithm.as_str(), folded) {
             ("monte_carlo", None) => Ok(Engine::MonteCarlo),
             ("fictitious_play", Some(b)) => Ok(Engine::Enumerated(AlgorithmKind::FictitiousPlay, b)),
             ("cfr_plus", Some(b)) => Ok(Engine::Enumerated(AlgorithmKind::CfrPlus { seed: 0 }, b)),
-            (a, _) => Err(format!("algorithm and folded_cards: {a:?} with {:?}", self.folded_cards)),
+            (a, _) => Err(err!("algorithm and folded_cards: {a:?} with {:?}", self.folded_cards)),
         }
     }
 
     /// The board and the ranges of a calculation that starts after the flop.
-    pub fn subtree(&self) -> Result<Option<Subtree>, String> {
+    pub fn subtree(&self) -> Result<Option<Subtree>, Error> {
         let Some(s) = &self.start else { return Ok(None) };
         let board = self.board()?.ok_or("start.board")?;
         Ok(Some(Subtree { boards: board.streets, ranges: s.hands.iter().map(|h| h.as_ref().map(weights_of).transpose()).collect::<Result<_, _>>()? }))
     }
 
-    fn board(&self) -> Result<Option<Board>, String> {
+    fn board(&self) -> Result<Option<Board>, Error> {
         let Some(s) = &self.start else { return Ok(None) };
-        Board::parse(&s.board).filter(|b| b.streets.len() > 1).map(Some).ok_or_else(|| format!("start.board: {:?} is no board", s.board))
+        Board::parse(&s.board).filter(|b| b.streets.len() > 1).map(Some).ok_or_else(|| err!("start.board: {:?} is no board", s.board))
     }
 
     /// The actions before the first decision (none: from the deal on).
-    pub fn line(&self) -> Result<Vec<Action>, String> {
+    pub fn line(&self) -> Result<Vec<Action>, Error> {
         match &self.start {
             None => Ok(vec![]),
             Some(s) => line::from_file(&self.hand()?.0, &s.line),
@@ -936,7 +938,7 @@ impl Inputs {
     }
 
     /// The card groups after the flop; None: the 169 hands. Refused where this Theta's are others than those the hand was solved with.
-    pub fn groups(&self) -> Result<Option<AbstractionSet>, String> {
+    pub fn groups(&self) -> Result<Option<AbstractionSet>, Error> {
         self.card_groups.as_ref().map(|g| g.build(self.subtree()?.as_ref(), &self.active()?)).transpose()
     }
 
@@ -946,7 +948,7 @@ impl Inputs {
     }
 
     /// Who can still act where the calculation starts.
-    fn active(&self) -> Result<Vec<bool>, String> {
+    fn active(&self) -> Result<Vec<bool>, Error> {
         let (setup, _) = self.hand()?;
         line::still_to_act(&setup, &self.line()?)
     }
@@ -996,8 +998,8 @@ impl Method {
     }
 
     /// Among a hand's settings; None: HRC's, or a hand of the enumerated engine.
-    pub fn among(settings: &Value) -> Result<Option<Method>, String> {
-        settings.get(METHOD).filter(|m| !m.is_null()).map(|m| Method::deserialize(m).map_err(|e| format!("method: {e}"))).transpose()
+    pub fn among(settings: &Value) -> Result<Option<Method>, Error> {
+        settings.get(METHOD).filter(|m| !m.is_null()).map(|m| Method::deserialize(m).context("method")).transpose()
     }
 }
 
@@ -1031,11 +1033,11 @@ pub(crate) fn of_an_earlier_theta(settings: &Value) -> bool {
 }
 
 impl InAFile {
-    fn checked(self) -> Result<InAFile, String> {
+    fn checked(self) -> Result<InAFile, Error> {
         if let Some(m) = &self.method {
             let known = ["plain", "explore", "pruned"].contains(&m.sampling.as_str());
             if !known {
-                return Err(format!("method.sampling: \"{}\": plain, explore or pruned", m.sampling));
+                return Err(err!("method.sampling: \"{}\": plain, explore or pruned", m.sampling));
             }
             if m.boards_per_showdown == 0 {
                 return Err("method.boards_per_showdown: 0".into());
@@ -1048,7 +1050,7 @@ impl InAFile {
     }
 }
 
-pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, String> {
+pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, Error> {
     let without = "the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)";
     let (inputs, hrc) = (Inputs::among(settings)?.ok_or(without)?.to_value()?, without_ours(settings).as_object().cloned().ok_or(without)?);
     let said = InAFile {
@@ -1059,14 +1061,14 @@ pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, String> 
         stale: settings[STALE].as_str().map(String::from),
         hrc,
     };
-    serde_json::to_value(said.checked()?).map_err(|e| e.to_string())
+    Ok(serde_json::to_value(said.checked()?)?)
 }
 
 /// The settings and the `state` of a file's meta, for the memory. Refused: a file from before the list, and what this Theta does not know.
-pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), String> {
+pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), Error> {
     let mut said = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
     let Some(m) = said.as_object_mut().filter(|m| m.contains_key(KEY)) else {
-        return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again (or damaged: there is no settings.inputs)"));
+        return Err(said::file_version(Some(false)).error("saved by a Theta from before the first release: solve the spot again (or damaged: there is no settings.inputs)"));
     };
     let new: Vec<String> = m.keys().filter(|k| !["hrc", "sha256"].contains(&k.as_str()) && !OURS.contains(&k.as_str())).cloned().collect();
     for name in new {
@@ -1075,15 +1077,15 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), String> {
     }
     let list = Inputs::parse(&m[KEY])?;
     let InAFile { fingerprint, method, stale, hrc, inputs, sha256 } =
-        theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").text(format!("the settings: {e}")))?;
+        theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").error(format!("the settings: {e}")).caused_by(e))?;
     let state = state_of_a_file(meta, list.table.stacks.len())?;
     if sha256 != sum(&inputs, &hrc, &state) {
-        return Err(said::file_unreadable("This file").text("damaged, or changed by hand: settings.sha256 is another over settings.inputs, settings.hrc (HRC's words of the same hand) and state (eqpre, eqpost)"));
+        return Err(said::file_unreadable("This file").error("damaged, or changed by hand: settings.sha256 is another over settings.inputs, settings.hrc (HRC's words of the same hand) and state (eqpre, eqpost)"));
     }
     let mut settings = Value::Object(hrc);
     (settings[KEY], settings[FINGERPRINT]) = (list.to_value()?, fingerprint.into());
     if let Some(method) = method {
-        settings[METHOD] = serde_json::to_value(method).map_err(|e| e.to_string())?;
+        settings[METHOD] = serde_json::to_value(method)?;
     }
     if let Some(why) = stale {
         settings[STALE] = why.into();
@@ -1100,13 +1102,13 @@ struct State {
 }
 
 /// The `state` of a file's meta, one of each for every player of its hand.
-fn state_of_a_file(meta: &mut Value, players: usize) -> Result<Value, String> {
+fn state_of_a_file(meta: &mut Value, players: usize) -> Result<Value, Error> {
     let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
     let whole = theta_runtime::words::read::<State>(&state).and_then(|(s, _)| match (s.eqpre.len() == players, s.eqpost.len() == players) {
         (true, true) => Ok(()),
-        (pre, _) => Err(format!("{}: {players} players", if pre { "eqpost" } else { "eqpre" })),
+        (pre, _) => Err(err!("{}: {players} players", if pre { "eqpost" } else { "eqpre" })),
     });
-    whole.map_err(|e| said::file_unreadable("This file").text(format!("state: {e}")))?;
+    whole.map_err(|e| said::file_unreadable("This file").error(format!("state: {e}")).caused_by(e))?;
     Ok(state)
 }
 
@@ -1117,7 +1119,7 @@ pub fn listed(settings: &Value) -> bool {
     settings.get(KEY).is_some_and(|v| !v.is_null())
 }
 
-pub fn put_list(settings: &mut Value, list: &Inputs) -> Result<(), String> {
+pub fn put_list(settings: &mut Value, list: &Inputs) -> Result<(), Error> {
     settings[KEY] = list.to_value()?;
     Ok(())
 }
@@ -1132,8 +1134,8 @@ pub fn put_built_as(settings: &mut Value, fingerprint: Option<String>) {
     settings[FINGERPRINT] = fingerprint.into();
 }
 
-pub fn put_method(settings: &mut Value, method: &Method) -> Result<(), String> {
-    settings[METHOD] = serde_json::to_value(method).map_err(|e| e.to_string())?;
+pub fn put_method(settings: &mut Value, method: &Method) -> Result<(), Error> {
+    settings[METHOD] = serde_json::to_value(method)?;
     Ok(())
 }
 
@@ -1273,18 +1275,18 @@ pub(crate) mod tests {
                     None => other["settings"]["hrc"]["zzz"] = json!(1),
                 }
                 let e = from_file(&mut other).unwrap_err();
-                assert!(e.contains("settings.sha256"), "{at}: {e}");
+                assert!(e.to_string().contains("settings.sha256"), "{at}: {e}");
             }
             for k in [FINGERPRINT, METHOD] {
                 let (mut without, mut null) = (before.clone(), file.clone());
                 without.as_object_mut().unwrap().remove(k);
                 null["settings"][k] = Value::Null;
-                assert!(to_file(&without, &state).is_err() && from_file(&mut null).unwrap_err().contains("the settings"), "{k}");
+                assert!(to_file(&without, &state).is_err() && from_file(&mut null).unwrap_err().to_string().contains("the settings"), "{k}");
             }
             for k in [FINGERPRINT, METHOD, STALE, "hrc", "sha256"] {
                 let mut file = file.clone();
                 file["settings"].as_object_mut().unwrap().remove(k);
-                assert!(from_file(&mut file).unwrap_err().contains(k), "{k}");
+                assert!(from_file(&mut file).unwrap_err().to_string().contains(k), "{k}");
             }
         }
     }
@@ -1306,17 +1308,17 @@ pub(crate) mod tests {
             let mut v = whole.clone();
             v.pointer_mut(parent).unwrap().as_object_mut().unwrap().remove(name);
             let e = Inputs::parse(&v).unwrap_err();
-            assert!(e.contains(name), "{place}: {e}");
+            assert!(e.to_string().contains(name), "{place}: {e}");
             if whole.pointer(&place).unwrap().is_object() {
                 let mut v = whole.clone();
                 v.pointer_mut(&place).unwrap()["from_later"] = json!(1);
                 let e = Inputs::parse(&v).unwrap_err();
-                assert!(e.contains("from_later"), "{place}: {e}");
+                assert!(e.to_string().contains("from_later"), "{place}: {e}");
             }
         }
         let mut newer = whole.clone();
         newer["version"] = json!(2);
-        assert!(Inputs::parse(&newer).unwrap_err().contains("update Theta"));
+        assert!(Inputs::parse(&newer).unwrap_err().to_string().contains("update Theta"));
         for (place, bad) in [("/table/ante_type", json!("nobody")), ("/table/big_blind", json!(-100)), ("/table/stacks", json!([100.0])), ("/algorithm", json!("fictitious_play")), ("/rules", json!("x"))] {
             let mut v = whole.clone();
             *v.pointer_mut(place).unwrap() = bad;

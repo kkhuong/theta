@@ -1,6 +1,7 @@
 //! The poker game of a file: the cards (`poker_game`) and how bets are made (`betting`). Two fields of every list, summary and fingerprint, with one value each
 //! today, so that a file of another game is known as one, and its numbers are never taken for hold'em's.
 
+use crate::error::Error;
 use crate::fault::said;
 use serde_json::Value;
 
@@ -14,12 +15,12 @@ pub fn in_a_fingerprint() -> Vec<u8> {
 
 /// Refuses the list `v` of another game, by its name, before anything else of its file is read: it may be built from what this Theta has no name for. A
 /// field that is missing or no text is left to the list's reader, who names it; the other one is enough to know another game by.
-pub fn solved(v: &Value) -> Result<(), String> {
+pub fn solved(v: &Value) -> Result<(), Error> {
     let (game, betting) = (v["poker_game"].as_str().unwrap_or(GAME), v["betting"].as_str().unwrap_or(BETTING));
     if (game, betting) == (GAME, BETTING) {
         return Ok(());
     }
-    Err(said::file_version(Some(true)).text(format!("This Theta does not solve {}. The file is whole; a newer Theta may open it", name(game, betting))))
+    Err(said::file_version(Some(true)).error(format!("This Theta does not solve {}. The file is whole; a newer Theta may open it", name(game, betting))))
 }
 
 /// A game as people call it.
@@ -49,10 +50,10 @@ mod tests {
         assert!(solved(&json!({"poker_game": GAME, "betting": BETTING})).is_ok() && solved(&json!({"betting": BETTING})).is_ok());
         for (game, betting, name) in [("plo4", "pot_limit", "PLO4"), ("holdem", "limit", "limit hold'em"), ("badugi", "limit", "limit badugi"), ("plo5", "pot_limit", "PLO5")] {
             let e = says(game, betting);
-            assert!(e.starts_with(&format!("This Theta does not solve {name}. ")) && !e.contains("damaged"), "{e}");
-            assert!(crate::fault::of(&e).unwrap().plain.contains("newer"));
+            assert!(e.to_string().starts_with(&format!("This Theta does not solve {name}. ")) && !e.to_string().contains("damaged"), "{e}");
+            assert!(e.fault().unwrap().plain.contains("newer"));
         }
         // One of the two is enough.
-        assert!(solved(&json!({"poker_game": "badugi"})).unwrap_err().contains("does not solve badugi. ") && solved(&json!({"betting": "limit"})).unwrap_err().contains("limit hold'em. "));
+        assert!(solved(&json!({"poker_game": "badugi"})).unwrap_err().to_string().contains("does not solve badugi. ") && solved(&json!({"betting": "limit"})).unwrap_err().to_string().contains("limit hold'em. "));
     }
 }

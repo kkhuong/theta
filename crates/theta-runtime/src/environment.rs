@@ -7,6 +7,7 @@
 //!
 //! Not here: what the build puts in (`env!`), the names scripts, examples and tests/ have for themselves, and other programs' (`HF_TOKEN`).
 
+use crate::error::{Context, Error};
 use crate::choice::Choice;
 use crate::compat::Compat;
 use crate::device::Wanted;
@@ -35,7 +36,7 @@ pub enum When {
 
 /// How a value is read, and the values there are in words.
 pub struct Kind<T> {
-    read: fn(&OsStr) -> Result<Option<T>, String>,
+    read: fn(&OsStr) -> Result<Option<T>, Error>,
     values: fn() -> String,
 }
 
@@ -48,28 +49,28 @@ pub struct Var<T: 'static> {
     pub default: &'static str,
     pub what: &'static str,
     kind: Kind<T>,
-    once: OnceLock<Result<Option<T>, String>>,
+    once: OnceLock<Result<Option<T>, Error>>,
 }
 
 impl<T: Clone> Var<T> {
     /// `value` as this variable takes it.
-    pub fn read(&self, value: impl AsRef<OsStr>) -> Result<Option<T>, String> {
+    pub fn read(&self, value: impl AsRef<OsStr>) -> Result<Option<T>, Error> {
         let v = value.as_ref();
-        (self.kind.read)(v).map_err(|e| format!("{}={}: {e}", self.name, v.to_string_lossy().trim()))
+        (self.kind.read)(v).context(format_args!("{}={}", self.name, v.to_string_lossy().trim()))
     }
 
     /// `value` as [`Row::word`] gives it.
-    fn word_of(&self, value: impl AsRef<OsStr>) -> Result<Option<String>, String> {
+    fn word_of(&self, value: impl AsRef<OsStr>) -> Result<Option<String>, Error> {
         let v = value.as_ref();
         Ok(self.read(v)?.map(|_| v.to_string_lossy().trim().to_ascii_lowercase()).filter(|w| w != "0"))
     }
 
-    fn now(&self) -> Result<Option<T>, String> {
+    fn now(&self) -> Result<Option<T>, Error> {
         std::env::var_os(self.name).map_or(Ok(None), |v| self.read(v))
     }
 
     /// The value, for a caller that hands an error on.
-    pub fn asked(&self) -> Result<Option<T>, String> {
+    pub fn asked(&self) -> Result<Option<T>, Error> {
         match self.when {
             When::Once => self.once.get_or_init(|| self.now()).clone(),
             When::Each => self.now(),
@@ -109,7 +110,7 @@ impl Var<u64> {
 pub trait Row: Sync {
     fn name(&self) -> &'static str;
     /// Why its value now cannot be read.
-    fn check(&self) -> Result<(), String>;
+    fn check(&self) -> Result<(), Error>;
     /// Its value as a knob of the tuning takes it ([`crate::tuning`]): the number or the word, as it is written; None where it is not set or 0.
     fn word(&self) -> Option<String>;
     /// Its line of the documentation.
@@ -121,7 +122,7 @@ impl<T: Clone + Send + Sync> Row for Var<T> {
         self.name
     }
 
-    fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), Error> {
         self.now().map(|_| ())
     }
 
@@ -141,12 +142,12 @@ impl<T: Clone + Send + Sync> Row for Var<T> {
 // ------------------------------------------------------------------ kinds
 
 /// The text; None: empty or "auto".
-fn said(v: &OsStr) -> Result<Option<&str>, String> {
+fn said(v: &OsStr) -> Result<Option<&str>, Error> {
     let t = v.to_str().ok_or("no text")?.trim();
     Ok((!t.is_empty() && !t.eq_ignore_ascii_case("auto")).then_some(t))
 }
 
-fn read_switch(v: &OsStr) -> Result<Option<bool>, String> {
+fn read_switch(v: &OsStr) -> Result<Option<bool>, Error> {
     let Some(t) = said(v)? else { return Ok(None) };
     match t.to_ascii_lowercase().as_str() {
         "1" | "on" | "true" | "yes" => Ok(Some(true)),
@@ -155,12 +156,12 @@ fn read_switch(v: &OsStr) -> Result<Option<bool>, String> {
     }
 }
 
-fn read_number<T: std::str::FromStr>(v: &OsStr, what: &str, good: fn(&T) -> bool) -> Result<Option<T>, String> {
-    said(v)?.map(|t| t.parse().ok().filter(good).ok_or_else(|| what.to_string())).transpose()
+fn read_number<T: std::str::FromStr>(v: &OsStr, what: &str, good: fn(&T) -> bool) -> Result<Option<T>, Error> {
+    said(v)?.map(|t| t.parse().ok().filter(good).ok_or_else(|| Error::new(what))).transpose()
 }
 
-fn read_word<T: Choice>(v: &OsStr) -> Result<Option<T>, String> {
-    said(v)?.map(|t| T::read(&t.to_ascii_lowercase()).map_err(|_| T::unknown(t))).transpose()
+fn read_word<T: Choice>(v: &OsStr) -> Result<Option<T>, Error> {
+    said(v)?.map(|t| T::read(&t.to_ascii_lowercase()).map_err(|_| Error::new(T::unknown(t)))).transpose()
 }
 
 fn read_path(v: &OsStr) -> Option<PathBuf> {
@@ -178,7 +179,7 @@ const TEXT: Kind<String> = Kind { read: |v| Ok(said(v)?.map(str::to_string)), va
 const TWO: Kind<(usize, usize)> = Kind {
     read: |v| {
         let two = |t: &str| t.split_once(',').and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?)));
-        said(v)?.map(|t| two(t).ok_or_else(|| "two whole numbers, `T,F`".to_string())).transpose()
+        said(v)?.map(|t| two(t).ok_or_else(|| Error::new("two whole numbers, `T,F`"))).transpose()
     },
     values: || "two whole numbers, `T,F`".into(),
 };
@@ -419,7 +420,7 @@ table! {
     VERSION_URL: String = TEXT, Test, Each, "release.json's", "the address of the version file";
     RELEASE_DIR: PathBuf = PATH, Test, Each, "`~/.theta-release`", "where a release is put together";
     RESTARTED: bool = SET, Test, Each, "not set", "set by Theta for the program it starts after an update";
-    DEBUG: bool = SET, Test, Each, "not set", "an internal error is told with its place in the program";
+    DEBUG: bool = SET, Test, Each, "not set", "an internal error is told with its place in the program, and the way of every error (its contexts, places and cause) is printed";
     DESKTOP_ADDR: String = TEXT, Test, Each, "a free port", "set by the desktop app for its restart: the address it had";
     DESKTOP_WORKSPACE: PathBuf = PATH, User, Each, "the user's Theta folder", "the desktop app's folder of files";
     DESKTOP_CONFIG: PathBuf = PATH, Test, Each, "`desktop.json` in the app's settings folder", "the desktop app's settings";
@@ -483,7 +484,7 @@ pub fn start() {
     for name in strangers() {
         eprintln!("theta: {name} is set, but no setting of Theta has that name (docs/reference/environment.md lists them)");
     }
-    let wrong: Vec<String> = TABLE.iter().filter_map(|r| r.check().err()).collect();
+    let wrong: Vec<Error> = TABLE.iter().filter_map(|r| r.check().err()).collect();
     if !wrong.is_empty() {
         wrong.iter().for_each(|w| eprintln!("error: {w}"));
         std::process::exit(2);
@@ -531,8 +532,8 @@ mod tests {
         assert_eq!(DEBUG.read("0"), Ok(Some(true)), "there at all");
         assert_eq!(REPORT_QUEUE.read("Off"), Ok(Some(ReportQueue::Off)));
         assert_eq!(REPORT_QUEUE.read("q.json"), Ok(Some(ReportQueue::At("q.json".into()))));
-        assert_eq!(CACHE.read("of").unwrap_err(), "THETA_CACHE=of: on (1, true, yes) or off (0, false, no)");
-        assert_eq!(FGS.read("clasic").unwrap_err(), "THETA_FGS=clasic: one of classic, batched");
+        assert_eq!(CACHE.read("of").unwrap_err().to_string(), "THETA_CACHE=of: on (1, true, yes) or off (0, false, no)");
+        assert_eq!(FGS.read("clasic").unwrap_err().to_string(), "THETA_FGS=clasic: one of classic, batched");
         for (e, says) in [
             (CACHE_MB.read("2GB").map(|_| ()), "a whole number"),
             (THREADS.read("-1").map(|_| ()), "a whole number"),
@@ -543,7 +544,7 @@ mod tests {
             (COMPAT.read("hcr").map(|_| ()), "hrc"),
             (GPU_KERNEL.read("vulkan").map(|_| ()), "metal or cubecl"),
         ] {
-            assert!(e.as_ref().is_err_and(|e| e.starts_with("THETA_") && e.contains(says)), "{e:?}: {says}");
+            assert!(e.as_ref().is_err_and(|e| e.to_string().starts_with("THETA_") && e.to_string().contains(says)), "{e:?}: {says}");
         }
     }
 
