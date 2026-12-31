@@ -887,30 +887,28 @@ pub(super) fn of_run(info: Option<&Info>, why: &str) -> Used {
     Used::of(note.clone(), folded.clone(), method.clone(), json!(counting))
 }
 
-/// [`used`] for a set of solves from one resolved spot (a flop report), whose own runs are not kept.
+/// [`of_run`] for a set of solves from one resolved spot (a flop report), whose own runs are not kept.
 pub fn used_by(spot: &Value) -> Value {
+    json!(of_solves(spot))
+}
+
+pub(crate) fn of_solves(spot: &Value) -> Used {
     #[derive(serde::Deserialize)]
     struct Solved {
         algorithm: Option<String>,
         bunching: Option<Value>,
     }
-    let Ok(Solved { algorithm, bunching }) = Solved::deserialize(spot) else { return used(None, "") };
+    let Ok(Solved { algorithm, bunching }) = Solved::deserialize(spot) else { return of_run(None, "") };
     let on = bunching.as_ref().and_then(|b| Some((How::of(b).ok()?, folded(b).ok()?)));
     match on.and_then(|(how, folds)| Some((how.method()?, how.counting, folds))) {
-        Some((m, counting, (f, note))) => json!(Used::of(note, f.into_iter().map(|x| x.0).collect(), method_name(m), json!(counting))),
-        None => used(None, &why_none(bunching.as_ref(), is_theta(algorithm.as_deref()))),
+        Some((m, counting, (f, note))) => Used::of(note, f.into_iter().map(|x| x.0).collect(), method_name(m), json!(counting)),
+        None => of_run(None, &why_none(bunching.as_ref(), is_theta(algorithm.as_deref()))),
     }
 }
 
-/// [`used`] as one line of a text answer.
-pub fn used_text(used: &Value) -> Option<String> {
-    Used::deserialize(used).ok().map(|u| u.text())
-}
-
 /// The flops of a report whose `bunching_warning` says that the folds are too narrow, as a line of a text answer.
-pub fn narrow_flops_text(flops: &Value) -> Option<String> {
-    let names: Vec<&str> = flops.as_array()?.iter().filter_map(Value::as_str).collect();
-    Some(format!("bunching unsure (the players who folded often held cards both players need, so EVs can be off): {}", names.join(", ")))
+pub fn narrow_flops_text(flops: &[String]) -> String {
+    format!("bunching unsure (the players who folded often held cards both players need, so EVs can be off): {}", flops.join(", "))
 }
 
 /// A solve's lines of text on bunching: [`used_text`], the warning, and why it took exact by itself.

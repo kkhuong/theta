@@ -95,6 +95,7 @@ struct Finished {
     cached: bool,
     #[serde(default)]
     cancelled: bool,
+    in_short: Option<crate::report_summary::InShort>,
 }
 
 /// The queue has nothing running, nothing waiting and no worker (for tests and front ends that wait).
@@ -438,7 +439,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     r["id"] = json!(id);
                     r["label"] = json!(d.label);
                     r["args"] = d.args.clone();
-                    let text = crate::report_summary::text(&r["in_short"]);
+                    let text = Finished::deserialize(&r).ok().and_then(|r| r.in_short).map(|s| s.text()).unwrap_or_default();
                     Ok(Output { json: r, text })
                 }
                 Err(e) => Err(format!("report {id} failed: {}", e.again())),

@@ -11,6 +11,7 @@
 //! gain -> the villain's side is the weaker one, and the other way round.
 
 use serde::{Deserialize, Serialize};
+use crate::flop_report::Row;
 use serde_json::{json, Value};
 
 /// The seats of a spot's two players, OOP and IP.
@@ -105,7 +106,7 @@ pub fn one_strategy(ev: [f64; 2], best: [f64; 2], gain: [f64; 2], depth: f64) ->
 /// How exact one flop of a report is.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct LeastExact {
-    pub flop: Value,
+    pub flop: String,
     pub exploitability_pct: Option<f64>,
     #[serde(flatten)]
     pub sides: Sides,
@@ -116,33 +117,15 @@ pub struct LeastExact {
 
 /// The least exact flop of a report, by the larger gain. Against a player model the answer is the solve against it, so its numbers are meant, not the
 /// row's own from before the model.
-pub fn least_exact(rows: &[Value]) -> Option<LeastExact> {
-    #[derive(Deserialize)]
-    struct Row {
-        flop: Value,
-        exploitability_pct: Option<f64>,
-        worst_gain: Option<Worst>,
-        weaker_side: Option<Weaker>,
-        villain_model: Option<Against>,
-    }
-    #[derive(Deserialize)]
-    struct Against {
-        solved_again: Option<Again>,
-    }
-    #[derive(Deserialize)]
-    struct Again {
-        exploitability_pct: Option<f64>,
-        worst_gain: Option<Worst>,
-        weaker_side: Option<Weaker>,
-    }
-    let of = |r: &Value| {
-        let r = Row::deserialize(r).ok()?;
-        let again = r.villain_model.and_then(|m| m.solved_again).filter(|a| a.worst_gain.is_some());
-        let against_model = again.is_some();
-        let own = Again { exploitability_pct: r.exploitability_pct, worst_gain: r.worst_gain, weaker_side: r.weaker_side };
-        let Again { exploitability_pct, worst_gain, weaker_side } = again.unwrap_or(own);
-        let gain = worst_gain.as_ref()?.gain_pct;
-        Some((gain, LeastExact { flop: r.flop, exploitability_pct, sides: Sides { worst_gain, weaker_side }, against_model }))
+pub fn least_exact(rows: &[Row]) -> Option<LeastExact> {
+    let of = |r: &Row| {
+        let again = r.villain_model.as_ref().map(|m| &m.solved_again).filter(|a| a.sides.worst_gain.is_some());
+        let (exploitability_pct, sides) = match again {
+            Some(a) => (a.exploitability_pct, a.sides.clone()),
+            None => (r.exploitability_pct, Sides { worst_gain: r.worst_gain.clone(), weaker_side: r.weaker_side.clone() }),
+        };
+        let gain = sides.worst_gain.as_ref()?.gain_pct;
+        Some((gain, LeastExact { flop: r.flop.clone(), exploitability_pct, sides, against_model: again.is_some() }))
     };
     rows.iter().filter_map(of).filter(|x| x.0.is_finite()).max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
 }
@@ -150,6 +133,7 @@ pub fn least_exact(rows: &[Value]) -> Option<LeastExact> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spots::as_model::{Against, SolvedAgain};
 
     /// A gain below 0 is rounding or an error; a number that is none is another check's.
     #[test]
@@ -221,32 +205,17 @@ mod tests {
     #[test]
     fn the_least_exact_flop() {
         let row = |flop: &str, gain: [f64; 2]| {
-            let mut v = answer(gain, 1.0, None);
-            v["flop"] = json!(flop);
-            v
+            let Sides { worst_gain, weaker_side } = Sides::of(gain, 1.0, &None);
+            Row { flop: flop.into(), exploitability_pct: Some((gain[0] + gain[1]) * 50.0), worst_gain, weaker_side, ..Row::default() }
         };
-        let rows = [
-            row("a", [0.1, 0.2]),
-            row("b", [0.4, 0.2]),
-            json!({"flop": "c"}),
-        ];
-        let v = json!(least_exact(&rows));
-        assert_eq!(
-            (&v["flop"], &v["weaker_side"]["player"]),
-            (&json!("b"), &json!("ip"))
-        );
+        let rows = [row("a", [0.1, 0.2]), row("b", [0.4, 0.2]), Row { flop: "c".into(), ..Row::default() }];
+        let l = least_exact(&rows).unwrap();
+        assert_eq!((l.flop.as_str(), l.sides.weaker_side.unwrap().player, l.against_model), ("b", Who::Ip, false));
         assert!(least_exact(&rows[2..]).is_none());
         // Against a model: the solve against it counts, whatever the one before it left open.
-        let mut model = row("a", [0.9, 0.2]);
-        model["villain_model"] = json!({"solved_again": answer([0.0, 0.1], 1.0, None)});
-        let v = json!(least_exact(&[model]));
-        assert_eq!(
-            (
-                &v["weaker_side"]["player"],
-                &v["against_model"],
-                v["exploitability_pct"].as_f64()
-            ),
-            (&json!("oop"), &json!(true), Some(5.0))
-        );
+        let solved_again = SolvedAgain { exploitability_pct: Some(5.0), sides: Sides::of([0.0, 0.1], 1.0, &None), ..SolvedAgain::default() };
+        let model = Row { villain_model: Some(Against { solved_again, ..Against::default() }), ..row("a", [0.9, 0.2]) };
+        let l = least_exact(&[model]).unwrap();
+        assert_eq!((l.sides.weaker_side.unwrap().player, l.against_model, l.exploitability_pct), (Who::Oop, true, Some(5.0)));
     }
 }

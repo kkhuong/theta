@@ -25,6 +25,7 @@ pub mod best_size;
 pub mod cash;
 pub mod defaults;
 pub mod equity;
+pub mod flop_report;
 pub mod flopsets;
 pub mod gtow;
 pub mod host;
@@ -34,6 +35,7 @@ pub mod mode;
 pub mod models;
 pub mod objects;
 pub mod myhands;
+pub mod named;
 pub mod packs;
 /// `postflop_patterns`: study patterns by flop texture, then turn and river card (agents' sweep over a spot family).
 pub mod patterns;

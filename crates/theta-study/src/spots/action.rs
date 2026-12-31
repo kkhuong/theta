@@ -3,7 +3,6 @@
 
 use super::engine::NodeKind;
 use super::{fmt_num, fmt_pct, mean, street_chips, Spot, CHIPS_APART};
-use theta_postflop::eqr::Values;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -106,7 +105,7 @@ pub(crate) struct Taken {
     pub ev: Option<Option<f64>>,
 }
 
-pub(super) fn said<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+pub(crate) fn said<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(d).map(Some)
 }
 
@@ -124,22 +123,60 @@ pub(crate) struct Hand {
 /// A node's report (`read_node`), and what the program itself reads of it.
 pub(crate) struct Node {
     pub json: Value,
+    pub path: String,
+    /// The actions from the root in words.
+    pub line: Vec<String>,
     pub kind: NodeKind,
     pub actions: Vec<Taken>,
     /// Only where the hands were asked for.
     pub hands: Vec<Hand>,
     /// OOP's and IP's.
-    pub values: [Values; 2],
+    pub values: [Worth; 2],
+    pub rows: [Rows; 2],
     /// How many hands each has there, and how often they are dealt against the other's: what an average of EVs over several nodes goes by.
     pub combos: [f64; 2],
     pub dealt: [f64; 2],
     /// (0 but at a decision, as `to_call`.)
     pub behind: [f64; 2],
     pub to_call: f64,
+    /// The pot in the unit of the EVs (0 but at a decision).
+    pub pot_value: f64,
+    /// The pot EQR divides by, of each player (NaN but at a decision).
+    pub eqr_pot: [f64; 2],
+    /// Nodelocked by one of Theta's operations.
+    pub locked: bool,
+    /// "payout" or "chips".
+    pub ev_units: &'static str,
     /// How many can be dealt, where one is.
     pub cards: usize,
     /// As a text answer says it.
     pub text: String,
+}
+
+/// What a player's range is worth at a node, or one kind of hand in it: averages weighted by reach x matchups.
+#[derive(Serialize, Clone, Default)]
+pub(crate) struct Worth {
+    pub ev: Option<f64>,
+    pub eq: Option<f64>,
+    pub eqr: Option<f64>,
+    /// Of a kind of hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub combos: Option<f64>,
+    /// Under a payout model: the chip EV EQR comes from (Some(None): none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chip_ev: Option<Option<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icm_units: Option<Value>,
+}
+
+/// A player's 1326 hands at a node, NaN where one has no value.
+#[derive(Default)]
+pub(crate) struct Rows {
+    pub range: Vec<f64>,
+    pub ev: Option<Vec<f64>>,
+    pub equity: Option<Vec<f64>>,
+    /// How often each hand is dealt there: reach x the opponent's combos it leaves.
+    pub dealt: Vec<f64>,
 }
 
 impl NodeKind {

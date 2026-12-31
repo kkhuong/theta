@@ -76,8 +76,9 @@ use caps::{allin_commit, apply_caps};
 mod settled;
 use settled::{decision_frequencies, tracked_decisions};
 
-mod run;
+pub(crate) mod run;
 use run::{Estimate, GpuFailure, Info, Solved, Tree};
+pub(crate) use run::Answer;
 pub use run::{Run, Simplified, StoppedBy};
 
 mod setup;
@@ -1760,6 +1761,11 @@ fn results_json(spot: &Spot) -> Value {
 }
 
 pub fn solve(args: &Value) -> Result<Output, String> {
+    solve_and_read(args).map(|(_, out)| out)
+}
+
+/// [`solve`], with what the operations that solve several spots read of the answer.
+pub(crate) fn solve_and_read(args: &Value) -> Result<(Answer, Output), String> {
     let a = read_call(args)?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     check_save(&a)?;
@@ -1780,7 +1786,7 @@ pub fn solve(args: &Value) -> Result<Output, String> {
             text.push_str(&format!("\nwarning: {w}"));
             json["warnings"] = json!([w]);
         }
-        return Ok(Output { json, text });
+        return Ok((Answer::Counted(estimate), Output { json, text }));
     }
     let mut solved = info.solved()?;
     if simplified.is_some() {
@@ -1792,7 +1798,7 @@ pub fn solve(args: &Value) -> Result<Output, String> {
 }
 
 /// The result of a solve (new or continued): saves where asked, reports the root, keeps the spot open.
-fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -> Result<Output, String> {
+fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -> Result<(Answer, Output), String> {
     let Solved { tree, run, warnings } = solved;
     let mut saved = Value::Null;
     let mut save_error = None;
@@ -1803,7 +1809,7 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -
             Err(e) => save_error = Some(e),
         }
     }
-    let root = read_node(&mut spot, "r:0", vec![], a.hands)?;
+    let mut root = read_node(&mut spot, "r:0", vec![], a.hands)?;
     let mut out = results_json(&spot);
     let m = out.as_object_mut().unwrap();
     m.insert("handle".into(), json!(handle));
@@ -1845,9 +1851,10 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -
         let then = format!("The solved spot is open as \"{handle}\": save it again (postflop_save)");
         text.push_str(&format!("\nwarning: {}", theta_runtime::unsaved::mark(m, &e, &then, |w| json!(w))));
     }
-    m.insert("root".into(), root.json);
+    m.insert("root".into(), root.json.take());
+    let answer = run::Done { run, root, exploitability_pct: Some(spot.exploitability_pct()).filter(|x| x.is_finite()), sides: spot.sides(), iterations: spot.kept.iterations };
     register(Some(handle), spot);
-    Ok(Output { json: out, text })
+    Ok((Answer::Solved(Box::new(answer)), Output { json: out, text }))
 }
 
 /// "Exact" after Fast (crate::mode): a Default solve whose handle holds a Fast solve of the same question on the
@@ -1855,7 +1862,7 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -
 /// the ones a Default solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
 /// None when there is nothing to continue (another question, a simpler tree, anything changed on the spot since, the
 /// GPU, Pio's algorithms).
-fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> {
+fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<(Answer, Output)>, String> {
     let Some(found) = spots().get(handle) else { return Ok(None) };
     let question = fast_question(a);
     {
@@ -2064,39 +2071,23 @@ fn opt(x: Option<f64>) -> Value {
     x.map(finite).unwrap_or(Value::Null)
 }
 
-/// EV / EQ / EQR of a set of hands as JSON (`chip_ev` too under a tournament model).
-fn values_json(v: &tp_eqr::Values, chip: Option<f64>, combos: Option<f64>) -> Value {
-    let mut o = json!({"ev": opt(v.ev), "eq": opt(v.eq), "eqr": opt(v.eqr)});
-    if let Some(c) = combos {
-        o["combos"] = json!(c);
+impl action::Worth {
+    fn of(v: &tp_eqr::Values, chip_ev: Option<Option<f64>>, combos: Option<f64>) -> action::Worth {
+        let number = |x: Option<f64>| x.filter(|x| x.is_finite());
+        action::Worth { ev: number(v.ev), eq: number(v.eq), eqr: number(v.eqr), combos, chip_ev, icm_units: None }
     }
-    if chip.is_some() {
-        o["chip_ev"] = opt(chip);
-    }
-    o
 }
 
 /// A player at a node: what the answer says, and the rows of 1326 it is of (NaN where a hand has no value).
 struct View {
     json: Value,
-    range: Vec<f64>,
-    hand_ev: Option<Vec<f64>>,
-    hand_eq: Option<Vec<f64>>,
-    /// How often each hand is dealt there.
-    weight: Vec<f64>,
+    rows: action::Rows,
     hand_eqr: Vec<Option<f64>>,
     hand_chip_ev: Option<Vec<f64>>,
     combos: f64,
-    values: tp_eqr::Values,
-    /// In the order of the grid.
-    classes: Vec<(String, ClassValues)>,
-}
-
-struct ClassValues {
-    of: tp_eqr::Values,
-    combos: f64,
-    /// Under a payout model.
-    chip_ev: Option<f64>,
+    values: action::Worth,
+    /// By hand class, in the order of the grid.
+    classes: Vec<(String, action::Worth)>,
 }
 
 /// One player's range, EVs and equities at a node. `at`: at a decision, this player's EQR pot P
@@ -2137,11 +2128,11 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     let eqr_ev = chip.clone().unwrap_or_else(|| if spot.general { nan() } else { ev.clone() });
     let (pot, invested) = at.unwrap_or((f64::NAN, 0.0));
     let range_values = tp_eqr::values(&ev, &eqr_ev, &eq, &weight, 0..NUM_COMBOS, invested, pot);
-    let chip_mean = chip.as_ref().map(|c| mean(c, &weight, &all).unwrap_or(f64::NAN));
-    v["values"] = values_json(&range_values, chip_mean, None);
+    let values = action::Worth::of(&range_values, chip.as_ref().map(|c| mean(c, &weight, &all)), None);
+    v["values"] = json!(values);
     // The older `ev` and `equity` are the same averages (weights: reach x matchups, once).
-    v["ev"] = opt(range_values.ev);
-    v["equity"] = opt(range_values.eq);
+    v["ev"] = json!(values.ev);
+    v["equity"] = json!(values.eq);
     let hand_eqr = tp_eqr::hand_eqr(&eqr_ev, &eq, &weight, invested, pot);
     v["hand_eqr"] = json!(hand_eqr.iter().map(|x| opt(*x)).collect::<Vec<_>>());
     if let Some(c) = &chip {
@@ -2156,12 +2147,10 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     let mut classes = vec![];
     for c in grid_classes().into_iter().filter(|_| per_class) {
         let Some(idx) = by_class.get(c.as_str()) else { continue };
-        classes.push((c, ClassValues {
-            of: tp_eqr::values(&ev, &eqr_ev, &eq, &weight, idx.iter().copied(), invested, pot), combos: idx.iter().map(|&i| range[i]).sum(),
-            chip_ev: chip.as_ref().map(|ch| mean(ch, &weight, idx).unwrap_or(f64::NAN)),
-        }));
+        let of = tp_eqr::values(&ev, &eqr_ev, &eq, &weight, idx.iter().copied(), invested, pot);
+        classes.push((c, action::Worth::of(&of, chip.as_ref().map(|ch| mean(ch, &weight, idx)), Some(idx.iter().map(|&i| range[i]).sum()))));
     }
-    View { json: v, range, hand_ev, hand_eq, weight, hand_eqr, hand_chip_ev: chip, combos, values: range_values, classes }
+    View { json: v, rows: action::Rows { range, ev: hand_ev, equity: hand_eq, dealt: weight }, hand_eqr, hand_chip_ev: chip, combos, values, classes }
 }
 
 /// The decision at `path`'s street (for theta_postflop::eqr::eqr_pot): what each player had put in
@@ -2213,18 +2202,20 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         NodeKind::Decision { player, .. } => Some(*player),
         _ => None,
     };
-    let views = [0, 1].map(|who| player_view(spot, who, path, at.map(|(p, inv)| (p[who], inv[who])), with_hands || actor == Some(who)));
+    let mut views = [0, 1].map(|who| player_view(spot, who, path, at.map(|(p, inv)| (p[who], inv[who])), with_hands || actor == Some(who)));
     let mut node = action::Node {
-        json: Value::Null, kind: kind.clone(), actions: vec![], hands: vec![], values: views.each_ref().map(|v| v.values), combos: views.each_ref().map(|v| v.combos),
-        dealt: views.each_ref().map(|v| v.weight.iter().filter(|x| x.is_finite()).sum()), behind: [0.0; 2], to_call: 0.0, cards: 0, text: String::new(),
+        json: Value::Null, path: path.into(), line: labels, kind: kind.clone(), actions: vec![], hands: vec![],
+        combos: views.each_ref().map(|v| v.combos), dealt: views.each_ref().map(|v| v.rows.dealt.iter().filter(|x| x.is_finite()).sum()),
+        values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
+        locked: false, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
     };
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
     let units = match (&spot.payoffs, &kind) {
-        (Some(pay), NodeKind::Decision { pot, invested, .. }) => IcmUnits::of(pay, spot.pot, pot + invested[0] + invested[1], *invested, node.values.map(|v| v.ev)).transpose(),
+        (Some(pay), NodeKind::Decision { pot, invested, .. }) => IcmUnits::of(pay, spot.pot, pot + invested[0] + invested[1], *invested, node.values.each_ref().map(|v| v.ev)).transpose(),
         _ => None,
     };
     let in_units = |ev: Option<f64>, who: usize| units.as_ref().and_then(|u| u.as_ref().ok()).map(|u| u.json(ev, who));
-    let mut out = json!({"path": path, "line": &labels, "ev_units": if spot.general { "payout" } else { "chips" }});
+    let mut out = json!({"path": path, "line": node.line, "ev_units": node.ev_units});
     if let Some((p, _)) = at {
         out["eqr_pot"] = json!({"oop": p[0], "ip": p[1]});
     }
@@ -2263,7 +2254,8 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));
             }
             // (A combo the board blocks has NaN in the rows: mean() skips it.)
-            let View { range, hand_ev: ev, hand_eq: eq, weight: dealt, hand_eqr: eqr, hand_chip_ev: chip, classes, .. } = &views[p];
+            let View { hand_eqr: eqr, hand_chip_ev: chip, classes, .. } = &views[p];
+            let action::Rows { range, ev, equity: eq, dealt } = &node.rows[p];
             // EV of each hand after each action: calc_ev of the player to act at the child.
             let action_ev: Vec<Option<Vec<f64>>> = children
                 .iter()
@@ -2312,9 +2304,9 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 cell["action_ev"] = json!(aevs);
                 // EQR (and the chip EV it comes from under a payout model): theta_postflop::eqr.
                 let cv = classes.iter().find(|x| x.0 == c).map(|x| &x.1);
-                cell["eqr"] = opt(cv.and_then(|v| v.of.eqr));
+                cell["eqr"] = json!(cv.and_then(|v| v.eqr));
                 if spot.general {
-                    cell["chip_ev"] = opt(cv.and_then(|v| v.chip_ev));
+                    cell["chip_ev"] = json!(cv.and_then(|v| v.chip_ev));
                 }
                 if let Some(u) = in_units(cell_ev.flatten(), p) {
                     cell["icm_units"] = u;
@@ -2325,7 +2317,8 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["board"] = json!(board);
             out["pot"] = json!(pot + invested[0] + invested[1]);
             // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
-            out["pot_value"] = json!(if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] });
+            node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
+            out["pot_value"] = json!(node.pot_value);
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             node.to_call = invested[0].max(invested[1]) - invested[p];
             out["to_call"] = json!(node.to_call);
@@ -2335,7 +2328,8 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["behind"] = json!({"oop": node.behind[0], "ip": node.behind[1]});
             out["pot_start"] = json!(pot + 2.0 * before);
             out["spr"] = finite((spot.tree_stack - before) / (pot + 2.0 * before));
-            out["locked"] = json!(spot.kept.locked.iter().any(|l| l == path));
+            node.locked = spot.kept.locked.iter().any(|l| l == path);
+            out["locked"] = json!(node.locked);
             // Strategies from before a nodelock change no solve has followed yet (`lock::Book::stale`).
             if let Some(why) = &spot.kept.stale {
                 out["stale"] = json!(why);
@@ -2372,22 +2366,19 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             }
         }
     }
-    let ranges_of = views.each_ref().map(|v| class_grid(&v.range, &spot.classes));
+    let ranges_of = node.rows.each_ref().map(|r| class_grid(&r.range, &spot.classes));
     if let Some(u) = &units {
         out["icm_units"] = u.as_ref().map_or_else(|e| json!({"error": e}), |u| u.said.clone());
     }
-    node.text = node_text(path, &labels, &kind, &node, &views, at.map(|x| x.0));
+    node.text = node_text(&node, at.map(|x| x.0));
     // Ranges per class for both players; the 1326 rows only on request.
     let mut ranges = Map::new();
     for (who, (View { json: mut v, classes, .. }, grid)) in views.into_iter().zip(ranges_of).enumerate() {
         let m = v.as_object_mut().unwrap();
         if with_hands {
             let class_values = classes.into_iter().map(|(c, x)| {
-                let mut v = values_json(&x.of, x.chip_ev, Some(x.combos));
-                if let Some(u) = in_units(x.of.ev, who) {
-                    v["icm_units"] = u;
-                }
-                (c, v)
+                let icm_units = in_units(x.ev, who);
+                (c, json!(action::Worth { icm_units, ..x }))
             });
             m.insert("class_values".into(), Value::Object(class_values.collect()));
         }
@@ -2461,10 +2452,11 @@ fn units_json(basis: &evunits::UnitsBasis, gain: Option<f64>) -> Value {
     }
 }
 
-fn node_text(path: &str, line: &[String], kind: &NodeKind, node: &action::Node, views: &[View; 2], eqr_pot: Option<[f64; 2]>) -> String {
-    let mut s = format!("{path}{}\n", if line.is_empty() { String::new() } else { format!("  ({})", line.join(", ")) });
+fn node_text(node: &action::Node, eqr_pot: Option<[f64; 2]>) -> String {
+    let line = &node.line;
+    let mut s = format!("{}{}\n", node.path, if line.is_empty() { String::new() } else { format!("  ({})", line.join(", ")) });
     let ev = |x: Option<f64>| x.filter(|x| x.is_finite()).map_or("-".into(), |x| format!("{x:.3}"));
-    match kind {
+    match &node.kind {
         NodeKind::Decision { player, board, pot, invested } => {
             let who = ["OOP", "IP"][*player];
             s.push_str(&format!("{who} to act on {board}, pot {}, to call {}\n", fmt_num(pot + invested[0] + invested[1]), fmt_num(node.to_call)));
@@ -2475,11 +2467,11 @@ fn node_text(path: &str, line: &[String], kind: &NodeKind, node: &action::Node, 
         NodeKind::Chance { board } => s.push_str(&format!("card dealt to {board}: {}\n", node.cards)),
         NodeKind::End { what } => s.push_str(&format!("end: {what}\n")),
     }
-    let side = |p: usize| format!("{} combos, EV {}, equity {}", format_args!("{:.1}", views[p].combos), ev(node.values[p].ev), ev(node.values[p].eq));
+    let side = |p: usize| format!("{} combos, EV {}, equity {}", format_args!("{:.1}", node.combos[p]), ev(node.values[p].ev), ev(node.values[p].eq));
     s.push_str(&format!("OOP {}   IP {}", side(0), side(1)));
     // EQR at a decision (theta_postflop::eqr): pot-share EV / (EQ x P), P GTO Wizard's pot.
     if let Some(pots) = eqr_pot {
-        let r = |p: usize| node.values[p].eqr.filter(|x| x.is_finite()).map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
+        let r = |p: usize| node.values[p].eqr.map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
         let pot = |p: usize| Some(pots[p]).filter(|x| x.is_finite()).map_or("-".into(), fmt_num);
         s.push_str(&format!("\nEQR (EV as a share of the pot / (equity x P)): OOP {} (P {})   IP {} (P {})", r(0), pot(0), r(1), pot(1)));
     }

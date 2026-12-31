@@ -1,8 +1,9 @@
 //! What a solve says of itself: its [`Run`] (`run` in an answer) and what it costs ([`Estimate`], `estimate`). Written into the answers by these structs and
 //! read by their fields, by the program and where it takes an answer back (`crate::mode`).
 
-use super::action::said;
+use super::action::{said, Node};
 use super::bunching::argument::Used;
+use crate::worst_gain::Sides;
 use crate::{settle, spike_guard};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -203,6 +204,36 @@ impl Estimate {
     /// The storage where it is another than the plain one.
     pub fn another_storage(&self) -> Option<&str> {
         Some(self.storage.as_str()).filter(|st| *st != super::storage::Storage::F32.name())
+    }
+}
+
+/// A call of `postflop_solve` as the program reads its answer.
+pub(crate) enum Answer {
+    Counted(Box<Estimate>),
+    Solved(Box<Done>),
+}
+
+pub(crate) struct Done {
+    pub run: Run,
+    pub root: Node,
+    pub exploitability_pct: Option<f64>,
+    pub sides: Sides,
+    pub iterations: u64,
+}
+
+impl Answer {
+    pub fn estimate(self) -> Result<Estimate, String> {
+        match self {
+            Answer::Counted(e) => Ok(*e),
+            Answer::Solved(_) => Err("the spot was solved, not estimated".into()),
+        }
+    }
+
+    pub fn done(self) -> Result<Done, String> {
+        match self {
+            Answer::Solved(d) => Ok(*d),
+            Answer::Counted(_) => Err("the spot was only estimated".into()),
+        }
     }
 }
 

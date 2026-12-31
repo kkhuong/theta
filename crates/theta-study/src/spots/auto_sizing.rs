@@ -1096,7 +1096,7 @@ fn decisions_json(
                 json!({"action": a.action, "size": size, "amount_bb": a.amount.map(|x| r3(x / bb)), "frequency": frequency.map(r4)})
             })
             .collect();
-        let [oop, ip] = n.values.map(|v| {
+        let [oop, ip] = n.values.each_ref().map(|v| {
             json!({"ev_bb": v.ev.map(|x| r3(x / bb)), "ev_pct_pot": v.ev.map(|x| r3(x / root_pot * 100.0)), "eq": v.eq.map(r4), "eqr": v.eqr.map(r4)})
         });
         out.push(json!({"path": path, "player": PLAYERS[player], "oop": oop, "ip": ip, "actions": actions}));

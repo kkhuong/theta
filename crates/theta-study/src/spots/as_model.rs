@@ -7,7 +7,10 @@ use super::aim::{Again, Goal};
 use super::Run;
 use crate::models::resolve;
 use crate::Output;
-use serde::Deserialize;
+use super::action::said;
+use crate::settle::Unsettled;
+use crate::worst_gain::Sides;
+use serde::{Deserialize, Serialize};
 use theta_runtime::device::Wanted;
 use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
@@ -115,7 +118,7 @@ struct Done {
     /// None: no solve was asked for.
     run: Option<Run>,
     results: Value,
-    sides: crate::worst_gain::Sides,
+    sides: Sides,
     exploitability_pct: Option<f64>,
     /// The run without the model that was on before; None: there was none.
     without: Option<Run>,
@@ -318,55 +321,114 @@ pub(super) fn cold_restart_warning(run: &Run, hero: usize) -> Option<String> {
     })
 }
 
-/// For the reports' `villain_model` ({model, player, aggressor, trust, dir}): the model on the
-/// flop's solved spot, solved again, and at trust below 1 trust the read for the other player.
-pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -> Result<Value, String> {
-    let said: ForReport = crate::objects::one(v).map_err(|e: serde_json::Error| e.to_string())?;
+/// What a flop of a report is against a player model.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct Against {
+    /// What its nodelock is (`postflop_locks`' `model`).
+    pub model: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_warning: Option<String>,
+    /// The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
+    pub solved_again: SolvedAgain,
+    /// The settled-root check of the solve again, when the spot has it on (crate::settle; the reports do).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settled: Option<bool>,
+    #[serde(default, deserialize_with = "said", skip_serializing_if = "Option::is_none")]
+    pub settle_warning: Option<Option<Unsettled>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trust: Option<Value>,
+    /// "last strategy": the storage keeps no average.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fitted_to: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct SolvedAgain {
+    pub device: String,
+    pub iterations: u64,
+    pub exploitability_pct: Option<f64>,
+    #[serde(flatten)]
+    pub sides: Sides,
+    pub exact_best_response: Option<bool>,
+    pub note: Option<String>,
+}
+
+impl Against {
+    /// The model has no number for any decision of its player here.
+    pub fn locks_nothing(&self) -> bool {
+        #[derive(Deserialize)]
+        struct Locked {
+            decisions: usize,
+        }
+        Locked::deserialize(&self.model).is_ok_and(|m| m.decisions == 0)
+    }
+}
+
+/// For the reports' `villain_model`: the model on the flop's solved spot, solved again, and at trust below 1 trust the read for the other player.
+pub(crate) fn for_report(handle: &str, said: VillainModel, accuracy: f64, max_iterations: u64) -> Result<Against, String> {
+    let trusted = said.partly_trusted();
     let (accuracy, max_iterations, handle) = (Some(accuracy), Some(max_iterations), Some(handle.to_string()));
     let done = put_on(Args {
         handle: handle.clone(), model: Some(said.model.ok_or("villain_model.model")?), player: Some(said.player.unwrap_or("ip".into())), aggressor: said.aggressor,
         streets: None, off: None, accuracy, accuracy_of: None, max_iterations, check_every: None, dir: said.dir, fit: said.fit,
     })?;
-    let mut out = json!({"model": done.on.chip});
-    if let Some(w) = done.on.size_warning {
-        out["size_warning"] = json!(w);
-    }
-    // The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
     let ran = done.run.ok_or("the solve against the model ran no iteration")?;
     // Rounded: an exact answer leaves float noise there.
     let pct = done.exploitability_pct.map(|x| (x * 1e4).round() / 1e4);
-    let mut again = json!({"device": ran.device, "iterations": ran.iterations, "exploitability_pct": pct});
-    done.sides.put(&mut again);
-    again["exact_best_response"] = json!(ran.exact_best_response);
-    again["note"] = match ran.exact_best_response {
-        Some(true) => json!("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations"),
-        _ => json!(ran.device_note.flatten()),
+    let note = match ran.exact_best_response {
+        Some(true) => Some("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations".into()),
+        _ => ran.device_note.flatten(),
     };
-    out["solved_again"] = again;
-    // The settled-root check of the solve again, when the spot has it on (crate::settle; the reports do).
-    if let Some(st) = ran.settle {
-        out["settled"] = json!(st.settled);
-        out["settle_warning"] = json!(ran.settle_warning);
-    }
-    if let Some(trust) = said.trust.filter(|t| *t < 1.0) {
+    let mut out = Against {
+        model: done.on.chip, size_warning: done.on.size_warning,
+        solved_again: SolvedAgain { device: ran.device, iterations: ran.iterations, exploitability_pct: pct, sides: done.sides, exact_best_response: ran.exact_best_response, note },
+        settled: ran.settle.as_ref().map(|s| s.settled), settle_warning: ran.settle.is_some().then_some(ran.settle_warning), ..Against::default()
+    };
+    if let Some(trust) = trusted {
         let hero = if done.on.player == 0 { "ip" } else { "oop" };
         let ask = super::exploit::TrustArgs { handle: handle.unwrap_or_default(), hero: Some(hero.into()), trust: Some(trust), accuracy, max_iterations, ..Default::default() };
-        out["trust"] = super::exploit::trust_levels(ask)?.0.into_iter().next().unwrap_or(Value::Null);
+        out.trust = Some(super::exploit::trust_levels(ask)?.0.into_iter().next().unwrap_or(Value::Null));
     }
     Ok(out)
 }
 
 /// A report's `villain_model`.
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone, Default)]
 #[serde(deny_unknown_fields)]
-struct ForReport {
-    model: Option<Value>,
-    player: Option<String>,
-    aggressor: Option<String>,
-    trust: Option<f64>,
-    dir: Option<String>,
+pub(crate) struct VillainModel {
+    pub model: Option<Value>,
+    pub player: Option<String>,
+    pub aggressor: Option<String>,
+    pub trust: Option<serde_json::Number>,
+    pub dir: Option<String>,
     #[serde(default)]
-    fit: Value,
+    pub fit: Value,
+}
+
+impl VillainModel {
+    /// Of a call; None: the report is against no model.
+    pub fn of(v: Option<&Value>) -> Result<Option<VillainModel>, String> {
+        v.filter(|v| !v.is_null()).map(|v| crate::objects::one(v).map_err(|e: serde_json::Error| format!("villain_model: {e}"))).transpose()
+    }
+
+    /// The model's name (None: a profile without one, or a model named by a call from inside).
+    pub fn name(&self) -> Option<String> {
+        #[derive(Deserialize)]
+        struct Called {
+            name: Option<String>,
+        }
+        Called::deserialize(self.model.as_ref().filter(|m| m.is_object())?).ok()?.name
+    }
+
+    /// Who plays as the model (0 OOP, 1 IP; IP by default).
+    pub fn player_index(&self) -> Result<usize, String> {
+        player_index(self.player.as_deref().unwrap_or("ip"))
+    }
+
+    /// How much the other player trusts the read, below all of it.
+    pub fn partly_trusted(&self) -> Option<f64> {
+        self.trust.as_ref().and_then(|t| t.as_f64()).filter(|t| *t < 1.0)
+    }
 }
 
 #[cfg(test)]
@@ -386,8 +448,8 @@ mod tests {
             assert!(refused(wrong.clone()).starts_with("invalid arguments: invalid"), "{wrong}");
         }
         assert!(refused(json!({"accuracy_of": "x"})).starts_with("accuracy_of is"));
-        assert!(for_report("t-none", &json!({"model": "nit", "trst": 0.5}), 1.0, 10).unwrap_err().contains("unknown field `trst`"));
-        assert_eq!(for_report("t-none", &json!({"player": "ip"}), 1.0, 10).unwrap_err(), "villain_model.model");
+        assert!(VillainModel::of(Some(&json!({"model": "nit", "trst": 0.5}))).err().unwrap().contains("unknown field `trst`"));
+        assert_eq!(for_report("t-none", VillainModel::default(), 1.0, 10).err().unwrap(), "villain_model.model");
         assert!(Run::deserialize(&json!({"iterations": 1, "total_iterations": 1, "elapsed_ms": 1, "target_exploitability_pct": 1})).is_err_and(|e| e.to_string().contains("missing field `converged`")));
     }
 

@@ -2,6 +2,7 @@
 //! at the argument. The sentences are in `fault::said`.
 
 use super::{set_range, Engine, SolveArgs};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::cards::NoBoard;
 use theta_runtime::fault::{said, within, Fault};
@@ -59,8 +60,15 @@ pub(super) fn board(text: &str, error: &str) -> String {
 /// The flops of a report that can be dealt, and the others.
 pub(crate) struct Dealable {
     pub flops: Vec<(String, f64)>,
-    /// Each flop left out: `{flop, weight, why}`, why as a sentence.
-    pub skipped: Vec<Value>,
+    pub skipped: Vec<Skipped>,
+}
+
+/// A flop left out, and why as a sentence.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Skipped {
+    pub flop: String,
+    pub weight: f64,
+    pub why: String,
 }
 
 /// Sorts out a report's `flops` before the first is solved: one on which the players of `spot` cannot all hold a hand has
@@ -89,8 +97,7 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
             Ok(()) => out.flops.push((flop, weight)),
             Err(why) => {
                 let plain = theta_runtime::fault::of(&why).map_or(why.clone(), |f| f.plain);
-                out.skipped
-                    .push(json!({"flop": flop, "weight": weight, "why": plain}));
+                out.skipped.push(Skipped { flop: flop.clone(), weight, why: plain });
                 refused.get_or_insert((flop, why));
             }
         }
@@ -109,13 +116,9 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
 }
 
 /// "2 flops left out, no hands can be dealt on them: Kh7d2c, KsKd2c", from a report's `skipped_flops`.
-pub(crate) fn skipped_text(v: &Value) -> Option<String> {
-    let names: Vec<&str> = v["skipped_flops"]
-        .as_array()?
-        .iter()
-        .filter_map(|f| f["flop"].as_str())
-        .collect();
-    let first = v["skipped_flops"][0]["why"].as_str()?;
+pub(crate) fn skipped_text(skipped: &[Skipped]) -> Option<String> {
+    let names: Vec<&str> = skipped.iter().map(|f| f.flop.as_str()).collect();
+    let first = &skipped.first()?.why;
     let (few, more) = names.split_at(names.len().min(12));
     Some(format!(
         "{} flop{} left out, no hands can be dealt there: {}{} ({}: {first})",
