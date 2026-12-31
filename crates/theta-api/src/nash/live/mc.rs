@@ -317,7 +317,7 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
         viewer: Option<bool>,
         precision: Option<theta_runtime::stored::Precision>,
     }
-    let said: Option<SaveArgs> = theta_runtime::words::part(args).map_err(|e| Error::Rejected(format!("save takes path, viewer and precision: {e}")))?;
+    let said: Option<SaveArgs> = theta_runtime::words::arguments(args).map_err(|e| Error::Rejected(format!("save takes path, viewer and precision: {e}")))?;
     let SaveArgs { path, viewer, precision } = said.unwrap_or_default();
     let (viewer, strategy16) = (viewer.unwrap_or(false), precision == Some(theta_runtime::stored::Precision::Strategy16));
     let (shared, commands, hand) = find_session(id)?;

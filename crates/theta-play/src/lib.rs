@@ -99,7 +99,7 @@ fn lock_for(id: &str) -> Arc<Mutex<()>> {
 
 /// The arguments of a call as a struct; what is misspelled or of another kind is refused with its place.
 fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    theta_runtime::words::part(args).map_err(|e| format!("invalid arguments: {e}"))
+    theta_runtime::words::arguments(args).map_err(|e| format!("invalid arguments: {e}"))
 }
 
 /// Run `f` on the session named by `session` or given as `state`, and store the result.
@@ -162,8 +162,7 @@ struct ReviewArgs {
 struct EndArgs {
     session: Option<String>,
     state: Option<Value>,
-    #[serde(default)]
-    delete: bool,
+    delete: Option<bool>,
     #[serde(rename = "threads")]
     _threads: Option<usize>,
 }
@@ -747,8 +746,7 @@ fn text(v: &View) -> String {
 #[serde(deny_unknown_fields)]
 struct NewArgs {
     seed: Option<u64>,
-    #[serde(default)]
-    stateless: bool,
+    stateless: Option<bool>,
     #[serde(rename = "threads")]
     _threads: Option<usize>,
 }
@@ -761,6 +759,7 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
         own.extend(a.shift_remove(k).map(|v| (k.to_string(), v)));
     }
     let NewArgs { seed, stateless, .. } = arguments(&Value::Object(own))?;
+    let stateless = stateless.unwrap_or(false);
     // A game is asked for explicitly: a stack (a cash-style session) or a tournament.
     if !a.contains_key("stack_bb") && !a.contains_key("tournament") {
         return Err("invalid arguments: missing field `stack_bb` (big blinds, 10 to 200; or `tournament` for a match)".into());
@@ -979,6 +978,7 @@ pub fn play_end(args: &Value) -> Result<Output, String> {
         session::forget(&s.id);
         Ok(())
     })?;
+    let delete = delete.unwrap_or(false);
     if delete && !stateless {
         let _ = std::fs::remove_file(sessions_dir()?.join(format!("{}.json", s.id)));
     }

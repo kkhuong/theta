@@ -78,16 +78,14 @@ pub(super) struct Valued {
     #[serde(rename = "type")]
     pub kind: String,
     rounds: Option<usize>,
-    #[serde(default)]
-    settings: NetSettings,
+    settings: Option<NetSettings>,
     net: Option<String>,
     net_fingerprint: Option<String>,
 }
 
-#[derive(serde::Deserialize, Default)]
+#[derive(serde::Deserialize)]
 struct NetSettings {
-    #[serde(default)]
-    leafnet_icm: bool,
+    leafnet_icm: Option<bool>,
 }
 
 impl Valued {
@@ -99,14 +97,14 @@ impl Valued {
     fn of_the_list(v: &FlopValues) -> Valued {
         let two = v.nets.as_ref().and_then(|n| n.of_two.as_ref());
         Valued {
-            kind: v.kind.clone(), rounds: Some(v.rounds), settings: NetSettings { leafnet_icm: v.icm },
+            kind: v.kind.clone(), rounds: Some(v.rounds), settings: Some(NetSettings { leafnet_icm: Some(v.icm) }),
             net: two.map(|n| n.name.clone()), net_fingerprint: two.map(|n| n.fingerprint.clone()),
         }
     }
 
     /// The net that valued them: None where no net did. Files from before 2026-12-26 do not name it: `leafnet_icm` tells.
     fn net(&self) -> Option<&str> {
-        let by_setting = if self.settings.leafnet_icm { "tournament" } else { "chip" };
+        let by_setting = if self.settings.as_ref().and_then(|s| s.leafnet_icm) == Some(true) { "tournament" } else { "chip" };
         (self.kind == "leafnet" && self.rounds != Some(0)).then(|| self.net.as_deref().unwrap_or(by_setting))
     }
 }
@@ -223,13 +221,18 @@ fn warnings(net: &str, fingerprint: Option<&str>, model: &EquityModel, players: 
 /// Names the net in an answer (`leaf_net`) and adds its warnings; `settings`: the hand's file's.
 pub(super) fn describe(settings: &Value, model: &EquityModel, players: usize, value: &mut Value, text: &mut String) {
     // A .theta file's own list; HRC's words where there is no list.
-    let valued = match theta_save::inputs::Inputs::among(settings).ok().flatten() {
-        Some(list) => list.flop_values().map(Valued::of_the_list),
-        None => Valued::by_hrcs_words(settings).ok().flatten(),
+    let valued = theta_save::inputs::Inputs::among(settings).and_then(|list| match list {
+        Some(list) => Ok(list.flop_values().map(Valued::of_the_list)),
+        None => Valued::by_hrcs_words(settings),
+    });
+    let said = match &valued {
+        Err(e) => vec![json!({"code": "flop_values_unreadable", "message": format!("How the file's flops were valued cannot be read ({e}): if a leaf net valued them, nothing here says so.")})],
+        Ok(valued) => {
+            let Some((net, valued)) = valued.as_ref().and_then(|v| Some((v.net()?, v))) else { return };
+            value["leaf_net"] = json!(net);
+            warnings(net, valued.net_fingerprint.as_deref(), model, players)
+        }
     };
-    let Some((net, valued)) = valued.as_ref().and_then(|v| Some((v.net()?, v))) else { return };
-    value["leaf_net"] = json!(net);
-    let said = warnings(net, valued.net_fingerprint.as_deref(), model, players);
     for w in &said {
         text.push_str(&format!("warning: {}\n", w["message"].as_str().unwrap_or_default()));
     }
@@ -291,6 +294,15 @@ mod tests {
         assert_eq!(net(file(json!({"leafnet": true}), 0)), None);
         assert_eq!(net(json!({"type": "realization", "rounds": 2})), None);
         assert_eq!(net(Value::Null), None);
+        // Null is nothing said, as a name left out.
+        assert_eq!(net(file(Value::Null, 2)).as_deref(), Some("chip"));
+        assert_eq!(net(file(json!({"leafnet_icm": null}), 2)).as_deref(), Some("chip"));
+        // What cannot be read is said in the answer.
+        for damaged in [json!({"typ": "leafnet"}), file(json!({"leafnet_icm": "yes"}), 2), json!("leafnet")] {
+            let (mut value, mut text) = (json!({}), String::new());
+            describe(&json!({"engine": {"flopvalues": damaged}}), &icm(&[50.0, 50.0]), 3, &mut value, &mut text);
+            assert!(value["warnings"][0]["code"] == "flop_values_unreadable" && text.contains("cannot be read") && value.get("leaf_net").is_none(), "{value}");
+        }
         assert!(said(json!({"typ": "leafnet"})).is_err_and(|e| e.contains("missing field `type`")));
     }
 

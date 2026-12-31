@@ -520,6 +520,9 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
 }
 
 fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
+    if args.is_array() {
+        return Err("invalid arguments: an object of arguments, not a list".into());
+    }
     T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
 }
 

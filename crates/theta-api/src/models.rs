@@ -118,7 +118,7 @@ struct TrustArgs {
     hand: Option<Value>,
     trust: Option<f64>,
     sweep: Option<Sweep>,
-    // (Every operation's.)
+    /// Every operation's: the pool it runs in (`crate::call_uncached`).
     #[serde(rename = "threads")]
     _threads: Option<usize>,
 }
@@ -148,7 +148,7 @@ struct Readout {
 }
 
 fn trust_op(args: &Value) -> Result<Output, String> {
-    let TrustArgs { hand, trust, sweep, .. } = theta_runtime::words::part(args).map_err(|e| format!("invalid arguments: {e}"))?;
+    let TrustArgs { hand, trust, sweep, .. } = theta_runtime::words::arguments(args).map_err(|e| format!("invalid arguments: {e}"))?;
     let mut hand = hand.ok_or("missing field `hand` (nash's arguments)")?;
     let models: Option<Exploited> = theta_runtime::words::part(&hand["models"]).map_err(|e| format!("hand.models.{e}"))?;
     let Exploited { hero, trust: of_the_hand } = models.unwrap_or_default();

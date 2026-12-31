@@ -26,10 +26,10 @@ use theta_library::jfmt::{double_to_string, DecimalFormat};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-/// HRC's message for a hand whose tree was built by a script.
 mod hrc;
 use hrc::OfHrc;
 
+/// HRC's message for a hand whose tree was built by a script.
 const SCRIPTED: &str = "The selected hand was built with a script.\n\nThe bet sizing setup can not be restored from this \
                         file, please manually configure bet sizing.";
 /// ... and for a file without `treeconfig`.
@@ -466,7 +466,7 @@ fn subtree_arguments(settings: &Value, board: &str, ranges: Value) -> Result<Val
 
 /// The `abstraction` argument that names the abstractions of the settings.
 fn abstraction_argument(settings: &OfHrc) -> Option<String> {
-    let list = &settings.engine.configuration.as_ref()?.abstractions;
+    let list = settings.engine.as_ref()?.configuration.as_ref()?.abstractions.as_ref()?;
     let mut names = Vec::new();
     for street in 1..=3 {
         let entry = list.iter().find(|e| e.street == street)?;
@@ -533,10 +533,10 @@ fn arguments_without_the_grain(settings: &Value) -> Result<(Value, Vec<String>, 
     }
     // `TreeMode.a(JsonObject)`: anything but "montecarlo" is the enumerated engine, three to a pot.
     let hrc = OfHrc::read(settings)?;
-    let monte_carlo = hrc.engine.kind.as_deref() == Some("montecarlo");
+    let monte_carlo = hrc.engine.as_ref().and_then(|e| e.kind.as_deref()) == Some("montecarlo");
     out.insert("engine".into(), json!(if monte_carlo { "monte_carlo" } else { "enumerated" }));
     if monte_carlo {
-        if let Some(max) = hrc.engine.maxactive {
+        if let Some(max) = hrc.engine.as_ref().and_then(|e| e.maxactive) {
             out.insert("max_active".into(), json!(max));
         }
     }
@@ -548,7 +548,7 @@ fn arguments_without_the_grain(settings: &Value) -> Result<(Value, Vec<String>, 
         }
     }
     if let Some(subtree) = &hrc.subtree {
-        let ranges = (0..setup.players()).map(|p| json!(subtree.players.get(&p.to_string()).and_then(|p| p.range.as_ref()))).collect();
+        let ranges = (0..setup.players()).map(|p| json!(subtree.players.as_ref().and_then(|of| of.get(&p.to_string())).and_then(|p| p.range.as_ref()))).collect();
         match subtree.board.as_ref().ok_or("the subtree has no board".to_string()).and_then(|board| subtree_arguments(settings, board, ranges)) {
             Ok(arguments) => {
                 out.insert("subtree".into(), arguments);

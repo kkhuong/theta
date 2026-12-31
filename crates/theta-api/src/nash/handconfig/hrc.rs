@@ -8,8 +8,7 @@ use serde_json::{Map, Value};
 #[derive(Deserialize)]
 pub(super) struct OfHrc {
     pub treeconfig: Option<TreeConfig>,
-    #[serde(default)]
-    pub engine: Engine,
+    pub engine: Option<Engine>,
     pub subtree: Option<Subtree>,
 }
 
@@ -28,7 +27,7 @@ pub(super) struct Page {
     pub settings: Option<Map<String, Value>>,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize)]
 pub(super) struct Engine {
     #[serde(rename = "type")]
     pub kind: Option<String>,
@@ -38,8 +37,7 @@ pub(super) struct Engine {
 
 #[derive(Deserialize)]
 pub(super) struct EngineConfiguration {
-    #[serde(default)]
-    pub abstractions: Vec<StreetBuckets>,
+    pub abstractions: Option<Vec<StreetBuckets>>,
 }
 
 /// A street's hand groups: how many (0: not dealt; below 0: made by a rule, named by `id`).
@@ -55,8 +53,7 @@ pub(super) struct StreetBuckets {
 pub(super) struct Subtree {
     pub board: Option<String>,
     /// By the player's number.
-    #[serde(default)]
-    pub players: std::collections::HashMap<String, SubtreePlayer>,
+    pub players: Option<std::collections::HashMap<String, SubtreePlayer>>,
 }
 
 #[derive(Deserialize)]

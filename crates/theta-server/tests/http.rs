@@ -1617,7 +1617,7 @@ fn live_sessions_keep_the_hand() {
         post(addr, &format!("{path}/steps"), &json!({"steps": []})).status,
         409
     );
-    for wrong in [json!({"step": []}), json!({"steps": [], "wait": "yes"})] {
+    for wrong in [json!({"step": []}), json!({"steps": [], "wait": "yes"}), json!({"steps": null, "wait": true}), json!([[], true, null])] {
         assert_eq!(post(addr, &format!("{path}/steps"), &wrong).status, 400, "{wrong}");
     }
     let server_status = get(addr, "/api/server").json();
