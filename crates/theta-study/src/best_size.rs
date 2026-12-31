@@ -14,6 +14,9 @@
 
 use theta_runtime::control::{self, Control};
 use crate::Output;
+use crate::flop_report::{OfTheSpot, Row};
+use crate::progress::At;
+use crate::spots::bunching::argument::Used;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -75,23 +78,19 @@ fn r3(x: f64) -> Value {
 
 /// One report with the player's flop bet set to `size`: per flop (EV of the player, exploitability in chips).
 /// `bunching`: filled with what the solves did about the folded players (the report's line), `narrow` with the flops they warn of.
-fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Value, narrow: &mut Vec<Value>) -> Result<Vec<(String, f64, f64, f64)>, String> {
+fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Option<Used>, narrow: &mut Vec<String>) -> Result<Vec<(String, f64, f64, f64)>, String> {
     let player = a.player.as_deref().unwrap_or("oop");
     let mut spot = a.spot.clone();
-    let pot = spot["pot"].as_f64().ok_or("spot: pot")?;
+    let own = OfTheSpot::of(&spot)?;
+    let pot = own.pot.ok_or("spot: pot")?;
     crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
     // The player's flop bet is the candidate alone; its flop raises, turn and river stay as the tree has them (no flop
     // raise given anywhere: none, rather than the engine's default).
-    let flop_raise = bets[player]["flop"].get("raise").or_else(|| bets["flop"].get("raise")).cloned().unwrap_or(json!(""));
-    if !bets[player].is_object() {
-        bets[player] = json!({});
-    }
-    if !bets[player]["flop"].is_object() {
-        bets[player]["flop"] = json!({});
-    }
-    bets[player]["flop"]["bet"] = json!(format!("{size}"));
-    bets[player]["flop"]["raise"] = flop_raise;
+    let raise = crate::postflop::flop_raise(bets, player).unwrap_or(json!(""));
+    let flop = crate::postflop::flop_menu(bets, player, json!({}));
+    flop["bet"] = json!(format!("{size}"));
+    flop["raise"] = raise;
     let mut args = json!({"spot": spot, "flops": flops});
     if let Some(n) = a.limit {
         args["limit"] = json!(n);
@@ -114,7 +113,7 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
             let label = label.to_string();
             let f: control::ProgressFn = Arc::new(move |v: &Value| {
                 let mut v = v.clone();
-                v["status"] = json!(format!("{label}: {}", v["status"].as_str().unwrap_or("")));
+                v["status"] = json!(format!("{label}: {}", At::of(&v).status.unwrap_or_default()));
                 v.as_object_mut().map(|m| m.remove("partial"));
                 p(&v)
             });
@@ -122,38 +121,25 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
         }),
     });
     let r = match inner {
-        Some(c) => control::under(c, || crate::postflop::report(&args))?,
-        None => crate::postflop::report(&args)?,
+        Some(c) => control::under(c, || crate::postflop::make_report(&args))?,
+        None => crate::postflop::make_report(&args)?,
     };
-    *bunching = r.json["bunching"].clone();
-    for flop in r.json["narrow_fold_flops"].as_array().into_iter().flatten() {
-        if !narrow.contains(flop) {
-            narrow.push(flop.clone());
+    for flop in r.narrow_fold_flops.into_iter().flatten() {
+        if !narrow.contains(&flop) {
+            narrow.push(flop);
         }
     }
-    let prizes = a.spot["equity"]["model"].as_str().is_some_and(|m| m != "chip_ev");
-    let side = if player == "oop" { "oop" } else { "ip" };
-    Ok(r.json["flops"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|row| {
-            (
-                row["flop"].as_str().unwrap_or("").to_string(),
-                row["weight"].as_f64().unwrap_or(1.0),
-                row[side]["ev"].as_f64().unwrap_or(f64::NAN),
-                row["exploitability_pct"].as_f64().unwrap_or(0.0) / 100.0 * pot_in_ev_units(row).filter(|_| prizes).unwrap_or(pot),
-            )
-        })
-        .collect())
+    *bunching = Some(r.bunching);
+    let who = usize::from(player != "oop");
+    let worth = |row: &Row| pot_in_ev_units(row).filter(|_| own.in_prizes()).unwrap_or(pot);
+    Ok(r.flops.iter().map(|row| (row.flop.clone(), row.weight, row.side(who).ev.unwrap_or(f64::NAN), row.exploitability_pct.unwrap_or(0.0) / 100.0 * worth(row))).collect())
 }
 
 /// What the pot is worth in the unit of the row's EVs: chips, or under a payout model prize money (the row names the weaker side's gain in
 /// both ways). With the pot in chips a solve looked exact beside EVs in prizes, and noise between two sizes was called a difference.
-fn pot_in_ev_units(row: &Value) -> Option<f64> {
-    let g = &row["worst_gain"];
-    let (gain, pct) = (g["gain"].as_f64()?, g["gain_pct"].as_f64()?);
-    (gain > 0.0 && pct > 0.0).then(|| gain / pct * 100.0)
+fn pot_in_ev_units(row: &Row) -> Option<f64> {
+    let g = row.worst_gain.as_ref()?;
+    (g.gain > 0.0 && g.gain_pct > 0.0).then_some(g.gain / g.gain_pct * 100.0)
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
@@ -170,7 +156,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let flops = a.flops.clone().unwrap_or(json!("quick"));
     // flop -> (weight, [(size, ev, exploitability)])
-    let (mut bunching, mut narrow) = (Value::Null, vec![]);
+    let (mut bunching, mut narrow) = (None, vec![]);
     let mut table: Vec<(String, f64, Vec<(f64, f64, f64)>)> = Vec::new();
     for (i, &s) in sizes.iter().enumerate() {
         for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching, &mut narrow)? {
@@ -211,7 +197,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let total_w: f64 = table.iter().map(|r| r.1).sum::<f64>().max(1e-12);
     let mut best_share: Vec<(f64, f64)> = Vec::new();
     let mut loss: Vec<(f64, f64)> = sizes.iter().map(|&s| (s, 0.0)).collect();
-    let mut rows = Vec::new();
+    let (mut rows, mut unsep) = (Vec::new(), 0);
     for (flop, w, evs) in &table {
         let Some(bi) = (0..evs.len()).filter(|&i| evs[i].1.is_finite()).max_by(|&x, &y| evs[x].1.total_cmp(&evs[y].1)) else { continue };
         let (bs, bev, bex) = evs[bi];
@@ -225,26 +211,28 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 l.1 += w * (bev - e.1);
             }
         }
+        unsep += usize::from(tie.len() != 1);
         rows.push(json!({"flop": flop, "weight": w, "best": bs, "best_ev": r3(bev), "tie": tie, "separable": tie.len() == 1,
                          "sizes": evs.iter().map(|e| json!({"size": e.0, "ev": r3(e.1), "exploitability": r3(e.2)})).collect::<Vec<_>>()}));
     }
     best_share.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let one: Vec<Value> = loss.iter().map(|(s, l)| json!({"size": s, "ev_loss": r3(l / total_w)})).collect();
     let mut text = format!("best {} flop size over {} flops:\n", a.player.as_deref().unwrap_or("oop").to_uppercase(), rows.len());
     for (s, w) in &best_share {
         text.push_str(&format!("  {s:>5}%: best on {:.1}% of flops\n", w / total_w * 100.0));
     }
-    for o in &one {
-        text.push_str(&format!("  always {:>5}%: loses {:.3} a hand\n", o["size"], o["ev_loss"].as_f64().unwrap_or(0.0)));
+    let mut one = vec![];
+    for (size, l) in &loss {
+        let ev_loss = r3(l / total_w);
+        text.push_str(&format!("  always {}%: loses {:.3} a hand\n", json!(size), ev_loss.as_f64().unwrap_or(0.0)));
+        one.push(json!({"size": size, "ev_loss": ev_loss}));
     }
-    let unsep = rows.iter().filter(|r| r["separable"] == false).count();
     text.push_str(&format!("  {unsep} of {} flops: two or more sizes within the solves' accuracy (the tie band)\n", rows.len()));
-    if let Some(b) = crate::spots::bunching::used_text(&bunching) {
-        text.push_str(&format!("  {b}\n"));
+    if let Some(b) = &bunching {
+        text.push_str(&format!("  {}\n", b.text()));
     }
-    let narrow = if narrow.is_empty() { Value::Null } else { json!(narrow) };
-    if let Some(t) = crate::spots::bunching::narrow_flops_text(&narrow) {
-        text.push_str(&format!("  {t}\n"));
+    let narrow = Some(narrow).filter(|n| !n.is_empty());
+    if let Some(n) = &narrow {
+        text.push_str(&format!("  {}\n", crate::spots::bunching::narrow_flops_text(n)));
     }
     Ok(Output {
         json: json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,

@@ -21,10 +21,11 @@
 //! Moved from theta-api in refactor phase 6 with the postflop sessions. `from_preflop` reads the line of a saved or
 //! live Monte Carlo hand, which are theta-api's sessions: it goes through the host ([`crate::host::preflop_line`]).
 
-mod argument;
+pub(crate) mod argument;
 
 use argument::{Around, Counted, Doubt, How, InATree, Info, Note, Used, Who, Word};
 use serde::Deserialize;
+use super::run::Info as Said;
 use serde_json::{json, Value};
 use theta_postflop::bunching::{chart_fold, misdealt_share, never_dealt, range_from_classes, Bunching, BunchingMethod, Counting};
 use theta_preflop::positions::{Position, NAMES};
@@ -828,16 +829,20 @@ impl Narrow {
         format!("exact by itself: the players who folded often held cards both of you need, and the fast method could be off here by about {} % of the pot", self.about())
     }
 
-    /// Writes the measure into the run report's `bunching`, and the warning where the method is unsure.
-    pub fn report(&self, used: &mut Value) {
-        let doubt = json!(Doubt {
+    /// The measure for the run report's `bunching`, and the warning where the method is unsure.
+    pub(super) fn doubt(&self) -> Doubt {
+        Doubt {
             misdealt_share: Some((self.share * 1e5).round() / 1e5),
             // (A refusal over memory ends with the whole estimate.)
             why_not_exact: self.refused.as_ref().and_then(|why| Some(why.split(" Estimate: ").next()?.into())),
             warning: self.over().then(|| self.text()),
             exploitability: self.over().then(|| "against the approximate model, not the true deals".into()),
-        });
-        if let (Some(used), Value::Object(doubt)) = (used.as_object_mut(), doubt) {
+        }
+    }
+
+    /// [`Narrow::doubt`] into the `bunching` of an estimate or a multiway answer.
+    pub fn report(&self, used: &mut Value) {
+        if let (Some(used), Value::Object(doubt)) = (used.as_object_mut(), json!(self.doubt())) {
             used.extend(doubt);
         }
     }
@@ -860,44 +865,55 @@ impl Narrow {
     }
 }
 
-/// The run report's `bunching`: what was used (`info` = the estimate's, which [`build`] filled), or none and why.
-pub fn used(info: Option<&Info>, why: &str) -> Value {
-    let Some(Info { note, folded, method, counting, .. }) = info else {
-        return json!(Used { method: "none".into(), reason: Some(why.into()), ..Used::default() });
-    };
-    json!(Used::of(note.clone(), folded.clone(), method.clone(), json!(counting)))
+/// Which saved preflop hand the folds of a resolved `bunching` came from (null: none).
+pub(super) fn from_hand(v: &Value) -> Value {
+    #[derive(Deserialize)]
+    struct ReadFrom {
+        read_from: Option<Note>,
+    }
+    ReadFrom::deserialize(v).ok().and_then(|r| r.read_from?.hand).unwrap_or_default()
 }
 
-/// [`used`] for a set of solves from one resolved spot (a flop report), whose own runs are not kept.
+/// [`of_run`] for a multiway answer.
+pub fn used(info: Option<&Info>, why: &str) -> Value {
+    json!(of_run(info, why))
+}
+
+/// The run report's `bunching`: what was used (`info` = the estimate's, which [`build`] filled), or none and why.
+pub(super) fn of_run(info: Option<&Info>, why: &str) -> Used {
+    let Some(Info { note, folded, method, counting, .. }) = info else {
+        return Used { method: "none".into(), reason: Some(why.into()), ..Used::default() };
+    };
+    Used::of(note.clone(), folded.clone(), method.clone(), json!(counting))
+}
+
+/// [`of_run`] for a set of solves from one resolved spot (a flop report), whose own runs are not kept.
 pub fn used_by(spot: &Value) -> Value {
+    json!(of_solves(spot))
+}
+
+pub(crate) fn of_solves(spot: &Value) -> Used {
     #[derive(serde::Deserialize)]
     struct Solved {
         algorithm: Option<String>,
         bunching: Option<Value>,
     }
-    let Ok(Solved { algorithm, bunching }) = Solved::deserialize(spot) else { return used(None, "") };
+    let Ok(Solved { algorithm, bunching }) = Solved::deserialize(spot) else { return of_run(None, "") };
     let on = bunching.as_ref().and_then(|b| Some((How::of(b).ok()?, folded(b).ok()?)));
     match on.and_then(|(how, folds)| Some((how.method()?, how.counting, folds))) {
-        Some((m, counting, (f, note))) => json!(Used::of(note, f.into_iter().map(|x| x.0).collect(), method_name(m), json!(counting))),
-        None => used(None, &why_none(bunching.as_ref(), is_theta(algorithm.as_deref()))),
+        Some((m, counting, (f, note))) => Used::of(note, f.into_iter().map(|x| x.0).collect(), method_name(m), json!(counting)),
+        None => of_run(None, &why_none(bunching.as_ref(), is_theta(algorithm.as_deref()))),
     }
 }
 
-/// [`used`] as one line of a text answer.
-pub fn used_text(used: &Value) -> Option<String> {
-    Used::deserialize(used).ok().map(|u| u.text())
-}
-
 /// The flops of a report whose `bunching_warning` says that the folds are too narrow, as a line of a text answer.
-pub fn narrow_flops_text(flops: &Value) -> Option<String> {
-    let names: Vec<&str> = flops.as_array()?.iter().filter_map(Value::as_str).collect();
-    Some(format!("bunching unsure (the players who folded often held cards both players need, so EVs can be off): {}", names.join(", ")))
+pub fn narrow_flops_text(flops: &[String]) -> String {
+    format!("bunching unsure (the players who folded often held cards both players need, so EVs can be off): {}", flops.join(", "))
 }
 
 /// A solve's lines of text on bunching: [`used_text`], the warning, and why it took exact by itself.
-pub(super) fn run_text(used: &Value) -> String {
-    let Ok(u) = Used::deserialize(used) else { return String::new() };
-    [Some(u.text()), u.doubt.warning.map(|w| format!("warning: {w}")), u.why_exact].into_iter().flatten().map(|l| format!("\n{l}")).collect()
+pub(super) fn run_text(u: &Used) -> String {
+    [Some(u.text()), u.doubt.warning.as_ref().map(|w| format!("warning: {w}")), u.why_exact.clone()].into_iter().flatten().map(|l| format!("\n{l}")).collect()
 }
 
 /// What a resolved `bunching` adds to a solve, for its estimate.
@@ -954,7 +970,7 @@ pub(super) fn sampled_where_tight(v: &Value, limit_mb: f64) -> Option<Value> {
 /// The method a solve (or its estimate) runs with ([`settle`]).
 pub(super) enum Settled {
     /// The answer, solved with exact by itself.
-    Exact(Box<(super::Spot, Value)>),
+    Exact(Box<(super::Spot, Said)>),
     /// As given; how narrow the folds are, where that was measured.
     AsGiven(Option<Narrow>),
 }
@@ -969,9 +985,12 @@ pub(super) fn settle(v: &Value, a: &super::SolveArgs, e: &mut super::Engine, car
     if let Some((n, instead)) = n.as_mut().filter(|_| !a.saved).and_then(|n| n.instead(v).map(|b| (n, b))) {
         // Where exact cannot run (its weights over the memory limit, say) the cheap method does, with the warning.
         match super::build_and_solve(&super::SolveArgs { bunching: Some(instead), ..a.clone() }, handle) {
-            Ok((_, info)) if info["estimate"]["cannot_run"].is_string() && a.estimate_only => n.refused = info["estimate"]["cannot_run"].as_str().map(String::from),
+            Ok((_, Said::Counted { estimate })) if a.estimate_only && estimate.cannot_run.is_some() => n.refused = estimate.cannot_run,
             Ok((spot, mut info)) => {
-                info[if a.estimate_only { "estimate" } else { "run" }]["bunching"]["why_exact"] = json!(n.why_exact());
+                match &mut info {
+                    Said::Counted { estimate } => estimate.bunching["why_exact"] = json!(n.why_exact()),
+                    Said::Solved(s) => s.run.bunching.iter_mut().for_each(|b| b.why_exact = Some(n.why_exact())),
+                }
                 return Ok(Settled::Exact(Box::new((spot, info))));
             }
             Err(why) => n.refused = Some(why),
@@ -1132,14 +1151,12 @@ mod narrow_tests {
         for (board, says) in [(river, "Use method \"exact\""), (turn, "Use method \"exact\""), (flop, "slow from a flop")] {
             let n = measure("KK", board, &["AK,88", "KQ,66"]);
             assert!(n.over() && n.text().contains(says) && n.text().contains("11 %"), "{board}: {} {}", n.share, n.text());
-            let mut used = json!({"method": "marginal"});
-            n.report(&mut used);
-            assert!(used["warning"].is_string() && used["exploitability"].is_string());
+            let doubt = n.doubt();
+            assert!(doubt.warning.is_some() && doubt.exploitability.is_some());
         }
         let wide = measure("22-66,A2o-A9o,K2o-KJo,Q2o-QTo,J2o-J9o,T2o-T8o,92o-97o,82o-86o,72o-76o,62o-65o", river, &["22+,A2s+,KTs+,ATo+", "22-JJ,A2s-AJs,K5s+,Q8s+,KTo+"]);
-        let mut used = json!({"method": "marginal"});
-        wide.report(&mut used);
-        assert!(!wide.over() && used.get("warning").is_none() && used["misdealt_share"].as_f64().unwrap() > 0.0, "{}", wide.share);
+        let doubt = wide.doubt();
+        assert!(!wide.over() && doubt.warning.is_none() && doubt.misdealt_share.unwrap() > 0.0, "{}", wide.share);
         let three = measure("KK", river, &["AK,88", "KQ,66", "JJ,TT"]);
         assert!(three.over() && three.text().contains("no exact method"), "{}", three.text());
     }

@@ -25,11 +25,10 @@ crates/theta-save/src/fingerprint.rs | 1 | module: a hand before the flop; its s
 crates/theta-save/src/inputs.rs | 17 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-save/src/lib.rs | 8 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-save/src/native.rs | 7 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
-crates/theta-study/src/postflop.rs | 1 | answer: an operation's answer is given a word
 crates/theta-study/src/report_file.rs | 1 | answer: an operation's answer is given a word
 crates/theta-study/src/spots.rs | 2 | cfr: the settings file beside Pio's .cfr
 crates/theta-study/src/spots/cfr_locks.rs | 2 | cfr: the settings file beside Pio's .cfr
 crates/theta-study/src/spots/cfr_tree.rs | 1 | cfr: the settings file beside Pio's .cfr
 crates/theta-study/src/spots/lock.rs | 1 | call: a nodelock's argument
 crates/theta-study/src/spots/saving.rs | 3 | cfr: the settings file beside Pio's .cfr
-crates/theta-study/src/spots/weight.rs | 4 | cfr and calls: the weight beside a .cfr, and a call's own arguments before they are read
+crates/theta-study/src/spots/weight.rs | 3 | cfr and calls: the weight beside a .cfr, and a call's own arguments before they are read

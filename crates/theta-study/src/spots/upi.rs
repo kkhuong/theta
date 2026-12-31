@@ -62,6 +62,12 @@ fn paid_now(spot: &mut Spot) -> Result<Option<Arc<icm::Payoffs>>, String> {
     }
 }
 
+#[derive(Serialize)]
+struct Reply {
+    command: String,
+    reply: String,
+}
+
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -69,7 +75,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
         Value::Array(items) => items.iter().map(|x| x.as_str().map(String::from).ok_or("commands: strings")).collect::<Result<_, _>>()?,
         _ => return Err("commands: a string or an array of strings".into()),
     };
-    let run = |e: &mut Engine, thetas: bool| -> Vec<Value> {
+    let run = |e: &mut Engine, thetas: bool| -> Vec<Reply> {
         let mut replies = Vec::new();
         for line in &lines {
             let t = line.trim();
@@ -80,7 +86,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 break;
             }
             let reply = guarded(t).and_then(|l| if thetas { e.raw_on_thetas(&l) } else { e.raw(&l) }).unwrap_or_else(|err| format!("ERROR: {err}\n"));
-            replies.push(json!({"command": t, "reply": reply}));
+            replies.push(Reply { command: t.into(), reply });
         }
         replies
     };
@@ -139,7 +145,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             }
         }
     };
-    let text: String = replies.iter().map(|r| r["reply"].as_str().unwrap_or("")).collect();
-    let errors = replies.iter().filter(|r| r["reply"].as_str().unwrap_or("").lines().any(|l| l.starts_with("ERROR"))).count();
+    let text: String = replies.iter().map(|r| r.reply.as_str()).collect();
+    let errors = replies.iter().filter(|r| r.reply.lines().any(|l| l.starts_with("ERROR"))).count();
     Ok(Output { json: json!({"replies": replies, "handle": handle, "errors": errors}), text })
 }

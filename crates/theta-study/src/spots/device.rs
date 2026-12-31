@@ -2,6 +2,7 @@
 //! (Moved out of spots.rs, 2026-12-19.)
 
 use theta_runtime::device::Wanted;
+use super::run::OnGpu;
 use super::{bunching, engine};
 use theta_postflop::bunching::BunchingMethod;
 use theta_postflop::support::{refusal, refusal_about, About, Ask, Payoff, Solver};
@@ -104,9 +105,9 @@ impl GpuNeed {
     }
 
     /// `estimate.gpu` (None: no GPU here, or none asked for).
-    pub(super) fn estimate(&self, held: u64, limit_mb: f64) -> Option<Value> {
+    pub(super) fn estimate(&self, held: u64, limit_mb: f64) -> Option<OnGpu> {
         let bytes = self.bytes + held;
-        (!self.kernel.is_empty()).then(|| serde_json::json!({"memory_bytes": bytes, "kernel": self.kernel, "fits_in_memory": bytes as f64 / 1e6 <= limit_mb}))
+        (!self.kernel.is_empty()).then(|| OnGpu { memory_bytes: bytes, kernel: self.kernel.to_string(), fits_in_memory: bytes as f64 / 1e6 <= limit_mb })
     }
 }
 

@@ -16,10 +16,21 @@
 
 use theta_runtime::control::{self, Control};
 use crate::Output;
-use serde::Deserialize;
+use crate::spots::action::{Action, Kind as Taking, Node, Rows, Worth};
+use crate::flop_report::{round, AfterCheck, Averages, ByDevice, ClassTaken, First, OfTheSpot, Played, Report, Row, RunDevice, TakenOnFlop, Texture, Why};
+use crate::named::Named;
+use crate::report_summary::InShort;
+use crate::spots::as_model::{Against, VillainModel};
+use crate::spots::exploit::{explain, WhyArgs, WhyLine};
+use crate::spots::faults::Skipped;
+use crate::spots::run::Estimate;
+use crate::spots::storage::Storage;
+use crate::spots::{node_at, NodeKind};
+use crate::worst_gain::Sides;
+use theta_runtime::device::Wanted;
+use serde::{Deserialize, Serialize};
 use theta_runtime::gains::Rule;
-use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
 use theta_runtime::registry::{self, Limits, Registry};
@@ -80,19 +91,6 @@ fn class_name(i: usize) -> String {
     theta_preflop::hands::class_name(theta_preflop::hands::combos().class[i] as usize)
 }
 
-fn f64s(v: &Value) -> Option<Vec<f64>> {
-    let a = v.as_array()?;
-    Some(a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect())
-}
-
-fn round(x: f64, d: i32) -> Value {
-    if !x.is_finite() {
-        return Value::Null;
-    }
-    let m = 10f64.powi(d);
-    json!((x * m).round() / m)
-}
-
 /// A range text as 1326 weights: combos ("AhKh:0.5,...") or HRC/Pio class notation.
 fn range_weights(text: &str) -> Result<Vec<f64>, String> {
     let explicit = text.split(',').any(|t| {
@@ -118,6 +116,25 @@ fn range_weights(text: &str) -> Result<Vec<f64>, String> {
     let r = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or_else(|| format!("not a range: \"{text}\""))?;
     let t = theta_preflop::hands::combos();
     Ok((0..N).map(|i| r[t.class[i] as usize] as f64).collect())
+}
+
+/// A part of a range, as an answer says it.
+#[derive(Serialize, Clone)]
+struct Part {
+    combos: Option<f64>,
+    share: Option<f64>,
+    equity: Option<f64>,
+    ev: Option<f64>,
+    /// Of the player to act (null: no hands).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    strategy: Option<Option<Vec<Option<f64>>>>,
+}
+
+impl Part {
+    /// How often it takes the action `k`.
+    fn takes(&self, k: usize) -> f64 {
+        self.strategy.iter().flatten().find_map(|s| s.get(k).copied().flatten()).unwrap_or(0.0)
+    }
 }
 
 /// Aggregates of a set of combos: weight, mean equity, mean EV, and the strategy (when given).
@@ -154,19 +171,14 @@ impl Acc {
             }
         }
     }
-    fn json(&self, total: f64, with_strategy: bool) -> Map<String, Value> {
-        let mut m = Map::new();
-        m.insert("combos".into(), round(self.w, 2));
-        m.insert("share".into(), round(if total > 0.0 { self.w / total } else { 0.0 }, 4));
-        m.insert("equity".into(), if self.eq_w > 0.0 { round(self.eq / self.eq_w, 4) } else { Value::Null });
-        m.insert("ev".into(), if self.ev_w > 0.0 { round(self.ev / self.ev_w, 3) } else { Value::Null });
-        if with_strategy {
-            m.insert(
-                "strategy".into(),
-                if self.w > 0.0 { json!(self.strat.iter().map(|x| round(x / self.w, 4)).collect::<Vec<_>>()) } else { Value::Null },
-            );
+    fn part(&self, total: f64, with_strategy: bool) -> Part {
+        Part {
+            combos: round(self.w, 2),
+            share: round(if total > 0.0 { self.w / total } else { 0.0 }, 4),
+            equity: round(self.eq / self.eq_w, 4).filter(|_| self.eq_w > 0.0),
+            ev: round(self.ev / self.ev_w, 3).filter(|_| self.ev_w > 0.0),
+            strategy: with_strategy.then(|| (self.w > 0.0).then(|| self.strat.iter().map(|x| round(x / self.w, 4)).collect())),
         }
-        m
     }
 }
 
@@ -205,7 +217,8 @@ pub fn hand_categories(args: &Value) -> Result<Output, String> {
     let a: CategoriesArgs = crate::parse(args)?;
     let board = board_arg(&a.board)?;
     let cats = categories::categorise_all(&board);
-    let mut out = json!({"board": board.iter().map(|&c| card_name(c)).collect::<String>(), "legend": legend()});
+    let name = board.iter().map(|&c| card_name(c)).collect::<String>();
+    let mut out = json!({"board": name, "legend": legend()});
     let mut text = String::new();
     if a.combos {
         out["combos"] = json!(cats
@@ -217,15 +230,32 @@ pub fn hand_categories(args: &Value) -> Result<Output, String> {
     if let Some(r) = &a.range {
         let w = range_weights(r)?;
         let b = breakdown(&cats, &w, None, None, None, None, 0);
-        text.push_str(&format!("{} on {}\n", r, out["board"].as_str().unwrap_or("")));
-        for row in b["made"].as_array().into_iter().flatten().chain(b["draws"].as_array().into_iter().flatten()) {
-            text.push_str(&format!("  {:<28} {:>7.1} combos {:>6.1}%\n", row["label"].as_str().unwrap_or(""), row["combos"].as_f64().unwrap_or(0.0), row["share"].as_f64().unwrap_or(0.0) * 100.0));
+        text.push_str(&format!("{r} on {name}\n"));
+        for row in b.made.iter().chain(&b.draws) {
+            text.push_str(&format!("  {:<28} {:>7.1} combos {:>6.1}%\n", row.label, row.part.combos.unwrap_or(0.0), row.part.share.unwrap_or(0.0) * 100.0));
         }
-        out["range"] = b;
+        out["range"] = json!(b);
     } else {
-        text = format!("{} combos categorised on {}", cats.iter().filter(|c| c.is_some()).count(), out["board"].as_str().unwrap_or(""));
+        text = format!("{} combos categorised on {name}", cats.iter().filter(|c| c.is_some()).count());
     }
     Ok(Output { json: out, text })
+}
+
+/// A category of hands in a range.
+#[derive(Serialize)]
+struct Kind {
+    #[serde(flatten)]
+    part: Part,
+    name: &'static str,
+    label: &'static str,
+}
+
+#[derive(Serialize)]
+struct Breakdown {
+    combos: Option<f64>,
+    made: Vec<Kind>,
+    draws: Vec<Kind>,
+    groups: Vec<Kind>,
 }
 
 /// Breakdown of a range by made category, draw and coarse group (the categories with weight).
@@ -237,7 +267,7 @@ fn breakdown(
     ev: Option<&[f64]>,
     strat: Option<&[Vec<f64>]>,
     actions: usize,
-) -> Value {
+) -> Breakdown {
     let mut made = vec![Acc::new(actions); MADE.len()];
     let mut draws = vec![Acc::new(actions); DRAWS.len()];
     let mut groups = vec![Acc::new(actions); GROUPS.len()];
@@ -259,24 +289,19 @@ fn breakdown(
             }
         }
     }
-    let rows = |accs: &[Acc], names: &[&str], labels: &[&str], keep_empty: bool| -> Vec<Value> {
+    let rows = |accs: &[Acc], names: &[&'static str], labels: &[&'static str], keep_empty: bool| -> Vec<Kind> {
         accs.iter()
             .enumerate()
             .filter(|(_, a)| keep_empty || a.w > 0.0)
-            .map(|(k, a)| {
-                let mut m = a.json(total, strat.is_some());
-                m.insert("name".into(), json!(names[k]));
-                m.insert("label".into(), json!(labels[k]));
-                Value::Object(m)
-            })
+            .map(|(k, a)| Kind { part: a.part(total, strat.is_some()), name: names[k], label: labels[k] })
             .collect()
     };
-    json!({
-        "combos": round(total, 2),
-        "made": rows(&made[..18], &MADE[..18], &MADE_LABELS[..18], false),
-        "draws": rows(&draws, &DRAWS, &DRAW_LABELS, false),
-        "groups": rows(&groups, &GROUPS, &GROUPS, true),
-    })
+    Breakdown {
+        combos: round(total, 2),
+        made: rows(&made[..18], &MADE[..18], &MADE_LABELS[..18], false),
+        draws: rows(&draws, &DRAWS, &DRAW_LABELS, false),
+        groups: rows(&groups, &GROUPS, &GROUPS, true),
+    }
 }
 
 // ---------------------------------------------------------------- postflop_study
@@ -322,12 +347,9 @@ struct Side {
     dealt: Vec<f64>,
 }
 
-fn side_of(p: &Value) -> Side {
-    let range = f64s(&p["range"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![0.0; N]);
-    let eq = f64s(&p["hand_equity"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![f64::NAN; N]);
-    let ev = f64s(&p["hand_ev"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![f64::NAN; N]);
-    let dealt = f64s(&p["hand_ev_weight"]).filter(|r| r.len() == N).unwrap_or_else(|| range.clone());
-    Side { range, eq, ev, dealt }
+fn side_of(r: &Rows) -> Side {
+    let or_none = |v: &Option<Vec<f64>>| v.clone().unwrap_or_else(|| vec![f64::NAN; N]);
+    Side { range: r.range.clone(), eq: or_none(&r.equity), ev: or_none(&r.ev), dealt: r.dealt.clone() }
 }
 
 fn bucket_names(th: &[f64]) -> Vec<(String, f64, f64)> {
@@ -349,44 +371,57 @@ fn bucket_names(th: &[f64]) -> Vec<(String, f64, f64)> {
     out
 }
 
-/// Everything study needs from `postflop_node` (with every hand).
-pub struct NodeData {
-    pub node: Value,
-    pub board: Vec<u8>,
+/// A node with every hand of the player to act.
+struct NodeData {
+    /// The spot's name.
+    handle: String,
+    node: Node,
+    board_name: String,
+    board: Vec<u8>,
     /// Per action: 1326 frequencies of the player to act (decision nodes).
-    pub strategy: Vec<Vec<f64>>,
+    strategy: Vec<Vec<f64>>,
     /// Per action: 1326 EVs after the action.
-    pub action_ev: Vec<Vec<f64>>,
+    action_ev: Vec<Vec<f64>>,
 }
 
-pub fn node_data(handle: &Option<String>, file: &Option<String>, line: &str) -> Result<NodeData, String> {
-    let mut args = json!({"line": line, "hands": true});
-    if let Some(h) = handle {
-        args["handle"] = json!(h);
-    }
-    if let Some(f) = file {
-        args["file"] = json!(f);
-    }
-    let node = crate::spots::node(&args)?.json;
-    if node["type"] == "end" {
+fn node_data(handle: &Option<String>, file: &Option<String>, line: &str) -> Result<NodeData, String> {
+    let (handle, node) = node_at(handle, file, line, true)?;
+    let (NodeKind::Decision { board: board_name, .. } | NodeKind::Chance { board: board_name }) = node.kind.clone() else {
         return Err("the hand ends at this node: pick a decision or a card".into());
-    }
-    let board = board_arg(node["board"].as_str().unwrap_or(""))?;
-    let nact = node["actions"].as_array().map_or(0, |a| a.len());
-    let mut strategy = vec![vec![0.0; N]; nact];
-    let mut action_ev = vec![vec![f64::NAN; N]; nact];
-    for x in node["hands"].as_array().into_iter().flatten() {
-        let Some(i) = x["hand"].as_str().and_then(combo_of_name) else { continue };
-        for k in 0..nact {
-            strategy[k][i] = x["strategy"][k].as_f64().unwrap_or(0.0);
-            action_ev[k][i] = x["action_ev"][k].as_f64().unwrap_or(f64::NAN);
+    };
+    let board = board_arg(&board_name)?;
+    let mut strategy = vec![vec![0.0; N]; node.actions.len()];
+    let mut action_ev = vec![vec![f64::NAN; N]; node.actions.len()];
+    for x in &node.hands {
+        for k in 0..node.actions.len() {
+            (strategy[k][x.at], action_ev[k][x.at]) = (x.strategy[k], x.action_ev[k]);
         }
     }
-    Ok(NodeData { node, board, strategy, action_ev })
+    Ok(NodeData { handle, node, board_name, board, strategy, action_ev })
 }
 
-fn is_aggressive(a: &Value) -> bool {
-    matches!(a["action"].as_str(), Some("bet" | "raise"))
+const PLAYERS: [&str; 2] = ["OOP", "IP"];
+
+/// The hands of a range by their equity.
+#[derive(Serialize)]
+struct Bucket {
+    #[serde(flatten)]
+    part: Part,
+    name: String,
+    lo: f64,
+    hi: f64,
+}
+
+#[derive(Serialize)]
+struct Player {
+    #[serde(flatten)]
+    all: Part,
+    values: Worth,
+    nut_share: Option<f64>,
+    buckets: Vec<Bucket>,
+    categories: Breakdown,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    curve: Option<Vec<Value>>,
 }
 
 pub fn study(args: &Value) -> Result<Output, String> {
@@ -402,14 +437,15 @@ pub fn study(args: &Value) -> Result<Output, String> {
     let d = node_data(&a.handle, &a.file, &a.line)?;
     let n = &d.node;
     let cats = categories::categorise_all(&d.board);
-    let decision = n["type"] == "decision";
-    let actor = if decision { if n["player"] == "OOP" { Some(0) } else { Some(1) } } else { None };
-    let actions: Vec<Value> = n["actions"].as_array().cloned().unwrap_or_default();
-    let nact = actions.len();
-    let sides = [side_of(&n["players"]["oop"]), side_of(&n["players"]["ip"])];
+    let (actor, pot) = match n.kind {
+        NodeKind::Decision { player, pot, invested, .. } => (Some(player), Some(pot + invested[0] + invested[1])),
+        _ => (None, None),
+    };
+    let nact = n.actions.len();
+    let sides = n.rows.each_ref().map(side_of);
     let buckets = bucket_names(&th);
 
-    let mut players = Map::new();
+    let mut players: Vec<Player> = vec![];
     let mut summary_eq = [f64::NAN; 2];
     let mut nut_share = [0.0; 2];
     let mut strong_share = [0.0; 2];
@@ -443,44 +479,27 @@ pub fn study(args: &Value) -> Result<Output, String> {
             strong_share[who] /= total;
         }
         summary_eq[who] = if all.eq_w > 0.0 { all.eq / all.eq_w } else { f64::NAN };
-        let mut p = all.json(total, mine);
+        let mut p = all.part(total, mine);
         // This node's range EV / EQ / EQR as postflop_node reports them (reach x matchups; EQR on GTO Wizard's pot,
         // none at a card): a summary reads them from here, so a card (chance) node shows its own values, never the
         // decision before it (2026-12-17 audit: the turn card showed the flop decision's EV).
-        if let Some(v) = n["players"][if who == 0 { "oop" } else { "ip" }].get("values") {
-            // The range's own EQ and EV are these too: a mean over its combos alone forgets how many of the other range's hands
-            // each one meets, and the two players' equities did not add up to 100 % (2026-12-26).
-            if let Some(eq) = v["eq"].as_f64() {
-                summary_eq[who] = eq;
-                p.insert("equity".into(), round(eq, 4));
-            }
-            if let Some(ev) = v["ev"].as_f64() {
-                p.insert("ev".into(), round(ev, 3));
-            }
-            p.insert("values".into(), v.clone());
+        // The range's own EQ and EV are these too: a mean over its combos alone forgets how many of the other range's hands
+        // each one meets, and the two players' equities did not add up to 100 % (2026-12-26).
+        let values = n.values[who].clone();
+        if let Some(eq) = values.eq {
+            summary_eq[who] = eq;
+            p.equity = round(eq, 4);
         }
-        p.insert("nut_share".into(), round(nut_share[who], 4));
-        p.insert(
-            "buckets".into(),
-            json!(bucket_acc
-                .iter()
-                .zip(&buckets)
-                .map(|(acc, (label, lo, hi))| {
-                    let mut m = acc.json(total, mine);
-                    m.insert("name".into(), json!(label));
-                    m.insert("lo".into(), json!(lo));
-                    m.insert("hi".into(), json!(hi));
-                    Value::Object(m)
-                })
-                .collect::<Vec<_>>()),
-        );
-        p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.dealt), Some(&s.eq), Some(&s.ev), strat, nact));
-        if a.curve {
+        if let Some(ev) = values.ev {
+            p.ev = round(ev, 3);
+        }
+        let categories = breakdown(&cats, &s.range, Some(&s.dealt), Some(&s.eq), Some(&s.ev), strat, nact);
+        let curve = a.curve.then(|| {
             // (A hand without an equity last: a NaN is the greatest in total_cmp's order.)
             let by = |x: f64| if x.is_finite() { x } else { f64::NEG_INFINITY };
             points.sort_by(|x, y| by(y.2).total_cmp(&by(x.2)));
             let mut cum = 0.0;
-            let curve: Vec<Value> = points
+            points
                 .iter()
                 .map(|&(i, w, e, v)| {
                     let x = if total > 0.0 { (cum + w / 2.0) / total } else { 0.0 };
@@ -489,13 +508,13 @@ pub fn study(args: &Value) -> Result<Output, String> {
                     json!({"hand": combo_name(i), "class": class_name(i), "weight": round(w, 4), "x": round(x, 5),
                            "equity": round(e, 4), "ev": round(v, 3), "made": c.made_name(), "draws": c.draw_names()})
                 })
-                .collect();
-            p.insert("curve".into(), json!(curve));
-        }
-        players.insert(if who == 0 { "oop".into() } else { "ip".into() }, Value::Object(p));
+                .collect()
+        });
+        let buckets = bucket_acc.iter().zip(&buckets).map(|(acc, (name, lo, hi))| Bucket { part: acc.part(total, mine), name: name.clone(), lo: *lo, hi: *hi }).collect();
+        players.push(Player { all: p, values, nut_share: round(nut_share[who], 4), buckets, categories, curve });
     }
 
-    let names = ["OOP", "IP"];
+    let names = PLAYERS;
     let mut sentences: Vec<String> = Vec::new();
     if summary_eq.iter().all(|x| x.is_finite()) {
         let (lead, diff) = if summary_eq[0] >= summary_eq[1] { (0, summary_eq[0] - summary_eq[1]) } else { (1, summary_eq[1] - summary_eq[0]) };
@@ -526,13 +545,13 @@ pub fn study(args: &Value) -> Result<Output, String> {
         let s = &sides[p];
         let total: f64 = (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i]).sum();
         let freq = |k: usize| -> f64 { (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i] * d.strategy[k][i]).sum::<f64>() / total.max(1e-12) };
-        let parts: Vec<String> = actions.iter().enumerate().filter(|(k, _)| freq(*k) >= crate::tolerances::WORTH_SAYING).map(|(k, x)| format!("{} {:.0}%", x["label"].as_str().unwrap_or("?"), freq(k) * 100.0)).collect();
+        let parts: Vec<String> = n.actions.iter().enumerate().filter(|(k, _)| freq(*k) >= crate::tolerances::WORTH_SAYING).map(|(k, x)| format!("{} {:.0}%", x.action.label, freq(k) * 100.0)).collect();
         sentences.push(format!("{} plays: {}.", names[p], parts.join(", ")));
-        let pl = &players[if p == 0 { "oop" } else { "ip" }];
+        let pl = &players[p];
         // The made-hand categories with at least 3% of the range, with the share of each that does `f`.
-        let by_made = |f: &dyn Fn(&Value) -> f64| -> Vec<(String, f64)> {
-            let made = pl["categories"]["made"].as_array().cloned().unwrap_or_default();
-            let mut rows: Vec<(String, f64)> = made.iter().filter(|r| r["share"].as_f64().unwrap_or(0.0) >= 0.03).map(|r| (r["label"].as_str().unwrap_or("").to_string(), f(r))).collect();
+        let by_made = |f: &dyn Fn(&Part) -> f64| -> Vec<(String, f64)> {
+            let made = pl.categories.made.iter().filter(|r| r.part.share.unwrap_or(0.0) >= 0.03);
+            let mut rows: Vec<(String, f64)> = made.map(|r| (r.label.to_string(), f(&r.part))).collect();
             rows.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap());
             rows
         };
@@ -543,10 +562,10 @@ pub fn study(args: &Value) -> Result<Output, String> {
             let low: Vec<String> = rows.iter().rev().take(k).map(|(l, f)| format!("{} {:.0}%", l.to_lowercase(), f * 100.0)).collect();
             (top.join(", "), low.join(", "))
         };
-        let aggr: Vec<usize> = (0..nact).filter(|&k| is_aggressive(&actions[k])).collect();
-        if let Some(fold) = actions.iter().position(|x| x["action"] == "fold").filter(|&k| freq(k) >= crate::tolerances::WORTH_SAYING && freq(k) <= 1.0 - crate::tolerances::WORTH_SAYING) {
+        let aggr: Vec<usize> = (0..nact).filter(|&k| matches!(n.actions[k].action.action, Taking::Bet | Taking::Raise)).collect();
+        if let Some(fold) = n.actions.iter().position(|x| x.action.action == Taking::Fold).filter(|&k| freq(k) >= crate::tolerances::WORTH_SAYING && freq(k) <= 1.0 - crate::tolerances::WORTH_SAYING) {
             // Facing a bet: which hands go on (call or raise) and which fold.
-            let rows = by_made(&|r: &Value| 1.0 - r["strategy"][fold].as_f64().unwrap_or(0.0));
+            let rows = by_made(&|r: &Part| 1.0 - r.takes(fold));
             if rows.len() >= 2 {
                 let (top, low) = most_least(&rows);
                 sentences.push(format!("Continues (calls or raises) most with {top}; least with {low}."));
@@ -555,14 +574,14 @@ pub fn study(args: &Value) -> Result<Output, String> {
         // Bets and raises the player (almost) never makes say nothing: no "most aggressive with ... 0%" (2026-12-17
         // audit: a call/fold node whose all-in raise is never used).
         if freq_sum(&aggr, &freq) >= crate::tolerances::WORTH_SAYING {
-            let bet_in = |row: &Value| -> f64 { aggr.iter().map(|&k| row["strategy"][k].as_f64().unwrap_or(0.0)).sum() };
-            let bk = pl["buckets"].as_array().cloned().unwrap_or_default();
+            let bet_in = |row: &Part| -> f64 { aggr.iter().map(|&k| row.takes(k)).sum() };
+            let bk: Vec<&Part> = pl.buckets.iter().map(|b| &b.part).collect();
             if bk.len() >= 3 {
-                let first = bet_in(&bk[0]);
-                let last = bet_in(&bk[bk.len() - 1]);
-                let middle: Vec<f64> = bk[1..bk.len() - 1].iter().filter(|b| b["combos"].as_f64().unwrap_or(0.0) > 0.0).map(bet_in).collect();
+                let first = bet_in(bk[0]);
+                let last = bet_in(bk[bk.len() - 1]);
+                let middle: Vec<f64> = bk[1..bk.len() - 1].iter().filter(|b| b.combos > Some(0.0)).map(|b| bet_in(b)).collect();
                 let mid = middle.iter().copied().fold(f64::INFINITY, f64::min);
-                let verb = if actions.iter().any(|a| a["action"] == "raise") { "raises" } else { "bets" };
+                let verb = if n.actions.iter().any(|a| a.action.action == Taking::Raise) { "raises" } else { "bets" };
                 if mid.is_finite() && last > mid + 0.1 && first > mid + 0.1 {
                     sentences.push(format!(
                         "Polarised: {} {verb} {:.0}% of its strongest hands and {:.0}% of its weakest, the middle only {:.0}%.",
@@ -580,20 +599,27 @@ pub fn study(args: &Value) -> Result<Output, String> {
                 let (top, low) = most_least(&rows);
                 sentences.push(format!("Most aggressive with {top}; least with {low}."));
             }
-            let draws = pl["categories"]["draws"].as_array().cloned().unwrap_or_default();
-            if let Some(fd) = draws.iter().find(|r| r["name"] == "flush_draw" && r["share"].as_f64().unwrap_or(0.0) >= 0.02) {
-                sentences.push(format!("Flush draws ({:.0}% of the range) are aggressive {:.0}% of the time.", fd["share"].as_f64().unwrap_or(0.0) * 100.0, bet_in(fd) * 100.0));
+            let flush = pl.categories.draws.iter().find(|r| r.name == "flush_draw");
+            if let Some((fd, share)) = flush.and_then(|r| Some((&r.part, r.part.share.filter(|x| *x >= 0.02)?))) {
+                sentences.push(format!("Flush draws ({:.0}% of the range) are aggressive {:.0}% of the time.", share * 100.0, bet_in(fd) * 100.0));
             }
         }
     }
 
-    let mut out = json!({
-        "handle": n["handle"], "path": n["path"], "line": n["line"], "type": n["type"], "board": n["board"],
-        "player": if decision { n["player"].clone() } else { Value::Null },
-        "pot": n["pot"], "ev_units": n["ev_units"],
-        "actions": actions.iter().map(|x| json!({"label": x["label"], "token": x["token"], "action": x["action"], "frequency": x["frequency"], "ev": x["ev"]})).collect::<Vec<_>>(),
+    let mut text = format!("{} {}\n", d.board_name, n.path);
+    sentences.iter().for_each(|line| text.push_str(&format!("- {line}\n")));
+    for (who, p) in PLAYERS.iter().zip(&players) {
+        text.push_str(&format!("{who} buckets:"));
+        p.buckets.iter().for_each(|b| text.push_str(&format!("  {} {:.1}%", b.name, b.part.share.unwrap_or(0.0) * 100.0)));
+        text.push('\n');
+    }
+    let json = json!({
+        "handle": d.handle, "path": n.path, "line": n.line, "type": n.kind.name(), "board": d.board_name,
+        "player": actor.map(|p| PLAYERS[p]),
+        "pot": pot, "ev_units": n.ev_units,
+        "actions": n.actions.iter().map(|x| json!({"label": x.action.label, "token": x.action.token, "action": x.action.action, "frequency": x.frequency, "ev": x.ev})).collect::<Vec<_>>(),
         "buckets": buckets.iter().map(|(l, lo, hi)| json!({"name": l, "lo": lo, "hi": hi})).collect::<Vec<_>>(),
-        "players": players,
+        "players": {"oop": players[0], "ip": players[1]},
         "advantage": {
             "equity": {"oop": round(summary_eq[0], 4), "ip": round(summary_eq[1], 4)},
             "nut_share": {"oop": round(nut_share[0], 4), "ip": round(nut_share[1], 4)},
@@ -603,31 +629,11 @@ pub fn study(args: &Value) -> Result<Output, String> {
         "legend": legend(),
         "summary": sentences,
     });
-    if !a.curve {
-        out.as_object_mut().unwrap().remove("curve");
-    }
-    let text = sentences_text(&out);
-    Ok(Output { json: out, text })
+    Ok(Output { json, text })
 }
 
 fn freq_sum(aggr: &[usize], freq: &dyn Fn(usize) -> f64) -> f64 {
     aggr.iter().map(|&k| freq(k)).sum()
-}
-
-fn sentences_text(out: &Value) -> String {
-    let mut s = format!("{} {}\n", out["board"].as_str().unwrap_or(""), out["path"].as_str().unwrap_or(""));
-    for line in out["summary"].as_array().into_iter().flatten() {
-        s.push_str(&format!("- {}\n", line.as_str().unwrap_or("")));
-    }
-    for who in ["oop", "ip"] {
-        let p = &out["players"][who];
-        s.push_str(&format!("{} buckets:", who.to_uppercase()));
-        for b in p["buckets"].as_array().into_iter().flatten() {
-            s.push_str(&format!("  {} {:.1}%", b["name"].as_str().unwrap_or(""), b["share"].as_f64().unwrap_or(0.0) * 100.0));
-        }
-        s.push('\n');
-    }
-    s
 }
 
 // ---------------------------------------------------------------- postflop_quiz
@@ -667,7 +673,7 @@ pub fn quiz_schema() -> Value {
 /// "good" (played 25%+), "ok" (5-25%), "close" (rare but costs < 1% of the pot), "mistake").
 /// `fixed`: the decision is nodelocked, or its player plays as a model. Its mix is what was typed in, not an answer: the EV
 /// alone judges ("best", "close", "mistake"). The same rules as the app's trainer.js.
-fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) -> Value {
+fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) -> Grade {
     let best = (0..evs.len()).filter(|&k| evs[k].is_finite()).max_by(|&x, &y| evs[x].partial_cmp(&evs[y]).unwrap()).unwrap_or(0);
     let mix_ev: f64 = strategy.iter().zip(evs).filter(|(_, e)| e.is_finite()).map(|(s, e)| s * e).sum();
     let loss = if evs[chosen].is_finite() && evs[best].is_finite() { (evs[best] - evs[chosen]).max(0.0) } else { 0.0 };
@@ -684,32 +690,40 @@ fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) ->
     } else {
         "mistake"
     };
-    json!({"chosen": chosen, "frequency": round(f, 4), "best": best, "ev_loss": round(loss, 3),
-           "ev_loss_pct_pot": if pot > 0.0 { round(loss / pot * 100.0, 2) } else { Value::Null },
-           "mix_ev": round(mix_ev, 3), "verdict": verdict})
+    Grade {
+        chosen, frequency: round(f, 4), best, ev_loss: round(loss, 3), ev_loss_pct_pot: round(loss / pot * 100.0, 2).filter(|_| pot > 0.0), mix_ev: round(mix_ev, 3), verdict,
+    }
 }
 
-fn action_index(actions: &[Value], v: &Value) -> Result<usize, String> {
+#[derive(Serialize)]
+struct Grade {
+    chosen: usize,
+    frequency: Option<f64>,
+    best: usize,
+    ev_loss: Option<f64>,
+    ev_loss_pct_pot: Option<f64>,
+    mix_ev: Option<f64>,
+    verdict: &'static str,
+}
+
+fn action_index(actions: &[Action], v: &Value) -> Result<usize, String> {
     if let Some(i) = v.as_u64() {
         return if (i as usize) < actions.len() { Ok(i as usize) } else { Err(format!("action {i}: the node has {} actions", actions.len())) };
     }
     let s = v.as_str().ok_or("action: an index, a label or a token")?.trim().to_lowercase();
     actions
         .iter()
-        .position(|a| a["label"].as_str().is_some_and(|l| l.to_lowercase() == s) || a["token"].as_str().is_some_and(|t| t.to_lowercase() == s))
-        .or_else(|| actions.iter().position(|a| a["action"].as_str() == Some(s.as_str())))
-        .ok_or_else(|| format!("no action \"{s}\" here; the actions: {}", actions.iter().filter_map(|a| a["label"].as_str()).collect::<Vec<_>>().join(", ")))
+        .position(|a| a.label.to_lowercase() == s || a.token.to_lowercase() == s)
+        .or_else(|| actions.iter().position(|a| json!(a.action) == s.as_str()))
+        .ok_or_else(|| format!("no action \"{s}\" here; the actions: {}", actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>().join(", ")))
 }
 
 pub fn quiz(args: &Value) -> Result<Output, String> {
     let a: QuizArgs = crate::parse(args)?;
     let d = node_data(&a.handle, &a.file, &a.line)?;
     let n = &d.node;
-    if n["type"] != "decision" {
-        return Err("the quiz needs a decision node".into());
-    }
-    let p = if n["player"] == "OOP" { "oop" } else { "ip" };
-    let side = side_of(&n["players"][p]);
+    let NodeKind::Decision { player: p, pot, invested, .. } = n.kind else { return Err("the quiz needs a decision node".into()) };
+    let side = side_of(&n.rows[p]);
     let board = d.board.iter().fold(0u64, |s, &c| s | 1u64 << c);
     let t = theta_preflop::hands::combos();
     let live: Vec<usize> = (0..N).filter(|&i| side.range[i] > 0.0 && t.cards[i] & board == 0).collect();
@@ -720,7 +734,7 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
         Some(h) => {
             let i = combo_of_name(h.trim()).ok_or_else(|| format!("not a hand: \"{h}\""))?;
             if !live.contains(&i) {
-                return Err(format!("{h} is not in the range of {} here", p.to_uppercase()));
+                return Err(format!("{h} is not in the range of {} here", PLAYERS[p]));
             }
             i
         }
@@ -745,40 +759,40 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
             pick
         }
     };
-    let actions: Vec<Value> = n["actions"].as_array().cloned().unwrap_or_default();
+    let actions: Vec<Action> = n.actions.iter().map(|x| x.action.clone()).collect();
+    let labels: Vec<&str> = actions.iter().map(|x| x.label.as_str()).collect();
     let cat = categories::categorise(&d.board, (t.high[i], t.low[i]));
     let mut out = json!({
-        "handle": n["handle"], "path": n["path"], "board": n["board"], "player": n["player"], "pot": n["pot"],
+        "handle": d.handle, "path": n.path, "board": d.board_name, "player": PLAYERS[p], "pot": pot + invested[0] + invested[1],
         "hand": combo_name(i), "class": class_name(i), "made": cat.made_name(), "draws": cat.draw_names(),
         "equity": round(side.eq[i], 4),
-        "actions": actions.iter().map(|x| x["label"].clone()).collect::<Vec<_>>(),
+        "actions": labels,
     });
-    let mut text = format!("{} on {}: {} ({}). Actions: {}", n["player"].as_str().unwrap_or(""), n["board"].as_str().unwrap_or(""), combo_name(i), cat.made_name(), out["actions"].as_array().unwrap().iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "));
+    let mut text = format!("{} on {}: {} ({}). Actions: {}", PLAYERS[p], d.board_name, combo_name(i), cat.made_name(), labels.join(", "));
     if let Some(v) = &a.action {
         let k = action_index(&actions, v)?;
         let strategy: Vec<f64> = d.strategy.iter().map(|r| r[i]).collect();
         let mut evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
         // An action the solve never plays has no EV of its own: a mistake was graded "close", at no loss (until 2026-12-26).
-        if let (true, Some(h), Some(path)) = (evs.iter().any(|x| x.is_nan()), n["handle"].as_str(), n["path"].as_str()) {
-            evs = crate::spots::best_values(h, path, &combo_name(i))?;
+        if evs.iter().any(|x| x.is_nan()) {
+            evs = crate::spots::best_values(&d.handle, &n.path, &combo_name(i))?;
         }
         // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
         // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
-        let modelled = n["handle"].as_str().and_then(crate::spots::as_model::player).is_some_and(|m| (m == 0) == (p == "oop"));
-        let fixed = n["locked"] == json!(true) || modelled;
-        let g = grade(&strategy, &evs, k, n["pot_value"].as_f64().or_else(|| n["pot"].as_f64()).unwrap_or(0.0), fixed);
+        let fixed = n.locked || crate::spots::as_model::player(&d.handle) == Some(p);
+        let g = grade(&strategy, &evs, k, n.pot_value, fixed);
         text = format!(
             "{}\nYou: {} -> {} (solver plays it {:.0}%, EV loss {:.2}). Solver: {}",
             text,
-            actions[k]["label"].as_str().unwrap_or(""),
-            g["verdict"].as_str().unwrap_or(""),
+            labels[k],
+            g.verdict,
             strategy[k] * 100.0,
-            g["ev_loss"].as_f64().unwrap_or(0.0),
-            actions.iter().enumerate().map(|(j, x)| format!("{} {:.0}% (EV {:.2})", x["label"].as_str().unwrap_or(""), strategy[j] * 100.0, evs[j])).collect::<Vec<_>>().join(", ")
+            g.ev_loss.unwrap_or(0.0),
+            labels.iter().enumerate().map(|(j, x)| format!("{x} {:.0}% (EV {:.2})", strategy[j] * 100.0, evs[j])).collect::<Vec<_>>().join(", ")
         );
         out["strategy"] = json!(strategy.iter().map(|x| round(*x, 4)).collect::<Vec<_>>());
         out["action_ev"] = json!(evs.iter().map(|x| round(*x, 3)).collect::<Vec<_>>());
-        out["grade"] = g;
+        out["grade"] = json!(g);
         if fixed {
             out["note"] = json!("this decision is nodelocked or played as a model: the choice is graded by its EV loss alone, not by the mix");
         }
@@ -805,7 +819,7 @@ pub const FLOPS44: [(&str, u32); 44] = [
 const QUICK: [&str; 13] = ["AcTd6h", "AcTc6d", "Kc9d5h", "Qc8d6c", "Jc7d6h", "Tc7c2d", "8c5c4d", "9c5d5h", "AcKdKh", "Kc9c5c", "KcJdTh", "Tc8c7d", "Ac5d4h"];
 
 /// Texture of a flop: high card, pairing, suits, connectedness.
-pub fn texture(board: &[u8]) -> Value {
+pub fn texture(board: &[u8]) -> Texture {
     let mut ranks: Vec<u8> = board.iter().map(|c| c / 4).collect();
     ranks.sort_unstable_by(|a, b| b.cmp(a));
     let mut distinct = ranks.clone();
@@ -839,7 +853,7 @@ pub fn texture(board: &[u8]) -> Value {
             let m = ((mask & 0x1FFF) << 1) | (mask >> 13 & 1);
             (m & w).count_ones() == 3
         });
-    json!({"high": high, "pairing": pairing, "suits": suit, "connected": connected})
+    Texture { high: high.into(), pairing: pairing.into(), suits: suit.into(), connected }
 }
 
 #[derive(Deserialize)]
@@ -926,7 +940,7 @@ pub fn report_schema() -> Value {
     })
 }
 
-type Reports = Registry<String, Value>;
+type Reports = Registry<String, Report>;
 
 /// Finished reports by their question (the resource manager's registry `study.reports`): the
 /// `THETA_REPORT_CACHE` (default 64) used last, within `THETA_REPORT_CACHE_MB` (default 256) of JSON.
@@ -974,34 +988,6 @@ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
     Ok(list)
 }
 
-/// Frequencies of a decision's actions, keyed for aggregation: "check", "bet 33", "all-in" ...
-fn action_freqs(node: &Value) -> Vec<(String, String, f64, f64)> {
-    node["actions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|a| {
-            let key = match (a["action"].as_str(), a["allin"].as_bool()) {
-                (_, Some(true)) => "allin".to_string(),
-                (Some("bet"), _) => format!("bet {:.0}", a["pct_pot"].as_f64().unwrap_or(0.0)),
-                (Some("raise"), _) => format!("raise {:.0}", a["pct_pot"].as_f64().unwrap_or(0.0)),
-                (Some(x), _) => x.to_string(),
-                _ => "?".into(),
-            };
-            let label = match key.as_str() {
-                "allin" => "All-in".to_string(),
-                k if k.starts_with("bet ") => format!("Bet {}%", &k[4..]),
-                k if k.starts_with("raise ") => format!("Raise {}%", &k[6..]),
-                k => {
-                    let mut c = k.chars();
-                    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-                }
-            };
-            (key, label, a["frequency"].as_f64().unwrap_or(0.0), a["ev"].as_f64().unwrap_or(f64::NAN))
-        })
-        .collect()
-}
-
 /// A report's accuracy where the call names none (% of the pot).
 pub const REPORT_ACCURACY_PCT: f64 = 1.5;
 
@@ -1016,8 +1002,9 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
     // Each flop stops at the target only once its first decisions have settled (crate::settle), so the cap is
     // only a safety net: REPORT_SETTLE_MAX_ITERATIONS iterations and REPORT_FLOP_SECONDS seconds a flop. Without the
     // check, the old fixed 300.
-    m.entry("settle").or_insert(json!(true));
-    let settling = m.get("settle").is_some_and(|v| v != &json!(false) && !v.is_null());
+    const SETTLE: &str = "settle";
+    m.entry(SETTLE).or_insert(json!(true));
+    let settling = !matches!(m[SETTLE], Value::Null | Value::Bool(false));
     m.entry("max_iterations").or_insert(json!(if settling { REPORT_SETTLE_MAX_ITERATIONS } else { 300 }));
     if settling {
         m.entry("time_limit").or_insert(json!(REPORT_FLOP_SECONDS));
@@ -1027,6 +1014,11 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
     m.remove("save");
     m.remove("hands");
     Ok(s)
+}
+
+/// The spot a report solves on each flop.
+pub(crate) fn spot_of_a_report(args: &Value) -> Result<Value, String> {
+    report_spot(&crate::parse(args)?)
 }
 
 /// The spot a report solves (defaults and standard sizes applied) and how many flops it asks for:
@@ -1078,7 +1070,7 @@ fn report_spot(a: &ReportArgs) -> Result<Value, String> {
     apply_size_menu(&mut spot, size_menu(a)?)?;
     let lead = a.lead_raise.clone().unwrap_or_else(|| REPORT_LEAD_RAISE.to_string());
     if !lead.trim().is_empty() {
-        with_lead_raise(&mut spot["bets"], lead.trim());
+        with_lead_raise(spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({})), lead.trim());
     }
     // (Here already, so that the report says it.)
     crate::spots::min_bet::fill(&mut spot)?;
@@ -1094,14 +1086,33 @@ pub const REPORT_FLOP_SECONDS: f64 = 3600.0;
 /// c-bet; results/settled_root_2026-12-18), and a lead IP can answer only all-in is a block bet the tree cannot punish.
 pub const REPORT_LEAD_RAISE: &str = "55";
 
+/// The raises `player` has on the flop in the menus `bets`, by his own or by both players' list; None: the engine's default.
+pub(crate) fn flop_raise(bets: &Value, player: &str) -> Option<Value> {
+    let of = |menu: Option<&Value>| menu?.get(FLOP)?.get("raise").cloned();
+    of(bets.get(player)).or_else(|| of(Some(bets)))
+}
+
+/// `player`'s own flop menu in `bets`, put there as `otherwise` where he has none.
+pub(crate) fn flop_menu<'a>(bets: &'a mut Value, player: &str, otherwise: Value) -> &'a mut Value {
+    fn object(v: &mut Value, otherwise: Value) -> &mut Value {
+        if !v.is_object() {
+            *v = if otherwise.is_object() { otherwise } else { json!({}) };
+        }
+        v
+    }
+    object(&mut object(object(bets, Value::Null), Value::Null)[player], Value::Null);
+    object(&mut bets[player][FLOP], otherwise)
+}
+
+const FLOP: &str = "flop";
+
 /// Gives IP a sized first raise on the flop (`lead`, % of the pot after calling) where its flop raises have none,
 /// keeping its all-in and making later raises all-in. A spot whose IP raises have a size is left as it is.
 fn with_lead_raise(bets: &mut Value, lead: &str) {
-    let current = bets["ip"]["flop"].get("raise").or_else(|| bets["flop"].get("raise")).cloned();
-    let text = match &current {
+    let text = match flop_raise(bets, "ip") {
         // Not given: the engine's default raise (60 %) has a size.
         None => return,
-        Some(Value::String(t)) => t.clone(),
+        Some(Value::String(t)) => t,
         // A list by level: only touched when its first level has no size.
         Some(Value::Array(levels)) => {
             let first = levels.first().map(|x| x.to_string()).unwrap_or_default();
@@ -1118,22 +1129,32 @@ fn with_lead_raise(bets: &mut Value, lead: &str) {
     }
     let allin = first.to_ascii_lowercase().contains('a');
     let raise = if allin { format!("{lead},a | a") } else { format!("{lead} | a") };
-    if !bets.is_object() {
-        *bets = json!({});
-    }
-    if !bets["ip"].is_object() {
-        bets["ip"] = json!({});
-    }
-    if !bets["ip"]["flop"].is_object() {
-        bets["ip"]["flop"] = bets["flop"].clone();
-        if !bets["ip"]["flop"].is_object() {
-            bets["ip"]["flop"] = json!({});
-        }
-    }
-    bets["ip"]["flop"]["raise"] = json!(raise);
+    let both = bets[FLOP].clone();
+    flop_menu(bets, "ip", both)["raise"] = json!(raise);
 }
 
 pub fn report(args: &Value) -> Result<Output, String> {
+    let made = make(args)?;
+    Ok(match made {
+        Made::Estimate(out) => out,
+        Made::Report(r) => Output { text: r.text(), json: json!(r) },
+    })
+}
+
+/// [`report`], for who reads it.
+pub(crate) fn make_report(args: &Value) -> Result<Report, String> {
+    match make(args)? {
+        Made::Report(r) => Ok(*r),
+        Made::Estimate(_) => Err("the report was only estimated".into()),
+    }
+}
+
+enum Made {
+    Estimate(Output),
+    Report(Box<Report>),
+}
+
+fn make(args: &Value) -> Result<Made, String> {
     // The queue's too: a calibration in the background stops for it.
     let _solving = theta_runtime::tuning::solving();
     // The files the spot names are read once, for every flop and for the key below.
@@ -1159,52 +1180,46 @@ pub fn report(args: &Value) -> Result<Output, String> {
         s
     };
 
-    let model = a.villain_model.as_ref().filter(|v| !v.is_null());
+    let own = OfTheSpot::of(&spot)?;
+    let model = VillainModel::of(a.villain_model.as_ref())?;
+    let model = model.as_ref();
     if let Some(vm) = model {
-        check_model(vm, &spot)?;
+        check_model(vm, &own)?;
     }
     // The first solved flop's game by name, for the report's file.
     let in_words = std::sync::OnceLock::new();
-    let solve_spot = |args: &Value| crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(args));
+    let solve_spot = |args: &Value| crate::spots::with_storage_for(after_solve(model), || crate::spots::solve_and_read(args)).map(|x| x.0);
 
     if a.estimate_only {
         let mut s = solve_args(&flops[0].0, "study-report-estimate");
         s["estimate_only"] = json!(true);
-        let e = solve_spot(&s)?.json;
-        let est = &e["estimate"];
-        let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
+        let est = solve_spot(&s)?.estimate()?;
+        let per = est.est_seconds;
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
         let total = per * flops.len() as f64;
         let mut out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
-            "total_seconds": round(total, 0), "memory_bytes": est["memory_bytes"], "fits_in_memory": est["fits_in_memory"],
-            "threads": est["threads"], "cached": cache().contains(key.as_str()), "estimate": est});
-        let mut text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
+            "total_seconds": round(total, 0), "memory_bytes": est.memory_bytes, "fits_in_memory": est.fits_in_memory,
+            "threads": est.threads, "cached": cache().contains(key.as_str()), "estimate": est});
+        let mut text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est.memory_bytes as f64 / 1e6);
         if !skipped.is_empty() {
             out["skipped_flops"] = json!(skipped);
-            text.push_str(&crate::spots::faults::skipped_text(&out).map_or(String::new(), |t| format!("\n{t}")));
+            text.push_str(&crate::spots::faults::skipped_text(&skipped).map_or(String::new(), |t| format!("\n{t}")));
         }
-        return Ok(Output { json: out, text });
+        return Ok(Made::Estimate(Output { json: out, text }));
     }
     if !a.refresh {
-        if let Some(v) = cache().get(key.as_str()) {
-            let mut v = v;
-            v["cached"] = json!(true);
+        if let Some(r) = cache().get(key.as_str()) {
             // One answer serves whoever asked for prune and whoever did not (the key holds what runs): the warning is this call's.
-            match &unpruned {
-                Some(w) => v["prune_warning"] = json!(w),
-                None => drop(v.as_object_mut().and_then(|o| o.remove("prune_warning"))),
-            }
-            let text = report_text(&v);
-            return Ok(Output { json: v, text });
+            return Ok(Made::Report(Box::new(Report { cached: true, prune_warning: unpruned, ..r })));
         }
     }
 
     let outer = control::current();
     let cancel = outer.as_ref().map(|c| c.cancel.clone()).unwrap_or_default();
     let started = std::time::Instant::now();
-    let rows: Arc<Mutex<Vec<(usize, Value)>>> = Arc::default();
+    let rows: Arc<Mutex<Vec<(usize, Row)>>> = Arc::default();
     let n = flops.len();
-    let plan = batch_plan(&a, &flops, threads, &solve_args)?;
+    let plan = batch_plan(&a, model, &flops, threads, &solve_args)?;
     // Each worker's own settings on top of the flop's arguments: device, threads, memory limit.
     let worker_args = |mut s: Value, on_gpu: bool| -> Value {
         let w = if on_gpu { &plan.gpu } else { &plan.cpu };
@@ -1215,15 +1230,15 @@ pub fn report(args: &Value) -> Result<Output, String> {
     };
     let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     // One flop: Ok(Some(row)), Ok(None) when cancelled.
-    let solve_flop = |k: usize, on_gpu: bool| -> Result<Option<Value>, String> {
+    let solve_flop = |k: usize, on_gpu: bool| -> Result<Option<Row>, String> {
         let (flop, weight) = &flops[k];
         let progress = outer.as_ref().and_then(|c| c.progress.clone());
         let flop_s = flop.clone();
         let rows_p = rows.clone();
         let skipped_p = skipped.clone();
         let done_p = done.clone();
-        let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
-        let acc = spot["accuracy"].as_f64().unwrap_or(REPORT_ACCURACY_PCT);
+        let max_it = own.max_iterations.unwrap_or(300.0).max(1.0);
+        let acc = own.accuracy.unwrap_or(REPORT_ACCURACY_PCT);
         let elapsed0 = started.elapsed().as_secs_f64();
         let with_model = model.is_some();
         // The control of the flop's solve (`again` false) and of the solve against the model after it: on the GPU
@@ -1233,9 +1248,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
             progress: progress.clone().map(|p| {
                 let (flop_s, rows_p, done_p, skipped_p) = (flop_s.clone(), rows_p.clone(), done_p.clone(), skipped_p.clone());
                 let f: control::ProgressFn = Arc::new(move |v: &Value| {
-                    let it = v["iterations"].as_f64().unwrap_or(0.0);
-                    let ex = v["exploitability_pct"].as_f64().unwrap_or(f64::NAN);
-                    let mut frac = (it / max_it).min(1.0);
+                    // (A report that is none of the solve loop's says nothing of how far it is.)
+                    let Solving { iterations, exploitability_pct, sides } = Solving::deserialize(v).unwrap_or_default();
+                    let ex = exploitability_pct.unwrap_or(f64::NAN);
+                    let mut frac = (iterations.unwrap_or(0.0) / max_it).min(1.0);
                     if ex.is_finite() && ex > 0.0 && acc > 0.0 {
                         frac = frac.max((1.0 - (ex / acc).log10().max(0.0) / 2.0).clamp(0.0, 1.0) * 0.9);
                     }
@@ -1247,7 +1263,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
                     p(&with_skipped(json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
                               "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
-                              "exploitability_pct": v["exploitability_pct"], "worst_gain": v["worst_gain"], "weaker_side": v["weaker_side"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
+                              "exploitability_pct": exploitability_pct, "worst_gain": sides.worst_gain, "weaker_side": sides.weaker_side, "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
                 });
                 f
             }),
@@ -1260,143 +1276,79 @@ pub fn report(args: &Value) -> Result<Output, String> {
         // The GPU worker's solves are on the GPU or refused: a refusal, or a GPU that fails midway, hands the flop to the
         // CPU worker (which solves it from the start) rather than solving it here on the GPU worker's few threads.
         let r = control::under(inner(false), || if on_gpu { crate::spots::with_required_device(|| solve_spot(&args)) } else { solve_spot(&args) });
-        let r = match r {
-            Ok(o) => o.json,
+        let done = match r.and_then(|r| r.done()) {
+            Ok(d) => d,
             Err(e) => {
                 let _ = crate::spots::close(&json!({"handle": handle}));
                 return Err(theta_runtime::fault::within(flop, &e));
             }
         };
-        if r["run"]["cancelled"] == true || cancel.load(Ordering::Relaxed) {
+        if done.run.cancelled || cancel.load(Ordering::Relaxed) {
             let _ = crate::spots::close(&json!({"handle": handle}));
             return Ok(None);
         }
+        let node = |line: &str, hands: bool| node_at(&Some(handle.clone()), &None, line, hands).map(|x| x.1);
         // Against a player model: lock it on, solve again, read the new root.
-        let r = match model {
+        let (root, mut against) = match model {
             Some(vm) => {
-                let again = || crate::spots::as_model::for_report(&handle, vm, acc, max_it as u64);
-                let applied = control::under(inner(true), || if on_gpu { crate::spots::with_required_device(again) } else { again() })
-                    .and_then(|m| crate::spots::node(&json!({"handle": handle, "line": ""})).map(|n| (m, n.json)));
+                let again = || crate::spots::as_model::for_report(&handle, vm.clone(), acc, max_it as u64);
+                let applied = control::under(inner(true), || if on_gpu { crate::spots::with_required_device(again) } else { again() }).and_then(|m| node("", false).map(|n| (n, Some(m))));
                 // Stopped during the solve against the model: a half-solved answer is no row.
                 if cancel.load(Ordering::Relaxed) {
                     let _ = crate::spots::close(&json!({"handle": handle}));
                     return Ok(None);
                 }
                 match applied {
-                    Ok((m, root)) => {
-                        let mut r = r;
-                        r["root"] = root;
-                        r["villain_model"] = m;
-                        r
-                    }
+                    Ok(x) => x,
                     Err(e) => {
                         let _ = crate::spots::close(&json!({"handle": handle}));
                         return Err(theta_runtime::fault::within(flop, &format!("villain_model: {e}")));
                     }
                 }
             }
-            None => r,
+            None => (done.root, None),
         };
-        let root = &r["root"];
-        let after_check = crate::spots::node(&json!({"handle": handle, "line": "c"})).map(|o| o.json).ok();
-        // OOP's first action and IP's reply to a check by coarse hand class (categories::GROUPS).
-        let by_class = |line: &str| -> Value {
-            let Ok(n) = crate::spots::node(&json!({"handle": handle, "line": line, "hands": true})).map(|o| o.json) else { return Value::Null };
-            if n["type"] != "decision" {
-                return Value::Null;
-            }
-            let Ok(board) = board_arg(n["board"].as_str().unwrap_or("")) else { return Value::Null };
-            let cats = categories::categorise_all(&board);
-            let keys: Vec<String> = action_freqs(&n).into_iter().map(|x| x.0).collect();
-            let mut w = vec![0.0; GROUPS.len()];
-            let mut f = vec![vec![0.0; keys.len()]; GROUPS.len()];
-            for hnd in n["hands"].as_array().into_iter().flatten() {
-                let Some(i) = combo_of_name(hnd["hand"].as_str().unwrap_or("")) else { continue };
-                let Some(c) = cats[i] else { continue };
-                let x = hnd["weight"].as_f64().unwrap_or(0.0);
-                let g = c.group();
-                w[g] += x;
-                for (k, v) in hnd["strategy"].as_array().into_iter().flatten().enumerate().take(keys.len()) {
-                    f[g][k] += x * v.as_f64().unwrap_or(0.0);
-                }
-            }
-            let total: f64 = w.iter().sum();
-            json!((0..GROUPS.len()).filter(|&g| w[g] > 0.0).map(|g| json!({"group": GROUPS[g], "share": round(w[g] / total.max(1e-12), 4),
-                "actions": keys.iter().enumerate().map(|(k, key)| json!({"key": key, "frequency": round(f[g][k] / w[g], 4)})).collect::<Vec<_>>()})).collect::<Vec<_>>())
-        };
-        let oop_class = by_class("");
-        let ip_class = by_class("c");
+        let run = done.run;
+        let after_check = node("c", true).ok().filter(|n| matches!(n.kind, NodeKind::Decision { .. }));
         // WHY at both first decisions, when the player both checks and bets there.
-        let why_at = |line: &str| -> Value {
-            if !a.why {
-                return Value::Null;
-            }
-            match crate::spots::exploit::call("postflop_why", &json!({"handle": handle, "line": line, "hands": false, "aside": false})).expect("an exploit operation") {
-                Ok(o) if o.json["base"]["solved"] == true && o.json["target"]["solved"] == true => {
-                    // Parts as shares of the starting pot, so flops (and reports) add up; under a payout model of what it is worth in prizes, as the
-                    // parts are.
-                    let pot = root["pot_value"].as_f64().or(spot["pot"].as_f64()).unwrap_or(1.0).max(crate::tolerances::NOT_ZERO);
-                    let mut lines = o.json["lines"].clone();
-                    for l in lines.as_array_mut().into_iter().flatten() {
-                        for key in ["parts", "bet_parts"] {
-                            if let Some(m) = l[key].as_object_mut() {
-                                for v in m.values_mut() {
-                                    *v = v.as_f64().map_or(Value::Null, |x| round(x / pot, 5));
-                                }
-                            }
-                        }
-                    }
-                    json!({"target": o.json["target"]["label"], "lines": lines})
-                }
-                _ => Value::Null,
-            }
+        let why_at = |line: &str| -> Option<Why> {
+            let ask = WhyArgs { handle: handle.clone(), line: line.into(), base: None, target: None, hands: false, threads: None, aside: false };
+            let (why, _) = a.why.then(|| explain(ask).ok()).flatten().filter(|(w, _)| w.base.solved && w.target.solved)?;
+            // Parts as shares of the starting pot, so flops (and reports) add up; under a payout model of what it is worth in prizes, as the
+            // parts are.
+            let pot = root.pot_value.max(crate::tolerances::NOT_ZERO);
+            let share = |parts: Named<Option<f64>>| parts.0.into_iter().map(|(p, x)| (p, x.and_then(|x| round(x / pot, 5)))).collect();
+            let lines = why.lines.into_iter().map(|l| WhyLine { parts: share(l.parts), bet_parts: share(l.bet_parts), ..l }).collect();
+            Some(Why { target: why.target.label, lines })
         };
-        let oop_why = why_at("");
-        let ip_why = why_at("c");
+        let [oop, ip] = root.values.each_ref();
+        let first = First {
+            equity: oop.eq, ev: oop.ev, eqr: oop.eqr, actions: TakenOnFlop::all(&root), why: why_at(""),
+            // By coarse hand class (categories::GROUPS), as IP's reply below.
+            by_class: node("", true).ok().and_then(|n| ClassTaken::of(&n)),
+        };
+        let reply = AfterCheck {
+            equity: ip.eq, ev: ip.ev, eqr: ip.eqr, actions_after_check: after_check.as_ref().map(TakenOnFlop::all), by_class_after_check: after_check.as_ref().and_then(ClassTaken::of), why_after_check: why_at("c"),
+        };
         in_words.get_or_init(|| crate::spots::in_words(&handle));
         let _ = crate::spots::close(&json!({"handle": handle}));
         let board = board_arg(flop)?;
-        let freqs = |node: &Value| -> Value {
-            json!(action_freqs(node).into_iter().map(|(key, label, f, ev)| json!({"key": key, "label": label, "frequency": round(f, 4), "ev": round(ev, 3)})).collect::<Vec<_>>())
+        let estimate = run.estimate.flatten();
+        if let Some(m) = against.as_mut().filter(|_| estimate.as_ref().is_some_and(keeps_last_strategy)) {
+            m.fitted_to = Some(LAST_STRATEGY.into());
+        }
+        // (With a villain model, its solve again must have settled too.)
+        let settled = run.settle.as_ref().map(|s| s.settled && against.as_ref().and_then(|m| m.settled) != Some(false));
+        let settle_warning = run.settle_warning.or_else(|| against.as_ref()?.settle_warning.clone()?).filter(|_| settled.is_some());
+        let row = Row {
+            flop: flop.clone(), weight: *weight, texture: texture(&board), oop: first, ip: reply,
+            exploitability_pct: done.exploitability_pct, worst_gain: done.sides.worst_gain, weaker_side: done.sides.weaker_side, iterations: done.iterations,
+            seconds: round(flop_started.elapsed().as_secs_f64(), 1), villain_model: against,
+            // (Compact_avg, no room for the nodelocks; the GPU refused this flop or failed on it.)
+            device_note: run.device_note.flatten().filter(|_| with_model || plan.report.used == "gpu" && run.device == "cpu"),
+            device: run.device, storage: estimate.map(|e| e.storage), bunching_warning: run.bunching.and_then(|b| b.doubt.warning), cfr_variant: run.cfr_variant,
+            settled, root_movement_pp: run.settle.map(|s| s.movement_pp.and_then(|x| round(x, 2))), settle_warning,
         };
-        let row = json!({
-            "flop": flop, "weight": weight, "texture": texture(&board),
-            // EQR at the root (theta_postflop::eqr; nothing invested yet: EV / (EQ x pot)).
-            "oop": {"equity": root["players"]["oop"]["equity"], "ev": root["players"]["oop"]["ev"], "eqr": root["players"]["oop"]["values"]["eqr"], "actions": freqs(root), "by_class": oop_class, "why": oop_why},
-            "ip": {"equity": root["players"]["ip"]["equity"], "ev": root["players"]["ip"]["ev"], "eqr": root["players"]["ip"]["values"]["eqr"],
-                   "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null),
-                   "by_class_after_check": ip_class, "why_after_check": ip_why},
-            "exploitability_pct": r["exploitability_pct"], "worst_gain": r["worst_gain"], "weaker_side": r["weaker_side"], "iterations": r["iterations"],
-            "seconds": round(flop_started.elapsed().as_secs_f64(), 1),
-            "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
-            "device": r["run"]["device"], "storage": r["run"]["estimate"]["storage"],
-        });
-        let mut row = row;
-        if let Some(w) = r["run"]["bunching"].get("warning") {
-            row["bunching_warning"] = w.clone();
-        }
-        // The averaging weight (cfr_variant) the flop ran: the storages without averages name none.
-        if let Some(v) = r["run"].get("cfr_variant") {
-            row["cfr_variant"] = v.clone();
-        }
-        if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
-            row["villain_model"]["fitted_to"] = json!("last strategy");
-        }
-        // Solved on the CPU though a GPU was asked for (compact_avg, no room for the nodelocks; the GPU refused this flop or failed on it): why.
-        if (with_model || plan.report["used"] == "gpu" && r["run"]["device"] == "cpu") && r["run"]["device_note"].is_string() {
-            row["device_note"] = r["run"]["device_note"].clone();
-        }
-        // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
-        // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
-        if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
-            let again = &r["villain_model"]["settled"];
-            row["settled"] = json!(st["settled"] == true && *again != false);
-            row["root_movement_pp"] = st["movement_pp"].as_f64().map_or(Value::Null, |x| round(x, 2));
-            let w = r.get("settle_warning").filter(|w| w.is_object()).or_else(|| r["villain_model"].get("settle_warning").filter(|w| w.is_object()));
-            if let Some(w) = w {
-                row["settle_warning"] = w.clone();
-            }
-        }
         Ok(Some(row))
     };
     // The workers (theta_runtime::workers, shared with the other batch paths): the CPU worker takes flops from the
@@ -1429,82 +1381,35 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if let Some(e) = outcome.failure {
         return Err(e);
     }
-    let cancelled = outcome.stopped;
-    let mut run_device = plan.report.clone();
-    if let Some(why) = outcome.gpu_refused {
-        run_device["gpu_worker_stopped"] = json!(why);
-    }
-    {
-        let rs = rows.lock().unwrap();
-        let count = |d: &str| rs.iter().filter(|(_, r)| r["device"] == d).count();
-        run_device["flops_by_device"] = json!({"cpu": count("cpu"), "gpu": count("gpu"), "both": count("both")});
-    }
     let rows = in_order(&rows.lock().unwrap());
-    let mut out = aggregate(&rows);
-    out["spot"] = spot.clone();
-    out["in_short"] = crate::report_summary::in_short(&out);
+    let on = |d: Wanted| rows.iter().filter(|r| r.device == d.name()).count();
+    let by_device = ByDevice { cpu: on(Wanted::Cpu), gpu: on(Wanted::Gpu), both: on(Wanted::Both) };
+    let on_gpu = by_device.gpu + by_device.both > 0;
+    let run_device = RunDevice { gpu_worker_stopped: outcome.gpu_refused, flops_by_device: Some(by_device), ..plan.report };
+    let (mut standard_sizes, mut size_menu_used) = (None, None);
     match size_menu(&a)? {
-        "standard" => out["standard_sizes"] = standard_sizes(),
-        "gtow" => out["size_menu"] = json!({"sizes": "gtow", "bets": gtow_sizes()}),
+        "standard" => standard_sizes = Some(self::standard_sizes()),
+        "gtow" => size_menu_used = Some(json!({"sizes": "gtow", "bets": gtow_sizes()})),
         _ => {}
     }
-    if let Some(vm) = a.villain_model.as_ref().filter(|v| !v.is_null()) {
-        out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned(), "fit": crate::models::postflop::Fit::parse(&vm["fit"])?.name(),
-                                       "note": "the farther a told rate is from the solve's own, the rougher the numbers: which hands make up the difference is settled less by the solve"});
-    }
-    // Flops whose first decisions had not settled when the cap stopped their solve (crate::settle).
-    if rows.iter().any(|r| r.get("settled").is_some()) {
-        out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
-    }
-    out["bunching"] = crate::spots::bunching::used_by(&a.spot);
-    // Flops on which the folds are too narrow for the cheap bunching method (spots::bunching::narrow).
-    let narrow: Vec<&Value> = rows.iter().filter(|r| r.get("bunching_warning").is_some()).map(|r| &r["flop"]).collect();
-    if !narrow.is_empty() {
-        out["narrow_fold_flops"] = json!(narrow);
-    }
-    out["flops_asked"] = json!(n_asked);
-    if !skipped.is_empty() {
-        out["skipped_flops"] = json!(skipped);
-    }
-    let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
-    rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
-    out["flops_by_storage"] = json!(by_storage);
-    // (As the spots' own answers say it: Pio's algorithms stop by the average.)
-    out[Rule::KEY] = match spot["algorithm"].as_str() {
-        None | Some("theta") => spot[Rule::KEY].clone(),
-        Some(_) => json!(Rule::Average),
-    };
-    out["least_exact"] = crate::worst_gain::least_exact(&rows);
-    let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
-    if last > 0 {
-        out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
-    }
-    let guessed: Vec<&Value> = rows.iter().filter(|r| r["villain_model"]["size_warning"].is_string()).collect();
-    if let Some(first) = guessed.first() {
-        out["size_warning"] = json!(format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {}: {}", guessed.len(), rows.len(),
-            guessed.iter().filter_map(|r| r["flop"].as_str()).collect::<Vec<_>>().join(", "), first["flop"].as_str().unwrap_or(""), first["villain_model"]["size_warning"].as_str().unwrap_or("")));
-    }
-    let unlocked = rows.iter().filter(|r| r["villain_model"]["model"]["decisions"] == 0).count();
-    if unlocked > 0 {
-        out["model_warning"] = json!(format!("the player model has no number for any decision of its player on {unlocked} of {} flops: nothing is nodelocked there", rows.len()));
-    }
-    if let Some(w) = unpruned {
-        out["prune_warning"] = json!(w);
-    }
-    if let Some((mut game, tournament)) = in_words.into_inner().flatten() {
-        game["board"] = json!("each of the flops");
-        out["game"] = game;
-        if !tournament.is_null() {
-            out["tournament"] = tournament;
-        }
-    }
+    let villain_model = model.map(|vm| Ok::<_, String>(Played {
+        model: vm.name(), player: vm.player.clone().unwrap_or_else(|| "ip".into()), trust: vm.trust.clone(),
+        fit: crate::models::postflop::Fit::parse(&vm.fit)?.name().into(),
+        note: "the farther a told rate is from the solve's own, the rougher the numbers: which hands make up the difference is settled less by the solve".into(),
+    })).transpose()?;
+    let of_flops = |which: &dyn Fn(&Row) -> bool| rows.iter().filter(|r| which(r)).map(|r| r.flop.clone()).collect::<Vec<_>>();
+    let narrow = of_flops(&|r| r.bunching_warning.is_some());
+    let mut by_storage = std::collections::BTreeMap::<String, usize>::new();
+    rows.iter().filter_map(|r| r.storage.clone()).for_each(|s| *by_storage.entry(s).or_default() += 1);
+    let count = |which: &dyn Fn(&Against) -> bool| rows.iter().filter_map(|r| r.villain_model.as_ref()).filter(|m| which(m)).count();
+    let (last, unlocked) = (count(&|m| m.fitted_to.is_some()), count(&|m| m.locks_nothing()));
+    let guessed: Vec<(&str, &str)> = rows.iter().filter_map(|r| Some((r.flop.as_str(), r.villain_model.as_ref()?.size_warning.as_deref()?))).collect();
     let mut notes = theta_runtime::file_notes::Notes::default();
-    let on_gpu = rows.iter().any(|r| r["device"] == "gpu" || r["device"] == "both");
     notes.solved(theta_runtime::file_notes::Stretch {
         algorithm: None,
-        device: run_device["used"].as_str().unwrap_or(if on_gpu { "gpu" } else { "cpu" }).into(),
+        device: run_device.used.clone(),
         gpu_kernel: None,
-        not_on_the_gpu: run_device["why"].as_str().filter(|_| !on_gpu).map(String::from),
+        not_on_the_gpu: run_device.why.clone().filter(|_| !on_gpu),
         gpu: on_gpu.then(crate::spots::gpu_identity).flatten().map(|g| g.text),
         threads: theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads as usize),
         memory_limit: theta_preflop::resources::memory_limit(None),
@@ -1512,21 +1417,46 @@ pub fn report(args: &Value) -> Result<Output, String> {
         iterations: (0, rows.len() as u64),
         seconds: started.elapsed().as_secs_f64(),
     });
-    out["solved_with"] = json!(notes.solved_with);
-    out["run_device"] = run_device;
-    out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
-    out["cancelled"] = json!(cancelled);
-    out["cached"] = json!(false);
-    if !cancelled && !rows.is_empty() {
-        let bytes = serde_json::to_vec(&out).map_or(0, |b| b.len() as u64);
-        cache().insert(key, out.clone(), bytes);
+    let (game, tournament) = in_words.into_inner().flatten().map_or((None, None), |(mut game, tournament)| {
+        game["board"] = json!("each of the flops");
+        (Some(game), Some(tournament).filter(|t| !t.is_null()))
+    });
+    let averages = Averages::of(&rows);
+    let report = Report {
+        in_short: InShort::of(&averages, &rows, &own), averages,
+        spot: spot.clone(), standard_sizes, size_menu: size_menu_used, villain_model,
+        unsettled_flops: rows.iter().any(|r| r.settled.is_some()).then(|| of_flops(&|r| r.settled == Some(false))),
+        bunching: crate::spots::bunching::of_solves(&a.spot), narrow_fold_flops: (!narrow.is_empty()).then_some(narrow), flops_asked: n_asked,
+        skipped_flops: (!skipped.is_empty()).then_some(skipped), flops_by_storage: by_storage,
+        accuracy_of: own.stops_by(),
+        least_exact: crate::worst_gain::least_exact(&rows),
+        storage_note: (last > 0).then(|| format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len())),
+        size_warning: guessed.first().map(|(flop, why)| format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {flop}: {why}", guessed.len(), rows.len(), guessed.iter().map(|x| x.0).collect::<Vec<_>>().join(", "))),
+        model_warning: (unlocked > 0).then(|| format!("the player model has no number for any decision of its player on {unlocked} of {} flops: nothing is nodelocked there", rows.len())),
+        prune_warning: unpruned, game, tournament, solved_with: json!(notes.solved_with), run_device, seconds: round(started.elapsed().as_secs_f64(), 1), cancelled: outcome.stopped, cached: false,
+        flops: rows,
+    };
+    if !report.cancelled && !report.flops.is_empty() {
+        let bytes = serde_json::to_vec(&report).map_or(0, |b| b.len() as u64);
+        cache().insert(key, report.clone(), bytes);
     }
-    let text = report_text(&out);
-    Ok(Output { json: out, text })
+    Ok(Made::Report(Box::new(report)))
 }
 
+/// A solve's progress, as the report's own passes it on.
+#[derive(Deserialize, Default)]
+struct Solving {
+    iterations: Option<f64>,
+    exploitability_pct: Option<f64>,
+    #[serde(flatten)]
+    sides: Sides,
+}
+
+/// Of a row whose storage keeps no average for a model to be fitted to.
+const LAST_STRATEGY: &str = "last strategy";
+
 /// A running report's progress with the flops it left out, if any: they are known before the first is solved.
-fn with_skipped(mut progress: Value, skipped: &[Value]) -> Value {
+fn with_skipped(mut progress: Value, skipped: &[Skipped]) -> Value {
     if !skipped.is_empty() {
         progress["skipped_flops"] = json!(skipped);
     }
@@ -1534,8 +1464,8 @@ fn with_skipped(mut progress: Value, skipped: &[Value]) -> Value {
 }
 
 /// The rows of the flops solved so far, in flop order (workers finish out of order).
-fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
-    let mut v: Vec<&(usize, Value)> = rows.iter().collect();
+fn in_order(rows: &[(usize, Row)]) -> Vec<Row> {
+    let mut v: Vec<&(usize, Row)> = rows.iter().collect();
     v.sort_by_key(|(k, _)| *k);
     v.into_iter().map(|(_, r)| r.clone()).collect()
 }
@@ -1561,53 +1491,43 @@ struct BatchPlan {
     /// Settings each worker puts on its flops' arguments (device, threads, memory_mb).
     cpu: Value,
     gpu: Value,
-    /// `run_device` of the result: requested, used, why, workers.
-    report: Value,
+    report: RunDevice,
 }
 
 /// Why a report against the player model `vm` is not shared between the workers (None: it is). The GPU kernels run
 /// nodelocked solves (results/gpu_parity_2026-12-21), so only what they do not run is refused (what auto has no measurement
 /// for, it does not choose: `tuning::batch_device`). A model that fixes every decision of its player is shared too: the flop's own solve is the GPU's,
 /// the answer after it one walk on the CPU (whether a model does so is known only once the tree is built).
-fn model_refusal(vm: &Value) -> Option<String> {
-    let trust = vm.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0)?;
+fn model_refusal(vm: &VillainModel) -> Option<String> {
+    let trust = vm.partly_trusted()?;
     Some(format!("the villain_model is trusted {:.0}%: a partly trusted read is solved on the CPU (no GPU kernel runs that game)", trust * 100.0))
 }
 
-fn partly_trusted(vm: &Value) -> bool {
-    vm.get("trust").and_then(Value::as_f64).is_some_and(|t| t < 1.0)
-}
-
 /// Whether a solve (its `estimate`) keeps only the last strategy, no average: compact and low_memory, not compact_avg.
-fn keeps_last_strategy(estimate: &Value) -> bool {
-    estimate["storage"] == "compact" || (estimate["storage"] == "f32" && estimate["low_memory"] == true)
+fn keeps_last_strategy(e: &Estimate) -> bool {
+    e.storage == Storage::Compact.name() || (e.storage == Storage::F32.name() && e.low_memory)
 }
 
 /// What a report does with a flop's solve, for its automatic storage.
-fn after_solve(model: Option<&Value>) -> crate::spots::After {
+fn after_solve(model: Option<&VillainModel>) -> crate::spots::After {
     match model {
         None => crate::spots::After::Any,
-        Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead(model_player(vm).unwrap_or(1)),
-        Some(vm) => crate::spots::After::Nodelocks(model_player(vm).unwrap_or(1)),
+        Some(vm) if vm.partly_trusted().is_some() => crate::spots::After::TrustedRead(vm.player_index().unwrap_or(1)),
+        Some(vm) => crate::spots::After::Nodelocks(vm.player_index().unwrap_or(1)),
     }
-}
-
-/// The model's player (0 OOP, 1 IP; IP by default).
-fn model_player(vm: &Value) -> Result<usize, String> {
-    crate::models::postflop::player_index(vm.get("player").and_then(Value::as_str).unwrap_or("ip"))
 }
 
 /// Refuses what a report against the player model `vm` cannot do with `spot`, before anything is solved: these came after
 /// the first flop's solve, as the model was put on it.
-fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
-    if spot["algorithm"].as_str().is_some_and(|x| x != "theta") {
+fn check_model(vm: &VillainModel, spot: &OfTheSpot) -> Result<(), String> {
+    if !spot.thetas() {
         return Err("villain_model: play as model needs theta's kernel (algorithm \"theta\", the default)".into());
     }
-    model_player(vm).map_err(|e| format!("villain_model: {e}"))?;
-    crate::models::postflop::Fit::parse(&vm["fit"]).map_err(|e| format!("villain_model: {e}"))?;
-    let profile = crate::models::resolve(vm.get("model").unwrap_or(&Value::Null), vm.get("dir").and_then(Value::as_str));
+    vm.player_index().map_err(|e| format!("villain_model: {e}"))?;
+    crate::models::postflop::Fit::parse(&vm.fit).map_err(|e| format!("villain_model: {e}"))?;
+    let profile = crate::models::resolve(vm.model.as_ref().unwrap_or(&Value::Null), vm.dir.as_deref());
     profile.and_then(|p| crate::models::must_play(&p, crate::models::Part::Postflop)).map_err(|e| format!("villain_model: {e}"))?;
-    if let Some(who) = vm.get("aggressor").and_then(Value::as_str).filter(|x| *x != "none") {
+    if let Some(who) = vm.aggressor.as_deref().filter(|x| *x != "none") {
         crate::models::postflop::player_index(who).map_err(|_| format!("villain_model: aggressor \"{who}\": oop, ip or none"))?;
     }
     model_storage_refusal(vm, spot).map_or(Ok(()), Err)
@@ -1615,21 +1535,20 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
 
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
 /// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
-fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
-    use crate::spots::storage::Storage;
+fn model_storage_refusal(vm: &VillainModel, spot: &OfTheSpot) -> Option<String> {
     use theta_postflop::support::{refusal, Ask, Method, Rows, Solver};
     use theta_runtime::choice::{self, Asked};
-    let asked = match spot["storage"].as_str().map(Asked::<Storage>::read).transpose() {
+    let asked = match spot.storage.as_deref().map(Asked::<Storage>::read).transpose() {
         Ok(asked) => choice::named(asked),
         Err(e) => return Some(e),
     };
     let (rows, sums) = match asked {
         Some(Storage::Sixteen) => (Rows::Sixteen, true),
         Some(Storage::Compact | Storage::CompactAvg) => (Rows::Compact, false),
-        Some(Storage::F32) | None => (Rows::F32, spot["low_memory"] != true),
+        Some(Storage::F32) | None => (Rows::F32, spot.low_memory != Some(true)),
     };
     let method = Method::Two(theta_postflop::kernel::CfrVariant::DcfrPlus);
-    refusal(&Ask { rows, sums, method, locks: true, trust: partly_trusted(vm), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
+    refusal(&Ask { rows, sums, method, locks: true, trust: vm.partly_trusted().is_some(), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
 }
 
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
@@ -1643,10 +1562,9 @@ fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
 /// - cores: the GPU worker's solve gets `THETA_BATCH_GPU_THREADS` (default 2: its host thread and its
 ///   exploitability checks), the CPU worker the rest;
 /// - memory: each worker's memory_mb is the limit less the other's tree.
-fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args: &dyn Fn(&str, &str) -> Value) -> Result<BatchPlan, String> {
+fn batch_plan(a: &ReportArgs, model: Option<&VillainModel>, flops: &[(String, f64)], threads: u64, solve_args: &dyn Fn(&str, &str) -> Value) -> Result<BatchPlan, String> {
     let asked = a.device.clone().filter(|d| d != "auto");
     // A report against a player model solves every flop twice, the second time nodelocked: a class of its own.
-    let model = a.villain_model.as_ref().filter(|v| !v.is_null());
     let locked = model.is_some();
     let (requested, source) = match &asked {
         Some(d) => (d.clone(), "argument"),
@@ -1674,9 +1592,10 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
             gpu_worker: false,
             cpu,
             gpu: json!({}),
-            report: json!({"requested": a.device.clone().unwrap_or_else(|| "auto".into()), "source": source,
-                           "used": if used == "auto" { "cpu worker (each flop's device auto)" } else { used }, "why": why,
-                           "workers": {"cpu": {"threads": all}}}),
+            report: RunDevice {
+                requested: a.device.clone().unwrap_or_else(|| "auto".into()), source: source.into(), used: if used == "auto" { "cpu worker (each flop's device auto)" } else { used }.into(), why,
+                workers: json!({"cpu": {"threads": all}}), memory: None, gpu_worker_stopped: None, flops_by_device: None,
+            },
         }
     };
     match requested.as_str() {
@@ -1713,13 +1632,12 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     let mut e = solve_args(&flops[0].0, "study-report-plan");
     e["estimate_only"] = json!(true);
     e["device"] = json!("cpu");
-    let est = crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(&e))?.json;
-    let est = &est["estimate"];
-    if est["storage"] != "f32" || est["low_memory"] == true {
-        return refuse(format!("the flops need storage {} (the GPU worker runs f32 trees)", est["storage"].as_str().unwrap_or("?")));
+    let est = crate::spots::with_storage_for(after_solve(model), || crate::spots::solve_and_read(&e))?.0.estimate()?;
+    if est.storage != Storage::F32.name() || est.low_memory {
+        return refuse(format!("the flops need storage {} (the GPU worker runs f32 trees)", est.storage));
     }
-    let full = est["memory_bytes_full_tree"].as_f64().unwrap_or(f64::INFINITY);
-    let mut cpu_need = est["memory_bytes"].as_f64().unwrap_or(f64::INFINITY);
+    let full = est.memory_bytes_full_tree as f64;
+    let mut cpu_need = est.memory_bytes as f64;
     // Where auto chose both, the plan it was measured with stays.
     let mut gpu_need = gpu_worker_bytes(full, requested == "both" && crate::spots::gpu_copies_in_host_memory());
     // Native Metal: at least the number the worker's own solves are held to. Against a model that is the full tree's: its nodelocks can build a
@@ -1729,22 +1647,21 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if model.is_some() {
         on_gpu["isomorphic"] = json!(false);
     }
-    let on_gpu = &crate::spots::solve(&on_gpu)?.json["estimate"]["gpu"];
-    if on_gpu["kernel"].as_str().is_some_and(|k| k.starts_with("metal")) {
-        gpu_need = gpu_need.max(on_gpu["memory_bytes"].as_f64().unwrap_or(0.0));
+    if let Some(g) = crate::spots::solve_and_read(&on_gpu)?.0.estimate()?.gpu.filter(|g| g.kernel.starts_with("metal")) {
+        gpu_need = gpu_need.max(g.memory_bytes as f64);
     }
     // Against a model: its locks in each worker's game, and the solve again's own GPU buffers (the first solve's are
     // released before) with the lock list. The locks are kept on the nodes, which can build a reduced tree in full.
     let mut locks_mb = Value::Null;
     if let Some(vm) = model {
-        let player = model_player(vm)?;
+        let player = vm.player_index()?;
         let locks = crate::spots::model_lock_bytes(&e, player)?;
         let gpu_locks = (locks.game + GPU_LOCK_LISTS * locks.gpu_list) as f64;
         cpu_need = full + locks.game as f64;
         gpu_need += gpu_locks;
         locks_mb = json!({"cpu": (locks.game as f64 / 1e6).ceil(), "gpu": (gpu_locks / 1e6).ceil()});
     }
-    let limit = est["memory_limit"].as_f64().unwrap_or(f64::INFINITY);
+    let limit = est.memory_limit.map_or(f64::INFINITY, |b| b as f64);
     let b = match theta_runtime::workers::split_budget(all, gpu_threads, limit, cpu_need, gpu_need) {
         Ok(b) => b,
         Err(why) => return refuse(why),
@@ -1765,253 +1682,65 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
         gpu_worker: true,
         cpu,
         gpu: json!({"device": "gpu", "threads": gpu_threads, "memory_mb": b.gpu_mb}),
-        report: json!({"requested": a.device.clone().unwrap_or_else(|| "auto".into()), "source": source, "used": "both", "why": Value::Null,
-                       "workers": {"cpu": {"threads": cpu_threads, "memory_mb": b.cpu_mb},
-                                   "gpu": {"threads": gpu_threads, "memory_mb": b.gpu_mb}},
-                       "memory": memory}),
+        report: RunDevice {
+            requested: a.device.clone().unwrap_or_else(|| "auto".into()), source: source.into(), used: Wanted::Both.name().into(), why: None,
+            workers: json!({"cpu": {"threads": cpu_threads, "memory_mb": b.cpu_mb}, "gpu": {"threads": gpu_threads, "memory_mb": b.gpu_mb}}),
+            memory: Some(memory), gpu_worker_stopped: None, flops_by_device: None,
+        },
     })
-}
-
-/// Weighted averages of every action's frequency (and equities) over the flops, overall and by
-/// texture group.
-pub fn aggregate(rows: &[Value]) -> Value {
-    let mut keys_oop: Vec<(String, String)> = Vec::new();
-    let mut keys_ip: Vec<(String, String)> = Vec::new();
-    for r in rows {
-        for a in r["oop"]["actions"].as_array().into_iter().flatten() {
-            let k = (a["key"].as_str().unwrap_or("").to_string(), a["label"].as_str().unwrap_or("").to_string());
-            if !keys_oop.contains(&k) {
-                keys_oop.push(k);
-            }
-        }
-        for a in r["ip"]["actions_after_check"].as_array().into_iter().flatten() {
-            let k = (a["key"].as_str().unwrap_or("").to_string(), a["label"].as_str().unwrap_or("").to_string());
-            if !keys_ip.contains(&k) {
-                keys_ip.push(k);
-            }
-        }
-    }
-    let freq_of = |list: &Value, key: &str| -> f64 { list.as_array().into_iter().flatten().find(|a| a["key"] == key).and_then(|a| a["frequency"].as_f64()).unwrap_or(0.0) };
-    let summarise = |sel: &dyn Fn(&Value) -> bool| -> Value {
-        let mut w = 0.0;
-        let mut oop = vec![0.0; keys_oop.len()];
-        let mut ip = vec![0.0; keys_ip.len()];
-        let (mut eo, mut ei) = (0.0, 0.0);
-        let mut count = 0;
-        for r in rows.iter().filter(|r| sel(r)) {
-            let x = r["weight"].as_f64().unwrap_or(1.0);
-            w += x;
-            count += 1;
-            for (k, (key, _)) in keys_oop.iter().enumerate() {
-                oop[k] += x * freq_of(&r["oop"]["actions"], key);
-            }
-            for (k, (key, _)) in keys_ip.iter().enumerate() {
-                ip[k] += x * freq_of(&r["ip"]["actions_after_check"], key);
-            }
-            eo += x * r["oop"]["equity"].as_f64().unwrap_or(0.0);
-            ei += x * r["ip"]["equity"].as_f64().unwrap_or(0.0);
-        }
-        if w == 0.0 {
-            return Value::Null;
-        }
-        json!({"flops": count, "weight": w, "oop_equity": round(eo / w, 4), "ip_equity": round(ei / w, 4),
-               "oop": oop.iter().map(|x| round(x / w, 4)).collect::<Vec<_>>(),
-               "ip_after_check": ip.iter().map(|x| round(x / w, 4)).collect::<Vec<_>>()})
-    };
-    let mut groups = Vec::new();
-    for (dim, values) in [
-        ("high", vec!["A", "K", "Q", "J", "T", "9 or lower"]),
-        ("pairing", vec!["unpaired", "paired", "trips"]),
-        ("suits", vec!["rainbow", "two-tone", "monotone"]),
-    ] {
-        for v in values {
-            let s = summarise(&|r: &Value| r["texture"][dim] == v);
-            if !s.is_null() {
-                groups.push(json!({"by": dim, "value": v, "summary": s}));
-            }
-        }
-    }
-    for (v, c) in [("connected", true), ("disconnected", false)] {
-        let s = summarise(&|r: &Value| r["texture"]["connected"] == c && r["texture"]["pairing"] == "unpaired");
-        if !s.is_null() {
-            groups.push(json!({"by": "connected", "value": v, "summary": s}));
-        }
-    }
-    // By coarse hand class (categories::GROUPS), over the flops: each class's share of the range and
-    // how often it takes each action (weighted by flop weight x the class's share).
-    let by_class = |side: &str, keys: &[(String, String)]| -> Value {
-        let mut out = Vec::new();
-        for g in GROUPS {
-            let (mut w, mut wf) = (0.0, 0.0);
-            let mut f = vec![0.0; keys.len()];
-            for r in rows {
-                let x = r["weight"].as_f64().unwrap_or(1.0);
-                wf += x;
-                let Some(c) = r[side.split('.').next().unwrap()][side.split('.').nth(1).unwrap()].as_array().and_then(|l| l.iter().find(|c| c["group"] == g)) else { continue };
-                let sh = c["share"].as_f64().unwrap_or(0.0);
-                w += x * sh;
-                for (k, (key, _)) in keys.iter().enumerate() {
-                    f[k] += x * sh * freq_of(&c["actions"], key);
-                }
-            }
-            if w > 0.0 {
-                out.push(json!({"group": g, "share": round(w / wf.max(1e-12), 4), "actions": f.iter().map(|x| round(x / w, 4)).collect::<Vec<_>>()}));
-            }
-        }
-        json!(out)
-    };
-    // WHY by kind of hand over the flops that have it: weights flop weight x the kind's combos.
-    let why = |side: &str, key: &str| -> Value {
-        let mut kinds: Vec<String> = Vec::new();
-        // The parts keep the order the lines list them in (a list, not a HashMap: its order changed from run to run).
-        type Sums = (f64, f64, Vec<(String, f64)>, usize);
-        let mut acc: HashMap<String, Sums> = HashMap::new();
-        let mut flops = 0;
-        for r in rows {
-            let Some(lines) = r[side][key]["lines"].as_array() else { continue };
-            flops += 1;
-            let x = r["weight"].as_f64().unwrap_or(1.0);
-            for l in lines {
-                let kind = l["kind"].as_str().unwrap_or("").to_string();
-                let combos = l["combos"].as_f64().unwrap_or(0.0);
-                let f = l["frequency"].as_f64().unwrap_or(0.0);
-                if !kinds.contains(&kind) {
-                    kinds.push(kind.clone());
-                }
-                let e = acc.entry(kind).or_insert((0.0, 0.0, Vec::new(), 0));
-                e.0 += x * combos;
-                e.1 += x * combos * f;
-                e.3 += 1;
-                for (part, v) in l["bet_parts"].as_object().into_iter().flatten() {
-                    let add = x * combos * f * v.as_f64().unwrap_or(0.0);
-                    match e.2.iter_mut().find(|(p, _)| p == part) {
-                        Some((_, sum)) => *sum += add,
-                        None => e.2.push((part.clone(), add)),
-                    }
-                }
-            }
-        }
-        if flops == 0 {
-            return Value::Null;
-        }
-        let total: f64 = acc.values().map(|v| v.0).sum::<f64>().max(1e-12);
-        let mut out: Vec<Value> = kinds
-            .iter()
-            .map(|k| {
-                let (w, b, parts, n) = &acc[k];
-                json!({"kind": k, "share": round(w / total, 4), "frequency": round(b / w.max(1e-12), 4), "flops": n,
-                       "bet_parts": parts.iter().map(|(p, v)| (p.clone(), round(v / b.max(1e-12), 4))).collect::<Map<String, Value>>()})
-            })
-            .collect();
-        out.sort_by(|x, y| (y["share"].as_f64().unwrap_or(0.0) * y["frequency"].as_f64().unwrap_or(0.0)).total_cmp(&(x["share"].as_f64().unwrap_or(0.0) * x["frequency"].as_f64().unwrap_or(0.0))));
-        json!({"flops": flops, "lines": out})
-    };
-    json!({
-        "why": {"oop": why("oop", "why"), "ip_after_check": why("ip", "why_after_check")},
-        "by_class": {"oop": by_class("oop.by_class", &keys_oop), "ip_after_check": by_class("ip.by_class_after_check", &keys_ip)},
-        "oop_actions": keys_oop.iter().map(|(k, l)| json!({"key": k, "label": l})).collect::<Vec<_>>(),
-        "ip_actions": keys_ip.iter().map(|(k, l)| json!({"key": k, "label": l})).collect::<Vec<_>>(),
-        "overall": summarise(&|_| true),
-        "groups": groups,
-        "flops": rows,
-    })
-}
-
-fn report_text(v: &Value) -> String {
-    let mut s = String::new();
-    if v["in_short"].is_object() {
-        s.push_str(&crate::report_summary::text(&v["in_short"]));
-    }
-    let o = &v["overall"];
-    let labels = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|a| a["label"].as_str().unwrap_or("").to_string()).collect() };
-    let (lo, li) = (labels("oop_actions"), labels("ip_actions"));
-    s.push_str(&format!("{} flops{}{}\n", v["flops"].as_array().map_or(0, |f| f.len()), if v["cached"] == true { " (cached)" } else { "" }, if v["cancelled"] == true { " (stopped)" } else { "" }));
-    if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
-        s.push_str(&format!("  {b}\n"));
-    }
-    if let Some(t) = crate::spots::bunching::narrow_flops_text(&v["narrow_fold_flops"]) {
-        s.push_str(&format!("  {t}\n"));
-    }
-    if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
-        let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
-        s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
-    }
-    let least = &v["least_exact"];
-    if let (Some(flop), Some(pct)) = (least["flop"].as_str(), least["exploitability_pct"].as_f64()) {
-        let against = if least["against_model"] == true { " against the model" } else { "" };
-        let held = if v[Rule::KEY] == json!(Rule::Worst) { least["worst_gain"]["gain_pct"].as_f64().unwrap_or(pct) } else { pct };
-        let above = match v["spot"]["accuracy"].as_f64().filter(|t| *t > 0.0 && held > *t) {
-            Some(target) => format!(", above the target {target} %{}", crate::accuracy::words(&v[Rule::KEY])),
-            None => String::new(),
-        };
-        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot on average{}{}\n", crate::worst_gain::beside(least, 2), above));
-    }
-    let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
-    if !kinds.is_empty() {
-        s.push_str(&format!("  storage: {}\n", kinds.join(", ")));
-    }
-    if let Some(note) = v["storage_note"].as_str() {
-        s.push_str(&format!("  note: {note}\n"));
-    }
-    if let Some(note) = v["villain_model"]["note"].as_str() {
-        s.push_str(&format!("  note: {note}\n"));
-    }
-    for w in ["model_warning", "size_warning", "prune_warning"].iter().filter_map(|k| v[*k].as_str()) {
-        s.push_str(&format!("  warning: {w}\n"));
-    }
-    if let Some(t) = crate::spots::faults::skipped_text(v) {
-        s.push_str(&format!("  {t}\n"));
-    }
-    let line = |name: &str, x: &Value| -> String {
-        let f = |k: &str, l: &[String]| -> String {
-            x[k].as_array().into_iter().flatten().zip(l).map(|(f, l)| format!("{l} {:.0}%", f.as_f64().unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ")
-        };
-        format!("  {:<14} OOP: {} | IP after check: {}\n", name, f("oop", &lo), f("ip_after_check", &li))
-    };
-    if !o.is_null() {
-        s.push_str(&line("all", o));
-    }
-    for g in v["groups"].as_array().into_iter().flatten() {
-        s.push_str(&line(&format!("{} {}", g["by"].as_str().unwrap_or(""), g["value"].as_str().unwrap_or("")), &g["summary"]));
-    }
-    s
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A report says what its flops stopped by, also where the call says null: as each flop's own solve says it.
+    #[test]
+    fn a_report_says_the_rule_its_flops_stopped_by() {
+        let bets = json!({"flop": {"bet": "75"}, "turn": {"bet": "75"}, "river": {"bet": "75"}});
+        let spot = json!({"pot": 6, "ante": 0, "stack": 7, "oop_range": "AA,KK", "ip_range": "QQ,JTs", "bets": bets, "cap": 1, "accuracy": 0.1, "max_iterations": 3, "settle": false, "threads": 2});
+        for (rule, algorithm) in [(Value::Null, None), (json!(Rule::Average), None), (Value::Null, Some("pio_cfr"))] {
+            let mut spot = spot.clone();
+            spot[Rule::KEY] = rule;
+            if let Some(a) = algorithm {
+                spot["algorithm"] = json!(a);
+            }
+            let report = make_report(&json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true})).unwrap();
+            spot["board"] = json!("Kh7d2c");
+            let own = crate::spots::solve(&spot).unwrap().json;
+            assert_eq!(json!(report.accuracy_of), own["run"][Rule::KEY], "{spot}");
+            assert!(report.text().contains(&format!("above the target 0.1 %{}", crate::accuracy::words(report.accuracy_of))), "{}", report.text());
+            crate::spots::close(&json!({"handle": own["handle"]})).unwrap();
+        }
+    }
+
     /// The report's WHY parts come out in the order the lines list them, the same every time (they were summed in a
     /// HashMap, whose order changed from run to run and made the goldens differ by key order alone).
     #[test]
     fn aggregate_why_parts_keep_their_order() {
         let parts = ["value", "denial", "bluff", "draw", "lost", "pays", "bloat", "raised", "split"];
-        let bet_parts: serde_json::Map<String, Value> = parts.iter().enumerate().map(|(i, p)| (p.to_string(), json!(0.01 * (i + 1) as f64))).collect();
-        let line = |kind: &str| json!({"kind": kind, "combos": 6.0, "frequency": 0.5, "bet_parts": bet_parts});
-        let rows: Vec<Value> = (0..3).map(|_| json!({"weight": 1.0, "oop": {"why": {"lines": [line("Top pair"), line("Flush draw")]}}})).collect();
-        let first = serde_json::to_string(&aggregate(&rows)["why"]).unwrap();
-        for _ in 0..20 {
-            assert_eq!(serde_json::to_string(&aggregate(&rows)["why"]).unwrap(), first);
-        }
-        let out = aggregate(&rows);
-        let keys: Vec<&str> = out["why"]["oop"]["lines"][0]["bet_parts"].as_object().unwrap().keys().map(String::as_str).collect();
+        let bet_parts: Named<Option<f64>> = parts.iter().enumerate().map(|(i, p)| (*p, Some(0.01 * (i + 1) as f64))).collect();
+        let line = |kind: &str| WhyLine { kind: kind.into(), draw: false, combos: Some(6.0), frequency: Some(0.5), parts: Named::default(), bet_parts: bet_parts.clone(), from: Default::default() };
+        let why = Why { target: "Bet".into(), lines: vec![line("Top pair"), line("Flush draw")] };
+        let rows = vec![Row { weight: 1.0, oop: First { why: Some(why), ..First::default() }, ..Row::default() }; 3];
+        let out = Averages::of(&rows).why.oop.unwrap();
+        let keys: Vec<&str> = out.lines[0].bet_parts.iter().map(|x| x.0.as_str()).collect();
         assert_eq!(keys, parts);
     }
 
     #[test]
     fn grading_rules() {
         let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0, false);
-        assert_eq!(g["verdict"], "mistake");
-        assert_eq!(g["ev_loss"], 2.0);
-        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false)["verdict"], "close");
-        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false)["verdict"], "best");
-        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false)["verdict"], "ok");
+        assert_eq!((g.verdict, g.ev_loss), ("mistake", Some(2.0)));
+        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false).verdict, "close");
+        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false).verdict, "best");
+        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false).verdict, "ok");
     }
 
     /// A report against a model is shared, but not for a partly trusted read.
     #[test]
     fn which_model_reports_are_shared() {
-        let why = |vm: Value| model_refusal(&vm);
+        let why = |vm: Value| model_refusal(&VillainModel::of(Some(&vm)).unwrap().unwrap());
         assert_eq!(why(json!({"model": "station"})), None);
         assert_eq!(why(json!({"model": "station", "trust": 1})), None);
         let partly = why(json!({"model": "station", "trust": 0.6})).unwrap();
@@ -2026,15 +1755,15 @@ mod tests {
         let plan = |table: Value, model: Value| {
             let a: ReportArgs = serde_json::from_value(json!({"spot": {}, "villain_model": model})).unwrap();
             // (One flop: a plan that goes on past the measurement is refused for it, or for want of a GPU.)
-            theta_runtime::tuning::with_override("batch.device", table, || batch_plan(&a, &[("Kh7d2c".into(), 1.0)], 4, &|_, _| Value::Null)).unwrap().report
+            theta_runtime::tuning::with_override("batch.device", table, || batch_plan(&a, VillainModel::of(a.villain_model.as_ref()).unwrap().as_ref(), &[("Kh7d2c".into(), 1.0)], 4, &|_, _| Value::Null)).unwrap().report
         };
         let model = json!({"model": "station"});
-        let why = |r: &Value| r["why"].as_str().unwrap_or("").to_string();
+        let why = |r: &RunDevice| r.why.clone().unwrap_or_default();
         let r = plan(json!({"flop": "both"}), model.clone());
-        assert!(r["source"] == "default" && why(&r).contains("against a player model are not measured") && why(&r).contains("theta tune --thorough"), "{r}");
+        assert!(r.source == "default" && why(&r).contains("against a player model are not measured") && why(&r).contains("theta tune --thorough"), "{r:?}");
         for (table, vm) in [(json!({"flop": "both"}), Value::Null), (json!({"flop": "cpu", "flop+locked": "both"}), model)] {
             let r = plan(table, vm);
-            assert!(r["source"] == "calibration" && why(&r).starts_with("auto: both was measured faster, but"), "{r}");
+            assert!(r.source == "calibration" && why(&r).starts_with("auto: both was measured faster, but"), "{r:?}");
         }
     }
 
@@ -2088,15 +1817,15 @@ mod tests {
     #[test]
     fn textures() {
         let t = |f: &str| texture(&board_arg(f).unwrap());
-        assert_eq!(t("AcTd6h")["suits"], "rainbow");
-        assert_eq!(t("AcTc6d")["suits"], "two-tone");
-        assert_eq!(t("Kc9c5c")["suits"], "monotone");
-        assert_eq!(t("9c5d5h")["pairing"], "paired");
-        assert_eq!(t("5c5d5h")["pairing"], "trips");
-        assert_eq!(t("8c5c4d")["connected"], true);
-        assert_eq!(t("Ac5d4h")["connected"], true, "wheel");
-        assert_eq!(t("Kc9d5h")["connected"], false);
-        assert_eq!(t("Tc7d2h")["high"], "T");
+        assert_eq!(t("AcTd6h").suits, "rainbow");
+        assert_eq!(t("AcTc6d").suits, "two-tone");
+        assert_eq!(t("Kc9c5c").suits, "monotone");
+        assert_eq!(t("9c5d5h").pairing, "paired");
+        assert_eq!(t("5c5d5h").pairing, "trips");
+        assert!(t("8c5c4d").connected);
+        assert!(t("Ac5d4h").connected, "wheel");
+        assert!(!t("Kc9d5h").connected);
+        assert_eq!(t("Tc7d2h").high, "T");
         assert_eq!(FLOPS44.iter().map(|x| x.1).sum::<u32>(), 22100);
     }
 }

@@ -272,8 +272,8 @@ fn too_large(path: &str, args: &SolveArgs, smaller: Option<&SolveArgs>, after: A
         return e;
     }
     let size = |a: &SolveArgs| {
-        let est = with_storage_for(after, || build_and_solve(&SolveArgs { estimate_only: true, build_only: false, ..a.clone() }, None)).ok()?.1["estimate"].take();
-        Some((est["memory_bytes"].as_f64()? / 1e6, est["memory_limit"].as_f64()? / 1e6, est["storage"].as_str().unwrap_or("f32").to_string()))
+        let Info::Counted { estimate } = with_storage_for(after, || build_and_solve(&SolveArgs { estimate_only: true, build_only: false, ..a.clone() }, None)).ok()?.1 else { return None };
+        Some((estimate.memory_bytes as f64 / 1e6, estimate.memory_limit? as f64 / 1e6, estimate.storage))
     };
     let Some((_, limit, _)) = size(args) else { return e };
     // (f32, 16 bits and compact by name: which of them hold this file is `build_and_solve`'s to say.)
@@ -408,7 +408,7 @@ pub fn load_cached(args: &Value) -> Result<Output, String> {
 
 fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
-    let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
+    let root = read_node(&mut spot, "r:0", vec![], a.hands)?;
     let mut out = results_json(&spot);
     out["handle"] = json!(handle);
     out["pot"] = json!(spot.pot);
@@ -431,16 +431,16 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
         out["cfr_variant"] = json!(v);
     }
     out["file_info"] = file_info(&spot)?;
-    let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    let mut text = format!("{}\n\n{}", results_text(&spot, &handle), root.text);
     let warnings: Vec<String> = spot.nodelocks.guessed.clone().into_iter().chain(super::notes::of_the_mix(&spot)?).collect();
     if !warnings.is_empty() {
         warnings.iter().for_each(|w| text.push_str(&format!("\nwarning: {w}")));
         out["warnings"] = json!(warnings);
     }
-    out["root"] = root;
+    out["root"] = root.json;
     if let Some(run) = spot.run_on_opening.take() {
         crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
-        out["run"] = run;
+        out["run"] = json!(run);
     }
     let model = spot.kept.model.clone();
     let handle = register(Some(handle), spot);

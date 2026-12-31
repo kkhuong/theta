@@ -21,6 +21,8 @@
 //! Every solve also says how its first decisions play ([`decisions_json`]: both players' EV, EQ and EQR and how often
 //! each action is taken, read by `postflop_node`'s own reader), and every slot its whole split ([`shares`]).
 
+use super::action::Taken;
+use crate::progress::At;
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -914,22 +916,21 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
 struct Figures {
     ev: [f64; 2],
     exploitability_pct: f64,
-    /// Its answer's `worst_gain` and `weaker_side`, with `exploitability_pct`.
-    sides: Value,
+    sides: Sides,
     iterations: u64,
     /// `run.cfr_variant`: the averaging weight, where the solve names it.
-    cfr_variant: Value,
+    cfr_variant: Option<String>,
     seconds: f64,
     nodes: f64,
     /// [`decisions_json`] of the solve.
-    decisions: Value,
+    decisions: Vec<Value>,
 }
 
 /// A solve, its figures and what bunching it used (`run.bunching`).
 struct Solved {
     spot: Spot,
     fig: Figures,
-    bunching: Value,
+    bunching: Option<super::bunching::argument::Used>,
 }
 
 /// Ends the operation once it is cancelled: a solve cut short has no sizes to compare, so there is no result to return.
@@ -965,9 +966,9 @@ struct SolveDone {
 }
 
 impl SolveDone {
-    fn after(&mut self, v: &Value) -> f64 {
-        let capped = v["fraction"].as_f64().unwrap_or(0.0);
-        let way = match v["exploitability_pct"].as_f64().filter(|x| *x > 0.0) {
+    fn after(&mut self, v: &At) -> f64 {
+        let capped = v.fraction.unwrap_or(0.0);
+        let way = match v.exploitability_pct.filter(|x| *x > 0.0) {
             Some(x) if self.accuracy > 0.0 => {
                 let first = *self.first.get_or_insert(x);
                 if first > self.accuracy {
@@ -1002,14 +1003,14 @@ impl Step {
 
     /// `v` (a solver's progress report) with where the run is: `auto_sizing`, its `fraction` over the whole run.
     /// `inner`: how much of this step's solve is done.
-    fn mark(&self, v: &Value, part: &str, inner: f64) -> Value {
+    fn mark(&self, v: &Value, status: Option<String>, part: &str, inner: f64) -> Value {
         let mut v = v.clone();
         v["auto_sizing"] = json!({
             "street": self.choosing.map(|(s, _)| STREET_NAMES[s]), "stage": self.choosing.map_or("chosen", |(_, k)| k),
             "round": self.round, "rounds": self.rounds, "part": part, "step": self.step, "steps": self.steps,
             "fraction": r3((self.step as f64 - 1.0 + inner) / self.steps as f64),
         });
-        v["status"] = json!(match v["status"].as_str().filter(|_| part == "solve") {
+        v["status"] = json!(match status {
             Some(s) => format!("{}: {s}", self.name()),
             None => format!("{}: measuring the sizes", self.name()),
         });
@@ -1028,8 +1029,9 @@ impl Step {
                 done: 0.0,
             });
             std::sync::Arc::new(move |v: &Value| {
-                let inner = done.lock().unwrap().after(v);
-                p(&self.mark(v, "solve", inner))
+                let at = At::of(v);
+                let inner = done.lock().unwrap().after(&at);
+                p(&self.mark(v, at.status, "solve", inner))
             })
         });
         control::under(
@@ -1046,6 +1048,7 @@ impl Step {
         if let Some(p) = control::current().and_then(|c| c.progress) {
             p(&self.mark(
                 &json!({"phase": "postflop", "building": false}),
+                None,
                 "measure",
                 1.0,
             ));
@@ -1055,12 +1058,12 @@ impl Step {
 
 /// How the solve plays its first decisions (`settle::DECISIONS`: the root, and IP's after a check): each player's EV
 /// (bb and % of the pot), EQ and EQR there, and how often the player to act takes each action. All of it is
-/// `postflop_node`'s reading of the same node ([`node_report`]); a player with no hands there has nulls.
+/// `postflop_node`'s reading of the same node ([`read_node`]); a player with no hands there has nulls.
 fn decisions_json(
     spot: &mut Spot,
     menus: &BTreeMap<Slot, Vec<Size>>,
     bb: f64,
-) -> Result<Value, String> {
+) -> Result<Vec<Value>, String> {
     let street = crate::mode::board_cards(&spot.board) - 3;
     let root_pot = spot.pot;
     let cfg = spot.engine.with_game(|g| g.cfg.clone())?;
@@ -1073,35 +1076,32 @@ fn decisions_json(
     };
     let mut out = vec![];
     for path in settled::tracked_decisions(spot, false) {
-        let n = node_report(spot, &path, vec![], false)?;
-        let player = usize::from(n["player"] == "IP");
+        let n = read_node(spot, &path, vec![], false)?;
+        let NodeKind::Decision { player, .. } = spot.node(&path)? else { return Err(format!("{path} is not a decision")) };
         let menu = menus.get(&Slot {
             street,
             player,
             kind: Kind::Bet,
         });
-        let actions: Vec<Value> = n["actions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|a| {
+        let actions: Vec<Value> = n
+            .actions
+            .iter()
+            .map(|Taken { action: a, frequency, .. }| {
                 // A size by its menu name, as in `chosen` (b33 of 5.5 is 1.82 chips, 33.1 % of the pot).
-                let size = match (a["allin"] == true, a["amount"].as_f64()) {
+                let size = match (a.is_allin(), a.amount) {
                     (true, _) => json!("allin"),
-                    (_, Some(t)) if a["action"] == "bet" => menu.and_then(|m| menu_size(m, &cfg, &at, t * unit)).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
-                    _ => a["action"].clone(),
+                    (_, Some(t)) if a.action == super::action::Kind::Bet => menu.and_then(|m| menu_size(m, &cfg, &at, t * unit)).map_or_else(|| json!(a.size), |s| json!(label(Kind::Bet, s))),
+                    _ => json!(a.action),
                 };
-                json!({"action": a["action"], "size": size, "amount_bb": a["amount"].as_f64().map(|x| r3(x / bb)), "frequency": a["frequency"].as_f64().map(r4)})
+                json!({"action": a.action, "size": size, "amount_bb": a.amount.map(|x| r3(x / bb)), "frequency": frequency.map(r4)})
             })
             .collect();
-        let values = |who: &str| {
-            let v = &n["players"][who]["values"];
-            let ev = v["ev"].as_f64();
-            json!({"ev_bb": ev.map(|x| r3(x / bb)), "ev_pct_pot": ev.map(|x| r3(x / root_pot * 100.0)), "eq": v["eq"].as_f64().map(r4), "eqr": v["eqr"].as_f64().map(r4)})
-        };
-        out.push(json!({"path": path, "player": n["player"], "oop": values("oop"), "ip": values("ip"), "actions": actions}));
+        let [oop, ip] = n.values.each_ref().map(|v| {
+            json!({"ev_bb": v.ev.map(|x| r3(x / bb)), "ev_pct_pot": v.ev.map(|x| r3(x / root_pot * 100.0)), "eq": v.eq.map(r4), "eqr": v.eqr.map(r4)})
+        });
+        out.push(json!({"path": path, "player": PLAYERS[player], "oop": oop, "ip": ip, "actions": actions}));
     }
-    Ok(json!(out))
+    Ok(out)
 }
 
 fn solve(
@@ -1119,18 +1119,19 @@ fn solve(
     let seconds = t.elapsed().as_secs_f64();
     let decisions = decisions_json(&mut spot, menus, bb)?;
     check_cancel()?; // the reading takes seconds on a big flop
+    let super::run::Solved { run, tree, .. } = info.solved()?;
     let r = &spot.results;
     let fig = Figures {
         ev: r.ev,
         exploitability_pct: r.exploitability / spot.scale * 100.0,
-        sides: results_json(&spot),
+        sides: spot.sides(),
         iterations: spot.kept.iterations,
-        cfr_variant: info["run"]["cfr_variant"].clone(),
+        cfr_variant: run.cfr_variant,
         seconds,
-        nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),
+        nodes: tree.nodes,
         decisions,
     };
-    Ok(Solved { spot, fig, bunching: info["run"]["bunching"].clone() })
+    Ok(Solved { spot, fig, bunching: run.bunching })
 }
 
 /// The kept sizes and their neighbours in `menu`. A kept size that is not in it (the all-in a size over the stack plays)
@@ -1150,6 +1151,36 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
     out
 }
 
+/// What of the spot is checked or measured by here; the solve reads all of it.
+#[derive(Deserialize)]
+struct OfTheSpot {
+    board: Option<String>,
+    pot: Option<f64>,
+    small_blind: Option<f64>,
+    big_blind: Option<f64>,
+    equity: Option<Value>,
+    table: Option<Value>,
+}
+
+/// The sizes chosen for a slot, and how the simplified solve uses them.
+#[derive(Serialize)]
+struct Chosen {
+    street: &'static str,
+    player: &'static str,
+    kind: String,
+    sizes: Vec<String>,
+    #[serde(rename = "use", serialize_with = "to_three_places", skip_serializing_if = "Option::is_none")]
+    used: Option<BTreeMap<String, f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    split: Option<Value>,
+}
+
+fn to_three_places<S: serde::Serializer>(used: &Option<BTreeMap<String, f64>>, s: S) -> Result<S::Ok, S::Error> {
+    s.collect_map(used.iter().flatten().map(|(k, v)| (k, r3(*v))))
+}
+
+const PLAYERS: [&str; 2] = ["OOP", "IP"];
+
 pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let started = Instant::now();
@@ -1157,9 +1188,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
     crate::inputs::resolve_spot(&mut spot)?;
     let mut base = with_presets(&spot)?;
     let unpruned = base.is_object().then(|| weight::prune_as_run(&mut base)).flatten();
+    if !base.is_object() {
+        return Err("spot: an object".into());
+    }
+    let own: OfTheSpot = crate::parse(&base)?;
     let m = base.as_object_mut().ok_or("spot: an object")?;
-    for k in ["equity", "table"] {
-        if m.get(k).is_some_and(|v| !v.is_null()) {
+    for (k, given) in [("equity", own.equity.is_some()), ("table", own.table.is_some())] {
+        if given {
             return Err(format!(
                 "postflop_auto_sizing measures chip EV: spot.{k} is not supported yet"
             ));
@@ -1190,16 +1225,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if let Some(x) = a.max_iterations {
         m.insert("max_iterations".into(), json!(x));
     }
-    let board: String = m
-        .get("board")
-        .and_then(Value::as_str)
-        .ok_or("spot: board")?
-        .split_whitespace()
-        .collect();
-    let root_street = (board.len() / 2).clamp(3, 5) - 3;
-    let pot = m.get("pot").and_then(Value::as_f64).ok_or("spot: pot")?;
+    let root_street = crate::mode::board_cards(&own.board.ok_or("spot: board")?).clamp(3, 5) - 3;
+    let pot = own.pot.ok_or("spot: pot")?;
     // (For the figures in bb.)
-    let bb = super::blinds::Blinds::filled(m.get("small_blind").and_then(Value::as_f64), m.get("big_blind").and_then(Value::as_f64))?.big;
+    let bb = super::blinds::Blinds::filled(own.small_blind, own.big_blind)?.big;
     let streets: Vec<usize> = match &a.streets {
         None => vec![root_street],
         Some(v) => street_list(v, "streets")?,
@@ -1407,38 +1436,23 @@ pub fn run(args: &Value) -> Result<Output, String> {
         text_rows.push(format!(
             "{} {}: EV lost vs the rich tree OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot); rich exploitability {:.2}% pot on average{}",
             STREET_NAMES[*street], stage, lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, rich.exploitability_pct,
-            crate::worst_gain::beside(&rich.sides, 2)
+            rich.sides.beside(rich.exploitability_pct, 2)
         ));
     }
-    let chosen_json: Vec<Value> = picks
-        .iter()
-        .filter(|(s, _)| streets.contains(&s.street) && (choose_raises || s.kind != Kind::Raise))
-        .map(|(s, k)| json!({"street": STREET_NAMES[s.street], "player": if s.player == 0 { "OOP" } else { "IP" }, "kind": format!("{:?}", s.kind).to_lowercase(),
-                            "sizes": k.iter().map(|x| label(s.kind, *x)).collect::<Vec<_>>()}))
-        .collect();
-    // Use of the chosen sizes, and the whole split of their decisions, in the simplified solve.
     let split = simple.spot.engine.with_game(|g| {
         g.sync_isomorphic();
         shares(&collect(g, &picks))
     })?;
-    let chosen_json: Vec<Value> = chosen_json
-        .into_iter()
-        .map(|mut c| {
-            let slot = picks.keys().find(|s| {
-                STREET_NAMES[s.street] == c["street"]
-                    && (if s.player == 0 { "OOP" } else { "IP" }) == c["player"]
-                    && format!("{:?}", s.kind).to_lowercase() == c["kind"]
-            });
-            if let Some((s, u)) = slot.and_then(|s| Some((s, split.get(s)?))) {
-                let by_name: BTreeMap<String, f64> = u
-                    .sizes
-                    .iter()
-                    .map(|(x, v)| (label(s.kind, *x), *v))
-                    .collect();
-                c["use"] = Value::Object(by_name.into_iter().map(|(k, v)| (k, r3(v))).collect());
-                c["split"] = u.split_json(s.kind);
+    let chosen: Vec<Chosen> = picks
+        .iter()
+        .filter(|(s, _)| streets.contains(&s.street) && (choose_raises || s.kind != Kind::Raise))
+        .map(|(s, k)| {
+            // Use of the chosen sizes, and the whole split of their decisions, in the simplified solve.
+            let u = split.get(s);
+            Chosen {
+                street: STREET_NAMES[s.street], player: PLAYERS[s.player], kind: format!("{:?}", s.kind).to_lowercase(), sizes: k.iter().map(|x| label(s.kind, *x)).collect(),
+                used: u.map(|u| u.sizes.iter().map(|(x, v)| (label(s.kind, *x), *v)).collect()), split: u.map(|u| u.split_json(s.kind)),
             }
-            c
         })
         .collect();
     let first_rich = &stages[0].2;
@@ -1450,7 +1464,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let simple_json = solved_json(&simple.fig, pot, bb);
     let total_s = started.elapsed().as_secs_f64();
     let mut json = json!({
-        "chosen": chosen_json,
+        "chosen": chosen,
         "ev_lost": ev_lost_json(lost, pot, bb),
         "simplified": simple_json,
         "rich": solved_json(first_rich, pot, bb),
@@ -1478,34 +1492,16 @@ pub fn run(args: &Value) -> Result<Output, String> {
         json["prune_warning"] = json!(w);
     }
     text.push_str("street  player  kind   sizes            use\n");
-    for c in json["chosen"].as_array().unwrap() {
-        let sizes: Vec<&str> = c["sizes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(Value::as_str)
-            .collect();
-        let use_txt: Vec<String> = c["use"]
-            .as_object()
-            .map(|m| {
-                m.iter()
-                    .map(|(k, v)| format!("{k} {:.0}%", v.as_f64().unwrap_or(0.0) * 100.0))
-                    .collect()
-            })
-            .unwrap_or_default();
-        text.push_str(&format!(
-            "{:<7} {:<7} {:<6} {:<16} {}\n",
-            c["street"].as_str().unwrap_or(""),
-            c["player"].as_str().unwrap_or(""),
-            c["kind"].as_str().unwrap_or(""),
-            sizes.join(" "),
-            use_txt.join(", ")
-        ));
+    for c in &chosen {
+        // (As the answer has them: three places.)
+        let share = |x: f64| r3(x).as_f64().unwrap_or(0.0) * 100.0;
+        let used: Vec<String> = c.used.iter().flatten().map(|(k, v)| format!("{k} {:.0}%", share(*v))).collect();
+        text.push_str(&format!("{:<7} {:<7} {:<6} {:<16} {}\n", c.street, c.player, c.kind, c.sizes.join(" "), used.join(", ")));
     }
     text.push_str(&format!(
         "EV lost vs the rich tree: OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot)\nexploitability on average: rich {:.2}% pot{}, simplified {:.2}% pot{}; {:.0} s; handle {}\n",
-        lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, first_rich.exploitability_pct, crate::worst_gain::beside(&first_rich.sides, 2),
-        simple.fig.exploitability_pct, crate::worst_gain::beside(&simple.fig.sides, 2), total_s, json["handle"].as_str().unwrap_or("")
+        lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, first_rich.exploitability_pct, first_rich.sides.beside(first_rich.exploitability_pct, 2),
+        simple.fig.exploitability_pct, simple.fig.sides.beside(simple.fig.exploitability_pct, 2), total_s, handle
     ));
     for r in text_rows {
         text.push_str(&r);
@@ -1536,9 +1532,9 @@ fn ev_lost_json(lost: [f64; 2], pot: f64, bb: f64) -> Value {
 }
 
 fn solved_json(s: &Figures, pot: f64, bb: f64) -> Value {
-    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "worst_gain": s.sides["worst_gain"], "weaker_side": s.sides["weaker_side"], "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
-    if !s.cfr_variant.is_null() {
-        out["cfr_variant"] = s.cfr_variant.clone();
+    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "worst_gain": s.sides.worst_gain, "weaker_side": s.sides.weaker_side, "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
+    if let Some(v) = &s.cfr_variant {
+        out["cfr_variant"] = json!(v);
     }
     out
 }

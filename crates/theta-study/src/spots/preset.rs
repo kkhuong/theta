@@ -27,6 +27,7 @@
 //! `runout_bets` rules the call gives come first (the first matching rule wins), the preset's river rules after.
 //! Amounts: GTO Wizard rounds to 0.05bb; at 100 chips per bb add `chip_unit: 5` to match its chips.
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 /// The preset names.
@@ -70,25 +71,31 @@ fn absent(args: &Value, k: &str) -> bool {
 
 /// Fills `args` from its `tree_preset` (nothing without one).
 pub fn apply(args: &mut Value) -> Result<(), String> {
-    let name = match args.get("tree_preset") {
-        None | Some(Value::Null) => return Ok(()),
-        Some(Value::String(s)) => s.clone(),
-        Some(_) => return Err(format!("tree_preset: a name ({})", NAMES.join(", "))),
+    #[derive(Deserialize)]
+    struct Given {
+        tree_preset: Value,
+        board: Option<String>,
+        pot: Option<f64>,
+        stack: Option<f64>,
+        runout_bets: Option<Value>,
+    }
+    if absent(args, "tree_preset") {
+        return Ok(());
+    }
+    let given: Given = crate::parse(args)?;
+    let name = match given.tree_preset {
+        Value::String(s) => s,
+        _ => return Err(format!("tree_preset: a name ({})", NAMES.join(", "))),
     };
     if name != "gtow_library" {
         return Err(format!("tree_preset \"{name}\": unknown (presets: {})", NAMES.join(", ")));
     }
-    if !args.is_object() {
-        return Err("invalid arguments: an object".into());
-    }
     // A river root: no river is dealt, so no rules; the river menus are the band's of the root's own SPR.
-    let cards = args.get("board").and_then(Value::as_str).map_or(0, |b| b.split_whitespace().collect::<String>().len() / 2);
-    let river_root = cards == 5;
+    let river_root = given.board.is_some_and(|b| crate::mode::board_cards(&b) == 5);
     if absent(args, "bets") {
         let mut b = gtow_bets();
         if river_root {
-            let (pot, stack) = (args.get("pot").and_then(Value::as_f64), args.get("stack").and_then(Value::as_f64));
-            if let (Some(pot), Some(stack)) = (pot, stack) {
+            if let (Some(pot), Some(stack)) = (given.pot, given.stack) {
                 if pot > 0.0 {
                     let spr = stack / pot;
                     if let Some(&(_, _, oop, ip, oop_r, ip_r)) = GTOW_RIVER.iter().find(|x| spr >= x.0 && x.1.is_none_or(|h| spr < h)) {
@@ -106,16 +113,8 @@ pub fn apply(args: &mut Value) -> Result<(), String> {
     if absent(args, "allin_commit") {
         args["allin_commit"] = json!({"flop": 0.65, "turn": 0.65});
     }
-    if absent(args, "caps") {
-        args["caps"] = json!({});
-    }
-    if args["caps"].get("min_bet").is_none_or(Value::is_null) {
-        args["caps"]["min_bet"] = json!(1);
-    }
-    let mut rules = match args.get("runout_bets") {
-        None | Some(Value::Null) => vec![],
-        Some(v) => super::runout::rules_json(v)?,
-    };
+    crate::cash::fill_in(args, "caps", "min_bet", json!(1));
+    let mut rules = given.runout_bets.as_ref().map_or(Ok(vec![]), super::runout::rules_json)?;
     if !river_root {
         rules.extend(gtow_river_rules());
     }

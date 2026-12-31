@@ -318,7 +318,7 @@ impl Payoffs {
             };
             (name, field.into())
         })?;
-        let mut warnings: Vec<String> = crate::equity::rounding_warnings(&amounts, grain).iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect();
+        let mut warnings = crate::equity::roundings(&amounts, grain);
         if next_hands && !blinds.named {
             warnings.push(super::blinds::not_named());
         }

@@ -15,7 +15,7 @@
 use crate::Output;
 use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};
 use theta_preflop::range::{format_range, fraction};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 fn evs_schema() -> Value {
@@ -147,6 +147,18 @@ pub fn filter_by_edge(a: FilterArgs) -> Result<Output, String> {
     })
 }
 
+/// A hand class on the graph, the best first.
+#[derive(Serialize)]
+struct Point {
+    hand: String,
+    class: usize,
+    x: f64,
+    y: f64,
+    /// (None: the range is empty.)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cumulative: Option<f64>,
+}
+
 /// The `ev_graph` operation.
 pub fn ev_graph(a: GraphArgs) -> Result<Output, String> {
     let ev = engine_evs(&a.ev, a.factor)?;
@@ -193,7 +205,7 @@ pub fn ev_graph(a: GraphArgs) -> Result<Output, String> {
             Some(r) if total > 0.0 => Some(f64::from(r[h] / total)),
             Some(_) => None,
         };
-        let mut point = json!({"hand": class_name(h), "class": h, "x": x, "y": y});
+        let mut point = Point { hand: class_name(h).to_string(), class: h, x, y, cumulative: None };
         match share {
             Some(share) => {
                 sum += share * y;
@@ -203,7 +215,7 @@ pub fn ev_graph(a: GraphArgs) -> Result<Output, String> {
                 if sum < low {
                     low = sum;
                 }
-                point["cumulative"] = json!(sum);
+                point.cumulative = Some(sum);
             }
             None => have_cumulative = false,
         }
@@ -214,15 +226,14 @@ pub fn ev_graph(a: GraphArgs) -> Result<Output, String> {
     let hrc_shows = high != untouched.1 && low != untouched.0;
     if !hrc_shows {
         // The limits of what there is.
-        let values = points.iter().flat_map(|p| [p["y"].as_f64(), p["cumulative"].as_f64()]).flatten();
+        let values = points.iter().flat_map(|p| [Some(p.y), p.cumulative]).flatten().filter(|v| v.is_finite());
         let (least, most) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, m), v| (l.min(v), m.max(v)));
         (low, high) = if least <= most { (least, most) } else { (-1.0, 1.0) };
     }
     let span = high - low;
     let text = points
         .iter()
-        .map(|p| format!("{:<4} {:>7.4} {:>10.4} {:>10.4}", p["hand"].as_str().unwrap(), p["x"].as_f64().unwrap(),
-                         p["y"].as_f64().unwrap_or(f64::NAN), p["cumulative"].as_f64().unwrap_or(f64::NAN)))
+        .map(|p| format!("{:<4} {:>7.4} {:>10.4} {:>10.4}", p.hand, p.x, p.y, p.cumulative.unwrap_or(f64::NAN)))
         .collect::<Vec<_>>()
         .join("\n");
     Ok(Output {

@@ -5,6 +5,7 @@
 use super::*;
 use super::action::{Kind, Node};
 use super::aim::Again;
+use super::run::StoppedBy;
 use super::exploit::Fit;
 
 #[derive(Deserialize)]
@@ -742,7 +743,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     edit.commit(&mut spot);
     let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
-    let mut run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?;
+    let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?;
     if a.max_iterations == Some(0) {
         spot.kept.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
@@ -755,14 +756,14 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         if a.unlock { "unlocked" } else { "nodelocked" },
         if targets.len() > 1 { format!(" on {} runouts", targets.len()) } else { String::new() },
         shown(value_before[0]), shown(value[0]), shown(value_before[1]), shown(value[1]),
-        node_text(&node.json)
+        node.text
     );
     crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
     if let Some(line) = crate::spike_guard::run_text(&run) {
         text.push_str(&format!("\n{line}"));
     }
-    if let Some(line) = crate::settle::run_text(&run) {
-        text.push_str(&format!("\n{line}"));
+    if let Some(w) = &run.settle_warning {
+        text.push_str(&format!("\n{}", w.text()));
     }
     if blind > 0 {
         text.push_str(&format!("\n{blind} hand(s) never took another action and none of the others has an EV here: they share the rest equally"));
@@ -773,10 +774,13 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if blind > 0 {
         out["rest_without_ev"] = json!(blind);
     }
-    if let Some(fit) = fit.or(short) {
-        fit.say(&mut run, &mut out, &mut text);
+    let missed = fit.or(short).is_some_and(|fit| fit.say(&mut out, &mut text));
+    out["run"] = json!(run);
+    if missed {
+        // (It is no answer to what was asked: nothing goes on as if it had arrived.)
+        out["run"]["converged"] = json!(false);
+        out["run"]["stopped_by"] = json!(StoppedBy::Iterations);
     }
-    out["run"] = run;
     Ok(Output { json: out, text })
 }
 
@@ -844,7 +848,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
         }
     }
     let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
-    let run = if changed.is_empty() { Value::Null } else { spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))? };
+    let run = if changed.is_empty() { None } else { Some(spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?) };
     if !changed.is_empty() && a.max_iterations == Some(0) {
         // The strategy sums still hold what the undone nodelocks wrote: the shown strategies are the old ones.
         spot.kept.stale = Some(format!("{} without a solve (max_iterations 0): the strategies shown are from before; solve again", if a.unlock_all { "unlocked" } else { "nodelock edit undone" }));
@@ -852,7 +856,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     let after = results_json(spot);
     let what = if a.unlock_all { "unlocked all" } else if a.undo_all { "undid every nodelock edit" } else { "undid the nodelock edit" };
     let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.kept.locked.len());
-    crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
+    run.iter().flat_map(crate::accuracy::went_to).for_each(|l| text.push_str(&format!("\n{l}")));
     let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.kept.locked, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
                           "before": before, "after": after, "run": run});
     if a.undo_all && spot.nodelocks.dropped > 0 {
@@ -938,7 +942,7 @@ fn compare_nodes(nb: &Node, na: &Node, vb: [f64; 2], va: [f64; 2]) -> Value {
         .map(|(a, b)| json!({"label": a.action.label, "frequency": change(b.frequency, a.frequency), "ev": change(b.ev.flatten(), a.ev.flatten())}))
         .collect();
     let value = |p: usize| change(shown(vb[p]), shown(va[p]));
-    let node_ev = |p: usize| json!({"before": nb.ev[p], "after": na.ev[p]});
+    let node_ev = |p: usize| json!({"before": nb.values[p].ev, "after": na.values[p].ev});
     json!({"game_value": {"oop": value(0), "ip": value(1)}, "node_ev": {"oop": node_ev(0), "ip": node_ev(1)}, "actions": actions})
 }
 

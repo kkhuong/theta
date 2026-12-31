@@ -23,9 +23,16 @@
 //! flop's mean, so a flop where the line is rare counts as much as one where it is common); a class's frequencies are
 //! these weighted means. EQR of a class is the ratio of the sums, Σ(EV + invested) / Σ(EQ × pot), as one node's EQR.
 
+use crate::flop_report::{round, OfTheSpot, Report, Row, Texture};
+use crate::named::Named;
+use crate::spots::action::{Kind, Node};
+use crate::spots::bunching::argument::Used;
+use crate::spots::faults::Skipped;
+use crate::spots::{node_at, NodeKind, Run};
+use crate::worst_gain::{Weaker, Worst};
 use crate::Output;
-use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use theta_runtime::control;
@@ -118,17 +125,6 @@ fn short_key(key: &str) -> String {
     }
 }
 
-/// The key of an action of a `postflop_node` decision: "check", "b75", "r55", "allin", "call", "fold".
-fn node_key(a: &Value) -> String {
-    match (a["action"].as_str(), a["allin"].as_bool()) {
-        (_, Some(true)) => "allin".into(),
-        (Some("bet"), _) => format!("b{:.0}", a["pct_pot"].as_f64().unwrap_or(0.0)),
-        (Some("raise"), _) => format!("r{:.0}", a["pct_pot"].as_f64().unwrap_or(0.0)),
-        (Some(x), _) => x.to_string(),
-        _ => a["label"].as_str().unwrap_or("?").to_string(),
-    }
-}
-
 fn is_aggressive(key: &str) -> bool {
     key == "allin"
         || ((key.starts_with('b') || key.starts_with('r')) && key[1..].parse::<f64>().is_ok())
@@ -165,14 +161,6 @@ fn doing(key: &str) -> String {
     }
 }
 
-fn r4(x: f64) -> Value {
-    if x.is_finite() {
-        json!((x * 1e4).round() / 1e4)
-    } else {
-        Value::Null
-    }
-}
-
 fn card_name(c: u8) -> String {
     format!(
         "{}{}",
@@ -186,18 +174,13 @@ fn card_name(c: u8) -> String {
 /// is possible) or disconnected; then the two-way classes: high card x suits ("A-high rainbow"), high card x
 /// connectedness and suits x connectedness on unpaired flops ("low connected", "two-tone disconnected"), pairing x
 /// suits on paired ones ("paired two-tone"). Each as (class, the dimensions it is made of).
-pub fn flop_classes(texture: &Value) -> Vec<(String, &'static str)> {
-    let high = match texture["high"].as_str().unwrap_or("") {
-        "9 or lower" | "" => "low".to_string(),
+pub fn flop_classes(texture: &Texture) -> Vec<(String, &'static str)> {
+    let high = match texture.high.as_str() {
+        "9 or lower" => "low".to_string(),
         h => format!("{h}-high"),
     };
-    let pairing = texture["pairing"]
-        .as_str()
-        .unwrap_or("unpaired")
-        .to_string();
-    let suits = texture["suits"].as_str().unwrap_or("rainbow").to_string();
-    let unpaired = pairing == "unpaired";
-    let conn = if texture["connected"] == true {
+    let (pairing, suits, unpaired) = (texture.pairing.clone(), texture.suits.clone(), texture.unpaired());
+    let conn = if texture.connected {
         "connected"
     } else {
         "disconnected"
@@ -243,26 +226,61 @@ struct Point {
     vals: Option<([Vals; 2], f64)>,
 }
 
-fn freqs_of(list: &Value, key_of: &dyn Fn(&Value) -> String) -> Option<Vec<(String, f64)>> {
-    let v: Vec<(String, f64)> = list
-        .as_array()?
-        .iter()
-        .map(|a| (key_of(a), a["frequency"].as_f64().unwrap_or(0.0)))
-        .collect();
+/// The frequencies of a decision's actions; None: there is no decision.
+fn freqs_of(list: impl Iterator<Item = (String, Option<f64>)>) -> Option<Vec<(String, f64)>> {
+    let v: Vec<(String, f64)> = list.map(|(key, f)| (short_key(&key), f.unwrap_or(0.0))).collect();
     (!v.is_empty()).then_some(v)
 }
 
-fn vals_of(node: &Value) -> [Vals; 2] {
-    let one = |p: &str| Vals {
-        ev: node["players"][p]["ev"].as_f64().unwrap_or(f64::NAN),
-        eq: node["players"][p]["equity"].as_f64().unwrap_or(f64::NAN),
-        eqr: node["players"][p]["values"]["eqr"].as_f64(),
-        pot: node["eqr_pot"][p]
-            .as_f64()
-            .or_else(|| node["pot"].as_f64())
-            .unwrap_or(f64::NAN),
-    };
-    [one("oop"), one("ip")]
+fn of_node(node: &Node) -> Option<Vec<(String, f64)>> {
+    freqs_of(node.actions.iter().map(|a| (a.action.key(), a.frequency)))
+}
+
+/// A class's numbers, as an answer has them; "all" is every point.
+#[derive(Serialize, Deserialize, Clone)]
+struct ClassRow {
+    class: String,
+    /// The dimensions it is made of.
+    by: String,
+    flops: usize,
+    points: usize,
+    share: Option<f64>,
+    /// How often each action is taken, and all the bets together. (None: no such decision.)
+    oop: Option<Named<Option<f64>>>,
+    ip: Option<Named<Option<f64>>>,
+    ev: Option<Two>,
+    eq: Option<Two>,
+    eqr: Option<Two>,
+    /// Another class (or "all") that holds the same points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    same_as: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Two {
+    oop: Option<f64>,
+    ip: Option<f64>,
+}
+
+impl ClassRow {
+    fn often(&self, side: usize, key: &str) -> Option<f64> {
+        [&self.oop, &self.ip][side].as_ref()?.get(key).copied().flatten()
+    }
+}
+
+/// A class where an action is used most or least, with a sentence.
+#[derive(Serialize)]
+struct Pattern {
+    player: &'static str,
+    decision: String,
+    action: String,
+    class: String,
+    by: String,
+    frequency: Option<f64>,
+    overall: Option<f64>,
+    diff: Option<f64>,
+    flops: usize,
+    text: String,
 }
 
 /// A class's weighted numbers.
@@ -316,47 +334,24 @@ impl Acc {
         }
     }
 
-    fn row(&self, class: &str, by: &str, keys: &[Vec<String>; 2], total_w: f64) -> Value {
-        let side = |s: usize| -> Value {
-            if self.side_w[s] <= 0.0 {
-                return Value::Null;
-            }
-            let mut m = Map::new();
-            let mut bet = 0.0;
-            for (k, key) in keys[s].iter().enumerate() {
-                let f = self.side_f[s].get(k).copied().unwrap_or(0.0) / self.side_w[s];
-                if is_aggressive(key) {
-                    bet += f;
-                }
-                m.insert(key.clone(), r4(f));
-            }
-            if keys[s].iter().any(|k| is_aggressive(k)) {
-                m.insert("bet".into(), r4(bet));
-            }
-            Value::Object(m)
+    fn row(&self, class: &str, by: &str, keys: &[Vec<String>; 2], total_w: f64) -> ClassRow {
+        let side = |s: usize| {
+            let often = |k: usize| self.side_f[s].get(k).copied().unwrap_or(0.0) / self.side_w[s];
+            let bets: Vec<f64> = keys[s].iter().enumerate().filter(|(_, key)| is_aggressive(key)).map(|(k, _)| often(k)).collect();
+            let all = (!bets.is_empty()).then(|| (ALL_BETS.to_string(), round(bets.iter().sum(), 4)));
+            (self.side_w[s] > 0.0).then(|| keys[s].iter().enumerate().map(|(k, key)| (key.clone(), round(often(k), 4))).chain(all).collect())
         };
-        let per = |a: &[f64; 2]| -> Value {
-            if self.val_w <= 0.0 {
-                return Value::Null;
-            }
-            json!({"oop": r4(a[0] / self.val_w), "ip": r4(a[1] / self.val_w)})
-        };
-        let eqr = |s: usize| {
-            if self.eqr_den[s] > 0.0 {
-                r4(self.eqr_num[s] / self.eqr_den[s])
-            } else {
-                Value::Null
-            }
-        };
-        json!({
-            "class": class, "by": by, "flops": self.flops.len(), "points": self.points,
-            "share": r4(self.side_w[0].max(self.val_w) / total_w.max(1e-12)),
-            "oop": side(0), "ip": side(1),
-            "ev": per(&self.ev), "eq": per(&self.eq),
-            "eqr": if self.val_w > 0.0 { json!({"oop": eqr(0), "ip": eqr(1)}) } else { Value::Null },
-        })
+        let two = |of: &dyn Fn(usize) -> Option<f64>| (self.val_w > 0.0).then(|| Two { oop: of(0), ip: of(1) });
+        ClassRow {
+            class: class.into(), by: by.into(), flops: self.flops.len(), points: self.points, share: round(self.side_w[0].max(self.val_w) / total_w.max(1e-12), 4),
+            oop: side(0), ip: side(1), ev: two(&|s| round(self.ev[s] / self.val_w, 4)), eq: two(&|s| round(self.eq[s] / self.val_w, 4)),
+            eqr: two(&|s| round(self.eqr_num[s] / self.eqr_den[s], 4).filter(|_| self.eqr_den[s] > 0.0)), same_as: None,
+        }
     }
 }
+
+/// The name under which a class has all its bets and raises together.
+const ALL_BETS: &str = "bet";
 
 /// Every action key of the points, per decision, in display order.
 fn keys_of(points: &[Point]) -> [Vec<String>; 2] {
@@ -377,7 +372,7 @@ fn keys_of(points: &[Point]) -> [Vec<String>; 2] {
 }
 
 /// The overall row and every class's row, in the order the classes first appear by kind (`kind_order`).
-fn aggregate(points: &[Point], kind_order: &[&str]) -> (Value, Vec<Value>, [Vec<String>; 2]) {
+fn aggregate(points: &[Point], kind_order: &[&str]) -> (ClassRow, Vec<ClassRow>, [Vec<String>; 2]) {
     let keys = keys_of(points);
     let total_w: f64 = points
         .iter()
@@ -416,11 +411,11 @@ fn aggregate(points: &[Point], kind_order: &[&str]) -> (Value, Vec<Value>, [Vec<
                 .unwrap_or(0),
         )
     });
-    let mut rows: Vec<Value> = Vec::with_capacity(classes.len());
+    let mut rows: Vec<ClassRow> = Vec::with_capacity(classes.len());
     for (k, (c, by, a)) in classes.iter().enumerate() {
         let mut row = a.row(c, by, &keys, total_w);
         // A class that holds exactly the points of another (or of all): the same numbers under another name.
-        let same = if a.members == all.members {
+        row.same_as = if a.members == all.members {
             Some("all".to_string())
         } else {
             classes[..k]
@@ -428,9 +423,6 @@ fn aggregate(points: &[Point], kind_order: &[&str]) -> (Value, Vec<Value>, [Vec<
                 .find(|x| x.2.members == a.members)
                 .map(|x| x.0.clone())
         };
-        if let Some(same) = same {
-            row["same_as"] = json!(same);
-        }
         rows.push(row);
     }
     (all.row("all", "all", &keys, total_w), rows, keys)
@@ -448,34 +440,31 @@ fn class_label(class: &str) -> &str {
 /// The classes where each action is used most and least (two each, among classes with `min_flops` flops), as rows
 /// with a sentence; the largest differences from the overall frequency first.
 fn patterns(
-    overall: &Value,
-    rows: &[Value],
+    overall: &ClassRow,
+    rows: &[ClassRow],
     keys: &[Vec<String>; 2],
     min_flops: usize,
     unit: &str,
     decisions: &[String; 2],
-) -> Vec<Value> {
-    let mut out: Vec<(f64, Value)> = Vec::new();
-    for (s, side) in ["oop", "ip"].into_iter().enumerate() {
+) -> Vec<Pattern> {
+    let mut out: Vec<(f64, Pattern)> = Vec::new();
+    for s in 0..2 {
         let mut ks: Vec<String> = keys[s].clone();
         if ks.iter().filter(|k| is_aggressive(k)).count() > 1 {
-            ks.push("bet".into());
+            ks.push(ALL_BETS.into());
         }
         // At a first decision the check is what the bets leave: its rows would repeat theirs.
         if ks.iter().any(|k| is_aggressive(k)) {
             ks.retain(|k| k != "check");
         }
         for key in &ks {
-            let Some(all) = overall[side][key].as_f64() else {
+            let Some(all) = overall.often(s, key) else {
                 continue;
             };
-            let mut cands: Vec<(&Value, f64)> = rows
+            let mut cands: Vec<(&ClassRow, f64)> = rows
                 .iter()
-                .filter(|r| {
-                    r["flops"].as_u64().unwrap_or(0) as usize >= min_flops
-                        && r.get("same_as").is_none()
-                })
-                .filter_map(|r| r[side][key].as_f64().map(|f| (r, f)))
+                .filter(|r| r.flops >= min_flops && r.same_as.is_none())
+                .filter_map(|r| r.often(s, key).map(|f| (r, f)))
                 .collect();
             if cands.len() < 2 {
                 continue;
@@ -493,21 +482,22 @@ fn patterns(
                     continue;
                 }
                 let player = if s == 0 { "OOP" } else { "IP" };
-                let class = r["class"].as_str().unwrap_or("");
-                let named = class_label(class);
+                let named = class_label(&r.class);
                 let text = format!(
                     "{player}{} {} {:.0}% of the time on {named} {unit} ({:.0}% on all {unit}; {} flop{})",
                     if s == 1 { " (after OOP checks)" } else { "" },
                     doing(key),
                     f * 100.0,
                     all * 100.0,
-                    r["flops"],
-                    if r["flops"] == 1 { "" } else { "s" }
+                    r.flops,
+                    if r.flops == 1 { "" } else { "s" }
                 );
                 out.push((
                     diff.abs(),
-                    json!({"player": player, "decision": decisions[s], "action": key, "class": class, "by": r["by"], "frequency": r4(f), "overall": r4(all),
-                           "diff": r4(diff), "flops": r["flops"], "text": text}),
+                    Pattern {
+                        player, decision: decisions[s].clone(), action: key.clone(), class: r.class.clone(), by: r.by.clone(), frequency: round(f, 4), overall: round(all, 4), diff: round(diff, 4),
+                        flops: r.flops, text,
+                    },
                 ));
             }
         }
@@ -517,17 +507,35 @@ fn patterns(
     out.into_iter().map(|x| x.1).collect()
 }
 
-/// An operation: through the host (theta-api: the solve cache) when there is one, else this crate's own.
-fn op(name: &str, args: &Value) -> Result<Value, String> {
-    if crate::host::installed() {
-        return crate::host::call(name, args).map(|o| o.json);
-    }
-    match name {
-        "postflop_report" => crate::postflop::report(args).map(|o| o.json),
-        "postflop_solve" => crate::spots::solve(args).map(|o| o.json),
-        "postflop_patterns" => run(args).map(|o| o.json),
-        _ => Err(format!("{name}: no host to run it")),
-    }
+/// An operation's answer: through the host (theta-api: the solve cache) when there is one, else this crate's own.
+fn op(name: &str, args: &Value, own: fn(&Value) -> Result<Output, String>) -> Result<Value, String> {
+    if crate::host::installed() { crate::host::call(name, args) } else { own(args) }.map(|o| o.json)
+}
+
+/// What is read of a flop's solve.
+#[derive(Deserialize)]
+struct Solved {
+    exploitability_pct: Option<f64>,
+    worst_gain: Option<Worst>,
+    weaker_side: Option<Weaker>,
+    run: Run,
+}
+
+/// A flop that was solved for the turn and river levels.
+#[derive(Serialize)]
+struct Read {
+    flop: String,
+    weight: f64,
+    cards: usize,
+    skipped: usize,
+    skip_reason: Option<String>,
+    exploitability_pct: Option<f64>,
+    worst_gain: Option<Worst>,
+    weaker_side: Option<Weaker>,
+    device: String,
+    /// The averaging weight the flop ran, as in postflop_report's rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cfr_variant: Option<String>,
 }
 
 fn report_args(a: &Args) -> Value {
@@ -553,30 +561,19 @@ fn report_args(a: &Args) -> Value {
 }
 
 /// The flop level's points (one per flop) and the report it read.
-fn flop_points(a: &Args) -> Result<(Vec<Point>, Value), String> {
-    let rep = op("postflop_report", &report_args(a))?;
-    let pot = rep["spot"]["pot"].as_f64().unwrap_or(f64::NAN);
-    let mut points = Vec::new();
-    for row in rep["flops"].as_array().into_iter().flatten() {
-        let w = row["weight"].as_f64().unwrap_or(1.0);
-        let key = |x: &Value| short_key(x["key"].as_str().unwrap_or("?"));
-        let one = |p: &str| Vals {
-            ev: row[p]["ev"].as_f64().unwrap_or(f64::NAN),
-            eq: row[p]["equity"].as_f64().unwrap_or(f64::NAN),
-            eqr: row[p]["eqr"].as_f64(),
-            pot,
-        };
-        points.push(Point {
-            flop: row["flop"].as_str().unwrap_or("").to_string(),
-            classes: flop_classes(&row["texture"]),
-            sides: [
-                freqs_of(&row["oop"]["actions"], &key).map(|f| (f, w)),
-                freqs_of(&row["ip"]["actions_after_check"], &key).map(|f| (f, w)),
-            ],
-            vals: Some(([one("oop"), one("ip")], w)),
-        });
-    }
-    Ok((points, rep))
+fn flop_points(a: &Args) -> Result<(Vec<Point>, Report), String> {
+    let rep = Report::of(&op("postflop_report", &report_args(a), crate::postflop::report)?)?;
+    let pot = OfTheSpot::of(&rep.spot)?.pot.unwrap_or(f64::NAN);
+    let point = |row: &Row| {
+        let sides = [0, 1].map(|who| row.side(who));
+        Point {
+            flop: row.flop.clone(),
+            classes: flop_classes(&row.texture),
+            sides: sides.map(|s| freqs_of(s.actions.iter().map(|a| (a.key.clone(), a.frequency))).map(|f| (f, row.weight))),
+            vals: Some((sides.map(|s| Vals { ev: s.ev.unwrap_or(f64::NAN), eq: s.equity.unwrap_or(f64::NAN), eqr: s.eqr, pot }), row.weight)),
+        }
+    };
+    Ok((rep.flops.iter().map(point).collect(), rep))
 }
 
 const FLOP_KINDS: [&str; 8] = [
@@ -598,7 +595,7 @@ fn min_flops(a: &Args, flops: usize) -> usize {
         .min(flops.max(1))
 }
 
-fn flop_level(a: &Args) -> Result<Value, String> {
+fn flop_level(a: &Args) -> Result<(Value, String), String> {
     let (points, rep) = flop_points(a)?;
     let (overall, classes, keys) = aggregate(&points, &FLOP_KINDS);
     let decisions = [
@@ -619,23 +616,30 @@ fn flop_level(a: &Args) -> Result<Value, String> {
         out["flop_rows"] = json!(points
             .iter()
             .map(|p| {
-                let m = |s: usize| p.sides[s].as_ref().map_or(Value::Null, |(l, _)| Value::Object(l.iter().map(|(k, f)| (k.clone(), r4(*f))).collect()));
-                let v = p.vals.as_ref().map(|x| x.0);
-                let two = |f: &dyn Fn(&Vals) -> Value| v.as_ref().map_or(Value::Null, |v| json!({"oop": f(&v[0]), "ip": f(&v[1])}));
+                let m = |s: usize| p.sides[s].as_ref().map(|(l, _)| l.iter().map(|(k, f)| (k.clone(), round(*f, 4))).collect::<Named<_>>());
+                let two = |f: &dyn Fn(&Vals) -> Option<f64>| p.vals.as_ref().map(|(v, _)| Two { oop: f(&v[0]), ip: f(&v[1]) });
                 json!({"flop": p.flop, "weight": p.vals.as_ref().map_or(1.0, |x| x.1),
                        "classes": p.classes.iter().filter(|c| !c.1.contains('+')).map(|c| c.0.clone()).collect::<Vec<_>>(),
-                       "oop": m(0), "ip": m(1), "ev": two(&|x| r4(x.ev)), "eq": two(&|x| r4(x.eq)), "eqr": two(&|x| x.eqr.map_or(Value::Null, r4))})
+                       "oop": m(0), "ip": m(1), "ev": two(&|x| round(x.ev, 4)), "eq": two(&|x| round(x.eq, 4)), "eqr": two(&|x| x.eqr.and_then(|x| round(x, 4)))})
             })
             .collect::<Vec<_>>());
     }
-    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "skipped_flops", "run_device", "cancelled", "prune_warning"] {
-        if let Some(v) = rep.get(k).filter(|v| !v.is_null()) {
-            out[k] = v.clone();
-        }
-    }
-    out["report"] = json!({"spot": rep["spot"], "size_menu": rep.get("size_menu").or(rep.get("standard_sizes")).cloned().unwrap_or(Value::Null)});
+    let mut put = |k: &str, v: Option<Value>| v.into_iter().for_each(|v| out[k] = v);
+    put("bunching", Some(json!(rep.bunching)));
+    put("narrow_fold_flops", rep.narrow_fold_flops.as_ref().map(|x| json!(x)));
+    put("unsettled_flops", rep.unsettled_flops.as_ref().map(|x| json!(x)));
+    put("skipped_flops", rep.skipped_flops.as_ref().map(|x| json!(x)));
+    put("run_device", Some(json!(rep.run_device)));
+    put("cancelled", Some(json!(rep.cancelled)));
+    put("prune_warning", rep.prune_warning.as_ref().map(|x| json!(x)));
+    out["report"] = json!({"spot": rep.spot, "size_menu": rep.size_menu.as_ref().or(rep.standard_sizes.as_ref())});
     out["next"] = json!("level \"turn\" with flop_class one of classes[].class (and line, default OOP checks, IP bets its most used size, OOP calls)");
-    Ok(out)
+    let head = format!("Flop patterns: {} flops (OOP: first action; IP: after OOP checks; % of the time)\n", points.len());
+    let table = Table {
+        head, keys: &keys, min_flops: mf, overall: &overall, classes: &classes, patterns: &pats, bunching: &rep.bunching, narrow: rep.narrow_fold_flops.as_deref(),
+        skipped: rep.skipped_flops.as_deref(), prune_warning: rep.prune_warning.as_deref(), cancelled: rep.cancelled,
+    };
+    Ok((out, table.text()))
 }
 
 /// Joins line parts: ", " for word lines, ":" for a Pio path.
@@ -649,19 +653,9 @@ fn join(pio: bool, parts: &[&str]) -> String {
 }
 
 /// "check, bet 33, call" from a class row: IP's most used bet after OOP checks ("check, check" when it never bets).
-fn default_line(row: &Value) -> String {
-    let best = row["ip"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(k, _)| is_aggressive(k) && k.as_str() != "allin")
-        .max_by(|x, y| {
-            x.1.as_f64()
-                .unwrap_or(0.0)
-                .total_cmp(&y.1.as_f64().unwrap_or(0.0))
-        })
-        .filter(|(_, f)| f.as_f64().unwrap_or(0.0) > 0.0)
-        .map(|(k, _)| k.clone());
+fn default_line(row: Option<&ClassRow>) -> String {
+    let bets = row.and_then(|r| r.ip.as_ref()).into_iter().flat_map(|l| l.iter()).filter(|(k, _)| is_aggressive(k) && k != "allin");
+    let best = bets.max_by(|x, y| x.1.unwrap_or(0.0).total_cmp(&y.1.unwrap_or(0.0))).filter(|(_, f)| *f > Some(0.0)).map(|(k, _)| k.clone());
     match best {
         Some(k) if k.starts_with('b') => format!("check, bet {}, call", &k[1..]),
         Some(k) => format!("check, raise {}, call", &k[1..]),
@@ -678,37 +672,21 @@ fn street_point(
     flop: &str,
     classes: Vec<(String, &'static str)>,
 ) -> Result<Point, String> {
-    let node =
-        |line: &str| crate::spots::node(&json!({"handle": handle, "line": line})).map(|o| o.json);
+    let handle = Some(handle.to_string());
+    let node = |line: &str| node_at(&handle, &None, line, false).map(|x| x.1);
     let first = node(at)?;
-    if first["type"] != "decision" || first["player"] != "OOP" {
-        return Err(format!(
-            "not OOP's decision ({})",
-            first["type"].as_str().unwrap_or("?")
-        ));
-    }
-    let combos = |n: &Value, p: &str| n["players"][p]["combos"].as_f64().unwrap_or(0.0);
-    let oop = freqs_of(&first["actions"], &node_key).map(|f| (f, combos(&first, "oop")));
-    let checks = first["actions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|x| x["action"] == "check");
-    let ip = if checks {
+    let NodeKind::Decision { player: 0, .. } = first.kind else {
+        return Err(format!("not OOP's decision ({})", first.kind.name()));
+    };
+    let oop = of_node(&first).map(|f| (f, first.combos[0]));
+    let ip = if first.actions.iter().any(|x| x.action.action == Kind::Check) {
         let reply = node(&join(pio, &[at, if pio { "c" } else { "check" }]))?;
-        (reply["type"] == "decision")
-            .then(|| freqs_of(&reply["actions"], &node_key).map(|f| (f, combos(&reply, "ip"))))
-            .flatten()
+        of_node(&reply).map(|f| (f, reply.combos[1]))
     } else {
         None
     };
-    let w = combos(&first, "oop");
-    Ok(Point {
-        flop: flop.to_string(),
-        classes,
-        sides: [oop, ip],
-        vals: Some((vals_of(&first), w)),
-    })
+    let vals = [0, 1].map(|p| Vals { ev: first.values[p].ev.unwrap_or(f64::NAN), eq: first.values[p].eq.unwrap_or(f64::NAN), eqr: first.values[p].eqr, pot: first.eqr_pot[p] });
+    Ok(Point { flop: flop.to_string(), classes, sides: [oop, ip], vals: Some((vals, first.combos[0])) })
 }
 
 /// Each decision's weights in one flop's points divided by their mean, then times the flop's weight: every flop counts
@@ -753,21 +731,21 @@ fn spread<T: Clone>(items: &[T], max: Option<usize>) -> Vec<T> {
 }
 
 /// The turn and river levels: the class's flops solved one at a time, each street's cards read and grouped.
-fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
+fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> {
     let class = a.flop_class.clone().ok_or(
         "flop_class: give one of the flop level's classes[].class (run level \"flop\" first)",
     )?;
     let (points, rep) = flop_points(a)?;
-    if rep["cancelled"] == true {
+    if rep.cancelled {
         return Err("the flop report was stopped before its end".into());
     }
     let (_, classes, _) = aggregate(&points, &FLOP_KINDS);
     let Some(class_row) = classes
         .iter()
-        .find(|r| r["class"] == class.as_str())
+        .find(|r| r.class == class)
         .cloned()
     else {
-        let names: Vec<&str> = classes.iter().filter_map(|r| r["class"].as_str()).collect();
+        let names: Vec<&str> = classes.iter().map(|r| r.class.as_str()).collect();
         return Err(format!(
             "flop_class \"{class}\" has no flops here; the classes: {}",
             names.join(", ")
@@ -782,7 +760,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
     // The heaviest first; ties keep the flop order.
     members.sort_by(|x, y| y.1.total_cmp(&x.1));
     members.truncate(a.max_flops.unwrap_or(DEFAULT_MAX_FLOPS).max(1));
-    let line = a.line.clone().unwrap_or_else(|| default_line(&class_row));
+    let line = a.line.clone().unwrap_or_else(|| default_line(Some(&class_row)));
     let pio = line.trim().starts_with("r:0");
     let turn_class = if river {
         Some(a.turn_class.clone().ok_or("turn_class: overcard, pairs_top, pairs_lower, flush, straight or blank (the turn level's classes)")?)
@@ -809,18 +787,16 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
             }
             t["level"] = json!("turn");
             t["line"] = json!(line);
-            let turn = op("postflop_patterns", &t)?;
-            let row = turn["classes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|r| r["class"].as_str() == turn_class.as_deref())
-                .cloned()
-                .unwrap_or(Value::Null);
+            #[derive(Deserialize)]
+            struct Turn {
+                classes: Vec<ClassRow>,
+            }
+            let turn: Turn = serde_json::from_value(op("postflop_patterns", &t, run)?).map_err(|e| format!("the turn level's answer: {e}"))?;
+            let row = turn.classes.iter().find(|r| Some(&r.class) == turn_class.as_ref());
             Some(if pio {
                 String::new()
             } else {
-                default_line(&row)
+                default_line(row)
             })
         }
     };
@@ -828,15 +804,15 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         return Err("turn_line: give it as Pio tokens when line is a Pio path".into());
     }
 
-    let solve_spot = crate::postflop::report_plan(&report_args(a))?.0["spot"].clone();
+    let solve_spot = crate::postflop::spot_of_a_report(&report_args(a))?;
     let outer = control::current();
     let cancel = outer.as_ref().map(|c| c.cancel.clone()).unwrap_or_default();
     let progress = outer.as_ref().and_then(|c| c.progress.clone());
     static ID: AtomicU64 = AtomicU64::new(0);
     let id = ID.fetch_add(1, Ordering::Relaxed);
     let mut all: Vec<Point> = Vec::new();
-    let mut flops_out = Vec::new();
-    let mut narrow: Vec<Value> = Vec::new();
+    let mut flops_out: Vec<Read> = Vec::new();
+    let mut narrow: Vec<String> = Vec::new();
     let mut cancelled = false;
     let n = members.len();
     for (k, (flop, weight)) in members.iter().enumerate() {
@@ -862,8 +838,9 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         if a.refresh {
             s["cache"] = json!(false);
         }
-        let solved = op("postflop_solve", &s).map_err(|e| theta_runtime::fault::within(flop, &e))?;
-        if solved["run"]["cancelled"] == true {
+        let answer = op("postflop_solve", &s, crate::spots::solve).map_err(|e| theta_runtime::fault::within(flop, &e))?;
+        let Solved { exploitability_pct, worst_gain, weaker_side, run } = Solved::deserialize(&answer).map_err(|e| format!("{flop}: the solve's answer: {e}"))?;
+        if run.cancelled {
             let _ = crate::spots::close(&json!({"handle": handle}));
             cancelled = true;
             break;
@@ -919,23 +896,17 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         }
         let _ = crate::spots::close(&json!({"handle": handle}));
         normalise(&mut pts, *weight);
-        let mut row = json!({"flop": flop, "weight": weight, "cards": pts.len(), "skipped": skipped, "skip_reason": why,
-                              "exploitability_pct": r4(solved["exploitability_pct"].as_f64().unwrap_or(f64::NAN)), "worst_gain": solved["worst_gain"], "weaker_side": solved["weaker_side"], "device": solved["run"]["device"]});
-        // The averaging weight the flop ran, as in postflop_report's rows.
-        if let Some(v) = solved["run"].get("cfr_variant") {
-            row["cfr_variant"] = v.clone();
+        if run.bunching.is_some_and(|b| b.doubt.warning.is_some()) {
+            narrow.push(flop.clone());
         }
-        flops_out.push(row);
-        if solved["run"]["bunching"].get("warning").is_some() {
-            narrow.push(json!(flop));
-        }
+        flops_out.push(Read {
+            flop: flop.clone(), weight: *weight, cards: pts.len(), skipped, skip_reason: why, exploitability_pct: exploitability_pct.and_then(|x| round(x, 4)), worst_gain, weaker_side,
+            device: run.device, cfr_variant: run.cfr_variant,
+        });
         all.extend(pts);
     }
     if all.is_empty() && !cancelled {
-        let why = flops_out
-            .iter()
-            .find_map(|f| f["skip_reason"].as_str().map(str::to_string))
-            .unwrap_or_default();
+        let why = flops_out.into_iter().find_map(|f| f.skip_reason).unwrap_or_default();
         return Err(format!(
             "no {} decisions after this line on the class's flops ({why})",
             if river { "river" } else { "turn" }
@@ -962,14 +933,17 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         out["turn_class"] = json!(t);
         out["turn_line"] = json!(turn_line);
     }
-    out["bunching"] = crate::spots::bunching::used_by(&solve_spot);
-    if !narrow.is_empty() {
-        out["narrow_fold_flops"] = json!(narrow);
+    let bunching = crate::spots::bunching::of_solves(&solve_spot);
+    let narrow = Some(narrow).filter(|n| !n.is_empty());
+    out["bunching"] = json!(bunching);
+    if let Some(n) = &narrow {
+        out["narrow_fold_flops"] = json!(n);
     }
-    for k in ["skipped_flops", "prune_warning"] {
-        if let Some(v) = rep.get(k) {
-            out[k] = v.clone();
-        }
+    if let Some(s) = &rep.skipped_flops {
+        out["skipped_flops"] = json!(s);
+    }
+    if let Some(w) = &rep.prune_warning {
+        out["prune_warning"] = json!(w);
     }
     out["cancelled"] = json!(cancelled);
     out["next"] = json!(if river {
@@ -977,137 +951,74 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
     } else {
         "level \"river\" with this flop_class and line, turn_class one of classes[].class (and turn_line)"
     });
-    Ok(out)
+    let then = turn_class.map(|t| format!(", {t} turn cards, then {}", turn_line.unwrap_or_default())).unwrap_or_default();
+    let head = format!("{} patterns on {} flops ({} of {in_class} in the class) after {line}{then}\n", if river { "River" } else { "Turn" }, class, flops_out.len());
+    let table = Table {
+        head, keys: &keys, min_flops: mf, overall: &overall, classes: &card_classes, patterns: &pats, bunching: &bunching, narrow: narrow.as_deref(),
+        skipped: rep.skipped_flops.as_deref(), prune_warning: rep.prune_warning.as_deref(), cancelled,
+    };
+    Ok((out, table.text()))
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
     let raw = crate::inputs::resolve("postflop_patterns", args)?;
     let a: Args = crate::parse(&raw)?;
-    let mut out = match a.level.as_deref().unwrap_or("flop") {
+    let (mut out, text) = match a.level.as_deref().unwrap_or("flop") {
         "flop" => flop_level(&a)?,
         "turn" => drill(&a, &raw, false)?,
         "river" => drill(&a, &raw, true)?,
         other => return Err(format!("level \"{other}\": flop, turn or river")),
     };
     out["cached"] = json!(false);
-    let text = text(&out);
     Ok(Output { json: out, text })
 }
 
-/// The text table: one row per class with enough flops, then the pattern sentences.
-pub fn text(v: &Value) -> String {
-    let level = v["level"].as_str().unwrap_or("flop");
-    let keys = |s: &str| -> Vec<String> {
-        v["actions"][s]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|k| k.as_str().map(str::to_string))
-            .collect()
-    };
-    let (ko, ki) = (keys("oop"), keys("ip"));
-    let mut s = match level {
-        "flop" => format!(
-            "Flop patterns: {} flops (OOP: first action; IP: after OOP checks; % of the time)\n",
-            v["flops"]
-        ),
-        _ => format!(
-            "{} patterns on {} flops ({} of {} in the class) after {}{}\n",
-            if level == "turn" { "Turn" } else { "River" },
-            v["flop_class"].as_str().unwrap_or(""),
-            v["flops"],
-            v["flops_in_class"],
-            v["line"].as_str().unwrap_or(""),
-            v["turn_class"]
-                .as_str()
-                .map(|t| format!(
-                    ", {t} turn cards, then {}",
-                    v["turn_line"].as_str().unwrap_or("")
-                ))
-                .unwrap_or_default()
-        ),
-    };
-    if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
-        s.push_str(&format!("{b}\n"));
-    }
-    if let Some(t) = crate::spots::bunching::narrow_flops_text(&v["narrow_fold_flops"]) {
-        s.push_str(&format!("{t}\n"));
-    }
-    if let Some(t) = crate::spots::faults::skipped_text(v) {
-        s.push_str(&format!("{t}\n"));
-    }
-    if let Some(w) = v["prune_warning"].as_str() {
-        s.push_str(&format!("warning: {w}\n"));
-    }
-    let cell = |row: &Value, side: &str, ks: &[String]| -> String {
-        ks.iter()
-            .map(|k| {
-                row[side][k]
-                    .as_f64()
-                    .map_or("   -".into(), |f| format!("{:>4.0}", f * 100.0))
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let pct = |x: &Value| {
-        x.as_f64()
-            .map_or("   -".into(), |f| format!("{:>4.0}", f * 100.0))
-    };
-    let head = |ks: &[String]| {
-        ks.iter()
-            .map(|k| format!("{:>4}", if k == "check" { "x" } else { k.as_str() }))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    s.push_str(&format!(
-        "{:<24} {:>5} {:>5} | OOP {} | IP  {} | EQR  OOP   IP\n",
-        "class",
-        "flops",
-        "share",
-        head(&ko),
-        head(&ki)
-    ));
-    let mf = v["min_flops"].as_u64().unwrap_or(1);
-    let line = |row: &Value| -> String {
-        format!(
-            "{:<24} {:>5} {:>4.0}% |     {} |     {} |     {} {}\n",
-            row["class"].as_str().unwrap_or(""),
-            row["flops"].as_u64().unwrap_or(0),
-            row["share"].as_f64().unwrap_or(0.0) * 100.0,
-            cell(row, "oop", &ko),
-            cell(row, "ip", &ki),
-            pct(&row["eqr"]["oop"]),
-            pct(&row["eqr"]["ip"])
-        )
-    };
-    s.push_str(&line(&v["overall"]));
-    for row in v["classes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|r| r.get("same_as").is_none())
-        .filter(|r| r["flops"].as_u64().unwrap_or(0) >= mf)
-    {
-        s.push_str(&line(row));
-    }
-    let pats = v["patterns"].as_array().map_or(&[][..], |p| p.as_slice());
-    if !pats.is_empty() {
-        s.push_str("Patterns:\n");
-        for p in pats.iter().take(10) {
-            s.push_str(&format!("  {}\n", p["text"].as_str().unwrap_or("")));
+/// The text answer: a line for each class with enough flops, then the pattern sentences.
+struct Table<'a> {
+    head: String,
+    keys: &'a [Vec<String>; 2],
+    min_flops: usize,
+    overall: &'a ClassRow,
+    classes: &'a [ClassRow],
+    patterns: &'a [Pattern],
+    bunching: &'a Used,
+    narrow: Option<&'a [String]>,
+    skipped: Option<&'a [Skipped]>,
+    prune_warning: Option<&'a str>,
+    cancelled: bool,
+}
+
+impl Table<'_> {
+    fn text(&self) -> String {
+        let mut s = format!("{}{}\n", self.head, self.bunching.text());
+        let warned = self.prune_warning.map(|w| format!("warning: {w}"));
+        let notes = [self.narrow.map(crate::spots::bunching::narrow_flops_text), self.skipped.and_then(crate::spots::faults::skipped_text), warned];
+        notes.into_iter().flatten().for_each(|t| s.push_str(&format!("{t}\n")));
+        let pct = |x: Option<f64>| x.map_or("   -".into(), |f| format!("{:>4.0}", f * 100.0));
+        let all = |of: &dyn Fn(&str) -> String, side: usize| self.keys[side].iter().map(|k| of(k)).collect::<Vec<_>>().join(" ");
+        let name = |k: &str| format!("{:>4}", if k == "check" { "x" } else { k });
+        s.push_str(&format!("{:<24} {:>5} {:>5} | OOP {} | IP  {} | EQR  OOP   IP\n", "class", "flops", "share", all(&name, 0), all(&name, 1)));
+        for r in std::iter::once(self.overall).chain(self.classes.iter().filter(|r| r.same_as.is_none() && r.flops >= self.min_flops)) {
+            let side = |s: usize| all(&|k| pct(r.often(s, k)), s);
+            let [oop, ip] = r.eqr.as_ref().map_or([None; 2], |e| [e.oop, e.ip]);
+            s.push_str(&format!("{:<24} {:>5} {:>4.0}% |     {} |     {} |     {} {}\n", r.class, r.flops, r.share.unwrap_or(0.0) * 100.0, side(0), side(1), pct(oop), pct(ip)));
         }
+        if !self.patterns.is_empty() {
+            s.push_str("Patterns:\n");
+            self.patterns.iter().take(10).for_each(|p| s.push_str(&format!("  {}\n", p.text)));
+        }
+        if self.cancelled {
+            s.push_str("(stopped before its end)\n");
+        }
+        s.trim_end().to_string()
     }
-    if v["cancelled"] == true {
-        s.push_str("(stopped before its end)\n");
-    }
-    s.trim_end().to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn tex(flop: &str) -> Value {
+    fn tex(flop: &str) -> Texture {
         crate::postflop::texture(&crate::postflop::board_arg(flop).unwrap())
     }
 
@@ -1185,14 +1096,17 @@ mod tests {
                 && !is_aggressive("bet")
                 && !is_aggressive("call")
         );
-        assert_eq!(
-            default_line(&json!({"ip": {"check": 0.5, "b33": 0.3, "b75": 0.2, "bet": 0.5}})),
-            "check, bet 33, call"
-        );
-        assert_eq!(
-            default_line(&json!({"ip": {"check": 1.0, "b33": 0.0}})),
-            "check, check"
-        );
+        let line = |ip: &[(&str, f64)]| {
+            let ip = Some(ip.iter().map(|(k, f)| (*k, Some(*f))).collect());
+            default_line(Some(&ClassRow { class: "x".into(), by: "card".into(), flops: 1, points: 1, share: None, oop: None, ip, ev: None, eq: None, eqr: None, same_as: None }))
+        };
+        assert_eq!(line(&[("check", 0.5), ("b33", 0.3), ("b75", 0.2), ("bet", 0.5)]), "check, bet 33, call");
+        assert_eq!(line(&[("check", 1.0), ("b33", 0.0)]), "check, check");
+        assert_eq!(default_line(None), "check, check");
+    }
+
+    fn said<T: Serialize>(list: &[T]) -> Vec<Value> {
+        list.iter().map(|x| json!(x)).collect()
     }
 
     fn point(flop: &str, class: &str, f_bet: f64, w: f64, ev: f64, eq: f64, eqr: f64) -> Point {
@@ -1224,19 +1138,20 @@ mod tests {
             point("C", "y", 0.5, 2.0, 6.0, 0.6, 1.0),
         ];
         let (all, rows, keys) = aggregate(&pts, &CARD_KINDS);
+        let (all, rows) = (json!(all), said(&rows));
         assert_eq!(keys[0], ["check", "b50"]);
         let x = rows.iter().find(|r| r["class"] == "x").unwrap();
         // (0.2 x 1 + 0.8 x 3) / 4
         assert_eq!(x["oop"]["b50"], json!(0.65));
         assert_eq!(x["oop"]["bet"], json!(0.65));
-        assert_eq!(x["share"], r4(4.0 / 6.0));
+        assert_eq!(x["share"], json!(round(4.0 / 6.0, 4)));
         // EQR: (1 x 0.5 x 10 x 0.8 + 3 x 0.25 x 10 x 0.8) / (1 x 0.5 x 10 + 3 x 0.25 x 10) = 0.8
         assert_eq!(x["eqr"]["oop"], json!(0.8));
         assert_eq!(x["eq"]["oop"], json!((0.5 + 0.75) / 4.0));
         assert!(x["ip"].is_null());
         assert_eq!(all["flops"], 3);
         let eqr_all = (0.5 * 0.8 + 3.0 * 0.25 * 0.8 + 2.0 * 0.6 * 1.0) / (0.5 + 0.75 + 1.2);
-        assert_eq!(all["eqr"]["oop"], r4(eqr_all));
+        assert_eq!(all["eqr"]["oop"], json!(round(eqr_all, 4)));
     }
 
     #[test]
@@ -1262,7 +1177,7 @@ mod tests {
         ];
         let (all, rows, keys) = aggregate(&pts, &CARD_KINDS);
         let d = ["first".to_string(), "reply".to_string()];
-        let p = patterns(&all, &rows, &keys, 2, "turn cards", &d);
+        let p = said(&patterns(&all, &rows, &keys, 2, "turn cards", &d));
         assert!(!p.is_empty());
         let top = &p[0];
         assert!(top["class"] == "p" || top["class"] == "q", "{top}");
@@ -1289,7 +1204,7 @@ mod tests {
         pts[0].classes.push(("z".into(), "card"));
         pts[1].classes.push(("w".into(), "card"));
         pts[0].classes.push(("w".into(), "card"));
-        let (_, rows, _) = aggregate(&pts, &CARD_KINDS);
+        let rows = said(&aggregate(&pts, &CARD_KINDS).1);
         let row = |c: &str| rows.iter().find(|r| r["class"] == c).unwrap().clone();
         assert_eq!(row("z")["same_as"], "x");
         assert_eq!(row("w")["same_as"], "all");

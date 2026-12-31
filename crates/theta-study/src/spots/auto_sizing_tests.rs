@@ -340,17 +340,17 @@ fn a_player_with_no_hands_left_has_no_figures() {
     sp.engine.fast_lock("r:0", &rows, None).unwrap();
     let d = decisions_json(&mut sp, &BTreeMap::new(), 1.0).unwrap();
     let freq = |i: usize, k: usize| d[i]["actions"][k]["frequency"].as_f64();
-    assert_eq!((freq(0, 0), freq(0, 1)), (Some(0.0), Some(1.0)), "{d}");
+    assert_eq!((freq(0, 0), freq(0, 1)), (Some(0.0), Some(1.0)), "{d:?}");
     assert!(
         d[0]["oop"]["eqr"].is_number() && d[0]["ip"]["ev_bb"].is_number(),
-        "{d}"
+        "{d:?}"
     );
     assert_eq!(d[1]["path"], "r:0:c");
     for k in ["ev_bb", "ev_pct_pot", "eq", "eqr"] {
-        assert!(d[1]["oop"][k].is_null(), "{k}: {d}");
+        assert!(d[1]["oop"][k].is_null(), "{k}: {d:?}");
         assert!(
             d[1]["ip"][k].is_null(),
-            "{k}: against no hands there is nothing to win or realise: {d}"
+            "{k}: against no hands there is nothing to win or realise: {d:?}"
         );
     }
 }
@@ -394,7 +394,7 @@ fn a_solves_progress_follows_its_exploitability() {
         done: 0.0,
     };
     let mut at =
-        |pct: f64, share: f64| d.after(&json!({"exploitability_pct": pct, "fraction": share}));
+        |pct: f64, share: f64| d.after(&At { exploitability_pct: Some(pct), fraction: Some(share), ..At::default() });
     assert_eq!(at(50.0, 0.0), 0.0);
     assert!((at(5.0, 0.01) - 0.5).abs() < 1e-9);
     assert!((at(20.0, 0.02) - 0.5).abs() < 1e-9);
