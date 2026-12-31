@@ -10,12 +10,14 @@
 //!   board (`lq`), which is what a postflop calculation started from that
 //!   node deals from.
 
+use super::lookahead::Lookahead;
 use super::ranges::GuideTable;
 use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
 use crate::betting::{Action, ActionKind, Compat, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
+use std::sync::Arc;
 
 /// What sampling below a node needs (`mn` with its fields `a` (node), the
 /// players who act below, the ranges and the range sampler `lw`).
@@ -30,14 +32,29 @@ pub struct Branch {
     pub ranges: Vec<Vec<f64>>,
     /// `None` for a player whose range is all hands with equal weight.
     samplers: Vec<Option<GuideTable>>,
+    /// How the hands are dealt, one for each of the players [`Self::check_fits`] was asked about.
+    pub(super) dealings: Vec<Dealing>,
     /// The hand's mode, for the draws ([`GuideTable::sample`]).
     compat: Compat,
     /// Asked while a deal is looked for, see [`Self::stop_when`].
     stop: Option<Stop>,
 }
 
+/// How the hands of a deal below a decision come about, see [`McSolver::deal_branch_hands`].
+#[derive(Clone)]
+pub(super) struct Dealing {
+    /// Cards no hand has.
+    dead: CardSet,
+    /// Players whose ranges seldom fit together, dealt first.
+    ahead: Option<Arc<Lookahead>>,
+    /// Players drawn from their ranges one by one; a shared card drops the deal.
+    drawn: Vec<usize>,
+    /// Players who get any two cards that are left.
+    any: Vec<usize>,
+}
+
 /// Whether the work is to stop: a caller's cancel flag.
-pub type Stop = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
+pub type Stop = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Why no hands came for a deal below a decision.
 #[derive(Debug)]
@@ -56,36 +73,101 @@ const TRIAL_FEW: u64 = 200_000;
 /// Draws in a row for one deal. Ranges that pass the trial need about a million at the very most, so this is never met; it
 /// is here so that no change of the ranges can make the loop endless again.
 const MAX_TRIES: u64 = 1_000_000_000;
+/// Ranges of which fewer than one draw in so many fits are dealt with a [`Lookahead`], whose deals cost about as much as 50 to
+/// 100 draws (`results/rare_dealing_2026-12-31`).
+const SELDOM: u64 = 100;
+/// The fits that are waited for to tell how often ranges fit: enough to be right within a third.
+const FITS_COUNTED: u64 = 50;
+/// The most players of one [`Lookahead`], the tightest ranges: its table grows about fivefold with each.
+const MAX_AHEAD: usize = 5;
 
 impl Branch {
+    /// Sampling below `node` with the weight of each hand class for every player.
+    pub(super) fn new(node: usize, actors: Vec<usize>, ranges: Vec<Vec<f64>>, compat: Compat) -> Result<Self, String> {
+        let class = &combos().class;
+        let mut samplers = Vec::with_capacity(ranges.len());
+        for (player, range) in ranges.iter().enumerate() {
+            let max = range.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            let min = range.iter().cloned().fold(f64::INFINITY, f64::min);
+            if max == 0.0 {
+                // HRC warns in its dialog and fails if one goes on.
+                return Err(format!("player {player} never reaches this decision with the current strategies"));
+            }
+            samplers.push(if min == max {
+                None
+            } else {
+                let weights: Vec<f64> = (0..NUM_COMBOS).map(|c| range[class[c] as usize]).collect();
+                Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
+            });
+        }
+        Ok(Branch { node, actors, ranges, samplers, dealings: Vec::new(), compat, stop: None })
+    }
+
     /// `stop` is asked again and again while hands that fit together are looked for: a run below a decision whose ranges
     /// seldom fit can then be stopped in the middle of its deals.
     pub fn stop_when(&mut self, stop: Stop) {
         self.stop = Some(stop);
     }
 
-    /// Whether hands of `players` (all of them with a range) fit together in one of `tries` draws.
-    fn fits(&self, players: &[usize], dead: CardSet, tries: u64) -> bool {
+    /// Whether `wanted` of `tries` attempts deal hands that fit together.
+    fn fits(&self, dealing: &Dealing, tries: u64, wanted: u64) -> bool {
         // Numbers of its own: the run's generators are not touched.
         let mut rng = Rng::new([0x9E37_79B9_7F4A_7C15, 2, 3, 4]);
         let mut hands = vec![0; self.samplers.len()];
-        (0..tries).any(|_| McSolver::try_branch_hands(self, &mut rng, &mut hands, |p| players.contains(&p), dead).is_some())
+        let mut left = wanted;
+        (0..tries).any(|_| {
+            left -= u64::from(McSolver::try_branch_hands(self, dealing, &mut rng, &mut hands).is_some());
+            left == 0
+        })
     }
 
-    /// Refuses ranges that (nearly) never fit together: three players on only AA. HRC, and this port until 2026-12-30,
-    /// would look for a deal for hours or for ever. `skip`: the players who in turn get any two cards
-    /// ([`McSolver::iterate_branch`]), `None` where everybody is dealt from the ranges. The error names the fewest
-    /// players whose ranges collide.
-    pub(super) fn check_fits(&self, skip: &[Option<usize>], dead: CardSet, seats: &[String]) -> Result<(), String> {
+    /// `players` drawn from their ranges one by one, and any two cards for the others.
+    pub(super) fn draw_by_draw(&self, players: &[usize], dead: CardSet) -> Dealing {
+        let any = (0..self.samplers.len()).filter(|p| !players.contains(p)).collect();
+        Dealing { dead, ahead: None, drawn: players.to_vec(), any }
+    }
+
+    /// The same with the tightest ranges of `players` dealt by a [`Lookahead`]. Every hand comes equally often.
+    pub(super) fn looking_ahead(&self, players: &[usize], dead: CardSet) -> Dealing {
+        // The chance that a player holds the same hand twice: high for a tight range.
+        let tight = |player: usize| {
+            let weights = || combos().class.iter().map(|&c| self.ranges[player][c as usize]);
+            weights().map(|w| w * w).sum::<f64>() / weights().sum::<f64>().powi(2)
+        };
+        let mut order = players.to_vec();
+        order.sort_by(|&a, &b| tight(b).total_cmp(&tight(a)));
+        let drawn = order.split_off(order.len().min(MAX_AHEAD));
+        let ahead = Lookahead::new(order.iter().map(|&p| (p, &self.ranges[p][..])), dead);
+        Dealing { ahead: Some(Arc::new(ahead)), drawn, ..self.draw_by_draw(players, dead) }
+    }
+
+    /// Draw by draw where that fits often enough, else looking ahead.
+    fn dealing(&self, players: &[usize], dead: CardSet) -> Dealing {
+        let drawn = self.draw_by_draw(players, dead);
+        if self.fits(&drawn, SELDOM * FITS_COUNTED, FITS_COUNTED) {
+            drawn
+        } else {
+            self.looking_ahead(players, dead)
+        }
+    }
+
+    /// Settles how the hands are dealt, and refuses ranges that (nearly) never fit together: three players on only AA.
+    /// HRC, and this port until 2026-12-30, would look for a deal for hours or for ever. `skip`: the players who in turn
+    /// get any two cards ([`McSolver::iterate_branch`]), `None` where everybody is dealt from the ranges; each gets its
+    /// entry of [`Self::dealings`]. No hand has a card of `dead`. The error names the fewest players whose ranges collide.
+    pub(super) fn check_fits(&mut self, skip: &[Option<usize>], dead: CardSet, seats: &[String]) -> Result<(), String> {
+        self.dealings.clear();
         for &skip in skip {
             let players: Vec<usize> = (0..self.samplers.len()).filter(|&p| self.samplers[p].is_some() && Some(p) != skip).collect();
-            if self.fits(&players, dead, TRIAL) {
+            let dealing = self.dealing(&players, dead);
+            if self.fits(&dealing, TRIAL, 1) {
+                self.dealings.push(dealing);
                 continue;
             }
             let mut groups: Vec<Vec<usize>> =
                 (1..1u32 << players.len()).map(|m| (0..players.len()).filter(|i| m >> i & 1 == 1).map(|i| players[i]).collect()).collect();
             groups.sort_by_key(Vec::len);
-            let collide = groups.into_iter().find(|g| g.len() < players.len() && !self.fits(g, dead, TRIAL_FEW)).unwrap_or(players);
+            let collide = groups.into_iter().find(|g| g.len() < players.len() && !self.fits(&self.dealing(g, dead), TRIAL_FEW, 1)).unwrap_or(players);
             let named: Vec<String> = collide.iter().map(|&p| format!("{} ({})", seats[p], self.top_hands(p))).collect();
             return Err(format!(
                 "this line practically never happens: in {TRIAL} tries the ranges of {} never fit together, because their \
@@ -254,12 +336,12 @@ impl McSolver {
     /// decision of a whole-hand calculation whose parent is a preflop
     /// decision; so does this.
     pub fn branch(&self, node: usize) -> Result<Branch, String> {
-        let branch = self.branch_ranges(node)?;
+        let mut branch = self.branch_ranges(node)?;
         if branch.per_player() && self.nodes[node].decision().unwrap().street > 0 {
             // `mn.a(int, mc, md)`: "Sampling mode not yet implemented for postflop".
             return Err("HRC cannot sample below a node after the flop unless every player acting there has all hands".into());
         }
-        let skip = if branch.per_player() { branch.actors.iter().map(|&p| Some(p)).collect() } else { vec![None] };
+        let skip: Vec<Option<usize>> = if branch.per_player() { branch.actors.iter().map(|&p| Some(p)).collect() } else { vec![None] };
         branch.check_fits(&skip, 0, &self.seats())?;
         Ok(branch)
     }
@@ -304,54 +386,39 @@ impl McSolver {
             }
         }
         let ranges: Vec<Vec<f64>> = (0..n).map(|p| self.reach_classes(node, p)).collect();
-        let class = &combos().class;
-        let mut samplers = Vec::with_capacity(n);
-        for (player, range) in ranges.iter().enumerate() {
-            let max = range.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-            let min = range.iter().cloned().fold(f64::INFINITY, f64::min);
-            if max == 0.0 {
-                // HRC warns in its dialog and fails if one goes on.
-                return Err(format!("player {player} never reaches this decision with the current strategies"));
-            }
-            samplers.push(if min == max {
-                None
-            } else {
-                let weights: Vec<f64> = (0..NUM_COMBOS).map(|c| range[class[c] as usize]).collect();
-                Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
-            });
-        }
-        Ok(Branch { node, actors, ranges, samplers, compat: self.setup.compat, stop: None })
+        Branch::new(node, actors, ranges, self.setup.compat)
     }
 
-    /// One attempt to draw the hands of the players with a sampler who are
-    /// `dealt` (`lw.a(int[], long, int)`, whose number is the one left out).
-    fn try_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], dealt: impl Fn(usize) -> bool, dead: CardSet) -> Option<CardSet> {
+    /// One attempt to deal the hands of the players with a range (`lw.a(int[], long, int)`, whose number is the one left
+    /// out): the cards gone after it.
+    #[inline(always)]
+    fn try_branch_hands(branch: &Branch, dealing: &Dealing, rng: &mut Rng, hands: &mut [usize]) -> Option<CardSet> {
         let cards = &combos().cards;
-        let mut used = dead;
-        for (player, sampler) in branch.samplers.iter().enumerate() {
-            if let (Some(sampler), true) = (sampler, dealt(player)) {
-                let combo = sampler.sample(rng, branch.compat);
-                if cards[combo] & used != 0 {
-                    return None;
-                }
-                hands[player] = combo;
-                used |= cards[combo];
+        let mut used = match &dealing.ahead {
+            Some(ahead) => ahead.attempt(rng, hands, dealing.dead)?,
+            None => dealing.dead,
+        };
+        for &player in &dealing.drawn {
+            let combo = branch.samplers[player].as_ref().expect("a player with a range").sample(rng, branch.compat);
+            if cards[combo] & used != 0 {
+                return None;
             }
+            hands[player] = combo;
+            used |= cards[combo];
         }
         Some(used)
     }
 
-    /// Hole cards for everyone: from the ranges, and any two cards for
-    /// `skip` and for the players without a sampler (`lw.a(int[], long,
-    /// int, BooleanSupplier)`). No hand has a card of `dead`.
+    /// Hole cards for everyone as `dealing` (one of the branch's) says: from the ranges, and any two cards for the
+    /// others (`lw.a(int[], long, int, BooleanSupplier)`).
     ///
     /// Everything that deals below a decision before the flop deals here (`solve_branch`, `line_stats`,
     /// `hand_histories`), after [`Branch::check_fits`]. The search ends when the branch's [`Stop`] says so.
-    pub(super) fn deal_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, dead: CardSet) -> Result<CardSet, NoDeal> {
+    pub(super) fn deal_branch_hands(branch: &Branch, dealing: &Dealing, rng: &mut Rng, hands: &mut [usize]) -> Result<CardSet, NoDeal> {
         let cards = &combos().cards;
         let mut tries = 0u64;
         let mut used = loop {
-            if let Some(used) = Self::try_branch_hands(branch, rng, hands, |p| Some(p) != skip, dead) {
+            if let Some(used) = Self::try_branch_hands(branch, dealing, rng, hands) {
                 break used;
             }
             tries += 1;
@@ -364,16 +431,14 @@ impl McSolver {
                 }
             }
         };
-        for (player, sampler) in branch.samplers.iter().enumerate() {
-            if sampler.is_none() || Some(player) == skip {
-                hands[player] = loop {
-                    let c = rng.below(NUM_COMBOS as u32) as usize;
-                    if cards[c] & used == 0 {
-                        break c;
-                    }
-                };
-                used |= cards[hands[player]];
-            }
+        for &player in &dealing.any {
+            hands[player] = loop {
+                let c = rng.below(NUM_COMBOS as u32) as usize;
+                if cards[c] & used == 0 {
+                    break c;
+                }
+            };
+            used |= cards[hands[player]];
         }
         Ok(used)
     }
@@ -387,15 +452,15 @@ impl McSolver {
     /// One iteration of `mn`'s loop in mode 1 or 2.
     fn iterate_branch(&self, branch: &Branch, worker: &mut Worker) -> Result<(), NoDeal> {
         if !branch.per_player() {
-            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, None, 0)?;
+            let used = Self::deal_branch_hands(branch, &branch.dealings[0], &mut worker.rng, &mut worker.hands)?;
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
             self.walk_all(worker, &mut deal, branch.node, 0);
             return Ok(());
         }
         let class = &combos().class;
-        for &player in &branch.actors {
-            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, Some(player), 0)?;
+        for (&player, dealing) in branch.actors.iter().zip(&branch.dealings) {
+            let used = Self::deal_branch_hands(branch, dealing, &mut worker.rng, &mut worker.hands)?;
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
             let reach = branch.ranges[player][class[worker.hands[player]] as usize];
