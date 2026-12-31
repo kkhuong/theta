@@ -41,7 +41,6 @@ use theta_save::groups::Groups;
 use theta_save::inputs::{Engine, FlopValues, From, Inputs, Net, Nets, Parts};
 
 /// Theta's own settings of a tournament ICM hand beside HRC's: how it is computed, and whether "auto" gave that or somebody chose it ("by_hand").
-/// (An automatic one is not written in HRC mode, whose files are HRC's.)
 const MTT_METHOD: &str = "thetamethod";
 const MTT_CHOSEN: &str = "method_chosen";
 
@@ -411,7 +410,6 @@ fn hrc_hand(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                         (Some(method), chosen) => MttMethod::named(method, chosen.unwrap_or("by_hand"))?,
                         (None, Some("auto")) => MttMethod::Auto,
                         (None, Some(chosen)) => return Err(format!("method_chosen {chosen}, and no method of tournament ICM")),
-                        (None, None) if setup.compat.is_hrc() => MttMethod::Auto,
                         // HRC's file, or Theta's from before 2026-12-26: what "automatic" was then.
                         (None, None) if other_stacks.len() >= HRC_APPROXIMATES_FROM => MttMethod::AutoDe,
                         (None, None) => MttMethod::AutoHrc,
@@ -568,26 +566,22 @@ pub fn subtree_settings(board: &Board, start: &[Action], players: &[(bool, Strin
             (seat.to_string(), json!({"active": active, "range": range}))
         })
         .collect();
-    let mut subtree = json!({
+    json!({
         "street": board.streets.len() - 1,
         "board": board.to_string_by_street(),
         "sequence": sequence,
         "players": players,
-    });
-    if !theta_preflop::compat::hrc() {
         // Decided when the abstractions are built; see `write_bucket_counts`.
-        subtree[RIVER_SUITS_KEY] = json!(FEWER);
-    }
-    subtree
+        RIVER_SUITS_KEY: FEWER,
+    })
 }
 
 /// Port-only key of `subtree`: `"canonical"` when the "relaxed" river
 /// abstraction names the river card's suit in canonical suits (HRC bug
 /// fixed, [`theta_preflop::abstraction::Rule::RiverRelaxedCanonical`]). HRC reads
-/// the subtree by key and ignores it. A file without it (every file of HRC,
-/// and the port's in HRC mode) is solved and continued with HRC's rule,
-/// whatever the mode, so that its bucket counts still match. Outside HRC
-/// mode a new calculation takes the canonical rule where it gives some
+/// the subtree by key and ignores it. A file without it (every file of HRC)
+/// is solved and continued with HRC's rule, so that its bucket counts still
+/// match. A new calculation takes the canonical rule where it gives some
 /// player fewer buckets ([`RiverSuits::Fewer`]); HRC then refuses the file
 /// on the bucket counts.
 pub const RIVER_SUITS_KEY: &str = "pieRiverSuits";
@@ -723,14 +717,12 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
                 "otherstacks": other_stacks,
                 "otheravgbounty": other_bounty,
             });
-            // Theta's own (HRC passes over them). Until 2026-12-26 the method was lost, and the hand opened with the automatic one.
-            if !(method.is_automatic() && setup.compat.is_hrc()) {
-                let (name, chosen) = method.names();
-                if *method != MttMethod::Auto {
-                    v[MTT_METHOD] = json!(name);
-                }
-                v[MTT_CHOSEN] = json!(chosen);
+            // Theta's own keys; HRC passes over them.
+            let (name, chosen) = method.names();
+            if *method != MttMethod::Auto {
+                v[MTT_METHOD] = json!(name);
             }
+            v[MTT_CHOSEN] = json!(chosen);
             v
         }
         // theta only (experiment E1): HRC does not know this model and will not open the file.

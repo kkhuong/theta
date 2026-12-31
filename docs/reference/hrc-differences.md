@@ -600,7 +600,7 @@ postflop calculation the port made with it.
   `theta-api/tests/fixed_river_suits.rs`). HRC's key for a hand on the river keeps the runout in
   canonical suits but adds the river card's suit as dealt (`card % 4`), so in a calculation that
   starts on the flop, runouts that are the same up to suits get different buckets: on AhAd7c,
-  KhQh after 2h 9h and KdQd after 2d 9d are one situation in two buckets. Now the river suit is
+  KhQh after 2h 9h and KdQd after 2d 9d are one situation in two buckets. Theta: the river suit is
   named in the suit order of the turn, as the hole cards are (`Rule::RiverRelaxedCanonical`), and
   such runouts share their buckets. Per player the count never grows; it shrinks on flops with
   suits that can be swapped (paired flops such as AhAd7c, trips), and stays the same where no
@@ -609,17 +609,15 @@ postflop calculation the port made with it.
   9h8h, 9d8d on AhAd7c each player has 965 river buckets instead of 1187.
   *Save files.* A saved calculation records the bucket count of every node, and loading refuses
   other counts, so a file must be continued with the rule it was solved with, and the choice is
-  made per file: a calculation the port creates outside HRC mode uses the new rule only where it
+  made per file: a new calculation uses Theta's rule only where it
   gives some player fewer buckets, and then says so in its settings (`"pieRiverSuits":
   "canonical"` in `subtree`; HRC reads that object key by key and ignores it). A file without the
-  key, every file of HRC and the port's own from HRC mode, is solved and continued with HRC's rule
-  in either mode, so HRC's files open and go on as in HRC (`compare_subtree.py --hrcz` holds on
+  key, so every file of HRC, is solved and continued with HRC's rule, so HRC's files open and go on as in HRC (`compare_subtree.py --hrcz` holds on
   such a calculation). The other way: **HRC cannot open a postflop calculation that starts on the
   flop with the "relaxed" river on a flop with suits that can be swapped** (a paired flop such as
-  AhAd7c, or trips), when the port made it outside HRC mode; it stops with "Unexpected number of
+  AhAd7c, or trips), when Theta made it; it stops with "Unexpected number of
   buckets" (checked with HRC's own loader). Where the counts would be the same the port keeps
-  HRC's rule, so HRC never reads such a file with its buckets in another order. HRC mode creates
-  calculations with HRC's rule.
+  HRC's rule, so HRC never reads such a file with its buckets in another order.
 - **Sampling below a node updates the node for every deal** (`mc/branch.rs`,
   `fixed_branch_sampling.rs`). In HRC's per-player mode (a player who acts below has a range that
   is not all hands) each deal is walked for one player like a side branch of a whole-tree walk,
