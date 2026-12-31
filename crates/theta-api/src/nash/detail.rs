@@ -564,39 +564,34 @@ use theta_preflop::rare::{line_reach, reached_text, Step};
 fn mark_rare(node: &mut Value, steps: &[Step], seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
     let line = line_reach(steps, players);
     let p = line.reached;
-    let led = line.led_off.as_ref().map(|l| {
-        json!({
-            "seat": seats[l.actor], "player": l.actor, "action": l.label, "at": path_of(l.at),
-            "frequency": l.frequency,
-        })
-    });
     node["reached"] = json!(p);
     node["reached_text"] = json!(reached_text(p));
     if line.rare() {
         node["not_a_strategy"] = json!(true);
-        if let Some(l) = led {
+        if let Some(l) = &line.led_off {
+            let (seat, action, at) = (&seats[l.actor], &l.label, path_of(l.at));
             let note = format!(
                 "Reached {} of the time: the solution leaves this line when {} takes {} ({} of the hands that get there). \
                  The ranges here are not a strategy; two solves can disagree completely. To study this line, give {} a player \
                  model that takes {} at that decision, then solve again: the result is how to play against that player, not \
                  the equilibrium of this game.",
                 reached_text(p),
-                l["seat"].as_str().unwrap_or(""),
-                l["action"].as_str().unwrap_or(""),
-                reached_text(l["frequency"].as_f64().unwrap_or(0.0)),
-                l["seat"].as_str().unwrap_or(""),
-                l["action"].as_str().unwrap_or("")
+                seat,
+                action,
+                reached_text(l.frequency),
+                seat,
+                action
             );
             node["study"] = json!({
                 "note": note,
                 "steps": [
-                    format!("Open player models for {} (the seat that left the solution).", l["seat"].as_str().unwrap_or("")),
-                    format!("Make the model take {} at {} (as often as you think the player does).", l["action"].as_str().unwrap_or(""), if l["at"] == "[]" { "the first decision".to_string() } else { l["at"].as_str().unwrap_or("").to_string() }),
+                    format!("Open player models for {seat} (the seat that left the solution)."),
+                    format!("Make the model take {action} at {} (as often as you think the player does).", if at == "[]" { "the first decision" } else { &at }),
                     "Solve again (RE-SOLVE): the other seats then answer that player.".to_string(),
                 ],
-                "hook": {"flow": "player_model", "seat": l["player"], "seat_name": l["seat"], "action": l["action"], "path": l["at"]},
+                "hook": {"flow": "player_model", "seat": l.actor, "seat_name": seat, "action": action, "path": at},
             });
-            node["led_off"] = l;
+            node["led_off"] = json!({"seat": seat, "player": l.actor, "action": action, "at": at, "frequency": l.frequency});
         }
     }
 }
