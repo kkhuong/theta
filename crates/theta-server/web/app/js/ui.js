@@ -4,31 +4,43 @@
 import { jobs } from './api.js';
 import { asProblem, controlsOf, isStop, problemOf } from './problem.js';
 
-/** h('div', {class, onclick, ...}, ...children): an element. Never innerHTML. */
+/** @import { AppDialog, Attrs, Child } from '#types/ui' */
+/** @import { Arguments, Answers } from '#types/operations' */
+/** @import { Operation, Progress } from '#types/server' */
+
+/**
+ * h('div', {class, onclick, ...}, ...children): an element. Never innerHTML.
+ * @template {keyof HTMLElementTagNameMap} Tag
+ * @param {Tag} tag @param {Attrs<HTMLElementTagNameMap[Tag]> | null} [attrs] @param {...Child} children
+ */
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
+  /** @type {Record<string, any>} (any: a property of whichever element it is, by its name) */
+  const own = el;
   if (attrs) {
     for (const [k, v] of Object.entries(attrs)) {
       if (v === undefined || v === null || v === false) continue;
-      if (k === 'class') el.className = v;
-      else if (k === 'style' && typeof v === 'object') { for (const [p, x] of Object.entries(v)) { if (x == null) continue; if (p.startsWith('--')) el.style.setProperty(p, x); else el.style[p] = x; } }
+      if (k === 'class') el.className = String(v);
+      else if (k === 'style' && typeof v === 'object') { for (const [p, x] of Object.entries(v)) { if (x == null) continue; if (p.startsWith('--')) el.style.setProperty(p, String(x)); else own.style[p] = x; } }
       else if (k === 'dataset') Object.assign(el.dataset, v);
-      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-      else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled' || k === 'hidden') el[k] = v;
-      else el.setAttribute(k, v === true ? '' : v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), /** @type {EventListener} */ (v));
+      else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled' || k === 'hidden') own[k] = v;
+      else el.setAttribute(k, v === true ? '' : String(v));
     }
   }
   append(el, children);
   return el;
 }
 
+/** @param {Element} el @param {readonly Child[]} children */
 function append(el, children) {
-  for (const c of children.flat(Infinity)) {
+  for (const c of /** @type {unknown[]} */ (children).flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : String(c));
   }
 }
 
+/** Empties an element and puts `children` in it. @template {Element} El @param {El} el @param {...Child} children */
 export function clear(el, ...children) {
   el.replaceChildren();
   append(el, children);
@@ -36,15 +48,15 @@ export function clear(el, ...children) {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-/** A 16px line icon from a path list (stroke, currentColor). */
+/** A 16px line icon from a path list (stroke, currentColor). @param {string | string[]} paths */
 export function icon(paths, size = 16) {
   const s = document.createElementNS(SVG_NS, 'svg');
   s.setAttribute('viewBox', '0 0 16 16');
-  s.setAttribute('width', size);
-  s.setAttribute('height', size);
+  s.setAttribute('width', String(size));
+  s.setAttribute('height', String(size));
   s.setAttribute('aria-hidden', 'true');
   s.setAttribute('class', 'ico');
-  for (const d of [].concat(paths)) {
+  for (const d of [paths].flat()) {
     const p = document.createElementNS(SVG_NS, 'path');
     p.setAttribute('d', d);
     s.append(p);
@@ -69,19 +81,26 @@ export const ICONS = {
 
 // ---------- numbers ----------
 
+/** @type {Map<number, Intl.NumberFormat>} */
 const nf = new Map();
+/** @param {number} digits */
 function numberFormat(digits) {
-  if (!nf.has(digits)) nf.set(digits, new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
-  return nf.get(digits);
+  const had = nf.get(digits) ?? new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  nf.set(digits, had);
+  return had;
 }
+
+/** A number of an answer; "–" stands for none. @typedef {number | null | undefined} Num */
 
 /** Consistent formats: big blinds with 1 decimal, frequencies "X%", chips, money. */
 export const fmt = {
+  /** @type {(x: Num | string, d?: number) => string} */
   num: (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '–' : numberFormat(d).format(Number(x))),
-  /** An amount as typed: 0.125, 2,500; no zeros behind it. */
+  /** An amount as typed: 0.125, 2,500; no zeros behind it. @type {(x: Num | string) => string} */
   amount: (x) => (x == null || !Number.isFinite(Number(x)) ? '–' : Number(x).toLocaleString('en-US', { maximumFractionDigits: 6 })),
+  /** @type {(x: Num, d?: number) => string} */
   bb: (x, d = 1) => (x == null || !Number.isFinite(x) ? '–' : `${numberFormat(d).format(x)}`),
-  /** A frequency 0..1 as "43%"; under 1% with a decimal. */
+  /** A frequency 0..1 as "43%"; under 1% with a decimal. @type {(x: Num) => string} */
   pct: (x) => {
     if (x == null || !Number.isFinite(x)) return '–';
     const p = x * 100;
@@ -89,16 +108,23 @@ export const fmt = {
     if (p > 99 && p < 100) return `${p.toFixed(1)}%`;
     return `${Math.round(p)}%`;
   },
-  /** A frequency with one decimal, for tables. */
+  /** A frequency with one decimal, for tables. @type {(x: Num) => string} */
   pct1: (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`),
+  /** @type {(x: Num, d?: number) => string} */
   signed: (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${numberFormat(d).format(Math.abs(x))}`),
+  /** @type {(x: Num) => string} */
   combos: (x) => (x == null || !Number.isFinite(x) ? '–' : x >= 100 || Math.abs(x - Math.round(x)) < 0.05 ? numberFormat(0).format(x) : numberFormat(1).format(x)),
+  /** @type {(x: Num) => string} */
   money: (x) => (x == null || !Number.isFinite(x) ? '–' : `$${numberFormat(x >= 1000 ? 0 : 2).format(x)}`),
 };
 
 // ---------- small controls ----------
 
-/** A segmented control: one tab stop, arrows move. options: [[value, label]] */
+/**
+ * A segmented control: one tab stop, arrows move. options: [[value, label, tooltip]]. `setValue` shows another without a call of `onChange`.
+ * @template {string | number | boolean | null} V
+ * @param {ReadonlyArray<readonly [V, string, (string | null)?]>} options @param {V} value @param {((v: V) => unknown) | null} [onChange] @param {{ label?: string, small?: boolean }} [look]
+ */
 export function segmented(options, value, onChange, { label = '', small = false } = {}) {
   const el = h('div', { class: `seg${small ? ' seg-sm' : ''}`, role: 'radiogroup', 'aria-label': label });
   const buttons = options.map(([v, text, title]) => {
@@ -107,6 +133,7 @@ export function segmented(options, value, onChange, { label = '', small = false 
     return b;
   });
   el.append(...buttons);
+  /** @param {V} v @param {boolean} fire */
   function set(v, fire) {
     value = v;
     for (const b of buttons) {
@@ -125,44 +152,62 @@ export function segmented(options, value, onChange, { label = '', small = false 
     buttons[j].focus();
   });
   set(value, false);
-  el.setValue = (v) => set(v, false);
-  return el;
+  return Object.assign(el, { setValue: (/** @type {V} */ v) => set(v, false) });
 }
 
-/** A labelled field: <label class="fld"><span>Label</span>control<small>hint</small></label> */
+/** A labelled field: <label class="fld"><span>Label</span>control<small>hint</small></label> @param {Child} label @param {Child} control @param {Child} [hint] */
 export function field(label, control, hint) {
   return h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, label), control, hint ? h('small', { class: 'fld-h' }, hint) : null);
 }
 
+/**
+ * A number field; `onInput` gets null for an empty one.
+ * @param {number | string | null | undefined} value
+ * @param {{ min?: number, max?: number, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean }} [options]
+ */
 export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title, disabled } = {}) {
   const el = h('input', { type: 'number', value: value ?? '', min, max, step, inputmode: 'decimal', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
   if (onInput) el.addEventListener('input', () => onInput(el.value === '' ? null : Number(el.value)));
   return el;
 }
 
+/**
+ * @param {string | null | undefined} value
+ * @param {{ placeholder?: string, onInput?: (v: string) => unknown, label?: string, mono?: boolean }} [options]
+ */
 export function text(value, { placeholder = '', onInput, label, mono = false } = {}) {
   const el = h('input', { type: 'text', value: value ?? '', placeholder, spellcheck: 'false', autocomplete: 'off', class: mono ? 'mono' : null, 'aria-label': label || null });
   if (onInput) el.addEventListener('input', () => onInput(el.value));
   return el;
 }
 
+/**
+ * @param {ReadonlyArray<readonly [string | number, string]>} options @param {string | number | null | undefined} value @param {((v: string) => unknown) | null} [onChange]
+ * @param {{ label?: string }} [options_]
+ */
 export function select(options, value, onChange, { label } = {}) {
   const el = h('select', { 'aria-label': label || null }, options.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)));
   if (onChange) el.addEventListener('change', () => onChange(el.value));
   return el;
 }
 
+/**
+ * @param {string | null} label @param {((e: MouseEvent) => unknown) | null} [onClick]
+ * @param {{ kind?: string, title?: string | null, ico?: keyof typeof ICONS | string[], keys?: string, disabled?: boolean }} [look]
+ */
 export function button(label, onClick, { kind = '', title, ico, keys, disabled } = {}) {
   const b = h('button', { type: 'button', class: `btn ${kind}`.trim(), title: title || null, disabled },
-    ico ? icon(ICONS[ico] || ico) : null, label ? h('span', null, label) : null, keys ? h('kbd', null, keys) : null);
+    ico ? icon(typeof ico === 'string' ? ICONS[ico] : ico) : null, label ? h('span', null, label) : null, keys ? h('kbd', null, keys) : null);
   if (onClick) b.addEventListener('click', onClick);
   return b;
 }
 
 // ---------- toasts ----------
 
+/** @type {HTMLElement | null} */
 let toastHost = null;
-/** A short note at the bottom. An error (the Error itself, or its text) stays longer, can be closed and shows its details. */
+/** A short note at the bottom. An error (the Error itself, or its text) stays longer, can be closed and shows its details.
+ *  @param {any} message (any: a text, or whatever was thrown) @param {'info' | 'error' | 'ok'} kind */
 export function toast(message, kind = 'info') {
   if (!toastHost) {
     toastHost = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
@@ -170,9 +215,10 @@ export function toast(message, kind = 'info') {
   }
   if (kind === 'error' && isStop(message)) { message = message.plain; kind = 'info'; }
   const error = kind === 'error';
-  const p = error ? asProblem(message) : null;
-  const t = h('div', { class: `toast toast-${kind}`, role: error ? 'alert' : null }, error ? problemBody(p) : message);
+  const t = h('div', { class: `toast toast-${kind}`, role: error ? 'alert' : null }, error ? problemBody(asProblem(message)) : message);
+  /** @type {Array<ReturnType<typeof setTimeout>>} */
   let timers = [];
+  /** @param {number} ms */
   const leave = (ms) => { timers = [setTimeout(() => t.classList.add('out'), ms), setTimeout(() => t.remove(), ms + 400)]; };
   if (error) {
     t.append(h('button', { type: 'button', class: 'toast-x', 'aria-label': 'Close', onclick: () => t.remove() }, '×'));
@@ -189,28 +235,32 @@ export function toast(message, kind = 'info') {
 
 // ---------- problems ----------
 
-/** What is wrong, what to do, and the technical text behind "Details". */
+/** What is wrong, what to do, and the technical text behind "Details". @param {import('./problem.js').Problem} p */
 function problemBody(p) {
   return [h('span', { class: 'pr-what' }, p.plain), p.fix ? [' ', h('span', { class: 'pr-fix' }, p.fix)] : null,
     p.details && p.details !== p.plain ? h('details', { class: 'pr-more' }, h('summary', null, 'Details'), h('code', null, p.details)) : null];
 }
 
-/** An error in the place of what could not be shown. */
+/** An error in the place of what could not be shown. @param {unknown} e */
 export function problemEl(e, { small = false } = {}) {
   const p = asProblem(e);
   return h('div', { class: `err pr${small ? ' small' : ''}${isStop(p) ? ' pr-note' : ''}`, role: 'alert' }, problemBody(p));
 }
 
-/** Takes the marks of an earlier problem off a form. */
+/** Takes the marks of an earlier problem off a form. @param {HTMLElement | null} el @param {HTMLElement | null} [scope] */
 export function clearProblem(el, scope = null) {
   if (el) { clear(el); el.hidden = true; el.classList.remove('pr-note'); }
-  for (const x of scope?.querySelectorAll('[data-problem]') || []) { delete x.dataset.problem; x.removeAttribute('aria-invalid'); }
+  for (const x of scope ? marked(scope, 'problem') : []) { delete x.dataset.problem; x.removeAttribute('aria-invalid'); }
 }
+
+/** The elements of `scope` with data-`name`. @param {HTMLElement} scope @param {string} name @returns {HTMLElement[]} */
+const marked = (scope, name) => [...scope.querySelectorAll(`[data-${name}]`)].filter((x) => x instanceof HTMLElement);
 
 /**
  * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-arg has the
  * error's `field` (or the part of it the form has: "bets.river.bet", else "bets.river", else "bets"). A closed section it
  * is in opens, it scrolls into view and has the cursor. The mark goes at the next edit in it. A field that is not drawn is not marked.
+ * @param {HTMLElement} el @param {unknown} e @param {HTMLElement | null} [scope]
  */
 export function showProblem(el, e, scope = null) {
   const p = asProblem(e);
@@ -220,22 +270,23 @@ export function showProblem(el, e, scope = null) {
   el.classList.add('pr');
   el.hidden = false;
   if (!scope) return;
-  const hit = controlsOf(p.field, [...scope.querySelectorAll('[data-arg]')]);
+  const hit = controlsOf(p.field, marked(scope, 'arg'));
   for (const x of hit) {
     // A setting of an Advanced section (advanced.js) that its search box filtered out comes back.
-    if (x.classList.contains('adv-f')) for (const y of [x, x.closest('.adv-g')]) if (y) y.hidden = false;
-    for (let d = x.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+    if (x.classList.contains('adv-f')) for (const y of [x, x.closest('.adv-g')]) if (y instanceof HTMLElement) y.hidden = false;
+    for (let d = x.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
     x.dataset.problem = '1';
     x.setAttribute('aria-invalid', 'true');
     const off = () => { delete x.dataset.problem; x.removeAttribute('aria-invalid'); };
     x.addEventListener('input', off, { once: true });
   }
   hit[0]?.scrollIntoView?.({ block: 'center' }); // (nearest would leave it under the form's sticky Solve bar)
-  const box = 'input:not(:disabled), select:not(:disabled), textarea:not(:disabled)';
+  const box = /** @type {'input'} */ ('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)');
   (hit[0]?.matches(box) ? hit[0] : hit[0]?.querySelector(box))?.focus({ preventScroll: true });
 }
 
-/** Names a control for showProblem: the API's name of the argument it fills (several with spaces between them). */
+/** Names a control for showProblem: the API's name of the argument it fills (several with spaces between them).
+ *  @template {HTMLElement} El @param {string} name @param {El} el */
 export function named(name, el) { el.dataset.arg = name; return el; }
 
 // ---------- dialog ----------
@@ -247,11 +298,16 @@ export function named(name, el) { el.dataset.arg = name; return el; }
  * () => true while the dialog holds such changes (the range editor), or true for a form whose fields are the work
  * itself (Settings, Save, a structure or saved range being written): it asks once the user edited a field. Without
  * it (option-only dialogs: Quick analyze, exports, a run's options) a click outside closes at once.
+ * @template [V=string | true]
+ * @param {{ title: string, body: Child, buttons?: ReadonlyArray<readonly [string, V | null, string?]>, width?: number, tall?: boolean, dirty?: AppDialog['dirty'] | null }} options
+ * @returns {Promise<V | null>}
  */
-export function dialog({ title, body, buttons = [['Close', null, 'primary']], width = 520, tall = false, dirty = null }) {
+export function dialog({ title, body, buttons = /** @type {const} */ ([['Close', null, 'primary']]), width = 520, tall = false, dirty = null }) {
   return new Promise((resolve) => {
+    /** @type {AppDialog} */
     const d = h('dialog', { class: `dlg${tall ? ' dlg-tall' : ''}`, style: { width: `min(${width}px, calc(100vw - 32px))` } });
     if (dirty) d.dirty = dirty;
+    /** @param {V | null} v */
     const close = (v) => { d.close(); d.remove(); resolve(v); };
     d.append(
       h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close(null) }, icon(ICONS.close))),
@@ -261,7 +317,7 @@ export function dialog({ title, body, buttons = [['Close', null, 'primary']], wi
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(null); });
     document.body.append(d);
     d.showModal();
-    const first = d.querySelector('textarea, input, select') || d.querySelector('footer .primary');
+    const first = d.querySelector(/** @type {'input'} */ ('textarea, input, select')) || d.querySelector(/** @type {'button'} */ ('footer .primary'));
     // Focus without scrolling: a tall body (the range editor) must open at its top.
     first?.focus({ preventScroll: true });
     const scroller = d.querySelector('.dlg-body');
@@ -275,11 +331,14 @@ export function dialog({ title, body, buttons = [['Close', null, 'primary']], wi
 // count, so a drag that starts inside (painting the range grid) and ends outside never closes it. Only a dialog that
 // says it holds work (d.dirty: a function, or true for a form, with a field the user edited) first asks "Discard
 // changes?", in the app; option-only dialogs close at once.
+/** @param {AppDialog} d @param {MouseEvent} e */
 const outsideBox = (d, e) => {
   const r = d.getBoundingClientRect();
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 };
-const isDialog = (x) => x?.tagName === 'DIALOG' && x.open;
+/** @type {(x: EventTarget | null) => x is AppDialog} */
+const isDialog = (x) => x instanceof HTMLDialogElement && x.open;
+/** @type {AppDialog | null} */
 let pressedOn = null; // the dialog whose backdrop the pointer went down on
 document.addEventListener('pointerdown', (e) => { pressedOn = isDialog(e.target) && outsideBox(e.target, e) ? e.target : null; }, true);
 document.addEventListener('click', (e) => {
@@ -290,15 +349,17 @@ document.addEventListener('click', (e) => {
   dismissDialog(d);
 }, true);
 // A field the user changed in a dialog (not a search box): its changes would be lost.
+/** @param {Event} e */
 const edited = (e) => {
-  const t = e.target;
-  const d = t?.closest?.('dialog');
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  /** @type {AppDialog | null | undefined} */
+  const d = t.closest?.('dialog');
   if (d && t.type !== 'search' && !t.closest('[data-no-dirty]')) d.edited = true;
 };
 document.addEventListener('input', edited, true);
 document.addEventListener('change', edited, true);
 
-/** Closes a dialog as Escape would (its cancel event), asking first when it holds work that would be lost. */
+/** Closes a dialog as Escape would (its cancel event), asking first when it holds work that would be lost. @param {AppDialog} d */
 export async function dismissDialog(d) {
   const dirty = typeof d.dirty === 'function' ? d.dirty() : d.dirty === true && !!d.edited;
   if (dirty) {
@@ -319,6 +380,7 @@ export async function dismissDialog(d) {
 
 // ---------- clipboard ----------
 
+/** @param {string} textValue */
 export async function copyText(textValue, what = 'Copied') {
   try {
     await navigator.clipboard.writeText(textValue);
@@ -333,32 +395,38 @@ export async function copyText(textValue, what = 'Copied') {
 
 // ---------- jobs ----------
 
+/** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Runs an operation as a server job. onProgress(progress) while it runs. Returns
  * { promise, cancel() }; the promise resolves with the result (a cancelled job resolves with
  * what it had, result.cancelled may say so).
+ * @template {Operation} Name
+ * @param {Name} op @param {Arguments[Name]} args @param {(p: Progress) => unknown} [onProgress]
  */
 export function runJob(op, args, onProgress) {
-  let id = null;
+  /** @type {number | null} */
+  let started = null;
   let cancelled = false;
-  const promise = (async () => {
-    id = await jobs.start(op, args);
+  /** @returns {Promise<Answers[Name]>} */
+  const work = async () => {
+    const id = await jobs.start(op, args);
+    started = id;
     if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
     let wait = 120;
     for (;;) {
-      const s = await jobs.status(id);
-      if (s.state === 'done') { jobs.forget(id); return s.result; }
+      const s = await jobs.status(id, op);
+      if (s.state === 'done') { jobs.forget(id); return /** @type {Answers[Name]} */ (s.result); }
       if (s.state === 'failed') { jobs.forget(id); throw problemOf(s); }
       if (s.progress) onProgress?.(s.progress);
       await sleep(wait);
       wait = Math.min(wait + 60, 400);
     }
-  })();
+  };
   return {
-    promise,
-    cancel: async () => { cancelled = true; if (id != null) await jobs.cancel(id).catch(() => {}); },
+    promise: work(),
+    cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
     get cancelled() { return cancelled; },
   };
 }
@@ -366,7 +434,9 @@ export function runJob(op, args, onProgress) {
 // ---------- storage ----------
 
 export const store = {
-  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`theta.${key}`)); return v ?? fallback; } catch { return fallback; } },
+  /** What was kept, as it was kept: by an earlier version perhaps. @template T @param {string} key @param {T} fallback @returns {T} */
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`theta.${key}`) ?? 'null'); return v ?? fallback; } catch { return fallback; } },
+  /** @param {string} key @param {unknown} value */
   set(key, value) { try { localStorage.setItem(`theta.${key}`, JSON.stringify(value)); } catch { /* refused */ } },
 };
 
@@ -377,10 +447,11 @@ export function progressBar() {
   const el = h('div', { class: 'pb', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('div', { class: 'pb-track' }, fill), label);
   return {
     el,
+    /** @param {number | null | undefined} f 0 to 1, null while nobody knows @param {string} [text] */
     set(f, text) {
       const p = Math.max(0, Math.min(1, f ?? 0));
       fill.style.width = `${(p * 100).toFixed(1)}%`;
-      el.setAttribute('aria-valuenow', Math.round(p * 100));
+      el.setAttribute('aria-valuenow', String(Math.round(p * 100)));
       label.textContent = text || '';
       el.classList.toggle('indeterminate', f == null);
     },
@@ -389,20 +460,30 @@ export function progressBar() {
 
 // ---------- app-wide state shared by the pages ----------
 
+/** @typedef {(value: any) => unknown} Listener (any: what an event carries is its own) */
+/** @type {Map<string, Set<Listener>>} */
 const listeners = new Map();
 /** A tiny event bus: bus.on(name, fn) -> off(); bus.emit(name, value). */
 export const bus = {
-  on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); },
+  /** @param {string} name @param {Listener} fn */
+  on(name, fn) {
+    const of = listeners.get(name) ?? new Set();
+    listeners.set(name, of.add(fn));
+    return () => of.delete(fn);
+  },
+  /** @param {string} name @param {unknown} [value] */
   emit(name, value) { for (const fn of [...(listeners.get(name) || [])]) { try { fn(value); } catch (e) { console.error(e); } } },
 };
 
-/** Hand-offs between pages: a range sent to the editor, ranges sent to the postflop builder. */
+/** Hand-offs between pages: a range sent to the editor, ranges sent to the postflop builder.
+ *  @type {{ editor: any, postflop: any, multiway: any, ranges: any[], review: any }} (any: each pair of pages has its own; the page that takes it says what) */
 export const handoff = { editor: null, postflop: null, multiway: null, ranges: [], review: null };
 
 /**
  * kv(['Pot', '5.9bb'], ['Eff', '96.8bb'], 'Chip EV'): a row of label–value facts (.kv-row), spaced apart with no glyph between them.
  * A pair is [label, value]; a bare string or Node is a value without a label. Pairs with an empty value are skipped.
  * An array as the only argument is taken as the list of pairs.
+ * @param {...any} pairs (any: the two forms above)
  */
 export function kv(...pairs) {
   const list = pairs.length === 1 && Array.isArray(pairs[0]) && Array.isArray(pairs[0][0]) ? pairs[0] : pairs;

@@ -1,0 +1,100 @@
+{
+  "import_hands": {
+    "hands": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "all_in?": "boolean",
+            "amount?": "number",
+            "player": "number",
+            "street": "number"
+          }
+        },
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "board": {
+          "[]": "string"
+        },
+        "bounties": "null",
+        "date": "string",
+        "effective_stack": "number",
+        "hero": "number",
+        "hero_hand": "string",
+        "id": "string",
+        "moving_button": "boolean",
+        "name": "string",
+        "nash": {
+          "ante": "number",
+          "ante_type": "string",
+          "big_blind": "number",
+          "moving_button": "boolean",
+          "small_blind": "number",
+          "stacks": {
+            "[]": "number"
+          }
+        },
+        "players": {
+          "[]": {
+            "cards?": "string",
+            "name": "string",
+            "seat": "number",
+            "stack": "number"
+          }
+        },
+        "push_or_fold": "boolean",
+        "site": "string",
+        "skip_sb": "boolean",
+        "small_blind": "number",
+        "text?": "string",
+        "tournament": {
+          "buy_in": "number",
+          "entrants": "number",
+          "fee": "number",
+          "first_hand": "string",
+          "id": "string",
+          "last_hand": "string"
+        }
+      }
+    },
+    "rejected": {
+      "[]": []
+    },
+    "unrecognized": "number"
+  },
+  "review_hands": {
+    "failed": "number",
+    "hands": {
+      "[]": {
+        "decision?": "string",
+        "eq_diff?": "number",
+        "eq_diff_percent?": "number",
+        "ev_by_class?": {
+          "[]": "number"
+        },
+        "hero": "number",
+        "hero_cards": "string",
+        "hero_hand?": "string",
+        "id": "string",
+        "in_range?": "boolean",
+        "played?": "boolean",
+        "range?": "string",
+        "range_by_class?": {
+          "[]": "number"
+        },
+        "seats?": {
+          "[]": "number"
+        },
+        "site": "string",
+        "skipped?": "string",
+        "stage?": "number",
+        "verdict?": "string"
+      }
+    },
+    "mistakes": "number",
+    "reviewed": "number",
+    "skipped": "number",
+    "warnings": "number"
+  }
+}

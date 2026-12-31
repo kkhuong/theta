@@ -1,0 +1,19 @@
+{
+  // The app is checked as it is served: plain modules, types in JSDoc and in the .d.ts files here; nothing is compiled.
+  // Without noUncheckedIndexedAccess: hands, cards and seats are read by a loop's own index everywhere, and each read would need an answer to
+  // "what if it is not there".
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "paths": { "#types/*": ["./*"] }
+  },
+  "include": ["*.d.ts", "../web/app/js/*.js"]
+}

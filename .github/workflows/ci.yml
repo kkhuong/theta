@@ -521,6 +521,8 @@ jobs:
         run: bash scripts/integrate.sh --self-test
       - name: Every test that reads the docs or the app is in the page part (scripts/page-tests.sh --self-test)
         run: bash scripts/page-tests.sh --self-test
+      - name: The app's code under the type checker (scripts/check-app-types.sh)
+        run: bash scripts/check-app-types.sh --self-test && bash scripts/check-app-types.sh
       - name: Each kind of branch runs the jobs it should (scripts/ci-jobs.mjs, this file's own conditions evaluated)
         run: node scripts/ci-jobs.mjs
       - name: The home-path check's cases (scripts/path-scan.sh --self-test)

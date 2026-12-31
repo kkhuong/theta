@@ -1,0 +1,125 @@
+{
+  "nash": {
+    "engine": "string",
+    "estimate": {
+      "est_seconds": "number",
+      "est_seconds_range": {
+        "[]": "number"
+      },
+      "fits_in_memory": "boolean",
+      "iterations": "number",
+      "memory_bytes": "number",
+      "memory_limit": "number",
+      "method": "string",
+      "ram_bytes": "number",
+      "speed_scale": "number",
+      "threads": "number"
+    },
+    "estimate_only": "boolean",
+    "memory": {
+      "bytes": "number",
+      "decisions": "number",
+      "ends": {
+        "bytes": "number",
+        "nodes": "number",
+        "size": "string"
+      },
+      "own": {
+        "bytes": "number",
+        "ends": {
+          "bytes": "number",
+          "size": "string"
+        },
+        "measured": "boolean",
+        "path_bytes": "number",
+        "size": "string",
+        "streets": {
+          "flop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "preflop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "river": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "turn": {
+            "bytes": "number",
+            "size": "string"
+          }
+        }
+      },
+      "size": "string",
+      "streets": {
+        "flop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "preflop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "river": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "turn": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        }
+      },
+      "tables": {
+        "bytes": "number",
+        "parts": {
+          "[]": {
+            "bytes": "number",
+            "name": "string",
+            "size": "string"
+          }
+        },
+        "size": "string"
+      },
+      "total": {
+        "bytes": "number",
+        "size": "string"
+      }
+    }
+  },
+  "preflop_memory": {
+    "engine": "string",
+    "gpu": {
+      "large_game_mode": "boolean",
+      "memory_bytes": "null",
+      "name": "null",
+      "needed_bytes": "number",
+      "unified_memory": "boolean",
+      "used": "boolean"
+    },
+    "ram": {
+      "available_bytes": "number",
+      "fits": "boolean",
+      "limit_bytes": "number",
+      "needed": "string",
+      "needed_bytes": "number",
+      "program_bytes": "number",
+      "tables_bytes": "number",
+      "total_bytes": "number",
+      "tree_bytes": "number"
+    },
+    "solve_on": "string",
+    "tree": {
+      "actions?": "number",
+      "decisions": "number",
+      "ends": "number",
+      "method": "string"
+    },
+    "why_cpu": "string"
+  }
+}

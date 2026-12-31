@@ -70,7 +70,7 @@
 #   scripts  scripts no gate, test or merge-path CI job runs      check-arch + their syntax (bash -n, shellcheck -S
 #            (NO_GATE_SCRIPTS)                                    error where installed, node --check, snake parse).
 #                                                                 No build, no bench wait, no CI, [skip ci].
-#   web      crates/theta-server/web/**, the app's smoke pages    check-arch, one fast-test build, stale paths, the
+#   web      crates/theta-server/{web,types}/**, the app's smoke pages    check-arch, one fast-test build, stale paths, the
 #                                                                 app smoke with every smoke page. No Rust suite, no
 #                                                                 CI before the merge (main's push runs it all).
 #   code     Rust, gate scripts, safety/, version.txt, programs   local: check-arch, script syntax, the build,
@@ -176,7 +176,7 @@ tier_of() {
       |crates/theta-desktop/gen/schemas/*|scripts/setup.sh|scripts/setup.ps1|scripts/build-native.sh|scripts/build-native.ps1)
       echo full; return ;;
     docs/operations.md|docs/USAGE.md) echo code; return ;;   # theta-api's reference test / check-docs read them
-    "$SMOKE_DIR"/*|crates/theta-server/web/*) echo web; return ;;
+    "$SMOKE_DIR"/*|crates/theta-server/web/*|crates/theta-server/types/*) echo web; return ;;
     results/*)
       top=${p#results/}; top=${top%%/*}
       case "$(results_read)" in *" $top "*) echo code ;; *) echo docs ;; esac; return ;;
@@ -249,6 +249,7 @@ pdf/theta_paper.pdf docs
 LICENSE docs
 .gitignore docs
 crates/theta-server/web/app/js/main.js web
+crates/theta-server/types/unchecked.txt web
 crates/theta-server/tests/play_model.mjs code page
 crates/theta-server/tests/data/sims_report/a.json code page
 crates/theta-server/tests/golden/x.json full

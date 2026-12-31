@@ -1,0 +1,444 @@
+{
+  "postflop_auto_sizing": {
+    "bunching": {
+      "method": "string",
+      "reason": "string"
+    },
+    "chosen": {
+      "[]": {
+        "kind": "string",
+        "player": "string",
+        "sizes": {
+          "[]": "string"
+        },
+        "split": {
+          "allin": "number",
+          "b33?": "number",
+          "b75?": "number",
+          "call?": "number",
+          "check?": "number",
+          "fold?": "number",
+          "r55?": "number"
+        },
+        "street": "string",
+        "use": {
+          "allin": "number",
+          "b33?": "number",
+          "b75?": "number",
+          "r55?": "number"
+        }
+      }
+    },
+    "ev_lost": {
+      "ip_bb": "number",
+      "ip_pct_pot": "number",
+      "oop_bb": "number",
+      "oop_pct_pot": "number"
+    },
+    "handle": "string",
+    "method": "string",
+    "rich": {
+      "decisions": {
+        "[]": {
+          "actions": {
+            "[]": {
+              "action": "string",
+              "amount_bb": [
+                "null",
+                "number"
+              ],
+              "frequency": "number",
+              "size": "string"
+            }
+          },
+          "ip": {
+            "eq": "number",
+            "eqr": "number",
+            "ev_bb": "number",
+            "ev_pct_pot": "number"
+          },
+          "oop": {
+            "eq": "number",
+            "eqr": "number",
+            "ev_bb": "number",
+            "ev_pct_pot": "number"
+          },
+          "path": "string",
+          "player": "string"
+        }
+      },
+      "ev": {
+        "ip_bb": "number",
+        "ip_pct_pot": "number",
+        "oop_bb": "number",
+        "oop_pct_pot": "number"
+      },
+      "exploitability_pct": "number",
+      "iterations": "number",
+      "nodes": "number",
+      "seconds": "number",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "seconds": "number",
+    "settings": {
+      "allin": "string",
+      "bb": "number",
+      "bet_stage_raises": "string",
+      "max_bets": "number",
+      "max_raises": "number",
+      "menus": {
+        "[]": {
+          "bets": {
+            "[]": "string"
+          },
+          "leads": {
+            "[]": "string"
+          },
+          "raises": {
+            "[]": "string"
+          },
+          "single_size": "boolean",
+          "street": "string"
+        }
+      },
+      "min_use": "number",
+      "pot_type": "string",
+      "preset": "string",
+      "reraises": "string",
+      "rounds": "number",
+      "streets": {
+        "[]": "string"
+      },
+      "units": "string"
+    },
+    "simplified": {
+      "decisions": {
+        "[]": {
+          "actions": {
+            "[]": {
+              "action": "string",
+              "amount_bb": [
+                "null",
+                "number"
+              ],
+              "frequency": "number",
+              "size": "string"
+            }
+          },
+          "ip": {
+            "eq": "number",
+            "eqr": "number",
+            "ev_bb": "number",
+            "ev_pct_pot": "number"
+          },
+          "oop": {
+            "eq": "number",
+            "eqr": "number",
+            "ev_bb": "number",
+            "ev_pct_pot": "number"
+          },
+          "path": "string",
+          "player": "string"
+        }
+      },
+      "ev": {
+        "ip_bb": "number",
+        "ip_pct_pot": "number",
+        "oop_bb": "number",
+        "oop_pct_pot": "number"
+      },
+      "exploitability_pct": "number",
+      "iterations": "number",
+      "nodes": "number",
+      "seconds": "number",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "stages": {
+      "[]": {
+        "ev_lost": {
+          "ip_bb": "number",
+          "ip_pct_pot": "number",
+          "oop_bb": "number",
+          "oop_pct_pot": "number"
+        },
+        "rich": {
+          "decisions": {
+            "[]": {
+              "actions": {
+                "[]": {
+                  "action": "string",
+                  "amount_bb": [
+                    "null",
+                    "number"
+                  ],
+                  "frequency": "number",
+                  "size": "string"
+                }
+              },
+              "ip": {
+                "eq": "number",
+                "eqr": "number",
+                "ev_bb": "number",
+                "ev_pct_pot": "number"
+              },
+              "oop": {
+                "eq": "number",
+                "eqr": "number",
+                "ev_bb": "number",
+                "ev_pct_pot": "number"
+              },
+              "path": "string",
+              "player": "string"
+            }
+          },
+          "ev": {
+            "ip_bb": "number",
+            "ip_pct_pot": "number",
+            "oop_bb": "number",
+            "oop_pct_pot": "number"
+          },
+          "exploitability_pct": "number",
+          "iterations": "number",
+          "nodes": "number",
+          "seconds": "number",
+          "weaker_side": {
+            "gain_pct": "number",
+            "player": "string"
+          },
+          "worst_gain": {
+            "gain": "number",
+            "gain_pct": "number",
+            "player": "string"
+          }
+        },
+        "rounds": {
+          "[]": {
+            "round": "number",
+            "slots": {
+              "[]": {
+                "dropped": {
+                  "[]": {
+                    "ev_lost_bb": "number",
+                    "ev_lost_pct_pot": "number",
+                    "size": "string",
+                    "why": "string"
+                  }
+                },
+                "kept": {
+                  "[]": "string"
+                },
+                "menu": {
+                  "[]": "string"
+                },
+                "nodelocked_loss_bb": "number",
+                "nodelocked_loss_pct_pot": "number",
+                "slot": "string",
+                "split": {
+                  "allin": "number",
+                  "b150?": "number",
+                  "b33?": "number",
+                  "b75?": "number",
+                  "call?": "number",
+                  "check?": "number",
+                  "fold?": "number",
+                  "r55?": "number"
+                },
+                "use": {
+                  "allin": "number",
+                  "b150?": "number",
+                  "b33?": "number",
+                  "b75?": "number",
+                  "r55?": "number"
+                }
+              }
+            },
+            "solve": {
+              "decisions": {
+                "[]": {
+                  "actions": {
+                    "[]": {
+                      "action": "string",
+                      "amount_bb": [
+                        "null",
+                        "number"
+                      ],
+                      "frequency": "number",
+                      "size": "string"
+                    }
+                  },
+                  "ip": {
+                    "eq": "number",
+                    "eqr": "number",
+                    "ev_bb": "number",
+                    "ev_pct_pot": "number"
+                  },
+                  "oop": {
+                    "eq": "number",
+                    "eqr": "number",
+                    "ev_bb": "number",
+                    "ev_pct_pot": "number"
+                  },
+                  "path": "string",
+                  "player": "string"
+                }
+              },
+              "ev": {
+                "ip_bb": "number",
+                "ip_pct_pot": "number",
+                "oop_bb": "number",
+                "oop_pct_pot": "number"
+              },
+              "exploitability_pct": "number",
+              "iterations": "number",
+              "nodes": "number",
+              "seconds": "number",
+              "weaker_side": {
+                "gain_pct": "number",
+                "player": "string"
+              },
+              "worst_gain": {
+                "gain": "number",
+                "gain_pct": "number",
+                "player": "string"
+              }
+            }
+          }
+        },
+        "stage": "string",
+        "street": "string"
+      }
+    }
+  },
+  "postflop_node": {
+    "actions": {
+      "[]": {
+        "action": "string",
+        "allin?": "boolean",
+        "amount?": "number",
+        "ev": "number",
+        "frequency": "number",
+        "label": "string",
+        "pct_pot?": "number",
+        "size?": "string",
+        "street_to?": "number",
+        "to?": "number",
+        "token": "string"
+      }
+    },
+    "behind": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "board": "string",
+    "eqr_pot": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "ev_units": "string",
+    "grid": {
+      "*": {
+        "action_ev": {
+          "[]": "number"
+        },
+        "combos": "number",
+        "eqr": "number",
+        "equity": "number",
+        "ev": "number",
+        "strategy": {
+          "[]": "number"
+        }
+      }
+    },
+    "handle": "string",
+    "invested": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "line": {
+      "[]": []
+    },
+    "locked": "boolean",
+    "path": "string",
+    "player": "string",
+    "players": {
+      "ip": {
+        "combos": "number",
+        "equity": "number",
+        "ev": "number",
+        "grid": {
+          "*": "number"
+        },
+        "values": {
+          "eq": "number",
+          "eqr": "number",
+          "ev": "number"
+        }
+      },
+      "oop": {
+        "combos": "number",
+        "equity": "number",
+        "ev": "number",
+        "grid": {
+          "*": "number"
+        },
+        "values": {
+          "eq": "number",
+          "eqr": "number",
+          "ev": "number"
+        }
+      }
+    },
+    "pot": "number",
+    "pot_start": "number",
+    "pot_value": "number",
+    "results": {
+      "algorithm": "string",
+      "best_response": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "exploitability": "number",
+      "exploitability_pct": "number",
+      "gain": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "game_value": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "isomorphic": "boolean",
+      "iterations": "number",
+      "pot_value": "number",
+      "units": "string",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "spr": "number",
+    "to_call": "number",
+    "type": "string"
+  }
+}
