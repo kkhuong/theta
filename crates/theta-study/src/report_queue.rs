@@ -177,11 +177,6 @@ fn read_stored(bytes: &[u8]) -> (Stored, Vec<String>) {
     (Stored { waiting: entries(&all, "waiting", &mut wrong), paces: entries(&all, "paces", &mut wrong) }, wrong)
 }
 
-/// A name beside the queue's file that nothing has yet.
-fn beside(path: &Path) -> PathBuf {
-    (1..).map(|n| path.with_extension(format!("unreadable-{n}.json"))).find(|p| !p.exists()).expect("a free name")
-}
-
 /// Goes on with the file. What of it cannot be read is never written over: the file as it was is put aside first, and where that fails it is left alone.
 fn open(q: &mut Queue, path: PathBuf) {
     let bytes = match std::fs::read(&path) {
@@ -199,7 +194,7 @@ fn open(q: &mut Queue, path: PathBuf) {
     if wrong.is_empty() {
         q.file = Some(path);
     } else {
-        let (aside, wrong) = (beside(&path), wrong.join("; "));
+        let (aside, wrong) = (theta_runtime::files::beside_unreadable(&path), wrong.join("; "));
         let kept = match theta_runtime::files::write_whole(&aside, &bytes) {
             Ok(_) => {
                 q.file = Some(path);
@@ -551,7 +546,7 @@ mod tests {
         };
         let now = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
         let mut q = opened(&good);
-        assert!(q.trouble.is_none() && ask(&mut q, json!({"action": "list"})).json.get("warnings").is_none() && beside(&path).ends_with("report_queue.unreadable-1.json"));
+        assert!(q.trouble.is_none() && ask(&mut q, json!({"action": "list"})).json.get("warnings").is_none() && theta_runtime::files::beside_unreadable(&path).ends_with("report_queue.unreadable-1.json"));
         save(&q);
         assert_eq!(now(), good);
         let with = |list: &str, entry: Value| {
