@@ -114,12 +114,12 @@ fn short(m: &Mix) -> Mix {
 /// f32 values on one side: some ten-millionths of the pot, whatever the spot pays.
 const BAR: f64 = 1e-5;
 
-fn compare(which: &dyn Fn(&Mix) -> bool, numbers: std::ops::Range<u64>) {
+/// `spots` of each kind, `flops` of one that starts on the flop (seconds to a minute each).
+fn compare(which: &dyn Fn(&Mix) -> bool, spots: u64, flops: u64) {
     fixed_rules();
     let mut bad = Vec::new();
     for m in kinds().iter().filter(|m| which(m)).map(short) {
-        // (One spot of a kind that starts on the flop: seconds to a minute each.)
-        for n in numbers.clone().take(if m.tags.start == "flop" { 1 } else { usize::MAX }) {
+        for n in 0..if m.tags.start == "flop" { flops } else { spots } {
             let (t, name) = (std::time::Instant::now(), format!("{} spot {n}", m.entry.name));
             match record_and_call(&m, &m.draw.drawn(n).unwrap()) {
                 Err(e) => bad.push(format!("{name}: {e}")),
@@ -144,14 +144,20 @@ fn large(m: &Mix) -> bool {
 
 #[test]
 fn a_record_of_every_kind_is_what_the_public_operation_says() {
-    compare(&|m| !large(m), 0..3);
+    compare(&|m| !large(m), 3, 1);
+}
+
+#[test]
+#[ignore = "nightly: three flops of each kind (ci.yml runs the nightly_ tests on its schedule)"]
+fn nightly_three_flops_of_every_kind_are_what_the_public_operation_says() {
+    compare(&|m| m.tags.start == "flop" && !large(m), 0, 3);
 }
 
 /// (Minutes: the ends of a four-way flop, each valued in a field.)
 #[test]
 #[ignore = "minutes"]
 fn a_record_of_a_four_way_flop_is_what_the_public_operation_says() {
-    compare(&large, 0..1);
+    compare(&large, 0, 1);
 }
 
 /// A setting that does not reach the call is another game, and the comparison sees it: each is lost on the call's side alone.
