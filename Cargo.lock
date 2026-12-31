@@ -4385,6 +4385,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "mimalloc",
+ "serde",
  "serde_json",
  "theta-api",
  "theta-preflop",
@@ -4417,6 +4418,7 @@ dependencies = [
 name = "theta-hrc"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "theta-preflop",
  "theta-runtime",

@@ -3625,6 +3625,7 @@ dependencies = [
 name = "theta-hrc"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "theta-preflop",
  "theta-runtime",
