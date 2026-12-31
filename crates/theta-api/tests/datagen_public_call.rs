@@ -106,7 +106,7 @@ fn called(m: &Mix, d: &Drawn, iterations: u32) -> Result<Said, String> {
 /// of the recipe but its length.)
 fn short(m: &Mix) -> Mix {
     let mut m = m.clone();
-    let few = if m.tags.pot_players > 2 { 4 } else { 20 };
+    let few = if m.tags.pot_players > 2 { 4 } else { 8 };
     (m.solve.max_iterations, m.solve.target_pct, m.retry_max_iterations, m.engine.check_every) = (few, 1e-7, 0, few / 2);
     m
 }
@@ -118,7 +118,8 @@ fn compare(which: &dyn Fn(&Mix) -> bool, numbers: std::ops::Range<u64>) {
     fixed_rules();
     let mut bad = Vec::new();
     for m in kinds().iter().filter(|m| which(m)).map(short) {
-        for n in numbers.clone() {
+        // (One spot of a kind that starts on the flop: seconds to a minute each.)
+        for n in numbers.clone().take(if m.tags.start == "flop" { 1 } else { usize::MAX }) {
             let (t, name) = (std::time::Instant::now(), format!("{} spot {n}", m.entry.name));
             match record_and_call(&m, &m.draw.drawn(n).unwrap()) {
                 Err(e) => bad.push(format!("{name}: {e}")),

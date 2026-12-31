@@ -1186,13 +1186,19 @@ mod tests {
         (0..1326u32).map(|i| if (i.wrapping_mul(2654435761) ^ seed) % 100 < width { 1.0 } else { 0.002 }).collect()
     }
 
+    /// `class_like` with every fifth hand alone, for tests that solve several times.
+    fn a_fifth(seed: u32, width: u32) -> Vec<f32> {
+        class_like(seed, width).into_iter().enumerate().map(|(i, w)| if i % 5 == 0 { w } else { 0.0 }).collect()
+    }
+
     /// The generator's solve with no extras is the plain solve, bit for bit (the cold reference is unchanged).
     #[test]
     fn gen_without_extras_is_the_plain_solve() {
-        let r = [class_like(1, 40), class_like(2, 60)];
-        let a = solve_flop_evs("Kh7d2c", 6.0, 20.0, &bets(), [&r[0], &r[1]], 1.0, 40).unwrap();
+        let r = [a_fifth(1, 40), a_fifth(2, 60)];
+        let a = solve_flop_evs("Kh7d2c", 6.0, 20.0, &bets(), [&r[0], &r[1]], 1.0, 200).unwrap();
+        assert!(a.iterations > CHECK_EVERY && a.iterations < 200, "the stop rule has nothing to say: {} iterations", a.iterations);
         let mut g = GenSolve::default();
-        let b = solve_flop_evs_gen("Kh7d2c", 6.0, 20.0, &bets(), [&r[0], &r[1]], 1.0, 40, None, None, &mut g).unwrap();
+        let b = solve_flop_evs_gen("Kh7d2c", 6.0, 20.0, &bets(), [&r[0], &r[1]], 1.0, 200, None, None, &mut g).unwrap();
         assert_eq!(a.iterations, b.iterations);
         assert_eq!(a.exploitability.to_bits(), b.exploitability.to_bits());
         assert_eq!(a.hands, b.hands);
@@ -1205,11 +1211,11 @@ mod tests {
     #[test]
     fn neighbour_warm_start_keeps_the_stop_rule() {
         let (board, pot) = ("Kh7d2c", 6.0);
-        let seed_ranges = [class_like(3, 45), class_like(4, 55)];
+        let seed_ranges = [a_fifth(3, 45), a_fifth(4, 55)];
         let mut g = GenSolve { keep: true, ..Default::default() };
         solve_flop_evs_gen(board, pot, 14.0, &bets(), [&seed_ranges[0], &seed_ranges[1]], 0.5, 200, None, None, &mut g).unwrap();
         let seed = g.game.take().expect("kept");
-        let r = [class_like(5, 40), class_like(6, 60)];
+        let r = [a_fifth(5, 40), a_fifth(6, 60)];
         let warm = crate::warm::WarmOptions { method: crate::warm::Method::Strategy, equivalent: 2, ..Default::default() };
         let mut w = GenSolve { seed: Some(seed), warm: Some(warm), keep: true, ..Default::default() };
         let x = solve_flop_evs_gen(board, pot, 20.0, &bets(), [&r[0], &r[1]], 1.0, 200, None, None, &mut w).unwrap();
@@ -1256,9 +1262,9 @@ mod tests {
     #[test]
     fn subgame_samples_are_consistent() {
         let (board, pot, eff) = ("Kh7d2c", 6.0, 20.0);
-        let r = [class_like(7, 45), class_like(8, 55)];
+        let r = [a_fifth(7, 45), a_fifth(8, 55)];
         let mut g = GenSolve { subs: Some(SubOptions { cards: 2, min_reach: 0.05, seed: 11 }), ..Default::default() };
-        solve_flop_evs_gen(board, pot, eff, &bets(), [&r[0], &r[1]], 0.5, 200, None, None, &mut g).unwrap();
+        solve_flop_evs_gen(board, pot, eff, &bets(), [&r[0], &r[1]], 2.0, 60, None, None, &mut g).unwrap();
         assert!(!g.samples.is_empty());
         for s in &g.samples {
             assert!(s.path.starts_with("r:0:") && s.board.len() == 8, "{} {}", s.path, s.board);

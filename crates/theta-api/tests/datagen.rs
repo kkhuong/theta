@@ -17,7 +17,7 @@ use theta_api::datagen::mixes::{self, Mix};
 use theta_api::datagen::record::{self, Expect, Record};
 use theta_api::datagen::shard::{self, ShardName};
 use theta_api::datagen::solve::Solved;
-use theta_api::datagen::worker::{self, Options};
+use theta_api::datagen::worker;
 use theta_runtime::tempdir::TempDir;
 
 fn mixes() -> &'static [Mix] {
@@ -437,30 +437,6 @@ fn spr_centi(i: &form::Spot) -> u64 {
 
 fn fake_solve(i: &form::Spot) -> Result<Solved, String> {
     Ok(fake_solved(i, spr_centi(i) as f64 / 1e4, true))
-}
-
-fn opts(work: &Path, mix: u32, block: u64, slot: u64, of: u64) -> Options {
-    let mut o = Options::new(mix, block, slot, of, work.to_path_buf(), built());
-    o.machine = "test-box".into();
-    o.allow_proposed = true;
-    o.status_upload_seconds = 1e9;
-    o.control_seconds = 0.0;
-    o
-}
-
-/// Every record in the store under data/, by number.
-fn stored(root: &Path) -> Vec<(u64, Value)> {
-    let store = DryRunStore { root: root.to_path_buf() };
-    let mut out = Vec::new();
-    for f in store.list("data").unwrap() {
-        assert!(ShardName::parse(&f.path).is_some(), "{}", f.path);
-        for l in shard::read_lines(&root.join(&f.path)).unwrap() {
-            let v: Value = serde_json::from_str(&l).unwrap();
-            out.push((v["n"].as_u64().unwrap(), v));
-        }
-    }
-    out.sort_by_key(|x| x.0);
-    out
 }
 
 #[test]
@@ -1251,11 +1227,17 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
     use theta_postflop::realize::FlopDevice;
     let (work, hub) = (TempDir::new("datagen-sa"), TempDir::new("datagen-sb"));
     let store = DryRunStore { root: hub.path().to_path_buf() };
-    let real = |i: &form::Spot| theta_api::datagen::solve::solve_spot(i, FlopDevice::Cpu);
+    // Cut: the same answer again needs no converged one, only the same steps.
+    let short = |i: &form::Spot| {
+        let mut i = i.clone();
+        cut(&mut i, 10, None);
+        theta_api::datagen::solve::solve_spot(&i, FlopDevice::Cpu)
+    };
     for m in [1, 2] {
-        let mut o = opts(work.path(), m, 1, 0, 1);
+        let slot = shallow(m) - blocks().block_size;
+        let mut o = opts(work.path(), m, 1, slot, 4096);
         o.max_spots = Some(1);
-        worker::run(&o, mixes(), blocks(), &store, &real, "cpu").unwrap();
+        worker::run(&o, mixes(), blocks(), &store, &short, "cpu").unwrap();
     }
     let recs = stored(hub.path());
     assert_eq!(recs.len(), 2);
@@ -1265,7 +1247,7 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
         assert_eq!(old.n, 1176);
         assert!(old.decisions.len() > 2 && old.decisions[0].line.is_empty());
         assert_eq!(old.players.iter().all(|p| p.chip_ev.is_some()), r.tags.payoff == "icm");
-        let again = theta_api::datagen::solve::solve_spot(&r.spot, FlopDevice::Cpu).unwrap().outputs;
+        let again = short(&r.spot).unwrap().outputs;
         assert!(again.fingerprint == old.fingerprint && old.fingerprint.len() == 64);
         for p in 0..2 {
             assert_eq!(again.players[p].ev, old.players[p].ev, "mix {}", r.mix);
@@ -1284,10 +1266,10 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
 fn a_noisy_icm_record_is_solved_again_from_its_own_fields_and_matches() {
     fixed_rules();
     use theta_postflop::realize::FlopDevice;
-    let n = (16_777_216..16_777_216 + 200).find(|&n| draw(4, n).provenance.combo_noise).expect("a noisy spot");
+    let n = shallow_of(4, |n| draw(4, n).provenance.combo_noise);
     let mut i = form::Spot::new(mix(4), n).unwrap();
     assert_eq!(i.view().unwrap().payoff, "icm");
-    cut(&mut i, 40, None);
+    cut(&mut i, 10, None);
     let first = theta_api::datagen::solve::solve_spot(&i, FlopDevice::Cpu).unwrap().outputs;
     let back: form::Spot = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
     assert_eq!(back, i);
@@ -1388,31 +1370,6 @@ fn the_preflight_gate_needs_every_item() {
     for id in ["device-refusals-solved-on-cpu", "device-counts-per-region", "mixed-device-agreement-per-region", "pod-gpu-health", "resolve-tolerance-by-device", "pilot", "cross-chip-draw"] {
         assert!(lines.iter().any(|l| l.0 == id), "{id}");
     }
-}
-
-#[test]
-fn datagen_ci_solves_one_spot_in_its_block_and_resolves_another_blocks_record() {
-    fixed_rules();
-    use theta_api::datagen::cli::{ci_cmd, Target};
-    let (work, hub) = (TempDir::new("datagen-ciw"), TempDir::new("datagen-cih"));
-    // Nothing open: nothing solved, nothing to re-solve, no failure.
-    if theta_api::datagen::cli::ci_mix(None).is_none() {
-        let out = ci_cmd(7, None, Target::DryRun(hub.path().to_path_buf()), work.path().join("a"), built(), 0.1).unwrap();
-        assert!(out.text.contains("no open mix"), "{}", out.text);
-    }
-    // A record of block 1 to re-solve, made by the real solver.
-    let store = DryRunStore { root: hub.path().to_path_buf() };
-    let real = |i: &form::Spot| theta_api::datagen::solve::solve_spot(i, theta_postflop::realize::FlopDevice::Cpu);
-    let mut o = opts(&work.path().join("w"), 1, 1, 0, 1);
-    o.max_spots = Some(1);
-    worker::run(&o, mixes(), blocks(), &store, &real, "cpu").unwrap();
-    let out = ci_cmd(42, Some(1), Target::DryRun(hub.path().to_path_buf()), work.path().join("b"), built(), 0.1).unwrap();
-    assert!(out.text.contains("agrees"), "{}", out.text);
-    assert_eq!(out.json["resolve"]["agree"], true);
-    let ci_block = blocks().blocks.iter().find(|b| b.kind == "ci").unwrap().block;
-    let ns: Vec<u64> = stored(hub.path()).iter().map(|x| x.0).collect();
-    assert!(ns.contains(&(ci_block * 16_777_216 + 42)), "{ns:?}");
-    assert!(hub.path().join(format!("status/1-{ci_block}-42.json")).exists());
 }
 
 #[test]

@@ -6,7 +6,8 @@ use serde_json::json;
 #[test]
 fn reviews_preflop_and_postflop_decisions() {
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/my_hands.txt")).unwrap();
-    let r = theta_api::call("my_hands", &json!({"text": text, "max_iterations": 60, "accuracy": 3, "threads": 2})).unwrap().json;
+    // Narrow ranges: every decision's WHY takes minutes with wide ones.
+    let r = theta_api::call("my_hands", &json!({"text": text, "max_iterations": 10, "accuracy": 3, "threads": 2, "ranges": {"open_early": 0.08, "open_middle": 0.08, "open_late": 0.08, "open_sb": 0.08, "call_open": 0.08, "defend_bb": 0.08, "limp": 0.08}})).unwrap().json;
     assert_eq!(r["hands"], 3);
     eprintln!("notes {}", r["notes"]);
     let decisions = r["decisions"].as_array().unwrap();

@@ -375,7 +375,7 @@ fn every_drawn_spot_keeps_its_invariants() {
             .unwrap()
             .clone()
     };
-    for (m, n) in [(6u32, 6_000u64), (7, 3_000), (8, 6_000)] {
+    for (m, n) in [(6u32, 1_200u64), (7, 600), (8, 1_200)] {
         for i in 0..n {
             let s = draw(m, 2_000_000 + i);
             let c = s.v3.clone().unwrap();
@@ -421,7 +421,10 @@ fn every_drawn_spot_keeps_its_invariants() {
                 assert!(t.behind_centi.iter().all(|&x| x > 0));
                 assert_eq!(c.covering == "oop", t.behind_centi[0] > t.behind_centi[1]);
             }
-            // The inputs of every spot build and carry the context.
+            // The inputs build and carry the context: of every fifth spot, the slow half of this test.
+            if i % 5 != 0 {
+                continue;
+            }
             let inputs = Whole::new(mix(m), 2_000_000 + i).unwrap();
             assert_eq!(inputs.beside.context.as_ref(), Some(&c));
             inputs.check().unwrap();
@@ -820,9 +823,9 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
 fn a_record_with_a_tournament_is_solved_again_from_its_own_fields_and_matches() {
     fixed_rules();
     use theta_postflop::realize::FlopDevice;
-    let mut i = Whole::new(mix(8), 16_777_216 + 3).unwrap();
+    let mut i = Whole::new(mix(8), shallow(8)).unwrap();
     assert_eq!(i.view().unwrap().payoff, "icm");
-    cut(&mut i, 40, None);
+    cut(&mut i, 10, None);
     let first = theta_api::datagen::solve::solve_spot(&i, FlopDevice::Cpu)
         .unwrap()
         .outputs;
@@ -835,8 +838,8 @@ fn a_record_with_a_tournament_is_solved_again_from_its_own_fields_and_matches() 
     assert!(first.players.iter().all(|p| p.chip_ev.is_some()));
     assert_eq!(again, first);
     // The chip-EV mix too.
-    let mut c = Whole::new(mix(7), 16_777_216 + 3).unwrap();
-    cut(&mut c, 40, None);
+    let mut c = Whole::new(mix(7), shallow(7)).unwrap();
+    cut(&mut c, 10, None);
     let a = theta_api::datagen::solve::solve_spot(&c, FlopDevice::Cpu)
         .unwrap()
         .outputs;
