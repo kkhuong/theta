@@ -5,7 +5,8 @@
 // A file that is in the folder already stays as it is.
 // Run once per format change, with the program from BEFORE the change, into a folder named by the day (docs/reference/saves.md). The files are
 // not written again (`tests/saved_files.rs` opens every folder), but where the format changed on purpose, which is not frozen: the hands before the flop
-// on 2026-12-29 (the seed and the ends' streets; `before-2026-12-29` has one of the refused ones).
+// on 2026-12-29 (the seed and the ends' streets; `before-2026-12-29` has one of the refused ones), and on
+// 2026-12-31 (the pass over the rare spots, and in 16 bits which hands were never solved; `before-2026-12-31`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

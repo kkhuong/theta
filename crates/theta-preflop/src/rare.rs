@@ -19,6 +19,22 @@ use std::collections::HashMap;
 /// A decision reached less often than this is not a strategy.
 pub const RARE: f64 = 0.001;
 
+/// What the last pass over the rare spots of a hand did: kept with the hand and in its file.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RarePass {
+    /// Of its random numbers.
+    pub seed: u64,
+    /// Deals aimed at each decision.
+    pub deals_each: u64,
+    /// It took the decisions with fewer visits than this.
+    pub under_visits: u64,
+    /// Decisions it solved, refused (the ranges there never fit together), and did not get to (it was stopped).
+    pub finished: usize,
+    pub refused: usize,
+    pub left: usize,
+}
+
 /// One step of a line: the decision, the action taken there, its actor and the action's
 /// strategy per hand class.
 #[derive(Clone, Debug)]

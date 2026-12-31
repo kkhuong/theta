@@ -874,7 +874,7 @@ bytes tell it from a zip); writing picks it for a path ending in `.theta` or wit
   decision's record (`f32`) is its kind, bucket count, locked actions with their frequencies and
   the regret store as `.hrcz` has it (floats); an end node's is its equity rows. `strategy16`
   stores instead each bucket's average strategy (and the node-level one where HRC keeps one) in
-  16 bits: reading it gives a regret store that plays those strategies with zero regrets, so it
+  16 bits, zeros for a bucket that was never updated, and how often the decision was: reading it gives a regret store that plays those strategies with zero regrets, so it
   views like the original but sampling more starts afresh, and it cannot become a `.hrcz`.
 
 `.hrcz -> .theta -> .hrcz` gives back the identical file (`crates/theta-hrc/tests/native.rs`).
@@ -1464,6 +1464,18 @@ the action", github.com/MatthewPDingle/GTOpen, Apache-2.0):
 
 Tests: `tree::tests::sizes_follow_the_action` (the raise amounts, card by card through the betting) and
 `crates/theta-api/tests/reports.rs` (`tree_preview`: the 9 / 15 / 18 lines and equal node counts with and without).
+
+## Preflop: hands that are not solved
+
+The Monte Carlo engine learns a hand at a decision only when a deal brings it there. One it never updated has no strategy sums, and dividing
+nothing by nothing gave every action equally often (HRC shows that; HRC mode still does). `Decision::shown` (`theta-preflop/src/mc/view.rs`) is
+the one place that says so: NaN for a hand without a strategy, null in JSON. An update always adds to a hand's sums; after the flop of a whole
+hand, where no sums are kept, regrets that are all 0 say it. Hands a nodelock decides are solved. The averages of a decision leave such hands
+out; `unsolved` says which they are (`hands`, a range) and how much of the player's range (`share`).
+
+The solve itself is not changed: a deal that brings the hand plays every action equally often there, so `reach` (how the solver deals the
+ranges, for `solve_branch` and the postflop calculations too) has it with that weight. What leaves the program as a range (exports, the
+export to Pio, a flop studied from the page) leaves it out.
 
 ## Preflop: lines the solution never plays
 

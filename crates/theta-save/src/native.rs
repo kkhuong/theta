@@ -29,10 +29,11 @@
 //! * decision, precision `f32`: kind, buckets, number of locked actions, number of values; per
 //!   locked action its index and `buckets` floats; the values (floats). Exactly `.hrcz`'s numbers.
 //! * decision, precision `strategy16`: kind `STRATEGY16`, buckets, number of locked actions,
-//!   number of actions, HRC's kind; the locked actions as above; a flag (1 when a node-level row
-//!   follows); the node-level average (if any) and then each bucket's average strategy as 16-bit
-//!   fractions of 65535 (two per word). Enough to show the hand; reading it gives values that
-//!   reproduce those strategies, with zero regrets (sampling more starts the regrets anew).
+//!   number of actions, HRC's kind, how often the decision was updated (a float); the locked actions as
+//!   above; a flag (1 when a node-level row follows); the node-level average (if any) and then each
+//!   bucket's average strategy as 16-bit fractions of 65535 (two per word), all zeros for a bucket that
+//!   was never updated. Enough to show the hand; reading it gives values that reproduce those
+//!   strategies, with zero regrets (sampling more starts the regrets anew).
 //!   A decision with frequency targets (kind 63, a node-level nodelock) is stored as with `f32`, so that
 //!   the lock survives.
 //! * end of the hand: number of rows, number of values, the values (floats).
@@ -52,7 +53,8 @@ const NO_STREET: u8 = 0xff;
 /// What an end's street is written with: a file from before ends had one has a 0 there, which must not pass for "before the flop".
 const STREET: u8 = 0x10;
 
-/// Refuses a file of a Theta from before the seed, the ends' streets, `stale` and the checksum of the settings were kept (2026-12-29), with the way out where there is one. `ends`: all of its ends say theirs.
+/// Refuses a file of a Theta from before the seed, the ends' streets, `stale` and the checksum of the settings were kept (2026-12-29), or before the pass over
+/// the rare spots, and in 16 bits which hands were never updated and how often a decision was, were (2026-12-31), with the way out where there is one. `ends`: all of its ends say theirs.
 fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
     let (exact, method) = (&meta[crate::enumerated::KEY], &meta["settings"]["method"]);
     let without = |v: &Value| v.is_object() && v.get("seed").is_none();
@@ -64,7 +66,7 @@ fn earlier(meta: &Value, ends: bool) -> Result<(), String> {
         false => "solve the hand again, or convert it with that Theta to .hrcz and with this one back to .theta. An .hrcz does not hold the seed, the sampling, the boards per showdown, FGS's values of the next hands, or notes and tags: \
                   where one of them matters, solve again",
     };
-    Err(theta_runtime::fault::said::earlier_theta("the seed, the street each line ends on, whether the EVs are stale and a checksum of the settings (settings: stale, sha256)", way))
+    Err(theta_runtime::fault::said::earlier_theta("the seed, the street each line ends on, whether the EVs are stale, a checksum of the settings, and which rare spots are solved (settings: stale, sha256, rare_spots)", way))
 }
 /// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
 const TARGET_KIND: u32 = 63;
@@ -219,13 +221,14 @@ fn put_f32s(out: &mut Vec<u8>, values: &[f32]) {
     }
 }
 
-/// Strategy rows of a decision for `Strategy16`: the node-level row (if HRC keeps one) and each bucket's.
+/// Strategy rows of a decision for `Strategy16`: the node-level row (if HRC keeps one) and each bucket's; zeros where nothing was ever added up.
 fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Vec<Vec<f64>>) {
     let values: Vec<f64> = record.values.iter().map(|&v| f64::from(v)).collect();
     let rows = (0..record.buckets)
         .map(|b| {
             theta_preflop::mc::average_of(record.kind, actions, &values, b)
-                .unwrap_or_else(|| vec![1.0 / actions as f64; actions])
+                .filter(|_| theta_preflop::mc::saved_updated(record.kind, actions, &values, b))
+                .unwrap_or_else(|| vec![0.0; actions])
         })
         .collect();
     // Node-level sums: kinds 25, 27, 31 and 63 keep them right after the update count.
@@ -242,7 +245,7 @@ fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Ve
                 if sum > 0.0 {
                     s.iter().map(|v| v / sum).collect()
                 } else {
-                    vec![1.0 / actions as f64; actions]
+                    vec![0.0; actions]
                 }
             })
         }
@@ -251,9 +254,9 @@ fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Ve
     (node, rows)
 }
 
-/// 16-bit fractions of a strategy that add up to 65535.
+/// 16-bit fractions of a strategy that add up to 65535; zeros stay zeros.
 fn quantize(row: &[f64], out: &mut Vec<u16>) {
-    let mut left = 65535i64;
+    let mut left = if row.iter().all(|&p| p == 0.0) { 0 } else { 65535i64 };
     for (i, &p) in row.iter().enumerate() {
         let q = if i + 1 == row.len() {
             left
@@ -268,11 +271,12 @@ fn quantize(row: &[f64], out: &mut Vec<u16>) {
 /// HRC values that give these strategies: kind 23 (per bucket: regrets, weight, sums) or, with
 /// a node-level row, 31 (update count, node sums, then per bucket regrets, weight, sums).
 fn values_of_strategies(
+    updates: f32,
     node: Option<&[f32]>,
     rows: &[Vec<f32>],
     actions: usize,
 ) -> (u32, Vec<f32>) {
-    let mut values = vec![1.0f32];
+    let mut values = vec![updates];
     let kind = match node {
         Some(n) => {
             values.extend(n);
@@ -282,7 +286,7 @@ fn values_of_strategies(
     };
     for row in rows {
         values.extend(std::iter::repeat_n(0.0, actions));
-        values.push(1.0);
+        values.push(if row.iter().any(|&p| p > 0.0) { 1.0 } else { 0.0 });
         values.extend(row);
     }
     (kind, values)
@@ -313,6 +317,7 @@ fn node_record(node: &SavedNode, precision: Precision, out: &mut Vec<u8>) {
                 put(out, d.locked.len() as u32);
                 put(out, actions as u32);
                 put(out, d.kind);
+                put_f32s(out, &d.values[..1]);
                 locked(out);
                 put(out, u32::from(node_row.is_some()));
                 let mut q = Vec::with_capacity((rows.len() + 1) * actions);
@@ -385,6 +390,7 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
             if kind == STRATEGY16 {
                 let actions = n;
                 let _hrc_kind = w.u32()?;
+                let updates = w.f32s(1)?[0];
                 let locked = (0..nlocked)
                     .map(|_| Ok((w.u32()? as usize, w.f32s(buckets)?)))
                     .collect::<Result<Vec<_>, String>>()?;
@@ -401,7 +407,7 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
                     .map(|r| r.iter().map(|&v| f32::from(v) / 65535.0).collect())
                     .collect();
                 let node_row = if has_node { Some(rows.remove(0)) } else { None };
-                let (kind, values) = values_of_strategies(node_row.as_deref(), &rows, actions);
+                let (kind, values) = values_of_strategies(updates, node_row.as_deref(), &rows, actions);
                 *data = Some(DecisionData {
                     kind,
                     buckets,
@@ -660,10 +666,10 @@ fn layout() -> Layout {
             "23": "updates, then per bucket the regrets, their weight, the sums", "25": "updates, the node's sums, then per bucket the regrets",
             "27": "updates, the node's sums, then per bucket the regrets, the sums", "31": "updates, the node's sums, then per bucket the regrets, their weight, the sums",
             "63": "target frequencies, lowest and highest value, edges, the kind before, then as 31 with sums of values for the regrets",
-            "strategies": "0x53543136: buckets, locked actions, actions, the kind before, the locks, 1 where the node's row follows, then the rows: u16 fractions of 65535, two a word",
+            "strategies": "0x53543136: buckets, locked actions, actions, the kind before, updates (f32), the locks, 1 where the node's row follows, then the rows: u16 fractions of 65535, two a word; a bucket's zeros: never updated",
         },
         "end": ["rows", "values", "per row (the first player still in, then each next one behind 0, level 1 or ahead 2 of the best so far: base 3) a value per seat (f32)"],
-        "answer": "the average strategy: a bucket's sums divided by their total; kind 25 its regrets above 0",
+        "answer": "the average strategy: a bucket's sums divided by their total; kind 25 its regrets above 0. All zeros: the bucket was never updated and has no strategy",
         "order": "by bucket, then by action, the actions as the node's children",
         "buckets": "before the flop the 169 hands below, after it the groups of settings.engine.configuration",
         "hands": hands(),

@@ -320,6 +320,8 @@ export function heat(t) {
  */
 export function cellView(cell, actions, opts = {}) {
   if (!cell) return { inRange: false, parts: [], bars: [], fill: 0, num: '', ink: '#9A9A9A' };
+  // No strategy (cell.unsolved): the page hatches the cell instead of drawing a mix.
+  if (cell.unsolved) return { inRange: true, unsolved: true, parts: [], bars: [], fill: 100, num: '', ink: '#5C5C5C' };
   const parts = actions.map((a) => ({ color: a.color, flex: (cell.strategy[a.index] || 0) * 100 })).filter((p) => p.flex > 0.05);
   const bars = opts.layout === 'horiz' && opts.combos?.length
     ? opts.combos.map((c) => actions.map((a) => ({ color: a.color, flex: (c.strategy[a.index] || 0) * 100 })).filter((p) => p.flex > 0.05))

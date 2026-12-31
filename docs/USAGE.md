@@ -279,6 +279,11 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
   GPU or large-game GPU mode for a preflop game. Monte Carlo trees are counted, not built (`estimate_only`);
   enumerated trees are counted with `tree_preview` and priced per node. The Preflop page shows it under the form.
+- **Hands not solved** (Monte Carlo, 2026-12-31): a hand the deals never updated at a decision has no strategy there. It is null in
+  `strategy` (`full`) and in no action's `range`; `unsolved` of the decision has the hands and their share of the player's range, and
+  `frequency`, `combos` and the other averages are of the rest (`frequency` null: no hand is solved). The grids hatch it, the exports write
+  `n/a` or null, and `line_stats` says how much of the range it is (such a hand is played out with every action equally often). More deals, or
+  `solve_branch` on that decision, solve it. HRC mode shows every action equally often, as HRC does.
 - **Lines the solution never plays:** every preflop decision has `reached` (how often the hand gets there: the
   product over the players of the share of their hands that take their actions on the way; card removal between
   players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it is `not_a_strategy`: the solver hardly works on

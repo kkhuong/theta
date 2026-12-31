@@ -58,7 +58,8 @@ export function evScale(stacksBb, startEquity) {
  *      state: the table at the decision, in chips (detail "table" of nash),
  *      acts: [{ token, kind: allin|raise|call|check|fold, amount (bb, raise-to), frequency, strategy[169] (server
  *              order), ev[169] (the solve's unit) }],
- *      reach[169], eq[169] | null, eqr[169] | null, scale (bb per EV unit), locked, reachedText }
+ *      reach[169], eq[169] | null, eqr[169] | null, scale (bb per EV unit), locked, reachedText,
+ *      unsolved[169] | null: 1 for a hand without a strategy here }
  */
 export function preflopNode(d) {
   const st = d.state;
@@ -72,7 +73,7 @@ export function preflopNode(d) {
   const scale = d.scale ?? 1;
   const actions = orderActions(d.acts.map((a) => ({
     kind: a.kind, size: a.kind === 'allin' ? 1e9 : a.amount ?? 0, token: a.token,
-    label: preflopLabel(a), short: preflopLabel(a).replace(/ .*/, ''), freq: a.frequency ?? 0,
+    label: preflopLabel(a), short: preflopLabel(a).replace(/ .*/, ''), freq: a.frequency ?? null,
     ev: a.evAvg != null ? a.evAvg * scale : null, locked: !!a.locked,
   })));
   const cells = {};
@@ -84,7 +85,7 @@ export function preflopNode(d) {
     let ev = null;
     if (actionEv.some((x) => x != null)) { ev = 0; strategy.forEach((s, i) => { ev += s * (actionEv[i] ?? 0); }); }
     const cls = SERVER_CLASSES[k];
-    cells[cls] = { cls, combos: w * combosOf(k), share: w, strategy, ev, equity: d.eq?.[k] ?? null, eqr: d.eqr?.[k] ?? null, actionEv };
+    cells[cls] = { cls, combos: w * combosOf(k), share: w, strategy, ev, equity: d.eq?.[k] ?? null, eqr: d.eqr?.[k] ?? null, actionEv, ...(d.unsolved?.[k] ? { unsolved: true } : {}) };
   }
   const combos = Object.values(cells).reduce((s, c) => s + c.combos, 0);
   return {

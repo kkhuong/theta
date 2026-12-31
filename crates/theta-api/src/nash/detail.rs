@@ -328,12 +328,12 @@ fn ev_modes(evs: &[Vec<f64>], action: usize, shown: impl Fn(f64) -> f64) -> (Vec
 /// The fields of `reach` for one action of a decision by hand class.
 fn reached(action: &mut Value, reach: &[f64], strategy: &[f64]) {
     // `NodeRangeGridBase`: reach times combos of the class times strategy, summed as a stream.
-    let terms: Vec<f64> = (0..NUM_CLASSES).map(|h| reach[h] * class_weight(h) as f64 * strategy[h]).collect();
+    let terms: Vec<f64> = (0..NUM_CLASSES).map(|h| reach[h] * class_weight(h) as f64 * or_nothing(strategy[h])).collect();
     action["combos"] = json!(stream_sum(&terms));
     // `DecisionNode.m1548_a` as a `ClassRange`: single precision.
     let mut played = [0f32; NUM_CLASSES];
     for h in 0..NUM_CLASSES {
-        played[h] = (reach[h] * strategy[h]) as f32;
+        played[h] = (reach[h] * or_nothing(strategy[h])) as f32;
     }
     action["range_reached"] = json!(format_range(&played));
     action["frequency_reached"] = json!(theta_preflop::range::fraction(&played));
@@ -377,7 +377,7 @@ pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &m
 /// The same for a decision of the Monte Carlo engine whose buckets are the
 /// hand classes (a preflop decision of a whole hand).
 pub(crate) fn mc_node(solver: &McSolver, index: usize, detail: &Detail, node: &mut Value) -> Result<(), String> {
-    stored_node(solver, index, detail, solver.subtree().is_none(), Shown::Editor, node)?;
+    stored_node(solver, solver.setup.compat, index, detail, solver.subtree().is_none(), Shown::Editor, node)?;
     if detail.eq && solver.subtree().is_none() {
         if let Some(d) = solver.stored(index).filter(|d| d.street == 0 && d.buckets() == NUM_CLASSES) {
             let n = d.children.len();
@@ -426,6 +426,7 @@ pub(crate) enum Shown {
 /// the hand starts before the flop (no postflop calculation).
 pub(crate) fn stored_node(
     tree: &dyn RangeTree,
+    compat: theta_preflop::betting::Compat,
     index: usize,
     detail: &Detail,
     whole_hand: bool,
@@ -464,7 +465,7 @@ pub(crate) fn stored_node(
             action["ev_vs_best"] = json!(best);
         }
         if detail.reach {
-            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|h| d.average(h)[a]).collect();
+            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|h| d.shown(h, compat)[a]).collect();
             reached(action, &reach, &strategy);
         }
     }
@@ -490,8 +491,10 @@ fn frequency_lock(d: &theta_preflop::mc::Decision, detail: &Detail, node: &mut V
 /// The same for a decision of a postflop calculation on the board shown
 /// (`ReachRanges.m1742_a` as `NodeRangeGridBase` reads it): per hand that the board
 /// leaves, in the order of `hands`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn combo_node(
     solver: &dyn RangeTree,
+    compat: theta_preflop::betting::Compat,
     index: usize,
     detail: &Detail,
     boards: &[CardSet],
@@ -514,7 +517,7 @@ pub(crate) fn combo_node(
     let table = combos();
     let live: Vec<usize> = (0..NUM_COMBOS).filter(|&c| table.cards[c] & dead == 0 && bucket[c] >= 0).collect();
     node["hands"] = json!(live.iter().map(|&c| theta_preflop::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
-    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
+    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b, compat)).collect();
     let values: Option<Vec<Vec<f64>>> = if detail.evs { (0..d.buckets()).map(|b| d.action_values(b)).collect() } else { None };
     let evs: Option<Vec<Vec<f64>>> =
         values.map(|v| (0..n).map(|a| live.iter().map(|&c| v[bucket[c] as usize][a]).collect()).collect());
@@ -530,7 +533,7 @@ pub(crate) fn combo_node(
         if detail.reach {
             // `NodeRangeView.b_doubleArr`: the combos that take the action, over every hand with a bucket.
             let terms: Vec<f64> =
-                (0..NUM_COMBOS).map(|c| if bucket[c] >= 0 { weight[c] * per_bucket[bucket[c] as usize][a] } else { 0.0 }).collect();
+                (0..NUM_COMBOS).map(|c| if bucket[c] >= 0 { weight[c] * or_nothing(per_bucket[bucket[c] as usize][a]) } else { 0.0 }).collect();
             let combos = stream_sum(&terms);
             total += combos;
             action["combos"] = json!(combos);
@@ -610,8 +613,7 @@ pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut 
 
 /// Rare-line marks on the preflop decisions of the Monte Carlo engine's result, when they are by
 /// hand class (a whole hand; a postflop calculation has no preflop decision).
-pub(crate) fn mark_rare_mc(solver: &McSolver, nodes: &mut [Value], seats: &[String]) {
-    let Some(lines) = theta_preflop::rare::McLines::new(solver) else { return };
+pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, nodes: &mut [Value], seats: &[String]) {
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {

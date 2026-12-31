@@ -30,6 +30,9 @@ export function dealtAt(spot, tree, node, nodes) {
 /** What the average EV of an action over the range is, beside the EV of each hand, which is the solver's: a hint for where it is shown. */
 export const averageHint = (players) => (players > 2 ? `EV: the average over the hands that take it, by how often they are dealt; with ${players} players within about ${players > 4 ? '0.01' : '0.003'} bb` : 'EV: the average over the hands that take it, by how often they are dealt');
 
+/** The hands without a strategy at a decision (the server's `unsolved`), 1 by class; null: none. */
+export const unsolvedOf = (node) => (node?.unsolved?.hands ? parseRange(node.unsolved.hands).classes : null);
+
 /** The decision's actions with names, colours, per-class strategies and EVs. `nodes`: the view's, by path. */
 export function actionsOf(spot, tree, node, nodes) {
   const left = dealtAt(spot, tree, node, nodes);
@@ -41,7 +44,7 @@ export function actionsOf(spot, tree, node, nodes) {
   return node.actions.map((a, i) => {
     const d = allIns[i] || { word: a.action, amountBb: null, allIn: false };
     const series = actionSeries(node.actions, i, d.allIn);
-    const strategy = Array.isArray(a.strategy) && a.strategy.length === 169 ? a.strategy : a.range != null ? Array.from(parseRange(a.range).classes) : null;
+    const strategy = Array.isArray(a.strategy) && a.strategy.length === 169 ? a.strategy.map((x) => x ?? 0) : a.range != null ? Array.from(parseRange(a.range).classes) : null;
     const averageOf = (ev) => (strategy && Array.isArray(ev) ? actionEv({ ev, strategy, reach, left }) : null);
     let combos = 0;
     if (strategy) {
@@ -63,7 +66,7 @@ export function actionsOf(spot, tree, node, nodes) {
     }
     return {
       index: i, token: a.action, word: d.word, label,
-      series, color: colorOf(series), frequency: a.frequency ?? 0, strategy, ev: Array.isArray(a.ev) ? a.ev : null,
+      series, color: colorOf(series), frequency: a.frequency ?? null, strategy, ev: Array.isArray(a.ev) ? a.ev : null,
       evBest: Array.isArray(a.ev_vs_best) ? a.ev_vs_best : null, combos, evAvg: averageOf(a.ev), evBestAvg: averageOf(a.ev_vs_best),
     };
   });
@@ -102,11 +105,13 @@ export function rangesAlong(steps, tree, spot, n) {
   return { weights, folded };
 }
 
-/** Per-combo CSVs of a board, averaged into the 169 classes weighted by reach. */
+/** Per-combo CSVs of a board, averaged into the 169 classes weighted by reach. A combo without a strategy ("n/a") is left out;
+ *  `unsolved`: 1 for a class of which no combo has one. */
 export function averageCombos(csvs) {
   const n = csvs.length;
   const reachSum = new Float64Array(169);
   const seen = new Float64Array(169);
+  const solved = new Float64Array(169);
   const strat = Array.from({ length: n }, () => new Float64Array(169));
   const ev = Array.from({ length: n }, () => new Float64Array(169));
   const evw = Array.from({ length: n }, () => new Float64Array(169));
@@ -117,14 +122,16 @@ export function averageCombos(csvs) {
       const k = CLASS_NAMES.indexOf(cls);
       if (k < 0) continue;
       const w = Number(reach) || 0;
-      if (a === 0) { reachSum[k] += w; seen[k] += 1; }
+      if (a === 0) { reachSum[k] += w; seen[k] += 1; if (Number.isFinite(Number(s))) solved[k] += w; }
+      if (!Number.isFinite(Number(s))) continue;
       strat[a][k] += w * Number(s);
       if (e != null && e.trim() !== '' && Number.isFinite(Number(e))) { ev[a][k] += w * Number(e); evw[a][k] += w; }
     }
   });
   return {
     reach: Array.from(reachSum, (w, k) => (seen[k] ? (w > 0 ? Math.min(1, w / seen[k]) : 0) : 0)),
-    actions: strat.map((row) => Array.from(row, (v, k) => (reachSum[k] > 0 ? v / reachSum[k] : 0))),
+    actions: strat.map((row) => Array.from(row, (v, k) => (solved[k] > 0 ? v / solved[k] : 0))),
+    unsolved: Array.from(reachSum, (w, k) => (w > 0 && !(solved[k] > 0) ? 1 : 0)),
     ev: ev.map((row, a) => Array.from(row, (v, k) => (evw[a][k] > 0 ? v / evw[a][k] : null))),
   };
 }

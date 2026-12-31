@@ -46,11 +46,19 @@ fn a_hand_from_before_the_seed_was_kept_says_the_way_out() {
     // One from the morning of that day: with its seed, without `stale` or the checksum of the settings.
     let (sample, dir) = (file.with_file_name("../2026-12-26-format-1/preflop-ante-caps.theta"), theta_runtime::tempdir::TempDir::new("earlier"));
     let (bytes, older) = (std::fs::read(sample).unwrap(), dir.path().join("older.theta"));
-    for k in ["stale", "sha256"] {
+    for k in ["stale", "sha256", "rare_spots"] {
         std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, |m| drop(m["settings"].as_object_mut().unwrap().remove(k)))).unwrap();
         let e = call("load", &json!({"path": older})).unwrap_err();
         assert!(e.contains("saved by an earlier Theta") && e.contains("solve the hand again, or convert it with that Theta to .hrcz"), "{k}: {e}");
     }
+}
+
+/// And one from before 2026-12-31, whose 16-bit form could not say which hands were never solved.
+#[test]
+fn a_hand_from_before_unsolved_hands_were_kept_says_the_way_out() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2026-12-31/preflop.theta");
+    let e = call("load", &json!({"path": file})).unwrap_err();
+    assert!(e.contains("saved by an earlier Theta") && e.contains("which rare spots are solved") && e.contains("solve the hand again"), "{e}");
 }
 
 #[test]

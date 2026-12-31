@@ -20,6 +20,7 @@ use theta_preflop::hands::{combo_index, combos, NUM_COMBOS};
 use theta_preflop::mc::Subtree;
 use theta_preflop::mtt_de::MttMethod;
 use theta_preflop::nash::{AlgorithmKind, Bounty as Prize, EquityModel};
+use theta_preflop::rare::RarePass;
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 use theta_preflop::tree::{
     BasicPostflop, CheckNode, CheckRules, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SeatSizes, SimpleRules, Sizings, TreeRules,
@@ -37,8 +38,10 @@ pub(crate) const FINGERPRINT: &str = "fingerprint";
 pub(crate) const METHOD: &str = "method";
 /// The key of why the players' EVs (`state.eqpost`) are not those of the strategies (`McSolver::stale`).
 pub(crate) const STALE: &str = "stale";
+/// The key of the last pass over the hand's rare spots (`McSolver::rare_pass`).
+pub(crate) const RARE_PASS: &str = "rare_spots";
 /// The keys among a hand's settings that are not HRC's.
-const OURS: [&str; 4] = [KEY, FINGERPRINT, METHOD, STALE];
+const OURS: [&str; 5] = [KEY, FINGERPRINT, METHOD, STALE, RARE_PASS];
 
 /// An option that has to be there: null, not left out.
 pub(crate) fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -1013,6 +1016,9 @@ struct InAFile {
     method: Option<Method>,
     #[serde(deserialize_with = "named")]
     stale: Option<String>,
+    /// Null: no pass over the rare spots.
+    #[serde(deserialize_with = "named")]
+    rare_spots: Option<RarePass>,
     /// HRC's own words of the hand with the names somebody typed there (a payout structure's): the hand an `.hrcz` made from it has, and the app's form.
     hrc: serde_json::Map<String, Value>,
     /// Of `inputs`, `hrc` and the file's `state` ([`sum`]): one hand said twice, and what it is worth, belong together.
@@ -1027,7 +1033,7 @@ fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value) -> S
 
 /// What a file of today's says among its settings, and one of an earlier Theta does not.
 pub(crate) fn of_an_earlier_theta(settings: &Value) -> bool {
-    settings.get(KEY).is_some() && ["sha256", STALE].iter().any(|k| settings.get(k).is_none())
+    settings.get(KEY).is_some() && ["sha256", STALE, RARE_PASS].iter().any(|k| settings.get(k).is_none())
 }
 
 impl InAFile {
@@ -1057,6 +1063,7 @@ pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, String> 
         fingerprint: settings[FINGERPRINT].as_str().ok_or(without)?.into(),
         method: Method::among(settings)?,
         stale: settings[STALE].as_str().map(String::from),
+        rare_spots: rare_pass(settings)?,
         hrc,
     };
     serde_json::to_value(said.checked()?).map_err(|e| e.to_string())
@@ -1074,7 +1081,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), String> {
         m.shift_remove(&name);
     }
     let list = Inputs::parse(&m[KEY])?;
-    let InAFile { fingerprint, method, stale, hrc, inputs, sha256 } =
+    let InAFile { fingerprint, method, stale, rare_spots, hrc, inputs, sha256 } =
         theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").text(format!("the settings: {e}")))?;
     let state = state_of_a_file(meta, list.table.stacks.len())?;
     if sha256 != sum(&inputs, &hrc, &state) {
@@ -1088,6 +1095,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), String> {
     if let Some(why) = stale {
         settings[STALE] = why.into();
     }
+    put_rare_pass(&mut settings, rare_spots);
     Ok((settings, state))
 }
 
@@ -1144,6 +1152,19 @@ pub fn stale(settings: &Value) -> Option<&str> {
 
 pub fn put_stale(settings: &mut Value, why: &str) {
     settings[STALE] = why.into();
+}
+
+/// The last pass over the hand's rare spots; None: none.
+pub fn rare_pass(settings: &Value) -> Result<Option<RarePass>, String> {
+    let said = settings.get(RARE_PASS).filter(|p| !p.is_null());
+    said.map(|p| RarePass::deserialize(p).map_err(|e| format!("{RARE_PASS}: {e}"))).transpose()
+}
+
+pub fn put_rare_pass(settings: &mut Value, pass: Option<RarePass>) {
+    match pass {
+        Some(pass) => settings[RARE_PASS] = serde_json::json!(pass),
+        None => drop(settings.as_object_mut().and_then(|s| s.shift_remove(RARE_PASS))),
+    }
 }
 
 /// `settings` as HRC has them, for its files and for answers: without what is Theta's own.
@@ -1260,7 +1281,8 @@ pub(crate) mod tests {
             assert!(weights(bad).is_err(), "{bad}");
         }
 
-        for more in [json!({}), json!({STALE: "reset", "notes": "of HRC's"})] {
+        let pass = RarePass { seed: 1, deals_each: 2, under_visits: 3, finished: 4, refused: 5, left: 6 };
+        for more in [json!({}), json!({STALE: "reset", RARE_PASS: pass, "notes": "of HRC's"})] {
             let before = settings(more);
             let state = json!({"eqpre": [1.0, 2.0], "eqpost": [1.5, null]});
             let file = json!({"settings": to_file(&before, &state).unwrap(), "state": state});
@@ -1281,7 +1303,7 @@ pub(crate) mod tests {
                 null["settings"][k] = Value::Null;
                 assert!(to_file(&without, &state).is_err() && from_file(&mut null).unwrap_err().contains("the settings"), "{k}");
             }
-            for k in [FINGERPRINT, METHOD, STALE, "hrc", "sha256"] {
+            for k in [FINGERPRINT, METHOD, STALE, RARE_PASS, "hrc", "sha256"] {
                 let mut file = file.clone();
                 file["settings"].as_object_mut().unwrap().remove(k);
                 assert!(from_file(&mut file).unwrap_err().contains(k), "{k}");

@@ -44,6 +44,8 @@ import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonC
 import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, kv } from './ui.js';
 import { run } from './api.js';
 import { actionTotals } from './handcells.js';
+import { hatch } from './hatch.js';
+import { NOT_SOLVED_HAND } from './rarespots.js';
 import { fitGrid } from './fit.js';
 import { canvasNumber } from './gridnumber.js';
 
@@ -355,7 +357,9 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         ctx.fillStyle = empty;
         ctx.fillRect(x, y, cell, cell);
         let topInk = w > 0 ? text : muted;
-        if (w > 0) {
+        if (c?.unsolved && w > 0) {
+          hatch(ctx, x, y, cell, cssVar(el, '--line-strong') || '#bbb');
+        } else if (w > 0) {
           const ht = heightByWeight ? Math.max(1.5, cell * heightShare(w)) : cell;
           const y0 = y + cell - ht;
           if (display === 'combos' || display === 'columns') {
@@ -396,7 +400,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         }
         ctx.fillStyle = topInk;
         ctx.fillText(CLASS_NAMES[k], x + 3, y + 3);
-        if (!compact && w > 0 && cell >= EV_CELL_MIN) {
+        if (!compact && w > 0 && !c.unsolved && cell >= EV_CELL_MIN) {
           let v = null;
           let ev = null; // an amount, written to fit the cell (gridnumber.js)
           if (display === 'ev' && c.ev != null) ev = c.ev;
@@ -479,6 +483,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
       ctx.fillRect(sx, sy, sw, sh);
       const it = byHand ? byHand.get(hand) : { w: c.w, s: c.s };
       if (!it || !(it.w > 0)) return;
+      if (it.unsolved) { hatch(ctx, sx, sy, Math.max(sw, sh), cssVar(el, '--line-strong') || '#bbb', 4); return; }
       const ht = heightByWeight ? Math.max(1, sh * heightShare(it.w)) : sh;
       if (columns) {
         let yy = sy + sh - ht;
@@ -577,6 +582,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   function describe(k) {
     const c = data.cells[k];
     if (!c || !(c.w > 0)) return `${CLASS_NAMES[k]}: not in range`;
+    if (c.unsolved) return `${CLASS_NAMES[k]}: not solved`;
     const parts = data.actions.filter((a) => (c.s?.[a.index] ?? 0) > 0.0005).map((a) => `${a.label} ${fmt.pct(c.s[a.index])}`);
     return `${CLASS_NAMES[k]}: weight ${fmt.pct(c.w)}${parts.length && !data.plain ? `, ${parts.join(', ')}` : ''}${c.ev != null ? `, EV ${fmt.num(c.ev, 2)}` : ''}`;
   }
@@ -604,7 +610,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     const extra = data.detailExtra?.(k) || null;
     const rows = [];
     const vsBest = !!c?.aevBest;
-    if (c && c.w > 0 && !data.plain) {
+    if (c && c.w > 0 && c.unsolved) rows.push(h('tr', null, h('td', null, `${NOT_SOLVED_HAND}.`)));
+    else if (c && c.w > 0 && !data.plain) {
       for (const a of data.actions) {
         const f = c.s?.[a.index] ?? 0;
         const ev = c.aev?.[a.index];
@@ -616,7 +623,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
           vsBest ? h('td', { class: 'num', title: 'EV minus the best other action' }, vb == null ? '–' : fmt.signed(vb, 2)) : null));
       }
     }
-    const table = rows.length ? h('table', { class: 'tbl hd-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, data.evHead || 'EV'), vsBest ? h('th', { class: 'num' }, 'vs best') : null)), h('tbody', null, rows)) : null;
+    const table = c?.unsolved && rows.length ? h('table', { class: 'tbl' }, h('tbody', null, rows)) : rows.length ? h('table', { class: 'tbl hd-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, data.evHead || 'EV'), vsBest ? h('th', { class: 'num' }, 'vs best') : null)), h('tbody', null, rows)) : null;
 
     // Combos: suit-level data when there is some, else the class's values on each combo.
     const perCombo = data.combos?.get(name);

@@ -2,9 +2,60 @@
 //! strategy: the EV of each action (`NodeStrategyStore.m1982_b`, shown and
 //! exported through `McActionRange`).
 
-use super::Decision;
+use super::{Decision, StoreKind};
+use crate::betting::Compat;
+
+/// How often a hand takes an action where nobody knows: the hand was never updated at the decision ([`Decision::shown`]).
+/// JSON has a null for it.
+pub const NOT_SOLVED: f64 = f64::NAN;
+
+/// `frequency` as a sum over hands takes it: a hand that is not solved ([`NOT_SOLVED`]) has no part in it.
+pub fn or_nothing(frequency: f64) -> f64 {
+    if frequency.is_nan() { 0.0 } else { frequency }
+}
+
+/// The mean of `frequencies` over the hands that are solved, each with its `weight`; [`NOT_SOLVED`] where none is.
+pub fn mean_of_the_solved(frequencies: &[f64], weight: impl Fn(usize) -> f64) -> f64 {
+    let solved = || frequencies.iter().enumerate().filter(|(_, f)| !f.is_nan());
+    let all: f64 = solved().map(|(h, _)| weight(h)).sum();
+    if all > 0.0 { solved().map(|(h, f)| f * weight(h)).sum::<f64>() / all } else { NOT_SOLVED }
+}
+
+/// Whether a bucket was ever updated, from the numbers a store of this kind has for it (`at`, counted as in the store's
+/// array). An update adds the strategy played to the bucket's sums. A store without those (after the flop of a whole hand)
+/// answers from its regrets: all of them 0 is a bucket that never learned which action is better.
+pub(super) fn updated(kind: StoreKind, actions: usize, bucket: usize, at: impl Fn(usize) -> f64) -> bool {
+    let regrets = kind.header(actions) + kind.row(actions) * bucket;
+    let from = if kind.bucket_sums() { regrets + actions + usize::from(kind.weight()) } else { regrets };
+    (from..from + actions).any(|i| at(i) != 0.0)
+}
+
+/// [`updated`] for the saved values of a node; a layout this port does not know counts as updated.
+pub fn saved_updated(kind: u32, actions: usize, values: &[f64], bucket: usize) -> bool {
+    StoreKind::from_code(kind).is_none_or(|k| updated(k, actions, bucket, |i| values.get(k.prefix(actions) + i).copied().unwrap_or(0.0)))
+}
 
 impl Decision {
+    /// Whether the decision has a strategy for the bucket: it was updated here, or nodelocks say all it does.
+    pub fn solved(&self, bucket: usize) -> bool {
+        // (All actions but one locked: the last takes what they leave.)
+        let locked = self.locks.iter().filter(|l| l.is_some()).count();
+        locked + 1 >= self.children.len() || self.holds(bucket) || updated(self.store.kind, self.store.actions, bucket, |i| self.store.data[i].get())
+    }
+
+    /// The strategy of a bucket as every answer, grid and export has it: [`Self::average`], and [`NOT_SOLVED`] for every
+    /// action where the bucket has none ([`Self::solved`]). HRC mode shows what HRC does: every action equally often.
+    pub fn shown(&self, bucket: usize, compat: Compat) -> Vec<f64> {
+        if compat.is_hrc() || self.solved(bucket) { self.average(bucket) } else { vec![NOT_SOLVED; self.children.len()] }
+    }
+
+    /// [`Self::node_average`] as it is shown: [`NOT_SOLVED`] at a decision no deal has reached.
+    pub fn node_shown(&self, compat: Compat) -> Option<Vec<f64>> {
+        let average = self.node_average()?;
+        let reached = (1..=self.store.actions).any(|i| self.store.data[i].get() != 0.0);
+        Some(if compat.is_hrc() || reached { average } else { vec![NOT_SOLVED; self.children.len()] })
+    }
+
     /// The EV of each action for a bucket, relative to the first action
     /// (`NodeStrategyStoreBase.m1982_b`, `ChunkedStoreBase.m1982_b`): the
     /// bucket's regret for the action minus its regret for the first one,
