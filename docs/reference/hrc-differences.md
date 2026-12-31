@@ -483,33 +483,42 @@ None of these changes what HRC can read back from the port's save files: they ch
 and rules, not the format. The "relaxed" river below is the exception: HRC cannot open a
 postflop calculation the port made with it.
 
-- **Hand histories** (`history/sites`, `history_fixed.rs`). HRC: action amounts in both XML
-  formats (iPoker, Merge) 100 times too large; Full Tilt antes read as their last digit (75
-  becomes 5) and its all-in flag set on every action with an amount; iPoker text times of 12:xx
-  read as 00:xx (a twelve-hour clock); hands in PokerStars format never set the dead small blind
-  and are mis-ordered when there is one; a chat line that looks like an action of an unknown
-  player rejects the hand; an unexpected but well-formed iPoker XML hand aborts the whole file.
-  Now: amounts in chips; the whole ante and the all-in flag of the line (", and is all in");
-  24-hour times; with a big blind posted and no small blind (three players or more) `skip_sb`
-  set and the big blind last; the chat line skipped; the unexpected hand rejected with its
-  reason and the rest of the file read. Also (2026-12-22, study audit): 888 and PartyPoker
-  "Trny:" raises (chips added) read as street totals, the "Trny:" dead small blind, the all-in
-  words of GGPoker, CoinPoker and iPoker text read, an all-in that does not say whether it calls
-  or raises (Bovada, Cake, the older Winning text) judged by the street totals, the first
-  "Dealt to" of a PokerStars-format hand as the hero, and a CoinPoker line of an unknown name
-  skipped (details in [hand-histories](hand-histories.md)).
-- **Written hand histories** (`history/writer.rs`, `writer_fixed.rs`, `selfplay_fixed.rs`).
+- **Hand histories** (theta-history's `sites`, tests `sites.rs`). The recorded imports that differ from HRC's
+  (`tests/data/history/theta/`) name these entries:
+  - **XML amounts**: HRC converts the action amounts of both XML formats (iPoker, Merge) twice, so they are 100 times too
+    large. Theta: chips.
+  - **Full Tilt antes and all-ins**: HRC reads an ante as its last digit (75 becomes 5) and takes every action with an amount
+    for all-in. Theta: the whole ante, and the line's own ", and is all in".
+  - **iPoker text times**: HRC reads 12:xx as 00:xx (a twelve-hour clock). Theta: 24 hours.
+  - **Dead small blind**: in PokerStars' format and PartyPoker's "Trny:" format HRC orders from the button whatever was posted.
+    Theta: with a big blind posted and no small blind (three players or more), `skip_sb` is set and the big blind acts last.
+  - **Lines of unknown names**: a line that looks like an action of somebody not at the table (chat does) rejects the hand in HRC,
+    and in CoinPoker's format is the first player's action. Theta skips the line.
+  - **An unexpected iPoker XML hand**: one that is well-formed but, say, names an unknown player ends HRC's import of the whole
+    file. Theta rejects that hand with its reason (`unexpected hand, skipped: ..`) and reads the rest.
+  - **Raises that print the chips added**: 888 ("raises [x]") and PartyPoker's "Trny:" format ("raises [x]", "is all-In  [x]");
+    HRC takes them for street totals, which a raise's amount is everywhere else. Theta: the street total, blind posts included, and
+    an all-in for no more than the bet faced is a call.
+  - **All-ins read**: HRC never reads the all-in words of GGPoker, CoinPoker ("and is all-in") and iPoker text ("Call Allin",
+    "Raise (NF) Allin"), and takes an all-in line that does not say whether it calls or raises for one of them: Bovada's "All-in X"
+    (chips added) is always a call, the older Winning text's "allin (X)" and Cake's "is all in X" (street totals) always a raise.
+    Theta: the flag is read; an all-in above the largest street total so far is a raise to that total, and one to no more a call of
+    the difference (for CoinPoker and iPoker text too).
+  - **The hero**: HRC takes the last "Dealt to" of a PokerStars-format hand. Theta takes the first: Play's histories deal "Hero",
+    then "theta".
+  - **Antes**: HRC takes every ante as every player's. Theta reads who posted it, and refuses to solve a hand whose posts fit no rule.
+- **Written hand histories** (theta-history's `writer.rs`, tests `writer.rs`, `selfplay_fixed.rs`).
   HRC: the showdown calls the first pot "main pot" and the summary the last one; an odd chip of
   a split pot is shown with the last of the tied players although the stacks give it to the
   first; a player too short for the ante has the whole ante deducted, so the blind he posts next
   is printed as a negative amount (and he "calls 0 and is all-in"); bounty payments are printed
   only after a showdown; a raise that the tree marks as all-in while the player has chips behind
-  (the tree caps an all-in at what an opponent can call) is printed as a plain raise. Now: the
+  (the tree caps an all-in at what an opponent can call) is printed as a plain raise. Theta: the
   main pot is the first pot everywhere and the side pots are numbered in the order they were made,
   the side pots collected first, as PokerStars writes them; the odd chips where the stacks have them; the short ante is all he posts, no blind and no empty call follow; bounty lines
   after any elimination (with played hands every elimination is at a showdown, so this changes no
   text so far); the all-in raise is written as the whole stack, the part nobody can call coming
-  back as an uncalled bet. The written files read back with the port's PokerStars reader with
+  back as an uncalled bet. The written files read back with Theta's PokerStars reader with
   their stacks and actions, and their books balance.
 - **Line statistics** (`mc/linestats.rs`, `linestats_fixed.rs`). HRC: "PFR" and "VPIP" count
   raises and calls on every street; "WTSD" calls it a showdown when two players who acted did not
@@ -549,16 +558,13 @@ postflop calculation the port made with it.
   single 5 just past the last digit kept is rounded down by the JDK as if it were an exact tie
   (0.0005 to three places is `0.000`, though the double is above 0.0005). Now: rounded on its
   exact value (`0.001`), like every other number.
-- **Tracker import** (`history/tracker.rs`, `tracker_fixed.rs`). HRC: for PT4 the query already
+- **Tracker import** (theta-history's `tracker.rs`, tests `tracker.rs`). HRC: for PT4 the query already
   adds the time offset to the tournament's start and end and HRC adds it a second time; for HEM2
-  a hand is logged once per parser that fails, also when a later parser reads it. Now: the
-  tournament's dates as the query gives them (the hand's own date, read from its text, is shifted
-  once in both modes); a hand is logged once, when no parser reads it.
-- **Tracker import of a hand without a date or tournament** (`history/tracker.rs`,
-  `tracker_blank_fixed.rs` in theta-preflop and theta-api). HRC: the import dies on a hand without a
-  date (HEM2 with a time offset, PT4 always) or without a tournament or its dates (HEM2); HRC
-  mode returns an error. Now: the hand is imported with those fields empty, as a file import
-  does; the import tab, Quick Analyze and Open Hand take it (no date, the tournament grouped by
+  a hand is logged once per parser that fails, also when a later parser reads it; the import dies on a hand without a
+  date (HEM2 with a time offset, PT4 always) or without a tournament or its dates (HEM2). Theta: the
+  tournament's dates as the query gives them; a hand is logged once, when no parser reads it; a hand without a date or tournament
+  is imported with those fields empty, as a file import
+  does, and the import tab, Quick Analyze and Open Hand take it (no date, the tournament grouped by
   its number).
 - **The range parser and percentages** (`range.rs`, `fixed_range_parser.rs`). HRC: only a text
   starting with `"100.0%"` is read as a share of hands (all of them), so `"100%"`, `"50%"` and
