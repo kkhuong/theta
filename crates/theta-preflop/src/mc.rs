@@ -1562,7 +1562,7 @@ impl McSolver {
     /// ranges of the root node `mg`). The tree must start on the street the
     /// boards end with.
     pub fn set_subtree(&mut self, subtree: Subtree) -> Result<(), String> {
-        let dealer = RangeDealer::new(subtree, self.setup.players(), Compat::Fixed)?;
+        let dealer = RangeDealer::new(subtree, self.setup.players())?;
         let street = self.nodes[0].decision().map(|d| d.street);
         if street != Some(dealer.subtree.street()) {
             return Err(format!(

@@ -12,20 +12,7 @@
 //! * [`LineSampler`] does the dealing and playing of the panel's worker
 //!   threads, on one thread with one generator.
 //!
-//! In HRC mode ([`crate::compat`]) the counters mean what HRC's mean, which
-//! is not the usual:
-//!
-//! * "PFR" counts hands in which the player raised on any street, "VPIP"
-//!   those with a raise or a call on any street; both over the hands in
-//!   which the player acted at all.
-//! * A hand "goes to showdown" when at least two of the players who acted
-//!   did not fold. "WTSD" is that over the hands in which the player saw
-//!   the flop, which again means: acted on the flop or later, or showdown.
-//! * The action at the sampled decision is the first whose frequency
-//!   exceeds what is left of the random number, every later one the first
-//!   at which the running sum reaches it ([`super::playout`]).
-//!
-//! Fixed (the default), the usual definitions:
+//! The counters have the usual definitions, where HRC's are its own:
 //!
 //! * "PFR": hands with a raise by the player before the flop, "VPIP": with a
 //!   raise or a call before the flop; both over the hands in which the
@@ -50,10 +37,10 @@
 //!   against a continuation bettor of two streets before.
 
 use super::branch::{Branch, NoDeal, NEVER_FITS};
-use super::playout::play;
+use super::playout::{choose, play};
 use super::ranges::{deal_board_around, RangeDealer, Subtree};
 use super::{combos, Deal, McSolver, NodeKind, Rng};
-use crate::betting::{Action, ActionKind, Compat};
+use crate::betting::{Action, ActionKind};
 use crate::cards::CardSet;
 use crate::hands::NUM_CLASSES;
 
@@ -108,9 +95,9 @@ pub struct PlayerStats {
     pub calls: [u64; 3],
     pub folds: [u64; 3],
     pub checks: [u64; 3],
-    /// Hands with a raise or call by the player.
+    /// Hands with a raise or call by the player before the flop.
     pub vpip: u64,
-    /// Hands with a raise by the player.
+    /// Hands with a raise by the player before the flop.
     pub pfr: u64,
     /// Hands in which the player acted.
     pub hands: u64,
@@ -119,17 +106,15 @@ pub struct PlayerStats {
     /// Hands in which the player raised on each street.
     pub aggressive: [u64; 3],
     pub showdowns: u64,
-    /// Fixed mode: hands in which the player had a decision before the flop.
+    /// Hands in which the player had a decision before the flop.
     pub preflop_hands: u64,
-    /// Fixed mode: hands in which the player saw the flop.
+    /// Hands in which the player saw the flop.
     pub saw_flop: u64,
     pub cbet: [Frequency; 3],
     pub fold_to_cbet: [Frequency; 3],
     pub check_raise: [Frequency; 3],
     pub donk: [Frequency; 3],
     pub probe: [Frequency; 3],
-    /// The hand's mode: HRC's counts or the fixed ones (fixed by default).
-    pub compat: Compat,
 }
 
 fn ratio(numerator: f64, denominator: f64) -> f64 {
@@ -142,10 +127,10 @@ fn ratio(numerator: f64, denominator: f64) -> f64 {
 
 impl PlayerStats {
     /// One hand (`m74_a`); `player` is the seat these counters belong to.
-    /// `acted` and `folded` are the seats with an action and with a fold in
-    /// the hand, a bit each. Nothing is allocated here: this runs for every
+    /// `folded` and `folded_preflop` are the seats with a fold in the hand
+    /// and before the flop, a bit each. Nothing is allocated here: this runs for every
     /// player of every sampled hand.
-    fn add(&mut self, player: u8, actions: &[Action], acted: u64, folded: u64, players: usize, folded_preflop: u64) {
+    fn add(&mut self, player: u8, actions: &[Action], folded: u64, players: usize, folded_preflop: u64) {
         let mine = || actions.iter().filter(move |a| a.player == player);
         for a in mine().filter(|a| a.street > 0) {
             let street = usize::from(a.street) - 1;
@@ -158,12 +143,7 @@ impl PlayerStats {
         }
         let bit = 1u64 << player;
         let everybody = if players >= 64 { u64::MAX } else { (1u64 << players) - 1 };
-        let hrc = self.compat.is_hrc();
-        let showdown = if hrc {
-            (acted & !folded).count_ones() >= 2 && folded & bit == 0
-        } else {
-            (everybody & !folded).count_ones() >= 2 && folded & bit == 0
-        };
+        let showdown = (everybody & !folded).count_ones() >= 2 && folded & bit == 0;
         let last = if showdown { 3 } else { mine().last().map_or(0, |a| usize::from(a.street)) };
         for street in 0..3 {
             if last > street {
@@ -176,29 +156,19 @@ impl PlayerStats {
         if showdown {
             self.showdowns += 1;
         }
-        if !hrc {
-            if folded_preflop & bit == 0 && (everybody & !folded_preflop).count_ones() >= 2 {
-                self.saw_flop += 1;
-            }
-            if mine().any(|a| a.street == 0) {
-                self.preflop_hands += 1;
-                if mine().any(|a| a.street == 0 && a.kind == ActionKind::Raise) {
-                    self.pfr += 1;
-                    self.vpip += 1;
-                } else if mine().any(|a| a.street == 0 && a.kind == ActionKind::Call) {
-                    self.vpip += 1;
-                }
-            }
-            if mine().next().is_some() {
-                self.hands += 1;
-            }
-        } else if mine().next().is_some() {
-            if mine().any(|a| a.kind == ActionKind::Raise) {
+        if folded_preflop & bit == 0 && (everybody & !folded_preflop).count_ones() >= 2 {
+            self.saw_flop += 1;
+        }
+        if mine().any(|a| a.street == 0) {
+            self.preflop_hands += 1;
+            if mine().any(|a| a.street == 0 && a.kind == ActionKind::Raise) {
                 self.pfr += 1;
                 self.vpip += 1;
-            } else if mine().any(|a| a.kind == ActionKind::Call) {
+            } else if mine().any(|a| a.street == 0 && a.kind == ActionKind::Call) {
                 self.vpip += 1;
             }
+        }
+        if mine().next().is_some() {
             self.hands += 1;
         }
     }
@@ -226,24 +196,17 @@ impl PlayerStats {
         self.saw_flop += other.saw_flop;
     }
 
-    /// Hands PFR and VPIP are counted over: those in which the player acted (HRC), or had a
-    /// decision before the flop (fixed).
-    fn pf_hands(&self) -> u64 {
-        if self.compat.is_hrc() { self.hands } else { self.preflop_hands }
-    }
-
     pub fn pfr_share(&self) -> f64 {
-        ratio(self.pfr as f64, self.pf_hands() as f64)
+        ratio(self.pfr as f64, self.preflop_hands as f64)
     }
 
     pub fn vpip_share(&self) -> f64 {
-        ratio(self.vpip as f64, self.pf_hands() as f64)
+        ratio(self.vpip as f64, self.preflop_hands as f64)
     }
 
     /// Showdowns over hands that saw the flop.
     pub fn wtsd(&self) -> f64 {
-        let saw = if self.compat.is_hrc() { self.seen[0] } else { self.saw_flop };
-        ratio(self.showdowns as f64, saw as f64)
+        ratio(self.showdowns as f64, self.saw_flop as f64)
     }
 
     /// Raises over calls: on one street (1 to 3), or on all with `None` (`m70_a`, `m72_a`).
@@ -270,9 +233,9 @@ pub struct LineStats {
 }
 
 impl LineStats {
-    /// Counters for `players` seats in mode `compat` (the hand's).
-    pub fn new(players: usize, compat: Compat) -> Self {
-        LineStats { players: vec![PlayerStats { compat, ..PlayerStats::default() }; players] }
+    /// Counters for `players` seats.
+    pub fn new(players: usize) -> Self {
+        LineStats { players: vec![PlayerStats::default(); players] }
     }
 
     /// Adds the counters of other hands (those of another thread).
@@ -346,9 +309,8 @@ impl LineStats {
                 raises += 1;
             }
         }
-        let (mut acted, mut folded, mut folded_preflop) = (0u64, 0u64, 0u64);
+        let (mut folded, mut folded_preflop) = (0u64, 0u64);
         for a in actions {
-            acted |= 1u64 << a.player;
             if a.kind == ActionKind::Fold {
                 folded |= 1u64 << a.player;
                 if a.street == 0 {
@@ -358,7 +320,7 @@ impl LineStats {
         }
         let players = self.players.len();
         for (player, stats) in self.players.iter_mut().enumerate() {
-            stats.add(player as u8, actions, acted, folded, players, folded_preflop);
+            stats.add(player as u8, actions, folded, players, folded_preflop);
         }
     }
 }
@@ -465,7 +427,7 @@ mod tests {
             action(1, 1, Raise),
             action(1, 0, Fold),
         ];
-        let mut stats = LineStats::new(2, Compat::Hrc);
+        let mut stats = LineStats::new(2);
         stats.add(&hand);
         let (a, b) = (&stats.players[0], &stats.players[1]);
         // The bet is a continuation bet; once it is raised nobody is the aggressor any more.
@@ -475,11 +437,19 @@ mod tests {
         assert_eq!(b.check_raise[0], Frequency { yes: 1, no: 0 });
         assert_eq!(b.fold_to_cbet[0], Frequency { yes: 0, no: 1 });
         assert_eq!((a.pfr, a.vpip, a.hands, a.showdowns), (1, 1, 1, 0));
-        assert_eq!((b.pfr, b.vpip, b.hands), (1, 1, 1));
+        assert_eq!((b.pfr, b.vpip, b.hands), (0, 1, 1));
         assert_eq!((a.seen, b.seen), ([1, 0, 0], [1, 0, 0]));
         // One raise after the flop and no call: no aggression factor.
         assert!(b.aggression_factor(None).is_nan());
         assert_eq!(a.aggression_frequency(None), 1.0);
+    }
+
+    /// The sampled decision is drawn by the rule of every decision, also where a frequency is hit exactly.
+    #[test]
+    fn the_running_sum_decides() {
+        for (r, action) in [(0.5, 0), (0.25, 0), (0.75, 1)] {
+            assert_eq!(choose(&[0.5, 0.5], r), action, "{r}");
+        }
     }
 
     #[test]
@@ -528,11 +498,11 @@ struct Tally {
 }
 
 impl Tally {
-    fn new(players: usize, actions: usize, compat: Compat) -> Self {
+    fn new(players: usize, actions: usize) -> Self {
         Tally {
             values: vec![Summary::default(); (actions + 1) * players],
-            overall: LineStats::new(players, compat),
-            by_action: vec![LineStats::new(players, compat); actions],
+            overall: LineStats::new(players),
+            by_action: vec![LineStats::new(players); actions],
         }
     }
 
@@ -654,13 +624,13 @@ impl<'a> LineSampler<'a> {
                 ranges.push(Some(range));
             }
             let mask = boards[d.street];
-            let dealer = RangeDealer::with_mask(Subtree { boards: boards.clone(), ranges }, n, mask, solver.setup.compat).map_err(|_| unreachable.to_string())?;
+            let dealer = RangeDealer::with_mask(Subtree { boards: boards.clone(), ranges }, n, mask).map_err(|_| unreachable.to_string())?;
             // `ReachRanges.m1741_a`: the strategy of every combo that has a bucket.
             let strategy = buckets(d.street, d.actor)?.iter().map(|&b| (b >= 0).then(|| d.average(b as usize))).collect();
             (Dealing::Ranges(dealer), strategy)
         };
         let actions = d.children.len();
-        let tally = Tally::new(n, actions, solver.setup.compat);
+        let tally = Tally::new(n, actions);
         Ok(LineSampler {
             shared: Shared { solver, node, dealing, boards, strategy },
             values: tally.values.clone(),
@@ -684,7 +654,7 @@ impl<'a> LineSampler<'a> {
     /// To be called before the first hand is sampled.
     pub fn add_stream(&mut self, rng: Rng) {
         let n = self.shared.solver.setup.players();
-        self.streams.push(Stream { rng, hands: vec![0; n], tally: Tally::new(n, self.by_action.len(), self.shared.solver.setup.compat) });
+        self.streams.push(Stream { rng, hands: vec![0; n], tally: Tally::new(n, self.by_action.len()) });
     }
 
     /// The number of random streams, which is the number of threads [`Self::sample`] uses.
@@ -757,23 +727,6 @@ impl<'a> LineSampler<'a> {
     }
 }
 
-/// The action taken at the sampled decision for the random number `r`. HRC: the first action
-/// whose frequency exceeds what is left of `r` (the last if none), which is not the rule of every
-/// later decision ([`super::playout`]: the first at which the running sum reaches `r`), so the
-/// two differ when a frequency is hit exactly (`compat`: HRC mode). Fixed: the running sum, as everywhere.
-pub fn sampled_action(strategy: &[f64], mut r: f64, compat: Compat) -> usize {
-    if !compat.is_hrc() {
-        return super::playout::choose(strategy, r);
-    }
-    for (a, &p) in strategy.iter().enumerate() {
-        if p > r {
-            return a;
-        }
-        r -= p;
-    }
-    strategy.len() - 1
-}
-
 impl Shared<'_> {
     /// `count` hands of one stream, fewer when it is stopped: how many.
     fn run(&self, stream: &mut Stream, count: u64) -> Result<u64, String> {
@@ -804,7 +757,7 @@ impl Shared<'_> {
             classes.extend(hands.iter().map(|&h| table.class[h] as usize));
             let key = if d.street == 0 { classes[d.actor] } else { hands[d.actor] };
             let strategy = self.strategy[key].as_ref().ok_or("a hand without a bucket was dealt (HRC fails here too)")?;
-            let action = sampled_action(strategy, rng.next_double(), solver.setup.compat);
+            let action = choose(strategy, rng.next_double());
             deal.buckets = [Some(classes), None, None, None];
             deal.hands.clone_from(hands);
             deal.boards = boards;
