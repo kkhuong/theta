@@ -460,8 +460,15 @@ not depend on the machine.
     | docs | `*.md`, `*.tex`, `*.pdf`, `*.bib`, `docs/`, `pdf/`, `results/` (but the results folders a crate reads), LICENSE, NOTICE, `.gitignore` | check-arch only (15 s, builds nothing); no build, no bench-lock wait, no public CI, and the push carries `[skip ci]` so main's CI skips it too |
     | scripts | scripts no gate, test or merge-path CI job runs (`NO_GATE_SCRIPTS`: ship.sh, soak.sh, build-pdfs.sh, the gpu-cloud scripts, the referee and GTOW helpers, ...) | check-arch and their syntax (`bash -n`, shellcheck `-S error` where installed, `node --check`, a snake parse); no build, no CI, `[skip ci]` |
     | web | `crates/theta-server/web/**`, the app's smoke pages | check-arch, the build, stale paths, the app smoke with every smoke page; no Rust suite, no CI before the merge |
-    | code | Rust, the gate scripts, `safety/`, `version.txt`, `programs.toml`, `docs/operations.md` and `docs/USAGE.md` (a test and check-docs read them), the results folders the code reads, anything not listed | local: check-arch, script syntax, the build, check-docs, the train's affected tests (`scripts/test-affected.sh origin/main`), stale paths, the app smoke, the unsafe heavy checks when a module with unsafe sites changed; and the public CI's **core** jobs (`ci/train-<sha>`: the suite on Linux x86_64 and macOS arm64, lint, theta-check) |
+    | code | Rust, the gate scripts, `safety/`, `version.txt`, `programs.toml`, `docs/operations.md` and `docs/USAGE.md` (a test and check-docs read them), the results folders the code reads, anything not listed | local: check-arch, script syntax, the build, check-docs, the train's affected tests (`scripts/test-affected.sh origin/main`), stale paths, the app smoke, the unsafe heavy checks when a module with unsafe sites changed; and the public CI's **core** jobs (`ci/train-<sha>`: the suite on Linux x86_64 in twelve parts, lint, theta-check, windows-first), or its **page** part where that is enough (below) |
     | full | `.github/`, any `Cargo.toml`, `Cargo.lock`, `.cargo/`, `.config/`, the toolchain, `.gitattributes`, `fixtures/`, goldens (`*/tests/golden/`), the desktop schemas, setup.sh / setup.ps1 / build-native | as code, but all of the public CI on the train (`ci/full-<sha>`: every OS, gpu, setup) |
+
+    **Which public CI a change needs** is one command, `scripts/integrate.sh --ci-kind BASE HEAD`: `page`, `train` or `full`
+    (`scripts/ci-branch.sh REF --name auto` asks it and pushes `ci/KIND-<sha>`). `page`: only the app (`crates/theta-server/web`,
+    `crates/theta-server/tests`), docs and results no crate reads; one part runs `scripts/page-tests.sh` (theta-server's tests and
+    every test elsewhere that reads the docs or the app) beside check-arch, check-docs and lint, no solver tests. A new test that
+    reads a page goes into that script's list; its `--self-test`, in lint, finds one that is missing. When in doubt: `train`.
+    `scripts/ci-jobs.mjs` says which jobs each kind of branch runs.
 
     No test runs twice: theta-check runs in the public CI, not on the Mac (both run here only when CI is
     unavailable, below). **`--tier full-local`** is the old full tier on this Mac (check-arch, the build,
@@ -469,13 +476,13 @@ not depend on the machine.
     heavy checks); the nightly and the "is main itself failing" check use it.
     **The public CI is the heavy gate** (since 2026-12-18): the train's exact commit goes to github.com/kkhuong/theta
     first (`scripts/ci-branch.sh`: theta/ split, `secret-scan.sh`, pushed to the mirror as `ci/train-<sha>` or
-    `ci/full-<sha>`), the Mac's fast gates run meanwhile, and the merge passes when both pass (a job that also
+    `ci/full-<sha>`, or `ci/page-<sha>`), the Mac's fast gates run meanwhile, and the merge passes when both pass (a job that also
     failed in main's latest finished CI run is a known failure on main: `KNOWN` in the summary, not blocking; only
     new failures block). The CI branch is deleted afterwards (the run stays listed: `gh run list -R kkhuong/theta`).
     If CI is unavailable (no `gh`, no mirror remote, the push or the secret scan refused, no run within 10 minutes,
     none finished within 150) or `INTEGRATE_CI=off`, the whole suite and theta-check run on the Mac instead.
     `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
-    (any name but `train-*` runs every platform).
+    (any name but `train-*` and `page-*` runs every platform).
   - **Core CI before the merge, the rest after** (decided 2026-12-20): a code train waits only for the core jobs.
     **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3, satellites),
     Linux arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 and macOS arm64 suites and
