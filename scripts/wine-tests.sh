@@ -50,7 +50,7 @@ RUN
 chmod +x "$W/run.sh"
 "$W/run.sh" wineboot -i > /dev/null 2>&1 || { echo "wine-tests.sh: Wine does not start" >&2; exit 2; }
 known=$(sed 's/ *#.*//; /^ *$/d; s/.*/test(=&)/' scripts/wine-tests.known | paste -sd'|')
-profile=windows-first; crates=(); for c in update runtime library save hrc history cli server api preflop pio; do crates+=(-p "theta-$c"); done
+profile=windows-first; crates=(); for c in update runtime library save hrc cli server api preflop pio; do crates+=(-p "theta-$c"); done
 [ $ALL = 0 ] || { profile=fast-test; crates=(--workspace --exclude theta-check); }
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER="$W/run.sh" CARGO_INCREMENTAL=0 CARGO_PROFILE_FAST_TEST_STRIP=symbols THETA_COMPAT="${THETA_COMPAT:-hrc}"
 cargo nextest run --profile $profile --cargo-profile fast-test --locked "${crates[@]}" \

@@ -35,7 +35,7 @@ permissions:
 # A newer push to the same kani/** branch (or pull request) replaces the older run; main's and the weekly runs are
 # never cancelled. Its own group, so a run called by ci.yml never waits for or cancels ci.yml's.
 concurrency:
-  group: kani-${{ github.workflow }}-${{ github.ref }}
+  group: kani-${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name != 'schedule' }}
 
 env:
