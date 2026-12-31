@@ -15,10 +15,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const TIMES = path.join(here, 'ci_part_times.tsv');
+// Seconds of one of the four tests that run at once; what holds the whole machine counts four times.
 const DEFAULT = 5; // seconds of a program without a time
 const LINK = 4; // seconds to compile and link one test program
-const UNITS_BUILD = 120; // the crates compiled again as unit tests
-const FIRST = 240; // part 1 also has the doctests, the docs and architecture checks, the smoke test and the saves
+const UNITS_BUILD = 4 * 120; // the crates compiled again as unit tests
+const FIRST = 4 * 240; // part 1 also has the doctests, the docs and architecture checks, the smoke test and the saves
 const ALONE = 60; // a test this slow may be taken out of its program
 const EXCLUDED = 'theta-check';
 
@@ -87,8 +88,10 @@ function lost(all, parts) {
 
 const argv = process.argv.slice(2);
 if (argv[0] === '--times') {
-  const rows = argv.slice(1).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/<testcase name="([^"]*)" classname="([^"]*)" [^>]*?time="([^"]*)"/g)]
-    .map(([, test, id, s]) => [Math.round(Number(s)), id, test])).filter(([s, id]) => s >= 1 && !id.startsWith(EXCLUDED));
+  // (Of a test in several reports, the last one's.)
+  const found = argv.slice(1).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/<testcase name="([^"]*)" classname="([^"]*)" [^>]*?time="([^"]*)"/g)]
+    .map(([, test, id, s]) => [Math.round(Number(s)), id, test]));
+  const rows = [...new Map(found.map((x) => [x[1] + ' ' + x[2], x])).values()].filter(([s, id]) => s >= 1 && !id.startsWith(EXCLUDED));
   rows.sort((a, b) => (a[1] + a[2] < b[1] + b[2] ? -1 : 1));
   fs.writeFileSync(TIMES, '# Seconds, test program, test (1 s and more), to balance the parts of a train: node scripts/ci-part.mjs --times target/nextest/fast-test/junit.xml\n'
     + rows.map((r) => r.join('\t') + '\n').join(''));

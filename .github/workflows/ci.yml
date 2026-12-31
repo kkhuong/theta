@@ -47,7 +47,8 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
-  # The suite in three shards per platform, twelve on a train (cargo-nextest partitions), fast-test profile (release optimisation, no
+  # The suite in three shards per platform (cargo-nextest partitions), twelve on a train (scripts/ci-part.mjs: each builds only the test programs
+  # it runs; 2026-12-31), fast-test profile (release optimisation, no
   # LTO, debug assertions on: what the Mac's merge gates run). One job of the whole suite took more than 90 minutes on
   # GitHub's 4-vCPU Windows and Intel macOS runners (run 50385295227 was cancelled there at 90 minutes, 2026-12-18);
   # a shard builds once (cache shared per platform) and runs its part of the tests. Shard 1 also runs the doctests,
@@ -66,7 +67,7 @@ jobs:
         # Linux x86_64 ran on the train's exact tree, or, after a ci/page-* landing, runs in the next nightly); the nightly schedule (07:40 UTC), pull requests
         # and workflow_dispatch run all five, Intel macOS included.
         platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"}]' || startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && '[{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
-        # A train waits for the slowest part: twelve even ones (slice), where the others have three.
+        # A train waits for the slowest part: twelve even ones, where the others have three.
         shard: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[1,2,3,4,5,6,7,8,9,10,11,12]' || '[1,2,3]') }}
     steps:
       - name: Keep LF line endings (Windows)
@@ -91,8 +92,11 @@ jobs:
       - name: sqlite3 (Windows; theta-history reads VAULT's database through it, the golden tracker case too)
         if: runner.os == 'Windows'
         run: choco install sqlite --no-progress -y
+      # On a train part 1 alone needs every program (theta-check has its own job there: with it, its dependencies' features build Theta twice); the
+      # others build what their tests start.
       - name: Build
-        run: cargo build --profile fast-test --locked --workspace
+        if: matrix.shard == 1 || !startsWith(github.ref, 'refs/heads/ci/train-')
+        run: cargo build --profile fast-test --locked --workspace ${{ startsWith(github.ref, 'refs/heads/ci/train-') && '--exclude theta-check' || '' }}
       - name: Docs cover every operation and command
         if: matrix.shard == 1 && runner.os != 'Windows'
         run: sh scripts/check-docs.sh target/fast-test/theta
@@ -100,9 +104,13 @@ jobs:
         if: matrix.shard == 1 && runner.os != 'Windows'
         run: bash scripts/check-arch.sh --strict
       - name: Test, this shard's part (all but theta-check)
+        if: ${{ !startsWith(github.ref, 'refs/heads/ci/train-') }}
         run: >-
           cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
-          --no-fail-fast --partition ${{ startsWith(github.ref, 'refs/heads/ci/train-') && format('slice:{0}/12', matrix.shard) || format('hash:{0}/3', matrix.shard) }}
+          --no-fail-fast --partition hash:${{ matrix.shard }}/3
+      - name: Test, this part of a train (all but theta-check; scripts/ci-part.mjs)
+        if: ${{ startsWith(github.ref, 'refs/heads/ci/train-') }}
+        run: node scripts/ci-part.mjs ${{ matrix.shard }} 12
       - name: Nightly-only tests (ignored tests named nightly_*; the schedule and on demand, Linux x86_64 and macOS arm64)
         # Checks too long for every push (theta-pio's gen_pf_tables over every board: about 1,600 CPU seconds). They are
         # `#[ignore = "nightly: ..."]` with names starting `nightly_`, so every other run skips them (results/test_speed_2026-12-22).
@@ -525,6 +533,11 @@ jobs:
       # a type error in the Mac's GPU code would reach users unseen (the owner 2026-12-24: no WGSL on a Mac).
       - name: The Mac GPU build has no wgpu and type-checks (scripts/check-mac-gpu.sh --type-check)
         run: rustup target add aarch64-apple-darwin && bash scripts/check-mac-gpu.sh --type-check
+      - name: Every test program is in a part of a train (scripts/ci-part.mjs --self-test)
+        run: node scripts/ci-part.mjs --self-test 12
+      # (A train's parts build only the test programs they run; the other platforms' builds link the examples.)
+      - name: The examples compile
+        run: cargo check --release --locked --workspace --examples
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness

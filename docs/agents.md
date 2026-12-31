@@ -468,7 +468,9 @@ not depend on the machine.
     `crates/theta-server/tests`), docs and results no crate reads; one part runs `scripts/page-tests.sh` (theta-server's tests and
     every test elsewhere that reads the docs or the app) beside check-arch, check-docs and lint, no solver tests. A new test that
     reads a page goes into that script's list; its `--self-test`, in lint, finds one that is missing. When in doubt: `train`.
-    `scripts/ci-jobs.mjs` says which jobs each kind of branch runs.
+    `scripts/ci-jobs.mjs` says which jobs each kind of branch runs. A train's twelve parts are made by `scripts/ci-part.mjs`: each builds only
+    the test programs it runs, balanced by the times in `scripts/ci_part_times.tsv` (a test it does not know still runs; renew the file with
+    `--times` and nextest's reports when the parts grow uneven).
 
     No test runs twice: theta-check runs in the public CI, not on the Mac (both run here only when CI is
     unavailable, below). **`--tier full-local`** is the old full tier on this Mac (check-arch, the build,
