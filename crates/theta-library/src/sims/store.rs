@@ -96,12 +96,12 @@ pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
     if depth <= 0.0 {
         return Err(bad("depth: above 0".into()));
     }
-    let acts = line::parse(&record.line).map_err(&bad)?;
-    let walk = line::walk(&acts, players, depth).map_err(&bad)?;
+    let acts = line::parse(&record.line).map_err(bad)?;
+    let walk = line::walk(&acts, players, depth).map_err(bad)?;
     let hero = walk
         .to_act
         .ok_or_else(|| bad("nobody acts after the line".into()))?;
-    let name = line::name(&acts, players, depth, hero).map_err(&bad)?;
+    let name = line::name(&acts, players, depth, hero).map_err(bad)?;
     let path = if record.file.is_empty() { PathBuf::new() } else { dir.join(&record.file) };
     let state = match record.state {
         _ if !path.is_file() => State::Remote,
@@ -122,13 +122,13 @@ pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
         source: Source::Theta,
         pack: record.pack.unwrap_or("Theta library".into()),
         exploitability_pct: record.exploitability_pct,
-        ante: record.ante.unwrap_or(Ante::NOT_STATED).checked().map_err(&bad)?,
+        ante: record.ante.unwrap_or(Ante::NOT_STATED).checked().map_err(bad)?,
         tree: record.tree,
         version: record.version,
         state,
         bytes: record.bytes.or_else(|| std::fs::metadata(&path).ok().map(|m| m.len())),
         path: path.display().to_string(),
-        grid: record.grid.map(|g| Grid::of(g.actions)).transpose().map_err(&bad)?.map(Arc::new),
+        grid: record.grid.map(|g| Grid::of(g.actions)).transpose().map_err(bad)?.map(Arc::new),
         id: format!("theta:{id}"),
     })
 }

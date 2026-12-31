@@ -746,7 +746,8 @@ pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: usize, payof
         return wrong("are trials, no labels", read.iter().filter(|l| trials(l)).count(), i, "its solver is on no list of label versions (LEAFNET_TRIAL=1 trains a net on trials, to see that it can)".into());
     }
     let Some(Line { made_for: first, .. }) = read.first() else { return Err("no lines of data".into()) };
-    let one_of: [(&str, fn(&MadeFor) -> &String); 4] = [("poker_game", |m| &m.poker_game), ("betting", |m| &m.betting), ("tree", |m| &m.tree), ("rules", |m| &m.rules)];
+    type Word = fn(&MadeFor) -> &String;
+    let one_of: [(&str, Word); 4] = [("poker_game", |m| &m.poker_game), ("betting", |m| &m.betting), ("tree", |m| &m.tree), ("rules", |m| &m.rules)];
     for (k, of) in one_of {
         let other: Vec<usize> = (0..read.len()).filter(|&i| of(&read[i].made_for) != of(first)).collect();
         if let Some(&i) = other.first() {
