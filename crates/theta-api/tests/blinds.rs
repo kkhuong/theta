@@ -2,6 +2,7 @@
 
 use serde_json::{json, Value};
 use theta_api::cache::canonical;
+use theta_runtime::compat::{set, Compat};
 use theta_runtime::tempdir::TempDir;
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
@@ -22,6 +23,21 @@ fn two() -> Value {
 fn three() -> Value {
     let players = json!([{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 80, "range": "AA,KJ"}, {"name": "CO", "stack": 90, "range": "TT,22"}]);
     json!({"board": "Kc Qd 7h 4s 2c", "pot": 20, "players": players, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 1, "device": "cpu"})
+}
+
+/// Whether this is the program of the test `name` alone. If not, runs the test in one, with what `more` adds: the rules (HRC's or Theta's own) and the cache are the
+/// whole program's, and the other tests of this file run beside it.
+fn alone(name: &str, more: impl FnOnce(&mut std::process::Command)) -> bool {
+    const NAME: &str = "THETA_TEST_BLINDS_ALONE";
+    if std::env::var_os(NAME).is_some_and(|n| n == name) {
+        return true;
+    }
+    let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+    more(c.args(["--exact", name, "--nocapture"]).env(NAME, name));
+    let out = c.output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+    false
 }
 
 /// The words of a file, for any number of players, and its summary.
@@ -117,18 +133,13 @@ fn a_cash_game_has_its_blinds() {
 /// The payout models that play the next hands take them, and say so where nobody named them; the same table in larger chips is worth the same.
 #[test]
 fn the_next_hands_are_played_at_them() {
-    use theta_preflop::compat::{mode, set, Compat};
-    let _one = MODE.lock().unwrap_or_else(|e| e.into_inner());
-    let before = mode();
-    for rules in [Compat::Fixed, Compat::Hrc] {
-        set(rules);
-        next_hands();
+    if alone("the_next_hands_are_played_at_them", |_| ()) {
+        for rules in [Compat::Fixed, Compat::Hrc] {
+            set(rules);
+            next_hands();
+        }
     }
-    set(before);
 }
-
-/// The rules are the whole program's.
-static MODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn next_hands() {
     let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
@@ -325,19 +336,13 @@ fn a_named_blind_is_another_question() {
 #[test]
 fn a_cached_answer_has_the_callers_words() {
     const FOLDER: &str = "THETA_TEST_BLINDS_CACHE";
-    let Some(d) = std::env::var_os(FOLDER) else {
-        let d = TempDir::new("blinds-cache");
-        let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "a_cached_answer_has_the_callers_words", "--nocapture"])
-            .env(FOLDER, d.path())
-            .env("THETA_CACHE_DIR", d.join("cache"))
-            .env_remove("THETA_CACHE")
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let folder = TempDir::new("blinds-cache");
+    if !alone("a_cached_answer_has_the_callers_words", |c| {
+        c.env(FOLDER, folder.path()).env("THETA_CACHE_DIR", folder.join("cache")).env_remove("THETA_CACHE");
+    }) {
         return;
-    };
-    let d = std::path::PathBuf::from(d);
+    }
+    let d = std::path::PathBuf::from(std::env::var_os(FOLDER).unwrap());
     let mut cached = 0;
     for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
         let named = json!({"small_blind": 0.5, "big_blind": 1, "ante": 0});
@@ -384,7 +389,6 @@ fn a_cached_answer_has_the_callers_words() {
 /// and nobody can leave it out. A file's list wins over what was typed, and a list without it is refused.
 #[test]
 fn every_file_says_the_ante() {
-    let _one = MODE.lock().unwrap_or_else(|e| e.into_inner()); // (The rules are in the fingerprint.)
     let d = TempDir::new("ante");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     let icm2 = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [100, 150], "other_stacks": [80]}});
@@ -435,9 +439,9 @@ fn every_file_says_the_ante() {
 /// the opened spot named the blinds the program had filled in, and a new solve of it took the charts of a table 100 big blinds deep.)
 #[test]
 fn a_filled_in_blind_is_no_word_of_the_call() {
-    use theta_preflop::compat::{mode, set, Compat};
-    let _one = MODE.lock().unwrap_or_else(|e| e.into_inner());
-    let before = mode();
+    if !alone("a_filled_in_blind_is_no_word_of_the_call", |_| ()) {
+        return;
+    }
     set(Compat::Fixed); // (HRC's rules have no bunching by themselves.)
     let d = TempDir::new("filled-in");
     let icm = json!({"model": "icm", "payouts": [50, 30, 20]});
@@ -469,7 +473,6 @@ fn a_filled_in_blind_is_no_word_of_the_call() {
         let again = call(solve, &call(load, &json!({"file": file, "device": "cpu"})).unwrap()["spot"]).unwrap();
         assert_eq!((folded(&again), worth(&again)), (folded(&named), worth(&named)), "{solve}");
     }
-    set(before);
 }
 
 /// Plain ICM never uses them: thirds are no rounding to speak of. FGS does: a blind that no part of a chip holds is another game.
@@ -552,7 +555,10 @@ fn a_list_that_plays_the_next_hands_says_its_ante() {
 /// A hand's arguments, taken from its file, say who posts an ante only where somebody did: with the ante raised there, the call is refused until it is said.
 #[test]
 fn a_hands_arguments_name_no_payer_of_nothing() {
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
+    if !alone("a_hands_arguments_name_no_payer_of_nothing", |_| ()) {
+        return;
+    }
+    set(Compat::Fixed);
     std::env::set_var("THETA_CACHE", "off");
     let d = theta_runtime::tempdir::TempDir::new("no-payer");
     for format in ["theta", "hrcz"] {
