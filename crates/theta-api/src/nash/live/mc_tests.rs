@@ -4,8 +4,9 @@
 
 use super::super::tests::serial;
 use super::super::{close, create, result, status, wait, Error};
-use super::{run, save};
+use super::{run, save, Ran};
 use crate::control::{call_with, Control};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -601,4 +602,25 @@ fn a_hand_saved_again_keeps_its_id() {
     assert!(close(&id));
     assert_eq!([id_of("again.theta"), id_of("on.theta")], [id_of("first.theta"), id_of("first.theta")]);
     assert_ne!(id_of("first.theta"), id_of("whole.theta"));
+}
+
+/// The status after a run (`last`) says what the run's answer says: the indicator, the warnings, what was ignored of a range, a stop.
+#[test]
+fn the_status_says_how_a_run_went() {
+    let _guard = serial();
+    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 1000, "seed": 3});
+    let id = create(&hand).unwrap();
+    wait(&id);
+    let args = json!({"iterations": 3000, "threads": 1, "target_ci": 1e9, "ci_interval": 1000, "steps": [{"lock": {"node": "[]", "action": 1, "range": "QQ+, ZZ"}}]});
+    let answer = run(&id, &args, true).unwrap().unwrap();
+    let last = status(&id).unwrap()["last"].take();
+    assert!(answer["result"]["ci"].is_number() && answer["result"]["range_warnings"][0]["warning"].is_string(), "{}", answer["result"]);
+    for name in ["ci", "range_warnings"] {
+        assert_eq!(last[name], answer["result"][name], "{name}");
+    }
+    assert_eq!((&last["error"], &last["cancelled"], &last["warnings"]), (&Value::Null, &json!(false), &json!([])));
+    assert!(close(&id));
+    // What this hand has nothing of.
+    let ran = Ran::deserialize(&json!({"cancelled": true, "ci": null, "warnings": ["w"], "ev": [1]})).unwrap();
+    assert!(ran.cancelled && ran.ci.is_none() && ran.warnings == [json!("w")] && ran.range_warnings.is_empty());
 }
