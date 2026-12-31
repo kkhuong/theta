@@ -28,6 +28,9 @@
 //! `status` says how many spots are ready.
 
 use crate::{host, Output};
+use crate::progress::At;
+use crate::worst_gain::{Weaker, Worst};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -44,23 +47,52 @@ pub struct PackSpot {
     pub args: Value,
 }
 
-fn builtin() -> Vec<Value> {
+/// A pack as its file has it.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Pack {
+    name: Option<String>,
+    title: Option<String>,
+    description: Option<String>,
+    ante: Option<String>,
+    items: Option<Vec<Item>>,
+}
+
+/// One call, or one for each board: those listed, or a subset of `flops` flops.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct Item {
+    label: Option<String>,
+    operation: Option<String>,
+    args: Option<Map<String, Value>>,
+    boards: Option<Vec<String>>,
+    flops: Option<usize>,
+}
+
+impl Pack {
+    fn name(&self) -> &str {
+        self.name.as_deref().unwrap_or("")
+    }
+}
+
+fn builtin() -> Vec<Pack> {
     BUILTIN.iter().map(|t| serde_json::from_str(t).expect("a built-in pack is JSON")).collect()
 }
 
 /// The pack an argument names: a built-in name, a `.json` file, or the pack itself (an object).
-pub fn load(pack: &Value) -> Result<Value, String> {
+pub fn load(pack: &Value) -> Result<Pack, String> {
     match pack {
-        Value::Object(_) => Ok(pack.clone()),
+        Value::Object(_) => theta_runtime::words::part(pack).map_err(|e| format!("pack: {e}")),
         Value::String(name) => {
-            if let Some(p) = builtin().into_iter().find(|p| p["name"] == name.as_str()) {
+            if let Some(p) = builtin().into_iter().find(|p| p.name() == name) {
                 return Ok(p);
             }
             if name.ends_with(".json") {
                 let text = std::fs::read_to_string(name).map_err(|e| format!("pack {name}: {e}"))?;
-                return serde_json::from_str(&text).map_err(|e| format!("pack {name}: {e}"));
+                let said: Value = serde_json::from_str(&text).map_err(|e| format!("pack {name}: {e}"))?;
+                return theta_runtime::words::part(&said).map_err(|e| format!("pack {name}: {e}"));
             }
-            let names: Vec<String> = builtin().iter().filter_map(|p| p["name"].as_str().map(String::from)).collect();
+            let names: Vec<String> = builtin().iter().map(|p| p.name().to_string()).collect();
             Err(format!("no pack \"{name}\" (built in: {}; or a .json file)", names.join(", ")))
         }
         _ => Err("pack: a built-in name, a .json file or a pack object".into()),
@@ -68,38 +100,31 @@ pub fn load(pack: &Value) -> Result<Value, String> {
 }
 
 /// The pack's calls, one per board where an item has boards or flops.
-pub fn expand(pack: &Value) -> Result<Vec<PackSpot>, String> {
-    let name = pack["name"].as_str().ok_or("a pack needs a name")?;
-    let items = pack["items"].as_array().ok_or("a pack needs items (a list)")?;
+pub fn expand(pack: &Pack) -> Result<Vec<PackSpot>, String> {
+    let name = pack.name.as_ref().ok_or("a pack needs a name")?;
+    let items = pack.items.as_ref().ok_or("a pack needs items (a list)")?;
     let mut out = Vec::new();
     for (i, item) in items.iter().enumerate() {
-        let op = item["operation"].as_str().ok_or_else(|| format!("{name} item {}: operation", i + 1))?;
-        if !crate::mode::OPERATIONS.contains(&op) {
+        let op = item.operation.as_ref().ok_or_else(|| format!("{name} item {}: operation", i + 1))?;
+        if !crate::mode::OPERATIONS.contains(&op.as_str()) {
             return Err(format!("{name} item {}: operation {op}: a pack solves postflop_solve or nash", i + 1));
         }
-        let args = item["args"].as_object().ok_or_else(|| format!("{name} item {}: args (an object)", i + 1))?;
-        let label = item["label"].as_str().map(String::from).unwrap_or_else(|| format!("item {}", i + 1));
-        let boards: Vec<String> = if let Some(b) = item["boards"].as_array() {
-            b.iter().filter_map(|x| x.as_str().map(String::from)).collect()
-        } else if let Some(n) = item["flops"].as_u64() {
-            crate::flopsets::subset(n as usize).into_iter().map(|f| f.0).collect()
-        } else {
-            Vec::new()
+        let mut base = item.args.clone().ok_or_else(|| format!("{name} item {}: args (an object)", i + 1))?;
+        // A pack never carries a mode: it is solved exactly (Default).
+        base.shift_remove("mode");
+        let label = item.label.clone().unwrap_or_else(|| format!("item {}", i + 1));
+        let boards = match (&item.boards, item.flops) {
+            (Some(b), _) => b.clone(),
+            (None, Some(n)) => crate::flopsets::subset(n).into_iter().map(|f| f.0).collect(),
+            _ => vec![],
         };
-        let mut base = Map::new();
-        for (k, v) in args {
-            // A pack never carries a mode: it is solved exactly (Default).
-            if k != "mode" {
-                base.insert(k.clone(), v.clone());
-            }
-        }
         if boards.is_empty() {
-            out.push(PackSpot { id: format!("{}", i + 1), label, operation: op.into(), args: Value::Object(base) });
+            out.push(PackSpot { id: format!("{}", i + 1), label, operation: op.clone(), args: Value::Object(base) });
         } else {
             for (j, board) in boards.iter().enumerate() {
                 let mut a = base.clone();
                 a.insert("board".into(), json!(board));
-                out.push(PackSpot { id: format!("{}.{}", i + 1, j + 1), label: format!("{label} · {board}"), operation: op.into(), args: Value::Object(a) });
+                out.push(PackSpot { id: format!("{}.{}", i + 1, j + 1), label: format!("{label} · {board}"), operation: op.clone(), args: Value::Object(a) });
             }
         }
     }
@@ -118,7 +143,7 @@ pub fn schema() -> Value {
     })
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Args {
     #[serde(default)]
@@ -146,22 +171,23 @@ pub fn run(args: &Value) -> Result<Output, String> {
         for p in builtin() {
             let spots = expand(&p)?;
             let ready = spots.iter().filter(|s| host::cached(&s.operation, &s.args)).count();
-            text.push_str(&format!("{}: {} ({} of {} spots ready)\n", p["name"].as_str().unwrap_or(""), p["title"].as_str().unwrap_or(""), ready, spots.len()));
-            packs.push(json!({"name": p["name"], "title": p["title"], "description": p["description"], "ante": p["ante"], "spots": spots.len(), "ready": ready}));
+            text.push_str(&format!("{}: {} ({} of {} spots ready)\n", p.name(), p.title.as_deref().unwrap_or(""), ready, spots.len()));
+            packs.push(json!({"name": p.name, "title": p.title, "description": p.description, "ante": p.ante, "spots": spots.len(), "ready": ready}));
         }
         return Ok(Output { json: json!({"packs": packs}), text });
     }
     let pack = load(a.pack.as_ref().unwrap_or(&json!("mtt-40bb")))?;
-    let name = pack["name"].as_str().unwrap_or("").to_string();
+    let name = pack.name().to_string();
     let spots = expand(&pack)?;
     match action {
         "show" | "status" => {
             let ready: Vec<bool> = spots.iter().map(|s| host::cached(&s.operation, &s.args)).collect();
             let n = ready.iter().filter(|r| **r).count();
-            let disk = host::pinned().as_array().into_iter().flatten().find(|p| p["pack"] == name.as_str()).cloned().unwrap_or(json!({"entries": 0, "bytes": 0}));
-            let mut out = json!({"pack": name, "title": pack["title"], "description": pack["description"], "ante": pack["ante"],
-                                 "spots": spots.len(), "ready": n, "disk_bytes": disk["bytes"]});
-            let mut text = format!("{name}: {n} of {} spots ready, {:.0} MB pinned in the solve cache\n", spots.len(), disk["bytes"].as_f64().unwrap_or(0.0) / 1e6);
+            let pinned: Vec<Pinned> = serde_json::from_value(host::pinned()).map_err(|e| format!("the pinned packs: {e}"))?;
+            let bytes = pinned.iter().find(|p| p.pack == name).map_or(0, |p| p.bytes);
+            let mut out = json!({"pack": name, "title": pack.title, "description": pack.description, "ante": pack.ante,
+                                 "spots": spots.len(), "ready": n, "disk_bytes": bytes});
+            let mut text = format!("{name}: {n} of {} spots ready, {:.0} MB pinned in the solve cache\n", spots.len(), bytes as f64 / 1e6);
             if action == "show" {
                 out["list"] = json!(spots.iter().zip(&ready).map(|(s, r)| json!({"id": s.id, "label": s.label, "operation": s.operation, "args": s.args, "ready": r})).collect::<Vec<_>>());
                 for (s, r) in spots.iter().zip(&ready) {
@@ -177,6 +203,33 @@ pub fn run(args: &Value) -> Result<Output, String> {
         "run" => run_pack(&name, &spots, a.limit),
         other => Err(format!("action \"{other}\": list, show, status, run or clear")),
     }
+}
+
+/// Of [`host::pinned`].
+#[derive(Deserialize)]
+struct Pinned {
+    pack: String,
+    bytes: u64,
+}
+
+/// What a pack reads of the answer to one of its calls, of either operation.
+#[derive(Deserialize)]
+struct Answer {
+    handle: Option<String>,
+    run: Option<Stopped>,
+    #[serde(default)]
+    cancelled: bool,
+    exploitability_pct: Option<f64>,
+    worst_gain: Option<Worst>,
+    weaker_side: Option<Weaker>,
+    #[serde(default)]
+    cached: bool,
+}
+
+#[derive(Deserialize)]
+struct Stopped {
+    #[serde(default)]
+    cancelled: bool,
 }
 
 fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Output, String> {
@@ -204,7 +257,7 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
         let report = |inner: Option<&Value>, done: usize| {
             if let Some(p) = &outer {
                 p(&json!({"phase": "fast_pack", "pack": name, "status": format!("{} of {}: {}", done + 1, todo.len(), s.label),
-                          "done": done, "total": todo.len(), "fraction": (done as f64 + inner.and_then(|v| v["fraction"].as_f64()).unwrap_or(0.0).min(1.0)) / todo.len().max(1) as f64,
+                          "done": done, "total": todo.len(), "fraction": (done as f64 + inner.map_or(0.0, |v| At::of(v).done())) / todo.len().max(1) as f64,
                           "elapsed_ms": started.elapsed().as_millis() as u64, "spot": inner.cloned()}));
             }
         };
@@ -217,9 +270,10 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
             let started = started;
             Arc::new(move |v: &Value| {
                 if let Some(p) = &outer {
-                    let inner = v["status"].as_str().map(|t| format!(": {t}")).unwrap_or_default();
+                    let at = At::of(v);
+                    let inner = at.status.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
                     p(&json!({"phase": "fast_pack", "pack": name, "status": format!("{} of {n}: {label}{inner}", i + 1),
-                              "done": i, "total": n, "fraction": (i as f64 + v["fraction"].as_f64().unwrap_or(0.0).min(1.0)) / n.max(1) as f64,
+                              "done": i, "total": n, "fraction": (i as f64 + at.done()) / n.max(1) as f64,
                               "elapsed_ms": started.elapsed().as_millis() as u64, "spot": v}));
                 }
             })
@@ -227,17 +281,18 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
         let t0 = Instant::now();
         let c = theta_runtime::control::Control { cancel: cancel.clone(), progress: Some(wrap) };
         let result = theta_runtime::control::under(c, || host::call(&s.operation, &pinned_args(name, s)));
-        match result {
+        let read = |out: Output| Answer::deserialize(&out.json).map_err(|e| format!("the answer: {e}"));
+        match result.and_then(read) {
             Ok(out) => {
-                if let Some(h) = out.json["handle"].as_str() {
+                if let Some(h) = &out.handle {
                     let _ = host::call("postflop_close", &json!({"handle": h}));
                 }
-                if out.json["run"]["cancelled"] == json!(true) || out.json["cancelled"] == json!(true) {
+                if out.cancelled || out.run.is_some_and(|r| r.cancelled) {
                     cancelled = true;
                     break;
                 }
                 solved.push(json!({"id": s.id, "label": s.label, "seconds": t0.elapsed().as_secs_f64(),
-                                   "exploitability_pct": out.json["exploitability_pct"], "worst_gain": out.json["worst_gain"], "weaker_side": out.json["weaker_side"], "cached": out.json["cached"] == json!(true)}));
+                                   "exploitability_pct": out.exploitability_pct, "worst_gain": out.worst_gain, "weaker_side": out.weaker_side, "cached": out.cached}));
             }
             Err(e) => failed.push(json!({"id": s.id, "label": s.label, "error": e})),
         }
@@ -277,6 +332,22 @@ mod tests {
         assert!(load(&json!("nope")).is_err());
     }
 
+    /// A name nobody knows, or a value of another kind, is refused with its place (boards as a text were passed over, and the item solved without any).
+    #[test]
+    fn a_misspelled_pack_is_refused() {
+        let item = json!({"label": "a", "operation": "nash", "args": {"stacks": [10, 10]}});
+        let with = |k: &str, v: Value| {
+            let mut i = item.clone();
+            i[k] = v;
+            load(&json!({"name": "p", "items": [item, i]})).err().unwrap_or_default()
+        };
+        assert_eq!(with("label", json!("b")), "");
+        assert!(with("flop", json!(25)).starts_with("pack: items[1].flop: unknown field `flop`"), "{}", with("flop", json!(25)));
+        assert!(with("boards", json!("Kh7d2c")).starts_with("pack: items[1].boards: invalid type"), "{}", with("boards", json!("Kh7d2c")));
+        assert!(load(&json!({"nme": "p"})).err().unwrap().contains("unknown field `nme`"));
+        assert_eq!(expand(&load(&json!({"name": "p"})).unwrap()).unwrap_err(), "a pack needs items (a list)");
+    }
+
     /// The built-in pack's four postflop ranges are GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV, 0.125bb
     /// ante from every player), each hand class read BY NAME from the fixture, not by position
     /// (results/pack_ranges_fix_2026-12-17). The SRP's BB range has no pocket pair on purpose: that library's BB never
@@ -313,8 +384,8 @@ mod tests {
         let btn_vs3: HashMap<String, f64> = grid.iter().map(|h| (h.clone(), btn_open[h] * btn_call3[h])).collect();
         let pack = load(&json!("mtt-40bb")).unwrap();
         let range = |label: &str, key: &str| -> HashMap<String, f64> {
-            let item = pack["items"].as_array().unwrap().iter().find(|i| i["label"] == label).unwrap();
-            item["args"][key]
+            let item = pack.items.iter().flatten().find(|i| i.label.as_deref() == Some(label)).unwrap();
+            item.args.as_ref().unwrap()[key]
                 .as_str()
                 .unwrap()
                 .split(',')

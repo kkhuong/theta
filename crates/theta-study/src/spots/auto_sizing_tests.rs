@@ -394,7 +394,7 @@ fn a_solves_progress_follows_its_exploitability() {
         done: 0.0,
     };
     let mut at =
-        |pct: f64, share: f64| d.after(&Report { exploitability_pct: Some(pct), fraction: Some(share), status: None });
+        |pct: f64, share: f64| d.after(&At { exploitability_pct: Some(pct), fraction: Some(share), ..At::default() });
     assert_eq!(at(50.0, 0.0), 0.0);
     assert!((at(5.0, 0.01) - 0.5).abs() < 1e-9);
     assert!((at(20.0, 0.02) - 0.5).abs() < 1e-9);

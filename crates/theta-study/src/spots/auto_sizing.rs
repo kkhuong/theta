@@ -22,6 +22,7 @@
 //! each action is taken, read by `postflop_node`'s own reader), and every slot its whole split ([`shares`]).
 
 use super::action::Taken;
+use crate::progress::At;
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -964,16 +965,8 @@ struct SolveDone {
     done: f64,
 }
 
-/// What is read of a solver's progress report (a report of its measuring has neither number).
-#[derive(Deserialize)]
-struct Report {
-    fraction: Option<f64>,
-    exploitability_pct: Option<f64>,
-    status: Option<String>,
-}
-
 impl SolveDone {
-    fn after(&mut self, v: &Report) -> f64 {
+    fn after(&mut self, v: &At) -> f64 {
         let capped = v.fraction.unwrap_or(0.0);
         let way = match v.exploitability_pct.filter(|x| *x > 0.0) {
             Some(x) if self.accuracy > 0.0 => {
@@ -1036,8 +1029,7 @@ impl Step {
                 done: 0.0,
             });
             std::sync::Arc::new(move |v: &Value| {
-                // (A report that is none of the solve loop's says nothing of how far it is.)
-                let at = Report::deserialize(v).unwrap_or(Report { fraction: None, exploitability_pct: None, status: None });
+                let at = At::of(v);
                 let inner = done.lock().unwrap().after(&at);
                 p(&self.mark(v, at.status, "solve", inner))
             })

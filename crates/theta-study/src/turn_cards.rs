@@ -13,7 +13,8 @@
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
 use crate::Output;
-use serde::Deserialize;
+use crate::spots::{node_at, NodeKind};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 const RANKS: &str = "23456789TJQKA";
@@ -114,23 +115,79 @@ pub fn schema() -> Value {
     })
 }
 
-fn node(a: &Args, line: &str, hands: bool) -> Result<Value, String> {
-    let mut q = json!({"line": line, "hands": hands});
-    if let Some(h) = &a.handle {
-        q["handle"] = json!(h);
-    }
-    if let Some(f) = &a.file {
-        q["file"] = json!(f);
-    }
-    crate::spots::node(&q).map(|o| o.json)
-}
-
 fn join(parts: &[&str]) -> String {
     parts.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
-fn r4(x: f64) -> Value {
-    if x.is_finite() { json!((x * 1e4).round() / 1e4) } else { Value::Null }
+fn r4(x: f64) -> Option<f64> {
+    x.is_finite().then(|| (x * 1e4).round() / 1e4)
+}
+
+/// The decision after one turn card, or why there is none.
+#[derive(Serialize)]
+struct Card {
+    card: String,
+    groups: Vec<&'static str>,
+    #[serde(flatten)]
+    read: Read,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Read {
+    Decision(Decision),
+    /// No decision follows the line there.
+    Other { r#type: &'static str },
+    Failed { error: String },
+}
+
+#[derive(Serialize)]
+struct Decision {
+    combos: Option<f64>,
+    /// How often the actor's hands are dealt against the other's on this card: what an average of EVs over the cards goes by.
+    ev_weight: Option<f64>,
+    ev: Option<f64>,
+    /// The other player's own EV: with rake or under ICM it is not the pot less the actor's.
+    other_ev: Option<f64>,
+    equity: Option<f64>,
+    pot: f64,
+    behind: Chips,
+    invested: Chips,
+    actions: Vec<Taken>,
+}
+
+#[derive(Serialize)]
+struct Chips {
+    oop: f64,
+    ip: f64,
+}
+
+impl From<[f64; 2]> for Chips {
+    fn from([oop, ip]: [f64; 2]) -> Chips {
+        Chips { oop, ip }
+    }
+}
+
+/// Of one card its EV too.
+#[derive(Serialize)]
+struct Taken {
+    key: String,
+    label: String,
+    frequency: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ev: Option<Option<f64>>,
+}
+
+/// A group: the frequencies by the actor's combos after each card, EV and equity by the deals.
+#[derive(Serialize)]
+struct Group {
+    group: &'static str,
+    label: &'static str,
+    cards: usize,
+    card_list: Vec<String>,
+    ev: Option<f64>,
+    equity: Option<f64>,
+    actions: Vec<Taken>,
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
@@ -138,112 +195,75 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if a.handle.is_none() && a.file.is_none() {
         return Err("give handle (a solved spot) or file".into());
     }
-    let chance = node(&a, &a.line, false)?;
-    if chance["type"] != "chance" {
-        return Err(format!("the line \"{}\" does not end where the turn is dealt (it is a {} node)", a.line, chance["type"].as_str().unwrap_or("?")));
-    }
-    let board_text = chance["board"].as_str().unwrap_or("").to_string();
+    let (handle, chance) = node_at(&a.handle, &a.file, &a.line, false)?;
+    let NodeKind::Chance { board: board_text } = chance.kind else {
+        return Err(format!("the line \"{}\" does not end where the turn is dealt (it is a {} node)", a.line, chance.kind.name()));
+    };
     let flop = crate::postflop::board_arg(&board_text)?;
     if flop.len() != 3 {
         return Err(format!("the turn-card view reads the turn: the board here is {board_text}"));
     }
-    let handle = chance["handle"].as_str().map(str::to_string);
-    let a = Args { handle: handle.or(a.handle), ..a };
+    let a = Args { handle: Some(handle), ..a };
     // A Pio path ("r:0:c:c") continues with ":" tokens ("b75"), a line with ", " words.
     let pio = a.line.trim().starts_with("r:0");
     // Every turn card the deck still holds. A suit-isomorphic tree reads a card through its twin,
     // so each card is asked for by name.
     let mut cards = Vec::new();
-    let mut actor = Value::Null;
+    let mut actor = None;
     let mut keys: Vec<(String, String)> = Vec::new();
-    for c in 0u8..52 {
-        if flop.contains(&c) {
-            continue;
-        }
-        let name = card_name(c);
-        let at = if pio { [a.line.as_str(), &name, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &name, &a.after]) };
-        let n = match node(&a, &at, true) {
-            Ok(n) => n,
-            Err(e) => {
-                cards.push(json!({"card": name, "groups": classify(&flop, c), "error": e}));
-                continue;
-            }
+    for c in (0u8..52).filter(|c| !flop.contains(c)) {
+        let card = card_name(c);
+        let at = if pio { [a.line.as_str(), &card, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &card, &a.after]) };
+        let read = match node_at(&a.handle, &a.file, &at, true) {
+            Err(error) => Read::Failed { error },
+            Ok((_, n)) => match n.kind {
+                NodeKind::Decision { player: p, pot, invested, .. } => {
+                    actor.get_or_insert(["OOP", "IP"][p]);
+                    for x in &n.actions {
+                        if !keys.iter().any(|k| k.0 == x.action.key()) {
+                            keys.push((x.action.key(), x.action.label.clone()));
+                        }
+                    }
+                    Read::Decision(Decision {
+                        combos: r4(n.combos[p]), ev_weight: r4(n.dealt[p]), ev: n.values[p].ev, other_ev: n.values[1 - p].ev, equity: n.values[p].eq,
+                        pot: pot + invested[0] + invested[1], behind: n.behind.into(), invested: invested.into(),
+                        actions: n.actions.into_iter().map(|x| Taken { key: x.action.key(), label: x.action.label, frequency: x.frequency, ev: Some(x.ev.flatten()) }).collect(),
+                    })
+                }
+                other => Read::Other { r#type: other.name() },
+            },
         };
-        if n["type"] != "decision" {
-            cards.push(json!({"card": name, "groups": classify(&flop, c), "type": n["type"]}));
-            continue;
-        }
-        if actor.is_null() {
-            actor = n["player"].clone();
-        }
-        let who = if n["player"] == "OOP" { "oop" } else { "ip" };
-        let other = if who == "oop" { "ip" } else { "oop" };
-        let combos: f64 = n["grid"].as_object().map(|g| g.values().map(|c| c["combos"].as_f64().unwrap_or(0.0)).sum()).unwrap_or(0.0);
-        // How often the actor's hands are dealt against the other's on this card: what an average of EVs over the cards goes by.
-        let dealt: f64 = n["players"][who]["hand_ev_weight"].as_array().map_or(combos, |w| w.iter().filter_map(Value::as_f64).sum());
-        let mut acts = Vec::new();
-        for x in n["actions"].as_array().into_iter().flatten() {
-            let label = x["label"].as_str().unwrap_or("?").to_string();
-            let key = action_key(x);
-            if !keys.iter().any(|k| k.0 == key) {
-                keys.push((key.clone(), label.clone()));
-            }
-            acts.push(json!({"key": key, "label": label, "frequency": x["frequency"], "ev": x["ev"]}));
-        }
-        cards.push(json!({
-            "card": name, "groups": classify(&flop, c), "combos": r4(combos), "ev_weight": r4(dealt),
-            // The other player's own EV: with rake or under ICM it is not the pot less the actor's.
-            "ev": n["players"][who]["ev"], "other_ev": n["players"][other]["ev"], "equity": n["players"][who]["equity"], "pot": n["pot"], "behind": n["behind"], "invested": n["invested"], "actions": acts,
-        }));
+        cards.push(Card { card, groups: classify(&flop, c), read });
     }
-    // Groups: the frequencies by the actor's combos after each card, EV and equity by the deals.
     let mut groups = Vec::new();
-    for (g, label) in GROUPS {
-        let members: Vec<&Value> = cards.iter().filter(|c| c["groups"].as_array().is_some_and(|l| l.iter().any(|x| x == g)) && c.get("actions").is_some()).collect();
-        let count = cards.iter().filter(|c| c["groups"].as_array().is_some_and(|l| l.iter().any(|x| x == g))).count();
-        if count == 0 {
+    for (group, label) in GROUPS {
+        let of: Vec<&Card> = cards.iter().filter(|c| c.groups.contains(&group)).collect();
+        if of.is_empty() {
             continue;
         }
-        let avg_by = |by: &str, f: &dyn Fn(&Value) -> Option<f64>| -> Value {
-            let w: f64 = members.iter().map(|c| c[by].as_f64().unwrap_or(0.0)).sum();
-            if w <= 0.0 {
-                return Value::Null;
-            }
-            r4(members.iter().map(|c| c[by].as_f64().unwrap_or(0.0) * f(c).unwrap_or(0.0)).sum::<f64>() / w)
+        let members: Vec<&Decision> = of.iter().filter_map(|c| match &c.read {
+            Read::Decision(d) => Some(d),
+            _ => None,
+        }).collect();
+        let mean = |by: &dyn Fn(&Decision) -> Option<f64>, f: &dyn Fn(&Decision) -> Option<f64>| {
+            let w: f64 = members.iter().map(|d| by(d).unwrap_or(0.0)).sum();
+            (w > 0.0).then(|| members.iter().map(|d| by(d).unwrap_or(0.0) * f(d).unwrap_or(0.0)).sum::<f64>() / w).and_then(r4)
         };
-        let actions: Vec<Value> = keys
-            .iter()
-            .map(|(k, l)| {
-                json!({"key": k, "label": l, "frequency": avg_by("combos", &|c: &Value| c["actions"].as_array().and_then(|a| a.iter().find(|x| x["key"] == *k)).and_then(|x| x["frequency"].as_f64()))})
-            })
-            .collect();
-        groups.push(json!({
-            "group": g, "label": label, "cards": count,
-            "card_list": cards.iter().filter(|c| c["groups"].as_array().is_some_and(|l| l.iter().any(|x| x == g))).map(|c| c["card"].clone()).collect::<Vec<_>>(),
-            "ev": avg_by("ev_weight", &|c: &Value| c["ev"].as_f64()), "equity": avg_by("ev_weight", &|c: &Value| c["equity"].as_f64()),
-            "actions": actions,
-        }));
+        let taken = |k: &str| mean(&|d| d.combos, &|d| d.actions.iter().find(|x| x.key == k)?.frequency);
+        groups.push(Group {
+            group, label, cards: of.len(), card_list: of.iter().map(|c| c.card.clone()).collect(), ev: mean(&|d| d.ev_weight, &|d| d.ev), equity: mean(&|d| d.ev_weight, &|d| d.equity),
+            actions: keys.iter().map(|(k, l)| Taken { key: k.clone(), label: l.clone(), frequency: taken(k), ev: None }).collect(),
+        });
     }
-    let mut text = format!("{} on the turn after {} ({}):\n", actor.as_str().unwrap_or("?"), if a.line.is_empty() { "the flop" } else { &a.line }, board_text);
+    let mut text = format!("{} on the turn after {} ({}):\n", actor.unwrap_or("?"), if a.line.is_empty() { "the flop" } else { &a.line }, board_text);
     for g in &groups {
-        let f = g["actions"].as_array().unwrap().iter().map(|x| format!("{} {:.0}%", x["label"].as_str().unwrap_or(""), x["frequency"].as_f64().unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ");
-        text.push_str(&format!("  {:<44} {:>2} cards  {f}\n", g["label"].as_str().unwrap_or(""), g["cards"]));
+        let f = g.actions.iter().map(|x| format!("{} {:.0}%", x.label, x.frequency.unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ");
+        text.push_str(&format!("  {:<44} {} cards  {f}\n", g.label, g.cards));
     }
     Ok(Output {
         json: json!({"handle": a.handle, "board": board_text, "line": a.line, "after": a.after, "player": actor, "groups": groups, "cards": cards}),
         text: text.trim_end().to_string(),
     })
-}
-
-/// "check", "bet 75", "raise 100", "allin", "call", "fold": the same action on every turn card.
-fn action_key(x: &Value) -> String {
-    match (x["action"].as_str(), x["allin"].as_bool()) {
-        (_, Some(true)) => "allin".into(),
-        (Some("bet"), _) => format!("bet {:.0}", x["pct_pot"].as_f64().unwrap_or(0.0)),
-        (Some("raise"), _) => format!("raise {:.0}", x["pct_pot"].as_f64().unwrap_or(0.0)),
-        (Some(a), _) => a.to_string(),
-        _ => x["label"].as_str().unwrap_or("?").to_string(),
-    }
 }
 
 /// The groups of every turn card of a flop, by name.
@@ -261,6 +281,14 @@ fn card(t: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How often each action is taken after a card comes from the solve itself, by the names the app reads.
+    #[test]
+    fn a_card_says_its_decision_or_why_there_is_none() {
+        let of = |read: Read| json!(Card { card: "2c".into(), groups: vec!["blank"], read });
+        assert_eq!(of(Read::Failed { error: "x".into() }), json!({"card": "2c", "groups": ["blank"], "error": "x"}));
+        assert_eq!(of(Read::Other { r#type: "end" }), json!({"card": "2c", "groups": ["blank"], "type": "end"}));
+    }
 
     fn groups(flop: &str, turn: &str) -> Vec<&'static str> {
         let f = crate::postflop::board_arg(flop).unwrap();

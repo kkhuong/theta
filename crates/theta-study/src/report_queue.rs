@@ -20,7 +20,7 @@
 
 use theta_runtime::control::{self, Control};
 use crate::Output;
-use serde::Deserialize;
+use serde::{de::IgnoredAny, Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,11 +53,48 @@ struct Queue {
     running: Option<Item>,
     waiting: VecDeque<Item>,
     done: VecDeque<Done>,
-    /// (spot key, seconds per flop, flops, when), newest last.
-    paces: Vec<(String, f64, usize, f64)>,
+    /// Newest last.
+    paces: Vec<Pace>,
     next_id: u64,
     worker: bool,
     loaded: bool,
+}
+
+/// How fast the flops of a report were solved.
+#[derive(Serialize, Deserialize, Clone)]
+struct Pace {
+    /// [`spot_key`].
+    spot: String,
+    seconds_per_flop: f64,
+    flops: usize,
+    #[serde(default)]
+    at: f64,
+}
+
+/// The queue's file.
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    waiting: Vec<Waiting>,
+    paces: Vec<Pace>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Waiting {
+    label: String,
+    args: Value,
+    #[serde(default)]
+    added: f64,
+}
+
+/// What the queue reads of a report's answer.
+#[derive(Deserialize, Default)]
+struct Finished {
+    #[serde(default)]
+    flops: Vec<IgnoredAny>,
+    #[serde(default)]
+    cached: bool,
+    #[serde(default)]
+    cancelled: bool,
 }
 
 /// The queue has nothing running, nothing waiting and no worker (for tests and front ends that wait).
@@ -96,12 +133,12 @@ fn store_path() -> Option<std::path::PathBuf> {
 
 fn save(q: &Queue) {
     let Some(path) = store_path() else { return };
-    let waiting: Vec<Value> = q.running.iter().chain(q.waiting.iter()).map(|i| json!({"label": i.label, "args": i.args, "added": i.added})).collect();
-    let paces: Vec<Value> = q.paces.iter().map(|(k, s, n, t)| json!({"spot": k, "seconds_per_flop": s, "flops": n, "at": t})).collect();
+    let waiting = q.running.iter().chain(&q.waiting).map(|i| Waiting { label: i.label.clone(), args: i.args.clone(), added: i.added }).collect();
+    let stored = Stored { waiting, paces: q.paces.clone() };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = theta_runtime::files::write_whole(&path, serde_json::to_vec_pretty(&json!({"waiting": waiting, "paces": paces})).unwrap_or_default());
+    let _ = theta_runtime::files::write_whole(&path, serde_json::to_vec_pretty(&stored).unwrap_or_default());
 }
 
 /// Reads the file once per process: its waiting reports go back in the queue.
@@ -110,20 +147,23 @@ fn load(q: &mut Queue) {
         return;
     }
     q.loaded = true;
-    let Some(v) = store_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return };
-    for p in v["paces"].as_array().into_iter().flatten() {
-        if let (Some(k), Some(s), Some(n)) = (p["spot"].as_str(), p["seconds_per_flop"].as_f64(), p["flops"].as_u64()) {
-            q.paces.push((k.to_string(), s, n as usize, p["at"].as_f64().unwrap_or(0.0)));
+    let Some((path, bytes)) = store_path().and_then(|p| std::fs::read(&p).ok().map(|b| (p, b))) else { return };
+    let stored: Stored = match serde_json::from_slice(&bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("theta: the report queue starts empty, {} cannot be read: {e}", path.display());
+            return;
         }
-    }
-    for w in v["waiting"].as_array().into_iter().flatten() {
+    };
+    q.paces = stored.paces;
+    for Waiting { label, args, added } in stored.waiting {
         let id = q.next_id;
         q.next_id += 1;
         q.waiting.push_back(Item {
             id,
-            label: w["label"].as_str().unwrap_or("report").to_string(),
-            args: w["args"].clone(),
-            added: w["added"].as_f64().unwrap_or(0.0),
+            label,
+            args,
+            added,
             cancel: Arc::default(),
             progress: Arc::default(),
             started: None,
@@ -136,18 +176,31 @@ fn spot_key(args: &Value) -> Result<(String, usize), String> {
     Ok((serde_json::to_string(&spot).unwrap_or_default(), flops))
 }
 
+/// How long a report would take: null where nothing was solved yet.
+#[derive(Serialize)]
+struct Estimate {
+    kind: Option<&'static str>,
+    flops: usize,
+    seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seconds_per_flop: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from_flops: Option<usize>,
+    text: Option<String>,
+}
+
 /// "Takes about" (same spot) / "Takes roughly" (any spot) / nothing, for a report's arguments.
-fn estimate_for(q: &Queue, args: &Value) -> Result<Value, String> {
+fn estimate_for(q: &Queue, args: &Value) -> Result<Estimate, String> {
     let (key, flops) = spot_key(args)?;
-    let same = q.paces.iter().rev().find(|p| p.0 == key);
+    let same = q.paces.iter().rev().find(|p| p.spot == key);
     let (kind, pace) = match (same, q.paces.last()) {
         (Some(p), _) => ("about", p),
         (None, Some(p)) => ("roughly", p),
-        (None, None) => return Ok(json!({"kind": null, "flops": flops, "seconds": null, "text": null})),
+        (None, None) => return Ok(Estimate { kind: None, flops, seconds: None, seconds_per_flop: None, from_flops: None, text: None }),
     };
-    let secs = pace.1 * flops as f64;
-    let text = format!("Takes {kind} {}", duration(secs));
-    Ok(json!({"kind": kind, "flops": flops, "seconds": secs, "seconds_per_flop": pace.1, "from_flops": pace.2, "text": text}))
+    let secs = pace.seconds_per_flop * flops as f64;
+    let text = Some(format!("Takes {kind} {}", duration(secs)));
+    Ok(Estimate { kind: Some(kind), flops, seconds: Some(secs), seconds_per_flop: Some(pace.seconds_per_flop), from_flops: Some(pace.flops), text })
 }
 
 pub fn duration(secs: f64) -> String {
@@ -160,21 +213,36 @@ pub fn duration(secs: f64) -> String {
     }
 }
 
-fn label_of(args: &Value) -> String {
-    let s = &args["spot"];
-    let flops = match &args["flops"] {
-        Value::String(x) => x.clone(),
-        Value::Array(a) => format!("{} flops", a.len()),
+/// A name for the list, of a report's arguments ([`spot_key`] has read them all).
+fn label_of(args: &Value) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Report {
+        spot: Amounts,
+        flops: Option<Value>,
+        standard_sizes: Option<bool>,
+        sizes: Option<String>,
+    }
+    /// (As they were typed.)
+    #[derive(Deserialize)]
+    struct Amounts {
+        #[serde(default)]
+        pot: Value,
+        #[serde(default)]
+        stack: Value,
+    }
+    let Report { spot: Amounts { pot, stack }, flops, standard_sizes, sizes } = crate::parse(args)?;
+    let flops = match flops {
+        Some(Value::String(x)) => x,
+        Some(Value::Array(a)) => format!("{} flops", a.len()),
         _ => "flops44".into(),
     };
-    let menu = if args["standard_sizes"] == true || args["sizes"] == "standard" {
-        " · standard sizes"
-    } else if args["sizes"] == "gtow" {
-        " · GTO Wizard sizes"
-    } else {
-        ""
+    let menu = match sizes.as_deref() {
+        _ if standard_sizes == Some(true) => " · standard sizes",
+        Some("standard") => " · standard sizes",
+        Some("gtow") => " · GTO Wizard sizes",
+        _ => "",
     };
-    format!("pot {} stack {} · {}{}", s["pot"], s["stack"], flops, menu)
+    Ok(format!("pot {pot} stack {stack} · {flops}{menu}"))
 }
 
 /// Starts the worker if it is not running. Called with the lock held.
@@ -217,10 +285,10 @@ fn worker() {
         let mut q = queue().lock().unwrap();
         let item = q.running.take().expect("the running report");
         if let Ok(r) = &result {
-            let solved = r["flops"].as_array().map_or(0, |f| f.len());
-            if r["cached"] != true && solved > 0 {
-                if let Ok((key, _)) = spot_key(&args) {
-                    q.paces.push((key, seconds / solved as f64, solved, now()));
+            let Finished { flops, cached, .. } = Finished::deserialize(r).unwrap_or_default();
+            if !cached && !flops.is_empty() {
+                if let Ok((spot, _)) = spot_key(&args) {
+                    q.paces.push(Pace { spot, seconds_per_flop: seconds / flops.len() as f64, flops: flops.len(), at: now() });
                     let n = q.paces.len();
                     if n > PACES_KEPT {
                         q.paces.drain(..n - PACES_KEPT);
@@ -284,49 +352,50 @@ pub fn run(args: &Value) -> Result<Output, String> {
     match a.action.as_str() {
         "add" => {
             let args = a.args.ok_or("add: give args (postflop_report's arguments)")?;
-            if args.get("estimate_only").is_some_and(|x| x == true) {
+            #[derive(Deserialize)]
+            struct Only {
+                estimate_only: Option<bool>,
+            }
+            if crate::parse::<Only>(&args)?.estimate_only == Some(true) {
                 return Err("add: a queued report solves; ask estimate for the time".into());
             }
             spot_key(&args)?;
             let estimate = estimate_for(&q, &args)?;
             let id = q.next_id;
             q.next_id += 1;
-            let label = a.label.unwrap_or_else(|| label_of(&args));
+            let label = a.label.map_or_else(|| label_of(&args), Ok)?;
             q.waiting.push_back(Item { id, label: label.clone(), args, added: now(), cancel: Arc::default(), progress: Arc::default(), started: None });
             let ahead = q.waiting.len() - 1 + usize::from(q.running.is_some());
             save(&q);
             kick(&mut q);
-            let text = format!("Report {id} queued ({label}); {ahead} ahead of it{}", estimate["text"].as_str().map(|t| format!("; {t}")).unwrap_or_default());
+            let text = format!("Report {id} queued ({label}); {ahead} ahead of it{}", estimate.text.as_ref().map(|t| format!("; {t}")).unwrap_or_default());
             Ok(Output { json: json!({"id": id, "label": label, "ahead": ahead, "estimate": estimate}), text })
         }
         "list" => {
             let running = q.running.as_ref().map(|i| item_json(i, true));
             let waiting: Vec<Value> = q.waiting.iter().map(|i| item_json(i, false)).collect();
+            let mut text = String::new();
+            q.running.iter().for_each(|i| text.push_str(&format!("running: {} {}\n", i.id, i.label)));
+            q.waiting.iter().for_each(|i| text.push_str(&format!("waiting: {} {}\n", i.id, i.label)));
             let done: Vec<Value> = q
                 .done
                 .iter()
                 .map(|d| {
                     let (ok, cancelled, flops, err) = match &d.result {
-                        Ok(r) => (true, r["cancelled"] == true, r["flops"].as_array().map_or(0, |f| f.len()), json!({"error": null})),
+                        Ok(r) => {
+                            let r = Finished::deserialize(r).unwrap_or_default();
+                            (true, r.cancelled, r.flops.len(), json!({"error": null}))
+                        }
                         Err(e) => (false, false, 0, e.json()),
                     };
                     let mut v = json!({"id": d.id, "label": d.label, "finished": d.finished, "seconds": d.seconds, "ok": ok, "stopped": cancelled, "flops": flops});
+                    text.push_str(&format!("done:    {} {} ({:.0} s{})\n", d.id, d.label, d.seconds, if cancelled { ", stopped" } else { "" }));
                     if let (Some(v), Value::Object(err)) = (v.as_object_mut(), err) {
                         v.extend(err);
                     }
                     v
                 })
                 .collect();
-            let mut text = String::new();
-            if let Some(r) = &running {
-                text.push_str(&format!("running: {} {}\n", r["id"], r["label"].as_str().unwrap_or("")));
-            }
-            for w in &waiting {
-                text.push_str(&format!("waiting: {} {}\n", w["id"], w["label"].as_str().unwrap_or("")));
-            }
-            for d in &done {
-                text.push_str(&format!("done:    {} {} ({:.0} s{})\n", d["id"], d["label"].as_str().unwrap_or(""), d["seconds"].as_f64().unwrap_or(0.0), if d["stopped"] == true { ", stopped" } else { "" }));
-            }
             Ok(Output { json: json!({"running": running, "waiting": waiting, "done": done, "paces": q.paces.len()}), text: if text.is_empty() { "The queue is empty.".into() } else { text.trim_end().into() } })
         }
         "remove" => {
@@ -378,8 +447,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         "estimate" => {
             let args = a.args.ok_or("estimate: give args (postflop_report's arguments)")?;
             let e = estimate_for(&q, &args)?;
-            let text = e["text"].as_str().map(str::to_string).unwrap_or_else(|| "No estimate before the first report".into());
-            Ok(Output { json: e, text })
+            let text = e.text.clone().unwrap_or_else(|| "No estimate before the first report".into());
+            Ok(Output { json: json!(e), text })
         }
         other => Err(format!("action: add, list, remove, stop, result or estimate, not \"{other}\"")),
     }
@@ -388,6 +457,24 @@ pub fn run(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The file is read by the names it is written by; one misspelled is refused, not a report without arguments.
+    #[test]
+    fn the_file_reads_back_and_a_wrong_name_is_refused() {
+        let stored = Stored {
+            waiting: vec![Waiting { label: "a".into(), args: json!({"spot": {"pot": 5}}), added: 1.5 }],
+            paces: vec![Pace { spot: "s".into(), seconds_per_flop: 2.0, flops: 44, at: 3.0 }],
+        };
+        let said = json!(stored);
+        assert_eq!(json!(Stored::deserialize(&said).unwrap()), said);
+        for (list, name) in [("waiting", "args"), ("paces", "seconds_per_flop")] {
+            let mut wrong = said.clone();
+            let entry = wrong[list][0].as_object_mut().unwrap();
+            let v = entry.remove(name).unwrap();
+            entry.insert(format!("{name}x"), v);
+            assert!(Stored::deserialize(&wrong).is_err_and(|e| e.to_string().contains(name)), "{name}");
+        }
+    }
 
     #[test]
     fn durations() {

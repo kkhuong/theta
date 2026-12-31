@@ -1,7 +1,8 @@
 //! An action at a decision: what every answer says of one ([`Action`]), how often it is taken and what it is worth there ([`Taken`]), and a decision with its
 //! actions as the program reads them ([`Node`]). Written into the answers by these structs, and read back by them where an operation takes another's answer.
 
-use super::{fmt_num, fmt_pct, mean, street_chips, NodeKind, Spot, CHIPS_APART};
+use super::engine::NodeKind;
+use super::{fmt_num, fmt_pct, mean, street_chips, Spot, CHIPS_APART};
 use theta_postflop::eqr::Values;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -77,6 +78,18 @@ impl Action {
         }
     }
 
+    /// The same action on every board: "check", "bet 75", "raise 100", "allin", "call", "fold".
+    pub fn key(&self) -> String {
+        match self.action {
+            _ if self.is_allin() => "allin".into(),
+            Kind::Bet => format!("bet {:.0}", self.pct_pot.unwrap_or(0.0)),
+            Kind::Raise => format!("raise {:.0}", self.pct_pot.unwrap_or(0.0)),
+            Kind::Fold => "fold".into(),
+            Kind::Check => "check".into(),
+            Kind::Call => "call".into(),
+        }
+    }
+
     pub fn is_allin(&self) -> bool {
         self.allin == Some(true)
     }
@@ -109,19 +122,35 @@ pub(crate) struct Hand {
 }
 
 /// A node's report (`read_node`), and what the program itself reads of it.
-#[derive(Default)]
-pub(super) struct Node {
+pub(crate) struct Node {
     pub json: Value,
+    pub kind: NodeKind,
     pub actions: Vec<Taken>,
     /// Only where the hands were asked for.
     pub hands: Vec<Hand>,
     /// OOP's and IP's.
     pub values: [Values; 2],
+    /// How many hands each has there, and how often they are dealt against the other's: what an average of EVs over several nodes goes by.
+    pub combos: [f64; 2],
+    pub dealt: [f64; 2],
+    /// (0 but at a decision, as `to_call`.)
+    pub behind: [f64; 2],
     pub to_call: f64,
     /// How many can be dealt, where one is.
     pub cards: usize,
     /// As a text answer says it.
     pub text: String,
+}
+
+impl NodeKind {
+    /// As an answer says it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            NodeKind::Decision { .. } => "decision",
+            NodeKind::Chance { .. } => "chance",
+            NodeKind::End { .. } => "end",
+        }
+    }
 }
 
 impl Spot {

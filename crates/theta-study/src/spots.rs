@@ -98,7 +98,8 @@ pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_re
 
 use crate::worst_gain::Sides;
 use crate::Output;
-use engine::{Engine, NodeKind, Results, NUM_COMBOS};
+pub(crate) use engine::NodeKind;
+use engine::{Engine, Results, NUM_COMBOS};
 use theta_preflop::evunits;
 use theta_preflop::grain::Grain;
 use serde::{Deserialize, Serialize};
@@ -2213,7 +2214,10 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         _ => None,
     };
     let views = [0, 1].map(|who| player_view(spot, who, path, at.map(|(p, inv)| (p[who], inv[who])), with_hands || actor == Some(who)));
-    let mut node = action::Node { values: [views[0].values, views[1].values], ..Default::default() };
+    let mut node = action::Node {
+        json: Value::Null, kind: kind.clone(), actions: vec![], hands: vec![], values: views.each_ref().map(|v| v.values), combos: views.each_ref().map(|v| v.combos),
+        dealt: views.each_ref().map(|v| v.weight.iter().filter(|x| x.is_finite()).sum()), behind: [0.0; 2], to_call: 0.0, cards: 0, text: String::new(),
+    };
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
     let units = match (&spot.payoffs, &kind) {
         (Some(pay), NodeKind::Decision { pot, invested, .. }) => IcmUnits::of(pay, spot.pot, pot + invested[0] + invested[1], *invested, node.values.map(|v| v.ev)).transpose(),
@@ -2238,13 +2242,12 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         }
         m
     };
+    out["type"] = json!(kind.name());
     match &kind {
         NodeKind::End { what } => {
-            out["type"] = json!("end");
             out["what"] = json!(what);
         }
         NodeKind::Chance { board } => {
-            out["type"] = json!("chance");
             out["board"] = json!(board);
             let cards = spot.children(path)?;
             node.cards = cards.len();
@@ -2318,7 +2321,6 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 }
                 grid.insert(c, cell);
             }
-            out["type"] = json!("decision");
             out["player"] = json!(name);
             out["board"] = json!(board);
             out["pot"] = json!(pot + invested[0] + invested[1]);
@@ -2329,7 +2331,8 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["to_call"] = json!(node.to_call);
             // The street began with both players level at what the last one had put in.
             let before = street_chips(path);
-            out["behind"] = json!({"oop": spot.tree_stack - invested[0], "ip": spot.tree_stack - invested[1]});
+            node.behind = invested.map(|x| spot.tree_stack - x);
+            out["behind"] = json!({"oop": node.behind[0], "ip": node.behind[1]});
             out["pot_start"] = json!(pot + 2.0 * before);
             out["spr"] = finite((spot.tree_stack - before) / (pot + 2.0 * before));
             out["locked"] = json!(spot.kept.locked.iter().any(|l| l == path));
@@ -2505,6 +2508,14 @@ pub fn node_schema() -> Value {
             "hands": {"type": "boolean", "default": false, "description": "Also every hand: weight, strategy, EV, equity, EV of each action, and both players' 1326 rows."},
         }
     })
+}
+
+/// A node of an open spot or a file, for the operations that read several, and the spot's name.
+pub(crate) fn node_at(handle: &Option<String>, file: &Option<String>, line: &str, hands: bool) -> Result<(String, action::Node), String> {
+    let (handle, spot) = spot_for(handle, file)?;
+    let mut spot = spot.lock().unwrap();
+    let (path, labels) = resolve(&mut spot, line)?;
+    Ok((handle, read_node(&mut spot, &path, labels, hands)?))
 }
 
 pub fn node(args: &Value) -> Result<Output, String> {
