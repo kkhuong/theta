@@ -5,6 +5,8 @@
 //! session (0 = the human, 1 = theta); the button moves every hand. Heads-up the button posts
 //! the small blind, acts first before the flop and last after it.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use serde::{Deserialize, Serialize};
 use theta_postflop::cards::Card;
 
@@ -289,7 +291,7 @@ impl Table {
     }
 
     /// Apply the move of the player to act.
-    pub fn apply(&mut self, m: Move) -> Result<(), String> {
+    pub fn apply(&mut self, m: Move) -> Result<(), Error> {
         let l = self.legal().ok_or("the hand is over")?;
         let p = l.seat;
         let o = other(p);
@@ -350,12 +352,12 @@ impl Table {
                     return Err("raising is not allowed here".into());
                 };
                 if to > max_to {
-                    return Err(format!(
+                    return Err(err!(
                         "{to} is more than the stack allows (at most {max_to})"
                     ));
                 }
                 if to < min_to {
-                    return Err(format!(
+                    return Err(err!(
                         "the smallest {} is to {min_to}",
                         if l.is_bet { "bet" } else { "raise" }
                     ));

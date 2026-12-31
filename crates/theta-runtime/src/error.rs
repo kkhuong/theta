@@ -256,6 +256,12 @@ impl Fault {
     }
 }
 
+/// Arguments an operation does not take, and why.
+#[track_caller]
+pub fn invalid_arguments(why: impl Into<Error>) -> Error {
+    why.into().context("invalid arguments").or_fault(crate::fault::said::bad_request)
+}
+
 /// Adds the context to the error of a `Result`.
 pub trait Context<T> {
     /// `context` may be a `format_args!(..)`: nothing is written out unless there is an error.
@@ -331,9 +337,8 @@ mod tests {
         #[derive(serde::Deserialize, Debug)]
         #[serde(untagged)]
         enum Either {
-            #[allow(dead_code)]
-            Pot(Pot),
-            Word(String),
+            Pot(#[allow(dead_code)] Pot),
+            Word(#[allow(dead_code)] String),
         }
         let e = through_serde(|| serde_json::from_str::<Pot>("1")).unwrap_err();
         assert!(e.is(Code::Stacks) && e.to_string().starts_with("test 4: no pot"), "{e:?}");
@@ -344,14 +349,17 @@ mod tests {
 
     #[test]
     fn the_fault_stays_through_every_context() {
-        let e = said::pot().error("test 1: pot -3").context("a.theta").reworded(|e| format!("{e} (player 2)"));
-        assert_eq!(e.to_string(), "a.theta: test 1: pot -3 (player 2)");
+        let e = said::pot().error("test 5: pot -3").context("a.theta").reworded(|e| format!("{e} (player 2)"));
+        assert_eq!(e.to_string(), "a.theta: test 5: pot -3 (player 2)");
         assert!(e.is(Code::Stacks) && !e.is(Code::Rake));
         let plain = said::pot().plain;
         assert_eq!(e.json()["plain"], json!(plain));
         assert_eq!(e.clone().or_fault(said::rake).fault(), e.fault());
         assert_eq!(e.within("Kh7d2c").fault().unwrap().plain, format!("Kh7d2c: {plain}"));
-        assert_eq!(err!("test 1, no fault").json(), json!({"error": "test 1, no fault"}));
-        assert!(err!("test 1").or_fault(said::rake).is(Code::Rake));
+        assert_eq!(err!("test 5, no fault").json(), json!({"error": "test 5, no fault"}));
+        assert!(err!("test 5").or_fault(said::rake).is(Code::Rake));
+        let e = invalid_arguments("missing field `x`");
+        assert_eq!((e.to_string().as_str(), e.is(Code::BadRequest)), ("invalid arguments: missing field `x`", true));
+        assert!(invalid_arguments(said::rake().error("test 5: rake 2")).is(Code::Rake));
     }
 }

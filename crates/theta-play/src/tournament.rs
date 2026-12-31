@@ -2,6 +2,8 @@
 //! stack; blinds and antes rise by level (by wall-clock minutes or by hands); the match ends when
 //! one player has no chips. Chip EV (two players: ICM is linear in chips).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::rules::AnteType;
 use serde::{Deserialize, Serialize};
 
@@ -143,7 +145,7 @@ pub fn preset(name: &str) -> Option<Structure> {
 }
 
 /// Levels from CSV: `sb,bb,ante[,ante_type]` per line, the type with every ante above 0; blank lines and a header are skipped.
-pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
+pub fn parse_csv(text: &str) -> Result<Vec<Level>, Error> {
     let mut out = vec![];
     for (i, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -161,10 +163,10 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
             if out.is_empty() {
                 continue; // a header
             }
-            return Err(format!("line {}: blinds are numbers", i + 1));
+            return Err(err!("line {}: blinds are numbers", i + 1));
         };
         if f.get(2).is_none_or(|s| s.is_empty()) {
-            return Err(format!("line {}: the ante is not given: sb,bb,ante,ante_type (an ante of 0 for none)", i + 1));
+            return Err(err!("line {}: the ante is not given: sb,bb,ante,ante_type (an ante of 0 for none)", i + 1));
         }
         let ante = num(2).ok_or(format!("line {}: the ante is a number", i + 1))?;
         let ante_type = match f.get(3).map(|s| s.to_ascii_lowercase()).as_deref() {
@@ -175,7 +177,7 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
             }
             Some("bb_ante_first" | "bb-ante-first") => AnteType::BbAnteFirst,
             Some(x) => {
-                return Err(format!(
+                return Err(err!(
                     "line {}: ante type \"{x}\" (none, regular, bb, bb_ante_first)",
                     i + 1
                 ))
@@ -193,7 +195,7 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
 
 impl Tournament {
     /// The structure to play: the preset (if any) with every given field over it.
-    pub fn resolve(&self) -> Result<Structure, String> {
+    pub fn resolve(&self) -> Result<Structure, Error> {
         let mut s = match &self.preset {
             Some(p) => preset(p).ok_or(format!(
                 "unknown tournament preset \"{p}\" (turbo, hyper, live)"
@@ -232,7 +234,7 @@ impl Tournament {
 }
 
 impl Structure {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         if self.levels.is_empty() {
             return Err("a tournament needs levels (or a preset: turbo, hyper, live)".into());
         }
@@ -245,13 +247,13 @@ impl Structure {
         }
         for (i, l) in self.levels.iter().enumerate() {
             if l.sb <= 0 || l.bb < l.sb || l.ante < 0 {
-                return Err(format!(
+                return Err(err!(
                     "level {}: blinds must be positive with sb <= bb, ante >= 0",
                     i + 1
                 ));
             }
             if l.ante > 0 && l.ante_type == AnteType::None {
-                return Err(format!(
+                return Err(err!(
                     "level {}: an ante without ante_type: say who posts it: regular (both), bb or bb_ante_first",
                     i + 1
                 ));
