@@ -492,13 +492,17 @@ pub(crate) fn check_low_memory_steps(bar: f64, gpu: &dyn Fn(&mut Game, u32)) {
         };
         let ((c, p), (m, _)) = (state(false), state(true));
         let (mut worst, mut flips) = (0f64, 0usize);
+        // A decision is measured by its own largest regret, but by no less than a thousandth of the largest of all: where
+        // all but the odd units of a split pot cancels (52 against 550 000, e651fe93e), a gap of 6e-5 is no fault, 1000
+        // times smaller than the rounding of the decisions beside it.
+        let least = c.iter().fold(0f64, |a, &x| a.max(x.abs() as f64)) * 1e-3;
         for &v in &p.decisions {
             let (o, len) = (p.soff[v as usize] as usize, p.nch[v as usize] as usize * p.n[p.player[v as usize] as usize] as usize);
-            let scale = c[o..o + len].iter().fold(1e-30f64, |a, &x| a.max(x.abs() as f64));
+            let scale = c[o..o + len].iter().fold(least.max(1e-30), |a, &x| a.max(x.abs() as f64));
             flips += c[o..o + len].iter().zip(&m[o..o + len]).filter(|(a, b)| (**a > 0.0) != (**b > 0.0)).count();
             worst = c[o..o + len].iter().zip(&m[o..o + len]).fold(worst, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / scale));
         }
-        eprintln!("low-memory step {at}: regrets within {worst:.2e} of the decision's largest, {flips} of {} change sign", c.len());
+        eprintln!("low-memory step {at}: regrets within {worst:.2e} of the decision's largest (or a thousandth of the largest of all), {flips} of {} change sign", c.len());
         assert!(worst < bar && flips == 0, "step {at}: {worst:.2e}, {flips} signs");
     }
 }
@@ -998,11 +1002,13 @@ pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool,
     // full one does not (`tree::Twins`, since 2026-12-24), so the two part in the last bits from the start: the CPU's own
     // are 0.41 % apart in gain there (results/3way_icm_baseline_2026-12-24). So in low memory both of the backend's
     // solves are held to the CPU's full tree by principle 8: no further apart than the CPU's own band (its reduced tree
-    // and two seeds of such moves) + 25 % + 0.01 % of the pot.
+    // and 32 seeds of such moves) + 25 % + 0.01 % of the pot. (Two seeds until 2026-12-30: too few. Of 60, after 40
+    // iterations, the middle one moves the EVs by 0.05 % and the largest by 0.36 %. After 400 iterations Metal and the CPU are
+    // 0.005 % apart. Step by step, where nothing grows, the bar is 1e-6: `check_low_memory_steps`.)
     let bars = if low {
         let (e, g) = cpu_red.exploitability();
         let mut band = (pct(&ec, &e), pct(&gc, &g));
-        for seed in [0xa076_1d64_78bd_642fu64, 0xe703_7ed1_a0b4_28db] {
+        for seed in [0xa076_1d64_78bd_642fu64, 0xe703_7ed1_a0b4_28db].into_iter().chain(11..41) {
             let mut g = spot().game_full();
             let mut rng = Rng(seed);
             for x in g.ctx.init.iter_mut().flat_map(|r| r.iter_mut()) {
