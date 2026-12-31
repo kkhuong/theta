@@ -8,6 +8,11 @@ use theta_api::datagen::labels::{Built, Labels};
 use theta_api::datagen::mixes::{self, Mix};
 use theta_api::datagen::record::{self, validate_line, Expect, Record, Refusal};
 use theta_api::datagen::solve::{Decision, Outputs, PlayerOut, Solved, SolvedWith};
+use serde_json::Value;
+use std::path::Path;
+use theta_api::datagen::hub::{DryRunStore, Store};
+use theta_api::datagen::shard::{self, ShardName};
+use theta_api::datagen::worker::Options;
 
 pub const GIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -175,4 +180,44 @@ pub fn check(r: &Record, expect: &Expect) -> Result<record::Valid, Refusal> {
 
 pub fn refusal(r: &Record, expect: &Expect) -> &'static str {
     check(r, expect).map(|_| ()).unwrap_err().code()
+}
+
+pub fn opts(work: &Path, mix: u32, block: u64, slot: u64, of: u64) -> Options {
+    let mut o = Options::new(mix, block, slot, of, work.to_path_buf(), built());
+    o.machine = "test-box".into();
+    o.allow_proposed = true;
+    o.status_upload_seconds = 1e9;
+    o.control_seconds = 0.0;
+    o
+}
+
+/// Every record in the store under data/, by number.
+pub fn stored(root: &Path) -> Vec<(u64, Value)> {
+    let store = DryRunStore { root: root.to_path_buf() };
+    let mut out = Vec::new();
+    for f in store.list("data").unwrap() {
+        assert!(ShardName::parse(&f.path).is_some(), "{}", f.path);
+        for l in shard::read_lines(&root.join(&f.path)).unwrap() {
+            let v: Value = serde_json::from_str(&l).unwrap();
+            out.push((v["n"].as_u64().unwrap(), v));
+        }
+    }
+    out.sort_by_key(|x| x.0);
+    out
+}
+
+/// The first spot of block 1 with less than the pot behind: a small tree, for tests that solve a drawn spot twice.
+pub fn shallow(m: u32) -> u64 {
+    shallow_of(m, |_| true)
+}
+
+/// The same of the numbers `which` takes.
+pub fn shallow_of(m: u32, which: impl Fn(u64) -> bool) -> u64 {
+    let first = blocks().block_size;
+    let small = |n: u64| {
+        let i = Spot::new(mix(m), n).unwrap();
+        let v = i.view().unwrap();
+        v.eff_stack() < v.pot
+    };
+    (first..first + 4096).find(|&n| which(n) && small(n)).expect("a shallow spot")
 }

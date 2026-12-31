@@ -14,6 +14,7 @@
 #   scripts/integrate.sh --drop-pending        take an unverified merge (~/Code/.integrate_pending) off local main,
 #                                              keeping the commits made after it
 #   scripts/integrate.sh --classify BASE HEAD  the tier a diff would get, file by file (a dry run; no lock)
+#   scripts/integrate.sh --ci-kind BASE HEAD   one word: the public CI that diff needs, page, train or full
 #   scripts/integrate.sh --self-test           the tier classifier's cases (TIER_CASES)
 #
 # Unverified merges (2026-12-17: 178a971 failed its app smoke, stayed on local main, and a later `--run -- git push`
@@ -87,9 +88,11 @@
 #   full-local  (--tier full-local; the nightly; the "is main itself bad" check) every gate on this Mac: check-arch,
 #            the build, check-docs, the nextest suite with the doctests beside it, stale paths, theta-check
 #            (river_polar river_srp turn_srp), the app smoke, the unsafe heavy checks (Miri, ASan, Kani's light ones).
+# The public CI's branch is ci/KIND-<sha> (ci_kind_of below; --ci-kind BASE HEAD prints KIND): page where only the app, its tests, docs and
+# results changed (scripts/page-tests.sh and lint, one part), train for other code, full for tier full. When in doubt, train.
 # No test twice (the owner 2026-12-20): theta-check runs in the public CI, not here (here only when CI is unavailable,
 # exit 3, or INTEGRATE_CI=off: then the whole suite and theta-check run here instead).
-# After the merge, main's push runs what the train did not wait for (Windows, Linux arm64, gpu, setup,
+# After the merge, main's push runs what the train did not wait for (the Windows, macOS arm64 and Linux arm64 suites, gpu, setup,
 # perf, satellites, windows-gnu, x86-64-v3), and the nightly schedule everything (Intel macOS, Miri / ASan on every
 # unsafe module); ci.yml's main-report job sums each run up. Every run of this script warns at its start and in its summary when main's latest finished CI run failed,
 # naming the jobs and the run: fix it or report it (docs/agents.md section 9).
@@ -137,7 +140,7 @@ while [ $# -gt 0 ]; do
     --push) push=1 ;; --skip-check) check=0 ;; --gates-only) mode=gates ;; --nightly) mode=nightly ;;
     --train) ;; --queue) mode=queue; push=1 ;; --drop-pending) mode=drop ;;
     --tier) shift; force_tier=${1:-}; case "$force_tier" in full|full-local|code|web|scripts|docs) ;; *) echo "--tier full|full-local|code|web|scripts|docs" >&2; exit 2 ;; esac ;;
-    --self-test) mode=selftest ;; --classify) mode=classify ;;
+    --self-test) mode=selftest ;; --classify) mode=classify ;; --ci-kind) mode=cikind ;;
     --run) shift; [ "${1:-}" = -- ] && shift; run_cmd=("$@"); mode=run; break ;;
     -h|--help) usage ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
@@ -148,7 +151,7 @@ done
 case $mode in
   train|queue) [ ${#branches[@]} -gt 0 ] || usage ;;
   run) [ ${#run_cmd[@]} -gt 0 ] || usage ;;
-  classify) [ ${#branches[@]} = 2 ] || usage ;;
+  classify|cikind) [ ${#branches[@]} = 2 ] || usage ;;
 esac
 
 # ------------------------------------------------------------------ tiers
@@ -183,31 +186,47 @@ tier_of() {
   esac
   echo code
 }
-# classify BASE HEAD: sets TIER (the highest tier of the diff's theta/ paths), TIER_WHY (the file that decided it)
-# and TIER_FILES (the changed theta/ paths, theta-relative). Paths outside theta/ (other projects' commits on local
+# The public CI a path needs: page, train or full. page: the app, its tests, docs and results no crate reads; what reads them runs there
+# (scripts/page-tests.sh, whose --self-test finds a reader it does not run). Everything else that is not tier full: train.
+ci_kind_of() {
+  case "$(tier_of "$1")" in
+    full) echo full ;;
+    docs|web) echo page ;;
+    code) case "$1" in crates/theta-server/tests/*|docs/operations.md|docs/USAGE.md) echo page ;; *) echo train ;; esac ;;
+    *) echo train ;;
+  esac
+}
+# classify BASE HEAD: sets TIER (the highest tier of the diff's theta/ paths), TIER_WHY (the file that decided it), CI_KIND (the public CI it
+# needs) and TIER_FILES (the changed theta/ paths, theta-relative; of a moved file both, the place it left counts too). Paths outside theta/ (other projects' commits on local
 # main) do not count.
 classify() {
-  local f p t n=0 best=-1 r
+  local f p t n=0 best=-1 r trains=0
   TIER=docs; TIER_WHY="only docs and results"; TIER_FILES=
   while IFS= read -r f; do
     case "$f" in theta/*) p=${f#theta/} ;; *) continue ;; esac
     n=$((n + 1)); TIER_FILES="$TIER_FILES$p"$'\n'
     t=$(tier_of "$p"); eval "r=\$TIER_RANK_$t"
     if [ "$r" -gt "$best" ]; then best=$r; TIER=$t; TIER_WHY=$f; fi
-  done < <(git -C "$CODE" diff --name-only "$1" "$2")
+    [ "$(ci_kind_of "$p")" = page ] || trains=1
+  done < <(git -C "$CODE" diff --name-only --no-renames "$1" "$2")
   [ $n -gt 0 ] || TIER_WHY="no file changed"
   if [ "$SELF_TEST_OK" != 1 ] && [ "$TIER" != full ]; then TIER=full; TIER_WHY="the tier self-test failed (scripts/integrate.sh --self-test)"; fi
   if [ -n "$force_tier" ]; then TIER=$force_tier; TIER_WHY="--tier $force_tier"; fi
+  CI_KIND=train
+  if [ "$TIER" = full ]; then CI_KIND=full
+  elif [ -z "$force_tier" ] && [ $n -gt 0 ] && [ $trains = 0 ]; then CI_KIND=page; fi
   case $TIER in
     docs) TIER_WHY="$TIER_WHY -> check-arch only; no build, no bench wait, no CI (main's CI skipped too)" ;;
     scripts) TIER_WHY="$TIER_WHY -> check-arch + the changed scripts' syntax; no build, no bench wait, no CI" ;;
     web) TIER_WHY="$TIER_WHY -> check-arch + build + app smoke with every smoke page; no Rust suite, no CI" ;;
-    code) TIER_WHY="$TIER_WHY -> local fast gates + the public CI's core jobs (ci/train-<sha>: the Linux x86_64 suite, lint, theta-check, windows-first)" ;;
+    code) if [ $CI_KIND = page ]; then TIER_WHY="$TIER_WHY -> local fast gates + the public CI's page part (ci/page-<sha>: the app's tests, what reads the docs, lint)"
+          else TIER_WHY="$TIER_WHY -> local fast gates + the public CI's core jobs (ci/train-<sha>: the Linux x86_64 suite, lint, theta-check, windows-first)"; fi ;;
     full) TIER_WHY="$TIER_WHY -> local fast gates + all of the public CI on every OS (ci/full-<sha>)" ;;
     full-local) TIER_WHY="$TIER_WHY -> every gate, the whole suite on this Mac" ;;
   esac
 }
-# The classifier's own test (run at the start of every train; a failure gates everything at tier full): PATH TIER.
+# The classifier's own test (run at the start of every train; a failure gates everything at tier full): PATH TIER [CI KIND, where it is not
+# the tier's own: page for docs and web, train for scripts and code, full for full].
 TIER_CASES="
 results/gpu_cloud/ledger.tsv docs
 results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090/README.md docs
@@ -224,12 +243,18 @@ docs/paper/theta.tex docs
 docs/paper/data/fig1.dat docs
 docs/architecture/theta_architecture.tex docs
 docs/design/brand/make.sh docs
-docs/operations.md code
-docs/USAGE.md code
+docs/operations.md code page
+docs/USAGE.md code page
 pdf/theta_paper.pdf docs
 LICENSE docs
 .gitignore docs
 crates/theta-server/web/app/js/main.js web
+crates/theta-server/tests/play_model.mjs code page
+crates/theta-server/tests/data/sims_report/a.json code page
+crates/theta-server/tests/golden/x.json full
+crates/theta-server/src/http.rs code
+crates/theta-server/Cargo.toml full
+crates/theta-api/tests/play_model.mjs code
 crates/theta-postflop/src/lib.rs code
 crates/theta-api/tests/reference.rs code
 safety/unsafe_sites.toml code
@@ -259,10 +284,13 @@ Cargo.lock full
 SELF_TEST_OK=1
 tier_self_test() { # quiet unless a case fails or VERBOSE=1; 0 = every case right
   # The rules, not the repository's state: the read results folders are fixed here (models_*, leafnet_* as read).
-  local p want got bad=0 saved=$RESULTS_READ
+  local p want kind got bad=0 saved=$RESULTS_READ
   RESULTS_READ=" models_2026-12-15 leafnet_2026-12-14 -"
-  while read -r p want; do
+  while read -r p want kind; do
     [ -n "$p" ] || continue
+    [ -n "$kind" ] || case $want in docs|web) kind=page ;; full) kind=full ;; *) kind=train ;; esac
+    got=$(ci_kind_of "$p")
+    [ "$got" = "$kind" ] || { echo "tier self-test: $p needs the public CI $got, expected $kind" >&2; bad=1; }
     got=$(tier_of "$p")
     if [ "$got" != "$want" ]; then echo "tier self-test: $p -> $got, expected $want" >&2; bad=1
     elif [ "${VERBOSE:-0}" = 1 ]; then printf '  %-8s %s\n' "$got" "$p"; fi
@@ -272,17 +300,23 @@ tier_self_test() { # quiet unless a case fails or VERBOSE=1; 0 = every case righ
 }
 
 # --self-test: the tier classifier's cases (no lock, no git; CI's lint job runs it too). --classify BASE HEAD: the
-# tier of a diff, every changed theta/ file with its own tier (a dry run; no lock).
+# tier of a diff, every changed theta/ file with its own tier (a dry run; no lock); --ci-kind: only the public CI it needs, one word. Both read
+# this checkout's repository where there is no ~/Code (a cloud session), and refuse a commit that is not there: an unread diff is not an empty one.
 if [ $mode = selftest ]; then
   [ -d "$THETA/crates" ] || THETA=$SRC_THETA
   rm -f "$SELF_COPY"
   if tier_self_test; then echo "tier self-test: $(grep -c . <<< "$TIER_CASES") cases pass"; exit 0; fi
   exit 1
 fi
-if [ $mode = classify ]; then
+if [ $mode = classify ] || [ $mode = cikind ]; then
   rm -f "$SELF_COPY"
+  [ -d "$THETA/crates" ] || { THETA=$SRC_THETA; CODE=$(git -C "$THETA" rev-parse --show-toplevel); }
+  for b in "${branches[@]}"; do
+    git -C "$CODE" rev-parse -q --verify "$b^{commit}" >/dev/null || { echo "no commit $b in $CODE" >&2; exit 2; }
+  done
   tier_self_test || SELF_TEST_OK=0
   classify "${branches[0]}" "${branches[1]}"
+  if [ $mode = cikind ]; then echo $CI_KIND; exit 0; fi
   while IFS= read -r f; do [ -n "$f" ] && printf '  %-8s %s\n' "$(tier_of "$f")" "$f"; done <<< "$TIER_FILES"
   echo "tier $TIER: $TIER_WHY"; exit 0
 fi
@@ -588,13 +622,13 @@ affected() {
   gate_pass "affected tests: $(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//')"
 }
 # The heavy gate (the owner 2026-12-18): the public CI on exactly this commit (scripts/ci-branch.sh: theta/ split, secret
-# scan, pushed to the mirror as ci/train-<sha>, waited for). Started before the local gates (ci_start), waited for
+# scan, pushed to the mirror as ci/KIND-<sha>, waited for). Started before the local gates (ci_start), waited for
 # after them (ci_wait). INTEGRATE_CI=off, or CI unavailable (exit 3: no gh / remote, push refused, no run, timeout):
 # the whole suite runs here instead.
 CI_PID= CI_LOG=
-# Tier code pushes ci/train-<sha> (ci.yml runs only the core jobs there: the Linux x86_64 and macOS arm64 suites,
-# lint, theta-check); tier full pushes ci/full-<sha> (every OS, the gpu and setup jobs: what main's push runs, but
-# Intel macOS). The exact commit (a hash, not HEAD) is split.
+# Tier code pushes ci/train-<sha> (ci.yml runs only the core jobs there: the Linux x86_64 suite, lint, theta-check and
+# windows-first), or ci/page-<sha> where classify said so (CI_KIND: the app's tests, what reads the docs, lint); tier full
+# pushes ci/full-<sha> (every OS, the gpu and setup jobs: what main's push runs, but Intel macOS). The exact commit (a hash, not HEAD) is split.
 # BISECT_LOCAL=1 (a bisect hunting a failed local gate, below): no public CI at all; the train is gated with it
 # once the failing branch is out.
 BISECT_LOCAL=
@@ -603,6 +637,7 @@ ci_start() { # TIER
   [ -z "$BISECT_LOCAL" ] || return 0
   [ "${INTEGRATE_CI:-on}" != off ] || return 0
   local sha kind=train; sha=$(git -C "$CODE" rev-parse HEAD); [ "$1" = full ] && kind=full
+  [ "$1" = code ] && [ "$CI_KIND" = page ] && kind=page
   ${INTEGRATE_CI_CMD:-"$THETA/scripts/ci-branch.sh"} "$sha" --name "$kind-${sha:0:7}" >"$CI_LOG" 2>&1 &
   CI_PID=$!
   echo "   public CI ($kind) started for ${sha:0:7} (log $CI_LOG)"
@@ -801,7 +836,7 @@ record() { # BRANCH OUTCOME [COMMIT]
 }
 
 # ------------------------------------------------------------------ main's own CI
-# Merge trains wait only for CI's core jobs; main's push runs the rest (Windows, Linux arm64, the gpu, setup and
+# Merge trains wait only for CI's core jobs; main's push runs the rest (the Windows, macOS arm64 and Linux arm64 suites, the gpu, setup and
 # perf jobs, satellites, x86-64-v3), the nightly schedule everything (Intel macOS, Miri / ASan on every unsafe module). Every run warns at its start, and again
 # in its summary, when main's latest finished CI run failed, naming the jobs and the run: agents fix it or report it
 # (docs/agents.md section 9). Never blocks.

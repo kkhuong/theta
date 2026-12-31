@@ -346,8 +346,8 @@ mod tests {
         ];
         for (what, icm) in &cases {
             let payoff = icm.as_ref().map_or(FlopPayoff::Chips, FlopPayoff::Icm);
-            let a = solve_flop_evs_on(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 40, payoff).unwrap().evs;
-            let f = Spot { board: "9c9d9h", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm: icm.as_ref(), ..Spot::default() }.solve(1.0, 40).unwrap();
+            let a = solve_flop_evs_on(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 20, payoff).unwrap().evs;
+            let f = Spot { board: "9c9d9h", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm: icm.as_ref(), ..Spot::default() }.solve(1.0, 20).unwrap();
             let same = |x: f64, y: f64| if icm.is_none() { x.to_bits() == y.to_bits() } else { (x - y).abs() < 1e-6 * pot };
             assert!(a.iterations == f.iterations && same(a.held, f.exploitability), "{what}: {} vs {}", a.held, f.exploitability);
             assert!(f.tree_bytes > 0, "{what}");
@@ -385,7 +385,7 @@ mod tests {
         let icm = FlopIcm { behind: [20.0, 30.0], others: vec![25.0, 12.0], payouts: vec![0.5, 0.3, 0.2] };
         let (pot, eff) = (6.0, 20.0);
         for icm in [None, Some(&icm)] {
-            let f = Spot { board: "Kh7d2c", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm, ..Spot::default() }.solve(0.0, 40).unwrap();
+            let f = Spot { board: "Kh7d2c", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm, ..Spot::default() }.solve(0.0, 8).unwrap();
             let n = f.combos[0].len();
             let a = f.nodes[0].actions.len();
             assert!(a >= 2 && f.nodes[0].strategy.len() == a * n && f.nodes[0].action_ev.len() == a * n);

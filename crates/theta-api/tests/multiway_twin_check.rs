@@ -16,7 +16,7 @@ const NAMES: [&str; 4] = ["SB", "BB", "CO", "BTN"];
 const RANGES: [&str; 4] = ["AA,KQ,QJ,99", "QJ,JT,77,AJ", "AQ,QT,88", "KK,AJ,T9"];
 /// Ten hands each. Four players under anything but chip EV run the showdown that goes through every combination of hands (`Route::Brute`): too slow with more.
 const NARROW: [&str; 4] = ["AA,KQs", "99,QJs", "88,AQs", "KK,T9s"];
-/// Four to six hands each, for hundreds of solves.
+/// Four to six hands each, for hundreds of solves; and for four players whose answer is measured on both trees: the time goes there, not into the solve.
 const TINY: [&str; 4] = ["AA", "QJs", "99", "T9s"];
 
 /// `n` players behind a pot of 10 with one bet of half the pot or all in; on a flop all in only after the flop.
@@ -176,11 +176,11 @@ fn twins_set_apart_by_hand_are_measured_as_they_play() {
             for p in 0..n {
                 k += 1;
                 let (board, equity) = (TURNS[k % 5], [json!({"model": "chip_ev"}), icm(), bounty()][k % 3].clone());
-                let args = spot(n, board, equity);
+                let args = spot_with(n, board, equity, if n == 4 { TINY } else { RANGES });
                 let how = How { packed, low_memory, bunching: k % 4 == 0, algorithm: if low_memory { Algorithm::DcfrPlus } else { Algorithm::Dcfr } };
                 let what = format!("{n} players, {board} {}, {how:?}, player {p} parted", args["equity"]["model"]);
                 let mut g = build(&args, true, how);
-                (0..10).for_each(|_| g.iterate());
+                (0..if n == 4 { 3 } else { 10 }).for_each(|_| g.iterate());
                 is_true(&format!("{what}: before"), &args, &g, how);
                 assert_eq!((gains_are_the_old_numbers(&what, &g), g.left_out_walks()), (0, 0), "{what}: equal twins are read from each other");
                 part(&mut g, p);
@@ -225,9 +225,9 @@ fn four_of_a_rank_are_measured_as_they_play() {
 fn a_flop_is_measured_through_both_deals() {
     for (n, board, packed) in [(3, "Ks8s4d", true), (4, "9s7s5s", false)] {
         let equity = if n == 4 { json!({"model": "chip_ev"}) } else { icm() };
-        let (args, how) = (spot_with(n, board, equity, NARROW), How { packed, ..PLAIN });
+        let (args, how) = (spot_with(n, board, equity, TINY), How { packed, ..PLAIN });
         let mut g = build(&args, true, how);
-        (0..6).for_each(|_| g.iterate());
+        (0..2).for_each(|_| g.iterate());
         is_true(&format!("{board}: before"), &args, &g, how);
         assert_eq!(g.left_out_walks(), 0);
         part(&mut g, n - 1);
@@ -244,10 +244,10 @@ fn solves_without_the_tie_report_what_they_give_up() {
         [(2, false, icm(), false), (3, false, icm(), false), (3, true, icm(), false), (3, false, chips(), false), (3, true, chips(), true), (4, false, icm(), false), (4, true, icm(), false), (4, true, chips(), true)]
     {
         let what = format!("{n} players, 16-bit {packed}, {}, bunching {bunching}", equity["model"]);
-        let (args, how) = (spot(n, "7s7h7d2c", equity), How { packed, bunching, ..PLAIN });
+        let (args, how) = (spot_with(n, "7s7h7d2c", equity, if n == 4 { TINY } else { RANGES }), How { packed, bunching, ..PLAIN });
         let mut g = build(&args, true, how);
         untie(&mut g.root);
-        (0..if n == 4 { 100 } else { 400 }).for_each(|_| g.iterate());
+        (0..if n == 4 { 30 } else { 100 }).for_each(|_| g.iterate());
         let said = is_true(&what, &args, &g, how);
         eprintln!("{what}: {said:.4} %, twins up to {:.3} apart, {} cards walked", twin_gap(&g).0, g.left_out_walks());
         assert!(g.left_out_walks() > 0, "{what}: went unnoticed");

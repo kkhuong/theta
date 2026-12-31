@@ -128,7 +128,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             32,
             false,
-            40,
+            10,
         ),
         (
             "Qh9c5d2s",
@@ -139,7 +139,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             32,
             false,
-            40,
+            10,
         ),
         (
             "8s6s5s2s",
@@ -150,7 +150,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             3,
             32,
             false,
-            40,
+            10,
         ),
         (
             "KsKh4d7c",
@@ -161,7 +161,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             16,
             false,
-            40,
+            10,
         ),
         (
             "9s6s5d2d",
@@ -172,7 +172,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             4,
             32,
             true,
-            40,
+            10,
         ),
         (
             "As9s4s",
@@ -183,7 +183,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             32,
             false,
-            8,
+            3,
         ),
         (
             "Js8s4s7d",
@@ -194,7 +194,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             8,
             true,
-            40,
+            10,
         ),
         (
             "AsTs6d3d",
@@ -205,7 +205,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             0,
             true,
-            40,
+            10,
         ),
         (
             "QsQh3d",
@@ -216,7 +216,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             8,
             true,
-            8,
+            3,
         ),
         (
             "Ks8s4d7d2c",
@@ -227,7 +227,7 @@ fn a_constant_in_the_payoffs_changes_nothing() {
             5,
             32,
             false,
-            100,
+            20,
         ),
     ];
     for (board, stack, cover, model, method, folded, bits, last, iters) in spots {
