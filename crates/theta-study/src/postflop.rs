@@ -1180,7 +1180,7 @@ fn make(args: &Value) -> Result<Made, String> {
         s
     };
 
-    let own = OfTheSpot::of(&spot)?;
+    let own = OfTheSpot::of(&spot).map_err(crate::invalid)?;
     let model = VillainModel::of(a.villain_model.as_ref())?;
     let model = model.as_ref();
     if let Some(vm) = model {

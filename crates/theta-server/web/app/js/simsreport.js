@@ -20,7 +20,7 @@
 import { run } from './api.js';
 import { h, clear, toast } from './ui.js';
 import { unitSwitch } from './amountswitch.js';
-import { labelOf, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
+import { labelOf, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard, boardCards } from './simsmodel.js';
@@ -212,7 +212,7 @@ export function createReports(o) {
     try {
       const r = await run('report_queue', { action: 'add', args, label: labelOf(args) });
       running = { id: r.id, args, progress: null };
-      toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
+      sayAdded(r);
       clearInterval(poll);
       poll = setInterval(tick, 1000);
       draw();

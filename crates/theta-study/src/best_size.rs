@@ -81,7 +81,7 @@ fn r3(x: f64) -> Value {
 fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Option<Used>, narrow: &mut Vec<String>) -> Result<Vec<(String, f64, f64, f64)>, String> {
     let player = a.player.as_deref().unwrap_or("oop");
     let mut spot = a.spot.clone();
-    let own = OfTheSpot::of(&spot)?;
+    let own = OfTheSpot::of(&spot).map_err(crate::invalid)?;
     let pot = own.pot.ok_or("spot: pot")?;
     crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
