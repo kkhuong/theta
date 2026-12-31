@@ -202,7 +202,7 @@ classify() {
     docs) TIER_WHY="$TIER_WHY -> check-arch only; no build, no bench wait, no CI (main's CI skipped too)" ;;
     scripts) TIER_WHY="$TIER_WHY -> check-arch + the changed scripts' syntax; no build, no bench wait, no CI" ;;
     web) TIER_WHY="$TIER_WHY -> check-arch + build + app smoke with every smoke page; no Rust suite, no CI" ;;
-    code) TIER_WHY="$TIER_WHY -> local fast gates + the public CI's core jobs (ci/train-<sha>: Linux x86_64 + macOS arm64 suites, lint, theta-check)" ;;
+    code) TIER_WHY="$TIER_WHY -> local fast gates + the public CI's core jobs (ci/train-<sha>: the Linux x86_64 suite, lint, theta-check, windows-first)" ;;
     full) TIER_WHY="$TIER_WHY -> local fast gates + all of the public CI on every OS (ci/full-<sha>)" ;;
     full-local) TIER_WHY="$TIER_WHY -> every gate, the whole suite on this Mac" ;;
   esac
