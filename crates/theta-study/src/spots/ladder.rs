@@ -331,7 +331,7 @@ fn ladder_dir(a: &LadderArgs) -> Result<PathBuf, String> {
 /// A private copy of the spot, exact (a `.theta` file in f32 and back). When the machine has less free memory than
 /// the spot holds, the spot itself goes to the file while the copy runs (`spilled`: read it back at the end). Last, what of the spot the
 /// copy has not (`saving::left_out`; null: nothing), for the answer.
-pub(super) fn private_copy(spot: &mut Spot) -> Result<(Spot, bool, Value), String> {
+pub(super) fn private_copy(spot: &mut Spot) -> Result<(Spot, bool, Option<Vec<String>>), String> {
     let need_mb = spot.resident_bytes() as f64 / 1048576.0;
     let free_mb = super::available_memory_mb(&mut spot.engine).unwrap_or(f64::INFINITY);
     if need_mb * 1.2 > free_mb {
@@ -342,7 +342,7 @@ pub(super) fn private_copy(spot: &mut Spot) -> Result<(Spot, bool, Value), Strin
         let aside = spot.spilled.take().expect("just set aside");
         let copy = spot.read_aside(&aside);
         spot.spilled = Some(aside);
-        return Ok((copy?, true, Value::Null));
+        return Ok((copy?, true, None));
     }
     let (aside, left_out) = Aside::write(spot)?;
     Ok((spot.read_aside(&aside)?, false, left_out))
@@ -473,9 +473,10 @@ fn ladder(args: &Value) -> Result<Output, String> {
     out["index"] = json!(spot.kept.ladders.len());
     let mut text = record.text();
     spot.kept.ladders.push(record);
-    if let Some(why) = left_out.as_array() {
-        out["warnings"] = why.iter().filter_map(Value::as_str).map(|w| json!(format!("the ladder's steps are solved without {w}"))).collect();
-        out["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|w| text.push_str(&format!("warning: {w}\n")));
+    if let Some(why) = left_out {
+        let warnings: Vec<String> = why.iter().map(|w| format!("the ladder's steps are solved without {w}")).collect();
+        warnings.iter().for_each(|w| text.push_str(&format!("warning: {w}\n")));
+        out["warnings"] = json!(warnings);
     }
     Ok(Output { text, json: out })
 }

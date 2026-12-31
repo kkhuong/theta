@@ -860,7 +860,7 @@ fn a_trusted_read_is_in_the_file() {
         let mut spot = spot.lock().unwrap();
         let all = |s: &mut Spot| (read(s), format!("{:?} {:?}", s.engine.trust().unwrap(), s.engine.trust_readout(1).unwrap()));
         let saved = save_spot(&mut spot, &file, false).unwrap();
-        assert!(saved.get("warnings").is_none() && spot.spillable(), "{what}: {saved}");
+        assert!(saved.warnings.is_none() && spot.spillable(), "{what}: {:?}", saved.warnings);
         let mut open = load_native(&file, None).unwrap();
         assert_eq!(all(&mut open), all(&mut spot), "{what}");
         // Whatever the problem is made of (`Game::hash_problem` names every part): a new part that is in no file shows here.
@@ -929,8 +929,8 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
         let shown = |s: &Spot| format!("{:?}", s.results);
         assert_eq!(shown(&open), shown(&spot), "{algorithm}");
         // The v4 algorithms go on with counters of their own, which no file holds: said.
-        assert_eq!(saved["warnings"].is_array(), !algorithm.contains("pio"), "{algorithm}: {saved}");
-        if saved["warnings"].is_array() {
+        assert_eq!(saved.warnings.is_some(), !algorithm.contains("pio"), "{algorithm}: {:?}", saved.warnings);
+        if saved.warnings.is_some() {
             continue;
         }
         for s in [&mut spot, &mut open] {
@@ -990,7 +990,7 @@ fn incentives_are_in_the_file() {
                 run_solver(&mut spot, 0.0, 10, None, None).unwrap();
             }
             let saved = save_spot(&mut spot, &file, false).unwrap();
-            assert!(saved.get("warnings").is_none() && spot.spillable(), "{what}");
+            assert!(saved.warnings.is_none() && spot.spillable(), "{what}");
             let mut open = load_native(&file, None).unwrap();
             let listed = |s: &Spot| {
                 let mut l = lock::incentive_list(s).as_array().unwrap().iter().map(|x| x.to_string()).collect::<Vec<_>>();
@@ -1011,7 +1011,7 @@ fn incentives_are_in_the_file() {
     let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
     spot.engine.set_incentives("r:0", Some(vec![0.0, 60.0])).unwrap();
     let saved = save_spot(&mut spot, &d.join("spot.cfr").to_string_lossy(), false).unwrap();
-    assert!(saved["warnings"][0].as_str().unwrap().contains("bonuses"), "{saved}");
+    assert!(saved.warnings.unwrap()[0].contains("bonuses"));
 }
 
 /// A small file nodelocked and solved on is a solve again, also where the clock, which goes back at a nodelock, comes to the file's own iteration.

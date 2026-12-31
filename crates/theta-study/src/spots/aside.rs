@@ -17,8 +17,8 @@ pub(super) struct Aside {
 }
 
 impl Aside {
-    /// Writes `spot` (`.theta`, f32: exact). Also what of the spot is not in the file (`saving::left_out`; null: nothing).
-    pub(super) fn write(spot: &mut Spot) -> Result<(Self, Value), String> {
+    /// Writes `spot` (`.theta`, f32: exact). Also what of the spot is not in the file (`saving::left_out`; None: nothing).
+    pub(super) fn write(spot: &mut Spot) -> Result<(Self, Option<Vec<String>>), String> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let dir = theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("spill").join(std::process::id().to_string());
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -31,7 +31,7 @@ impl Aside {
         }
         let written = save_spot(spot, &aside.file.to_string_lossy(), false);
         (spot.kept.inputs, spot.kept.typed) = own;
-        let left_out = written?["warnings"].take();
+        let left_out = written?.warnings;
         aside.says = aside.read()?.meta;
         Ok((aside, left_out))
     }

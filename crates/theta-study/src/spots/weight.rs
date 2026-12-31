@@ -38,7 +38,14 @@ pub(super) fn asked_in_vain(a: &SolveArgs) -> Option<String> {
 
 /// A call's arguments with `prune` as it runs; what to say where they asked for more.
 pub(crate) fn prune_as_run(spec: &mut Value) -> Option<String> {
-    let said = prunes_in_vain(spec["cfr_variant"].as_str().and_then(|v| CfrVariant::parse(v).ok()), spec["prune"].as_bool())?;
+    #[derive(serde::Deserialize)]
+    struct Asked {
+        cfr_variant: Option<String>,
+        prune: Option<bool>,
+    }
+    // (A value of another kind is refused by the reader of the spot.)
+    let asked: Asked = serde::Deserialize::deserialize(&*spec).ok()?;
+    let said = prunes_in_vain(asked.cfr_variant.and_then(|v| CfrVariant::parse(&v).ok()), asked.prune)?;
     spec["prune"] = json!(false);
     Some(said)
 }

@@ -2,6 +2,7 @@
 
 use super::contents::Contents;
 use super::{get, said, sidecar, weight, Deserialize, Output, SolveArgs, Spot};
+use serde::Serialize;
 use serde_json::{json, Value};
 use theta_runtime::choice::Choice;
 use theta_runtime::stored::Precision;
@@ -74,21 +75,34 @@ pub(super) fn say_ante(spot: &mut Spot, ante: Option<f64>, kind: Option<crate::e
     Ok(())
 }
 
+/// A file that was written.
+#[derive(Debug, Serialize)]
+pub(super) struct Saved {
+    file: String,
+    /// Of a `.theta` file, as `precision` and `bytes`; of a `.cfr` its `settings`' file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    precision: Option<Precision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    settings: Option<String>,
+    /// What of the spot is not in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+}
+
 /// Writes the spot. An error leaves it open as it was.
 ///
 /// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
-pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
+pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Saved, String> {
     if spot.study_of.is_some() && spot.study_of == theta_runtime::tempdir::canonical(path.as_ref()).ok() && spot.engine.with_game(|g| g.notes.strategy_only)? {
         return Err(format!("{path} holds the full solve, and this spot was opened from it to study, with the strategies alone: writing it would lose the rest. Save it under another name"));
     }
     let contents = Contents::of(spot)?;
     let left_out = left_out(spot, path)?;
-    let said = |mut saved: Value| {
-        if !left_out.is_empty() {
-            saved["warnings"] = json!(left_out);
-        }
-        saved
-    };
+    let warnings = Some(left_out.clone()).filter(|l| !l.is_empty());
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
         if spot.kept.typed.is_none() {
@@ -102,7 +116,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         }
         spot.engine.save_native(path, &contents.for_the_writer(spot).to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));
+        return Ok(Saved { file: path.into(), format: Some("theta"), precision: Some(if strategy16 { Precision::Strategy16 } else { Precision::F32 }), bytes: Some(bytes), settings: None, warnings });
     }
     if strategy16 {
         return Err(ONLY_THETA.into());
@@ -138,7 +152,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         let _ = std::fs::remove_file(&settings);
         format!("writing {settings}: {e}")
     })?;
-    Ok(said(json!({"file": path, "settings": sidecar(path)})))
+    Ok(Saved { file: path.into(), format: None, precision: None, bytes: None, settings: Some(sidecar(path)), warnings })
 }
 
 // ---------------------------------------------------------------- postflop_save
@@ -185,6 +199,6 @@ pub(super) fn save_any(a: SaveArgs) -> Result<Output, String> {
             return Err(e);
         }
     };
-    let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nnot in the file: {w}")).collect();
-    Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: saved })
+    let warned: String = saved.warnings.iter().flatten().map(|w| format!("\nnot in the file: {w}")).collect();
+    Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: json!(saved) })
 }

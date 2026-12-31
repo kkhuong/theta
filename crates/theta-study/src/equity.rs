@@ -472,8 +472,13 @@ pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, 
     Ok(())
 }
 
-/// A warning for each amount that `grain` cannot hold: the hand is played with the nearest one.
+/// The [`roundings`] as an answer's warnings.
 pub fn rounding_warnings(amounts: &[(String, f64)], grain: Grain) -> Vec<Value> {
+    roundings(amounts, grain).into_iter().map(|message| json!({"code": "amount_rounded", "message": message})).collect()
+}
+
+/// A warning for each amount that `grain` cannot hold: the hand is played with the nearest one.
+pub(crate) fn roundings(amounts: &[(String, f64)], grain: Grain) -> Vec<String> {
     amounts
         .iter()
         .filter_map(|(name, x)| {
@@ -483,7 +488,7 @@ pub fn rounding_warnings(amounts: &[(String, f64)], grain: Grain) -> Vec<Value> 
             } else {
                 "The finest amount is a millionth of a chip, less with very large stacks."
             };
-            Some(json!({"code": "amount_rounded", "message": format!("{name}: {x} was played as {kept}. {why}")}))
+            Some(format!("{name}: {x} was played as {kept}. {why}"))
         })
         .collect()
 }

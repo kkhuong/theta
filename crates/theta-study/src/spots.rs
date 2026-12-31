@@ -1800,12 +1800,12 @@ pub(crate) fn solve_and_read(args: &Value) -> Result<(Answer, Output), String> {
 /// The result of a solve (new or continued): saves where asked, reports the root, keeps the spot open.
 fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -> Result<(Answer, Output), String> {
     let Solved { tree, run, warnings } = solved;
-    let mut saved = Value::Null;
+    let mut saved = None;
     let mut save_error = None;
     if let Some(path) = &a.save {
         // The tree is solved: whatever the file does (a full disk), the answer is given and the spot stays open to be saved again.
         match save_spot(&mut spot, path, a.save_precision == Some(Precision::Strategy16)) {
-            Ok(v) => saved = v,
+            Ok(v) => saved = Some(v),
             Err(e) => save_error = Some(e),
         }
     }
@@ -1832,8 +1832,8 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -
         m.insert("settle_warning".into(), json!(w));
     }
 
-    if !saved.is_null() {
-        m.insert("saved".into(), saved);
+    if saved.is_some() {
+        m.insert("saved".into(), json!(saved));
     }
     let mut text = format!("{}\n\n{}", results_text(&spot, &handle), root.text);
     if let Some(x) = a.caps.as_ref().and_then(CapsArgs::smallest_bet) {

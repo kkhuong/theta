@@ -6,6 +6,7 @@
 //! takes, amounts are in chips (dollars). Everything a preset sets can
 //! still be given on the command line, which then wins.
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 /// Rake of a preset: a share of the pot up to a cap per hand.
@@ -101,6 +102,31 @@ fn fill(object: &mut Value, key: &str, value: Value) {
     }
 }
 
+/// The same in the object `part` of the arguments, which is made where there is none.
+pub(crate) fn fill_in(args: &mut Value, part: &str, key: &str, value: Value) {
+    fill(args, part, json!({}));
+    fill(&mut args[part], key, value);
+}
+
+/// What the call says already of the rake and of the trees.
+#[derive(Deserialize)]
+struct Given {
+    equity: Option<Paid>,
+    tree: Option<Kind>,
+    postflop: Option<Kind>,
+}
+
+#[derive(Deserialize)]
+struct Paid {
+    model: Option<String>,
+    rake: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct Kind {
+    r#type: Option<String>,
+}
+
 impl CashPreset {
     /// Fills in the `nash` arguments what they do not give already: blinds,
     /// straddle (the optional one with `straddle`), chip-EV rake (unless
@@ -113,13 +139,13 @@ impl CashPreset {
         } else {
             self.straddle
         };
+        let given: Given = crate::parse(args)?;
         fill(args, "big_blind", json!(self.big_blind));
         fill(args, "small_blind", json!(self.small_blind));
         fill(args, "ante", json!(0));
         fill(args, "straddle", json!(blinds));
         if let Some(rake) = self.rake {
-            let equity = args.get("equity").cloned().unwrap_or(json!({"model": "chip_ev"}));
-            if equity["model"] == "chip_ev" && equity.get("rake").is_none_or(Value::is_null) {
+            if given.equity.is_none_or(|e| e.model.as_deref() == Some("chip_ev") && e.rake.is_none()) {
                 args["equity"] = json!({"model": "chip_ev", "rake": {"fraction": rake.fraction, "cap": rake.cap, "type": rake.kind}});
             }
         }
@@ -136,20 +162,20 @@ impl CashPreset {
             add("min_bet", self.min_bet.map(|x| json!(x)));
             list
         };
-        let tree_type = args["tree"]["type"].as_str().unwrap_or("push_fold").to_string();
+        let tree_type = given.tree.and_then(|t| t.r#type).unwrap_or_else(|| "push_fold".into());
         if tree_type == "push_fold" {
             return Err(format!("the cash game {} caps bets: give a simple, general or script tree, not push or fold", self.name));
         }
         for (key, value) in caps("") {
-            fill(&mut args["tree"], &key, value);
+            fill_in(args, "tree", &key, value);
         }
         if tree_type == "script" {
             for (key, value) in caps("postflop_") {
-                fill(&mut args["tree"], &key, value);
+                fill_in(args, "tree", &key, value);
             }
-        } else if args["postflop"]["type"].as_str().is_some_and(|t| t != "off") {
+        } else if given.postflop.and_then(|p| p.r#type).is_some_and(|t| t != "off") {
             for (key, value) in caps("postflop_") {
-                fill(&mut args["postflop"], &key, value);
+                fill_in(args, "postflop", &key, value);
             }
         }
         Ok(())
