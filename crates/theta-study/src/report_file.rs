@@ -155,6 +155,11 @@ pub mod inside {
     pub use super::{load_report as load, save_report as save};
 }
 
+fn remarks_of(path: &std::path::Path) -> Result<theta_runtime::stored::header::Remarks, String> {
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    theta_runtime::stored::header::Header::read(&mut f)?.0.remarks(&mut f)
+}
+
 #[doc(hidden)]
 pub fn save_report(args: &Value) -> Result<Output, String> {
     let a: SaveArgs = crate::parse(args)?;
@@ -197,7 +202,7 @@ pub fn save_report(args: &Value) -> Result<Output, String> {
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
         // (The user's own words stay when the report is saved over again.)
-        remarks: std::fs::File::open(path).ok().and_then(|mut f| theta_runtime::stored::header::Header::read(&mut f).ok()?.0.remarks(&mut f).ok()).unwrap_or_default(),
+        remarks: if path.exists() { remarks_of(path).map_err(|e| format!("{}: the remarks in it cannot be read, so it is not written over ({e}): give another name", path.display()))? } else { Default::default() },
     };
     clean(&mut report);
     let title = title_of(&report, path);

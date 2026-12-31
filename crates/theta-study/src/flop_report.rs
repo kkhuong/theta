@@ -488,6 +488,7 @@ pub(crate) struct OfTheSpot {
     pub algorithm: Option<String>,
     pub storage: Option<String>,
     pub low_memory: Option<bool>,
+    #[serde(default, deserialize_with = "crate::objects::maybe")]
     equity: Option<Equity>,
 }
 

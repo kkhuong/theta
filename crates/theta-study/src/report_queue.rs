@@ -168,7 +168,7 @@ fn read_stored(bytes: &[u8]) -> (Stored, Vec<String>) {
             wrong.push(format!("{list}: no list"));
             return vec![];
         };
-        let read = |(i, v)| theta_runtime::words::part(v).map_err(|e| wrong.push(format!("{list}[{i}]: {e}"))).ok();
+        let read = |(i, v): (usize, &Value)| if v.is_object() { theta_runtime::words::part(v) } else { Err("no object".into()) }.map_err(|e| wrong.push(format!("{list}[{i}]: {e}"))).ok();
         of.iter().enumerate().filter_map(read).collect()
     }
     let mut wrong = vec![];

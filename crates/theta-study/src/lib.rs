@@ -71,5 +71,5 @@ pub struct Output {
 
 /// An operation's arguments into their type (`invalid arguments: ...` as theta-api says it).
 pub(crate) fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
+    objects::held(args).map_err(|e| format!("invalid arguments: {e}"))
 }
