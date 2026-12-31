@@ -395,10 +395,11 @@ struct Stats {
     /// Summed hand by hand: a tournament's big blind changes, so chips are not net_bb x one big blind.
     net_chips: i64,
     bb_per_100: f64,
-    bb_per_100_ci95: f64,
+    /// None: one hand has no interval.
+    bb_per_100_ci95: Option<f64>,
     allin_ev_bb: f64,
     allin_ev_bb_per_100: f64,
-    allin_ev_bb_per_100_ci95: f64,
+    allin_ev_bb_per_100_ci95: Option<f64>,
     decisions: usize,
     /// Reviewed against a solve whose first decisions had not settled (theta_postflop::settle): not graded.
     unsettled_decisions: usize,
@@ -482,15 +483,16 @@ fn totals(s: &Session) -> Stats {
             "answers": m, "answer_median_ms": percentile(&mut w, 0.5), "answer_p95_ms": percentile(&mut w, 0.95)});
     }
     let hands = net.len();
+    let known = |x: f64| Some(x).filter(|x| x.is_finite());
     Stats {
         hands,
         net_bb: net.iter().sum(),
         net_chips: done.iter().map(|h| h.table.net[HUMAN]).sum(),
         bb_per_100: m * 100.0,
-        bb_per_100_ci95: ci * 100.0,
+        bb_per_100_ci95: known(ci * 100.0),
         allin_ev_bb: aiev.iter().sum(),
         allin_ev_bb_per_100: ma * 100.0,
-        allin_ev_bb_per_100_ci95: cia * 100.0,
+        allin_ev_bb_per_100_ci95: known(cia * 100.0),
         decisions: decisions.len(),
         unsettled_decisions: decisions.iter().filter(|d| !d.settled).count(),
         ev_loss_bb: loss,
@@ -733,7 +735,7 @@ fn text(v: &View) -> String {
     let st = &v.stats;
     o.push_str(&format!(
         "Session: {} hands, you {:+.1} bb/100 (+-{:.1}), all-in EV {:+.1} bb/100, your EV loss {:.2}bb\n",
-        st.hands, st.bb_per_100, st.bb_per_100_ci95, st.allin_ev_bb_per_100, st.ev_loss_bb
+        st.hands, st.bb_per_100, st.bb_per_100_ci95.unwrap_or(0.0), st.allin_ev_bb_per_100, st.ev_loss_bb
     ));
     o
 }
