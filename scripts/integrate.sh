@@ -78,8 +78,8 @@
 #            code reads; anything not listed                      paths, the app smoke, the unsafe heavy checks
 #                                                                 when a module with unsafe sites changed; and the
 #                                                                 public CI's core jobs (ci/train-<sha>: the suite
-#                                                                 on Linux x86_64 and macOS arm64, lint,
-#                                                                 theta-check), started first, waited for last.
+#                                                                 on Linux x86_64, lint, theta-check,
+#                                                                 windows-first), started first, waited for last.
 #   full     .github/, Cargo.toml / Cargo.lock (any crate's),     as code, but all of the public CI on the train
 #            .cargo/, .config/, toolchain, .gitattributes,        (ci/full-<sha>: every OS, gpu, setup; Intel macOS
 #            fixtures/, goldens (*/tests/golden/), the desktop    on main only).
