@@ -18,7 +18,6 @@ crates/theta-postflop/src/gpu_multiway_check.rs | payoffs | 1 | check | spots of
 crates/theta-preflop/src/nash.rs | values | 1 | engine | the FGS payoffs of a hand's setup (Valuation::new), what every setup's hand is paid by
 crates/theta-preflop/src/fgs.rs | hand | 1 | engine | the hands that follow, solved for their value
 crates/theta-preflop/src/fgs/review.rs | hand | 1 | engine | review_hands: a played hand's push/fold thresholds, searched seat by seat as HRC does; no Nash solve of a spot, no file
-crates/theta-preflop/src/fgs/review.rs | table | 1 | engine | review_hands with a bounty in HRC mode: HRC's own rebuilt table (the button always moves), else the history's table as it is
 crates/theta-preflop/src/fgs/review.rs | values | 1 | engine | review_hands: the prizes at the hand's end (depth 0: plain ICM), as HRC's review takes them
 crates/theta-preflop/src/fgs/gpu.rs | hand | 2 | check | hands made up to measure and test the GPU's kernel
 crates/theta-preflop/src/fgs/gpu.rs | hand | 1 | engine | the hands that follow, solved on the GPU
@@ -117,7 +116,7 @@ crates/theta-postflop/examples | rake | 3 | check | the same (examples, counted 
 crates/theta-postflop/examples | tree | 49 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | trust | 1 | check | the same (examples, counted together)
 crates/theta-preflop/examples | bunching | 8 | check | the same (examples, counted together)
-crates/theta-preflop/examples | hand | 15 | check | the same (examples, counted together)
+crates/theta-preflop/examples | hand | 14 | check | the same (examples, counted together)
 crates/theta-script/examples | table | 1 | check | the same (examples, counted together)
 crates/theta-study/examples | game | 2 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-study/examples | tree | 2 | check | benchmarks and checks of the engine (examples, counted together)

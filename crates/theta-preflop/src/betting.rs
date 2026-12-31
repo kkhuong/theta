@@ -62,8 +62,7 @@ pub struct HandSetup {
     pub moving_button: bool,
     /// Bet caps of a live cash game (not in HRC; none by default).
     pub caps: crate::tree::caps::BetCaps,
-    /// HRC mode for everything solved on this hand (fixed by default): the caller's explicit choice,
-    /// never the process-wide mode (`theta_runtime::compat`, refactor phase 6).
+    /// The mode other crates keep with a hand (`theta_runtime::compat`). Nothing in this crate goes by it.
     pub compat: Compat,
     /// How finely this hand's chips are counted ([`crate::grain`]). The play and the strategies do not depend on it; it says
     /// what one of the caller's chips is in the amounts above.
