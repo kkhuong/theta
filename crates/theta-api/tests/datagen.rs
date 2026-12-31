@@ -387,6 +387,13 @@ fn a_shard_made_for_something_else_is_refused() {
     let mut none = h.clone();
     none.as_object_mut().unwrap().remove("made_for");
     assert_eq!(code(&none), Err("wrong_mix"));
+    for k in ["mix", "tags", "kind", "mix_sha256", "block", "slot", "of", "first", "last", "count", "records_sha256"] {
+        let mut misspelled = h.clone();
+        let x = misspelled.as_object_mut().unwrap().remove(k).unwrap();
+        misspelled[format!("{k}x")] = x;
+        let e = record::check_shard(Some(&misspelled), Some(&name), mixes(), &Expect::default()).unwrap_err();
+        assert!(e.code() == "schema" && e.to_string().contains(k), "{k}: {e}");
+    }
     for (k, v) in [("tree", json!("other bets")), ("ante", json!("none")), ("payoff", json!("icm")), ("engine", Value::Null)] {
         let mut other = h.clone();
         other["made_for"][k] = v;
@@ -1039,9 +1046,14 @@ fn the_resolve_check_validates_resolves_flags_and_skips_checked_shards() {
         Ok(if s.is_multiple_of(2) { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.1 * i.view().unwrap().pot, true) })
     };
     let co = CheckOptions { per_10000: 10_000, max_shards: 4, tolerance: 0.02, git: "abc".into() };
-    let first = check::run(&store, mixes(), blocks(), None, &co, &solve, &scratch.path().join("s")).unwrap();
+    // (The result goes on from the last one's file.)
+    let checked = |last: Option<&Value>| {
+        let last = last.map(|v| serde_json::from_value(v.clone()).unwrap());
+        json!(check::run(&store, mixes(), blocks(), last, &co, &solve, &scratch.path().join("s")).unwrap())
+    };
+    let first = checked(None);
     assert_eq!(first["new_shards"], 4);
-    let all = check::run(&store, mixes(), blocks(), Some(&first), &co, &solve, &scratch.path().join("s")).unwrap();
+    let all = checked(Some(&first));
     assert_eq!(all["new_shards"], 3);
     assert_eq!(all["checked"].as_array().unwrap().len(), 7);
     let m = &all["mixes"]["1"];
@@ -1051,7 +1063,7 @@ fn the_resolve_check_validates_resolves_flags_and_skips_checked_shards() {
     let odd = (0..6).filter(|i| draw(1, 16_777_216 + i).spr_centi % 2 == 1).count();
     assert_eq!(m["disagreements"].as_u64().unwrap() as usize, odd);
     assert!(m["worst"].as_array().unwrap().len() <= 5);
-    let again = check::run(&store, mixes(), blocks(), Some(&all), &co, &solve, &scratch.path().join("s")).unwrap();
+    let again = checked(Some(&all));
     assert_eq!((again["new_shards"].as_u64(), &again["mixes"]), (Some(0), &all["mixes"]));
     let k = (0..100_000u64).filter(|&n| check::chosen(1, n, 100)).count();
     assert!((800..1200).contains(&k), "{k}");

@@ -444,31 +444,33 @@ impl View {
         }
         let most_rake = match at(list, "/rake")? {
             Value::Null => 0.0,
-            r => {
-                if r["on_folds"] != true {
+            _ => {
+                if at(list, "/rake/on_folds")? != true {
                     unusual.push("rake_spares_folds".into());
                 }
-                let all = (pot + can_put_in.iter().sum::<f64>()) * number(r, "/fraction")?;
-                r["cap"].as_f64().map_or(all, |c| c.min(all))
+                let all = (pot + can_put_in.iter().sum::<f64>()) * number(list, "/rake/fraction")?;
+                at(list, "/rake/cap")?.as_f64().map_or(all, |c| c.min(all))
             }
         };
         let bunching = match at(list, "/bunching")? {
             Value::Null => "none".to_string(),
-            b => b["method"].as_str().ok_or("inputs.bunching.method: a word")?.to_string(),
+            _ => at(list, "/bunching/method")?.as_str().ok_or("inputs.bunching.method: a word")?.to_string(),
         };
-        if (at(list, "/poker_game")?.as_str(), at(list, "/betting")?.as_str()) != (Some("holdem"), Some("no_limit")) {
-            unusual.push(format!("game_{}_{}", list["betting"].as_str().unwrap_or("?"), list["poker_game"].as_str().unwrap_or("?")));
+        let word = |path| Ok::<_, String>(at(list, path)?.as_str().unwrap_or("?"));
+        let (game, betting, rules) = (word("/poker_game")?, word("/betting")?, word("/rules")?);
+        if (game, betting) != (theta_runtime::poker::GAME, theta_runtime::poker::BETTING) {
+            unusual.push(format!("game_{betting}_{game}"));
         }
-        if at(list, "/rules")? != "fixed" {
-            unusual.push(format!("rules_{}", list["rules"].as_str().unwrap_or("?")));
+        if rules != "fixed" {
+            unusual.push(format!("rules_{rules}"));
         }
         let ante = at(list, "/ante")?.as_f64().zip(at(list, "/ante_type")?.as_str()).ok_or("inputs.ante, inputs.ante_type: a spot of the data says its ante and who pays it (0 for none)")?;
-        if list["blinds_given"] != true {
+        if at(list, "/blinds_given")? != true {
             return Err("inputs.blinds_given: a spot of the data says its blinds".into());
         }
-        let folded = match &list["bunching"] {
+        let folded = match at(list, "/bunching")? {
             Value::Null => vec![],
-            b => b["folded"].as_array().ok_or("inputs.bunching.folded: a list")?.iter().map(|h| weights(h).map(|w| list_of(&w))).collect::<Result<_, _>>()?,
+            _ => at(list, "/bunching/folded")?.as_array().ok_or("inputs.bunching.folded: a list")?.iter().map(|h| weights(h).map(|w| list_of(&w))).collect::<Result<_, _>>()?,
         };
         let t = at(list, "/tree")?;
         // (No list of three and more players has rules by the runout.)

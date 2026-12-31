@@ -265,19 +265,18 @@ pub fn resolve_check_cmd(target: Target, previous: Option<PathBuf>, out: PathBuf
         Target::Hub => Box::new(HubStore::from_env(scratch.join("hub"))?),
         Target::DryRun(root) => Box::new(DryRunStore { root }),
     };
-    let prev: Option<Value> = match previous {
+    let prev: Option<super::check::Checked> = match previous {
         Some(p) if p.exists() => Some(serde_json::from_slice(&std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?).map_err(|e| format!("{}: {e}", p.display()))?),
         _ => None,
     };
     let o = super::check::CheckOptions { per_10000: (percent * 100.0).round() as u64, max_shards, tolerance, git };
     let solve = |i: &super::form::Spot, made_on: &str| super::solve::solve_spot(i, pick(made_on));
-    let result = super::check::run(store.as_ref(), mixes::builtin(), Blocks::builtin(), prev.as_ref(), &o, &solve, &scratch.join("shards"));
+    let result = super::check::run(store.as_ref(), mixes::builtin(), Blocks::builtin(), prev, &o, &solve, &scratch.join("shards"));
     std::fs::remove_dir_all(&scratch).ok();
     let result = result?;
     std::fs::write(&out, serde_json::to_string_pretty(&result).unwrap()).map_err(|e| format!("{}: {e}", out.display()))?;
-    let disagree: u64 = result["mixes"].as_object().map(|m| m.values().map(|x| x["disagreements"].as_u64().unwrap_or(0)).sum()).unwrap_or(0);
-    let text = format!("{} new shards checked; {} disagreements in all; written to {}\n", result["new_shards"], disagree, out.display());
-    Ok(Output { json: result, text })
+    let text = format!("{} new shards checked; {} disagreements in all; written to {}\n", result.new_shards, result.disagreements(), out.display());
+    Ok(Output { json: json!(result), text })
 }
 
 use theta_postflop::realize::FlopDevice;
@@ -370,12 +369,12 @@ pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, 
     }
     let solve = |i: &super::form::Spot, _made_on: &str| super::solve::solve_spot(i, FlopDevice::Cpu);
     let r = super::check::resolve_one(store.as_ref(), mixes::builtin(), blocks, block, run_number, tolerance_pct, &solve, &work.join("resolve"))?;
-    let agree = r.as_ref().is_none_or(|v| v["agree"].as_bool() == Some(true));
+    let agree = r.as_ref().is_none_or(|v| v.agree);
     match &r {
         None => text += "re-solve: no record of another block yet\n",
-        Some(v) => text += &format!("re-solve: mix {} number {} (made on {}) differs by {:.4} % of the pot, error bar {:.4} %: {}\n", v["mix"], v["n"], v["device"], v["diff_pct"].as_f64().unwrap_or(f64::NAN), v["bar_pct"].as_f64().unwrap_or(f64::NAN), if agree { "agrees" } else { "DISAGREES" }),
+        Some(v) => text += &format!("re-solve: mix {} number {} (made on {}) differs by {:.4} % of the pot, error bar {:.4} %: {}\n", v.mix, v.n, json!(v.device), v.diff_pct, v.bar_pct, if agree { "agrees" } else { "DISAGREES" }),
     }
-    report["resolve"] = r.unwrap_or(Value::Null);
+    report["resolve"] = json!(r);
     if !agree {
         return Err(text);
     }
@@ -391,8 +390,8 @@ pub fn pilot_targets_cmd(mix: u32, count: u64, targets: Vec<f64>, reference: f64
     let result = super::pilot::run(&o, &mut |l| eprintln!("pilot: {l}"))?;
     std::fs::write(&out, serde_json::to_string_pretty(&result).unwrap()).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut text = format!("{} spots of mix {mix} vs a {reference} % reference; written to {}\n", count, out.display());
-    for t in result["targets"].as_array().into_iter().flatten() {
-        text += &format!("  target {} %: {:.2} s, {:.0} iterations, drift mean {:.4} % p95 {:.4} % max {:.4} % of the pot\n", t["target_pct"], t["mean_seconds"].as_f64().unwrap_or(0.0), t["mean_iterations"].as_f64().unwrap_or(0.0), t["drift_pct_mean"].as_f64().unwrap_or(0.0), t["drift_pct_p95"].as_f64().unwrap_or(0.0), t["drift_pct_max"].as_f64().unwrap_or(0.0));
+    for t in &result.targets {
+        text += &format!("  target {:?} %: {:.2} s, {:.0} iterations, drift mean {:.4} % p95 {:.4} % max {:.4} % of the pot\n", t.target_pct, t.mean_seconds, t.mean_iterations, t.drift_pct_mean, t.drift_pct_p95, t.drift_pct_max);
     }
-    Ok(Output { json: result, text })
+    Ok(Output { json: json!(result), text })
 }

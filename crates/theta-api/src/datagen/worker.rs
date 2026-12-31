@@ -214,7 +214,11 @@ impl Run<'_> {
             std::fs::remove_file(&p).ok();
             return Ok(());
         }
-        let ns: Vec<u64> = lines.iter().map(|l| serde_json::from_str::<serde_json::Value>(l).ok().and_then(|v| v["n"].as_u64()).ok_or("partial.jsonl: a line without n")).collect::<Result<_, _>>()?;
+        #[derive(serde::Deserialize)]
+        struct Numbered {
+            n: u64,
+        }
+        let ns: Vec<u64> = lines.iter().map(|l| serde_json::from_str(l).map(|Numbered { n }| n).map_err(|_| "partial.jsonl: a line without n")).collect::<Result<_, _>>()?;
         let name = ShardName { kind: self.mix.tags.path(), mix: self.o.mix, block: self.o.block, slot: self.o.slot, of: self.o.of, first: ns[0], last: *ns.last().unwrap(), count: ns.len() as u64 };
         std::fs::create_dir_all(self.ready()).map_err(|e| e.to_string())?;
         let (sum, _) = super::hub::file_sha256(&p)?;
