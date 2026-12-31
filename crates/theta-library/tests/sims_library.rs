@@ -388,6 +388,18 @@ fn index_entries_are_checked() {
     bad = theta_record("x", 25.0, "", "x.theta");
     bad["ante"] = json!({"type": "each", "bb": 0});
     assert!(store::upsert(&lib, &bad).is_err(), "an ante of 0");
+    // A misspelled name, a value of another kind and a row without its shares are said, not taken for what is left out.
+    for name in ["exploitability", "stag"] {
+        let mut bad = theta_record("x", 25.0, "", "x.theta");
+        bad[name] = json!(1);
+        assert!(store::upsert(&lib, &bad).unwrap_err().starts_with(&format!("entry x: {name}: unknown field")));
+    }
+    let mut bad = theta_record("x", 25.0, "", "x.theta");
+    bad["players"] = json!("8");
+    assert!(store::upsert(&lib, &bad).unwrap_err().contains("players: invalid type"));
+    let mut bad = theta_record("x", 25.0, "", "x.theta");
+    bad["grid"]["actions"][1].as_object_mut().unwrap().remove("shares");
+    assert!(store::upsert(&lib, &bad).unwrap_err().contains("missing field `shares`"));
     store::upsert(&lib, &theta_record("x", 25.0, "", "x.theta")).unwrap();
     store::upsert(&lib, &theta_record("x", 30.0, "", "x.theta")).unwrap();
     let (list, problems) = store::read_index(&lib).unwrap();

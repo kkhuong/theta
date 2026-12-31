@@ -19,8 +19,9 @@
 
 use super::line;
 use super::pack::{self, Pack};
-use super::{Ante, Entry, Format, Grid, Source, Stage, State};
-use serde_json::{json, Value};
+use super::{Ante, Entry, Format, Grid, GridRow, Source, Stage, State};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -29,86 +30,106 @@ pub const FAVOURITES: &str = "favourites.json";
 pub const INDEX_FORMAT: &str = "theta-library/1";
 const FAVOURITES_FORMAT: &str = "theta-library-favourites/1";
 
+/// An index entry as it is written. What it leaves out is said or worked out in its place ([`entry_of`]).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Record {
+    id: String,
+    format: Format,
+    stage: Option<Stage>,
+    players: usize,
+    depth: f64,
+    #[serde(default)]
+    line: String,
+    #[serde(default)]
+    file: String,
+    state: Option<State>,
+    bytes: Option<u64>,
+    title: Option<String>,
+    sub: Option<String>,
+    pack: Option<String>,
+    exploitability_pct: Option<f64>,
+    ante: Option<Ante>,
+    #[serde(default)]
+    tree: String,
+    #[serde(default)]
+    version: String,
+    grid: Option<Rows>,
+}
+
+/// (Beside the actions a grid may name its classes, which are always the same.)
+#[derive(Deserialize)]
+struct Rows {
+    actions: Vec<GridRow>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Index {
+    format: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    /// Each one is read by itself ([`Record`]): a bad one is a problem of its own.
+    entries: Vec<Value>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Favourites {
+    format: String,
+    ids: Vec<String>,
+}
+
 /// Reads one index entry; `dir` is the library folder.
 pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
-    let id = record["id"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .ok_or("an entry without an id")?;
+    // (Which one is wrong, where it says that.)
+    let named = record.get("id").and_then(Value::as_str).unwrap_or("without an id");
+    let record: Record = theta_runtime::words::part(record).map_err(|e| format!("entry {named}: {e}"))?;
+    let id = record.id;
     let bad = |what: String| format!("entry {id}: {what}");
-    let format = record["format"]
-        .as_str()
-        .and_then(Format::from_id)
-        .ok_or_else(|| bad("format: cash, chipev, icm or bounty".into()))?;
-    let stage = match record["stage"].as_str() {
-        None => format.staged().then_some(Stage::Other),
-        Some(s) => Some(Stage::from_id(s).ok_or_else(|| bad(format!("stage {s:?}")))?),
-    };
-    let players = record["players"]
-        .as_u64()
-        .filter(|n| (2..=10).contains(n))
-        .ok_or_else(|| bad("players: 2 to 10".into()))? as usize;
-    let depth = record["depth"]
-        .as_f64()
-        .filter(|d| *d > 0.0)
-        .ok_or_else(|| bad("depth: above 0".into()))?;
-    let line_text = record["line"].as_str().unwrap_or("").to_string();
-    let acts = line::parse(&line_text).map_err(&bad)?;
+    if id.is_empty() {
+        return Err("an entry without an id".into());
+    }
+    let (players, depth) = (record.players, record.depth);
+    if !(2..=10).contains(&players) {
+        return Err(bad("players: 2 to 10".into()));
+    }
+    if depth <= 0.0 {
+        return Err(bad("depth: above 0".into()));
+    }
+    let acts = line::parse(&record.line).map_err(&bad)?;
     let walk = line::walk(&acts, players, depth).map_err(&bad)?;
     let hero = walk
         .to_act
         .ok_or_else(|| bad("nobody acts after the line".into()))?;
     let name = line::name(&acts, players, depth, hero).map_err(&bad)?;
-    let file = record["file"].as_str().unwrap_or("");
-    let path = if file.is_empty() {
-        PathBuf::new()
-    } else {
-        dir.join(file)
-    };
-    let on_disk = !file.is_empty() && path.is_file();
-    let state = match record["state"].as_str().and_then(State::from_id) {
-        _ if !on_disk => State::Remote,
+    let path = if record.file.is_empty() { PathBuf::new() } else { dir.join(&record.file) };
+    let state = match record.state {
+        _ if !path.is_file() => State::Remote,
         Some(State::Included) => State::Included,
         _ => State::Downloaded,
     };
-    let bytes = record["bytes"]
-        .as_u64()
-        .or_else(|| std::fs::metadata(&path).ok().map(|m| m.len()));
     Ok(Entry {
-        id: format!("theta:{id}"),
-        title: record["title"]
-            .as_str()
-            .map(str::to_string)
-            .unwrap_or(name.title),
-        sub: record["sub"]
-            .as_str()
-            .map(str::to_string)
-            .unwrap_or(name.sub),
+        title: record.title.unwrap_or(name.title),
+        sub: record.sub.unwrap_or(name.sub),
         hero: name.hero,
         villain: name.villain,
         kind: name.kind,
-        line: line_text,
-        format,
-        stage,
+        line: record.line,
+        format: record.format,
+        stage: record.stage.or(record.format.staged().then_some(Stage::Other)),
         players,
         depth,
         source: Source::Theta,
-        pack: record["pack"]
-            .as_str()
-            .unwrap_or("Theta library")
-            .to_string(),
-        exploitability_pct: record["exploitability_pct"].as_f64(),
-        ante: Ante::from_json(&record["ante"]).map_err(&bad)?,
-        tree: record["tree"].as_str().unwrap_or("").to_string(),
-        version: record["version"].as_str().unwrap_or("").to_string(),
+        pack: record.pack.unwrap_or("Theta library".into()),
+        exploitability_pct: record.exploitability_pct,
+        ante: record.ante.unwrap_or(Ante::NOT_STATED).checked().map_err(&bad)?,
+        tree: record.tree,
+        version: record.version,
         state,
-        bytes,
+        bytes: record.bytes.or_else(|| std::fs::metadata(&path).ok().map(|m| m.len())),
         path: path.display().to_string(),
-        grid: if record["grid"].is_object() {
-            Some(Arc::new(Grid::from_json(&record["grid"]).map_err(&bad)?))
-        } else {
-            None
-        },
+        grid: record.grid.map(|g| Grid::of(g.actions)).transpose().map_err(&bad)?.map(Arc::new),
+        id: format!("theta:{id}"),
     })
 }
 
@@ -119,16 +140,9 @@ pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
     if !file.is_file() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let v = read_json(&file)?;
-    if v["format"].as_str() != Some(INDEX_FORMAT) {
-        return Err(format!(
-            "{}: not a theta library index ({INDEX_FORMAT})",
-            file.display()
-        ));
-    }
     let mut entries = Vec::new();
     let mut problems = Vec::new();
-    for r in v["entries"].as_array().into_iter().flatten() {
+    for r in &Index::read(&file)?.entries {
         match entry_of(r, dir) {
             Ok(e) => entries.push(e),
             Err(e) => problems.push(e),
@@ -137,12 +151,19 @@ pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
     Ok((entries, problems))
 }
 
-fn read_json(file: &Path) -> Result<Value, String> {
+impl Index {
+    fn read(file: &Path) -> Result<Index, String> {
+        let index: Index = read_json(file)?;
+        if index.format == INDEX_FORMAT { Ok(index) } else { Err(format!("{}: not a theta library index ({INDEX_FORMAT})", file.display())) }
+    }
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-fn write_json(file: &Path, v: &Value) -> Result<(), String> {
+fn write_json(file: &Path, v: &impl Serialize) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -155,34 +176,21 @@ fn write_json(file: &Path, v: &Value) -> Result<(), String> {
 pub fn upsert(dir: &Path, record: &Value) -> Result<(), String> {
     entry_of(record, dir)?;
     let file = dir.join(INDEX);
-    let mut v = if file.is_file() {
-        read_json(&file)?
+    let mut index = if file.is_file() {
+        Index::read(&file)?
     } else {
-        json!({"format": INDEX_FORMAT, "name": "Theta library", "entries": []})
+        Index { format: INDEX_FORMAT.into(), name: Some("Theta library".into()), entries: vec![] }
     };
-    let list = v["entries"]
-        .as_array_mut()
-        .ok_or("the index has no entries list")?;
-    let id = record["id"].as_str().unwrap_or("");
-    match list.iter_mut().find(|r| r["id"].as_str() == Some(id)) {
+    match index.entries.iter_mut().find(|r| r["id"] == record["id"]) {
         Some(old) => *old = record.clone(),
-        None => list.push(record.clone()),
+        None => index.entries.push(record.clone()),
     }
-    write_json(&file, &v)
+    write_json(&file, &index)
 }
 
 /// The favourites of a library folder (ids of any source).
 pub fn favourites(dir: &Path) -> Vec<String> {
-    read_json(&dir.join(FAVOURITES))
-        .ok()
-        .and_then(|v| {
-            v["ids"].as_array().map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(str::to_string))
-                    .collect()
-            })
-        })
-        .unwrap_or_default()
+    read_json(&dir.join(FAVOURITES)).map(|f: Favourites| f.ids).unwrap_or_default()
 }
 
 /// Marks or unmarks a favourite; returns the favourites.
@@ -193,11 +201,9 @@ pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Vec<String>, Stri
     if on {
         ids.insert(0, id.to_string());
     }
-    write_json(
-        &dir.join(FAVOURITES),
-        &json!({"format": FAVOURITES_FORMAT, "ids": ids}),
-    )?;
-    Ok(ids)
+    let kept = Favourites { format: FAVOURITES_FORMAT.into(), ids };
+    write_json(&dir.join(FAVOURITES), &kept)?;
+    Ok(kept.ids)
 }
 
 /// A pack read from a file with its entries (what a cache keeps of a file).
