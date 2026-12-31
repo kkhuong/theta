@@ -450,7 +450,8 @@ mod tests {
         assert!(refused(json!({"accuracy_of": "x"})).starts_with("accuracy_of is"));
         assert!(VillainModel::of(Some(&json!({"model": "nit", "trst": 0.5}))).err().unwrap().contains("unknown field `trst`"));
         assert_eq!(for_report("t-none", VillainModel::default(), 1.0, 10).err().unwrap(), "villain_model.model");
-        assert!(Run::deserialize(&json!({"iterations": 1, "total_iterations": 1, "elapsed_ms": 1, "target_exploitability_pct": 1})).is_err_and(|e| e.to_string().contains("missing field `converged`")));
+        let run = json!({"iterations": 1, "total_iterations": 1, "elapsed_ms": 1, "target_exploitability_pct": 1, "accuracy_off": "largest gain"});
+        assert!(Run::deserialize(&run).is_err_and(|e| e.to_string().contains("missing field `accuracy_of`")));
     }
 
     /// A model put on a spot, solved against (a second solve, or one walk) or not at all: the spot keeps no threads after.

@@ -619,7 +619,7 @@ mod tests {
         };
         let good = tell(run.clone()).unwrap();
         assert_eq!((&good["accuracy"]["reached"], &good["accuracy"]["stopped_by"]), (&json!(true), &json!("target")));
-        for name in ["iterations", "converged", "cancelled", "target_exploitability_pct"] {
+        for name in ["iterations", "converged", "cancelled", "target_exploitability_pct", "accuracy_of"] {
             let mut wrong = run.clone();
             wrong[format!("{name}x")] = wrong.as_object_mut().unwrap().remove(name).unwrap();
             assert!(tell(wrong).unwrap_err().contains(&format!("missing field `{name}`")));
