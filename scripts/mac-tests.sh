@@ -72,11 +72,18 @@ report() {
   local line old= parent= blob tree commit
   line=$(printf '%s\t%s\t%s\t%s' "$(date -u +%FT%TZ)" "$1" "$2" "$3")
   echo "$line" >> "$HOME_DIR/results.tsv"
-  if git fetch -q origin theta-mac-results 2>/dev/null; then parent=$(git rev-parse FETCH_HEAD); old=$(git show "$parent:theta-mac.tsv")$'\n'; fi
-  blob=$(printf '%s%s\n' "$old" "$line" | git hash-object -w --stdin)
-  tree=$(printf '100644 blob %s\ttheta-mac.tsv\n' "$blob" | git mktree)
-  commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "theta: Mac: $2 at $1: $3")
-  git push -q origin "$commit:refs/heads/theta-mac-results"
+  if git fetch -q origin theta-mac-results 2>/dev/null; then parent=$(git rev-parse FETCH_HEAD); old=$(git show "$parent:theta-mac.tsv") || return 1; old=$old$'\n'; fi
+  blob=$(printf '%s%s\n' "$old" "$line" | git hash-object -w --stdin) || return 1
+  tree=$(printf '100644 blob %s\ttheta-mac.tsv\n' "$blob" | git mktree) || return 1
+  commit=$(git -c user.name="Theta's Mac tests" -c user.email=mac-tests@localhost commit-tree "$tree" ${parent:+-p "$parent"} -m "theta: Mac: $2 at $1: $3") || return 1
+  # (An empty commit would delete the branch.)
+  [ -n "$commit" ] && git push -q origin "$commit:refs/heads/theta-mac-results"
+}
+
+# What a log says of its run: the tests that failed, or that it did not build.
+outcome() {
+  local names; names=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sort -u | head -20 | tr '\n' ' ')
+  echo "FAILED: ${names:-it does not build, or a test program died (see the log on the Mac)}"
 }
 
 watch() {
@@ -84,20 +91,21 @@ watch() {
   export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" CARGO_INCREMENTAL=0 THETA_COMPAT=hrc THETA_TUNE=off
   export THETA_DATA_DIR=$HOME_DIR/data; mkdir -p "$THETA_DATA_DIR"
   cd "$HOME_DIR/repo/theta" || exit 2
-  git fetch -q origin main || exit 0 # (offline: the next look)
+  git fetch -q origin main || { echo "$(date -u +%FT%TZ) main could not be fetched" >&2; exit 0; } # (offline: the next look; watch.log says if it never can)
   head=$(git rev-parse FETCH_HEAD); tree=$(git rev-parse FETCH_HEAD:theta); base=$(cat "$HOME_DIR/tested" 2>/dev/null); today=$(date +%F)
   if [ "$head" != "$base" ]; then
-    git checkout -q --detach "$head" || exit 1
+    git checkout -q -f --detach "$head" || exit 1 # (-f: a test may have left a file changed)
     what=$(needed "${base:-none}" "$head" | tr '\n' ' ')
     if [ -n "$what" ]; then
-      if run_groups $what > "$log" 2>&1; then failed=passed; else failed="FAILED: $(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | head -20 | tr '\n' ' ')"; fi
+      if run_groups $what > "$log" 2>&1; then failed=passed; else failed=$(outcome "$log"); fi
       report "${head:0:9}" "$what" "$failed"
       [ "$failed" = passed ] || cp "$log" "$HOME_DIR/failed-${head:0:9}.log"
     fi
     echo "$head" > "$HOME_DIR/tested" # (a failure is reported once; the night looks at everything again)
-  elif [ "$(date +%H)" -ge 2 ] && [ "$(date +%H)" -lt 6 ] && [ "$(cat "$HOME_DIR/night" 2>/dev/null)" != "$tree" ]; then
-    echo "$tree" > "$HOME_DIR/night"
-    if run_all > "$log" 2>&1; then failed=passed; else failed="FAILED: $(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | head -20 | tr '\n' ' ')"; fi
+  # Everything: the first look after two in the morning (a Mac that slept: when it wakes), once a day at most, if main moved.
+  elif [ "$(date +%H)" -ge 2 ] && [ "$(cat "$HOME_DIR/night-day" 2>/dev/null)" != "$today" ] && [ "$(cat "$HOME_DIR/night" 2>/dev/null)" != "$tree" ]; then
+    echo "$tree" > "$HOME_DIR/night"; echo "$today" > "$HOME_DIR/night-day"
+    if run_all > "$log" 2>&1; then failed=passed; else failed=$(outcome "$log"); fi
     report "${head:0:9}" "everything" "$failed"
     [ "$failed" = passed ] || cp "$log" "$HOME_DIR/failed-$today.log"
   fi
