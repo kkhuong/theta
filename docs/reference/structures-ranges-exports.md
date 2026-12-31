@@ -203,7 +203,7 @@ holds
 - `settings.json`: the settings of the save file, as Gson writes them again (every number keeps
   its spelling; members that are null are left out);
 - `equity.json`, unless the hand is chip EV: `equityUnit` (`TABLE_EQUITY_PERCENT`, or
-  `REGULAR_PRIZE_PERCENT` with `--display regular_prizes`; HRC, and HRC mode, always write table
+  `REGULAR_PRIZE_PERCENT` with `--display regular_prizes`; HRC always writes table
   equity, also when HRC's display is set to percent of the prizes), `conversionFactors` (`toUSD`,
   `toRegularPrizePercent`, single-precision numbers), `preHandEquity` and `bubbleFactors`
   (three decimals);
@@ -215,7 +215,7 @@ holds
   `weight` (how often the player gets here with it, four decimals), `played` (frequency of each
   action) and `evs` (EV of each action relative to the first, five decimals, in big blinds for
   chip EV and otherwise in the unit of `equityUnit`; `null` for a hand that never gets to the
-  decision, which HRC and HRC mode write as 0).
+  decision, which HRC writes as 0).
 
 Options, all HRC's dialog's:
 
@@ -234,8 +234,7 @@ Options, all HRC's dialog's:
 - Only decisions before the flop are walked, as in HRC, except in a postflop calculation, where
   the walk goes down to the last street of its board (`--board` may add the turn or river).
   A decision after the flop of a whole hand can be exported with `selected` and `--board`
-  (without the board cards of its street it is an error; HRC writes a file holding `null`, and
-  so does HRC mode):
+  (without the board cards of its street it is an error; HRC writes a file holding `null`):
   its hands are the combos the board leaves, with the range that reaches the decision
   (`ReachRanges`) and the strategy and EVs of each combo's bucket.
 - Without `--out` the operation returns the files' texts.
@@ -258,7 +257,7 @@ but `path` and `board`) exports the hand just solved, as HRC's dialog does on a
 decision is before the flop. One thing differs from a Monte Carlo hand and is HRC's: `evs` are
 the EVs of the actions themselves (of the nodes they lead to), not differences to the first
 action, so the fold has the value of the stack it leaves. A hand class that never gets to the
-decision has no EV, which is written as `null` (HRC, and HRC mode: 0).
+decision has no EV, which is written as `null` (HRC: 0).
 
 **How it is checked.** `re/harness/compare_json_export.py`: the port solves and saves hands,
 HRC's own classes load each file (`run_export.sh`, `ExportHarness.java`) and give the bubble

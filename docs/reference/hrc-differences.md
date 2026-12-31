@@ -281,7 +281,7 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
 - **Export.** For a hand of the enumerated engine the first action of a decision cannot be
   exported: HRC gives such a range no EVs (`NashActionRange.m221_a`), and both of its exports
   then fail with a `NullPointerException` (run on such a range: `ExportHarness`,
-  `{"op":"firstaction"}`). The port returns an error. The page's title is escaped (HRC puts it in as typed; HRC mode does too).
+  `{"op":"firstaction"}`). The port returns an error.
 - **Export of a decision after the flop** (Monte Carlo hands) is the port's own, per combo on
   the board, see "Structures, ranges and exports". HRC's export writes the first 169 buckets of
   such a node under the names of the 169 hand classes, or fails if the node has fewer; that is
@@ -535,7 +535,7 @@ postflop calculation the port made with it.
   that never gets to a decision are written as 0 (`Math.round` of not-a-number), like a hand
   whose actions are worth the same; the EVs are in percent of the table's equity even when HRC
   displays percent of the prizes; a decision after the flop selected without board cards for its
-  street becomes a file containing `null`. Now: `null`; the unit asked for (`display`:
+  street becomes a file containing `null`. Theta: `null`; the unit asked for (`display`:
   `table_equity` or `regular_prizes`, named in `equityUnit` as `TABLE_EQUITY_PERCENT` or
   `REGULAR_PRIZE_PERCENT`); an error that names the decision and asks for the board.
 - **Bunching** (`mc/bunching.rs`, `bunching_fixed.rs`). HRC: the sample counter ends one above the
@@ -544,20 +544,22 @@ postflop calculation the port made with it.
   counts the samples; every player is dealt a hand at the start of each sample, so the panel's
   unknown cards are the deck left after all hands are dealt (`52 - 2 x players` at every row)
   and its ranks count that deck, conditioned on the actions so far.
-- **Structure and folder names** (`structure.rs`, `library_fixed.rs`). HRC: `sanitizeName` turns
+- **Structure and folder names** (`structure.rs`, tests `structures.rs`). HRC: `sanitizeName` turns
   `$`, `€`, `£` into `USD`, `EUR`, `GBP` and means to drop every character outside letters,
   digits and `_+- ()[]&%;:`, but its pattern has a stray `]`: only such a character directly
-  followed by `]` is dropped, with the `]`s (`"a.]]b"` becomes `"ab"`, `"<b>"` stays). Now: a
+  followed by `]` is dropped, with the `]`s (`"a.]]b"` becomes `"ab"`, `"<b>"` stays). Theta: a
   name that is set (new, renamed, imported) keeps exactly the characters of that set; a stored
   name is shown with only the currency signs spelled out, since HRC's own structures have names
   such as `60/40` that the full cleaning would turn into `6040`.
 - **A knockout structure without a bounty** (`"bounty": null`). HRC: described as
-  `nu$ bounty (KO)` (Java prints `null` through `%.2f` cut to two characters). Now:
+  `nu$ bounty (KO)` (Java prints `null` through `%.2f` cut to two characters). Theta:
   `KO, bounty not set`.
 - **`DecimalFormat` on 0.0005** (`jfmt.rs`). HRC: a number below 0.001 whose shortest form is a
   single 5 just past the last digit kept is rounded down by the JDK as if it were an exact tie
-  (0.0005 to three places is `0.000`, though the double is above 0.0005). Now: rounded on its
+  (0.0005 to three places is `0.000`, though the double is above 0.0005). Theta: rounded on its
   exact value (`0.001`), like every other number.
+- **Titles of exported tables** (`export.rs`). HRC puts a page's title in as typed, so `<20bb & 3-bet` breaks it. Theta
+  escapes it.
 - **Tracker import** (theta-history's `tracker.rs`, tests `tracker.rs`). HRC: for PT4 the query already
   adds the time offset to the tournament's start and end and HRC adds it a second time; for HEM2
   a hand is logged once per parser that fails, also when a later parser reads it; the import dies on a hand without a
@@ -574,7 +576,7 @@ postflop calculation the port made with it.
   is still nothing. Either way `range_warnings` says what was read as nothing.
 - **`AK-A8` in a range** (`range.rs`, 2026-12-24). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Now it is both,
   as Pio reads it (theta's 2-way postflop ranges did already; a nodelock written so left those hands out). `AK@25` is a quarter of both.
-- **Libraries** (`organize.rs`, `gui/library.rs`, `organize_fixed.rs`). HRC: "Import Ranges"
+- **Libraries** (`organize.rs`, `gui/library.rs`, tests `organize.rs`). HRC: "Import Ranges"
   means to call a nameless folder "Imported" but compares the name with `==` (never true), and
   its message speaks of "Custom/Imported" whatever the folder is called; "Import Structures"
   does not go back to the library's root between the files of one dialog, so once a folder
@@ -583,7 +585,7 @@ postflop calculation the port made with it.
   (inside the folder's copy and by itself); moves go through the copy constructors, so a moved
   ranges folder loses its ranges without text and a moved structure has its name cleaned;
   "New Category" with a structure selected looks for the structure among the folders (`indexOf`
-  gives -1, plus one) and puts the folder first in the structure's folder. Now: a folder without
+  gives -1, plus one) and puts the folder first in the structure's folder. Theta: a folder without
   a name or with an empty one is called "Imported" and the message names the folder it went
   into; every file of a structure import starts from the root; a node inside a selected folder
   moves with that folder only; moves keep the nodes as they are; "New Category" with a
