@@ -10,26 +10,81 @@
 //! with its nodelocks. With "trust the read" the two sides are the hero and the villain, the villain being his read and his free play weighed by the trust: the hero could still
 //! gain -> the villain's side is the weaker one, and the other way round.
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// The seats of a spot's two players, OOP and IP.
 pub type Seats = Option<[String; 2]>;
 
-/// Puts `worst_gain` and `weaker_side` into `out`. `gain`: OOP's and IP's, the two whose average is the exploitability in `out`; `scale`: what the pot is worth in that unit.
-/// Both null where a gain is not a number.
-pub fn put(out: &mut Value, gain: [f64; 2], scale: f64, seats: &Seats) {
-    (out["worst_gain"], out["weaker_side"]) = (Value::Null, Value::Null);
-    if !gain.iter().all(|x| x.is_finite()) {
-        return;
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Who {
+    Oop,
+    Ip,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Worst {
+    pub player: Who,
+    pub gain: f64,
+    pub gain_pct: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Weaker {
+    pub player: Who,
+    pub gain_pct: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<String>,
+}
+
+/// Both null where a gain is not a number, and in an answer from before 2026-12-25.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct Sides {
+    pub worst_gain: Option<Worst>,
+    pub weaker_side: Option<Weaker>,
+}
+
+impl Sides {
+    /// `gain`: OOP's and IP's, the two whose average is the exploitability; `scale`: what the pot is worth in that unit.
+    pub fn of(gain: [f64; 2], scale: f64, seats: &Seats) -> Sides {
+        if !gain.iter().all(|x| x.is_finite()) {
+            return Sides::default();
+        }
+        let p = usize::from(gain[1] > gain[0]);
+        // (A gain is never below 0; rounding can put it there.)
+        let g = gain[p].max(0.0);
+        let (gain_pct, players) = (g / scale * 100.0, [Who::Oop, Who::Ip]);
+        let seat = |p: usize| seats.as_ref().map(|s| s[p].clone());
+        Sides { worst_gain: Some(Worst { player: players[p], gain: g, gain_pct, seat: seat(p) }), weaker_side: Some(Weaker { player: players[1 - p], gain_pct, seat: seat(1 - p) }) }
     }
-    let p = usize::from(gain[1] > gain[0]);
-    // (A gain is never below 0; rounding can put it there.)
-    let g = gain[p].max(0.0);
-    let pct = g / scale * 100.0;
-    out["worst_gain"] = json!({"player": (["oop", "ip"][p]), "gain": g, "gain_pct": pct});
-    out["weaker_side"] = json!({"player": (["oop", "ip"][1 - p]), "gain_pct": pct});
-    if let Some(s) = seats {
-        (out["worst_gain"]["seat"], out["weaker_side"]["seat"]) = (json!(s[p]), json!(s[1 - p]));
+
+    /// Both into the answer `out`.
+    pub fn put(&self, out: &mut Value) {
+        out["worst_gain"] = json!(self.worst_gain);
+        out["weaker_side"] = json!(self.weaker_side);
+    }
+
+    /// "weaker side: BB, 0.55%" behind the average `mean` (%), `digits` as that number is shown. None where both sides are as exact to those digits.
+    /// **The one place of the words** (the app's: `weakerSide` in web/app/js/problem.js).
+    pub fn words(&self, mean: f64, digits: usize) -> Option<String> {
+        let side = self.weaker_side.as_ref().filter(|s| s.gain_pct.is_finite())?;
+        let who = side.seat.as_deref().unwrap_or(match side.player {
+            Who::Ip => "in position",
+            Who::Oop => "out of position",
+        });
+        let shown = |x: f64| format!("{x:.digits$}");
+        let pct = shown(side.gain_pct);
+        (!mean.is_finite() || shown(mean) != pct).then(|| format!("weaker side: {who}, {pct}%"))
+    }
+
+    /// The same in brackets behind the average, or nothing: " (weaker side: BB, 0.55%)".
+    pub fn beside(&self, mean: f64, digits: usize) -> String {
+        self.words(mean, digits).map_or(String::new(), |w| format!(" ({w})"))
     }
 }
 
@@ -47,55 +102,49 @@ pub fn one_strategy(ev: [f64; 2], best: [f64; 2], gain: [f64; 2], depth: f64) ->
     )))
 }
 
-/// The same two of `from` into `out`.
-pub fn copy(out: &mut Value, from: &Value) {
-    for k in ["worst_gain", "weaker_side"] {
-        out[k] = from[k].clone();
+/// How exact one flop of a report is.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LeastExact {
+    pub flop: Value,
+    pub exploitability_pct: Option<f64>,
+    #[serde(flatten)]
+    pub sides: Sides,
+    /// The numbers are of the solve against a player model.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub against_model: bool,
+}
+
+/// The least exact flop of a report, by the larger gain. Against a player model the answer is the solve against it, so its numbers are meant, not the
+/// row's own from before the model.
+pub fn least_exact(rows: &[Value]) -> Option<LeastExact> {
+    #[derive(Deserialize)]
+    struct Row {
+        flop: Value,
+        exploitability_pct: Option<f64>,
+        worst_gain: Option<Worst>,
+        weaker_side: Option<Weaker>,
+        villain_model: Option<Against>,
     }
-}
-
-/// "weaker side: BB, 0.55%" for an answer `v` with its `exploitability_pct`, `digits` as that number is shown. None for an answer from before 2026-12-25, and where both
-/// sides are as exact to those digits. **The one place of the words** (the app's: `weakerSide` in web/app/js/problem.js).
-pub fn words(v: &Value, digits: usize) -> Option<String> {
-    let side = &v["weaker_side"];
-    let who = match side["seat"].as_str() {
-        Some(seat) => seat,
-        None if side["player"].as_str()? == "ip" => "in position",
-        None => "out of position",
-    };
-    let shown = |x: f64| format!("{x:.digits$}");
-    let pct = shown(side["gain_pct"].as_f64()?);
-    (v["exploitability_pct"].as_f64().map(shown).as_ref() != Some(&pct))
-        .then(|| format!("weaker side: {who}, {pct}%"))
-}
-
-/// The same in brackets behind the average, or nothing: " (weaker side: BB, 0.55%)".
-pub fn beside(v: &Value, digits: usize) -> String {
-    words(v, digits).map_or(String::new(), |w| format!(" ({w})"))
-}
-
-/// The least exact flop of a report, by the larger gain: `{flop, exploitability_pct, worst_gain, weaker_side}`. Against a player model the answer is the solve against it, so
-/// its numbers are meant (`against_model`), not the row's own from before the model.
-pub fn least_exact(rows: &[Value]) -> Value {
+    #[derive(Deserialize)]
+    struct Against {
+        solved_again: Option<Again>,
+    }
+    #[derive(Deserialize)]
+    struct Again {
+        exploitability_pct: Option<f64>,
+        worst_gain: Option<Worst>,
+        weaker_side: Option<Weaker>,
+    }
     let of = |r: &Value| {
-        let again = &r["villain_model"]["solved_again"];
-        let model = again["worst_gain"].is_object();
-        let from = if model { again } else { r };
-        let mut v = json!({"flop": r["flop"], "exploitability_pct": from["exploitability_pct"]});
-        copy(&mut v, from);
-        if model {
-            v["against_model"] = json!(true);
-        }
-        v
+        let r = Row::deserialize(r).ok()?;
+        let again = r.villain_model.and_then(|m| m.solved_again).filter(|a| a.worst_gain.is_some());
+        let against_model = again.is_some();
+        let own = Again { exploitability_pct: r.exploitability_pct, worst_gain: r.worst_gain, weaker_side: r.weaker_side };
+        let Again { exploitability_pct, worst_gain, weaker_side } = again.unwrap_or(own);
+        let gain = worst_gain.as_ref()?.gain_pct;
+        Some((gain, LeastExact { flop: r.flop, exploitability_pct, sides: Sides { worst_gain, weaker_side }, against_model }))
     };
-    let pct = |v: &Value| {
-        v["worst_gain"]["gain_pct"]
-            .as_f64()
-            .filter(|x| x.is_finite())
-    };
-    let all = rows.iter().map(of).filter(|v| pct(v).is_some());
-    all.max_by(|a, b| pct(a).partial_cmp(&pct(b)).expect("finite"))
-        .unwrap_or(Value::Null)
+    rows.iter().filter_map(of).filter(|x| x.0.is_finite()).max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
 }
 
 #[cfg(test)]
@@ -116,8 +165,12 @@ mod tests {
 
     fn answer(gain: [f64; 2], scale: f64, seats: Seats) -> Value {
         let mut v = json!({"exploitability_pct": (gain[0] + gain[1]) / 2.0 / scale * 100.0});
-        put(&mut v, gain, scale, &seats);
+        Sides::of(gain, scale, &seats).put(&mut v);
         v
+    }
+
+    fn words(v: &Value, digits: usize) -> Option<String> {
+        Sides::deserialize(v).unwrap().words(v["exploitability_pct"].as_f64().unwrap_or(f64::NAN), digits)
     }
 
     /// The owner's example: BTN, in position, could still gain 0.55 %, so BB's strategy is the weaker side.
@@ -133,7 +186,7 @@ mod tests {
             (&v["worst_gain"]["player"], &v["weaker_side"]["player"]),
             (&json!("ip"), &json!("oop"))
         );
-        assert_eq!(beside(&v, 2), " (weaker side: BB, 0.55%)");
+        assert_eq!(words(&v, 2).unwrap(), "weaker side: BB, 0.55%");
         // Without seats, and the other way round.
         assert_eq!(
             words(&answer([1.1, 0.1], 200.0, None), 3).unwrap(),
@@ -159,10 +212,9 @@ mod tests {
         assert_eq!(
             (
                 words(&answer([f64::NAN, 1.0], 100.0, None), 2),
-                words(&Value::Null, 2),
                 words(&json!({"exploitability_pct": 0.3}), 2)
             ),
-            (None, None, None)
+            (None, None)
         );
     }
 
@@ -178,16 +230,16 @@ mod tests {
             row("b", [0.4, 0.2]),
             json!({"flop": "c"}),
         ];
-        let v = least_exact(&rows);
+        let v = json!(least_exact(&rows));
         assert_eq!(
             (&v["flop"], &v["weaker_side"]["player"]),
             (&json!("b"), &json!("ip"))
         );
-        assert_eq!(least_exact(&rows[2..]), Value::Null);
+        assert!(least_exact(&rows[2..]).is_none());
         // Against a model: the solve against it counts, whatever the one before it left open.
         let mut model = row("a", [0.9, 0.2]);
         model["villain_model"] = json!({"solved_again": answer([0.0, 0.1], 1.0, None)});
-        let v = least_exact(&[model]);
+        let v = json!(least_exact(&[model]));
         assert_eq!(
             (
                 &v["weaker_side"]["player"],

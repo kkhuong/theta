@@ -4,10 +4,11 @@
 
 use super::{get, results_json, run_solver, spot_results, Spot};
 use super::aim::{Again, Goal};
-use super::solving::Ran;
+use super::Run;
 use crate::models::resolve;
 use crate::Output;
 use serde::Deserialize;
+use theta_runtime::device::Wanted;
 use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -53,8 +54,8 @@ pub(super) fn opened(handle: &str, of_file: Option<&super::contents::PlayedAs>) 
 pub(super) struct Put {
     /// What was asked, with the user's own nodelocks and incentives.
     asked: Value,
-    /// The solve after it (null: none was asked), and the results it left: others mean that something ran since.
-    run: Value,
+    /// The solve after it (None: none was asked), and the results it left: others mean that something ran since.
+    run: Option<Run>,
     results: Value,
 }
 
@@ -111,12 +112,13 @@ struct Args {
 struct Done {
     handle: String,
     on: On,
-    /// Null: no solve was asked for.
-    run: Value,
+    /// None: no solve was asked for.
+    run: Option<Run>,
     results: Value,
+    sides: crate::worst_gain::Sides,
     exploitability_pct: Option<f64>,
-    /// The run without the model that was on before; null: there was none.
-    without: Value,
+    /// The run without the model that was on before; None: there was none.
+    without: Option<Run>,
     text: String,
 }
 
@@ -129,8 +131,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let Done { handle, on, run, results, without, text, .. } = put_on(a)?;
     let mut json = json!({"handle": handle, "model": on.chip, "run": run, "results": results});
-    if without.is_object() {
-        json["solved_without"] = without;
+    if without.is_some() {
+        json["solved_without"] = json!(without);
     }
     Ok(Output { json, text })
 }
@@ -193,37 +195,36 @@ fn put_on(a: Args) -> Result<Done, String> {
     let who = if p == 0 { "OOP" } else { "IP" };
     if let (Some(on), Some(put), None) = (models().peek(&handle), &spot.nodelocks.put, &spot.kept.stale) {
         if put.asked == asked && put.results == results_json(&spot) {
-            let ran = Option::<Ran>::deserialize(&put.run).map_err(|e| e.to_string())?;
-            let there = |r: Ran| r.exact_best_response == Some(true) || r.converged && r.target_exploitability_pct <= accuracy && a.accuracy_of.is_none();
-            let done = max_iterations == 0 || ran.is_some_and(there);
+            let there = |r: &Run| r.exact_best_response == Some(true) || r.converged && r.target_exploitability_pct <= accuracy && a.accuracy_of.is_none();
+            let done = max_iterations == 0 || put.run.as_ref().is_some_and(there);
             let mut run = put.run.clone();
             if done {
-                if run.is_object() {
-                    run["iterations"] = json!(0);
-                }
+                run.iter_mut().for_each(|r| r.iterations = 0);
             } else {
-                run = spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))?;
+                run = Some(spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))?);
                 let results = results_json(&spot);
                 spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
             }
             let mut text = format!("{who} plays as {} already: its decisions stay as they are{}", profile.name, if done { "" } else { "; solved again" });
             if !done {
-                crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
+                run.iter().flat_map(crate::accuracy::went_to).for_each(|l| text.push_str(&format!("\n{l}")));
             }
-            return Ok(Done { on, handle, run, results: results_json(&spot), exploitability_pct: pct_of(&spot), without: Value::Null, text });
+            return Ok(Done { on, handle, run, results: results_json(&spot), sides: spot.sides(), exploitability_pct: pct_of(&spot), without: None, text });
         }
     }
     // A model on the spot goes off and the spot is solved without it first: the strategies here answer that model, and its player's are
     // its own numbers. (What "off" does, so that a new number gives what "off" and then it would.)
-    let mut without = Value::Null;
+    let mut without = None;
     if let Some(old) = before {
         spot.engine.with_game(|g| unlock_model(g, old, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
         (spot.kept.model, spot.nodelocks.put) = (None, None);
         // (Also where the new model is only to be nodelocked.)
         let first = Again { max: a.max_iterations.filter(|n| *n > 0), ..again };
-        without = spot.solve_again(first, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
-        if Ran::of(&without)?.cancelled {
+        let run = spot.solve_again(first, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
+        let cancelled = run.cancelled;
+        without = Some(run);
+        if cancelled {
             return Err("cancelled: the model that was on is off, the new one is not on".into());
         }
     }
@@ -242,7 +243,7 @@ fn put_on(a: Args) -> Result<Done, String> {
     let on = On { player: p, chip: json!(info), size_warning: info.size_warning.clone() };
     models().insert(handle.clone(), on.clone(), 0);
     spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: super::ladder_record::Side::of(p), fit: how, name: crate::models::name_in_a_file(&json!(profile.name)) });
-    let run = if max_iterations > 0 { spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))? } else { Value::Null };
+    let run = if max_iterations > 0 { Some(spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))?) } else { None };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });
     let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile.name, locked, free,
@@ -250,17 +251,17 @@ fn put_on(a: Args) -> Result<Done, String> {
     for w in [&info.warning, &info.size_warning, &info.over_100].into_iter().flatten() {
         text.push_str(&format!("\nwarning: {w}"));
     }
-    crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
+    run.iter().flat_map(crate::accuracy::went_to).for_each(|l| text.push_str(&format!("\n{l}")));
     if let Some(n) = &info.never_folds {
         text.push_str(&format!("\nwarning: {} decision(s) fold less than the model's number, at worst {:.1} % of {:.1} % ({}): {NEVER_FOLDS}", n.decisions, n.reached * 100.0, n.asked * 100.0, n.at));
     }
-    if without.is_object() {
+    if let Some(run) = &without {
         text.push_str("\nthe model that was on went off first, and the spot was solved without it");
-        if !Ran::of(&without)?.converged {
+        if !run.converged {
             text.push_str(" (stopped before its accuracy: the new model is fitted on that)");
         }
     }
-    Ok(Done { handle, on, run, results: results_json(&spot), exploitability_pct: pct_of(&spot), without, text })
+    Ok(Done { handle, on, run, results: results_json(&spot), sides: spot.sides(), exploitability_pct: pct_of(&spot), without, text })
 }
 
 /// None: not a number.
@@ -275,7 +276,7 @@ fn pct_of(spot: &Spot) -> Option<f64> {
 /// response. Elsewhere (a decision the model leaves free, a trusted read) it is solved again, the other player's
 /// regrets from nothing (GTOpen's cold-hero restart, `Game::restart_cold_hero`): from the equilibrium's regrets he
 /// needed 1.5-3x the iterations and stopped with his EV further from his answer (results/cold_hero_2026-12-22).
-fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, check_every: Option<u64>, handle: &str) -> Result<Value, String> {
+fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, check_every: Option<u64>, handle: &str) -> Result<Run, String> {
     let started = std::time::Instant::now();
     match spot.engine.with_game_on(spot.threads, |g| g.install_best_response(1 - p))? {
         Ok(()) => {
@@ -283,21 +284,20 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
             spot.last_iterate_note = None; // (the solve before it; this answer is exact)
             spot.kept.stale = None;
             spot.engine.release_pool();
-            let pct = spot.results.exploitability / spot.scale * 100.0;
-            Ok(json!({"iterations": 0, "total_iterations": spot.kept.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
-                      "target_exploitability_pct": accuracy, "accuracy_of": spot.stops_by(), "converged": spot.results.held(spot.stops_by()) <= accuracy.max(0.0) / 100.0 * spot.scale,
-                      "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
+            Ok(Run {
+                total_iterations: spot.kept.iterations, elapsed_ms: started.elapsed().as_millis() as u64, target_exploitability_pct: accuracy, accuracy_of: spot.stops_by(),
+                converged: spot.results.held(spot.stops_by()) <= accuracy.max(0.0) / 100.0 * spot.scale, exploitability_pct: Some(spot.exploitability_pct()),
+                device: Wanted::Cpu.name().into(), exact_best_response: Some(true), ..Run::default()
+            })
         }
         Err(why) => {
             super::may_solve_on(spot, max_iterations)?;
             spot.engine.with_game(|g| g.restart_cold_hero(1 - p))??;
             let mut run = run_solver(spot, accuracy, max_iterations, check_every, Some(handle))?;
-            run["cold_restart"] = json!(true);
-            if let Some(w) = cold_restart_warning(&Ran::of(&run)?, 1 - p) {
-                run["cold_restart_warning"] = json!(w);
-            }
-            run["exact_best_response"] = json!(false);
-            run["exact_best_response_refused"] = json!(why);
+            run.cold_restart = Some(true);
+            run.cold_restart_warning = cold_restart_warning(&run, 1 - p);
+            run.exact_best_response = Some(false);
+            run.exact_best_response_refused = Some(why);
             Ok(run)
         }
     }
@@ -306,7 +306,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
 /// A re-solve after the cold restart that stopped before its accuracy (cancelled, or out of iterations): the hero's
 /// strategy is then that short re-solve from nothing, not the equilibrium he had nor his answer to the model yet; said
 /// so in the run (`cold_restart_warning`) rather than shown as an answer.
-pub(super) fn cold_restart_warning(run: &Ran, hero: usize) -> Option<String> {
+pub(super) fn cold_restart_warning(run: &Run, hero: usize) -> Option<String> {
     let finished = run.converged && !run.cancelled;
     let who = if hero == 0 { "OOP" } else { "IP" };
     (!finished).then(|| {
@@ -332,20 +332,20 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
         out["size_warning"] = json!(w);
     }
     // The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
-    let ran = Ran::of(&done.run)?;
+    let ran = done.run.ok_or("the solve against the model ran no iteration")?;
     // Rounded: an exact answer leaves float noise there.
     let pct = done.exploitability_pct.map(|x| (x * 1e4).round() / 1e4);
     let mut again = json!({"device": ran.device, "iterations": ran.iterations, "exploitability_pct": pct});
-    crate::worst_gain::copy(&mut again, &done.results);
+    done.sides.put(&mut again);
     again["exact_best_response"] = json!(ran.exact_best_response);
     again["note"] = match ran.exact_best_response {
         Some(true) => json!("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations"),
-        _ => json!(ran.device_note),
+        _ => json!(ran.device_note.flatten()),
     };
     out["solved_again"] = again;
     // The settled-root check of the solve again, when the spot has it on (crate::settle; the reports do).
     if let Some(st) = ran.settle {
-        out["settled"] = st.settled;
+        out["settled"] = json!(st.settled);
         out["settle_warning"] = json!(ran.settle_warning);
     }
     if let Some(trust) = said.trust.filter(|t| *t < 1.0) {
@@ -388,7 +388,7 @@ mod tests {
         assert!(refused(json!({"accuracy_of": "x"})).starts_with("accuracy_of is"));
         assert!(for_report("t-none", &json!({"model": "nit", "trst": 0.5}), 1.0, 10).unwrap_err().contains("unknown field `trst`"));
         assert_eq!(for_report("t-none", &json!({"player": "ip"}), 1.0, 10).unwrap_err(), "villain_model.model");
-        assert!(Ran::of(&json!({"iterations": 1})).is_err_and(|e| e.contains("missing field `converged`")));
+        assert!(Run::deserialize(&json!({"iterations": 1, "total_iterations": 1, "elapsed_ms": 1, "target_exploitability_pct": 1})).is_err_and(|e| e.to_string().contains("missing field `converged`")));
     }
 
     /// A model put on a spot, solved against (a second solve, or one walk) or not at all: the spot keeps no threads after.
@@ -428,7 +428,7 @@ mod tests {
             assert_eq!(r.get("cold_restart_warning").is_some(), short, "{handle}: {r}");
             crate::spots::close(&json!({"handle": handle})).unwrap();
         }
-        let ran = |converged: bool, cancelled: bool| Ran::of(&json!({"iterations": 7, "converged": converged, "cancelled": cancelled, "target_exploitability_pct": 0.5, "accuracy_of": "largest gain", "device": "cpu"})).unwrap();
+        let ran = |converged: bool, cancelled: bool| Run { iterations: 7, converged, cancelled, ..Run::default() };
         assert!(cold_restart_warning(&ran(false, true), 0).unwrap().contains("cancelled"));
         assert!(cold_restart_warning(&ran(true, false), 0).is_none());
     }

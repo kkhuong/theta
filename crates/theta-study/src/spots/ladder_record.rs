@@ -4,6 +4,7 @@
 use super::resolved::named;
 use serde::{de::Error as _, ser::Error as _, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
+use crate::worst_gain::{Weaker, Worst};
 use theta_postflop::ladder::Leak;
 use theta_runtime::gains::Rule;
 
@@ -197,32 +198,6 @@ pub(super) struct Run {
     pub cfr_variant: Option<theta_postflop::kernel::CfrVariant>,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Worst {
-    pub player: Who,
-    pub gain: f64,
-    pub gain_pct: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seat: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Weaker {
-    pub player: Who,
-    pub gain_pct: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seat: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum Who {
-    Oop,
-    Ip,
-}
-
 // ---------------------------------------------------------------- in a file
 
 pub fn serialize<S: Serializer>(list: &[Ladder], s: S) -> Result<S::Ok, S::Error> {
@@ -335,7 +310,7 @@ impl Ladder {
         }
         if self.accuracy > 0.0 && self.max_iterations > 0 {
             let short: Vec<String> = self.rows.iter().filter(|x| !x.run.converged).map(|x| format!("+{}", json!(x.points))).collect();
-            let run = json!({"target_exploitability_pct": self.accuracy, "accuracy_of": self.accuracy_of, "target_from": self.accuracy_from, "converged": short.is_empty(), "iterations": 1, "cancelled": self.cancelled});
+            let run = super::Run { target_exploitability_pct: self.accuracy, accuracy_of: self.accuracy_of, target_from: Some(self.accuracy_from.clone()), converged: short.is_empty(), iterations: 1, cancelled: self.cancelled, ..Default::default() };
             crate::accuracy::went_to(&run).into_iter().for_each(|l| s.push_str(&format!("{l}\n")));
             if !short.is_empty() {
                 s.push_str(&format!("(the steps {})\n", short.join(", ")));

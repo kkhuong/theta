@@ -121,6 +121,7 @@ fn a_solve_that_has_arrived_goes_no_further_than_its_first_look() {
     }
     let h = load(&json!({"file": path, "handle": "arrived-file"})).unwrap().json["handle"].as_str().unwrap().to_string();
     let run = run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.5, 100, None, None).unwrap();
+    let run = json!(run);
     assert_eq!((run["iterations"].as_u64(), run["total_iterations"].as_u64(), run["converged"].as_bool()), (Some(10), Some(done + 10), Some(true)), "{run}");
     for h in ["arrived", &h] {
         close(&json!({"handle": h})).unwrap();
@@ -207,6 +208,7 @@ fn a_solve_goes_on_after_every_change_as_the_same_iterations_do() {
             for n in [0u64, 35, 5] {
                 let what = format!("low_memory {low_memory}, {what}, {n} more");
                 let run = run_solver(&mut a, 0.0, n, Some(10), None).unwrap();
+                let run = json!(run);
                 let (mut left, threads) = (n, b.threads);
                 while left > 0 {
                     b.engine.fast_iterate(left.min(10), threads).unwrap();

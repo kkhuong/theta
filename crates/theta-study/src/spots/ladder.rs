@@ -263,7 +263,7 @@ struct Reading {
 
 fn read(spot: &mut Spot, path: &str, replies: &[(String, String)], street: &[(String, Vec<String>, usize)]) -> Result<Reading, String> {
     let gv = spot.results.ev;
-    let nev = read_node(spot, path, vec![], false)?.ev.map(|x| x.unwrap_or(f64::NAN));
+    let nev = read_node(spot, path, vec![], false)?.values.map(|v| v.ev.unwrap_or(f64::NAN));
     let node = played(&freqs(spot, path, false)?);
     let mut out = Vec::new();
     for (p, at) in replies {
@@ -519,7 +519,7 @@ fn run_steps(
             Some(c) => theta_runtime::control::under(c, || run_solver(copy, accuracy, max, None, None))?,
             None => run_solver(copy, accuracy, max, None, None)?,
         };
-        if run["iterations"].as_u64() > Some(0) {
+        if run.iterations > 0 {
             copy.aimed(accuracy, max, None, true);
         }
         let r = read(copy, path, replies, street)?;
@@ -532,20 +532,18 @@ fn run_steps(
             None
         };
         let since = |x: [f64; 2], y: [f64; 2]| [y[0] - x[0], y[1] - x[1]].into();
-        let mut gains = json!({});
-        crate::worst_gain::put(&mut gains, copy.results.gain, copy.scale, &super::bunching::two_seats(copy.kept.typed.as_deref()));
-        let (worst_gain, weaker_side) = (serde_json::from_value(gains["worst_gain"].take()), serde_json::from_value(gains["weaker_side"].take()));
+        let crate::worst_gain::Sides { worst_gain, weaker_side } = copy.sides();
         rows.push(Row {
             points: pts, applied: num(plan.applied), available: num(plan.available), node: r.node,
             game_value: r.game_value.into(), change: since(theory.game_value, r.game_value), node_ev: r.node_ev.into(), node_ev_change: since(theory.node_ev, r.node_ev),
             replies: r.replies, lines, file, why_less: None,
             run: Run {
-                iterations: run["iterations"].as_u64().unwrap_or(0), converged: run["converged"] == true, exploitability_pct: num(copy.results.exploitability / copy.scale * 100.0),
-                seconds: num(started.elapsed().as_secs_f64()), worst_gain: worst_gain.map_err(|e| e.to_string())?, weaker_side: weaker_side.map_err(|e| e.to_string())?,
-                cfr_variant: run["cfr_variant"].as_str().map(theta_postflop::kernel::CfrVariant::parse).transpose()?,
+                iterations: run.iterations, converged: run.converged, exploitability_pct: num(copy.results.exploitability / copy.scale * 100.0),
+                seconds: num(started.elapsed().as_secs_f64()), worst_gain, weaker_side,
+                cfr_variant: run.cfr_variant.as_deref().map(theta_postflop::kernel::CfrVariant::parse).transpose()?,
             },
         });
-        if run["cancelled"] == true {
+        if run.cancelled {
             return Ok((rows, true));
         }
     }

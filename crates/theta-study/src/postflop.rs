@@ -1474,7 +1474,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         None | Some("theta") => spot[Rule::KEY].clone(),
         Some(_) => json!(Rule::Average),
     };
-    out["least_exact"] = crate::worst_gain::least_exact(&rows);
+    out["least_exact"] = json!(crate::worst_gain::least_exact(&rows));
     let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
     if last > 0 {
         out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
@@ -1936,15 +1936,15 @@ fn report_text(v: &Value) -> String {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
     }
-    let least = &v["least_exact"];
-    if let (Some(flop), Some(pct)) = (least["flop"].as_str(), least["exploitability_pct"].as_f64()) {
-        let against = if least["against_model"] == true { " against the model" } else { "" };
-        let held = if v[Rule::KEY] == json!(Rule::Worst) { least["worst_gain"]["gain_pct"].as_f64().unwrap_or(pct) } else { pct };
+    let (least, rule) = (Option::<crate::worst_gain::LeastExact>::deserialize(&v["least_exact"]).ok().flatten(), Rule::named(v).ok().flatten());
+    if let Some((pct, least)) = least.and_then(|l| Some((l.exploitability_pct?, l))) {
+        let (against, flop) = (if least.against_model { " against the model" } else { "" }, least.flop.as_str().unwrap_or(""));
+        let held = least.sides.worst_gain.as_ref().filter(|_| rule == Some(Rule::Worst)).map_or(pct, |g| g.gain_pct);
         let above = match v["spot"]["accuracy"].as_f64().filter(|t| *t > 0.0 && held > *t) {
-            Some(target) => format!(", above the target {target} %{}", crate::accuracy::words(&v[Rule::KEY])),
+            Some(target) => format!(", above the target {target} %{}", rule.map_or("", crate::accuracy::words)),
             None => String::new(),
         };
-        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot on average{}{}\n", crate::worst_gain::beside(least, 2), above));
+        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot on average{}{}\n", least.sides.beside(pct, 2), above));
     }
     let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
     if !kinds.is_empty() {

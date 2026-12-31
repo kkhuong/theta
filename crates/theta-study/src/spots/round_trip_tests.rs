@@ -73,7 +73,7 @@ fn a_file_too_large_for_the_memory_opens_smaller_or_says_so() {
     let limits = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let open = |storage: &str, averages: bool, limit: f64| {
         let mut a = request(storage, "reduced", "none", "cpu");
@@ -301,7 +301,7 @@ fn a_file_says_by_which_rule_it_stopped() {
     for (asked, algorithm, told) in [(Rule::Average, "theta", Rule::Average), (Rule::Worst, "theta", Rule::Worst), (Rule::Worst, "pio_cfr", Rule::Average)] {
         let a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10, "accuracy_of": asked, "algorithm": algorithm});
         let (mut spot, info) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
-        assert_eq!(info["run"]["accuracy_of"], json!(told), "{algorithm}");
+        assert_eq!(json!(info)["run"]["accuracy_of"], json!(told), "{algorithm}");
         save_spot(&mut spot, &file, false).unwrap();
         let meta = index();
         assert_eq!(meta["settings"]["target"]["accuracy_of"], json!(told), "{algorithm}");
@@ -311,13 +311,13 @@ fn a_file_says_by_which_rule_it_stopped() {
         }
         let mut open = load_spot(&file, false, false, None).unwrap();
         assert_eq!((open.stops_by(), notes::file_info(&open).unwrap()["accuracy_of"].clone()), (told, json!(told)));
-        let run = |s: &mut Spot| run_solver(s, 0.5, 10, None, None).unwrap()["accuracy_of"].clone();
-        assert_eq!(run(&mut open), json!(told), "goes on as before");
+        let run = |s: &mut Spot| run_solver(s, 0.5, 10, None, None).unwrap().accuracy_of;
+        assert_eq!(run(&mut open), told, "goes on as before");
         // The other rule by name, and the next file says that one.
         let other = if asked == Rule::Worst { Rule::Average } else { Rule::Worst };
         open.stop_by(Some(other));
         let now = if algorithm == "theta" { other } else { Rule::Average };
-        assert_eq!(run(&mut open), json!(now));
+        assert_eq!(run(&mut open), now);
         save_spot(&mut open, &file, false).unwrap();
         assert_eq!(index()["settings"]["target"]["accuracy_of"], json!(now));
         assert_eq!(index()["settings"]["spot"].get("accuracy_of"), None, "{algorithm}, solved on");
@@ -419,7 +419,7 @@ fn strategies_open_where_only_compact_fits() {
     let bytes = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let limit = (bytes("compact") + bytes("low_memory").min(bytes("16bit"))) / 2.0;
     for storage in STORAGES {
@@ -705,7 +705,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     let bytes = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let between = (bytes("f32") + bytes("16bit")) / 2.0;
     let handle = nodelocked("f32", "reduced", "cpu", &json!({"line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}}), 40);
@@ -1047,7 +1047,7 @@ fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
     let bytes = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let little = (bytes("compact") + bytes("16bit").min(bytes("low_memory"))) / 2.0;
     for storage in STORAGES {

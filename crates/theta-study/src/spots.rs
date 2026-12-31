@@ -76,6 +76,10 @@ use caps::{allin_commit, apply_caps};
 mod settled;
 use settled::{decision_frequencies, tracked_decisions};
 
+mod run;
+use run::{Estimate, GpuFailure, Info, Solved, Tree};
+pub use run::{Run, Simplified, StoppedBy};
+
 mod setup;
 pub use setup::model_lock_bytes;
 mod solving;
@@ -92,6 +96,7 @@ use device::{choose_device, Device, REQUIRED};
 pub use storage::{with_storage_for, After};
 pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
+use crate::worst_gain::Sides;
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
 use theta_preflop::evunits;
@@ -175,7 +180,7 @@ struct Spot {
     /// The full solve whose strategies alone this is: not written over while they are all there is.
     study_of: Option<std::path::PathBuf>,
     /// The run of a file solved again on opening, for the answer.
-    run_on_opening: Option<Value>,
+    run_on_opening: Option<Run>,
 }
 
 impl Spot {
@@ -198,7 +203,7 @@ impl Spot {
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
 /// solve stopped in the chunk schedule, and the tree and estimate it reported.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct FastRun {
     /// The spec without the mode's own settings (mode, accuracy, time_limit), as a Default call's would be.
     question: Value,
@@ -206,10 +211,10 @@ struct FastRun {
     /// trust, more iterations or anything else since then makes it another game.
     state: u64,
     done: u64,
-    tree: Value,
-    estimate: Option<Value>,
+    tree: Tree,
+    estimate: Option<Estimate>,
     /// `run.bunching`: how the folded players counted, and what it warns of.
-    bunching: Value,
+    bunching: Option<bunching::argument::Used>,
 }
 
 /// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
@@ -458,10 +463,17 @@ fn check_range(range: &Value) -> Result<(), String> {
             let read = theta_preflop::range::parse_range(t, mode).filter(|_| theta_preflop::range_warn::unread(t, mode).is_none());
             if read.is_some_and(|r| r.iter().any(|w| *w > 0.0)) { Ok(()) } else { Err(e) }
         }),
-        Value::Object(m) if m.len() == 1 && m.contains_key("gtow") => theta_runtime::words::part::<crate::gtow::Source>(&m["gtow"]).map(drop),
-        Value::Object(m) if m.len() == 1 && m.contains_key("combos") => theta_runtime::words::part::<Vec<f64>>(&m["combos"]).map(drop),
-        _ => Err("a string, {\"gtow\": {..}} or {\"combos\": [1326 weights]}".into()),
+        _ => match the_one(range) {
+            Some(("gtow", v)) => theta_runtime::words::part::<crate::gtow::Source>(v).map(drop),
+            Some(("combos", v)) => theta_runtime::words::part::<Vec<f64>>(v).map(drop),
+            _ => Err("a string, {\"gtow\": {..}} or {\"combos\": [1326 weights]}".into()),
+        },
     }
+}
+
+/// The name and the value of an object that has one.
+fn the_one(v: &Value) -> Option<(&str, &Value)> {
+    v.as_object().filter(|m| m.len() == 1)?.iter().next().map(|(k, v)| (k.as_str(), v))
 }
 
 /// Sets a player's range: Pio syntax ("AA,KK:0.5,AhKh", or 1326 weights) first, then HRC's
@@ -469,14 +481,16 @@ fn check_range(range: &Value) -> Result<(), String> {
 /// A range as postflop_solve takes it: text, or `{"gtow": {...}}` (GTO Wizard: text, combos or a
 /// saved tree), or `{"combos": [1326 weights]}` in theta's (= Pio's) combo order.
 fn set_range(e: &mut Engine, who: &str, range: &Value) -> Result<(), String> {
-    let weights: Option<Vec<f64>> = match range {
-        Value::String(t) => return set_range_text(e, who, t),
-        Value::Object(m) if m.len() == 1 && m.contains_key("gtow") => {
-            let src: crate::gtow::Source = serde_json::from_value(m["gtow"].clone()).map_err(|err| format!("{who} range gtow: {err}"))?;
+    if let Value::String(t) = range {
+        return set_range_text(e, who, t);
+    }
+    let weights: Option<Vec<f64>> = match the_one(range) {
+        Some(("gtow", v)) => {
+            let src: crate::gtow::Source = serde_json::from_value(v.clone()).map_err(|err| format!("{who} range gtow: {err}"))?;
             Some(crate::gtow::weights(&src)?)
         }
-        Value::Object(m) if m.len() == 1 && m.contains_key("combos") => {
-            Some(serde_json::from_value(m["combos"].clone()).map_err(|err| format!("{who} range combos: {err}"))?)
+        Some(("combos", v)) => {
+            Some(serde_json::from_value(v.clone()).map_err(|err| format!("{who} range combos: {err}"))?)
         }
         _ => None,
     };
@@ -1012,7 +1026,7 @@ fn read_inputs(e: &mut Engine, a: &SolveArgs, fast: bool, seated: Option<&icm::S
 }
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
-fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
+fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Info), String> {
     check_amounts(a)?;
     let fast = a.thetas();
     // A file's spot is built from what the file has; a call's is filled in first (`resolved::of`), and built from that all the same.
@@ -1205,55 +1219,44 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let max_iterations = a.max_iterations.unwrap_or(crate::mode::default_max_iterations(crate::mode::board_cards(&a.board)));
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
     let est_seconds = cost.seconds + seconds_per_iteration * iterations as f64;
-    let mut estimate = json!({
-        "memory_bytes": need_bytes, "memory_bytes_compressed": if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed },
-        "isomorphic": isomorphic, "memory_bytes_full_tree": est.bytes_uncompressed, "low_memory": low_memory,
-        "available_memory": available_mb.map(|m| (m * 1048576.0) as u64), "ram_bytes": est.ram_bytes,
-        "memory_limit": if limit_mb.is_finite() { json!((limit_mb * 1e6) as u64) } else { Value::Null },
-        "fits_in_memory": need_mb <= limit_mb, "threads": est.threads,
-        "nodes": nodes, "hands": est.hands,
-        "seconds_per_iteration": seconds_per_iteration, "est_iterations": iterations,
-        "est_seconds": est_seconds, "est_seconds_range": [est_seconds * 0.5, est_seconds * 1.5],
-        "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the \
+    let mut parts = storage::parts(count_of(compact), est.hands, board_len, est.threads, storage, levers, low_memory, lock_bytes);
+    if bunching.is_some() {
+        parts["bunching"] = json!(cost.held);
+    }
+    let mut estimate = Estimate {
+        memory_bytes: need_bytes, memory_bytes_compressed: if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed },
+        isomorphic, memory_bytes_full_tree: est.bytes_uncompressed, low_memory,
+        available_memory: available_mb.map(|m| (m * 1048576.0) as u64), ram_bytes: est.ram_bytes,
+        memory_limit: limit_mb.is_finite().then_some((limit_mb * 1e6) as u64),
+        fits_in_memory: need_mb <= limit_mb, threads: est.threads, nodes, hands: est.hands,
+        seconds_per_iteration, est_iterations: iterations, est_seconds, est_seconds_range: [est_seconds * 0.5, est_seconds * 1.5],
+        storage: storage.name().into(), storage_reason: storage_reason.to_string(), memory_parts: parts,
+        // Where there is a GPU: the number its run is held to the limit by (`device`'s refusal names the same one).
+        gpu: chosen.as_ref().ok().and_then(|c| c.3.estimate(cost.held, limit_mb)),
+        memory_bytes_compact: compact.then_some(need_bytes), compact_levers: compact.then(|| levers.name().to_string()), compact_levers_reason: compact.then(|| levers_reason.to_string()),
+        speed_scale, bunching: Value::Null, cannot_run: None, device: None,
+        method: "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the \
                    storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, \
                    only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata \
                    (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + \
                    13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
-                   +-50% on time, more on a loaded machine",
-    });
-    estimate["storage"] = json!(storage.name());
-    estimate["storage_reason"] = json!(storage_reason);
-    estimate["memory_parts"] = storage::parts(count_of(compact), est.hands, board_len, est.threads, storage, levers, low_memory, lock_bytes);
-    if bunching.is_some() {
-        estimate["memory_parts"]["bunching"] = json!(cost.held);
-    }
-    // Where there is a GPU: the number its run is held to the limit by (`device`'s refusal names the same one).
-    if let Some(gpu) = chosen.as_ref().ok().and_then(|c| c.3.estimate(cost.held, limit_mb)) {
-        estimate["gpu"] = gpu;
-    }
-    if compact {
-        estimate["memory_bytes_compact"] = json!(need_bytes);
-        estimate["compact_levers"] = json!(levers.name());
-        estimate["compact_levers_reason"] = json!(levers_reason);
-    }
+                   +-50% on time, more on a loaded machine".into(),
+    };
     if let Some(x) = speed_scale {
-        estimate["speed_scale"] = json!(x);
-        estimate["method"] = json!(format!("{} Time scaled by {x:.2}: this machine's measured speed (theta tune).", estimate["method"].as_str().unwrap_or("")));
+        estimate.method.push_str(&format!(" Time scaled by {x:.2}: this machine's measured speed (theta tune)."));
     }
     if let Some(b) = bunching {
         let cards = board.split_whitespace().collect::<String>().len() / 2;
-        estimate["bunching"] = bunching::estimate(b, est.hands, cards)?;
+        estimate.bunching = bunching::estimate(b, est.hands, cards)?;
         if let Some(n) = narrow.as_ref().filter(|_| a.estimate_only) {
-            n.report(&mut estimate["bunching"]);
+            n.report(&mut estimate.bunching);
         }
     }
     if a.estimate_only {
-        if let Some(why) = cost.refused.or_else(|| (need_mb > limit_mb).then(|| format!("the solve needs about {need_mb:.0} MB, more than the memory limit {limit_mb:.0} MB"))) {
-            estimate["cannot_run"] = json!(why);
-        }
+        estimate.cannot_run = cost.refused.or_else(|| (need_mb > limit_mb).then(|| format!("the solve needs about {need_mb:.0} MB, more than the memory limit {limit_mb:.0} MB")));
         let pace = pace::Pace::of(&RunLimits::default(), None, false)?;
-        return Ok((Spot::new(e, Kept::new(a, inputs, pace), board, a.pot, a.stack)?, json!({"estimate": estimate})));
+        return Ok((Spot::new(e, Kept::new(a, inputs, pace), board, a.pot, a.stack)?, Info::Counted { estimate: Box::new(estimate) }));
     }
     if let Some(why) = cost.refused {
         return Err(format!("bunching: {why}"));
@@ -1261,13 +1264,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if need_mb > hold_mb {
         return Err(said::memory(need_mb, hold_mb).text(format!(
             "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {hold_mb:.0} MB ({}; {storage_reason}{}); use fewer bet sizes, a lower cap, \
-             or set memory_mb. Estimate: {estimate}",
+             or set memory_mb. Estimate: {}",
             storage.name(),
             match available_mb {
                 Some(m) => format!("{m:.0} MB available"),
                 None => "available memory unknown".into(),
             },
-            if compact { format!("; compact levers {levers_reason}") } else { String::new() }
+            if compact { format!("; compact levers {levers_reason}") } else { String::new() },
+            json!(estimate)
         )));
     }
     if compact && a.save.as_deref().is_some_and(|p| !native_path(p)) {
@@ -1296,7 +1300,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
     }
     device.strict |= gpu_only;
-    estimate["device"] = json!(device.name());
+    estimate.device = Some(device.name().to_string());
     let _building = theta_runtime::control::building();
     // Low memory: no strategy sums are ever allocated.
     let built = if compact {
@@ -1318,7 +1322,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(p) = &payoffs {
         set_payoffs(&mut e, p)?;
     }
-    let weighed = bunching.map(|b| bunching::set(b, &a.board, &mut e, &mut estimate["bunching"])).transpose()?;
+    let weighed = bunching.map(|b| bunching::set(b, &a.board, &mut e, &mut estimate.bunching)).transpose()?;
     if compact_avg {
         e.enable_compact_sums()?;
     }
@@ -1336,37 +1340,30 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let mut spot = Spot { tree_stack: tree_stack(a), fast, threads, memory_mb: a.memory_mb, general, scale, device, payoffs, ..new };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
     // (`bunching.from_preflop`: the saved hand whose line the spot was made with.)
-    let hand = a.bunching.as_ref().map_or(Value::Null, |b| b["read_from"]["hand"].clone());
+    let hand = a.bunching.as_ref().map_or(Value::Null, bunching::from_hand);
     spot.engine.with_game(|g| g.notes.from_preflop = hand)?;
     if let Some(from) = a.again.as_ref().and_then(|x| x.lock().unwrap().take()) {
         resolve::put_back(&mut spot, from)?;
     }
     if a.build_only {
-        return Ok((spot, json!({"estimate": estimate})));
+        return Ok((spot, Info::Counted { estimate: Box::new(estimate) }));
     }
     let head_start = head_start::head_start(&spot, handle_hint);
     let limits = RunLimits { accuracy, max: max_iterations, time_limit, ..RunLimits::of(a) };
-    let mut used = bunching::used(weighed.as_ref(), &bunching::why_none(a.bunching.as_ref(), fast));
+    let mut used = bunching::of_run(weighed.as_ref(), &bunching::why_none(a.bunching.as_ref(), fast));
     if let Some(n) = &narrow {
-        n.report(&mut used);
+        used.doubt = n.doubt();
     }
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
-    let solved = run["iterations"].as_u64() > Some(0);
-    spot.aimed(accuracy, max_iterations, time_limit, solved);
-    run["bunching"] = used;
-    if !head_start.is_null() {
-        run["head_start"] = head_start;
-    }
-    let mut tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
-    if let Some(x) = a.caps.as_ref().and_then(CapsArgs::smallest_bet) {
-        tree.as_object_mut().unwrap().insert("smallest_bet".into(), json!(x));
-    }
+    spot.aimed(accuracy, max_iterations, time_limit, run.iterations > 0);
+    (run.bunching, run.head_start) = (Some(used), Some(head_start).filter(|h| !h.is_null()));
+    let tree = Tree { nodes, memory_mb, isomorphic: spot.engine.is_isomorphic().unwrap_or(false), smallest_bet: a.caps.as_ref().and_then(CapsArgs::smallest_bet) };
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
-    if quick && run.get("spike_guard").is_none() {
-        spot.fast_run = Some(FastRun { question: fast_question(a), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned(), bunching: run["bunching"].clone() });
+    if quick && run.spike_guard.is_none() {
+        spot.fast_run = Some(FastRun { question: fast_question(a), state: spot.engine.state()?, done: run.iterations, tree: tree.clone(), estimate: run.estimate.clone().flatten(), bunching: run.bunching.clone() });
     }
     let warnings = notes::warnings(&spot, a)?;
-    Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
+    Ok((spot, Info::Solved(Box::new(Solved { tree, run, warnings }))))
 }
 
 /// The stack the tree of `a` is built with.
@@ -1411,7 +1408,13 @@ fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
 pub fn with_cash(args: &Value) -> Result<Value, String> {
     let mut args = args.clone();
     min_bet::fill(&mut args)?;
-    if let Some(name) = args.get("cash").and_then(Value::as_str).map(String::from) {
+    #[derive(Deserialize)]
+    struct Preset {
+        cash: Option<String>,
+    }
+    // (What is no object is refused by the reader of the spot.)
+    let preset = args.is_object().then(|| crate::parse::<Preset>(&args)).transpose()?;
+    if let Some(name) = preset.and_then(|p| p.cash) {
         crate::cash::require(&name)?.apply_postflop(&mut args);
     }
     Ok(args)
@@ -1448,11 +1451,14 @@ impl SolveArgs {
     /// The settings as a call would give them, for an answer.
     fn said(&self) -> Value {
         let mut all = json!(self);
-        (all["device"], all["gpu_share"]) = (json!(self.device), json!(self.gpu_share));
-        let typed = |v: Option<&mut Value>| v.and_then(Value::as_object_mut).into_iter().for_each(|m| m.retain(|_, v| !v.is_null()));
-        typed(Some(&mut all));
-        typed(all.get_mut("seats"));
-        all
+        let typed = |mut v: Value| {
+            v.as_object_mut().into_iter().for_each(|m| m.retain(|_, v| !v.is_null()));
+            v
+        };
+        all["device"] = json!(self.device);
+        all["gpu_share"] = json!(self.gpu_share);
+        all["seats"] = typed(json!(self.seats));
+        typed(all)
     }
 
     /// What was typed, for a spot to keep: without where it is kept, how it is shown and what a file adds.
@@ -1538,7 +1544,7 @@ fn saved_meta(mut meta: Value) -> Value {
 
 /// Iterates until the number the spot stops by ([`Spot::stops_by`]) is at most `accuracy`% of the pot, `max` more iterations are
 /// done, or the operation is cancelled. Reports progress between chunks.
-fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>, handle: Option<&str>) -> Result<Value, String> {
+fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>, handle: Option<&str>) -> Result<Run, String> {
     // Looks and the spike guard as the spot's solve had them.
     let own = match &spot.kept.typed {
         Some(a) => RunLimits { check_every: check_every.or(a.check_every), ..RunLimits::of(a) },
@@ -1582,15 +1588,15 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
 /// time budget (the estimate is about 2x optimistic at 1-2 % of the pot, results/break_mode_2026-12-17), else
 /// the first of crate::mode::SIMPLIFY_LEVELS that does (the last one if none does). Returns the arguments to
 /// solve and what was simplified (null: nothing).
-fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Value), String> {
+fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Option<Simplified>), String> {
     if a.bets.is_none() && !a.thetas() {
-        return Ok((a.clone(), Value::Null));
+        return Ok((a.clone(), None));
     }
     let accuracy = a.accuracy.unwrap_or(crate::mode::FAST_ACCURACY_PCT);
     let budget = a.time_limit.unwrap_or(crate::mode::FAST_TIME_LIMIT_S);
     let full = estimated_seconds(a, accuracy)?;
     if budget <= 0.0 || full <= budget / 3.0 {
-        return Ok((a.clone(), Value::Null));
+        return Ok((a.clone(), None));
     }
     let cards = a.board.split_whitespace().collect::<String>().len() / 2;
     let streets = &STREETS[cards.clamp(3, 5) - 3..];
@@ -1607,16 +1613,15 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Value), String> {
         if text == "the same sizes" {
             continue;
         }
-        let info = json!({"level": i + 1, "bets": b.bets, "cap": b.cap, "text": text,
-                          "est_seconds_full": full, "est_seconds": secs});
+        let info = Simplified { level: i + 1, bets: json!(b.bets), cap: b.cap.unwrap_or(level.cap), text, est_seconds_full: full, est_seconds: secs };
         let fits = secs <= budget / 3.0;
-        last = Some((b, info));
+        last = Some((b, Some(info)));
         if fits {
             break;
         }
     }
     // No level makes the tree smaller: the call's own tree (the time limit stops it).
-    Ok(last.unwrap_or_else(|| (a.clone(), Value::Null)))
+    Ok(last.unwrap_or_else(|| (a.clone(), None)))
 }
 
 /// The memory a tree takes (`build_tree`) and what the machine has.
@@ -1625,7 +1630,7 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
     text.lines().find_map(|l| l.strip_prefix("Available Phys Memory:")).and_then(|v| v.trim().trim_end_matches("MB").trim().parse::<f64>().ok())
 }
 
-fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
+fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Estimate>) -> Result<Run, String> {
     let again = may_solve_on(spot, limits.max)?;
     if again {
         spot.engine.restart_solve()?;
@@ -1634,16 +1639,16 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     let (before, reduced) = (spot.kept.iterations, spot.engine.is_isomorphic().unwrap_or(false));
     let mut run = run_solver_guarded(spot, limits, handle, memory)?;
     if again {
-        run["solved_from_the_start"] = json!("the cached answer held the strategies only");
+        run.solved_from_the_start = Some("the cached answer held the strategies only".into());
     }
     if limits.max > 0 && spot.fast {
-        let from = if run["gpu_failure"].is_null() { before.min(spot.kept.iterations) } else { 0 };
+        let from = if run.gpu_failure.is_none() { before.min(spot.kept.iterations) } else { 0 };
         note_run(spot, &run, from, reduced);
     }
     Ok(run)
 }
 
-fn run_solver_guarded(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
+fn run_solver_guarded(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Estimate>) -> Result<Run, String> {
     let started = Instant::now();
     let run = match run_solver_loop(spot, limits, handle, memory.clone(), None) {
         Err(Stopped::GpuFailed(why)) => after_gpu_failure(spot, limits, handle, memory, started, why),
@@ -1654,7 +1659,7 @@ fn run_solver_guarded(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>,
     spot.engine.release_pool();
     // Iterations after a nodelock change: the strategies are the nodelocked spot's again (averages restart with it).
     // The run's own count: the engine's iteration goes back (restart_averaging) after a nodelock change.
-    if run.as_ref().is_ok_and(|r| r["iterations"].as_u64().is_some_and(|n| n > limits.start_at)) {
+    if run.as_ref().is_ok_and(|r| r.iterations > limits.start_at) {
         spot.kept.stale = None;
     }
     run
@@ -1675,7 +1680,7 @@ impl From<String> for Stopped {
 
 /// The GPU failed in a solve: the game starts again from scratch (never from rows it left half updated) and is solved
 /// on the CPU, the answer saying so; a device that was required (`gpu_only`, [`with_required_device`]) is an error.
-fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, started: Instant, why: String) -> Result<Value, String> {
+fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Estimate>, started: Instant, why: String) -> Result<Run, String> {
     let device = if spot.device.strict { "gpu_only" } else { spot.device.current().name() };
     spot.engine.restart_solve().map_err(|e| format!("the GPU failed during the solve ({why}); {e}"))?;
     spot.kept.iterations = 0;
@@ -1690,10 +1695,8 @@ fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, 
         Ok(run) => run,
         Err(Stopped::Error(e) | Stopped::GpuFailed(e)) => return Err(e),
     };
-    run["gpu_failure"] = json!({"device": device, "error": why, "lost_ms": lost.as_millis() as u64});
-    if let Some(t) = limits.time_limit {
-        run["time_limit_s"] = json!(t);
-    }
+    run.gpu_failure = Some(GpuFailure { device: device.into(), error: why, lost_ms: lost.as_millis() as u64 });
+    run.time_limit_s = limits.time_limit;
     Ok(run)
 }
 
@@ -1717,11 +1720,14 @@ impl Spot {
     fn exploitability_pct(&self) -> f64 {
         self.results.exploitability / self.scale * 100.0
     }
+
+    fn sides(&self) -> Sides {
+        Sides::of(self.results.gain, self.scale, &bunching::two_seats(self.kept.typed.as_deref()))
+    }
 }
 
 fn results_json(spot: &Spot) -> Value {
     let r = &spot.results;
-    let scale = spot.scale;
     let mut out = json!({
         "game_value": {"oop": r.ev[0], "ip": r.ev[1]},
         "best_response": {"oop": r.mes[0], "ip": r.mes[1]},
@@ -1734,7 +1740,7 @@ fn results_json(spot: &Spot) -> Value {
         "iterations": spot.kept.iterations,
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
     });
-    crate::worst_gain::put(&mut out, r.gain, scale, &bunching::two_seats(spot.kept.typed.as_deref()));
+    spot.sides().put(&mut out);
     if let Some(method) = spot.payoffs.as_ref().and_then(|p| p.icm_method()) {
         out["icm_method"] = json!(method);
     }
@@ -1763,39 +1769,30 @@ pub fn solve(args: &Value) -> Result<Output, String> {
         }
     }
     // Fast: a simpler tree where the full one would not reach the target in time.
-    let (a, simplified) = if is_fast(&a) && !a.estimate_only { fast_tree(&a)? } else { (a, Value::Null) };
-    let (mut spot, mut info) = build_and_solve(&a, Some(&handle))?;
+    let (a, simplified) = if is_fast(&a) && !a.estimate_only { fast_tree(&a)? } else { (a, None) };
+    let (mut spot, info) = build_and_solve(&a, Some(&handle))?;
     if a.estimate_only {
-        let e = &info["estimate"];
-        let mut text = format!(
-            "{} nodes, {:.0} MB ({:.0} MB compressed; limit {}), about {:.1} s ({:.1} to {:.1} s) for {} iterations on {} threads{}{}",
-            e["nodes"], e["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6, e["memory_bytes_compressed"].as_f64().unwrap_or(0.0) / 1e6,
-            e["memory_limit"].as_u64().map(|b| format!("{:.0} MB", b as f64 / 1e6)).unwrap_or("none".into()),
-            e["est_seconds"].as_f64().unwrap_or(0.0), e["est_seconds_range"][0].as_f64().unwrap_or(0.0),
-            e["est_seconds_range"][1].as_f64().unwrap_or(0.0), e["est_iterations"], e["threads"],
-            if e["fits_in_memory"] == false { " -- over the memory limit: a solve is refused" } else { "" },
-            match e["storage"].as_str() {
-                Some(st) if st != "f32" => format!("; storage {st} ({})", e["storage_reason"].as_str().unwrap_or("")),
-                _ => String::new(),
-            }
-        );
-        let mut json = json!({"estimate_only": true, "estimate": info["estimate"]});
+        let Info::Counted { estimate } = info else { return Err("the estimate is missing".into()) };
+        let mut text = estimate.text();
+        let mut json = json!({"estimate_only": true, "estimate": estimate});
         if let Some(w) = weight::asked_in_vain(&a) {
             text.push_str(&format!("\nwarning: {w}"));
             json["warnings"] = json!([w]);
         }
         return Ok(Output { json, text });
     }
-    if !simplified.is_null() {
-        info["run"]["simplified"] = simplified;
+    let mut solved = info.solved()?;
+    if simplified.is_some() {
+        solved.run.simplified = simplified;
         // A simpler tree is another question: a Default solve cannot continue it.
         spot.fast_run = None;
     }
-    finish_solve(spot, &a, handle, &info)
+    finish_solve(spot, &a, handle, solved)
 }
 
 /// The result of a solve (new or continued): saves where asked, reports the root, keeps the spot open.
-fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> Result<Output, String> {
+fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -> Result<Output, String> {
+    let Solved { tree, run, warnings } = solved;
     let mut saved = Value::Null;
     let mut save_error = None;
     if let Some(path) = &a.save {
@@ -1805,64 +1802,49 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
             Err(e) => save_error = Some(e),
         }
     }
-    let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
+    let root = read_node(&mut spot, "r:0", vec![], a.hands)?;
     let mut out = results_json(&spot);
     let m = out.as_object_mut().unwrap();
     m.insert("handle".into(), json!(handle));
     m.insert("pot".into(), json!(spot.pot));
     m.insert("stack".into(), json!(spot.stack));
     m.insert("board".into(), json!(spot.board));
-    m.insert("tree".into(), info["tree"].clone());
-    m.insert("run".into(), info["run"].clone());
-    let mut warnings = info["warnings"].as_array().cloned().unwrap_or_default();
-    if let Some(w) = info["run"]["device_warning"].as_str() {
-        warnings.push(json!(w));
-    }
-    if let Some(w) = info["run"]["bunching"]["warning"].as_str() {
-        warnings.push(json!(w));
-    }
-    if !warnings.is_empty() {
-        m.insert("warnings".into(), Value::Array(warnings));
+    m.insert("tree".into(), json!(tree));
+    m.insert("run".into(), json!(run));
+    let of_the_run = [run.device_warning.as_ref(), run.bunching.as_ref().and_then(|b| b.doubt.warning.as_ref())];
+    let all: Vec<&String> = warnings.iter().chain(of_the_run.into_iter().flatten()).collect();
+    if !all.is_empty() {
+        m.insert("warnings".into(), json!(all));
     }
     // The spike guard's flag (crate::spike_guard): the grace ran out with the last iterate still spiking.
-    if let Some(w) = info["run"].get("accuracy_warning").filter(|w| w.is_object()) {
-        m.insert("accuracy_warning".into(), w.clone());
+    if let Some(w) = &run.accuracy_warning {
+        m.insert("accuracy_warning".into(), json!(w));
     }
     // The settled-root check's flag (crate::settle): a limit stopped the solve with the first decisions still moving.
-    if let Some(w) = info["run"].get("settle_warning").filter(|w| w.is_object()) {
-        m.insert("settle_warning".into(), w.clone());
+    if let Some(w) = &run.settle_warning {
+        m.insert("settle_warning".into(), json!(w));
     }
 
     if !saved.is_null() {
         m.insert("saved".into(), saved);
     }
-    let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    let mut text = format!("{}\n\n{}", results_text(&spot, &handle), root.text);
     if let Some(x) = a.caps.as_ref().and_then(CapsArgs::smallest_bet) {
         text.push_str(&format!("\n{}", min_bet::in_words(x)));
     }
     // A storage other than f32 (spots::storage): which and why.
-    let est = &info["run"]["estimate"];
-    if let Some(st) = est["storage"].as_str().filter(|st| *st != "f32") {
-        text.push_str(&format!("\nstorage {st}: {}", est["storage_reason"].as_str().unwrap_or("")));
+    if let Some((est, st)) = run.estimate.iter().flatten().find_map(|e| Some((e, e.another_storage()?))) {
+        text.push_str(&format!("\nstorage {st}: {}", est.storage_reason));
     }
-    text.push_str(&bunching::run_text(&info["run"]["bunching"]));
-    if let Some(why) = crate::accuracy::not_reached(&info["run"]) {
-        text.push_str(&format!("\n{why}"));
-    }
-    if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
-        text.push_str(&format!("\n{line}"));
-    }
-    if let Some(line) = crate::settle::run_text(&info["run"]) {
-        text.push_str(&format!("\n{line}"));
-    }
-    for w in info["warnings"].as_array().into_iter().flatten() {
-        text.push_str(&format!("\nwarning: {}", w.as_str().unwrap_or("")));
-    }
+    text.push_str(&run.bunching.as_ref().map_or(String::new(), bunching::run_text));
+    let lines = [crate::accuracy::not_reached(&run), crate::spike_guard::run_text(&run), run.settle_warning.as_ref().map(|w| w.text())];
+    lines.iter().flatten().for_each(|line| text.push_str(&format!("\n{line}")));
+    warnings.iter().for_each(|w| text.push_str(&format!("\nwarning: {w}")));
     if let Some(e) = save_error {
         let then = format!("The solved spot is open as \"{handle}\": save it again (postflop_save)");
         text.push_str(&format!("\nwarning: {}", theta_runtime::unsaved::mark(m, &e, &then, |w| json!(w))));
     }
-    m.insert("root".into(), root);
+    m.insert("root".into(), root.json);
     register(Some(handle), spot);
     Ok(Output { json: out, text })
 }
@@ -1913,13 +1895,12 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
     spot.kept.target.pace = pace::Pace::of(&RunLimits::of(a), None, spot.last_iterate())?;
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
     spot.aimed(accuracy, limits.max, limits.time_limit, true);
-    run["continued_from"] = json!(b.done);
-    run["bunching"] = b.bunching;
+    (run.continued_from, run.bunching) = (Some(b.done), b.bunching);
     // (An ante the call does not say was told by a save since: the spot keeps it.)
     let told = spot.kept.typed.as_ref().map_or((None, None), |b| (b.ante, b.ante_type));
     spot.kept.typed = Some(Box::new(SolveArgs { ante: a.ante.or(told.0), ante_type: a.ante_type.or(told.1), ..*a.typed() }));
-    let info = json!({"tree": b.tree, "run": run, "warnings": notes::warnings(&spot, a)?});
-    finish_solve(spot, a, handle.to_string(), &info).map(Some)
+    let warnings = notes::warnings(&spot, a)?;
+    finish_solve(spot, a, handle.to_string(), Solved { tree: b.tree, run, warnings }).map(Some)
 }
 
 fn results_text(spot: &Spot, handle: &str) -> String {
@@ -1936,7 +1917,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
         if spot.general { "$" } else { "chips" },
         r.exploitability / spot.scale * 100.0,
         if spot.general { format!(", worth {:.3} $", spot.scale) } else { String::new() },
-        crate::worst_gain::words(&results_json(spot), 3).map_or(String::new(), |w| format!("; {w}")),
+        spot.sides().words(spot.exploitability_pct(), 3).map_or(String::new(), |w| format!("; {w}")),
         spot.kept.iterations
     ) + &spot.storage_note.as_ref().map_or(String::new(), |note| format!("\n{note}"))
 }
@@ -2104,7 +2085,17 @@ struct View {
     weight: Vec<f64>,
     hand_eqr: Vec<Option<f64>>,
     hand_chip_ev: Option<Vec<f64>>,
-    ev: Option<f64>,
+    combos: f64,
+    values: tp_eqr::Values,
+    /// In the order of the grid.
+    classes: Vec<(String, ClassValues)>,
+}
+
+struct ClassValues {
+    of: tp_eqr::Values,
+    combos: f64,
+    /// Under a payout model.
+    chip_ev: Option<f64>,
 }
 
 /// One player's range, EVs and equities at a node. `at`: at a decision, this player's EQR pot P
@@ -2161,16 +2152,15 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     for i in (0..NUM_COMBOS).filter(|&i| range[i] > 0.0) {
         by_class.entry(spot.classes[i].as_str()).or_default().push(i);
     }
-    let mut classes = Map::new();
+    let mut classes = vec![];
     for c in grid_classes().into_iter().filter(|_| per_class) {
         let Some(idx) = by_class.get(c.as_str()) else { continue };
-        let combos: f64 = idx.iter().map(|&i| range[i]).sum();
-        let cv = tp_eqr::values(&ev, &eqr_ev, &eq, &weight, idx.iter().copied(), invested, pot);
-        let cchip = chip.as_ref().map(|ch| mean(ch, &weight, idx).unwrap_or(f64::NAN));
-        classes.insert(c, values_json(&cv, cchip, Some(combos)));
+        classes.push((c, ClassValues {
+            of: tp_eqr::values(&ev, &eqr_ev, &eq, &weight, idx.iter().copied(), invested, pot), combos: idx.iter().map(|&i| range[i]).sum(),
+            chip_ev: chip.as_ref().map(|ch| mean(ch, &weight, idx).unwrap_or(f64::NAN)),
+        }));
     }
-    v["class_values"] = Value::Object(classes);
-    View { json: v, range, hand_ev, hand_eq, weight, hand_eqr, hand_chip_ev: chip, ev: range_values.ev.filter(|x| x.is_finite()) }
+    View { json: v, range, hand_ev, hand_eq, weight, hand_eqr, hand_chip_ev: chip, combos, values: range_values, classes }
 }
 
 /// The decision at `path`'s street (for theta_postflop::eqr::eqr_pot): what each player had put in
@@ -2199,12 +2189,12 @@ fn street_decisions(spot: &mut Spot, path: &str) -> Result<(f64, [f64; 2]), Stri
     Ok((start.unwrap_or(0.0), decided))
 }
 
-/// Everything about one node. `with_hands` adds every hand of the player to act.
+#[cfg(test)]
 fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<Value, String> {
     read_node(spot, path, labels, with_hands).map(|n| n.json)
 }
 
-/// [`node_report`], with what the program reads of it.
+/// Everything about one node, as an answer says it and as the program reads it. `with_hands` adds every hand of the player to act.
 fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<action::Node, String> {
     let kind = spot.node(path)?;
     // At a decision: each player's EQR pot P (GTO Wizard's, theta_postflop::eqr::eqr_pot: the
@@ -2223,8 +2213,14 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         _ => None,
     };
     let views = [0, 1].map(|who| player_view(spot, who, path, at.map(|(p, inv)| (p[who], inv[who])), with_hands || actor == Some(who)));
-    let mut node = action::Node { ev: [views[0].ev, views[1].ev], ..Default::default() };
-    let mut out = json!({"path": path, "line": labels, "ev_units": if spot.general { "payout" } else { "chips" }});
+    let mut node = action::Node { values: [views[0].values, views[1].values], ..Default::default() };
+    // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
+    let units = match (&spot.payoffs, &kind) {
+        (Some(pay), NodeKind::Decision { pot, invested, .. }) => IcmUnits::of(pay, spot.pot, pot + invested[0] + invested[1], *invested, node.values.map(|v| v.ev)).transpose(),
+        _ => None,
+    };
+    let in_units = |ev: Option<f64>, who: usize| units.as_ref().and_then(|u| u.as_ref().ok()).map(|u| u.json(ev, who));
+    let mut out = json!({"path": path, "line": &labels, "ev_units": if spot.general { "payout" } else { "chips" }});
     if let Some((p, _)) = at {
         out["eqr_pot"] = json!({"oop": p[0], "ip": p[1]});
     }
@@ -2250,7 +2246,9 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         NodeKind::Chance { board } => {
             out["type"] = json!("chance");
             out["board"] = json!(board);
-            out["cards"] = json!(spot.children(path)?);
+            let cards = spot.children(path)?;
+            node.cards = cards.len();
+            out["cards"] = json!(cards);
         }
         NodeKind::Decision { player, board, pot, invested } => {
             let p = *player;
@@ -2262,7 +2260,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));
             }
             // (A combo the board blocks has NaN in the rows: mean() skips it.)
-            let View { range, hand_ev: ev, hand_eq: eq, weight: dealt, hand_eqr: eqr, hand_chip_ev: chip, .. } = &views[p];
+            let View { range, hand_ev: ev, hand_eq: eq, weight: dealt, hand_eqr: eqr, hand_chip_ev: chip, classes, .. } = &views[p];
             // EV of each hand after each action: calc_ev of the player to act at the child.
             let action_ev: Vec<Option<Vec<f64>>> = children
                 .iter()
@@ -2290,8 +2288,9 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 let combos: f64 = idx.iter().map(|&i| range[i]).sum();
                 let freqs: Vec<Value> = (0..children.len()).map(|k| mean(&strat[k], range, &idx).map(finite).unwrap_or(Value::Null)).collect();
                 let mut cell = json!({"combos": combos, "strategy": freqs});
-                if let Some(ev) = ev {
-                    cell["ev"] = mean(ev, dealt, &idx).map(finite).unwrap_or(Value::Null);
+                let cell_ev = ev.as_ref().map(|ev| mean(ev, dealt, &idx));
+                if let Some(ev) = cell_ev {
+                    cell["ev"] = opt(ev);
                 }
                 if let Some(eq) = eq {
                     cell["equity"] = mean(eq, dealt, &idx).map(finite).unwrap_or(Value::Null);
@@ -2309,10 +2308,13 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                     .collect();
                 cell["action_ev"] = json!(aevs);
                 // EQR (and the chip EV it comes from under a payout model): theta_postflop::eqr.
-                let cv = &views[p].json["class_values"][c.as_str()];
-                cell["eqr"] = cv["eqr"].clone();
+                let cv = classes.iter().find(|x| x.0 == c).map(|x| &x.1);
+                cell["eqr"] = opt(cv.and_then(|v| v.of.eqr));
                 if spot.general {
-                    cell["chip_ev"] = cv["chip_ev"].clone();
+                    cell["chip_ev"] = opt(cv.and_then(|v| v.chip_ev));
+                }
+                if let Some(u) = in_units(cell_ev.flatten(), p) {
+                    cell["icm_units"] = u;
                 }
                 grid.insert(c, cell);
             }
@@ -2357,6 +2359,9 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                         if spot.general {
                             h["chip_ev"] = json!(chip.as_ref().map(|e| finite(e[i])));
                         }
+                        if let Some(u) = in_units(ev.as_ref().map(|e| e[i]), p) {
+                            h["icm_units"] = u;
+                        }
                         h
                     })
                     .collect();
@@ -2365,20 +2370,27 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         }
     }
     let ranges_of = views.each_ref().map(|v| class_grid(&v.range, &spot.classes));
-    let mut players = views.map(|v| v.json);
-    // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
-    if let (Some(pay), NodeKind::Decision { player: actor, pot, invested, .. }) = (spot.payoffs.clone(), &kind) {
-        if let Err(e) = add_icm_units(&pay, spot.pot, pot + invested[0] + invested[1], *invested, &mut players, *actor, &mut out) {
-            out["icm_units"] = json!({"error": e});
-        }
+    if let Some(u) = &units {
+        out["icm_units"] = u.as_ref().map_or_else(|e| json!({"error": e}), |u| u.said.clone());
     }
+    node.text = node_text(path, &labels, &kind, &node, &views, at.map(|x| x.0));
     // Ranges per class for both players; the 1326 rows only on request.
     let mut ranges = Map::new();
-    for (who, (v, grid)) in players.iter_mut().zip(ranges_of).enumerate() {
+    for (who, (View { json: mut v, classes, .. }, grid)) in views.into_iter().zip(ranges_of).enumerate() {
         let m = v.as_object_mut().unwrap();
+        if with_hands {
+            let class_values = classes.into_iter().map(|(c, x)| {
+                let mut v = values_json(&x.of, x.chip_ev, Some(x.combos));
+                if let Some(u) = in_units(x.of.ev, who) {
+                    v["icm_units"] = u;
+                }
+                (c, v)
+            });
+            m.insert("class_values".into(), Value::Object(class_values.collect()));
+        }
         m.insert("grid".into(), Value::Object(grid));
         if !with_hands {
-            for k in ["range", "hand_ev", "hand_equity", "hand_eqr", "hand_chip_ev", "hand_ev_weight", "class_values"] {
+            for k in ["range", "hand_ev", "hand_equity", "hand_eqr", "hand_chip_ev", "hand_ev_weight"] {
                 m.remove(k);
             }
         } else {
@@ -2392,106 +2404,81 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 }
             }
         }
-        ranges.insert(if who == 0 { "oop".into() } else { "ip".into() }, std::mem::take(v));
+        ranges.insert(if who == 0 { "oop".into() } else { "ip".into() }, v);
     }
     out["players"] = Value::Object(ranges);
     node.json = out;
     Ok(node)
 }
 
-/// One value in the ICM EV units (theta_preflop::evunits): `ev`, an EV in payout units (null: null),
-/// against `fold`, the same player's value of folding now.
-fn units_json(basis: &evunits::UnitsBasis, ev: &Value, fold: f64) -> Value {
-    match ev.as_f64().map(|x| basis.units(x - fold)) {
+/// The ICM EV units of a decision (theta_preflop::evunits: GTO Wizard's CSTE, CSTE % of pot, TEQ and $EV against folding).
+struct IcmUnits {
+    basis: evunits::UnitsBasis,
+    /// Each player's value of folding now.
+    fold: [f64; 2],
+    /// `icm_units`: the basis (chips in play = every stack + the pot, prizes left, the pot now, the table $EV = OOP's + IP's $EV here), the values of
+    /// folding and each player's range in the units.
+    said: Value,
+}
+
+impl IcmUnits {
+    /// None: a model without a plain ladder (milestone satellites). `ev`: each player's range's.
+    fn of(pay: &icm::Payoffs, spot_pot: f64, pot_now: f64, invested: [f64; 2], ev: [Option<f64>; 2]) -> Result<Option<IcmUnits>, String> {
+        let Some(parts) = pay.units_parts(spot_pot) else { return Ok(None) };
+        let (chips, prizes) = parts?;
+        let [oop, ip] = ev.map(|x| x.filter(|x| x.is_finite()));
+        // Missing (a player with no range): no table $EV, so no TEQ.
+        let table_ev = oop.zip(ip).map_or(0.0, |(a, b)| a + b);
+        let basis = evunits::UnitsBasis::new(chips, prizes, pot_now, table_ev)?;
+        let fold = [pay.fold_value(0, invested, pot_now)?, pay.fold_value(1, invested, pot_now)?];
+        let said = json!({
+            "chips_in_play": chips, "prizes_left": prizes, "pot": pot_now, "table_ev": table_ev,
+            "chips_per_payout": basis.chips_per_dollar(),
+            // One payout unit in each unit: every unit is linear in $EV, so a reader converts any EV of this node
+            // (an action's, a combo's) as (EV - fold value) x this.
+            "per_payout": units_json(&basis, Some(1.0)),
+            "fold_value": {"oop": fold[0], "ip": fold[1]},
+            "oop": units_json(&basis, oop.map(|x| x - fold[0])),
+            "ip": units_json(&basis, ip.map(|x| x - fold[1])),
+            "note": "usd: EV in payout units minus the player's value of folding now; cste = usd x chips_in_play / prizes_left (chips in play: every stack behind plus the pot; prizes left: places 1 to the players left, bounties not included); cste_pot = cste / pot (1 = 100%); teq = usd / table_ev (OOP's + IP's EV here)",
+        });
+        Ok(Some(IcmUnits { basis, fold, said }))
+    }
+
+    /// An EV of `who` in payout units (None, or no number: null) against folding now.
+    fn json(&self, ev: Option<f64>, who: usize) -> Value {
+        units_json(&self.basis, ev.filter(|x| x.is_finite()).map(|x| x - self.fold[who]))
+    }
+}
+
+fn units_json(basis: &evunits::UnitsBasis, gain: Option<f64>) -> Value {
+    match gain.map(|x| basis.units(x)) {
         Some(Ok(u)) => json!({"usd": finite(u.usd), "cste": finite(u.cste), "cste_pot": opt(u.cste_pot), "teq": opt(u.teq)}),
         _ => Value::Null,
     }
 }
 
-/// Adds the ICM EV units to a decision's report (GTO Wizard's CSTE, CSTE % of pot, TEQ and $EV against
-/// folding): `icm_units` (the basis: chips in play = every stack + the pot, prizes left, the pot now, the
-/// table $EV = OOP's + IP's $EV here; each player's value of folding now; each player's range in the units),
-/// and `icm_units` on each grid cell, each hand and each class of `class_values`. Nothing for models
-/// without a plain ladder (milestone satellites).
-fn add_icm_units(pay: &icm::Payoffs, spot_pot: f64, pot_now: f64, invested: [f64; 2], players: &mut [Value; 2], actor: usize, out: &mut Value) -> Result<(), String> {
-    let Some(parts) = pay.units_parts(spot_pot) else { return Ok(()) };
-    let (chips, prizes) = parts?;
-    let range_ev = |p: &Value| p["values"]["ev"].as_f64().filter(|x| x.is_finite());
-    // Missing (a player with no range): no table $EV, so no TEQ.
-    let table_ev = range_ev(&players[0]).zip(range_ev(&players[1])).map_or(0.0, |(a, b)| a + b);
-    let basis = evunits::UnitsBasis::new(chips, prizes, pot_now, table_ev)?;
-    let fold = [pay.fold_value(0, invested, pot_now)?, pay.fold_value(1, invested, pot_now)?];
-    out["icm_units"] = json!({
-        "chips_in_play": chips, "prizes_left": prizes, "pot": pot_now, "table_ev": table_ev,
-        "chips_per_payout": basis.chips_per_dollar(),
-        // One payout unit in each unit: every unit is linear in $EV, so a reader converts any EV of this node
-        // (an action's, a combo's) as (EV - fold value) x this.
-        "per_payout": units_json(&basis, &json!(1.0), 0.0),
-        "fold_value": {"oop": fold[0], "ip": fold[1]},
-        "oop": units_json(&basis, &players[0]["values"]["ev"], fold[0]),
-        "ip": units_json(&basis, &players[1]["values"]["ev"], fold[1]),
-        "note": "usd: EV in payout units minus the player's value of folding now; cste = usd x chips_in_play / prizes_left (chips in play: every stack behind plus the pot; prizes left: places 1 to the players left, bounties not included); cste_pot = cste / pot (1 = 100%); teq = usd / table_ev (OOP's + IP's EV here)",
-    });
-    if let Some(grid) = out.get_mut("grid").and_then(Value::as_object_mut) {
-        for cell in grid.values_mut() {
-            cell["icm_units"] = units_json(&basis, &cell["ev"], fold[actor]);
-        }
-    }
-    if let Some(hands) = out.get_mut("hands").and_then(Value::as_array_mut) {
-        for x in hands {
-            x["icm_units"] = units_json(&basis, &x["ev"], fold[actor]);
-        }
-    }
-    for (who, p) in players.iter_mut().enumerate() {
-        if let Some(cv) = p.get_mut("class_values").and_then(Value::as_object_mut) {
-            for v in cv.values_mut() {
-                v["icm_units"] = units_json(&basis, &v["ev"], fold[who]);
+fn node_text(path: &str, line: &[String], kind: &NodeKind, node: &action::Node, views: &[View; 2], eqr_pot: Option<[f64; 2]>) -> String {
+    let mut s = format!("{path}{}\n", if line.is_empty() { String::new() } else { format!("  ({})", line.join(", ")) });
+    let ev = |x: Option<f64>| x.filter(|x| x.is_finite()).map_or("-".into(), |x| format!("{x:.3}"));
+    match kind {
+        NodeKind::Decision { player, board, pot, invested } => {
+            let who = ["OOP", "IP"][*player];
+            s.push_str(&format!("{who} to act on {board}, pot {}, to call {}\n", fmt_num(pot + invested[0] + invested[1]), fmt_num(node.to_call)));
+            for a in &node.actions {
+                s.push_str(&format!("  {:<20} {:>6.1}%   EV {}\n", a.action.label, a.frequency.unwrap_or(0.0) * 100.0, ev(a.ev.flatten())));
             }
         }
+        NodeKind::Chance { board } => s.push_str(&format!("card dealt to {board}: {}\n", node.cards)),
+        NodeKind::End { what } => s.push_str(&format!("end: {what}\n")),
     }
-    Ok(())
-}
-
-fn node_text(n: &Value) -> String {
-    let mut s = String::new();
-    let line: Vec<&str> = n["line"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-    s.push_str(&format!("{}{}\n", n["path"].as_str().unwrap_or(""), if line.is_empty() { String::new() } else { format!("  ({})", line.join(", ")) }));
-    let ev = |p: &str, k: &str| n["players"][p][k].as_f64().map(|x| format!("{x:.3}")).unwrap_or("-".into());
-    match n["type"].as_str() {
-        Some("decision") => {
-            s.push_str(&format!(
-                "{} to act on {}, pot {}, to call {}\n",
-                n["player"].as_str().unwrap_or(""),
-                n["board"].as_str().unwrap_or(""),
-                fmt_num(n["pot"].as_f64().unwrap_or(0.0)),
-                fmt_num(n["to_call"].as_f64().unwrap_or(0.0))
-            ));
-            for a in n["actions"].as_array().into_iter().flatten() {
-                s.push_str(&format!(
-                    "  {:<20} {:>6.1}%   EV {}\n",
-                    a["label"].as_str().unwrap_or(""),
-                    a["frequency"].as_f64().unwrap_or(0.0) * 100.0,
-                    a["ev"].as_f64().map(|x| format!("{x:.3}")).unwrap_or("-".into())
-                ));
-            }
-        }
-        Some("chance") => s.push_str(&format!("card dealt to {}: {}\n", n["board"].as_str().unwrap_or(""), n["cards"].as_array().map(|a| a.len()).unwrap_or(0))),
-        _ => s.push_str(&format!("end: {}\n", n["what"].as_str().unwrap_or(""))),
-    }
-    s.push_str(&format!(
-        "OOP {} combos, EV {}, equity {}   IP {} combos, EV {}, equity {}",
-        n["players"]["oop"]["combos"].as_f64().map(|x| format!("{x:.1}")).unwrap_or("-".into()),
-        ev("oop", "ev"),
-        ev("oop", "equity"),
-        n["players"]["ip"]["combos"].as_f64().map(|x| format!("{x:.1}")).unwrap_or("-".into()),
-        ev("ip", "ev"),
-        ev("ip", "equity")
-    ));
+    let side = |p: usize| format!("{} combos, EV {}, equity {}", format_args!("{:.1}", views[p].combos), ev(node.values[p].ev), ev(node.values[p].eq));
+    s.push_str(&format!("OOP {}   IP {}", side(0), side(1)));
     // EQR at a decision (theta_postflop::eqr): pot-share EV / (EQ x P), P GTO Wizard's pot.
-    if n["type"] == "decision" {
-        let r = |p: &str| n["players"][p]["values"]["eqr"].as_f64().map(|x| format!("{:.1}%", x * 100.0)).unwrap_or("-".into());
-        let pot = |p: &str| n["eqr_pot"][p].as_f64().map(fmt_num).unwrap_or("-".into());
-        s.push_str(&format!("\nEQR (EV as a share of the pot / (equity x P)): OOP {} (P {})   IP {} (P {})", r("oop"), pot("oop"), r("ip"), pot("ip")));
+    if let Some(pots) = eqr_pot {
+        let r = |p: usize| node.values[p].eqr.filter(|x| x.is_finite()).map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
+        let pot = |p: usize| Some(pots[p]).filter(|x| x.is_finite()).map_or("-".into(), fmt_num);
+        s.push_str(&format!("\nEQR (EV as a share of the pot / (equity x P)): OOP {} (P {})   IP {} (P {})", r(0), pot(0), r(1), pot(1)));
     }
     s
 }
@@ -2525,13 +2512,12 @@ pub fn node(args: &Value) -> Result<Output, String> {
     let (handle, spot) = spot_for(&a.handle, &a.file)?;
     let mut spot = spot.lock().unwrap();
     let (path, labels) = resolve(&mut spot, &a.line)?;
-    let mut n = node_report(&mut spot, &path, labels, a.hands)?;
+    let action::Node { json: mut n, text, .. } = read_node(&mut spot, &path, labels, a.hands)?;
     n["handle"] = json!(handle);
     n["results"] = results_json(&spot);
     if a.handle.is_none() && !spot.file_notes.is_empty() {
         n["file_notes"] = json!(spot.file_notes);
     }
-    let text = node_text(&n);
     Ok(Output { json: n, text })
 }
 

@@ -2,6 +2,7 @@
 //! actions as the program reads them ([`Node`]). Written into the answers by these structs, and read back by them where an operation takes another's answer.
 
 use super::{fmt_num, fmt_pct, mean, street_chips, NodeKind, Spot, CHIPS_APART};
+use theta_postflop::eqr::Values;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -92,7 +93,7 @@ pub(crate) struct Taken {
     pub ev: Option<Option<f64>>,
 }
 
-fn said<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<f64>>, D::Error> {
+pub(super) fn said<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(d).map(Some)
 }
 
@@ -107,7 +108,7 @@ pub(crate) struct Hand {
     pub action_ev: Vec<f64>,
 }
 
-/// A decision's report (`node_report`), and what the program itself reads of it.
+/// A node's report (`read_node`), and what the program itself reads of it.
 #[derive(Default)]
 pub(super) struct Node {
     pub json: Value,
@@ -115,8 +116,12 @@ pub(super) struct Node {
     /// Only where the hands were asked for.
     pub hands: Vec<Hand>,
     /// OOP's and IP's.
-    pub ev: [Option<f64>; 2],
+    pub values: [Values; 2],
     pub to_call: f64,
+    /// How many can be dealt, where one is.
+    pub cards: usize,
+    /// As a text answer says it.
+    pub text: String,
 }
 
 impl Spot {

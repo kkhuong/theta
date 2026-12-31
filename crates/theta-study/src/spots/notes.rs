@@ -2,6 +2,7 @@
 //! anything to go on from; and the game in words for a report's file.
 
 use super::*;
+use super::run::StoppedBy;
 
 /// The strategies of a file saved small are no solve to go on from: refused, with the way out. What the solve cache opened (a fast pack's
 /// answer) is nobody's file: true, it is solved again from the start.
@@ -18,9 +19,8 @@ pub(super) fn may_solve_on(spot: &Spot, max: u64) -> Result<bool, String> {
 
 /// Notes the run for the spot's files (`theta_runtime::file_notes`): the machine, and what changed on the way.
 /// `from`: the iteration it began at; `reduced`: whether the tree was reduced then.
-pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
-    let said = |k: &str| run[k].as_str().map(String::from);
-    let device = said("device").unwrap_or_else(|| "cpu".into());
+pub(super) fn note_run(spot: &mut Spot, run: &Run, from: u64, reduced: bool) {
+    let (device, note) = (run.device.clone(), run.device_note.clone().flatten());
     let on_gpu = device != "cpu";
     let algorithm = match spot.fast {
         true => spot.engine.cfr_variant().ok().map(|v| v.name()),
@@ -28,21 +28,21 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     };
     let stretch = theta_runtime::file_notes::Stretch {
         gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
-        gpu_kernel: said("gpu_kernel"),
-        not_on_the_gpu: said("device_note").filter(|_| !on_gpu),
+        gpu_kernel: run.gpu_kernel.clone(),
+        not_on_the_gpu: note.clone().filter(|_| !on_gpu),
         threads: device::solve_threads(spot.threads).0,
         memory_limit: theta_preflop::resources::memory_limit(None),
         unit: "iterations",
         algorithm: algorithm.map(String::from),
         iterations: (from, spot.kept.iterations),
-        seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
+        seconds: run.elapsed_ms as f64 / 1000.0,
         device,
     };
     // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
     let asked = spot.kept.typed.as_ref().and_then(|a| a.device).filter(|d| d.names_gpu()).map(Wanted::name);
-    let refused = match run["gpu_failure"]["error"].as_str() {
-        Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
-        None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),
+    let refused = match &run.gpu_failure {
+        Some(f) => Some((f.device.clone(), format!("the GPU failed, solved again from the start: {}", f.error))),
+        None if !on_gpu && (asked.is_some() || run.device_warning.is_some()) => note.map(|why| (asked.unwrap_or("gpu").to_string(), why)),
         None => None,
     };
     let _ = spot.engine.with_game(|g| {
@@ -64,9 +64,9 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
 
 /// Why a solve in a storage without averages stopped above its target, and the way out: one sentence in the answer (`run.last_iterate_note`).
 /// None: it reached the target, had settled (it was asked to stop there) or was given none, or the storage keeps averages.
-pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, String> {
-    let asked = run["target_exploitability_pct"].as_f64().unwrap_or(0.0) > 0.0;
-    if !spot.fast || !asked || run["converged"] == true || run["cancelled"] == true || run["stopped_by"] == "settled" {
+pub(super) fn last_iterate(spot: &Spot, run: &Run) -> Result<Option<String>, String> {
+    let asked = run.target_exploitability_pct > 0.0;
+    if !spot.fast || !asked || run.converged || run.cancelled || run.stopped_by == Some(StoppedBy::Settled) {
         return Ok(None);
     }
     let storage = spot.engine.with_game(|g| g.storage())?;
