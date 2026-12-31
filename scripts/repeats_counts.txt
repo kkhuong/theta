@@ -33,7 +33,7 @@ theta-library word 28
 theta-payout string-error 26
 theta-pio string-error 191
 theta-play lookup 1
-theta-play string-error 56
+theta-play string-error 0
 theta-play word 26
 theta-postflop lookup 6
 theta-postflop string-error 0
@@ -47,7 +47,7 @@ theta-save lookup 18
 theta-save string-error 5
 theta-save word 10
 theta-script lookup 5
-theta-script string-error 23
+theta-script string-error 0
 theta-server lookup 9
 theta-server string-error 17
 theta-server word 20
