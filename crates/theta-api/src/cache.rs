@@ -59,6 +59,7 @@
 use crate::Output;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use theta_preflop::grain::Grain;
 use theta_runtime::gains::Rule;
@@ -341,44 +342,27 @@ impl Cache {
         json!(packs.into_iter().map(|(p, (n, b))| json!({"pack": p, "entries": n, "bytes": b})).collect::<Vec<_>>())
     }
 
+    /// Of this version, build and mode, and an answer of `name`.
+    fn is_current(&self, e: &Entry, name: &str) -> bool {
+        (e.format, &e.version, &e.build, e.compat.as_str(), e.operation.as_str()) == (FORMAT, &self.version, &self.build, theta_preflop::compat::name(), name)
+    }
+
     /// `other_rule`: `key` is of the other rule than the one asked for.
     fn lookup(&self, name: &str, key: &str, plan: &Plan, other_rule: Option<Rule>) -> Option<Output> {
         let path = self.entry(key);
         let bytes = std::fs::read(&path).ok()?;
-        let entry: Value = match serde_json::from_slice::<Value>(&bytes).ok().and_then(|mut e| {
-            // The answer, checked against its sum, put back where the rest of this function reads it.
-            let body = e["body"].as_str()?;
-            if e["sum"].as_str() != Some(sha256_hex(body.as_bytes()).as_str()) {
-                return None;
-            }
-            let body: Value = serde_json::from_str(body).ok()?;
-            e["json"] = body["json"].clone();
-            e["text"] = body["text"].clone();
-            Some(e)
-        }) {
-            Some(v) => v,
-            None => {
-                self.remove(key);
-                return None;
-            }
-        };
-        let same = entry["format"] == FORMAT
-            && entry["version"] == self.version.as_str()
-            && entry["build"] == self.build.as_str()
-            && entry["compat"] == theta_preflop::compat::name()
-            && entry["operation"] == name
-            && entry["json"].is_object();
-        if !same {
+        // The answer, checked against its sum.
+        let current = serde_json::from_slice::<Entry>(&bytes).ok().filter(|e| self.is_current(e, name) && e.sum == sha256_hex(e.body.as_bytes()));
+        let Some((entry, body)) = current.and_then(|e| Some((e.answer()?, e)).map(|(b, e)| (e, b))) else {
             self.remove(key);
             return None;
-        }
-        if other_rule.is_some_and(|asked| !rules::serves(asked, &entry["json"])) {
+        };
+        if other_rule.is_some_and(|asked| !rules::serves(asked, &body.json)) {
             return None;
         }
-        let artifact = entry["artifact"].as_str().map(|ext| self.artifact(key, ext));
+        let artifact = entry.artifact.as_ref().map(|ext| self.artifact(key, ext));
         if let Some(a) = &artifact {
-            let whole = sha256_of_file(a).ok().is_some_and(|sum| entry["artifact_sum"].as_str() == Some(sum.as_str()));
-            if !whole {
+            if sha256_of_file(a).ok().is_none_or(|sum| entry.artifact_sum != Some(sum)) {
                 // Another program may be between placing the tree and its entry: both are good in a moment.
                 if !self.being_stored(key) && std::fs::read(&path).is_ok_and(|now| now == bytes) {
                     self.remove(key);
@@ -387,14 +371,14 @@ impl Cache {
             }
         }
         // A file with the strategies alone cannot be solved on, and the call that asks for a whole one was given it without a word: it solves.
-        if plan.save.is_some() && !plan.small && entry["small"] == true {
+        if plan.save.is_some() && !plan.small && entry.small {
             return None;
         }
         // The tree is needed to reopen the spot, or to give a copy to a call that saves.
         if (plan.keeps_tree || plan.save.is_some()) && artifact.as_ref().is_none_or(|a| !ext_matches(a, &plan.save_ext)) {
             return None;
         }
-        let mut json = theta_study::models::preflop::under_the_calls_names(name, &entry["json"], &plan.args["models"], plan.save.is_some())?;
+        let mut json = theta_study::models::preflop::under_the_calls_names(name, &body.json, &plan.args["models"], plan.save.is_some())?;
         if let Some(asked) = other_rule {
             rules::say(name, &plan.args, asked, &mut json);
         }
@@ -446,14 +430,12 @@ impl Cache {
         if let Some(a) = &artifact {
             touch(a);
         }
-        let solved = entry["stored_at"].as_u64().unwrap_or(0);
-        let seconds = entry["solve_seconds"].as_f64().unwrap_or(0.0);
         let mut info = json!({
-            "key": key, "solved_at": solved, "solve_seconds": seconds, "version": entry["version"],
-            "compat": entry["compat"],
+            "key": key, "solved_at": entry.stored_at, "solve_seconds": entry.solve_seconds, "version": entry.version,
+            "compat": entry.compat,
         });
-        if !entry["provenance"].is_null() {
-            info["provenance"] = entry["provenance"].clone();
+        if !entry.provenance.is_null() {
+            info["provenance"] = entry.provenance;
         }
         if let Some(m) = json.as_object_mut() {
             m.insert("cached".into(), json!(true));
@@ -461,9 +443,9 @@ impl Cache {
         }
         let text = format!(
             "(cached: solved {} ago in {:.1} s; cache: false solves again)\n{}{}",
-            age_text(solved),
-            seconds,
-            entry["text"].as_str().unwrap_or(""),
+            age_text(entry.stored_at),
+            entry.solve_seconds,
+            body.text,
             warning.unwrap_or_default()
         );
         Some(Output { json, text })
@@ -492,13 +474,12 @@ impl Cache {
             tree = Some((staged, to, ext, sum));
         }
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let body = serde_json::to_string(&json!({"json": json, "text": text})).map_err(|e| e.to_string())?;
-        let stored_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let entry = json!({
-            "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
-            "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
-            "artifact": tree.as_ref().map(|t| &t.2), "small": tree.is_some() && plan.small, "artifact_sum": tree.as_ref().map(|t| &t.3), "sum": sha256_hex(body.as_bytes()), "body": body,
-        });
+        let body = serde_json::to_string(&Body { json: Cow::Borrowed(json), text: text.into() }).map_err(|e| e.to_string())?;
+        let entry = Entry {
+            format: FORMAT, version: self.version.clone(), build: self.build.clone(), compat: theta_preflop::compat::name().into(),
+            operation: name.into(), stored_at: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()), solve_seconds: seconds, provenance: plan.provenance.clone(),
+            artifact: tree.as_ref().map(|t| t.2.clone()), small: tree.is_some() && plan.small, artifact_sum: tree.as_ref().map(|t| t.3.clone()), sum: sha256_hex(body.as_bytes()), body,
+        };
         let path = self.entry(key);
         let entry = Staged::new(&path, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         let pin = plan.pin.as_ref().map(|pack| Staged::new(&self.artifact(key, "pin"), pack)).transpose().map_err(|e| e.to_string())?;
@@ -990,7 +971,9 @@ fn normalise(v: &Value, key: &str) -> Value {
 #[cfg(test)]
 mod tests;
 
+mod entry;
 mod rules;
 mod sums;
 pub use sums::rounding_identity;
+use entry::{Body, Entry};
 use sums::{sha256_hex, sha256_of_file, unique};
