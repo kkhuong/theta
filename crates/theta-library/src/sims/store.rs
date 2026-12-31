@@ -223,8 +223,8 @@ pub fn favourites(dir: &Path) -> Favourites {
 
 /// Renames a file that cannot be read, so that the one written in its place loses nothing; the new name.
 fn put_aside(file: &Path) -> Result<PathBuf, String> {
-    let aside = (1..).map(|n| file.with_extension(format!("unreadable-{n}.json"))).find(|p| !p.exists()).expect("a free name");
-    std::fs::rename(file, &aside).map_err(|e| format!("{}: it cannot be read, and not be put aside ({e}): nothing was changed", file.display()))?;
+    let aside = theta_runtime::files::beside_unreadable(file);
+    theta_runtime::files::replace(file, &aside).map_err(|e| format!("{}: it cannot be read, and not be put aside ({e}): nothing was changed", file.display()))?;
     Ok(aside)
 }
 
