@@ -590,9 +590,12 @@ postflop calculation the port made with it.
   into; every file of a structure import starts from the root; a node inside a selected folder
   moves with that folder only; moves keep the nodes as they are; "New Category" with a
   structure selected goes at the end of the structure's folder, as with a folder selected.
-- **"Auto Shape" of the MTT stack generator** (`mttstacks.rs`, `fixed_mtt_auto_shape.rs`). HRC:
-  the shape estimated from the active table is used as it is, also above 2, the limit of a
-  shape typed in. Now: held to 2.
+- **The MTT stack generator** (`theta-payout/src/mttstacks.rs`, tests `mttstacks_checks.rs`). HRC: the "Auto Shape"
+  estimated from the active table is used as it is, also above 2, the limit of a shape typed in; and the check that there are
+  enough chips compares them with a hundredth of the table's, so a total below the active table's own chips gives the other tables
+  negative stacks. Theta: the estimate is held to 2, and such a total is refused ("Total Chips is too small").
+- **Tournament ICM** (`theta-payout/src/mtt_de.rs`). HRC integrates exactly up to 99 players at other tables and approximates
+  from 100. Theta's "auto" is HRC's integral up to 20 players left in all and DE-ICM, exact at any size, above; `method` chooses by hand.
 - **"Relaxed" river abstraction** (`abstraction/rules.rs`, `fixed_river_relaxed.rs`,
   `theta-api/tests/fixed_river_suits.rs`). HRC's key for a hand on the river keeps the runout in
   canonical suits but adds the river card's suit as dealt (`card % 4`), so in a calculation that
