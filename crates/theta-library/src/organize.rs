@@ -31,6 +31,10 @@ pub trait Folder: Sized + Clone {
     /// `setName(String)`.
     fn rename(&mut self, name: &str);
     fn rename_item(item: &mut Self::Item, name: &str);
+    /// A new item as a library files it.
+    fn copy_item(item: &Self::Item) -> Result<Self::Item, String> {
+        Ok(item.clone())
+    }
     fn parse(text: &str) -> Result<Self, String>;
     fn text(&self) -> String;
     /// Items in this folder and below.
@@ -110,6 +114,16 @@ impl Folder for StructureFolder {
     }
     fn rename_item(item: &mut TournamentStructure, name: &str) {
         item.set_name(name);
+    }
+    /// `TournamentStructure(TournamentStructure)`: stored under the name it is shown by.
+    fn copy_item(item: &TournamentStructure) -> Result<TournamentStructure, String> {
+        let name = item
+            .name()
+            .ok_or("a structure without a name cannot be copied (HRC fails there)")?;
+        Ok(TournamentStructure {
+            raw_name: Some(name),
+            ..item.clone()
+        })
     }
     fn parse(text: &str) -> Result<Self, String> {
         parse_structures(text)
@@ -577,7 +591,7 @@ pub fn import_structures(root: &mut StructureFolder, texts: &[String]) -> Result
             return Err("a folder of the library has no name (HRC fails there)".into());
         }
         let plain = matches!(file.name().as_deref(), Some("/") | Some("Custom"));
-        let mut file = with_shown_names(file)?;
+        let mut file = filed(file)?;
         let named = |f: &StructureFolder| f.name().as_deref() == Some("Imported");
         if !root.folders.iter().any(named) {
             root.folders.push(StructureFolder::new("Imported"));
@@ -597,20 +611,21 @@ pub fn import_structures(root: &mut StructureFolder, texts: &[String]) -> Result
     Ok(count)
 }
 
-/// The folder with every structure stored under the name it is shown by.
-fn with_shown_names(mut folder: StructureFolder) -> Result<StructureFolder, String> {
-    for s in &mut folder.structures {
-        let name = s
-            .name()
-            .ok_or("a structure without a name cannot be copied (HRC fails there)")?;
-        s.raw_name = Some(name);
-    }
-    folder.folders = folder
-        .folders
-        .into_iter()
-        .map(with_shown_names)
-        .collect::<Result<_, _>>()?;
-    Ok(folder)
+/// An imported folder with every structure in it and below as a library files it.
+fn filed(folder: StructureFolder) -> Result<StructureFolder, String> {
+    Ok(StructureFolder {
+        structures: folder
+            .structures
+            .iter()
+            .map(StructureFolder::copy_item)
+            .collect::<Result<_, _>>()?,
+        folders: folder
+            .folders
+            .into_iter()
+            .map(filed)
+            .collect::<Result<_, _>>()?,
+        ..folder
+    })
 }
 
 /// What "Export" writes for a selection. Ranges (`aY`): several nodes go
