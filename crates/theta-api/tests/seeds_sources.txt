@@ -35,7 +35,6 @@ theta-study/src/postflop.rs | readings of a solved hand
 theta-study/src/practice.rs | readings of a solved hand
 theta-api/src/gui/mttstacks.rs | made-up inputs
 theta-api/src/datagen/draw.rs | training data
-theta-postflop/src/realize.rs | training data
 theta-preflop/src/realize/leafnet.rs | training data
 theta-api/src/nash/live.rs | names and keys
 theta-runtime/src/file_notes.rs | names and keys
