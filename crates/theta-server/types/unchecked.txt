@@ -1,9 +1,7 @@
 # The app's files that are not held to the type checker yet (scripts/check-app-types.sh, which keeps this list: it may only get shorter).
 about.js
-actions.js
 advanced.js
 advancedmodel.js
-amounts.js
 amountswitch.js
 apiconsole.js
 ask.js
@@ -77,7 +75,6 @@ practicemodel.js
 preflop.js
 preflopadvanced.js
 preflopsettings.js
-range.js
 rangeviewer.js
 report.js
 reportsettings.js
@@ -87,7 +84,6 @@ settingsdialog.js
 sidebyside.js
 simscreen.js
 simslibrary.js
-simsmodel.js
 simspost.js
 simspre.js
 simspremodel.js

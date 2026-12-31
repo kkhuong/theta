@@ -16,7 +16,7 @@
 //   decodeChart(chart)                 library_spots' compact chart ({ actions, enc }: 2 % steps) as a grid
 
 import { seatLabels } from './positions.js';
-import { ACTION_COLORS } from './simsmodel.js';
+import { ACTION_COLORS } from './actions.js';
 
 export const tokensOf = (line) => String(line || '').split('-').filter(Boolean);
 

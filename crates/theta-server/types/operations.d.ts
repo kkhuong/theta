@@ -2043,6 +2043,22 @@ export interface Answers {
       };
       iterate_ms: number;
       iterations: number;
+      settle?: {
+        band_pp: number;
+        checks: number;
+        decisions: Array<string>;
+        early: boolean;
+        floor_pct: number;
+        history: Array<{ frequencies: Array<Array<number>>; iteration: number; }>;
+        min_iterations: number;
+        movement_pp: null;
+        settled: boolean;
+        settled_since: null;
+        smooth: number;
+        span: number;
+        stopped_early: boolean;
+        target_iteration: number;
+      };
       simplified?: {
         bets: { river: { bet: string; raise: string; }; turn: { bet: string; raise: string; }; };
         cap: number;
@@ -2063,7 +2079,7 @@ export interface Answers {
     worst_gain?: { gain: number; gain_pct: number; player: string; };
   };
   postflop_node: {
-    actions: Array<{
+    actions?: Array<{
       action: string;
       allin?: boolean;
       amount?: number;
@@ -2076,18 +2092,19 @@ export interface Answers {
       to?: number;
       token: string;
     }>;
-    behind: { ip: number; oop: number; };
-    board: string;
-    eqr_pot: { ip: number; oop: number; };
+    behind?: { ip: number; oop: number; };
+    board?: string;
+    cards?: Array<string>;
+    eqr_pot?: { ip: number; oop: number; };
     ev_units: string;
-    grid: Record<string, { action_ev: Array<null | number>; combos: number; eqr: null | number; equity: number; ev: number; strategy: Array<number>; }>;
+    grid?: Record<string, { action_ev: Array<null | number>; combos: number; eqr: null | number; equity: number; ev: number; strategy: Array<number>; }>;
     handle: string;
     hands?: Array<{ action_ev: Array<number>; eqr: null | number; equity: number; ev: number; ev_weight: number; hand: string; strategy: Array<number>; weight: number; }>;
-    invested: { ip: number; oop: number; };
+    invested?: { ip: number; oop: number; };
     line: Array<string>;
-    locked: boolean;
+    locked?: boolean;
     path: string;
-    player: string;
+    player?: string;
     players: {
       ip: {
         class_values?: Record<string, { combos: number; eq: number; eqr: null | number; ev: number; }>;
@@ -2100,7 +2117,7 @@ export interface Answers {
         hand_ev?: Array<null | number>;
         hand_ev_weight?: Array<number>;
         range?: Array<number>;
-        values: { eq: number; eqr: number; ev: number; };
+        values: { eq: number; eqr: null | number; ev: number; };
       };
       oop: {
         class_values?: Record<string, { combos: number; eq: number; eqr: number; ev: number; }>;
@@ -2113,12 +2130,12 @@ export interface Answers {
         hand_ev?: Array<null | number>;
         hand_ev_weight?: Array<number>;
         range?: Array<number>;
-        values: { eq: number; eqr: number; ev: number; };
+        values: { eq: number; eqr: null | number; ev: number; };
       };
     };
-    pot: number;
-    pot_start: number;
-    pot_value: number;
+    pot?: number;
+    pot_start?: number;
+    pot_value?: number;
     results: {
       algorithm: string;
       best_response: { ip: number; oop: number; };
@@ -2133,9 +2150,10 @@ export interface Answers {
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
-    spr: number;
-    to_call: number;
+    spr?: number;
+    to_call?: number;
     type: string;
+    what?: string;
   };
   postflop_lock: {
     after: {
