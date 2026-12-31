@@ -16,6 +16,10 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 HOME_DIR=$HOME/.theta-mac
+# Gigabytes: a build folder with every test program in it (31 of them measured on Linux without the GPU features: some 340 programs of 90 MB, most
+# of it the preflop data), and the least a run is given on top of what is built (new packages or features build all of it beside the old).
+WHOLE_GB=40 LEAST_GB=12
+export CARGO_PROFILE_FAST_TEST_STRIP=symbols # (a tenth smaller, and nobody reads their symbols)
 AGENT=$HOME/Library/LaunchAgents/com.theta.mac-tests.plist
 
 # The groups that can notice a change of PATH (relative to theta/): the crate and those above it. A page, a document or a result needs no card.
@@ -67,7 +71,7 @@ run_all() {
   return $rc
 }
 
-# A line of the results: "time, commit, what, passed or the tests that failed".
+# A line of the results: "time, commit, what, passed or what outcome says".
 report() {
   local line old= parent= blob tree commit
   line=$(printf '%s\t%s\t%s\t%s' "$(date -u +%FT%TZ)" "$1" "$2" "$3")
@@ -80,35 +84,76 @@ report() {
   [ -n "$commit" ] && git push -q origin "$commit:refs/heads/theta-mac-results"
 }
 
-# What a log says of its run: the tests that failed, or that it did not build.
+# What a log says of its run: "FAILED: the tests", or "NOT RUN: why", where it did not build, a test program died or the disk was full. The reason
+# is public: the first error, without paths.
 outcome() {
-  local names; names=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sort -u | head -20 | tr '\n' ' ')
-  echo "FAILED: ${names:-it does not build, or a test program died (see the log on the Mac)}"
+  local names why
+  names=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sort -u | head -20 | tr '\n' ' ')
+  if grep -q 'No space left on device' "$1"; then echo "NOT RUN: the disk is full"
+  elif [ -n "$names" ] && ! grep -q '^error: could not compile' "$1"; then echo "FAILED: $names"
+  else
+    # (Of a program that does not build before the word that a test failed.)
+    why=$(grep -E '^(error|fatal)|\(signal: ' "$1" | grep -v -m 1 '^error: test failed' || grep -m 1 '^error' "$1")
+    echo "NOT RUN: $(echo "${why:-no error in the log}" | without_paths)${names:+; FAILED: $names}"
+  fi
+}
+# (The home folder first: its name may hold a space. Of a program that was built its own name stays.)
+without_paths() {
+  awk -v home="$HOME" '{ while (home != "" && (i = index($0, home)) > 0) $0 = substr($0, 1, i - 1) "~" substr($0, i + length(home)); print }' \
+    | tr -d '\033' | tr '\t' ' ' | sed -E -e "s#[^][ \`'\"(),]*/target/([^][ \`'\"(),]*/)?([^][/ \`'\"(),]+)#\2#g" -e "s#[^][ \`'\"(),]*[/\\\\][^][ \`'\"(),]*#(path)#g" | cut -c1-200
+}
+
+free_gb() { df -Pk "$HOME_DIR" | awk 'NR == 2 { print int($4 / 1048576) }'; }
+built_gb() { du -sk "$HOME_DIR/repo/theta/target" 2>/dev/null | awk '{ print int($1 / 1048576) }'; }
+# Before a run: with less free than it may need, this script's own build folder goes, and nothing else.
+make_room() {
+  local target=$HOME_DIR/repo/theta/target p need
+  [ -d "$target" ] || return 0
+  need=$((WHOLE_GB - $(built_gb))); [ $need -ge $LEAST_GB ] || need=$LEAST_GB
+  [ "$(free_gb)" -lt $need ] || return 0
+  # (A link on the way would lead elsewhere.)
+  for p in "$HOME_DIR" "$HOME_DIR/repo" "$HOME_DIR/repo/theta" "$target"; do [ -d "$p" ] && [ ! -L "$p" ] || return 0; done
+  rm -rf "$target"
+}
+
+# A run and its line: WHAT, then the command. Exit 1: it did not run whole and is to be tried once more, at the next look.
+tested() {
+  local what=$1 log=$HOME_DIR/last.log said=passed; shift
+  make_room
+  "$@" > "$log" 2>&1 || said=$(outcome "$log")
+  report "${head:0:9}" "$what" "$said"
+  [ "$said" = passed ] || cp "$log" "$HOME_DIR/failed-${head:0:9}.log"
+  case "$said" in "NOT RUN"*) if [ "$(cat "$HOME_DIR/again" 2>/dev/null)" != "$head $what" ]; then echo "$head $what" > "$HOME_DIR/again"; return 1; fi ;; esac
+  rm -f "$HOME_DIR/again"
+}
+
+# One look at main, at HEAD, whose theta/ is TREE.
+look() {
+  local head=$1 tree=$2 base what today
+  base=$(cat "$HOME_DIR/tested" 2>/dev/null); today=$(date +%F)
+  if [ "$head" != "$base" ]; then
+    git checkout -q -f --detach "$head" || return 1 # (-f: a test may have left a file changed)
+    what=$(needed "${base:-none}" "$head" | tr '\n' ' ')
+    [ -z "$what" ] || tested "$what" run_groups $what || return 0
+    echo "$head" > "$HOME_DIR/tested" # (a failure is reported once; the night looks at everything again)
+  # Everything: the first look after two in the morning (a Mac that slept: when it wakes), if main moved since the last such run. A night without
+  # news is over too, or the next landing's look would start it by day.
+  elif [ "$(date +%H)" -ge 2 ] && [ "$(cat "$HOME_DIR/night-day" 2>/dev/null)" != "$today" ]; then
+    if [ "$(cat "$HOME_DIR/night" 2>/dev/null)" != "$tree" ]; then
+      tested everything run_all || return 0
+      echo "$tree" > "$HOME_DIR/night"
+    fi
+    echo "$today" > "$HOME_DIR/night-day"
+  fi
 }
 
 watch() {
-  local head tree base what log=$HOME_DIR/last.log failed today
   export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" CARGO_INCREMENTAL=0 THETA_COMPAT=hrc THETA_TUNE=off
   export THETA_DATA_DIR=$HOME_DIR/data; mkdir -p "$THETA_DATA_DIR"
+  unset CARGO_TARGET_DIR # (make_room empties the clone's own)
   cd "$HOME_DIR/repo/theta" || exit 2
   git fetch -q origin main || { echo "$(date -u +%FT%TZ) main could not be fetched" >&2; exit 0; } # (offline: the next look; watch.log says if it never can)
-  head=$(git rev-parse FETCH_HEAD); tree=$(git rev-parse FETCH_HEAD:theta); base=$(cat "$HOME_DIR/tested" 2>/dev/null); today=$(date +%F)
-  if [ "$head" != "$base" ]; then
-    git checkout -q -f --detach "$head" || exit 1 # (-f: a test may have left a file changed)
-    what=$(needed "${base:-none}" "$head" | tr '\n' ' ')
-    if [ -n "$what" ]; then
-      if run_groups $what > "$log" 2>&1; then failed=passed; else failed=$(outcome "$log"); fi
-      report "${head:0:9}" "$what" "$failed"
-      [ "$failed" = passed ] || cp "$log" "$HOME_DIR/failed-${head:0:9}.log"
-    fi
-    echo "$head" > "$HOME_DIR/tested" # (a failure is reported once; the night looks at everything again)
-  # Everything: the first look after two in the morning (a Mac that slept: when it wakes), once a day at most, if main moved.
-  elif [ "$(date +%H)" -ge 2 ] && [ "$(cat "$HOME_DIR/night-day" 2>/dev/null)" != "$today" ] && [ "$(cat "$HOME_DIR/night" 2>/dev/null)" != "$tree" ]; then
-    echo "$tree" > "$HOME_DIR/night"; echo "$today" > "$HOME_DIR/night-day"
-    if run_all > "$log" 2>&1; then failed=passed; else failed=$(outcome "$log"); fi
-    report "${head:0:9}" "everything" "$failed"
-    [ "$failed" = passed ] || cp "$log" "$HOME_DIR/failed-$today.log"
-  fi
+  look "$(git rev-parse FETCH_HEAD)" "$(git rev-parse FETCH_HEAD:theta)"
 }
 
 install() {
@@ -133,6 +178,73 @@ P
   launchctl unload "$AGENT" 2>/dev/null; launchctl load "$AGENT" && echo "on: main is looked at every ten minutes; results: $HOME_DIR/results.tsv"
 }
 
+# The looks of some days, in a folder of their own, with every command that is not this script's a fake: what ran, what was reported.
+self_test_looks() (
+  W=$(mktemp -d "${TMPDIR:-/tmp}/theta-mac-test.XXXXXX") || exit 1
+  trap 'rm -rf "$W"' EXIT
+  HOME="$W/Some One"; HOME_DIR=$HOME/.theta-mac; bad=0
+  mkdir -p "$HOME_DIR/repo/theta/target/fast-test" "$HOME_DIR/repo/theta/src" "$W/elsewhere"
+  echo 2027-01-05 > "$HOME_DIR/night-day"; day=2027-01-05 hour=12 gb=15 built=33 log_is= changed=api
+  date() { case "$1" in +%F) echo $day ;; *) echo $hour ;; esac; }
+  git() { :; }
+  needed() { [ -z "$changed" ] || echo "$changed"; }
+  free_gb() { echo $gb; }
+  built_gb() { echo $built; }
+  report() { told="$told[$1 $2: $3]"; }
+  run_groups() { echo "$log_is"; [ -z "$log_is" ]; }
+  run_all() { run_groups; }
+  see() { # WHAT WANT HEAD
+    told=; look "$3" "tree-$3"
+    [ "$told" = "$2" ] && echo "mac-tests, $1: ok" || { echo "mac-tests, $1: got '$told', want '$2'"; bad=1; }
+  }
+  is() { if eval "$2"; then echo "mac-tests, $1: ok"; else echo "mac-tests, $1: no"; bad=1; fi; }
+  see "a landing" "[aaaa api : passed]" aaaa
+  see "the same main again" "" aaaa
+  log_is="test postflop::x ... FAILED"
+  see "a failed test" "[bbbb api : FAILED: postflop::x ]" bbbb
+  see "a failed test is reported once" "" bbbb
+  log_is="error: linking with \`cc\` failed: $HOME/.theta-mac/repo/x.o, see /private/tmp/a b"
+  see "it does not build" "[cccc api : NOT RUN: error: linking with \`cc\` failed: (path), see (path) b]" cccc
+  log_is=
+  see "tried once more" "[cccc api : passed]" cccc
+  log_is="process didn't exit successfully: \`$HOME/.theta-mac/repo/theta/target/fast-test/deps/solving-1a2b\` (signal: 9, SIGKILL: kill), /x/y"
+  see "a test program died" "[dddd api : NOT RUN: process didn't exit successfully: \`solving-1a2b\` (signal: 9, SIGKILL: kill), (path)]" dddd
+  see "and again" "[dddd api : NOT RUN: process didn't exit successfully: \`solving-1a2b\` (signal: 9, SIGKILL: kill), (path)]" dddd
+  see "not a third time" "" dddd
+  log_is="test a::b ... FAILED
+error: test failed, to rerun pass
+error[E0308]: mismatched types
+error: could not compile"
+  see "one crate fails a test, another does not build" "[d2 api : NOT RUN: error[E0308]: mismatched types; FAILED: a::b ]" d2
+  log_is="error: failed to write: No space left on device (os error 28)"
+  see "the disk is full" "[eeee api : NOT RUN: the disk is full]" eeee
+  is "with room for what is not built yet the build folder stays" '[ -d "$HOME_DIR/repo/theta/target" ]'
+  built=10 log_is=
+  see "less free than a run needs" "[eeee api : passed]" eeee
+  is "the build folder went, and nothing else" '[ ! -e "$HOME_DIR/repo/theta/target" ] && [ -d "$HOME_DIR/repo/theta/src" ]'
+  ln -s "$W/elsewhere" "$HOME_DIR/repo/theta/target"; touch "$W/elsewhere/kept"
+  gb=3 changed=
+  see "a landing that needs no card" "" ffff
+  make_room; is "a link is not followed" '[ -f "$W/elsewhere/kept" ] && [ -L "$HOME_DIR/repo/theta/target" ]'
+  rm "$HOME_DIR/repo/theta/target"; mkdir "$HOME_DIR/repo/theta/target"; mv "$HOME_DIR/repo" "$W/moved"; ln -s "$W/moved" "$HOME_DIR/repo"
+  make_room; is "nor one above it" '[ -d "$W/moved/theta/target" ]'
+  day=2027-01-06 hour=01
+  see "before two" "" ffff
+  hour=02 log_is="error: could not compile"
+  see "the night" "[ffff everything: NOT RUN: error: could not compile]" ffff
+  log_is=
+  see "the night once more" "[ffff everything: passed]" ffff
+  see "one night a day" "" ffff
+  day=2027-01-07 hour=03
+  see "a night without news" "" ffff
+  hour=15 changed=
+  see "a landing by day" "" abcd
+  see "no night by day" "" abcd
+  day=2027-01-08 hour=09
+  see "the next night, late" "[abcd everything: passed]" abcd
+  exit $bad
+)
+
 case "${1:-}" in
   --self-test)
     bad=0
@@ -145,6 +257,7 @@ case "${1:-}" in
     check "theta/crates/theta-study/src/best_size.rs" "study api "
     check "theta/crates/theta-history/src/writer.rs theta/crates/theta-play/src/rules.rs theta/crates/theta-server/tests/gpu_x.rs" ""
     [ "$(needed 0000000000000000000000000000000000000000 HEAD | wc -l | tr -d ' ')" = 4 ] && echo "mac-tests without a base: ok" || { echo "mac-tests without a base: not everything"; bad=1; }
+    self_test_looks || bad=1
     exit $bad ;;
   --run) [ $# = 3 ] || exit 2; run_groups $(needed "$2" "$3") ;;
   --all) run_all ;;
