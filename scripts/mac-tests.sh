@@ -38,7 +38,7 @@ groups_of_paths() {
 # (No base to compare with, or one that is gone: everything, never nothing.)
 needed() {
   local paths
-  if paths=$(git diff --name-only --no-renames "$1" "$2" -- . 2>/dev/null); then echo "$paths" | groups_of_paths; else printf 'postflop\nstudy\npreflop\napi\n'; fi
+  if paths=$(git -c core.quotePath=false diff --name-only --no-renames "$1" "$2" -- . 2>/dev/null); then echo "$paths" | groups_of_paths; else printf 'postflop\nstudy\npreflop\napi\n'; fi
 }
 
 # One test at a time: they share the card. THETA_GPU_TEST: without a card they fail instead of passing by.

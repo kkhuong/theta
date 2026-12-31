@@ -208,7 +208,7 @@ classify() {
     t=$(tier_of "$p"); eval "r=\$TIER_RANK_$t"
     if [ "$r" -gt "$best" ]; then best=$r; TIER=$t; TIER_WHY=$f; fi
     [ "$(ci_kind_of "$p")" = page ] || trains=1
-  done < <(git -C "$CODE" diff --name-only --no-renames "$1" "$2")
+  done < <(git -C "$CODE" -c core.quotePath=false diff --name-only --no-renames "$1" "$2")
   [ $n -gt 0 ] || TIER_WHY="no file changed"
   if [ "$SELF_TEST_OK" != 1 ] && [ "$TIER" != full ]; then TIER=full; TIER_WHY="the tier self-test failed (scripts/integrate.sh --self-test)"; fi
   if [ -n "$force_tier" ]; then TIER=$force_tier; TIER_WHY="--tier $force_tier"; fi
