@@ -32,6 +32,22 @@ pub(super) struct Body<'a> {
     pub text: Cow<'a, str>,
 }
 
+/// What the cache holds ([`super::Cache::stats`]).
+#[derive(Serialize)]
+pub struct Stats {
+    pub dir: std::path::PathBuf,
+    pub entries: usize,
+    pub bytes: u64,
+    pub limit_bytes: u64,
+    pub effective_limit_bytes: u64,
+    pub free_disk_bytes: Option<u64>,
+    pub version: String,
+    pub compat: &'static str,
+    /// Fast packs' entries, not counted above; left out where there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pinned: Vec<Value>,
+}
+
 impl Entry {
     pub fn answer(&self) -> Option<Body<'static>> {
         serde_json::from_str(&self.body).ok().filter(|b: &Body| b.json.is_object())

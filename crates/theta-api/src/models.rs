@@ -137,6 +137,16 @@ struct Exploited {
     trust: Option<f64>,
 }
 
+/// A row of the table: what a level of trust is worth to the hero.
+#[derive(Deserialize)]
+struct Readout {
+    trust: f64,
+    ev_vs_read: f64,
+    ev_vs_mix: f64,
+    ev_vs_adapting: f64,
+    worst_case: Option<f64>,
+}
+
 fn trust_op(args: &Value) -> Result<Output, String> {
     let TrustArgs { hand, trust, sweep, .. } = theta_runtime::words::part(args).map_err(|e| format!("invalid arguments: {e}"))?;
     let mut hand = hand.ok_or("missing field `hand` (nash's arguments)")?;
@@ -159,7 +169,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
     let iterations = prepared.first + prepared.traced;
     let control = crate::control::current();
     let started = std::time::Instant::now();
-    let mut points = Vec::new();
+    let (mut points, mut rows) = (Vec::new(), Vec::new());
     let mut last = Value::Null;
     let mut cancelled = false;
     // The level of `last` (the result returned): counted by levels run, not by readouts (a level without a trust
@@ -191,6 +201,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         crate::nash::exact::note(&mut prepared.solver, before, t0.elapsed().as_secs_f64());
         let mut pt = out.json["models"]["trust_readout"].clone();
         if pt.is_object() {
+            rows.push(theta_runtime::words::part::<Readout>(&pt).map_err(|e| format!("trust_readout: {e}"))?);
             pt["iterations"] = json!(done);
             pt["seconds"] = json!((t0.elapsed().as_secs_f64() * 10.0).round() / 10.0);
             points.push(pt);
@@ -207,14 +218,14 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         eprintln!("warning: {}", said.unwrap_or(e));
     }
     let mut text = format!("preflop trust the read: {hero} exploits the models\n  trust  vs read  vs mix  vs adapting  worst case\n");
-    for p in &points {
+    for Readout { trust, ev_vs_read, ev_vs_mix, ev_vs_adapting, worst_case } in &rows {
         text.push_str(&format!(
             "  {:>4.0}%  {:>7.4}  {:>7.4}  {:>11.4}  {:>10}\n",
-            p["trust"].as_f64().unwrap_or(0.0) * 100.0,
-            p["ev_vs_read"].as_f64().unwrap_or(0.0),
-            p["ev_vs_mix"].as_f64().unwrap_or(0.0),
-            p["ev_vs_adapting"].as_f64().unwrap_or(0.0),
-            p["worst_case"].as_f64().map(|x| format!("{x:.4}")).unwrap_or("-".into())
+            trust * 100.0,
+            ev_vs_read,
+            ev_vs_mix,
+            ev_vs_adapting,
+            worst_case.map_or("-".into(), |x| format!("{x:.4}"))
         ));
     }
     Ok(Output {

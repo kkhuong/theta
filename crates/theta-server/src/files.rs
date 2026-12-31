@@ -429,9 +429,13 @@ fn modified(meta: &std::fs::Metadata) -> Option<u64> {
 }
 
 fn body_path(body: &[u8]) -> Result<PathBuf, Answer> {
-    let value: Value = serde_json::from_slice(body).map_err(|e| error(400, format!("the request body is not valid JSON: {e}")))?;
-    match value.get("path").and_then(Value::as_str) {
-        Some(path) if !path.is_empty() => allowed(path).map_err(|m| error(403, m)),
+    #[derive(serde::Deserialize)]
+    struct Named {
+        path: Option<String>,
+    }
+    let Named { path } = serde_json::from_slice(body).map_err(|e| error(400, format!("the request body is not {{\"path\": \"...\"}}: {e}")))?;
+    match path {
+        Some(path) if !path.is_empty() => allowed(&path).map_err(|m| error(403, m)),
         _ => Err(error(400, "\"path\" is missing")),
     }
 }

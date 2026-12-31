@@ -327,7 +327,7 @@ impl Cache {
     }
 
     /// Entries and bytes pinned for each pack.
-    pub fn pinned(&self) -> Value {
+    pub fn pinned(&self) -> Vec<Value> {
         let mut packs: std::collections::BTreeMap<String, (u64, u64)> = Default::default();
         let files = self.files();
         for (key, path) in &files {
@@ -339,7 +339,7 @@ impl Cache {
                 e.1 += bytes;
             }
         }
-        json!(packs.into_iter().map(|(p, (n, b))| json!({"pack": p, "entries": n, "bytes": b})).collect::<Vec<_>>())
+        packs.into_iter().map(|(p, (n, b))| json!({"pack": p, "entries": n, "bytes": b})).collect()
     }
 
     /// Of this version, build and mode, and an answer of `name`.
@@ -591,18 +591,14 @@ impl Cache {
     }
 
     /// Entries, bytes, limit and place.
-    pub fn stats(&self) -> Value {
+    pub fn stats(&self) -> Stats {
         let list = self.entries();
         let bytes: u64 = list.iter().map(|e| e.1).sum();
-        let mut v = json!({"dir": self.dir, "entries": list.len(), "bytes": bytes, "limit_bytes": self.limit_bytes,
-               "effective_limit_bytes": self.effective_limit(bytes), "free_disk_bytes": free_disk_bytes(&self.dir),
-               "version": self.version, "compat": theta_preflop::compat::name()});
-        // Fast packs' entries (not counted above), when there are any.
-        let pinned = self.pinned();
-        if pinned.as_array().is_some_and(|p| !p.is_empty()) {
-            v["pinned"] = pinned;
+        Stats {
+            dir: self.dir.clone(), entries: list.len(), bytes, limit_bytes: self.limit_bytes,
+            effective_limit_bytes: self.effective_limit(bytes), free_disk_bytes: free_disk_bytes(&self.dir),
+            version: self.version.clone(), compat: theta_preflop::compat::name(), pinned: self.pinned(),
         }
-        v
     }
 
     /// Removes every entry, pinned ones too; returns how many there were.
@@ -975,5 +971,6 @@ mod entry;
 mod rules;
 mod sums;
 pub use sums::rounding_identity;
+pub use entry::Stats;
 use entry::{Body, Entry};
 use sums::{sha256_hex, sha256_of_file, unique};

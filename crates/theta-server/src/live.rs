@@ -170,11 +170,30 @@ fn run(id: &str, mut request: Value) -> Answer {
         ),
         Ok(Some(answer)) => {
             let mut status = live::status(id).unwrap_or_else(|| json!({}));
-            status["result"] = answer["result"].clone();
-            status["text"] = answer["text"].clone();
+            put(&mut status, answer);
             Answer::Json(200, status)
         }
     }
+}
+
+/// The result and its text beside where the session stands.
+fn put(status: &mut Value, answer: Value) {
+    if let (Some(status), Value::Object(answer)) = (status.as_object_mut(), answer) {
+        status.extend(answer);
+    }
+}
+
+/// How the steps went, of a session's status.
+#[derive(serde::Deserialize)]
+struct Settled {
+    /// Why the session failed.
+    error: Option<String>,
+    last: Option<Last>,
+}
+
+#[derive(serde::Deserialize)]
+struct Last {
+    error: Option<String>,
 }
 
 fn steps(id: &str, request: &Value) -> Answer {
@@ -213,20 +232,19 @@ fn steps(id: &str, request: &Value) -> Answer {
     let Some(mut status) = live::wait(id) else {
         return failure(Error::Unknown);
     };
-    if status["state"] == "failed" {
-        return failure(Error::Failed(
-            status["error"].as_str().unwrap_or_default().to_string(),
-        ));
+    let Settled { error, last } = match theta_runtime::words::part(&status) {
+        Ok(settled) => settled,
+        Err(e) => return failure(Error::Failed(e)),
+    };
+    if let Some(why) = error {
+        return failure(Error::Failed(why));
     }
-    if let Some(error) = status["last"]["error"].as_str() {
+    if let Some(error) = last.and_then(|l| l.error) {
         return Answer::Json(400, json!({"error": error, "status": status}));
     }
     if let Some(view) = view {
         match live::result(id, Some(view)) {
-            Ok(answer) => {
-                status["result"] = answer["result"].clone();
-                status["text"] = answer["text"].clone();
-            }
+            Ok(answer) => put(&mut status, answer),
             Err(error) => return failure(error),
         }
     }
