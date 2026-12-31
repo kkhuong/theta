@@ -206,7 +206,7 @@ fn bad_input_is_an_error_or_a_sound_answer() {
 #[test]
 fn a_list_is_no_object_anywhere() {
     let hand = |more: Value| {
-        let mut a = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 1, "cache": false});
+        let mut a = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 1});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         a
     };
