@@ -22,6 +22,8 @@
 #![forbid(unsafe_code)]
 
 use objc2::rc::Retained;
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{MTLCommandQueue, MTLCompileOptions, MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary};
@@ -133,27 +135,27 @@ impl GpuMultiway {
     }
 
     /// Flatten `game` onto the GPU from its current regrets, strategy sums and iteration count.
-    pub fn new(game: &Game) -> Result<GpuMultiway, String> {
+    pub fn new(game: &Game) -> Result<GpuMultiway, Error> {
         let df = u32::from(theta_runtime::environment::GPU3_DF.or(true));
         Self::with_options(game, df)
     }
 
     /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
     /// `new`) or in compensated f32.
-    pub fn with_options(game: &Game, df: u32) -> Result<GpuMultiway, String> {
+    pub fn with_options(game: &Game, df: u32) -> Result<GpuMultiway, Error> {
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let p = plan::build_within(game, df > 0, SCRATCH_BYTES, dev.recommendedMaxWorkingSetSize() as u64)?;
         Self::from_plan(game, p)
     }
 
     /// `with_options` from a host plan already made (tests plant faults in it).
-    pub(crate) fn from_plan(game: &Game, p: Plan3) -> Result<GpuMultiway, String> {
+    pub(crate) fn from_plan(game: &Game, p: Plan3) -> Result<GpuMultiway, Error> {
         let df = p.df as u32;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let lib = compile_df(&dev, df, &format!("#define MARG {}\n{SHADER}", !p.mq.is_empty() as u32), "3-way")?;
-        let pipe = |name: &str| -> Result<Pipeline, String> {
+        let pipe = |name: &str| -> Result<Pipeline, Error> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
-            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
+            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
         let plan::Room { slots, pair_slots, tab_floats, need } = p.room(SCRATCH_BYTES);
         let limit = dev.recommendedMaxWorkingSetSize() as u64;
@@ -283,7 +285,7 @@ impl GpuMultiway {
     /// One command buffer of passes (`f`), waited for. `last`: the traverser whose root values the passes end by
     /// writing (`None`: not checked). Those values are marked unwritten first and checked after (`gpu_fault`): a command
     /// that was skipped or broke is an error even when the device reports nothing, as are the device's own errors.
-    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
+    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), Error> {
         let root = last.map(|t| {
             let at = self.plan.vs[0] as usize;
             at..at + self.plan.n[t as usize] as usize
@@ -324,7 +326,7 @@ impl GpuMultiway {
 
     /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`). After an error the state is
     /// not to be used (part of an iteration may have run).
-    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+    pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         for _ in 0..count {
             // The passes end with the last traverser's `up` at the root.
             self.run(Some(2), |p, d, s| plan::iterate(p, d, s))?;
@@ -334,7 +336,7 @@ impl GpuMultiway {
 
     /// Each player's EV under the average strategies and best-response gain against the others' (the CPU's
     /// `exploitability`, from the GPU's f32 values; `norm[p]` = `Game::norm(p)`).
-    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error> {
         let ev = self.mode_values(1)?;
         let br = self.mode_values(2)?;
         let ev: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &ev[p])).collect();
@@ -344,7 +346,7 @@ impl GpuMultiway {
     }
 
     /// The root value rows (net, `Ctx::add_back`) of every traverser under `mode` (1 average strategy, 2 best response).
-    fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
+    fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], Error> {
         let mut out: [Vec<f32>; 3] = Default::default();
         let vs0 = self.plan.vs[0] as usize;
         // The average strategy, then each traverser's pass in its own command buffer (the root row read after it).
@@ -383,7 +385,7 @@ impl GpuMultiway {
     }
 
     /// Take `game`'s nodelocks again (`plan::Solver3::relock`): the next iteration matches every decision.
-    pub fn relock(&mut self, game: &Game) -> Result<(), String> {
+    pub fn relock(&mut self, game: &Game) -> Result<(), Error> {
         self.plan.locks = plan::locks_again(game, &self.plan)?;
         if !self.plan.locks.is_empty() {
             self.b.locks.view().copy_from_slice(&self.plan.locks.table);
@@ -393,7 +395,7 @@ impl GpuMultiway {
     }
 
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the game it was built from).
-    pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+    pub fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
         crate::gpu_fault::copy_back()?;
         let sums: &mut [f32] = if self.plan.sums { self.b.ssum.view() } else { &mut [] };
         plan::scatter_state(game, &self.plan, self.b.regrets.view(), sums);
@@ -407,7 +409,7 @@ struct Enc<'a> {
     b: &'a Bufs,
     pass: Pass<'a>,
     /// The first error (a profiled cut that failed): later dispatches are skipped and `run` returns it.
-    failed: Option<String>,
+    failed: Option<Error>,
     /// What the nodelocks' counter must read (`locks::expected`).
     expected: u32,
     locks: &'a plan::locks::Locks,
@@ -600,24 +602,24 @@ type Library = Retained<ProtocolObject<dyn MTLLibrary>>;
 /// Compile `src` with the double-float header in front (`#define DF {df}`), fast math off: math mode safe (IEEE
 /// rounding, which the TwoSum / FMA error terms and the compensated sums need; the same as `MTLMathModeSafe`, without
 /// its macOS 15 requirement).
-fn compile_df(dev: &Device, df: u32, src: &str, what: &str) -> Result<Library, String> {
+fn compile_df(dev: &Device, df: u32, src: &str, what: &str) -> Result<Library, Error> {
     let opts = MTLCompileOptions::new();
     #[allow(deprecated)]
     opts.setFastMathEnabled(false);
     dev.newLibraryWithSource_options_error(&NSString::from_str(&format!("#define DF {df}\n{DF_HEADER}\n{src}")), Some(&opts))
-        .map_err(|e| format!("Metal shader ({what}): {}", e.localizedDescription()))
+        .map_err(|e| err!("Metal shader ({what}): {}", e.localizedDescription()))
 }
 
 /// The double-float canary: sums `xs` in one GPU thread with the header's `Acc` (DF 1), returning (hi, lo).
 #[cfg(test)]
-pub(crate) fn df_canary(xs: &[f32]) -> Result<(f32, f32), String> {
+pub(crate) fn df_canary(xs: &[f32]) -> Result<(f32, f32), Error> {
     let r = df_kernel("Acc a = acc0(); for (uint i = 0; i < n; i++) add(a, x[i]); R r = sum(a); out[0] = r.hi; out[1] = r.lo;", xs, 2)?;
     Ok((r[0], r[1]))
 }
 
 /// The header's products (DF 1) of each (a.hi, a.lo, b.hi, b.lo) of `xs`: (hi, lo) of `a * b`, then of `mulf(a, b.hi)`.
 #[cfg(test)]
-pub(crate) fn df_products(xs: &[f32]) -> Result<Vec<f32>, String> {
+pub(crate) fn df_products(xs: &[f32]) -> Result<Vec<f32>, Error> {
     let body = "for (uint i = 0; i < n; i += 4) { R a = R{x[i], x[i + 1]}, b = R{x[i + 2], x[i + 3]}; R p = a * b, m = mulf(a, b.hi); \
         out[i] = p.hi; out[i + 1] = p.lo; out[i + 2] = m.hi; out[i + 3] = m.lo; }";
     df_kernel(body, xs, xs.len())
@@ -625,12 +627,12 @@ pub(crate) fn df_products(xs: &[f32]) -> Result<Vec<f32>, String> {
 
 /// `body` (reads `x[0 .. n]`, writes `out[0 .. outs]`) in one GPU thread over the double-float header.
 #[cfg(test)]
-fn df_kernel(body: &str, xs: &[f32], outs: usize) -> Result<Vec<f32>, String> {
+fn df_kernel(body: &str, xs: &[f32], outs: usize) -> Result<Vec<f32>, Error> {
     let src = format!("kernel void canary(constant uint &n [[buffer(0)]], device const float *x [[buffer(1)]], device float *out [[buffer(2)]]) {{ {body} }}");
     let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
     let lib = compile_df(&dev, 1, &src, "df canary")?;
     let f = lib.newFunctionWithName(&NSString::from_str("canary")).ok_or("no kernel canary")?;
-    let pipe: Pipeline = dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline: {}", e.localizedDescription()))?;
+    let pipe: Pipeline = dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline: {}", e.localizedDescription()))?;
     let x = Shared::new(&dev, xs)?;
     let mut out = Shared::<f32>::zeros(&dev, outs)?;
     let queue = dev.newCommandQueue().ok_or("no Metal command queue")?;
@@ -645,22 +647,22 @@ impl plan::Solver3 for GpuMultiway {
     fn iteration(&self) -> u32 {
         GpuMultiway::iteration(self)
     }
-    fn iterate(&mut self, count: u32) -> Result<(), String> {
+    fn iterate(&mut self, count: u32) -> Result<(), Error> {
         GpuMultiway::iterate(self, count)
     }
-    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error> {
         GpuMultiway::exploitability(self, game, norm)
     }
-    fn relock(&mut self, game: &Game) -> Result<(), String> {
+    fn relock(&mut self, game: &Game) -> Result<(), Error> {
         GpuMultiway::relock(self, game)
     }
-    fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+    fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
         GpuMultiway::write_back(self, game)
     }
 }
 
 /// [`plan::solve_to`] on Metal: refused games return the reason.
-pub fn solve_to(game: &mut Game, iterations: u32) -> Result<(), String> {
+pub fn solve_to(game: &mut Game, iterations: u32) -> Result<(), Error> {
     let mut g = GpuMultiway::new(game)?;
     plan::solve_to(&mut g, game, iterations)
 }

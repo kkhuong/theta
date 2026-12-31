@@ -182,7 +182,7 @@ fn multi_tree(rng: &mut Rng, n: usize) -> (String, u64) {
             h.add(b.terminals as u64);
             multi(&b, &b.root, &mut h);
         }
-        Err(e) => e.bytes().for_each(|x| h.add(x as u64)),
+        Err(e) => e.to_string().bytes().for_each(|x| h.add(x as u64)),
     }
     (h.text(), h.value())
 }

@@ -15,6 +15,8 @@
 //! the last full raise, whether one all-in or several together put it there.
 //! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::scratch::Buf;
 use crate::betting_rules::{act, most_wagers, new_street, next_to_act, plays_differ, Chips, Limits, Play, Seat, Turn, Wagers};
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
@@ -418,13 +420,13 @@ impl ActionNode {
     /// Puts a nodelock here (`line`), in place of an earlier one. Refused, nothing changed, where it plays suit twins apart on a
     /// reduced tree (`twins`): the tie would teach one of the two what the other learned, and the rest of the tree
     /// would be solved as if both were held.
-    pub(super) fn set_lock(&mut self, lock: Lock, line: &str, hands: &[u16]) -> Result<(), String> {
+    pub(super) fn set_lock(&mut self, lock: Lock, line: &str, hands: &[u16]) -> Result<(), Error> {
         if let Some((h, twin)) = self.twins.as_ref().and_then(|t| t.parted_by(&lock)) {
             let name = |h: u32| {
                 let (a, b) = crate::multiway::showdown::combo_cards_table()[hands[h as usize] as usize];
                 format!("{}{}", crate::cards::card_str(b), crate::cards::card_str(a))
             };
-            return Err(format!(
+            return Err(err!(
                 "the lock at '{line}' does not treat {} as {}, and this tree solves one suit for both: build it with every suit (isomorphism off)",
                 name(h),
                 name(twin)
@@ -525,13 +527,13 @@ impl ActionNode {
 }
 
 /// The node at `line` (tokens joined by '-': `x`, `c`, `f`, `b<total>`, `/Kh` for a dealt card).
-pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, String> {
+pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, Error> {
     let mut cur = node;
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         cur = match cur {
             Node::Action(a) => {
                 let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
+                    err!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
                 })?;
                 &mut a.children[i]
             }
@@ -543,12 +545,12 @@ pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut
                 };
                 &mut c.children[i]
             }
-            Node::Terminal(_) => return Err(format!("line '{line}' goes past the end of the hand")),
+            Node::Terminal(_) => return Err(err!("line '{line}' goes past the end of the hand")),
         };
     }
     match cur {
         Node::Action(a) => Ok(a),
-        _ => Err(format!("line '{line}' is not a decision")),
+        _ => Err(err!("line '{line}' is not a decision")),
     }
 }
 
@@ -623,7 +625,7 @@ pub struct Builder<'a> {
     nodes: NodeArena,
 }
 
-pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
+pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, Error> {
     let n = cfg.players();
     if !(2..=4).contains(&n) {
         return Err("2 to 4 players".into());
@@ -659,7 +661,7 @@ impl<'a> Builder<'a> {
         self.cfg.stacks.iter().zip(&s.seats).map(|(stack, x)| stack - x.behind).collect()
     }
 
-    fn end(&mut self, s: &State) -> Result<Node, String> {
+    fn end(&mut self, s: &State) -> Result<Node, Error> {
         self.terminals += 1;
         let key = EndKey { invested: self.invested(s), folded: s.seats.iter().map(|x| x.folded).collect() };
         let pay = match self.end_ids.get(&key) {
@@ -682,7 +684,7 @@ impl<'a> Builder<'a> {
     }
 
     /// A new street begins with board `s.board` (or the hand ends).
-    fn street_start(&mut self, mut s: State) -> Result<Node, String> {
+    fn street_start(&mut self, mut s: State) -> Result<Node, Error> {
         if s.board.len() == 5 {
             // One context per distinct river board (terminals below refer to it).
             let mut key = s.board.clone();
@@ -709,7 +711,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn chance(&mut self, s: State) -> Result<Node, String> {
+    fn chance(&mut self, s: State) -> Result<Node, Error> {
         let body = self.nodes.reserve::<ChanceNode>();
         let mut used = 0u64;
         for &c in &s.board {
@@ -739,10 +741,10 @@ impl<'a> Builder<'a> {
         Ok(Node::Chance(body.init(ChanceNode { cards: cards_s, children, iso, work: 0 })))
     }
 
-    fn action(&mut self, s: State) -> Result<Node, String> {
+    fn action(&mut self, s: State) -> Result<Node, Error> {
         self.action_nodes += 1;
         if self.action_nodes + self.terminals > self.limit {
-            return Err(format!("the tree has more than {} nodes: use fewer bet sizes or a later street", self.limit));
+            return Err(err!("the tree has more than {} nodes: use fewer bet sizes or a later street", self.limit));
         }
         let p = s.to_act;
         let menu = &self.cfg.menus[p][s.board.len() - 3];
@@ -779,7 +781,7 @@ impl<'a> Builder<'a> {
     }
 
     /// After an action: the next player, or the street or the hand ends.
-    fn after(&mut self, s: &State, a: Act) -> Result<Node, String> {
+    fn after(&mut self, s: &State, a: Act) -> Result<Node, Error> {
         let mut t = s.clone();
         act(&mut t.seats, s.to_act, a, &mut t.wagers, &self.limits);
         if t.live() == 1 {
@@ -881,14 +883,14 @@ pub fn walk<'n>(node: &'n Node, chip: i64, path: &mut Vec<String>, f: &mut dyn F
 }
 
 /// The error for a card that is not a child of a chance node: on the board or a hand already, or isomorphic.
-pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> String {
+pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> Error {
     match c.iso.iter().find(|x| crate::cards::card_str(x.0) == card) {
-        Some(&(_, i, _)) => format!(
+        Some(&(_, i, _)) => err!(
             "'{card}' in line '{line}' is solved as its suit-isomorphic card '{}' (same strategies with the suits swapped); \
              use that card, or \"isomorphism\": false",
             crate::cards::card_str(c.cards[i as usize])
         ),
-        None => format!("card '{card}' can't be dealt in line '{line}'"),
+        None => err!("card '{card}' can't be dealt in line '{line}'"),
     }
 }
 

@@ -22,6 +22,7 @@
 //! **Every rule of `auto` goes through [`decide`]**, with a class of [`crate::tuning_plan::AXES`]: a feature that a kernel
 //! runs but nobody timed is an unmeasured class, never a fixed "the CPU" beside this module (the owner 2026-12-25).
 
+use crate::err;
 use crate::error::Error;
 use crate::environment::{self, CubeclRuntime, GpuKernel};
 use serde_json::{json, Map, Value};
@@ -445,8 +446,8 @@ impl crate::choice::Choice for Wanted {
         Wanted::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        format!("device {word:?}: auto, cpu, gpu, gpu_only or both")
+    fn unknown(word: &str) -> Error {
+        err!("device {word:?}: auto, cpu, gpu, gpu_only or both")
     }
 }
 

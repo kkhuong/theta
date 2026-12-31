@@ -45,7 +45,7 @@ fn flop_decision_for(requested: Wanted, r: &FlopRequest) -> Result<Option<theta_
         Err(e) if requested == Wanted::GpuOnly => return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {e}", theta_runtime::device::DEVICE_REFUSED))),
         Err(_) => return Ok(None),
     };
-    theta_postflop::flop_device::decide(requested, &class).map(Some)
+    theta_postflop::flop_device::decide(requested, &class).map(Some).map_err(String::from)
 }
 
 thread_local! {
@@ -424,7 +424,7 @@ mod tests {
         match theta_postflop::realize::flop_gpu_ready() {
             Err(why) => {
                 let e = flop_decision_for(Wanted::GpuOnly, &r).unwrap_err();
-                assert!(e.starts_with(theta_runtime::device::DEVICE_REFUSED) && e.contains(&why), "{e}");
+                assert!(e.starts_with(theta_runtime::device::DEVICE_REFUSED) && e.contains(&why.to_string()), "{e}");
             }
             Ok(()) => {
                 let d = flop_decision_for(Wanted::GpuOnly, &r).unwrap().unwrap();

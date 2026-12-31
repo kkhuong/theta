@@ -27,6 +27,8 @@
 //! (turn) or 240 (flop) at 0.3 % of the pot (theta-check spots), scaled by `0.3 / target`.
 //! Expect +-50 % on time; the machine's load counts as much as the model.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::cards::{all_combos, mask_of};
 use crate::range::Range;
 use crate::tree::{Builder, CompactLevers, TreeConfig, TreeCount};
@@ -253,7 +255,7 @@ pub struct Estimate {
 /// tree (the compact storage does not merge). Never an underestimate of what a build holds; a feature that unmerges
 /// afterwards (the bunching effect, a nodelock on a river, a player model) grows the tree back: use
 /// [`estimate_with`] with `dead = false` for those.
-pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pct: f64) -> Result<Estimate, String> {
+pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pct: f64) -> Result<Estimate, Error> {
     estimate_with(cfg, ranges, threads, target_pct, crate::dead_rivers::on_cpu())
 }
 
@@ -264,7 +266,7 @@ pub fn estimate_with(
     threads: usize,
     target_pct: f64,
     dead: bool,
-) -> Result<Estimate, String> {
+) -> Result<Estimate, Error> {
     if !(3..=5).contains(&cfg.board.len()) {
         return Err("board must have 3 to 5 cards".into());
     }
@@ -282,7 +284,7 @@ pub fn estimate_with(
             }
         }
         if hands[p].is_empty() {
-            return Err(format!("{}'s range is empty", if p == 0 { "OOP" } else { "IP" }));
+            return Err(err!("{}'s range is empty", if p == 0 { "OOP" } else { "IP" }));
         }
     }
     let count = Builder::new(cfg, &hands).count();

@@ -11,6 +11,7 @@
 //! is only written out when there is an error.
 //! **A foreign error** (io, serde, zip) becomes the cause and lends its text: `?` and `.context(..)` do that for io and JSON,
 //! [`Error::from_cause`] for any other, and `err!(..).caused_by(e)` where the text is ours.
+//! A `Deserialize` of ours gives its error to [`for_serde`], and who reads by it asks [`through_serde`] (`words` does).
 //! **A decision** asks [`Error::is`] or [`Error::fault`], never the text. A module has an enum of its own only where a caller goes on
 //! differently by it and no [`Code`] says it (`gpu_fault::DeviceError`, theta-cards' `NoBoard`); it holds an `Error` and turns into one.
 //!
@@ -195,6 +196,35 @@ impl std::error::Error for Error {
     }
 }
 
+thread_local! {
+    /// The error on its way through serde, which carries a text only.
+    static IN_SERDE: std::cell::Cell<Option<Error>> = const { std::cell::Cell::new(None) };
+}
+
+/// `e` as an error of a `Deserialize`: [`through_serde`] gives it back whole.
+pub fn for_serde<E: serde::de::Error>(e: Error) -> E {
+    let text = E::custom(&e);
+    IN_SERDE.set(Some(e));
+    text
+}
+
+/// What `read` reads by serde; its error with the fault of the one a `Deserialize` gave to [`for_serde`].
+#[track_caller]
+pub fn through_serde<T>(read: impl FnOnce() -> Result<T, serde_json::Error>) -> Result<T, Error> {
+    IN_SERDE.set(None);
+    let e = match read() {
+        Ok(v) => return Ok(v),
+        Err(e) => e,
+    };
+    let mut told = Error::from(e);
+    // (An untagged enum tries one form after the other, and then speaks for itself.)
+    if let Some(ours) = IN_SERDE.take().filter(|ours| told.0.text.starts_with(&ours.to_string())) {
+        told.0.fault = ours.0.fault.clone();
+        told.0.cause = Some(Arc::new(ours));
+    }
+    Err(told)
+}
+
 impl From<&'static str> for Error {
     #[track_caller]
     fn from(text: &'static str) -> Error {
@@ -285,6 +315,31 @@ mod tests {
         assert!(format!("{:?}", number().unwrap_err()).contains("error.rs:"));
         let fixed = || -> Result<i32, Error> { Ok(None.ok_or("nothing there")?) };
         assert!(format!("{:?}", fixed().unwrap_err()).contains("error.rs:"));
+    }
+
+    /// serde knows texts only: the fault goes by its side, and only with its own error.
+    #[test]
+    fn the_fault_goes_through_serde() {
+        #[derive(Debug)]
+        struct Pot;
+        impl<'de> serde::Deserialize<'de> for Pot {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Pot, D::Error> {
+                f64::deserialize(d)?;
+                Err(for_serde(said::pot().error("test 4: no pot")))
+            }
+        }
+        #[derive(serde::Deserialize, Debug)]
+        #[serde(untagged)]
+        enum Either {
+            #[allow(dead_code)]
+            Pot(Pot),
+            Word(String),
+        }
+        let e = through_serde(|| serde_json::from_str::<Pot>("1")).unwrap_err();
+        assert!(e.is(Code::Stacks) && e.to_string().starts_with("test 4: no pot"), "{e:?}");
+        assert_eq!(through_serde(|| serde_json::from_str::<Pot>("true")).unwrap_err().fault(), None);
+        assert_eq!(through_serde(|| serde_json::from_str::<Either>("1")).unwrap_err().fault(), None);
+        assert!(matches!(through_serde(|| serde_json::from_str::<Either>("\"x\"")), Ok(Either::Word(_))));
     }
 
     #[test]

@@ -48,7 +48,7 @@ fn schemas_and_errors_name_the_shown_ones_and_the_page() {
     let errors = [CfrVariant::parse("nope").unwrap_err(), Algorithm::parse("nope").unwrap_err()];
     // (A linear range is something else.)
     let every = theta_api::operations().iter().map(|o| o.input_schema.to_string()).collect::<String>().replace("linear", "");
-    for (text, says) in [(two.to_string(), true), (errors[0].clone(), true), (errors[1].clone(), true), (every, false)] {
+    for (text, says) in [(two.to_string(), true), (errors[0].clone().into(), true), (errors[1].clone().into(), true), (every, false)] {
         assert!(!says || text.contains(RESEARCH_METHODS), "{text}");
         let words: Vec<&str> = text.split(|c: char| !(c.is_alphanumeric() || "+-".contains(c))).collect();
         assert!(HIDDEN.iter().all(|h| !words.contains(h)), "{}", HIDDEN.iter().filter(|h| words.contains(h)).map(|h| h.to_string()).collect::<Vec<_>>().join(", "));

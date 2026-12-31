@@ -1,6 +1,7 @@
 //! What a tree of two players or of more is refused for, one setting at a time, everything else as it should be: typed or read from a file, no solve starts
 //! with it. From faults planted in `inputs.rs` and `multiway/inputs.rs` that no test noticed (2026-12-28).
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use theta_postflop::cards::parse_board;
 use theta_postflop::inputs;
@@ -64,13 +65,13 @@ fn two_players_one_setting_at_a_time() {
         assert_eq!(inputs::check(&TreeConfig { chip_unit: unit, ..two_players() }).is_ok(), fine, "a chip unit of {unit}");
         assert_eq!(inputs::too_fine(unit), unit < 0.0001, "{unit}");
     }
-    assert!(inputs::least_unit(0.00009).contains("0.00009"));
+    assert!(inputs::least_unit(0.00009).to_string().contains("0.00009"));
 }
 
 struct Chips;
 
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / 100.0).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -94,7 +95,7 @@ fn many_players_one_setting_at_a_time() {
         build(&|_| ()).unwrap();
         let refused = |what: &str, why: &str, change: &dyn Fn(&mut many_tree::TreeConfig)| {
             let e = build(change).expect_err(&format!("{n} players, {what}"));
-            assert!(e.contains(why), "{n} players, {what}: {e}");
+            assert!(e.to_string().contains(why), "{n} players, {what}: {e}");
         };
         for x in [0, -100] {
             refused(&format!("a pot of {x}"), "they cannot be", &|t| t.pot = x);
@@ -120,7 +121,7 @@ fn many_players_one_setting_at_a_time() {
 fn a_list_of_another_version_says_which_is_newer() {
     for (version, fix) in [(inputs::VERSION + 1, "Update Theta"), (inputs::VERSION - 1, "Solve the spot again")] {
         let e = inputs::read::<inputs::Tree>(&serde_json::json!({"version": version})).unwrap_err();
-        let fault = theta_runtime::fault::of(&e).unwrap();
+        let fault = e.fault().unwrap();
         assert!(fault.code == Code::FileVersion && fault.fix.as_ref().unwrap().contains(fix), "version {version}: {:?}", fault.fix);
     }
 }

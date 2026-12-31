@@ -5,6 +5,7 @@
 //! compiler, on the device Theta itself would choose ([`client`]). A Mac build does not have the runtime: wgpu compiled for Metal with fast math and
 //! missed three bars on the turn Ks 7d 2c 5h (results/mac_no_wgsl_2026-12-24). Each test has a
 //! `gpu_cubecl_metal_*` twin, the same suite with the same bars on CubeCL's own Metal runtime, which is what a Mac runs.
+use theta_runtime::error::Error;
 use super::*;
 use crate::cards::parse_board;
 use crate::range::Range;
@@ -24,7 +25,7 @@ mod readback;
 fn client<R: Runtime<Device: Default>>() -> Client {
     #[cfg(not(target_os = "macos"))]
     if std::any::TypeId::of::<R>() == std::any::TypeId::of::<cubecl::wgpu::WgpuRuntime>() {
-        static WGPU: std::sync::OnceLock<Result<Client, String>> = std::sync::OnceLock::new();
+        static WGPU: std::sync::OnceLock<Result<Client, Error>> = std::sync::OnceLock::new();
         return WGPU.get_or_init(wgpu_client_minimal).clone().unwrap_or_else(|e| panic!("{e}"));
     }
     super::client::<R>()
@@ -78,7 +79,7 @@ fn bits(n: &Node, out: &mut Vec<u32>) {
 }
 
 /// `iters` iterations of the CubeCL kernel on runtime `R` (in two calls), the game after.
-fn run<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<usize>, iters: u32) -> Result<Game, String> {
+fn run<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<usize>, iters: u32) -> Result<Game, Error> {
     let mut g = make();
     let mut s = CubeclSolver::with_options(client::<R>(), &mut g, units)?;
     s.iterate(iters / 2)?;
@@ -165,7 +166,7 @@ fn broken_plans_are_refused<R: Runtime<Device: Default>>() {
     for (what, f) in cases {
         TAMPER.set(Some(f));
         let e = CubeclSolver::new(client::<R>(), &mut make()).err().unwrap_or_else(|| panic!("{what}: a broken plan was accepted"));
-        assert!(e.contains("kernel's bounds"), "{what}: refused for another reason: {e}");
+        assert!(e.to_string().contains("kernel's bounds"), "{what}: refused for another reason: {e}");
     }
     assert!(CubeclSolver::new(client::<R>(), &mut make()).is_ok());
 }

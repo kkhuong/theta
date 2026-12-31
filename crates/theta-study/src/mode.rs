@@ -25,6 +25,8 @@
 //! [`describe`] adds what every mode call returns: `mode` and `accuracy` (the exploitability reached, as a share
 //! of the pot, and a sentence for people).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use theta_runtime::gains::Rule;
 use theta_runtime::choice::{self, Choice};
 use crate::spots::{Run, Simplified, StoppedBy};
@@ -105,8 +107,8 @@ impl Choice for Mode {
         Mode::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        format!("mode \"{}\": fast or default", Self::tidy(word))
+    fn unknown(word: &str) -> Error {
+        err!("mode \"{}\": fast or default", Self::tidy(word))
     }
 
     fn tidy(word: &str) -> std::borrow::Cow<'_, str> {

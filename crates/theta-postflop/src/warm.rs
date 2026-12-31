@@ -39,6 +39,8 @@
 //! Safe code only; the invariants are checked: the same hands and weights in both games, a fresh fine game, every
 //! row the length of its decision, every value written finite, split shares of a coarse action summing to one.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -548,7 +550,7 @@ fn rescale(n: &mut Node, pos: f32, neg: f32, sums: f32, hands: [usize; 2], depth
 /// The caller gives both the same payoffs, rake and bunching. `coarse` is changed only in its form: a parked
 /// low-memory game is unparked, shared river subtrees are built. Either may be reduced (suit isomorphism, dead-card
 /// rivers merged) or the full tree: a card `coarse` left out is read through its mirror.
-pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
+pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, Error> {
     transfer_with(coarse, fine, opts, false)
 }
 
@@ -558,18 +560,18 @@ pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Resul
 /// size as between a coarse and a fine tree). Only the seed changes: the fine solve still runs to its own target,
 /// measured exactly on the fine game. Measured, it does not pay with any [`Method`]: seeded solves took more
 /// iterations than cold ones, so nothing uses it by default.
-pub fn transfer_from_neighbour(seed: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
+pub fn transfer_from_neighbour(seed: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, Error> {
     transfer_with(seed, fine, opts, true)
 }
 
-fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbour: bool) -> Result<WarmReport, String> {
+fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbour: bool) -> Result<WarmReport, Error> {
     let strategy = opts.method == Method::Strategy;
     if strategy && opts.equivalent == 0 {
         return Err("warm start: equivalent iterations must be at least 1".into());
     }
     let as_regrets = opts.method == Method::StrategyAsRegrets;
     if !strategy && !(opts.weight > 0.0 && opts.weight <= 1.0) {
-        return Err(format!("warm start weight {} is not in (0, 1]", opts.weight));
+        return Err(err!("warm start weight {} is not in (0, 1]", opts.weight));
     }
     if fine.iteration != 0 {
         return Err("warm start needs a fine game that has not iterated yet".into());
@@ -718,7 +720,7 @@ pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
 /// (fold / check / call alike, all-in with all-in, a bet with the nearest size); only the regrets are carried, in
 /// the pot's units (scaled by `new` pot / `old` pot), new sizes that start from one old size share its positive
 /// regret; no strategy sums (the average starts empty); the DCFR clock starts at `clock`.
-pub fn carry(old: &mut Game, new: &mut Game, clock: u32) -> Result<WarmReport, String> {
+pub fn carry(old: &mut Game, new: &mut Game, clock: u32) -> Result<WarmReport, Error> {
     if new.iteration != 0 {
         return Err("a head start needs a game that has not iterated yet".into());
     }

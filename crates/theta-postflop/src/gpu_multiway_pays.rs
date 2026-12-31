@@ -4,6 +4,7 @@
 //!
 //! No spot has an ante: the dead money is in the pot. Payouts are in the constants below.
 
+use theta_runtime::error::Error;
 use crate::gpu_multiway_check::*;
 use crate::gpu_multiway_plan::{self as plan, Plan3};
 use crate::multiway::payoff::{EndValue, HandEnd};
@@ -58,7 +59,7 @@ impl Pays {
 }
 
 impl EndValue for Paid {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         let icm = || theta_payout::equity::icm_end(&PAYOUTS, &self.1, &end.stacks, true, false);
         Ok(match self.0 {
             Pays::Chips => end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect(),
@@ -147,7 +148,7 @@ pub(crate) fn flop_icm() -> Spot {
 type SpotFn = fn() -> Spot;
 /// Called with an entry, its three reach rows, the reference's values and the terminal's scale (`pair_error`).
 type Each<'a> = &'a mut dyn FnMut(&Entry, &[Vec<f32>], &[f32], f64);
-type Solve<'a> = &'a dyn Fn(&mut Game, u32) -> Result<(), String>;
+type Solve<'a> = &'a dyn Fn(&mut Game, u32) -> Result<(), Error>;
 /// A whole solve to compare: name, spot, iterations, the low-memory last iterate.
 type Case = (&'static str, SpotFn, u32, bool);
 type Fault = fn(&mut Plan3);
@@ -668,7 +669,7 @@ fn a_failed_backend_is_an_error_in_dollars() {
     (0..5).for_each(|_| g.iterate());
     let gain = g.exploitability().1.into_iter().fold(0.0, f64::max);
     assert!(gain > 0.005 * worth, "{gain}");
-    assert!(plan::agree(1e-5, gain, (worth, top), 5).unwrap_err().contains("is wrong at iteration 5"));
+    assert!(plan::agree(1e-5, gain, (worth, top), 5).unwrap_err().to_string().contains("is wrong at iteration 5"));
     assert!(plan::agree(gain, gain, (worth, top), 5).is_ok());
 }
 

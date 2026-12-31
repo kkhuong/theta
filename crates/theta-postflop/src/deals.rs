@@ -2,6 +2,7 @@
 //! the cheap bunching model does not see two players needing one card, a number that means nothing. One check for the
 //! 2-way and the 3-way solver, by the cards (theta-cards `deal`).
 
+use theta_runtime::error::Error;
 use crate::bunching::Bunching;
 use crate::cards::{combo_cards, Card};
 use theta_cards::deal::possible;
@@ -24,7 +25,7 @@ pub fn check(
     ranges: &[&[f32]],
     board: &[Card],
     bunching: Option<&Bunching>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let folded = bunching.map_or(&[][..], |b| b.folded_hands());
     check_with(names, ranges, board, folded, bunching)
 }
@@ -37,7 +38,7 @@ pub fn check_cards(
     ranges: &[&[f32]],
     board: &[Card],
     folded: &[Vec<u64>],
-) -> Result<(), String> {
+) -> Result<(), Error> {
     check_with(names, ranges, board, folded, None)
 }
 
@@ -47,7 +48,7 @@ fn check_with(
     board: &[Card],
     folded: &[Vec<u64>],
     tables: Option<&Bunching>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let dead = board.iter().fold(0u64, |m, &c| m | 1 << c);
     let mask = |i: usize| {
         let (a, b) = combo_cards(i);
@@ -61,12 +62,12 @@ fn check_with(
     for (p, h) in hands.iter().enumerate() {
         let (who, at) = (names[p], field(names, p));
         if h.is_empty() {
-            return Err(said::range_empty(who, &at).text(format!(
+            return Err(said::range_empty(who, &at).error(format!(
                 "{who}'s range is empty: it needs at least one hand"
             )));
         }
         if h.iter().all(|x| x & dead != 0) {
-            return Err(said::range_off_board(who, &at).text(format!(
+            return Err(said::range_off_board(who, &at).error(format!(
                 "{who}'s range has no hands left on this board: every hand in it uses a card of the board"
             )));
         }
@@ -90,7 +91,7 @@ fn check_with(
             ),
             None => "the players' ranges always need more of the same cards than are left".into(),
         };
-        return Err(said::no_deal(n, &why).text(format!("{nothing}: {why}")));
+        return Err(said::no_deal(n, &why).error(format!("{nothing}: {why}")));
     }
     if folded.is_empty() {
         return Ok(());
@@ -133,5 +134,5 @@ fn check_with(
             who.map_or("a player in the pot", |p| names[p])
         )
     };
-    Err(said::no_deal_folded(n, &why).text(format!("{nothing}: {why}")))
+    Err(said::no_deal_folded(n, &why).error(format!("{nothing}: {why}")))
 }

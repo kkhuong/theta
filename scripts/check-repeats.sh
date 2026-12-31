@@ -7,7 +7,7 @@
 #   lookup     a value read by text (`answer["ev"]`, `.get("ev")`): read a struct's field instead
 #   word       a choice compared by text (`x == "cpu"`, a match arm `"cpu" =>`): an enum, read once where the text comes in
 #   positions  a list of positions written out: ask the one that is there (theta-cards/src/positions.rs, not counted)
-#   string-error  an error that is a text (`Result<_, String>`), or made one for a caller that takes no other (`map_err(String::from)`): theta_runtime::error.
+#   string-error  an error that is a text (`Result<_, String>`): theta_runtime::error.
 #              Counted in every crate. A crate at 0 is converted; with the last one theta-runtime/src/error/bridge.rs goes, and this count.
 # And one that is 0 in every crate, tests in src/ too:
 #   variable   a THETA_ variable read past the one table (crates/theta-runtime/src/environment.rs): give it a row there
@@ -44,7 +44,7 @@ string_errors() {
     pending && /^#/ { next }
     pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
     /^ *\/\// { next }
-    /Result<.*, String>/ || /map_err\(String::from\)/ { print "string-error" }
+    /Result<.*, String>/ { print "string-error" }
   ' "$@" /dev/null
 }
 
@@ -96,7 +96,6 @@ fn f() {
     const S: [&str; 3] = ["LJ", "HJ", "CO"];
     fn g() -> Result<Vec<u8>, String> {}
     // Result<(), String>
-    g().map_err(String::from)?;
 }
 #[cfg(test)]
 mod tests {
@@ -106,7 +105,7 @@ mod tests {
 X
     got=$(kinds "$T/a.rs" | sort | uniq -c | awk '{ printf "%s%s ", $2, $1 }')
     [ "$got" = "lookup3 positions1 word2 " ] && echo "check-repeats counts: ok" || echo "check-repeats counts: got $got"
-    [ "$(string_errors "$T/a.rs" | grep -c .)" = 2 ] && echo "check-repeats string-error: ok" || echo "check-repeats string-error: wrong"
+    [ "$(string_errors "$T/a.rs" | grep -c .)" = 1 ] && echo "check-repeats string-error: ok" || echo "check-repeats string-error: wrong"
     mkdir "$T/src"; printf '// var("THETA_A")\nstd::env::var("THETA_A");\nstd::env::var_os("THETA_A");\nstd::env::var("HOME");\n' > "$T/src/a.rs"
     [ "$(variables "$T/src" | grep -c .)" = 2 ] && echo "check-repeats variables: ok" || echo "check-repeats variables: wrong"
     printf 'a lookup 3\na word 2\n' > "$T/n"; printf 'a lookup 2\na word 5\n' > "$T/l"

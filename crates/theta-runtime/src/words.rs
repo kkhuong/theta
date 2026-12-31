@@ -3,7 +3,7 @@
 //! somewhere, for the calls it is of as well, reads a file no more lightly than one without.
 
 use crate::err;
-use crate::error::Error;
+use crate::error::{through_serde, Error};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 
@@ -18,7 +18,7 @@ pub fn read<T: DeserializeOwned + Serialize>(v: &Value) -> Result<(T, Vec<String
 /// `v` as a `T` whose own defaults count: a part that a call gives in one of several forms.
 pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, Error> {
     let refused = |v: &Value| T::deserialize(v).err().map(|e| e.to_string());
-    T::deserialize(v).map_err(|e| said(&place(v, &e.to_string(), &refused), e.into()))
+    through_serde(|| T::deserialize(v)).map_err(|e| said(&place(v, &e.to_string(), &refused), e))
 }
 
 /// The same from the body of a request.

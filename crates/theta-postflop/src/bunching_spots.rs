@@ -5,6 +5,7 @@
 #![cfg_attr(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")), allow(dead_code))]
 
 use crate::bunching::{Bunching, BunchingMethod, Counting};
+use theta_runtime::error::Error;
 use crate::cards::parse_board;
 use crate::kernel::{CfrVariant, KernelOptions};
 use crate::range::Range;
@@ -186,7 +187,7 @@ const TIE_MOVES: [u32; 5] = [0, 1, 2, 4, 8];
 ///   120, the split 12.9 at 110; with IP's weights moved by 2^-23 both stay under 1.4 there, as the CPU does; the
 ///   CPU's own on the rainbow turn: 34 at 195). The median is over moved weights and not over several stops: rows lost
 ///   once, at iteration 90 or at one stop only, pass a median of five stops and fail here (planted, 2026-12-24).
-pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), String>) {
+pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), Error>) {
     for s in list {
         for iters in if s.storage == "compact" { 1..2 } else { 1..3 } {
             let (mut cpu, mut gpu, mut plain) = (s.make(true), s.make(true), s.make(false));
@@ -251,7 +252,7 @@ pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game
 /// twins alike wherever the tree is still a reduced one, from the first iteration, after more on the rows it gave back, and
 /// after iterations of the CPU. Reports every spot that fails, not the first only. (Metal, 2026-12-25: the sums' codes were
 /// rounded by each hand's own place, so a check walked 546 left-out cards of the two-tone turn on their own.)
-pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), String>) {
+pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), Error>) {
     let (mut failed, mut seen, mut reduced) = (vec![], std::collections::HashSet::new(), 0);
     for mut s in spots(flops) {
         // 16-bit storage takes no nodelock.
@@ -540,7 +541,7 @@ fn twin_boards(flops: bool, full: bool, each: &mut dyn FnMut(&str, AfterIteratio
 /// reduced tree's share of other codes at most [`MARGIN`] above the written-out one's. That the answers are true is `suit_twins_2way`'s to say (eight turns, on the device).
 ///
 /// `THETA_CODES_DUMP=FOLDER`: the codes, scales and quotients of a case that fits no way, to find the way elsewhere.
-pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, divide: &mut dyn FnMut(&[f32], &[f32]) -> Vec<f32>, step: &mut dyn FnMut(&mut Game) -> Result<(), String>) {
+pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, divide: &mut dyn FnMut(&[f32], &[f32]) -> Vec<f32>, step: &mut dyn FnMut(&mut Game) -> Result<(), Error>) {
     let mut div = Division::new(divide);
     let (mut fit, mut wrong) = (ways(), vec![]);
     // On the reduced trees and the full ones: the flops' other codes and all codes, for a device that divides inexactly.

@@ -4,7 +4,9 @@
 //! its driver starts, CubeCL's native Metal runtime where built, else its wgpu runtime on a device Theta requests itself, with
 //! the adapter rule [`pick_adapter`]), and [`CubeBuf`], a device buffer of four-byte words with its length.
 
-use crate::error::{Context, Error};
+#[cfg(not(target_os = "macos"))]
+use crate::error::Context;
+use crate::error::Error;
 use crate::err;
 use crate::gpu_fault::{guard_holds, DeviceError, GUARD, GUARD_WORD};
 /// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'

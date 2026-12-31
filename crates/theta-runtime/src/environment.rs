@@ -7,6 +7,7 @@
 //!
 //! Not here: what the build puts in (`env!`), the names scripts, examples and tests/ have for themselves, and other programs' (`HF_TOKEN`).
 
+use crate::err;
 use crate::error::{Context, Error};
 use crate::choice::Choice;
 use crate::compat::Compat;
@@ -161,7 +162,7 @@ fn read_number<T: std::str::FromStr>(v: &OsStr, what: &str, good: fn(&T) -> bool
 }
 
 fn read_word<T: Choice>(v: &OsStr) -> Result<Option<T>, Error> {
-    said(v)?.map(|t| T::read(&t.to_ascii_lowercase()).map_err(|_| Error::new(T::unknown(t)))).transpose()
+    said(v)?.map(|t| T::read(&t.to_ascii_lowercase()).map_err(|_| T::unknown(t))).transpose()
 }
 
 fn read_path(v: &OsStr) -> Option<PathBuf> {
@@ -212,8 +213,8 @@ macro_rules! choices {
                 match self { $($name::$v => $word),+ }
             }
 
-            fn unknown(_: &str) -> String {
-                format!("one of {}", Self::names().join(", "))
+            fn unknown(_: &str) -> Error {
+                err!("one of {}", Self::names().join(", "))
             }
         }
     )+ };
@@ -270,7 +271,7 @@ impl Choice for GpuKernel {
         }
     }
 
-    fn unknown(_: &str) -> String {
+    fn unknown(_: &str) -> Error {
         "not a GPU kernel (metal or cubecl; metal-bf or metal-subtree forces one Metal kernel)".into()
     }
 }
@@ -294,7 +295,7 @@ impl Choice for CubeclRuntime {
         }
     }
 
-    fn unknown(_: &str) -> String {
+    fn unknown(_: &str) -> Error {
         "not a runtime of CubeCL (cuda, wgpu: on Vulkan, or on a Mac metal)".into()
     }
 }

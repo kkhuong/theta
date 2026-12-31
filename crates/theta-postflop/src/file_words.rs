@@ -2,6 +2,8 @@
 //! [`Many`], written and read. What lies beside these words has readers of its own: `settings` (theta-study's `spots/contents.rs`, theta-api's
 //! `postflop/multiway/saving.rs`), the notes on the solve (`theta_runtime::file_notes`), and `game`, which is for people and opens nothing.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use crate::method::{Algorithm, KeptIn, Pio, SolvedBy};
 use serde_json::Value;
@@ -160,28 +162,28 @@ fn named<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<
 }
 
 /// The words of a file: every one there, and a possible one.
-fn read<T: DeserializeOwned + Serialize>(meta: &Value, possible: impl Fn(&T) -> Result<(), String>) -> Result<T, String> {
+fn read<T: DeserializeOwned + Serialize>(meta: &Value, possible: impl Fn(&T) -> Result<(), Error>) -> Result<T, Error> {
     // (The game in words is made and never read; a file without is not whole all the same.)
-    let game = if meta["game"].is_object() { Ok(()) } else { Err("game: missing, or no object".to_string()) };
-    let read = theta_runtime::words::read(meta).map_err(String::from).and_then(|(t, _)| game.and(possible(&t)).map(|()| t));
-    read.map_err(|e| match theta_runtime::fault::of(&e) {
+    let game = if meta["game"].is_object() { Ok(()) } else { Err("game: missing, or no object".into()) };
+    let read = theta_runtime::words::read(meta).and_then(|(t, _)| game.and(possible(&t)).map(|()| t));
+    read.map_err(|e| match e.fault() {
         Some(_) => e,
-        None => said::file_unreadable("This file").text(format!("the file does not say what it holds, or says it in a way this Theta cannot read: {e}")),
+        None => e.context("the file does not say what it holds, or says it in a way this Theta cannot read").or_fault(|| said::file_unreadable("This file")),
     })
 }
 
 impl TwoPlayers {
-    pub fn read(meta: &Value) -> Result<TwoPlayers, String> {
+    pub fn read(meta: &Value) -> Result<TwoPlayers, Error> {
         read(meta, |t: &TwoPlayers| {
             kind(t.kind, Kind::Postflop, t.planes)?;
             if t.compressed != (t.storage == KeptIn::Sixteen) && t.precision == crate::save::Precision::F32 && !t.written_as.starts_with("strategies alone") {
-                return Err(format!("compressed: {} in storage {}", t.compressed, t.storage.name()));
+                return Err(err!("compressed: {} in storage {}", t.compressed, t.storage.name()));
             }
             if t.averaging.is_some_and(|g| g > 16) {
                 return Err("averaging: no such weight".into());
             }
             match t.trusted_read {
-                Trusted::By { hero, trust } if hero > 1 || !(0.0..=1.0).contains(&trust) => Err(format!("trusted_read: player {hero}, trust {trust}")),
+                Trusted::By { hero, trust } if hero > 1 || !(0.0..=1.0).contains(&trust) => Err(err!("trusted_read: player {hero}, trust {trust}")),
                 _ => Ok(()),
             }
         })
@@ -189,42 +191,42 @@ impl TwoPlayers {
 }
 
 impl Many {
-    pub fn read(meta: &Value) -> Result<Many, String> {
+    pub fn read(meta: &Value) -> Result<Many, Error> {
         if meta["method"]["algorithm"] == "mccfr" && meta["method"].get("random_state").is_none() {
             return Err(said::earlier_theta("where the random numbers of mccfr stand (method.random_state)", "solve the spot again").into());
         }
         if meta["suit_twins"] != "equal" {
-            return Err(said::file_version(Some(false)).text("saved by a theta from before 2026-12-24 (suit_twins), whose 3-way solves with suits reduced could be wrong: solve the spot again"));
+            return Err(said::file_version(Some(false)).error("saved by a theta from before 2026-12-24 (suit_twins), whose 3-way solves with suits reduced could be wrong: solve the spot again"));
         }
         read(meta, |t: &Many| {
             kind(t.kind, Kind::Multiway, t.planes)?;
             if t.compressed != (t.storage == ManyStorage::Sixteen) {
-                return Err(format!("compressed: {}, and another storage", t.compressed));
+                return Err(err!("compressed: {}, and another storage", t.compressed));
             }
             if t.sums != (t.method.answer == Answer::Average) {
-                return Err(format!("sums: {}, and another method.answer", t.sums));
+                return Err(err!("sums: {}, and another method.answer", t.sums));
             }
             if t.method.pruning {
                 return Err("method.pruning: no solve of three and more players leaves regrets out".into());
             }
             if t.layout.hands.len() != t.players {
-                return Err(format!("players: {}, with the hands of {}", t.players, t.layout.hands.len()));
+                return Err(err!("players: {}, with the hands of {}", t.players, t.layout.hands.len()));
             }
             t.drawn().map(drop)
         })
     }
 
     /// `method.random_state` (0: nothing drawn yet).
-    pub fn drawn(&self) -> Result<u64, String> {
+    pub fn drawn(&self) -> Result<u64, Error> {
         let Some(s) = &self.method.random_state else { return Ok(0) };
         let n = Some(s).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(s, 16).ok()).filter(|n| *n != 0);
         n.ok_or("method.random_state: the state of the random numbers cannot be read".into())
     }
 }
 
-fn kind(is: Kind, wanted: Kind, planes: bool) -> Result<(), String> {
+fn kind(is: Kind, wanted: Kind, planes: bool) -> Result<(), Error> {
     if is != wanted {
-        return Err(format!("kind: {is:?}, in a file of another kind"));
+        return Err(err!("kind: {is:?}, in a file of another kind"));
     }
     if planes { Ok(()) } else { Err("planes: false".into()) }
 }
@@ -269,8 +271,8 @@ impl Caller {
         v
     }
 
-    pub fn of(settings: &Value) -> Result<Caller, String> {
-        Caller::deserialize(settings).map_err(|e| format!("settings: {e}"))
+    pub fn of(settings: &Value) -> Result<Caller, Error> {
+        Caller::deserialize(settings).context("settings")
     }
 
     /// The words that do not go into the file as they are.

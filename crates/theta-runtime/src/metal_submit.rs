@@ -19,7 +19,7 @@ pub fn command_buffer(
     queue: &ProtocolObject<dyn MTLCommandQueue>,
 ) -> Result<CommandBuffer, Error> {
     queue.commandBuffer().ok_or_else(|| {
-        "Metal: no command buffer (out of memory, or the device is gone)".to_string()
+        Error::new("Metal: no command buffer (out of memory, or the device is gone)")
     })
 }
 

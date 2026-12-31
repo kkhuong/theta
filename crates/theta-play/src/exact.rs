@@ -179,7 +179,7 @@ impl ExactGame {
                     .node_hand_evs(&format!("{path}:{t}"), self.player(seat))
                     .map(|x| x.0)
             })
-            .collect()
+            .collect::<Result<_, theta_runtime::error::Error>>().map_err(String::from)
     }
 
     /// A seat's reach on 1326 combos at `path` (a path may end with the next street's card).

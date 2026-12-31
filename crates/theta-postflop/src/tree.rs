@@ -6,6 +6,8 @@
 //! root, so the two payoffs always sum to `pot`.
 
 mod counted;
+use theta_runtime::error::Error;
+use theta_runtime::err;
 pub(crate) use counted::check as check_amounts;
 pub use counted::near_all_in;
 use counted::{Counted, Play};
@@ -120,20 +122,20 @@ impl RunoutSizes {
 
     /// Checks the rules against a tree whose board has `board_len` cards: streets after the board's, runouts no
     /// longer than the cards still to come.
-    pub fn check(&self, board_len: usize) -> Result<(), String> {
+    pub fn check(&self, board_len: usize) -> Result<(), Error> {
         for (i, r) in self.rules.iter().enumerate() {
             if !(1..=2).contains(&r.street) || r.street + 3 <= board_len {
-                return Err(format!("runout rule {i}: street {} is not dealt after a {board_len}-card board (1 = turn, 2 = river)", r.street));
+                return Err(err!("runout rule {i}: street {} is not dealt after a {board_len}-card board (1 = turn, 2 = river)", r.street));
             }
             if r.cards.len() > r.street + 3 - board_len {
-                return Err(format!("runout rule {i}: {} cards for a street with {} dealt after the board", r.cards.len(), r.street + 3 - board_len));
+                return Err(err!("runout rule {i}: {} cards for a street with {} dealt after the board", r.cards.len(), r.street + 3 - board_len));
             }
             if let Some((lo, hi)) = r.spr {
                 if r.cards.iter().any(Option::is_some) {
-                    return Err(format!("runout rule {i}: a rule with an SPR range names no cards"));
+                    return Err(err!("runout rule {i}: a rule with an SPR range names no cards"));
                 }
                 if !(lo >= 0.0 && lo < hi) {
-                    return Err(format!("runout rule {i}: SPR range [{lo}, {hi}) is empty or negative"));
+                    return Err(err!("runout rule {i}: SPR range [{lo}, {hi}) is empty or negative"));
                 }
             }
         }
@@ -2520,17 +2522,17 @@ pub fn number_decisions(root: &mut Node) {
     go(root, &mut 0);
 }
 
-/// Why a path names no node, each with its text.
+/// Why a path names no node, each with its error.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoNode {
     /// It is no path: it does not start at the root.
-    NotAPath(String),
+    NotAPath(Error),
     /// The tree has no such child on the way.
-    Missing(String),
+    Missing(Error),
 }
 
-impl From<NoNode> for String {
-    fn from(e: NoNode) -> String {
+impl From<NoNode> for Error {
+    fn from(e: NoNode) -> Error {
         let (NoNode::NotAPath(e) | NoNode::Missing(e)) = e;
         e
     }
@@ -2547,7 +2549,7 @@ pub fn find<'n>(root: &'n Node, path: &str) -> Result<&'n Node, NoNode> {
     Ok(n)
 }
 
-pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, String> {
+pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, Error> {
     let toks = path_tokens(path)?;
     let mut n = root;
     for t in toks {
@@ -2563,31 +2565,31 @@ pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, Stri
 
 /// The error for a token `t` that names no child of `n`; a card left out by suit isomorphism
 /// says which card stands for it.
-pub fn missing(n: &Node, t: &str, path: &str) -> String {
+pub fn missing(n: &Node, t: &str, path: &str) -> Error {
     if let Node::Chance(c) = n {
         if let Some(m) = c.mirrors.iter().find(|m| card_str(m.card).eq_ignore_ascii_case(t)) {
             if m.pair == IDENTITY_PAIR {
-                return format!(
+                return err!(
                     "'{t}' in path '{path}' is not built (a river no hand holds a card of: it plays as {}); use that \
                      card, or Game::expand_isomorphic()",
                     card_str(c.cards[m.rep])
                 );
             }
-            return format!(
+            return err!(
                 "'{t}' in path '{path}' is not built (suit isomorphism: it is {} with the suits swapped); \
                  use that card, or Game::expand_isomorphic()",
                 card_str(c.cards[m.rep])
             );
         }
     }
-    format!("no child '{t}' in path '{path}'")
+    err!("no child '{t}' in path '{path}'")
 }
 
 /// The tokens of a node path after `r:0`.
-pub fn path_tokens(path: &str) -> Result<Vec<String>, String> {
+pub fn path_tokens(path: &str) -> Result<Vec<String>, Error> {
     let mut it = path.split(':');
     if it.next() != Some("r") || it.next() != Some("0") {
-        return Err(format!("node path must start with r:0 ('{path}')"));
+        return Err(err!("node path must start with r:0 ('{path}')"));
     }
     Ok(it.filter(|s| !s.is_empty()).map(String::from).collect())
 }

@@ -31,8 +31,8 @@ impl crate::choice::Choice for Precision {
         Precision::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        format!("precision {word:?}: f32 or strategy16")
+    fn unknown(word: &str) -> Error {
+        err!("precision {word:?}: f32 or strategy16")
     }
 }
 

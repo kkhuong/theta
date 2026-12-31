@@ -1,6 +1,7 @@
 //! The betting rules after the flop, asked two ways: for two players and whole chips the 2-way builder and the one for 2 to 4 players make the same tree,
 //! every path, action, amount and pot, over 300 random menus. Where the two differ by design or history, a test of its own names both answers.
 
+use theta_runtime::error::Error;
 use theta_postflop::multiway::tree::{self as many, Act};
 use theta_postflop::tree::{Action, Builder, Node, StreetCaps, StreetSizes, TreeConfig};
 
@@ -76,12 +77,12 @@ fn parted(path: &str, two: &Node, multi: &many::Node, b: &many::Built, nodes: &m
     }
 }
 
-fn compare(cfg: &TreeConfig, stacks: [f64; 2]) -> Result<usize, String> {
+fn compare(cfg: &TreeConfig, stacks: [f64; 2]) -> Result<usize, Error> {
     let hands = [vec![(0, 1)], vec![(2, 3)]];
     let two = Builder::new(cfg, &hands).build();
     let multi = many::build(&as_many(cfg, stacks), 10_000_000)?;
     let mut nodes = 0;
-    parted("", &two, &multi.root, &multi, &mut nodes).map_or(Ok(nodes), Err)
+    parted("", &two, &multi.root, &multi, &mut nodes).map_or(Ok(nodes), |why| Err(Error::new(why)))
 }
 
 #[test]
@@ -221,7 +222,7 @@ fn a_limit_nobody_could_bet_under() {
     let caps = StreetCaps { max_bet: Some(4.0), ..Default::default() };
     let cfg = TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: 100.0, chip_unit: 5.0, caps, ..Default::default() };
     let e = many::build(&as_many(&cfg, [100.0; 2]), 1000).err().unwrap();
-    assert!(e.contains("max_bet 4: less than the smallest bet, 5"), "{e}");
+    assert!(e.to_string().contains("max_bet 4: less than the smallest bet, 5"), "{e}");
     let r = theta_postflop::range::Range::parse("AA,KK").unwrap();
     assert_eq!(theta_postflop::Game::new(cfg, [&r, &r]).err().unwrap(), e);
 }
@@ -256,7 +257,7 @@ fn a_file_solved_with_the_sizes_of_before_is_refused() {
         };
         open(&before).unwrap();
         let e = open(&now).unwrap_err();
-        assert!(e.contains("solved on another tree") && e.contains("Solve it again"), "{e}");
+        assert!(e.to_string().contains("solved on another tree") && e.to_string().contains("Solve it again"), "{e}");
     }
 }
 
@@ -267,7 +268,7 @@ fn a_file_of_more_players_with_the_smallest_bet_of_before_is_refused() {
     use theta_postflop::{multiway::payoff::PayoffModel, multiway::showdown::Kind, range::Range};
     struct Chips;
     impl theta_postflop::multiway::payoff::EndValue for Chips {
-        fn value(&self, end: &theta_postflop::multiway::payoff::HandEnd) -> Result<Vec<f64>, String> {
+        fn value(&self, end: &theta_postflop::multiway::payoff::HandEnd) -> Result<Vec<f64>, Error> {
             Ok(end.stacks.iter().map(|&s| s as f64).collect())
         }
         fn chip_ev(&self) -> bool {
@@ -297,6 +298,6 @@ fn a_file_of_more_players_with_the_smallest_bet_of_before_is_refused() {
         file.set_position(0);
         let got = save::install(&mut game(steps), &mut file).map(drop);
         assert_eq!(got.is_ok(), opens, "{got:?}");
-        assert!(opens || got.unwrap_err().contains("solve the spot again"));
+        assert!(opens || got.unwrap_err().to_string().contains("solve the spot again"));
     }
 }

@@ -245,7 +245,7 @@ impl Engine {
     /// Everything attached to `from`'s game, set on this one too (`Game::attach_from`).
     pub fn attach_from(&self, from: &Engine) -> Result<(), String> {
         from.may_edit_locks()?;
-        from.game(|f| self.game(|g| g.attach_from(f)))??
+        from.game(|f| self.game(|g| g.attach_from(f)))??.map_err(String::from)
     }
 
     pub(super) fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
@@ -255,7 +255,7 @@ impl Engine {
     /// `game` for a reader or a lock of the node at `path`: the compact storage's shared river subtrees on the way
     /// (theta-postflop `rivers`) are built first (`Game::unshare_along`: that river deal only).
     fn game_at<R>(&self, path: &str, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
-        self.game(|g| g.unshare_along(path).map(|()| f(g)))?
+        self.game(|g| g.unshare_along(path).map(|()| f(g)))?.map_err(String::from)
     }
 
     /// Writes the built game as theta's native postflop save (`.theta`, theta_postflop::save)
@@ -268,14 +268,14 @@ impl Engine {
         theta_runtime::files::save_with(
             std::path::Path::new(path),
             |e| format!("{path}: {e}"),
-            |out| self.game(|g| tp::save::save(g, settings, out, options))?,
+            |out| self.game(|g| tp::save::save(g, settings, out, options))?.map_err(String::from),
         )
     }
 
     /// Puts a native save's numbers into the built game (built from the file's settings).
     pub fn load_native(&self, path: &str) -> Result<(), String> {
         let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
-        self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
+        self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?.map_err(String::from)
     }
 
     /// The hands a loaded file holds, for Pio's algorithms (`theta_pio`'s `Session::take_frozen_hands`).
@@ -353,7 +353,7 @@ impl Engine {
     /// [`Self::load_native`] of the strategies alone.
     pub fn load_strategies(&self, path: &str) -> Result<(), String> {
         let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
-        self.game(|g| tp::save::install_strategies(g, &mut file).map(|_| ()))?
+        self.game(|g| tp::save::install_strategies(g, &mut file).map(|_| ()))?.map_err(String::from)
     }
 
     /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
@@ -366,14 +366,14 @@ impl Engine {
     /// The same on another board.
     pub fn check_deals_on(&self, board: &[tp::cards::Card], folded: &[Vec<u64>]) -> Result<(), String> {
         let r = self.session.ranges();
-        tp::deals::check_cards(&["OOP", "IP"], &[&r[0].0, &r[1].0], board, folded)
+        tp::deals::check_cards(&["OOP", "IP"], &[&r[0].0, &r[1].0], board, folded).map_err(String::from)
     }
 
     /// The same with the tables the folded players' cards were counted into.
     pub fn check_deals_weighed(&mut self, bunching: &tp::bunching::Bunching) -> Result<(), String> {
         let board = self.session.tree_config_mut().board.clone();
         let r = self.session.ranges();
-        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, Some(bunching))
+        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, Some(bunching)).map_err(String::from)
     }
 
     /// Memory and time of the tree the current settings would build, without building it.
@@ -390,7 +390,7 @@ impl Engine {
             ),
             target_pct,
             dead,
-        )
+        ).map_err(String::from)
     }
 
     /// The smallest chip amount bets are rounded to for the next `build_tree` (1: whole chips,
@@ -503,7 +503,7 @@ impl Engine {
 
     /// Storage compact_avg: strategy sums on the compact tree just built (`Game::enable_compact_sums`).
     pub fn enable_compact_sums(&self) -> Result<(), String> {
-        self.game(|g| g.enable_compact_sums())?
+        self.game(|g| g.enable_compact_sums())?.map_err(String::from)
     }
 
     /// The CFR variant the game runs.
@@ -523,12 +523,12 @@ impl Engine {
 
     /// The bunching weights (theta-postflop's `bunching`) on the built game (fast kernel).
     pub fn set_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
-        self.game(|g| g.set_bunching(b))?
+        self.game(|g| g.set_bunching(b))?.map_err(String::from)
     }
 
     /// The weights a loaded save was solved with (`Game::restore_bunching`: its averages stay).
     pub fn restore_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
-        self.game(|g| g.restore_bunching(b))?
+        self.game(|g| g.restore_bunching(b))?.map_err(String::from)
     }
 
     /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
@@ -558,7 +558,7 @@ impl Engine {
                     st[h] = 1.0;
                 }
             }
-            g.lock_strategy(path, &st, Some(&m))
+            g.lock_strategy(path, &st, Some(&m)).map_err(String::from)
         })?
     }
 
@@ -580,7 +580,7 @@ impl Engine {
 
     pub fn fast_unlock(&self, path: &str) -> Result<bool, String> {
         self.may_edit_locks()?;
-        self.game_at(path, |g| g.unlock_strategy(path))?
+        self.game_at(path, |g| g.unlock_strategy(path))?.map_err(String::from)
     }
 
     pub fn iteration(&self) -> Result<u64, String> {
@@ -637,7 +637,7 @@ impl Engine {
 
     /// `show_children`'s tokens (cards of a deal in card order, all of them).
     pub fn game_children(&self, path: &str) -> Result<Vec<String>, String> {
-        self.game_at(path, |g| g.children_at(path))?
+        self.game_at(path, |g| g.children_at(path))?.map_err(String::from)
     }
 
     /// `show_node` from the Game.
@@ -844,7 +844,7 @@ impl Engine {
     /// Per-action incentives at `path` (theta-postflop `Game::set_incentives`), or none.
     pub fn set_incentives(&self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
         self.may_edit_locks()?;
-        self.game_at(path, |g| g.set_incentives(path, incentives))?
+        self.game_at(path, |g| g.set_incentives(path, incentives))?.map_err(String::from)
     }
 
     /// "Trust the read" on (`hero` 0/1, level `p`) or off (`None`): theta-postflop's RNR.
@@ -856,7 +856,7 @@ impl Engine {
                 g.clear_trust();
                 Ok(())
             }
-        })?
+        })?.map_err(String::from)
     }
 
     pub fn trust(&self) -> Result<Option<(usize, f64)>, String> {
@@ -1061,7 +1061,7 @@ impl Engine {
     /// The built game as before its first iteration (`Game::restart_solve`): after a GPU step that failed and may have
     /// left the rows half updated.
     pub(super) fn restart_solve(&self) -> Result<(), String> {
-        self.game(|g| g.restart_solve())?
+        self.game(|g| g.restart_solve())?.map_err(String::from)
     }
 
     /// Start this freshly built game from the solved game of `old`, the spot it replaces (GTOpen 1.62's edit head
@@ -1073,7 +1073,7 @@ impl Engine {
                 Some(why) => Ok(Err(why)),
                 None => tp::warm::carry(og, ng, tp::warm::EDIT_CLOCK).map(Ok),
             })
-        })??
+        })??.map_err(String::from)
     }
 
     /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.

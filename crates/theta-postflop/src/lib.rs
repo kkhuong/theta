@@ -184,7 +184,7 @@ pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
     test,
     any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")
 ))]
-pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String> {
+pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, theta_runtime::error::Error> {
     let (eg, ec) = (gpu.exploitability_fast().0, cpu.exploitability_fast().0);
     let (vg, vc) = (gpu.ev_fast(), cpu.ev_fast());
     let pot = cpu.cfg.pot;
@@ -192,7 +192,7 @@ pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String
     if (eg - ec).abs() < 2e-3 * pot && (0..2).all(|p| (vg[p] - vc[p]).abs() < 2e-3 * pot) {
         Ok(what)
     } else {
-        Err(what)
+        Err(theta_runtime::error::Error::new(what))
     }
 }
 

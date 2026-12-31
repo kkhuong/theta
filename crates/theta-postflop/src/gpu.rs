@@ -27,6 +27,8 @@
 #![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
 use std::ffi::c_void;
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::ptr::NonNull;
 
 use objc2::rc::Retained;
@@ -1189,7 +1191,7 @@ struct Bufs {
     lk: Buffer,
 }
 
-pub(crate) fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
+pub(crate) fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, Error> {
     let len = (std::mem::size_of_val(data)).max(16);
     let b = dev
         .newBufferWithLength_options(len, MTLResourceOptions::StorageModeShared)
@@ -1200,7 +1202,7 @@ pub(crate) fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -
     Ok(b)
 }
 
-pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, String> {
+pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, Error> {
     let b = dev
         .newBufferWithLength_options(bytes.max(16), MTLResourceOptions::StorageModeShared)
         .ok_or("Metal: buffer allocation failed")?;
@@ -1319,12 +1321,12 @@ pub(crate) struct Shared<T: Plain> {
 }
 
 impl<T: Plain> Shared<T> {
-    pub(crate) fn new(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Self, String> {
+    pub(crate) fn new(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Self, Error> {
         Ok(Shared { b: buffer(dev, data)?, len: data.len(), _t: std::marker::PhantomData })
     }
 
     /// `len` zeros.
-    pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, len: usize) -> Result<Self, String> {
+    pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, len: usize) -> Result<Self, Error> {
         let bytes = len.checked_mul(std::mem::size_of::<T>()).ok_or("Metal: buffer size overflow")?;
         Ok(Shared { b: zeros(dev, bytes)?, len, _t: std::marker::PhantomData })
     }
@@ -1382,7 +1384,7 @@ const PASS_BUFFERS: usize = 30;
 const PASS_PARAM_BYTES: usize = 4096;
 
 impl<'a> Pass<'a> {
-    pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Result<Pass<'a>, String> {
+    pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Result<Pass<'a>, Error> {
         let cb = command_buffer(queue)?;
         let enc = cb.computeCommandEncoder().ok_or("Metal: no compute encoder (out of memory, or the device is gone)")?;
         Ok(Pass { queue, cb: Some(cb), enc, open: true, max_width: None })
@@ -1439,7 +1441,7 @@ impl<'a> Pass<'a> {
 
     /// Run what was dispatched so far, wait, and go on in a new command buffer; the GPU seconds it took. On an error
     /// the pass takes no more commands.
-    pub(crate) fn cut(&mut self) -> Result<f64, String> {
+    pub(crate) fn cut(&mut self) -> Result<f64, Error> {
         let done = self.run()?;
         let took = gpu_seconds(done.buffer());
         *self = Pass::new(self.queue)?;
@@ -1447,12 +1449,12 @@ impl<'a> Pass<'a> {
     }
 
     /// Run what was dispatched and wait for it.
-    pub(crate) fn finish(mut self) -> Result<(), String> {
+    pub(crate) fn finish(mut self) -> Result<(), Error> {
         self.run().map(drop)
     }
 
     /// Commits the command buffer and waits for it (`Submitted::wait` reads its status and error).
-    fn run(&mut self) -> Result<Submitted, String> {
+    fn run(&mut self) -> Result<Submitted, Error> {
         self.close();
         let cb = self.cb.take().ok_or("a pass committed twice")?;
         let mut done = commit(cb);
@@ -1501,23 +1503,23 @@ impl GpuSolver {
     /// Flatten `game` (node locks included) onto the GPU, starting from its current regrets and
     /// strategy sums and iteration count. A suit-isomorphic build stays reduced (its left-out cards are read through
     /// their twins, as the CPU does, `ChanceNode::mirrors`); with exact bunching it is expanded first.
-    pub fn new(game: &mut Game) -> Result<GpuSolver, String> {
+    pub fn new(game: &mut Game) -> Result<GpuSolver, Error> {
         Self::build(game, true, true)
     }
 
     /// `new` with copies of the regrets and sums even where the arenas could be shared (the old
     /// path, for tests, which check the two give the same bits, and for measuring the difference).
-    pub fn new_with_copies(game: &mut Game) -> Result<GpuSolver, String> {
+    pub fn new_with_copies(game: &mut Game) -> Result<GpuSolver, Error> {
         Self::build(game, false, true)
     }
 
     /// `new`, with a suit-isomorphic build expanded to the full tree first when `keep_reduced` is false (the path
     /// before 2026-12-20, for the differential tests and the A/B).
-    pub fn with_isomorphism(game: &mut Game, keep_reduced: bool) -> Result<GpuSolver, String> {
+    pub fn with_isomorphism(game: &mut Game, keep_reduced: bool) -> Result<GpuSolver, Error> {
         Self::build(game, true, keep_reduced)
     }
 
-    fn build(game: &mut Game, share: bool, keep_reduced: bool) -> Result<GpuSolver, String> {
+    fn build(game: &mut Game, share: bool, keep_reduced: bool) -> Result<GpuSolver, Error> {
         let li = crate::subtree_plan::takes(game, Solver::MetalBreadth)?;
         let (exact, marginal) = (crate::subtree_plan::exact_bunching(game), game.bunching().is_some_and(|b| b.method == crate::bunching::BunchingMethod::Marginal));
         // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`:
@@ -1545,7 +1547,7 @@ impl GpuSolver {
         };
         let lib = dev
             .newLibraryWithSource_options_error(&NSString::from_str(&source(false)), None)
-            .map_err(|e| format!("Metal shader: {}", e.localizedDescription()))?;
+            .map_err(|e| err!("Metal shader: {}", e.localizedDescription()))?;
         // The split terminal sums need IEEE rounding: `term_ps` comes from a library compiled with fast math off.
         let exact_sums = crate::subtree_plan::split_sums();
         let safe = if exact_sums {
@@ -1553,17 +1555,17 @@ impl GpuSolver {
             #[allow(deprecated)] // `mathMode` needs macOS 15
             opts.setFastMathEnabled(false);
             dev.newLibraryWithSource_options_error(&NSString::from_str(&source(true)), Some(&opts))
-                .map_err(|e| format!("Metal shader (split sums): {}", e.localizedDescription()))?
+                .map_err(|e| err!("Metal shader (split sums): {}", e.localizedDescription()))?
         } else {
             lib.clone()
         };
-        let pipe = |name: &str| -> Result<Pipeline, String> {
+        let pipe = |name: &str| -> Result<Pipeline, Error> {
             let lib = if name == "term_ps" { &safe } else { &lib };
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
-            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
+            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
         if li && maxh as usize > 1326 {
-            return Err(format!("{maxh} hands: at most 1326"));
+            return Err(err!("{maxh} hands: at most 1326"));
         }
         // Breadth-first order: each depth is contiguous, and children of a node are contiguous.
         let mut order: Vec<(&Node, u32, u32, u32)> = vec![(&game.root, u32::MAX, 0, 255)];
@@ -1655,7 +1657,7 @@ impl GpuSolver {
                         if a.packed.is_some() {
                             return Err("a lock on an 8-bit row (the compact storage locks f32 rows only)".into());
                         }
-                        lkoff[v] = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU".to_string())?;
+                        lkoff[v] = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU")?;
                         lk.extend(e);
                     }
                     let row = a.actions.len() * game.t.hands[a.player].len();
@@ -1897,7 +1899,7 @@ impl GpuSolver {
                         Some(pk) => (pk.regrets.len(), true),
                         None => (a.regrets.len(), false),
                     };
-                    rlen[v] = u32::try_from(len).map_err(|_| "a row past 2^32 entries".to_string())?;
+                    rlen[v] = u32::try_from(len).map_err(|_| "a row past 2^32 entries")?;
                     packed[v] = pk;
                 }
             }
@@ -2046,14 +2048,14 @@ impl GpuSolver {
             opts.setFastMathEnabled(false);
             let lib = dev
                 .newLibraryWithSource_options_error(&NSString::from_str(&shader_li(locks)), Some(&opts))
-                .map_err(|e| format!("Metal shader (last iterate): {}", e.localizedDescription()))?;
-            let pipe = |name: &str| -> Result<Pipeline, String> {
+                .map_err(|e| err!("Metal shader (last iterate): {}", e.localizedDescription()))?;
+            let pipe = |name: &str| -> Result<Pipeline, Error> {
                 let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
-                dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
+                dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline {name}: {}", e.localizedDescription()))
             };
             let up8 = pipe("up8")?;
             if up8.maxTotalThreadsPerThreadgroup() < TG8 {
-                return Err(format!("Metal: the 8-bit update needs {TG8} threads per threadgroup, the GPU allows {}", up8.maxTotalThreadsPerThreadgroup()));
+                return Err(err!("Metal: the 8-bit update needs {TG8} threads per threadgroup, the GPU allows {}", up8.maxTotalThreadsPerThreadgroup()));
             }
             Some(Li {
                 rm: pipe("rm_li")?,
@@ -2250,7 +2252,7 @@ impl GpuSolver {
 
     /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode. An error (a
     /// command failed, or left no trace of having run: `crate::gpu_fault`) leaves the rows unusable.
-    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+    pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         if count == 0 {
             return Ok(());
         }
@@ -2534,7 +2536,7 @@ impl GpuSolver {
     /// matrices) are released first, then the regrets and strategy sums go back into the game, so
     /// the game's regrets come back in the room those buffers held (the peak stays at the
     /// solve's own).
-    pub fn finish(mut self, game: &mut Game) -> Result<(), String> {
+    pub fn finish(mut self, game: &mut Game) -> Result<(), Error> {
         for b in [&mut self.b.cfv, &mut self.b.reach, &mut self.b.strat, &mut self.b.scratch, &mut self.b.bmat, &mut self.b.mq] {
             *b = zeros(&self.dev, 16)?;
         }

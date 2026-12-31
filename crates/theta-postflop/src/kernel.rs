@@ -49,6 +49,8 @@
 //! and every reader walk the whole tree, so the exploitability a solve loop measures is exact
 //! and a target it reports is met by the average strategy.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::borrow::Cow;
 use theta_runtime::choice::{self, Choice};
@@ -164,9 +166,9 @@ impl Choice for CfrVariant {
         CfrVariant::name(self)
     }
 
-    fn unknown(word: &str) -> String {
+    fn unknown(word: &str) -> Error {
         let names: Vec<&str> = CfrVariant::SHOWN.iter().map(|v| v.name()).collect();
-        format!("unknown cfr variant '{word}' ({}; research methods: {RESEARCH_METHODS})", names.join(", "))
+        err!("unknown cfr variant '{word}' ({}; research methods: {RESEARCH_METHODS})", names.join(", "))
     }
 
     fn tidy(word: &str) -> Cow<'_, str> {
@@ -228,8 +230,8 @@ impl CfrVariant {
         }
     }
 
-    pub fn parse(s: &str) -> Result<CfrVariant, String> {
-        Choice::read(s).map_err(String::from)
+    pub fn parse(s: &str) -> Result<CfrVariant, Error> {
+        Choice::read(s)
     }
 
     /// Whether the variant stores a prediction (one more f32 per regret entry).

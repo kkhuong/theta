@@ -202,14 +202,14 @@ pub(super) struct Run {
 
 pub fn serialize<S: Serializer>(list: &[Ladder], s: S) -> Result<S::Ok, S::Error> {
     let mut list = json!(list.iter().cloned().map(of_a_file).collect::<Vec<_>>());
-    by_line(&mut list, &theta_postflop::line::to_file).map_err(S::Error::custom)?;
+    by_line(&mut list, &|l| Ok(theta_postflop::line::to_file(l)?)).map_err(S::Error::custom)?;
     by_player(&mut list, true);
     list.serialize(s)
 }
 
 pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Ladder>, D::Error> {
     let mut list = Value::deserialize(d)?;
-    by_line(&mut list, &theta_postflop::save::own_name).map_err(D::Error::custom)?;
+    by_line(&mut list, &|l| Ok(theta_postflop::save::own_name(l)?)).map_err(D::Error::custom)?;
     by_player(&mut list, false);
     Vec::<Ladder>::deserialize(list).map_err(D::Error::custom)
 }

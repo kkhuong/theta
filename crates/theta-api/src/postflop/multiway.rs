@@ -44,7 +44,7 @@ pub struct PreflopValue {
 }
 
 impl EndValue for PreflopValue {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, theta_runtime::error::Error> {
         let state = EndState { stacks: end.stacks.clone(), split: end.split, busted_by: end.busted_by.clone(), contestants: end.contestants };
         let mut values = self.valuation.end(&self.setup, &state)?;
         // Chip EV in the caller's chips, whatever the grain the hand is counted in.
@@ -84,7 +84,7 @@ impl Parsed {
     fn check_deals(&self, bunching: Option<&Bunching>) -> Result<(), String> {
         let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
         let ranges: Vec<&[f32]> = self.ranges.iter().map(Vec::as_slice).collect();
-        theta_postflop::deals::check(&names, &ranges, &self.cfg.board, bunching)
+        theta_postflop::deals::check(&names, &ranges, &self.cfg.board, bunching).map_err(String::from)
     }
 
     /// What the solve is made of, for `support`. (Storage by itself, `packed` None, is 16 bits or f32: tested alike, and refused, where it is, once it is chosen.)
@@ -109,13 +109,13 @@ impl Parsed {
     }
 
     fn new_game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
-        theta_postflop::multiway::inputs::Spot { tree: &self.cfg, ranges: &self.ranges, payoff: &self.payoff }.game(kind, max_memory, compress)
+        theta_postflop::multiway::inputs::Spot { tree: &self.cfg, ranges: &self.ranges, payoff: &self.payoff }.game(kind, max_memory, compress).map_err(String::from)
     }
 }
 
 /// Takes the folded players' cards out of the deck of a game that has not begun.
 fn count_folded(g: &mut Game, bunching: Option<&Bunching>) -> Result<(), String> {
-    bunching.map_or(Ok(()), |b| g.set_bunching(b.folded(), &|m| b.rho_mask(m)))
+    bunching.map_or(Ok(()), |b| g.set_bunching(b.folded(), &|m| b.rho_mask(m)).map_err(String::from))
 }
 
 /// What the program adds to a call, which nobody can type: they would win over the spot the call names.
@@ -314,7 +314,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         };
         let mut restart = || {
             log.borrow_mut().clear();
-            make().map(|(g, _, _)| g)
+            Ok(make().map(|(g, _, _)| g)?)
         };
         // Nothing to iterate (a save that is only read): the CPU's readout, whatever the device.
         let solves = g.iterations < plan.iterations;
@@ -358,7 +358,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
                 match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {
                     Ok(bytes) => saving::saved(path, precision.name(), bytes, started, &notes),
                     // Nothing solved in this call ("Save as" of an open spot): it was only to write the file.
-                    Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e),
+                    Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e.into()),
                     Err(e) => {
                         save_error = Some(e);
                         Value::Null
@@ -442,7 +442,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             out[key] = told;
         }
         if let (Some(e), Some(m)) = (save_error, out.as_object_mut()) {
-            theta_runtime::unsaved::mark(m, &e, "", |w| json!(w));
+            theta_runtime::unsaved::mark(m, &e.to_string(), "", |w| json!(w));
         }
         if solves || named.is_some() {
             out["run"] = super::multiway_run(routed.backend, routed.note, routed.gpu_failure, device, named.is_some());

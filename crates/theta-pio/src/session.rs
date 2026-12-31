@@ -1070,7 +1070,7 @@ impl Session {
                 let slot = self.game_ref()?;
                 let g = slot.as_ref().expect("tree checked");
                 let path = args.first().copied().unwrap_or("r:0");
-                let n = find(&g.root, path)?;
+                let n = find(&g.root, path).map_err(theta_runtime::error::Error::from)?;
                 Ok(child_tokens(n).iter().map(|t| format!("{path}:{t}")).collect::<Vec<_>>().join("\n"))
             }
             "show_strategy" | "show_strategy_original" => self.show_strategy(args),

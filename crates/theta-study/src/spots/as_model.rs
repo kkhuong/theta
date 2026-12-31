@@ -300,7 +300,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
             run.cold_restart = Some(true);
             run.cold_restart_warning = cold_restart_warning(&run, 1 - p);
             run.exact_best_response = Some(false);
-            run.exact_best_response_refused = Some(why);
+            run.exact_best_response_refused = Some(why.into());
             Ok(run)
         }
     }
