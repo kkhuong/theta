@@ -791,7 +791,7 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
         tolerance: 0.02,
         git: "abc".into(),
     };
-    let report = check::run(
+    let report = serde_json::json!(check::run(
         &store,
         mixes::builtin(),
         blocks(),
@@ -800,7 +800,7 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
         &solve,
         &scratch.path().join("s"),
     )
-    .unwrap();
+    .unwrap());
     for m in ["7", "8"] {
         assert_eq!(
             (
