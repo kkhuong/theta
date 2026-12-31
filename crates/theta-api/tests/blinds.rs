@@ -40,8 +40,12 @@ fn every_file_says_what_a_chip_is_worth() {
     let d = TempDir::new("blinds");
     for ((solve, load), base) in SOLVES.into_iter().zip([two(), three()]) {
         let mut first = None;
-        // (Without the smallest bet, which is one big blind: with it other blinds are another tree.)
-        let base = with(&base, json!({"ante": 0, "caps": {"min_bet": "none"}}));
+        // (Without the smallest bet, which is one big blind, and with the parts of a chip named, which are a part of the big blind: with them other
+        // blinds are another tree.)
+        let mut base = with(&base, json!({"ante": 0, "caps": {"min_bet": "none"}}));
+        if solve == "postflop_solve_multiway" {
+            base["parts_of_a_chip"] = json!(10_000);
+        }
         for (k, (typed, small, big)) in [
             (json!({}), 0.5, 1.0),
             (json!({"small_blind": 1, "big_blind": 3}), 1.0, 3.0),
