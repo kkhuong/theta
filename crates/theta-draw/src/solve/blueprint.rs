@@ -4,7 +4,8 @@
 //! with other stacks still matches while the chips in play and the actions are the same.
 
 use super::error::SolveError;
-use super::pairs::{Deal, Here, Key, Map, Menu, Recall, Sampler, SamplerSpec};
+use super::pairs::{Deal, Grouping, Here, Map, Menu, Policy, Recall, SamplerSpec};
+use super::strategy::{Method, Strategy, Trainer};
 use super::tree::{Act, Node};
 use crate::hands::draw_value::{DrawTable, Rng, advance_with, fallback_mask, unsort, OFF_POLICY};
 use super::tree::Shape;
@@ -70,19 +71,19 @@ impl From<SolveError> for BlueprintError {
     }
 }
 
-const MAGIC: &[u8; 8] = b"THBDG001";
+const MAGIC: &[u8; 8] = b"THBDG002";
 /// Bumped when training changes in a way the fingerprint does not see.
-const VERSION: u32 = 3;
-const BATCH: u64 = 20_000;
+const VERSION: u32 = 4;
+/// Magic, fingerprint, passes.
+const HEADER: usize = 24;
 
-/// Iterations of the Play blueprint.
-pub const PLAY_ITERS: u64 = 8_000_000;
+/// Passes of the Play blueprint: a few minutes on four cores.
+pub const PLAY_PASSES: u64 = 20_000;
 
-/// A frozen strategy. Only bucketed, merged, full-deck games with the two-choice menu.
+/// A frozen strategy. Only grouped, merged, full-deck games with the two-choice menu.
 pub struct Blueprint {
-    pub(super) s: Sampler,
-    /// Lower bound on exploitability in chips per hand and its standard error, if measured.
-    pub gain: Option<(f64, f64)>,
+    pub(super) s: Strategy,
+    passes: u64,
 }
 
 fn fnv(h: &mut u64, x: u64) {
@@ -101,70 +102,44 @@ fn checksum(bytes: &[u8]) -> u64 {
     sum
 }
 
-struct Reader<'a>(&'a [u8]);
-impl Reader<'_> {
-    fn take<const N: usize>(&mut self) -> Result<[u8; N], BlueprintError> {
-        if self.0.len() < N {
-            return Err(BlueprintError::EndsEarly);
-        }
-        let (a, b) = self.0.split_at(N);
-        self.0 = b;
-        Ok(a.try_into().unwrap())
-    }
-    fn u64(&mut self) -> Result<u64, BlueprintError> {
-        self.take().map(u64::from_le_bytes)
-    }
-    fn u32(&mut self) -> Result<u32, BlueprintError> {
-        self.take().map(u32::from_le_bytes)
-    }
-}
-
 impl Blueprint {
     fn check(spec: &SamplerSpec) -> Result<(), BlueprintError> {
-        if spec.menu != Menu::Two || spec.cuts.buckets == 0 || !spec.cuts.share_lines || spec.deck.len() != 52 || spec.recall != Recall::Current {
+        if spec.menu != Menu::Two || spec.cuts.groups == Grouping::Every || !spec.cuts.share_lines || spec.deck.len() != 52 || spec.recall != Recall::Current {
             return Err(BlueprintError::Unsuited);
         }
         Ok(())
     }
 
-    /// Train a blueprint. `progress` hears the iterations done so far.
-    pub fn train(spec: SamplerSpec, iters: u64, threads: usize, mut progress: impl FnMut(u64)) -> Result<Self, BlueprintError> {
+    /// Train a blueprint. `progress` hears the passes done so far.
+    pub fn train(method: Method, spec: SamplerSpec, passes: u64, threads: usize, mut progress: impl FnMut(u64)) -> Result<Self, BlueprintError> {
         Self::check(&spec)?;
-        let mut s = Sampler::new(spec)?;
-        let batch = BATCH.min((iters / 20).max(1));
-        while s.iterations() < iters {
-            s.iterate_batched(batch.min(iters - s.iterations()), batch, threads)?;
-            progress(s.iterations());
+        let mut t = method.trainer(spec)?;
+        let step = (passes / 100).max(1);
+        while t.passes() < passes {
+            t.train(step.min(passes - t.passes()), threads)?;
+            progress(t.passes());
         }
-        Ok(Self { s, gain: None })
+        Ok(Self::of(t))
     }
 
-    /// Measure and keep a lower bound on exploitability.
-    pub fn measure(&mut self, iters: u64, deals: usize, threads: usize) -> Result<(f64, f64), BlueprintError> {
-        let g = self.s.response_gain(iters, BATCH.min((iters / 20).max(1)), deals, threads, 5)?;
-        self.gain = Some(g);
-        Ok(g)
+    pub(super) fn of(t: Box<dyn Trainer>) -> Self {
+        Self { passes: t.passes(), s: t.strategy() }
     }
 
-    pub fn iterations(&self) -> u64 {
-        self.s.iters
+    pub fn passes(&self) -> u64 {
+        self.passes
     }
 
     pub fn stack(&self) -> u32 {
         self.s.g.spec.stack
     }
 
-    pub fn buckets(&self) -> u32 {
-        self.s.g.spec.cuts.buckets
-    }
-
     /// Everything a stored row's meaning depends on.
-    fn fingerprint(s: &Sampler) -> u64 {
+    fn fingerprint(s: &Strategy) -> u64 {
         let mut h = 0xcbf2_9ce4_8422_2325;
         let g = &s.g;
         fnv(&mut h, VERSION as u64);
         fnv(&mut h, g.spec.stack as u64);
-        fnv(&mut h, g.spec.cuts.buckets as u64);
         for n in &g.tree.nodes {
             match n {
                 Node::End(p) => p.iter().for_each(|x| fnv(&mut h, x.to_bits())),
@@ -184,66 +159,39 @@ impl Blueprint {
         h
     }
 
+    /// The start, the game's fingerprint, the passes, every chance, and a checksum.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let t = &self.s.t;
-        let mut out = Vec::with_capacity(64 + t.rows.len() * 9 + t.data.len() * 4);
+        let mut out = Vec::with_capacity(HEADER + self.s.bytes().len() + 8);
         out.extend_from_slice(MAGIC);
-        let (g, e) = self.gain.unwrap_or((f64::NAN, f64::NAN));
-        for x in [Self::fingerprint(&self.s), self.s.iters, self.s.rng.state(), g.to_bits(), e.to_bits(), t.rows.len() as u64] {
-            out.extend_from_slice(&x.to_le_bytes());
-        }
-        let mut rows: Vec<(u32, Key)> = t.rows.iter().map(|(&k, &o)| (o, k)).collect();
-        rows.sort_unstable_by_key(|x| x.0);
-        for (i, &(o, k)) in rows.iter().enumerate() {
-            let end = rows.get(i + 1).map_or(t.data.len(), |x| x.0 as usize);
-            out.extend_from_slice(&k.0.to_le_bytes());
-            out.extend_from_slice(&k.1.to_le_bytes());
-            out.push(((end - o as usize) / 2) as u8);
-            for x in &t.data[o as usize..end] {
-                out.extend_from_slice(&x.to_le_bytes());
-            }
-        }
+        out.extend_from_slice(&Self::fingerprint(&self.s).to_le_bytes());
+        out.extend_from_slice(&self.passes.to_le_bytes());
+        out.extend_from_slice(self.s.bytes());
         let sum = checksum(&out);
         out.extend_from_slice(&sum.to_le_bytes());
         out
     }
 
-    /// Read a blueprint of `spec`. A file from another game, tree or bucketing is refused.
+    /// Read a blueprint of `spec`. A file from another game, tree or grouping is refused.
     pub fn from_bytes(spec: SamplerSpec, bytes: &[u8]) -> Result<Self, BlueprintError> {
         Self::check(&spec)?;
-        if bytes.len() < 64 || &bytes[..8] != MAGIC {
+        if !bytes.starts_with(MAGIC) {
             return Err(BlueprintError::NotOne);
         }
-        let (body, tail) = bytes.split_at(bytes.len() - 8);
-        let sum = checksum(body);
-if sum.to_le_bytes() != tail {
+        let Some((body, tail)) = bytes.split_last_chunk::<8>().filter(|x| x.0.len() >= HEADER).map(|(b, t)| (b, u64::from_le_bytes(*t))) else {
+            return Err(BlueprintError::EndsEarly);
+        };
+        if checksum(body) != tail {
             return Err(BlueprintError::Damaged);
         }
-        let mut r = Reader(&body[8..]);
-        let mut s = Sampler::new(spec)?;
-        s.g.tree.grow_all()?;
-        if r.u64()? != Self::fingerprint(&s) {
+        let word = |at: usize| u64::from_le_bytes(body[at..at + 8].try_into().unwrap());
+        let mut s = Strategy::of_game(spec)?;
+        if word(8) != Self::fingerprint(&s) {
             return Err(BlueprintError::OtherGame);
         }
-        s.iters = r.u64()?;
-        s.rng = Rng::new(r.u64()?);
-        let (g, e) = (f64::from_bits(r.u64()?), f64::from_bits(r.u64()?));
-        let rows = r.u64()?;
-        for _ in 0..rows {
-            let (node, hk) = (r.u32()?, r.u32()?);
-            let n = r.take::<1>()?[0] as usize;
-            let fits = match s.g.tree.nodes.get(node as usize) {
-                Some(Node::Decide { bets, .. }) => if bets.is_empty() { (1..=2).contains(&n) } else { n == bets.len() },
-                _ => false,
-            };
-            if !fits {
-                return Err(BlueprintError::Misfit);
-            }
-            for x in s.t.row((node, hk, 0), n) {
-                *x = f32::from_le_bytes(r.take()?);
-            }
+        if !s.fill(&body[HEADER..]) {
+            return Err(BlueprintError::Misfit);
         }
-        Ok(Self { s, gain: (!g.is_nan()).then_some((g, e)) })
+        Ok(Self { s, passes: word(16) })
     }
 
     pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
@@ -280,20 +228,16 @@ if sum.to_le_bytes() != tail {
         }
     }
 
-    fn trained(&self, h: &Here) -> bool {
-        self.s.t.get(h.key, h.n).is_some_and(|r| r.iter().any(|&x| x > 0.0))
-    }
-
     /// Strategy for `hole`, draw masks in `hole` order. None when training never saw it.
     pub fn strategy(&self, node: usize, hole: [Card; 4]) -> Option<Vec<(Act, f64)>> {
         if !matches!(self.s.g.tree.nodes[node], Node::Decide { .. }) {
             return None;
         }
         let h = self.here(node, combo_index(hole));
-        if !self.trained(&h) {
+        if !self.s.seen(&h) {
             return None;
         }
-        let sig = self.s.t.policy(&h);
+        let sig = self.s.policy(&h);
         let bets = self.bets(node);
         Some((0..h.n).map(|a| (Self::act(bets, &h, a), sig[a] as f64)).map(|(a, p)| (in_order(hole, a), p)).collect())
     }
@@ -302,7 +246,7 @@ if sum.to_le_bytes() != tail {
     pub fn bet_freq(&self, node: usize, a: BetAction) -> Option<Vec<f64>> {
         let c = self.s.g.choice(node, Act::Bet(a))?;
         let b = &self.s.g.bucket[self.s.g.tree.shapes[node].left as usize];
-        let mut per = vec![f64::NAN; self.buckets() as usize];
+        let mut per = vec![f64::NAN; b.iter().max().map_or(0, |&k| k as usize + 1)];
         Some(
             b.iter()
                 .enumerate()
@@ -310,7 +254,7 @@ if sum.to_le_bytes() != tail {
                     let k = k as usize;
                     if per[k].is_nan() {
                         let h = self.here(node, i);
-                        per[k] = self.s.t.policy(&h)[c] as f64;
+                        per[k] = self.s.policy(&h)[c] as f64;
                     }
                     per[k]
                 })
@@ -335,7 +279,7 @@ if sum.to_le_bytes() != tail {
                 continue;
             }
             let h = self.here(node, i);
-            let sig = *seen.entry(h.key.1).or_insert_with(|| self.s.t.policy(&h));
+            let sig = *seen.entry(h.key.1).or_insert_with(|| self.s.policy(&h));
             let (mask, p) = match (0..h.n).find(|&a| h.menu[a].count_ones() == count as u32) {
                 Some(a) => (h.menu[a], sig[a] as f64),
                 None => (t.by_count(i, left).get(count as usize).copied().flatten().unwrap_or_else(|| fallback_mask(combos()[i].cards, count)), 0.0),
@@ -384,7 +328,7 @@ if sum.to_le_bytes() != tail {
             let mut first = 0.0;
             for (a, x) in sum.iter_mut().enumerate() {
                 let (k, e) = g.step(node, &h, a, &fresh, d);
-                let v = g.play_from([&self.s.t, &self.s.t], k, e, order);
+                let v = g.play_from([&self.s, &self.s], k, e, order);
                 let v = if h.q == 0 { v } else { -v };
                 if a == 0 {
                     first = v;
@@ -425,7 +369,7 @@ fn shared_file(stack: u32) -> Option<PathBuf> {
     if theta_runtime::cache::disabled_by_env() {
         return None;
     }
-    Some(theta_runtime::cache::cache_dir()?.join("badugi").join(format!("blueprint-v{VERSION}-{stack}-{PLAY_ITERS}.bin")))
+    Some(theta_runtime::cache::cache_dir()?.join("badugi").join(format!("blueprint-v{VERSION}-{stack}-{PLAY_PASSES}.bin")))
 }
 
 /// The shared Play blueprint for `stack`. The first call reads it from the cache or starts
@@ -433,7 +377,7 @@ fn shared_file(stack: u32) -> Option<PathBuf> {
 pub fn shared(stack: u32) -> Shared {
     let mut st = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     if matches!(*st, Shared::Missing) {
-        let spec = SamplerSpec::full_hand(stack, 1);
+        let spec = SamplerSpec::whole_ranges(stack, 1);
         let file = shared_file(stack);
         let read = file.as_ref().and_then(|f| std::fs::read(f).ok()).and_then(|b| Blueprint::from_bytes(spec.clone(), &b).ok());
         *st = match read {
@@ -443,12 +387,11 @@ pub fn shared(stack: u32) -> Shared {
                     let set = |x| *SHARED.lock().unwrap_or_else(|e| e.into_inner()) = x;
                     let threads = theta_runtime::resources::threads().saturating_sub(2).max(1);
                     let train = || {
-                        let mut b = Blueprint::train(spec, PLAY_ITERS, threads, |done| set(Shared::Training { done, of: PLAY_ITERS }))?;
-                        b.measure(2_000_000, 200_000, threads)?;
+                        let b = Blueprint::train(Method::Ranges, spec, PLAY_PASSES, threads, |done| set(Shared::Training { done, of: PLAY_PASSES }))?;
                         Ok(b)
                     };
                     // A fault here would otherwise show "training" for ever.
-                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train)).unwrap_or_else(|_| Err(BlueprintError::Fault));
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train)).unwrap_or(Err(BlueprintError::Fault));
                     match made {
                         Ok(b) => {
                             if let Some(f) = &file {
@@ -459,7 +402,7 @@ pub fn shared(stack: u32) -> Shared {
                         Err(e) => set(Shared::Failed(e)),
                     }
                 });
-                Shared::Training { done: 0, of: PLAY_ITERS }
+                Shared::Training { done: 0, of: PLAY_PASSES }
             }
         };
     }
@@ -471,8 +414,8 @@ pub fn small() -> Arc<Blueprint> {
     static B: std::sync::OnceLock<Arc<Blueprint>> = std::sync::OnceLock::new();
     B.get_or_init(|| {
         let mut spec = SamplerSpec::full_hand(200, 3);
-        spec.cuts.buckets = 20;
-        Arc::new(Blueprint::train(spec, 40_000, 4, |_| {}).unwrap())
+        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
+        Arc::new(Blueprint::train(Method::Pairs, spec, 40_000, 4, |_| {}).unwrap())
     })
     .clone()
 }
@@ -492,10 +435,10 @@ pub(super) mod tests {
         let c = Blueprint::from_bytes(spec.clone(), &bytes).unwrap();
         assert_eq!(c.to_bytes(), bytes);
         let mut other = spec.clone();
-        other.cuts.buckets = 21;
+        other.cuts.groups = Grouping::Strength { buckets: 21, by_draw: true };
         assert!(matches!(Blueprint::from_bytes(other, &bytes), Err(BlueprintError::OtherGame)));
         let mut unsplit = spec.clone();
-        unsplit.cuts.split = false;
+        unsplit.cuts.groups = Grouping::Strength { buckets: 20, by_draw: false };
         assert!(matches!(Blueprint::from_bytes(unsplit, &bytes), Err(BlueprintError::OtherGame)));
         let mut bad = bytes.clone();
         bad[200] ^= 1;
@@ -538,7 +481,11 @@ pub(super) mod tests {
     fn values_agree_with_the_line_estimate() {
         let b = small();
         let hole = parse_hand("As2h3dKd").unwrap();
-        let mut s = Blueprint::from_bytes(b.s.g.spec.clone(), &b.to_bytes()).unwrap().s;
+        // The same training, before its strategy was made small.
+        let mut s = super::super::pairs::Sampler::new(b.s.g.spec.clone()).unwrap();
+        for _ in 0..100 {
+            s.train(400, 2).unwrap();
+        }
         let want = s.action_values(&[], hole, 20_000, 1).unwrap();
         let got = b.values(0, hole, 0, &vec![1.0; combos().len()], 20_000, 2).unwrap();
         assert_eq!(got[0].1, -5.0);
@@ -561,7 +508,7 @@ pub(super) mod tests {
                 Shared::Missing => std::thread::sleep(std::time::Duration::from_secs(1)),
             }
         };
-        eprintln!("T gain {:?}", b.gain);
+        eprintln!("T {} passes", b.passes());
         eprintln!("T file {:?}", shared_file(200));
     }
 

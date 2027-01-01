@@ -1,14 +1,15 @@
 use super::super::review::{JudgedBy, Verdict};
 use super::*;
-use theta_draw::solve::pairs::SamplerSpec;
+use theta_draw::solve::pairs::{Grouping, SamplerSpec};
+use theta_draw::solve::strategy::Method;
 
 /// A blueprint trained for a moment, with few buckets.
 fn small() -> Arc<Blueprint> {
     static B: std::sync::OnceLock<Arc<Blueprint>> = std::sync::OnceLock::new();
     B.get_or_init(|| {
         let mut spec = SamplerSpec::full_hand(200, 3);
-        spec.cuts.buckets = 20;
-        Arc::new(Blueprint::train(spec, 40_000, 4, |_| {}).unwrap())
+        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
+        Arc::new(Blueprint::train(Method::Pairs, spec, 40_000, 4, |_| {}).unwrap())
     })
     .clone()
 }
@@ -224,7 +225,6 @@ fn blueprint_against_quick() {
             _ => std::thread::sleep(std::time::Duration::from_secs(5)),
         }
     };
-    eprintln!("B gain {:?}", b.gain);
     let budget = Budget { last_iters: 20, street_iters: 20, max_bets: 4, review_samples: 1 };
     let hands: u32 = std::env::var("HANDS").ok().and_then(|x| x.parse().ok()).unwrap_or(200);
     let run = |w: u32| -> Vec<f64> {

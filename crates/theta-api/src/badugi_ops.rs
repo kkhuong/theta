@@ -88,7 +88,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: object(
                 json!({
                     "seed": {"type": "integer", "description": "Deal seed."},
-                    "bot": {"type": "string", "enum": ["quick", "blueprint"], "default": "quick", "description": "quick: one solve per betting round. blueprint: a sampled full-hand solve at 200 chips with 200 strength buckets and two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
+                    "bot": {"type": "string", "enum": ["quick", "blueprint"], "default": "quick", "description": "quick: one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
                 }),
                 &["seed"],
             ),

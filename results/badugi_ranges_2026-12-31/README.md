@@ -49,3 +49,15 @@ Playing all hands of a kind alike costs about 0.29 on the most played of them, s
 Timings need a build with one codegen unit (releases have it): with more, small functions are not inlined and a showdown takes 59 µs instead of about 10. Faults of this kind slowed every timing above.
 
 Card-clash factors by the right grading (45 s, two seeds): 32 give 0.35 and 0.37 % of the pot, 96 give 0.41 and 0.45. 32 stay.
+
+# The whole hand, head to head (2027-01-01)
+
+`ranges_against_pairs`: heads-up, 200 chips, blinds 5/10, no ante, four bets a round, three draws; 4 threads, release build with one codegen unit, the same training time each, 200,000 deals from both seats. One run.
+
+| Ranges trained for | Won from pairs trained for 151 s (1.08 M iterations), chips a hand |
+|---|---|
+| 38 s | −0.15 ± 0.06 |
+| 76 s | +0.91 ± 0.06 |
+| 151 s | **+1.54 ± 0.05** |
+
+Play's blueprint is trained by ranges from now on (`blueprint-v4`). A finished strategy keeps one byte a chance.

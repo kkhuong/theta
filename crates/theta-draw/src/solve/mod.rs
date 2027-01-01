@@ -4,17 +4,19 @@
 //! - [`pairs`]: a whole heads-up hand, by dealing one pair of hands at a time.
 //! - [`ranges`]: the same game, with both whole ranges at once.
 //! - [`multiway`]: three players, by dealing.
-//! - [`blueprint`]: a finished strategy, saved and read.
+//! - [`strategy`]: what a trainer makes, small and read-only, and the one face of all trainers.
+//! - [`blueprint`]: a strategy for a whole hand, saved and read.
 
 pub mod blueprint;
 mod error;
 pub mod last_round;
 pub mod multiway;
 pub mod pairs;
-pub(crate) mod ranges;
+pub mod ranges;
 #[cfg(test)]
 mod referee;
 pub mod showdown;
+pub mod strategy;
 pub mod tree;
 
 pub use error::SolveError;

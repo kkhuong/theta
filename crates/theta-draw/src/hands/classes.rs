@@ -63,7 +63,8 @@ impl Classes {
         })
     }
 
-    pub fn len(&self) -> usize {
+    /// How many classes there are.
+    pub fn count(&self) -> usize {
         self.rep.len()
     }
 
@@ -78,7 +79,7 @@ impl Classes {
 
     /// Average `v` over the hands of each class.
     pub fn mean(&self, v: &[f64]) -> Vec<f64> {
-        let mut out = vec![0.0; self.len()];
+        let mut out = vec![0.0; self.count()];
         for (&k, &x) in self.of.iter().zip(v) {
             out[k as usize] += x;
         }
@@ -102,7 +103,7 @@ mod tests {
     #[test]
     fn classes_match_the_counted_number_and_keep_rank() {
         let c = Classes::get();
-        assert_eq!(c.len(), 16_432);
+        assert_eq!(c.count(), 16_432);
         assert_eq!(c.size.iter().filter(|&&n| n == 1).count(), 13);
         for (i, h) in combos().iter().enumerate() {
             let r = combos()[c.rep[c.of[i] as usize] as usize];

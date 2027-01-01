@@ -12,6 +12,7 @@
 //! reshuffle rule never applies. `bunching: none`.
 
 use super::error::SolveError;
+use super::strategy::{Strategy, Trainer};
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::{candidates, DrawTable, Rng};
 use crate::rules::{BetAction, Hand, Setup, Stakes};
@@ -54,6 +55,19 @@ pub enum Menu {
     Two,
 }
 
+/// Which hands share a row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Grouping {
+    /// Each hand has its own, or each suit class with [`SamplerSpec::tie_twins`].
+    #[default]
+    Every,
+    /// So many groups by what the hand is worth to draw to. `by_draw`: hands whose best draws take different
+    /// numbers of cards never share one.
+    Strength { buckets: u32, by_draw: bool },
+    /// The same live cards and the same draw ([`super::ranges`]).
+    Kinds,
+}
+
 /// Savings for large games. `Cuts::default()` cuts nothing.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Cuts {
@@ -66,13 +80,7 @@ pub struct Cuts {
     /// `-prune_below` chips on 95% of visits. 0 never skips.
     pub prune_after: u64,
     pub prune_below: f32,
-    /// Group hands into this many strength buckets per round. 0 keeps every hand.
-    pub buckets: u32,
-    /// Hands whose table draw takes a different number of cards never share a bucket.
-    pub split: bool,
-    /// Group hands by their live cards and draw instead of by strength; `buckets` is then the
-    /// number of kinds ([`super::ranges`]).
-    pub kinds: bool,
+    pub groups: Grouping,
 }
 
 #[derive(Clone, Debug)]
@@ -110,12 +118,19 @@ impl SamplerSpec {
             max_draw: 3,
             max_bets: 4,
             menu: Menu::Two,
-            cuts: Cuts { share_lines: true, sample_draws_from: 2, prune_after: 500_000, prune_below: 5000.0, buckets: 200, split: true, kinds: false },
+            cuts: Cuts { share_lines: true, sample_draws_from: 2, prune_after: 500_000, prune_below: 5000.0, groups: Grouping::Strength { buckets: 200, by_draw: true } },
             tie_twins: true,
             recall: Recall::Current,
             max_rows: 30_000_000,
             seed,
         }
+    }
+
+    /// The same hand for [`super::strategy::Method::Ranges`]: hands grouped by kind.
+    pub fn whole_ranges(stack: u32, seed: u64) -> Self {
+        let mut spec = Self::full_hand(stack, seed);
+        spec.cuts.groups = Grouping::Kinds;
+        spec
     }
 }
 
@@ -160,6 +175,30 @@ pub(super) struct Here {
     pub(super) key: (u32, u32, u64),
 }
 
+impl Here {
+    /// The group of the hand, in a grouped game.
+    pub(super) fn group(&self) -> usize {
+        self.key.1 as usize / OFFERS
+    }
+
+    /// The decision a stored row of a grouped two-choice game belongs to, and its number of actions. The menu has
+    /// the right number of cards, not the right ones.
+    fn of_row(g: &Game, key: Key) -> Option<(Here, usize)> {
+        let Node::Decide { player, bets, .. } = &g.tree.nodes[key.0 as usize] else { return None };
+        let mut menu = [0u8; 16];
+        let mut n = bets.len();
+        if bets.is_empty() {
+            let offered = (key.1 as usize % OFFERS) >> 1;
+            n = if offered == 0 { 1 } else { 2 };
+            menu[1] = if offered == 0 { 0 } else { (2u8 << offered.trailing_zeros()) - 1 };
+        }
+        Some((Here { q: *player, nbets: bets.len(), n, menu, key }, n))
+    }
+}
+
+/// A draw row's key holds which numbers of cards were offered, one bit each for 0 to 4.
+const OFFERS: usize = 32;
+
 pub(super) type Key = (u32, u32, u64);
 
 /// The fixed parts of a game, shared by all threads.
@@ -194,13 +233,6 @@ impl Table {
     }
     pub(super) fn get(&self, key: Key, n: usize) -> Option<&[f32]> {
         self.rows.get(&key).map(|&o| &self.data[o as usize..o as usize + 2 * n])
-    }
-    pub(super) fn policy(&self, h: &Here) -> [f32; 16] {
-        let mut sig = [1.0 / h.n as f32; 16];
-        if let Some(r) = self.get(h.key, h.n) {
-            normalise(average(r), &mut sig[..h.n]);
-        }
-        sig
     }
     /// Each row's regrets become its average strategy, worth `chips` per unit of the row's
     /// own visit weight, and its strategy sums are cleared.
@@ -410,7 +442,8 @@ impl Sampler {
         if spec.tie_twins && (spec.deck.len() != 52 || !even || spec.recall == Recall::Full) {
             return Err(SolveError::TwinsNotAlike);
         }
-        if spec.cuts.buckets > 0 && (!matches!(spec.menu, Menu::Two | Menu::Near) || spec.cuts.buckets > 60_000) {
+        let too_many = matches!(spec.cuts.groups, Grouping::Strength { buckets, .. } if buckets == 0 || buckets > 60_000);
+        if too_many || spec.cuts.groups != Grouping::Every && !matches!(spec.menu, Menu::Two | Menu::Near) {
             return Err(SolveError::GroupsNeedShortMenu);
         }
         let mut cum = Vec::new();
@@ -458,9 +491,11 @@ impl Sampler {
             tree.merge_lines();
         }
         let rng = Rng::new(spec.seed);
-        let bucket = if spec.cuts.kinds {
-            vec![super::ranges::kinds(spec.max_draw).of.clone(); 4]
-        } else if spec.cuts.buckets > 0 { make_buckets(spec.cuts.buckets, spec.cuts.split) } else { vec![] };
+        let bucket = match spec.cuts.groups {
+            Grouping::Every => vec![],
+            Grouping::Strength { buckets, by_draw } => make_buckets(buckets, by_draw),
+            Grouping::Kinds => vec![super::ranges::kinds(spec.max_draw).of.clone(); 4],
+        };
         let mut g = Game { spec, tree, deck, cum, cum1, bucket, two: vec![] };
         if g.spec.menu == Menu::Two && g.spec.deck.len() == 52 {
             g.two = (0..4u8)
@@ -547,7 +582,7 @@ impl Game {
         let hk = if !self.bucket.is_empty() {
             // Hands of one bucket that are offered different draw counts keep separate draw rows.
             let offered = menu[..n.min(16)].iter().fold(0u32, |x, m| x | 1 << m.count_ones());
-            self.bucket[left as usize][hand as usize] as u32 * 32 + if nbets == 0 { offered } else { 0 }
+            self.bucket[left as usize][hand as usize] as u32 * OFFERS as u32 + if nbets == 0 { offered } else { 0 }
         } else if self.spec.tie_twins {
             Classes::get().of[hand as usize] as u32
         } else {
@@ -633,11 +668,11 @@ impl Game {
     }
 
     /// Net chips for seat 0 of one deal played out by two tables.
-    fn play_out(&self, t: [&Table; 2], d: Deal, seed: u64) -> f64 {
+    fn play_out<P: Policy>(&self, t: [&P; 2], d: Deal, seed: u64) -> f64 {
         self.play_from(t, 0, d, seed)
     }
 
-    pub(super) fn play_from(&self, t: [&Table; 2], mut node: usize, mut d: Deal, seed: u64) -> f64 {
+    pub(super) fn play_from<P: Policy>(&self, t: [&P; 2], mut node: usize, mut d: Deal, seed: u64) -> f64 {
         let (mut rng, mut cards) = (Rng::new(seed), Rng::new(!seed));
         loop {
             if let Node::End(pay) = &self.tree.nodes[node] {
@@ -1102,6 +1137,46 @@ impl Sampler {
     }
 }
 
+/// Anything that says how often a hand takes each of its actions.
+pub(super) trait Policy {
+    fn policy(&self, h: &Here) -> [f32; 16];
+}
+
+impl Policy for Table {
+    fn policy(&self, h: &Here) -> [f32; 16] {
+        let mut sig = [1.0 / h.n as f32; 16];
+        if let Some(r) = self.get(h.key, h.n) {
+            normalise(average(r), &mut sig[..h.n]);
+        }
+        sig
+    }
+}
+
+/// Passes that read the same table before their updates are added.
+const BATCH: u64 = 20_000;
+
+impl Trainer for Sampler {
+    fn train(&mut self, passes: u64, threads: usize) -> Result<(), SolveError> {
+        self.iterate_batched(passes, BATCH.min(passes.max(1)), threads)
+    }
+
+    fn passes(&self) -> u64 {
+        self.iters
+    }
+
+    fn strategy(self: Box<Self>) -> Strategy {
+        let groups = 1 + self.g.bucket.iter().flatten().max().map_or(0, |&b| b as usize);
+        let t = self.t;
+        let mut s = Strategy::empty(self.g, groups);
+        for (&key, &at) in &t.rows {
+            let Some((h, n)) = Here::of_row(&s.g, key) else { continue };
+            let row = &t.data[at as usize..at as usize + 2 * n];
+            s.keep(&h, average(row));
+        }
+        s
+    }
+}
+
 pub(super) fn settle(pay: &[f64; 3], d: &Deal) -> f64 {
     let all = combos();
     pay[(all[d.now[0] as usize].key.cmp(&all[d.now[1] as usize].key) as i8 + 1) as usize]
@@ -1297,7 +1372,7 @@ mod tests {
     #[test]
     fn merged_lines_play_out_like_separate_ones() {
         let mut spec = SamplerSpec::full_hand(60, 4);
-        spec.cuts.buckets = 20;
+        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
         let mut a = Sampler::new(spec.clone()).unwrap();
         spec.cuts.share_lines = false;
         let mut b = Sampler::new(spec).unwrap();
@@ -1328,7 +1403,7 @@ mod tests {
     fn longer_training_wins_on_the_full_deck() {
         let mut spec = SamplerSpec::full_hand(40, 5);
         spec.draws = 1;
-        spec.cuts.buckets = 30;
+        spec.cuts.groups = Grouping::Strength { buckets: 30, by_draw: true };
         let mut a = Sampler::new(spec.clone()).unwrap();
         let mut b = Sampler::new(spec).unwrap();
         a.iterate(60_000).unwrap();
@@ -1449,13 +1524,13 @@ mod tests {
         let mut a = run("two b200", Menu::Two, c, 2_000_000);
         let mut short = run("two b200 short", Menu::Two, c, 50_000);
         eprintln!("M vs short {:?}", a.versus(&mut short, 200_000, 9));
-        let mut b = run("two b2000", Menu::Two, Cuts { buckets: 2000, ..c }, 2_000_000);
+        let mut b = run("two b2000", Menu::Two, Cuts { groups: Grouping::Strength { buckets: 2000, by_draw: true }, ..c }, 2_000_000);
         eprintln!("M b2000 vs b200 {:?}", b.versus(&mut a, 200_000, 9));
-        let mut u = run("two exact", Menu::Two, Cuts { buckets: 0, ..c }, 2_000_000);
+        let mut u = run("two exact", Menu::Two, Cuts { groups: Grouping::Every, ..c }, 2_000_000);
         eprintln!("M exact vs b200 {:?}", u.versus(&mut a, 200_000, 9));
-        let mut nr = run("near exact", Menu::Near, Cuts { buckets: 0, ..c }, 2_000_000);
+        let mut nr = run("near exact", Menu::Near, Cuts { groups: Grouping::Every, ..c }, 2_000_000);
         eprintln!("M near vs two exact {:?}", nr.versus(&mut u, 200_000, 9));
-        let mut se = run("sensible exact", Menu::Sensible, Cuts { buckets: 0, ..c }, 1_000_000);
+        let mut se = run("sensible exact", Menu::Sensible, Cuts { groups: Grouping::Every, ..c }, 1_000_000);
         eprintln!("M sensible vs two exact {:?}", se.versus(&mut u, 200_000, 9));
     }
 
@@ -1558,7 +1633,7 @@ mod tests {
     #[test]
     fn cached_menus_match_built_ones() {
         let mut spec = SamplerSpec::full_hand(40, 1);
-        spec.cuts.buckets = 20;
+        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
         let s = Sampler::new(spec).unwrap();
         for left in 1..4u8 {
             for i in (0..combos().len() as u32).step_by(101) {
@@ -1575,7 +1650,7 @@ mod tests {
         let mut base = SamplerSpec::full_hand(100, 1);
         base.draws = 1;
         let run = |name: &str, menu: Menu, b: u32, k: u64, seed: u64| {
-            let cuts = Cuts { buckets: b, ..base.cuts };
+            let cuts = Cuts { groups: Grouping::Strength { buckets: b, by_draw: true }, ..base.cuts };
             let mut s = Sampler::new(SamplerSpec { menu, cuts, seed, ..base.clone() }).unwrap();
             let t = std::time::Instant::now();
             s.iterate_batched(k, 20_000, 10).unwrap();
@@ -1613,7 +1688,7 @@ mod tests {
         let run = |split: bool, seed: u64| {
             let mut spec = SamplerSpec::full_hand(if draws == 1 { 100 } else { 200 }, seed);
             spec.draws = draws;
-            spec.cuts.split = split;
+            spec.cuts.groups = Grouping::Strength { buckets: 200, by_draw: split };
             let mut s = Sampler::new(spec).unwrap();
             s.iterate_batched(k, 20_000, 10).unwrap();
             s
@@ -1639,18 +1714,18 @@ mod tests {
             "share" => spec.cuts.share_lines = false,
             "sample" => spec.cuts.sample_draws_from = 0,
             "prune" => spec.cuts.prune_after = 0,
-            "buckets0" => spec.cuts.buckets = 0,
-            "buckets1000" => spec.cuts.buckets = 1000,
+            "buckets0" => spec.cuts.groups = Grouping::Every,
+            "buckets1000" => spec.cuts.groups = Grouping::Strength { buckets: 1000, by_draw: true },
             "near" => spec.menu = Menu::Near,
             "sensible" => spec.menu = Menu::Sensible,
             "all" => spec.menu = Menu::All,
             "sensible0" => {
                 spec.menu = Menu::Sensible;
-                spec.cuts.buckets = 0;
+                spec.cuts.groups = Grouping::Every;
             }
             "all0" => {
                 spec.menu = Menu::All;
-                spec.cuts.buckets = 0;
+                spec.cuts.groups = Grouping::Every;
             }
             "recall" => spec.recall = Recall::Full,
             "untied" => spec.tie_twins = false,

@@ -25,9 +25,7 @@ impl Rng {
     pub fn new(seed: u64) -> Self {
         Self(seed)
     }
-    pub(crate) fn state(&self) -> u64 {
-        self.0
-    }
+    #[allow(clippy::should_implement_trait)] // Never ends, so an iterator's Option would only be in the way.
     pub fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
@@ -208,7 +206,7 @@ fn build_level(next: &[f32], left: usize, cands: &[Vec<u8>], samples: usize) -> 
     // Shared decks, so noise moves similar hands together.
     let mut rng = Rng::new(left as u64);
     let decks: Vec<[Card; 52]> = (0..samples).map(|_| shuffled(&mut rng, 8)).collect();
-    let rows = par_fill(cl.len(), (0f32, [NONE; 4], 0u8), |k| {
+    let rows = par_fill(cl.count(), (0f32, [NONE; 4], 0u8), |k| {
         let i = cl.rep[k] as usize;
         let h = all[i];
         let live = unseen(h.mask);
@@ -253,7 +251,7 @@ impl DrawTable {
         let n = combos().len();
         let hands = Hands::all();
         let cl = Classes::get();
-        let cands = par_fill(cl.len(), Vec::new(), |k| candidates(cl.rep_cards(k)));
+        let cands = par_fill(cl.count(), Vec::new(), |k| candidates(cl.rep_cards(k)));
         let mut t = DrawTable { levels: Vec::new(), final_range: vec![1.0; n], slope: [1.0; 4] };
         // The first pass only finds a realistic showdown range.
         for samples in [200, 1000] {

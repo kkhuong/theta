@@ -68,7 +68,7 @@ impl Solved {
         #[cfg(test)]
         if let Some(ids) = &self.ids {
             let cl = theta_draw::hands::classes::Classes::get();
-            let mut per = vec![0f32; cl.len()];
+            let mut per = vec![0f32; cl.count()];
             for (&i, &x) in ids.iter().zip(&f) {
                 per[cl.of[i] as usize] = x;
             }

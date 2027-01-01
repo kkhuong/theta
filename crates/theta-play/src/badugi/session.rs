@@ -263,11 +263,7 @@ impl HuPlay {
         let hole = self.hand.hole(seat);
         let left = self.hand.street().draws_left();
         self.hand.draw(mask)?;
-        for i in 0..4 {
-            if mask & (1 << i) != 0 {
-                self.dead[seat] |= 1 << hole[i];
-            }
-        }
+        hole.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).for_each(|(_, c)| self.dead[seat] |= 1 << c);
         let n = mask.count_ones() as u8;
         self.log.push(if n == 0 { format!("{}: stand pat.", self.who(seat)) } else { format!("{}: draw {n}.", self.who(seat)) });
         let mut r = match self.on_tree() {
@@ -327,7 +323,7 @@ impl HuPlay {
             }
             let reach = [0, 1].map(|p| {
                 let m = cl.mean(&self.range[p]);
-                ids.iter().enumerate().map(|(j, &i)| if j < cl.len() { m[j] * cl.size[j] as f64 } else { self.range[p][i] }).collect()
+                ids.iter().enumerate().map(|(j, &i)| if j < cl.count() { m[j] * cl.size[j] as f64 } else { self.range[p][i] }).collect()
             });
             let left = street.draws_left();
             let leaf = (left > 0).then(|| DrawTable::get().leaf_on(left, &ids));
@@ -447,9 +443,8 @@ impl HuPlay {
 
     fn bot_status(&self) -> String {
         if let Some(b) = &self.blue {
-            let acc = b.gain.map_or(String::new(), |(g, e)| format!(", a trained opponent wins at least {g:.2} ± {e:.2} chips per hand from it"));
             let off = if self.at.is_none() && self.hand.actor().is_some() { " This line is outside its tree, so the rest of the hand uses per-round solves." } else { "" };
-            return format!("Blueprint bot: sampled full-hand solve at {} chips, {} iterations, {} strength buckets{acc}.{off}", b.stack(), b.iterations(), b.buckets());
+            return format!("Blueprint bot: a solve of the whole hand at {} chips, {} passes over every hand.{off}", b.stack(), b.passes());
         }
         match &self.source {
             Source::Shared => match shared(START) {

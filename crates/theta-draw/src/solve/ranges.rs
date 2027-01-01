@@ -9,10 +9,9 @@
 //! Approximations beyond the sampler's own: suits and dead cards are averaged within a kind,
 //! and card removal is applied to the final hands only.
 
-#![cfg_attr(not(test), allow(dead_code))] // Nothing trains with it until it passes the checks in results/badugi_ranges_2026-12-31.
-
 use super::error::SolveError;
-use super::pairs::{pick, second_choice, Deals, Menu, Sampler, SamplerSpec};
+use super::pairs::{pick, second_choice, Deals, Grouping, Menu, Sampler, SamplerSpec};
+use super::strategy::{Strategy, Trainer};
 use super::tree::Node;
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::{par_fill, Rng};
@@ -78,23 +77,23 @@ impl Kinds {
     pub fn new(max_draw: u8) -> Kinds {
         let all = combos();
         let cl = Classes::get();
-        let second: Vec<[u8; 4]> = par_fill(cl.len(), [0u8; 4], |k| {
+        let second: Vec<[u8; 4]> = par_fill(cl.count(), [0u8; 4], |k| {
             let i = cl.rep[k] as usize;
             [0, 1, 2, 3].map(|left| if left == 0 { 0 } else { second_choice(i, left, max_draw) })
         });
         let label = |k: usize| (all[cl.rep[k] as usize].key, second[k].map(|m| m.count_ones() as u8));
         // Weakest first, so a kind's number grows with its strength.
-        let mut labels: Vec<_> = (0..cl.len()).map(label).collect();
+        let mut labels: Vec<_> = (0..cl.count()).map(label).collect();
         labels.sort_unstable();
         labels.dedup();
-        let of_class: Vec<u16> = (0..cl.len()).map(|k| labels.binary_search(&label(k)).unwrap() as u16).collect();
+        let of_class: Vec<u16> = (0..cl.count()).map(|k| labels.binary_search(&label(k)).unwrap() as u16).collect();
         let of = cl.spread(&of_class);
         let n = labels.len();
         let mut size = vec![0f64; n];
         of.iter().for_each(|&k| size[k as usize] += 1.0);
 
         // Suit twins meet a whole kind equally often, so one hand per class is enough.
-        let meets: Vec<Vec<u32>> = par_fill(cl.len(), Vec::new(), |k| {
+        let meets: Vec<Vec<u32>> = par_fill(cl.count(), Vec::new(), |k| {
             let m = all[cl.rep[k] as usize].mask;
             let mut c = vec![0u32; n];
             for (h, &j) in all.iter().zip(&of) {
@@ -116,7 +115,7 @@ impl Kinds {
             if left == 0 {
                 return vec![];
             }
-            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.len(), Vec::new(), |k| after_draw(all[cl.rep[k] as usize].cards, second[k][left], &of, n));
+            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.count(), Vec::new(), |k| after_draw(all[cl.rep[k] as usize].cards, second[k][left], &of, n));
             let mut dense = vec![vec![0f64; n]; n];
             for (k, r) in rows.iter().enumerate() {
                 let i = of_class[k] as usize;
@@ -219,8 +218,8 @@ struct Guess {
     seen: u32,
 }
 
-/// A solve over ranges. [`Trainer::finish`] hands its strategy to an ordinary [`Sampler`].
-pub(crate) struct Trainer {
+/// A solve over ranges. [`Trainer::strategy`] hands its strategy to an ordinary [`Sampler`].
+pub struct RangeTrainer {
     s: Sampler,
     kinds: Arc<Kinds>,
     rows: Vec<Rows>,
@@ -230,14 +229,13 @@ pub(crate) struct Trainer {
     iters: u64,
 }
 
-impl Trainer {
+impl RangeTrainer {
     pub fn new(mut spec: SamplerSpec) -> Result<Self, SolveError> {
         if !matches!(spec.deals, Deals::Random) || spec.deck.len() != 52 || spec.menu != Menu::Two || !spec.tie_twins {
             return Err(SolveError::RangeTrainingNeeds);
         }
         let kinds = kinds(spec.max_draw);
-        spec.cuts.buckets = kinds.len() as u32;
-        spec.cuts.kinds = true;
+        spec.cuts.groups = Grouping::Kinds;
         let mut s = Sampler::new(spec)?;
         s.g.tree.grow_all()?;
         let rows = vec![Vec::new(); s.g.tree.nodes.len()];
@@ -550,7 +548,8 @@ impl Trainer {
         }
     }
 
-    /// The average strategy as an ordinary [`Sampler`], for matches, grading, saving and Play.
+    /// The average strategy as an ordinary [`Sampler`], for matches and grading.
+    #[cfg(test)]
     pub fn finish(&self) -> Result<Sampler, SolveError> {
         let k = self.kinds.len();
         let mut s = Sampler::new(self.s.g.spec.clone())?;
@@ -573,6 +572,38 @@ impl Trainer {
             }
         }
         Ok(s)
+    }
+}
+
+/// Walks that read the same tables before their updates are added: as many as a small computer has cores.
+const BATCH: u64 = 4;
+
+impl Trainer for RangeTrainer {
+    fn train(&mut self, passes: u64, threads: usize) -> Result<(), SolveError> {
+        self.iterate(passes, BATCH as usize, threads);
+        Ok(())
+    }
+
+    fn passes(&self) -> u64 {
+        self.iters
+    }
+
+    fn strategy(self: Box<Self>) -> Strategy {
+        let k = self.kinds.len();
+        let mut s = Strategy::empty(self.s.g, k);
+        // Any hand of a kind asks the same row.
+        let mut one = vec![0u32; k];
+        self.kinds.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i as u32);
+        for (node, rows) in self.rows.iter().enumerate().filter(|x| !x.1.is_empty()) {
+            let sums = &rows[rows.len() / 2..];
+            for i in 0..k {
+                let h = s.g.here(node, one[i], 0);
+                let mut w = [0f32; 16];
+                (0..h.n).for_each(|a| w[a] = sums[a * k + i]);
+                s.keep(&h, &w[..h.n]);
+            }
+        }
+        s
     }
 }
 
@@ -659,6 +690,7 @@ fn sample(rng: &mut Rng, mass: &[f32], floor: f32) -> (usize, f32) {
 #[cfg(test)]
 mod tests {
     use super::super::blueprint;
+    use super::super::pairs::Policy;
     use super::super::tree::{skip_to, Act};
     use super::*;
     use crate::rules::{BetAction, Hand, Setup};
@@ -721,32 +753,18 @@ mod tests {
         assert!(worst < 0.4 && (sq / w).sqrt() < 0.025);
     }
 
-    /// Writes the fixed opponent of [`against_fixed`]: REF, SECS.
-    #[test]
-    #[ignore]
-    fn make_fixed() {
-        let secs: u64 = std::env::var("SECS").unwrap().parse().unwrap();
-        let mut s = Sampler::new(SamplerSpec::full_hand(200, 1)).unwrap();
-        let t = Instant::now();
-        while t.elapsed().as_secs() < secs {
-            s.iterate_batched(20_000, 20_000, 4).unwrap();
-        }
-        eprintln!("V fixed {} iterations", s.iters);
-        std::fs::write(std::env::var("REF").unwrap(), blueprint::Blueprint { s, gain: None }.to_bytes()).unwrap();
-    }
-
     /// Strategies of a few spots as JSON, one row per set of live cards: OUT, SECS.
     #[test]
     #[ignore]
     fn export_spots() {
         use BetAction::*;
         let secs: u64 = std::env::var("SECS").unwrap().parse().unwrap();
-        let mut tr = Trainer::new(SamplerSpec::full_hand(200, 1)).unwrap();
+        let mut tr = RangeTrainer::new(SamplerSpec::full_hand(200, 1)).unwrap();
         let t = Instant::now();
         while t.elapsed().as_secs() < secs {
             tr.iterate(4, 4, 4);
         }
-        let b = blueprint::Blueprint { s: tr.finish().unwrap(), gain: None };
+        let b = blueprint::Blueprint::of(Box::new(tr));
         let all = combos();
         let mut keys: Vec<u32> = all.iter().map(|c| c.key).collect();
         keys.sort_unstable();
@@ -789,7 +807,7 @@ mod tests {
             let mut f = vec![vec![0f64; keys.len()]; names.len()];
             for i in 0..all.len() {
                 let h = b.s.g.here(node, i as u32, 0);
-                let sig = b.s.t.policy(&h);
+                let sig = b.s.policy(&h);
                 w[of[i]] += range[q][i];
                 for a in 0..h.n {
                     let to = if bets.is_empty() { h.menu[a].count_ones() as usize } else { a };
@@ -802,7 +820,7 @@ mod tests {
             out.push(format!("{{\"id\":\"{name}\",\"actions\":{names:?},\"w\":[{}],\"f\":[{}]}}", w.join(","), rows.join(",")));
         }
         let hands: Vec<String> = (0..keys.len()).map(|k| format!("\"{}\"", live(k))).collect();
-        std::fs::write(std::env::var("OUT").unwrap(), format!("{{\"walks\":{},\"hands\":[{}],\"spots\":[{}]}}", tr.iters, hands.join(","), out.join(",\n"))).unwrap();
+        std::fs::write(std::env::var("OUT").unwrap(), format!("{{\"walks\":{},\"hands\":[{}],\"spots\":[{}]}}", b.passes(), hands.join(","), out.join(",\n"))).unwrap();
     }
 
     /// How much an opponent trained against the strategy wins from it, and its last rounds against the exact
@@ -821,14 +839,14 @@ mod tests {
             }
             s
         } else {
-            let mut tr = Trainer::new(spec).unwrap();
+            let mut tr = RangeTrainer::new(spec).unwrap();
             while t.elapsed().as_secs() < secs {
                 tr.iterate(4, 4, 4);
             }
             eprintln!("G {} walks", tr.iters);
             tr.finish().unwrap()
         };
-        let b = blueprint::Blueprint { s, gain: None };
+        let b = blueprint::Blueprint::of(Box::new(s));
         blueprint::tests::grade_last_rounds(&b);
     }
 
@@ -855,7 +873,7 @@ mod tests {
             }
             s
         } else {
-            let mut tr = Trainer::new(spec).unwrap();
+            let mut tr = RangeTrainer::new(spec).unwrap();
             let t = Instant::now();
             while t.elapsed().as_secs() < env("SECS", 30) {
                 tr.iterate(4, 4, 4);
@@ -863,7 +881,7 @@ mod tests {
             eprintln!("O {} walks", tr.iters);
             tr.finish().unwrap()
         };
-        let b = blueprint::Blueprint { s, gain: None };
+        let b = blueprint::Blueprint::of(Box::new(s));
         // Every hand. One per suit class would be quicker, but the representatives favour the same suits, so they
         // block each other more often than hands do, and every strategy looks worse than it is.
         let pick: Vec<usize> = (0..combos().len()).collect();
@@ -961,7 +979,7 @@ mod tests {
     #[test]
     #[ignore]
     fn walk_parts() {
-        let mut tr = Trainer::new(SamplerSpec::full_hand(200, 1)).unwrap();
+        let mut tr = RangeTrainer::new(SamplerSpec::full_hand(200, 1)).unwrap();
         tr.iterate(200, 8, 4);
         for l in 1..4 {
             let per = |c: u8| (0..tr.kinds.len()).filter(|&i| tr.kinds.count[l][i] == c).map(|i| tr.kinds.draws[l][i].len()).fold((0, 0), |a, x| (a.0 + 1, a.1 + x));
@@ -1019,21 +1037,6 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore]
-    fn against_fixed() {
-        let secs: u64 = std::env::var("SECS").unwrap().parse().unwrap();
-        let mut f = blueprint::Blueprint::from_bytes(SamplerSpec::full_hand(200, 1), &std::fs::read(std::env::var("REF").unwrap()).unwrap()).unwrap().s;
-        let mut tr = Trainer::new(SamplerSpec::full_hand(200, 1)).unwrap();
-        let batch = std::env::var("BATCH").map_or(8, |b| b.parse().unwrap());
-        let t = Instant::now();
-        while if secs > 1000 { tr.iters < secs } else { t.elapsed().as_secs() < secs } {
-            tr.iterate(batch as u64, batch, 4);
-        }
-        let n = tr.iters;
-        eprintln!("V batch {batch}: {n} walks in {:?}, wins {:?}", t.elapsed(), tr.finish().unwrap().versus(&mut f, 300_000, 9));
-    }
-
     /// Chips per hand against the dealt-pair sampler after the same training time. DRAWS, SECS.
     #[test]
     #[ignore]
@@ -1049,7 +1052,7 @@ mod tests {
             pairs.iterate_batched(20_000, 20_000, threads).unwrap();
         }
         let t = Instant::now();
-        let mut tr = Trainer::new(spec).unwrap();
+        let mut tr = RangeTrainer::new(spec).unwrap();
         eprintln!("V {} kinds, {} nodes, set up in {:?}", tr.kinds.len(), tr.rows.len(), t.elapsed());
         let t = Instant::now();
         let mut done = 0;
