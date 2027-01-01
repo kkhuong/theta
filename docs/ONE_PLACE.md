@@ -72,6 +72,11 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, theta-play matrix.rs, solver.rs, decisions.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies, range_frequencies_by_row` (empty: no hand is there, which is not 0 %)
+- a hand's strategy before the flop as it is shown, none for a hand never dealt there: `theta-preflop/src/mc/view.rs: shown, NOT_SOLVED, or_nothing`; the mean of those that
+  have one, and the share without: `theta-preflop/src/mc/view.rs: mean_of_the_solved, without_strategy, share_of, share_of_classes`; in an answer: `theta-api/src/nash/unsolved.rs: Unsolved`
+- a range after its hands took an action, by class: `theta-preflop/src/rare.rs: play_on`; the range at a decision: `theta-preflop/src/mc/branch.rs: reach_classes`, of many: `theta-preflop/src/rare.rs: range_at`; the share of all hands in a range: `theta-preflop/src/rare.rs: share_of_all_hands`
+- a rare decision's mark (not solved yet, rare line) and its numbers: `theta-preflop/src/rare.rs: Mark, mark, SOLVED_VISITS, AIMED_DEALS, OLD_COUNTS_AS, ROUNDS`; its words: `theta-api/src/nash/detail.rs: mark_rare` (`mark_text`, `study.how`, `gain_text`, `solvable`), shown by `js/rarespots.js: markOf`; hands without a strategy, app: `js/rarespots.js: unsolvedText`
+- deals aimed at rare spots, one or all: which, `theta-study/src/rarespots.rs: at, all`; the deals, `theta-preflop/src/mc/aimed.rs: aim_at` (any decisions in groups, it knows nothing of rare); whether a hand may be written just now: `McSolver::is_half_learnt`; how they learn together: `theta-preflop/src/mc/together.rs: take_turn`; what a decision has learnt, kept, put back or counted for less: `theta-preflop/src/mc/learnt.rs: learnt_below, put_back, count_at_most`; what a decision could still gain, by what it learnt: `theta-preflop/src/mc/view.rs: gain`; deals in parts with a stop: `theta-preflop/src/mc/progress.rs: sample_until`
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-grade/src/lib.rs: grade`
 - a decision or an action of a hand before the flop by its name or number: `theta-api/src/nash/selection.rs: decision, action`; the rule for names and for two actions being the same: `theta-preflop/src/betting.rs: Named, is`
 
@@ -110,4 +115,6 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - SHA-256 as text, of bytes, of a file, piece by piece: `theta-runtime/src/sha256.rs: hex, hex_of_file, Sha256`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`. Also in: theta-api cache.rs, source_id.rs (build.rs compiles it alone)
 - the day as text: `theta-runtime/src/stored.rs: today`. Also in: six other places
 - a call to an operation, files and paths, app: `js/api.js: run, splitPath, joinPath`; to this computer: `js/filebrowser.js: downloadFile`, `js/handkit.js: downloadBlob`; settings drawn and sent: `js/advancedmodel.js: sendSettings, readSettings`
+- optional arguments of a command into its call: `theta-cli/src/main.rs: put_given`
+- a cell without a strategy, hatched on a canvas: `js/hatch.js: hatch`
 - range grids: `js/rangeviewer.js: createRangeViewer`; a chart of lines: `js/linechart.js: lineChart`; heat colours: `js/heat.js: heatFill, divergingFill`

@@ -56,7 +56,7 @@ fn a_hand_without_what_earlier_files_lacked_says_the_way_out() {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1/preflop-ante-caps.theta");
     let dir = theta_runtime::tempdir::TempDir::new("earlier");
     let (bytes, older) = (std::fs::read(sample).unwrap(), dir.path().join("older.theta"));
-    for k in ["stale", "sha256"] {
+    for k in ["stale", "sha256", "rare_spots"] {
         std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, |m| drop(m["settings"].as_object_mut().unwrap().remove(k)))).unwrap();
         let e = call("load", &json!({"path": older})).unwrap_err();
         assert!(e.contains("saved by an earlier Theta") && e.contains("solve the hand again, or convert it with that Theta to .hrcz"), "{k}: {e}");

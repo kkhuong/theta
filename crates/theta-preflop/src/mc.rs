@@ -35,6 +35,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod boardlock;
 mod gpu;
+mod learnt;
 pub use gpu::{GpuPath, GpuRun};
 mod branch;
 /// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
@@ -101,8 +102,10 @@ pub mod playout;
 mod prune;
 pub mod realization;
 mod ranges;
+pub mod aimed;
 mod runouts;
 mod saved;
+mod together;
 mod view;
 
 pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch, Stop};
@@ -112,6 +115,7 @@ pub use stretch::Stretch;
 pub use progress::{Progress, RunControl, TimeLeft};
 
 pub use ranges::{mask_range, sample_weighted, Subtree};
+pub use view::{mean_of_the_solved, or_nothing, saved_has_played, share_of, share_of_classes, without_strategy, NOT_SOLVED};
 use ranges::RangeDealer;
 
 /// Maps hole cards on a board to a bucket index, per street (HRC `oj`).
@@ -194,6 +198,8 @@ enum SeedOf {
     Reset = u64::MAX - 1,
     /// The updates of the decision a branch solve starts at.
     Branch = u64::MAX - 2,
+    /// The number of a decision that deals are aimed at ([`aimed`]), so that each draws cards of its own.
+    Learner = u64::MAX - 3,
 }
 
 /// xoshiro256**, with the derived methods of Commons RNG 1.6 (`XoShiRo256StarStar`, `LongProvider`).
@@ -853,7 +859,8 @@ pub struct Decision {
     fold_despite_check: bool,
     /// ... and the check does not end the hand.
     check_continues: bool,
-    /// Actions fixed to a frequency per bucket (`my`); `None` for the rest.
+    /// Actions fixed to a frequency per bucket (`my`); `None` for the rest. A bucket with [`NOT_SOLVED`] is not locked: it had no
+    /// strategy when its action was locked as it was played ([`Self::lock_current`]).
     locks: Vec<Option<Vec<f64>>>,
     /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
     /// 32 bits, in what was padding: a warm-up past 4 billion updates of one decision would show the rest.
@@ -861,6 +868,13 @@ pub struct Decision {
     /// Each bucket's regrets and weight at the end of the warm-up: [`Self::action_values`] is what came after. Empty
     /// without a warm-up. Shown values only: never saved, and not subtracted from what [`Self::values`] saves.
     warm_values: Box<[f64]>,
+}
+
+/// Of a bucket's locked frequencies, one per action ([`NOT_SOLVED`]: not locked): which are locked, they, and their sum.
+fn locked_in(fixed: Vec<f64>) -> (Vec<bool>, Vec<f64>, f64) {
+    let locked = fixed.iter().map(|f| !f.is_nan()).collect();
+    let total = fixed.iter().copied().map(or_nothing).sum();
+    (locked, fixed, total)
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -956,7 +970,7 @@ impl Decision {
     /// action: the average strategy, except after the flop in a whole hand,
     /// where HRC keeps no average per bucket and this is the current strategy.
     pub fn average(&self, bucket: usize) -> Vec<f64> {
-        if self.is_locked() {
+        if self.is_locked_for(bucket) {
             // HRC has this for nodes that keep strategy sums per bucket only (it fails on the
             // others); a node without them shares out what the locks leave by its regrets.
             let base = self.store.sums(bucket).unwrap_or(self.store.regrets(bucket));
@@ -969,6 +983,10 @@ impl Decision {
         self.locks.iter().any(Option::is_some)
     }
 
+    fn is_locked_for(&self, bucket: usize) -> bool {
+        self.locks.iter().flatten().any(|f| !f[bucket].is_nan())
+    }
+
     /// The first action is a fold although checking is free (it is never played then, unless it is locked).
     #[cfg(test)]
     pub(crate) fn folds_beside_a_check(&self) -> bool {
@@ -978,17 +996,14 @@ impl Decision {
     /// Whether the locks fix all that a bucket's hands do here.
     fn holds(&self, bucket: usize) -> bool {
         self.is_locked() && {
-            let total: f64 = self.locks.iter().flatten().map(|f| f[bucket]).sum();
-            total >= 1.0 || self.locks.iter().all(Option::is_some)
+            let (locked, _, total) = self.locked_at(bucket);
+            total >= 1.0 || locked.iter().all(|&l| l)
         }
     }
 
     /// Which actions are locked, their frequencies for a bucket, and the sum of those.
     fn locked_at(&self, bucket: usize) -> (Vec<bool>, Vec<f64>, f64) {
-        let locked: Vec<bool> = self.locks.iter().map(Option::is_some).collect();
-        let fixed: Vec<f64> = self.locks.iter().map(|l| l.as_ref().map_or(f64::NAN, |f| f[bucket])).collect();
-        let total = self.locks.iter().flatten().map(|f| f[bucket]).sum();
-        (locked, fixed, total)
+        locked_in(self.locks.iter().map(|l| l.as_ref().map_or(NOT_SOLVED, |f| f[bucket])).collect())
     }
 
     /// A bucket's strategy where actions are locked: the rest by the values that the store has from `base` on ([`locked_strategy`]).
@@ -1002,7 +1017,7 @@ impl Decision {
 
     /// The strategy to play now for a bucket (`mf.a(lV, double[], int)`).
     fn current(&self, bucket: usize, out: &mut [f64]) {
-        if !self.is_locked() {
+        if !self.is_locked_for(bucket) {
             return self.store.current(bucket, self.fold_despite_check, out);
         }
         let base = self.store.regrets(bucket);
@@ -1026,7 +1041,7 @@ impl Decision {
         let new: Vec<f64> = frequencies.iter().map(|f| f.clamp(0.0, 1.0)).collect();
         for (bucket, &mine) in new.iter().enumerate() {
             let others: f64 =
-                self.locks.iter().enumerate().filter(|&(a, _)| a != action).filter_map(|(_, l)| l.as_ref()).map(|f| f[bucket]).sum();
+                self.locks.iter().enumerate().filter(|&(a, _)| a != action).filter_map(|(_, l)| l.as_ref()).map(|f| or_nothing(f[bucket])).sum();
             let total = others + mine;
             if total > 1.0 {
                 let scale = (1.0 - mine) / (total - mine);
@@ -1041,7 +1056,7 @@ impl Decision {
         Ok(())
     }
 
-    /// Locks `action` at the frequencies it has now (`my.a(int, boolean)`).
+    /// Locks `action` at the frequencies it has now (`my.a(int, boolean)`). Hands without a strategy have none to lock: they stay open.
     pub fn lock_current(&mut self, action: usize) -> Result<(), String> {
         if self.locks.get(action).is_some_and(Option::is_some) {
             return Ok(());
@@ -1049,7 +1064,7 @@ impl Decision {
         if action >= self.children.len() {
             return Err(format!("the node has no action {action}"));
         }
-        let now: Vec<f64> = (0..self.buckets()).map(|b| self.average(b)[action]).collect();
+        let now: Vec<f64> = (0..self.buckets()).map(|b| self.shown(b)[action]).collect();
         self.drop_targets();
         self.locks[action] = Some(now);
         Ok(())
@@ -1450,6 +1465,8 @@ impl Deal {
 /// Per-thread state: the generator and the scratch space of the traversal (`ma`).
 struct Worker {
     rng: Rng,
+    /// How much an update below a decision counts ([`Branch::counts`]); 1 everywhere else.
+    weight: f64,
     /// Other threads update the same stores meanwhile ([`McSolver::run_parallel`] with more than
     /// one thread): regret and counter updates are atomic. Off for a worker that has the tree to
     /// itself, whose updates are plain loads and stores of the same values (the same bits).
@@ -1468,7 +1485,7 @@ const WALK_BUFFER: usize = 1024;
 impl Worker {
     /// For a walk over the tree of a hand of `players`, one board a showdown.
     fn new(rng: Rng, shared: bool, players: usize) -> Worker {
-        Worker { rng, shared, buffer: vec![0.0; WALK_BUFFER], hands: vec![0; players], runouts: None, spare: None }
+        Worker { weight: 1.0, rng, shared, buffer: vec![0.0; WALK_BUFFER], hands: vec![0; players], runouts: None, spare: None }
     }
 }
 
@@ -1478,6 +1495,10 @@ pub struct McSolver {
     /// Why the players' EVs are not those of the strategies as they are now ([`Self::changed_without_deals`]); None once the whole tree is dealt again.
     /// Its file has it.
     pub stale: Option<String>,
+    /// The last pass over the rare spots; None: there was none, or the hand was reset since. Its file has it.
+    pub rare_pass: Option<crate::rare::RarePass>,
+    /// See [`Self::is_half_learnt`].
+    half_learnt: bool,
     /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).
     updates_unseen: u64,
     pub setup: HandSetup,
@@ -1568,7 +1589,7 @@ impl McSolver {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
+            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1724,7 +1745,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
 
     /// The deals of this solver, a warm-up's too.
@@ -2011,7 +2032,7 @@ impl McSolver {
                     let reach = if a == sampled { reach } else { 0.0 };
                     worker.buffer[at + n + a] = self.walk_one(worker, deal, d.children[a], player, own_decisions, reach, below);
                 }
-                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
+                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, worker.weight, reach, worker.shared);
                 return worker.buffer[at + n + sampled];
             }
         }
