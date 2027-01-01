@@ -384,66 +384,17 @@ pub fn write_whole(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> 
 
 // ---------- a file that is read, changed and written back ----------
 
-/// A turn at a file: nobody else has one at the same file while it lives, in this program or another of this machine, whoever runs it. (The system's own
-/// lock on a file beside it, gone with the program that held it; the file itself is not touched.)
-pub struct Turn {
-    /// None once it is given back.
-    lock: Option<std::fs::File>,
-    beside: Option<PathBuf>,
-}
+mod turn;
+pub use turn::Turn;
 
-impl Turn {
-    /// Waits for a turn at `path`.
-    pub fn at(path: &Path) -> std::io::Result<Turn> {
-        let file = linked(path).unwrap_or_else(|| path.to_path_buf());
-        let beside = named_beside(&file, ".turn");
-        loop {
-            let made = std::fs::File::options().read(true).write(true).create(true).truncate(false).open(&beside);
-            // (Another user's turn can be waited for, not written.)
-            if made.is_err() && !file.parent().is_some_and(|folder| folder == Path::new("") || folder.is_dir()) {
-                // No folder, so no file to take turns at; whoever writes it says so.
-                return Ok(Turn { lock: None, beside: None });
-            }
-            let lock = match made.or_else(|e| std::fs::File::open(&beside).map_err(|_| e)) {
-                Ok(lock) => lock,
-                Err(e) => {
-                    // A folder that takes no new file: nothing takes the file's own place there either ([`over`]), so the turn is at the file itself.
-                    let lock = std::fs::File::open(&file).map_err(|_| e)?;
-                    lock.lock()?;
-                    return Ok(Turn { lock: Some(lock), beside: None });
-                }
-            };
-            lock.lock()?;
-            if is_at(&lock, &beside) {
-                return Ok(Turn { lock: Some(lock), beside: Some(beside) });
-            }
-            // Whoever had the turn before took the file away: the next ones wait at a new one.
-        }
+/// What the file at `path` holds now; None: it is not there. To look only: who changes it takes a turn ([`change`]), who reads it needs none, as it is
+/// whole at any moment.
+pub fn held(path: &Path) -> Result<Option<Vec<u8>>, Error> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Error::from(e).context(path.display())),
     }
-}
-
-impl Drop for Turn {
-    fn drop(&mut self) {
-        // (Windows has no way to ask whether an open file is still the one of that name, so there it stays.)
-        if let Some(beside) = self.beside.take().filter(|_| cfg!(unix)) {
-            let _ = std::fs::remove_file(beside);
-        }
-        self.lock = None;
-    }
-}
-
-/// Whether the open `file` is the one at `path` now.
-#[cfg(unix)]
-fn is_at(file: &std::fs::File, path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    let of = |m: std::io::Result<std::fs::Metadata>| m.ok().map(|m| (m.dev(), m.ino()));
-    let open = of(file.metadata());
-    open.is_some() && open == of(std::fs::metadata(path))
-}
-
-#[cfg(not(unix))]
-fn is_at(_: &std::fs::File, _: &Path) -> bool {
-    true
 }
 
 /// Reads `path` (None: it is not there), has `edit` say what it holds from now on, and writes that whole; None: it stays as it is. Nobody else changes it
@@ -452,12 +403,7 @@ fn is_at(_: &std::fs::File, _: &Path) -> bool {
 pub fn change<R, E: From<Error>>(path: &Path, edit: impl FnOnce(Option<&[u8]>) -> Result<(Option<Vec<u8>>, R), E>) -> Result<R, E> {
     let said = |e: std::io::Error| Error::from(e).context(path.display());
     let _turn = Turn::at(path).map_err(said)?;
-    let old = match std::fs::read(path) {
-        Ok(bytes) => Some(bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(said(e).into()),
-    };
-    let (new, out) = edit(old.as_deref())?;
+    let (new, out) = edit(held(path)?.as_deref())?;
     if let Some(new) = new {
         write_over(path, new).map_err(said)?;
     }
@@ -723,8 +669,7 @@ mod tests {
             }
         });
         assert_eq!(std::fs::read(&list).unwrap().len(), 400);
-        #[cfg(unix)]
-        assert_eq!(names(&d), ["list"]);
+        assert_eq!(names(&d), ["list"], "a turn leaves nothing");
     }
 
     fn names(dir: &Path) -> Vec<String> {
