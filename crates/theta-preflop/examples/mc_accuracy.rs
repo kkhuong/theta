@@ -55,9 +55,13 @@ fn main() {
     let mc = of.solved(solve, seed, MAX_ACTIVE);
     let solved = started.elapsed().as_secs_f64();
     let (pot, n) = (of.pot, of.setup.players());
-    let mut exact = counted(&of, &mc);
-    let without: Vec<f64> = (0..n).map(|p| exact.exploitability(p).unwrap()).collect();
-    exact.set_bunching(Bunching::Folded).unwrap();
+    let (exact, leaving_out) = (
+        counted(&of, &mc, Bunching::Folded),
+        counted(&of, &mc, Bunching::None),
+    );
+    let without: Vec<f64> = (0..n)
+        .map(|p| leaving_out.exploitability(p).unwrap())
+        .collect();
     let started = std::time::Instant::now();
     let gains = mc.gains(measure, threads, seed + 1000).unwrap();
     println!("{}: {} decisions, {solve} deals in {solved:.2} s; measured with {measure} a player in {:.2} s", a[0], mc.nodes.iter().filter(|n| n.decision().is_some()).count(), started.elapsed().as_secs_f64());
@@ -74,8 +78,9 @@ fn main() {
     }
 }
 
-/// The strategies of `mc` in the enumerated engine, which counts every hand and board.
-fn counted(of: &Spot, mc: &McSolver) -> Solver {
+/// The strategies of `mc` in the enumerated engine, which counts every hand and board; `folded`: whether the cards of those who folded are out of the deck,
+/// as they are where cards are dealt.
+fn counted(of: &Spot, mc: &McSolver, folded: Bunching) -> Solver {
     let (setup, model, check) = (of.setup.clone(), of.model.clone(), CheckRules::app(false));
     let algorithm = AlgorithmKind::FictitiousPlay;
     let mut exact =
@@ -94,6 +99,7 @@ fn counted(of: &Spot, mc: &McSolver) -> Solver {
             .collect();
         exact.set_strategy(at, &rows).unwrap();
     }
+    exact.set_bunching(folded).unwrap();
     exact
 }
 
@@ -105,8 +111,7 @@ fn bounds(name: &str, solve: u64, measure: u64) {
     let (mut seats_over, mut hands_over, mut worst) = ([0; 4], [0; 4], [0.0f64; 4]);
     for seed in 1..=MEASURES {
         let mc = of.solved(solve, seed, MAX_ACTIVE);
-        let mut exact = counted(&of, &mc);
-        exact.set_bunching(Bunching::Folded).unwrap();
+        let exact = counted(&of, &mc, Bunching::Folded);
         let truth: Vec<f64> = (0..players)
             .map(|p| exact.exploitability(p).unwrap())
             .collect();
