@@ -2,6 +2,7 @@
 // to postflop_solve, its default, its limits, and with which other setting it has no effect. The reasons are held to the
 // server by tests/postflop_settings.rs: what the form lets through is solved, what it stops is refused or changes nothing.
 import { blindOf, shown, stepOf } from './amounts.js';
+import { readOwnSizes, sendOwnSizes, twoNames } from './betsizes.js';
 import { isTournament } from './payouts.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
@@ -42,6 +43,8 @@ const bool = (arg) => ({ send: (v, a) => { a[arg] = v === 'on'; } });
 const averaging = (value, label, hidden) => [value, label, null, variantOff(value), hidden];
 /** Which streets of a menu are over. @type {Record<string, (f: Form) => string>} */
 const DEALT = { flop: gone(3, 'turn'), turn: gone(4, 'river') };
+/** @type {import('./betsizes.js').OwnRows} */
+const OWN_ROWS = { oopBet: [0, 'bet'], oopRaise: [0, 'raise'], donk: [0, 'donk'], ipBet: [1, 'bet'], ipRaise: [1, 'raise'] };
 /** @type {Record<string, string>} */
 const UNPRUNED = { linear: 'linear converges far more slowly with it', 'iro-prm+': 'IRO-PRM+ skips no actions' };
 /** @type {Setting[]} */
@@ -56,26 +59,8 @@ export const POSTFLOP_SETTINGS = [
     colOff: DEALT,
     off: (f) => (f.treePreset ? 'the whole tree is chosen above' : ''),
     help: '% of the pot; blank: as above. A lead is OOP\'s bet into the player who bet last. Every size grows the tree',
-    send(v, args, f) {
-      /** @type {Record<string, [string, string]>} */
-      const part = { oopBet: ['oop', 'bet'], oopRaise: ['oop', 'raise'], donk: ['oop', 'donk'], ipBet: ['ip', 'bet'], ipRaise: ['ip', 'raise'] };
-      args.bets ??= {};
-      for (const [col, street, text] of cellsText(v)) {
-        if (DEALT[street]?.(f)) continue;
-        const [who, kind] = part[col];
-        ((args.bets[who] ??= {})[street] ??= {})[kind] = text;
-      }
-    },
-    read(args) {
-      /** @type {GridValue} */
-      const out = {};
-      for (const [who, kinds] of Object.entries({ oop: { bet: 'oopBet', raise: 'oopRaise', donk: 'donk' }, ip: { bet: 'ipBet', raise: 'ipRaise' } })) {
-        for (const [street, b] of Object.entries(args.bets?.[who] || {})) for (const [k, col] of Object.entries(kinds)) if (b?.[k] != null) (out[col] ??= {})[street] = sizeText(b[k]);
-      }
-      // A lead given for both players is OOP's: IP never leads.
-      for (const street of ['flop', 'turn', 'river']) if (args.bets?.[street]?.donk != null) (out.donk ??= {})[street] ??= sizeText(args.bets[street].donk);
-      return out;
-    } },
+    send: (v, args, f) => sendOwnSizes(v, args, twoNames(args.seats), OWN_ROWS, (street) => DEALT[street]?.(f)),
+    read: (args) => readOwnSizes(args, twoNames(args.seats), OWN_ROWS) },
   { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
     help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
   ...Object.entries({ flop: 3, turn: 4, river: 5 }).map(([street, n]) => /** @type {Setting} */ ({
@@ -150,18 +135,6 @@ export const POSTFLOP_SETTINGS = [
     off: (f) => pio(f) || (cards(f) === 5 ? 'a river has no cards to come' : ''),
     help: 'Cards that differ only by suit are solved once. Off: the same answer, up to 3 times the memory' },
 ];
-
-/** @param {GridValue | null | undefined} v */
-function cellsText(v) {
-  return Object.entries(v || {}).flatMap(([r, cols]) => Object.entries(cols || {}).map(([c, t]) => [r, c, String(t ?? '').trim()])).filter((x) => x[2] !== '');
-}
-
-/** The size text of the form for a street's bets or raises as postflop_solve takes them (text, list or lists by level). @param {unknown} x */
-export function sizeText(x) {
-  if (x == null) return '';
-  if (!Array.isArray(x)) return String(x);
-  return x.some(Array.isArray) ? x.map((level) => [level].flat().join(',')).join(' | ') : x.join(',');
-}
 
 /** Why a form's bunching does not reach the solver, or '': Pio's algorithms do not take it (the 3-way form has none of them). @param {Form} f */
 export const bunchingOff = (f) => (f.live ? '' : pio(f));

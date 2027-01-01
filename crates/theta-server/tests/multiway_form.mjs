@@ -23,7 +23,7 @@ const PLAYERS = [{ pos: 'BB', stack: 20, range: 'AA,KQs,QJs,76s,99', put: '' }, 
 const BASE = { board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS, bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', '100'] }, cap: 2, iterations: 150, bunching: 'none' };
 const form = (x) => M.spotForm(null, { ...BASE, ...x });
 const TABLE = '12, 25, 30, 25.5, 20'; // HJ CO BTN SB BB
-const RIVER = { river: { bet: [75], raise: [100], allin: true } };
+const RIVER = { river: { bet: '75,a', raise: '100' } };
 const api = (x, seats = null) => ({
   board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { invested: 3, seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', small_blind: 0.5, big_blind: 1, ...x,
 });
@@ -144,10 +144,16 @@ const old = { ...structuredClone(M.DEFAULT_FORM), ...BASE, device: '' };
 eq('an old form', [M.settle(structuredClone(old)).device, M.spotForm(old, { board: 'Kh7d2c' }).device, M.requestOf(old).device ?? 'left out'], ['auto', 'auto', 'left out']);
 eq('an old form with a device', M.requestOf({ ...old, device: 'cpu' }).device, 'cpu');
 refuses('one seat twice', () => M.requestOf(form({ players: [PLAYERS[0], PLAYERS[1], { ...PLAYERS[2], pos: 'CO' }] })), 'players', 'Two players are in the CO');
-refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '50 | a'] } })), 'bets', 'without "|"');
+eq('sizes go as they are typed', M.requestOf(form({ bets: { ...BASE.bets, river: ['75, 33', '50 | a'] } })).bets, { river: { bet: '75, 33', raise: '50 | a' } });
+{
+  // One player's own sizes, with a lead, on the turn: by name, and back.
+  const own = form({ board: 'Kh7d2c5s', ownSizes: { '0donk': { turn: '25' }, '2bet': { flop: '10', turn: '50' }, '1raise': { river: '60 | a' } } });
+  const { bets } = M.requestOf(own);
+  eq('own sizes by name, of the streets that are played', [bets.BB, bets.CO, bets.BTN], [{ turn: { donk: '25' } }, { river: { raise: '60 | a' } }, { turn: { bet: '50' } }]);
+  eq('own sizes read back', M.requestOf(M.spotForm(null, M.requestFields(M.requestOf(own)).fields)).bets, bets);
+}
 eq('bets and raises: blank', [M.requestOf(form({ cap: '' })).cap, M.requestOf(form({ cap: 3 })).cap], [2, 3]);
 refuses('bets and raises: 0', () => M.requestOf(form({ cap: 0 })), 'cap', 'at least 1');
-refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
 refuses('FGS: the raised level\'s ante is asked', () => M.requestOf(form({ model: 'fgs', payouts: '50, 30, 20', table: TABLE, anteType: 'bb_blind_first', ante: 1, nextAt: 1, nextSb: 1, nextBb: 2 })), 'equity.next_level.ante', 'its ante is not given');
 {
   const later = { model: 'fgs', payouts: '50, 30, 20', table: TABLE, anteType: 'none', nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2 };
@@ -227,7 +233,7 @@ eq('node', [n.type, n.actor, n.other, n.pot, n.potStart, n.toCall, n.behind, n.a
 const suited = M.strategyRanges({ actions: [{ token: 'x', index: 0 }], cells: { AKs: { cls: 'AKs', strategy: [0.5] }, AA: { cls: 'AA', strategy: [0.25] } }, hands: [['AhKh', 'AKs', 1], ['AsKs', 'AKs', 0], ['AhAs', 'AA', 0.25], ['AcAd', 'AA', 0.25]].map(([combo, cls, x]) => ({ combo, cls, strategy: [x] })) });
 eq('suits that play differently stay apart', suited, { x: 'AhKh,AA:0.25' });
 const plainFile = M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p) => ({ name: p.pos, stack: p.stack, range: p.range })), bets: { river: { bet: [75] } } }).fields;
-eq('a file by API: whole chips, no all-in unless it says so', [plainFile.roundTo, plainFile.bets.river], [1, ['75', '']]);
+eq('a file by API: what it does not say is the solver\'s', [plainFile.roundTo, plainFile.bets.river], ['', ['75', '60']]);
 const deadForm = M.spotForm(null, { ...BASE, players: [PLAYERS[0], { ...PLAYERS[1], pos: 'HJ' }, { ...PLAYERS[2], pos: 'CO' }], model: 'icm', payouts: '50, 30, 20', table: '20, 45, 30, 20', deadSb: true });
 const deadSent = M.requestOf(deadForm);
 eq('a dead small blind opened', M.requestOf(M.spotForm(null, M.requestFields(deadSent).fields)), deadSent);

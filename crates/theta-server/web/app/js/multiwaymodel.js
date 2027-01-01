@@ -7,8 +7,9 @@ import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
 import { AMOUNTS, blindFields, blindOf, exact, NO_MIN_BET, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
-import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
+import { betsArg, formSizes } from './betsizes.js';
+import { MULTIWAY_SETTINGS } from './multiwaysettings.js';
+import { bunchingFields, capOf, capOfRaises, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, equityFields, numbersIn, round } from './payouts.js';
 import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
@@ -137,8 +138,8 @@ export function requestOf(form) {
   const n = board.length / 2;
   /** @type {Arguments['postflop_solve_multiway']} */
   const args = {
-    board, pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
-    cap: capOf(f.cap, APP.cap), round_to: APP.multiwayRoundTo,
+    board, pot: Number(f.pot), players, bets: betsArg(f.bets, n),
+    cap: capOf(f.cap, APP.cap),
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);
   if (its > 0) args.iterations = Math.round(its);
@@ -193,8 +194,6 @@ export function requestFields(a) {
   if (eq && at) ({ note = null, ...model } = equityFields({ ...eq }, { ...at, table: { ...at.table, seats: live.slice(0, 2) } }, 1));
   else if (eq) note = 'chip EV: this spot does not say who sits where';
   delete model.oopPos; delete model.ipPos;
-  /** @param {string} s */
-  const street = (s) => menuText(a.bets?.[s] || (a.bets?.bet ? a.bets : null));
   const rake = a.rake || a.equity?.rake;
   const folds = bunchingFields(a.bunching, a.seats);
   const method = ['separable', 'exact'].includes(folds.bunching) ? folds.bunching : null;
@@ -205,12 +204,11 @@ export function requestFields(a) {
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: a.pot,
       players: a.players.map((/** @type {Player & { invested?: number }} */ p, /** @type {number} */ i) => ({ pos: pos[i], ...(p.name && p.name !== pos[i] ? { name: p.name } : {}), stack: p.stack, range: p.range, put: p.invested ?? '' })),
-      bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? SOLVER.multiway.cap,
+      bets: formSizes(a.bets), cap: a.cap ?? capOfRaises(a.caps) ?? SOLVER.sizes.cap,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap || '',
       ...folds, ...pots, posGuess: guessed,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
-      // Without a unit of its own the solver bets whole chips.
-      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? SOLVER.multiway.roundTo }), ...model, seated: true, ...blindFields(a),
+      ...readSettings(MULTIWAY_SETTINGS, a), ...model, seated: true, ...blindFields(a),
     },
   };
 }

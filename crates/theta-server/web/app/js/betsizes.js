@@ -1,0 +1,66 @@
+// theta app: the bet sizes of a spot after the flop, for two players and for more. The fields hold the text as it is typed, and it goes to the solver
+// as it is ("33,75", "33,55 | a"): what it means is the solver's to say (theta-study's spots/bets.rs). The fields themselves: betsizeform.js.
+import { SOLVER } from './defaults.js';
+
+/** @import { GridValue } from '#types/settings' */
+/** The sizes of a form: by street [bets, raises]. @typedef {Record<string, [string, string]>} FormSizes */
+/** The `bets` of a request. @typedef {Record<string, any>} Bets (any: sizes, or a street's or a player's object of them) */
+/** Which player (in the order they act) and which kind of size a row of the table of own sizes is. @typedef {Record<string, [number, string]>} OwnRows */
+
+export const STREETS = ['flop', 'turn', 'river'];
+
+/** `bets` of a request: the form's sizes of the streets that are played, as typed. @param {FormSizes | null | undefined} sizes @param {number} cards on the board */
+export const betsArg = (sizes, cards) => Object.fromEntries(STREETS.slice(cards - 3).map((street) => [street, { bet: String(sizes?.[street]?.[0] ?? ''), raise: String(sizes?.[street]?.[1] ?? '') }]));
+
+/** What two players are called in `bets`: by their seats where a request says them, else out of position and in position.
+ *  @param {{ oop?: string, ip?: string } | null | undefined} seats @returns {string[]} */
+export const twoNames = (seats) => (seats?.oop && seats.ip ? [seats.oop, seats.ip] : ['oop', 'ip']);
+
+/** A list of sizes as the solver takes it (text, a number, a list, lists by raise level) as text. @param {unknown} x */
+export function sizeText(x) {
+  if (x == null) return '';
+  if (!Array.isArray(x)) return String(x);
+  return x.some(Array.isArray) ? x.map((level) => [level].flat().join(',')).join(' | ') : x.join(',');
+}
+
+/** The sizes of `kind` at one place of `bets`: an object by its names, sizes alone as its bets. @param {any} place @param {string} kind (any: as Bets) */
+const ofKind = (place, kind) => (place == null ? null : typeof place === 'object' && !Array.isArray(place) ? place[kind] : kind === 'bet' ? place : null);
+
+/** Everybody's sizes of a request by street: [bets, raises]. What is left out is as the spot was solved with it (`solved`: a street's place and a kind to
+ *  the sizes of an opened file's tree), else as the solver fills it.
+ *  @param {Bets | null | undefined} bets @param {(street: number, kind: 'bet' | 'raise') => number[] | undefined} [solved] @returns {FormSizes} */
+export function formSizes(bets, solved = () => undefined) {
+  /** @param {number} at @param {'bet' | 'raise'} kind */
+  const text = (at, kind) => sizeText(ofKind(bets?.[STREETS[at]], kind) ?? bets?.[kind] ?? (solved(at, kind)?.length ? solved(at, kind) : SOLVER.sizes[kind]));
+  return Object.fromEntries(STREETS.map((street, at) => [street, [text(at, 'bet'), text(at, 'raise')]]));
+}
+
+/** The cells of a table of own sizes that say something: [row, street, text]. @param {GridValue | null | undefined} grid @returns {Array<[string, string, string]>} */
+export function cellsText(grid) {
+  return Object.entries(grid || {}).flatMap(([row, cols]) => Object.entries(cols || {}).map(([col, text]) => /** @type {[string, string, string]} */ ([row, col, String(text ?? '').trim()]))).filter((x) => x[2] !== '');
+}
+
+/** Puts the sizes of single players into a request's `bets`, under their names. @param {GridValue | null | undefined} grid @param {{ bets?: Bets }} args
+ *  @param {string[]} names in the order they act @param {OwnRows} rows @param {(street: string) => unknown} isDealt */
+export function sendOwnSizes(grid, args, names, rows, isDealt) {
+  const bets = args.bets ??= {};
+  for (const [row, street, text] of cellsText(grid)) {
+    const [player, kind] = rows[row] ?? [];
+    if (player === undefined || !names[player] || isDealt(street)) continue;
+    ((bets[names[player]] ??= {})[street] ??= {})[kind] = text;
+  }
+}
+
+/** The reverse. Donk bets for everybody are those of everybody who can make one. @param {{ bets?: Bets }} args @param {string[]} names @param {OwnRows} rows @returns {GridValue} */
+export function readOwnSizes(args, names, rows) {
+  /** @type {GridValue} */
+  const grid = {};
+  for (const [row, [player, kind]] of Object.entries(rows)) {
+    for (const street of STREETS) {
+      const own = args.bets?.[names[player]];
+      const sizes = ofKind(own?.[street], kind) ?? own?.[kind] ?? (kind === 'donk' ? ofKind(args.bets?.[street], kind) ?? args.bets?.[kind] : null);
+      if (names[player] && sizes != null) (grid[row] ??= {})[street] = sizeText(sizes);
+    }
+  }
+  return grid;
+}

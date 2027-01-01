@@ -32,8 +32,7 @@ fn the_apps_defaults_are_the_solvers() {
         "flopIterations": mode::default_max_iterations(3), "laterIterations": mode::default_max_iterations(4),
         "reportAccuracy": theta_study::postflop::REPORT_ACCURACY_PCT,
         "sizes": {"bet": TODAY.bet, "raise": TODAY.raise, "cap": TODAY.cap},
-        "multiway": {"iterations": multiway("iterations"), "accuracy": multiway("target_exploitability"),
-                     "cap": multiway("cap"), "roundTo": multiway("round_to")},
+        "multiway": {"iterations": multiway("iterations"), "accuracy": multiway("target_exploitability")},
         "review": {"pushBb": of("my_hands", "max_push_bb"), "flops": of("my_hands", "max_postflop"), "accuracy": of("my_hands", "accuracy"),
                    "iterations": of("my_hands", "max_iterations")},
     });

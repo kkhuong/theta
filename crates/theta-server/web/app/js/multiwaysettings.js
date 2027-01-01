@@ -1,10 +1,10 @@
 // theta app: the 3-way page's Advanced settings, as data (advancedmodel.js): what each sends to postflop_solve_multiway.
 // The reasons are held to the server by tests/multiway_form.rs.
 import { blindOf, hasMinBet, ownMinBet, shown, stepOf } from './amounts.js';
+import { readOwnSizes, sendOwnSizes } from './betsizes.js';
 
-/** @import { GridValue, Setting } from '#types/settings' */
+/** @import { Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
-/** Sizes of a street: % of the pot. @typedef {{ bet?: number[], raise?: number[], allin?: boolean }} Menu */
 
 export const GROUPS = [['tree', 'Betting tree'], ['stop', 'When the solve stops'], ['memory', 'Memory'], ['device', 'Where it runs'], ['how', 'Algorithm']];
 
@@ -17,47 +17,24 @@ const onOff = (on, off) => [['on', on], ['off', off]];
 const bool = (arg) => ({ send: (v, a) => { a[arg] = v === 'on'; } });
 /** @param {Form} f */
 const sampled = (f) => (f.algorithm === 'mccfr' ? 'not with sampling' : '');
-/** @param {unknown} x */
-const blank = (x) => String(x ?? '').trim() === '';
+/** @type {Record<string, (f: Form) => string>} */
+const DEALT = { flop: (f) => (cards(f) > 3 ? 'the turn is dealt' : ''), turn: (f) => (cards(f) > 4 ? 'the river is dealt' : '') };
 
-/** "33,75" and "a" as the 3-way solver takes a street's sizes: { bet, raise, allin }. Throws on what it cannot take.
- *  @param {unknown} bet @param {unknown} raise @param {string} what */
-export function menuOf(bet, raise, what) {
-  /** @param {unknown} text */
-  const read = (text) => String(text ?? '').split(/[,\s]+/).filter(Boolean);
-  if (/\|/.test(`${bet}${raise}`)) throw Object.assign(new Error(`${what}: a 3-way tree has one list of raises, without "|".`), { arg: 'bets' });
-  const parts = [read(bet), read(raise)];
-  /** @param {string} x */
-  const num = (x) => { const v = Number(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
-  return { bet: parts[0].filter((x) => x !== 'a').map(num), raise: parts[1].filter((x) => x !== 'a').map(num), allin: parts.some((p) => p.includes('a')) };
-}
-/** The reverse; a menu that does not say all-in has none, as the solver reads it.
- *  @param {{ bet?: number | number[], raise?: number | number[], allin?: boolean } | null | undefined} m */
-export const menuText = (m) => [m?.bet, m?.raise].map((x) => [...[x ?? []].flat(), ...(m?.allin ? ['a'] : [])].join(','));
+/** What is in the table of own sizes: a row for each player's bets, raises and donk bets. (Nobody acts behind the last one, who has no donk bet.)
+ *  @type {import('./betsizes.js').OwnRows} */
+const OWN_ROWS = Object.fromEntries([0, 1, 2, 3].flatMap((i) => [[`${i}bet`, [i, 'bet']], [`${i}raise`, [i, 'raise']], ...(i < 3 ? [[`${i}donk`, [i, 'donk']]] : [])]));
+/** @param {{ players?: Array<{ name: string }> }} args */
+const namesOf = (args) => (args.players || []).map((p) => p.name);
 
 /** @type {Setting[]} */
 export const MULTIWAY_SETTINGS = [
-  { key: 'ownSizes', arg: 'players.bets', group: 'tree', label: 'Sizes of one player', kind: 'grid', def: '',
-    rows: [0, 1, 2, 3].flatMap((i) => [[`${i}bet`, `${NTH[i]} to act bets`], [`${i}raise`, `${NTH[i]} raises`]]), cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']],
-    rowOff: (r, f) => (Number(r[0]) >= (f.live?.length || 3) ? 'no such player' : ''),
-    colOff: { flop: (f) => (cards(f) > 3 ? 'the turn is dealt' : ''), turn: (f) => (cards(f) > 4 ? 'the river is dealt' : '') },
-    help: '% of the pot, "a" all-in; blank: as above. Every size grows the tree a lot',
-    // A street given for one player is a whole menu: what is blank comes from the sizes above.
-    send(v, args, f) {
-      args.players.forEach((/** @type {{ name: string, bets?: Record<string, Menu> }} */ p, /** @type {number} */ i) => {
-        for (const [street, at] of /** @type {Array<[string, number]>} */ ([['flop', 3], ['turn', 4], ['river', 5]])) {
-          const [bet, raise] = [v[`${i}bet`]?.[street], v[`${i}raise`]?.[street]];
-          if (cards(f) > at || (blank(bet) && blank(raise))) continue;
-          (p.bets ??= {})[street] = menuOf(blank(bet) ? f.bets[street][0] : bet, blank(raise) ? f.bets[street][1] : raise, `${p.name}, ${street}`);
-        }
-      });
-    },
-    read(args) {
-      /** @type {GridValue} */
-      const out = {};
-      (args.players || []).forEach((/** @type {{ bets?: Record<string, Menu> }} */ p, /** @type {number} */ i) => { for (const [street, m] of Object.entries(p.bets || {})) { const [b, r] = menuText(m); (out[`${i}bet`] ??= {})[street] = b; (out[`${i}raise`] ??= {})[street] = r; } });
-      return out;
-    } },
+  { key: 'ownSizes', arg: 'bets', group: 'tree', label: 'Sizes of one player, and leads', kind: 'grid', def: '',
+    rows: [0, 1, 2, 3].flatMap((i) => /** @type {Array<[string, string]>} */ ([[`${i}bet`, `${NTH[i]} to act bets`], [`${i}raise`, `${NTH[i]} raises`], ...(i < 3 ? [[`${i}donk`, `${NTH[i]} leads`]] : [])])), cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']],
+    rowOff: (r, f) => (Number(r[0]) >= (f.live?.length || 3) ? 'no such player' : r.endsWith('donk') && Number(r[0]) === (f.live?.length || 3) - 1 ? 'nobody acts after him' : ''),
+    colOff: DEALT,
+    help: '% of the pot; blank: as above. A lead is a bet into the player who bet last, before he acts. Every size grows the tree a lot',
+    send: (v, args, f) => sendOwnSizes(v, args, namesOf(args), OWN_ROWS, (street) => DEALT[street]?.(f)),
+    read: (args) => readOwnSizes(args, namesOf(args), OWN_ROWS) },
   { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
     help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
   { key: 'maxBet', arg: 'caps.max_bet', group: 'tree', label: 'Max bet', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'none', help: 'Live cap on one bet or raise' },
@@ -66,7 +43,8 @@ export const MULTIWAY_SETTINGS = [
   { key: 'increment', arg: 'caps.bet_increment', group: 'tree', label: 'Bet step', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'any size', help: 'Bets are multiples of this' },
   { key: 'minBet', arg: 'caps.min_bet', group: 'tree', label: 'Min bet', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, only: hasMinBet, defText: (f) => String(shown(f, blindOf(f))), help: 'The smallest bet and raise of this game',
     read: (a) => ownMinBet(a.caps?.min_bet, a.big_blind) },
-  { key: 'roundTo', arg: 'round_to', group: 'tree', label: 'Round bets to', kind: 'num', def: 0.01, unit: 'bb', min: 0.0001, chips: true, step: true, defText: (f) => String(shown(f, stepOf(blindOf(f)))), help: 'Every bet total is a multiple of this' },
+  { key: 'roundTo', arg: 'round_to', group: 'tree', label: 'Round bets to', kind: 'num', def: 0.01, always: true, blank: 'whole, or 0.01', unit: 'bb', min: 0.0001, chips: true, step: true, defText: (f) => String(shown(f, stepOf(blindOf(f)))),
+    help: 'Every bet total is a multiple of this. Blank: whole chips unless that moves a first bet', read: (a) => a.round_to ?? '' },
   { key: 'spikeGuard', arg: 'spike_guard', group: 'stop', label: 'Spike guard', kind: 'select', def: '', how: true, options: [['', 'Auto', 'On with low memory, else off'], ...onOff('On', 'Off')], ...bool('spike_guard'),
     help: 'A solve that ends while its accuracy jumps goes on a little until it is back' },
   { key: 'spikeGrace', arg: 'spike_grace', group: 'stop', label: 'Guard goes on for', kind: 'num', def: '', unit: '% of the iterations', min: 0, max: 1000, scale: 0.01, how: true, defText: () => '25',

@@ -16,6 +16,7 @@ import { advancedSection } from './advanced.js';
 import { asksAnte, isTournament, numbersIn } from './payouts.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
+import { betSizeFields, SIZES_HELP } from './betsizeform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
 import { usedList, saidLines, sayInPassing } from './usedsettings.js';
 import { answerSays, fileHolds, payoutsText, smallestBet } from './usedmodel.js';
@@ -111,14 +112,9 @@ export function multiwayPage() {
   }
 
   function sizesSection() {
-    const rows = [h('span'), h('span', { class: 'hdr' }, 'Bet % pot'), h('span', { class: 'hdr' }, 'Raise % pot')];
-    for (const st of ['flop', 'turn', 'river']) {
-      rows.push(h('span', { class: 'fld-l' }, st[0].toUpperCase() + st.slice(1)));
-      for (const i of [0, 1]) rows.push(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; save(); } }));
-    }
-    return h('div', { class: 'sec', 'data-arg': 'bets' }, h('div', { class: 'sec-t' }, 'Bet sizes'), h('div', { class: 'sizes' }, rows),
+    return h('div', { class: 'sec', 'data-arg': 'bets' }, h('div', { class: 'sec-t' }, 'Bet sizes'), betSizeFields(f.bets, { onChange: save }),
       field('Bets + raises a street', num(f.cap, { min: 1, step: 1, label: 'Bets and raises a street', onInput: (v) => { f.cap = v; save(); } })),
-      h('p', { class: 'small faint' }, 'Comma separated, "a" is all-in (as a bet and as a raise). Three players make every size far dearer than in a 2-way tree: one size a street is a good start.'));
+      h('p', { class: 'small faint' }, `${SIZES_HELP} Three players make every size far dearer than in a 2-way tree: one size a street is a good start.`));
   }
 
   function locksSection() {

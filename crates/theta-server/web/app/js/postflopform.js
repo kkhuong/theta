@@ -13,7 +13,8 @@ import { AMOUNTS, blindFields, blindOf, exact, hasMinBet, NO_MIN_BET, ownMinBet,
 import { cashGame, capField } from './cashgames.js';
 import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, stacksOf } from './payouts.js';
 import { POSITIONS, SEATS, afterFlop, seatOf } from './positions.js';
-import { AVERAGING, bunchingOff, POSTFLOP_SETTINGS, sizeText } from './postflopsettings.js';
+import { formSizes, STREETS, twoNames } from './betsizes.js';
+import { AVERAGING, bunchingOff, POSTFLOP_SETTINGS } from './postflopsettings.js';
 export { AVERAGING };
 import { defaultsOf, readSettings } from './advancedmodel.js';
 
@@ -334,18 +335,8 @@ function potSeats(b, table) {
   return !fits(false) && fits(true) ? { oopPos, ipPos, deadSb: true } : {};
 }
 
-/** The sizes of a request's street for both players: [bets, raises]. What is left out is as the spot was solved with it (`tree`: an opened file's
- *  `inputs.tree`, whatever today's sizes are), else as the server fills it. */
-function streetSizes(bets, street, tree) {
-  const x = bets?.[street];
-  const of = x != null && (typeof x !== 'object' || Array.isArray(x)) ? { bet: x } : x || {}; // sizes alone: its bets
-  // (Both players' alike, but where a player's own were given.)
-  const solved = (k) => tree?.bets[bets?.ip?.[street]?.[k] == null ? 1 : 0][['flop', 'turn', 'river'].indexOf(street)][k];
-  return ['bet', 'raise'].map((k) => (of[k] != null ? sizeText(of[k]) : solved(k)?.length ? solved(k).join(',') : SOLVER.sizes[k]));
-}
-
 /** Bets and raises a street where a request gives only the raises: a bet and that many, as the server takes it. */
-const capOfRaises = (caps) => { const r = [].concat(caps?.max_raises_per_street ?? [])[0]; return r >= 0 ? Number(r) + 1 : null; };
+export const capOfRaises = (caps) => { const r = [].concat(caps?.max_raises_per_street ?? [])[0]; return r >= 0 ? Number(r) + 1 : null; };
 
 /** A postflop_solve request (a saved tree's, a pack's, a review's) as form fields, in its own chips with its blinds. `big`: its big blind where it does not
  *  say one; `amounts`: how it is shown (amounts.js blindFields); `tree`: of an opened file, the tree it was solved on (postflop_load's `inputs.tree`). */
@@ -353,12 +344,15 @@ export function solveSpotFields(s, big = 1, amounts = undefined, tree = null) {
   const { note = null, ...model } = equityFields(s.equity, stacksOf(s), 1);
   // A range the spot takes from elsewhere ({"gtow": ..}) is no text for the form: left blank and said, never the form's own.
   const text = (r) => (typeof r === 'string' ? r : r == null ? null : '');
+  // (Both players' sizes are alike, but where a player's own were given.)
+  const ofTheLast = s.bets?.[twoNames(s.seats)[1]];
+  const solved = (at, kind) => tree?.bets[ofTheLast?.[STREETS[at]]?.[kind] == null ? 1 : 0][at][kind];
   const elsewhere = [['OOP', s.oop_range], ['IP', s.ip_range]].filter(([, r]) => r != null && typeof r !== 'string').map(([who]) => who);
   return {
     note: elsewhere.length ? `${note ? `${note}, ` : ''}without the range of ${elsewhere.join(' and ')}: the spot takes it from a file` : note,
     fields: {
       board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: s.pot ?? null, stack: s.stack ?? null, oop: text(s.oop_range), ip: text(s.ip_range),
-      bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st, tree)])),
+      bets: s.tree_preset ? null : formSizes(s.bets, solved),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s),
       ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? tree?.bets_and_raises_per_street ?? SOLVER.sizes.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1, s.big_blind ?? big), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
