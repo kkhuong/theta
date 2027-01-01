@@ -79,10 +79,6 @@ pub struct Settings {
     pub accuracy_of: Rule,
 }
 
-fn not_measured() -> Quality {
-    Quality::not_measured("the hand was reviewed by a Theta that did not say it")
-}
-
 fn yes() -> bool {
     true
 }
@@ -339,7 +335,6 @@ pub struct Decision {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub movement_pp: Option<f64>,
     /// How good the solve is, the gaps in big blinds.
-    #[serde(default = "not_measured")]
     pub quality: Quality,
     /// "blueprint", "flop (depth-limited)", "turn (exact)", "river (exact)".
     pub source: String,
@@ -1548,7 +1543,7 @@ impl Session {
                     1 => Limit::Flop,
                     _ => Limit::TurnOrRiver,
                 };
-                let gain = gain_pct.map_or_else(|| Known::NotMeasured("nobody has measured how much a player could still win".into()), |x| Known::Gain(Gain::new(GainOf::Hand, limit, x)));
+                let gain = Known::of(GainOf::Hand, limit, gain_pct);
                 Quality::of(Measured { pot_value: Some(pot / bbf), ..gain.into() })
             },
             source,

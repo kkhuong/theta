@@ -340,7 +340,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.809255154,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 2.42776546,
           "to_do": {
@@ -505,7 +506,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.809255154,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 2.42776546,
           "to_do": {
@@ -613,7 +615,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.809255154,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 2.42776546,
           "to_do": {

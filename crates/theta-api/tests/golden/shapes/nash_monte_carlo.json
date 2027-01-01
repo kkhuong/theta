@@ -95,10 +95,11 @@
         "quality": {
           "about_equal_ev": "number",
           "gain": {
-            "error_pct": "number",
+            "bound": "string",
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "moved": {
             "line": "string",
@@ -131,10 +132,11 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
-        "error_pct": "number",
+        "bound": "string",
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "moved": {
         "line": "string",

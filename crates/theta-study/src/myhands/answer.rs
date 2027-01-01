@@ -123,9 +123,8 @@ pub struct Postflop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub odds: Option<Odds>,
     pub table: Table,
-    /// How good the solve is at this decision, in big blinds; None: of a review from before it was said.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub quality: Option<Quality>,
+    /// How good the solve is at this decision, in big blinds.
+    pub quality: Quality,
     /// The loss is within what the solve can tell apart.
     #[serde(default)]
     pub too_close: bool,
@@ -396,9 +395,8 @@ impl Decision {
     pub fn quality(&self) -> Quality {
         match self {
             Decision::Postflop(p) => p.quality.clone(),
-            Decision::Preflop(_) => None,
+            Decision::Preflop(_) => Quality::not_measured(PUSH_OR_FOLD),
         }
-        .unwrap_or_else(|| Quality::not_measured(PUSH_OR_FOLD))
     }
 
     /// EV was lost.

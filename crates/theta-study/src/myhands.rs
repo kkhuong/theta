@@ -824,7 +824,7 @@ fn postflop_review(
                                 board: board[..street.min(board.len())].concat(), pot_bb: r3(money.pot / bb), to_call_bb: r3(money.call / bb),
                                 behind_bb: r3((behind(hero) - post_before.get(&hero).copied().unwrap_or(0.0)) / bb), at: Some(at), line: Some(line_names.clone()),
                             },
-                            why, too_close: quality.too_close(g.counted_loss / rate / bb), quality: Some(quality),
+                            why, too_close: quality.too_close(g.counted_loss / rate / bb), quality,
                             prizes: icm.then(|| Prizes { loss: r6(g.counted_loss), ev_loss: r6(g.ev_loss), prizes_per_bb: r6(rate * bb) }),
                             hand: h.id().into(), date: h.date().into(), cards: hero_cards.clone(), class: class.into(),
                         });

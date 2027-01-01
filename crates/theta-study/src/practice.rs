@@ -133,12 +133,7 @@ struct Item {
     /// The leak it is of, in the grouping asked for.
     key: String,
     /// How good the solve behind the answer is.
-    #[serde(default = "not_measured")]
     quality: Quality,
-}
-
-fn not_measured() -> Quality {
-    Quality::not_measured("the hand was reviewed by a Theta that did not say it")
 }
 
 /// An action before the decision, in the app's words.

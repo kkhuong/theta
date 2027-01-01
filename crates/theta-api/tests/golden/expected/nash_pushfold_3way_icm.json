@@ -53,7 +53,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0000350154447,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 8.20674485e-6
             }
@@ -83,7 +84,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0000350154447,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 8.20674485e-6
             }
@@ -108,7 +110,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0000350154447,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 8.20674485e-6
             }
@@ -138,7 +141,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0000350154447,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 8.20674485e-6
             }
@@ -168,7 +172,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0000350154447,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 8.20674485e-6
             }
@@ -198,7 +203,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0000350154447,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 8.20674485e-6
             }
@@ -228,7 +234,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0000350154447,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 8.20674485e-6
             }
@@ -240,7 +247,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.0000350154447,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 8.20674485e-6
         }

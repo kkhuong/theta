@@ -19,7 +19,6 @@
 //! ones are as the solve has them. Nor whether the values at the ends (check-down, flop values, a leaf net, ICM) are right.
 
 use super::*;
-use crate::hands::class_weight;
 use serde::{Deserialize, Serialize};
 use theta_runtime::error::Error;
 
@@ -310,11 +309,7 @@ impl McSolver {
             }
             for bucket in 0..d.buckets {
                 // (A regret is weighted by the visits so far, half of them on average. A visit has one hand, of any of the buckets; a deal here has `hands`.)
-                let share = if self.buckets_are_classes(0) {
-                    class_weight(bucket) as f64 / 1326.0
-                } else {
-                    1.0 / d.buckets as f64
-                };
+                let share = self.share_of_deals(d.node, bucket);
                 let base = store.regrets(bucket);
                 for a in 0..d.actions {
                     out[d.at + bucket * d.actions + a] =

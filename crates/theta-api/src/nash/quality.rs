@@ -5,21 +5,28 @@
 
 use super::*;
 use theta_preflop::betting::Position;
-use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
+use theta_preflop::mc::settled::{AllSeats, SETTLED_MOVE_POINTS};
+use theta_preflop::mc::{Accuracy, Learnt, McSolver, COMMON};
 use theta_preflop::rare::Mark;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
     self, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled, ToDo,
     Verdict,
 };
+use theta_study::rare_words::{self, TooLittle};
 
 /// How many times the deals or iterations so far a rough answer takes to be good, and one that is not converged (results/answer_quality_2027-01-01:
 /// ten times the deals bring a hand at 2 % of the pot under 0.1 %).
 const MORE_WHEN_ROUGH: u64 = 2;
 const MORE_WHEN_NOT_CONVERGED: u64 = 9;
+/// Standard errors a measured lower bound is taken back by, to be sure of it.
+const ERRORS_TO_BE_SURE: f64 = 2.0;
 
-/// What the pot the hand begins with is worth, in the unit of the EVs as they are shown.
-pub(super) struct Pot(f64);
+/// What the pot the hand begins with is worth, and a big blind, in the unit of the EVs as they are shown.
+pub(super) struct Pot {
+    value: f64,
+    big_blind: f64,
+}
 
 impl Pot {
     /// `start`: the players' equities before the hand, as the engine has them; `factor`: from there to the values shown. A chip of the pot is worth what
@@ -38,13 +45,15 @@ impl Pot {
                 .state
                 .pot(),
         };
-        Ok(Pot(pot as f64 * start.iter().sum::<f64>()
-            / setup.stacks.iter().sum::<i64>() as f64
-            * factor))
+        let a_chip = start.iter().sum::<f64>() / setup.stacks.iter().sum::<i64>() as f64 * factor;
+        Ok(Pot {
+            value: pot as f64 * a_chip,
+            big_blind: setup.big_blind as f64 * a_chip,
+        })
     }
 
     fn pct(&self, shown: f64) -> f64 {
-        100.0 * shown / self.0
+        100.0 * shown / self.value
     }
 }
 
@@ -92,60 +101,53 @@ fn decisions(nodes: &mut [Value]) -> impl Iterator<Item = (Entry, &mut Value)> {
 /// A hand in memory: a look while it is sampled, or its nodelocks changed since.
 const AT_THE_END: &str =
     "The end of a run measures it: let it finish, or solve on if the hand was changed since";
-/// A file from before the measure, read lazily.
+/// An `.hrcz`, which has no place for the measure, or a file saved without one, read lazily.
 pub(super) const WHEN_OPENED_WHOLE: &str =
     "Open the whole hand (load without lazy): it is measured then";
 
-/// What the seat that could win most could still win, by what was measured; `pct`: in % of the pot.
-///
-/// Where the hand is played on after its first street the lower bound can be far too small. There only what a bound proves counts: the upper one where it is
-/// within the limits, the lower one where it is beyond them. Between the two more new deals would have to tell, and nobody knows.
-fn gain_of_the_worst_seat(measured: &Accuracy, pct: impl Fn(f64) -> f64) -> Known {
-    let worst = |bound: fn(&Won) -> f64| {
-        let largest = measured
-            .gains
-            .iter()
-            .max_by(|a, b| bound(a).total_cmp(&bound(b)));
-        *largest.expect("a hand has players")
-    };
-    let sampled =
-        |won: &Won| Known::Gain(Gain::sampled(pct(won.at_least.max(0.0)), pct(won.error)));
-    if !measured.plays_on {
-        return sampled(&worst(|won| won.at_least + 2.0 * won.error));
-    }
-    let at_most = pct(worst(|won| won.at_most).at_most);
-    if at_most <= quality::ROUGH_GAIN_PCT {
-        return Known::Gain(Gain::sampled(at_most, 0.0));
-    }
-    let surely = worst(|won| won.at_least - 2.0 * won.error);
-    if pct(surely.at_least - 2.0 * surely.error) > quality::ROUGH_GAIN_PCT {
-        return sampled(&surely);
-    }
-    Known::NotMeasured("with play after the flop, too few hands were dealt to tell how much a player could still win".into())
+/// Nothing is left but that too few new hands were dealt to know the gain: solving on does not deal more of those.
+fn only_new_deals_would_tell(known: &Measured) -> bool {
+    let settled = matches!(&known.settled, Settled::Moved(x) if x.pp <= x.target_pp);
+    settled && matches!(known.gain, Known::NotMeasured(_)) && known.not_good.is_empty()
+}
+
+/// What all seats together could still win, by what was measured, and the most that one could. `in_pct`: an amount in % of the pot; `big_blind`: one, in the
+/// unit of the gains.
+fn what_is_proven(
+    measured: &Accuracy,
+    in_pct: impl Fn(f64) -> f64,
+    big_blind: f64,
+) -> (Known, f64) {
+    let all = AllSeats::of(&measured.gains);
+    let gain = Gain::of_all_seats(
+        in_pct(all.at_least - ERRORS_TO_BE_SURE * all.error),
+        in_pct(all.at_most),
+        in_pct(measured.settled_gain_bb() * big_blind),
+    );
+    let one = measured.gains.iter().map(|g| g.at_most).fold(0.0, f64::max);
+    let known = gain.map_or_else(
+        || {
+            Known::NotMeasured(
+                "too few new hands were dealt to tell how much the players could still win".into(),
+            )
+        },
+        Known::Gain,
+    );
+    (known, in_pct(one))
 }
 
 impl Sampled<'_> {
-    /// The largest gain of a player.
-    fn gain(&self) -> Known {
+    /// What all seats together could still win, and the most that one could.
+    fn gain(&self) -> (Known, Option<f64>) {
         if self.unsolved {
-            return Known::NotMeasured(NotGood::NOT_SOLVED.into());
+            return (Known::NotMeasured(NotGood::NOT_SOLVED.into()), None);
         }
-        match self.accuracy.filter(|a| !a.gains.is_empty()) {
-            Some(a) => gain_of_the_worst_seat(a, |won| self.pot.pct(won * self.factor)),
-            None => {
-                Known::NotMeasured("nobody has measured how much a player could still win".into())
-            }
-        }
-    }
-
-    /// Nothing is left but that nobody knows the gain of a hand with play after the flop: more deals don't tell it.
-    fn more_deals_are_no_help(&self, known: &Measured) -> bool {
-        let plays_on = self.accuracy.is_some_and(|a| a.plays_on);
-        let settled = matches!(&known.settled, Settled::Moved(x) if x.pp <= x.target_pp);
-        plays_on
-            && settled
-            && matches!(known.gain, Known::NotMeasured(_))
-            && known.not_good.is_empty()
+        let Some(measured) = self.accuracy else {
+            return (Known::NotMeasured(quality::NOBODY_MEASURED.into()), None);
+        };
+        let in_pct = |won: f64| self.pot.pct(won * self.factor);
+        let (known, one) = what_is_proven(measured, in_pct, self.pot.big_blind / self.factor);
+        (known, Some(one))
     }
 
     fn of(
@@ -157,10 +159,12 @@ impl Sampled<'_> {
         let noise = decision
             .and_then(|d| d.moved?.ev_noise)
             .map(|x| x * self.factor);
+        let (gain, one_player_pct) = self.gain();
         let known = Measured {
-            gain: self.gain(),
+            gain,
+            one_player_pct,
             settled: moved.map_or(Settled::NotMeasured, Settled::Moved),
-            pot_value: Some(self.pot.0),
+            pot_value: Some(self.pot.value),
             ev_noise: noise,
             not_good,
             to_do: None,
@@ -180,7 +184,7 @@ impl Sampled<'_> {
             },
         };
         Quality::of(Measured {
-            to_do: (!self.more_deals_are_no_help(&known)).then_some(to_do),
+            to_do: (!only_new_deals_would_tell(&known)).then_some(to_do),
             ..known
         })
     }
@@ -199,7 +203,7 @@ impl Sampled<'_> {
         let all_moved = common().all(|d| d.moved.is_some());
         let moved = farthest
             .filter(|_| all_moved)
-            .map(|(d, pp)| quality::Moved::at(&d.line, pp));
+            .map(|(d, pp)| quality::Moved::at(&d.line, pp, SETTLED_MOVE_POINTS));
         let few: Vec<&Learnt> = common().filter(|d| !d.visited_enough).collect();
         let mut not_good = vec![];
         if let Some(first) = few.first() {
@@ -229,14 +233,17 @@ impl Sampled<'_> {
             .and_then(|a| a.decisions.iter().find(|d| d.line == line));
         let mut not_good = vec![];
         let moved = match here {
-            Some(d) => d.moved.map(|m| quality::Moved::at(line, m.points)),
+            Some(d) => d
+                .moved
+                .map(|m| quality::Moved::at(line, m.points, SETTLED_MOVE_POINTS)),
             None if self.accuracy.is_some() => {
-                not_good.push(marked(
+                not_good.push(rare_words::not_good(
                     if solved {
                         Mark::RareLine
                     } else {
                         Mark::NotSolvedYet
                     },
+                    TooLittle::Deals,
                     line,
                 ));
                 None
@@ -281,17 +288,6 @@ fn named(line: &str) -> &str {
 
 fn stopped() -> NotGood {
     NotGood::new(Problem::Stopped, "it was stopped")
-}
-
-fn marked(mark: Mark, line: &str) -> NotGood {
-    let what = match mark {
-        Mark::NotSolvedYet => Problem::Decision,
-        Mark::RareLine => Problem::RareLine,
-    };
-    NotGood {
-        line: Some(line.into()),
-        ..NotGood::new(what, mark.says("too few deals did"))
-    }
 }
 
 fn more(iterations: u64, unit: &str) -> ToDo {
@@ -429,7 +425,7 @@ pub(super) fn of_enumerated(
             Known::Gain(gain)
         };
         Quality::of(Measured {
-            pot_value: Some(pot.0),
+            pot_value: Some(pot.value),
             not_good,
             to_do,
             ..known.into()
@@ -438,7 +434,7 @@ pub(super) fn of_enumerated(
     for (entry, node) in decisions(nodes) {
         node["quality"] = json!(of(entry
             .mark
-            .map(|_| marked(Mark::RareLine, &entry.path))
+            .map(|_| rare_words::not_good(Mark::RareLine, TooLittle::Work, &entry.path))
             .into_iter()
             .collect()));
     }
@@ -448,39 +444,45 @@ pub(super) fn of_enumerated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use theta_preflop::mc::Gain as Won;
+    use theta_runtime::quality::Bound::{AtLeast, AtMost};
 
-    fn told(plays_on: bool, at_least: f64, error: f64, at_most: f64) -> Known {
-        let worst = Won {
+    /// The gain of a hand of two whose second player could win so much, % of the pot. A big blind is 40 % of it: settled is 4 % with play after the flop and
+    /// 0.4 % without, rough four times as much.
+    fn told(
+        plays_on: bool,
+        at_least: f64,
+        error: f64,
+        at_most: f64,
+    ) -> Option<(f64, quality::Bound)> {
+        let won = |at_least, error, at_most| Won {
             at_least,
             error,
             at_most,
         };
-        let other = Won {
-            at_least: 0.0,
-            error: 0.0,
-            at_most: 0.0,
-        };
+        let gains = vec![won(0.0, 0.0, 0.0), won(at_least, error, at_most)];
         let measured = Accuracy {
             learnt_from: 1,
             deals_each: 1,
             plays_on,
-            gains: vec![other, worst],
+            gains,
             decisions: vec![],
         };
-        gain_of_the_worst_seat(&measured, |won| won)
+        match what_is_proven(&measured, |won| won, 40.0).0 {
+            Known::Gain(g) => Some((g.pct, g.bound?)),
+            Known::NotMeasured(_) => None,
+        }
     }
 
-    /// With play after the flop a gain is what a bound proves; the numbers are those of eight players after 20,000 and 10 million new deals.
     #[test]
-    fn with_play_after_the_flop_only_what_is_proven_counts() {
-        let pct = |known: Known| match known {
-            Known::Gain(g) => Some(g.pct),
-            Known::NotMeasured(_) => None,
-        };
-        assert_eq!(pct(told(true, 0.6, 0.2, 17.4)), None);
-        assert_eq!(pct(told(true, 2.0, 0.01, 2.3)), None);
-        assert_eq!(pct(told(true, 0.3, 0.01, 0.4)), Some(0.4));
-        assert_eq!(pct(told(true, 4.8, 0.5, 43.0)), Some(4.8));
-        assert_eq!(pct(told(false, 0.6, 0.2, 17.4)), Some(0.6));
+    fn only_what_a_bound_proves_counts() {
+        // Eight players with play after the flop, 20,000 new deals and 10 million (results/answer_quality_2027-01-01).
+        assert_eq!(told(true, 0.9, 0.5, 100.6), None);
+        assert_eq!(told(true, 9.2, 0.03, 9.9), Some((9.9, AtMost)));
+        assert_eq!(told(true, 20.0, 1.0, 90.0), Some((18.0, AtLeast)));
+        assert_eq!(told(false, 0.2, 0.02, 0.3), Some((0.3, AtMost)));
+        // The lower bound alone never says that a hand is good, however small its error.
+        assert_eq!(told(false, 0.2, 0.0, 2.3), None);
+        assert_eq!(told(false, 9.2, 0.03, 9.9), Some((9.14, AtLeast)));
     }
 }

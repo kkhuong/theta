@@ -18,6 +18,12 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - HRC's and Java's way to write and round numbers: `theta-library/src/jfmt.rs: fixed, double_to_string`, `theta-runtime/src/jmath.rs: round`
 - EV units (chips, bb, prize money): `theta-payout/src/evunits.rs: ev_units, prizes_left`, `theta-library/src/units.rs: Unit`
 
+## How good an answer is
+- the verdict of an answer, its limits, its words: `theta-runtime/src/quality.rs: Quality, Limit, Gain, Known, pct, places`; the app's words: `js/qualitymodel.js: qualityWords, tooNear`
+- of a spot after the flop: `theta-study/src/spots/quality.rs: at_decision, limit_of`; of three players: `theta-api/src/postflop/multiway/quality.rs`; before the flop: `theta-api/src/nash/quality.rs: of_solver, of_save, of_exact`
+- what a sampled hand could still gain, and how far it moved: `theta-preflop/src/mc/accuracy.rs: gains, measure`, `theta-preflop/src/mc/moved.rs: learnt`; when it is settled: `theta-preflop/src/mc/settled.rs: SETTLED_GAIN_BB, SETTLED_GAIN_PLAYED_ON_BB, SETTLED_MOVE_POINTS`
+- the words of a rare decision's mark: `theta-study/src/rare_words.rs: in_short, in_full, not_good`
+
 ## Cards, boards, hands, ranges
 - cards, boards and combos read and written: `theta-cards/src/cards.rs: parse_card, parse_cards, parse_board, card_name, board_str, combo_index, combo_cards, combo_str`
 - a typed board, app: `js/boardtext.js: parseBoard`; the cards of one: `js/simsmodel.js: boardCards`; a combo's index: `js/range.js: cardIndex, comboIndex`

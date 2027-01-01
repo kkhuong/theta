@@ -38,7 +38,7 @@ when it is not good:
 | Field | |
 |---|---|
 | `verdict` | `good`, `rough`, `not_converged`, `not_measured` |
-| `gain` | `pct` (% of the pot), `error_pct` of a sampled one (the verdict goes by two of them more), `target_pct` (what was aimed at), `of`: `hand` or `decision` |
+| `gain` | `pct` (% of the pot), `good_pct` and `rough_pct` (up to where it is that), `of`: `hand`, `decision` or `all_seats`; of a sampled one `bound`: `at_most` or `at_least` |
 | `moved` | sampled: `pp`, how far frequencies moved for the last doubling of the deals, points, the largest at a decision reached 1 % of the time; `line`: where |
 | `about_equal_ev` | two actions of a hand whose EVs are nearer than this are about equal; in the unit of the EVs |
 | `not_good` | what is not good: each `{what, text, line, hands}` with `what` one of `hand`, `decision`, `hands`, `rare_line`, `model`, `stale`, `stopped`, `unknown` |
@@ -59,15 +59,16 @@ Rules that hold everywhere:
 | turn, river | 0.2 % | 8 spots, chips and ICM: how often a range takes an action is then 2.2 points off on average and 4.1 at worst. At 0.5 % it is 3.8 and 7.1, for half to nine tenths of the time |
 | three players and more | 0.3 % | decisions the betting comes to at least 1 % of the time were then 2.4 points off on average, 6 at worst; 0.2 % made that 1.9 and 5.6 |
 | before the flop, counted | 0.2 % | at most 2.8 points off |
-| before the flop, sampled | 0.5 % and `GOOD_MOVED_PP` 3 points | 7 hands with raises, chips, ICM and a satellite: 1.7 points off on average, 6 for 19 decisions of 20, 10 at worst |
+| before the flop, sampled | all seats together 0.01bb, with play after the flop 0.1bb; and 1.5 points (`mc/settled.rs`) | the owner's rule for when such a solve stops (2027-01-01): a solve that is done is never called less than good. By the largest gain of one player and 3 points, as it was before, 7 hands with raises were 1.7 points off on average, 6 for 19 decisions of 20, 10 at worst; the rule asks for more |
 
 | Constant | Value | Why |
 |---|---|---|
 | `ROUGH_GAIN_PCT` | 2 % | after the flop 6.4 points on average, 9.4 at worst: which hands bet, not how often. Above it up to 14 points |
+| `ROUGH_TIMES_SETTLED` | 4 | a sampled hand is rough up to 0.04bb, or 0.4bb; from good to rough it was 4 times when both were measured (0.5 and 2 % of the pot for one player) |
 | `ROUGH_MOVED_PP` | 10 points | sampled, with a gain up to 2 %: 3.1 points on average, 11 for 19 of 20, 23 at worst. Above it up to 55 |
 | `SELDOM` (three players) | 1 % | a decision reached less often was up to 18 points off in a hand that is good, under 0.1 % up to 62. What can be won from one decision on is not measured there, so such a decision is `not_measured` |
 | `rare::SOLVED_VISITS` | the one number of the rare spots, with its measurement beside it | fewer visits at a common decision: not converged, whatever it moved |
-| `ABOUT_EQUAL_TIMES` | 3 times the gain | a play called a mistake because it loses more is none in 3 % of the cases (0 to 6.4 % by spot; `grades.tsv`), at any accuracy. At 5 times it is 2.7 %, at 10 times 1.7 % |
+| `ABOUT_EQUAL_TIMES` | 3 times what one player could gain | a play called a mistake because it loses more is none in 3 % of the cases (0 to 6.4 % by spot; `grades.tsv`), at any accuracy. At 5 times it is 2.7 %, at 10 times 1.7 % |
 
 **Measured and good, or not measured: two things, one type.** A gain is `Known::Gain` or `Known::NotMeasured` with the reason; where anything is not measured, `about_equal_ev` is none, and a loss is then
 neither a mistake nor about equal (`Quality::tell`). Against a player model only the seats that learn count, and how far the EVs are off is not measured: two exact solves differed by 0.25bb.
@@ -85,11 +86,13 @@ time. There the verdict takes the decision's own gain (`postflop_accuracy_at`'s 
 
 `McSolver::gains` (`theta-preflop/src/mc/accuracy.rs`) deals new hands. For each player in turn the others follow their strategies, and he tries every action with every hand he can hold. His
 best reply is chosen on seven eighths of the deals, with the solve's own regrets, and judged on the other eighth, each eighth in its turn. That is *at least* what he can win. Judged on the
-deals it was chosen on it is *at most* that, which says nothing with few deals: 17 % of the pot on a hand with 0.9 %, so the answer does not show it. One deal a player for every 1,000 of the
-solve, 5,000 to 20,000: they found two thirds to three quarters of what 500,000 deals do (`how_many_deals.tsv`), and single runs as little as 30 %. What the verdict goes by adds two of its errors and was
-never clearly below the truth.
+deals it was chosen on it is *at most* that, which with few deals is mostly their noise: 17 % of the pot on a hand with 0.9 %. One deal a player for every 1,000 of the
+solve, 5,000 to 20,000: they found two thirds to three quarters of what 500,000 deals do (`how_many_deals.tsv`), and single runs as little as 30 %.
 
-**With play after the flop it is no measure yet.** A board then shows one deal's hands only, so the same deals say far less. Eight players with 20bb, one bet size after the flop, 30 million deals;
+**Only what a bound proves counts.** The upper bound where it is within the limits; the lower one, less two errors, where that is beyond them; else the gain is `not_measured`. The lower bound never makes a hand
+good: it comes from a reply that was learnt, and can be far too low however small its error is.
+
+**With play after the flop it takes far more deals.** A board then shows one deal's hands only, so the same deals say far less. Eight players with 20bb, one bet size after the flop, 30 million deals;
 the seat that could win most, % of the pot:
 
 | New deals for each player | At least | At most | Time, 4 cores |
@@ -99,9 +102,8 @@ the seat that could win most, % of the pot:
 | 2 million | 1.7 ± 0.02 | 2.7 | 37 s |
 | 10 million | 2.0 ± 0.01 | 2.3 | 184 s |
 
-Over all seats together 20,000 deals say 0.9 % where 10 million say 9.2 to 9.9 %. It takes **about 10 million new deals for each player** until the two bounds are a tenth apart. So only what a bound proves
-counts for such a hand: the upper one where it is at most 2 % of the pot, the lower one where it is more. Between them the gain is `not_measured`, and so it is never good by the lower one; the verdict then
-goes by how far the frequencies moved. A solve that measures with enough new deals has a gain by the same rule.
+Over all seats together 20,000 deals say 0.9 % where 10 million say 9.2 to 9.9 %. It takes **about 10 million new deals for each player** until the two bounds are a tenth apart. A solve that stops by itself
+deals as many as tell (theta-preflop, `mc/settled.rs`); one with a number of hands takes 20,000, and mostly says `not_measured`; the verdict then goes by how far the frequencies moved.
 
 | Candidate | Why, or why not |
 |---|---|
@@ -111,8 +113,13 @@ goes by how far the frequencies moved. A solve that measures with enough new dea
 | Two seeds compared | doubles the time; says the same as the movement |
 | HRC's CI | kept as `ci`; has no unit |
 
-Against the truth (the strategies put into the enumerated engine, which counts every deal), largest gain of a seat, % of the pot: 18.8 measured as 18.5 ± 0.4; 2.48 as 2.38 ± 0.07; 0.57 as 0.55 ± 0.03
-(`measure_against_the_truth.txt`).
+**Against the truth**, largest gain of a seat, % of the pot (`measure_against_the_truth.txt`; the strategies put into the enumerated engine): 18.8 measured as 18.5 ± 0.4; 2.48 as 2.38 ± 0.07.
+Two things were learnt by it:
+- The enumerated engine has to count the cards of those who folded (`set_bunching`), as the deals do. Without them it says 0.19 and 0.22 % for the button and the small blind of a final table of six, with them 0.03 and
+  0.05; the upper bounds were 0.04 and 0.05.
+- With two players nothing is approximated, and 10 million new deals agree with it within 0.009 % of the pot in 16 comparisons. With folders and three players the enumerated engine itself is an approximation: it said 0.072 %
+  where the bound was 0.052. A third program (`examples/three_players_counted.rs`), which deals, settles pots and values stacks by itself, counted 0.054 over 500 million deals, and 0.24 where the bound was 0.23, in chips.
+  The bounds hold but for the noise of their own deals.
 
 **What it can't see:** play after the flop (only decisions of the street the hand begins on are played otherwise); whether the values at the ends are right (checked down, flop values, leaf net, ICM);
 with three and more players, whether another equilibrium exists.

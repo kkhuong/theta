@@ -561,7 +561,7 @@ pub(crate) fn combo_node(
 // (`player_model` in the GUI, stream W27), which picks it up from there.
 
 use theta_preflop::table::{Line, Then};
-use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
+use theta_preflop::rare::{line_reach, reached_text, Step};
 
 /// Fills `reached`, `reached_text` and (rare decisions) `mark`, `led_off` and `study`. `solved`: as [`theta_preflop::rare::LineReach::mark`] takes it.
 fn mark_rare(node: &mut Value, steps: &[Step], solved: bool, seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
@@ -571,10 +571,7 @@ fn mark_rare(node: &mut Value, steps: &[Step], solved: bool, seats: &[String], p
     node["reached_text"] = json!(reached_text(p));
     if let Some(mark) = line.mark(solved) {
         node["mark"] = json!(mark);
-        let what = match mark {
-            Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
-            Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
-        };
+        let what = theta_study::rare_words::in_full(mark);
         if let Some(l) = &line.led_off {
             let (seat, action, at) = (&seats[l.actor], &l.label, path_of(l.at));
             let note = format!(

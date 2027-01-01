@@ -11,6 +11,7 @@
 use super::lock::compare_nodes;
 use super::*;
 use crate::postflop::PerPlayer;
+use crate::rare_words::{self, TooLittle};
 use crate::worst_gain::Sides;
 use theta_runtime::err;
 use theta_runtime::error::Error;
@@ -22,8 +23,6 @@ use theta_preflop::rare::{reached_text, Mark};
 /// What a decision is solved on to, % of the pot there, where the call names nothing.
 pub(super) const DEFAULT_ACCURACY_PCT: f64 = 0.1;
 pub(super) const DEFAULT_ITERATIONS: u32 = 2000;
-/// What a decision hardly any hand comes to lacks after the flop.
-pub(super) const HARDLY_WORKED_ON: &str = "the solver hardly worked on it";
 /// Iterations between two looks at how exact it is.
 pub(super) const LOOK_EVERY: u32 = 25;
 /// What a player may win more against the whole hand than before, % of the pot: a rounding.
@@ -85,7 +84,7 @@ impl Exactness {
         let Some(mean) = self.exploitability_pct else {
             return "nobody gets here by the play of the solved hand: the numbers here are leftovers, not a strategy".into();
         };
-        let mark = self.mark.map_or(String::new(), |m| format!("; {}", m.says(HARDLY_WORKED_ON)));
+        let mark = self.mark.map_or(String::new(), |m| format!("; {}", rare_words::in_short(m, TooLittle::Work)));
         format!("{mean:.3}% of the pot here{}; the betting comes here {} of the time{mark}", self.sides.beside(mean, 3), self.reached_text)
     }
 }

@@ -18,6 +18,7 @@
 //! % of the pot before the first action, its chips valued at the payouts' average for the table.
 
 use theta_preflop::betting::{AnteType, HandSetup};
+use theta_preflop::bunching::Bunching;
 use theta_preflop::hands::class_weight;
 use theta_preflop::mc::{ClassBuckets, McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
@@ -76,14 +77,17 @@ fn main() {
             .collect();
         exact.set_strategy(at, &rows).unwrap();
     }
+    let without: Vec<f64> = (0..n).map(|p| exact.exploitability(p).unwrap()).collect();
+    exact.set_bunching(Bunching::Folded).unwrap();
     let started = std::time::Instant::now();
     let gains = mc.gains(measure, threads, seed + 1000).unwrap();
     println!("{}: {} decisions, {solve} deals in {solved:.2} s; measured with {measure} a player in {:.2} s", a[0], places.len(), started.elapsed().as_secs_f64());
     for (p, g) in gains.iter().enumerate().take(n) {
         let pct = |x: f64| x / pot * 100.0;
         println!(
-            "  player {p}: true {:.3} %, measured {:.3} ± {:.3}, at most {:.3}",
+            "  player {p}: true {:.3} % ({:.3} if the cards of those who folded are left out), measured {:.3} ± {:.3}, at most {:.3}",
             pct(exact.exploitability(p).unwrap()),
+            pct(without[p]),
             pct(g.at_least),
             pct(g.error),
             pct(g.at_most)

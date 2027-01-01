@@ -98,6 +98,7 @@ pub mod linestats;
 pub mod live;
 mod lookahead;
 mod moved;
+pub mod settled;
 pub mod playout;
 mod prune;
 pub mod realization;
@@ -1609,6 +1610,16 @@ impl McSolver {
     /// Whether the buckets of a node on `street` are the 169 hand classes.
     pub fn buckets_are_classes(&self, street: usize) -> bool {
         street == 0 || self.abstraction.by_class()
+    }
+
+    /// In how many of the deals that come to the decision `node` its player holds a hand of `bucket`, before anybody has folded.
+    fn share_of_deals(&self, node: usize, bucket: usize) -> f64 {
+        let decision = self.nodes[node].decision().expect("a decision");
+        if self.buckets_are_classes(decision.street) {
+            crate::hands::class_weight(bucket) as f64 / combos().cards.len() as f64
+        } else {
+            1.0 / decision.buckets() as f64
+        }
     }
 
     /// The tree in the explicit form [`Self::from_tree`] takes.

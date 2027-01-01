@@ -40,6 +40,7 @@ pub mod packs;
 pub mod patterns;
 pub mod plots;
 /// Report files (postflop_report_save / _load) and file kinds (file_kind).
+pub mod rare_words;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;

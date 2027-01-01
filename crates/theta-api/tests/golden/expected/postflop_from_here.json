@@ -808,7 +808,8 @@
           "gain": {
             "of": "hand",
             "pct": 4.11124853,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 2.46674912,
           "to_do": {
@@ -886,7 +887,8 @@
           "gain": {
             "of": "hand",
             "pct": 4.11124853,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 2.46674912,
           "to_do": {
@@ -959,7 +961,8 @@
           "gain": {
             "of": "decision",
             "pct": 3.29884469,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 1.97930681,
           "to_do": {
@@ -1863,7 +1866,8 @@
           "gain": {
             "of": "decision",
             "pct": 0.318688287,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.191212972,
           "to_do": {
@@ -2770,7 +2774,8 @@
           "gain": {
             "of": "decision",
             "pct": 0.318688287,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.191212972,
           "to_do": {
@@ -2961,7 +2966,8 @@
           "gain": {
             "of": "decision",
             "pct": 0.318688287,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.191212972,
           "to_do": {

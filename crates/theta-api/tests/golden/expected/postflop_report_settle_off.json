@@ -808,7 +808,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.198074301,
-            "good_pct": 0.05
+            "good_pct": 0.05,
+            "rough_pct": 2.0
           },
           "about_equal_ev": null
         },

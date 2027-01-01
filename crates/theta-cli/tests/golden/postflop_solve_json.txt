@@ -267,7 +267,8 @@ exit: 0
     "gain": {
       "of": "hand",
       "pct": 0.127256915,
-      "good_pct": 0.2
+      "good_pct": 0.2,
+      "rough_pct": 2.0
     },
     "about_equal_ev": 0.0763541489
   }

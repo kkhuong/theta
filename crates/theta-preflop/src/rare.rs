@@ -34,14 +34,6 @@ pub enum Mark {
 }
 
 impl Mark {
-    /// What it means, in words; `too_little`: what the solver did too little of there.
-    pub fn says(self, too_little: &str) -> String {
-        match self {
-            Mark::NotSolvedYet => format!("hardly any hand comes here, and {too_little}: the numbers are not a strategy"),
-            Mark::RareLine => "hardly any hand comes here: solved for ranges that are no more than a guess".into(),
-        }
-    }
-
     /// The mark of a decision the hand comes to `reached` of the time; None: it is no rare one.
     pub fn of(reached: f64, solved: bool) -> Option<Mark> {
         match (reached < RARE, solved) {

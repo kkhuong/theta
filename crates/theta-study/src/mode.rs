@@ -325,7 +325,7 @@ fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run
     });
     let mut text = accuracy_text(pct);
     // (As many digits as the average before it.)
-    let decimals = (1.0 - pct.max(0.001).log10().floor()).clamp(1.0, 3.0) as usize;
+    let decimals = theta_runtime::quality::places(pct.max(0.001)).clamp(1, 3);
     let sides = Sides { worst_gain, weaker_side };
     if pct.is_finite() {
         text.push_str(" on average");

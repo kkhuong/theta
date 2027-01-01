@@ -150,7 +150,8 @@
               "gain": {
                 "good_pct": "number",
                 "of": "string",
-                "pct": "number"
+                "pct": "number",
+                "rough_pct": "number"
               },
               "text": "string",
               "verdict": "string"
@@ -736,7 +737,8 @@
           "gain": {
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "text": "string",
           "verdict": "string"
@@ -758,7 +760,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "verdict": "string"

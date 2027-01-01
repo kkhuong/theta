@@ -15,8 +15,8 @@ assert.equal(rough.text, 'This shows which hands do what, not exactly how often.
 assert.deepEqual(rough.more, ['It was stopped.']);
 
 // Sampled: the error is in the number, and what still moves is said.
-const sampled = qualityWords(quality({ verdict: 'not_converged', gain: { of: 'hand', pct: 1, good_pct: 0.5, error_pct: 0.5 }, moved: { pp: 22.4, target_pp: 5, line: '[]' } }));
-assert.match(sampled.text, /^Don't go by these numbers yet\. A player could still win about 2% of the pot by playing differently, and some actions were still changing by 22 points\.$/);
+const sampled = qualityWords(quality({ verdict: 'not_converged', gain: { of: 'all_seats', pct: 2, good_pct: 0.4, rough_pct: 1.6, bound: 'at_least' }, moved: { pp: 22.4, target_pp: 5, line: '[]' } }));
+assert.match(sampled.text, /^Don't go by these numbers yet\. The players together could still win at least 2% of the pot by playing differently, and some actions were still changing by 22 points\.$/);
 
 // What hardly moves any more is no reason.
 assert.doesNotMatch(qualityWords(quality({ moved: { pp: 1, target_pp: 5, line: '[]' } })).text, /changing/);

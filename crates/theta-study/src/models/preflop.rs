@@ -524,8 +524,6 @@ fn rename(answer: &mut Value, models: &Value) -> bool {
     other
 }
 
-/// The models block of a `nash` result: the seats, what each decision used and, with trust the
-/// read on and a hero, the readout (in the result's units via `convert`).
 /// The seats that play a model, by number, each with the model's name.
 pub fn modelled(solver: &Solver) -> Vec<(usize, String)> {
     #[derive(Deserialize)]
@@ -541,6 +539,8 @@ pub fn modelled(solver: &Solver) -> Vec<(usize, String)> {
     note.into_iter().flat_map(|n| n.seats).filter_map(|(seat, plays)| Some((names.iter().position(|n| *n == seat)?, plays.model))).collect()
 }
 
+/// The models block of a `nash` result: the seats, what each decision used and, with trust the
+/// read on and a hero, the readout (in the result's units via `convert`).
 pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) {
     let Some(note) = solver.note.as_deref().and_then(|n| serde_json::from_str::<Value>(n).ok()).filter(Value::is_object) else { return };
     #[derive(Deserialize)]

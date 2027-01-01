@@ -1,0 +1,44 @@
+//! What a user reads of a rare decision: the words of each [`Mark`], and the problem an answer's quality names for it. Which decision is marked is
+//! `theta_preflop::rare`'s to say.
+
+use theta_preflop::rare::Mark;
+use theta_runtime::quality::{NotGood, Problem};
+
+/// What the solver did too little of at a decision that is not solved yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TooLittle {
+    /// A sampled solve deals hands.
+    Deals,
+    /// A counted one works on every hand, each as often as it comes there.
+    Work,
+}
+
+/// What a mark means, in a few words.
+pub fn in_short(mark: Mark, too_little: TooLittle) -> String {
+    match (mark, too_little) {
+        (Mark::NotSolvedYet, TooLittle::Deals) => "hardly any hand comes here, and too few deals did: the numbers are not a strategy",
+        (Mark::NotSolvedYet, TooLittle::Work) => "hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy",
+        (Mark::RareLine, _) => "hardly any hand comes here: solved for ranges that are no more than a guess",
+    }
+    .into()
+}
+
+/// The same in full sentences, for the note of a sampled or counted hand before the flop.
+pub fn in_full(mark: Mark) -> &'static str {
+    match mark {
+        Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
+        Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
+    }
+}
+
+/// What the quality of the decision at `line` says of its mark.
+pub fn not_good(mark: Mark, too_little: TooLittle, line: &str) -> NotGood {
+    let problem = match mark {
+        Mark::NotSolvedYet => Problem::Decision,
+        Mark::RareLine => Problem::RareLine,
+    };
+    NotGood {
+        line: Some(line.into()),
+        ..NotGood::new(problem, in_short(mark, too_little))
+    }
+}

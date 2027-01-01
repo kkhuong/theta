@@ -6,7 +6,7 @@ import { potPct as pct } from './problem.js';
 /** @typedef {'solve_on' | 'solve_spot' | 'measure'} Do */
 /** @typedef {{ do: Do, text: string, accuracy?: number | null, iterations?: number | null }} ToDo */
 /**
- * @typedef {{ verdict: 'good' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision', pct: number, good_pct: number, error_pct?: number | null } | null,
+ * @typedef {{ verdict: 'good' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats', pct: number, good_pct: number, rough_pct: number, bound?: 'at_most' | 'at_least' | null } | null,
  *   moved?: { pp: number, target_pp: number, line: string } | null, about_equal_ev: number | null, not_good?: Array<{ what: string, text: string, line?: string | null, hands?: string | null }>, to_do?: ToDo | null }} Quality
  */
 
@@ -16,13 +16,17 @@ const WORDS = {
   not_measured: ['Not checked', 'How good these numbers are is not known.'],
 };
 
-/** What the limits go by: a sampled gain counts with two of its errors. @param {NonNullable<Quality['gain']>} g */
-const held = (g) => g.pct + 2 * (g.error_pct ?? 0);
+/** How much can still be won, and by whom. @param {NonNullable<Quality['gain']>} g */
+function gainText(g) {
+  const who = g.of === 'all_seats' ? 'the players together' : 'a player';
+  const bound = g.bound ? { at_most: 'at most ', at_least: 'at least ' }[g.bound] : '';
+  return `${who} could still win ${bound}${pct(g.pct)} of the pot${g.of === 'decision' ? ' here' : ''} by playing differently`;
+}
 
 /** What was measured, in one sentence; '' where nothing was. @param {Quality} q */
 export function measuredText(q) {
   const parts = [];
-  if (q.gain) parts.push(`a player could still win ${q.gain.error_pct != null ? 'about ' : ''}${pct(held(q.gain))} of the pot${q.gain.of === 'decision' ? ' here' : ''} by playing differently`);
+  if (q.gain) parts.push(gainText(q.gain));
   if (q.moved && q.moved.pp > q.moved.target_pp) parts.push(`some actions were still changing by ${Math.round(q.moved.pp)} points`);
   const text = parts.join(', and ');
   return text && `${text[0].toUpperCase()}${text.slice(1)}.`;
@@ -39,7 +43,7 @@ const OF_THE_MARK = ['rare_line', 'decision'];
 export function qualityWords(q, { marked = false, gain = true } = {}) {
   if (!q || q.verdict === 'good') return null;
   const others = (q.not_good || []).filter((n) => !(marked && OF_THE_MARK.includes(n.what)));
-  const measured = q.gain && held(q.gain) <= q.gain.good_pct && !(q.moved && q.moved.pp > q.moved.target_pp);
+  const measured = q.gain && q.gain.pct <= q.gain.good_pct && !(q.moved && q.moved.pp > q.moved.target_pp);
   if (marked && measured && !others.length) return null;
   const [title, lead] = WORDS[q.verdict];
   const more = others.map((n) => `${n.text[0].toUpperCase()}${n.text.slice(1)}.`);

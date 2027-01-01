@@ -175,6 +175,7 @@ impl McSolver {
                     Some(d.moved_since(
                         was[i].as_ref()?,
                         &range,
+                        |bucket| self.share_of_deals(i, bucket),
                         (deals as f64 / *at as f64).log2(),
                     ))
                 });
@@ -212,8 +213,14 @@ impl McSolver {
 }
 
 impl Decision {
-    /// How far the play of `range` moved since `was`, `doublings` of the deals ago.
-    fn moved_since(&self, was: &Was, range: &[f64], doublings: f64) -> Moved {
+    /// How far the play of `range` moved since `was`, `doublings` of the deals ago. `share_of_deals`: [`McSolver::share_of_deals`] here.
+    fn moved_since(
+        &self,
+        was: &Was,
+        range: &[f64],
+        share_of_deals: impl Fn(usize) -> f64,
+        doublings: f64,
+    ) -> Moved {
         let (actions, all) = (self.children.len(), range.iter().sum::<f64>());
         // A mean of n deals is 1 / n as uncertain (squared), and what it moved since n0 of them is 1 / n0 - 1 / n: as if it had been so few deals.
         let now_visits = self.visits() as f64;
@@ -237,12 +244,8 @@ impl Decision {
                 let (best, second) = two_best(&values)?;
                 let moved = (values[best] - values[second])
                     - f64::from(was.values[b * actions + best] - was.values[b * actions + second]);
-                (moved.is_finite() && between > 0.0).then(|| {
-                    (
-                        moved.abs() * (self.share_of_deals(b) / between).sqrt(),
-                        range[b],
-                    )
-                })
+                (moved.is_finite() && between > 0.0)
+                    .then(|| (moved.abs() * (share_of_deals(b) / between).sqrt(), range[b]))
             })
             .collect();
         gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -257,24 +260,13 @@ impl Decision {
         let ev_noise = of_one_deal.map(|x| {
             x / (now_visits
                 * (0..self.buckets())
-                    .map(|b| self.share_of_deals(b))
+                    .map(&share_of_deals)
                     .fold(1.0, f64::min))
             .sqrt()
         });
         Moved {
             points: points / doublings,
             ev_noise,
-        }
-    }
-}
-
-impl Decision {
-    /// How many of the deals that come here somebody holds a hand of `bucket` in.
-    fn share_of_deals(&self, bucket: usize) -> f64 {
-        if self.buckets() == crate::hands::NUM_CLASSES {
-            class_weight(bucket) as f64 / 1326.0
-        } else {
-            1.0 / self.buckets() as f64
         }
     }
 }

@@ -145,7 +145,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00086578805,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.000051947283
             }
@@ -263,7 +264,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00086578805,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.000051947283
             }
@@ -280,7 +282,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.00086578805,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.000051947283
         }
@@ -444,7 +447,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00147606305,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0000885637827
             }
@@ -562,7 +566,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00147606305,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0000885637827
             }
@@ -579,7 +584,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.00147606305,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0000885637827
         }

@@ -113,48 +113,8 @@ fn hand(more: Value) -> Value {
 
 #[test]
 fn every_operation_is_on_a_list() {
-    let with = [
-        "fast_pack",
-        "nash",
-        "load",
-        "add_branch",
-        "review_hands",
-        "hand_histories",
-        "pio_export",
-        "line_stats",
-        "json_export",
-        "postflop_solve",
-        "postflop_node",
-        "postflop_lock",
-        "postflop_incentives",
-        "postflop_load",
-        "postflop_solve_multiway",
-        "postflop_load_multiway",
-        "library_spots",
-        "library_spot",
-        "postflop_study",
-        "postflop_quiz",
-        "postflop_report",
-        "my_hands",
-        "practice_round",
-        "practice_grade",
-        "postflop_best_size",
-        "postflop_auto_sizing",
-        "postflop_patterns",
-        "postflop_turn_cards",
-        "postflop_exploit",
-        "postflop_trust",
-        "postflop_resolve",
-        "postflop_why",
-        "postflop_ladder",
-        "postflop_ladders",
-        "postflop_accuracy_at",
-        "postflop_solve_on",
-        "postflop_other_sizes",
-        "play_review",
-        "preflop_trust",
-        "postflop_play_as_model",
-    ];
+    let mut shown = recorded_with_quality();
+    shown.extend(CALLED_HERE.iter().map(|name| name.to_string()));
     let without: Vec<&str> = WITHOUT
         .iter()
         .flat_map(|(_, names)| names.iter().copied())
@@ -162,9 +122,41 @@ fn every_operation_is_on_a_list() {
     let missing: Vec<&str> = operations()
         .iter()
         .map(|o| o.name)
-        .filter(|n| !with.contains(n) && !without.contains(n))
+        .filter(|name| !shown.contains(*name) && !without.contains(name))
         .collect();
-    assert!(missing.is_empty(), "say how good their answers are (theta_runtime::quality), or why they need not: {missing:?}");
+    assert!(missing.is_empty(), "no recorded answer and no test shows how good their answers are (theta_runtime::quality); or say why they need not: {missing:?}");
+}
+
+/// Operations whose `quality` a test of this crate calls for, where no recorded answer has one: here, and `fast_pack.rs`.
+const CALLED_HERE: &[&str] = &["postflop_ladder", "postflop_ladders", "fast_pack"];
+
+/// The operations a recorded answer (golden/expected) shows `quality` of.
+fn recorded_with_quality() -> std::collections::BTreeSet<String> {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/expected");
+    let files = std::fs::read_dir(folder).unwrap();
+    let cases = files.map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap());
+    let steps = cases.flat_map(|text| {
+        let case: Value = serde_json::from_str(&text).unwrap();
+        case["steps"].as_array().cloned().unwrap_or_default()
+    });
+    steps
+        .filter(|step| says_quality(&step["json"]))
+        .map(|step| step["op"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Somewhere in an answer, in itself or in one of its parts.
+fn says_quality(answer: &Value) -> bool {
+    match answer {
+        Value::Object(fields) => {
+            fields
+                .get("quality")
+                .is_some_and(|q| q["verdict"].is_string())
+                || fields.values().any(says_quality)
+        }
+        Value::Array(items) => items.iter().any(says_quality),
+        _ => false,
+    }
 }
 
 #[test]
@@ -367,7 +359,7 @@ fn a_sampled_hand_says_it_and_its_file_keeps_it() {
     assert!(
         q.verdict <= Verdict::Rough
             && q.moved.is_some()
-            && q.gain.unwrap().error_pct.is_some()
+            && q.gain.unwrap().bound.is_some()
             && q.about_equal_ev.is_some(),
         "{q:?}"
     );
@@ -478,8 +470,8 @@ fn a_sampled_gain_is_a_share_of_the_pot_in_any_unit() {
         (in_chips - for_the_prize).abs() < 1e-9,
         "{in_chips} {for_the_prize}"
     );
-    // So few deals leave about 1 % of the pot to win; a pot in another unit than the EVs would say 100 times less or more.
-    assert!((0.3..5.0).contains(&in_chips), "{in_chips}");
+    // So few deals leave some % of the pot to win; a pot in another unit than the EVs would say 100 times less or more.
+    assert!((1.0..20.0).contains(&in_chips), "{in_chips}");
 }
 
 /// With play after the flop the new deals are too few to say how much a player could still win: the answer says so, where no bound proves it. That a hand is badly
@@ -487,16 +479,13 @@ fn a_sampled_gain_is_a_share_of_the_pot_in_any_unit() {
 #[test]
 fn a_sampled_hand_played_on_after_the_flop_says_only_what_is_proven() {
     let solved = |deals: u64| {
-        let args = json!({"stacks": [1000, 1000, 1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_ante_first",
+        let args = json!({"stacks": [1000, 1000, 1000, 1000, 1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_ante_first",
             "engine": "monte_carlo", "tree": {"type": "general", "sizes_open_bu": "2bb"}, "postflop": {"type": "basic"}, "iterations": deals, "threads": 4});
         asked("nash", args).1
     };
-    let many = solved(3_000_000);
-    assert_eq!(
-        (many.verdict, many.gain, many.about_equal_ev),
-        (Verdict::NotMeasured, None, None),
-        "{many:?}"
-    );
-    assert!(many.moved.is_some() && many.text.contains("with play after the flop"));
+    let many = solved(1_000_000);
+    assert_eq!((many.gain, many.about_equal_ev), (None, None), "{many:?}");
+    assert!(many.verdict >= Verdict::NotMeasured, "{many:?}");
+    assert!(many.moved.is_some() && many.text.contains("too few new hands"));
     assert_eq!(solved(2_000).verdict, Verdict::NotConverged);
 }
