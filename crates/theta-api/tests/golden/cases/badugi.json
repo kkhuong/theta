@@ -1,0 +1,62 @@
+{
+ "about": "Badugi ranking, deal, draw and showdown. Not a solver.",
+ "steps": [
+  {
+   "op": "badugi_hand",
+   "args": {
+    "cards": "As2h3d4c"
+   }
+  },
+  {
+   "op": "badugi_hand",
+   "args": {
+    "cards": "AsAh2d3c"
+   }
+  },
+  {
+   "op": "badugi_hand",
+   "args": {
+    "cards": "AsKs"
+   },
+   "error": true
+  },
+  {
+   "op": "badugi_deal",
+   "args": {
+    "seed": 1,
+    "hands": 2
+   }
+  },
+  {
+   "op": "badugi_draw",
+   "args": {
+    "cards": "As2h3dKc",
+    "discard": "Kc",
+    "seed": 2
+   }
+  },
+  {
+   "op": "badugi_draw",
+   "args": {
+    "cards": "As2h3d4c",
+    "discard": "",
+    "seed": 3
+   }
+  },
+  {
+   "op": "badugi_showdown",
+   "args": {
+    "hero": "As2h3d4c",
+    "villain": "KsQhJdTc"
+   }
+  },
+  {
+   "op": "badugi_showdown",
+   "args": {
+    "hero": "As2h3d4c",
+    "villain": "As5h6d7c"
+   },
+   "error": true
+  }
+ ]
+}

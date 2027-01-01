@@ -1,0 +1,105 @@
+=== sample vs base ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... C sample vs base (0.06779583333333333, 0.025298686476936)
+C sample vs base, other seeds (0.07878333333333333, 0.02523784916173817)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 768.62s
+
+=== prune vs base ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... C prune vs base (0.14905, 0.02591890842172199)
+C prune vs base, other seeds (0.11703333333333334, 0.025922599504172104)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 789.47s
+
+=== buckets0 vs base ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... 
+thread 'sampler::tests::cut_cost_three' (471369399) panicked at crates/theta-draw/src/sampler.rs:1668:54:
+called `Result::unwrap()` on an `Err` value: "stopped at 30104092 rows after 1100000 iterations: over the limit of 30000000"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    sampler::tests::cut_cost_three
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 100 filtered out; finished in 209.75s
+
+C buckets0: exit 101
+=== buckets1000 vs base ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... C buckets1000 vs base (-1.0767541666666667, 0.03038849398615369)
+C buckets1000 vs base, other seeds (-1.0605083333333334, 0.030337368355478615)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 928.60s
+
+=== near vs base ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... C near vs base (-0.39643333333333336, 0.0322720813452387)
+C near vs base, other seeds (-0.40721666666666667, 0.03204934258954089)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 648.89s
+
+=== sensible0 vs buckets0 ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... 
+thread 'sampler::tests::cut_cost_three' (471563600) panicked at crates/theta-draw/src/sampler.rs:1668:54:
+called `Result::unwrap()` on an `Err` value: "stopped at 30107950 rows after 1100000 iterations: over the limit of 30000000"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    sampler::tests::cut_cost_three
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 100 filtered out; finished in 105.31s
+
+C sensible0: exit 101
+=== all0 vs buckets0 ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... 
+thread 'sampler::tests::cut_cost_three' (471700147) panicked at crates/theta-draw/src/sampler.rs:1668:54:
+called `Result::unwrap()` on an `Err` value: "stopped at 30107950 rows after 1100000 iterations: over the limit of 30000000"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    sampler::tests::cut_cost_three
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 100 filtered out; finished in 103.20s
+
+C all0: exit 101
+=== recall0 vs untied ===
+
+running 1 test
+test sampler::tests::cut_cost_three ... 
+thread 'sampler::tests::cut_cost_three' (471714325) panicked at crates/theta-draw/src/sampler.rs:1668:54:
+called `Result::unwrap()` on an `Err` value: "stopped at 31193181 rows after 160000 iterations: over the limit of 30000000"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    sampler::tests::cut_cost_three
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 100 filtered out; finished in 143.45s
+
+C recall0: exit 101
+DONE

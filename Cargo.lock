@@ -4343,6 +4343,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "theta-cards",
+ "theta-draw",
  "theta-history",
  "theta-hrc",
  "theta-ledger",
@@ -4400,6 +4402,14 @@ dependencies = [
  "theta-preflop",
  "theta-runtime",
  "zstd",
+]
+
+[[package]]
+name = "theta-draw"
+version = "0.1.0"
+dependencies = [
+ "theta-cards",
+ "theta-runtime",
 ]
 
 [[package]]

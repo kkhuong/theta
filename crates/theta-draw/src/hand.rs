@@ -1,0 +1,970 @@
+//! One Badugi hand: blinds, limit betting, draws, showdown, side pots.
+
+use crate::deck::Deck;
+use crate::{MAX_PLAYERS, MIN_PLAYERS};
+use theta_cards::badugi::evaluate;
+use theta_cards::cards::Card;
+
+/// Betting or drawing street.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Street {
+    PreDraw,
+    Draw1,
+    Draw2,
+    Draw3,
+}
+
+impl Street {
+    fn index(self) -> usize {
+        match self {
+            Street::PreDraw => 0,
+            Street::Draw1 => 1,
+            Street::Draw2 => 2,
+            Street::Draw3 => 3,
+        }
+    }
+    fn next(self) -> Option<Street> {
+        match self {
+            Street::PreDraw => Some(Street::Draw1),
+            Street::Draw1 => Some(Street::Draw2),
+            Street::Draw2 => Some(Street::Draw3),
+            Street::Draw3 => None,
+        }
+    }
+}
+
+/// What the hand is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Betting,
+    Drawing,
+    Showdown,
+    Over,
+}
+
+/// A betting action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BetAction {
+    Fold,
+    Check,
+    Call,
+    Bet,
+    Raise,
+}
+
+impl BetAction {
+    pub const ALL: [BetAction; 5] = [BetAction::Fold, BetAction::Check, BetAction::Call, BetAction::Bet, BetAction::Raise];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            BetAction::Fold => "fold",
+            BetAction::Check => "check",
+            BetAction::Call => "call",
+            BetAction::Bet => "bet",
+            BetAction::Raise => "raise",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<BetAction> {
+        Self::ALL.into_iter().find(|a| a.word() == s)
+    }
+}
+
+/// How to start a hand.
+#[derive(Clone, Debug)]
+pub struct Setup {
+    pub stacks: Vec<u32>,
+    pub button: usize,
+    pub small_blind: u32,
+    pub big_blind: u32,
+    pub small_bet: u32,
+    pub big_bet: u32,
+    /// Players still in the tournament, including those not in this hand. Cap uses this.
+    pub players_left_in_event: usize,
+    pub seed: u64,
+}
+
+impl Setup {
+    /// Heads-up cash-style: 1000 chips, blinds 5/10, limits 10/20, event already heads-up.
+    pub fn heads_up(seed: u64) -> Self {
+        Self {
+            stacks: vec![1000, 1000],
+            button: 0,
+            small_blind: 5,
+            big_blind: 10,
+            small_bet: 10,
+            big_bet: 20,
+            players_left_in_event: 2,
+            seed,
+        }
+    }
+
+    /// 6-max, same blinds, cap on because the event still has 6.
+    pub fn six_max(seed: u64) -> Self {
+        Self {
+            stacks: vec![1000; 6],
+            button: 0,
+            small_blind: 5,
+            big_blind: 10,
+            small_bet: 10,
+            big_bet: 20,
+            players_left_in_event: 6,
+            seed,
+        }
+    }
+}
+
+/// One dealt hand.
+#[derive(Clone, Debug)]
+pub struct Hand {
+    n: usize,
+    button: usize,
+    sb: usize,
+    bb: usize,
+    stacks: Vec<u32>,
+    hole: Vec<[Card; 4]>,
+    folded: Vec<bool>,
+    all_in: Vec<bool>,
+    contrib: Vec<u32>,
+    street_put: Vec<u32>,
+    acted: Vec<bool>,
+    street: Street,
+    phase: Phase,
+    to_act: usize,
+    bet_to: u32,
+    raises: u8,
+    last_raise: u32,
+    small_bet: u32,
+    big_bet: u32,
+    cap: bool,
+    deck: Deck,
+    draw_counts: Vec<[u8; 3]>,
+    /// Discard mask waiting for replacements. Cards stay in the hand until the round is delivered.
+    pending: Vec<Option<u8>>,
+    winners: Vec<u32>,
+}
+
+impl Hand {
+    /// Deal and post blinds.
+    pub fn start(setup: Setup) -> Result<Self, String> {
+        let n = setup.stacks.len();
+        if n < MIN_PLAYERS || n > MAX_PLAYERS {
+            return Err(format!("Badugi takes 2 to 8 players, not {n}"));
+        }
+        if setup.button >= n {
+            return Err("button is not a seat".into());
+        }
+        if setup.big_blind == 0 || setup.big_blind % 2 != 0 {
+            return Err("big blind must be even so the small blind is half".into());
+        }
+        if setup.small_blind != setup.big_blind / 2 {
+            return Err("small blind must be half the big blind".into());
+        }
+        if setup.small_bet != setup.big_blind {
+            return Err("big blind must equal the small bet".into());
+        }
+        if setup.big_bet != setup.small_bet * 2 {
+            return Err("big bet must be twice the small bet".into());
+        }
+        if setup.players_left_in_event < n {
+            return Err("players left in the event cannot be fewer than this hand".into());
+        }
+        let (sb, bb) = if n == 2 { (setup.button, (setup.button + 1) % n) } else { ((setup.button + 1) % n, (setup.button + 2) % n) };
+        let mut hand = Hand {
+            n,
+            button: setup.button,
+            sb,
+            bb,
+            stacks: setup.stacks,
+            hole: vec![[0; 4]; n],
+            folded: vec![false; n],
+            all_in: vec![false; n],
+            contrib: vec![0; n],
+            street_put: vec![0; n],
+            acted: vec![false; n],
+            street: Street::PreDraw,
+            phase: Phase::Betting,
+            to_act: 0,
+            bet_to: setup.big_blind,
+            raises: 1,
+            last_raise: setup.big_blind,
+            small_bet: setup.small_bet,
+            big_bet: setup.big_bet,
+            cap: setup.players_left_in_event > 2,
+            deck: Deck::shuffled(setup.seed),
+            draw_counts: vec![[0; 3]; n],
+            pending: vec![None; n],
+            winners: vec![0; n],
+        };
+        hand.post(sb, setup.small_blind)?;
+        hand.post(bb, setup.big_blind)?;
+        deal_fixed(&mut hand)?;
+        hand.to_act = hand.first_to_act();
+        if hand.live_count() < 2 {
+            hand.finish_uncontested();
+        } else if hand.betting_closed() {
+            hand.close_street()?;
+        } else if !hand.can_act(hand.to_act) {
+            hand.advance_betting()?;
+        }
+        Ok(hand)
+    }
+
+    fn post(&mut self, seat: usize, amount: u32) -> Result<(), String> {
+        let put = amount.min(self.stacks[seat]);
+        if put == 0 {
+            return Err(format!("seat {seat} has no chips to post"));
+        }
+        self.stacks[seat] -= put;
+        self.contrib[seat] += put;
+        self.street_put[seat] += put;
+        if self.stacks[seat] == 0 {
+            self.all_in[seat] = true;
+        }
+        Ok(())
+    }
+
+    fn bet_size(&self) -> u32 {
+        if self.street.index() < 2 {
+            self.small_bet
+        } else {
+            self.big_bet
+        }
+    }
+
+    fn live(&self, seat: usize) -> bool {
+        !self.folded[seat]
+    }
+
+    fn live_count(&self) -> usize {
+        (0..self.n).filter(|&s| self.live(s)).count()
+    }
+
+    fn can_act(&self, seat: usize) -> bool {
+        self.live(seat) && !self.all_in[seat]
+    }
+
+    fn next_from(&self, seat: usize) -> usize {
+        (seat + 1) % self.n
+    }
+
+    fn first_left_of_button(&self) -> usize {
+        let mut s = self.next_from(self.button);
+        for _ in 0..self.n {
+            if self.can_act(s) {
+                return s;
+            }
+            s = self.next_from(s);
+        }
+        self.button
+    }
+
+    fn first_to_act(&self) -> usize {
+        if self.street == Street::PreDraw {
+            if self.n == 2 {
+                self.sb
+            } else {
+                let mut s = self.next_from(self.bb);
+                for _ in 0..self.n {
+                    if self.can_act(s) {
+                        return s;
+                    }
+                    s = self.next_from(s);
+                }
+                self.bb
+            }
+        } else {
+            self.first_left_of_button()
+        }
+    }
+
+    /// Seat to act, or none when the hand is over or at showdown.
+    pub fn actor(&self) -> Option<usize> {
+        match self.phase {
+            Phase::Betting | Phase::Drawing => Some(self.to_act),
+            _ => None,
+        }
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+    pub fn street(&self) -> Street {
+        self.street
+    }
+    pub fn hole(&self, seat: usize) -> [Card; 4] {
+        self.hole[seat]
+    }
+    /// Overwrite a seat's cards, to read payoffs off the rules engine.
+    #[cfg(test)]
+    pub(crate) fn set_hole(&mut self, seat: usize, cards: [Card; 4]) {
+        self.hole[seat] = cards;
+    }
+    pub fn stacks(&self) -> &[u32] {
+        &self.stacks
+    }
+    pub fn pot(&self) -> u32 {
+        self.contrib.iter().sum()
+    }
+    pub fn folded(&self, seat: usize) -> bool {
+        self.folded[seat]
+    }
+    pub fn draw_count(&self, seat: usize, draw: usize) -> u8 {
+        self.draw_counts[seat][draw]
+    }
+    pub fn cap_on(&self) -> bool {
+        self.cap
+    }
+    pub fn payouts(&self) -> &[u32] {
+        &self.winners
+    }
+    pub fn button(&self) -> usize {
+        self.button
+    }
+    pub fn n(&self) -> usize {
+        self.n
+    }
+    pub fn bet_to(&self) -> u32 {
+        self.bet_to
+    }
+    pub fn street_put(&self, seat: usize) -> u32 {
+        self.street_put[seat]
+    }
+    pub fn bets_made(&self) -> u8 {
+        self.raises
+    }
+    pub fn has_acted(&self, seat: usize) -> bool {
+        self.acted[seat]
+    }
+    /// Cards left in the stub. Tests use this to see the burn.
+    #[cfg(test)]
+    pub(crate) fn cards_left(&self) -> usize {
+        self.deck.stub_len()
+    }
+    /// The next card off the stub, if any.
+    #[cfg(test)]
+    pub(crate) fn next_card(&self) -> Option<Card> {
+        self.deck.peek()
+    }
+    pub fn contrib(&self, seat: usize) -> u32 {
+        self.contrib[seat]
+    }
+    pub fn big_bet(&self) -> u32 {
+        self.big_bet
+    }
+    pub fn small_bet(&self) -> u32 {
+        self.small_bet
+    }
+
+    /// Legal betting actions for the actor.
+    pub fn legal_bets(&self) -> Vec<BetAction> {
+        if self.phase != Phase::Betting {
+            return Vec::new();
+        }
+        let s = self.to_act;
+        let mut out = Vec::new();
+        let facing = self.bet_to.saturating_sub(self.street_put[s]);
+        if facing > 0 {
+            out.push(BetAction::Fold);
+            out.push(BetAction::Call);
+            if self.can_raise(s) {
+                out.push(BetAction::Raise);
+            }
+        } else {
+            out.push(BetAction::Check);
+            if self.can_raise(s) {
+                // Pre-draw the big blind is already in: the option is a raise, not a second opening bet.
+                if self.street_put[s] > 0 {
+                    out.push(BetAction::Raise);
+                } else {
+                    out.push(BetAction::Bet);
+                }
+            }
+        }
+        out
+    }
+
+    fn can_raise(&self, seat: usize) -> bool {
+        if self.stacks[seat] == 0 {
+            return false;
+        }
+        if self.cap && self.raises >= 5 {
+            return false;
+        }
+        // A raise needs chips beyond the call and someone left who could call it.
+        if self.street_put[seat] + self.stacks[seat] <= self.bet_to {
+            return false;
+        }
+        let covered = (0..self.n).any(|o| o != seat && self.can_act(o) && self.street_put[o] + self.stacks[o] > self.bet_to);
+        if !covered {
+            return false;
+        }
+        // A player who already acted may raise only if a full raise reopened the betting.
+        if self.acted[seat] && self.street_put[seat] + self.stacks[seat] <= self.bet_to {
+            return false;
+        }
+        true
+    }
+
+    /// Apply a betting action.
+    pub fn bet(&mut self, action: BetAction) -> Result<(), String> {
+        if self.phase != Phase::Betting {
+            return Err("not a betting turn".into());
+        }
+        if !self.legal_bets().contains(&action) {
+            return Err(format!("{action:?} is not legal"));
+        }
+        let s = self.to_act;
+        match action {
+            BetAction::Fold => {
+                self.folded[s] = true;
+                self.deck.muck_hand(self.hole[s]);
+            }
+            BetAction::Check => {}
+            BetAction::Call => {
+                let need = self.bet_to.saturating_sub(self.street_put[s]);
+                self.put(s, need);
+            }
+            BetAction::Bet | BetAction::Raise => {
+                let size = self.bet_size();
+                let target = if action == BetAction::Bet && self.street_put[s] == 0 { size } else { self.bet_to + size };
+                let need = target.saturating_sub(self.street_put[s]).min(self.stacks[s]);
+                let new_to = self.street_put[s] + need;
+                let raise_by = new_to.saturating_sub(self.bet_to);
+                self.put(s, need);
+                if new_to > self.bet_to {
+                    self.bet_to = new_to;
+                    if raise_by >= self.last_raise || action == BetAction::Bet {
+                        self.last_raise = raise_by.max(size);
+                        self.acted = vec![false; self.n];
+                    }
+                    self.raises = self.raises.saturating_add(1);
+                }
+            }
+        }
+        self.acted[s] = true;
+        self.advance_betting()
+    }
+
+    fn put(&mut self, seat: usize, amount: u32) {
+        let put = amount.min(self.stacks[seat]);
+        self.stacks[seat] -= put;
+        self.contrib[seat] += put;
+        self.street_put[seat] += put;
+        if self.stacks[seat] == 0 {
+            self.all_in[seat] = true;
+        }
+    }
+
+    fn betting_closed(&self) -> bool {
+        let live: Vec<usize> = (0..self.n).filter(|&s| self.live(s)).collect();
+        if live.len() < 2 {
+            return true;
+        }
+        let actors: Vec<usize> = live.iter().copied().filter(|&s| self.can_act(s)).collect();
+        if actors.is_empty() {
+            return true;
+        }
+        // One player left with chips and nothing to call: nobody can bet into an all-in.
+        if actors.len() == 1 {
+            let s = actors[0];
+            let most = live.iter().filter(|&&o| o != s).map(|&o| self.street_put[o]).max().unwrap_or(0);
+            if self.street_put[s] >= most {
+                return true;
+            }
+        }
+        actors.iter().all(|&s| self.acted[s] && self.street_put[s] == self.bet_to)
+    }
+
+    fn advance_betting(&mut self) -> Result<(), String> {
+        if self.live_count() < 2 {
+            self.finish_uncontested();
+            return Ok(());
+        }
+        if self.betting_closed() {
+            return self.close_street();
+        }
+        let mut s = self.next_from(self.to_act);
+        for _ in 0..self.n {
+            if self.can_act(s) && (!self.acted[s] || self.street_put[s] < self.bet_to) {
+                self.to_act = s;
+                return Ok(());
+            }
+            s = self.next_from(s);
+        }
+        self.close_street()
+    }
+
+    fn close_street(&mut self) -> Result<(), String> {
+        if self.street == Street::Draw3 || self.live_count() < 2 {
+            self.showdown();
+            return Ok(());
+        }
+        // If nobody can draw (everyone all-in), run the remaining draws with no action? Design: all-in still draws.
+        // Betting used `acted`; drawing reuses it, so clear it or the second player is skipped.
+        self.acted = vec![false; self.n];
+        self.pending = vec![None; self.n];
+        self.phase = Phase::Drawing;
+        self.to_act = self.first_drawer();
+        if !self.can_draw(self.to_act) {
+            self.finish_draws_for_all_in()?;
+        }
+        Ok(())
+    }
+
+    fn can_draw(&self, seat: usize) -> bool {
+        self.live(seat)
+    }
+
+    fn first_drawer(&self) -> usize {
+        let mut s = self.next_from(self.button);
+        for _ in 0..self.n {
+            if self.can_draw(s) {
+                return s;
+            }
+            s = self.next_from(s);
+        }
+        self.button
+    }
+
+    fn finish_draws_for_all_in(&mut self) -> Result<(), String> {
+        // Live players still draw even when all-in; they choose pat if we auto-pat? They must still choose.
+        // If no one can act betting, drawing still happens. If to_act cannot draw, find next.
+        if self.phase != Phase::Drawing {
+            return Ok(());
+        }
+        if self.can_draw(self.to_act) {
+            return Ok(());
+        }
+        self.advance_draw()
+    }
+
+    /// Discard cards by mask: bit i throws hole card i. 0 stands pat.
+    /// Replacements wait until every live player has discarded or stood pat.
+    pub fn draw(&mut self, mask: u8) -> Result<(), String> {
+        if self.phase != Phase::Drawing {
+            return Err("not a draw turn".into());
+        }
+        if mask > 15 {
+            return Err("draw mask is 0 to 15".into());
+        }
+        let s = self.to_act;
+        let mut count = 0u8;
+        for i in 0..4 {
+            if mask & (1 << i) != 0 {
+                self.deck.discard(self.hole[s][i]);
+                count += 1;
+            }
+        }
+        let di = match self.street {
+            Street::PreDraw => 0,
+            Street::Draw1 => 1,
+            Street::Draw2 => 2,
+            Street::Draw3 => return Err("no draw after the last betting round".into()),
+        };
+        self.draw_counts[s][di] = count;
+        self.pending[s] = Some(mask);
+        self.acted[s] = true;
+        self.advance_draw()
+    }
+
+    /// Burn one card, then deal replacements in draw order. A pat round still burns.
+    fn deliver_draws(&mut self) -> Result<(), String> {
+        let mut order = Vec::new();
+        let mut s = self.first_drawer();
+        for _ in 0..self.n {
+            if self.can_draw(s) {
+                order.push(s);
+            }
+            s = self.next_from(s);
+        }
+        let mut need: usize = order.iter().map(|&p| self.pending[p].unwrap_or(0).count_ones() as usize).sum();
+        self.deck.burn(need + 1)?;
+        for p in order {
+            let mask = self.pending[p].unwrap_or(0);
+            for i in 0..4 {
+                if mask & (1 << i) != 0 {
+                    self.hole[p][i] = self.deck.take(need)?;
+                    need -= 1;
+                }
+            }
+            self.pending[p] = None;
+        }
+        Ok(())
+    }
+
+    fn advance_draw(&mut self) -> Result<(), String> {
+        let mut s = self.next_from(self.to_act);
+        for _ in 0..self.n {
+            if self.can_draw(s) && !self.acted[s] {
+                self.to_act = s;
+                return Ok(());
+            }
+            s = self.next_from(s);
+        }
+        self.deliver_draws()?;
+        self.deck.end_draw_round();
+        let next = self.street.next().ok_or("no street after last draw")?;
+        self.street = next;
+        self.phase = Phase::Betting;
+        self.street_put = vec![0; self.n];
+        self.acted = vec![false; self.n];
+        self.bet_to = 0;
+        self.raises = 0;
+        self.last_raise = self.bet_size();
+        if (0..self.n).filter(|&p| self.can_act(p)).count() < 2 && self.live_count() >= 2 {
+            // Everyone left is all-in: keep drawing through the remaining streets with pat? They still choose.
+            // Open betting; if no one can act, close immediately.
+        }
+        self.to_act = self.first_to_act();
+        if self.betting_closed() {
+            return self.close_street();
+        }
+        Ok(())
+    }
+
+    fn finish_uncontested(&mut self) {
+        let pot = self.pot();
+        if let Some(s) = (0..self.n).find(|&s| self.live(s)) {
+            self.stacks[s] += pot;
+            self.winners[s] = pot;
+        }
+        self.phase = Phase::Over;
+    }
+
+    fn showdown(&mut self) {
+        let pots = side_pots(&self.contrib, &self.folded);
+        for (amount, eligible) in pots {
+            if eligible.is_empty() || amount == 0 {
+                continue;
+            }
+            let mut best = None;
+            for &s in &eligible {
+                let v = evaluate(self.hole[s]);
+                best = Some(match best {
+                    None => v,
+                    Some(b) if v > b => v,
+                    Some(b) => b,
+                });
+            }
+            let best = best.unwrap();
+            // Compare strength only: tied hands can use different card slots.
+            let mut winners: Vec<usize> =
+                eligible.into_iter().filter(|&s| evaluate(self.hole[s]).cmp(&best) == std::cmp::Ordering::Equal).collect();
+            // The odd chip goes to the first winner left of the button.
+            winners.sort_by_key(|&s| (s + self.n - self.button - 1) % self.n);
+            let share = amount / winners.len() as u32;
+            let mut rem = amount % winners.len() as u32;
+            for s in winners {
+                let extra = if rem > 0 {
+                    rem -= 1;
+                    1
+                } else {
+                    0
+                };
+                self.stacks[s] += share + extra;
+                self.winners[s] += share + extra;
+            }
+        }
+        self.phase = Phase::Showdown;
+    }
+
+    /// Rank name of a seat's current hand.
+    pub fn hand_name(&self, seat: usize) -> String {
+        evaluate(self.hole[seat]).name()
+    }
+}
+
+pub(crate) fn side_pots(contrib: &[u32], folded: &[bool]) -> Vec<(u32, Vec<usize>)> {
+    let mut levels: Vec<u32> = contrib.iter().copied().filter(|&c| c > 0).collect();
+    levels.sort_unstable();
+    levels.dedup();
+    let mut prev = 0;
+    let mut pots = Vec::new();
+    for level in levels {
+        let slice = level - prev;
+        let payers = contrib.iter().filter(|&&c| c >= level).count() as u32;
+        let amount = slice * payers;
+        let eligible: Vec<usize> = (0..contrib.len()).filter(|&s| !folded[s] && contrib[s] >= level).collect();
+        pots.push((amount, eligible));
+        prev = level;
+    }
+    pots
+}
+
+/// Deal one card at a time, four orbits, starting at the small blind.
+fn deal_fixed(hand: &mut Hand) -> Result<(), String> {
+    hand.hole = vec![[255; 4]; hand.n];
+    for orbit in 0..4 {
+        let mut seat = hand.sb;
+        for _ in 0..hand.n {
+            hand.hole[seat][orbit] = hand.deck.take(1)?;
+            seat = (seat + 1) % hand.n;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use theta_cards::badugi::parse_hand;
+
+    #[test]
+    fn bet_words_round_trip() {
+        for a in BetAction::ALL {
+            assert_eq!(a.word(), format!("{a:?}").to_lowercase());
+            assert_eq!(BetAction::parse(a.word()), Some(a));
+        }
+        assert_eq!(BetAction::parse("jam"), None);
+    }
+
+    fn limp_check_to_draw(h: &mut Hand) {
+        // Everyone calls or checks until the draw.
+        while h.phase() == Phase::Betting {
+            let legal = h.legal_bets();
+            if legal.contains(&BetAction::Check) {
+                h.bet(BetAction::Check).unwrap();
+            } else {
+                h.bet(BetAction::Call).unwrap();
+            }
+        }
+    }
+
+    fn pat_all(h: &mut Hand) {
+        while h.phase() == Phase::Drawing {
+            h.draw(0).unwrap();
+        }
+    }
+
+    #[test]
+    fn both_players_draw_after_betting() {
+        let mut h = Hand::start(Setup::heads_up(2)).unwrap();
+        limp_check_to_draw(&mut h);
+        assert_eq!(h.phase(), Phase::Drawing);
+        let first = h.actor().unwrap();
+        h.draw(0).unwrap();
+        assert_eq!(h.phase(), Phase::Drawing, "the other player still has to draw");
+        assert_ne!(h.actor(), Some(first));
+        h.draw(0).unwrap();
+        assert_eq!(h.phase(), Phase::Betting);
+        assert_eq!(h.street(), Street::Draw1);
+    }
+
+    #[test]
+    fn a_pat_round_still_burns_one_card() {
+        let mut h = Hand::start(Setup::heads_up(4)).unwrap();
+        limp_check_to_draw(&mut h);
+        let left = h.cards_left();
+        let held = [h.hole(0), h.hole(1)];
+        h.draw(0).unwrap();
+        assert_eq!(h.cards_left(), left, "no burn until both players have acted");
+        assert_eq!([h.hole(0), h.hole(1)], held);
+        h.draw(0).unwrap();
+        assert_eq!(h.cards_left(), left - 1);
+        assert_eq!([h.hole(0), h.hole(1)], held);
+    }
+
+    #[test]
+    fn replacements_wait_for_every_discard_and_skip_the_burn() {
+        let mut h = Hand::start(Setup::heads_up(5)).unwrap();
+        limp_check_to_draw(&mut h);
+        let left = h.cards_left();
+        let first = h.actor().unwrap();
+        let before = h.hole(first);
+        h.draw(1).unwrap();
+        assert_eq!(h.hole(first), before, "replacements wait until the other player draws");
+        assert_eq!(h.cards_left(), left);
+        let burn = h.next_card().unwrap();
+        h.draw(1).unwrap();
+        assert_eq!(h.cards_left(), left - 3);
+        assert_ne!(h.hole(0)[0], burn);
+        assert_ne!(h.hole(1)[0], burn);
+        assert!(!h.hole(0).contains(&burn) && !h.hole(1).contains(&burn));
+    }
+
+    #[test]
+    fn bb_option_raise_reopens_predraw() {
+        let mut h = Hand::start(Setup::heads_up(1)).unwrap();
+        assert_eq!(h.actor(), Some(0));
+        h.bet(BetAction::Call).unwrap();
+        assert_eq!(h.actor(), Some(1), "BB still has the option after a limp");
+        let legal = h.legal_bets();
+        assert!(legal.contains(&BetAction::Check));
+        assert!(legal.contains(&BetAction::Raise), "{legal:?}");
+        h.bet(BetAction::Raise).unwrap();
+        assert_eq!(h.actor(), Some(0), "SB must answer the raise");
+        assert_eq!(h.phase(), Phase::Betting);
+        assert!(h.pot() > 20);
+    }
+
+    #[test]
+    fn refuse_nine() {
+        let mut s = Setup::six_max(1);
+        s.stacks = vec![1000; 9];
+        s.players_left_in_event = 9;
+        assert!(Hand::start(s).unwrap_err().contains("2 to 8"));
+    }
+
+    #[test]
+    fn heads_up_button_acts_first_predraw() {
+        let h = Hand::start(Setup::heads_up(1)).unwrap();
+        assert_eq!(h.actor(), Some(0));
+        assert_eq!(h.sb, 0);
+        assert_eq!(h.bb, 1);
+        assert!(!h.cap_on());
+    }
+
+    #[test]
+    fn six_max_utg_acts_first() {
+        let h = Hand::start(Setup::six_max(1)).unwrap();
+        // button 0, SB 1, BB 2, first actor 3
+        assert_eq!(h.actor(), Some(3));
+        assert!(h.cap_on());
+    }
+
+    #[test]
+    fn cap_stays_on_when_hand_is_hu_but_event_is_not() {
+        let mut s = Setup::heads_up(1);
+        s.players_left_in_event = 3;
+        let h = Hand::start(s).unwrap();
+        assert!(h.cap_on());
+    }
+
+    #[test]
+    fn nuts_beat_king_pat() {
+        let a = parse_hand("As2h3d4c").unwrap();
+        let b = parse_hand("KsQhJdTc").unwrap();
+        assert!(evaluate(a) > evaluate(b));
+        assert_eq!(theta_cards::badugi::showdown(a, b).unwrap(), 1);
+    }
+
+    #[test]
+    fn heads_up_bb_acts_first_after_draw() {
+        let mut h = Hand::start(Setup::heads_up(3)).unwrap();
+        limp_check_to_draw(&mut h);
+        assert_eq!(h.phase(), Phase::Drawing);
+        pat_all(&mut h);
+        assert_eq!(h.street(), Street::Draw1);
+        assert_eq!(h.phase(), Phase::Betting);
+        assert_eq!(h.actor(), Some(1), "BB acts first after the draw");
+    }
+
+    #[test]
+    fn cap_stops_the_fifth_raise() {
+        let mut s = Setup::heads_up(4);
+        s.players_left_in_event = 4;
+        let mut h = Hand::start(s).unwrap();
+        assert!(h.cap_on());
+        // Pre-draw BB is the bet. Four raises reach the cap.
+        h.bet(BetAction::Raise).unwrap();
+        h.bet(BetAction::Raise).unwrap();
+        h.bet(BetAction::Raise).unwrap();
+        h.bet(BetAction::Raise).unwrap();
+        assert!(!h.legal_bets().contains(&BetAction::Raise));
+        assert!(h.legal_bets().contains(&BetAction::Call));
+    }
+
+    #[test]
+    fn heads_up_event_has_no_cap() {
+        let mut h = Hand::start(Setup::heads_up(5)).unwrap();
+        for _ in 0..6 {
+            h.bet(BetAction::Raise).unwrap();
+        }
+        assert!(h.legal_bets().contains(&BetAction::Raise));
+    }
+
+    #[test]
+    fn walk_heads_up_to_showdown() {
+        let mut h = Hand::start(Setup::heads_up(7)).unwrap();
+        for _ in 0..4 {
+            limp_check_to_draw(&mut h);
+            if h.phase() == Phase::Drawing {
+                pat_all(&mut h);
+            }
+        }
+        assert_eq!(h.phase(), Phase::Showdown);
+        let paid: u32 = h.payouts().iter().sum();
+        assert_eq!(paid, 20, "two big blinds of 10");
+        assert_eq!(h.stacks().iter().sum::<u32>(), 2000);
+    }
+
+    #[test]
+    fn fold_awards_the_pot() {
+        let mut h = Hand::start(Setup::heads_up(11)).unwrap();
+        h.bet(BetAction::Fold).unwrap();
+        assert_eq!(h.phase(), Phase::Over);
+        assert_eq!(h.payouts()[1], 15);
+        assert_eq!(h.stacks()[1], 1005);
+    }
+
+    #[test]
+    fn short_stack_makes_a_side_pot() {
+        let mut hu = Setup::heads_up(13);
+        hu.stacks = vec![15, 1000];
+        let mut h = Hand::start(hu).unwrap();
+        h.bet(BetAction::Raise).unwrap(); // SB raises to 20, all-in 15 total
+        h.bet(BetAction::Call).unwrap();
+        // both all-in or BB called; betting should close and draws or showdown
+        while h.phase() == Phase::Drawing {
+            h.draw(0).unwrap();
+        }
+        while h.phase() == Phase::Betting {
+            let legal = h.legal_bets();
+            if legal.contains(&BetAction::Check) {
+                h.bet(BetAction::Check).unwrap();
+            } else if legal.contains(&BetAction::Call) {
+                h.bet(BetAction::Call).unwrap();
+            } else {
+                break;
+            }
+            while h.phase() == Phase::Drawing {
+                h.draw(0).unwrap();
+            }
+        }
+        assert!(matches!(h.phase(), Phase::Showdown | Phase::Over));
+        assert_eq!(h.stacks().iter().sum::<u32>(), 1015);
+    }
+
+    #[test]
+    fn tied_hands_split_whatever_the_card_order() {
+        let mut h = Hand::start(Setup::heads_up(5)).unwrap();
+        h.hole[0] = parse_hand("As2h3dKd").unwrap();
+        h.hole[1] = parse_hand("KcAh2s3c").unwrap();
+        assert_ne!(evaluate(h.hole[0]).live, evaluate(h.hole[1]).live);
+        while matches!(h.phase(), Phase::Betting | Phase::Drawing) {
+            limp_check_to_draw(&mut h);
+            pat_all(&mut h);
+        }
+        assert_eq!(h.payouts(), &[10, 10]);
+    }
+
+    #[test]
+    fn no_betting_after_an_all_in_call() {
+        let mut s = Setup::heads_up(13);
+        s.stacks = vec![20, 200];
+        let mut h = Hand::start(s).unwrap();
+        h.bet(BetAction::Raise).unwrap();
+        assert_eq!(h.legal_bets(), vec![BetAction::Fold, BetAction::Call]);
+        h.bet(BetAction::Call).unwrap();
+        for _ in 0..6 {
+            assert_eq!(h.phase(), Phase::Drawing);
+            h.draw(0).unwrap();
+        }
+        assert_eq!(h.phase(), Phase::Showdown);
+    }
+
+    #[test]
+    fn dealt_hands_have_four_distinct_cards() {
+        let h = Hand::start(Setup::six_max(9)).unwrap();
+        let mut seen = 0u64;
+        for s in 0..6 {
+            let cards = h.hole(s);
+            for &c in &cards {
+                assert!(c < 52);
+                assert_eq!(seen & (1u64 << c), 0);
+                seen |= 1u64 << c;
+            }
+        }
+    }
+}

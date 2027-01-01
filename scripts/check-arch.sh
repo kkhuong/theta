@@ -70,6 +70,7 @@ rs_files() {
 #                                             phase 4); it re-exports the foundations under their old paths
 #   (theta-realize was merged into theta-preflop as `realize` in phase 2)
 #   theta-postflop  theta-postflop     1
+#   theta-draw      theta-draw         1      WSOP Badugi engine; does not depend on the hold'em engines
 #   (theta-multiway became theta-postflop's 3-player mode `multiway` in phase 2)
 #   theta-pio       theta-pio          2      was theta-upi (renamed in phase 3; the program is still `theta-upi`)
 #   theta-save      theta-save         1      theta's own save of a Monte Carlo hand (the save model, .theta);
@@ -95,6 +96,7 @@ map_crate() { # prints "target layer kind"
     theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
     theta-preflop) echo "theta-preflop 1 pre" ;;
     theta-postflop) echo "theta-postflop 1 post" ;;
+    theta-draw) echo "theta-draw 1 draw" ;;
     theta-pio) echo "theta-pio 2 compat" ;;
     theta-save) echo "theta-save 1 pre" ;;
     theta-hrc|theta-script) echo "theta-hrc 2 compat" ;;
@@ -132,7 +134,7 @@ for toml in crates/*/Cargo.toml; do
       why="foundation -> foundation other than theta-runtime ($from -> $to)"
     elif [ "$tl" = "$fl" ] && [ "$ft" != "$tt" ]; then
       case "$fk>$tk" in
-        pre\>post|post\>pre) why="engine -> engine ($ft -> $tt; preflop and postflop meet only in theta-study / theta-api)" ;;
+        pre\>post|post\>pre|pre\>draw|draw\>pre|post\>draw|draw\>post) why="engine -> engine ($ft -> $tt; engines meet only in theta-study / theta-api)" ;;
         study\>play|play\>study) why="theta-study <-> theta-play" ;;
       esac
     fi

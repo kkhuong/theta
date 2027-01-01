@@ -1,0 +1,462 @@
+//! Badugi ranking, last-round solve, and heads-up Play. Kept out of lib.rs.
+
+use crate::{Operation, Output};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+fn object(properties: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
+}
+
+fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
+    T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
+}
+
+pub(crate) fn operations() -> Vec<Operation> {
+    vec![
+        Operation {
+            name: "badugi_hand",
+            description: "Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). Returns the \
+                          Badugi size, name, live cards and a strength key (larger is better).",
+            input_schema: object(
+                json!({"cards": {"type": "string", "description": "Four cards, e.g. \"As2h3d4c\"."}}),
+                &["cards"],
+            ),
+        },
+        Operation {
+            name: "badugi_deal",
+            description: "Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed.",
+            input_schema: object(
+                json!({
+                    "seed": {"type": "integer", "description": "Shuffle seed. The same seed always deals the same cards."},
+                    "hands": {"type": "integer", "default": 1, "description": "1 or 2 hands."},
+                }),
+                &["seed"],
+            ),
+        },
+        Operation {
+            name: "badugi_draw",
+            description: "Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, \
+                          shuffled with seed. An empty discard stands pat.",
+            input_schema: object(
+                json!({
+                    "cards": {"type": "string", "description": "Four cards, e.g. \"As2h3dKc\"."},
+                    "discard": {"type": "string", "description": "Cards to throw, e.g. \"Kc\". Empty stands pat."},
+                    "seed": {"type": "integer", "description": "Shuffle seed for the remaining deck."},
+                }),
+                &["cards", "discard", "seed"],
+            ),
+        },
+        Operation {
+            name: "badugi_showdown",
+            description: "Compare two 4-card Badugi hands. Returns 1 if hero wins, -1 if villain wins, 0 on a split. \
+                          The hands must not share a card.",
+            input_schema: object(
+                json!({
+                    "hero": {"type": "string", "description": "Hero's four cards."},
+                    "villain": {"type": "string", "description": "Villain's four cards."},
+                }),
+                &["hero", "villain"],
+            ),
+        },
+        Operation {
+            name: "badugi_solve_last_round",
+            description: "Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. \
+                          Pot 8, bet 2, stacks 20. Both ranges are the hands reached after three draws from a random \
+                          deal with no betting. Returns the average strategy of one hand at the first action, \
+                          exploitability in chips, and bunching: none.",
+            input_schema: object(
+                json!({
+                    "cards": {"type": "string", "description": "Four cards, e.g. \"As2h3d4c\"."},
+                    "iterations": {"type": "integer", "default": 40, "description": "CFR iterations, 1 to 500. More is slower and tighter."},
+                    "cap": {"type": "boolean", "default": true, "description": "Raise cap of one bet and four raises. Heads-up Play turns the cap off."},
+                }),
+                &["cards"],
+            ),
+        },
+        Operation {
+            name: "badugi_play_new",
+            description: "Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. \
+                          Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from \
+                          both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier \
+                          rounds are approximate: they end in expected showdown value. Draws maximise that value, so \
+                          the bot never snows. With bot \"blueprint\" earlier bets and draws come from a sampled \
+                          full-hand solve instead. bunching: none.",
+            input_schema: object(
+                json!({
+                    "seed": {"type": "integer", "description": "Deal seed."},
+                    "bot": {"type": "string", "enum": ["quick", "blueprint"], "default": "quick", "description": "quick: one solve per betting round. blueprint: a sampled full-hand solve at 200 chips with 200 strength buckets and two draw choices per hand, then an exact last round. The first use trains it in the background for several minutes and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
+                }),
+                &["seed"],
+            ),
+        },
+        Operation {
+            name: "badugi_play_act",
+            description: "Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
+            input_schema: object(
+                json!({
+                    "session": {"type": "integer", "description": "Session id from badugi_play_new."},
+                    "action": {"type": "string", "description": "fold, check, call, bet or raise."},
+                }),
+                &["session", "action"],
+            ),
+        },
+        Operation {
+            name: "badugi_play_draw",
+            description: "Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
+            input_schema: object(
+                json!({
+                    "session": {"type": "integer"},
+                    "discard": {"type": "string", "description": "Cards to throw, e.g. \"KcQh\". Empty stands pat."},
+                }),
+                &["session", "discard"],
+            ),
+        },
+        Operation {
+            name: "badugi_play_next",
+            description: "Heads-up Badugi Play: deal the next hand once this one is over. The button moves.",
+            input_schema: object(json!({"session": {"type": "integer"}}), &["session"]),
+        },
+        Operation {
+            name: "badugi_play_review",
+            description: "Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's \
+                          strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
+                          source says what judged it: exact (last round), blueprint (sampled, with its error), \
+                          check-down (approximate) or none.",
+            input_schema: object(json!({"session": {"type": "integer"}}), &["session"]),
+        },
+        Operation {
+            name: "badugi_play_state",
+            description: "Heads-up Badugi Play: the current table, without acting.",
+            input_schema: object(json!({"session": {"type": "integer"}}), &["session"]),
+        },
+    ]
+}
+
+fn run<T: serde::de::DeserializeOwned>(args: &Value, f: fn(T) -> Result<Output, String>) -> Result<Output, String> {
+    parse(args).and_then(f)
+}
+
+type Handler = fn(&Value) -> Result<Output, String>;
+
+const HANDLERS: [(&str, Handler); 11] = [
+    ("badugi_hand", |a| run(a, badugi_hand_op)),
+    ("badugi_deal", |a| run(a, badugi_deal_op)),
+    ("badugi_draw", |a| run(a, badugi_draw_op)),
+    ("badugi_showdown", |a| run(a, badugi_showdown_op)),
+    ("badugi_solve_last_round", |a| run(a, badugi_solve_last_round_op)),
+    ("badugi_play_new", |a| run(a, badugi_play_new_op)),
+    ("badugi_play_act", |a| run(a, badugi_play_act_op)),
+    ("badugi_play_draw", |a| run(a, badugi_play_draw_op)),
+    ("badugi_play_next", |a| run(a, badugi_play_next_op)),
+    ("badugi_play_review", |a| run(a, badugi_play_review_op)),
+    ("badugi_play_state", |a| run(a, badugi_play_state_op)),
+];
+
+pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
+    HANDLERS.iter().find(|h| h.0 == name).map(|h| h.1(args))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_operation_has_a_handler() {
+        let names: Vec<_> = super::operations().iter().map(|o| o.name).collect();
+        let handled: Vec<_> = super::HANDLERS.iter().map(|h| h.0).collect();
+        assert_eq!(names, handled);
+    }
+}
+
+fn badugi_text(cards: [theta_cards::cards::Card; 4]) -> String {
+    format!("{}  {}", theta_cards::badugi::hand_text(cards), theta_cards::badugi::evaluate(cards).name())
+}
+
+fn badugi_view(cards: [theta_cards::cards::Card; 4]) -> Value {
+    let h = theta_cards::badugi::evaluate(cards);
+    json!({
+        "cards": theta_cards::badugi::hand_text(cards),
+        "name": h.name(),
+        "size": h.size,
+        "pat": h.is_pat(),
+        "key": h.key(),
+        "live": theta_cards::badugi::masked_text(cards, h.live),
+        "dead": theta_cards::badugi::masked_text(cards, (!h.live) & 0x0f),
+        "ranks": &h.ranks[..h.size as usize],
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiHandArgs {
+    cards: String,
+}
+
+fn badugi_hand_op(a: BadugiHandArgs) -> Result<Output, String> {
+    let cards = theta_cards::badugi::parse_hand(&a.cards)?;
+    Ok(Output { json: badugi_view(cards), text: badugi_text(cards) })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiDealArgs {
+    seed: u64,
+    #[serde(default = "one_hand")]
+    hands: usize,
+}
+
+fn one_hand() -> usize {
+    1
+}
+
+fn badugi_deal_op(a: BadugiDealArgs) -> Result<Output, String> {
+    let dealt = theta_cards::badugi::deal(a.seed, a.hands)?;
+    let views: Vec<Value> = dealt.iter().copied().map(badugi_view).collect();
+    let text = dealt.iter().copied().map(badugi_text).collect::<Vec<_>>().join("\n");
+    Ok(Output { json: json!({"hands": views}), text })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiDrawArgs {
+    cards: String,
+    discard: String,
+    seed: u64,
+}
+
+fn badugi_draw_op(a: BadugiDrawArgs) -> Result<Output, String> {
+    let cards = theta_cards::badugi::parse_hand(&a.cards)?;
+    let next = theta_cards::badugi::draw(cards, &a.discard, a.seed)?;
+    Ok(Output { json: badugi_view(next), text: badugi_text(next) })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiShowdownArgs {
+    hero: String,
+    villain: String,
+}
+
+fn badugi_showdown_op(a: BadugiShowdownArgs) -> Result<Output, String> {
+    let hero = theta_cards::badugi::parse_hand(&a.hero)?;
+    let villain = theta_cards::badugi::parse_hand(&a.villain)?;
+    let winner = theta_cards::badugi::showdown(hero, villain)?;
+    let text = match winner {
+        1 => "hero wins".into(),
+        -1 => "villain wins".into(),
+        _ => "split".into(),
+    };
+    Ok(Output {
+        json: json!({"winner": winner, "hero": badugi_view(hero), "villain": badugi_view(villain)}),
+        text,
+    })
+}
+
+fn badugi_sessions() -> &'static std::sync::Mutex<std::collections::HashMap<u64, theta_draw::HuPlay>> {
+    static S: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, theta_draw::HuPlay>>> = std::sync::OnceLock::new();
+    S.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn badugi_next_session() -> u64 {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+fn play_view_json(session: u64, v: &theta_draw::PlayView) -> Value {
+    json!({
+        "session": session,
+        "hand_no": v.hand_no,
+        "street": v.street,
+        "phase": v.phase,
+        "pot": v.pot,
+        "stacks": v.stacks,
+        "button": v.button,
+        "human": v.human,
+        "actor": v.actor,
+        "hero": {"cards": v.hero.cards, "name": v.hero.name, "size": v.hero.size, "live": v.hero.live},
+        "bot": v.bot.as_ref().map(|b| json!({"cards": b.cards, "name": b.name, "size": b.size, "live": b.live})),
+        "legal": v.legal,
+        "drawing": v.drawing,
+        "draw_hint": v.draw_hint,
+        "your_turn": v.your_turn,
+        "draw_counts": v.draw_counts,
+        "log": v.log,
+        "last_iterations": v.last_iterations,
+        "last_exploitability": v.last_exploitability,
+        "last_pot": v.last_pot,
+        "draws_done": v.draws_done,
+        "bunching": v.bunching,
+        "cap": v.cap,
+        "bot_kind": v.bot_kind,
+        "bot_status": v.bot_status,
+    })
+}
+
+fn play_output(session: u64, v: theta_draw::PlayView) -> Output {
+    let text = format!(
+        "hand {} · {} · {} · pot {} · you {} ({}) · {}",
+        v.hand_no, v.street, v.phase, v.pot, v.hero.cards, v.hero.name,
+        if v.your_turn { "your turn" } else { "waiting" }
+    );
+    Output { json: play_view_json(session, &v), text }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiSolveLastArgs {
+    cards: String,
+    #[serde(default = "forty")]
+    iterations: usize,
+    #[serde(default = "yes")]
+    cap: bool,
+}
+fn forty() -> usize {
+    40
+}
+fn yes() -> bool {
+    true
+}
+
+fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, String> {
+    let cards = theta_cards::badugi::parse_hand(&a.cards)?;
+    let r = theta_draw::solve_last_round_hand(cards, a.iterations, a.cap)?;
+    let mix: Vec<Value> = r.actions.iter().map(|(act, p)| json!({"action": act, "freq": p})).collect();
+    let text = format!(
+        "{} {} · {} iterations · exploitability {:.4} · bunching: {}\n{}",
+        r.cards,
+        r.name,
+        r.iterations,
+        r.exploitability,
+        r.bunching,
+        r.actions.iter().map(|(a, p)| format!("{a} {:.1}%", p * 100.0)).collect::<Vec<_>>().join(" · ")
+    );
+    Ok(Output {
+        json: json!({
+            "cards": r.cards,
+            "name": r.name,
+            "iterations": r.iterations,
+            "exploitability": r.exploitability,
+            "pot": r.pot,
+            "hands": r.hands,
+            "bunching": r.bunching,
+            "strategy": mix,
+        }),
+        text,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiPlayNewArgs {
+    seed: u64,
+    #[serde(default)]
+    bot: Option<Bot>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Bot {
+    Quick,
+    Blueprint,
+}
+
+fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, String> {
+    let game = match a.bot.unwrap_or(Bot::Quick) {
+        Bot::Quick => theta_draw::HuPlay::new(a.seed)?,
+        Bot::Blueprint => theta_draw::HuPlay::with_blueprint(a.seed)?,
+    };
+    let id = badugi_next_session();
+    let view = game.view();
+    let mut sessions = badugi_sessions().lock().map_err(|e| e.to_string())?;
+    // Each session holds a solved tree; keep only the newest few.
+    while sessions.len() >= 4 {
+        let oldest = *sessions.keys().min().unwrap();
+        sessions.remove(&oldest);
+    }
+    sessions.insert(id, game);
+    Ok(play_output(id, view))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiPlayActArgs {
+    session: u64,
+    action: String,
+}
+
+fn parse_play_bet(s: &str) -> Result<theta_draw::BetAction, String> {
+    theta_draw::BetAction::parse(s).ok_or_else(|| format!("unknown action {s}"))
+}
+
+fn with_play<T>(session: u64, f: impl FnOnce(&mut theta_draw::HuPlay) -> Result<T, String>) -> Result<T, String> {
+    let mut g = badugi_sessions().lock().map_err(|e| e.to_string())?;
+    let game = g.get_mut(&session).ok_or_else(|| format!("no Badugi Play session {session}"))?;
+    f(game)
+}
+
+fn badugi_play_act_op(a: BadugiPlayActArgs) -> Result<Output, String> {
+    let action = parse_play_bet(&a.action)?;
+    let view = with_play(a.session, |g| {
+        g.human_bet(action)?;
+        Ok(g.view())
+    })?;
+    Ok(play_output(a.session, view))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiPlayDrawArgs {
+    session: u64,
+    discard: String,
+}
+
+fn badugi_play_draw_op(a: BadugiPlayDrawArgs) -> Result<Output, String> {
+    let view = with_play(a.session, |g| {
+        g.human_discard(&a.discard)?;
+        Ok(g.view())
+    })?;
+    Ok(play_output(a.session, view))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiPlaySessionArgs {
+    session: u64,
+}
+
+fn badugi_play_next_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
+    let view = with_play(a.session, |g| {
+        g.deal_next()?;
+        Ok(g.view())
+    })?;
+    Ok(play_output(a.session, view))
+}
+
+fn badugi_play_state_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
+    let view = with_play(a.session, |g| Ok(g.view()))?;
+    Ok(play_output(a.session, view))
+}
+
+fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
+    let r = with_play(a.session, |g| g.review())?;
+    let total: f64 = r.iter().filter_map(|x| x.loss).sum();
+    let list: Vec<Value> = r
+        .iter()
+        .map(|x| {
+            json!({
+                "street": x.street, "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source,
+                "loss": x.loss, "error": x.error, "verdict": x.verdict,
+                "options": x.options.iter().map(|(a, f, v)| json!({"action": a, "freq": f, "value": v})).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let mut text: Vec<String> = r
+        .iter()
+        .map(|x| {
+            let loss = x.loss.map_or(String::new(), |l| format!(", loses {l:.2} chips"));
+            let opts = x.options.iter().map(|(a, f, v)| format!("{a} {:.0}% of the time ({v:+.2})", f * 100.0)).collect::<Vec<_>>().join(", ");
+            format!("{} {} {}: {}{loss} [{}] {opts}", x.street, x.cards, x.action, x.verdict, x.source)
+        })
+        .collect();
+    text.push(format!("total loss {total:.2} chips"));
+    Ok(Output { json: json!({"decisions": list, "total_loss": total}), text: text.join("\n") })
+}

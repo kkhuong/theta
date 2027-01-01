@@ -1,0 +1,6 @@
+
+running 1 test
+test multiway::tests::three_way_gain ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 1421.65s
+

@@ -1,0 +1,174 @@
+{
+  "case": "badugi",
+  "about": "Badugi ranking, deal, draw and showdown. Not a solver.",
+  "steps": [
+    {
+      "op": "badugi_hand",
+      "json": {
+        "cards": "As2h3d4c",
+        "name": "pat A234",
+        "size": 4,
+        "pat": true,
+        "key": 306125,
+        "live": "As2h3d4c",
+        "dead": "",
+        "ranks": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "text": [
+        "As2h3d4c  pat A234"
+      ]
+    },
+    {
+      "op": "badugi_hand",
+      "json": {
+        "cards": "AsAh2d3c",
+        "name": "3-card 3",
+        "size": 3,
+        "pat": false,
+        "key": 244944,
+        "live": "As2d3c",
+        "dead": "Ah",
+        "ranks": [
+          1,
+          2,
+          3
+        ]
+      },
+      "text": [
+        "AsAh2d3c  3-card 3"
+      ]
+    },
+    {
+      "op": "badugi_hand",
+      "error": "expected four cards, e.g. As2h3d4c"
+    },
+    {
+      "op": "badugi_deal",
+      "json": {
+        "hands": [
+          {
+            "cards": "Ac6d7d7h",
+            "name": "3-card 7",
+            "size": 3,
+            "pat": false,
+            "key": 227536,
+            "live": "Ac6d7h",
+            "dead": "7d",
+            "ranks": [
+              1,
+              6,
+              7
+            ]
+          },
+          {
+            "cards": "9d2c8sTs",
+            "name": "3-card 9",
+            "size": 3,
+            "pat": false,
+            "key": 218816,
+            "live": "9d2c8s",
+            "dead": "Ts",
+            "ranks": [
+              2,
+              8,
+              9
+            ]
+          }
+        ]
+      },
+      "text": [
+        "Ac6d7d7h  3-card 7",
+        "9d2c8sTs  3-card 9"
+      ]
+    },
+    {
+      "op": "badugi_draw",
+      "json": {
+        "cards": "As2h3d7d",
+        "name": "3-card 3",
+        "size": 3,
+        "pat": false,
+        "key": 244944,
+        "live": "As2h3d",
+        "dead": "7d",
+        "ranks": [
+          1,
+          2,
+          3
+        ]
+      },
+      "text": [
+        "As2h3d7d  3-card 3"
+      ]
+    },
+    {
+      "op": "badugi_draw",
+      "json": {
+        "cards": "As2h3d4c",
+        "name": "pat A234",
+        "size": 4,
+        "pat": true,
+        "key": 306125,
+        "live": "As2h3d4c",
+        "dead": "",
+        "ranks": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "text": [
+        "As2h3d4c  pat A234"
+      ]
+    },
+    {
+      "op": "badugi_showdown",
+      "json": {
+        "winner": 1,
+        "hero": {
+          "cards": "As2h3d4c",
+          "name": "pat A234",
+          "size": 4,
+          "pat": true,
+          "key": 306125,
+          "live": "As2h3d4c",
+          "dead": "",
+          "ranks": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "villain": {
+          "cards": "KsQhJdTc",
+          "name": "pat TJQK",
+          "size": 4,
+          "pat": true,
+          "key": 266804,
+          "live": "KsQhJdTc",
+          "dead": "",
+          "ranks": [
+            10,
+            11,
+            12,
+            13
+          ]
+        }
+      },
+      "text": [
+        "hero wins"
+      ]
+    },
+    {
+      "op": "badugi_showdown",
+      "error": "card As is in both hands"
+    }
+  ]
+}

@@ -47,3 +47,11 @@ theta-preflop/src/fgs/gpu/reference.rs | checks and tests
 theta-preflop/src/mc_gpu/accuracy.rs | checks and tests
 theta-runtime/src/stored.rs | checks and tests
 theta-pio/src/walk/original_pio.rs | checks and tests
+theta-cards/src/badugi.rs | Badugi deals and sampling
+theta-draw/src/blueprint.rs | Badugi deals and sampling
+theta-draw/src/deck.rs | Badugi deals and sampling
+theta-draw/src/draw_solver.rs | Badugi deals and sampling
+theta-draw/src/multiway.rs | Badugi deals and sampling
+theta-draw/src/play.rs | Badugi deals and sampling
+theta-draw/src/referee.rs | checks and tests
+theta-draw/src/sampler.rs | Badugi deals and sampling

@@ -548,7 +548,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   on this computer.
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
-  hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
+  hand), Badugi (`app/js/badugitool.js`: heads-up Play vs a quick or blueprint bot, review after each hand, last-round solve, ranking, and a suggested draw),
+  structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
 - **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Default / Fast, remembered on this device;
   threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
   database), Help (`#/help`: the topics and the keys),

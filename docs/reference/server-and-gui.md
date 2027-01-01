@@ -274,7 +274,7 @@ Its modules (plain ES modules, no build step, nothing from the network):
 | `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; board shorthand; study tabs; exploit tools; flop reports; turn cards |
 | `autosizing.js`, `autosizingmodel.js` | the Auto sizes screen (`postflop_auto_sizing`); its request, progress and tables (no DOM) |
 | `editor.js`, `libmanager.js` | the range editor; the saved-ranges and structures library manager (`library_edit`) |
-| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, structures, API console; heat scales; small path dialogs |
+| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `badugitool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, Badugi Play, last-round solve, and ranking, structures, API console; heat scales; small path dialogs |
 | `files.js`, `filebrowser.js`, `library.js` | Open / Save with a browser of the theta folder (upload, new folder, download), recent files; the Files page |
 | `importer.js`, `tracker.js`, `myhands.js` | the Import page (hand histories, tracker rows, Quick analyze); My hands |
 | `play.js`, `models.js` | Play vs theta; player models |

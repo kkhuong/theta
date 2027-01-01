@@ -1,0 +1,228 @@
+# theta-draw
+
+WSOP Badugi engine (layer 1). Rules first: deal, blinds, limit betting, raise cap, draws, reshuffle, showdown, side pots. Ranking stays in `theta-cards` (`badugi`). Hold'em engines stay hold'em.
+
+- `hand.rs`, `deck.rs`: the rules.
+- `showdown.rs`, `last_round.rs`: exact card removal and discounted CFR for one heads-up betting round on all 270,725 hands.
+- `classes.rs`, `draw_solver.rs`: expected showdown value of every hand with draws left, worked out per suit class, and the draw choice.
+- `referee.rs`: a tiny exact game with betting and one draw, used in tests to grade sampled solvers.
+- `tree.rs`, `sampler.rs`: the public tree read off the rules, and a sampled solver for up to three draws. Checked on the tiny game. A full hand on 52 cards runs with cuts, including 200 strength buckets split by draw count. `Sampler::from_hand` also solves a larger table once two players remain.
+- `multiway.rs`: an early sampled solver for three players, with batched threads and a best-response estimate.
+- `blueprint.rs`: a trained full-hand strategy saved to the cache and read by Play.
+- `play.rs`: heads-up Play against a bot, with a review of each finished hand. The last round is exact. Earlier rounds come from the blueprint when asked for; otherwise they end in an approximate check-down value. `bunching: none`.
+
+See `docs/design/badugi.md`, Development progress.
+
+## Think-through, solver and Play fixes (2026-12-30)
+
+1. **Who else uses this?** `LastRound` is read only by `play.rs` and tests in this crate. `HuPlay` is read only by `theta-api/src/badugi_ops.rs` and `badugitool.js`. `Hand` is read by Play. No saves.
+2. **Same logic twice?** The wrong opponent weighting was written three times (`walk`, `walk_avg`, `br`). All three now carry unnormalised counterfactual values. The solver's betting tree is a second copy of the rules in `hand.rs`; a test walks both together and compares legal actions and chips.
+3. **Silent wrong:** values that do not sum to zero; exploitability measured by the same faulty walk; Play reading the wrong node; a split pot lost when tied hands use different card slots; a draw scored with cards already thrown. Tests: zero-sum check, a textbook polarised spot with a known answer, a pair-by-pair checker written separately, seat and line tests in Play, split-pot chip conservation.
+4. **Must not change:** hold'em code and goldens, the ranking goldens, operation names and arguments.
+5. **Tests first:** the polarised spot and the zero-sum check fail on the old walk.
+6. **Small first:** a few dozen hands, then all 270,725.
+
+## Think-through, draw continuation (2026-12-29, superseded)
+
+1. **Who else uses this?** Play, `badugi_play_*`, Tools › Badugi. Hold'em Play is untouched.
+2. **Same logic twice?** Draw choice lives in `draw_solver.rs`. Play calls it. Ranking stays in `theta-cards`.
+3. **Silent wrong:** caching the last-round betting solve at the first draw would play Draw3 with the wrong pot. Draw continuation uses a separate EV cache. Draw3 betting still solves when that street starts. A stand-pat score that already assumed a later draw would tell Play to pat a 2-card hand. Each keep-set is scored by the remaining draw choices.
+4. **Must not change:** last-round betting strategy, hold'em answers, `bunching: none` labelling.
+5. **Tests:** nuts stand pat; a 3-card hand throws the dead card; four of a kind does not stand pat; first draw leaves `last_iterations` at 0.
+6. **Small first:** last-draw choice against last-round EV, then Play.
+
+## Think-through (2026-12-29)
+
+1. **Who else uses this?** New crate. Shared files: workspace `Cargo.toml`, `scripts/check-arch.sh`, `docs/ARCHITECTURE.md`. Hold'em Play, `eval`, and `poker.rs` stay as they are.
+2. **Same logic twice?** Ranking is only `theta_cards::badugi`. This crate does not re-rank. Shuffle for a full table lives here; the Tools tryout still uses `theta_cards::badugi::deal`.
+3. **Silent wrong:** wrong actor order heads-up vs 6-max; raise cap left on at tournament heads-up, or lifted while other players remain; current-draw discards shuffled back in; a 3-card hand scored as a pat Badugi. Tests pin each of those.
+4. **Must not change:** hold'em answers, hold'em Play, refusing `badugi` in `poker.rs` until a later slice.
+5. **Tests:** `cargo test -p theta-draw` — refuse 9, HU and 6-max order, cap on/off, reshuffle, side pots, A234 beats a king-high pat.
+6. **Small first:** one heads-up hand walked to showdown, then 6-max blinds and the cap.
+
+## Rules this crate implements
+
+- 2 to 8 players. 9 is refused. Default table size is 6.
+- Deal 4 cards, starting at the small blind.
+- 3+ players: SB left of the button, BB next. Heads-up: button posts SB and acts first pre-draw; BB acts first after each draw.
+- Four betting rounds, three draws. Small bet on the first two rounds, big bet on the last two. BB equals the small bet. SB is half the BB (BB must be even).
+- Pre-draw, the posted BB is the opening bet.
+- Raise cap while more than two players remain in the tournament: one bet and four raises per round, even if the hand is already heads-up. Cap off only when the event is down to two.
+- Draw 0 to 4 cards. Draw counts are public. Replacements wait until every live player has discarded or stood pat. Then one card is burned, even if everyone stands pat, and replacements are dealt in draw order.
+- Reshuffle: current-draw discards stay out. Burns stay out. The last stub card is used if it can finish every remaining card of the round, including the burn; otherwise it is shuffled with the muck and earlier discards.
+- Showdown: best Badugi wins. Identical ranks split. Side pots for all-in.
+
+Tests: `cargo test --profile fast-test -p theta-draw`.
+
+## Think-through, draw table by suit class and faster solves (2026-12-30)
+
+1. **Who else uses this?** `DrawTable` and `LastRound` are read only by `play.rs` and tests.
+2. **Same logic twice?** `for_hand` builds a round from its start or mid-round through one builder. The draw table scores each suit class once and copies the result to its twins.
+3. **Silent wrong:** a discard mask copied to a twin without mapping suits; noise in the table ranking a weaker hand above a stronger one; a faster kernel that drifts. Tests: 16,432 classes, twins share a rank, mapped masks throw the same ranks, a stronger draw outranks a weaker one, the existing pair-by-pair checks.
+4. **Must not change:** the last-round solver still solves every hand on its own.
+5. **Tests first:** the ordering test fails on the 16-sample table.
+6. **Small first:** measure one solve before and after.
+
+Timings: `cargo test --profile fast-test -p theta-draw -- --ignored --nocapture`.
+
+## Think-through, tiny exact game (2026-12-30)
+
+1. **Who else uses this?** New module `referee.rs`. Nothing calls it yet. `hand.rs` gains one crate-only setter for hole cards.
+2. **Same logic twice?** The public tree and every payoff come from walking `Hand`, so betting rules are not copied. Ranking comes from `Combo::key`.
+3. **Silent wrong:** chance weights that do not sum to one; a discard drawn back; an information set that leaks the opponent's cards; a best response that picks per deal. Tests: weights, no repeated cards, a draw spot with a hand-computed answer, agreement with `LastRound` when draws are off, and a best response checked by trying every pure strategy.
+4. **Must not change:** `LastRound`, Play, the rules engine's public behaviour.
+5. **Tests first:** the hand-computed draw spot and the `LastRound` comparison are written with the module.
+6. **Small first:** a few deals and one-card draws before a wider deal list.
+
+## Think-through, sampled solver (2026-12-30)
+
+1. **Who else uses this?** New module `sampler.rs`, called only by tests. `referee.rs` is refactored to share its public tree.
+2. **Same logic twice?** The public tree, payoffs and draw menus move to one place (`tree.rs`), read off `Hand`. Referee and sampler both use it. `last_round.rs` keeps its own one-round builder, tested against `Hand`.
+3. **Silent wrong:** a biased sampling weight; a discard drawn back; a strategy read at the wrong node; a draw mask read in the wrong suit order. Tests: the referee grades the sampler's strategy exactly; a two-draw spot with a hand-computed answer; suit twins read the same strategy.
+4. **Must not change:** `LastRound`, Play, the referee's answers.
+5. **Tests first:** the referee's existing tests guard the shared tree. `harder_game_converges` failed before the fix to skipped branches.
+6. **Small first:** the tiny game, then a short run on the full deck.
+
+## Think-through, scaling the sampled solver (2026-12-30)
+
+1. **Who else uses this?** Only `sampler.rs` tests and `tree.rs` readers (referee, sampler).
+2. **Same logic twice?** Draw menus come from `draw_solver.rs`. The public tree stays in `tree.rs`.
+3. **Silent wrong:** shared rows that mix decisions with different action lists; a biased weight when only some draw choices are tried; pruning that hides the best draw. Tests: each cut is graded on the tiny exact game, and the uncut mode keeps its old tests.
+4. **Must not change:** the referee, `LastRound`, Play, and the uncut sampler.
+5. **Tests first:** a cost test for each cut on the tiny game.
+6. **Small first:** tiny game, then one draw and three draws on the full deck.
+
+## Think-through, threaded sampling (2026-12-30)
+
+1. **Who else uses this?** Only tests of `sampler.rs`.
+2. **Same logic twice?** Serial and threaded training share one walk. Threads read a frozen table and return updates.
+3. **Silent wrong:** updates landing in the wrong row; results that depend on thread timing. Updates are merged in a fixed order. Tests: same bits on a rerun, and the threaded result graded on the tiny game.
+4. **Must not change:** serial training.
+5. **Tests first:** the graded threaded run.
+6. **Small first:** tiny game, then the full deck.
+
+## Think-through, best-response estimate (2026-12-30)
+
+1. **Who else uses this?** New method on `Sampler`, called by tests.
+2. **Same logic twice?** It reuses the sampler's walk and policy.
+3. **Silent wrong:** grading the responder on the deals it trained on overstates the gain; an untrained responder understates it. The gain is measured on fresh deals, and compared with exact exploitability on the tiny game.
+4. **Must not change:** ordinary training and the trained table.
+5. **Tests first:** the comparison with the exact figure.
+6. **Small first:** tiny game, then one draw on the full deck.
+
+## Think-through, faster convergence (2026-12-30)
+
+1. **Who else uses this?** Only `sampler.rs` and its tests.
+2. **Same logic twice?** One walk serves serial, batched and responder training.
+3. **Silent wrong:** a change that speeds training but biases the answer. The tiny-game tests stay on, and variants are compared by `response_gain` and head to head.
+4. **Must not change:** the uncut sampler used against the referee.
+5. **Tests first:** the existing graded tests.
+6. **Small first:** one draw on the full deck.
+
+## Think-through, action values and cached menus (2026-12-30)
+
+1. **Who else uses this?** Only `sampler.rs` tests. `strategy` shares its line walk with the new `action_values`.
+2. **Same logic twice?** Cached two-choice menus come from `build_menu`.
+3. **Silent wrong:** a wrong weight on the opponent's hands. Compared with plain play-outs.
+4. **Must not change:** `strategy` answers; a draw in a betting spot is now refused.
+5. **Tests:** `action_values_match_known_payoffs`, `cached_menus_match_built_ones`.
+6. **Small first:** tiny game.
+
+## Think-through, blueprint Play and review (2026-12-30)
+
+1. **Who else uses this?** `badugi_ops.rs`, its golden `badugi_play`, `badugitool.js`, the Play tests. `LastRound` is also used by `badugi_solve_last_round`.
+2. **Same logic twice?** Mask order (sorted vs hole order) is converted in `draw_solver.rs`; the blueprint reuses that. Shape of a table state comes from the same function `tree.rs` uses.
+3. **Silent wrong:** seats swapped when the human is in the big blind; a stale cached blueprint read against a changed tree or buckets; a mask in the wrong card order. The file stores a fingerprint of tree, buckets and menus. Tests compare the bot's move with the blueprint from both seats.
+4. **Must not change:** default `badugi_play_new` and its golden, `LastRound` answers, hold'em Play. The blueprint bot is opt-in.
+5. **Tests first:** round trip and refusal of a mismatched file; blueprint Play from both seats; off-tree actions fall back; action values of `LastRound` mix back to `root_ev`.
+6. **Small first:** a short-trained blueprint in tests.
+
+## Think-through, tables folded to two players (2026-12-30)
+
+1. **Who else uses this?** `Tree` is used by `sampler.rs`, `referee.rs`, `blueprint.rs`. `Shape::of` by the blueprint.
+2. **Same logic twice?** Seat mapping lives in one function in `tree.rs`.
+3. **Silent wrong:** dead money counted for one side only, or seats swapped. The stored payoff is half the difference of the two net results, and a test walks the tree beside the rules engine with planted cards.
+4. **Must not change:** two-seat trees, node order and payoffs, so the cached blueprint still loads.
+5. **Tests:** payoffs and actor order on a 6-max table folded to two; three live players refused; a known answer with dead money.
+6. **Small first:** a short-stack tree.
+
+## Think-through, sampled 3-way solver (2026-12-30)
+
+1. **Who else uses this?** New module `multiway.rs`. It reads `Hand`, `DrawTable` and the bucket builder; the heads-up solver is untouched.
+2. **Same logic twice?** Buckets and the two-choice draw menu are shared with `sampler.rs`. Showdown settlement is written once more for speed and checked against the rules engine.
+3. **Silent wrong:** side pots or folded players settled wrongly; a best response that peeks at hidden cards. Tests compare settlements with the engine and check that chips sum to zero. The exact grader on a tiny game groups hidden deals by what the player sees.
+4. **Must not change:** heads-up answers and the cached blueprint.
+5. **Tests:** settlement against the engine; training lowers the largest best-response gain on a tiny 3-way game; a known answer.
+6. **Small first:** tiny 3-way game before the full deck.
+
+## Think-through, one list of bet words (2026-12-30)
+
+1. **Who else uses this?** `play.rs`, `last_round.rs`, `badugi_ops.rs`.
+2. **Same logic twice?** Bet words were written four times. `BetAction::word` and `BetAction::parse` are now the only copy.
+3. **Silent wrong:** a word that no longer parses. A test round-trips every action; the goldens hold the API words.
+4. **Must not change:** API answers and error texts.
+5. **Tests:** `bet_words_round_trip`, goldens.
+6. Small enough to do directly.
+
+## Think-through, buckets split by draw count (2026-12-30)
+
+1. **Who else uses this?** `make_buckets` serves `sampler.rs`, `blueprint.rs` and `multiway.rs`. `bet_freq` assumes bucket ids are below `buckets`.
+2. **Same logic twice?** One builder, with a switch.
+3. **Silent wrong:** a cached blueprint read with other buckets. The fingerprint covers the bucket of every hand.
+4. **Must not change:** buckets with the switch off, so the cached blueprint loads.
+5. **Tests:** split buckets never mix draw counts and stay in range.
+6. **Small first:** head to head on one and three draws before adopting.
+
+## Think-through, grading the blueprint's last round (2026-12-30)
+
+1. **Who else uses this?** `LastRound` gains a way to load an outside strategy; training is untouched.
+2. **Same logic twice?** Grading reuses `LastRound::exploitability`.
+3. **Silent wrong:** actions or seats mapped crosswise. The loader matches actions by name, and a test loads a solved strategy back and gets the same exploitability.
+4. **Must not change:** solves that load nothing.
+5. **Tests:** `a_loaded_strategy_grades_the_same`.
+6. **Small first:** 40 hands.
+
+## Think-through, longer match on fewer hands (2026-12-30)
+
+1. **Who else uses this?** Test-only path in `play.rs`; `DrawTable` gains a leaf for a subset of hands.
+2. **Same logic twice?** The subset leaf uses the same scores and slope.
+3. **Silent wrong:** a strategy read for the wrong hand. The dealt hands stand for their own suit class, and a test checks the bot's strategy comes back for them.
+4. **Must not change:** normal Play.
+5. **Tests:** `reduced_solves_play_out`.
+6. Small first: a few hands.
+
+## Think-through, 3-way threads and best-response estimate (2026-12-30)
+
+1. **Who else uses this?** Only `multiway.rs` tests.
+2. **Same logic twice?** One walk for serial, batched and responder training. The storage mirrors `sampler.rs`; sharing it would mean reworking the heads-up solver, so it stays separate for now.
+3. **Silent wrong:** a responder that trains the fixed seats, or a gain measured for the wrong seat. Compared with the exact gains on the tiny game.
+4. **Must not change:** serial results.
+5. **Tests:** thread count does not change the result; the estimate tracks the exact gain.
+6. **Small first:** tiny game.
+
+## Think-through, WSOP burn before replacements (2026-12-30)
+
+1. **Who else uses this?** `Hand::draw` is the rules path for Play, the public tree, and the 3-way tree. The sampler, the referee, and the 3-way solver deal their own replacements.
+2. **Same logic twice?** The burn lives in the rules engine for dealt hands, and once in each chance walk that samples replacements. The draw table stays a showdown heuristic and does not deal the hand.
+3. **Silent wrong:** replacements dealt before the other player has drawn, or a pat round that leaves the stub unchanged. Tests check the stub before and after the round, and that a burned card is not dealt.
+4. **Must not change:** reshuffle, current-draw discards staying out, and the last-card rule. Burns stay out of the reshuffle.
+5. **Tests first:** a pat round burns one card; replacements wait until both players have drawn.
+6. **Small first:** heads-up rules, then the chance walks.
+
+## Think-through, pricing the other cuts on three draws (2026-12-30)
+
+1. **Who else uses this?** Only an ignored test in `sampler.rs`. Play and the cached blueprint keep `SamplerSpec::full_hand`.
+2. **Same logic twice?** The head-to-head uses `Sampler::versus`, the same path as `split_cost`. Each variant changes one field of the full-hand spec.
+3. **Silent wrong:** a wider draw menu whose tree the match cannot follow. Draw children are indexed by card count, so a count the other tree can reach is still a child. A variant that cannot grow its tree, or that passes `max_rows`, is reported as not fitting.
+4. **Must not change:** the full-hand defaults, the Play blueprint, and the burn rule.
+5. **Tests:** the measurement is ignored. A short fit run prints rows and nodes before the 6 M head-to-head.
+6. **Small first:** a few thousand iterations of each variant on three draws.
+
+## Think-through, adopting split buckets (2026-12-30)
+
+1. **Who else uses this?** `SamplerSpec::full_hand` trains the Play blueprint and the sampler tests. `multiway.rs` still builds unsplit buckets.
+2. **Same logic twice?** One builder. The full-hand spec is the only switch that turns split on.
+3. **Silent wrong:** Play reading the old unsplit blueprint. The fingerprint covers every hand's bucket, and the file name carries a new version, so the old file is refused and trained again.
+4. **Must not change:** unsplit buckets when the switch is off; the cached unsplit file stays on disk under the old name.
+5. **Tests:** existing split test; a saved blueprint still round-trips; the old file is refused.
+6. **Small first:** head to head already measured on one and three draws.

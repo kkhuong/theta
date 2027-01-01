@@ -6,6 +6,7 @@
 //! - [`range`] (HRC's 169-class syntax and its 1326-combo syntax), [`range_warn`], [`ranked`] (filling a range
 //!   by a ranking), [`combo_range`] (the Pio / hiros-rs combo syntax and the 13x13 grid order);
 //! - [`eval`]: the 5-7-card evaluator (table lookup) with its category and packed views;
+//! - [`badugi`]: WSOP Badugi ranking of a 4-card hand, deal and draw (not a solver);
 //! - [`iso`]: suit isomorphism of card sets (HRC's canonical forms, preflop and boards; Pio's board combo maps
 //!   are theta-pio's `iso`);
 //! - [`categories`]: made hands and draws on a board;
@@ -17,6 +18,7 @@
 /// HRC mode: an explicit option of the range parser, the ranked filler and the bunching panel.
 pub use theta_runtime::compat::Compat;
 
+pub mod badugi;
 pub mod bunching;
 pub mod cards;
 pub mod categories;

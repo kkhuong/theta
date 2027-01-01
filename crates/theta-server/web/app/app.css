@@ -359,6 +359,28 @@ dialog > .toasts { position: absolute; }
 .card.c-c { background: #2b8a4b; }
 .card.blank { background: var(--surface-3); color: var(--text-3); border: 1px dashed var(--line-strong); }
 
+/* Badugi (Tools › Badugi): Play, last-round solve, ranking. */
+.bd-tool { display: flex; flex-direction: column; gap: var(--s4); max-width: 640px; }
+.bd-hand { display: flex; flex-direction: column; gap: 6px; }
+.bd-cards { display: flex; gap: 8px; }
+.bd-card { padding: 0; border: 2px solid transparent; border-radius: 5px; background: none; cursor: pointer; }
+.bd-card .card { width: 40px; height: 54px; font-size: 18px; }
+.bd-card.live { border-color: var(--accent, #1a4a8a); }
+.bd-card.dead { opacity: 0.45; }
+.bd-card:disabled { cursor: default; }
+.bd-card.throw { border-color: #b0574a; opacity: 0.6; transform: translateY(-6px); }
+.bd-table[hidden], .bd-log[hidden] { display: none; }
+.bd-card.throw .card { outline: 2px dashed #b0574a; }
+.bd-result { font-weight: 600; min-height: 1.4em; }
+.bd-table { display: flex; flex-direction: column; gap: var(--s3); }
+.bd-review { display: flex; flex-direction: column; gap: 8px; }
+.bd-review[hidden] { display: none; }
+.bd-rev { border-left: 3px solid var(--line, #ccc); padding-left: 8px; }
+.bd-rev.good { border-color: #3c8d5a; }
+.bd-rev.small-mistake { border-color: #c9962b; }
+.bd-rev.mistake { border-color: #b0574a; }
+.bd-log { max-height: 180px; overflow: auto; font-size: 12px; background: var(--panel, #f6f6f8); padding: 8px; white-space: pre-wrap; }
+
 /* ---------- pages ---------- */
 
 .page { height: 100%; overflow: auto; }

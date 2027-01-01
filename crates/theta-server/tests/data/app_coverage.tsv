@@ -15,6 +15,37 @@ icm.stacks	app	postflopform.js
 icm.payouts	app	icm.js
 eval	out	hand strength as a number: the hand categories and the equity tool show it
 eval.*	out	hand strength as a number: the hand categories and the equity tool show it
+badugi_hand	out	the tryout page ranks from badugi_deal and badugi_draw, which return the same fields
+badugi_hand.*	out	the tryout page ranks from badugi_deal and badugi_draw, which return the same fields
+badugi_deal	app	badugitool.js
+badugi_deal.seed	app	badugitool.js
+badugi_deal.hands	app	badugitool.js
+badugi_draw	app	badugitool.js
+badugi_draw.cards	app	badugitool.js
+badugi_draw.discard	app	badugitool.js
+badugi_draw.seed	app	badugitool.js
+badugi_showdown	app	badugitool.js
+badugi_showdown.hero	app	badugitool.js
+badugi_showdown.villain	app	badugitool.js
+badugi_solve_last_round	app	badugitool.js
+badugi_solve_last_round.cards	app	badugitool.js
+badugi_solve_last_round.iterations	app	badugitool.js
+badugi_solve_last_round.cap	app	badugitool.js
+badugi_play_new	app	badugitool.js
+badugi_play_new.seed	app	badugitool.js
+badugi_play_new.bot	app	badugitool.js
+badugi_play_act	app	badugitool.js
+badugi_play_act.session	app	badugitool.js
+badugi_play_act.action	app	badugitool.js
+badugi_play_draw	app	badugitool.js
+badugi_play_draw.session	app	badugitool.js
+badugi_play_draw.discard	app	badugitool.js
+badugi_play_next	app	badugitool.js
+badugi_play_next.session	app	badugitool.js
+badugi_play_review	app	badugitool.js
+badugi_play_review.session	app	badugitool.js
+badugi_play_state	app	badugitool.js
+badugi_play_state.session	app	badugitool.js
 nash	app	preflop.js#nash
 nash.stacks	app	spot.js
 nash.big_blind	app	spot.js

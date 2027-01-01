@@ -1,0 +1,10 @@
+[package]
+name = "theta-draw"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "WSOP Badugi engine: rules, draws, reshuffle, raise cap, showdown. Heads-up last-round solver, approximate earlier rounds, Play bot."
+
+[dependencies]
+theta-cards = { path = "../theta-cards" }
+theta-runtime = { path = "../theta-runtime" }

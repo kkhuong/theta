@@ -79,7 +79,7 @@ operation directly. Add `--json` for machine-readable output.
     theta equity "TT+" "AKs, AKo" "22+, ATs+"        # three ranges
     theta equity "TT+" "22+" --by-hand               # equity of every hero hand class
 
-Operations: `range` (size, notation, `fill`), `equity`, `eval` (seven-card strength, 1 to 7462: `theta eval AsKsQsJsTs2c3d`).
+Operations: `range` (size, notation, `fill`), `equity`, `eval` (seven-card strength, 1 to 7462: `theta eval AsKsQsJsTs2c3d`), `badugi_hand`, `badugi_deal`, `badugi_draw`, `badugi_showdown` (4-card Badugi ranking, deal and draw), `badugi_solve_last_round` (heads-up last-round CFR), `badugi_play_new`, `badugi_play_act`, `badugi_play_draw`, `badugi_play_next`, `badugi_play_state`, `badugi_play_review` (heads-up Play vs the bot: `theta --json call badugi_play_new '{"seed":1}'`; add `"bot":"blueprint"` for the sampled full-hand bot, which trains in the background on first use and is cached under `badugi/` in the cache folder; `badugi_play_review` grades your decisions after a hand).
 
 Range syntax (HRC and Pio): classes `AKs`, `AKo`, `AA`; `+` (`ATs+`, `77+`), spans (`K8o-K2o`, `22-55`), weights
 `hand:0.5`, combos `AsKd`, an empty string for no hands. GTO Wizard text (`AA:1,AKs:0.5,AsKd:0.25`) also works
@@ -2246,7 +2246,7 @@ behind the seats; equities, seat chances, bubble factors, what each bust is wort
 says what this page cannot hold of it: bounties, a target stack, FGS),
 **Bubble factors** (stacks, blinds, ICM or multi-table ICM, KO / PKO, dead SB, moving button, or a saved hand; the
 grid of bubble factors or risk premiums, copy as CSV / JSON, export to a file), **Equity** (two or three ranges,
-win / tie / lose, three-way finishing orders, the hero's equity by hand, copy report), **Structures** (built-in, and a
+win / tie / lose, three-way finishing orders, the hero's equity by hand, copy report), **Badugi** (heads-up Play vs the solver bot, last-round solve, and ranking), **Structures** (built-in, and a
 custom library to edit, organise, import and export: `theta-structures.json` or the file in Settings) and the **API
 console** (any operation with JSON arguments, `⌘/Ctrl+Enter`).
 

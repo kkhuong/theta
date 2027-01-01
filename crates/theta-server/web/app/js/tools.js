@@ -1,8 +1,9 @@
 // theta app: the Tools page (#/tools, key K). One tool at a time, chosen with the tabs or the
-// address (#/tools?tool=icm|bubble|equity|structures|console):
+// address (#/tools?tool=icm|bubble|equity|badugi|structures|console):
 //   ICM             equities, satellites, bubble factors at the table, folding into a seat (icm.js)
 //   Bubble factors  the grid of a table or a saved hand, copies and export (bubble.js)
 //   Equity          two or three ranges all-in preflop, outcomes, equity by hand (equitytool.js)
+//   Badugi          heads-up Play vs the solver, last-round solve, ranking (badugitool.js)
 //   Structures      the tournament structures library (structures.js, libmanager.js)
 //   API console     any operation with JSON arguments (apiconsole.js)
 // ⌘/Ctrl+Enter runs the tool's calculation.
@@ -13,6 +14,7 @@ const TOOLS = [
   ['icm', 'ICM', () => import('./icm.js').then((m) => m.icmTool())],
   ['bubble', 'Bubble factors', () => import('./bubble.js').then((m) => m.bubbleTool())],
   ['equity', 'Equity', () => import('./equitytool.js').then((m) => m.equityTool())],
+  ['badugi', 'Badugi', () => import('./badugitool.js').then((m) => m.badugiTool())],
   ['structures', 'Structures', () => import('./structures.js').then((m) => m.structuresTool())],
   ['console', 'API console', () => import('./apiconsole.js').then((m) => m.consoleTool())],
 ];

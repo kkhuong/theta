@@ -1,0 +1,16 @@
+{
+ "about": "Badugi last-round solve and heads-up Play. Only the parts that do not depend on solver rounding are recorded.",
+ "steps": [
+  {"op": "badugi_solve_last_round", "args": {"cards": "As2h3d4c", "iterations": 2}, "only": ["/cards", "/name", "/iterations", "/pot", "/hands", "/bunching", "/strategy/0/action", "/strategy/1/action"]},
+  {"op": "badugi_play_new", "args": {"seed": 1}, "keep": {"s": "/session"}, "only": ["/hand_no", "/street", "/phase", "/pot", "/stacks", "/button", "/human", "/hero", "/bot", "/legal", "/cap", "/bunching", "/bot_kind"]},
+  {"op": "badugi_play_state", "args": {"session": "{s}"}, "only": ["/your_turn", "/actor"]},
+  {"op": "badugi_play_draw", "args": {"session": "{s}", "discard": ""}, "error": true},
+  {"op": "badugi_play_next", "args": {"session": "{s}"}, "error": true},
+  {"op": "badugi_play_review", "args": {"session": "{s}"}, "error": true},
+  {"op": "badugi_play_new", "args": {"seed": 1, "bot": "other"}, "error": true},
+  {"op": "badugi_play_act", "args": {"session": "{s}", "action": "fold"}, "only": ["/phase", "/pot", "/stacks", "/log"]},
+  {"op": "badugi_play_review", "args": {"session": "{s}"}, "only": ["/decisions/0/street", "/decisions/0/cards", "/decisions/0/action", "/decisions/0/source", "/decisions/0/options/0/action", "/decisions/0/options/0/value"]},
+  {"op": "badugi_play_next", "args": {"session": "{s}"}, "only": ["/hand_no", "/button", "/human", "/hero", "/log/0", "/log/3"]},
+  {"op": "badugi_play_state", "args": {"session": 999999}, "error": true}
+ ]
+}

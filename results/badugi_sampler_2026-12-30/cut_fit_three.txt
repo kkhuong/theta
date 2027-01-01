@@ -1,0 +1,113 @@
+=== base ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F base: 3.822233834s nodes 10139 rows 578989
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 3.82s
+
+=== share ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F share: failed after 4.113542458s: the public tree is too large; merge lines or limit bets
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 4.47s
+
+=== sample ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F sample: 7.59246475s nodes 10139 rows 724278
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 7.59s
+
+=== prune ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F prune: 3.848534041s nodes 10139 rows 578989
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 3.85s
+
+=== buckets0 ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F buckets0: 3.385743875s nodes 10139 rows 3322909
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 3.39s
+
+=== buckets1000 ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F buckets1000: 3.937754709s nodes 10139 rows 1577004
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 3.94s
+
+=== near ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F near: 4.455623417s nodes 10139 rows 684640
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 4.46s
+
+=== sensible ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F sensible: refused buckets need the two-choice or neighbouring draw menu
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.00s
+
+=== all ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F all: refused buckets need the two-choice or neighbouring draw menu
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.00s
+
+=== sensible0 ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F sensible0: 3.450015709s nodes 10139 rows 7195115
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 3.45s
+
+=== all0 ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F all0: 6.781941125s nodes 10139 rows 11860514
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 6.78s
+
+=== recall ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F recall: refused suit twins can be tied only on random deals or suit-symmetric ranges from the full deck
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.00s
+
+=== untied ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F untied: 3.707932959s nodes 10139 rows 578989
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 3.71s
+
+=== recall0 ===
+
+running 1 test
+test sampler::tests::cut_fit_three ... F recall0: 4.018960833s nodes 10139 rows 5457206
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 4.02s
+
+DONE

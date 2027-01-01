@@ -1,0 +1,119 @@
+{
+  "case": "badugi_play",
+  "about": "Badugi last-round solve and heads-up Play. Only the parts that do not depend on solver rounding are recorded.",
+  "steps": [
+    {
+      "op": "badugi_solve_last_round",
+      "only": {
+        "/cards": "As2h3d4c",
+        "/name": "pat A234",
+        "/iterations": 2,
+        "/pot": 8.0,
+        "/hands": 270725,
+        "/bunching": "none",
+        "/strategy/0/action": "check",
+        "/strategy/1/action": "bet"
+      }
+    },
+    {
+      "op": "badugi_play_new",
+      "only": {
+        "/hand_no": 1,
+        "/street": "pre-draw",
+        "/phase": "betting",
+        "/pot": 15,
+        "/stacks": [
+          195,
+          190
+        ],
+        "/button": 0,
+        "/human": 0,
+        "/hero": {
+          "cards": "7d3sKs5h",
+          "name": "3-card 7",
+          "size": 3,
+          "live": 11
+        },
+        "/bot": null,
+        "/legal": [
+          "fold",
+          "call",
+          "raise"
+        ],
+        "/cap": false,
+        "/bunching": "none",
+        "/bot_kind": "quick"
+      }
+    },
+    {
+      "op": "badugi_play_state",
+      "only": {
+        "/your_turn": true,
+        "/actor": 0
+      }
+    },
+    {
+      "op": "badugi_play_draw",
+      "error": "not your draw turn"
+    },
+    {
+      "op": "badugi_play_next",
+      "error": "finish this hand first"
+    },
+    {
+      "op": "badugi_play_review",
+      "error": "finish this hand first"
+    },
+    {
+      "op": "badugi_play_new",
+      "error": "unknown bot other: use quick or blueprint"
+    },
+    {
+      "op": "badugi_play_act",
+      "only": {
+        "/phase": "over",
+        "/pot": 0,
+        "/stacks": [
+          195,
+          205
+        ],
+        "/log": [
+          "Hand 1. You have the button.",
+          "You: fold.",
+          "You lose 5."
+        ]
+      }
+    },
+    {
+      "op": "badugi_play_review",
+      "only": {
+        "/decisions/0/street": "pre-draw",
+        "/decisions/0/cards": "7d3sKs5h",
+        "/decisions/0/action": "fold",
+        "/decisions/0/source": "check-down",
+        "/decisions/0/options/0/action": "fold",
+        "/decisions/0/options/0/value": -5.0
+      }
+    },
+    {
+      "op": "badugi_play_next",
+      "only": {
+        "/hand_no": 2,
+        "/button": 1,
+        "/human": 0,
+        "/hero": {
+          "cards": "9h9s6c7h",
+          "name": "3-card 9",
+          "size": 3,
+          "live": 14
+        },
+        "/log/0": "Hand 1. You have the button.",
+        "/log/3": "Hand 2. Bot has the button."
+      }
+    },
+    {
+      "op": "badugi_play_state",
+      "error": "no Badugi Play session 999999"
+    }
+  ]
+}

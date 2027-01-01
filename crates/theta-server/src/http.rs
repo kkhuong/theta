@@ -80,6 +80,7 @@ static ASSETS: &[Asset] = &[
         "app/js/autosizingmodel.js",
         "text/javascript; charset=utf-8"
     ),
+    asset!("app/js/badugitool.js", "text/javascript; charset=utf-8"),
     asset!("app/js/bunchingform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/incentives.js", "text/javascript; charset=utf-8"),
     asset!("app/js/pageadvanced.js", "text/javascript; charset=utf-8"),

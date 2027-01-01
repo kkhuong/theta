@@ -89,6 +89,17 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_why`](#postflop_why) | Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), denial (folds out worse, which before the river had equity), draw (called or raised by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). |
 | [`postflop_ladder`](#postflop_ladder) | Exploit ladder on a solved 2-way postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. |
 | [`postflop_ladders`](#postflop_ladders) | The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one. |
+| [`badugi_hand`](#badugi_hand) | Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). |
+| [`badugi_deal`](#badugi_deal) | Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed. |
+| [`badugi_draw`](#badugi_draw) | Replace named cards of a 4-card Badugi hand. |
+| [`badugi_showdown`](#badugi_showdown) | Compare two 4-card Badugi hands. |
+| [`badugi_solve_last_round`](#badugi_solve_last_round) | Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. |
+| [`badugi_play_new`](#badugi_play_new) | Start heads-up Badugi Play vs a bot. |
+| [`badugi_play_act`](#badugi_play_act) | Heads-up Badugi Play: fold, check, call, bet or raise. |
+| [`badugi_play_draw`](#badugi_play_draw) | Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. |
+| [`badugi_play_next`](#badugi_play_next) | Heads-up Badugi Play: deal the next hand once this one is over. |
+| [`badugi_play_review`](#badugi_play_review) | Heads-up Badugi Play: review your decisions in the hand just finished. |
+| [`badugi_play_state`](#badugi_play_state) | Heads-up Badugi Play: the current table, without acting. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -2527,6 +2538,136 @@ The exploit ladders of an open postflop spot (postflop_ladder; saved in its .the
 | `format` | "json" \| "csv" |  | `"json"` | With index: the export's format (the text of the reply; file writes it). |
 | `file` | string |  |  | With index: write the export to this file. |
 | `remove` | boolean |  | `false` | With index: forget the ladder (its step trees stay on disk). |
+
+
+## badugi_hand
+
+Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). Returns the Badugi size, name, live cards and a strength key (larger is better).
+
+`theta --json call badugi_hand '{..}'` · `POST /api/badugi_hand` · MCP tool `badugi_hand`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3d4c". |
+
+
+## badugi_deal
+
+Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed.
+
+`theta --json call badugi_deal '{..}'` · `POST /api/badugi_deal` · MCP tool `badugi_deal`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seed` | integer | yes |  | Shuffle seed. The same seed always deals the same cards. |
+| `hands` | integer |  | `1` | 1 or 2 hands. |
+
+
+## badugi_draw
+
+Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, shuffled with seed. An empty discard stands pat.
+
+`theta --json call badugi_draw '{..}'` · `POST /api/badugi_draw` · MCP tool `badugi_draw`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3dKc". |
+| `discard` | string | yes |  | Cards to throw, e.g. "Kc". Empty stands pat. |
+| `seed` | integer | yes |  | Shuffle seed for the remaining deck. |
+
+
+## badugi_showdown
+
+Compare two 4-card Badugi hands. Returns 1 if hero wins, -1 if villain wins, 0 on a split. The hands must not share a card.
+
+`theta --json call badugi_showdown '{..}'` · `POST /api/badugi_showdown` · MCP tool `badugi_showdown`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `hero` | string | yes |  | Hero's four cards. |
+| `villain` | string | yes |  | Villain's four cards. |
+
+
+## badugi_solve_last_round
+
+Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. Pot 8, bet 2, stacks 20. Both ranges are the hands reached after three draws from a random deal with no betting. Returns the average strategy of one hand at the first action, exploitability in chips, and bunching: none.
+
+`theta --json call badugi_solve_last_round '{..}'` · `POST /api/badugi_solve_last_round` · MCP tool `badugi_solve_last_round`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3d4c". |
+| `iterations` | integer |  | `40` | CFR iterations, 1 to 500. More is slower and tighter. |
+| `cap` | boolean |  | `true` | Raise cap of one bet and four raises. Heads-up Play turns the cap off. |
+
+
+## badugi_play_new
+
+Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot "blueprint" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.
+
+`theta --json call badugi_play_new '{..}'` · `POST /api/badugi_play_new` · MCP tool `badugi_play_new`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seed` | integer | yes |  | Deal seed. |
+| `bot` | "quick" \| "blueprint" |  | `"quick"` | quick: one solve per betting round. blueprint: a sampled full-hand solve at 200 chips with 200 strength buckets and two draw choices per hand, then an exact last round. The first use trains it in the background for several minutes and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+
+
+## badugi_play_act
+
+Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.
+
+`theta --json call badugi_play_act '{..}'` · `POST /api/badugi_play_act` · MCP tool `badugi_play_act`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+| `action` | string | yes |  | fold, check, call, bet or raise. |
+
+
+## badugi_play_draw
+
+Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.
+
+`theta --json call badugi_play_draw '{..}'` · `POST /api/badugi_play_draw` · MCP tool `badugi_play_draw`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  |  |
+| `discard` | string | yes |  | Cards to throw, e.g. "KcQh". Empty stands pat. |
+
+
+## badugi_play_next
+
+Heads-up Badugi Play: deal the next hand once this one is over. The button moves.
+
+`theta --json call badugi_play_next '{..}'` · `POST /api/badugi_play_next` · MCP tool `badugi_play_next`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  |  |
+
+
+## badugi_play_review
+
+Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint (sampled, with its error), check-down (approximate) or none.
+
+`theta --json call badugi_play_review '{..}'` · `POST /api/badugi_play_review` · MCP tool `badugi_play_review`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  |  |
+
+
+## badugi_play_state
+
+Heads-up Badugi Play: the current table, without acting.
+
+`theta --json call badugi_play_state '{..}'` · `POST /api/badugi_play_state` · MCP tool `badugi_play_state`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  |  |
 
 
 ## play_new
