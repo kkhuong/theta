@@ -595,17 +595,7 @@ pub fn path() -> Option<PathBuf> {
     if let Some(p) = env::TUNING_FILE.get() {
         return Some(p);
     }
-    let home = || std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-    let dir = if cfg!(target_os = "macos") {
-        home()?.join("Library/Application Support/theta")
-    } else if cfg!(windows) {
-        PathBuf::from(std::env::var_os("APPDATA")?).join("theta")
-    } else if let Some(x) = std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()) {
-        PathBuf::from(x).join("theta")
-    } else {
-        home()?.join(".config/theta")
-    };
-    Some(dir.join("tuning.json"))
+    Some(crate::cache::config_dir()?.join("tuning.json"))
 }
 
 /// `THETA_TUNE=off` (or 0, false, no).

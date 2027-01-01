@@ -43,13 +43,29 @@ pub struct Ship<'a> {
     pub public_key: &'a str,
 }
 
-/// `~/.theta-release`, or `THETA_RELEASE_DIR`.
-pub fn release_dir() -> PathBuf {
-    if let Some(dir) = theta_runtime::environment::RELEASE_DIR.get() {
-        return dir;
+/// `~/.theta-release`, or `THETA_RELEASE_DIR`. Without a home folder there is none: it was made wherever the program was started.
+pub fn release_dir() -> Result<PathBuf, Error> {
+    match theta_runtime::environment::RELEASE_DIR.get() {
+        Some(dir) => Ok(dir),
+        None => Ok(theta_runtime::cache::home().ok_or("no home directory: set THETA_RELEASE_DIR")?.join(".theta-release")),
     }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
-    home.join(".theta-release")
+}
+
+#[cfg(test)]
+mod release_dir_tests {
+    /// (A process of its own: the variable is the whole program's.)
+    #[test]
+    fn an_empty_home_is_no_place_for_a_release() {
+        if std::env::var_os("THETA_TEST_EMPTY_HOME").is_some() {
+            assert!(super::release_dir().is_err(), "{:?}", super::release_dir());
+            return;
+        }
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "release::release_dir_tests::an_empty_home_is_no_place_for_a_release"])
+            .env("THETA_TEST_EMPTY_HOME", "1").env("HOME", "").env_remove("USERPROFILE").env_remove("THETA_RELEASE_DIR")
+            .output().unwrap();
+        assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+    }
 }
 
 /// Runs a command of the checks with its output on the terminal.
