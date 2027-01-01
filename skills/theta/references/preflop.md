@@ -24,7 +24,9 @@ theta call load '{"path": "jam.theta", "nodes": {"open": ["F, F, F"], "depth": 1
   so read them from the answer first: `"open": [""], "depth": 1` shows the first decision and the ones after it. The first decision is always shown too: read the last.
 - Solve once with `save`, then read other decisions with `load`; it takes no time.
 - **Say why**: the answer to "jam?" lies in who calls. Read the callers too: `"open": ["F, F, F, R240000"]`, with `depth` 1 for the player after.
-- **One hand.** `ev` has 169 numbers, each hand's gain over the first action, which is the fold, and no names. This finds a hand's place by its name:
+  A close jam hangs on how wide they really call: lock a tighter and a wider call ("Satellites" below has the form) and say at which one the answer turns.
+- **One hand.** `ev` has 169 numbers, each hand's gain over the first action, which is the fold, and no names. This finds a hand's place by its name
+  (in the last decision of the answer, so keep `depth` 0):
 
 ```sh
 cat > hand.jq <<'JQ'
@@ -35,6 +37,7 @@ JQ
 jq -c --arg hand A5o -f hand.jq jam-answer.json
 ```
 
+- "BB ante" alone: `bb_blind_first` or `bb_ante_first` differ only when the big blind can't pay both. Take either, unless that stack is that short; then ask.
 - Run it again with `"equity": {"model": "chip_ev"}` to show what ICM changes.
 - At 10 to 15bb a small raise may be better than the jam; this way does not compare them. Say so.
 - "I'm in the big blind, he jammed": open the line that leads there, `"F, R240000, F, F"`. Answer with the calling range and the hand's EV over folding.
@@ -104,8 +107,10 @@ jq -n '{stacks: [3000, 1500, 4500], big_blind: 100, small_blind: 50, ante: 100, 
 theta --json call nash @bounty.json | jq -c --arg hand K9s -f hand.jq
 ```
 
-Check it by the price: what you are paid at once counts as chips you win, so a call needs call / (pot after the call + bounty paid at once) equity. Solve it once without the bounty to show how
-much wider it makes the call; if that changes nothing, something is wrong. You win only the bounty of a player you cover.
+Check it by the price. A chip is worth more than a chip here, as it also wins later bounties: V = (prizes + all bounties) ÷ prizes, 2 when the buy-in is split in halves. A call needs
+V × call / (V × pot after the call + bounty paid at once). Here the call is 1,400, the pot after it 3,100 and 2,500 are paid at once: 2,800 / 8,700 = 32 % (45 % without the bounty).
+The EVs count prizes and bounties together, so divide them by V before you call them big blinds. Solve it once without the bounty too, to show how much wider it makes the call; if that changes nothing,
+something is wrong. You win only the bounty of a player you cover. Folded players can be left out here as well.
 
 ## Opening ranges and range charts
 

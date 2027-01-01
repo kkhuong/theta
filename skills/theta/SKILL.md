@@ -67,7 +67,8 @@ three players, up to a minute with a full table), tell the player time and memor
 they already said to go ahead. A busy computer takes twice the estimate. Offer the cheaper form beside it: fewer bet sizes, a later street, a looser accuracy.
 
 Arithmetic needs no solve. With pot P before the bet and bet B: a call needs B / (P + 2B) equity, and a bluff with no equity needs folds
-B / (P + B) of the time and earns f × P − (1 − f) × B when they fold f of the time. Under ICM the price is higher: [preflop.md](references/preflop.md).
+B / (P + B) of the time and earns f × P − (1 − f) × B when they fold f of the time. Compare that with what checking earns: a hand that
+sometimes wins unimproved has more to lose. Under ICM the price is higher: [preflop.md](references/preflop.md).
 
 ```sh
 theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
