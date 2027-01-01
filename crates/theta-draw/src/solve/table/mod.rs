@@ -31,9 +31,9 @@ mod trainer;
 mod view;
 
 #[cfg(feature = "gpu-cubecl")]
-pub(super) use card::{card_gaps, worth_all};
+pub use card::CardGrade;
 #[cfg(feature = "gpu-cubecl")]
-pub use card::{Apart, CardGap};
+pub(super) use card::{card_grades, card_steps, worth_all};
 pub(super) use duel::{solve, worth};
 pub(super) use rest::{loss, Place};
 pub(super) use spec::{after, bets};

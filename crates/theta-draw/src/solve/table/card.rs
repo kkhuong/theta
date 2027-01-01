@@ -20,6 +20,7 @@ use super::rest::Place;
 use super::spec::TableSpec;
 use cubecl::prelude::*;
 use theta_runtime::cubecl_device::{device, no_panic, CubeBuf};
+use theta_runtime::error::Error;
 use theta_runtime::gpu_fault::DeviceError;
 
 /// Decisions of a round at most, and choices of one.
@@ -543,6 +544,7 @@ struct Tables {
 struct Batch {
     client: Client,
     buckets: u32,
+    shapes: Vec<Shapes>,
     tables: Tables,
     /// After draw 2 and after draw 3.
     rounds: [Round; 2],
@@ -577,8 +579,17 @@ fn group() -> CubeDim {
     CubeDim::new_1d(GROUP)
 }
 
+/// A decision of a spot, and the first of its rows on the card.
+struct Decision {
+    duel: usize,
+    node: usize,
+    row: usize,
+}
+
 /// The nodes of a [`Duel`] by shape: the rounds as lists of their nodes, parents first, and the draws.
 struct Shapes {
+    /// Of every node.
+    choices: Vec<usize>,
     rounds: [Vec<Vec<usize>>; 2],
     draws: [Vec<usize>; 2],
 }
@@ -607,6 +618,7 @@ impl Shapes {
         let second = ways(&first);
         let last = ways(&second).into_iter().map(round).collect();
         Shapes {
+            choices: duel.nodes.iter().map(|n| n.choices).collect(),
             rounds: [vec![top], last],
             draws: [first, second],
         }
@@ -737,7 +749,7 @@ impl Tables {
 
 impl Batch {
     /// Room on the card for `duels`, at least one. Only what they pay may differ, as the card knows one tree.
-    fn new(duels: &[Duel]) -> Result<Batch, String> {
+    fn new(duels: &[Duel]) -> Result<Batch, Error> {
         if !duels[1..].iter().all(|d| duels[0].goes_like(d)) {
             return Err("spots whose betting does not go alike".into());
         }
@@ -768,6 +780,7 @@ impl Batch {
             first: duels[0].nodes[shapes[0].draws[0][0]].actor,
             passes: 0,
             draws,
+            shapes,
             client,
         })
     }
@@ -975,6 +988,72 @@ impl Batch {
         self.up(0, player, walk, fade);
     }
 
+    /// Where the card keeps what it knows of every decision, by the part it is in: the two rounds and the two draws.
+    fn decisions(&self) -> [(&Known, Vec<Decision>); 4] {
+        let every = || self.shapes.iter().enumerate();
+        let round = |r: usize| {
+            let rounds = every().flat_map(|(s, x)| x.rounds[r].iter().map(move |round| (s, round)));
+            let of = |(at, (duel, round)): (usize, (usize, &Vec<usize>))| {
+                let first = at * round.len();
+                let one = |(i, &node)| Decision {
+                    duel,
+                    node,
+                    row: (first + i) * CHOICES,
+                };
+                round.iter().enumerate().map(one).collect::<Vec<_>>()
+            };
+            (
+                &self.rounds[r].known,
+                rounds.enumerate().flat_map(of).collect(),
+            )
+        };
+        let draw = |d: usize| {
+            let nodes = every().flat_map(|(s, x)| x.draws[d].iter().map(move |&node| (s, node)));
+            let of = |(at, (duel, node))| Decision {
+                duel,
+                node,
+                row: at * 2,
+            };
+            (&self.draws[d].known, nodes.enumerate().map(of).collect())
+        };
+        [round(0), round(1), draw(0), draw(1)]
+    }
+
+    /// The card then knows what `duels` do.
+    fn put(&mut self, duels: &[Duel]) {
+        let k = self.buckets as usize;
+        let parts = self.decisions().map(|(known, all)| {
+            let [mut regrets, mut sums] = [0, 1].map(|_| vec![0f32; known.regrets.len()]);
+            for at in all {
+                let known = duels[at.duel].nodes[at.node].known();
+                let cells = at.row * k..at.row * k + known.sums.len();
+                regrets[cells.clone()].copy_from_slice(&known.regrets);
+                sums[cells].copy_from_slice(&known.sums);
+            }
+            Known {
+                regrets: floats(&self.client, &regrets),
+                sums: floats(&self.client, &sums),
+            }
+        });
+        let [one, two, first, second] = parts;
+        (self.rounds[0].known, self.rounds[1].known) = (one, two);
+        (self.draws[0].known, self.draws[1].known) = (first, second);
+    }
+
+    /// Shows what the card knows of each decision: regrets and sums, a row of buckets a choice.
+    fn take(&self, mut show: impl FnMut(&Decision, [&[f32]; 2])) -> Result<(), DeviceError> {
+        let k = self.buckets as usize;
+        for (known, all) in self.decisions() {
+            let [regrets, sums] = [&known.regrets, &known.sums].map(|x| x.read_f32(&self.client));
+            let (regrets, sums) = (regrets?, sums?);
+            for at in all {
+                let cells = at.row * k..(at.row + self.shapes[at.duel].choices[at.node]) * k;
+                show(&at, [&regrets[cells.clone()], &sums[cells]]);
+            }
+        }
+        Ok(())
+    }
+
     /// Both players learn once.
     fn pass(&mut self) {
         self.passes += 1;
@@ -996,20 +1075,20 @@ fn row(all: &[f32], s: usize, buckets: usize) -> &[f32] {
     &all[s * buckets..(s + 1) * buckets]
 }
 
-fn laid_out(spec: &TableSpec, spots: &[&Place]) -> Result<Vec<Duel>, String> {
+fn laid_out(spec: &TableSpec, spots: &[&Place]) -> Result<Vec<Duel>, Error> {
     let duels: Result<_, _> = spots.iter().map(|at| Duel::new(spec, at)).collect();
-    duels.map_err(|e| e.to_string())
+    duels.map_err(Error::from_cause)
 }
 
 /// What the average strategy of each spot and the best answer to it are worth, after `passes` passes.
-fn learned(duels: &[Duel], passes: u32) -> Result<[[Vec<f32>; 2]; 2], String> {
+fn learned(duels: &[Duel], passes: u32) -> Result<[[Vec<f32>; 2]; 2], Error> {
     // A card that runs out of memory may panic, and who waits for lessons would wait for ever.
     let solved = no_panic(|| {
-        let mut batch = Batch::new(duels).map_err(DeviceError::Other)?;
+        let mut batch = Batch::new(duels).map_err(DeviceError::from)?;
         (0..passes).for_each(|_| batch.pass());
         Ok([batch.worth(AVERAGE)?, batch.worth(BEST)?])
     });
-    solved.map_err(String::from)
+    solved.map_err(Error::from)
 }
 
 /// [`super::duel::worth`] of many spots of one game at once, after `passes` passes: what each is worth to every bucket of its
@@ -1018,7 +1097,7 @@ pub(in crate::solve) fn worth_all(
     spec: &TableSpec,
     spots: &[&Place],
     passes: u32,
-) -> Result<Vec<([Vec<f32>; 2], f64)>, String> {
+) -> Result<Vec<([Vec<f32>; 2], f64)>, Error> {
     let duels = laid_out(spec, spots)?;
     let [played, best] = learned(&duels, passes)?;
     let solved = duels.iter().zip(spots).enumerate().map(|(s, (duel, at))| {
@@ -1030,80 +1109,99 @@ pub(in crate::solve) fn worth_all(
     Ok(solved.collect())
 }
 
-/// How far two solves of one spot are from each other, in pots: for the hands held, and in the worst bucket.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Apart {
-    pub held: f32,
-    pub worst: f32,
-}
-
-/// The card against the processor, and the processor against itself when its ranges change by a millionth. What is equal
-/// but for rounding can be far apart in both, where a hand has two ways equally good.
+/// The card's answer to a spot, looked at by the processor.
 #[derive(Clone, Copy, Debug)]
-pub struct CardGap {
-    pub card: Apart,
-    pub nudged: Apart,
+pub struct CardGrade {
+    /// What a perfect opponent wins of the pot against the card's average strategy.
+    pub off: f64,
+    /// By how many pots the card is wrong, in the worst bucket, about what its own strategy is worth.
+    pub misread: f32,
 }
 
-impl CardGap {
-    /// Further off than `least` and ten times as far as the processor is from itself: no rounding does that.
-    pub fn is_wrong(&self, least: f32) -> bool {
-        self.card.worst.is_nan() || self.card.worst > least.max(10.0 * self.nudged.worst)
-    }
-}
-
-/// How far the card is from the processor in each spot after `passes` passes of both, for the average strategy and for the
-/// best answer to it.
-pub(in crate::solve) fn card_gaps(
+/// `passes` passes of the processor, each half of them done by the card too, from what the processor knew before it: the
+/// most they differ afterwards in anything either learned, in pots, spot by spot. Rounding cannot add up here, as it
+/// does where each goes its own way: two ways equally good are then told apart by the last digit, and all after differs.
+pub(in crate::solve) fn card_steps(
     spec: &TableSpec,
     spots: &[&Place],
     passes: u32,
-) -> Result<Vec<CardGap>, String> {
-    let duels = laid_out(spec, spots)?;
-    let card = learned(&duels, passes)?;
-    let one = |(s, (duel, at)): (usize, (&Duel, &&Place))| -> Result<CardGap, String> {
-        // The card walks every way, and so must the processor to know the same.
-        let solve = |nudge: f32| -> Result<[[Vec<f32>; 2]; 2], String> {
-            let mut d = Duel::new(spec, at).map_err(|e| e.to_string())?;
-            d.skips = -1.0;
-            for (i, x) in d.ranges.iter_mut().flatten().enumerate() {
-                *x *= 1.0 + nudge * (i * 7919 % 13) as f32;
-            }
-            (1..=passes).for_each(|pass| d.pass(pass));
-            Ok([d.worth(false), d.worth(true)])
-        };
-        let met = [1, 0].map(|other: usize| duel.buckets.clear(&duel.ranges[other]));
-        let pot = at.hand.pot() as f32;
-        let apart = |a: &dyn Fn(usize, usize) -> Vec<f32>, b: &[[Vec<f32>; 2]; 2]| {
-            let mut out = Apart::default();
-            for (walk, p) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
-                let far = a(walk, p).into_iter().zip(&b[walk][p]).zip(&met[p]);
-                let far: Vec<f32> = far.map(|((x, y), m)| (x - y).abs() / m / pot).collect();
-                let held = far.iter().zip(&duel.ranges[p]).map(|(x, r)| x * r).sum();
-                out.held = out.held.max(held);
-                // What is no number must not pass for none.
-                for x in far {
-                    out.worst = if x.is_nan() {
+) -> Result<Vec<f32>, Error> {
+    let duels = walked_whole(spec, spots)?;
+    let most = no_panic(|| {
+        let mut batch = Batch::new(&duels).map_err(DeviceError::from)?;
+        let mut most = vec![0f32; duels.len()];
+        for (pass, p) in (1..=passes).flat_map(|pass| [(pass, 0), (pass, 1)]) {
+            batch.put(&duels);
+            batch.walk(p, LEARN, fade(pass));
+            duels.iter().for_each(|d| d.learn(p, pass));
+            batch.take(|at, [regrets, sums]| {
+                let known = duels[at.duel].nodes[at.node].known();
+                let all = known.regrets.iter().zip(regrets);
+                for (x, y) in all.chain(known.sums.iter().zip(sums)) {
+                    let far = (x - y).abs();
+                    // What is no number must not pass for none.
+                    let most = &mut most[at.duel];
+                    *most = if far.is_nan() {
                         f32::INFINITY
                     } else {
-                        out.worst.max(x)
+                        most.max(far)
                     };
                 }
+            })?;
+        }
+        Ok(most)
+    });
+    let in_pots = |(far, at): (f32, &&Place)| far / at.hand.pot() as f32;
+    Ok(most?.into_iter().zip(spots).map(in_pots).collect())
+}
+
+/// What the processor finds in the card's strategies after `passes` passes.
+pub(in crate::solve) fn card_grades(
+    spec: &TableSpec,
+    spots: &[&Place],
+    passes: u32,
+) -> Result<Vec<CardGrade>, Error> {
+    let duels = walked_whole(spec, spots)?;
+    let claimed = no_panic(|| {
+        let mut batch = Batch::new(&duels).map_err(DeviceError::from)?;
+        (0..passes).for_each(|_| batch.pass());
+        batch.take(|at, [regrets, sums]| {
+            let mut known = duels[at.duel].nodes[at.node].known();
+            known.regrets.copy_from_slice(regrets);
+            known.sums.copy_from_slice(sums);
+        })?;
+        batch.worth(AVERAGE)
+    });
+    let claimed = claimed?;
+    let grade = |(s, (duel, at)): (usize, (&Duel, &&Place))| {
+        let pot = at.hand.pot() as f32;
+        let (played, best) = (duel.worth(false), duel.worth(true));
+        let mut misread = 0f32;
+        for p in 0..2 {
+            let met = duel.buckets.clear(&duel.ranges[1 - p]);
+            let said = row(&claimed[p], s, met.len());
+            for ((x, y), m) in said.iter().zip(&played[p]).zip(met) {
+                let far = (x - y).abs() / m / pot;
+                misread = if far.is_nan() {
+                    f32::INFINITY
+                } else {
+                    misread.max(far)
+                };
             }
-            out
-        };
-        let (plain, up, down) = (solve(0.0)?, solve(1e-7)?, solve(-1e-7)?);
-        let of_card = |w: usize, p: usize| row(&card[w][p], s, met[p].len()).to_vec();
-        let [up, down] = [up, down].map(|x| apart(&|w, p| x[w][p].clone(), &plain));
-        Ok(CardGap {
-            card: apart(&of_card, &plain),
-            nudged: Apart {
-                held: up.held.max(down.held),
-                worst: up.worst.max(down.worst),
-            },
-        })
+        }
+        CardGrade {
+            off: duel.loss_by(&played, &best) / f64::from(pot),
+            misread,
+        }
     };
-    duels.iter().zip(spots).enumerate().map(one).collect()
+    Ok(duels.iter().zip(spots).enumerate().map(grade).collect())
+}
+
+/// Spots whose every way the processor walks, as the card does.
+fn walked_whole(spec: &TableSpec, spots: &[&Place]) -> Result<Vec<Duel>, Error> {
+    let mut duels = laid_out(spec, spots)?;
+    duels.iter_mut().for_each(|d| d.skips = -1.0);
+    Ok(duels)
 }
 
 #[cfg(test)]
@@ -1172,6 +1270,78 @@ mod tests {
         (spec.clone(), spots)
     }
 
+    /// How far two solves of one spot are from each other, in pots: for the hands held, and in the worst bucket.
+    #[derive(Clone, Copy, Debug, Default)]
+    struct Apart {
+        held: f32,
+        worst: f32,
+    }
+
+    /// The card against the processor, and the processor against itself when its ranges change by a millionth. What is equal
+    /// but for rounding can be far apart in both, where a hand has two ways equally good.
+    #[derive(Clone, Copy, Debug)]
+    struct CardGap {
+        card: Apart,
+        nudged: Apart,
+    }
+
+    impl CardGap {
+        /// Further off than `least` and ten times as far as the processor is from itself: no rounding does that.
+        fn is_wrong(&self, least: f32) -> bool {
+            self.card.worst.is_nan() || self.card.worst > least.max(10.0 * self.nudged.worst)
+        }
+    }
+
+    /// How far the card is from the processor in each spot after `passes` passes of both, for the average strategy and for the
+    /// best answer to it.
+    fn card_gaps(spec: &TableSpec, spots: &[&Place], passes: u32) -> Result<Vec<CardGap>, Error> {
+        let duels = laid_out(spec, spots)?;
+        let card = learned(&duels, passes)?;
+        let one = |(s, (duel, at)): (usize, (&Duel, &&Place))| -> Result<CardGap, Error> {
+            // The card walks every way, and so must the processor to know the same.
+            let solve = |nudge: f32| -> Result<[[Vec<f32>; 2]; 2], Error> {
+                let mut d = Duel::new(spec, at).map_err(Error::from_cause)?;
+                d.skips = -1.0;
+                for (i, x) in d.ranges.iter_mut().flatten().enumerate() {
+                    *x *= 1.0 + nudge * (i * 7919 % 13) as f32;
+                }
+                (1..=passes).for_each(|pass| d.pass(pass));
+                Ok([d.worth(false), d.worth(true)])
+            };
+            let met = [1, 0].map(|other: usize| duel.buckets.clear(&duel.ranges[other]));
+            let pot = at.hand.pot() as f32;
+            let apart = |a: &dyn Fn(usize, usize) -> Vec<f32>, b: &[[Vec<f32>; 2]; 2]| {
+                let mut out = Apart::default();
+                for (walk, p) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                    let far = a(walk, p).into_iter().zip(&b[walk][p]).zip(&met[p]);
+                    let far: Vec<f32> = far.map(|((x, y), m)| (x - y).abs() / m / pot).collect();
+                    let held = far.iter().zip(&duel.ranges[p]).map(|(x, r)| x * r).sum();
+                    out.held = out.held.max(held);
+                    // What is no number must not pass for none.
+                    for x in far {
+                        out.worst = if x.is_nan() {
+                            f32::INFINITY
+                        } else {
+                            out.worst.max(x)
+                        };
+                    }
+                }
+                out
+            };
+            let (plain, up, down) = (solve(0.0)?, solve(1e-7)?, solve(-1e-7)?);
+            let of_card = |w: usize, p: usize| row(&card[w][p], s, met[p].len()).to_vec();
+            let [up, down] = [up, down].map(|x| apart(&|w, p| x[w][p].clone(), &plain));
+            Ok(CardGap {
+                card: apart(&of_card, &plain),
+                nudged: Apart {
+                    held: up.held.max(down.held),
+                    worst: up.worst.max(down.worst),
+                },
+            })
+        };
+        duels.iter().zip(spots).enumerate().map(one).collect()
+    }
+
     fn no_card() -> bool {
         let Err(e) = device() else {
             return false;
@@ -1195,13 +1365,27 @@ mod tests {
     }
 
     #[test]
+    fn a_step_of_the_card_is_a_step_of_the_processor() {
+        if no_card() {
+            return;
+        }
+        let (spec, spots) = spots();
+        for far in card_steps(&spec, &spots.iter().collect::<Vec<_>>(), 12).unwrap() {
+            assert!(far < 1e-5, "{far} of the pot");
+        }
+    }
+
+    #[test]
     fn a_batch_is_solved_well() {
         if no_card() {
             return;
         }
         let (spec, spots) = spots();
-        for (_, off) in worth_all(&spec, &spots.iter().collect::<Vec<_>>(), 60).unwrap() {
-            assert!(off < 0.012, "{off} of the pot from solved");
+        let spots: Vec<&Place> = spots.iter().collect();
+        let claimed = worth_all(&spec, &spots, 60).unwrap();
+        for (grade, (_, off)) in card_grades(&spec, &spots, 60).unwrap().iter().zip(claimed) {
+            assert!(grade.off < 0.012 && grade.misread < 1e-4, "{grade:?}");
+            assert!((grade.off - off).abs() < 1e-4, "{grade:?}, not {off}");
         }
     }
 

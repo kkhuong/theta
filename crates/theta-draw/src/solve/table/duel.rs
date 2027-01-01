@@ -11,7 +11,7 @@ use super::spec::{after, bets, Detail, Pots, TableSpec};
 use super::strategy::{normalise, TableStrategy};
 use super::view::View;
 use crate::rules::{side_pots, Hand};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use theta_runtime::resources::threads;
 
 /// Every bucket is held at least this much of the time. An average strategy counts only what a player brings, so without it
@@ -40,8 +40,14 @@ pub(super) struct Node {
     /// A way for each bet, or for each number of cards.
     pub ways: Vec<Way>,
     /// Bets, or standing pat and drawing.
-    choices: usize,
-    pub learned: Mutex<Learned>,
+    pub choices: usize,
+    learned: Mutex<Learned>,
+}
+
+impl Node {
+    pub fn known(&self) -> MutexGuard<'_, Learned> {
+        self.learned.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 /// One row of buckets a choice.
@@ -185,9 +191,12 @@ impl Duel {
 
     /// Both players learn once.
     pub fn pass(&self, pass: u32) {
-        for p in 0..2 {
-            self.walk(0, p, &self.ranges[1 - p], Walk::Learn(fade(pass)));
-        }
+        (0..2).for_each(|p| self.learn(p, pass));
+    }
+
+    /// Player `p` learns, which is half a pass.
+    pub fn learn(&self, p: usize, pass: u32) {
+        self.walk(0, p, &self.ranges[1 - p], Walk::Learn(fade(pass)));
     }
 
     /// What the average strategy is worth to every bucket of each player, or what each wins at `best` from the other's.
@@ -249,7 +258,7 @@ impl Duel {
 
     /// How often every bucket takes each choice at `node`.
     fn policy(&self, node: &Node, walk: Walk) -> Vec<f32> {
-        let learned = node.learned.lock().unwrap_or_else(|e| e.into_inner());
+        let learned = node.known();
         let mut out: Vec<f32> = match walk {
             Walk::Learn(_) => learned.regrets.iter().map(|x| x.max(0.0)).collect(),
             _ => learned.sums.clone(),
@@ -348,7 +357,7 @@ impl Duel {
             }
         }
         if let Walk::Learn([.., average]) = walk {
-            let mut learned = node.learned.lock().unwrap_or_else(|e| e.into_inner());
+            let mut learned = node.known();
             let sums = learned.sums.iter_mut().zip(&took);
             sums.for_each(|(s, x)| *s = *s * average + x);
         }
@@ -388,7 +397,7 @@ impl Duel {
                     *v = if can(c, i) { *v - all } else { 0.0 };
                 }
             }
-            let mut learned = node.learned.lock().unwrap_or_else(|e| e.into_inner());
+            let mut learned = node.known();
             for (r, v) in learned.regrets.iter_mut().zip(&v) {
                 *r = *r * if *r > 0.0 { gains } else { losses } + v;
             }
@@ -437,7 +446,7 @@ impl Duel {
             .nodes
             .iter()
             .map(|n| {
-                let learned = n.learned.lock().unwrap_or_else(|e| e.into_inner());
+                let learned = n.known();
                 (n.view, learned.sums.iter().map(|&x| f64::from(x)).collect())
             })
             .collect();

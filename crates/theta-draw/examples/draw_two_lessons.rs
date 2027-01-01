@@ -21,6 +21,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use theta_draw::hands::draw_value::Rng;
 use theta_draw::solve::lessons::{question, tables, Lesson, Question};
+#[cfg(feature = "gpu-cubecl")]
+use theta_draw::solve::table::CardGrade;
 use theta_draw::solve::table::{TableSpec, TableStrategy};
 use theta_runtime::resources;
 
@@ -30,10 +32,9 @@ const ON_CARD: (u32, usize) = (200, 128);
 const TARGET: f64 = 0.002;
 /// A lesson this far from solved, as a share of the pot, says that something is wrong.
 const FAR: f32 = 0.05;
-/// `check`: passes, spots, and by what share of the pot one bucket of a spot may always differ. A mistake shows in the first,
-/// before rounding grows, and the second says what a lesson is worth.
+/// `check`: how many spots, how many at once, and for how many passes each step of the card is compared.
 #[cfg(feature = "gpu-cubecl")]
-const CHECKS: [(u32, usize, f32); 2] = [(8, 128, 0.0005), (ON_CARD.0, 16, 0.02)];
+const CHECKED: (usize, usize, u32) = (128, 16, 20);
 
 #[derive(Clone, Copy, PartialEq)]
 enum How {
@@ -82,37 +83,43 @@ fn on_card(s: &TableStrategy, spots: &[Question]) -> Result<Vec<Lesson>, Failure
 
 #[cfg(feature = "gpu-cubecl")]
 fn check(s: &TableStrategy, seed: u64) -> Result<(), Failure> {
-    use theta_draw::solve::{lessons::gaps_on_card, table::CardGap};
-    let mut rng = Rng::new(seed);
-    for (passes, many, limit) in CHECKS {
+    let (begun, mut rng) = (Instant::now(), Rng::new(seed));
+    let (many, at_once, steps) = CHECKED;
+    let mut found = Vec::new();
+    while found.len() < many {
         let mut spots = Vec::new();
-        while spots.len() < many {
+        while spots.len() < at_once {
             spots.extend(question(s, &mut rng)?);
         }
-        let begun = Instant::now();
-        let gaps = gaps_on_card(s, &spots, passes)?;
-        let mean = |of: &dyn Fn(&CardGap) -> f32| {
-            100.0 * gaps.iter().map(of).sum::<f32>() / gaps.len() as f32
-        };
-        println!(
-            "{many} spots after {passes} passes, % of the pot: the card is {:.4} from the processor for hands held, {:.4} in \
-             the worst bucket; the processor nudged by a millionth {:.4} and {:.4} from itself ({:.0} s)",
-            mean(&|g| g.card.held),
-            mean(&|g| g.card.worst),
-            mean(&|g| g.nudged.held),
-            mean(&|g| g.nudged.worst),
-            begun.elapsed().as_secs_f64()
-        );
-        let wrong: Vec<_> = gaps
-            .iter()
-            .enumerate()
-            .filter(|g| g.1.is_wrong(limit))
-            .collect();
-        if !wrong.is_empty() {
-            return Err(format!("the card is wrong in {} spots: {wrong:?}", wrong.len()).into());
-        }
+        found.extend(theta_draw::solve::lessons::check_card(
+            s, &spots, steps, ON_CARD.0,
+        )?);
     }
-    Ok(())
+    let mean =
+        |of: &dyn Fn(&(f32, CardGrade)) -> f64| found.iter().map(of).sum::<f64>() / many as f64;
+    let most = |of: &dyn Fn(&(f32, CardGrade)) -> f64| found.iter().map(of).fold(0.0, f64::max);
+    let (step, off, misread) = (
+        most(&|x| x.0.into()),
+        most(&|x| x.1.off),
+        most(&|x| x.1.misread.into()),
+    );
+    println!(
+        "{many} spots, % of the pot: a step of the card is at most {:.5} from the processor's; after {} passes a perfect \
+         opponent wins {:.3}, at most {:.3}; the card is at most {:.5} wrong about its own strategy ({:.0} s)",
+        100.0 * step,
+        ON_CARD.0,
+        100.0 * mean(&|x| x.1.off),
+        100.0 * off,
+        100.0 * misread,
+        begun.elapsed().as_secs_f64()
+    );
+    let right =
+        step < 1e-4 && off < 0.01 && misread < 1e-3 && found.iter().all(|x| x.1.off.is_finite());
+    if right {
+        Ok(())
+    } else {
+        Err(format!("the card is wrong: {found:?}").into())
+    }
 }
 
 #[cfg(not(feature = "gpu-cubecl"))]

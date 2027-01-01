@@ -9,13 +9,15 @@ use super::hand_buckets::{buckets_with, BadugiHandBuckets, RANK};
 use super::spot::Reached;
 use super::table::{after, bets, worth, Place, TableStrategy};
 #[cfg(feature = "gpu-cubecl")]
-use super::table::{card_gaps, worth_all, CardGap};
+use super::table::{card_grades, card_steps, worth_all, CardGrade};
 use super::tree::Act;
 use crate::hands::combos;
 use crate::hands::draw_value::Rng;
 use crate::rules::{BetAction, Street};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use theta_cards::badugi::evaluate;
+#[cfg(feature = "gpu-cubecl")]
+use theta_runtime::error::Error;
 
 /// A spot at the start of the betting after draw 2, the first to act first.
 pub struct Lesson {
@@ -181,9 +183,8 @@ pub fn solve_on_card(
     strategy: &TableStrategy,
     questions: &[Question],
     passes: u32,
-) -> Result<Vec<Lesson>, String> {
-    let places: Vec<&Place> = questions.iter().map(|q| &q.place).collect();
-    let solved = worth_all(strategy.spec(), &places, passes)?;
+) -> Result<Vec<Lesson>, Error> {
+    let solved = worth_all(strategy.spec(), &places(questions), passes)?;
     Ok(questions
         .iter()
         .zip(solved)
@@ -191,15 +192,26 @@ pub fn solve_on_card(
         .collect())
 }
 
-/// How far the card is from the processor in each spot, when both do `passes` passes.
+/// The card held to the processor on these spots: how far one step of it is from the processor's at most within `steps`
+/// passes, in pots, and what the processor finds in its strategies after `passes` passes.
 #[cfg(feature = "gpu-cubecl")]
-pub fn gaps_on_card(
+pub fn check_card(
     strategy: &TableStrategy,
     questions: &[Question],
+    steps: u32,
     passes: u32,
-) -> Result<Vec<CardGap>, String> {
-    let places: Vec<&Place> = questions.iter().map(|q| &q.place).collect();
-    card_gaps(strategy.spec(), &places, passes)
+) -> Result<Vec<(f32, CardGrade)>, Error> {
+    let (spec, places) = (strategy.spec(), places(questions));
+    let steps = card_steps(spec, &places, steps)?;
+    Ok(steps
+        .into_iter()
+        .zip(card_grades(spec, &places, passes)?)
+        .collect())
+}
+
+#[cfg(feature = "gpu-cubecl")]
+fn places(questions: &[Question]) -> Vec<&Place> {
+    questions.iter().map(|q| &q.place).collect()
 }
 
 /// A spot at the start of the betting after a draw (`until`) with two players left, by the strategy. Of its actions some
