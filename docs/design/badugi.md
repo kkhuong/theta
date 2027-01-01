@@ -543,6 +543,7 @@ Its place is 3 to 6 players, where the hand cannot be walked to the end. It need
 1. **Gate.** The range trainer (`vector.rs`) passes the exact last-round comparison and a trained opponent's attack heads-up.
 2. **What a record holds.** A public state at the start of a betting round: draws left, chips in, who acts, the latest draw counts, and every live player's range over the hand kinds. The answer: the value of every kind for every player, and how exact that solve was. About 1,145 numbers a player in and out.
 3. **Save while solving.** The trainer meets such states all the time. Write them with the solve's own settings and seed, so that a record can be solved again.
+   They go to a private Hugging Face dataset of their own through `theta-api`'s `datagen/hub.rs`, which has the upload, the checks and the token's rules (the owner, 2027-01-01). Not before the gate is passed: records of a solver that forgets earlier bets would teach a net to forget them.
 4. **Two baselines to beat** on states it never saw: the check-down value of `draw_solver.rs`, and the same solve without a net given the same time.
 5. **First use:** a value at the end of a betting round for 3 players. Heads-up and the last round stay without a net.
 
