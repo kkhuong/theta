@@ -295,7 +295,7 @@ impl Settle {
 /// (action-major: `strategy[a * hands + h]`). Empty when no hand of the range is there: that is no "0 %".
 pub fn range_frequencies(strategy: &[f32], range: &[f32]) -> Vec<f64> {
     let hands = range.len();
-    if hands == 0 || strategy.len() % hands != 0 {
+    if hands == 0 || !strategy.len().is_multiple_of(hands) {
         return vec![];
     }
     frequencies(strategy.len() / hands, hands, |h| range[h] as f64, |action, h| strategy[action * hands + h] as f64)
