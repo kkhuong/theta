@@ -1,0 +1,45 @@
+hu10: 3 decisions, 30000 deals in 0.01 s; measured with 20000 a player in 0.14 s
+  player 0: true 0.034 %, measured 0.034 ± 0.001, at most 0.034
+  player 1: true 0.036 %, measured 0.036 ± 0.001, at most 0.036
+hu10: 3 decisions, 1000000 deals in 0.23 s; measured with 20000 a player in 0.13 s
+  player 0: true 0.002 %, measured 0.002 ± 0.000, at most 0.003
+  player 1: true 0.001 %, measured 0.001 ± 0.000, at most 0.001
+hu25r: 11 decisions, 30000 deals in 0.01 s; measured with 20000 a player in 0.20 s
+  player 0: true 0.183 %, measured 0.180 ± 0.001, at most 0.180
+  player 1: true 0.150 %, measured 0.149 ± 0.003, at most 0.152
+hu25r: 11 decisions, 300000 deals in 0.10 s; measured with 20000 a player in 0.20 s
+  player 0: true 0.026 %, measured 0.026 ± 0.001, at most 0.027
+  player 1: true 0.022 %, measured 0.022 ± 0.001, at most 0.023
+hu25r: 11 decisions, 3000000 deals in 0.97 s; measured with 20000 a player in 0.21 s
+  player 0: true 0.003 %, measured 0.002 ± 0.000, at most 0.004
+  player 1: true 0.003 %, measured 0.002 ± 0.001, at most 0.004
+p3r: 35 decisions, 300000 deals in 0.16 s; measured with 20000 a player in 0.29 s
+  player 0: true 0.026 %, measured 0.022 ± 0.001, at most 0.027
+  player 1: true 0.053 %, measured 0.050 ± 0.002, at most 0.057
+  player 2: true 0.065 %, measured 0.061 ± 0.003, at most 0.067
+p3r: 35 decisions, 3000000 deals in 1.45 s; measured with 20000 a player in 0.18 s
+  player 0: true 0.004 %, measured 0.003 ± 0.000, at most 0.005
+  player 1: true 0.008 %, measured 0.005 ± 0.001, at most 0.011
+  player 2: true 0.009 %, measured 0.008 ± 0.001, at most 0.012
+ft3: 7 decisions, 300000 deals in 0.07 s; measured with 20000 a player in 0.13 s
+  player 0: true 0.147 %, measured 0.128 ± 0.008, at most 0.156
+  player 1: true 0.366 %, measured 0.344 ± 0.011, at most 0.358
+  player 2: true 0.517 %, measured 0.514 ± 0.030, at most 0.540
+ft3: 7 decisions, 3000000 deals in 0.70 s; measured with 20000 a player in 0.13 s
+  player 0: true 0.057 %, measured 0.045 ± 0.009, at most 0.071
+  player 1: true 0.067 %, measured 0.030 ± 0.006, at most 0.053
+  player 2: true 0.047 %, measured 0.037 ± 0.009, at most 0.056
+p6: 56 decisions, 1000000 deals in 0.48 s; measured with 20000 a player in 0.23 s
+  player 0: true 0.002 %, measured 0.001 ± 0.000, at most 0.002
+  player 1: true 0.004 %, measured 0.005 ± 0.000, at most 0.005
+  player 2: true 0.009 %, measured 0.009 ± 0.001, at most 0.011
+  player 3: true 0.014 %, measured 0.012 ± 0.000, at most 0.014
+  player 4: true 0.024 %, measured 0.021 ± 0.001, at most 0.025
+  player 5: true 0.026 %, measured 0.026 ± 0.001, at most 0.030
+ft6: 56 decisions, 10000000 deals in 4.52 s; measured with 1000000 a player in 10.21 s
+  player 0: true 0.031 %, measured 0.018 ± 0.002, at most 0.019
+  player 1: true 0.041 %, measured 0.030 ± 0.002, at most 0.030
+  player 2: true 0.061 %, measured 0.039 ± 0.002, at most 0.039
+  player 3: true 0.151 %, measured 0.025 ± 0.002, at most 0.026
+  player 4: true 0.241 %, measured 0.041 ± 0.003, at most 0.042
+  player 5: true 0.044 %, measured 0.037 ± 0.001, at most 0.037

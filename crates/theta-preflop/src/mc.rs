@@ -33,6 +33,7 @@ use crate::nash::{children, settle, EndSet, EquityModel, Valuation};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod accuracy;
 pub mod boardlock;
 mod gpu;
 pub use gpu::{GpuPath, GpuRun};
@@ -105,6 +106,7 @@ mod saved;
 mod view;
 
 pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch};
+pub use accuracy::Gain;
 pub use convergence::Convergence;
 pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
 pub use progress::{Progress, RunControl, TimeLeft};

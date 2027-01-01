@@ -1,0 +1,29 @@
+# How far answers still are from far better ones, 2027-01-01
+
+Behind the limits of the verdict (docs/design/answer_quality_2027-01.md). One cloud machine, 4 cores, CPU, release builds. Ante in every preflop spot: 1bb, posted by the big blind first
+(ICM: `bb_ante_first`). After the flop the pot is given, chips in the middle.
+
+| File | What |
+|---|---|
+| `postflop.mjs`, `postflop.tsv` | 8 spots (flop, turn, river; 5 for chips, 3 under ICM) solved to 5, 2, 1, 0.5, 0.3, 0.1 and 0.03 % of the pot against 0.01 %. Means over the decisions the betting comes to at least 20 % of the time (`often`), and 2 to 20 % (`seldom`) |
+| `preflop_sampled.tsv` | `cargo run --release -p theta-preflop --example mc_accuracy -- moves SPOT DEALS`: 6 hands (heads-up, 3 and 6 players; 2 under ICM without raises, 1 with) after 10,000 to 10 million deals against 30 or 50 million with another seed. The worst decision of those reached 1 % of the time |
+| `measure_against_the_truth.txt` | the same example without `moves`: the sampled measure against the enumerated engine |
+| `exact.mjs`, `preflop_enumerated.tsv` | the enumerated engine after 10 to 1,000 iterations against 5,000 |
+
+Columns: `range_freq_pp`, how often the range takes an action, points off; `hand_freq`, the same by hand; `gap`, the EV between a hand's two best actions, % of the pot off; `main_action_wrong_pct`,
+hands whose main action the better solve takes under 5 % of the time; `wrong_beyond_Nx`, hands whose better action is the worse one in truth though it is better by more than N times the gain;
+`moved_*`, the same distances between half the deals and all of them.
+
+## What it says
+
+**After the flop**, often reached decisions, mean (worst) of the 8 spots at each target:
+
+| Target, % of the pot | Range frequency, points off | Main action wrong, % of hands |
+|---|---|---|
+| 5 | 8.8 (13.9) | 5.3 (12.5) |
+| 2 | 6.4 (9.4) | 3.6 (9.8) |
+| 1 | 5.0 (8.3) | 2.6 (7.0) |
+| 0.5 | 3.8 (7.1) | 1.7 (4.5) |
+| 0.3 | 3.0 (5.7) | 1.2 (3.1) |
+| 0.1 | 1.3 (3.3) | 0.3 (1.6) |
+| 0.03 | 0.3 (0.5) | 0.0 (0.0) |
