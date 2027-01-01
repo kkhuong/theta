@@ -117,6 +117,16 @@ pub(crate) fn phase_rows() -> usize {
     PHASE_ROWS_NOW.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the decisions of a subtree have `left` action rows at most, of a tree of any number of players. `actions`: what follows each action of a
+/// decision; None at the end of a hand and where a card is dealt (the cards behind are walks of their own).
+pub(crate) fn in_phase_rows<N>(node: &N, actions: &impl Fn(&N) -> Option<&[N]>, left: &mut usize) -> bool {
+    let Some(after) = actions(node) else { return true };
+    *left >= after.len() && {
+        *left -= after.len();
+        after.iter().all(|next| in_phase_rows(next, actions, left))
+    }
+}
+
 /// Another bound for the process: the tests cut small trees into parts with it. Answer-neutral.
 #[doc(hidden)]
 pub fn set_phase_rows(rows: usize) {
