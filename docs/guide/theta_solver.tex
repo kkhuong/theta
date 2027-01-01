@@ -2469,9 +2469,10 @@ iterations per level; no ante. Half trust keeps 0.41 of the 0.69 exploitative ga
 Theta cuts the opponent's range into pieces (single combos, or suit orbits on an isomorphic tree), walks the values once
 per piece, and assigns each (hand, piece, reply) contribution to one of eight parts by the reply, the sign of the gain,
 and whether the hand is ahead on all-in equity: value, denial, bluff, draw, lost, pays, bloat, raised. The parts sum
-exactly to EV(target) $-$ EV(base) of the average-strategy action EVs, later streets included (checked to $10^{-3}$ for
-every hand). The idea is GTOpen's WHY view; Theta uses the average strategy after each action rather than a fixed best
-reply. An \emph{exploit view} (a best response at a node, without re-solving) completes the set.
+exactly to what the target is worth to the hand over the base, later streets included (checked to $10^{-3}$ for every
+hand). The idea is GTOpen's WHY view. After each action a hand keeps its average strategy where that is worth as much as
+the best it can do (to 0.2\pct{} of the pot), and else plays the best reply to the opponent's whole range, one fixed reply
+for all pieces: its own play after an action it never takes was never trained. An \emph{exploit view} (a best response at a node, without re-solving) completes the set.
 
 \section{Real-time play with safe re-solving}\label{sec:play}
 \glance{answer an opponent's bet size that is not in the tree, in real time and without being exploitable.}{theta-play (the bot), with theta-postflop for the turn and river re-solves.}{off-tree bets answered at 0.04--0.11\pct{} of the pot of full-game exploitability, against 2.4--7.3\pct{} for translation or unsafe re-solving.}{resolve 50--1,600\,ms; the turn is still re-solved unsafely; the depth-limited flop loses 4--11\pct{} of the pot to a full tree.}{the resolve gadget.}

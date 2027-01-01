@@ -28,7 +28,7 @@ import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './proble
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
-import { openTrainer, postflopDeal } from './trainer.js';
+import { openTrainer, postflopDeal, worthOf } from './trainer.js';
 import { openReport, reportHooks } from './report.js';
 import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, autosave } from './files.js';
@@ -1635,7 +1635,7 @@ export function postflopPage() {
   async function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const at = node;
-    const asked = { ...at, hands: await valued(at.hands || [], () => run('postflop_exploit', { handle, line: path })) };
+    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line: path }).catch(() => null)) };
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
     if (node !== at) return;
     const deco = decoOf(node);

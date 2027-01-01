@@ -2483,7 +2483,7 @@ Solve an open postflop spot further as it stands (its locks and trust level): af
 
 ## postflop_why
 
-Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), denial (folds out worse, which before the river had equity), draw (called or raised by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). The parts add up to the difference of the two actions' EVs. Per hand, per kind of hand (made hand or draw) and by the opponent's kind of hand.
+Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), denial (folds out worse, which before the river had equity), draw (called or raised by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). The parts add up to what the target is worth to the hand over the base, each by the hand's best play afterwards. Per hand, per kind of hand (made hand or draw) and by the opponent's kind of hand.
 
 `theta --json call postflop_why '{..}'` · `POST /api/postflop_why` · MCP tool `postflop_why`
 
