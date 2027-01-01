@@ -1561,6 +1561,17 @@ fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String>
     refusal(&Ask { rows, sums, method, locks: true, trust: vm.partly_trusted().is_some(), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
 }
 
+thread_local! {
+    static SHARE_ON_FEW_CORES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with a report on `device` both shared by the threads it asks for, however few cores the machine has (tests of
+/// shared reports: a hosted Mac has three). Otherwise such a machine solves it on the CPU worker alone.
+#[doc(hidden)]
+pub fn with_sharing_on_few_cores<R>(f: impl FnOnce() -> R) -> R {
+    theta_runtime::scoped::switched_on(&SHARE_ON_FEW_CORES, f)
+}
+
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
 /// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
 /// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
@@ -1634,7 +1645,7 @@ fn batch_plan(a: &ReportArgs, model: Option<&VillainModel>, flops: &[(String, f6
     if flops.len() < 2 {
         return refuse("one flop: nothing to share".into());
     }
-    if all < 4 || cores < 4 {
+    if all < 4 || cores < 4 && !SHARE_ON_FEW_CORES.get() {
         return refuse(format!("{all} threads: too few to give the GPU worker its own"));
     }
     let gpu_threads = theta_runtime::environment::BATCH_GPU_THREADS.count().unwrap_or(2);

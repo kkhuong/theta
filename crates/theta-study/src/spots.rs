@@ -32,6 +32,7 @@ use theta_runtime::gains::Rule;
 use theta_postflop::check_timing::CheckTiming;
 mod head_start;
 mod ladder_record;
+mod leak;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
 pub mod bets;
@@ -97,7 +98,7 @@ pub use upi::{upi, upi_schema};
 mod device;
 use device::{choose_device, Device, REQUIRED};
 pub use storage::{with_storage_for, After};
-pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
+pub use device::{any_gpu, gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::worst_gain::Sides;
 use crate::Output;

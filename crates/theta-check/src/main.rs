@@ -112,8 +112,8 @@ fn run_hiros(s: &Spot) -> Out {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     if theta_runtime::environment::CHECK_GPU.on() {
         done = true;
-        // The `device: "gpu"` kernel (subtree-major, else breadth-first; theta_postflop::gpu_kernel): 10 iterations
-        // per command buffer, state written back for the check.
+        // The `device: "gpu"` kernel (subtree-major, else breadth-first; theta_postflop::gpu_kernel): 10 iterations,
+        // then the state written back for the check.
         let mut gpu = theta_postflop::gpu_kernel::GpuRun::start(&mut g).unwrap();
         println!(
             "  theta on the GPU ({} kernel{}, {} MB; the {} tree, {} MB of rows)",

@@ -2588,7 +2588,7 @@ pub fn effective_stack_word(n: &Node) -> u32 {
     }
 }
 
-fn child_invested(n: &Node) -> [f64; 2] {
+pub(crate) fn child_invested(n: &Node) -> [f64; 2] {
     match n {
         Node::Action(a) => a.invested,
         Node::Fold { invested, .. } | Node::Showdown { invested, .. } => *invested,
