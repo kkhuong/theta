@@ -15,7 +15,6 @@ refactor phase 2 ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)). D
 | `realize` | Equity realization: exact postflop values at the flop for the Monte Carlo solver (was theta-realize; below) |
 | `rare` | Rare-line marking: how often a decision is reached, the 0.1 % rule, the action that led off the solution (was in theta-api) |
 | `memory` | Memory estimates before a preflop build: per-node prices (was in theta-api) |
-| `play_matrix` | Play vs theta's one-street matrix DCFR with safe re-solving gadgets (was theta-api `play/matrix.rs`) |
 | `native`, `embedded`, `abstraction` | theta's data files (`.tdat`, memory-mapped tables), the card abstractions |
 | `rangetools`, `grade` | Range tools; decision grading (EV loss, the equilibrium mix; Play and My Hands) |
 

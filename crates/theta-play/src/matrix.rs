@@ -1,6 +1,6 @@
 //! A one-street betting game with matrix leaves, solved with Discounted CFR (alpha 1.5,
 //! beta 0, gamma 2; alternating updates), as Play vs theta's preflop blueprint and its
-//! depth-limited flop solver use it (theta-api `play`; moved here from theta-api in refactor phase 2).
+//! depth-limited flop solver (`preflop.rs`, `flop.rs`) use it.
 //!
 //! The game: one street of betting between player 0 and player 1 (either may act first),
 //! each holding one of its `n[p]` hands with a starting weight. A pair of hands `(h, v)` has a

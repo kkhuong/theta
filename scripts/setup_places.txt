@@ -78,7 +78,7 @@ crates/theta-postflop/src/gpu_subtree.rs | game | 1 | check | spots of the GPU a
 crates/theta-postflop/src/gpu_subtree.rs | tree | 1 | check | spots of the GPU and bunching checks
 crates/theta-play/src/flop.rs | game | 1 | matrix | Play: the flop
 crates/theta-play/src/preflop.rs | game | 1 | matrix | Play: before the flop
-crates/theta-preflop/src/play_matrix.rs | game | 2 | matrix | the matrix game itself
+crates/theta-play/src/matrix.rs | game | 2 | matrix | the matrix game itself
 crates/theta-study/src/spots.rs | bunching | 1 | own | .cfr: parked, its weights put back
 crates/theta-study/src/spots.rs | game | 1 | own | .cfr: parked, a tree of its own
 crates/theta-study/src/spots.rs | payoffs | 3 | own | .cfr: parked
