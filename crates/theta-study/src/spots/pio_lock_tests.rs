@@ -698,3 +698,20 @@ fn a_nodelock_before_the_first_iteration_is_learned_against() {
     }
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// No hand of the player gets to this decision (a raise after a bet that is never made): there is no range whose share could be set. Every fit
+/// says so. ("exploit" solved on and answered "0.0 % reached, give it more max_iterations"; the others said "nodelocked" and held no hand.)
+#[test]
+fn no_frequency_is_fitted_where_no_hand_gets_to() {
+    let lock = |args: Value| super::lock::lock(&args);
+    super::solve(&json!({"handle": "no_hands", "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ,76s", "ip_range": "KK,JJ,T9s",
+        "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+    lock(json!({"handle": "no_hands", "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+    for fit in ["ev", "scale", "exploit"] {
+        let why = lock(json!({"handle": "no_hands", "line": "bet 50, raise 60", "frequency": {"action": "call", "frequency": 0.3}, "fit": fit, "max_iterations": 60}))
+            .err().unwrap_or_else(|| panic!("{fit}: a share of no hands was set"));
+        assert!(why.contains("no hand of the player to act gets to r:0:b5:b17"), "{fit}: {why}");
+    }
+    // The hands themselves can be nodelocked there: they play so when the line is taken.
+    lock(json!({"handle": "no_hands", "line": "bet 50, raise 60", "strategy": {"AA": [0.0, 1.0, 0.0]}, "partial": true, "max_iterations": 0})).unwrap();
+}

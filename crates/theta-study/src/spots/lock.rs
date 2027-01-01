@@ -495,6 +495,9 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         let range = row(&spot.range(player, path), 0).unwrap_or_default();
         let weight = |i: usize| range.get(i).copied().unwrap_or(0.0).max(0.0);
         let all: f64 = (0..NUM_COMBOS).map(weight).sum();
+        if !(all > 0.0) {
+            return Err(super::exploit::no_hand_gets_to(path));
+        }
         let free: f64 = (0..NUM_COMBOS).filter(|&i| forced(i).is_none()).map(weight).sum();
         let given: f64 = (0..NUM_COMBOS).filter_map(|i| forced(i).map(|x| x * weight(i))).sum();
         // What the other hands have to reach for the range to reach the number.

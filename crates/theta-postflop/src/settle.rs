@@ -291,29 +291,38 @@ impl Settle {
     }
 }
 
-/// Range-weighted frequencies of a decision: each action's share of `range` (one weight per hand) given the
-/// strategy `strategy` (action-major: `strategy[a * hands + h]`). Empty when the range has no weight.
+/// How often a range takes each action of a decision: each action's share of `range` (one weight per hand) under `strategy`
+/// (action-major: `strategy[a * hands + h]`). Empty when no hand of the range is there: that is no "0 %".
 pub fn range_frequencies(strategy: &[f32], range: &[f32]) -> Vec<f64> {
-    let n = range.len();
-    if n == 0 || strategy.len() % n != 0 {
+    let hands = range.len();
+    if hands == 0 || strategy.len() % hands != 0 {
         return vec![];
     }
-    let actions = strategy.len() / n;
-    let total: f64 = range.iter().map(|&r| r.max(0.0) as f64).sum();
+    frequencies(strategy.len() / hands, hands, |h| range[h] as f64, |action, h| strategy[action * hands + h] as f64)
+}
+
+/// [`range_frequencies`] of a strategy with a row per action.
+pub fn range_frequencies_by_row(strategy: &[Vec<f64>], range: &[f64]) -> Vec<f64> {
+    frequencies(strategy.len(), range.len(), |h| range[h], |action, h| strategy[action][h])
+}
+
+/// `weight(hand)` of the range, `played(action, hand)` of the strategy.
+fn frequencies(actions: usize, hands: usize, weight: impl Fn(usize) -> f64, played: impl Fn(usize, usize) -> f64) -> Vec<f64> {
+    let total: f64 = (0..hands).map(|h| weight(h).max(0.0)).sum();
     if !(total > 0.0) {
         return vec![];
     }
     let mut out = vec![0.0f64; actions];
-    for (h, &r) in range.iter().enumerate() {
-        let r = r.max(0.0) as f64;
-        if r == 0.0 {
+    for h in 0..hands {
+        let w = weight(h).max(0.0);
+        if w == 0.0 {
             continue;
         }
-        let row: f64 = (0..actions).map(|a| strategy[a * n + h].max(0.0) as f64).sum();
+        let row: f64 = (0..actions).map(|a| played(a, h).max(0.0)).sum();
         for (a, o) in out.iter_mut().enumerate() {
             // A hand with no strategy (all zero) plays uniformly, as the readers show it.
-            let p = if row > 0.0 { strategy[a * n + h].max(0.0) as f64 / row } else { 1.0 / actions as f64 };
-            *o += r * p;
+            let p = if row > 0.0 { played(a, h).max(0.0) / row } else { 1.0 / actions as f64 };
+            *o += w * p;
         }
     }
     out.iter().map(|x| x / total).collect()
@@ -461,6 +470,9 @@ mod tests {
         let f = range_frequencies(&[4.0, 0.0, 0.0, 0.0], &[1.0, 1.0]);
         assert!((f[0] - 0.75).abs() < 1e-12, "{f:?}");
         assert!(range_frequencies(&st, &[0.0, 0.0]).is_empty());
+        let rows = [vec![1.0, 0.0], vec![0.0, 1.0]];
+        assert_eq!(range_frequencies_by_row(&rows, &[3.0, 1.0]), vec![0.75, 0.25]);
+        assert!(range_frequencies_by_row(&rows, &[0.0, 0.0]).is_empty(), "no hand there is no 0 %");
         assert!(range_frequencies(&[1.0, 0.0, 0.0], &[1.0, 1.0]).is_empty());
     }
 
