@@ -45,20 +45,23 @@ pub fn strategy(players: usize) -> Option<Arc<TableStrategy>> {
 const ROUNDS: usize = 2;
 type Round = (usize, Vec<Choice>, Arc<DrawThree>);
 
-/// The exact betting after `before` ([`draw_three::before`]), solved once: a player walks up and down in it.
+/// The exact betting after `before` ([`draw_three::before`]), to `target` of the pot or better. Solved once: a player
+/// walks up and down in it.
 ///
 /// [`draw_three::before`]: super::draw_three::before
 pub fn after_draw_three(
     players: usize,
     strategy: &TableStrategy,
     before: &[Choice],
+    target: f64,
 ) -> Result<Arc<DrawThree>, SolveError> {
     static SOLVED: Mutex<Vec<Round>> = Mutex::new(Vec::new());
     let mut solved = SOLVED.lock().unwrap_or_else(|e| e.into_inner());
     let round = match solved.iter().position(|r| r.0 == players && r.1 == before) {
-        Some(i) => solved.remove(i),
-        None => {
-            let round = DrawThree::solve(strategy, before)?;
+        Some(i) if solved[i].2.off <= target => solved.remove(i),
+        known => {
+            let round = DrawThree::solve(strategy, before, target)?;
+            known.map(|i| solved.remove(i));
             (players, before.to_vec(), Arc::new(round))
         }
     };

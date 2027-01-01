@@ -1,8 +1,10 @@
 //! How far a saved table strategy is from unbeatable: for each seat, a player is trained against the others' fixed
 //! play, then wins what it can over the strategy itself on the same deals. A lower bound, in chips a hand.
 //!
-//!     cargo run --release -p theta-draw --example grade_table -- FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE]
+//!     cargo run --release -p theta-draw --example grade_table -- FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE | STREET]
 //!
+//! With STREET (pre-draw, draw 1, draw 2, draw 3) the responder plays the strategy itself before it, so its win is what
+//! is lost from there on.
 //! With OLDER_FILE, first what one player of FILE wins at a table of OLDER_FILE, and the other way round.
 
 use std::path::Path;
@@ -10,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use theta_cards::cards::Card;
 use theta_draw::hands::draw_value::Rng;
-use theta_draw::rules::{Hand, Setup};
+use theta_draw::rules::{Hand, Setup, Street};
 use theta_draw::solve::table::{play, Player, TableSpec, TableStrategy, TableTrainer};
 use theta_draw::solve::tree::Act;
 
@@ -85,7 +87,7 @@ fn gain(
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, players, minutes, hands, rest @ ..] = &args[..] else {
-        eprintln!("grade_table FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE]");
+        eprintln!("grade_table FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE | STREET]");
         std::process::exit(2);
     };
     let (players, minutes, hands) = (
@@ -97,7 +99,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let spec = TableSpec::kept(players);
     let s = Arc::new(TableStrategy::open(spec.clone(), Path::new(file))?);
     println!("{players} players, {} passes", s.passes());
-    if let Some(older) = rest.get(1) {
+    let streets = [Street::PreDraw, Street::Draw1, Street::Draw2, Street::Draw3];
+    let street = rest
+        .get(1)
+        .and_then(|x| streets.into_iter().find(|s| s.word() == x));
+    if let Some(older) = rest.get(1).filter(|_| street.is_none()) {
         let old = TableStrategy::open(spec.clone(), Path::new(older))?;
         for seat in 0..players {
             let (new, back) = (
@@ -116,6 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     for seat in (0..players).filter(|_| minutes > 0.0) {
         let mut r = TableTrainer::responder(s.clone(), seat, 9)?;
+        r.respond_from(street.unwrap_or(Street::PreDraw));
         let (at, end) = (Instant::now(), Duration::from_secs_f64(60.0 * minutes));
         while at.elapsed() < end {
             r.train(STEP, threads as usize);

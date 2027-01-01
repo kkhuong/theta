@@ -2613,6 +2613,7 @@ One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four b
 |---|---|---|---|---|
 | `line` | array of string |  | `[]` | Actions from the deal on: fold, check, call, bet, raise, and "draw N" with the number of cards ("draw 0" stands pat), e.g. ["raise", "call", "draw 1", "draw 0"]. Heads-up the button acts first before the first draw, the big blind first after it. |
 | `exact` | boolean |  | `false` | Solve the betting after draw 3 exactly for the two ranges the line brings there, in some seconds, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null. |
+| `exact_target_pct` | number |  | `0.2` | With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer. |
 | `players` | integer |  | `2` | Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats. |
 
 

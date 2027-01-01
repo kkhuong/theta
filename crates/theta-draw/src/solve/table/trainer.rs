@@ -9,7 +9,7 @@ use super::spec::{after, bets, TableSpec, MAX_DRAW};
 use super::strategy::{normalise, TableStrategy};
 use super::view::{place, View};
 use crate::hands::draw_value::Rng;
-use crate::rules::{side_pots, BetAction, Hand};
+use crate::rules::{side_pots, BetAction, Hand, Street};
 use crate::MAX_PLAYERS;
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -167,6 +167,8 @@ pub struct TableTrainer {
     pub(super) against: Option<(usize, Arc<TableStrategy>)>,
     pub(super) rng: Rng,
     pub(super) iters: u64,
+    /// A responder learns from this round on and plays the strategy itself before.
+    from: Street,
 }
 
 impl TableTrainer {
@@ -191,6 +193,7 @@ impl TableTrainer {
             against: None,
             rng: Rng::new(spec.seed),
             iters: 0,
+            from: Street::PreDraw,
             spec,
         })
     }
@@ -211,6 +214,11 @@ impl TableTrainer {
         )?;
         t.against = Some((seat, strategy));
         Ok(t)
+    }
+
+    /// Has a responder play the strategy itself before `street`: what it then wins is lost from there on.
+    pub fn respond_from(&mut self, street: Street) {
+        self.from = street;
     }
 
     pub fn passes(&self) -> u64 {
@@ -513,7 +521,15 @@ impl TableTrainer {
     ) -> Vec<f32> {
         let k = self.kinds.len();
         let n = if view.draw { 2 } else { bets.len() };
-        let sig = self.policy(&view, n);
+        // Before its round a responder plays what the others know it to play, and learns nothing.
+        let fixed = self
+            .against
+            .as_ref()
+            .filter(|_| h.street().index() < self.from.index());
+        let sig = match fixed {
+            Some((_, s)) => s.rows_of(&view, n, &self.kinds),
+            None => self.policy(&view, n),
+        };
         let mut v = vec![0f32; n * k];
         if view.draw {
             let left = view.left as usize;
@@ -583,6 +599,9 @@ impl TableTrainer {
             (0..k)
                 .filter(|&i| self.kinds.count[view.left as usize][i] == 0)
                 .for_each(|i| v[k + i] = 0.0);
+        }
+        if fixed.is_some() {
+            return ev;
         }
         out.push(Update {
             view,

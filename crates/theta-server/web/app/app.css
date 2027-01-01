@@ -2686,6 +2686,7 @@ dd.im-v-mistake { color: var(--danger); }
 .bs-strip { container: smpage / inline-size; margin-bottom: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .bs-strip button { font-family: inherit; }
 .bs-where { margin: 6px 0; font-weight: 600; }
+.bs-target { align-items: center; gap: 10px; margin: 6px 0; }
 .bs-mix { margin-bottom: 14px; } .bs-mix p { margin: 6px 0 0; }
 .bs-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .bs-halves { display: flex; justify-content: space-between; padding: 0 0 6px 20px; font-size: 13px; font-weight: 600; } .bs-low { max-width: 400px; } .bs-grid + .bs-halves { padding-top: 20px; }

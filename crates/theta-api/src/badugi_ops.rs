@@ -100,6 +100,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
                     "exact": {"type": "boolean", "default": false, "description": "Solve the betting after draw 3 exactly for the two ranges the line brings there, in some seconds, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
+                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                 }),
                 &[],
@@ -405,6 +406,7 @@ struct BadugiStudyArgs {
     players: usize,
     #[serde(default)]
     exact: bool,
+    exact_target_pct: Option<f64>,
 }
 
 fn two() -> usize {
@@ -434,6 +436,9 @@ fn choice_word(c: &Choice) -> String {
 /// The stakes of every strategy: blinds 5/10, limits 10/20.
 const BIG_BLIND: u32 = 10;
 
+/// How exact draw 3 may be asked for, as a share of the pot.
+const TARGETS: std::ops::RangeInclusive<f64> = 0.0002..=0.05;
+
 /// Places kept of a share or a chance: a millionth of a range is less than one hand.
 fn short(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
@@ -450,16 +455,26 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     if !tables.contains(&two()) {
         tables.insert(0, two());
     }
+    let target = a.exact_target_pct.map_or(draw_three::TARGET, |x| x / 100.0);
+    if !TARGETS.contains(&target) {
+        return Err(format!(
+            "exact_target_pct: {} to {}",
+            100.0 * TARGETS.start(),
+            100.0 * TARGETS.end()
+        ));
+    }
     // After draw 3 between two players: whether this can be solved, and how far off the answer is if it was.
     let (mut exact_possible, mut off) = (false, None);
     let (walked, passes, deep) = if let Some(b) = library::strategy(a.players) {
         let before = draw_three::before(&b, &line);
         exact_possible = before.is_some();
         let walked = match before.filter(|_| a.exact) {
-            Some(before) => library::after_draw_three(a.players, &b, before).and_then(|x| {
-                off = Some(x.off);
-                x.line(&line)
-            }),
+            Some(before) => {
+                library::after_draw_three(a.players, &b, before, target).and_then(|x| {
+                    off = Some(x.off);
+                    x.line(&line)
+                })
+            }
             None => b.line(&line),
         };
         (walked, b.passes(), b.spec().never_all_in())

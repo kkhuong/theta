@@ -16,6 +16,11 @@ const ROUNDS = { 'pre-draw': 'Before the first draw', 'draw 1': 'After draw 1', 
 const SEATS = { BTN: 'Button', SB: 'Small blind', BB: 'Big blind', CO: 'Cutoff' };
 const WAIT_MS = 5000;
 
+// How exact draw 3 is solved, in percent of the pot: fine enough to study, or finer and slower.
+const TARGETS = ['0.5', '0.2', '0.1', '0.05'];
+const TARGET_KEY = 'theta.badugi.draw3';
+const remembered = () => { const x = localStorage.getItem(TARGET_KEY); return TARGETS.includes(x) ? x : '0.2'; };
+
 const rank = (c) => RANKS.indexOf(c);
 
 export function badugiStudy() {
@@ -43,6 +48,7 @@ export function badugiStudy() {
   let asked = 0;
   let poll = null;
   let solved = '';
+  let target = remembered();
 
   const order = () => ordered(spot.choices);
   const bars = (mix) => h('span', { class: 'bs-bar' }, order().map((a) => h('i', { style: { width: `${100 * mix[a]}%`, background: COLORS[spot.choices[a]] } })));
@@ -56,7 +62,7 @@ export function badugiStudy() {
   async function solveRest(next, mine) {
     exactEl.textContent = 'The trained answer. Solving draw 3 exactly…';
     try {
-      const r = await run('badugi_study', { line: next, players, exact: true });
+      const r = await run('badugi_study', { line: next, players, exact: true, exact_target_pct: Number(target) });
       if (mine !== asked) return;
       solved = roundOf(next, players);
       show(r);
@@ -70,7 +76,7 @@ export function badugiStudy() {
     clearProblem(errEl);
     const mine = ++asked;
     try {
-      const r = await run('badugi_study', { line: next, players: table, exact: roundOf(next, table) === solved });
+      const r = await run('badugi_study', { line: next, players: table, exact: roundOf(next, table) === solved, exact_target_pct: Number(target) });
       if (mine !== asked) return;
       if (table !== players) { walked = null; openFolds = new Set(); }
       players = table;
@@ -92,6 +98,7 @@ export function badugiStudy() {
     body.hidden = false;
     paintStrip(r.big_blind);
     colsEl.hidden = r.over;
+    targetEl.hidden = !r.exact_possible;
     exactEl.textContent = r.exact_off == null ? '' : `Draw 3 is exact here, to ${(100 * r.exact_off).toFixed(2)}% of the pot, for the two ranges the trained play brings.`;
     if (r.over) {
       const { pot, seats } = r;
@@ -197,12 +204,14 @@ export function badugiStudy() {
   const whereEl = h('p', { class: 'bs-where' });
   const rareEl = h('p', { class: 'small muted' });
   const exactEl = h('p', { class: 'small muted', role: 'status' });
+  const targetEl = h('div', { class: 'row bs-target', hidden: true }, h('span', { class: 'small muted' }, 'Draw 3 accuracy, % of the pot'),
+    segmented(TARGETS.map((x) => [x, x]), target, (x) => { target = x; localStorage.setItem(TARGET_KEY, x); load(upTo(walked.cur)); }, { label: 'Draw 3 accuracy' }));
   const colsEl = h('div', { class: 'bs-cols' },
     h('div', null,
       h('div', { class: 'bs-halves' }, h('span', null, 'Three-card hands'), h('span', null, 'Badugis')), mainEl,
       h('div', { class: 'bs-halves' }, h('span', null, 'Two-card hands, one-card on the diagonal')), lowEl),
     h('div', null, field('Your hand', hand), mineEl, boxTitle, boxInfo, listEl, h('h3', null, 'What this range holds'), holdsEl));
-  body.append(h('div', { class: 'bs-strip' }, stripEl), whereEl, exactEl, rareEl, mixEl, colsEl);
+  body.append(h('div', { class: 'bs-strip' }, stripEl), whereEl, targetEl, exactEl, rareEl, mixEl, colsEl);
   const el = h('div', { class: 'tl-one bs-tool' }, errEl, tablesEl, status, body);
   load([]);
   return { el, run: () => load(walked ? upTo(walked.cur) : []) };

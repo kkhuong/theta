@@ -22,6 +22,8 @@ pub struct Detail {
     pub pots: Pots,
     /// Who bet last in the round before.
     pub bettor: bool,
+    /// How many draws before the latest one are remembered, card counts of every seat.
+    pub earlier_draws: u8,
 }
 
 /// How closely the other seats are looked at where lines are merged.
@@ -65,6 +67,7 @@ impl TableSpec {
         const FULL: Detail = Detail {
             pots: Pots::Exact,
             bettor: true,
+            earlier_draws: 0,
         };
         let setup = Setup {
             stacks: vec![stack; players],
@@ -113,7 +116,12 @@ impl TableSpec {
                 Pots::Exact => "exact".to_string(),
                 Pots::Steps(x) => format!("steps of {x}%"),
             };
-            format!(r#"{{"pots":"{pots}","last_bettor":{}}}"#, d.bettor)
+            // Named only where there are any: files made before it could be said have none.
+            let earlier = match d.earlier_draws {
+                0 => String::new(),
+                n => format!(r#","earlier_draws":{n}"#),
+            };
+            format!(r#"{{"pots":"{pots}","last_bettor":{}{earlier}}}"#, d.bettor)
         };
         let crowd = match self.crowd {
             Crowd::Exact => "exact",
@@ -141,6 +149,15 @@ impl TableSpec {
             detail(&self.multiway),
             Self::VIEW_RULES,
         )
+    }
+
+    /// What is remembered with `live` players still in.
+    pub(super) fn detail(&self, live: usize) -> Detail {
+        if live > 2 {
+            self.multiway
+        } else {
+            self.two_way
+        }
     }
 
     /// The hand Theta keeps a strategy of for `players`.
@@ -175,10 +192,12 @@ impl TableSpec {
         let two_way = Detail {
             pots: Pots::Steps(25),
             bettor: true,
+            earlier_draws: 0,
         };
         let multiway = Detail {
             pots: Pots::Steps(50),
             bettor: small,
+            earlier_draws: 0,
         };
         Self {
             crowd,

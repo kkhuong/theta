@@ -6,6 +6,8 @@ use crate::MAX_PLAYERS;
 
 /// Stands for nothing in a [`View`].
 const NOTHING: u8 = 9;
+/// What one card on the draw before the latest adds to [`Seen::In::drew`], which is at most [`NOTHING`] without.
+const EARLIER: u8 = 10;
 
 /// A seat as the others see it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -60,6 +62,7 @@ impl Seats {
             .filter(|&s| !h.folded(s))
             .collect();
         let crowded = spec.crowd == Crowd::Grouped && live.len() > 2;
+        let detail = spec.detail(live.len());
         let to_come = Street::ALL[round + usize::from(draw)..]
             .iter()
             .map(|&s| h.stakes().bet(s))
@@ -86,6 +89,13 @@ impl Seats {
                 (false, 1..) => h.draw_count(s, round - 1),
                 _ => NOTHING,
             };
+            // The draws before it, a base-5 digit each above the latest count.
+            let latest = round + usize::from(draw);
+            let (earlier, _) = (2..=1 + usize::from(detail.earlier_draws))
+                .filter_map(|back| latest.checked_sub(back))
+                .fold((0, EARLIER), |(sum, unit), d| {
+                    (sum + unit * (1 + h.draw_count(s, d)), unit * 5)
+                });
             Seen::In {
                 put: if crowded && !draw { owes(s, put) } else { put },
                 acted: h.has_acted(s),
@@ -93,7 +103,7 @@ impl Seats {
                     drew.min(most)
                 } else {
                     drew
-                },
+                } + earlier,
                 all_in: h.stacks()[s] == 0,
                 behind: (h.stacks()[s] + put).min(to_come),
             }
@@ -157,12 +167,7 @@ impl View {
         } else {
             round.checked_sub(1)
         };
-        let live = (0..h.n()).filter(|&s| !h.folded(s)).count();
-        let detail = if live > 2 {
-            spec.multiway
-        } else {
-            spec.two_way
-        };
+        let detail = spec.detail((0..h.n()).filter(|&s| !h.folded(s)).count());
         let bettor = past
             .filter(|_| detail.bettor)
             .and_then(|r| h.bettor(Street::ALL[r]))

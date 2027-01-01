@@ -4,6 +4,7 @@
 //! the training is how the two ranges got there, and the cards of folded players are not taken out of the deck.
 
 use super::error::SolveError;
+use super::kinds::kinds_with;
 use super::last_round::{Hands, LastRound, LastRoundSpot};
 use super::spot::{apply, live, players, Choice, Line, Reached, Row, Spot, Step};
 use super::table::TableStrategy;
@@ -11,9 +12,9 @@ use crate::hands::combos;
 use crate::rules::{BetAction, Hand, Street};
 
 /// Iterations between two looks at how far the answer still is, and the most there are.
-const ITERATIONS: (usize, usize) = (10, 200);
+const ITERATIONS: (usize, usize) = (10, 1_000);
 /// Good enough: what a perfect opponent wins on average, as a share of the pot.
-const TARGET: f64 = 0.002;
+pub const TARGET: f64 = 0.002;
 
 /// The round after one way to play the hand until draw 3.
 pub struct DrawThree {
@@ -40,16 +41,72 @@ fn starts(h: &Hand) -> bool {
 }
 
 impl DrawThree {
-    /// Solves the betting after `before`, which ends with the last card drawn. Takes some seconds.
-    pub fn solve(strategy: &TableStrategy, before: &[Choice]) -> Result<DrawThree, SolveError> {
-        Self::solve_for(strategy, before, ITERATIONS.1)
+    /// Solves the betting after `before`, which ends with the last card drawn, until it is `off` by no more than
+    /// `target`. Takes some seconds.
+    pub fn solve(
+        strategy: &TableStrategy,
+        before: &[Choice],
+        target: f64,
+    ) -> Result<DrawThree, SolveError> {
+        Self::solve_for(strategy, before, target, ITERATIONS.1)
     }
 
     fn solve_for(
         strategy: &TableStrategy,
         before: &[Choice],
+        target: f64,
         most: usize,
     ) -> Result<DrawThree, SolveError> {
+        let mut round = Self::unsolved(strategy, before)?;
+        while round.off > target && round.solved.iterations() < most {
+            round.solved.iterate(ITERATIONS.0);
+            round.measure();
+        }
+        Ok(round)
+    }
+
+    /// The same round with the trained strategy's own play in it, to see how far `off` that is. After bets that
+    /// training never saw it calls.
+    pub fn trained(strategy: &TableStrategy, before: &[Choice]) -> Result<DrawThree, SolveError> {
+        let mut round = Self::unsolved(strategy, before)?;
+        let kinds = kinds_with(&strategy.labels);
+        let (of, k) = (&kinds.labels.of, kinds.len());
+        let start = &round.start;
+        round.solved.load_strategy(|path, _| {
+            let mut h = start.clone();
+            path.iter().try_for_each(|&b| h.bet(b))?;
+            let (choices, at) = match strategy.here(&h, &kinds) {
+                Err(SolveError::NeverPlayed) => {
+                    let bets = h.legal_bets();
+                    let calls = bets
+                        .into_iter()
+                        .find(|b| matches!(b, BetAction::Call | BetAction::Check));
+                    return Ok(calls
+                        .map(|b| (b, vec![1.0; of.len()]))
+                        .into_iter()
+                        .collect());
+                }
+                known => known?,
+            };
+            let rows = choices.iter().zip(at.chances.chunks(k));
+            Ok(rows
+                .filter_map(|(c, row)| match c {
+                    Choice::Bet(b) => {
+                        Some((*b, of.iter().map(|&i| row[i as usize] as f64).collect()))
+                    }
+                    Choice::Draw(_) => None,
+                })
+                .collect())
+        })?;
+        round.measure();
+        Ok(round)
+    }
+
+    fn measure(&mut self) {
+        self.off = self.solved.exploitability() / self.solved.pot();
+    }
+
+    fn unsolved(strategy: &TableStrategy, before: &[Choice]) -> Result<DrawThree, SolveError> {
         let walk = strategy.walk(before)?;
         let h = walk.hand;
         let first = h.actor().filter(|_| starts(&h));
@@ -74,18 +131,12 @@ impl DrawThree {
             stack1: h.stacks()[seats[1]] as f64,
             cap: Some(spec.max_bets),
         };
-        let mut solved = LastRound::build(Hands::all(), None, spot, 0, [0.0; 2], reach)?;
-        let mut off = f64::INFINITY;
-        while off > TARGET && solved.iterations() < most {
-            solved.iterate(ITERATIONS.0);
-            off = solved.exploitability() / solved.pot();
-        }
         Ok(DrawThree {
             before: before.to_vec(),
             steps: walk.steps,
             start: h,
-            solved,
-            off,
+            solved: LastRound::build(Hands::all(), None, spot, 0, [0.0; 2], reach)?,
+            off: f64::INFINITY,
         })
     }
 
@@ -171,7 +222,6 @@ fn by_live_cards(range: &[f64], rows: &[Vec<f32>]) -> Vec<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::solve::kinds::kinds_with;
     use crate::solve::table::{TableSpec, TableTrainer};
     use BetAction::*;
     use Choice::{Bet as B, Draw as D};
@@ -229,8 +279,11 @@ mod tests {
             line.push(x.choices[most.unwrap()]);
         }
         let to_draw_three = line.len();
-        let exact = DrawThree::solve_for(&s, &line, 10).unwrap();
+        let exact = DrawThree::solve_for(&s, &line, TARGET, 10).unwrap();
         assert!(exact.off < 0.05, "{}", exact.off);
+        // A few hundred passes play it worse.
+        let trained = DrawThree::trained(&s, &line).unwrap();
+        assert!(trained.off > exact.off, "{} {}", trained.off, exact.off);
         line.push(B(Bet));
         let (told, was) = (exact.line(&line).unwrap(), s.line(&line).unwrap());
         assert_eq!(told.steps.len(), was.steps.len());
@@ -288,7 +341,7 @@ mod tests {
         }
         eprintln!();
         let at = std::time::Instant::now();
-        let mut exact = DrawThree::solve(&s, before(&s, &line).unwrap()).unwrap();
+        let exact = DrawThree::solve(&s, before(&s, &line).unwrap(), TARGET).unwrap();
         let n = exact.solved.iterations();
         eprintln!(
             "{n} iterations in {:?}, off by {:.3}% of the pot",
@@ -328,21 +381,7 @@ mod tests {
                 );
             }
         }
-        let (kinds, start) = (kinds_with(&s.labels), exact.start.clone());
-        let trained = |path: &[BetAction], _: usize| {
-            let mut h = start.clone();
-            path.iter().try_for_each(|&b| apply(&mut h, B(b)))?;
-            let (choices, at) = s.here(&h, &kinds)?;
-            let of = |x: usize| kinds.labels.of.iter().map(move |&i| (x, i as usize));
-            let often = |x| of(x).map(|(x, i)| at.chances[x * kinds.len() + i] as f64);
-            let named = choices.iter().enumerate().map(|(x, c)| match c {
-                B(b) => (*b, often(x).collect()),
-                D(_) => unreachable!("no cards come after draw 3"),
-            });
-            Ok(named.collect())
-        };
-        exact.solved.load_strategy(trained).unwrap();
-        let off = exact.solved.exploitability() / exact.solved.pot();
+        let off = DrawThree::trained(&s, &exact.before).unwrap().off;
         eprintln!(
             "the trained answer is off by {:.2}% of the pot",
             100.0 * off

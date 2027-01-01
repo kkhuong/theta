@@ -285,3 +285,22 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 2. **Same logic twice?** The line is walked by `TableStrategy::walk` in both answers, and a decision has one shape (`Step`, `Spot`), so the page and the strip do not know which they draw.
 3. **Silent mistakes:** ranges handed to the wrong player, or a cap other than the trained one (`a_solved_round_goes_on_from_the_trained_line`); calling the whole line exact when its ranges come from training (the page says so); an exact answer shown beside a trained mix on the strip (`badugi_model.mjs`).
 4. **How good is the trained play there?** Small blind raises and bets each round, big blind calls, one card each time: a perfect opponent wins 1.3% of the pot from the 3-max strategy of 99,720 passes, 2.6% from the 6-max one of 15,180. On a line hardly ever taken (raise, then check every round) it was 38%: training knows little where nobody goes. Solving is done to 0.2% of the pot, in 12 s on four busy cores.
+
+## Think-through, what more training can and cannot mend (2027-01-01)
+
+`grade_draw_three` measures the play after draw 3 on many lines: what a perfect opponent wins, as a share of the pot, the ranges being given.
+
+| Strategy | Passes | As it is played |
+|---|---|---|
+| 2-max | 12,000 | 3.25% |
+| 2-max | 223,240 | 3.07% |
+| 3-max | 181,920 | 3.99% |
+| 5-max | 923,920 | 3.28% |
+| 6-max | 15,180 | 3.66% |
+| 6-max | 829,900 | 3.08% |
+
+1. **It stops near 3%.** A view remembers the latest draw, the pot and who bet last in the round before; the ranges depend on every draw and bet. More passes do not mend that. Over the whole hand they do help: 829,900 passes win 0.2 to 3.5 chips a hand among 15,180 at 6-max.
+2. **Sending opponents down rare ways more often,** each visit counting for less, did not help (4.5% and 4.2% with 5% and 20% of the visits, after 12,000 passes). It is not kept.
+3. **One more draw remembered** (`Detail::earlier_draws`) makes 2-max 13 times as large and 3-max three times. In a game of two bets a round it gave 3.3% against 3.8% after 12,000 passes: little, and within the noise. No kept table uses it.
+4. **So rounds are solved again from the spot,** with both ranges as the line made them: to 0.2% of the pot after draw 3, or what the page asks for. Earlier rounds are next.
+5. **By street:** `grade_table … "draw 2"` trains a responder who plays the strategy itself before that round (`a_responder_starts_where_it_is_told`).

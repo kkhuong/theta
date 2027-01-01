@@ -22,17 +22,18 @@ fn threads() -> usize {
         .unwrap_or(2)
 }
 
-/// "percent of a pot step (0: exact), 1 to remember the last bettor".
+/// "percent of a pot step (0: exact), 1 to remember the last bettor, earlier draws remembered".
 fn detail(x: &str) -> Detail {
-    let (step, bettor) = x.split_once(',').unwrap();
-    let step = step.parse().unwrap();
+    let parts: Vec<u8> = x.split(',').map(|x| x.parse().unwrap()).collect();
+    let (step, bettor) = (u32::from(parts[0]), parts[1]);
     Detail {
         pots: if step == 0 {
             Pots::Exact
         } else {
             Pots::Steps(step)
         },
-        bettor: bettor == "1",
+        bettor: bettor == 1,
+        earlier_draws: parts.get(2).copied().unwrap_or(0),
     }
 }
 
@@ -582,4 +583,64 @@ fn deep_tables_are_never_all_in() {
     // Four bets in each round come to 240 chips, 24 big blinds.
     assert!(TableSpec::kept_with(6, 25).never_all_in());
     assert!(!TableSpec::kept_with(6, 24).never_all_in());
+}
+
+/// Trains a table from nothing and keeps its strategy: PLAYERS, PASSES, BETS, EARLIER, OUT.
+#[test]
+#[ignore = "an experiment"]
+fn train_with_memory() {
+    let mut spec = TableSpec::kept(set("PLAYERS", 2));
+    spec.two_way.earlier_draws = set("EARLIER", 0);
+    spec.max_bets = set("BETS", spec.max_bets);
+    let mut t = TableTrainer::new(spec).unwrap();
+    let at = std::time::Instant::now();
+    t.train(set("PASSES", 1_000), set("THREADS", 1));
+    eprintln!("{} views in {:?}", t.views(), at.elapsed());
+    let out: String = set("OUT", String::new());
+    t.strategy().save(out.as_ref()).unwrap();
+}
+
+/// How many views a table has for 0, 1 and 2 earlier draws remembered: one hand of each is played on. PLAYERS.
+#[test]
+#[ignore = "a count"]
+fn views_by_memory() {
+    for earlier in 0..=2 {
+        let mut spec = TableSpec::kept(set("PLAYERS", 2));
+        spec.two_way.earlier_draws = earlier;
+        spec.max_bets = set("BETS", spec.max_bets);
+        let (mut seen, mut todo) = (std::collections::HashSet::new(), Vec::new());
+        todo.push(Hand::start(spec.setup.clone()).unwrap());
+        while let Some(h) = todo.pop() {
+            let Some(v) = View::of(&h, &spec) else {
+                continue;
+            };
+            assert_eq!(View::from_bytes(&v.to_bytes()), v);
+            if !seen.insert(v) {
+                continue;
+            }
+            let b = bets(&h, &spec);
+            if b.is_empty() {
+                todo.extend((0..=spec.max_draw).map(|c| after(&h, Act::Draw(c))));
+            } else {
+                todo.extend(b.into_iter().map(|b| after(&h, Act::Bet(b))));
+            }
+        }
+        eprintln!("{earlier} earlier draws: {} views", seen.len());
+    }
+}
+
+/// A responder who may only leave the strategy from draw 2 on learns nothing of the rounds before.
+#[test]
+fn a_responder_starts_where_it_is_told() {
+    let mut t = TableTrainer::new(TableSpec::whole_hand(2, 400, 1)).unwrap();
+    t.train(8, 2);
+    let mut r = TableTrainer::responder(Arc::new(t.strategy()), 0, 3).unwrap();
+    r.respond_from(Street::Draw2);
+    r.train(24, 2);
+    let learned = |from: u8| {
+        let has = |x: &(&View, &Row)| !x.1.regrets.is_empty() && x.0.left <= from;
+        r.rows.iter().filter(has).count()
+    };
+    assert!(learned(1) > 0);
+    assert_eq!(learned(1), learned(3));
 }
