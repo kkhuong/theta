@@ -20,6 +20,26 @@ pub struct V4Small {
     pub g: f32,
 }
 
+/// 0.8, 0.2 (a bit below), 0.99, 0.01, 1e-6 and 1e-12 as Pio's v4 updates have them.
+pub(crate) const V4_08: f32 = f32::from_bits(0x3f4ccccd);
+pub(crate) const V4_02: f32 = f32::from_bits(0x3e4ccccc);
+pub(crate) const V4_099: f32 = f32::from_bits(0x3f7d70a4);
+pub(crate) const V4_001: f32 = f32::from_bits(0x3c23d70a);
+pub(crate) const V4_1E_6: f32 = f32::from_bits(0x358637bd);
+pub(crate) const V4_1E_12: f32 = f32::from_bits(0x2b8cbccc);
+
+/// A decision's packed rows, fresh ones where it has none.
+fn v4_row(slot: &mut PioSlot, n_act: usize, n: usize) -> &mut V4Small {
+    slot.get_or_insert_with(Default::default).v4.get_or_insert_with(|| Box::new(v4_fresh(n, n_act)))
+}
+
+/// What both v4_small updates begin with: the hands that learn ([`Lesson::hands`], those with a lane), the mix and the scale of `v4_slots`, and what is added under the
+/// square root: about 1e-6 on the river (street byte 5), 0.01 before.
+fn v4_start(a: &ActionNode, slot: &PioSlot, lesson: &Lesson) -> (Vec<(usize, bool)>, f32, f32, f32) {
+    let (mix, scale) = v4_slots(lesson.t);
+    (lesson.hands(a, slot).filter_map(|(h, eights)| Some((h, eights?))).collect(), mix, scale, if a.board.len() == 5 { V4_1E_6 } else { V4_001 })
+}
+
 /// `0x140360d20`. The expand is `0.5 * (C * word)^2`, not `(word / 65535)^2`.
 pub(crate) const V4_SET_C: f32 = f32::from_bits(0x3780_0080);
 
@@ -113,18 +133,7 @@ pub fn v4_set_strategy_pack(
     if a.strat_sum.len() != n_act * n {
         return;
     }
-    let width = hand_width(&a.board) as usize;
-    if width == 0 {
-        return;
-    }
-    let (c1, c2) = hands[h];
-    let combo = combo_index(c1, c2);
-    let lane = if a.board.len() == 5 {
-        river_strength_pos(&a.board)[combo] as usize
-    } else {
-        combo
-    };
-    if lane >= width {
+    if Lanes::on(&a.board).of(hands[h]).is_none() {
         return;
     }
     let n_word = n_act - 1;
@@ -162,36 +171,17 @@ pub fn v4_set_strategy_pack(
 /// written at both byte bases. One child stays a null pointer. Seventeen
 /// or more actions stay `None`.
 pub fn v4_install_build_payload(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) {
-    match node {
-        Node::Action(a) => {
-            let a = &mut **a;
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            let n_act = a.actions.len();
-            let n = hands[a.player].len();
-            if (2..=16).contains(&n_act)
-                && !a.locked
-                && a_pio.as_ref().is_none_or(|p| p.v4.is_none())
-                && n > 0
-                && a.strat_sum.len() == n_act * n
-            {
-                a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-                // (What Theta's nodelock shows is in the strategy row already: until 2026-12-26 a first command wrote over it.)
-                if a.strategy_lock().is_none() {
-                    v4_equal_action(a, a_pio, &hands[a.player]);
-                }
-            }
-            for child in &mut a.children {
-                v4_install_build_payload(child, pio, hands);
+    each_decision(node, pio, &mut |a, slot| {
+        let (n_act, n) = (a.actions.len(), hands[a.player].len());
+        let without = slot.as_ref().is_none_or(|p| p.v4.is_none());
+        if (2..=16).contains(&n_act) && !a.locked && without && n > 0 && a.strat_sum.len() == n_act * n {
+            slot.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
+            // (What Theta's nodelock shows is in the strategy row already, and stays.)
+            if a.strategy_lock().is_none() {
+                v4_equal_action(a, slot, &hands[a.player]);
             }
         }
-        Node::Chance(c) => {
-            for child in c.children_mut().iter_mut() {
-                v4_install_build_payload(child, pio, hands);
-            }
-        }
-        Node::Fold { .. } | Node::Showdown { .. } => {}
-    }
+    });
 }
 
 /// Lane count from `0x1400b75c0` after `0x1401881a0` expands `*(node)`.
@@ -206,271 +196,15 @@ pub fn v4_install_build_payload(node: &mut Node, pio: &PioNodes, hands: &[Vec<(C
 // Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
 #[allow(clippy::needless_range_loop)]
 pub fn v4_diff_lane_count(a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot) -> Option<u32> {
-    let n_act = a.actions.len();
-    let width = hand_width(&a.board);
-    if width <= 0 || !(2..=16).contains(&n_act) {
-        return None;
-    }
-    let width = width as u32;
+    let (n_act, width) = (a.actions.len(), Lanes::on(&a.board).width);
     let v4 = a_pio.as_ref().and_then(|p| p.v4.as_ref())?;
     let n = v4.front_byte.len();
-    if n == 0 || n > width as usize {
+    if width == 0 || n > width || !v4.has_front(n_act, n) {
         return None;
     }
-    if n_act == 2 {
-        if v4.front_word.len() != n {
-            return None;
-        }
-        return Some(width);
-    }
-    let n_word = n_act - 1;
-    if v4.front_word.len() != n_word * n {
-        return None;
-    }
-    let mut dead = 0u32;
-    let mut words = [0u16; 15];
-    let mut out = [0.0f32; 16];
-    for h in 0..n {
-        for k in 0..n_word {
-            words[k] = v4.front_word[k * n + h];
-        }
-        decode_wide(&words[..n_word], v4.front_byte[h], &mut out[..n_act]);
-        if out[0] == 0.0 && out[1] == 0.0 {
-            dead += 1;
-        }
-    }
-    Some(width - dead)
-}
-
-/// River divisor of `calc_line_freq` (`0x14003be60` into `0x1400128d0`).
-///
-/// The walker sum is +0. This returns `+0 / dot`, where the dot is plane 0
-/// of the decoded strategy against `M[k] = sum(plane1) + plane1[k] -
-/// bin[c0] - bin[c1]`. Lanes below the width start as the equal pack.
-/// Each acting hand then overwrites its strength position. The gather
-/// reads those lanes by combo index, and a combo at or past the width
-/// contributes 0. An empty live order is `+0 / +0`.
-// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
-#[allow(clippy::needless_range_loop)]
-pub fn v4_river_line_quotient(
-    a: &theta_postflop::tree::ActionNode,
-    a_pio: &PioSlot,
-    hands: &[Vec<(Card, Card)>; 2],
-) -> Option<f64> {
-    if a.board.len() != 5 {
-        return None;
-    }
-    let n_act = a.actions.len();
-    if !(2..=16).contains(&n_act) {
-        return None;
-    }
-    let width = hand_width(&a.board);
-    if width <= 0 {
-        return None;
-    }
-    let width = width as usize;
-    let v4 = a_pio.as_ref().and_then(|p| p.v4.as_ref())?;
-    if a.player > 1 {
-        return None;
-    }
-    let mine = &hands[a.player];
-    let n = mine.len();
-    if n == 0 || v4.front_byte.len() != n {
-        return None;
-    }
-    let n_word = n_act - 1;
-    if n_act == 2 {
-        if v4.front_word.len() != n {
-            return None;
-        }
-    } else if v4.front_word.len() != n_word * n {
-        return None;
-    }
-    let (pack0, pack1) = if n_act == 2 {
-        decode_pair(65535, 0)
-    } else {
-        let w = pack_prob(1.0 / n_act as f32);
-        let words = [w; 15];
-        let mut out = [0.0f32; 16];
-        decode_wide(&words[..n_word], 0, &mut out[..n_act]);
-        (out[0], out[1])
-    };
-    let mut plane0 = [0.0f32; NUM_COMBOS];
-    let mut plane1 = [0.0f32; NUM_COMBOS];
-    for i in 0..width {
-        plane0[i] = pack0;
-        plane1[i] = pack1;
-    }
-    let strength = river_strength_pos(&a.board);
-    let mut words = [0u16; 15];
-    let mut out = [0.0f32; 16];
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let at = strength[combo_index(c1, c2)] as usize;
-        if at >= width {
-            continue;
-        }
-        if n_act == 2 {
-            let (a0, a1) = decode_pair(v4.front_word[h], v4.front_byte[h]);
-            plane0[at] = a0;
-            plane1[at] = a1;
-        } else {
-            for k in 0..n_word {
-                words[k] = v4.front_word[k * n + h];
-            }
-            decode_wide(&words[..n_word], v4.front_byte[h], &mut out[..n_act]);
-            plane0[at] = out[0];
-            plane1[at] = out[1];
-        }
-    }
-    let mut live = [false; NUM_COMBOS];
-    for side in hands {
-        for &(c1, c2) in side {
-            live[combo_index(c1, c2)] = true;
-        }
-    }
-    let order = river_published_order(&a.board, &live);
-    if order.is_empty() {
-        // Pio divides 0 by 0 here: a NaN (`f32::NAN` is what the compiler folded `0.0f32 / 0.0f32` to; clippy's
-        // eq_op denies the division, CI's lint job).
-        return Some(f64::from(f32::NAN));
-    }
-    let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS];
-    let mut g0 = Vec::with_capacity(order.len());
-    let mut g1 = Vec::with_capacity(order.len());
-    for &combo in &order {
-        let i = combo as usize;
-        let w = plane1[i];
-        g0.push(plane0[i]);
-        g1.push(w);
-        sum += w;
-        let (hi, lo) = combo_cards(i);
-        bins[hi as usize] += w;
-        bins[lo as usize] += w;
-    }
-    let mut dot = 0.0f32;
-    for (k, &combo) in order.iter().enumerate() {
-        let (hi, lo) = combo_cards(combo as usize);
-        let m = sum + g1[k] - bins[hi as usize] - bins[lo as usize];
-        dot += g0[k] * m;
-    }
-    Some(f64::from(0.0f32 / dot))
-}
-
-/// Flop or turn divisor of `calc_line_freq` (`0x14003be60` into `0x1400128d0`).
-///
-/// Streets 3 and 4 do not gather. `0x1400128d0` builds a mask byte from the
-/// deal record's uint16 at `+2` and `0x140003920` dots plane 0 with
-/// `M[k] = sum(masked plane1) + plane1[k] - bin[c0] - bin[c1]`. The flop
-/// table (`0x140008d40`, overlap `0x1400095e4`) stores `+2 = 1` when neither
-/// card is board byte 0, 1, or 2 and the range-mask dword is nonzero. A
-/// per-card table adds its own card (`vmovd` of `r14d` at `0x1400087db`,
-/// scalar tail `0x140008cb9`). Street 4 loads that table for `board[3]`.
-/// The walker sum is +0, so this returns `+0 / dot`. An empty mask is
-/// `+0 / +0`.
-// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
-#[allow(clippy::needless_range_loop)]
-pub fn v4_flop_turn_line_quotient(
-    a: &theta_postflop::tree::ActionNode,
-    a_pio: &PioSlot,
-    hands: &[Vec<(Card, Card)>; 2],
-) -> Option<f64> {
-    let n_board = a.board.len();
-    if n_board != 3 && n_board != 4 {
-        return None;
-    }
-    let n_act = a.actions.len();
-    if !(2..=16).contains(&n_act) {
-        return None;
-    }
-    let width = hand_width(&a.board);
-    if width <= 0 {
-        return None;
-    }
-    let width = width as usize;
-    let v4 = a_pio.as_ref().and_then(|p| p.v4.as_ref())?;
-    if a.player > 1 {
-        return None;
-    }
-    let mine = &hands[a.player];
-    let n = mine.len();
-    if n == 0 || v4.front_byte.len() != n {
-        return None;
-    }
-    let n_word = n_act - 1;
-    if n_act == 2 {
-        if v4.front_word.len() != n {
-            return None;
-        }
-    } else if v4.front_word.len() != n_word * n {
-        return None;
-    }
-    let (pack0, pack1) = if n_act == 2 {
-        decode_pair(65535, 0)
-    } else {
-        let w = pack_prob(1.0 / n_act as f32);
-        let words = [w; 15];
-        let mut out = [0.0f32; 16];
-        decode_wide(&words[..n_word], 0, &mut out[..n_act]);
-        (out[0], out[1])
-    };
-    let mut plane0 = [0.0f32; NUM_COMBOS];
-    let mut plane1 = [0.0f32; NUM_COMBOS];
-    for i in 0..width {
-        plane0[i] = pack0;
-        plane1[i] = pack1;
-    }
-    let mut words = [0u16; 15];
-    let mut out = [0.0f32; 16];
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let at = combo_index(c1, c2);
-        if at >= width {
-            continue;
-        }
-        if n_act == 2 {
-            let (a0, a1) = decode_pair(v4.front_word[h], v4.front_byte[h]);
-            plane0[at] = a0;
-            plane1[at] = a1;
-        } else {
-            for k in 0..n_word {
-                words[k] = v4.front_word[k * n + h];
-            }
-            decode_wide(&words[..n_word], v4.front_byte[h], &mut out[..n_act]);
-            plane0[at] = out[0];
-            plane1[at] = out[1];
-        }
-    }
-    let mut selected = [false; NUM_COMBOS];
-    for side in hands {
-        for &(c1, c2) in side {
-            if a.board.contains(&c1) || a.board.contains(&c2) {
-                continue;
-            }
-            selected[combo_index(c1, c2)] = true;
-        }
-    }
-    let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS];
-    for i in 0..NUM_COMBOS {
-        if !selected[i] {
-            continue;
-        }
-        let w = plane1[i];
-        sum += w;
-        let (hi, lo) = combo_cards(i);
-        bins[hi as usize] += w;
-        bins[lo as usize] += w;
-    }
-    let mut dot = 0.0f32;
-    for i in 0..NUM_COMBOS {
-        if !selected[i] {
-            continue;
-        }
-        let (hi, lo) = combo_cards(i);
-        let m = sum + plane1[i] - bins[hi as usize] - bins[lo as usize];
-        dot += plane0[i] * m;
-    }
-    Some(f64::from(0.0f32 / dot))
+    // Two actions: what one does not take the other does.
+    let dead = (0..n).filter(|&h| n_act > 2 && v4.front(n_act, n, h)[..2] == [0.0, 0.0]).count();
+    Some((width - dead) as u32)
 }
 
 /// Action-0 lanes `0..168` that `0x1401ef47c` prints.
@@ -488,69 +222,43 @@ pub fn v4_action0_class_lanes(
     a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<[f32; 169]> {
-    let n_act = a.actions.len();
-    if !(2..=16).contains(&n_act) {
-        return None;
-    }
-    let width = hand_width(&a.board);
-    if width <= 0 {
-        return None;
-    }
-    let width = width as usize;
+    let (n_act, lanes) = (a.actions.len(), Lanes::on(&a.board));
     let v4 = a_pio.as_ref().and_then(|p| p.v4.as_ref())?;
-    if a.player > 1 {
+    if lanes.width == 0 || a.player > 1 || !v4.has_front(n_act, hands[a.player].len()) {
         return None;
     }
     let mine = &hands[a.player];
-    let n = mine.len();
-    if n == 0 || v4.front_byte.len() != n {
-        return None;
-    }
-    let n_word = n_act - 1;
+    let equal = v4_unpack(n_act, |_| v4_equal_word(n_act), 0)[0];
+    Some(class_lanes(&lanes, mine, equal, |h| v4.front(n_act, mine.len(), h)[0]))
+}
+
+/// The word that `1/n` is packed in.
+fn v4_equal_word(n_act: usize) -> u16 {
+    if n_act == 2 { 65535 } else { pack_prob(1.0 / n_act as f32) }
+}
+
+/// A hand's strategy from its packed words (one for each action but the last) and its selector byte.
+pub(crate) fn v4_unpack(n_act: usize, word: impl Fn(usize) -> u16, byte: u8) -> [f32; 16] {
+    let mut out = [0.0f32; 16];
     if n_act == 2 {
-        if v4.front_word.len() != n {
-            return None;
-        }
-    } else if v4.front_word.len() != n_word * n {
-        return None;
-    }
-    let pack0 = if n_act == 2 {
-        decode_pair(65535, 0).0
+        (out[0], out[1]) = decode_pair(word(0), byte);
     } else {
-        let w = pack_prob(1.0 / n_act as f32);
-        let words = [w; 15];
-        let mut decoded = [0.0f32; 16];
-        decode_wide(&words[..n_word], 0, &mut decoded[..n_act]);
-        decoded[0]
-    };
-    let mut lanes = [0.0f32; 169];
-    let filled = width.min(169);
-    for lane in lanes.iter_mut().take(filled) {
-        *lane = pack0;
+        let words: [u16; 15] = std::array::from_fn(|k| if k + 1 < n_act { word(k) } else { 0 });
+        decode_wide(&words[..n_act - 1], byte, &mut out[..n_act]);
     }
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let mut words = [0u16; 15];
-    let mut decoded = [0.0f32; 16];
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let combo = combo_index(c1, c2);
-        let at = match &strength {
-            Some(pos) => pos[combo] as usize,
-            None => combo,
-        };
-        if at >= width || at >= 169 {
-            continue;
-        }
-        if n_act == 2 {
-            lanes[at] = decode_pair(v4.front_word[h], v4.front_byte[h]).0;
-        } else {
-            for k in 0..n_word {
-                words[k] = v4.front_word[k * n + h];
-            }
-            decode_wide(&words[..n_word], v4.front_byte[h], &mut decoded[..n_act]);
-            lanes[at] = decoded[0];
-        }
+    out
+}
+
+impl V4Small {
+    /// Whether the strategy of `n` hands with `n_act` actions is in here.
+    fn has_front(&self, n_act: usize, n: usize) -> bool {
+        (2..=16).contains(&n_act) && n > 0 && self.front_byte.len() == n && self.front_word.len() == (n_act - 1) * n
     }
-    Some(lanes)
+
+    /// Hand `h`'s strategy now, by action.
+    fn front(&self, n_act: usize, n: usize, h: usize) -> [f32; 16] {
+        v4_unpack(n_act, |k| self.front_word[k * n + h], self.front_byte[h])
+    }
 }
 
 /// `set_equal_strats` on a built `auto` or `v4_small` tree.
@@ -567,25 +275,11 @@ pub fn v4_action0_class_lanes(
 /// `v4` row is already allocated, those same hands get selector byte 0
 /// and the pack of `1/n` in both copies. `bf` is not cleared.
 pub fn v4_set_equal_tree(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) {
-    match node {
-        Node::Action(a) => {
-            let a = &mut **a;
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            if a.actions.len() >= 2 && !a.locked {
-                v4_equal_action(a, a_pio, &hands[a.player]);
-            }
-            for child in &mut a.children {
-                v4_set_equal_tree(child, pio, hands);
-            }
+    each_decision(node, pio, &mut |a, slot| {
+        if a.actions.len() >= 2 && !a.locked {
+            v4_equal_action(a, slot, &hands[a.player]);
         }
-        Node::Chance(c) => {
-            for child in c.children_mut().iter_mut() {
-                v4_set_equal_tree(child, pio, hands);
-            }
-        }
-        Node::Fold { .. } | Node::Showdown { .. } => {}
-    }
+    });
 }
 
 // Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
@@ -595,60 +289,24 @@ pub(crate) fn v4_equal_action(
     a_pio: &mut PioSlot,
     hands: &[(Card, Card)],
 ) {
-    let n_act = a.actions.len();
-    let n = hands.len();
+    let (n_act, n) = (a.actions.len(), hands.len());
     if n == 0 || a.strat_sum.len() != n_act * n {
         return;
     }
-    let width = hand_width(&a.board) as usize;
-    // Held apart from the v4 rows written below (both are in `a_pio`).
-    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let mask = mask_owned.as_deref();
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(a_pio));
     let mut row = vec![1.0 / n_act as f32; n_act];
     v4_set_strategy_hand(&mut row);
-    let word = if n_act == 2 {
-        65535
-    } else {
-        pack_prob(1.0 / n_act as f32)
-    };
+    let word = v4_equal_word(n_act);
     let n_word = n_act - 1;
-    for (h, &(c1, c2)) in hands.iter().enumerate() {
-        let idx = combo_index(c1, c2);
-        // Lane 0..width-1. A river lane is the strength position, so a
-        // live king past 1080 is inside the width (`cmpl` at `0x140186610`).
-        let at = strength
-            .as_ref()
-            .map(|pos| pos[idx] as usize)
-            .unwrap_or(idx);
-        if at >= width {
-            continue;
-        }
-        if mask.is_some_and(|bytes| bytes.get(at).copied().unwrap_or(1) != 0) {
+    let mut packed = a_pio.as_mut().and_then(|p| p.v4.as_mut()).filter(|v4| v4.has_front(n_act, n) && v4.anchor_byte.len() == n && v4.anchor_word.len() == n_word * n);
+    for (h, &hand) in hands.iter().enumerate() {
+        if lanes.of(hand).is_none_or(|lane| held.holds(lane)) {
             continue;
         }
         for k in 0..n_act {
             a.strat_sum[k * n + h] = row[k];
         }
-        let Some(v4) = a_pio.as_mut().and_then(|p| p.v4.as_mut()) else {
-            continue;
-        };
-        if n_act == 2
-            && v4.front_word.len() == n
-            && v4.front_byte.len() == n
-            && v4.anchor_word.len() == n
-            && v4.anchor_byte.len() == n
-        {
-            v4.front_word[h] = word;
-            v4.front_byte[h] = 0;
-            v4.anchor_word[h] = word;
-            v4.anchor_byte[h] = 0;
-        } else if (3..=16).contains(&n_act)
-            && v4.front_word.len() == n_word * n
-            && v4.front_byte.len() == n
-            && v4.anchor_word.len() == n_word * n
-            && v4.anchor_byte.len() == n
-        {
+        if let Some(v4) = &mut packed {
             for k in 0..n_word {
                 v4.front_word[k * n + h] = word;
                 v4.anchor_word[k * n + h] = word;
@@ -665,157 +323,26 @@ pub(crate) fn v4_equal_action(
 /// runouts and multiplies by `1 / (48 - board_len)`. That is the type-2 scale
 /// at `0x14032364c` when the street byte is the number of cards already dealt
 /// (a flop chance node is street 3).
-// The arguments are separate inputs of one routine; a struct would only rename them.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn v4_walk(
-    g: &Tables,
-    node: &mut Node,
-    pio: &PioNodes,
-    dead: &DeadActions,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    t: f32,
-    rake: Rake,
-    iso: bool,
-) -> Vec<f64> {
-    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        return vec![0.0; g.hands[trav].len()];
+pub(crate) struct V4SmallAt(pub f32);
+
+impl Algorithm for V4SmallAt {
+    const INCENTIVES_BEFORE_SUITS: bool = false;
+    const LOCKED_SHOWS_DEAD_AS_0: bool = true;
+
+    fn strategy(&self, pass: &Pass, a: &mut ActionNode, n: usize, _learns: bool) -> Vec<f32> {
+        let (hands, n_act) = (&pass.g.hands[a.player], a.actions.len());
+        let mut slot = pass.pio.slot(a.id);
+        if n_act <= 16 && slot.as_ref().is_none_or(|p| p.v4.is_none()) {
+            slot.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
+            v4_play_held_rows(a, &mut slot, hands);
+        }
+        v4_strategy(&slot, n_act, n)
     }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            fold_values(g, trav, reach_o, u)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => showdown_values(
-            g,
-            table,
-            trav,
-            reach_o,
-            *pot - rake.taken(*pot, *invested),
-            invested[trav],
-        ),
-        Node::Chance(ch) => {
-            let w = ch.weight;
-            let cards = ch.cards.clone();
-            let n = g.hands[trav].len();
-            // Runouts on all cores; summed afterwards in card order, so the result is the
-            // same bits as the one-thread walk.
-            let parts: Vec<Vec<f64>> = ch
-                .children_mut()
-                .par_iter_mut()
-                .zip(cards.par_iter())
-                .map(|(child, &c)| {
-                    let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                    let mut v = v4_walk(g, child, pio, dead, trav, &rt, &ro, t, rake, iso);
-                    for &h in &g.card_hands[trav][c as usize] {
-                        v[h as usize] = 0.0;
-                    }
-                    v
-                })
-                .collect();
-            let sum = parts.into_iter().fold(vec![0.0; n], add);
-            sum.into_iter().map(|x| x * w).collect()
-        }
-        Node::Action(a) => {
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
-            if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) && (2..=16).contains(&n_act) {
-                a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-                v4_play_held_rows(a, a_pio, &g.hands[p]);
-            }
-            let dmask = dead_mask(dead, a.id, n_act);
-            let mut strat = v4_strategy(a_pio, n_act, n);
-            if let Some(m) = dmask {
-                mask_dead_rows(&mut strat, m, n);
-            }
-            // Children before the river on all cores; every result is combined in child order
-            // afterwards, so the bits are those of the one-thread walk.
-            let par = a.board.len() < 5 && n_act > 1;
-            if p == trav {
-                let one = |child: &mut Node| {
-                    v4_walk(g, child, pio, dead, trav, reach_t, reach_o, t, rake, iso)
-                };
-                let mut vals: Vec<Vec<f64>> = if par {
-                    a.children.par_iter_mut().map(one).collect()
-                } else {
-                    a.children.iter_mut().map(one).collect()
-                };
-                // Kind 4 averages the child planes and the matchup when the
-                // type-4 root stored flag bit `0x20` and the street is 3 or
-                // 4. `A <= 1` skips that block. The average is before the
-                // strategy store.
-                let mass = if n_act > 1 {
-                    let mut mass = fold_values(g, p, reach_o, 1.0);
-                    // Suit class average runs before `0x14031b5a0`. The incentive
-                    // add is inside that body: f32 `child + matchup * incentive`.
-                    average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
-                    if let Some(inc) = a.incentives().filter(|v| v.len() == n_act) {
-                        for (i, va) in vals.iter_mut().enumerate() {
-                            let b = inc[i];
-                            if b == 0.0 {
-                                continue;
-                            }
-                            for h in 0..n {
-                                let lane = (va[h] as f32) + b * (mass[h] as f32);
-                                va[h] = f64::from(lane);
-                            }
-                        }
-                    }
-                    mass
-                } else {
-                    Vec::new()
-                };
-                let mut v = vec![0.0f64; n];
-                for (i, va) in vals.iter().enumerate() {
-                    for h in 0..n {
-                        v[h] += f64::from(strat[i * n + h]) * va[h];
-                    }
-                }
-                if let Some(m) = dmask {
-                    penalise_dead(&mut vals, m);
-                }
-                if !a.locked && n_act == 2 {
-                    v4_update(a, a_pio, &vals, g, &mass, t);
-                } else if !a.locked && (3..=16).contains(&n_act) {
-                    v4_update_wide(a, a_pio, &vals, g, &mass, t, n_act);
-                }
-                if let Some(m) = dmask {
-                    mask_dead_strategy(a, m, n);
-                }
-                v
-            } else {
-                let nt = g.hands[trav].len();
-                let one = |(i, child): (usize, &mut Node)| {
-                    let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                    v4_walk(g, child, pio, dead, trav, reach_t, &r, t, rake, iso)
-                };
-                let parts: Vec<Vec<f64>> = if par {
-                    a.children.par_iter_mut().enumerate().map(one).collect()
-                } else {
-                    a.children.iter_mut().enumerate().map(one).collect()
-                };
-                parts.into_iter().fold(vec![0.0; nt], add)
-            }
-        }
+
+    fn learn(&self, pass: &Pass, a: &mut ActionNode, actions: &[Vec<f64>], _value: &[f64], matchups: &[f64]) {
+        let mut slot = pass.pio.slot(a.id);
+        let update = if actions.len() == 2 { v4_update } else { v4_update_wide };
+        update(a, &mut slot, &Lesson { vals: actions, g: pass.g, gate: matchups, t: self.0 });
     }
 }
 
@@ -823,30 +350,24 @@ pub(crate) fn v4_walk(
 #[allow(clippy::needless_range_loop)]
 pub(crate) fn v4_strategy(a_pio: &PioSlot, n_act: usize, n: usize) -> Vec<f32> {
     let mut s = vec![1.0 / n_act as f32; n_act * n];
-    let Some(row) = a_pio.as_ref().and_then(|p| p.v4.as_ref()) else {
+    let Some(v4) = a_pio.as_ref().and_then(|p| p.v4.as_ref()).filter(|v4| v4.has_front(n_act, n)) else {
         return s;
     };
-    if n_act == 2 && row.front_word.len() == n && row.front_byte.len() == n {
+    // (`V4Small::front` for every hand, with its buffers outside the loop: each decision of a walk comes through here.)
+    if n_act == 2 {
         for h in 0..n {
-            let (w0, w1) = decode_pair(row.front_word[h], row.front_byte[h]);
-            s[h] = w0;
-            s[n + h] = w1;
+            (s[h], s[n + h]) = decode_pair(v4.front_word[h], v4.front_byte[h]);
         }
-    } else if (3..=16).contains(&n_act)
-        && row.front_word.len() == (n_act - 1) * n
-        && row.front_byte.len() == n
-    {
-        let n_word = n_act - 1;
-        let mut words = [0u16; 15];
-        let mut w = [0.0f32; 16];
-        for h in 0..n {
-            for k in 0..n_word {
-                words[k] = row.front_word[k * n + h];
-            }
-            decode_wide(&words[..n_word], row.front_byte[h], &mut w[..n_act]);
-            for k in 0..n_act {
-                s[k * n + h] = w[k];
-            }
+        return s;
+    }
+    let (mut words, mut hand) = ([0u16; 15], [0.0f32; 16]);
+    for h in 0..n {
+        for k in 0..n_act - 1 {
+            words[k] = v4.front_word[k * n + h];
+        }
+        decode_wide(&words[..n_act - 1], v4.front_byte[h], &mut hand[..n_act]);
+        for k in 0..n_act {
+            s[k * n + h] = hand[k];
         }
     }
     s
@@ -897,93 +418,21 @@ pub(crate) fn v4_slots(t: f32) -> (f32, f32) {
     }
 }
 
-/// A nonzero combo-lock byte skips that hand. `cmpb` at `0x14032fbfc`
-/// and `0x14031d6b8` go to the next hand and store no front. No mask is
-/// the null pointer, which does not skip. The byte is addressed by the
-/// combo on a flop or a turn, and by the strength position on a river.
-/// The mask is passed in so the caller can keep a mutable borrow of the
-/// strategy row.
-pub(crate) fn v4_hand_frozen(
-    mask: Option<&[u8]>,
-    hands: &[(u8, u8)],
-    h: usize,
-    strength: Option<&[u16; NUM_COMBOS]>,
-) -> bool {
-    let Some(mask) = mask else {
-        return false;
-    };
-    let (c1, c2) = hands[h];
-    let combo = combo_index(c1, c2);
-    let i = strength.map(|pos| pos[combo] as usize).unwrap_or(combo);
-    mask.get(i).is_some_and(|b| *b != 0)
-}
-
 // Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub(crate) fn v4_update(
-    a: &mut theta_postflop::tree::ActionNode,
-    a_pio: &mut PioSlot,
-    vals: &[Vec<f64>],
-    g: &Tables,
-    gate: &[f64],
-    t: f32,
-) {
-    // The combo lock, held apart from the v4 row this walk writes (both are in `a_pio`).
-    let frozen_mask = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let n = g.hands[a.player].len();
-    if vals.len() != 2
-        || vals[0].len() != n
-        || vals[1].len() != n
-        || gate.len() != n
-        || a.strat_sum.len() != 2 * n
-    {
-        return;
-    }
-    if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) {
-        a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, 2)));
-    }
-    let (mix, scale) = v4_slots(t);
-    // Street byte 5 stores ~1e-6 into the rsqrt addend. Every other street stores 0.01.
-    let c_street = if a.board.len() == 5 {
-        f32::from_bits(0x358637bd)
-    } else {
-        f32::from_bits(0x3c23d70a)
-    };
-    let c08 = f32::from_bits(0x3f4ccccd);
-    let c02 = f32::from_bits(0x3e4ccccc);
-    let c099 = f32::from_bits(0x3f7d70a4);
-    let c001 = f32::from_bits(0x3c23d70a);
-    let eps = f32::from_bits(0x358637bd);
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let width = hand_width(&a.board) as usize;
-    let lane_of = |h: usize| -> usize {
-        let (c1, c2) = g.hands[a.player][h];
-        strength
-            .as_ref()
-            .map(|pos| pos[combo_index(c1, c2)] as usize)
-            .unwrap_or_else(|| combo_index(c1, c2))
-    };
+pub(crate) fn v4_update(a: &mut ActionNode, a_pio: &mut PioSlot, lesson: &Lesson) {
+    let Some((n_act, n)) = lesson.size(a, 2..=2) else { return };
+    let (learning, mix, scale, c_street) = v4_start(a, a_pio, lesson);
 
     let shown = {
-        let row = a_pio.as_mut().and_then(|p| p.v4.as_mut()).unwrap();
+        let row = v4_row(a_pio, n_act, n);
         let mut sum_sq = 0.0f64;
         let mut count = 0u32;
         let mut saved: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, 0.0, 0.0); n];
-        for h in 0..n {
-            if !(gate[h] > 0.0)
-                || v4_hand_frozen(
-                    frozen_mask.as_deref(),
-                    &g.hands[a.player],
-                    h,
-                    strength.as_ref(),
-                )
-                || lane_of(h) >= width
-            {
-                continue;
-            }
+        for &(h, _) in &learning {
             let (fw0, fw1) = decode_pair(row.front_word[h], row.front_byte[h]);
-            let p0 = vals[0][h] as f32;
-            let p1 = vals[1][h] as f32;
+            let p0 = lesson.vals[0][h] as f32;
+            let p1 = lesson.vals[1][h] as f32;
             let dot = fw0 * p0 + fw1 * p1;
             let d0 = p0 - dot;
             let d1 = p1 - dot;
@@ -991,22 +440,10 @@ pub(crate) fn v4_update(
             sum_sq += f64::from(d0 * d0) + f64::from(d1 * d1);
             count = count.wrapping_add(2);
         }
-        let recip = v4_recip(row, t, sum_sq, count);
-        let use_front_for_anchor = t <= 1.0;
+        let recip = v4_recip(row, lesson.t, sum_sq, count);
+        let use_front_for_anchor = lesson.t <= 1.0;
         let mut shown = vec![None; n];
-        for h in 0..n {
-            if !(gate[h] > 0.0)
-                || v4_hand_frozen(
-                    frozen_mask.as_deref(),
-                    &g.hands[a.player],
-                    h,
-                    strength.as_ref(),
-                )
-                || lane_of(h) >= width
-            {
-                continue;
-            }
-            let at = lane_of(h);
+        for &(h, vector) in &learning {
             let (d0, d1, fw0, fw1) = saved[h];
             let (aw0, aw1) = decode_pair(row.anchor_word[h], row.anchor_byte[h]);
             let (qw0, qw1) = if use_front_for_anchor {
@@ -1016,24 +453,23 @@ pub(crate) fn v4_update(
             };
             let bf0 = unpack_half(row.bf[h]);
             let bf1 = unpack_half(row.bf[n + h]);
-            let x0 = bf0 * row.g * c08 + c02 * d0 * d0;
-            let x1 = bf1 * row.g * c08 + c02 * d1 * d1;
+            let x0 = bf0 * row.g * V4_08 + V4_02 * d0 * d0;
+            let x1 = bf1 * row.g * V4_08 + V4_02 * d1 * d1;
             row.bf[h] = pack_half(x0 * recip);
             row.bf[n + h] = pack_half(x1 * recip);
             // Lanes below `width & !7` are the 8-wide body: raw `vrsqrtps`,
             // then `0.5 * vrcpps(q)`, then `vrcpps` of the sum. The tail is
             // the scalar loop: one Newton step on `vrsqrtss`, exact `0.5 / q`,
             // and one exact `1 / sum`. A river lane is the strength position.
-            let vector = at < (width & !7);
             let (y0, y1) = if vector {
                 (rsqrt_raw(x0 + c_street), rsqrt_raw(x1 + c_street))
             } else {
                 (rsqrt_newton(x0 + c_street), rsqrt_newton(x1 + c_street))
             };
-            let mut q0 = c099 * fw0 * (1.0 + scale * d0 * y0) + c001 * qw0;
-            let mut q1 = c099 * fw1 * (1.0 + scale * d1 * y1) + c001 * qw1;
+            let mut q0 = V4_099 * fw0 * (1.0 + scale * d0 * y0) + V4_001 * qw0;
+            let mut q1 = V4_099 * fw1 * (1.0 + scale * d1 * y1) + V4_001 * qw1;
             let floor = if vector {
-                eps
+                V4_1E_6
             } else {
                 f32::from_bits(0x358f0343)
             };
@@ -1104,60 +540,18 @@ pub(crate) fn v4_update(
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 // Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
 #[allow(clippy::needless_range_loop)]
-pub(crate) fn v4_update_wide(
-    a: &mut theta_postflop::tree::ActionNode,
-    a_pio: &mut PioSlot,
-    vals: &[Vec<f64>],
-    g: &Tables,
-    gate: &[f64],
-    t: f32,
-    n_act: usize,
-) {
-    // The combo lock, held apart from the v4 row this walk writes (both are in `a_pio`).
-    let frozen_mask = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let n = g.hands[a.player].len();
-    if !(3..=16).contains(&n_act)
-        || vals.len() != n_act
-        || vals.iter().any(|v| v.len() != n)
-        || gate.len() != n
-        || a.strat_sum.len() != n_act * n
-    {
-        return;
-    }
-    if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) {
-        a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-    }
-    let (mix, scale) = v4_slots(t);
-    let c_street = if a.board.len() == 5 {
-        f32::from_bits(0x358637bd)
-    } else {
-        f32::from_bits(0x3c23d70a)
-    };
-    let c08 = f32::from_bits(0x3f4ccccd);
-    let c02 = f32::from_bits(0x3e4ccccc);
-    let c099 = f32::from_bits(0x3f7d70a4);
-    let c001 = f32::from_bits(0x3c23d70a);
-    let eps = f32::from_bits(0x358637bd);
+pub(crate) fn v4_update_wide(a: &mut ActionNode, a_pio: &mut PioSlot, lesson: &Lesson) {
+    let Some((n_act, n)) = lesson.size(a, 3..=16) else { return };
     let div = f32::from_bits(if n_act == 3 { 0x3eaaaaab } else { 0x3e800000 });
     // `vdivss` of `0x140360d00` by `float(A)` at `0x140172968`, then
     // `vmulps` of that broadcast by `vrcpps(q)` at `0x140173e9c`.
     let div_a = 1.0 / n_act as f32;
     let a_f = n_act as f32;
     let n_word = n_act - 1;
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let width = hand_width(&a.board) as usize;
-    let lane_of = |h: usize| -> usize {
-        let (c1, c2) = g.hands[a.player][h];
-        strength
-            .as_ref()
-            .map(|pos| pos[combo_index(c1, c2)] as usize)
-            .unwrap_or_else(|| combo_index(c1, c2))
-    };
+    let (learning, mix, scale, c_street) = v4_start(a, a_pio, lesson);
 
     let shown = {
-        let Some(row) = a_pio.as_mut().and_then(|p| p.v4.as_mut()) else {
-            return;
-        };
+        let row = v4_row(a_pio, n_act, n);
         if row.front_word.len() != n_word * n
             || row.front_byte.len() != n
             || row.anchor_word.len() != n_word * n
@@ -1169,18 +563,7 @@ pub(crate) fn v4_update_wide(
         let mut sum_sq = 0.0f64;
         let mut count = 0u32;
         let mut saved: Vec<Option<([f32; 16], [f32; 16])>> = vec![None; n];
-        for h in 0..n {
-            if !(gate[h] > 0.0)
-                || v4_hand_frozen(
-                    frozen_mask.as_deref(),
-                    &g.hands[a.player],
-                    h,
-                    strength.as_ref(),
-                )
-                || lane_of(h) >= width
-            {
-                continue;
-            }
+        for &(h, _) in &learning {
             let mut words = [0u16; 15];
             for k in 0..n_word {
                 words[k] = row.front_word[k * n + h];
@@ -1190,7 +573,7 @@ pub(crate) fn v4_update_wide(
             let mut p = [0.0f32; 16];
             let mut dot = 0.0f32;
             for k in 0..n_act {
-                p[k] = vals[k][h] as f32;
+                p[k] = lesson.vals[k][h] as f32;
                 dot += w[k] * p[k];
             }
             let mut d = [0.0f32; 16];
@@ -1201,10 +584,10 @@ pub(crate) fn v4_update_wide(
             count = count.wrapping_add(n_act as u32);
             saved[h] = Some((d, w));
         }
-        let recip = v4_recip(row, t, sum_sq, count);
-        let use_front = t <= 1.0;
+        let recip = v4_recip(row, lesson.t, sum_sq, count);
+        let use_front = lesson.t <= 1.0;
         let mut shown: Vec<Option<[f32; 16]>> = vec![None; n];
-        for h in 0..n {
+        for &(h, aligned) in &learning {
             let Some((d, w)) = saved[h] else {
                 continue;
             };
@@ -1215,11 +598,6 @@ pub(crate) fn v4_update_wide(
             let mut anchor = [0.0f32; 16];
             decode_wide(&awords[..n_word], row.anchor_byte[h], &mut anchor[..n_act]);
             let slot = if use_front { w } else { anchor };
-            let at = lane_of(h);
-            if at >= width {
-                continue;
-            }
-            let aligned = at < (width & !7);
             let vector = n_act <= 4 && aligned;
             // Aligned lanes of `0x1401728e0`. The tail
             // (`at >= width & !7`) stays on the Newton step below.
@@ -1228,7 +606,7 @@ pub(crate) fn v4_update_wide(
             let mut q = [0.0f32; 16];
             for k in 0..n_act {
                 let bf = unpack_half(row.bf[k * n + h]);
-                let x = bf * row.g * c08 + c02 * d[k] * d[k];
+                let x = bf * row.g * V4_08 + V4_02 * d[k] * d[k];
                 row.bf[k * n + h] = pack_half(x * recip);
                 let y = if vector || bulk {
                     rsqrt_raw(x + c_street)
@@ -1238,12 +616,12 @@ pub(crate) fn v4_update_wide(
                     // `0x14017677c`, `0x1401783fe`).
                     rsqrt_newton(x + c_street)
                 };
-                q[k] = c099 * w[k] * (1.0 + scale * d[k] * y) + c001 * slot[k];
+                q[k] = V4_099 * w[k] * (1.0 + scale * d[k] * y) + V4_001 * slot[k];
                 if q[k] == 0.0 && d[k] > 0.0 {
                     q[k] = if !vector && n_act == 3 {
                         f32::from_bits(0x358eb78d)
                     } else {
-                        eps
+                        V4_1E_6
                     };
                 }
             }
@@ -1571,10 +949,6 @@ pub fn v4_lock_copy(
     if n_act <= 1 || (!a.locked && a_pio.as_ref().is_none_or(|p| p.combo_lock.is_none())) {
         return;
     }
-    let width = hand_width(&a.board) as usize;
-    if width == 0 {
-        return;
-    }
     let n = hands.len();
     if a.strat_sum.len() != n_act * n {
         return;
@@ -1583,24 +957,8 @@ pub fn v4_lock_copy(
     if !large && flags & 0x8000_0000 == 0 {
         return;
     }
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let mut take = vec![false; n];
-    for h in 0..n {
-        let (c1, c2) = hands[h];
-        let combo = combo_index(c1, c2);
-        let lane = strength
-            .as_ref()
-            .map(|pos| pos[combo] as usize)
-            .unwrap_or(combo);
-        if lane >= width {
-            continue;
-        }
-        take[h] = a.locked
-            || a_pio
-                .as_ref()
-                .and_then(|p| p.combo_lock.as_ref())
-                .is_some_and(|mask| mask.get(lane).is_some_and(|b| *b != 0));
-    }
+    let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(a_pio));
+    let take: Vec<bool> = hands.iter().map(|&hand| lanes.of(hand).is_some_and(|lane| a.locked || held.holds(lane))).collect();
     if large {
         snap_v4_large(a, a_pio, n_act, n, &take);
     } else {

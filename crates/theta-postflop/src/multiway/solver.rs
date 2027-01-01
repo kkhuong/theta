@@ -13,8 +13,11 @@ use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{FEW_DEALS, FEW_HANDS, combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
-use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
+use crate::multiway::tree::{build, ActionNode, Built, EndKey, Node, Packed, TerminalNode, TreeConfig, MAX_PLAYERS};
 use crate::twins::TwinTable;
+use super::kept;
+use super::river::{price_all_in, Purpose};
+use super::runouts::{self, Runouts, Suits};
 use theta_runtime::gains::{Gains, Rule};
 use rayon::prelude::*;
 
@@ -49,6 +52,14 @@ pub struct Ctx {
     /// `[player][swap][hand]` -> the hand with the suits swapped (u32::MAX if it can't be dealt); empty
     /// for swaps the ranges don't allow.
     pub perm: Vec<Vec<Vec<u32>>>,
+    /// The suit changes the game allows, and on which boards an all-in before the river ends, by the board it waits on.
+    pub suits: Suits,
+    pub runouts: std::collections::HashMap<u64, Runouts>,
+    /// What is kept of those all-ins between rounds, by the same board: counted when the game is built, not when a walk first asks. The counting is shared
+    /// out to threads, and a thread that waits for it in a walk could be given another part of the walk, which waits for it too.
+    pub(super) kept: std::collections::HashMap<u64, kept::KeptAllIns>,
+    /// What a player loses by folding is settled there (`payoff::folds_are_settled`).
+    pub folds_settled: bool,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
     pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
     /// `[pay * n + traverser]`: the kernel of every terminal with that payoff table, for `routes_kind`
@@ -62,7 +73,7 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    fn given_up(&self) -> bool {
+    pub(super) fn given_up(&self) -> bool {
         self.give_up.as_ref().is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed))
     }
 
@@ -112,6 +123,26 @@ impl Ctx {
         }
     }
 
+    /// 0 in `row`, a number for each of player `p`'s hands, where the hand holds `card`.
+    pub(super) fn take_out(&self, p: usize, card: Card, row: &mut [f32]) {
+        self.card_hands[p][card as usize].iter().for_each(|&h| row[h as usize] = 0.0);
+    }
+
+    /// What is kept of the all-ins that wait on `board`, if anything is. Bunching weights differ from board to board: then nothing.
+    pub(super) fn kept_on(&self, board: u64) -> Option<&kept::KeptAllIns> {
+        if self.bunching.is_some() || self.kind != Kind::Fast { None } else { self.kept.get(&board) }
+    }
+
+    /// The end where a walk for `trav` stops: an end of the hand, or where `trav` has folded and nothing that comes can change what that costs (then an
+    /// end like any other below, with no showdown). Bunching weights differ from board to board, so with them it is not settled.
+    pub(super) fn end_for(&self, node: &Node, trav: usize) -> Option<TerminalNode> {
+        match node {
+            Node::Terminal(t) => Some(*t),
+            _ if self.folds_settled && self.bunching.is_none() && node.has_folded(trav) => Some(TerminalNode { pay: node.first_pay(), river: u32::MAX, active: 0 }),
+            _ => None,
+        }
+    }
+
     /// `t`'s kernel for `trav`.
     pub(super) fn terminal_route(&self, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], board: u64) -> Route {
         self.route(t.pay as usize, trav, &self.terminal(t, trav, reach, board))
@@ -127,19 +158,55 @@ impl Ctx {
     }
 }
 
-/// Size and cost of a solve, known before allocating it.
+/// How a game is to be built.
+#[derive(Clone, Copy, Debug)]
+pub struct Build {
+    pub evaluator: Kind,
+    /// The folded players' cards will be counted ([`Game::set_bunching`]): then no all-ins are kept, and no walk stops at a fold.
+    pub bunching: bool,
+    /// Bytes; a game that needs more is refused.
+    pub max_memory: usize,
+    /// Some(true) 16-bit regrets and strategy sums, Some(false) f32, None f32 unless only the 16-bit state fits.
+    pub compress: Option<bool>,
+}
+
+impl Build {
+    pub fn without_bunching(evaluator: Kind, max_memory: usize, compress: Option<bool>) -> Build {
+        Build { evaluator, bunching: false, max_memory, compress }
+    }
+}
+
+/// Size and cost of a solve, known before allocating it: of the game that [`Game::build`] makes from the same arguments.
 #[derive(Clone, Debug)]
 pub struct Estimate {
     pub action_nodes: usize,
     pub terminals: usize,
     pub rivers: usize,
-    /// Bytes of solver state: regrets + strategy sums, tree skeleton, payoff tables, river tables.
+    /// Bytes of solver state: regrets + strategy sums, tree skeleton, payoff tables, river tables, kept all-ins (`kept.rs`).
     pub bytes: usize,
     /// The same with 16-bit regrets and strategy sums.
     pub bytes_packed: usize,
+    /// Whether it is built with those.
+    pub packed: bool,
+    /// Whether what it needs ([`Self::needed_bytes`]) is there.
+    pub fits: bool,
+    /// Bytes of kept all-ins there was no memory for: the answer is the same, the solve slower.
+    pub not_kept_bytes: usize,
+    pub(super) keep: kept::Plan,
     /// Work units per iteration (see `UNIT_SECONDS`).
     pub work: f64,
     pub cpu_seconds_per_iteration: f64,
+}
+
+impl Estimate {
+    /// The bytes of the game as it is built.
+    pub fn needed_bytes(&self) -> usize {
+        if self.packed {
+            self.bytes_packed
+        } else {
+            self.bytes
+        }
+    }
 }
 
 /// CPU seconds per work unit (one card step of the fast showdown for one hand, ~15 flops), calibrated
@@ -148,24 +215,36 @@ pub struct Estimate {
 /// eight standard 3- and 4-way spots (refactor phase 6, results/refactor_phase6_small_2026-12-17/estimate3).
 pub const UNIT_SECONDS: f64 = 2.9e-9;
 
-/// The semi-separable and folded-traverser 3-player terminals (ICM, bounties) relative to the 2026-12-14 model:
-/// the new `semi` / `folded_showdown` kernels (2026-12-16) gained more than the chip-EV `fast` path.
-const SEMI_SCALE: f64 = 0.5;
-/// A 4-player terminal (`showdown/four.rs`), work units per hand of all players: where the traverser can win by his hand,
-/// and where his payoff is one number. These and the pairs below: fitted to rivers of 50 and 450 hands a player
-/// (results/four_way_2027-01-01).
-const FOUR_SHOWDOWN: f64 = 47.0;
-const FOUR_FLAT: f64 = 15.0;
-/// What the order of the opponents' hands adds under ICM and bounties (`showdown/ordered.rs`): per pair of a hand of the
-/// traverser and an opponent's, and per opponents' hand up to `FOUR_GATHERING` of them (the table of gathered pairs: few hands touch little of it).
-const FOUR_PAIR: f64 = 1.3;
-const FOUR_GATHER: f64 = 80.0;
+/// The prices of this file are set against iterations as they come in a solve, where hands drop out and ends share sweeps:
+/// results/multiway_walk_2027-01-01, "The estimate before a solve".
+///
+/// An end with three players in under ICM and bounties (`showdown::semi`), in parts of the 2026-12-14 model.
+const SEMI_SCALE: f64 = 0.3;
+
+/// `showdown::fast` (chip EV, 2 or 3 players), for each card and hand.
+const CHIPS: f64 = 0.38;
+/// An end where the traverser's payoff is one number, in parts of a showdown.
+const FOLD: f64 = 0.4;
+
+/// A kept all-in, work units per set of hands (`kept.rs`): 0.4 billionths of a second on the Xeon of results/multiway_walk_2027-01-01, where a unit
+/// takes about 4.
+const KEPT_SET: f64 = 0.1;
+
+/// A 4-player end (`showdown/four.rs`), work units for each hand of all players: where the traverser can win by his hand, and where his payoff is one
+/// number. These and the ones below are set against 24 spots, where the estimate is 0.6 to 1.6 times the measured time (results/four_way_2027-01-01,
+/// "The estimate").
+const FOUR_SHOWDOWN: f64 = 40.0;
+const FOUR_FLAT: f64 = 10.0;
+/// The part of those two that is left where an opponent has few hands (`showdown::FEW_HANDS`), and what each of them adds to it.
+const FOUR_FEW: f64 = 0.16;
+const FOUR_FEW_MORE: f64 = 0.0095;
+/// What the order of the opponents' hands adds under ICM and bounties (`showdown/ordered.rs`): for each pair of a hand of the traverser and an
+/// opponent's, and for each opponents' hand up to `FOUR_GATHERING` of them (the table of gathered pairs: few hands touch little of it).
+const FOUR_PAIR: f64 = 1.8;
+const FOUR_GATHER: f64 = 12.0;
 const FOUR_GATHERING: f64 = 100.0;
-/// Gone through deal by deal instead, where there are few (`showdown::FEW_DEALS`): per deal.
-const FOUR_DEAL: f64 = 1.0;
-/// The cost of the first two where an opponent has few hands (`showdown::FEW_HANDS`), in parts of it. The estimate is then 0.6 to 2.6 times
-/// the measured time (results/four_way_2027-01-01, "The estimate").
-const FOUR_FEW: f64 = 0.35;
+/// Gone through deal by deal instead, where there are few (`showdown::FEW_DEALS`): for each deal.
+const FOUR_DEAL: f64 = 2.3;
 
 /// A hand beside which the others' hands weigh less than this has no EV: its values are f32, which hold nothing under 1e-38, and lose digits near it.
 const LEAST_DEALT: f32 = 1e-32;
@@ -187,7 +266,7 @@ pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
 }
 
 /// The board as bits, and per player the hands that can be held and their weights, with the tree.
-type Prepared = (u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::multiway::tree::Built);
+type Prepared = (u64, Vec<Vec<u16>>, Vec<Vec<f32>>, Built);
 
 fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<Prepared, Error> {
     let n = cfg.players();
@@ -231,78 +310,192 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<Prepared, Error> {
     Ok((board_mask, hands, init, built))
 }
 
-/// Estimate without allocating the solver state (the tree skeleton is built).
-pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel) -> Result<Estimate, Error> {
-    let (_, hands, _, built) = prepare(cfg, ranges)?;
-    Ok(estimate_built(&built, &hands, payoff))
+/// What [`Game::build`] would make from these arguments, without allocating the solver state (the tree skeleton is built).
+pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, how: &Build) -> Result<Estimate, Error> {
+    let (board, hands, _, built) = prepare(cfg, ranges)?;
+    Ok(estimate_built(&built, &hands, payoff, board, how))
 }
 
-fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payoff: &PayoffModel) -> Estimate {
-    let n = hands.len();
-    let chip = payoff.value.chip_ev();
-    let nh: Vec<f64> = hands.iter().map(|h| h.len() as f64).collect();
-    let total: f64 = nh.iter().sum();
-    fn rec(node: &Node, f: &mut dyn FnMut(&Node)) {
-        f(node);
-        node.children().iter().for_each(|c| rec(c, f));
-    }
-    let mut work = 0.0;
-    let mut state = 0usize;
-    let mut skeleton = 0usize;
-    rec(&built.root, &mut |node| match node {
-        Node::Action(a) => {
-            let m = a.actions.len() * hands[a.player].len();
-            state += 8 * m;
-            skeleton += std::mem::size_of::<ActionNode>() + std::mem::size_of::<Node>() + a.actions.len() * 16;
-            work += n as f64 * (0.2 * m as f64 + 0.05 * total * a.actions.len() as f64);
+/// The one place that decides how a game is stored: short of memory it first goes without the kept all-ins, then takes fewer bits.
+fn estimate_built(built: &Built, hands: &[Vec<u16>], payoff: &PayoffModel, board: u64, how: &Build) -> Estimate {
+    let &Build { evaluator, bunching, max_memory, compress } = how;
+    let counts: Vec<usize> = hands.iter().map(Vec::len).collect();
+    let (rows, rest) = sizes(built, &counts);
+    let plan = match evaluator {
+        Kind::Fast if !bunching => {
+            let ends: Vec<_> = built.ends.iter().map(|end| payoff.without_uncalled(end)).collect();
+            kept::Plan::of(&built.root, board, &ends, &counts)
         }
-        Node::Chance(c) => {
-            skeleton += 64 + c.children.len() * std::mem::size_of::<Node>();
-            work += n as f64 * 0.05 * total * c.children.len() as f64;
-        }
-        Node::Terminal(t) => {
-            skeleton += std::mem::size_of::<Node>();
-            let folded = &built.ends[t.pay as usize].folded;
-            for trav in 0..n {
-                let opp: f64 = total - nh[trav];
-                work += if t.active >= 3 && !chip && n == 3 {
-                    SEMI_SCALE
-                        * if folded[trav] {
-                            nh[trav] * 120.0 + opp * 3.0
-                        } else {
-                            // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
-                            nh[trav] * 150.0 + opp * 6.0
-                        }
-                } else if n >= 4 {
-                    let showdown = t.active >= 2;
-                    let order = !chip && showdown && (t.active >= 3 || folded[trav]);
-                    if order && nh.iter().product::<f64>() <= FEW_DEALS as f64 {
-                        total * FOUR_FLAT + nh.iter().product::<f64>() * FOUR_DEAL
-                    } else {
-                        let few = (0..n).any(|p| p != trav && hands[p].len() <= FEW_HANDS);
-                        let sweep = if showdown && !folded[trav] { FOUR_SHOWDOWN } else { FOUR_FLAT };
-                        let by_pairs = FOUR_PAIR * nh[trav] * opp + FOUR_GATHER * opp.min(FOUR_GATHERING);
-                        total * sweep * if few { FOUR_FEW } else { 1.0 } + if order { by_pairs } else { 0.0 }
-                    }
-                } else {
-                    // `showdown::fast` (chip EV, 2 or 3 players). 0.38 x the 2026-12-14 morning model since
-                    // the sparse card rows and the allocation-free walk (measured on turn_srp3 and the
-                    // full-range flops of results/engine2_2026-12-14: 0.36-0.39).
-                    0.38 * (nh[trav] * 52.0 + opp * 3.0)
-                };
-            }
-        }
-    });
-    let tables = built.ends.len() * crate::multiway::payoff::codes(n) * n * 4;
-    let rivers = built.rivers.len() * (1326 * 2 + 64);
+        // (Bunching gives each board a weight of its own, and the other evaluators are what the quick one is checked against: nothing is kept.)
+        _ => kept::Plan::default(),
+    };
+    let wanted = rest + plan.bytes + if compress == Some(true) { rows / 2 } else { rows };
+    let (keep, not_kept_bytes) = if wanted <= max_memory { (plan, 0) } else { (kept::Plan::default(), plan.bytes) };
+    let (bytes, bytes_packed) = (rows + rest + keep.bytes, rows / 2 + rest + keep.bytes);
+    let packed = compress.unwrap_or(bytes > max_memory && bytes_packed <= max_memory);
+    let payoffs = if !payoff.value.chip_ev() {
+        Payoffs::Prizes
+    } else if bunching {
+        Payoffs::ChipsWithBunching
+    } else {
+        Payoffs::Chips
+    };
+    let work = work(built, &counts, payoffs, board, &keep);
     Estimate {
         action_nodes: built.action_nodes,
         terminals: built.terminals,
         rivers: built.rivers.len(),
-        bytes: state + skeleton + tables + rivers,
-        bytes_packed: state / 2 + skeleton + tables + rivers,
+        bytes,
+        bytes_packed,
+        packed,
+        fits: if packed { bytes_packed } else { bytes } <= max_memory,
+        not_kept_bytes,
+        keep,
         work,
         cpu_seconds_per_iteration: work * UNIT_SECONDS,
+    }
+}
+
+/// The bytes of a game's regrets and strategy sums in f32, and of everything else but the kept all-ins. `hands`: how many each player has.
+fn sizes(built: &Built, hands: &[usize]) -> (usize, usize) {
+    fn of_tree(node: &Node, hands: &[usize], rows: &mut usize, skeleton: &mut usize) {
+        *skeleton += match node {
+            Node::Action(a) => {
+                *rows += 8 * a.actions.len() * hands[a.player];
+                std::mem::size_of::<ActionNode>() + std::mem::size_of::<Node>() + a.actions.len() * 16
+            }
+            Node::Chance(c) => 64 + c.children.len() * std::mem::size_of::<Node>(),
+            Node::Terminal(_) => std::mem::size_of::<Node>(),
+        };
+        node.children().iter().for_each(|child| of_tree(child, hands, rows, skeleton));
+    }
+    let (mut rows, mut skeleton) = (0, 0);
+    of_tree(&built.root, hands, &mut rows, &mut skeleton);
+    let n = hands.len();
+    let tables = built.ends.len() * crate::multiway::payoff::codes(n) * n * 4;
+    let rivers = built.rivers.len() * (1326 * 2 + 64);
+    (rows, skeleton + tables + rivers)
+}
+
+/// How often an iteration prices a showdown of the tree.
+#[derive(Clone, Copy)]
+enum Priced {
+    Once,
+    /// Below an all-in before the river: once for all `orders` of the cards (`runouts.rs`).
+    OnceForOrders(u32),
+    /// Below a kept all-in (`kept.rs`).
+    Never,
+}
+
+/// What the price of an end depends on beside the hands.
+#[derive(Clone, Copy, PartialEq)]
+enum Payoffs {
+    Chips,
+    /// A fold is not settled where it is made (`Ctx::end_for`).
+    ChipsWithBunching,
+    Prizes,
+}
+
+/// The work units of an iteration.
+fn work(built: &Built, hands: &[usize], payoffs: Payoffs, board: u64, keep: &kept::Plan) -> f64 {
+    let hands: Vec<f64> = hands.iter().map(|&h| h as f64).collect();
+    let counting = WorkCount { ends: &built.ends, sets: hands.iter().product(), all_hands: hands.iter().sum(), hands, payoffs, keep };
+    counting.below(&built.root, board, Priced::Once, &[])
+}
+
+struct WorkCount<'a> {
+    ends: &'a [EndKey],
+    hands: Vec<f64>,
+    all_hands: f64,
+    /// Sets of one hand of every player.
+    sets: f64,
+    payoffs: Payoffs,
+    keep: &'a kept::Plan,
+}
+
+impl WorkCount<'_> {
+    /// Of `node` and everything below it. `settled`: the players whose walk stopped above (`Ctx::end_for`).
+    fn below(&self, node: &Node, board: u64, priced: Priced, settled: &[usize]) -> f64 {
+        let n = self.hands.len();
+        let has_folded = |p: usize| match node {
+            Node::Terminal(t) => self.ends[t.pay as usize].folded[p],
+            _ => node.has_folded(p),
+        };
+        let now_settled: Vec<usize> = (0..n).filter(|&p| self.payoffs == Payoffs::Chips && has_folded(p)).collect();
+        let walks = (n - now_settled.len()) as f64;
+        let folds: f64 = now_settled.iter().filter(|p| !settled.contains(p)).map(|&p| self.price_of_fold(p)).sum();
+        let (priced, kept) = match (priced, runouts::all_in_payoff(node)) {
+            (Priced::Once, Some(_)) if self.keep.has(board) => (Priced::Never, walks * self.sets * KEPT_SET),
+            (Priced::Once, Some(_)) => (Priced::OnceForOrders(5 - board.count_ones()), 0.0),
+            _ => (priced, 0.0),
+        };
+        let here = match node {
+            Node::Action(a) => {
+                let actions = a.actions.len() as f64;
+                walks * actions * (0.2 * self.hands[a.player] + 0.05 * self.all_hands)
+            }
+            Node::Chance(c) => walks * 0.05 * self.all_hands * c.children.len() as f64,
+            Node::Terminal(t) => {
+                let price: f64 = (0..n).filter(|p| !now_settled.contains(p)).map(|p| self.price(t, p)).sum();
+                match priced {
+                    Priced::Once => price,
+                    Priced::OnceForOrders(orders) => price / orders as f64,
+                    Priced::Never => 0.0,
+                }
+            }
+        };
+        let below = |child: &Node, board: u64| self.below(child, board, priced, &now_settled);
+        let rest: f64 = match node {
+            Node::Chance(c) => c.children.iter().zip(c.cards.iter()).map(|(child, &card)| below(child, board | 1 << card)).sum(),
+            _ => node.children().iter().map(|child| below(child, board)).sum(),
+        };
+        folds + kept + here + rest
+    }
+
+    fn price_of_chips(&self, trav: usize) -> f64 {
+        CHIPS * (self.hands[trav] * 52.0 + (self.all_hands - self.hands[trav]) * 3.0)
+    }
+
+    /// An end where `trav`'s payoff is one number.
+    fn price_of_fold(&self, trav: usize) -> f64 {
+        if self.hands.len() == 4 { self.price_of_sweeps(trav, FOUR_FLAT) } else { FOLD * self.price_of_chips(trav) }
+    }
+
+    /// Four players: the count that asks only whether each opponent's hand is weaker, equal or stronger.
+    fn price_of_sweeps(&self, trav: usize, a_hand: f64) -> f64 {
+        let fewest = (0..4).filter(|&p| p != trav).map(|p| self.hands[p]).fold(f64::MAX, f64::min);
+        let part = if fewest <= FEW_HANDS as f64 { FOUR_FEW + FOUR_FEW_MORE * fewest } else { 1.0 };
+        self.all_hands * a_hand * part
+    }
+
+    /// The end `t` for `trav`.
+    fn price(&self, t: &TerminalNode, trav: usize) -> f64 {
+        let (n, own) = (self.hands.len(), self.hands[trav]);
+        let opponents = self.all_hands - own;
+        let prizes = self.payoffs == Payoffs::Prizes;
+        if n == 3 && prizes && t.active >= 3 {
+            // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
+            SEMI_SCALE * (own * 150.0 + opponents * 6.0)
+        } else if n >= 4 {
+            self.price_of_four(t, trav)
+        } else if t.river == u32::MAX {
+            self.price_of_fold(trav)
+        } else {
+            self.price_of_chips(trav)
+        }
+    }
+
+    /// The end `t` of four players for `trav` (`showdown.rs` says which count runs when).
+    fn price_of_four(&self, t: &TerminalNode, trav: usize) -> f64 {
+        let (own, opponents) = (self.hands[trav], self.all_hands - self.hands[trav]);
+        let (showdown, folded) = (t.active >= 2, self.ends[t.pay as usize].folded[trav]);
+        let order_counts = self.payoffs == Payoffs::Prizes && showdown && (t.active >= 3 || folded);
+        if order_counts && self.sets <= FEW_DEALS as f64 {
+            return self.all_hands * FOUR_FLAT + self.sets * FOUR_DEAL;
+        }
+        let sweeps = self.price_of_sweeps(trav, if showdown && !folded { FOUR_SHOWDOWN } else { FOUR_FLAT });
+        let by_pairs = FOUR_PAIR * own * opponents + FOUR_GATHER * opponents.min(FOUR_GATHERING);
+        sweeps + if order_counts { by_pairs } else { 0.0 }
     }
 }
 
@@ -322,6 +515,8 @@ pub struct Game {
     pub action_nodes: usize,
     pub terminals: usize,
     pub memory_bytes: usize,
+    /// Bytes of kept all-ins (`kept.rs`) there was no memory for: the answer is the same, the solve slower.
+    pub not_kept_bytes: usize,
     /// 16-bit regrets and strategy sums.
     pub packed: bool,
     /// Low-memory mode (`set_last_iterate`): no strategy sums; the answer is the last iterate.
@@ -537,8 +732,7 @@ impl Game {
         Self::new_with(cfg, ranges, payoff, kind, max_memory, None)
     }
 
-    /// `compress`: Some(true) 16-bit regrets and strategy sums, Some(false) f32, None f32 unless only the
-    /// 16-bit state fits in `max_memory`.
+    /// [`Self::build`] without bunching.
     pub fn new_with(
         cfg: TreeConfig,
         ranges: &[Vec<f32>],
@@ -547,6 +741,12 @@ impl Game {
         max_memory: usize,
         compress: Option<bool>,
     ) -> Result<Game, Error> {
+        Self::build(cfg, ranges, payoff, &Build::without_bunching(kind, max_memory, compress))
+    }
+
+    /// The game ready for its first iteration, its memory taken; the folded players' cards still to be counted ([`Self::set_bunching`]).
+    pub fn build(cfg: TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, how: &Build) -> Result<Game, Error> {
+        let &Build { evaluator: kind, max_memory, .. } = how;
         let n = cfg.players();
         if ranges.len() != n {
             return Err("one range per player".into());
@@ -554,10 +754,9 @@ impl Game {
         let (board_mask, hands, init, built) = prepare(&cfg, ranges)?;
         let mut cfg = cfg;
         cfg.iso_swaps = range_swaps(&cfg, ranges);
-        let est = estimate_built(&built, &hands, payoff);
-        let packed = compress.unwrap_or(est.bytes > max_memory && est.bytes_packed <= max_memory);
-        let mem = if packed { est.bytes_packed } else { est.bytes };
-        if mem > max_memory {
+        let est = estimate_built(&built, &hands, payoff, board_mask, how);
+        let (packed, mem) = (est.packed, est.needed_bytes());
+        if !est.fits {
             return Err(theta_runtime::fault::said::memory(mem as f64 / 1e6, max_memory as f64 / 1e6).error(format!(
                 "the solve needs about {} MB ({} MB with 16-bit storage), over the {} MB limit: fewer bet sizes, \
                  narrower ranges or a later street ({} decisions, {} terminals; est. {:.2} s CPU per iteration)",
@@ -614,7 +813,8 @@ impl Game {
         for key in &built.ends {
             payoffs.push(payoff.table(key, &mut cache)?);
         }
-        let folded = built.ends.iter().map(|k| k.folded.clone()).collect();
+        let folds_settled = crate::multiway::payoff::folds_are_settled(&built.ends, &payoffs);
+        let folded: Vec<Vec<bool>> = built.ends.iter().map(|k| k.folded.clone()).collect();
         let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         let swaps = range_swaps(&cfg, ranges);
         let ctab = crate::multiway::showdown::combo_table();
@@ -641,6 +841,9 @@ impl Game {
                     .collect()
             })
             .collect();
+        let suits = Suits::new(&crate::tree::board_pairs(&cfg.board, &cfg.iso_swaps), &hands);
+        let runouts = Runouts::of_tree(&root, board_mask, &suits, rivers.iter().map(|r| r.board));
+        let kept = est.keep.count(&kept::CountedFrom { hands: &hands, rivers: &rivers, runouts: &runouts, suits: &suits, payoffs: &payoffs, folded: &folded });
         let mut game = Game {
             ctx: Ctx {
                 n,
@@ -657,6 +860,10 @@ impl Game {
                 zero_strength: vec![0; 1326],
                 natural,
                 perm,
+                suits,
+                runouts,
+                kept,
+                folds_settled,
                 bunching: None,
                 routes: vec![],
                 routes_kind: kind,
@@ -670,6 +877,7 @@ impl Game {
             action_nodes: built.action_nodes,
             terminals: built.terminals,
             memory_bytes: mem,
+            not_kept_bytes: est.not_kept_bytes,
             packed,
             last_iterate: false,
             hold_from: None,
@@ -870,11 +1078,13 @@ impl Game {
         }
         let w = crate::multiway::bunching::Weights::build(&self.ctx.hands, self.ctx.board_mask, folded, rho);
         self.ctx.verify_weights(&w)?;
+        // (Each board has its own weight now: nothing of the kept all-ins is used.)
+        self.memory_bytes -= self.ctx.kept.drain().map(|(_, all_ins)| all_ins.bytes()).sum::<usize>();
         self.ctx.bunching = Some(std::sync::Arc::new(w));
         Ok(())
     }
 
-    /// Remove the bunching weights.
+    /// Remove the bunching weights. (The all-ins are not kept again: the same answer, a slower solve.)
     pub fn clear_bunching(&mut self) {
         self.ctx.bunching = None;
     }
@@ -1092,10 +1302,8 @@ thread_local! {
 /// Run `f` (which builds a `Game`) with the strategy sums never allocated: the low-memory mode
 /// (`Game::set_last_iterate`, called on the game afterwards) without the build's peak.
 pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
-    let before = NO_SUMS.with(|x| x.replace(true));
-    let r = f();
-    NO_SUMS.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&NO_SUMS, true);
+    f()
 }
 
 /// The solver state's arenas of one tree (`crate::arena`): f32 regrets and strategy sums, or 16-bit ones
@@ -1210,11 +1418,6 @@ pub fn average(sum: &[f32], acts: usize, n: usize) -> Vec<f32> {
     out
 }
 
-fn terminal(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
-    let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
-    terminal_refs(ctx, t, trav, &refs, out, board);
-}
-
 pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
     let term = ctx.terminal(t, trav, reach, board);
     let route = ctx.route(t.pay as usize, trav, &term);
@@ -1237,29 +1440,33 @@ fn likeliest_hands_count_one(reach: &[Vec<f32>], p: usize) -> (Vec<Vec<f32>>, f6
     (scaled.collect(), factor)
 }
 
-fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
-    reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0))
+/// Whether some opponent of `trav` never comes here: everything below is worth 0 to `trav`.
+pub(super) fn opponents_empty(reach: &[impl AsRef<[f32]>], trav: usize) -> bool {
+    reach.iter().enumerate().any(|(p, r)| p != trav && r.as_ref().iter().all(|&x| x == 0.0))
 }
 
 /// Deal one card: zero every hand holding it.
 pub(super) fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
     let mut r = reach.to_vec();
     for p in 0..ctx.n {
-        for &h in &ctx.card_hands[p][card as usize] {
-            r[p][h as usize] = 0.0;
-        }
+        ctx.take_out(p, card, &mut r[p]);
     }
     r
 }
 
 pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
-    1.0 / (52 - board.count_ones() as usize - 2 * ctx.n) as f32
+    1.0 / unseen_cards(board, ctx.n) as f32
 }
 
-/// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. River subtrees go through
+/// How many cards can come after `board` when every player holds two.
+pub(super) fn unseen_cards(board: u64, players: usize) -> usize {
+    52 - board.count_ones() as usize - 2 * players
+}
+
+/// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. A street's subtree goes through
 /// `river::cfr` (the same bits).
 fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
-    if super::river::in_phases(ctx, node, board) && !reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) && super::river::fits(node) {
+    if super::river::in_phases(ctx, node) && !opponents_empty(reach, trav) && super::river::fits(node) {
         return super::river::cfr(ctx, node, trav, reach, out, d, board);
     }
     cfr_node(ctx, node, trav, reach, out, d, board)
@@ -1274,9 +1481,10 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     // opponents' reach. Returning here (as until 2026-12-23) left them frozen at stale or uniform averages that the
     // best responses exploit: the 2-way walks' `fast::zero_opponent` (results/b200_stall_2026-12-23), for 3 ways
     // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
-    if reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
+    if opponents_empty(reach, trav) {
         out.fill(0.0);
-        if reach[trav].iter().all(|&x| x == 0.0) {
+        // (Who has folded learns nothing more.)
+        if reach[trav].iter().all(|&x| x == 0.0) || node.has_folded(trav) {
             return;
         }
         match node {
@@ -1301,9 +1509,22 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
             _ => {}
         }
     }
+    if let Some(t) = ctx.end_for(node, trav) {
+        // (One end can take seconds: `showdown/hardly_dealt.rs`.)
+        if ctx.given_up() {
+            return out.fill(0.0);
+        }
+        return terminal_refs(ctx, &t, trav, reach, out, board);
+    }
+    if runouts::all_in_payoff(node).is_some() {
+        if !opponents_empty(reach, trav) {
+            price_all_in(ctx, node, trav, reach, out, board, Purpose::Learn);
+        }
+        return;
+    }
     match node {
-        Node::Chance(_) | Node::Terminal(_) if ctx.given_up() => out.fill(0.0),
-        Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
+        Node::Terminal(_) => unreachable!("`end_for` has it"),
+        Node::Chance(_) if ctx.given_up() => out.fill(0.0),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);
@@ -1319,12 +1540,10 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                 for p in 0..n {
                     let r = &mut dealt[at..at + reach[p].len()];
                     r.copy_from_slice(reach[p]);
-                    for &h in &ctx.card_hands[p][card as usize] {
-                        r[h as usize] = 0.0;
-                    }
+                    ctx.take_out(p, card, r);
                     at += reach[p].len();
                 }
-                let mut refs: [&[f32]; 4] = [&[]; 4];
+                let mut refs: [&[f32]; MAX_PLAYERS] = [&[]; MAX_PLAYERS];
                 let mut rest: &[f32] = &dealt;
                 for r in refs.iter_mut().take(n).zip(reach) {
                     let (a, b) = rest.split_at(r.1.len());
@@ -1332,9 +1551,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                     rest = b;
                 }
                 cfr(ctx, child, trav, &refs[..n], row, d, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    row[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, row);
             };
             if par {
                 rows.par_chunks_mut(nt).zip(c.children.par_iter_mut().zip(c.cards.par_iter())).for_each(one);
@@ -1342,7 +1559,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                 rows.chunks_mut(nt).zip(c.children.iter_mut().zip(c.cards.iter())).for_each(one);
             }
             // (A solving walk does not ask: its rows are tied.)
-            chance_sum_rows(ctx, c, trav, &rows, |_| None, out);
+            chance_sum_rows(ctx, c, trav, &rows, out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -1360,7 +1577,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                 for ((o, &r), &s) in rp.iter_mut().zip(reach[p]).zip(srow) {
                     *o = r * s;
                 }
-                let mut refs: [&[f32]; 4] = [&[]; 4];
+                let mut refs: [&[f32]; MAX_PLAYERS] = [&[]; MAX_PLAYERS];
                 refs[..n].copy_from_slice(reach);
                 refs[p] = &rp;
                 cfr(ctx, child, trav, &refs[..n], row, d, board);
@@ -1474,13 +1691,27 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<Buf>, row
     a.acc = acc;
 }
 
+/// What a measuring walk for `trav` does not walk below: an end (`Ctx::end_for`), or an all-in before the river, with suit twins an opponent
+/// plays apart valued apart. Its value into `out`; whether `node` is one.
+fn measured_end(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) -> bool {
+    let refs: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
+    if let Some(t) = ctx.end_for(node, trav) {
+        terminal_refs(ctx, &t, trav, &refs, out, board);
+        return true;
+    }
+    price_all_in(ctx, node, trav, &refs, out, board, Purpose::Measure)
+}
+
 pub(super) fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], mode: Mode, board: u64) {
     if opponents_empty(reach, trav) {
         out.fill(0.0);
         return;
     }
+    if measured_end(ctx, node, trav, reach, out, board) {
+        return;
+    }
     match node {
-        Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
             let nt = out.len();
@@ -1488,9 +1719,7 @@ pub(super) fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], ou
                 let r = deal(ctx, reach, card);
                 let mut v = vec![0f32; nt];
                 values(ctx, child, trav, &r, &mut v, mode, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    v[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut v);
                 v
             };
             let results: Vec<Vec<f32>> = maybe_par(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
@@ -1551,14 +1780,15 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
         best.fill(0.0);
         return;
     }
-    if super::river::in_phases(ctx, node, board) && super::river::fits(node) {
+    if super::river::in_phases(ctx, node) && super::river::fits(node) {
         return super::river::values_both(ctx, node, trav, reach, avg, best, board);
     }
+    if measured_end(ctx, node, trav, reach, avg, board) {
+        best.copy_from_slice(avg);
+        return;
+    }
     match node {
-        Node::Terminal(t) => {
-            terminal(ctx, t, trav, reach, avg, board);
-            best.copy_from_slice(avg);
-        }
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
             let nt = avg.len();
@@ -1566,10 +1796,8 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
                 let r = deal(ctx, reach, card);
                 let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
                 values_both(ctx, child, trav, &r, &mut va, &mut vb, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    va[h as usize] = 0.0;
-                    vb[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut va);
+                ctx.take_out(trav, card, &mut vb);
                 (va, vb)
             };
             let results = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
@@ -1658,8 +1886,11 @@ where
 }
 
 fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
+    if measured_end(ctx, node, trav, reach, out, board) {
+        return;
+    }
     match node {
-        Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);
@@ -1668,9 +1899,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 let r = deal(ctx, reach, card);
                 let mut v = vec![0f32; out.len()];
                 install_br(ctx, child, trav, &r, &mut v, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    v[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut v);
                 results.push(v);
             }
             // (A left-out card plays the response just written for its twin.)
@@ -1678,9 +1907,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
             let own = ctx.left_out(c, trav, reach, |child, card, reach| {
                 let mut v = vec![0f32; nt];
                 values(ctx, child, trav, &deal(ctx, reach, card), &mut v, Mode::Avg, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    v[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut v);
                 v
             });
             chance_sum(ctx, c, trav, &results, |i| own.row(i), out);
@@ -1849,7 +2076,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
 }
 
 /// `chance_sum` of rows in one buffer (row i = child i).
-pub(super) fn chance_sum_rows<'r>(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &'r [f32], own: impl Fn(usize) -> Option<&'r [f32]>, out: &mut [f32]) {
+fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
     let nt = out.len();
     out.copy_from_slice(&rows[..nt]);
     for v in rows[nt..].chunks_exact(nt) {
@@ -1857,8 +2084,8 @@ pub(super) fn chance_sum_rows<'r>(ctx: &Ctx, c: &crate::multiway::tree::ChanceNo
             *o += x;
         }
     }
-    for (k, &(_, i, sw)) in c.iso.iter().enumerate() {
-        let v = own(k).unwrap_or(&rows[i as usize * nt..(i as usize + 1) * nt]);
+    for &(_, i, sw) in c.iso.iter() {
+        let v = &rows[i as usize * nt..(i as usize + 1) * nt];
         let perm = &ctx.perm[trav][sw as usize];
         for (o, &q) in out.iter_mut().zip(perm) {
             if q != u32::MAX {
@@ -2155,6 +2382,15 @@ pub(crate) mod zero_reach_tests {
         assert!((g.ev()[0] - best).abs() < 1e-5, "{} vs {best}", g.ev()[0]);
     }
 
+
+    /// A game without strategy sums that fails to build leaves no mark: the next game of the thread has its sums.
+    #[test]
+    fn a_build_that_panics_leaves_the_next_game_its_sums() {
+        let caught = std::panic::catch_unwind(|| build_without_sums(|| -> Game { panic!("the build fails") }));
+        assert!(caught.is_err());
+        let Node::Action(a) = river().root else { panic!("a decision first") };
+        assert_eq!(a.strat_sum.len(), a.regrets.len());
+    }
 
     /// The free river (no lock) converges, and its solve does reach the case: decisions of a traverser that some
     /// opponent no longer reaches (regret matching gives exact zeros).

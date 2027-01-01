@@ -108,7 +108,7 @@ fn run(mut args: Vec<String>) -> Result<(), Error> {
                 root: &root,
                 message: &message,
                 checks,
-                release_dir: &release::release_dir(),
+                release_dir: &release::release_dir()?,
                 fetch: &fetch_url,
                 step: &mut |text| println!("\n▸ {text}"),
                 signing_key: &signing_key,
@@ -124,7 +124,7 @@ fn run(mut args: Vec<String>) -> Result<(), Error> {
             let version = local_version(&root).ok_or("version.txt has no version")?;
             let output = Command::new("git").args(["log", "-1", "--format=%s"]).current_dir(&root).output()?;
             let title = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            let released = release::publish(&root, &config, &release::release_dir(), version, &title, &signing_key)?;
+            let released = release::publish(&root, &config, &release::release_dir()?, version, &title, &signing_key)?;
             println!("Published version {}: {}", released.version, released.title);
             Ok(())
         }

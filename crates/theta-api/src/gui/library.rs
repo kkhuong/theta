@@ -159,14 +159,28 @@ fn read(path: &str) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
 }
 
+/// The actions that change nothing in the library: they only look at it.
+const LOOKING: [&str; 3] = ["list", "copy", "export"];
+
+/// Does an action on the library of `a`: on what its file holds, which is written again where the action changes it.
+fn on_library<F: Folder>(a: &LibraryArgs, action: impl FnOnce(&mut F) -> Result<Done, String>) -> Result<(F, Done), String> {
+    let path = Path::new(&a.file);
+    if LOOKING.contains(&a.action.as_str()) {
+        let mut root = own_file::read(path)?;
+        let done = action(&mut root)?;
+        return Ok((root, done));
+    }
+    own_file::change(path, |root| action(root).map(|done| (done.changed, done)))
+}
+
 /// The actions both libraries share. `structures` selects the Structure
 /// Manager's variants where the two differ.
 fn act<F: Folder>(root: &mut F, a: &LibraryArgs, structures: bool, new_item: &dyn Fn(&LibraryArgs) -> Result<F::Item, String>) -> Result<Done, String> {
     let selected = a.selected.as_deref().map(Address::parse).transpose()?;
     let items: Vec<Address> = a.items.iter().map(|i| Address::parse(i)).collect::<Result<_, _>>()?;
-    let mut done = Done { changed: true, ..Done::default() };
+    let mut done = Done { changed: !LOOKING.contains(&a.action.as_str()), ..Done::default() };
     match a.action.as_str() {
-        "list" => done.changed = false,
+        "list" => {}
         // "Save": the file in HRC's own form.
         "save" => {}
         "new_category" => {
@@ -205,8 +219,6 @@ fn act<F: Folder>(root: &mut F, a: &LibraryArgs, structures: bool, new_item: &dy
             done.extra.push(("clipboard", json!(text)));
             if a.action == "cut" {
                 organize::delete(root, &items)?;
-            } else {
-                done.changed = false;
             }
         }
         "paste" => {
@@ -224,7 +236,6 @@ fn act<F: Folder>(root: &mut F, a: &LibraryArgs, structures: bool, new_item: &dy
             let file = if structures && !to.ends_with(".json") { format!("{to}.json") } else { to.to_string() };
             theta_runtime::files::ask_before(file.as_ref(), a.overwrite, "to")?;
             theta_runtime::files::write_over(file.as_ref(), folder.text()).map_err(|e| format!("{file}: {e}"))?;
-            done.changed = false;
             done.note = format!("{} {} were successfully exported to:\n{file}", folder.count(), if structures { "structures" } else { "ranges" });
             done.extra.push(("exported", json!(folder.count())));
             done.extra.push(("to", json!(file)));
@@ -235,11 +246,10 @@ fn act<F: Folder>(root: &mut F, a: &LibraryArgs, structures: bool, new_item: &dy
 }
 
 pub fn run(a: LibraryArgs) -> Result<Output, String> {
-    let path = Path::new(&a.file);
     let mut lines = String::new();
     let (tree, done) = match a.kind.as_str() {
         "ranges" => {
-            let (root, done) = own_file::change(path, |root| {
+            let (root, done) = on_library(&a, |root| {
                 let done = match a.action.as_str() {
                     "import" => {
                         let [from] = &a.from[..] else { return Err("import of ranges takes one file in `from`".into()) };
@@ -267,12 +277,12 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                         Ok(SavedRange { name: Some(a.name.clone().unwrap_or_else(|| "New Range".into())), range: Some(theta_preflop::range::format_range(&range)) })
                     })?,
                 };
-                Ok((done.changed, done))
+                Ok(done)
             })?;
             (range_tree(&root, &mut Vec::new(), &mut lines), done)
         }
         "structures" => {
-            let (root, done) = own_file::change(path, |root| {
+            let (root, done) = on_library(&a, |root| {
                 let done = match a.action.as_str() {
                     "import" => {
                         if a.from.is_empty() {
@@ -304,7 +314,7 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                         s.filed()
                     })?,
                 };
-                Ok((done.changed, done))
+                Ok(done)
             })?;
             (structure_tree(&root, &mut Vec::new(), &mut lines), done)
         }
@@ -325,6 +335,30 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Somebody else has the turn: who only looks is answered, and who changes waits.
+    #[test]
+    fn looking_at_a_library_takes_no_turn() {
+        use std::time::Duration;
+        let dir = theta_runtime::tempdir::TempDir::new("library-look");
+        let (file, out) = (dir.file("custom.json"), dir.file("out.json"));
+        let call = |action: &str| {
+            let a = json!({"file": file, "kind": "ranges", "action": action, "items": ["#0"], "to": out, "name": "UTG", "range": "AA"});
+            let (done, answer) = std::sync::mpsc::channel();
+            std::thread::spawn(move || done.send(run(serde_json::from_value(a).unwrap()).map(drop)));
+            answer
+        };
+        call("add").recv().unwrap().unwrap();
+        let turn = theta_runtime::files::Turn::at(file.as_ref()).unwrap();
+        for action in LOOKING {
+            let answered = call(action).recv_timeout(Duration::from_secs(20));
+            assert_eq!(answered.unwrap_or_else(|_| panic!("{action} waits for a turn")), Ok(()), "{action}");
+        }
+        let change = call("add");
+        assert!(change.recv_timeout(Duration::from_millis(200)).is_err(), "a change does not wait");
+        drop(turn);
+        change.recv().unwrap().unwrap();
+    }
 
     #[test]
     fn a_ranges_library_on_disk() {

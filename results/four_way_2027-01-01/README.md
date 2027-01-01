@@ -133,26 +133,34 @@ A step with care (a hand of one opponent with one of the second) takes about 0.1
 
 ### The estimate
 
-CPU seconds an iteration, estimated before the solve and measured (10 iterations, one thread). Later iterations are quicker than the first, as hands drop out; turns gain most.
+Seconds of processor time an iteration, one thread: measured, the mean of 20 to 200 iterations as they come in a solve (4 to 10 for the slowest), and said,
+times 0.55, this computer's own speed (`theta tune` finds it; here the mean of eight spots of three players in `../multiway_walk_2027-01-01/spots`).
+Measured anew after that work came in: our own fold is counted once, and all-ins with few hands are kept between rounds.
 
-| Spot | Estimate | Measured | |
+| Spot | Measured | Said | Said / measured |
 |---|---|---|---|
-| River, thin (6-10 hands) | 0.0006 | 0.0004 | 1.5x |
-| River, middle (27-44) | 0.0026 | 0.0029 | 0.9x |
-| River, narrow (46-62) | 0.0050 | 0.0046 | 1.1x |
-| River, wide (124-175) | 0.036 | 0.031 | 1.2x |
-| River, widest (350-590) | 0.124 | 0.088 | 1.4x |
-| Turn, thin | 0.101 | 0.048 | 2.1x |
-| Turn, middle | 0.446 | 0.272 | 1.6x |
-| Turn, narrow | 0.489 | 0.353 | 1.4x |
-| ICM, flop, 3 hands each | 0.197 | 0.219 | 0.9x |
-| ICM, river, 3 / 7 / 14 hands each | 0.0006 / 0.0044 / 0.0095 | 0.0010 / 0.0039 / 0.0089 | 0.6x / 1.1x / 1.1x |
-| ICM, river, middle | 0.016 | 0.015 | 1.1x |
-| ICM, river, wide (124-175) | 0.157 | 0.211 | 0.7x |
-| ICM, turn, thin | 0.50 | 0.195 | 2.6x |
-| ICM, turn, middle | 2.81 | 1.41 | 2.0x |
+| River, thin (6-10 hands) | 0.00022 | 0.00017 | 0.78 |
+| River, middle (27-44) | 0.0021 | 0.0013 | 0.63 |
+| River, narrow (46-62) | 0.0026 | 0.0035 | 1.33 |
+| River, wide (124-175) | 0.0144 | 0.0153 | 1.06 |
+| River, widest (350-590) | 0.060 | 0.051 | 0.85 |
+| Turn, thin | 0.0195 | 0.0212 | 1.09 |
+| Turn, middle | 0.273 | 0.237 | 0.87 |
+| Turn, narrow | 0.305 | 0.330 | 1.08 |
+| Turn, widest | 4.37 | 4.86 | 1.11 |
+| Flop, thin | 0.91 | 1.10 | 1.21 |
+| Flop, narrow, check or all-in | 0.82 | 0.82 | 0.99 |
+| ICM, river, 3 / 7 / 14 hands each | 0.00027 / 0.00098 / 0.0037 | 0.00035 / 0.00080 / 0.0023 | 1.28 / 0.82 / 0.61 |
+| ICM, river, middle | 0.0071 | 0.0056 | 0.80 |
+| ICM, river, narrow | 0.018 | 0.020 | 1.11 |
+| ICM, river, wide (124-175) | 0.135 | 0.102 | 0.75 |
+| ICM, river, widest | 1.09 | 1.16 | 1.06 |
+| ICM, turn, thin | 0.045 | 0.072 | 1.62 |
+| ICM, turn, middle | 0.89 | 1.04 | 1.18 |
+| ICM, turn, narrow | 1.12 | 1.42 | 1.27 |
+| ICM, flop, 3 hands each | 0.041 | 0.033 | 0.81 |
 
-(ICM: 4 iterations.)
+The thin flop took 2.26 s and the middle turn 1.54 s an iteration on main before this merge (`../multiway_walk_2027-01-01`, the same spots).
 
 ## Cores
 
