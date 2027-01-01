@@ -50,7 +50,7 @@ Millionths of a second, one thread, x86-64-v3, every end alone. The opponents' h
 | 150 | 8.8 / 11.9 | 10.1 / 14.1 | 17.1 / 23.7 | 6.0 / 7.8 | 8.2 / 11.4 | 7.0 / 9.9 |
 | 400 | 21.9 / 31.2 | 28.4 / 46.8 | 64.0 / 85.8 | 15.3 / 19.7 | 23.6 / 43.9 | 31.4 / 55.3 |
 
-- **The four players' table** is `pairs.rs` in the same sweep: the same sums in f64, from lists of each card's hands. It would save a table, and lose half of the gain with wide ranges.
+- **The four players' table** is `pairs.rs` in the same sweep: the same sums in f64, from lists of each card's hands. It would save a table, and lose half of the gain with wide ranges. (Since then one table serves both, each with its own way for a hand to enter: `../four_way_2027-01-01`, "One table of pairs".)
 - **The same table in f64** took 1.2 to 1.7 times as long as in f32. So what is measured stays with the kernels before, and there is no table for it.
 - **When.** A sweep of `lanes.rs` counts up to four ends by touching hands in hardly more time than one. On turns a sweep held 3.1 ends with three in and 2.2 with one folded. `ends_by_pairs` has the limits.
 - Rows aligned to a cache line and all tables in one block made it 1.5 and 1.3 times as quick. Tried without gain: the traverser's hands read four at once, or in runs where no opponent ties.

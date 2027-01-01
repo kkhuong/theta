@@ -94,6 +94,33 @@ river of 350-590 -23 and -25 %, turn of 350-590 -15 and -22 %. Under ICM the qui
 Tried and dropped: hands of equal strength enter all at once, as they share cards (12 hands A K have 7 cards). The values were the same. The time was not better on the river of 350-590
 hands, and 5 and 20 % worse on the river of 124-175 and the turn: on average 2 to 4 tied hands enter together, too few to pay for sorting them by card.
 
+### One table of pairs
+
+Three players (`three_way.rs`) and four with few hands (`few_hands.rs`) kept the same sums over two opponents' pairs in a table each. Now it is one (`pairs.rs`). Seconds on one thread, old and
+new in turn, the quickest of 11 to 15 runs (a second look at the same program moves by 1 to 2 %):
+
+| Spot | Old | New | |
+|---|---|---|---|
+| 3 players, river, middle | 0.102 | 0.103 | +0.6 % |
+| 3 players, river, wide | 0.153 | 0.152 | -0.5 % |
+| 3 players, river, widest | 0.265 | 0.261 | -1.2 % |
+| 3 players, turn, middle | 0.333 | 0.317 | -4.6 % |
+| 3 players, turn, wide | 0.390 | 0.385 | -1.2 % |
+| 3 players, flop, thin | 0.430 | 0.439 | +2.1 % |
+| 3 players, flop, middle | 0.574 | 0.581 | +1.1 % |
+| River, thin | 0.180 | 0.177 | -1.7 % |
+| River, middle | 0.255 | 0.258 | +1.1 % |
+| River, narrow | 0.273 | 0.270 | -1.2 % |
+| River, one player middle, three widest (`one_few_river`) | 0.613 | 0.605 | -1.3 % |
+| River, wide | 0.393 | 0.388 | -1.2 % |
+| River, widest | 0.311 | 0.308 | -1.0 % |
+| Turn, thin | 0.336 | 0.332 | -1.2 % |
+| Turn, middle | 0.598 | 0.602 | +0.8 % |
+| Flop, thin | 2.410 | 2.427 | +0.7 % |
+
+What does not serve both is how a hand enters. By whole rows, as three players with many hands want it, four players with few hands were 4 to 12 % slower: a question had to look in both
+directions, and with few hands a row is longer than the list. By whichever is shorter: up to 6 % slower. So the table has both, chosen when it is compiled. Four players stay in f64: no digit is lost.
+
 ### Few deals
 
 Under ICM and bounties, ends with few ways to give everybody a hand are gone through deal by deal. The limit, seconds for 100 iterations of an ICM river on one thread, by hands a player
@@ -210,6 +237,10 @@ Their kernels are untouched: the same regrets bit for bit after 200 iterations. 
 
 Does the same idea make ICM for three players quicker? No. Its kernel (`semi`) is already a sweep over running masses: about 200 us a showdown, 1.5x
 one for chips. Counting by pairs (`general`) took 4,785 us on the same terminals.
+
+## ICM with wide ranges (a reckoning, nothing measured)
+
+A 52 x 52 table of the deals that hold both of two cards would avoid going through every pair of hands. It would gain at most about 2x from 450 hands a player, and nothing below about 250. Not built.
 
 ## Five and more players (a reckoning, nothing measured; the plan: `docs/design/five_way_2027-01.md`)
 

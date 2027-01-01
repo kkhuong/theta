@@ -308,7 +308,7 @@ O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested again
 ### Three players, many hands
 
 `sweep_u` and `two_way` go, for each of the traverser's hands, through every opponent's hand that shares a card with it. With twice the
-hands that is four times the work. While learning, `showdown/three_way.rs` reads a hand in a fixed number of steps instead. The traverser holds $a$ and $b$; of the two
+hands that is four times the work. While learning, `showdown/three_way.rs` reads a hand in a fixed number of steps instead, from the table of `showdown/pairs.rs`. The traverser holds $a$ and $b$; of the two
 opponents $x$ and $y$, $A_x[c,d]$ is the weight of the hand $\{c,d\}$, $s_x[c]$ that of the hands with $c$, $T_x$ that of all. With primes for what is
 left without $a$ and $b$, the weight of the pairs that share no card is
 
@@ -316,7 +316,7 @@ $$ T'_x T'_y - \sum_{c \ne a,b} s'_x[c]\, s'_y[c] + \sum_{\{c,d\}} A'_x[c,d]\, A
 
 Multiplied out, each sum over $c$ hangs on none, one or both of the traverser's cards:
 
-| In `three_way.rs` | | What it holds |
+| In `pairs.rs` | | What it holds |
 |---|---|---|
 | `touching` | $\sum_{\{c,d\}} A_x A_y - \sum_c s_x[c] s_y[c]$ | what pairs that share a card take from $T_x T_y$ |
 | `through`, `through_own` | $\sum_c s_x[c] A_y[a,c] + s_y[c] A_x[a,c] - 2 A_x[a,c] A_y[a,c]$ | what of that goes through $a$ |
@@ -330,9 +330,9 @@ the last has no hands.
 - **Numbers.** It counts in f32: right to about 1e-7 of the pot times what the opponents hold, far finer than the 16 bits the regrets are kept in, and 0 where
   a hand is blocked. EVs and gains are measured as before, in f64 by the other kernels. So a solve with wide ranges differs in its last digits from one without this
   kernel, and from one without phases.
-- **Why not the table of four players.** `pairs.rs` keeps the same sums in f64, from lists of each card's hands. In the same sweep it is as quick with 40 hands each, and takes 1.5 to
-  2.2 times as long with 400.
-- **Time:** `results/three_way_pairs_2027-01-01`. *Source:* `three_way.rs` is made from GTOpen's `crates/solver/src/multiway/pairs.rs`, by MatthewPDingle
+- **One table for three and four players.** `few_hands.rs` asks the same table, in f64. There a hand enters by the few hands that share a card with it, and both directions of `crossed` are
+  added up at once, as it is read much oftener than hands enter. What it costs to do both alike: `results/four_way_2027-01-01`, "One table of pairs".
+- **Time:** `results/three_way_pairs_2027-01-01`. *Source:* `three_way.rs` and the entering by rows in `pairs.rs` are made from GTOpen's `crates/solver/src/multiway/pairs.rs`, by MatthewPDingle
   (github.com/MatthewPDingle/GTOpen, Apache-2.0; `NOTICE`).
 
 ### Four players
@@ -418,7 +418,7 @@ $$ P_{jk}(D) = \text{left}_j\,\text{left}_k + \text{touching} + \sum_{x \in D} \
 | `card_out[x]` | $(A_j s_k)[x] + (A_k s_j)[x] - 2 \sum_d A_j[x,d] A_k[x,d]$ |
 | `both_out[x][y]` | $A_j[x,y] A_k[x,y] - (A_j A_k)[x,y] - (A_j A_k)[y,x]$ |
 
-All three change by a few numbers when a hand enters. The sweep, the pots and the ties are the same code for both ways (the trait `Count`).
+All three change by a few numbers when a hand enters. The sweep, the pots and the ties are the same code for both ways (the trait `DealCounter`).
 
 **Pots and ties** (`showdown/four.rs`). A payoff by class is a number $u[x_0][x_1][x_2]$, $x_i$ whether opponent $i$'s hand is
 weaker, tied or stronger. By inclusion and exclusion it is a base (all stronger) plus, for each set $E$ of opponents, a prize
@@ -482,7 +482,7 @@ all others, the rest at weights down to $10^{-11}$: EVs within $10^{-6}$ of the 
 masses, with ties as a weight between 0 and 1; the three sums for two opponents' pairs, how an entering hand changes them, and four hands asked side by side (`pairs.rs`); going through a short range hand by hand
 (`few_hands.rs`); a running weight of all deals, to which each hand adds the pairs beside it (`deals.rs`); adding up directly what survives where nearly all cancels (`hardly_dealt.rs`); deals cut in the
 middle for any payoff in $O(H^2)$ (`ordered.rs`). Theta's own: the passes from the payoff table, the blocked deals read by card with products of tables, the part by class taken off first, the
-parts and the bound for likely hands that block each other (`exact.rs`). All code was written anew, none copied.
+parts and the bound for likely hands that block each other (`exact.rs`). All of it was written anew. Only the entering by whole rows, which three players use, is made from GTOpen's code ("Three players, many hands").
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
 still in, the pots are distributed exactly as theta-preflop's `betting::end_state` (uncalled bet returned
