@@ -1,6 +1,7 @@
 // Run by tests/typed.rs: every way a person types an amount, a list of them, a lobby's payouts or blinds (web/app/js/typed.js). Exits 1 and prints the failures.
 //
 //   node tests/typed.mjs WEB_APP_JS_DIR
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -89,7 +90,8 @@ const BLINDS = [
   ['1k/2k/2k', B(1000, 2000, 2000, 'bb')], ['2M/4M(4M)', B(2e6, 4e6, 4e6, 'bb')], ['1000 / 2000 ante 2000', B(1000, 2000, 2000, 'bb')], ['1000/2000 BBA', B(1000, 2000, 2000, 'bb')], ['1000/2000 BB ante 1000', B(1000, 2000, 1000, 'bb')], ['1000/2000/2000 BB ante', B(1000, 2000, 2000, 'bb')],
   ['0.5(0.125)/1(0.125)', B(0.5, 1, 0.125, 'all')], ['$1/$3', B(1, 3, 0, 'none')], ['0/100', B(0, 100, 0, 'none')],
   ['100/200/100', 'Who posts the ante of 100 is not said. Write 100/200 BB ante 100 if the big blind posts it for the table, 100(100)/200(100) if every player does.'],
-  ['100/200(100)', 'Who posts the ante of 100 is not said. Write 100/200 BB ante 100 if'], ['100/200 (25)', B(100, 200, 25, 'all')], ['100/200(25)', B(100, 200, 25, 'all')], ['100/200/25', B(100, 200, 25, 'all')], ['1,000/2,000 (300)', B(1000, 2000, 300, 'all')], ['100/200 BB ante 25', B(100, 200, 25, 'bb')], ['100/200 ante 25', B(100, 200, 25, 'all')], ['100/200 ante 150', 'Who posts'], ['0,5/1', 'decimals: 0.5'], ['100/200(?)', 'do not say the ante'], ['', 'missing'], ['100', 'not read as blinds'], ['100/', 'not read as blinds'], ['100/200/', 'not read as blinds'], ['100/200 ante', 'not read as blinds'], ['200/100', 'larger than the big blind'],
+  ['100/200(100)', 'Who posts the ante of 100 is not said. Write 100/200 BB ante 100 if'], ['100/200 (25)', B(100, 200, 25, 'all')], ['100/200(25)', B(100, 200, 25, 'all')], ['100/200/25', B(100, 200, 25, 'all')], ['100/200, ante 25', B(100, 200, 25, 'all')], ['100/200 (ante 25)', B(100, 200, 25, 'all')], ['100/200 (BB ante 200)', B(100, 200, 200, 'bb')], ['1,000/2,000, BB ante 2,000', B(1000, 2000, 2000, 'bb')], ['100/200 (w/ ante 25)', B(100, 200, 25, 'all')],
+  ['1,000/2,000 (300)', B(1000, 2000, 300, 'all')], ['100/200 BB ante 25', B(100, 200, 25, 'bb')], ['100/200 ante 25', B(100, 200, 25, 'all')], ['100/200 ante 150', 'Who posts'], ['0,5/1', 'decimals: 0.5'], ['100/200(?)', 'do not say the ante'], ['', 'missing'], ['100', 'not read as blinds'], ['100/', 'not read as blinds'], ['100/200/', 'not read as blinds'], ['100/200 ante', 'not read as blinds'], ['200/100', 'larger than the big blind'],
   ['1.000/2.000', B(1, 2, 0, 'none')], ['100(25)/200(50)', 'not the same size'], ['100/200(200)/25', 'not read as blinds'], ['100/0', 'above 0'], ['100/200/200/200', 'not read'],
 ];
 for (const [text, want] of BLINDS) {
@@ -98,7 +100,12 @@ for (const [text, want] of BLINDS) {
   if (typeof want === 'string') says(`blinds "${text}"`, got, want); else eq(`blinds "${text}"`, got, want);
 }
 
-for (const b of [B(100, 200, 200, 'bb'), B(100, 200, 100, 'bb'), B(100, 200, 25, 'all'), B(0.5, 1, 0, 'none')]) eq(`blinds written ${T.blindsOf(b)}`, T.readBlinds(T.blindsOf(b)), b);
+// The table the solver's side is held to as well (theta-play's blinds_in_the_compact_form).
+for (const { text, ...b } of JSON.parse(fs.readFileSync(new URL('data/blinds.json', import.meta.url), 'utf8'))) {
+  eq(`written ${text}`, T.blindsOf(b, T.withCommas), text);
+  eq(`read ${text}`, T.readBlinds(text), b);
+}
+eq('whyNoSizes', ['33, b66 a%', '33,75', '', '1,5', '33,0'].map((t) => !!T.whyNoSizes(t)), [true, false, false, false, true]);
 
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
 console.log(`${AMOUNTS.length} amounts, ${LISTS.length} lists, ${LOBBIES.length} lobbies, ${BLINDS.length} blinds`);

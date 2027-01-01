@@ -6,6 +6,7 @@ use theta_runtime::error::Error;
 use theta_runtime::err;
 use crate::rules::AnteType;
 use serde::{Deserialize, Serialize};
+use theta_runtime::fault::said;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -144,7 +145,11 @@ pub fn preset(name: &str) -> Option<Structure> {
     })
 }
 
-/// Levels from CSV: `sb,bb,ante[,ante_type]` per line, the type with every ante above 0; blank lines and a header are skipped.
+/// The columns of a level: `sb,bb,ante,ante_type`.
+const LEVEL_COLUMNS: usize = 4;
+
+/// Levels from CSV: `sb,bb,ante[,ante_type]` per line in whole chips, the type with every ante above 0; blank lines and a header (a first line that
+/// begins with no digit) are skipped.
 pub fn parse_csv(text: &str) -> Result<Vec<Level>, Error> {
     let mut out = vec![];
     for (i, line) in text.lines().enumerate() {
@@ -153,22 +158,25 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, Error> {
             continue;
         }
         let f: Vec<&str> = line.split([',', ';', '\t']).map(str::trim).collect();
+        if f.len() > LEVEL_COLUMNS {
+            return Err(err!("line {}: more than sb,bb,ante,ante_type in {line:?}: a comma stands between the columns", i + 1));
+        }
         let num = |k: usize| -> Option<i64> {
             f.get(k)
                 .filter(|s| !s.is_empty())
-                .map(|s| s.parse::<f64>().ok().map(|x| x.round() as i64))
+                .map(|s| s.parse::<f64>().ok().filter(|x| x.fract() == 0.0).map(|x| x as i64))
                 .unwrap_or(Some(0))
         };
         let (Some(sb), Some(bb)) = (num(0), num(1)) else {
-            if out.is_empty() {
+            if out.is_empty() && !line.starts_with(|c: char| c.is_ascii_digit()) {
                 continue; // a header
             }
-            return Err(err!("line {}: blinds are numbers, not {line:?}", i + 1));
+            return Err(err!("line {}: blinds are whole numbers of chips, not {line:?}", i + 1));
         };
         if f.get(2).is_none_or(|s| s.is_empty()) {
             return Err(err!("line {}: the ante is not given: sb,bb,ante,ante_type (an ante of 0 for none)", i + 1));
         }
-        let ante = num(2).ok_or_else(|| err!("line {}: the ante is a number, not {line:?}", i + 1))?;
+        let ante = num(2).ok_or_else(|| err!("line {}: the ante is a whole number of chips, not {line:?}", i + 1))?;
         let ante_type = match f.get(3).map(|s| s.to_ascii_lowercase()).as_deref() {
             None | Some("" | "none") => AnteType::None,
             Some("regular" | "each" | "all") => AnteType::Regular,
@@ -246,11 +254,11 @@ impl Structure {
             return Err("starting_stack is at most 32767 chips".into());
         }
         for (i, l) in self.levels.iter().enumerate() {
-            if l.sb <= 0 || l.bb < l.sb || l.ante < 0 {
-                return Err(err!(
-                    "level {}: blinds must be positive with sb <= bb, ante >= 0",
-                    i + 1
-                ));
+            if l.sb > l.bb {
+                return Err(said::small_over_big().error(format!("level {}: the small blind is larger than the big blind", i + 1)));
+            }
+            if l.sb <= 0 || l.ante < 0 {
+                return Err(err!("level {}: the blinds have to be above 0 and the ante 0 or more", i + 1));
             }
             if l.ante > 0 && l.ante_type == AnteType::None {
                 return Err(err!(
@@ -379,6 +387,10 @@ mod tests {
             }
         );
         assert_eq!(l[2].ante_type, AnteType::Regular);
+        // (A comma for decimals shifts the columns, and a match has whole chips: refused, never read as other blinds.)
+        for (wrong, why) in [("1,2,0,5", "ante type"), ("1,2,0,5,none", "more than"), ("1.5,3,3,bb", "whole"), ("10,20,0.5,bb", "whole"), ("10,20,0\nx,30,0", "whole")] {
+            assert!(parse_csv(wrong).unwrap_err().to_string().contains(why), "{wrong}");
+        }
         let l = parse_csv("10,20,20,bb_ante_first\n10,20,20,bb-blind-first\n").unwrap();
         assert_eq!(
             (l[0].ante_type, l[1].ante_type),
