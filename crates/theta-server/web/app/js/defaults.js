@@ -12,9 +12,12 @@ export const SOLVER = {
   review: { pushBb: 15, flops: 12, accuracy: 1.5, iterations: 200 },
 };
 
+/** The number of hands of a sampled preflop solve that stands for "until it has settled": the solver stops by itself (it is asked with no number). */
+export const UNTIL_SETTLED = 0;
+
 /** Where the app asks for something else than the solver's default, or the solver has none. */
 export const APP = {
-  deals: 10_000_000, cashIterations: 150, // (the solver: 1,000,000 and 300)
+  deals: 10_000_000, cashIterations: 150, // deals where a number is needed: the most under a CI to stop at, each round that finds the ranges for exact flop values (the solver: 1,000,000 and 300)
   cap: 2, blankCap: 3, multiwayRoundTo: 0.01, // bets and raises a street: the form's, and of a field left blank (the solver: 4; 1 chip)
   furtherIterations: 300, exportHands: 100_000, // (the solver: 0 and 100)
   otherBets: '33, 125', otherRaises: '50, 100', // "Try a size", % of the pot

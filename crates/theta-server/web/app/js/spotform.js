@@ -17,7 +17,7 @@
 // form opens as short as before. A spot handed over in `handoff.spot` ({ nash, name, kind? }, from the
 // Import page or a review) fills the form when it is created.
 
-import { APP, SOLVER } from './defaults.js';
+import { APP, SOLVER, UNTIL_SETTLED } from './defaults.js';
 import { run } from './api.js';
 import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
 import { seatLabels } from './positions.js';
@@ -37,7 +37,7 @@ import { contextOfForm as quickContext, defaultQuick, formFromSpotFile, sbFieldS
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite'], ['continuation', 'Continuation']];
 const MODEL_TOPIC = { chip: 'chipev', icm: 'icm', fgs: 'fgs', satellite: 'satellite' };
 const MAX_PLAYERS = 10;
-const SAMPLES = [[1_000_000, '1M'], [2_000_000, '2M'], [10_000_000, '10M'], [50_000_000, '50M'], [200_000_000, '200M']];
+const DEALS = [[UNTIL_SETTLED, 'Until it has settled'], [1_000_000, '1M'], [2_000_000, '2M'], [10_000_000, '10M'], [50_000_000, '50M'], [200_000_000, '200M']];
 
 /** A "?" that opens the Help page at a topic (Studio's learn topics). */
 export function helpLink(topic, what = 'this') {
@@ -80,7 +80,7 @@ export async function formFromArgs(kind, a, name = '') {
     f.splash = Number(a.splash) || 0;
     if (eq.rake) { f.rake = eq.rake.fraction * 100; f.rakeCap = capField(eq.rake.cap); f.rakeType = eq.rake.type || 'full'; } else f.rake = 0;
     f.engine = a.engine === 'monte_carlo' ? 'full' : 'preflop';
-    if (a.engine === 'monte_carlo' && a.iterations) f.samples = a.iterations;
+    if (a.engine === 'monte_carlo' && a.iterations) f.deals = a.iterations;
     else if (a.iterations) f.iterations = a.iterations;
     if (a.tree?.type === 'general' && !bet.tree) bet.tree = 'general';
     return f;
@@ -115,7 +115,7 @@ export async function formFromArgs(kind, a, name = '') {
   if (b?.type === 'progressive') { f.bountyMode = 'pko'; f.bounties = [...b.bounties]; f.pkoFactor = (b.factor ?? 0.5) * 100; if (eq.other_bounty != null) f.otherBounty = eq.other_bounty; }
   f.engine = a.tree && a.tree.type !== 'push_fold' ? 'full' : 'pushfold';
   f.solver = a.engine === 'monte_carlo' ? 'monte_carlo' : a.engine === 'enumerated' && f.engine === 'full' ? 'enumerated' : 'auto';
-  if (a.engine === 'monte_carlo' && a.iterations) f.samples = a.iterations;
+  if (a.engine === 'monte_carlo' && a.iterations) f.deals = a.iterations;
   else if (a.iterations) f.iterations = a.iterations;
   return f;
 }
@@ -402,11 +402,11 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   function engineSection(f) {
     const mc = (f.solver === 'monte_carlo' || f.solver === 'enumerated' ? f.solver : f.engine === 'full' ? 'monte_carlo' : 'enumerated') === 'monte_carlo';
     const eng = select([['auto', f.engine === 'full' ? 'Auto (Monte Carlo for a full tree)' : 'Auto (enumerated for push/fold)'], ['monte_carlo', 'Monte Carlo'], ['enumerated', 'Enumerated (exact)']], f.solver || 'auto', (v) => { f.solver = v; saveForms(); drawForm(); }, { label: 'Engine' });
-    return more('Engine', mc ? `Monte Carlo, ${fmt.num((Number(f.samples) || 0) / 1e6, 0)}M samples` : `enumerated, ${f.iterations || SOLVER.iterations} iterations`, false,
+    return more('Engine', mc ? `Monte Carlo, ${f.deals ? `${fmt.num(f.deals / 1e6, 0)}M hands` : 'until it has settled'}` : `enumerated, ${f.iterations || SOLVER.iterations} iterations`, false,
       h('div', { class: 'row', style: { alignItems: 'center' } }, field('Engine', eng), helpLink('engines', 'the engines')),
       mc ? h('div', { class: 'grid2' },
-        field('Samples', select(SAMPLES, f.samples, (v) => { f.samples = Number(v); saveForms(); }, { label: 'Samples' }), 'dealt hands; the most if a CI is set'),
-        field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'HRC suggests 1-10; blank: all samples'))
+        field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' }), 'settled: nobody can gain much and the frequencies stand still; 30 million hands at least'),
+        field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'with a number of hands: HRC suggests 1-10; blank: all of them'))
         : field('Iterations', num(f.iterations || SOLVER.iterations, { min: 10, step: 50, label: 'Iterations', onInput: (v) => { f.iterations = v; saveForms(); } }), 'enumerated solver iterations'),
       h('p', { class: 'small faint' }, mc ? 'Monte Carlo: any tree, betting after the flop, sampled (noise shrinks with samples).' : 'Enumerated: exact, deterministic, preflop only, at most three players a pot.'));
   }
@@ -549,7 +549,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         h('div', { class: 'grid2' }, field('Open (bb, + 1 bb a limper)', num(f.openSize, { min: 1.5, step: 0.5, label: 'Open size', onInput: (v) => { f.openSize = v; saveForms(); } })), field('3-bet (x)', num(f.threeBet, { min: 2, step: 0.1, label: '3-bet size', onInput: (v) => { f.threeBet = v; saveForms(); } }))),
         segmented([['preflop', 'Preflop exact'], ['full', 'Full hand (Monte Carlo)']], f.engine === 'full' ? 'full' : 'preflop', (v) => { f.engine = v; saveForms(); drawForm(); }, { label: 'Engine' }),
         mc ? h('div', { class: 'grid3' },
-          field('Samples', select(SAMPLES, f.samples, (v) => { f.samples = Number(v); saveForms(); }, { label: 'Samples' })),
+          field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' })),
           field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'blank: all'),
           field('Postflop bet (% pot)', num(f.geo, { min: 10, max: 300, label: 'Postflop bet size', onInput: (v) => { f.geo = v; saveForms(); } })))
           : field('Iterations', select([[100, '100'], [150, '150'], [300, '300'], [1000, '1000']], f.iterations || APP.cashIterations, (v) => { f.iterations = Number(v); saveForms(); }, { label: 'Iterations' }), 'exact preflop solve; flops are checked down'),
@@ -588,7 +588,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       const mc = cForm.engine === 'full';
       s = {
         kind: 'cash', name: cForm.name || 'Cash game', form: structuredClone(cForm), args,
-        engine: mc ? 'monte_carlo' : 'enumerated', iterations: mc ? Number(cForm.samples) || SOLVER.deals : Number(cForm.iterations) || APP.cashIterations,
+        engine: mc ? 'monte_carlo' : 'enumerated', iterations: mc ? Number(cForm.deals) || UNTIL_SETTLED : Number(cForm.iterations) || APP.cashIterations,
         targetCi: mc && Number(cForm.targetCi) > 0 ? Number(cForm.targetCi) : null,
         seats: seatLabels(cForm.players), bb: Number(cForm.bb), increment: cForm.increment, model: 'chip',
       };

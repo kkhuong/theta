@@ -1,7 +1,7 @@
 // The cash game page: chip EV with rake, live presets (Washington 1-3 and 3-5-10 with a
 // straddle), and the bet caps of a capped game when the server has them.
 
-import { APP, SOLVER } from './defaults.js';
+import { APP, UNTIL_SETTLED, SOLVER } from './defaults.js';
 import { applySettings } from './preflopsettings.js';
 import { capSettings, setCap } from './spot.js';
 import { seatLabels } from './positions.js';
@@ -22,7 +22,7 @@ export const CASH_PRESETS = {
 
 export function defaultCashForm() {
   const f = CASH_PRESETS.wa13.form;
-  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), engine: 'preflop', iterations: APP.cashIterations, samples: APP.deals, geo: SOLVER.geo, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, more: {}, bet: defaultBet() };
+  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), engine: 'preflop', iterations: APP.cashIterations, deals: UNTIL_SETTLED, geo: SOLVER.geo, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, more: {}, bet: defaultBet() };
 }
 
 function applyCashPreset(id) {

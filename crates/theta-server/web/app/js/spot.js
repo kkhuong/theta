@@ -1,7 +1,7 @@
 // The tournament spot: its form, presets and the nash arguments it stands for.
 // Stacks are entered in big blinds; the server gets chips at 100 a big blind.
 
-import { APP, SOLVER } from './defaults.js';
+import { APP, UNTIL_SETTLED, SOLVER } from './defaults.js';
 import { run, schemaOf } from './api.js';
 import { settings } from './settings.js';
 import { betArgs, defaultBet } from './treeform.js';
@@ -73,7 +73,7 @@ export function defaultForm() {
    
     model: 'icm', left: 9, payouts: typicalPayouts(9, 100000).join(', '), satSeats: 10, satValue: 215, avgStack: 25,
     bountyMode: 'none', koAmount: 25, mysteryPool: 50000, mysteryEnvelopes: 200, otherBounty: 50, engine: 'pushfold', iterations: SOLVER.iterations,
-    openSize: APP.open, threeBet: APP.threeBet, postflop: true, geo: SOLVER.geo, samples: APP.deals, targetCi: '', name: '',
+    openSize: APP.open, threeBet: APP.threeBet, postflop: true, geo: SOLVER.geo, deals: UNTIL_SETTLED, targetCi: '', name: '',
     bbAnteOrder: 'blind_first', straddle: 'off', splash: 0, skipSb: false, movingButton: false, chipBB: '',
     fgsAuto: true, fgsDepth: 2, fgsDepth3: '', nextLevel: { on: false, at: 2, sb: 1, bb: 2, ante: '', from: '' }, satFgs: false,
     pkoFactor: 50, chips: null, mttMode: 'average', mttText: '', solver: 'auto', bet: defaultBet(),
@@ -319,7 +319,7 @@ export async function spotOf(form, kind = 'tournament') {
   return {
     kind, name: form.name || PRESETS[form.preset]?.title || 'Tournament spot', form: structuredClone(form), args,
     engine: engineOf(form),
-    iterations: engineOf(form) === 'monte_carlo' ? Math.round(form.samples) || SOLVER.deals : Math.round(form.iterations) || SOLVER.iterations,
+    iterations: engineOf(form) === 'monte_carlo' ? Math.round(form.deals) || UNTIL_SETTLED : Math.round(form.iterations) || SOLVER.iterations,
     targetCi: engineOf(form) === 'monte_carlo' && Number(form.targetCi) > 0 ? Number(form.targetCi) : null,
     seats: formLabels(form), bb: CHIPS,
     prizePool: form.model === 'chip' ? null : payoutsOf(form).slice(0, args.equity?.other_stacks ? n + args.equity.other_stacks.length : Math.round(form.left)).reduce((a, b) => a + b, 0) + (form.bountyMode === 'pko' ? form.bounties.reduce((a, b) => a + (b || 0), 0) : form.bountyMode === 'mystery' ? Number(form.mysteryPool) || 0 : form.bountyMode === 'ko' ? (Number(form.koAmount) || 0) * Math.round(form.left) : 0),
