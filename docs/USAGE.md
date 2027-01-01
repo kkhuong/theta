@@ -298,6 +298,10 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   seat and why: ranges that never fit together, three players on AA) and `left` when it was stopped. Every other decision
   keeps its strategy to the last bit; the players' EVs are from before (`stale`). The Preflop page does it by itself when
   such a spot is opened, with progress and Stop; for a hand shown from its file, "Solve this spot" does. Not in HRC mode.
+- **Solve all rare spots** (`rare_spots: "all"`, `theta nash --rare-spots`, "Rare spots" in the Preflop form's Advanced settings;
+  off by default): the same for every such decision of the hand after the solve, the fewest actions first. The hand and its
+  file keep that it ran (`rare_pass`: the seed, deals each, how many were finished, refused and left), until the regrets are
+  reset. They are still rare lines then: solved, for ranges that hardly ever get there.
 - **Locks:** `steps: [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+"}}, {"iterate": {...}}]` locks a
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with

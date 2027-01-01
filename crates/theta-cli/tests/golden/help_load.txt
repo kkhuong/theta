@@ -53,6 +53,10 @@ Options:
           
       --solve-branch <SOLVE_BRANCH>
           'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree")
+      --rare-spots
+          After the solve, aim deals at every rare spot it left unsolved
+      --rare-spot <RARE_SPOT>
+          The same for one 'DECISION' and those on the way to it
       --target-ci <TARGET_CI>
           Stop sampling once HRC's convergence indicator is below this
       --ci-interval <CI_INTERVAL>

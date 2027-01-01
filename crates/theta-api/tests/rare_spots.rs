@@ -84,6 +84,48 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
     assert_eq!(at(&done, &low)["mark"], "rare_line");
 }
 
+/// The pass: every marked decision, none of the others, and the file keeps that it ran until everything is forgotten.
+#[test]
+fn the_pass_solves_every_rare_spot_and_the_file_says_so() {
+    let dir = TempDir::new("rare-pass");
+    let [file, small, more, anew] = ["hand.theta", "small.theta", "more.theta", "anew.theta"].map(|n| dir.file(n));
+    let plain = call("nash", hand(json!({}))).unwrap();
+    let passed = call("nash", hand(json!({"rare_spots": "all", "save": file}))).unwrap();
+    let was = decisions(&plain).filter(|d| d["mark"] == "not_solved_yet").count();
+    let (finished, refused) = (passed["rare_spots"]["finished"].as_u64().unwrap(), passed["rare_spots"]["refused"].as_array().unwrap());
+    assert_eq!((finished as usize + refused.len(), &passed["rare_spots"]["left"]), (was, &json!(0)));
+    let pass = json!({"seed": 1, "deals_each": AIMED_DEALS, "under_visits": SOLVED_VISITS, "finished": finished, "refused": refused.len(), "left": 0});
+    assert_eq!(passed["rare_pass"], pass);
+    assert!(plain["rare_pass"].is_null(), "off unless it is asked for");
+    let mut common = 0;
+    for d in decisions(&passed) {
+        let path = d["path"].as_str().unwrap();
+        match d["mark"].as_str() {
+            None => {
+                assert_eq!(d, at(&plain, path), "{path} moved");
+                common += 1;
+            }
+            Some("rare_line") => {}
+            mark => assert!(refused.iter().any(|r| r["path"] == path), "{path}: {mark:?}"),
+        }
+    }
+    assert!(common > 50 && was > 50, "{common} common, {was} rare");
+    assert_eq!(passed["players"], plain["players"]);
+
+    call("convert", json!({"input": file, "output": small, "precision": "strategy16"})).unwrap();
+    let on = |args: Value, save: &str| {
+        let mut all = json!({"path": file, "threads": 1, "save": save});
+        all.as_object_mut().unwrap().extend(args.as_object().unwrap().clone());
+        call("load", all).unwrap()["rare_pass"].clone()
+    };
+    for (name, args) in [("loaded", json!({"path": file})), ("lazy", json!({"path": file, "lazy": true, "nodes": {"open": [], "depth": 0}})), ("16 bits", json!({"path": small}))] {
+        assert_eq!(call("load", args).unwrap()["rare_pass"], pass, "{name}");
+    }
+    assert_eq!(on(json!({"iterations": 1000}), &more), pass, "more deals leave what it solved");
+    assert_eq!(on(json!({"iterations": 1000, "reset": "all"}), &anew), Value::Null, "nothing of it is left");
+    assert!(call("load", json!({"path": anew})).unwrap()["rare_pass"].is_null());
+}
+
 /// Three players on aces: no deal fits, however many are drawn.
 #[test]
 fn ranges_that_collide_are_refused_with_the_seats() {

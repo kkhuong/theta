@@ -317,7 +317,7 @@ impl McSolver {
             let min = range.iter().cloned().fold(f64::INFINITY, f64::min);
             if max == 0.0 {
                 // HRC warns in its dialog and fails if one goes on.
-                return Err(format!("player {player} never reaches this decision with the current strategies"));
+                return Err(format!("{} never gets here with the current strategies", self.seats()[player]));
             }
             samplers.push(if min == max {
                 None

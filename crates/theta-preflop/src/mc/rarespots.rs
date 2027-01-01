@@ -7,7 +7,7 @@
 
 use super::branch::Stop;
 use super::{McSolver, NodeKind, Rng};
-use crate::rare::{line_reach, Mark, McLines, AIMED_DEALS};
+use crate::rare::{line_reach, Mark, McLines, RarePass, AIMED_DEALS, SOLVED_VISITS};
 
 /// Deals between two looks at who watches ([`Aim::between`]).
 const CHUNK: u64 = 25_000;
@@ -38,6 +38,20 @@ impl McSolver {
     /// The decisions marked as not solved yet on the way to decision `to`, itself included, from the top down. An error for a
     /// calculation without decisions before the flop.
     pub fn unsolved_spots(&self, to: usize) -> Result<Vec<usize>, String> {
+        let line: Vec<usize> = self.line_to(to).into_iter().map(|(at, _)| at).chain([to]).collect();
+        self.unsolved_among(line)
+    }
+
+    /// Every decision marked as not solved yet, the fewest actions into the hand first: so each one comes after those above it, and what
+    /// is reached the least is what a stop leaves.
+    pub fn all_unsolved_spots(&self) -> Result<Vec<usize>, String> {
+        let mut spots = self.unsolved_among((0..self.nodes.len()).collect())?;
+        spots.sort_by_key(|&at| self.nodes[at].path.len());
+        Ok(spots)
+    }
+
+    /// Those of the decisions `among` that are marked as not solved yet, in their order.
+    fn unsolved_among(&self, among: Vec<usize>) -> Result<Vec<usize>, String> {
         let lines = McLines::new(self).ok_or("rare spots are decisions before the flop: this calculation starts after it")?;
         let players = self.setup.players();
         let unsolved = |&at: &usize| {
@@ -45,12 +59,21 @@ impl McSolver {
             let line = d.and_then(|_| lines.line(at));
             line.is_some_and(|l| line_reach(&l, players).mark(d.is_some_and(|d| d.visited_enough())) == Some(Mark::NotSolvedYet))
         };
-        Ok(self.line_to(to).into_iter().map(|(at, _)| at).chain([to]).filter(unsolved).collect())
+        Ok(among.into_iter().filter(unsolved).collect())
     }
 
     /// The seed of the deals aimed at decision `node`: another one for each, or decisions with as many visits would get the same cards.
     fn rare_spot_seed(seed: u64, node: usize) -> u64 {
         seed ^ Rng::for_worker(seed, node as u64).next_long()
+    }
+
+    /// The pass: [`Self::aim_at`] every decision marked as not solved yet. The hand and its file keep that it ran ([`McSolver::rare_pass`]).
+    pub fn finish_rare_spots(&mut self, aim: &mut Aim) -> Result<Aimed, String> {
+        let spots = self.all_unsolved_spots()?;
+        let done = self.aim_at(&spots, aim);
+        let [finished, refused, left] = [done.finished.len(), done.refused.len(), done.left.len()];
+        self.rare_pass = Some(RarePass { seed: aim.seed, deals_each: AIMED_DEALS, under_visits: SOLVED_VISITS, finished, refused, left });
+        Ok(done)
     }
 
     /// Aims [`AIMED_DEALS`] deals at each of `spots` ([`Self::unsolved_spots`]: from the top of a line down), as [`Self::run_branch_parallel`] deals.

@@ -2,6 +2,7 @@
 //
 //   markOf(node, seats, taken) the server's mark of a rare decision in words: { kind, title, text }; null: none
 //   aimedText(aimed, { from, to })   what became of a spot that was solved when it was opened (solve.js run.aimed)
+//   passText(pass)             what the pass over all of a hand's rare spots did (the server's rare_pass)
 //   unsolvedText(node, seat)   the hands without a strategy, in words; '' when there are none
 //   NOT_SOLVED_HAND            the words for one such hand
 
@@ -32,6 +33,13 @@ export function aimedText(aimed, { from, to }) {
   if (aimed.stopped) return 'Stopped early. The deals until then are kept.';
   const before = aimed.finished - 1;
   return aimed.finished > 0 ? `Theta solved it with ${aimed.deals_each.toLocaleString('en-US')} deals that all get here${before > 0 ? `, after ${before} unsolved ${before > 1 ? 'decisions' : 'decision'} on the way` : ''}.` : '';
+}
+
+/** '' without a pass. */
+export function passText(pass) {
+  if (!pass) return '';
+  const { finished, refused, left } = pass;
+  return [`${finished} rare spot${finished === 1 ? '' : 's'} solved`, refused ? `${refused} impossible` : '', left ? `${left} left` : ''].filter(Boolean).join(', ');
 }
 
 export const NOT_SOLVED_HAND = 'Not solved: no deal has reached this hand here';

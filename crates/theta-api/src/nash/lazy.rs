@@ -248,6 +248,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     detail.describe(&setup, &mut value);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut value, &mut text);
     super::session::say_stale(save.stale(), &mut value, &mut text);
+    super::rarespots::say(None, theta_save::inputs::rare_pass(&save.settings)?, &mut value, &mut text);
     if let Some(export) = &a.export {
         let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.before()))?;
         value["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings)?;

@@ -30,6 +30,9 @@ async function fastDeals() {
 /** How often a Monte Carlo hand on the server is written to its work file (Settings). */
 const autosave = () => Math.max(0, Math.round(Number(settings.get('autosaveMinutes')) * 60)) || 300;
 
+/** A spot's arguments for a session that is only built: nothing is solved yet, so no rare spots either (finishRareSpots). */
+const toBuild = ({ rare_spots: _, ...args }) => args;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const listeners = new Set();
 export const on = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -276,7 +279,7 @@ async function solveMc(run) {
   if (!spot.open && notSampledOn(spot.args)) { await solveValued(run, work); return; }
   const create = spot.open
     ? { path: spot.open, work, autosave_seconds: autosave() }
-    : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
+    : { ...toBuild(spot.args), engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
   run.session = await live.create(create);
   run.created = Date.now();
   run.state = 'building';
@@ -375,6 +378,18 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   run.cancelled = (!!answer.last?.cancelled || run.cancelled) && !run.trimmed;
   run.ci = answer.result?.ci ?? answer.last?.ci ?? run.ci;
   run.deals = answer.deals ?? answer.result?.iterations;
+  if (!branch && !run.cancelled) await finishRareSpots(run, body);
+}
+
+/** The pass over the rare spots, when the spot's settings have it: a run of its own, so it also follows a solve that was told to stop at fewer samples. */
+async function finishRareSpots(run, { seed, threads }) {
+  const { rare_spots } = run.spot.args || {};
+  if (!rare_spots || run !== current) return;
+  run.progress = null;
+  const answer = await follow(run, live.run(run.session, { iterations: 0, rare_spots, seed, threads, wait: true, nodes: { open: [], depth: 0 } }));
+  run.revision = answer.revision;
+  // (The solve itself was done: what a stop left is said with the pass.)
+  run.cancelled = false;
 }
 
 /**
@@ -545,7 +560,7 @@ export async function startCompare() {
       const work = joinPath(info.work, `preflop-cmp-${unique()}.theta`, info.separator);
       const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || SOLVER.deals, 50_000_000));
       const whole = !!notSampledOn(args);
-      cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });
+      cmp.session = await live.create({ ...(whole ? args : toBuild(args)), engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });
       const built = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
       cmp.revision = built.revision;
       if (!whole) {

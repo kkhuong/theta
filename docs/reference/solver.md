@@ -1508,6 +1508,10 @@ ranges above it, so an unsolved decision above it comes first. Below a rare deci
 is touched: its strategy stays the same to the last bit (`theta-api/tests/rare_spots.rs` compares them). Each decision draws
 cards of its own from the call's `seed`.
 
+`"all"` is the pass over every such decision, the fewest actions first, so each comes after those above it and a stop leaves the
+rarest. It is off by default. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
+regrets of the whole hand takes it back.
+
 ## Preflop: memory before a build
 
 `preflop_memory` (prices in `crates/theta-preflop/src/memory.rs`, the operation in `crates/theta-api/src/nash/preview.rs`) answers before anything is built: the RAM the game needs

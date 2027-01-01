@@ -873,6 +873,12 @@ struct MoreArgs {
     /// 'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree").
     #[arg(long)]
     solve_branch: Option<String>,
+    /// After the solve, aim deals at every rare spot it left unsolved.
+    #[arg(long)]
+    rare_spots: bool,
+    /// The same for one 'DECISION' and those on the way to it.
+    #[arg(long, conflicts_with = "rare_spots")]
+    rare_spot: Option<String>,
     /// Stop sampling once HRC's convergence indicator is below this.
     #[arg(long)]
     target_ci: Option<f64>,
@@ -974,12 +980,17 @@ fn more_arguments(more: &MoreArgs, arguments: &mut Value) -> Result<(), String> 
         let deals = deals.trim().parse::<u64>().map_err(|_| "--solve-branch: DEALS is not a number")?;
         arguments["solve_branch"] = json!({"node": selector(node), "iterations": deals});
     }
-    if let Some(target) = more.target_ci {
-        arguments["target_ci"] = json!(target);
-        arguments["ci_interval"] = json!(more.ci_interval);
-    }
-    if let Some(path) = &more.save_viewer {
-        arguments["save_viewer"] = json!(path);
+    let opened = more.rare_spot.as_ref().map(|node| json!({"node": selector(node)}));
+    let optional = [
+        ("rare_spots", more.rare_spots.then(|| json!("all")).or(opened)),
+        ("target_ci", more.target_ci.map(|v| json!(v))),
+        ("ci_interval", more.target_ci.map(|_| json!(more.ci_interval))),
+        ("save_viewer", more.save_viewer.as_ref().map(|v| json!(v))),
+    ];
+    for (name, value) in optional {
+        if let Some(value) = value {
+            arguments[name] = value;
+        }
     }
     Ok(())
 }

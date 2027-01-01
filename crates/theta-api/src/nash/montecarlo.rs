@@ -1044,7 +1044,7 @@ pub(super) fn report_monte_carlo(
     }
     super::leafnet::describe(settings, &solver.valuation.model, n, &mut value, &mut text);
     session::say_stale(solver.stale.as_deref(), &mut value, &mut text);
-    rarespots::say(rare_spots, &mut value, &mut text);
+    rarespots::say(rare_spots, solver.rare_pass, &mut value, &mut text);
     if let (Some(e), Some(m)) = (unsaved, value.as_object_mut()) {
         let warning = theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w}));
         text.push_str(&format!("warning: {warning}\n"));

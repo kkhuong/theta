@@ -29,6 +29,9 @@ eq('solved with those before it', R.aimedText({ ...done, finished: 3 }, names).e
 eq('stopped', R.aimedText({ ...done, finished: 0, left: 1, stopped: true }, names), 'Stopped early. The deals until then are kept.');
 eq('refused, in the page\'s names', R.aimedText({ ...done, finished: 0, refused: [{ seat: 'BB', why: 'the ranges of UTG (AA 97%, KK 3%) and BU (AA 100%) never fit together' }] }, names), 'BB\'s decision could not be solved: the ranges of U8 (AA 97%, KK 3%) and BTN (AA 100%) never fit together');
 
+const pass = { seed: 1, deals_each: 100000, under_visits: 10000, finished: 140, refused: 0, left: 0 };
+eq('the pass', [R.passText(null), R.passText(pass), R.passText({ ...pass, finished: 1, refused: 3, left: 2 })], ['', '140 rare spots solved', '1 rare spot solved, 3 impossible, 2 left']);
+
 eq('all solved: nothing to say', R.unsolvedText({ actions: [] }, 'BB'), '');
 eq('a part', R.unsolvedText({ unsolved: { share: 0.125, hands: '22' } }, 'BB'), 'Not solved: 12.5% of BB\'s range. No deal has reached those hands here, and the averages leave them out.');
 eq('next to nothing', R.unsolvedText({ unsolved: { share: 0.0001 } }, 'BB').startsWith('Not solved: <0.1% of'), true);

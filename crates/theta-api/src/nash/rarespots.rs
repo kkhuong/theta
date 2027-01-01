@@ -1,28 +1,49 @@
-//! `rare_spots` of `nash` and `load`: deals aimed at the decisions marked "not solved yet", after everything else a call does
-//! (`theta_preflop::mc::rarespots`), and what the answer says of it.
+//! `rare_spots` of `nash` and `load`: deals aimed at the decisions marked "not solved yet", one that was opened or all of them (the
+//! pass), after everything else a call does (`theta_preflop::mc::rarespots`), and what the answer says of it.
 
 use super::*;
 use std::time::Instant;
 use theta_preflop::mc::rarespots::Aim;
 use theta_preflop::mc::McSolver;
-use theta_preflop::rare::{AIMED_DEALS, SOLVED_VISITS};
+use theta_preflop::rare::{RarePass, AIMED_DEALS, SOLVED_VISITS};
+
+#[derive(Deserialize, Clone)]
+#[serde(untagged, expecting = "rare_spots takes \"all\" or {\"node\": a decision}")]
+pub enum RareSpotsArg {
+    Every(Every),
+    Opened(Opened),
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Every {
+    All,
+}
 
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
-pub struct RareSpotsArg {
+pub struct Opened {
     /// This decision, after the unsolved ones on the way to it. (Not `to`: the server takes that for a file's name.)
     node: Selector,
 }
 
+/// The refused decisions the text names; the JSON has all of them.
+const REFUSED_SHOWN: usize = 5;
+
 pub(crate) fn schema() -> Value {
     json!({
-        "type": "object", "additionalProperties": false, "required": ["node"],
-        "description": format!("Monte Carlo, last: solve a rare spot. Of the decisions on the way to `node` and `node` itself, each one marked \
-            not_solved_yet (reached under 0.1 % of the time, with under {SOLVED_VISITS} visits) gets {AIMED_DEALS} deals of its own, from the \
-            ranges that lead to it, from the top down. Every other decision stays as it is, to the last bit; the players' EVs too, which the \
-            answer then calls stale. One whose ranges never fit together (three players on AA) is refused and said. The answer's rare_spots has \
-            what was done. Not in HRC mode."),
-        "properties": {"node": {"type": ["integer", "string"], "description": "The decision: its position among the decisions or its path."}},
+        "description": format!("Monte Carlo, last: solve rare spots. {{\"node\": …}}: the decision that is looked at, after those on the way to it; \
+            \"all\": every one of the hand (default: none). Each decision marked not_solved_yet (reached under 0.1 % of the time, with under \
+            {SOLVED_VISITS} visits) gets {AIMED_DEALS} deals of its own, from the ranges that lead to it, from the top down. Every other \
+            decision stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. One whose ranges never fit \
+            together (three players on AA) is refused and said. The answer's rare_spots has what was done; after \"all\" the hand and its file \
+            keep it too (rare_pass). Not in HRC mode."),
+        "anyOf": [
+            {"const": "all"},
+            {"type": "object", "additionalProperties": false, "required": ["node"], "properties": {
+                "node": {"type": ["integer", "string"], "description": "The decision: its position among the decisions or its path."}
+            }}
+        ]
     })
 }
 
@@ -54,9 +75,11 @@ pub(super) fn check(arg: Option<&RareSpotsArg>, compat: theta_preflop::betting::
 /// The run; its part of the answer, and whether it was stopped. None: the call asks for none.
 pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Done, bool)>, String> {
     let Some(arg) = &a.rare_spots else { return Ok(None) };
-    let to = branch::find_decision(solver, &arg.node)?;
-    let spots = solver.unsolved_spots(to)?;
-    if !spots.is_empty() {
+    let opened = match arg {
+        RareSpotsArg::Every(Every::All) => None,
+        RareSpotsArg::Opened(o) => Some(solver.unsolved_spots(branch::find_decision(solver, &o.node)?)?),
+    };
+    if opened.as_ref().is_none_or(|spots| !spots.is_empty()) {
         solver.leave_gpu(branch::BRANCH_ON_CPU.into())?;
     }
     let (control, started) = (crate::control::current(), Instant::now());
@@ -72,7 +95,10 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Done, 
     };
     let stop = control.clone().map(|c| c.stopped());
     let mut aim = Aim { seed: a.seed, threads: mc_threads(a).unwrap_or(1), stop, between: &mut between };
-    let aimed = solver.aim_at(&spots, &mut aim);
+    let aimed = match opened {
+        None => solver.finish_rare_spots(&mut aim)?,
+        Some(spots) => solver.aim_at(&spots, &mut aim),
+    };
     let seats = seat_names(solver.setup.players(), solver.setup.skip_sb);
     let refused = aimed.refused.into_iter().filter_map(|(at, why)| {
         let node = &solver.nodes[at];
@@ -82,13 +108,23 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Done, 
     Ok(Some((done, !aimed.left.is_empty())))
 }
 
-/// The answer's `rare_spots` and its lines in the text.
-pub(super) fn say(done: Option<Done>, value: &mut Value, text: &mut String) {
+/// What the answer says: `rare_pass`, the last pass over the hand (whenever it ran), and of this call `rare_spots`, with its lines in the text.
+pub(super) fn say(done: Option<Done>, pass: Option<RarePass>, value: &mut Value, text: &mut String) {
+    if let Some(pass) = pass {
+        value["rare_pass"] = json!(pass);
+        if done.is_none() {
+            let RarePass { seed, deals_each, finished, refused, left, .. } = pass;
+            text.push_str(&format!("\nits rare spots were solved with {deals_each} deals each (seed {seed}): {finished} solved, {refused} refused, {left} left\n"));
+        }
+    }
     let Some(done) = done else { return };
     let Done { deals_each, finished, refused, left } = &done;
     text.push_str(&format!("\nrare spots: {finished} solved with {deals_each} deals each, {} refused, {left} left\n", refused.len()));
-    for Refused { path, seat, why } in refused {
+    for Refused { path, seat, why } in refused.iter().take(REFUSED_SHOWN) {
         text.push_str(&format!("  {path} {seat}: {why}\n"));
+    }
+    if refused.len() > REFUSED_SHOWN {
+        text.push_str(&format!("  and {} more\n", refused.len() - REFUSED_SHOWN));
     }
     value["rare_spots"] = json!(done);
 }
@@ -100,7 +136,7 @@ mod tests {
 
     #[test]
     fn hrc_mode_refuses_it() {
-        let arg = RareSpotsArg { node: Selector::Index(1) };
+        let arg = RareSpotsArg::Every(Every::All);
         assert!(check(Some(&arg), Compat::Hrc).unwrap_err().contains("not in HRC mode"));
         assert_eq!((check(Some(&arg), Compat::Fixed), check(None, Compat::Hrc)), (Ok(()), Ok(())));
     }

@@ -422,6 +422,7 @@ pub(crate) fn reset_all(solver: &mut McSolver, reset: ResetArg) {
         }
     }
     if reset == ResetArg::All {
+        solver.rare_pass = None;
         solver.notes.from_the_start();
     }
 }

@@ -24,6 +24,7 @@ import { nodelockText } from './simspremodel.js';
 import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { cellsOf } from './gridpng.js';
 import { rareNote } from './rarenote.js';
+import { passText } from './rarespots.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
@@ -312,6 +313,7 @@ export function preflopPage() {
     if (run.state === 'starting' || run.state === 'building') return { f: null, t: run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : 'Building the tree…' };
     if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
+    if (p.phase === 'rare_spots') return { f: p.fraction, t: p.status };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
     const elapsed = (Date.now() - (run.started || Date.now())) / 1000;
@@ -336,6 +338,7 @@ export function preflopPage() {
       if (deals != null) parts.push(`${fmt.num(deals / 1e6, deals < 1e6 ? 2 : 1)} million samples`);
       if (ci != null && Number.isFinite(ci)) parts.push(`CI ${fmt.num(ci, 2)}`);
       if (run.cancelled) parts.push('stopped early');
+      if (r.rare_pass) parts.push(passText(r.rare_pass));
       if (run.file && !run.session) parts.push('shown from its file');
       return parts.join(', ');
     }
