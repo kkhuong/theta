@@ -1279,7 +1279,7 @@ fn tree_stack_of(stack: f64) -> f64 {
 
 /// The step of the bets of a spot's tree: the call's, else [`bets::chip_step`].
 fn chip_step(a: &SolveArgs) -> Result<f64, String> {
-    Ok(a.chip_unit.map_or_else(|| a.menus().map(|menus| bets::chip_step(&menus, a.first_street(), a.pot, a.stack)), Ok)?)
+    a.chip_unit.map_or_else(|| a.menus().map(|menus| bets::chip_step(&menus, a.first_street(), a.pot, a.stack)), Ok)
 }
 
 /// Fills in the smallest bet ([`min_bet::fill`]), then rake and caps from a cash preset (`cash`), where the arguments do not give them.
