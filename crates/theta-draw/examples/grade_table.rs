@@ -63,7 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let (players, minutes, hands) = (players.parse::<usize>()?, minutes.parse::<f64>()?, hands.parse::<u64>()?);
     let threads = rest.first().map_or(Ok(2), |t| t.parse::<u64>())?.max(1);
-    let spec = TableSpec::deep(players);
+    let spec = TableSpec::kept(players);
     let s = Arc::new(TableStrategy::open(spec.clone(), Path::new(file))?);
     println!("{players} players, {} passes", s.passes());
     if let Some(older) = rest.get(1) {

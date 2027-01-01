@@ -1,8 +1,8 @@
-//! A long training of a deep hand ([`TableSpec::deep`]) for two to six players, kept as it goes.
+//! A long training of a deep hand ([`TableSpec::kept`]) for two to six players, kept as it goes.
 //!
 //!     cargo run --release -p theta-draw --example train_table -- OUT_FOLDER HOURS PLAYERS [THREADS]
 //!
-//! Goes on with the training OUT_FOLDER holds, if there is one. Theta reads strategy.bin as `deep-PLAYERS.bin` in the
+//! Goes on with the training OUT_FOLDER holds, if there is one. Theta reads strategy.bin as `PLAYERSmax.bin` in the
 //! badugi folder of its cache.
 
 use std::path::PathBuf;
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use theta_draw::solve::blueprint::BlueprintError;
 use theta_draw::solve::table::{TableSpec, TableTrainer};
 
-/// Of [`TableSpec::deep`].
+/// Of [`TableSpec::kept`].
 const SEED: u64 = 1;
 const SAVE_EVERY: Duration = Duration::from_secs(30 * 60);
 /// Between looks at the clock.
@@ -21,7 +21,7 @@ fn main() -> Result<(), BlueprintError> {
     let [out, hours, players, rest @ ..] = &args[..] else { usage() };
     let (Ok(hours), Ok(players)) = (hours.parse::<f64>(), players.parse::<usize>()) else { usage() };
     let threads = rest.first().map_or_else(theta_runtime::resources::threads, |t| t.parse().unwrap_or_else(|_| usage()));
-    let spec = TableSpec::deep(players);
+    let spec = TableSpec::kept(players);
     let game = spec.describe();
     let out = PathBuf::from(out);
     std::fs::create_dir_all(&out).map_err(|e| BlueprintError::File(e.into()))?;

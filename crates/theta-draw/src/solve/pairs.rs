@@ -139,14 +139,9 @@ impl SamplerSpec {
     pub fn long_training(stack: u32, seed: u64) -> Self {
         let mut spec = Self::whole_ranges(stack, seed);
         spec.cuts.merge = Some(Memory { bettor: true, older_draw: false });
-        spec.max_bets = HEADS_UP_BETS;
         spec
     }
 }
-
-/// Bets a round in a long heads-up training. The rules set no limit once two players are left in the tournament; of
-/// more than this a strategy learns nothing worth its memory.
-const HEADS_UP_BETS: u8 = 8;
 
 #[derive(Default)]
 pub(super) struct Mix(u64);

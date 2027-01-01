@@ -142,7 +142,12 @@ impl TableSpec {
         )
     }
 
-    /// The hand Theta keeps a strategy of for `players`: so deep that nobody is ever all in, which makes it that of
+    /// The hand Theta keeps a strategy of for `players`.
+    pub fn kept(players: usize) -> Self {
+        if players == 2 { Self::heads_up() } else { Self::deep(players) }
+    }
+
+    /// The hand of a larger table: so deep that nobody is ever all in, which makes it that of
     /// every deeper stack too. Looked at as closely as memory and hours of training allow.
     pub fn deep(players: usize) -> Self {
         let small = players <= 3;
@@ -1099,7 +1104,7 @@ mod tests {
         t.train(passes, threads());
         eprintln!("table {passes} passes {:?}, {} views", at.elapsed(), t.views());
         let at = Instant::now();
-        let old = Blueprint::train(Method::Ranges, SamplerSpec { draws, ..SamplerSpec::whole_ranges(200, 1) }, passes, threads(), |_| ()).unwrap();
+        let old = Blueprint::train(Method::Ranges, SamplerSpec { draws, ..SamplerSpec::long_training(200, 1) }, passes, threads(), |_| ()).unwrap();
         eprintln!("heads-up {:?}", at.elapsed());
         let new = t.strategy();
         eprintln!("new over old, by seat: {:?}", gains(&spec, &[&new, &new], &old, set("HANDS", 200_000)));

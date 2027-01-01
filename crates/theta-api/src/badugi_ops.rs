@@ -389,8 +389,14 @@ fn short(x: f64) -> f64 {
 
 fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     let line: Vec<Choice> = a.line.iter().map(|s| parse_choice(s)).collect::<Result<_, _>>()?;
-    let tables: Vec<usize> = std::iter::once(two()).chain(library::sizes()).collect();
-    let (s, passes, game) = if a.players == two() {
+    let mut tables = library::sizes();
+    // Of two players there is always one: this computer trains a quick one if it has to.
+    if !tables.contains(&two()) {
+        tables.insert(0, two());
+    }
+    let (s, passes, stacks) = if let Some(b) = library::strategy(a.players) {
+        (b.spot(&line), b.passes(), if a.players == two() { "20 big blinds each" } else { "24 big blinds or more each" })
+    } else if a.players == two() {
         let waiting = |status: String| Ok(Output { json: json!({"ready": false, "status": status, "tables": tables}), text: status });
         let b = match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK) {
             Shared::Ready(b) => b,
@@ -398,15 +404,14 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
             Shared::Missing => return waiting("The strategy is being prepared.".into()),
             Shared::Failed(e) => return Err(format!("the strategy could not be trained: {e}")),
         };
-        (b.spot(&line), b.passes(), format!("2-max, {} chips each", b.stack()))
+        (b.spot(&line), b.passes(), "20 big blinds each")
     } else {
-        let b = library::deep(a.players).ok_or_else(|| format!("players: this computer has no strategy for {}; it has {tables:?}", a.players))?;
-        (b.spot(&line), b.passes(), format!("{}-max, 24 big blinds or more each", a.players))
+        return Err(format!("players: this computer has no strategy for {}; it has {tables:?}", a.players));
     };
     let s = s.map_err(|e| format!("line: {e}"))?;
     let drawing = matches!(s.choices[0], Choice::Draw(_));
     let actor = s.actor.word();
-    let status = format!("{game}, limit 10/20, no ante. {passes} training passes.");
+    let status = format!("{}-max, {stacks}, limit 10/20, no ante. {passes} training passes.", a.players);
     let hands: Vec<Value> = s
         .rows
         .iter()
