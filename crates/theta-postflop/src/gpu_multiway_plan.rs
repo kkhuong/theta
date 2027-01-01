@@ -30,6 +30,7 @@
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use crate::cards::Card;
+use crate::gpu_commands::CommandSize;
 use crate::multiway::payoff::code_of;
 use crate::multiway::run::{Check, Outcome, Plan, Step};
 use theta_runtime::control::Control;
@@ -1207,7 +1208,7 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
     /// As many a call as the backend takes: nothing is read between them.
     fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         self.ran = true;
-        crate::gpu_need::commands(n as u32, self.s.most_per_call().max(1)).try_for_each(|now| self.s.iterate(now))
+        CommandSize::Fixed(self.s.most_per_call()).run(n as u32, |now| self.s.iterate(now))
     }
     fn measure(&mut self) -> Result<f64, Error> {
         self.worst = 0.0;

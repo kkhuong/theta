@@ -192,7 +192,7 @@ with the equities of the first of the pair before the hand, after losing and aft
 The model is the hand's: ICM, ICM with knockout or progressive bounties, MTT ICM; a hand under
 Future Game Simulation is valued with plain ICM (and its bounties), as in HRC, and a chip-EV
 hand has no bubble factors (HRC's message). The diagonal is -1, as HRC stores it.
-`theta_preflop::bubble` holds the port.
+`theta_library::bubble` holds the port.
 
 **JSON export.** `theta json-export hand.hrcz [--out tree.zip]` (operation `json_export`) is HRC's
 "Export to JSON" (`JsonExportDialog`, `ac`, with its job `af`) of a Monte Carlo hand; a viewer

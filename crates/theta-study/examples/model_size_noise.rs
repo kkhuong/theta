@@ -19,11 +19,11 @@ use std::io::Write;
 use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::range::Range;
-use theta_postflop::solver::model_lock::ModelNode;
+use theta_postflop::solver::decisions::SolvedDecision;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetSizes, TreeConfig};
-use theta_postflop::Game;
-use theta_study::models::postflop::{fit, fit_ev, fit_folds, Decision};
+use theta_postflop::{Action, Game};
+use theta_study::models::postflop::{fit, fit_ev, fit_folds, group_of, Decision};
 
 fn env(name: &str, default: f64) -> f64 {
     std::env::var(name)
@@ -97,45 +97,32 @@ type Seen = (String, usize, f64, Vec<Size>);
 
 /// The fit of a decision nobody has bet at on this street (as `kind_of`) to `told`, and its sizes where there is a choice.
 fn fitted(
-    n: &ModelNode,
-    avg: &[f32],
-    reach: &[f32],
+    d: &SolvedDecision,
     told: f64,
     repair: Repair,
     band: Option<f64>,
 ) -> Option<(Vec<f32>, Vec<Size>)> {
+    let (avg, reach) = (d.strategy, d.reach);
     let folds = env("FOLD", -1.0);
     if folds >= 0.0 {
-        let groups: Vec<u8> = n.tokens.iter().map(|t| match t.as_str() { "f" => 2, "c" => 1, _ => 0 }).collect();
+        let groups: Vec<u8> = d.actions.iter().map(group_of).collect();
         if !groups.contains(&2) {
             return None;
         }
         let rows = match band {
-            Some(band) => fit_folds(&Decision { avg, reach, groups: &groups, worth: &(n.worth)(), band, kept: &[] }, None, folds, None),
+            Some(band) => fit_folds(&Decision { avg, reach, groups: &groups, worth: &(d.action_values)(), band, kept: &[] }, None, folds, None),
             None => fit(avg, reach, reach.len(), &groups, None, Some(folds), None, &[]),
         };
         return Some((rows, vec![]));
     }
-    if n.line
+    if d.line
         .iter()
-        .any(|x| x.2 == n.board_len && x.1.starts_with('b'))
+        .any(|x| x.board_len == d.board.len() && matches!(x.action, Action::Bet(_)))
     {
         return None;
     }
     let nh = reach.len();
-    let groups: Vec<u8> = n
-        .tokens
-        .iter()
-        .map(|t| {
-            if t == "f" {
-                2
-            } else if t == "c" {
-                1
-            } else {
-                0
-            }
-        })
-        .collect();
+    let groups: Vec<u8> = d.actions.iter().map(group_of).collect();
     let bets: Vec<usize> = (0..groups.len()).filter(|&i| groups[i] == 0).collect();
     let total: f64 = reach.iter().map(|&x| x as f64).sum();
     let share = |rows: &[f32], i: usize| {
@@ -147,7 +134,7 @@ fn fitted(
     let solved: Vec<f64> = bets.iter().map(|&i| share(avg, i)).collect();
     let now: f64 = solved.iter().sum();
     // `band`: by EV loss, closer EVs being one to the solve.
-    let worth = band.map(|_| (n.worth)());
+    let worth = band.map(|_| (d.action_values)());
     let fit = |size: Option<usize>| match (&worth, band) {
         (Some(worth), Some(band)) => fit_ev(&Decision { avg, reach, groups: &groups, worth, band, kept: &[] }, Some(told), None, size),
         _ => fit(avg, reach, nh, &groups, Some(told), None, size, &[]),
@@ -183,14 +170,14 @@ fn fitted(
             }
         }
     }
-    let base = n.pot + n.invested[0] + n.invested[1];
+    let base = d.pot + d.invested[0] + d.invested[1];
     let all: f64 = bets.iter().map(|&i| share(&rows, i)).sum();
     let sizes = bets
         .iter()
         .enumerate()
         .map(|(k, &i)| {
             (
-                (n.tokens[i][1..].parse::<f64>().unwrap() - n.invested[n.player]) / base * 100.0,
+                (d.invested_after[i] - d.invested[d.player]) / base * 100.0,
                 solved[k],
                 share(&rows, i) / all,
             )
@@ -238,24 +225,24 @@ fn main() {
             let by_ev = std::env::var("FIT").is_ok_and(|x| x == "ev");
             let band = by_ev.then(|| g.gains(theta_runtime::gains::Rule::Worst, true).gain.iter().fold(0.0f64, |m, &x| m.max(x)));
             let range: f64 = g.t.weights[p].iter().map(|&x| x as f64).sum();
-            let look = |n: &ModelNode, avg: &[f32], reach: &[f32]| {
-                let sizes = fitted(n, avg, reach, told, Repair::None, band)
+            let look = |d: &SolvedDecision| {
+                let sizes = fitted(d, told, Repair::None, band)
                     .map(|x| x.1)
                     .unwrap_or_default();
                 (
                     None,
                     (!sizes.is_empty()).then(|| {
                         (
-                            n.path.to_string(),
-                            n.board_len,
-                            reach.iter().map(|&x| x as f64).sum::<f64>() / range,
+                            d.path.to_string(),
+                            d.board.len(),
+                            d.reach.iter().map(|&x| x as f64).sum::<f64>() / range,
                             sizes,
                         )
                     }),
                 )
             };
             seen.push(
-                g.lock_player_with(p, &|_| false, &look)
+                g.lock_decisions(p, &|_| false, &look)
                     .unwrap()
                     .notes
                     .into_iter()
@@ -267,8 +254,8 @@ fn main() {
             for repair in repairs {
                 let mut m = game(c, plus);
                 theta_postflop::save::install(&mut m, &mut std::io::Cursor::new(&file)).unwrap();
-                m.lock_player_with(p, &|_| false, &|n, avg, reach| {
-                    (fitted(n, avg, reach, told, repair, band).map(|x| x.0), ())
+                m.lock_decisions(p, &|_| false, &|d| {
+                    (fitted(d, told, repair, band).map(|x| x.0), ())
                 })
                 .unwrap();
                 m.restart_cold_hero(1 - p).unwrap();

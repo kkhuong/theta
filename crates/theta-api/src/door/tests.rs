@@ -125,7 +125,8 @@ fn a_file_is_written_over_only_when_it_is_said() {
         };
         let why = ask(&text, None).unwrap_err();
         assert!(why.to_string().contains("exists already; give \"overwrite\": true"), "{operation}: {why}");
-        assert!(ask(&text, Some(false)).is_err(), "{operation}");
+        assert!(ask(&text, Some(false)).is_err() && ask(&solve, Some(false)).is_err(), "{operation}: a no is a no, over a solve too");
+        assert_eq!(why.to_string().contains("in \"export\""), inside == Some("export"), "{operation}: {why}");
         assert_eq!(ask(&solve, None).is_ok(), over_a_save, "{operation}");
         for free in [empty.clone(), dir.file("new.theta")] {
             assert!(ask(&free, None).is_ok(), "{operation}: {free}");
@@ -137,6 +138,22 @@ fn a_file_is_written_over_only_when_it_is_said() {
 }
 
 /// `~/` is the home folder, as in a shell: a folder of the name `~` was made where the program ran, and the star kept there.
+/// Files that one `overwrite` is for are named together; those of another argument are asked for next.
+#[test]
+fn two_files_of_one_call_are_both_asked_for() {
+    let dir = theta_runtime::tempdir::TempDir::new("door-two");
+    let [save, viewer, csv] = ["a.txt", "b.txt", "c.txt"].map(|name| dir.file(name));
+    [&save, &viewer, &csv].into_iter().for_each(|file| std::fs::write(file, "mine").unwrap());
+    let mut call = json!({"save": save, "save_viewer": viewer, "export": {"file": csv}});
+    let both = enter("nash", &call).unwrap_err().to_string();
+    assert!(both.contains("a.txt and ") && both.contains("b.txt exist already") && !both.contains("c.txt"), "{both}");
+    call["overwrite"] = json!(true);
+    let last = enter("nash", &call).unwrap_err().to_string();
+    assert!(last.contains("c.txt exists already") && !last.contains("a.txt"), "{last}");
+    call["export"]["overwrite"] = json!(true);
+    assert!(enter("nash", &call).is_ok());
+}
+
 #[test]
 fn a_path_in_the_home_folder_is_read_as_a_shell_does() {
     let Some(home) = theta_runtime::files::in_home("~/theta/library") else { return };

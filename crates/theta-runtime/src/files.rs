@@ -306,10 +306,12 @@ pub enum WayToReplace {
 }
 
 impl WayToReplace {
-    fn words(self) -> &'static str {
-        match self {
-            WayToReplace::Argument => "\"overwrite\": true",
-            WayToReplace::Flag => "--replace",
+    /// `field`: the argument that names the file; `overwrite` goes beside it.
+    fn words(self, field: &str) -> String {
+        match (self, field.rsplit_once('.')) {
+            (WayToReplace::Argument, None) => "\"overwrite\": true".into(),
+            (WayToReplace::Argument, Some((inside, _))) => format!("\"overwrite\": true in \"{inside}\""),
+            (WayToReplace::Flag, _) => "--replace".into(),
         }
     }
 }
@@ -321,14 +323,23 @@ pub fn refusals_name(way: WayToReplace) {
     let _ = WAY_TO_REPLACE.set(way);
 }
 
-/// Refuses to write over a file without a word. (An empty one has nothing to lose, and what is no file, `/dev/stdout`, is none to replace.)
-/// `field`: the argument that names the file.
+/// Whether writing to `path` would lose something. (An empty file has nothing to lose, and what is no file, `/dev/stdout`, is none to replace.)
+pub fn is_there(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+
+/// Refuses to write over a file without a word. `field`: the argument that names the file.
 pub fn ask_before(path: &Path, overwrite: bool, field: &str) -> Result<(), Error> {
-    let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0);
-    if there && !overwrite {
-        return Err(crate::fault::said::file_there(&path.to_string_lossy()).field(field).error(format!("{} exists already; give {} to replace it", path.display(), WAY_TO_REPLACE.get().unwrap_or(&WayToReplace::Argument).words())));
-    }
-    Ok(())
+    if overwrite || !is_there(path) { Ok(()) } else { Err(there_already(&[path], field)) }
+}
+
+/// The refusal of a call that would write over `paths`; one `overwrite`, beside the argument `field`, is for all of them.
+pub fn there_already(paths: &[&Path], field: &str) -> Error {
+    let paths: Vec<_> = paths.iter().map(|path| path.to_string_lossy()).collect();
+    let (exist, them) = if paths.len() == 1 { ("exists", "it") } else { ("exist", "them") };
+    let way = WAY_TO_REPLACE.get().unwrap_or(&WayToReplace::Argument).words(field);
+    let fault = crate::fault::said::files_there(&paths.iter().map(|path| path.as_ref()).collect::<Vec<_>>());
+    fault.field(field).error(format!("{} {exist} already; give {way} to replace {them}", paths.join(" and ")))
 }
 
 /// A path that begins with `~/`, as a shell would read it: in the home folder. (None: it does not, or there is no home.)

@@ -605,9 +605,11 @@ pub fn bad_request() -> Fault {
     say(Code::BadRequest, "Theta could not use one of the values it was sent.", "Check the fields for a blank or a word where a number belongs. If they are all right, this is a bug: the details say where.")
 }
 
-/// A file that would be written over without a word.
-pub fn file_there(path: &str) -> Fault {
-    say(Code::FileThere, format!("{} exists already.", name_of(path)), "Choose another name, or say that it is to be replaced.")
+/// Files that one call would write over without a word.
+pub fn files_there(paths: &[&str]) -> Fault {
+    let names: Vec<&str> = paths.iter().map(|path| name_of(path)).collect();
+    let (exist, they_are) = if names.len() == 1 { ("exists", "it is") } else { ("exist", "they are") };
+    say(Code::FileThere, format!("{} {exist} already.", names.join(" and ")), format!("Choose another name, or say that {they_are} to be replaced."))
 }
 
 /// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code).
@@ -700,7 +702,8 @@ mod tests {
             stopped(),
             bad_request(),
             broke_down(),
-            file_there("b.theta"),
+            files_there(&["b.theta"]),
+            files_there(&["b.theta", "b.hrcv"]),
             value("max_iterations", "must be at least 0, not -1"),
             internal(),
         ];
