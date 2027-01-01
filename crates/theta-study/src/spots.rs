@@ -95,7 +95,7 @@ pub use upi::{upi, upi_schema};
 mod device;
 use device::{choose_device, Device, REQUIRED};
 pub use storage::{with_storage_for, After};
-pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
+pub use device::{any_gpu, gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::worst_gain::Sides;
 use crate::Output;
