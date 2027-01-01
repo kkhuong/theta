@@ -12,6 +12,7 @@
 //! `[iteration, % of the pot]` of the strategy the mode returns and, for `avg` and `g4`, `current` (the current strategy)
 //! (with LJ_CURRENT set). Stops at 0.02 % of the pot. No ante: the pot is dead money.
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -176,7 +177,7 @@ fn print(kind: &str, board: &str, behind: f64, mode: &str, extra: &str, mb: usiz
 
 struct ChipEv;
 impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / mt::UNIT as f64).collect())
     }
     fn chip_ev(&self) -> bool {

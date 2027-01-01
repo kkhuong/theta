@@ -4,6 +4,7 @@
 //! counterpart is [`crate::realize::solve_flop_evs`]. Chip EV only; plain arguments, so theta-preflop does not
 //! depend on this crate.
 
+use theta_runtime::error::Error;
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::showdown::Kind;
 use crate::multiway::inputs::{plain, Spot};
@@ -22,7 +23,7 @@ const ASK: Ask = Ask { players: 3, rows: Rows::Sixteen, method: Method::Many(Alg
 struct Chips;
 
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -64,7 +65,7 @@ fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option
 }
 
 /// (Net of the stack the tree actually uses: stacks are rounded to 0.01 bb.)
-fn payoff(pot: f64, behind: [f64; 3]) -> Result<PayoffModel, String> {
+fn payoff(pot: f64, behind: [f64; 3]) -> Result<PayoffModel, Error> {
     PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], behind.iter().map(|&s| units(s)).collect(), units(pot), Default::default(), None, UNIT)
 }
 
@@ -79,18 +80,18 @@ struct Flop<'a> {
 }
 
 impl run::Solve for Flop<'_> {
-    type Fault = String;
+    type Fault = Error;
     fn iterations(&self) -> u64 {
         self.game.iterations as u64
     }
-    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         for _ in 0..n {
             (self.between)();
             self.game.iterate();
         }
         Ok(())
     }
-    fn measure(&mut self) -> Result<f64, String> {
+    fn measure(&mut self) -> Result<f64, Error> {
         self.gain = self.game.gains().held()?;
         Ok(100.0 * self.gain / self.pot)
     }
@@ -114,7 +115,7 @@ pub fn solve_flop_evs3(
     every: u32,
     max_memory: usize,
     between: &dyn Fn(),
-) -> Result<Flop3Evs, String> {
+) -> Result<Flop3Evs, Error> {
     let cards = crate::cards::parse_board(board)?;
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let pay = payoff(pot, behind)?;
@@ -142,7 +143,7 @@ pub fn solve_flop_evs3(
 }
 
 /// [`solve_flop_evs3`]'s estimate before allocating: (bytes of 16-bit state, CPU seconds per iteration).
-pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, ranges: [&[f32]; 3]) -> Result<(usize, f64), String> {
+pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, ranges: [&[f32]; 3]) -> Result<(usize, f64), Error> {
     let cards = crate::cards::parse_board(board)?;
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let mut cfg = config(&cards, pot, behind, Some(bets));
@@ -178,9 +179,9 @@ mod tests {
         c.iter_mut().filter(|x| **x > 0.0).for_each(|x| *x = f32::INFINITY);
         let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1, min_bet: None };
         let e = solve_flop_evs3("Ks7d2c", 9.0, [20.0; 3], &bets, [&a, &b, &c], 100.0, 40, 20, 1 << 30, &|| {}).unwrap_err();
-        assert!(e.contains("player 3 has a hand with the weight inf"), "{e}");
+        assert!(e.to_string().contains("player 3 has a hand with the weight inf"), "{e}");
         let e = crate::realize::solve_flop_evs("Ks7d2c", 9.0, 20.0, &bets, [&a, &c], 100.0, 40).unwrap_err();
-        assert!(e.contains("IP has a hand with the weight inf"), "{e}");
+        assert!(e.to_string().contains("IP has a hand with the weight inf"), "{e}");
     }
 
     /// Stacks that are not multiples of 0.01 bb are solved on that chip grid. Each player's

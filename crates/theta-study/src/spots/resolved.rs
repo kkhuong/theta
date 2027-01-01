@@ -8,7 +8,7 @@ use super::blinds::Blinds;
 use super::*;
 use theta_postflop::inputs::Tree;
 pub use theta_postflop::inputs::{hands_of, named, range_of, read, Hands, Rake, VERSION};
-pub(super) use theta_postflop::inputs::{least_unit, too_fine};
+pub(super) use theta_postflop::inputs::too_fine;
 use theta_postflop::tree as pt;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bounty::Bounty as Prize;
@@ -559,8 +559,8 @@ impl Inputs {
     pub(super) fn check(&self) -> Result<(), (&'static str, String)> {
         let named = |k: &'static str| move |e: String| (k, e);
         self.blinds().map_err(named("small_blind, big_blind, ante, ante_type"))?;
-        self.tree.config().map_err(named("tree (pot, stacks, chip_unit, ...)"))?;
-        self.hands.iter().try_for_each(|h| range_of(h).map(drop)).map_err(named("hands"))?;
+        self.tree.config().map_err(String::from).map_err(named("tree (pot, stacks, chip_unit, ...)"))?;
+        self.hands.iter().try_for_each(|h| range_of(h).map(drop)).map_err(String::from).map_err(named("hands"))?;
         some_hands(&self.hands, self.bunching.as_ref())?;
         self.payoffs().map_err(named("payoffs (stacks, behind, parts_of_a_chip, ...)"))?;
         let folds = self.bunching().map_err(named("bunching (folded, method)"))?;
@@ -622,7 +622,7 @@ mod tests {
         let (tree, ranges) = Inputs::parse(&list).unwrap().tree().unwrap();
         let mut own = theta_postflop::inputs::Spot { tree, ranges, rake: None };
         own.ranges[0].0.iter_mut().for_each(|w| *w *= 1.5);
-        assert!(own.game(Default::default(), None).err().unwrap().contains("OOP has a hand with the weight 1.5"));
+        assert!(own.game(Default::default(), None).err().unwrap().to_string().contains("OOP has a hand with the weight 1.5"));
         own.ranges[0].0.iter_mut().for_each(|w| *w /= 1.5);
         let mut game = own.game(Default::default(), None).unwrap();
         assert!(Rake { fraction: 1.5, cap: None, on_folds: true }.put_on(&mut game).is_err() && game.rake_fraction == 0.0);

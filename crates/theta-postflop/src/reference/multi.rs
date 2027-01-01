@@ -12,6 +12,8 @@
 //! layers with more than one contributor, layer by layer from the bottom. A player's value is what he wins minus what he
 //! put in (chip EV, net of his stack).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::naive_showdown as eval;
 use crate::cards::combo_cards;
 use crate::multiway::solver::Game;
@@ -86,7 +88,7 @@ impl RefGame3 {
         g: &Game,
         rake: Option<(f64, i64)>,
         pot: i64,
-    ) -> Result<(RefGame3, Profile3), String> {
+    ) -> Result<(RefGame3, Profile3), Error> {
         RefGame3::from_game_with(g, rake, pot, None, None)
     }
 
@@ -97,7 +99,7 @@ impl RefGame3 {
         pot: i64,
         money: Option<Money3>,
         deal_factor: Option<DealWeight3>,
-    ) -> Result<(RefGame3, Profile3), String> {
+    ) -> Result<(RefGame3, Profile3), Error> {
         let n = g.ctx.n;
         let hands: Vec<Vec<(u8, u8)>> = (0..n)
             .map(|p| {
@@ -150,7 +152,7 @@ impl RefGame3 {
         map: &[u8; 52],
         board: &mut Vec<u8>,
         line: Option<String>,
-    ) -> Result<usize, String> {
+    ) -> Result<usize, Error> {
         let id = self.nodes.len();
         self.nodes.push(RNode3::Term {
             key: EndKey {
@@ -234,7 +236,7 @@ impl RefGame3 {
                         }
                         (x.1 as usize, None)
                     } else {
-                        return Err(format!("the tree deals no {}", crate::cards::card_str(card)));
+                        return Err(err!("the tree deals no {}", crate::cards::card_str(card)));
                     };
                     if m2[card as usize] != c.cards[i] {
                         return Err("a left-out card is not the image of the card standing for it".into());

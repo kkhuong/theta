@@ -1180,7 +1180,7 @@ fn make(args: &Value) -> Result<Made, String> {
         s
     };
 
-    let own = ReportSpot::of(&spot).map_err(crate::invalid)?;
+    let own = ReportSpot::of(&spot).map_err(theta_runtime::error::invalid_arguments)?;
     let model = VillainModel::of(a.villain_model.as_ref())?;
     let model = model.as_ref();
     if let Some(vm) = model {
@@ -1373,13 +1373,13 @@ fn make(args: &Value) -> Result<Made, String> {
                 Job::Done(())
             }
             Ok(None) => Job::Stop,
-            Err(e) if on_gpu && e.contains(crate::spots::DEVICE_REFUSED) => Job::Refused(e.split_once(crate::spots::DEVICE_REFUSED).map_or(e.clone(), |x| x.1.to_string())),
-            Err(e) => Job::Failed(e),
+            Err(e) if on_gpu && e.contains(crate::spots::DEVICE_REFUSED) => Job::Refused(e.split_once(crate::spots::DEVICE_REFUSED).map_or(e.clone(), |x| x.1.to_string()).into()),
+            Err(e) => Job::Failed(e.into()),
         }
     };
     let outcome = theta_runtime::workers::run(n, Plan { cpu_workers: 1, gpu_worker: plan.gpu_worker }, &cancel, job, |_| {});
     if let Some(e) = outcome.failure {
-        return Err(e);
+        return Err(e.into());
     }
     let rows = in_order(&rows.lock().unwrap());
     let on = |d: Wanted| rows.iter().filter(|r| r.device == d.name()).count();
@@ -1541,7 +1541,7 @@ fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String>
     use theta_runtime::choice::{self, Asked};
     let asked = match spot.storage.as_deref().map(Asked::<Storage>::read).transpose() {
         Ok(asked) => choice::named(asked),
-        Err(e) => return Some(e),
+        Err(e) => return Some(e.into()),
     };
     let (rows, sums) = match asked {
         Some(Storage::Sixteen) => (Rows::Sixteen, true),
@@ -1665,7 +1665,7 @@ fn batch_plan(a: &ReportArgs, model: Option<&VillainModel>, flops: &[(String, f6
     let limit = est.memory_limit.map_or(f64::INFINITY, |b| b as f64);
     let b = match theta_runtime::workers::split_budget(all, gpu_threads, limit, cpu_need, gpu_need) {
         Ok(b) => b,
-        Err(why) => return refuse(why),
+        Err(why) => return refuse(why.into()),
     };
     let (cpu_threads, gpu_threads) = (b.cpu_threads, b.gpu_threads);
     let mb = |x: f64| (x / 1e6).floor();

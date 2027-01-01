@@ -4,6 +4,9 @@
 //! The 2-way engine's operations name decisions as Pio does: `r:0:c:b30:c:7h:c:b90`, `c` for check and call, a bet by the player's chips over all streets. [`to_file`] and
 //! [`from_file`] go between the two; the 3+ way engine's own names are the file's.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
+
 /// Whose turn it is and what lies in front of the two players on this street.
 #[derive(Default)]
 struct Street {
@@ -39,8 +42,8 @@ pub fn chips(x: f64) -> String {
     if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').into() } else { s }
 }
 
-fn number(token: &str) -> Result<f64, String> {
-    token[1..].parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| format!("no bet: {token}"))
+fn number(token: &str) -> Result<f64, Error> {
+    token[1..].parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| err!("no bet: {token}"))
 }
 
 fn is_card(token: &str) -> bool {
@@ -65,7 +68,7 @@ pub fn name_of(a: &crate::tree::Action, before: f64) -> String {
 }
 
 /// A line of the 2-way engine (with or without `r:0`) as a file writes it.
-pub fn to_file(path: &str) -> Result<String, String> {
+pub fn to_file(path: &str) -> Result<String, Error> {
     let rest = path.strip_prefix("r:0").unwrap_or(path);
     let mut at = Street::default();
     let mut out: Vec<String> = vec![];
@@ -83,21 +86,21 @@ pub fn to_file(path: &str) -> Result<String, String> {
                 format!("b{}", chips(to))
             }
             _ if is_card(t) => format!("/{t}"),
-            _ => return Err(format!("no action: {t}")),
+            _ => return Err(err!("no action: {t}")),
         });
     }
     Ok(out.join("-"))
 }
 
 /// A file's line for the 2-way engine, from `r:0`.
-pub fn from_file(line: &str) -> Result<String, String> {
+pub fn from_file(line: &str) -> Result<String, Error> {
     let mut at = Street::default();
     let mut out = String::from("r:0");
     for t in line.split('-').filter(|_| !line.is_empty()) {
         out.push(':');
         match t {
             "f" => out.push('f'),
-            "x" | "c" if (t == "c") != at.faces_a_bet() => return Err(format!("{line}: a {} where there is {} bet", if t == "c" { "call" } else { "check" }, if t == "c" { "no" } else { "a" })),
+            "x" | "c" if (t == "c") != at.faces_a_bet() => return Err(err!("{line}: a {} where there is {} bet", if t == "c" { "call" } else { "check" }, if t == "c" { "no" } else { "a" })),
             "x" | "c" => {
                 at.passes();
                 out.push('c');
@@ -105,14 +108,14 @@ pub fn from_file(line: &str) -> Result<String, String> {
             _ if t.starts_with('b') => {
                 let to = number(t)?;
                 if chips(to) != t[1..] {
-                    return Err(format!("{line}: a bet is written b{}, not {t}", chips(to)));
+                    return Err(err!("{line}: a bet is written b{}, not {t}", chips(to)));
                 }
                 out.push_str(&format!("b{}", crate::tree::fmt_chips(at.before + to)));
                 at.bets(to);
             }
             _ => match t.strip_prefix('/').filter(|c| is_card(c)) {
                 Some(card) => out.push_str(card),
-                None => return Err(format!("{line}: no action or card: {t}")),
+                None => return Err(err!("{line}: no action or card: {t}")),
             },
         }
     }

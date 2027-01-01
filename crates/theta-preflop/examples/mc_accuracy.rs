@@ -52,8 +52,8 @@ fn main() {
     let started = std::time::Instant::now();
     let gains = mc.gains(measure, threads, seed + 1000).unwrap();
     println!("{}: {} decisions, {solve} deals in {solved:.2} s; measured with {measure} a player in {:.2} s", a[0], places.len(), started.elapsed().as_secs_f64());
-    for p in 0..n {
-        let (g, pct) = (&gains[p], |x: f64| x / pot * 100.0);
+    for (p, g) in gains.iter().enumerate().take(n) {
+        let pct = |x: f64| x / pot * 100.0;
         println!("  player {p}: true {:.3} %, measured {:.3} ± {:.3}, at most {:.3}", pct(exact.exploitability(p).unwrap()), pct(g.at_least), pct(g.error), pct(g.at_most));
     }
 }

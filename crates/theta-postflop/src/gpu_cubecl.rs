@@ -23,6 +23,8 @@
 //! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
 //! hand-written kernels.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 /// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'
@@ -2058,7 +2060,7 @@ impl CubeclSolver {
     /// storage with or without strategy sums, compact storage (last iterate) or 16-bit storage (without locks or exact
     /// bunching).
     /// Everything else is refused with the reason (`support::refusal`).
-    pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
+    pub fn new(client: Client, game: &mut Game) -> Result<Self, Error> {
         // A runtime may panic on a buffer it cannot make: an error here, so that the CPU solves.
         Ok(cubecl_memory::once_more(&client, || no_panic(|| Self::with_options(client.clone(), game, None)))?)
     }
@@ -2082,7 +2084,7 @@ impl CubeclSolver {
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
         if max_tg < 32 {
-            return Err(format!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more").into());
+            return Err(err!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more").into());
         }
         let asked = variant.threads.or_else(|| theta_runtime::environment::CUBECL_TG.get().map(|n| n as usize));
         // Few units wait on one another's memory reads: a thread a hand and `visit`. Many keep every multiprocessor busy:
@@ -2096,7 +2098,7 @@ impl CubeclSolver {
         };
         let hpt = maxh.div_ceil(max_tg);
         if hpt > 4 {
-            return Err(format!("CubeCL: {max_tg} threads per cube is too few for {maxh} hands").into());
+            return Err(err!("CubeCL: {max_tg} threads per cube is too few for {maxh} hands").into());
         }
         let tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let parts = (tg / 52).max(1);
@@ -2128,7 +2130,7 @@ impl CubeclSolver {
         let nb = if workgroup_bytes(maxh, tg, 2, parts, split, mirrors) + 128 * per_node <= wg_limit && theta_runtime::environment::GPU_SUBTREE_NB.get() != Some(1) { 2 } else { 1 };
         let need = workgroup_bytes(maxh, tg, nb, parts, split, mirrors);
         if need > wg_limit {
-            return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}").into());
+            return Err(err!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}").into());
         }
         // 16 bytes of slack per cached array (the allocator's alignment).
         let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
@@ -2176,7 +2178,7 @@ impl CubeclSolver {
         let unchecked = want_unchecked && !shape.split;
         let page = client.properties().memory.max_page_size;
         if 4 * mats.len() as u64 > page {
-            return Err(format!("CubeCL: the bunching weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000).into());
+            return Err(err!("CubeCL: the bunching weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000).into());
         }
         let entries = plan.entries.max(1);
         let ssum_len = if li { 4 } else { entries };
@@ -2262,7 +2264,7 @@ impl CubeclSolver {
     /// `count` iterations (each, for both traversers: the units, then the upper walks tier by tier), then waits for them. An
     /// error (the device's, a panic of the runtime, or no trace of the work: `crate::gpu_fault`) leaves the rows
     /// unusable.
-    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+    pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         use crate::gpu_fault::{next, written, Fault, INJECTED};
         if count == 0 {
             return Ok(());
@@ -2280,7 +2282,7 @@ impl CubeclSolver {
             }
             block_on(self.client.sync()).map_err(|e| device_error(&e))?;
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
-                return Err(format!("CubeCL: {INJECTED}").into());
+                return Err(err!("CubeCL: {INJECTED}").into());
             }
             if self.shape.probe != 0 {
                 return Ok(());
@@ -2291,7 +2293,7 @@ impl CubeclSolver {
             let b = self.read(&span(&self.vrow, at, self.plan.n[1] as usize, self.vrow_len))?;
             Ok(written(&floats(&b), "the root's values")?)
         })
-        .map_err(String::from)
+        .map_err(Error::from)
     }
 
     fn launch(&mut self, count: u32) {
@@ -2379,7 +2381,7 @@ impl CubeclSolver {
     }
 
     /// The regrets, sums and iteration count back into `game`.
-    pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
+    pub fn write_back(&self, game: &mut Game) -> Result<(), Error> {
         Ok(no_panic(|| self.read_back(game))?)
     }
 
@@ -2407,7 +2409,7 @@ impl CubeclSolver {
                 let b = self.read(&span(h, lo, n, total))?;
                 let got = floats(&b);
                 if got.len() != n {
-                    return Err(format!("CubeCL: read {} floats of a chunk of {n}", got.len()).into());
+                    return Err(err!("CubeCL: read {} floats of a chunk of {n}", got.len()).into());
                 }
                 let range = rows_in(&rows, lo, n);
                 rows[range].par_iter_mut().for_each(|(off, r, s)| {
@@ -2450,7 +2452,7 @@ impl CubeclSolver {
     /// mode reads only the sums (half the bytes of `write_back`; the game's regrets stay as they were until
     /// `write_back` / `finish`); the last-iterate mode (its strategy is the regrets) and 16-bit rows (regret and sum
     /// in one word) read everything.
-    pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
+    pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), Error> {
         if self.plan.li || self.shape.r16 {
             return self.write_back(game);
         }
@@ -2459,10 +2461,10 @@ impl CubeclSolver {
             game.iteration = self.iteration;
             Ok(())
         })
-        .map_err(String::from)
+        .map_err(Error::from)
     }
 
-    pub fn finish(self, game: &mut Game) -> Result<(), String> {
+    pub fn finish(self, game: &mut Game) -> Result<(), Error> {
         self.write_back(game)
     }
 }

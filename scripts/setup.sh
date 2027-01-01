@@ -600,7 +600,7 @@ SKILL_LINE=
 if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ]; then
   if [ "$DRY" = 1 ]; then [ "$SKILL" = 1 ] && SKILL_LINE="would be copied to ~/.claude/skills/theta (dry run)"
   elif [ "$SKILL" = 1 ] || { [ "$YES" = 0 ] && [ -t 0 ] && ask "Do you use an AI agent such as Claude Code? Copy the skill that lets it use Theta (text files) to ~/.claude/skills/theta?"; }; then
-    SKILL_LINE=$("$ROOT/scripts/install-skill.sh" --bin "$BIN_DIR" 2>&1) || problem "the skill was not installed" "scripts/install-skill.sh --help"
+    SKILL_LINE=$("$ROOT/scripts/install-skill.sh" --bin "$BIN_DIR") || problem "the skill was not installed" "scripts/install-skill.sh --help"
   fi
 fi
 

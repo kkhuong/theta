@@ -222,7 +222,7 @@ fn gains_at_a_decision_are_those_of_a_count_by_hand() {
                 Ok(at) => at.gain,
                 // (The player model never goes there.)
                 Err(e) => {
-                    assert!(want[0].is_nan() && e.contains("come"), "{name}, {path}: {e}");
+                    assert!(want[0].is_nan() && e.to_string().contains("come"), "{name}, {path}: {e}");
                     continue;
                 }
             };

@@ -1,5 +1,6 @@
 //! The list of what each solver can do (`support`), held against the solvers themselves.
 
+use theta_runtime::error::Error;
 use std::sync::{Arc, Mutex};
 
 use crate::bunching::{Bunching, BunchingMethod};
@@ -87,7 +88,7 @@ fn folded(board: &str, method: BunchingMethod) -> Arc<Bunching> {
 
 /// The game of `ask` on `board`, before its first iteration; an error where the engine does not take a part of it. `k` picks among what the
 /// ask does not tell apart: a whole decision locked or some of its hands, which tournament model, whom the read is of.
-fn game(ask: &Ask, board: &str, k: usize) -> Result<Game, String> {
+fn game(ask: &Ask, board: &str, k: usize) -> Result<Game, Error> {
     let Method::Two(variant) = ask.method else { panic!("two players") };
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: 2500.0, cap: 1, ..Default::default() };
     for p in 0..2 {
@@ -254,7 +255,7 @@ fn the_two_metal_kernels_take_together_what_cubecl_takes() {
 
 struct Chips;
 impl multiway::payoff::EndValue for Chips {
-    fn value(&self, end: &multiway::payoff::HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &multiway::payoff::HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -377,7 +378,7 @@ fn apart(a: Said, b: Said) -> f64 {
 /// Solves the combinations `list` on `boards` with `run` and returns what is wrong. A solve on the suit-reduced tree is right when no left-out card had to be
 /// walked on its own, what it reports is what its answer has with every suit written out, it converges, and its EVs are those of the same game
 /// (payoff, folded cards, locks, read, bonus) solved plainly: f32, DCFR, the full tree. One answer for every storage and method.
-fn wrong(list: &[[usize; 9]], boards: &[&str], run: &(dyn Fn(&mut Game, u32) -> Result<(), String> + Sync), parallel: bool) -> Vec<String> {
+fn wrong(list: &[[usize; 9]], boards: &[&str], run: &(dyn Fn(&mut Game, u32) -> Result<(), Error> + Sync), parallel: bool) -> Vec<String> {
     use rayon::prelude::*;
     use std::collections::HashMap;
     let started = std::time::Instant::now();
@@ -400,22 +401,22 @@ fn wrong(list: &[[usize; 9]], boards: &[&str], run: &(dyn Fn(&mut Game, u32) -> 
     eprintln!("{} games solved plainly, {:.0} s", truth.len(), started.elapsed().as_secs_f64());
     let one = |i: &[usize; 9]| -> Result<[f64; 2], String> {
         let (ask, (part, v, board, k)) = (ask_at(*i), setting(i));
-        let what = |why: String| format!("{ask:?} on {board}, setting {k}: {why}");
-        let mut g = game(&ask, board, k).map_err(what)?;
+        let what = |why: &dyn std::fmt::Display| format!("{ask:?} on {board}, setting {k}: {why}");
+        let mut g = game(&ask, board, k).map_err(|e| what(&e))?;
         if !g.is_isomorphic() {
-            return Err(what("the tree is not reduced".into()));
+            return Err(what(&"the tree is not reduced"));
         }
         let is = truth[&(part, v)];
         let (mut says, mut done) = (said(&g), 0);
         for more in [300, 1200, 4500].map(|n| n / short) {
-            run(&mut g, more).map_err(what)?;
+            run(&mut g, more).map_err(|e| what(&e))?;
             (says, done) = (said(&g), done + more);
             if off(&ask, says, is) <= 1.0 {
                 break;
             }
         }
         if g.left_out_walks() > 0 {
-            return Err(what(format!("{} left-out cards walked on their own", g.left_out_walks())));
+            return Err(what(&format!("{} left-out cards walked on their own", g.left_out_walks())));
         }
         // (Written out, a free player starts again from the read: rnr.rs measures that one.)
         let mut two_trees = 0.0;
@@ -425,12 +426,12 @@ fn wrong(list: &[[usize; 9]], boards: &[&str], run: &(dyn Fn(&mut Game, u32) -> 
             assert!(!g.is_isomorphic());
             two_trees = apart(says, said(&g));
             if two_trees > 2e-5 {
-                return Err(what(format!("says {says:?}, written out {:?}", said(&g))));
+                return Err(what(&format!("says {says:?}, written out {:?}", said(&g))));
             }
         }
         let far = off(&ask, says, is);
         if far > 1.0 {
-            return Err(what(format!("after {done} iterations EVs and gains {says:?}, solved plainly {is:?}")));
+            return Err(what(&format!("after {done} iterations EVs and gains {says:?}, solved plainly {is:?}")));
         }
         Ok([two_trees, far])
     };
@@ -494,7 +495,7 @@ fn nightly_every_combination_solves_on_reduced_trees() {
 #[cfg_attr(miri, ignore = "dozens of solves")]
 fn a_solver_that_forgets_a_feature_is_seen() {
     let on = |bunching, payoff| [0usize, 0, payoff, bunching, 0, 0, 0, 0, 0];
-    let wrongs = |i, run: &(dyn Fn(&mut Game, u32) -> Result<(), String> + Sync)| wrong(&[i], &TURNS, run, true).pop().unwrap_or_default();
+    let wrongs = |i, run: &(dyn Fn(&mut Game, u32) -> Result<(), Error> + Sync)| wrong(&[i], &TURNS, run, true).pop().unwrap_or_default();
     let solve = |g: &mut Game, n| (0..n).for_each(|_| g.iterate());
     let plant = wrongs(on(0, 2), &|g, n| { solve(g, n); crate::twins_tests::part(g); Ok(()) });
     assert!(plant.contains("walked on their own"), "{plant}");

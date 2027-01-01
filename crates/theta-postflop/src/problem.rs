@@ -6,6 +6,7 @@
 //! where they are, so the same table set again counts as another problem: a caller then solves anew, which is right,
 //! only slower).
 
+use theta_runtime::error::Error;
 use super::symmetry::in_frame;
 use super::{twin_child, Frame, Game, Tables};
 use crate::tree::{ActionNode, ChanceNode, Node, NodeExtra, NodeLock};
@@ -99,7 +100,7 @@ impl Game {
     /// attachments stay as they were. Each side may be the full tree or a reduced one (suit isomorphism, dead-card
     /// rivers merged). An attachment builds the cards it tells apart, so this side is first built out as far as `from`
     /// is; then every decision here takes what the decision standing for it there has, in its own hands.
-    pub fn attach_from(&mut self, from: &Game) -> Result<(), String> {
+    pub fn attach_from(&mut self, from: &Game) -> Result<(), Error> {
         let mask = |g: &Game| crate::cards::mask_of(&g.cfg.board);
         if self.t.hands != from.t.hands || mask(self) != mask(from) {
             return Err("the two spots have different ranges or boards".into());
@@ -195,8 +196,8 @@ pub(super) fn same_tree(to: &Node, from: &Node, g: &Tables, frame: Option<&Frame
 
 /// What sits on the decisions from `from` on, set on the same decisions of `to`, a tree that begins there and may offer more at its first
 /// decision (`tree::Inside::more_sizes`). `g`, `frame`: as [`same_tree`].
-pub(super) fn attach_below(to: &mut Node, from: &Node, g: &Tables, frame: Option<&Frame>) -> Result<(), String> {
-    let other = || String::from("the hand's tree was changed since it was built: a part of it cannot be built again");
+pub(super) fn attach_below(to: &mut Node, from: &Node, g: &Tables, frame: Option<&Frame>) -> Result<(), Error> {
+    let other = || Error::new("the hand's tree was changed since it was built: a part of it cannot be built again");
     let (Node::Action(t), Node::Action(f)) = (&mut *to, from) else { return Err(other()) };
     if t.actions.len() == f.actions.len() {
         if !same_tree(to, from, g, frame, LeftOut::Any) {

@@ -1,5 +1,7 @@
 //! In what storage a 2-way spot keeps its numbers, and by what it is solved: Theta's kernel, by a variant of CFR (`kernel::CfrVariant`), or one of Pio's algorithms.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::kernel::CfrVariant;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use theta_runtime::choice::{self, Choice};
@@ -60,8 +62,8 @@ impl Choice for KeptIn {
         KeptIn::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        said::file_version(Some(true)).text(format!("the file's storage {word:?} is not one this Theta knows: a newer version made it; update Theta"))
+    fn unknown(word: &str) -> Error {
+        said::file_version(Some(true)).error(format!("the file's storage {word:?} is not one this Theta knows: a newer version made it; update Theta"))
     }
 }
 
@@ -134,8 +136,8 @@ impl Choice for Algorithm {
         }
     }
 
-    fn unknown(word: &str) -> String {
-        format!("\"{word}\": theta, {}", Pio::ALL.map(Pio::name).join(", "))
+    fn unknown(word: &str) -> Error {
+        err!("\"{word}\": theta, {}", Pio::ALL.map(Pio::name).join(", "))
     }
 }
 
@@ -156,10 +158,10 @@ impl SolvedBy {
         }
     }
 
-    pub fn read(word: &str) -> Result<SolvedBy, String> {
+    pub fn read(word: &str) -> Result<SolvedBy, Error> {
         let pios = Pio::ALL.map(SolvedBy::Pio).into_iter().find(|p| p.name() == word);
         pios.or_else(|| CfrVariant::parse(word).ok().map(SolvedBy::Variant)).ok_or_else(|| {
-            said::file_version(Some(true)).text(format!("the file was solved with an algorithm this Theta does not know ({word}): update Theta"))
+            said::file_version(Some(true)).error(format!("the file was solved with an algorithm this Theta does not know ({word}): update Theta"))
         })
     }
 }
@@ -184,7 +186,7 @@ impl Serialize for SolvedBy {
 
 impl<'de> Deserialize<'de> for SolvedBy {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<SolvedBy, D::Error> {
-        SolvedBy::read(&String::deserialize(d)?).map_err(serde::de::Error::custom)
+        SolvedBy::read(&String::deserialize(d)?).map_err(theta_runtime::error::for_serde)
     }
 }
 
@@ -201,6 +203,6 @@ mod tests {
             assert_eq!(serde_json::from_value::<SolvedBy>(serde_json::json!(m)).unwrap(), m);
         }
         // (A file never says "auto": which one it was is what it is for.)
-        assert!(SolvedBy::read("auto").unwrap_err().contains("update Theta"));
+        assert!(SolvedBy::read("auto").unwrap_err().to_string().contains("update Theta"));
     }
 }

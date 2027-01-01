@@ -1,5 +1,6 @@
 //! `theta-website mcp` and `theta-website http`: the calculator for agents and for the web GUI.
 
+use theta_runtime::error::{Context, Error};
 use std::io::Write;
 use std::process::ExitCode;
 use theta_server::http::{HttpServer, Options, DEFAULT_ADDR};
@@ -47,7 +48,7 @@ HTTP API:
 ";
 
 /// Every file of the server in one directory: `dir`, or `~/theta`.
-fn confine(dir: Option<&str>, announce: bool) -> Result<(), String> {
+fn confine(dir: Option<&str>, announce: bool) -> Result<(), Error> {
     let root = theta_server::files::confine_to(
         dir.map_or_else(theta_server::files::default_root, std::path::PathBuf::from),
     )?;
@@ -78,10 +79,7 @@ fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
-            confine(root, false).and_then(|_| {
-                theta_server::mcp::serve(std::io::stdin().lock(), std::io::stdout())
-                    .map_err(|e| e.to_string())
-            })
+            confine(root, false).and_then(|_| Ok(theta_server::mcp::serve(std::io::stdin().lock(), std::io::stdout())?))
         }
         ["http", options @ ..] => match http_options(options) {
             Some(options) => {
@@ -127,8 +125,9 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            eprintln!("{}: {message}", theta_runtime::programs::WEBSITE);
+        Err(e) => {
+            e.log();
+            eprintln!("{}: {e}", theta_runtime::programs::WEBSITE);
             ExitCode::FAILURE
         }
     }
@@ -198,7 +197,7 @@ fn http(
     workspace: Option<&str>,
     allow_hosts: Vec<String>,
     compat: Option<theta_preflop::compat::Compat>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     // Asked for now: once an update has replaced the file, its path can no longer be asked for.
     let exe = theta_server::update::own_exe();
     let server = bind_patiently(
@@ -208,7 +207,7 @@ fn http(
             allow_hosts: allow_hosts.clone(),
         },
     )
-    .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
+    .context(format_args!("cannot listen on {addr}"))?;
     // Restarted by an update only where the update's build replaces this program (else the banner asks for it).
     let target = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from);
     let rebuilt = |exe: &std::path::PathBuf| {
@@ -255,7 +254,7 @@ fn http(
     }
     // On stdout and flushed, so a parent process can read where the server is.
     println!("listening on {}", server.url());
-    std::io::stdout().flush().map_err(|e| e.to_string())?;
+    std::io::stdout().flush()?;
     server.wait();
     Ok(())
 }

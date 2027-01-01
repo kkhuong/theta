@@ -22,5 +22,6 @@ postgres = ["dep:postgres"]
 
 [dependencies]
 theta-api = { path = "../theta-api" }
+theta-runtime = { path = "../theta-runtime" }
 serde_json = { version = "1", features = ["preserve_order"] }
 postgres = { version = "0.19", optional = true }

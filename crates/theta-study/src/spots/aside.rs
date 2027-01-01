@@ -38,7 +38,7 @@ impl Aside {
 
     fn read(&self) -> Result<theta_postflop::save::Index, String> {
         let mut file = std::fs::File::open(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))?;
-        theta_postflop::save::Index::read(&mut file)
+        theta_postflop::save::Index::read(&mut file).map_err(String::from)
     }
 
     /// An error where the file is no longer the one written.

@@ -61,6 +61,9 @@ const SOLVED_PER_DEAL: u64 = 1000;
 const FEWEST: u64 = 5_000;
 const MOST: u64 = 20_000;
 
+/// What one part of the deals gave: the values summed by place, and the weight they came with.
+type Part = (Vec<f64>, f64);
+
 /// The decisions of one player on the hand's first street, and where each keeps its numbers.
 struct Own {
     decisions: Vec<OwnDecision>,
@@ -152,12 +155,12 @@ impl McSolver {
                 done.push((fold, self.deal_out(player, &own, plays, each, rng, stop.as_deref())));
             }
         };
-        let mut parts: Vec<(usize, Option<(Vec<f64>, f64)>)> = std::thread::scope(|scope| {
+        let mut parts: Vec<(usize, Option<Part>)> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..threads.clamp(1, FOLDS)).map(|_| scope.spawn(work)).collect();
             handles.into_iter().flat_map(|h| h.join().expect("worker panicked")).collect()
         });
         parts.sort_by_key(|p| p.0);
-        let parts: Vec<(Vec<f64>, f64)> = parts.into_iter().map(|p| p.1).collect::<Option<_>>().ok_or(crate::interrupt::STOPPED)?;
+        let parts: Vec<Part> = parts.into_iter().map(|p| p.1).collect::<Option<_>>().ok_or(crate::interrupt::STOPPED)?;
         let mut all = vec![0.0; own.len];
         for (sums, _) in &parts {
             all.iter_mut().zip(sums).for_each(|(a, s)| *a += s);

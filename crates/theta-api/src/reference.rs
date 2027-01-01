@@ -6,6 +6,8 @@
 use crate::{operations, Output};
 use serde_json::{json, Value};
 use std::fmt::Write;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// Every operation with the first sentence of its description, one per line.
 pub fn names() -> String {
@@ -14,13 +16,13 @@ pub fn names() -> String {
 
 /// One operation ("nash") or one of its arguments, as deep as it goes ("nash.equity", "nash.equity.bounty"): the
 /// JSON Schema, and as text an argument's whole description or, of an operation, each argument's first sentence.
-pub fn topic(name: &str) -> Result<Output, String> {
+pub fn topic(name: &str) -> Result<Output, Error> {
     let mut path = name.split('.');
     let wanted = path.next().unwrap_or_default();
     let op = operations()
         .into_iter()
         .find(|op| op.name == wanted)
-        .ok_or_else(|| format!("unknown operation \"{wanted}\"; `theta ops` and GET /api/operations list them"))?;
+        .ok_or_else(|| err!("unknown operation \"{wanted}\"; `theta ops` and GET /api/operations list them"))?;
     let mut schema = &op.input_schema;
     let mut at = wanted.to_string();
     for part in path {
@@ -28,9 +30,9 @@ pub fn topic(name: &str) -> Result<Output, String> {
         schema = found.iter().find(|(name, _)| *name == part).map(|(_, property)| *property).ok_or_else(|| {
             let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
             if names.is_empty() {
-                format!("{at} has no arguments of its own")
+                err!("{at} has no arguments of its own")
             } else {
-                format!("{at} has no \"{part}\"; it has {}", names.join(", "))
+                err!("{at} has no \"{part}\"; it has {}", names.join(", "))
             }
         })?;
         at = format!("{at}.{part}");

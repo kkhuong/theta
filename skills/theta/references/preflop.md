@@ -76,7 +76,7 @@ theta call nash '{"stacks": [2500, 1800, 2000, 400, 3000], "big_blind": 100, "sm
   "nodes": {"open": ["F, F"], "depth": 0}}' | cut -c1-200
 ```
 
-Near the end the jamming range is wide and the calling range tiny, AK and big pairs included. Real players call wider, and that can turn the best hand's jam into a fold. So where the player is safe already,
+Near the end the jamming range is wide and the calling range tiny: AK and big pairs fold, and a stack that is safe of its seat folds even AA. Believe it there. Real players call wider, and that can turn the best hand's jam into a fold. So where the player is safe already,
 solve it again with the big blind calling too wide, and say at which calling range the jam stops being right. The lock names the later decision by the play before it:
 
 ```sh
@@ -107,7 +107,8 @@ jq -n '{stacks: [3000, 1500, 4500], big_blind: 100, small_blind: 50, ante: 100, 
 theta --json call nash @bounty.json | jq -c --arg hand K9s -f hand.jq
 ```
 
-Check it by the price. A chip is worth more than a chip here, as it also wins later bounties: V = (prizes + all bounties) ÷ prizes, 2 when the buy-in is split in halves. A call needs
+Check it by the price. A chip is worth more than a chip here, as it also wins later bounties: V = (prizes + all bounties) ÷ prizes, bounties still on the heads and prizes still to be won. It is
+2 at the start when the buy-in is split in halves, and falls as bounties are paid out. Later on give the players left and their stacks as they are. A call needs
 V × call / (V × pot after the call + bounty paid at once). Here the call is 1,400, the pot after it 3,100 and 2,500 are paid at once: 2,800 / 8,700 = 32 % (45 % without the bounty).
 The EVs count prizes and bounties together, so divide them by V before you call them big blinds. Solve it once without the bounty too, to show how much wider it makes the call; if that changes nothing,
 something is wrong. You win only the bounty of a player you cover. Folded players can be left out here as well.
@@ -143,8 +144,8 @@ theta --json call range '{"range": "22+, A2s+, KTo+, 98s:0.5"}' | jq -c '{fracti
 ```
 
   Draw 13 × 13, aces first: pairs on the diagonal, suited above it, offsuit below. Split a mixed cell by the shares, most aggressive
-  first; never round a mix to one action. Above it: seats, stacks, ante, chip EV or ICM, and each action's share of all hands. Check before you show it: AA never folds,
-  72o folds, and the shares add up to Theta's.
+  first; never round a mix to one action. Above it: seats, stacks, ante, chip EV or ICM, and each action's share of all hands. Check before you show it: AA never folds (in a satellite it can, to an all-in),
+  72o is not among the raises of an early seat, and the shares add up to Theta's.
 - As a range for a flop solve: a player's range after one action is that action's `range`. After a second decision (he opened, then called a
   3-bet) take `range_reached`, which counts how he got there:
 

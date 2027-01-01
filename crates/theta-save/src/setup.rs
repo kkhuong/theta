@@ -1,6 +1,7 @@
 //! The one place a new hand before the flop is set up for its solver, from the list it is built from ([`Inputs`]): the same list its file holds. (A file's
 //! hand has its tree already: theta-hrc's `HrcSave::solver`, from the same list.) scripts/check-setup.sh looks for others.
 
+use theta_runtime::error::{Context, Error};
 use crate::inputs::{Engine, Inputs, Rules};
 use theta_preflop::abstraction::AbstractionSet;
 use theta_preflop::mc::{Buckets, ClassBuckets, McSolver, Rng, Sampling};
@@ -16,7 +17,7 @@ pub fn buckets(groups: Option<&AbstractionSet>) -> Box<dyn Buckets> {
 
 /// A hand dealt by the Monte Carlo engine. `script`: the tree's rules where they are a script's; `groups`: the card groups the list names ([`Inputs::groups`]);
 /// `seed`: the call's, which the hand goes on with; `rng`: what its first deals are drawn from.
-pub fn monte_carlo(list: &Inputs, script: Option<&Rules>, groups: Option<&AbstractionSet>, sampling: Sampling, seed: u64, rng: Rng) -> Result<McSolver, String> {
+pub fn monte_carlo(list: &Inputs, script: Option<&Rules>, groups: Option<&AbstractionSet>, sampling: Sampling, seed: u64, rng: Rng) -> Result<McSolver, Error> {
     if list.engine()? != Engine::MonteCarlo {
         return Err("a hand of the enumerated engine".into());
     }
@@ -35,7 +36,7 @@ pub fn monte_carlo(list: &Inputs, script: Option<&Rules>, groups: Option<&Abstra
 }
 
 /// A hand of the enumerated engine, the folded players' cards as the list says. `seed`: of `cfr_plus`.
-pub fn enumerated(list: &Inputs, script: Option<&Rules>, seed: u64) -> Result<Solver, String> {
+pub fn enumerated(list: &Inputs, script: Option<&Rules>, seed: u64) -> Result<Solver, Error> {
     let Engine::Enumerated(kind, folded) = list.engine()? else { return Err("a hand of the Monte Carlo engine".into()) };
     let kind = match kind {
         AlgorithmKind::CfrPlus { .. } => AlgorithmKind::CfrPlus { seed },
@@ -51,12 +52,12 @@ pub fn enumerated(list: &Inputs, script: Option<&Rules>, seed: u64) -> Result<So
 
 /// The hand of a file of the enumerated engine on the file's own tree, before its numbers are in it; whether FGS's values of the next hands came from the
 /// file, and what is said where they could not.
-pub(crate) fn enumerated_of_a_file(list: &Inputs, save: &crate::Save) -> Result<(Solver, bool, Vec<String>), String> {
+pub(crate) fn enumerated_of_a_file(list: &Inputs, save: &crate::Save) -> Result<(Solver, bool, Vec<String>), Error> {
     let Engine::Enumerated(kind, folded) = list.engine()? else { return Err("a hand of the Monte Carlo engine".into()) };
     let (setup, model) = list.hand()?;
     let (known, told) = crate::next_hands::of_the_hand(save, &setup, &model);
     let from_the_file = known.is_some();
     let solver = theta_preflop::fgs::known::with_known(known, || Solver::from_tree(setup, model, &save.tree()?, kind, folded))
-        .map_err(|e| format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"))?;
+        .context("the file's tree cannot be played with the stacks, blinds and ante it names")?;
     Ok((solver, from_the_file, told))
 }

@@ -4,7 +4,9 @@
 use serde_json::{json, Value};
 use theta_runtime::tempdir::TempDir;
 
+mod alone;
 mod cfr_inside;
+use alone::alone;
 
 fn call(op: &str, args: Value) -> Value {
     cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
@@ -106,6 +108,9 @@ fn a_cfr_of_a_raked_spot_loads_back_raked() {
 /// S13: a save opened where the memory limit picks another storage.
 #[test]
 fn a_save_opened_under_a_lower_memory_limit_shows_the_same_strategies() {
+    if !alone("a_save_opened_under_a_lower_memory_limit_shows_the_same_strategies", |_| ()) {
+        return;
+    }
     let dir = TempDir::new("audit-storage");
     let file = dir.join("t.theta").to_string_lossy().to_string();
     let est = |x: Value| f(&call("postflop_solve", with(turn("e"), with(json!({"estimate_only": true}), x)))["estimate"]["memory_bytes"]) / 1e6;

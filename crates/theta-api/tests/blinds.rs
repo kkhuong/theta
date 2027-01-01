@@ -5,6 +5,9 @@ use theta_api::cache::canonical;
 use theta_runtime::compat::{set, Compat};
 use theta_runtime::tempdir::TempDir;
 
+mod alone;
+use alone::alone;
+
 fn call(op: &str, args: &Value) -> Result<Value, String> {
     std::env::set_var("THETA_CACHE", "off");
     theta_api::call(op, args).map(|o| o.json)
@@ -23,21 +26,6 @@ fn two() -> Value {
 fn three() -> Value {
     let players = json!([{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 80, "range": "AA,KJ"}, {"name": "CO", "stack": 90, "range": "TT,22"}]);
     json!({"board": "Kc Qd 7h 4s 2c", "pot": 20, "players": players, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 1, "device": "cpu"})
-}
-
-/// Whether this is the program of the test `name` alone. If not, runs the test in one, with what `more` adds: the rules (HRC's or Theta's own) and the cache are the
-/// whole program's, and the other tests of this file run beside it.
-fn alone(name: &str, more: impl FnOnce(&mut std::process::Command)) -> bool {
-    const NAME: &str = "THETA_TEST_BLINDS_ALONE";
-    if std::env::var_os(NAME).is_some_and(|n| n == name) {
-        return true;
-    }
-    let mut c = std::process::Command::new(std::env::current_exe().unwrap());
-    more(c.args(["--exact", name, "--nocapture"]).env(NAME, name));
-    let out = c.output().unwrap();
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
-    false
 }
 
 /// The words of a file, for any number of players, and its summary.

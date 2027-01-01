@@ -1112,9 +1112,9 @@ fn gpu_refuses_other_kernel_options() {
     use crate::kernel::{CfrVariant, KernelOptions, Pruning};
     let mut g = li_game("Ks 7d 2c 5h 9s", false);
     g.set_kernel_options(KernelOptions { variant: CfrVariant::PcfrPlus, prune: None, last_iterate: true });
-    assert!(GpuSolver::new(&mut g).err().unwrap().contains("pcfr+"));
+    assert!(GpuSolver::new(&mut g).err().unwrap().to_string().contains("pcfr+"));
     g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: Some(Pruning::default()), last_iterate: true });
-    assert!(GpuSolver::new(&mut g).err().unwrap().contains("pruning"));
+    assert!(GpuSolver::new(&mut g).err().unwrap().to_string().contains("pruning"));
     g.set_kernel_options(KernelOptions { variant: CfrVariant::Linear, prune: None, last_iterate: false });
     assert!(GpuSolver::new(&mut g).is_err());
 }
@@ -1312,12 +1312,12 @@ fn pass_guards() {
         let mut p = Pass::new(&queue).unwrap();
         p.bind(&pipe, &[5], &[&out]);
         p.threads(8, 1, 8);
-        assert!(p.finish().unwrap_err().contains("injected"), "{fault:?}");
+        assert!(p.finish().unwrap_err().to_string().contains("injected"), "{fault:?}");
         inject(Some((0, fault)));
         let mut p = Pass::new(&queue).unwrap();
         p.bind(&pipe, &[5], &[&out]);
         p.threads(8, 1, 8);
-        assert!(p.cut().unwrap_err().contains("injected"), "{fault:?}");
+        assert!(p.cut().unwrap_err().to_string().contains("injected"), "{fault:?}");
         assert!(catch_unwind(AssertUnwindSafe(|| p.threads(8, 1, 8))).is_err(), "a pass whose cut failed takes no commands");
     }
     assert_eq!(inject(None), None);

@@ -38,12 +38,7 @@ struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
-        if self.bytes.len() < n {
-            return err(format!("{} ends early", self.what));
-        }
-        let (head, tail) = self.bytes.split_at(n);
-        self.bytes = tail;
-        Ok(head)
+        theta_runtime::stored::take(&mut self.bytes, n).ok_or_else(|| format!("{} ends early", self.what))
     }
 
     fn u8(&mut self) -> Result<u8, String> {

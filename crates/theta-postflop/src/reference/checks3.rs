@@ -1,6 +1,8 @@
 //! The 3-player counterpart of `checks`: random small spots, the engine's 3-way solver (every algorithm and showdown
 //! kind) judged by the reference's side-pot payoff and best response.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::checks::Rng;
 use super::multi::RefGame3;
 use super::multi_solve::{gains, Solver3};
@@ -15,7 +17,7 @@ use std::sync::Arc;
 
 struct Chips;
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -172,7 +174,7 @@ impl Spot3 {
         }
     }
 
-    pub fn game(&self, kind: Kind) -> Result<Game, String> {
+    pub fn game(&self, kind: Kind) -> Result<Game, Error> {
         Game::new(
             self.cfg.clone(),
             &self.ranges,
@@ -273,7 +275,7 @@ pub struct Outcome3 {
 /// The engine's 3-way solver is f32: the bar for its numbers against the reference's f64 (share of the pot).
 pub const AGREE3: f64 = 2e-4;
 
-pub fn run3(spot: &Spot3, path: Path3, target: f64, max_iters: u32) -> Result<Outcome3, String> {
+pub fn run3(spot: &Spot3, path: Path3, target: f64, max_iters: u32) -> Result<Outcome3, Error> {
     let mut g = spot.game(path.kind)?;
     g.algorithm = path.algorithm;
     run3_game(spot, g, path, target, max_iters)
@@ -285,7 +287,7 @@ fn run3_game(
     path: Path3,
     target: f64,
     max_iters: u32,
-) -> Result<Outcome3, String> {
+) -> Result<Outcome3, Error> {
     let pot = spot.cfg.pot as f64;
     let mut locked = spot.apply_lock(&mut g);
     let mut n = 0;
@@ -302,7 +304,7 @@ fn run3_game(
         }
     }
     if !locked && spot.lock != Lock3::None {
-        return Err(format!(
+        return Err(err!(
             "seed {}: the {:?} lock was not applied",
             spot.seed, spot.lock
         ));
@@ -311,7 +313,7 @@ fn run3_game(
 }
 
 /// The reference's reading of the strategy a 3-way game holds (after any solver wrote its state back), next to the engine's.
-pub fn judge3(spot: &Spot3, g: &Game, path: Path3, iterations: u32) -> Result<Outcome3, String> {
+pub fn judge3(spot: &Spot3, g: &Game, path: Path3, iterations: u32) -> Result<Outcome3, Error> {
     let pot = spot.cfg.pot as f64;
     let n = iterations;
     let (ev_engine, gain_engine) = g.exploitability();
@@ -329,7 +331,7 @@ pub fn judge3(spot: &Spot3, g: &Game, path: Path3, iterations: u32) -> Result<Ou
 }
 
 impl Outcome3 {
-    pub fn verdict(&self, target: f64) -> Result<(), String> {
+    pub fn verdict(&self, target: f64) -> Result<(), Error> {
         let p = self.pot;
         let mut bad = vec![];
         for q in 0..self.gain_reference.len() {
@@ -363,7 +365,7 @@ impl Outcome3 {
         if bad.is_empty() {
             Ok(())
         } else {
-            Err(format!("{}: {}", self.path.name(), bad.join("; ")))
+            Err(err!("{}: {}", self.path.name(), bad.join("; ")))
         }
     }
 }
@@ -373,7 +375,7 @@ impl Outcome3 {
 /// difference of the regrets and of the strategy sums over `n` iterations, on entries the reference's pass touched.
 /// Regret differences are relative to 1 + 1 % of the pot + the regret: the engine adds f32 values of the size of the pot, so a
 /// regret that is exactly 0 comes out as rounding noise of about 1e-7 of the pot.
-pub fn step_agreement3(spot: &Spot3, n: u32, variant: Variant) -> Result<(f64, f64), String> {
+pub fn step_agreement3(spot: &Spot3, n: u32, variant: Variant) -> Result<(f64, f64), Error> {
     let mut g = spot.game(Kind::General)?;
     g.algorithm = match variant {
         Variant::Vanilla => Algorithm::Vanilla,

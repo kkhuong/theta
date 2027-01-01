@@ -11,6 +11,8 @@
 //!
 //! Nothing here knows how many players there are: reaches, hands and swap tables come as lists, one entry per seat.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -93,7 +95,7 @@ pub(crate) struct Seat<'a> {
 
 /// The swap tables of every seat: each its own inverse, taking every hand to the hand with the two suits swapped, of the same
 /// weight; and every swap the tree uses (`sym`) there for every seat and leaving the starting board as it is.
-pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Result<(), String> {
+pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Result<(), Error> {
     let name = |pair: usize| {
         let (a, b) = pair_suits(pair as u8);
         let s = |x: u8| char::from(b"cdhs"[x as usize]);
@@ -106,7 +108,7 @@ pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Resu
         for (pair, table) in s.swaps.iter().enumerate() {
             let Some(q) = table else {
                 if sym.get(pair) == Some(&true) {
-                    return Err(format!("suit twins: the tree swaps {}, and player {}'s range has no table for it", name(pair), seat + 1));
+                    return Err(err!("suit twins: the tree swaps {}, and player {}'s range has no table for it", name(pair), seat + 1));
                 }
                 continue;
             };
@@ -120,7 +122,7 @@ pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Resu
                         && s.weights[t as usize].to_bits() == s.weights[h].to_bits()
                 });
             if !fits {
-                return Err(format!("suit twins: player {}'s hands do not swap {} one for one", seat + 1, name(pair)));
+                return Err(err!("suit twins: player {}'s hands do not swap {} one for one", seat + 1, name(pair)));
             }
         }
     }
@@ -130,7 +132,7 @@ pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Resu
 /// Bunching weights: a left-out card's hands end on its twin's board, so for every swap the tree uses (`sym`, on the starting board `root`)
 /// the weights of each board in `boards` have to be those of its twin, bit for bit. `same(board, twin, swap)` compares two boards
 /// (card masks), their hands swapped, for every seat; false too where the twin has no weights.
-pub(crate) fn weights(root: &[Card], sym: &[bool; 6], boards: &[u64], same: impl Fn(u64, u64, usize) -> bool + Sync) -> Result<(), String> {
+pub(crate) fn weights(root: &[Card], sym: &[bool; 6], boards: &[u64], same: impl Fn(u64, u64, usize) -> bool + Sync) -> Result<(), Error> {
     let to = |mask: u64, pair| (0..52).filter(|&c| mask >> c & 1 == 1).fold(0u64, |m, c| m | 1 << swap_suits(c, pair));
     (0..6).filter(|&k| sym[k]).try_for_each(|k| {
         boards.par_iter().try_for_each(|&board| {
@@ -139,7 +141,7 @@ pub(crate) fn weights(root: &[Card], sym: &[bool; 6], boards: &[u64], same: impl
                 return Ok(());
             }
             let root = root.iter().map(|&c| card_str(c)).collect::<String>();
-            Err(format!("suit twins: the bunching weights of a board below {root} differ from its twin's in another suit"))
+            Err(err!("suit twins: the bunching weights of a board below {root} differ from its twin's in another suit"))
         })
     })
 }
@@ -147,17 +149,17 @@ pub(crate) fn weights(root: &[Card], sym: &[bool; 6], boards: &[u64], same: impl
 /// One deal: every card off the board comes exactly once, built (`cards`) or left out (`left`), and each card left out is the
 /// image of its twin under a swap that still holds after the cards dealt since the starting board (`board[root..]`), or a dead-card
 /// river: the twin's rank, in a suit that cannot flush, held by nobody (`held`: the cards some hand of some seat has).
-pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror], sym: &[bool; 6], held: u64) -> Result<(), String> {
+pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror], sym: &[bool; 6], held: u64) -> Result<(), Error> {
     let on = || board.iter().map(|&c| card_str(c)).collect::<String>();
     let mut seen = board.iter().fold(0u64, |m, &c| m | 1 << c);
     for c in cards.iter().copied().chain(left.iter().map(|m| m.card)) {
         if c >= 52 || seen & 1 << c != 0 {
-            return Err(format!("suit twins: a deal on {} gives a card twice", on()));
+            return Err(err!("suit twins: a deal on {} gives a card twice", on()));
         }
         seen |= 1 << c;
     }
     if seen != (1 << 52) - 1 {
-        return Err(format!("suit twins: a deal on {} never gives the {}", on(), card_str(seen.trailing_ones() as Card)));
+        return Err(err!("suit twins: a deal on {} never gives the {}", on(), card_str(seen.trailing_ones() as Card)));
     }
     if left.is_empty() {
         return Ok(());
@@ -173,7 +175,7 @@ pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror],
             }
         });
         if !fits {
-            return Err(format!("suit twins: on {} the {} is read from a card that does not play like it", on(), card_str(m.card)));
+            return Err(err!("suit twins: on {} the {} is read from a card that does not play like it", on(), card_str(m.card)));
         }
     }
     Ok(())

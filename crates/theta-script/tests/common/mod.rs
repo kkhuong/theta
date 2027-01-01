@@ -4,6 +4,7 @@
 
 pub mod native;
 
+use theta_runtime::error::Error;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -93,7 +94,7 @@ fn source(input: &Value, file: &str, settings: &str) -> Option<String> {
 }
 
 /// The rules of a case; `None` if it needs a script of HRC's that is not there.
-pub fn rules(input: &Value) -> Option<Result<Rc<ScriptRules>, String>> {
+pub fn rules(input: &Value) -> Option<Result<Rc<ScriptRules>, Error>> {
     if let Some(file) = input["script"].as_str().or(input.get("source").map(|_| "")) {
         return Some(ScriptRules::new(&source(input, file, "settings")?));
     }
@@ -109,7 +110,7 @@ pub fn rules(input: &Value) -> Option<Result<Rc<ScriptRules>, String>> {
 }
 
 /// The tree of a case as the script builds it.
-pub fn script_tree(input: &Value) -> Option<Result<(Vec<String>, usize), String>> {
+pub fn script_tree(input: &Value) -> Option<Result<(Vec<String>, usize), Error>> {
     let setup = setup(input);
     Some(
         rules(input)?

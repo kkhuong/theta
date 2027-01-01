@@ -12,6 +12,7 @@
 //! Sandholm, "Safe and Nested Subgame Solving for Imperfect-Information Games", NeurIPS 2017; with the ranges that do come as the prior, after
 //! Kubíček, Lisý & Sandholm, arXiv 2601.17131, 2026).
 
+use theta_runtime::error::Error;
 use std::sync::atomic::AtomicU64;
 
 use super::problem::{attach_below, same_tree, LeftOut};
@@ -116,10 +117,10 @@ pub struct Numbers {
     rows: Vec<(Vec<f32>, Vec<f32>, Option<Packed>)>,
 }
 
-fn decision<'a>(v: &PathNode<'a>, path: &str) -> Result<&'a ActionNode, String> {
+fn decision<'a>(v: &PathNode<'a>, path: &str) -> Result<&'a ActionNode, Error> {
     match v.node {
         Node::Action(a) => Ok(a),
-        _ => Err(format!("{path} is not a decision")),
+        _ => Err(theta_runtime::err!("{path} is not a decision")),
     }
 }
 
@@ -129,8 +130,8 @@ fn held_on(hands: &[(Card, Card)], weights: &[f32], board: &[Card]) -> Vec<f32> 
 }
 
 /// Whether anything is attached to a decision from `n` on; an error where it is a lock only the rows know (a PioSolver command's).
-fn attached(n: &Node) -> Result<bool, String> {
-    let any = |list: &[Node]| list.iter().try_fold(false, |any, c| Ok::<_, String>(attached(c)? | any));
+fn attached(n: &Node) -> Result<bool, Error> {
+    let any = |list: &[Node]| list.iter().try_fold(false, |any, c| Ok::<_, Error>(attached(c)? | any));
     match n {
         Node::Action(a) if a.locked || a.frozen().is_some() => Err("a decision from here on is locked by a PioSolver command".into()),
         Node::Action(a) => Ok(any(&a.children)? | a.extra.is_some()),
@@ -143,7 +144,7 @@ fn attached(n: &Node) -> Result<bool, String> {
 impl Game {
     /// How exact this hand is from the decision at `path` on: both players' best responses there against the strategies of the whole hand,
     /// the ranges those bring. Any storage, payouts, folded players' cards, nodelocks (a locked hand has no better play).
-    pub fn gains_at(&self, path: &str) -> Result<GainsAt, String> {
+    pub fn gains_at(&self, path: &str) -> Result<GainsAt, Error> {
         let v = self.walk_path(path)?;
         let a = decision(&v, path)?;
         let comes = [0, 1].map(|p| {
@@ -157,7 +158,7 @@ impl Game {
             let met = || weights.iter().enumerate().filter(|(_, &w)| w > 0.0);
             let deals: f64 = met().map(|(_, &w)| w).sum();
             if !(deals > 0.0) {
-                return Err(format!("no two hands of the ranges come to {path} together"));
+                return Err(theta_runtime::err!("no two hands of the ranges come to {path} together"));
             }
             *gain = met().map(|(h, &w)| w * (best[h] - now[h])).sum::<f64>() / deals;
         }
@@ -166,7 +167,7 @@ impl Game {
 
     /// Makes the decision at `path` and all below it nodes of their own, where the storage shares them (`crate::rivers`): before its numbers are
     /// copied or written.
-    pub fn open_from(&mut self, path: &str) -> Result<(), String> {
+    pub fn open_from(&mut self, path: &str) -> Result<(), Error> {
         if self.t.fast_iso {
             self.sync_isomorphic();
         }
@@ -174,7 +175,7 @@ impl Game {
     }
 
     /// The path in this tree of what `path` names: below a card the tree left out, its twin's. What is solved there is solved for both.
-    pub fn own_path(&self, path: &str) -> Result<String, String> {
+    pub fn own_path(&self, path: &str) -> Result<String, Error> {
         let (mut asked, mut own) = (String::from("r:0"), String::from("r:0"));
         for tok in path_tokens(path)? {
             let v = self.walk_path(&asked)?;
@@ -195,7 +196,7 @@ impl Game {
     /// The hand from the decision at `path` on as a game of its own, not solved yet. `more_sizes`: bets (raises, where there is a bet) offered at
     /// this decision beside its menu, in % of the pot; then the caller sets the payouts again, as the new ends of the hand have none
     /// (`set_terminal_values`). This game stays as it is.
-    pub fn cut_out(&self, path: &str, more_sizes: &[f64], entrance: Entrance) -> Result<CutOut, String> {
+    pub fn cut_out(&self, path: &str, more_sizes: &[f64], entrance: Entrance) -> Result<CutOut, Error> {
         if self.trust.is_some() {
             return Err("the hand is solved with a trusted read: a part of it cannot be solved on its own".into());
         }
@@ -212,7 +213,7 @@ impl Game {
             let here: Vec<f32> = v.reach[p].iter().zip(&held[p]).map(|(r, k)| r * k).collect();
             largest[p] = here.iter().copied().fold(0.0, f32::max);
             if !(largest[p] > 0.0) {
-                return Err(format!("no hand of the range comes to {path}"));
+                return Err(theta_runtime::err!("no hand of the range comes to {path}"));
             }
             ranges[p] = here.iter().map(|r| r / largest[p]).collect();
         }
@@ -250,7 +251,7 @@ impl Game {
     }
 
     /// The bytes a cut-out at `path` takes: its numbers and its nodes (every card built, where twins may be told apart).
-    pub fn cut_out_bytes(&self, path: &str, more_sizes: &[f64]) -> Result<u64, String> {
+    pub fn cut_out_bytes(&self, path: &str, more_sizes: &[f64]) -> Result<u64, Error> {
         let cfg = self.config_from(&self.walk_path(path)?, path, more_sizes)?;
         let builder = crate::tree::Builder::new(&cfg, &self.t.hands);
         builder.begins()?;
@@ -260,13 +261,13 @@ impl Game {
     }
 
     /// The settings of the tree that begins at `path`.
-    fn config_from(&self, v: &PathNode<'_>, path: &str, more_sizes: &[f64]) -> Result<TreeConfig, String> {
+    fn config_from(&self, v: &PathNode<'_>, path: &str, more_sizes: &[f64]) -> Result<TreeConfig, Error> {
         let inside = Inside { first_cards: self.cfg.first_cards(), path: path_tokens(path)?, more_sizes: more_sizes.to_vec() };
         Ok(TreeConfig { board: v.board.clone(), inside: Some(inside), ..self.cfg.clone() })
     }
 
     /// The numbers from the decision at `path` ([`Self::own_path`]) on as they are now, to go back to ([`Self::go_back`]).
-    pub fn numbers_from(&self, path: &str) -> Result<Numbers, String> {
+    pub fn numbers_from(&self, path: &str) -> Result<Numbers, Error> {
         fn take(n: &Node, out: &mut Vec<(Vec<f32>, Vec<f32>, Option<Packed>)>) {
             match n {
                 Node::Action(a) => {
@@ -283,7 +284,7 @@ impl Game {
     }
 
     /// The numbers from `path` on as [`Self::numbers_from`] found them, whatever was put there since.
-    pub fn go_back(&mut self, path: &str, to: Numbers) -> Result<(), String> {
+    pub fn go_back(&mut self, path: &str, to: Numbers) -> Result<(), Error> {
         fn give(n: &mut Node, from: &mut impl Iterator<Item = (Vec<f32>, Vec<f32>, Option<Packed>)>) {
             match n {
                 Node::Action(a) => {
@@ -306,9 +307,9 @@ impl Game {
 
     /// Puts the strategies of a solved cut-out of this hand at `path` ([`Self::own_path`]) into it, for the players `of`; the rest of the hand
     /// stays as it is. Solving the whole hand on goes on from them.
-    pub fn put_back(&mut self, path: &str, piece: &CutOut, of: [bool; 2]) -> Result<(), String> {
+    pub fn put_back(&mut self, path: &str, piece: &CutOut, of: [bool; 2]) -> Result<(), Error> {
         if self.walk_path(path)?.perm.is_some() {
-            return Err(format!("{path} is read from its twin in this tree"));
+            return Err(theta_runtime::err!("{path} is read from its twin in this tree"));
         }
         self.open_from(path)?;
         let parked = self.parked;
@@ -326,7 +327,7 @@ impl Game {
             self.park_last_iterate();
         }
         if !same {
-            return Err(format!("the part solved on its own is not the one at {path}"));
+            return Err(theta_runtime::err!("the part solved on its own is not the one at {path}"));
         }
         self.tie_suit_twins();
         // (Another state at the same iteration, for whoever compares.)

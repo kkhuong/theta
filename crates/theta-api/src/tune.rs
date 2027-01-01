@@ -986,11 +986,11 @@ mod tests {
         for device in ["CubeCL wgpu-metal: Apple M3 Pro", "CubeCL wgpu-dx12: NVIDIA GeForce RTX 4090"] {
             let mut old = doc.clone();
             old["fingerprint"]["gpu_adapter"] = json!(device);
-            assert!(tuning::check(&old).unwrap_err().contains("gpu_adapter"));
+            assert!(tuning::check(&old).unwrap_err().to_string().contains("gpu_adapter"));
         }
         let mut old = doc;
         old["fingerprint"]["features"] =
             json!(["gpu", "gpu-cubecl", "a build with the WGSL route"]);
-        assert!(tuning::check(&old).unwrap_err().contains("features"));
+        assert!(tuning::check(&old).unwrap_err().to_string().contains("features"));
     }
 }
