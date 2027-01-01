@@ -25,6 +25,8 @@ pub mod blinds;
 pub mod bunching;
 mod engine;
 pub mod exploit;
+// How exact a decision is, and solving on from there.
+pub mod from_here;
 pub(crate) mod faults;
 use theta_runtime::amount::{is_whole, CHIPS_APART};
 use theta_runtime::fault::said;

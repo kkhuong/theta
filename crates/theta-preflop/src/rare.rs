@@ -23,14 +23,25 @@ pub const RARE: f64 = 0.001;
 /// average, below it 2 and more; results/gtow_multiway_2026-12-29.)
 pub const SOLVED_VISITS: u64 = 10_000;
 
-/// What there is to say of a rare decision. [`LineReach::mark`] decides it, and nothing else does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+/// What there is to say of a rare decision. [`Mark::of`] decides it, and nothing else does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mark {
     /// Too few deals came by: its numbers are not a strategy.
     NotSolvedYet,
     /// Solved, for ranges that hardly ever get there.
     RareLine,
+}
+
+impl Mark {
+    /// The mark of a decision the hand comes to `reached` of the time; None: it is no rare one.
+    pub fn of(reached: f64, solved: bool) -> Option<Mark> {
+        match (reached < RARE, solved) {
+            (false, _) => None,
+            (true, false) => Some(Mark::NotSolvedYet),
+            (true, true) => Some(Mark::RareLine),
+        }
+    }
 }
 
 /// What the last pass over the rare spots of a hand did: kept with the hand and in its file.
@@ -82,11 +93,7 @@ impl LineReach {
     /// The mark of the decision at the end of the line; None: it is no rare one. `solved`: enough deals came by
     /// ([`crate::mc::Decision::visited_enough`]; always in the enumerated engine, which counts every deal).
     pub fn mark(&self, solved: bool) -> Option<Mark> {
-        match (self.reached < RARE, solved) {
-            (false, _) => None,
-            (true, false) => Some(Mark::NotSolvedYet),
-            (true, true) => Some(Mark::RareLine),
-        }
+        Mark::of(self.reached, solved)
     }
 }
 

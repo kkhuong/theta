@@ -1,0 +1,133 @@
+use super::*;
+use crate::spots::{cfr_parked, exploit};
+
+/// A turn spot solved for `iterations`, its handle.
+fn turn(iterations: u64, more: Value) -> String {
+    let mut v = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 250, "oop_range": "22+,A2s+,KTs+,QTs+,JTs,T9s,98s,AJo+,KQo", "ip_range": "55+,A8s+,K9s+,Q9s+,J9s+,T8s+,97s+,ATo+,KJo+",
+        "cap": 2, "bets": {"turn": {"bet": "66", "raise": "60"}, "river": {"bet": "66", "raise": "60"}}, "bunching": "none", "device": "cpu", "threads": 2, "accuracy": 0, "max_iterations": iterations, "settle": false});
+    v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0)
+}
+
+fn run(name: &str, args: Value) -> Result<Value, String> {
+    call(name, &args).unwrap().map(|o| o.json)
+}
+
+fn largest(of: &Value) -> f64 {
+    of["worst_gain"]["gain_pct"].as_f64().unwrap()
+}
+
+/// What each player can win at most against the whole hand, and what the pot is worth.
+fn can_win(h: &str) -> ([f64; 2], f64) {
+    let spot = get(h).unwrap();
+    let mut spot = spot.lock().unwrap();
+    (spot_results(&mut spot).unwrap().mes, spot.scale)
+}
+
+const RIVER: &str = "check, check, 7c";
+
+/// In every kind of game and storage: the decision gets exact, nobody can win more against the whole hand, the results of the spot are those of its
+/// strategies, and a file brings it all back with a word of it.
+#[test]
+fn solved_on_it_is_exact_there_and_no_worse_elsewhere() {
+    let d = theta_runtime::tempdir::TempDir::new("from-here");
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [250, 600], "other_stacks": [90, 260]}});
+    for (name, more, within) in [
+        ("chips", json!({}), 0.1),
+        ("ICM", icm.clone(), 0.1),
+        ("rake", json!({"rake": {"fraction": 0.05, "cap": 12}}), 0.1),
+        ("16 bits", json!({"storage": "16bit"}), 0.1),
+        ("low memory", json!({"low_memory": true}), 0.1),
+        ("compact", json!({"storage": "compact"}), 1.5),
+    ] {
+        let h = turn(12, more);
+        let was = can_win(&h);
+        let v = run("postflop_solve_on", json!({"handle": h, "line": RIVER})).unwrap();
+        assert_eq!(v["ending"], "put_in", "{name}: {v}");
+        assert!(largest(&v["before"]) > 1.0 && largest(&v["after"]) < 2.5 * within, "{name}: {} -> {}", v["before"], v["after"]);
+        let now = can_win(&h);
+        assert!((0..2).all(|p| now.0[p] <= was.0[p] + 2e-5 * was.1), "{name}: {was:?} -> {now:?}");
+        let shown = |v: &Value| ["oop", "ip"].map(|p| v["best_response"][p].as_f64().unwrap());
+        assert_eq!((shown(&v["whole_before"]), shown(&v["whole_after"])), (was.0, now.0), "{name}");
+        assert_eq!(results_json(&get(&h).unwrap().lock().unwrap())["best_response"], v["whole_after"]["best_response"], "{name}");
+        let here = run("postflop_accuracy_at", json!({"handle": h, "line": RIVER})).unwrap()["here"].clone();
+        assert_eq!(here, v["after"], "{name}");
+
+        let file = d.join("x.theta").to_string_lossy().into_owned();
+        cfr_parked::save(&json!({"handle": h, "save": file})).unwrap();
+        let back = cfr_parked::load(&json!({"file": file})).unwrap().json;
+        let again = run("postflop_accuracy_at", json!({"handle": back["handle"], "line": RIVER})).unwrap()["here"].clone();
+        assert!((largest(&again) - largest(&here)).abs() < 1e-3, "{name}: {again} in the file, {here}");
+        assert_eq!(back["file_info"]["changes"][0]["to"], "solved on from one decision", "{name}: {}", back["file_info"]);
+
+        // The whole hand is solved on from it as ever.
+        exploit::call("postflop_resolve", &json!({"handle": h, "accuracy": 1.5, "max_iterations": 2000})).unwrap().unwrap();
+        assert!(get(&h).unwrap().lock().unwrap().exploitability_pct() < 1.5, "{name}");
+        for h in [h.as_str(), back["handle"].as_str().unwrap()] {
+            spots().remove(h);
+        }
+    }
+}
+
+/// With nodelocks, folded players' cards and ICM together, and a card that is read from its twin.
+#[test]
+fn nodelocks_folded_cards_and_payouts_together() {
+    let h = turn(12, json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [250, 600], "other_stacks": [90, 260]},
+        "bunching": {"folded": [{"seat": "HJ", "range": "QQ+,AKs,76s"}], "method": "marginal"}}));
+    lock(&json!({"handle": h, "line": "check, check, 7c, check", "partial": true, "strategy": {"AKs": [1, 0]}, "max_iterations": 15, "accuracy": 0})).unwrap();
+    let was = can_win(&h);
+    let v = run("postflop_solve_on", json!({"handle": h, "line": "check, check, 7c"})).unwrap();
+    assert_eq!(v["ending"], "put_in", "{v}");
+    let now = can_win(&h);
+    assert!((0..2).all(|p| now.0[p] <= was.0[p] + 2e-5 * was.1), "{was:?} -> {now:?}");
+    let locked = read_node(&mut get(&h).unwrap().lock().unwrap(), "r:0:c:c:7c:c", vec![], false).unwrap().json;
+    assert!((locked["grid"]["AKs"]["strategy"][0].as_f64().unwrap() - 1.0).abs() < 1e-6, "{}", locked["grid"]["AKs"]);
+    spots().remove(&h);
+}
+
+#[test]
+fn what_is_not_solved_on_says_why() {
+    let h = turn(400, json!({}));
+    let on = |line: &str, more: Value| {
+        let mut v = json!({"handle": h, "line": line});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        run("postflop_solve_on", v)
+    };
+    let v = on(RIVER, json!({"accuracy": 5})).unwrap();
+    assert_eq!((v["ending"].as_str(), v["iterations"].as_u64()), (Some("exact_already"), Some(0)));
+    assert_eq!(v["before"], v["after"]);
+    assert!(on("check, check", json!({})).unwrap_err().contains("not a decision"));
+    assert!(on(RIVER, json!({"accuracy": 0})).unwrap_err().contains("above 0"));
+    lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0})).unwrap();
+    assert!(on(RIVER, json!({})).unwrap_err().contains("solve again"));
+    exploit::call("postflop_trust", &json!({"handle": h, "hero": "ip", "trust": 0.7, "max_iterations": 20})).unwrap().unwrap();
+    assert!(on(RIVER, json!({})).unwrap_err().contains("trusted read"));
+    spots().remove(&h);
+}
+
+/// A stop leaves the hand as it was.
+#[test]
+fn stopped_it_is_as_it_was() {
+    let h = turn(12, json!({}));
+    let was = can_win(&h);
+    let control = theta_runtime::control::Control::default();
+    control.cancel.store(true, Ordering::Relaxed);
+    let v = theta_runtime::control::under(control, || run("postflop_solve_on", json!({"handle": h, "line": RIVER}))).unwrap();
+    assert_eq!(v["ending"], "cancelled");
+    assert_eq!((v["before"].clone(), can_win(&h)), (v["after"].clone(), was));
+    spots().remove(&h);
+}
+
+/// A bet nobody makes: the decision after it is marked, as not solved while it is not, then as a rare line.
+#[test]
+fn a_decision_hardly_anybody_comes_to_is_marked() {
+    // OOP has nothing he wants to bet: IP's every hand is better and never folds to a small bet.
+    let h = turn(600, json!({"oop_range": "3c3s,4c4s,6c6s", "ip_range": "KsKc,9s9c,AdAs", "bets": {"turn": {"bet": "10", "raise": "60"}, "river": {"bet": "66", "raise": "60"}}}));
+    let at = |line: &str| run("postflop_accuracy_at", json!({"handle": h, "line": line})).unwrap()["here"].clone();
+    assert_eq!(at("")["mark"], Value::Null);
+    let here = at("bet 10");
+    assert!(here["reached"].as_f64().unwrap() < 1e-3, "{here}");
+    assert_eq!(here["reached_text"], "<0.1%");
+    assert_eq!(here["mark"], if largest(&here) > SOLVED_PCT { "not_solved_yet" } else { "rare_line" }, "{here}");
+    spots().remove(&h);
+}
