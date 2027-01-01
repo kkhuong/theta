@@ -124,6 +124,7 @@ fn main() {
     }
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
     pool.install(|| {
+        let estimate = theta_postflop::multiway::solver::estimate(&cfg, &p.ranges, &p.payoff).unwrap();
         let t0 = Instant::now();
         let mut g = Game::new_with(cfg, &p.ranges, &p.payoff, Kind::Fast, 1 << 34, Some(compress)).unwrap();
         println!(
@@ -136,6 +137,7 @@ fn main() {
             g.memory_bytes >> 20,
             g.packed
         );
+        println!("estimate {:.4} CPU s per iteration", estimate.cpu_seconds_per_iteration);
         let mut times = vec![];
         for _ in 0..iters {
             let t0 = Instant::now();

@@ -142,8 +142,15 @@ pub const UNIT_SECONDS: f64 = 2.9e-9;
 /// The semi-separable and folded-traverser 3-player terminals (ICM, bounties) relative to the 2026-12-14 model:
 /// the new `semi` / `folded_showdown` kernels (2026-12-16) gained more than the chip-EV `fast` path.
 const SEMI_SCALE: f64 = 0.5;
-/// The 4-player chip-EV terminals (`showdown::four`) relative to the 2026-12-14 model, for the same reason.
-const FOUR_SCALE: f64 = 0.48;
+/// A 4-player terminal (`showdown/four.rs`), work units per hand of all players: where the traverser can win by his hand,
+/// and where his payoff is one number. These and the pairs below: fitted to rivers of 50 and 450 hands a player
+/// (results/four_way_2027-01-01).
+const FOUR_SHOWDOWN: f64 = 47.0;
+const FOUR_FLAT: f64 = 15.0;
+/// What the order of the opponents' hands adds under ICM and bounties (`showdown/ordered.rs`): per pair of a hand of the
+/// traverser and an opponent's, and per terminal.
+const FOUR_PAIR: f64 = 1.3;
+const FOUR_PAIRS_FIXED: f64 = 30_000.0;
 
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
 pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
@@ -249,13 +256,11 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
                             // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
                             nh[trav] * 150.0 + opp * 6.0
                         }
-                } else if n >= 4 && chip {
-                    // `showdown::four`: the 3-player fast path once per hand of the smallest opponent range (x3 classes).
-                    let nl = (0..n).filter(|&p| p != trav).map(|p| nh[p]).fold(f64::MAX, f64::min);
-                    // Calibrated on river_limp4 (measured 0.4x the plain count: zero reaches are skipped).
-                    FOUR_SCALE * 0.4 * nl * if t.active >= 2 { 3.0 } else { 1.0 } * (nh[trav] * 52.0 + opp * 3.0)
                 } else if n >= 4 {
-                    nh[trav] * hands.iter().enumerate().filter(|(p, _)| *p != trav).map(|(_, h)| h.len() as f64).product::<f64>() * 0.3
+                    let showdown = t.active >= 2;
+                    let order = !chip && showdown && (t.active >= 3 || folded[trav]);
+                    total * if showdown && !folded[trav] { FOUR_SHOWDOWN } else { FOUR_FLAT }
+                        + if order { FOUR_PAIR * nh[trav] * opp + FOUR_PAIRS_FIXED } else { 0.0 }
                 } else {
                     // `showdown::fast` (chip EV, 2 or 3 players). 0.38 x the 2026-12-14 morning model since
                     // the sparse card rows and the allocation-free walk (measured on turn_srp3 and the
@@ -1148,6 +1153,8 @@ fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool, st: &mut Store) -> u
             c.work = w;
             w
         }
+        // (A showdown counted for four players costs about three times one for three, a fold many times more.)
+        Node::Terminal(t) if hands.len() > 3 => all * if t.active >= 2 { 180 } else { 80 },
         Node::Terminal(t) => all * if t.active >= 3 { 60 } else { 10 },
     }
 }

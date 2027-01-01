@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use theta_postflop::cards::{combo_cards, parse_board};
 use theta_api::postflop::multiway::parse;
 use theta_postflop::multiway::payoff::code_of;
-use theta_postflop::multiway::showdown::{Kind, Terminal};
+use theta_postflop::multiway::showdown::{Kind, Route, Terminal};
 use theta_postflop::multiway::solver::{river_strengths, Game};
 use theta_postflop::multiway::tree::{EndKey, UNIT};
 
@@ -851,7 +851,7 @@ fn all_in_preflop_player() {
     assert!(total > 0.0 && total < 100.0, "{total}");
 }
 
-/// 4 players, chip EV with side pots: the conditioned fast path equals brute force at every terminal.
+/// 4 players, chip EV with side pots: the count by class equals brute force at every terminal of a tree.
 #[test]
 fn four_way_evaluator_matches_brute_force() {
     let args = json!({
@@ -890,11 +890,11 @@ fn four_way_evaluator_matches_brute_force() {
                 board: bm,
                 order: None,
             };
-            assert!(t.separable4());
+            assert!(matches!(t.route(Kind::Fast), Route::Four { .. }));
             let n = g.ctx.hands[trav].len();
             let (mut a, mut b) = (vec![0f32; n], vec![0f32; n]);
             t.brute(&mut a);
-            t.four(&mut b);
+            t.eval(Kind::Fast, &mut b);
             let scale = a.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
             for h in 0..n {
                 assert!((a[h] - b[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: four {} vs brute {}", b[h], a[h]);
@@ -913,7 +913,7 @@ fn evaluators_match_brute_force_with_rake() {
     check_evaluators(a, None);
 }
 
-/// Four players: the default dispatch (the conditioned fast path when the payoff is separable, else brute force)
+/// Four players: the default dispatch (by class, or by pairs where the order of the hands matters)
 /// equals brute force at every terminal, with rake and under ICM; the values add up to the pot (chip EV, no rake).
 #[test]
 fn four_way_dispatch_matches_brute_force_rake_and_icm() {
