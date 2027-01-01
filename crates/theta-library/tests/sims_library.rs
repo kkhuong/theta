@@ -396,7 +396,7 @@ fn index_entries_are_checked() {
     }
     let mut bad = theta_record("x", 25.0, "", "x.theta");
     bad["players"] = json!("8");
-    assert!(store::upsert(&lib, &bad).unwrap_err().contains("players: invalid type"));
+    assert!(store::upsert(&lib, &bad).unwrap_err().contains("players: \"8\" is no number: write 8"));
     let mut bad = theta_record("x", 25.0, "", "x.theta");
     bad["grid"]["actions"][1].as_object_mut().unwrap().remove("shares");
     assert!(store::upsert(&lib, &bad).unwrap_err().contains("missing field `shares`"));

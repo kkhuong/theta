@@ -38,7 +38,7 @@ fn a_comma_for_decimals_is_refused_with_how_to_write_it() {
             args[name] = json!("1,5");
             match theta_api::call(op.name, &args) {
                 Ok(_) => taken.push(format!("{} {name}", op.name)),
-                Err(e) if e.to_string().ends_with("with a point for decimals: 1.5") => {}
+                Err(e) if e.to_string().ends_with("\"1,5\" is no number: write 1.5, without quotes") => {}
                 // (A share, which says so in words of its own.)
                 Err(e) if name == "allin_commit" && e.contains("from 0 to 1") => {}
                 Err(e) => unsaid.push(format!("{} {name}: {e}", op.name)),

@@ -1,0 +1,6 @@
+$ theta histories hand.theta --hands 1,5
+exit: 2
+--- stdout
+
+--- stderr
+error: --hands <HANDS>: "1,5" is no number: write 1.5

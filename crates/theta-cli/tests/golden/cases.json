@@ -351,6 +351,32 @@
   ]
  },
  {
+  "name": "number_with_a_comma",
+  "args": [
+   "histories",
+   "hand.theta",
+   "--hands",
+   "1,5"
+  ]
+ },
+ {
+  "name": "number_with_thousands",
+  "args": [
+   "histories",
+   "hand.theta",
+   "--hands",
+   "1,000"
+  ]
+ },
+ {
+  "name": "number_with_letters",
+  "args": [
+   "nash",
+   "--stacks",
+   "10x,10"
+  ]
+ },
+ {
   "name": "range_bad",
   "args": [
    "range",

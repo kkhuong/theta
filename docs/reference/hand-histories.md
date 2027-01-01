@@ -168,7 +168,7 @@ shows for his cards, and the hands are written in PokerStars format (`nX`; `nY` 
 
 - Without `--out` the text is printed; with it a zip of `1.txt`, `2.txt`, .. is written, `--batch`
   hands per file, as HRC does (HRC's dialog: 100000 hands, 5000 per file).
-- Players are named after their positions between `--prefix` (HRC's default `HRC|`) and
+- Players are named after their positions between `--prefix` (nothing by default; HRC puts `HRC|`) and
   `--postfix`, and seat 1 is the first to act. `--format` is `tournament` or `cash`; the default
   is HRC's: cash for a raked chip-EV hand.
 - Pots, side pots, rake, uncalled bets, the showdown and bounty payments ("wins $7.50 for the
