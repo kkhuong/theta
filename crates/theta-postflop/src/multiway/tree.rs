@@ -527,28 +527,52 @@ impl ActionNode {
 /// The node at `line` (tokens joined by '-': `x`, `c`, `f`, `b<total>`, `/Kh` for a dealt card).
 pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, String> {
     let mut cur = node;
-    for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
+    for tok in tokens_of(line) {
+        let i = child_of(cur, tok, line, chip)?;
         cur = match cur {
-            Node::Action(a) => {
-                let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
-                })?;
-                &mut a.children[i]
-            }
-            Node::Chance(c) => {
-                let card = tok.trim_start_matches('/');
-                let i = match c.cards.iter().position(|&x| crate::cards::card_str(x) == card) {
-                    Some(i) => i,
-                    None => return Err(iso_error(c, card, line)),
-                };
-                &mut c.children[i]
-            }
-            Node::Terminal(_) => return Err(format!("line '{line}' goes past the end of the hand")),
+            Node::Action(a) => &mut a.children[i],
+            Node::Chance(c) => &mut c.children[i],
+            Node::Terminal(_) => unreachable!("child_of refuses the end of a hand"),
         };
     }
     match cur {
         Node::Action(a) => Ok(a),
         _ => Err(format!("line '{line}' is not a decision")),
+    }
+}
+
+/// The node a line leads to (a decision, a card to come or an end), or why there is none.
+pub fn find<'n>(node: &'n Node, line: &str, chip: i64) -> Result<&'n Node, String> {
+    let mut cur = node;
+    for tok in tokens_of(line) {
+        let i = child_of(cur, tok, line, chip)?;
+        cur = match cur {
+            Node::Action(a) => &a.children[i],
+            Node::Chance(c) => &c.children[i],
+            Node::Terminal(_) => unreachable!("child_of refuses the end of a hand"),
+        };
+    }
+    Ok(cur)
+}
+
+/// A line's actions and cards: "x-b264-/Ah".
+pub fn tokens_of(line: &str) -> impl Iterator<Item = &str> {
+    line.split('-').map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// Which child of a node an action or a card of `line` leads to.
+pub fn child_of(node: &Node, tok: &str, line: &str, chip: i64) -> Result<usize, String> {
+    match node {
+        Node::Action(a) => a
+            .actions
+            .iter()
+            .position(|x| x.token(chip) == tok)
+            .ok_or_else(|| format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))),
+        Node::Chance(c) => {
+            let card = tok.trim_start_matches('/');
+            c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or_else(|| iso_error(c, card, line))
+        }
+        Node::Terminal(_) => Err(format!("line '{line}' goes past the end of the hand")),
     }
 }
 
