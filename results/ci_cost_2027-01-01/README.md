@@ -34,6 +34,9 @@ ones: the recording was old.) Two weeks are short: that is what they did, not a 
 
 ## The proposal, best first
 
+Decided by the owner on 1 January 2027: 1 and 2, built the same day, with a guard: `scripts/ship.sh` refuses a version on which not everything the nightly has
+passed. The others are open.
+
 | | Step | Saves | What of the past it would have let through | Risk for a wrong number |
 |---|---|---|---|---|
 | 1 | x86-64-v3's tests only in the nightly. The same-bits check of 20 solves stays in every full run | 80 minutes of a full run and of main's push; **a full run from about 55 to about 45 minutes** | nothing | a fault in AVX2 code that the 20 solves do not show is seen up to a day later |

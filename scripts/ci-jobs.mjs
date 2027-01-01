@@ -4,6 +4,8 @@
 //   node scripts/ci-jobs.mjs            the table; exit 1 where a kind's jobs are not the ones EXPECTED says (CI's lint job runs it)
 //   node scripts/ci-jobs.mjs --passed   on main's push (job `landed`): the job groups that passed on this very commit in its train's run, as the
 //                                       output `passed`: main's push need not repeat them. On any doubt none
+//   node scripts/ci-jobs.mjs --release TREE   before a release (scripts/ship.sh): exit 1 unless everything the nightly runs passed in one run on theta/ as
+//                                       it is in git's TREE
 //   node scripts/ci-jobs.mjs --room     on main's push: waits while a train runs, at most an hour
 //
 // A job whose `needs` did not run is not modelled: its own condition says `!cancelled()` or `always()` where that matters.
@@ -104,16 +106,35 @@ function partsOf(matrix) {
   }));
 }
 
-/** The groups of main's push that passed, by the jobs [{ name, conclusion }] of a run on the same commit: every job main would start is there and
- *  succeeded. Of a workflow of its own (`uses`): all that ran of it, and the self-test sees that main would start no other. */
-function passed(ran) {
-  const main = KINDS['main push'], by = new Map(ran.map((j) => [j.name, j.conclusion]));
-  return Object.keys(jobs).filter((id) => {
-    if (!jobs[id].if.includes(`',${id},'`) || !evaluate(jobs[id].if, main)) return false;
-    if (!jobs[id].uses) return names(jobs[id], main).every((n) => by.get(n) === 'success');
-    const its = ran.filter((j) => j.name.startsWith(`${id} / `)).map((j) => j.conclusion);
-    return its.includes('success') && its.every((c) => c === 'success' || c === 'skipped');
-  });
+/** Whether a group passed, by the jobs [{ name, conclusion }] of a run: every job that this kind of run would start of it is there and succeeded. Of
+ *  a workflow of its own (`uses`): all that ran of it. */
+function groupPassed(id, ran, kind) {
+  const by = new Map(ran.map((j) => [j.name, j.conclusion]));
+  if (!jobs[id].uses) return names(jobs[id], kind).every((n) => by.get(n) === 'success');
+  const its = ran.filter((j) => j.name.startsWith(`${id} / `)).map((j) => j.conclusion);
+  return its.includes('success') && its.every((c) => c === 'success' || c === 'skipped');
+}
+
+/** The groups of main's push that passed in a run on the same commit. (The self-test sees that main would start no other job of a workflow.) */
+const passed = (ran) => Object.keys(jobs).filter((id) => jobs[id].if.includes(`',${id},'`) && evaluate(jobs[id].if, KINDS['main push']) && groupPassed(id, ran, KINDS['main push']));
+
+/** Why theta/ as it is in TREE may not be released yet; '' where one run passed on it with everything the nightly has. By the tree, not the commit:
+ *  the public repository has other commits than this one. */
+async function notReady(api, tree) {
+  // (main-report only sums up, and a run on demand has none.)
+  const nightly = Object.keys(jobs).filter((id) => id !== 'main-report' && evaluate(jobs[id].if, KINDS.nightly)), trees = {}, tried = [];
+  for (const event of ['schedule', 'workflow_dispatch']) {
+    const { workflow_runs: runs } = await api(`actions/workflows/ci.yml/runs?event=${event}&status=completed&per_page=20`);
+    for (const run of runs) {
+      trees[run.head_sha] ??= (await api(`git/commits/${run.head_sha}`)).tree.sha;
+      if (trees[run.head_sha] !== tree) continue;
+      const { total_count: count, jobs: ran } = await api(`actions/runs/${run.id}/jobs?per_page=100`);
+      const missing = nightly.filter((id) => !groupPassed(id, ran, KINDS.nightly));
+      if (count === ran.length && !missing.length) return '';
+      tried.push(`${run.html_url}: ${missing.join(' ') || 'more than 100 jobs, not read'}`);
+    }
+  }
+  return tried.length ? `not everything passed on this version:\n  ${tried.join('\n  ')}` : 'no finished run on this version has everything the nightly has';
 }
 
 const TRAIN = /^ci\/(train|full)-/;
@@ -148,13 +169,21 @@ async function room(api, minute) {
 }
 
 const mode = process.argv[2];
+const { GITHUB_API_URL = 'https://api.github.com', GITHUB_REPOSITORY = 'kkhuong/theta', GITHUB_SHA, GITHUB_OUTPUT, BEFORE, GH_TOKEN } = process.env;
+/** GitHub's answer on a path of the repository. (Without a token, as on the releaser's computer: what is public, 60 questions an hour.) */
+async function api(what) {
+  const headers = { accept: 'application/vnd.github+json', ...(GH_TOKEN && { authorization: `Bearer ${GH_TOKEN}` }) };
+  const got = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${what}`, { headers, signal: AbortSignal.timeout(30_000) });
+  if (!got.ok) throw new Error(`${what}: ${got.status}`);
+  return got.json();
+}
+if (mode === '--release') {
+  // (No answer is no: a release is never so urgent.)
+  const why = await notReady(api, process.argv[3]).catch((e) => `GitHub did not say: ${e.message}`);
+  if (why) console.error(`No release: ${why}\nStart one: https://github.com/${GITHUB_REPOSITORY}/actions/workflows/ci.yml, "Run workflow" on main`);
+  process.exit(why ? 1 : 0);
+}
 if (mode === '--passed' || mode === '--room') {
-  const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_OUTPUT, BEFORE, GH_TOKEN } = process.env;
-  const api = async (what) => {
-    const got = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${what}`, { headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(30_000) });
-    if (!got.ok) throw new Error(`${what}: ${got.status}`);
-    return got.json();
-  };
   // (An answer that does not come or has another shape: nothing passed, no wait. Main then tests everything, at once.)
   try {
     if (mode === '--room') console.log(await room(api, () => new Promise((done) => { setTimeout(done, 60_000); })));
@@ -200,6 +229,13 @@ const answers = ({ files = [{ filename: 'crates/a/src/lib.rs' }, { filename: 'Ca
 for (const [what, given, want] of [['the same commit', {}, list(AFTER_FULL)], ['another commit', { run: { head_sha: 'T' } }, []], ['a run that is not over', { run: { status: 'in_progress' } }, []],
   ['a branch that is no train', { run: { head_branch: 'ci/x' } }, []], ['jobs on another page', { count: 101 }, []], ['new dependencies', { files: [{ filename: 'crates/x/Cargo.lock', patch: '-checksum = "1"\n+checksum = "2"' }] }, []], ['a lock file too long to show', { files: [{ filename: 'Cargo.lock' }] }, []],
   ['a new compiler', { files: [{ filename: 'rust-toolchain.toml' }] }, []], ['main set back', { status: 'diverged' }, []]]) check(what, sorted(await landed(answers(given), 'S', 'R')), want);
+// Before a release: everything the nightly has, in one run, on this very tree.
+const night = of('nightly'), ready = (ran, { tree = 'T', count = ran.length } = {}) => notReady(async (what) => (what.startsWith('git/commits/') ? { tree: { sha: tree } }
+  : what.includes('/jobs?') ? { total_count: count, jobs: ran } : { workflow_runs: what.includes('event=schedule') ? [{ id: 1, head_sha: 'S', html_url: 'a run' }] : [] }), 'T');
+for (const [what, got, want] of [['all of the nightly passed', ready(night), true], ['a run on demand, which has no main-report', ready(night.filter((j) => j.name !== 'main-report')), true], ['another version', ready(night, { tree: 'U' }), false],
+  ['a full run is not enough', ready(full), false], ['more jobs than were read', ready(night, { count: 101 }), false],
+  ...['x86-64-v3 windows-2025 2/2', 'test linux-aarch64 1/2', 'gpu / gpu cubecl linux-lavapipe (suites)', 'unsafe-checks ubuntu-24.04'].map((name) => [`${name} failed`, ready(night.map((j) => (j.name === name ? { name, conclusion: 'failure' } : j))), false])])
+  check(`release: ${what}`, (await got) === '', want);
 for (const [what, parts, want] of [['all there', ['1/2', '2/2'], 2], ['one missing', ['1/3', '3/3'], null], ['the last missing', ['1/3', '2/3'], null], ['one twice', ['1/2', '1/2'], null]]) {
   let got = null;
   try { got = partsOf(parts.map((part) => ({ system: 'a', part }))).a; } catch { /* as it should, where null is wanted */ }
