@@ -98,7 +98,7 @@ Found by the second reading, of the methods.
 | # | Job | Places | Stays | Size | Whose |
 |---|---|---|---|---|---|
 | B45 | A 16-bit row: numbers packed with one scale, and unpacked | postflop/tree.rs `Packed` (store, store_regrets, store_strat, load_*) and multiway/tree.rs `Packed` (store_with, regrets, strat, *_buf); `NodeLock` and `Lock` with `play_locked` and `apply_lock` | one file `packed_rows.rs` for both solvers; the 8-bit river rows stay beside it. A hot loop: measured before | 120 | error, limits; answer, exact; agent-skill, better, size, 3way |
-| B46 | Does a river fit in the phased walk; the check of suit twins | `fits` in postflop/river.rs:33 and multiway/river.rs:32; `verify_twins` with its `deals` in measure.rs:31 and multiway/twins.rs:62 | river.rs `fits` over a small trait of both trees' nodes; twins.rs | 40 | `fits` free; twins error |
+| B46 | Does a river fit in the phased walk; the check of suit twins | `fits` of both river.rs done; `verify_twins` with its `deals` in measure.rs:31 and multiway/twins.rs:62 | kernel.rs `in_phase_rows`; twins.rs | 40 | `fits` done; twins error |
 | B47 | Visiting every decision of a tree by hand | about 45 inner functions `walk`, `go`, `rec`, `find` in postflop (11 in solver.rs, 5 in locks.rs, 5 in variants.rs, 4 in save.rs); pio has its own | tree.rs `each_decision`, `each_decision_mut` and `any_decision`; walks that carry a path or a board keep their own | 250 | locks.rs, variants.rs free; the rest error, answer, exact, size |
 | B48 | Double-float sums (two f32 for one number) | preflop/nash_gpu.rs `df`, postflop/gpu_df_cube.rs, preflop/fgs/gpu/cubecl_backend.rs `quick`, `add`, `mul`; in Metal gpu_df.metal and nash3.metal | the plain sum and product once per language (Rust, CubeCL, Metal). The adds are NOT the same (nash_gpu's is the accurate one): name them `add_accurate` and `add_fast` first, change no bits | 60 | gpu_df_* free; hrc, error |
 | B49 | The preflop engines' device: class, refusal, decision, `use_gpu`, the answer's `run` block | mc_gpu.rs:534 to :680 with mc/gpu.rs, nash_gpu.rs:464 to :620 with nash/gpu.rs, fgs/gpu.rs:288, :447 to :520, :600 | one `EngineDevice` in runtime/device.rs; each engine gives its path, its refusals and its counts | 150 | hrc, error |
@@ -120,7 +120,7 @@ The crate answers as Pio does, command by command, and was checked against Pio a
 
 | # | Job | Places | Stays | Size |
 |---|---|---|---|---|
-| P1 | The walk of an algorithm | walk/original_pio.rs:917, pio_cfr.rs:636, v4_small.rs:670, v4_large.rs:517: folds, showdowns, deals and the own-player part are alike, the update of a decision is not | one walk that takes the update as an argument; speed measured before | 350 |
+| P1 | The walk of an algorithm | was written four times: original_pio.rs, pio_cfr.rs, v4_small.rs, v4_large.rs | walk/pass.rs: `walk` over an `Algorithm` (how it plays and learns at a decision) for three of them; v4_large carries the matchups too and shares `Pass` (the end of a hand, the dealt cards), `each_action`, `value_of`. pio_cfr and original_pio now use all cores below a decision as well | 700, done |
 | P2 | One player's range at a path | session.rs:9605 `path_range` is `path_reaches` (:9678) for one player, 70 lines; `partial_target` (:10162) is `node_reach` (:10201) with the indices of the path | `path_reaches`, `node_reach` | 110 |
 | P3 | From a path to a node | session.rs `walk_node`, `locate_node`, `locate_node_mut`, `save_path_node`, `card_probs_node`, `node_slots`, `dealt_indices`, `node_at`, `node_at_mut`; walk/mod.rs `node_steps`, `node_steps_mut` | path to indices once, indices to node once (and its `mut`); each command keeps its own error text | 120 |
 | P4 | The same questions at the start of a command: is there a tree, is it solving, which player, which path | the top of about 60 commands in session.rs (`calc_ev`, `calc_ev_pp`, `calc_mes`, `lock_node`, `lock_line`, `zstd_node`, ..) | `idle_game` (it exists, few use it) and a `player_and_path`; the ORDER of the refusals is Pio's and differs: only commands with the same order share | 300 |
@@ -128,7 +128,7 @@ The crate answers as Pio does, command by command, and was checked against Pio a
 | P6 | A combo's class in Pio's order | `pio_class` and its table were in preflop.rs and pf_tables.rs | preflop.rs | 35, done |
 | P7 | The strategy printed by class, per algorithm | `append_v4l_strats`, `append_v4_strats`, `append_fresh_strats`, `append_check_strats` (session.rs:7406 to :7682) | one, with the lanes as an argument | 90 |
 | P8 | Per algorithm: the count of differing lanes, loaded rows, equal strategies, the river mask, played rows, the quotient of a line | were four or five of each in walk/ | walk/rows.rs: `Lanes`, `HeldLanes`, `each_decision`, `play_equally`, `played_rows`, `rows_by_lane`. The five `*_line_quotient` are gone: only their tests called them since `calc_line_freq` was mended (audit-pio bug 7) | 1,300, done |
-| P9 | `rebuild_tree` and its estimate; `v4l_update` with its `_wide` and `_over`; `v4_small_run_at` and `v4_large_run_at` | session.rs:4680 and :4721; v4_large.rs:830, :991, :1284; walk/mod.rs:131 and :178 | the estimate is the first half of the rebuild; for the updates only the frame around the arithmetic, whose order of operations is Pio's | 130 |
+| P9 | `rebuild_tree` and its estimate; `v4l_update` with its `_wide` and `_over` | session.rs:4680 and :4721; v4_large.rs; (the iterations of walk/mod.rs: one `both_learn`, done) | the estimate is the first half of the rebuild; for the updates only the frame around the arithmetic, whose order of operations is Pio's | 90 |
 
 ## C. Two on purpose
 
@@ -143,4 +143,4 @@ compares it with its twin; they are in the counts (`copied` in `scripts/repeats_
 2. B4 before the format is frozen: done.
 3. A2, A4, A7 and A8 with or right after theta-fixes-app; B3 inside theta-size-models, before it lands.
 4. B1 and B2 when both HRC branches have landed.
-5. A14 and A13 with or right after theta-error-type; until then P1, P6, P8, the walks of P9 and B46's `fits` are free.
+5. Free, in no open branch: what is left of P9, and P2 to P5 and P7 where session.rs is free again.

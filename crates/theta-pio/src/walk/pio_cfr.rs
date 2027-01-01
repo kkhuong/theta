@@ -323,207 +323,32 @@ pub(crate) fn pio_cfr_hand(
 /// values. One action is a pass-through. A locked node is played and not updated (the reading of Pio
 /// this was ported from updated it, so a nodelock drifted to the unlocked answer: audit 2026-12-22), and so
 /// is a hand under a combo lock (`ActionNode::frozen`), beside hands that learn.
-// The arguments are separate inputs of one routine; a struct would only rename them.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn pio_cfr_walk(
-    g: &Tables,
-    node: &mut Node,
-    dead: &DeadActions,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    t: u32,
-    rake: Rake,
-    par: bool,
-    small: bool,
-    iso: bool,
-) -> Vec<f64> {
-    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        return vec![0.0; g.hands[trav].len()];
+pub(crate) struct PioCfrAt {
+    pub t: u32,
+    pub small: bool,
+}
+
+impl Algorithm for PioCfrAt {
+    const INCENTIVES_BEFORE_SUITS: bool = true;
+    const LOCKED_SHOWS_DEAD_AS_0: bool = false;
+
+    fn strategy(&self, _pass: &Pass, a: &mut ActionNode, n: usize, _learns: bool) -> Vec<f32> {
+        played_rows(&a.strat_sum, a.actions.len(), n, self.small)
     }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            fold_values(g, trav, reach_o, u)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => showdown_values(
-            g,
-            table,
-            trav,
-            reach_o,
-            *pot - rake.taken(*pot, *invested),
-            invested[trav],
-        ),
-        Node::Chance(ch) => {
-            let w = ch.weight;
-            let cards = ch.cards.clone();
-            let n = g.hands[trav].len();
-            let child_par = par && ch.board.len() == 3;
-            let one = |(child, &c): (&mut Node, &Card)| {
-                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                let mut v = pio_cfr_walk(
-                    g, child, dead, trav, &rt, &ro, t, rake, child_par, small, iso,
-                );
-                for &h in &g.card_hands[trav][c as usize] {
-                    v[h as usize] = 0.0;
-                }
-                v
-            };
-            let sum = if par {
-                ch.children_mut()
-                    .par_iter_mut()
-                    .zip(cards.par_iter())
-                    .map(one)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .fold(vec![0.0; n], add)
-            } else {
-                ch.children_mut()
-                    .iter_mut()
-                    .zip(cards.iter())
-                    .map(one)
-                    .fold(vec![0.0; n], add)
-            };
-            sum.into_iter().map(|x| x * w).collect()
-        }
-        Node::Action(a) => {
-            let n_act = a.actions.len();
-            if n_act <= 1 {
-                if n_act == 0 {
-                    return vec![0.0; g.hands[trav].len()];
-                }
-                return pio_cfr_walk(
-                    g,
-                    &mut a.children[0],
-                    dead,
-                    trav,
-                    reach_t,
-                    reach_o,
-                    t,
-                    rake,
-                    par,
-                    small,
-                    iso,
-                );
+
+    fn learn(&self, pass: &Pass, a: &mut ActionNode, actions: &[Vec<f64>], value: &[f64], matchups: &[f64]) {
+        let hands = &pass.g.hands[a.player];
+        let (n_act, n) = (actions.len(), hands.len());
+        let (pot, width) = (a.pot as f32, hand_width(&a.board) as usize);
+        let (mut old, mut regrets) = (vec![0.0f32; n_act], vec![0.0f32; n_act]);
+        learn_by_hand(a, actions, n, |a, h, values, new| {
+            old.iter_mut().enumerate().for_each(|(i, x)| *x = a.regrets[i * n + h]);
+            let newton = pio_cfr_newton_lane(width, combo_index(hands[h].0, hands[h].1));
+            pio_cfr_hand(&old, values, value[h] as f32, self.t, pot, matchups[h] as f32, newton, &mut regrets, new);
+            if self.small {
+                quantize_pio_cfr_small(new);
             }
-            let p = a.player;
-            let n = g.hands[p].len();
-            let dmask = dead_mask(dead, a.id, n_act);
-            let mut strat = played_rows(&a.strat_sum, n_act, n, small);
-            if let Some(m) = dmask {
-                mask_dead_rows(&mut strat, m, n);
-            }
-            if p == trav {
-                let mut vals: Vec<Vec<f64>> = a
-                    .children
-                    .iter_mut()
-                    .map(|child| {
-                        pio_cfr_walk(
-                            g, child, dead, trav, reach_t, reach_o, t, rake, par, small, iso,
-                        )
-                    })
-                    .collect();
-                let mut mass = fold_values(g, trav, reach_o, 1.0);
-                // Every child is called with the same arg2. A fold writes
-                // matchup(arg4) there. An opponent decision adds each visited
-                // line's matchup back, and the played weights sum to 1, so
-                // the buffer is that same matchup on a check node too. The
-                // add is incentive[a] * matchup, in f32, before the regret
-                // update.
-                if let Some(inc) = a.incentives().filter(|v| v.len() == n_act) {
-                    for (i, va) in vals.iter_mut().enumerate() {
-                        let b = inc[i];
-                        if b == 0.0 {
-                            continue;
-                        }
-                        for h in 0..n {
-                            let lane = (va[h] as f32) + b * (mass[h] as f32);
-                            va[h] = f64::from(lane);
-                        }
-                    }
-                }
-                // Street 3 or 4, after the incentive add and before the regret
-                // update. Each child-value row and the matchup become the
-                // suit-class mean. A rainbow board has no table.
-                average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
-                let mut v = vec![0.0f64; n];
-                for (i, va) in vals.iter().enumerate() {
-                    for h in 0..n {
-                        v[h] += f64::from(strat[i * n + h]) * va[h];
-                    }
-                }
-                if a.locked {
-                    return v;
-                }
-                if let Some(m) = dmask {
-                    penalise_dead(&mut vals, m);
-                }
-                let pot = a.pot as f32;
-                let width = hand_width(&a.board) as usize;
-                let mut old = vec![0.0f32; n_act];
-                let mut av = vec![0.0f32; n_act];
-                let mut rr = vec![0.0f32; n_act];
-                let mut ss = vec![0.0f32; n_act];
-                let held = a.frozen().map(<[bool]>::to_vec);
-                for h in 0..n {
-                    if held.as_ref().is_some_and(|f| f[h]) {
-                        continue;
-                    }
-                    for i in 0..n_act {
-                        old[i] = a.regrets[i * n + h];
-                        av[i] = vals[i][h] as f32;
-                    }
-                    let (c1, c2) = g.hands[p][h];
-                    let newton = pio_cfr_newton_lane(width, combo_index(c1, c2));
-                    pio_cfr_hand(
-                        &old,
-                        &av,
-                        v[h] as f32,
-                        t,
-                        pot,
-                        mass[h] as f32,
-                        newton,
-                        &mut rr,
-                        &mut ss,
-                    );
-                    if small {
-                        quantize_pio_cfr_small(&mut ss);
-                    }
-                    for i in 0..n_act {
-                        a.regrets[i * n + h] = rr[i];
-                        a.strat_sum[i * n + h] = ss[i];
-                    }
-                }
-                if let Some(m) = dmask {
-                    mask_dead_strategy(a, m, n);
-                }
-                v
-            } else {
-                let nt = g.hands[trav].len();
-                a.children
-                    .iter_mut()
-                    .enumerate()
-                    .map(|(i, child)| {
-                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                        pio_cfr_walk(g, child, dead, trav, reach_t, &r, t, rake, par, small, iso)
-                    })
-                    .fold(vec![0.0; nt], add)
-            }
-        }
+            regrets.iter().enumerate().for_each(|(i, &x)| a.regrets[i * n + h] = x);
+        });
     }
 }

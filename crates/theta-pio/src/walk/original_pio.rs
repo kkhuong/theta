@@ -598,205 +598,31 @@ pub(crate) fn original_pio_hand(
 /// `original_pio` walk. A locked node and a hand under a combo lock (`ActionNode::frozen`) are played and
 /// not updated, as in `pio_cfr_walk`. (Until 2026-12-26 this walk updated both: a nodelock drifted to the
 /// unlocked answer.)
-// The arguments are separate inputs of one routine; a struct would only rename them.
-#[allow(clippy::too_many_arguments)]
-// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
-#[allow(clippy::needless_range_loop)]
-pub(crate) fn original_pio_walk(
-    g: &Tables,
-    node: &mut Node,
-    dead: &DeadActions,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    step: f32,
-    rake: Rake,
-    par: bool,
-    small: bool,
-    iso: bool,
-) -> Vec<f64> {
-    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        return vec![0.0; g.hands[trav].len()];
+pub(crate) struct OriginalPioAt {
+    pub step: f32,
+    pub small: bool,
+}
+
+impl Algorithm for OriginalPioAt {
+    const INCENTIVES_BEFORE_SUITS: bool = true;
+    const LOCKED_SHOWS_DEAD_AS_0: bool = false;
+
+    fn strategy(&self, _pass: &Pass, a: &mut ActionNode, n: usize, learns: bool) -> Vec<f32> {
+        played_rows(&a.strat_sum, a.actions.len(), n, learns)
     }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            fold_values(g, trav, reach_o, u)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => showdown_values(
-            g,
-            table,
-            trav,
-            reach_o,
-            *pot - rake.taken(*pot, *invested),
-            invested[trav],
-        ),
-        Node::Chance(ch) => {
-            let w = ch.weight;
-            let cards = ch.cards.clone();
-            let n = g.hands[trav].len();
-            let child_par = par && ch.board.len() == 3;
-            let one = |(child, &c): (&mut Node, &Card)| {
-                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                let mut v = original_pio_walk(
-                    g, child, dead, trav, &rt, &ro, step, rake, child_par, small, iso,
-                );
-                for &h in &g.card_hands[trav][c as usize] {
-                    v[h as usize] = 0.0;
-                }
-                v
-            };
-            let sum = if par {
-                ch.children_mut()
-                    .par_iter_mut()
-                    .zip(cards.par_iter())
-                    .map(one)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .fold(vec![0.0; n], add)
-            } else {
-                ch.children_mut()
-                    .iter_mut()
-                    .zip(cards.iter())
-                    .map(one)
-                    .fold(vec![0.0; n], add)
-            };
-            sum.into_iter().map(|x| x * w).collect()
-        }
-        Node::Action(a) => {
-            let n_act = a.actions.len();
-            if n_act <= 1 {
-                if n_act == 0 {
-                    return vec![0.0; g.hands[trav].len()];
-                }
-                return original_pio_walk(
-                    g,
-                    &mut a.children[0],
-                    dead,
-                    trav,
-                    reach_t,
-                    reach_o,
-                    step,
-                    rake,
-                    par,
-                    small,
-                    iso,
-                );
+
+    fn learn(&self, pass: &Pass, a: &mut ActionNode, actions: &[Vec<f64>], _value: &[f64], matchups: &[f64]) {
+        let hands = &pass.g.hands[a.player];
+        let n = hands.len();
+        let scale = original_pio_scale(self.step, a.board.len(), original_pio_den(a.pot, &a.children[0]));
+        let width = hand_width(&a.board) as usize;
+        let mut old = vec![0.0f32; actions.len()];
+        learn_by_hand(a, actions, n, |a, h, values, new| {
+            old.iter_mut().enumerate().for_each(|(i, x)| *x = a.strat_sum[i * n + h]);
+            original_pio_hand(&old, values, matchups[h] as f32, scale, width, combo_index(hands[h].0, hands[h].1), new);
+            if self.small {
+                quantize_original_pio_small(new);
             }
-            let p = a.player;
-            let n = g.hands[p].len();
-            if p == trav {
-                let dmask = dead_mask(dead, a.id, n_act);
-                let mut strat = played_rows(&a.strat_sum, n_act, n, true);
-                if let Some(m) = dmask {
-                    mask_dead_rows(&mut strat, m, n);
-                }
-                let mut vals: Vec<Vec<f64>> = a
-                    .children
-                    .iter_mut()
-                    .map(|child| {
-                        original_pio_walk(
-                            g, child, dead, trav, reach_t, reach_o, step, rake, par, small, iso,
-                        )
-                    })
-                    .collect();
-                let mut mass = fold_values(g, trav, reach_o, 1.0);
-                // Same buffer as `pio_cfr`: a check child leaves the sum of
-                // the line matchups, and the played weights sum to 1, so
-                // that sum is matchup(arg4). The add runs before the blend.
-                if let Some(inc) = a.incentives().filter(|v| v.len() == n_act) {
-                    for (i, va) in vals.iter_mut().enumerate() {
-                        let b = inc[i];
-                        if b == 0.0 {
-                            continue;
-                        }
-                        for h in 0..n {
-                            let lane = (va[h] as f32) + b * (mass[h] as f32);
-                            va[h] = f64::from(lane);
-                        }
-                    }
-                }
-                average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
-                let mut v = vec![0.0f64; n];
-                for (i, va) in vals.iter().enumerate() {
-                    for h in 0..n {
-                        v[h] += f64::from(strat[i * n + h]) * va[h];
-                    }
-                }
-                if a.locked {
-                    return v;
-                }
-                if let Some(m) = dmask {
-                    penalise_dead(&mut vals, m);
-                }
-                let den = original_pio_den(a.pot, &a.children[0]);
-                let scale = original_pio_scale(step, a.board.len(), den);
-                let width = hand_width(&a.board) as usize;
-                let mut old = vec![0.0f32; n_act];
-                let mut av = vec![0.0f32; n_act];
-                let mut ss = vec![0.0f32; n_act];
-                let held = a.frozen().map(<[bool]>::to_vec);
-                for h in 0..n {
-                    if held.as_ref().is_some_and(|f| f[h]) {
-                        continue;
-                    }
-                    for i in 0..n_act {
-                        old[i] = a.strat_sum[i * n + h];
-                        av[i] = vals[i][h] as f32;
-                    }
-                    let (c1, c2) = g.hands[p][h];
-                    original_pio_hand(
-                        &old,
-                        &av,
-                        mass[h] as f32,
-                        scale,
-                        width,
-                        combo_index(c1, c2),
-                        &mut ss,
-                    );
-                    if small {
-                        quantize_original_pio_small(&mut ss);
-                    }
-                    for i in 0..n_act {
-                        a.strat_sum[i * n + h] = ss[i];
-                    }
-                }
-                if let Some(m) = dmask {
-                    mask_dead_strategy(a, m, n);
-                }
-                v
-            } else {
-                let mut strat = played_rows(&a.strat_sum, n_act, n, false);
-                if let Some(m) = dead_mask(dead, a.id, n_act) {
-                    mask_dead_rows(&mut strat, m, n);
-                }
-                let nt = g.hands[trav].len();
-                a.children
-                    .iter_mut()
-                    .enumerate()
-                    .map(|(i, child)| {
-                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                        original_pio_walk(
-                            g, child, dead, trav, reach_t, &r, step, rake, par, small, iso,
-                        )
-                    })
-                    .fold(vec![0.0; nt], add)
-            }
-        }
+        });
     }
 }

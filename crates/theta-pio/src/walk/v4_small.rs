@@ -333,156 +333,28 @@ pub(crate) fn v4_equal_action(
 /// runouts and multiplies by `1 / (48 - board_len)`. That is the type-2 scale
 /// at `0x14032364c` when the street byte is the number of cards already dealt
 /// (a flop chance node is street 3).
-// The arguments are separate inputs of one routine; a struct would only rename them.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn v4_walk(
-    g: &Tables,
-    node: &mut Node,
-    pio: &PioNodes,
-    dead: &DeadActions,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    t: f32,
-    rake: Rake,
-    iso: bool,
-) -> Vec<f64> {
-    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        return vec![0.0; g.hands[trav].len()];
+pub(crate) struct V4SmallAt(pub f32);
+
+impl Algorithm for V4SmallAt {
+    const INCENTIVES_BEFORE_SUITS: bool = false;
+    const LOCKED_SHOWS_DEAD_AS_0: bool = true;
+
+    fn strategy(&self, pass: &Pass, a: &mut ActionNode, n: usize, _learns: bool) -> Vec<f32> {
+        let (hands, n_act) = (&pass.g.hands[a.player], a.actions.len());
+        let mut slot = pass.pio.slot(a.id);
+        if n_act <= 16 && slot.as_ref().is_none_or(|p| p.v4.is_none()) {
+            slot.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
+            v4_play_held_rows(a, &mut slot, hands);
+        }
+        v4_strategy(&slot, n_act, n)
     }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            fold_values(g, trav, reach_o, u)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => showdown_values(
-            g,
-            table,
-            trav,
-            reach_o,
-            *pot - rake.taken(*pot, *invested),
-            invested[trav],
-        ),
-        Node::Chance(ch) => {
-            let w = ch.weight;
-            let cards = ch.cards.clone();
-            let n = g.hands[trav].len();
-            // Runouts on all cores; summed afterwards in card order, so the result is the
-            // same bits as the one-thread walk.
-            let parts: Vec<Vec<f64>> = ch
-                .children_mut()
-                .par_iter_mut()
-                .zip(cards.par_iter())
-                .map(|(child, &c)| {
-                    let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                    let mut v = v4_walk(g, child, pio, dead, trav, &rt, &ro, t, rake, iso);
-                    for &h in &g.card_hands[trav][c as usize] {
-                        v[h as usize] = 0.0;
-                    }
-                    v
-                })
-                .collect();
-            let sum = parts.into_iter().fold(vec![0.0; n], add);
-            sum.into_iter().map(|x| x * w).collect()
-        }
-        Node::Action(a) => {
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
-            if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) && (2..=16).contains(&n_act) {
-                a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-                v4_play_held_rows(a, a_pio, &g.hands[p]);
-            }
-            let dmask = dead_mask(dead, a.id, n_act);
-            let mut strat = v4_strategy(a_pio, n_act, n);
-            if let Some(m) = dmask {
-                mask_dead_rows(&mut strat, m, n);
-            }
-            // Children before the river on all cores; every result is combined in child order
-            // afterwards, so the bits are those of the one-thread walk.
-            let par = a.board.len() < 5 && n_act > 1;
-            if p == trav {
-                let one = |child: &mut Node| {
-                    v4_walk(g, child, pio, dead, trav, reach_t, reach_o, t, rake, iso)
-                };
-                let mut vals: Vec<Vec<f64>> = if par {
-                    a.children.par_iter_mut().map(one).collect()
-                } else {
-                    a.children.iter_mut().map(one).collect()
-                };
-                // Kind 4 averages the child planes and the matchup when the
-                // type-4 root stored flag bit `0x20` and the street is 3 or
-                // 4. `A <= 1` skips that block. The average is before the
-                // strategy store.
-                let mass = if n_act > 1 {
-                    let mut mass = fold_values(g, p, reach_o, 1.0);
-                    // Suit class average runs before `0x14031b5a0`. The incentive
-                    // add is inside that body: f32 `child + matchup * incentive`.
-                    average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
-                    if let Some(inc) = a.incentives().filter(|v| v.len() == n_act) {
-                        for (i, va) in vals.iter_mut().enumerate() {
-                            let b = inc[i];
-                            if b == 0.0 {
-                                continue;
-                            }
-                            for h in 0..n {
-                                let lane = (va[h] as f32) + b * (mass[h] as f32);
-                                va[h] = f64::from(lane);
-                            }
-                        }
-                    }
-                    mass
-                } else {
-                    Vec::new()
-                };
-                let mut v = vec![0.0f64; n];
-                for (i, va) in vals.iter().enumerate() {
-                    for h in 0..n {
-                        v[h] += f64::from(strat[i * n + h]) * va[h];
-                    }
-                }
-                if let Some(m) = dmask {
-                    penalise_dead(&mut vals, m);
-                }
-                if !a.locked && n_act == 2 {
-                    v4_update(a, a_pio, &vals, g, &mass, t);
-                } else if !a.locked && (3..=16).contains(&n_act) {
-                    v4_update_wide(a, a_pio, &vals, g, &mass, t, n_act);
-                }
-                if let Some(m) = dmask {
-                    mask_dead_strategy(a, m, n);
-                }
-                v
-            } else {
-                let nt = g.hands[trav].len();
-                let one = |(i, child): (usize, &mut Node)| {
-                    let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                    v4_walk(g, child, pio, dead, trav, reach_t, &r, t, rake, iso)
-                };
-                let parts: Vec<Vec<f64>> = if par {
-                    a.children.par_iter_mut().enumerate().map(one).collect()
-                } else {
-                    a.children.iter_mut().enumerate().map(one).collect()
-                };
-                parts.into_iter().fold(vec![0.0; nt], add)
-            }
+
+    fn learn(&self, pass: &Pass, a: &mut ActionNode, actions: &[Vec<f64>], _value: &[f64], matchups: &[f64]) {
+        let mut slot = pass.pio.slot(a.id);
+        match actions.len() {
+            2 => v4_update(a, &mut slot, actions, pass.g, matchups, self.0),
+            n_act @ 3..=16 => v4_update_wide(a, &mut slot, actions, pass.g, matchups, self.0, n_act),
+            _ => {}
         }
     }
 }
@@ -491,10 +363,24 @@ pub(crate) fn v4_walk(
 #[allow(clippy::needless_range_loop)]
 pub(crate) fn v4_strategy(a_pio: &PioSlot, n_act: usize, n: usize) -> Vec<f32> {
     let mut s = vec![1.0 / n_act as f32; n_act * n];
-    if let Some(v4) = a_pio.as_ref().and_then(|p| p.v4.as_ref()).filter(|v4| v4.has_front(n_act, n)) {
+    let Some(v4) = a_pio.as_ref().and_then(|p| p.v4.as_ref()).filter(|v4| v4.has_front(n_act, n)) else {
+        return s;
+    };
+    // (`V4Small::front` for every hand, with its buffers outside the loop: each decision of a walk comes through here.)
+    if n_act == 2 {
         for h in 0..n {
-            let hand = v4.front(n_act, n, h);
-            (0..n_act).for_each(|k| s[k * n + h] = hand[k]);
+            (s[h], s[n + h]) = decode_pair(v4.front_word[h], v4.front_byte[h]);
+        }
+        return s;
+    }
+    let (mut words, mut hand) = ([0u16; 15], [0.0f32; 16]);
+    for h in 0..n {
+        for k in 0..n_act - 1 {
+            words[k] = v4.front_word[k * n + h];
+        }
+        decode_wide(&words[..n_act - 1], v4.front_byte[h], &mut hand[..n_act]);
+        for k in 0..n_act {
+            s[k * n + h] = hand[k];
         }
     }
     s

@@ -257,18 +257,13 @@ pub(crate) fn v4l_fresh(n: usize, n_act: usize) -> V4Large {
 // The arguments are separate inputs of one routine; a struct would only rename them.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn v4l_walk(
-    g: &Tables,
+    pass: &Pass,
     node: &mut Node,
-    pio: &PioNodes,
-    dead: &DeadActions,
-    trav: usize,
-    reach_t: &[f32],
     reach_o: &[f32],
     t: f32,
-    rake: Rake,
     want_matchup: bool,
-    iso: bool,
 ) -> (Vec<f64>, Vec<f64>) {
+    let (g, trav) = (pass.g, pass.trav);
     let n_trav = g.hands[trav].len();
     if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
         let m = if want_matchup {
@@ -278,74 +273,16 @@ pub(crate) fn v4l_walk(
         };
         return (vec![0.0; n_trav], m);
     }
+    if let Some(over) = pass.at_the_end_with_matchups(node, reach_o, want_matchup) {
+        return over;
+    }
     match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            let m = fold_values(g, trav, reach_o, 1.0);
-            let v = m.iter().map(|x| x * u).collect();
-            let m = if want_matchup { m } else { Vec::new() };
-            (v, m)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => {
-            let v = showdown_values(
-                g,
-                table,
-                trav,
-                reach_o,
-                *pot - rake.taken(*pot, *invested),
-                invested[trav],
-            );
-            let m = if want_matchup {
-                fold_values(g, trav, reach_o, 1.0)
-            } else {
-                Vec::new()
-            };
-            (v, m)
-        }
         Node::Chance(ch) => {
-            let w = ch.weight;
-            let cards = ch.cards.clone();
-            // Runouts on all cores, summed in card order (same bits as one thread).
-            let parts: Vec<Vec<f64>> = ch
-                .children_mut()
-                .par_iter_mut()
-                .zip(cards.par_iter())
-                .map(|(child, &c)| {
-                    let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                    let (mut v, _) =
-                        v4l_walk(g, child, pio, dead, trav, &rt, &ro, t, rake, false, iso);
-                    for &h in &g.card_hands[trav][c as usize] {
-                        v[h as usize] = 0.0;
-                    }
-                    v
-                })
-                .collect();
-            let sum = parts.into_iter().fold(vec![0.0; n_trav], add);
-            let v = sum.into_iter().map(|x| x * w).collect();
-            let m = if want_matchup {
-                fold_values(g, trav, reach_o, 1.0)
-            } else {
-                Vec::new()
-            };
-            (v, m)
+            let v = pass.runouts(ch, reach_o, |child, reach| v4l_walk(pass, child, reach, t, false).0);
+            (v, if want_matchup { pass.matchups(reach_o) } else { Vec::new() })
         }
         Node::Action(a) => {
-            let mut a_slot = pio.slot(a.id);
+            let mut a_slot = pass.pio.slot(a.id);
             let a_pio = &mut *a_slot;
             let p = a.player;
             let n_act = a.actions.len();
@@ -366,7 +303,7 @@ pub(crate) fn v4l_walk(
             }
             // The acting callee's vector body uses `1 - sum` with no floor.
             // The non-acting reach split stores 0 once that sum passes 1.
-            let dmask = dead_mask(dead, a.id, n_act);
+            let dmask = dead_mask(pass.dead, a.id, n_act);
             let mut strat = v4l_strategy(a_pio, n_act, n, p != trav);
             if p == trav {
                 // The inline body rebuilds the last weight as `max(1 - sum, 0)`
@@ -381,29 +318,7 @@ pub(crate) fn v4l_walk(
                     }
                 }
                 let fetch0 = want_matchup || incentive.is_some() || (!a.locked && n_act >= 2);
-                // Children before the river on all cores, combined in child order afterwards:
-                // the same bits as the one-thread walk.
-                let par = a.board.len() < 5 && a.children.len() > 1;
-                let one = |(i, child): (usize, &mut Node)| {
-                    v4l_walk(
-                        g,
-                        child,
-                        pio,
-                        dead,
-                        trav,
-                        reach_t,
-                        reach_o,
-                        t,
-                        rake,
-                        i == 0 && fetch0,
-                        iso,
-                    )
-                };
-                let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
-                    a.children.par_iter_mut().enumerate().map(one).collect()
-                } else {
-                    a.children.iter_mut().enumerate().map(one).collect()
-                };
+                let parts = each_action(a, |i, child| v4l_walk(pass, child, reach_o, t, i == 0 && fetch0));
                 let mut gate = Vec::new();
                 let mut vals: Vec<Vec<f64>> = Vec::with_capacity(parts.len());
                 for (i, (v, m)) in parts.into_iter().enumerate() {
@@ -415,10 +330,10 @@ pub(crate) fn v4l_walk(
                 // `A > 1`, a nonzero `0x1404d9430`, and street 3 or 4 average
                 // the child slab and the matchup before the incentive test.
                 if n_act > 1 && gate.len() == n {
-                    average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut gate);
+                    average_suit_class_rows(pass.iso, &a.board, &g.hands[p], &mut vals, &mut gate);
                 } else if n_act > 1 {
                     let mut unused = vec![0.0; n];
-                    average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut unused);
+                    average_suit_class_rows(pass.iso, &a.board, &g.hands[p], &mut vals, &mut unused);
                 }
                 if let Some(inc) = incentive.as_ref() {
                     if gate.len() == n {
@@ -433,12 +348,7 @@ pub(crate) fn v4l_walk(
                 if let Some(m) = dmask {
                     mask_dead_rows(&mut strat, m, n);
                 }
-                let mut v = vec![0.0f64; n];
-                for (i, va) in vals.iter().enumerate() {
-                    for h in 0..n {
-                        v[h] += f64::from(strat[i * n + h]) * va[h];
-                    }
-                }
+                let v = value_of(&strat, &vals, n);
                 if let Some(m) = dmask {
                     penalise_dead(&mut vals, m);
                 }
@@ -488,28 +398,7 @@ pub(crate) fn v4l_walk(
                 if let Some(m) = dmask {
                     mask_dead_rows(&mut strat, m, n);
                 }
-                let par = a.board.len() < 5 && a.children.len() > 1;
-                let one = |(i, child): (usize, &mut Node)| {
-                    let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                    v4l_walk(
-                        g,
-                        child,
-                        pio,
-                        dead,
-                        trav,
-                        reach_t,
-                        &r,
-                        t,
-                        rake,
-                        want_matchup,
-                        iso,
-                    )
-                };
-                let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
-                    a.children.par_iter_mut().enumerate().map(one).collect()
-                } else {
-                    a.children.iter_mut().enumerate().map(one).collect()
-                };
+                let parts = each_action(a, |i, child| v4l_walk(pass, child, &reach_after(reach_o, &strat, i), t, want_matchup));
                 let mut v = vec![0.0; n_trav];
                 for (cv, m) in parts {
                     if want_matchup {
@@ -520,6 +409,7 @@ pub(crate) fn v4l_walk(
                 (v, acc_m)
             }
         }
+        _ => unreachable!("the end of a hand is answered above"),
     }
 }
 

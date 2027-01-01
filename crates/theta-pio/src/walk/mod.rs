@@ -44,12 +44,13 @@ use crate::pio_mem::hand_width;
 use crate::iso::{board_swaps, image_card, suit_iso, SuitIso};
 use crate::river_order::{river_lock_scatter, river_published_order, river_removal_on, river_strength_pos};
 use theta_postflop::cards::{combo_index, Card, NUM_COMBOS};
-use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Rake, Tables};
+use theta_postflop::solver::{add, both_values, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
 
 pub use crate::game::{PioGame, PioNode, PioNodes, PioRef, PioSlot, FLAG_DEAD, FLAG_MARKED};
 
 mod original_pio;
+mod pass;
 mod pio_cfr;
 mod rows;
 #[cfg(test)]
@@ -59,6 +60,7 @@ mod v4_small;
 
 pub use original_pio::*;
 pub use pio_cfr::*;
+pub(crate) use pass::*;
 pub(crate) use rows::*;
 pub use v4_large::*;
 pub use v4_small::*;
@@ -88,39 +90,53 @@ impl PioGame {
         }
     }
 
+    /// One iteration below the node at `steps`: OOP learns, then IP, each against the other's reach there (none: their range, from the root).
+    fn both_learn(&mut self, steps: &[usize], reach: Option<[&[f32]; 2]>, iso: bool, mut walk: impl FnMut(&Pass, &mut Node, &[f32])) {
+        self.game.expand_isomorphic();
+        let dead = self.dead_actions();
+        let (game, pio) = self.parts();
+        game.iteration = game.iteration.saturating_add(1);
+        let rake = Rake { fraction: game.rake_fraction, cap: game.rake_cap };
+        for trav in 0..2 {
+            let reach = reach.map_or(&game.t.weights[1 - trav][..], |reach| reach[1 - trav]);
+            let pass = Pass { g: &game.t, pio, dead: &dead, trav, rake, iso };
+            walk(&pass, node_steps_mut(&mut game.root, steps), reach);
+        }
+    }
+
+    /// The v4 walks' average is shown once it is live (`last`: the iteration that was done).
+    fn show_v4_average(&mut self, steps: &[usize], last: u32, large: bool) {
+        if last >= V4_ANCHOR_FROM {
+            let dead = self.dead_actions();
+            let (game, pio) = self.parts();
+            v4_show_anchor(&game.t, node_steps_mut(&mut game.root, steps), pio, &dead, large);
+        }
+    }
+
     /// One `v4_small` iteration. OOP is updated, then IP, at the same `t`.
     ///
     /// `t` is the iteration count as f32, matching `float(edx + 1)` in
     /// `0x14018c8b0`. A node with two through sixteen actions is updated.
     /// Seventeen or more keep the even row. A locked node is played and not updated.
     pub fn iterate_v4_small(&mut self) {
-        let suit_iso = self.averages_suits();
-        self.game.expand_isomorphic();
-        let dead = self.dead_actions();
-        let (game, pio) = self.parts();
-        game.iteration += 1;
-        let t = game.iteration as f32;
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
-        for trav in 0..2 {
-            v4_walk(
-                &game.t,
-                &mut game.root,
-                pio,
-                &dead,
-                trav,
-                &game.t.weights[trav],
-                &game.t.weights[1 - trav],
-                t,
-                rake,
-                suit_iso,
-            );
+        let last = self.game.iteration;
+        self.v4_steps(false, &[], None, last, 1);
+    }
+
+    /// `count` iterations of a v4 walk below `steps`, at `t` = `start + 1` and on.
+    fn v4_steps(&mut self, large: bool, steps: &[usize], reach: Option<[&[f32]; 2]>, start: u32, count: u32) {
+        let iso = self.averages_suits();
+        for k in 0..count {
+            let t = start.saturating_add(k).saturating_add(1) as f32;
+            self.both_learn(steps, reach, iso, |pass, node, reach| {
+                if large {
+                    v4l_walk(pass, node, reach, t, false);
+                } else {
+                    walk(&V4SmallAt(t), pass, node, reach);
+                }
+            });
         }
-        if game.iteration >= V4_ANCHOR_FROM {
-            v4_show_anchor(&game.t, &mut game.root, pio, &dead, false);
-        }
+        self.show_v4_average(steps, start.saturating_add(count), large);
     }
 
     /// `count` steps of the one-thread `v4_small` loop at `steps`.
@@ -138,37 +154,7 @@ impl PioGame {
         start: u32,
         count: u32,
     ) {
-        let suit_iso = self.averages_suits();
-        self.game.expand_isomorphic();
-        let dead = self.dead_actions();
-        let (game, pio) = self.parts();
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
-        let iso = suit_iso;
-        for k in 0..count {
-            game.iteration = game.iteration.saturating_add(1);
-            let t = start.saturating_add(k).saturating_add(1) as f32;
-            for trav in 0..2 {
-                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
-                    (reach_oop, reach_ip)
-                } else {
-                    (reach_ip, reach_oop)
-                };
-                let node = node_steps_mut(&mut game.root, steps);
-                v4_walk(&game.t, node, pio, &dead, trav, rt, ro, t, rake, iso);
-            }
-        }
-        if start.saturating_add(count) >= V4_ANCHOR_FROM {
-            v4_show_anchor(
-                &game.t,
-                node_steps_mut(&mut game.root, steps),
-                pio,
-                &dead,
-                false,
-            );
-        }
+        self.v4_steps(false, steps, Some([reach_oop, reach_ip]), start, count);
     }
 
     /// `count` steps of `0x140198530` at `steps`.
@@ -185,37 +171,7 @@ impl PioGame {
         start: u32,
         count: u32,
     ) {
-        let suit_iso = self.averages_suits();
-        self.game.expand_isomorphic();
-        let dead = self.dead_actions();
-        let (game, pio) = self.parts();
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
-        let iso = suit_iso;
-        for k in 0..count {
-            game.iteration = game.iteration.saturating_add(1);
-            let t = start.saturating_add(k).saturating_add(1) as f32;
-            for trav in 0..2 {
-                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
-                    (reach_oop, reach_ip)
-                } else {
-                    (reach_ip, reach_oop)
-                };
-                let node = node_steps_mut(&mut game.root, steps);
-                v4l_walk(&game.t, node, pio, &dead, trav, rt, ro, t, rake, false, iso);
-            }
-        }
-        if start.saturating_add(count) >= V4_ANCHOR_FROM {
-            v4_show_anchor(
-                &game.t,
-                node_steps_mut(&mut game.root, steps),
-                pio,
-                &dead,
-                true,
-            );
-        }
+        self.v4_steps(true, steps, Some([reach_oop, reach_ip]), start, count);
     }
 
     /// `count` steps of the `pio_cfr` walk at `steps`.
@@ -238,27 +194,11 @@ impl PioGame {
         ip_t: u32,
         small: bool,
     ) {
-        self.game.expand_isomorphic();
-        let dead = self.dead_actions();
-        let game = &mut self.game;
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
         for k in 0..count {
-            game.iteration = game.iteration.saturating_add(1);
-            let t_oop = start.saturating_add(k).saturating_add(1);
-            for (trav, t) in [(0usize, t_oop), (1, ip_t)] {
-                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
-                    (reach_oop, reach_ip)
-                } else {
-                    (reach_ip, reach_oop)
-                };
-                let node = node_steps_mut(&mut game.root, steps);
-                pio_cfr_walk(
-                    &game.t, node, &dead, trav, rt, ro, t, rake, false, small, false,
-                );
-            }
+            let t = [start.saturating_add(k).saturating_add(1), ip_t];
+            self.both_learn(steps, Some([reach_oop, reach_ip]), false, |pass, node, reach| {
+                walk(&PioCfrAt { t: t[pass.trav], small }, pass, node, reach);
+            });
         }
     }
 
@@ -277,26 +217,10 @@ impl PioGame {
         step: f32,
         small: bool,
     ) {
-        self.game.expand_isomorphic();
-        let dead = self.dead_actions();
-        let game = &mut self.game;
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
         for _ in 0..count {
-            game.iteration = game.iteration.saturating_add(1);
-            for trav in 0..2 {
-                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
-                    (reach_oop, reach_ip)
-                } else {
-                    (reach_ip, reach_oop)
-                };
-                let node = node_steps_mut(&mut game.root, steps);
-                original_pio_walk(
-                    &game.t, node, &dead, trav, rt, ro, step, rake, false, small, false,
-                );
-            }
+            self.both_learn(steps, Some([reach_oop, reach_ip]), false, |pass, node, reach| {
+                walk(&OriginalPioAt { step, small }, pass, node, reach);
+            });
         }
     }
 
@@ -344,34 +268,8 @@ impl PioGame {
     /// zero. theta's own `Game::iterate` is not involved. `go` calls this when the built
     /// id is 3.
     pub fn iterate_v4_large(&mut self) {
-        let suit_iso = self.averages_suits();
-        self.game.expand_isomorphic();
-        let dead = self.dead_actions();
-        let (game, pio) = self.parts();
-        game.iteration += 1;
-        let t = game.iteration as f32;
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
-        for trav in 0..2 {
-            v4l_walk(
-                &game.t,
-                &mut game.root,
-                pio,
-                &dead,
-                trav,
-                &game.t.weights[trav],
-                &game.t.weights[1 - trav],
-                t,
-                rake,
-                false,
-                suit_iso,
-            );
-        }
-        if game.iteration >= V4_ANCHOR_FROM {
-            v4_show_anchor(&game.t, &mut game.root, pio, &dead, true);
-        }
+        let last = self.game.iteration;
+        self.v4_steps(true, &[], None, last, 1);
     }
 
     /// One `pio_cfr` iteration. OOP is updated, then IP, at the same `t`.
@@ -389,32 +287,14 @@ impl PioGame {
     /// The regret step is unchanged. The stored strategy then round-trips
     /// through the u16 pack, and the next hand plays that expansion.
     pub fn iterate_pio_cfr_mode(&mut self, small: bool) {
-        let suit_iso = self.averages_suits();
+        let iso = self.averages_suits();
         self.game.expand_isomorphic();
-        let dead = self.dead_actions();
         let (game, pio) = self.parts();
-        game.iteration += 1;
         pio_cfr_init(&mut game.root, pio, &game.t.hands, small);
-        let t = game.iteration;
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
-        for trav in 0..2 {
-            pio_cfr_walk(
-                &game.t,
-                &mut game.root,
-                &dead,
-                trav,
-                &game.t.weights[trav],
-                &game.t.weights[1 - trav],
-                t,
-                rake,
-                true,
-                small,
-                suit_iso,
-            );
-        }
+        let t = game.iteration + 1;
+        self.both_learn(&[], None, iso, |pass, node, reach| {
+            walk(&PioCfrAt { t, small }, pass, node, reach);
+        });
     }
 
     /// One `original_pio` iteration. OOP is updated, then IP.
@@ -445,32 +325,14 @@ impl PioGame {
     /// A fresh uniform row is packed before the walk, and each acting store
     /// packs the first `n - 1` actions through the biased float16 map.
     pub fn iterate_original_pio_mode(&mut self, small: bool) {
-        let suit_iso = self.averages_suits();
+        let iso = self.averages_suits();
         self.game.expand_isomorphic();
-        let dead = self.dead_actions();
         let (game, pio) = self.parts();
-        game.iteration += 1;
         original_pio_init(&mut game.root, pio, &game.t.hands, small);
         let step = original_pio_root_step(game.cfg.board.len(), &game.root, &game.t.hands);
-        let rake = Rake {
-            fraction: game.rake_fraction,
-            cap: game.rake_cap,
-        };
-        for trav in 0..2 {
-            original_pio_walk(
-                &game.t,
-                &mut game.root,
-                &dead,
-                trav,
-                &game.t.weights[trav],
-                &game.t.weights[1 - trav],
-                step,
-                rake,
-                true,
-                small,
-                suit_iso,
-            );
-        }
+        self.both_learn(&[], None, iso, |pass, node, reach| {
+            walk(&OriginalPioAt { step, small }, pass, node, reach);
+        });
     }
 }
 
