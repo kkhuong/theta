@@ -1,13 +1,13 @@
 ---
 pid: 18411
-cwd: "/Users/kkhuong/code-wt-theta-badugi"
-command: "stat -f '%m %z %N' \"$HOME/Library/Caches/theta/badugi/blueprint-v3-200-8000000.bin\" && mkdir -p /Users/kkhuong/code-wt-theta-badugi/theta/results/badugi_sampler_2026-12-30 && cd /Users/kkhuong/code-wt-theta-badugi/theta && HANDS=3200 scripts/slot.sh run badugi -- /Users/kkhuong/Code/.theta-target-badugi/fast-test/build/theta-draw/d693930a8993f7c0/out/theta_draw-d693930a8993f7c0 --ignored --exact play::tests::blueprint_against_quick --nocapture --test-threads=1"
+cwd: "~/code-wt-theta-badugi"
+command: "stat -f '%m %z %N' \"$HOME/Library/Caches/theta/badugi/blueprint-v3-200-8000000.bin\" && mkdir -p ~/code-wt-theta-badugi/theta/results/badugi_sampler_2026-12-30 && cd ~/code-wt-theta-badugi/theta && HANDS=3200 scripts/slot.sh run badugi -- ~/Code/.theta-target-badugi/fast-test/build/theta-draw/d693930a8993f7c0/out/theta_draw-d693930a8993f7c0 --ignored --exact play::tests::blueprint_against_quick --nocapture --test-threads=1"
 title: "Run 3200-deal blueprint match against quick bot"
 status: succeeded
 started_at: 2026-12-31T06:41:25.162Z
 running_for_ms: 1089607  
 ---
-1798641396 24833299 /Users/kkhuong/Library/Caches/theta/badugi/blueprint-v3-200-8000000.bin
+1798641396 24833299 ~/Library/Caches/theta/badugi/blueprint-v3-200-8000000.bin
 
 running 1 test
 test play::tests::blueprint_against_quick ... B gain Some((0.2946125, 0.05308415122354523))
