@@ -537,7 +537,7 @@ fn decide_on(
             split: Some(split.into()),
         },
         &cx,
-    )
+    ).map_err(String::from)
 }
 
 /// What the device did.

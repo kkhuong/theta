@@ -497,7 +497,7 @@ struct Args {
 impl Args {
     fn read(args: &Value, keys: &[&str]) -> Result<Args, String> {
         only(args, keys)?;
-        crate::parse(args)
+        Ok(crate::parse(args)?)
     }
 
     fn dir(&self) -> Option<&str> {

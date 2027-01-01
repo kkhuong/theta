@@ -8,6 +8,9 @@
 
 #![cfg_attr(not(feature = "postgres"), allow(dead_code))]
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
+
 use serde_json::{json, Value};
 
 /// The query behind "Select Database", sent to the database `postgres`.
@@ -109,7 +112,7 @@ impl Settings {
     /// From JSON: `{"type": "PT4"|"HM2", "host", "port", "username",
     /// "password", "database"}`; what is left out keeps HRC's default.
     /// HRC's preference names (`trackerdb.type`, .., `trackerdb.name`) are read too.
-    pub fn from_json(value: &Value) -> Result<Settings, String> {
+    pub fn from_json(value: &Value) -> Result<Settings, Error> {
         let object = value
             .as_object()
             .ok_or("the settings must be a JSON object")?;
@@ -119,7 +122,7 @@ impl Settings {
             let text = || {
                 v.as_str()
                     .map(str::to_string)
-                    .ok_or(format!("{key} must be a string"))
+                    .ok_or_else(|| err!("{key} must be a string"))
             };
             match key {
                 "type" | "tracker" => {
@@ -140,7 +143,7 @@ impl Settings {
                 "password" => s.password = text()?,
                 "database" | "name" | "dbname" => s.database = text()?,
                 other => {
-                    return Err(format!(
+                    return Err(err!(
                     "unknown setting \"{other}\": type, host, port, username, password, database"
                 ))
                 }

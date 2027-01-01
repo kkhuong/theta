@@ -2,6 +2,8 @@
 //! `x` check, `c` call, `b250` a bet or raise to 250 chips on this street (before the flop with the blind that is posted), joined by `-`; `/As9c7h` the
 //! cards that begin a street. What nobody decides, the calls of a player who is all-in already, is not written.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use theta_preflop::betting::{Action, ActionKind, HandSetup, Position};
 use theta_preflop::cards::{cards_to_string, parse_cards, Board};
 
@@ -14,13 +16,13 @@ fn forced(mut pos: Position) -> Position {
 }
 
 /// The actions `line` on `board`, up to the street the board ends with.
-pub fn to_file(setup: &HandSetup, line: &[Action], board: &Board) -> Result<String, String> {
+pub fn to_file(setup: &HandSetup, line: &[Action], board: &Board) -> Result<String, Error> {
     let mut pos = Position::new(setup);
     let mut out: Vec<String> = vec![];
     let deal = |street: usize, out: &mut Vec<String>| {
         let of = |s: usize| board.streets.get(s).copied().ok_or("the line goes past its board");
         out.push(format!("/{}", cards_to_string(of(street)? & !of(street - 1)?)));
-        Ok::<_, String>(())
+        Ok::<_, Error>(())
     };
     for a in line {
         while usize::from(a.street) > usize::from(pos.state.street) {
@@ -40,7 +42,7 @@ pub fn to_file(setup: &HandSetup, line: &[Action], board: &Board) -> Result<Stri
     }
     let last = board.streets.len() - 1;
     if usize::from(pos.state.street) < last && forced(pos.clone()).actor.is_some() {
-        return Err(format!("the board is that of street {last}, but the first decision of the tree is on street {}", pos.state.street));
+        return Err(err!("the board is that of street {last}, but the first decision of the tree is on street {}", pos.state.street));
     }
     for street in usize::from(pos.state.street) + 1..board.streets.len() {
         deal(street, &mut out)?;
@@ -49,11 +51,11 @@ pub fn to_file(setup: &HandSetup, line: &[Action], board: &Board) -> Result<Stri
 }
 
 /// The position a file's line leads to.
-fn at<'a>(setup: &'a HandSetup, line: &str) -> Result<Position<'a>, String> {
+fn at<'a>(setup: &'a HandSetup, line: &str) -> Result<Position<'a>, Error> {
     let mut pos = Position::new(setup);
     for t in line.split('-').filter(|t| !t.is_empty()) {
         pos = forced(pos);
-        let wrong = || format!("line: {t} is not possible in {line}");
+        let wrong = || err!("line: {t} is not possible in {line}");
         if let Some(cards) = t.strip_prefix('/') {
             let many = parse_cards(cards).map_or(0, |c| c.count_ones());
             if pos.actor.is_some() || pos.state.street > 2 || many != if pos.state.street == 0 { 3 } else { 1 } {
@@ -84,12 +86,12 @@ fn at<'a>(setup: &'a HandSetup, line: &str) -> Result<Position<'a>, String> {
     Ok(pos)
 }
 
-pub fn from_file(setup: &HandSetup, line: &str) -> Result<Vec<Action>, String> {
+pub fn from_file(setup: &HandSetup, line: &str) -> Result<Vec<Action>, Error> {
     Ok(at(setup, line)?.actions)
 }
 
 /// By seat: neither folded nor all-in after `line`.
-pub fn still_to_act(setup: &HandSetup, line: &[Action]) -> Result<Vec<bool>, String> {
+pub fn still_to_act(setup: &HandSetup, line: &[Action]) -> Result<Vec<bool>, Error> {
     let mut pos = Position::new(setup);
     for a in line {
         pos = pos.replay(*a)?;

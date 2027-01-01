@@ -2,6 +2,8 @@
 //! board, both ranges' hand lists and weights, the tree's menus as built (pots, stacks, caps, all-in rules), rake, and
 //! the node locks), and nothing else. Everything below this file is the reference's own code.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::naive_showdown as eval;
 use crate::solver::Game;
 use crate::tree::Node;
@@ -70,7 +72,7 @@ fn bit(c: u8) -> u64 {
 impl RefGame {
     /// Copy the definition of a 2-player game (any build: isomorphic or full, any iteration count; the strategies
     /// are not read here, see `Profile::from_game`).
-    pub fn from_game(g: &Game) -> Result<RefGame, String> {
+    pub fn from_game(g: &Game) -> Result<RefGame, Error> {
         if g.payoff.is_some() {
             return Err("give the reference its own utility (from_game_with)".into());
         }
@@ -82,7 +84,7 @@ impl RefGame {
         g: &Game,
         utility: Option<Utility>,
         deal_weight: Option<DealWeight>,
-    ) -> Result<RefGame, String> {
+    ) -> Result<RefGame, Error> {
         let hands = [g.t.hands[0].clone(), g.t.hands[1].clone()];
         let weights = [
             g.t.weights[0].iter().map(|&w| w as f64).collect(),
@@ -121,7 +123,7 @@ impl RefGame {
         g: &Game,
         path: &str,
         locks: &HashMap<String, (Vec<bool>, Vec<f32>)>,
-    ) -> Result<usize, String> {
+    ) -> Result<usize, Error> {
         let id = self.nodes.len();
         self.paths.push(path.to_string());
         // Placeholder, filled below (children are pushed after their parent: pre-order).
@@ -173,7 +175,7 @@ impl RefGame {
                 let toks = g.children_at(path)?;
                 let mut cards = vec![];
                 for t in &toks {
-                    let c = crate::cards::parse_card(t).ok_or_else(|| format!("bad card {t}"))?;
+                    let c = crate::cards::parse_card(t).ok_or_else(|| err!("bad card {t}"))?;
                     cards.push((c as u8, self.import(g, &format!("{path}:{t}"), locks)?));
                 }
                 RNode::Chance { cards }

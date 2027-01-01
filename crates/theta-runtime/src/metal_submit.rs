@@ -4,6 +4,8 @@
 //! `waitUntilCompleted` returns for a failed command too (timeout, out of memory, page fault, or skipped after an
 //! earlier fault), so [`Submitted::wait`] reads the status and the error and returns them. See `crate::gpu_fault`.
 
+use crate::error::Error;
+use crate::err;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandQueue};
@@ -15,9 +17,9 @@ pub type CommandBuffer = Retained<ProtocolObject<dyn MTLCommandBuffer>>;
 /// A new command buffer; Metal returns none when it cannot make one (out of memory, a lost device).
 pub fn command_buffer(
     queue: &ProtocolObject<dyn MTLCommandQueue>,
-) -> Result<CommandBuffer, String> {
+) -> Result<CommandBuffer, Error> {
     queue.commandBuffer().ok_or_else(|| {
-        "Metal: no command buffer (out of memory, or the device is gone)".to_string()
+        Error::new("Metal: no command buffer (out of memory, or the device is gone)")
     })
 }
 
@@ -46,14 +48,14 @@ pub fn commit(cb: CommandBuffer) -> Submitted {
 
 impl Submitted {
     /// Waits for the commands to end; an error says how they failed. What they wrote is then not to be used.
-    pub fn wait(&mut self) -> Result<(), String> {
+    pub fn wait(&mut self) -> Result<(), Error> {
         if !self.waited {
             self.cb.waitUntilCompleted();
             self.waited = true;
         }
         match self.fault {
             Some(Fault::Silent) => return Ok(()),
-            Some(Fault::Error | Fault::LateError) => return Err(format!("Metal: {INJECTED}")),
+            Some(Fault::Error | Fault::LateError) => return Err(err!("Metal: {INJECTED}")),
             // `CopyBack` is not a step's failure (`gpu_fault::next` never gives it).
             Some(Fault::CopyBack) | None => {}
         }
@@ -80,11 +82,11 @@ impl Drop for Submitted {
 }
 
 /// Only `Completed` without an error is success.
-fn verdict(status: MTLCommandBufferStatus, error: Option<String>) -> Result<(), String> {
+fn verdict(status: MTLCommandBufferStatus, error: Option<String>) -> Result<(), Error> {
     match error {
-        Some(e) => Err(format!("Metal: a GPU command failed: {e}")),
+        Some(e) => Err(err!("Metal: a GPU command failed: {e}")),
         None if status == MTLCommandBufferStatus::Completed => Ok(()),
-        None => Err(format!(
+        None => Err(err!(
             "Metal: a GPU command ended in status {} (4: completed, 5: error)",
             status.0
         )),
@@ -110,10 +112,10 @@ mod tests {
             assert!(verdict(s, None).is_err(), "{s:?}");
         }
         assert!(verdict(S::Completed, Some("late".into()))
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("late"));
         assert!(verdict(S::Error, Some("Insufficient Memory".into()))
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("Insufficient Memory"));
     }
 

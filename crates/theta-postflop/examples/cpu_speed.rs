@@ -15,6 +15,7 @@
 //! `BOARD@X` puts X pots behind instead (2-way: X x 1000; 3way and 3icm: 9 X bb for every player), as in `Kh7d2c5s@0.5`.
 //! Threads: `RAYON_NUM_THREADS`. Prints one JSON line.
 
+use theta_runtime::error::Error;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::Instant;
@@ -41,7 +42,7 @@ const NARROW3: [&str; 3] = [
 ];
 
 /// The board of `BOARD` or `BOARD@X`.
-fn parse_board(text: &str) -> Result<Vec<u8>, String> {
+fn parse_board(text: &str) -> Result<Vec<u8>, Error> {
     Ok(theta_postflop::cards::parse_board(
         text.split('@').next().unwrap_or(text),
     )?)
@@ -63,7 +64,7 @@ fn chips(end: &HandEnd) -> Vec<f64> {
 
 struct ChipEv;
 impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(chips(end))
     }
     fn chip_ev(&self) -> bool {
@@ -94,7 +95,7 @@ impl Icm {
     }
 }
 impl EndValue for Icm {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         let mut stacks = chips(end);
         stacks.extend(&self.others);
         Ok((0..end.stacks.len())

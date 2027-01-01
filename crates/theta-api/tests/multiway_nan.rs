@@ -68,7 +68,7 @@ fn values_that_are_not_numbers_end_the_solve_with_an_error() {
                         poison(&mut g, which, bad);
                         let done = g.iterations;
                         match run(&mut g, &plan(done + 5), &mut |_| {}) {
-                            Err(e) => assert!(e.contains("broke down"), "{what}: {e}"),
+                            Err(e) => assert!(e.to_string().contains("broke down"), "{what}: {e}"),
                             Ok(o) => panic!("{what}, table {which:?}: a result with gains {:?}", o.gain),
                         }
                     }

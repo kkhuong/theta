@@ -9,6 +9,8 @@
 //! chunks; `pairs`: 212 totals and 2 x 32 chunks), local arrays (classes 0 to 2, cards of 3), the lanes (156 + 96), a terminal table's slot (a launch has at most
 //! `slots` cubes: `Dispatch::slots`, `down_and_up`), `down`'s clamp of a cube past the grid's end.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::plan::{self, Plan3};
 
 /// The buffers only this backend has, and the lengths it gives the ones it sizes itself.
@@ -35,20 +37,20 @@ pub(super) struct Own<'a> {
 
 /// Each list entry's board (`Plan3::tctx`) in the low half of a word, its block of bunching weights (`Plan3::tbd`) in the high half: the
 /// terminal kernels already have as many bindings as a device gives.
-pub(super) fn packed_boards(p: &Plan3) -> Result<Vec<u32>, String> {
+pub(super) fn packed_boards(p: &Plan3) -> Result<Vec<u32>, Error> {
     // At most 1,226 boards below a flop, and one context per river and the folds'.
     let blocks = p.mq.len() / p.mq_block();
     if p.ctxs.len() / 3 > 0xFFFF || blocks > 0xFFFF {
-        return Err(format!("{} boards and {blocks} blocks of bunching weights: too many for the 3-way GPU kernel", p.ctxs.len() / 3));
+        return Err(err!("{} boards and {blocks} blocks of bunching weights: too many for the 3-way GPU kernel", p.ctxs.len() / 3));
     }
     Ok(if p.mq.is_empty() { p.tctx.clone() } else { p.tctx.iter().zip(&p.tbd).map(|(&cx, &b)| cx | b << 16).collect() })
 }
 
 /// Every index `rm`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range, `tie` and `pairs`. The error names the first
 /// violation.
-pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
+pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), Error> {
     plan::bounds::check(p)?;
-    let fail = |what: String| Err(format!("the 3-way kernel's bounds: {what}"));
+    let fail = |what: String| Err(err!("the 3-way kernel's bounds: {what}"));
     if own.row < p.maxn as usize {
         return fail(format!("rows of {}, a row buffer of {}", p.maxn, own.row));
     }
@@ -104,7 +106,7 @@ mod tests {
     use super::*;
     use crate::gpu_multiway_check as check3;
 
-    fn own_check(p: &Plan3, slots: usize) -> Result<(), String> {
+    fn own_check(p: &Plan3, slots: usize) -> Result<(), Error> {
         let (rank, rank_base, gstr) = rank_table(p)?;
         let tab = slots * ((p.tabg + 53) as usize * 3).max(super::super::pairs::slot_values(p.tabg, p.maxn)) * p.words();
         let len = p.state_len as usize;

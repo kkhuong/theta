@@ -2,12 +2,14 @@
 //! which native Metal and CubeCL upload alike ([`check`]), and the tables only Metal has ([`metal`]; CubeCL's:
 //! `gpu_multiway_cubecl::bounds`). Metal checks no index either. A plan that fails is refused with the reason and the CPU solves.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::{Plan3, ACTION, CHANCE, NO16, NONE, TERM};
 
 /// Every index `rm`, `avg`, `tie`, the nodelocks' `hold`, `hold_best` and `held`, `down`, the terminals' kernels, `pairs` and `up` compute into the plan's tables, the reach rows, the
 /// value rows and the `state_len` regrets is in range. The error names the first violation. Linear in the tables, once a solve.
-pub(crate) fn check(p: &Plan3) -> Result<(), String> {
-    let fail = |what: String| Err(format!("the 3-way kernel's bounds: {what}"));
+pub(crate) fn check(p: &Plan3) -> Result<(), Error> {
+    let fail = |what: String| Err(err!("the 3-way kernel's bounds: {what}"));
     let nodes = p.nodes as usize;
     let n = p.n.map(|x| x as usize);
     let maxn = p.maxn as usize;
@@ -81,7 +83,7 @@ pub(crate) fn check(p: &Plan3) -> Result<(), String> {
     // The work lists: every launch's range, and what its kernel takes each entry for.
     let of = |what: &str, (a, b): (u32, u32), ok: &dyn Fn(usize) -> bool| match p.list.get(a as usize..b as usize) {
         Some(l) if l.iter().all(|&v| (v as usize) < nodes && ok(v as usize)) => Ok(()),
-        _ => Err(format!("the 3-way kernel's bounds: the {what} list {a}..{b} of {}", p.list.len())),
+        _ => Err(err!("the 3-way kernel's bounds: the {what} list {a}..{b} of {}", p.list.len())),
     };
     for &r in p.down_all.iter().chain(p.down_q.iter().flatten()) {
         of("reach", r, &|v| v > 0)?;
@@ -192,9 +194,9 @@ pub(crate) fn check(p: &Plan3) -> Result<(), String> {
 /// of `tab` floats, the rank rows (52 cards for each strength group of the traverser) behind `rofs`, and the hands in order. The places a rank row holds are
 /// compared with the segment's end before they are used, so none of them is an index out of range.
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn metal(p: &Plan3, slots: u32, pair_slots: u32, tab: usize) -> Result<(), String> {
+pub(crate) fn metal(p: &Plan3, slots: u32, pair_slots: u32, tab: usize) -> Result<(), Error> {
     check(p)?;
-    let fail = |what: String| Err(format!("the 3-way Metal kernel's bounds: {what}"));
+    let fail = |what: String| Err(err!("the 3-way Metal kernel's bounds: {what}"));
     let pairs = p.pair_terminals() > 0;
     if slots == 0 || tab < slots as usize * p.term_table_floats() || (pairs && (pair_slots == 0 || tab < pair_slots as usize * p.pair_table_floats())) {
         return fail(format!("{tab} floats of tables for {slots} terminals and the pairs of {pair_slots}"));

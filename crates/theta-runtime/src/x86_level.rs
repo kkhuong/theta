@@ -183,7 +183,7 @@ mod tests {
         for on in ["", "auto", " auto "] {
             assert_eq!(read(on), Ok(None), "{on:?}");
         }
-        assert!(read("v3").unwrap_err().contains("baseline"));
+        assert!(read("v3").unwrap_err().to_string().contains("baseline"));
     }
 
     #[test]

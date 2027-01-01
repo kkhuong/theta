@@ -19,6 +19,8 @@ pub mod next_hands;
 pub mod report;
 pub mod setup;
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 pub use fingerprint::{fingerprint, of_a_save, of_its_settings, with_the_list};
 
 use serde_json::{json, Value};
@@ -32,10 +34,10 @@ use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
 /// Write `path` whole (`theta_runtime::files::save_with`): a reader sees the old file or the whole new one, never a mix.
 pub fn write_file_atomically(
     path: &std::path::Path,
-    write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), String>,
-) -> Result<(), String> {
-    theta_runtime::files::save_with(path, |e| e.to_string(), write)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    theta_runtime::files::save_with(path, Error::from, write)
+        .context(path.display())
 }
 
 /// A node's record in `nodedata.dat` when the node is a decision.
@@ -113,13 +115,13 @@ pub fn encode_action(action: &Action) -> u64 {
     kind | (who << 8) | ((action.amount as u64) << 16)
 }
 
-pub fn decode_action(code: u64) -> Result<Action, String> {
+pub fn decode_action(code: u64) -> Result<Action, Error> {
     let kind = match code & 0xff {
         0 => ActionKind::Fold,
         1 => ActionKind::Check,
         2 => ActionKind::Call,
         3 => ActionKind::Raise,
-        other => return Err(format!("unknown action code {other}")),
+        other => return Err(err!("unknown action code {other}")),
     };
     let who = (code >> 8) & 0xff;
     Ok(Action {
@@ -139,13 +141,13 @@ pub fn decode_action(code: u64) -> Result<Action, String> {
 pub const GRAIN_KEY: &str = "chipScale";
 
 /// How finely the hand of a file's settings is counted.
-pub fn grain_of(settings: &Value) -> Result<Grain, String> {
+pub fn grain_of(settings: &Value) -> Result<Grain, Error> {
     if let Some(list) = inputs::Inputs::among(settings)? {
         return Ok(list.hand()?.0.grain);
     }
     match &settings["handdata"][GRAIN_KEY] {
         Value::Null => Ok(Grain::ONE),
-        v => v.as_i64().and_then(Grain::of_times).ok_or_else(|| format!("{GRAIN_KEY} is {v}; this program knows 1, 100 and 10000")),
+        v => v.as_i64().and_then(Grain::of_times).ok_or_else(|| err!("{GRAIN_KEY} is {v}; this program knows 1, 100 and 10000")),
     }
 }
 
@@ -182,7 +184,7 @@ pub fn after(state: &Value) -> Vec<f64> {
 }
 
 /// The `state` of a hand that `solver` deals (null after it: nothing dealt).
-pub fn state_of(solver: &McSolver) -> Result<Value, String> {
+pub fn state_of(solver: &McSolver) -> Result<Value, Error> {
     let sampled: Vec<Option<f64>> = if solver.iterations > 0 { solver.ev().into_iter().map(Some).collect() } else { vec![None; solver.setup.players()] };
     Ok(json!({"eqpre": solver.start_equity()?, "eqpost": sampled}))
 }
@@ -196,7 +198,7 @@ pub fn with_after(mut state: Value, from: &Value) -> Value {
 impl Save {
     /// Everything `solver` knows. `settings` is the file's `settings.json`;
     /// theta-hrc's `settings::hand_settings` makes the part HRC needs to load it.
-    pub fn of_solver(solver: &McSolver, settings: Value) -> Result<Save, String> {
+    pub fn of_solver(solver: &McSolver, settings: Value) -> Result<Save, Error> {
         // An action's amount has 48 bits in the file.
         if solver.setup.stacks.iter().any(|&s| s >= 1 << 47) {
             return Err("a stack this large cannot be saved: a file holds amounts below 1.4e12 chips".into());
@@ -274,8 +276,8 @@ impl Save {
     /// Refuses a file that no walk is safe on, or whose rows are not what its tree says. Every node is reached once from the root (a tree that leads back
     /// into itself would be walked until the memory is full), a decision is of one of the hand's `players` and streets; a decision's numbers fit its buckets and actions, before the flop its buckets are the 169
     /// hands, a nodelock is of one of its actions. Whoever shows a file without building its solver (which checks this too) asks first.
-    pub fn check_rows(&self, players: usize) -> Result<(), String> {
-        let damaged = |why: String| theta_runtime::fault::said::file_unreadable("This file").text(why);
+    pub fn check_rows(&self, players: usize) -> Result<(), Error> {
+        let damaged = |why: String| theta_runtime::fault::said::file_unreadable("This file").error(why);
         let mut met = vec![false; self.nodes.len()];
         let mut stack = vec![0usize];
         while let Some(id) = stack.pop() {
@@ -305,7 +307,7 @@ impl Save {
     }
 
     /// The tree alone, in the form [`McSolver::from_tree`] takes.
-    pub fn tree(&self) -> Result<Vec<TreeNode>, String> {
+    pub fn tree(&self) -> Result<Vec<TreeNode>, Error> {
         self.nodes
             .iter()
             .map(|node| {

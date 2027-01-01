@@ -562,10 +562,10 @@ mod tests {
             |e| e.to_string(),
             |out| {
                 out.write_all(b"half").unwrap();
-                Err("stopped".to_string())
+                Err("stopped".into())
             },
         );
-        assert_eq!(failed.unwrap_err(), "stopped");
+        assert_eq!(failed.unwrap_err().to_string(), "stopped");
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
         // So does a rename that cannot be done (a folder is in the way), without waiting.
         std::fs::create_dir(dir.join("folder")).unwrap();

@@ -226,8 +226,8 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
             let packed = r.storage == "16-bit";
             realize::solve_full(&FullAsk {
                 device,
-                build: &|o| i.game(BuildOptions { compressed: o.compressed && packed, ..o }),
-                checkdown: &|o| down.game(o),
+                build: &|o| Ok(i.game(BuildOptions { compressed: o.compressed && packed, ..o })?),
+                checkdown: &|o| Ok(down.game(o)?),
                 fingerprint: &|g| i.fingerprint(g),
                 pot: v.pot,
                 worth: worth.map(|w| [w[0], w[1]]),
@@ -247,7 +247,7 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
                 _ => return Err(unknown()),
             };
             let List::Many(chips) = s.inputs.in_chips()? else { return Err("the list in chips has other players".into()) };
-            let game = |i: &crate::postflop::multiway::inputs::Inputs| i.game(algorithm, multiway::solver::default_memory_limit(), Some(false));
+            let game = |i: &crate::postflop::multiway::inputs::Inputs| Ok(i.game(algorithm, multiway::solver::default_memory_limit(), Some(false))?);
             multiway::solve_full(&multiway::ManyAsk { build: &|| game(i), checkdown: &|| game(down), fingerprint: &|g| i.fingerprint(g), in_chips: &|| game(&chips), worth, bunching, algorithm, target_pct, max_iterations, check_every })?
         }
         _ => return Err("the list checked down has other players".into()),

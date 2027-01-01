@@ -3,6 +3,7 @@
 //! judged by the reference. `THETA_GPU_TEST=1` makes a missing CubeCL device an error; `THETA_FUZZ_SEEDS` sets how many spots
 //! (default 40 2-way, 40 for 3 players).
 
+use theta_runtime::error::Error;
 use super::super::game::RNode;
 use super::super::multi::RNode3;
 use super::super::solve::Variant;
@@ -117,7 +118,7 @@ fn random_spots_on_every_gpu_kernel() {
             }
             if let Some(e) = refused {
                 let e = e
-                    .replace("a OOP hand (", "a hand keeps too little of the opponent's range (")
+                    .to_string().replace("a OOP hand (", "a hand keeps too little of the opponent's range (")
                     .replace("a IP hand (", "a hand keeps too little of the opponent's range (")
                     .split(|c| c == '(' || c == ':')
                     .next()
@@ -154,7 +155,7 @@ fn random_spots_on_every_gpu_kernel() {
     finish("2-way GPU fuzz", &t, &bad);
 }
 
-type Run3 = Box<dyn Fn(&mut crate::multiway::solver::Game, u32) -> Result<(), String>>;
+type Run3 = Box<dyn Fn(&mut crate::multiway::solver::Game, u32) -> Result<(), Error>>;
 
 /// The 3-way GPU solvers, with a factor on the bars. A wgpu device whose compiler breaks double-float sums is refused by the
 /// product (`gpu_df_cube::df_refusal`); its kernel is still run here with plain f32 sums, which checks everything but

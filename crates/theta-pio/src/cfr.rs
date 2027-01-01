@@ -868,20 +868,11 @@ fn decode_decision_rows(bytes: &[u8], nchildren: usize, width: usize) -> Result<
 }
 
 fn take<'a>(input: &mut &'a [u8], n: usize) -> Result<&'a [u8], u8> {
-    if input.len() < n {
-        return Err(0x11);
-    }
-    let (head, tail) = input.split_at(n);
-    *input = tail;
-    Ok(head)
+    theta_runtime::stored::take(input, n).ok_or(0x11)
 }
 
 fn skip(input: &mut &[u8], n: usize) -> Result<(), u8> {
-    if input.len() < n {
-        return Err(0x11);
-    }
-    *input = &input[n..];
-    Ok(())
+    take(input, n).map(drop)
 }
 
 pub fn same_tree(saved: &SavedNode, root: &Node) -> bool {
