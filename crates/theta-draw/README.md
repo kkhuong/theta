@@ -308,9 +308,9 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 ## Think-through, the rest of a hand solved from draw 2 (2027-01-01)
 
 1. **Who else uses this?** `table/rest.rs` walks with the trainer's own pieces (`settle`, `Ranges::with`, `policy`, a `View` and its row), so the rules of a pot, a draw and card removal stay in one place. Trainings and their files do not change. `DrawTwo` and `DrawThree` answer with the same `Line` as a trained strategy.
-2. **Same logic twice?** The walk of `rest.rs` and of `trainer.rs` are two: one plays every line, the other samples and keeps guesses. They share the steps, not the loop.
-3. **Silent mistakes:** two lines of the rest sharing a view (between two players the last bettor and the exact pot tell all the betting of a round, one earlier draw is remembered); a wrong price of a strategy. The price is counted twice by independent code: hand by hand in `last_round.rs` and by kinds in `rest.rs`, 1.56% and 1.54% of the pot on one line, and a test holds them together.
-4. **How good, how soon?** On four busy cores with a 2-max line from draw 2: 2.5% of the pot after 25 passes, 0.57% after 50 (18 s), 0.34% after 100. The trained play gives up 7.1% there. Updating both players at once with linear weights needed 200 passes for 2.3%.
+2. **Same logic twice?** Three walks: `trainer.rs` samples and keeps guesses, `rest.rs` plays every line to grade any strategy, `duel.rs` solves for two players on a tree laid out once. They share the rules engine, `side_pots`, the draws of `Kinds` and its `settle`, which the heads-up trainer uses too. `rest.rs` stays apart from `duel.rs` on purpose: it checks it.
+3. **Silent mistakes:** two lines of the rest sharing a view (between two players the last bettor and the exact pot tell all the betting of a round, one earlier draw is remembered); a wrong price of a strategy. The price is counted by independent code: from draw 3, hand by hand in `last_round.rs` and by kinds in `rest.rs`, 1.56% and 1.54% of the pot on one line; from draw 2, by `duel.rs` and `rest.rs`, 0.636% and 0.637%. Tests hold both together.
+4. **How good, how soon?** Four cores, a 2-max line from draw 2: 3.6% of the pot after 20 passes (2 s), 0.64% after 50 (5.5 s), 0.17% after 100 (11 s), 0.06% after 200. The trained play gives up 7.9% there. Linear weights with both players learning at once needed 200 passes for 2.3%.
 5. **Not solved:** the ranges that get to draw 2, pots for more than two, draw 1 (a pass is some 150 times as long).
 
 What the trained play gives up, 200 lines each (`grade_spots`), as it is played and on rarer lines (the middle one):
@@ -321,3 +321,11 @@ What the trained play gives up, 200 lines each (`grade_spots`), as it is played 
 | 3-max, 240,920 passes | draw 3 | 4.13% | 3.1% | 3.4% | 3.4% |
 | 2-max, 279,200 passes | draw 2 | 8.05% | 9.3% | 13.3% | 27.8% |
 | 3-max, 240,920 passes | draw 2 | 9.35% | 9.1% | 13.5% | 30.0% |
+
+One round alone, the rest played as trained (120 lines each):
+
+| Strategy | Draw 2 | Draw 3 |
+|---|---|---|
+| 2-max, 279,200 passes | 4.1% | 3.0% |
+| 3-max, 240,920 passes | 4.2% | 4.1% |
+| 6-max, 1,000,740 passes | 4.5% | 4.5% |

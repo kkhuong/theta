@@ -3,7 +3,7 @@
 
 use super::blueprint::folder;
 use super::draw_three::DrawThree;
-use super::draw_two::{DrawTwo, FINEST};
+use super::draw_two::DrawTwo;
 use super::error::SolveError;
 use super::spot::{Choice, Line};
 use super::table::{TableSpec, TableStrategy};
@@ -105,7 +105,7 @@ pub fn exact(
         let two = two
             .map(|before| {
                 let make = || DrawTwo::solve(strategy, before, target);
-                TWO.get(players, before, target.max(FINEST), make)
+                TWO.get(players, before, target, make)
             })
             .transpose()?;
         let (line, from, off) = match (three, two) {

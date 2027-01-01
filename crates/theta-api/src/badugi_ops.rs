@@ -102,7 +102,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
                     "exact": {"type": "boolean", "default": false, "description": "Solve the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
-                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer. Draw 2 is solved to 0.5 at best."},
+                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                 }),
                 &[],

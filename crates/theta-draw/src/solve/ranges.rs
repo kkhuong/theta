@@ -10,7 +10,7 @@
 //! and card removal is applied to the final hands only.
 
 use super::error::SolveError;
-use super::kinds::{against_all, kinds, sweep, total, Kinds, NEVER, RANK};
+use super::kinds::{kinds, Kinds, NEVER};
 use super::pairs::{pick, Deals, Grouping, Menu, Sampler, SamplerSpec};
 use super::strategy::{Strategy, Trainer};
 use super::tree::Node;
@@ -143,40 +143,6 @@ impl RangeTrainer {
         }
     }
 
-    /// For every kind: what it nets against the part `fixed` of a range, whose chips change hands without a
-    /// showdown, plus what it nets from the part `shown`, each already times the chips won.
-    fn settle(&self, fixed: Option<&[f32]>, shown: Option<&[f32]>) -> Vec<f32> {
-        let kd = &self.kinds;
-        let mut out = vec![0f32; kd.len()];
-        let met = kd.meets();
-        let base = fixed.map_or([0f32; RANK], |r| total(r, &met.right));
-        let Some(shown) = shown else {
-            against_all(&base, &met.left, &mut out);
-            return out;
-        };
-        // Weaker kinds come first: start by losing to everything, and win each strength once passed.
-        let mut w = total(shown, &met.right);
-        w.iter_mut().zip(&base).for_each(|(w, b)| *w = b - *w);
-        for run in &kd.runs {
-            let at = run.kinds.clone();
-            if run.tied {
-                let gain = total(&shown[at.clone()], &met.right[at.clone()]);
-                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
-                against_all(&w, &met.left[at.clone()], &mut out[at]);
-                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
-            } else {
-                sweep(
-                    &mut w,
-                    &shown[at.clone()],
-                    &met.right[at.clone()],
-                    &met.left[at.clone()],
-                    &mut out[at],
-                );
-            }
-        }
-        out
-    }
-
     /// How the hand ends at `node`: chips to `p` without a showdown, or chips to the winner.
     fn over(&self, node: usize, p: usize) -> Option<End> {
         let Node::End(pay) = &self.s.g.tree.nodes[node] else {
@@ -217,8 +183,8 @@ impl RangeTrainer {
         out: &mut Vec<Update>,
     ) -> Vec<f32> {
         match self.over(node, p) {
-            Some(End::Fixed(x)) => return self.settle(Some(&times(opp, x)), None),
-            Some(End::Shown(x)) => return self.settle(None, Some(&times(opp, x))),
+            Some(End::Fixed(x)) => return self.kinds.settle(Some(&times(opp, x)), None),
+            Some(End::Shown(x)) => return self.kinds.settle(None, Some(&times(opp, x))),
             None => {}
         }
         let k = self.kinds.len();
@@ -272,7 +238,7 @@ impl RangeTrainer {
                     stop += std::mem::take(&mut mass[a]);
                 }
                 if fixed.is_some() || shown.is_some() {
-                    let v = self.settle(fixed.as_deref(), shown.as_deref());
+                    let v = self.kinds.settle(fixed.as_deref(), shown.as_deref());
                     mass[n] = stop;
                     ended = Some(v);
                 }
@@ -560,7 +526,7 @@ pub(super) fn sample(rng: &mut Rng, mass: &[f32], floor: f32) -> (usize, f32) {
 #[cfg(test)]
 mod tests {
     use super::super::blueprint;
-    use super::super::kinds::kind_of;
+    use super::super::kinds::{kind_of, sweep, RANK};
     use super::super::pairs::Policy;
     use super::super::tree::{skip_to, Act, Memory};
     use super::*;
@@ -1105,13 +1071,16 @@ mod tests {
             let tiny = times(&tr.kinds.share, scale);
             let t = Instant::now();
             for _ in 0..1000 {
-                std::hint::black_box(tr.settle(None, Some(std::hint::black_box(&tiny))));
+                std::hint::black_box(tr.kinds.settle(None, Some(std::hint::black_box(&tiny))));
             }
             eprintln!("W showdown at {scale:e} {:?}", t.elapsed() / 1000);
         }
         let t = Instant::now();
         for _ in 0..1000 {
-            std::hint::black_box(tr.settle(None, Some(std::hint::black_box(&tr.kinds.share))));
+            std::hint::black_box(
+                tr.kinds
+                    .settle(None, Some(std::hint::black_box(&tr.kinds.share))),
+            );
         }
         eprintln!("W one showdown {:?}", t.elapsed() / 1000);
         let t = Instant::now();

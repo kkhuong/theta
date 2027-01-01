@@ -156,11 +156,6 @@ impl Rows {
         self.0[Self::part(view)].get(view)
     }
 
-    /// The row of `view`, an empty one if there was none.
-    pub fn row(&mut self, view: View) -> &mut Row {
-        self.0[Self::part(&view)].entry(view).or_default()
-    }
-
     pub fn insert(&mut self, view: View, row: Row) {
         self.0[Self::part(&view)].insert(view, row);
     }
@@ -259,7 +254,7 @@ impl TableTrainer {
     }
 
     /// The strategy of a view, one row of kinds per action.
-    pub(super) fn policy(&self, view: &View, n: usize) -> Vec<f32> {
+    fn policy(&self, view: &View, n: usize) -> Vec<f32> {
         let k = self.kinds.len();
         let count = view.draw.then(|| &self.kinds.count[view.left as usize]);
         let mut out = match self.rows.get(view) {

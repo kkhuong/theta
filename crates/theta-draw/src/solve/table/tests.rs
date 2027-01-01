@@ -655,14 +655,16 @@ fn the_rest_is_solved() {
     let s = TableStrategy::open_filed(TableSpec::kept(players), file.as_ref()).unwrap();
     let mut line = vec![B(Fold); players - 2];
     line.extend([B(Raise), B(Call), D(1), D(1), B(Bet), B(Call), D(1), D(1)]);
-    for passes in [25, 50] {
+    for passes in [10, 20, 50, 100, 200] {
         let at = s.walk(&line).unwrap().place;
         let begun = std::time::Instant::now();
-        let (_, off) = solve(s.spec(), &at, 0.0, passes).unwrap();
+        let (found, off) = solve(s.spec(), &at, 0.0, passes).unwrap();
+        let took = begun.elapsed();
+        let checked = loss(&found, &at, Street::Draw3).unwrap() / f64::from(at.hand.pot());
         eprintln!(
-            "{passes} passes in {:?}: {:.3}% of the pot",
-            begun.elapsed(),
-            100.0 * off
+            "{passes} passes in {took:?}: {:.3}% of the pot, {:.3}% as kept",
+            100.0 * off,
+            100.0 * checked
         );
     }
     eprintln!(

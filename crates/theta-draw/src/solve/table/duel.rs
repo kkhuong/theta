@@ -1,0 +1,379 @@
+//! Solves the rest of a hand between two players, every line of it with its own strategy.
+//!
+//! The lines are laid out once as a tree, read off the rules. What ends at one decision is added up first and settled
+//! together. Discounted CFR (1.5, 0.5, 2), the players learning in turn.
+
+use super::super::error::SolveError;
+use super::super::kinds::{Kinds, NEVER};
+use super::super::tree::Act;
+use super::rest::Place;
+use super::spec::{after, bets, Detail, Pots, TableSpec};
+use super::strategy::{normalise, TableStrategy};
+use super::view::View;
+use crate::rules::{side_pots, Hand};
+use std::sync::{Arc, Mutex};
+use theta_runtime::resources::threads;
+
+/// Passes between two looks at how far the answer still is.
+const LOOK: u32 = 10;
+
+/// How a way ends for each player, in chips against every hand of the other it can meet: `sure` whatever they hold,
+/// and `even` more for the better hand and less for the worse.
+#[derive(Clone, Copy)]
+struct End {
+    sure: [f32; 2],
+    even: f32,
+}
+
+enum Way {
+    On(usize),
+    Over(End),
+}
+
+struct Node {
+    view: View,
+    actor: usize,
+    /// A way for each bet, or for each number of cards.
+    ways: Vec<Way>,
+    /// Bets, or standing pat and drawing.
+    choices: usize,
+    learned: Mutex<Learned>,
+}
+
+/// One row of kinds a choice.
+struct Learned {
+    regrets: Vec<f32>,
+    sums: Vec<f32>,
+}
+
+/// What a walk is for.
+#[derive(Clone, Copy)]
+enum Walk {
+    /// The player learns; what was known fades by these factors: where a choice did well, where it did badly, and in
+    /// the average.
+    Learn([f32; 3]),
+    /// What the average strategies win.
+    Average,
+    /// What the player wins at best from the other's average strategy.
+    Best,
+}
+
+struct Duel {
+    kinds: Arc<Kinds>,
+    spec: TableSpec,
+    nodes: Vec<Node>,
+    /// The players as the hand seats them, and their ranges.
+    seats: [usize; 2],
+    ranges: [Vec<f32>; 2],
+}
+
+/// A strategy for the rest of the hand at `at`, of whom a perfect opponent wins no more than `target` of the pot on
+/// average, and what it still wins. At most `most` passes.
+pub(in crate::solve) fn solve(
+    spec: &TableSpec,
+    at: &Place,
+    target: f64,
+    most: u32,
+) -> Result<(TableStrategy, f64), SolveError> {
+    let duel = Duel::new(spec, at)?;
+    let pot = f64::from(at.hand.pot());
+    for pass in 1..=most {
+        let t = pass as f32;
+        let gains = t.powf(1.5) / (t.powf(1.5) + 1.0);
+        for p in 0..2 {
+            duel.walk(
+                0,
+                p,
+                &duel.ranges[1 - p],
+                Walk::Learn([gains, 0.5, (t / (t + 1.0)).powi(2)]),
+            );
+        }
+        if pass % LOOK == 0 || pass == most {
+            let off = duel.loss() / pot;
+            if off <= target || pass == most {
+                return Ok((duel.strategy(u64::from(pass)), off));
+            }
+        }
+    }
+    Err(SolveError::NoDecision)
+}
+
+impl Duel {
+    fn new(spec: &TableSpec, at: &Place) -> Result<Duel, SolveError> {
+        let live: Vec<usize> = (0..at.hand.n()).filter(|&s| !at.hand.folded(s)).collect();
+        let &[a, b] = &live[..] else {
+            return Err(SolveError::PlayersLeft {
+                found: live.len(),
+                want: 2,
+            });
+        };
+        // With two players, who bet last and the exact pot tell the whole betting of a round.
+        let two_way = Detail {
+            pots: Pots::Exact,
+            bettor: true,
+            earlier_draws: 1,
+        };
+        let mut duel = Duel {
+            kinds: at.kinds.clone(),
+            spec: TableSpec {
+                two_way,
+                ..spec.clone()
+            },
+            nodes: Vec::new(),
+            seats: [a, b],
+            ranges: [at.ranges[a].clone(), at.ranges[b].clone()],
+        };
+        match duel.lay(&at.hand) {
+            Way::On(_) => Ok(duel),
+            Way::Over(_) => Err(SolveError::NoDecision),
+        }
+    }
+
+    /// Lays out everything from `h` on.
+    fn lay(&mut self, h: &Hand) -> Way {
+        let Some(view) = View::of(h, &self.spec) else {
+            return Way::Over(self.end(h));
+        };
+        let acts: Vec<Act> = if view.draw {
+            (0..=self.spec.max_draw).map(Act::Draw).collect()
+        } else {
+            bets(h, &self.spec).into_iter().map(Act::Bet).collect()
+        };
+        let choices = if view.draw { 2 } else { acts.len() };
+        let empty = || vec![0.0; choices * self.kinds.len()];
+        let node = self.nodes.len();
+        let learned = Learned {
+            regrets: empty(),
+            sums: empty(),
+        };
+        self.nodes.push(Node {
+            view,
+            actor: usize::from(h.actor() == Some(self.seats[1])),
+            ways: Vec::new(),
+            choices,
+            learned: Mutex::new(learned),
+        });
+        let ways = acts.into_iter().map(|a| self.lay(&after(h, a))).collect();
+        self.nodes[node].ways = ways;
+        Way::On(node)
+    }
+
+    fn end(&self, h: &Hand) -> End {
+        let (contrib, folded): (Vec<u32>, Vec<bool>) =
+            (0..h.n()).map(|s| (h.contrib(s), h.folded(s))).unzip();
+        let mut end = End {
+            sure: self.seats.map(|s| -(h.contrib(s) as f32)),
+            even: 0.0,
+        };
+        for (chips, who) in side_pots(&contrib, &folded) {
+            let half = chips as f32 / 2.0;
+            let both = self.seats.iter().all(|s| who.contains(s));
+            for (sure, s) in end.sure.iter_mut().zip(&self.seats) {
+                if who.contains(s) {
+                    *sure += if both { half } else { chips as f32 };
+                }
+            }
+            if both {
+                end.even += half;
+            }
+        }
+        end
+    }
+
+    /// How often every kind takes each choice at `node`.
+    fn policy(&self, node: &Node, walk: Walk) -> Vec<f32> {
+        let learned = node.learned.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<f32> = match walk {
+            Walk::Learn(_) => learned.regrets.iter().map(|x| x.max(0.0)).collect(),
+            _ => learned.sums.clone(),
+        };
+        let counts = || &self.kinds.count[node.view.left as usize][..];
+        normalise(
+            &mut out,
+            node.choices,
+            self.kinds.len(),
+            node.view.draw.then(counts),
+        );
+        out
+    }
+
+    /// Value of every kind of `p` from `at` on, in net chips of the whole hand, against `range` of the other.
+    fn walk(&self, at: usize, p: usize, range: &[f32], walk: Walk) -> Vec<f32> {
+        let node = &self.nodes[at];
+        let policy = self.policy(node, walk);
+        if node.actor == p {
+            self.own(node, p, range, &policy, walk)
+        } else {
+            self.other(node, p, range, policy, walk)
+        }
+    }
+
+    /// The same down one way.
+    fn down(&self, way: &Way, p: usize, range: &[f32], walk: Walk) -> Vec<f32> {
+        match way {
+            Way::On(node) => self.walk(*node, p, range, walk),
+            Way::Over(end) => {
+                let times = |x: f32| range.iter().map(|r| r * x).collect::<Vec<_>>();
+                let even = (end.even != 0.0).then(|| times(end.even));
+                self.kinds
+                    .settle(Some(&times(end.sure[p])), even.as_deref())
+            }
+        }
+    }
+
+    /// Where the other player acts.
+    fn other(
+        &self,
+        node: &Node,
+        p: usize,
+        range: &[f32],
+        mut took: Vec<f32>,
+        walk: Walk,
+    ) -> Vec<f32> {
+        let (kinds, k) = (&*self.kinds, range.len());
+        for part in took.chunks_mut(k) {
+            part.iter_mut().zip(range).for_each(|(x, r)| *x *= r);
+        }
+        let mut value = vec![0f32; k];
+        if node.view.draw {
+            let left = node.view.left as usize;
+            let drawn = self.each(node, |c, way| {
+                let held = kinds.sent(&took, left, c);
+                if held.iter().sum::<f32>() <= NEVER {
+                    return Vec::new();
+                }
+                let now = kinds.replaced(&held, left, c);
+                let mut v = self.down(way, p, &now, walk);
+                if c > 0 {
+                    kinds.still_held(&mut v, &kinds.clear(&held), &kinds.clear(&now));
+                }
+                v
+            });
+            for v in drawn {
+                value.iter_mut().zip(v).for_each(|(o, v)| *o += v);
+            }
+        } else {
+            // What ends here is added up and settled together.
+            let (mut sure, mut even) = (vec![0f32; k], None);
+            let add = |to: &mut Vec<f32>, part: &[f32], chips: f32| {
+                to.iter_mut().zip(part).for_each(|(t, x)| *t += chips * x);
+            };
+            for (way, part) in node.ways.iter().zip(took.chunks(k)) {
+                if part.iter().sum::<f32>() <= NEVER {
+                    continue;
+                }
+                match way {
+                    Way::On(next) => {
+                        let v = self.walk(*next, p, part, walk);
+                        value.iter_mut().zip(v).for_each(|(o, v)| *o += v);
+                    }
+                    Way::Over(end) => {
+                        add(&mut sure, part, end.sure[p]);
+                        if end.even != 0.0 {
+                            add(even.get_or_insert_with(|| vec![0.0; k]), part, end.even);
+                        }
+                    }
+                }
+            }
+            if node.ways.iter().any(|w| matches!(w, Way::Over(_))) {
+                let v = kinds.settle(Some(&sure), even.as_deref());
+                value.iter_mut().zip(v).for_each(|(o, v)| *o += v);
+            }
+        }
+        if let Walk::Learn([.., average]) = walk {
+            let mut learned = node.learned.lock().unwrap_or_else(|e| e.into_inner());
+            let sums = learned.sums.iter_mut().zip(&took);
+            sums.for_each(|(s, x)| *s = *s * average + x);
+        }
+        value
+    }
+
+    /// The player's own decision.
+    fn own(&self, node: &Node, p: usize, range: &[f32], policy: &[f32], walk: Walk) -> Vec<f32> {
+        let (kinds, k, n) = (&*self.kinds, range.len(), node.choices);
+        let (draw, left) = (node.view.draw, node.view.left as usize);
+        let worth = self.each(node, |_, way| self.down(way, p, range, walk));
+        let mut v = if draw {
+            let mut v = vec![0f32; n * k];
+            v[..k].copy_from_slice(&worth[0]);
+            let clear = kinds.clear(range);
+            for (c, w) in worth.iter().enumerate().skip(1) {
+                kinds.before_draw(&mut v[k..], left, c as u8, w, &clear);
+            }
+            v
+        } else {
+            worth.concat()
+        };
+        // A hand with nothing to throw has one choice at a draw.
+        let can = |c: usize, i: usize| !draw || c == 0 || kinds.count[left][i] > 0;
+        let value: Vec<f32> = (0..k)
+            .map(|i| {
+                let of = (0..n).filter(|&c| can(c, i));
+                match walk {
+                    Walk::Best => of.map(|c| v[c * k + i]).fold(f32::NEG_INFINITY, f32::max),
+                    _ => of.map(|c| policy[c * k + i] * v[c * k + i]).sum(),
+                }
+            })
+            .collect();
+        if let Walk::Learn([gains, losses, _]) = walk {
+            for (c, v) in v.chunks_mut(k).enumerate() {
+                for (i, (v, all)) in v.iter_mut().zip(&value).enumerate() {
+                    *v = if can(c, i) { *v - all } else { 0.0 };
+                }
+            }
+            let mut learned = node.learned.lock().unwrap_or_else(|e| e.into_inner());
+            for (r, v) in learned.regrets.iter_mut().zip(&v) {
+                *r = *r * if *r > 0.0 { gains } else { losses } + v;
+            }
+        }
+        value
+    }
+
+    /// What `branch` gives for every way of `node`. Numbers of cards before the last draw are worked on side by side:
+    /// each leads to a part of the rest as large as the others.
+    fn each(&self, node: &Node, branch: impl Fn(u8, &Way) -> Vec<f32> + Sync) -> Vec<Vec<f32>> {
+        let ways = (0u8..).zip(&node.ways);
+        if !node.view.draw || threads() < 2 {
+            return ways.map(|(c, way)| branch(c, way)).collect();
+        }
+        std::thread::scope(|sc| {
+            let branch = &branch;
+            let running: Vec<_> = ways
+                .map(|(c, way)| sc.spawn(move || branch(c, way)))
+                .collect();
+            let done = running
+                .into_iter()
+                .map(|x| x.join().expect("a solving thread"));
+            done.collect()
+        })
+    }
+
+    /// What a perfect opponent wins on average by leaving the average strategy, in chips.
+    fn loss(&self) -> f64 {
+        let gain = |p: usize| {
+            let (mine, other) = (&self.ranges[p], &self.ranges[1 - p]);
+            let sum = |v: &[f32]| {
+                v.iter()
+                    .zip(mine)
+                    .map(|(v, w)| f64::from(v * w))
+                    .sum::<f64>()
+            };
+            let of = |walk| sum(&self.walk(0, p, other, walk));
+            (of(Walk::Best) - of(Walk::Average)) / sum(&self.kinds.clear(other))
+        };
+        (gain(0) + gain(1)) / 2.0
+    }
+
+    fn strategy(&self, passes: u64) -> TableStrategy {
+        let sums: Vec<(View, Vec<f64>)> = self
+            .nodes
+            .iter()
+            .map(|n| {
+                let learned = n.learned.lock().unwrap_or_else(|e| e.into_inner());
+                (n.view, learned.sums.iter().map(|&x| f64::from(x)).collect())
+            })
+            .collect();
+        let sums = sums.iter().map(|(view, sums)| (*view, &sums[..]));
+        TableStrategy::of_sums(&self.spec, &self.kinds.labels, passes, sums)
+    }
+}

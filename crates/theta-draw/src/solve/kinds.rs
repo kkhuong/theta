@@ -188,6 +188,39 @@ impl Kinds {
         Met { win, tie, all }
     }
 
+    /// For every kind: what it nets against the part `fixed` of a range, whose chips change hands without a
+    /// showdown, plus what it nets from the part `shown`, each already times the chips won.
+    pub fn settle(&self, fixed: Option<&[f32]>, shown: Option<&[f32]>) -> Vec<f32> {
+        let mut out = vec![0f32; self.len()];
+        let met = self.meets();
+        let base = fixed.map_or([0f32; RANK], |r| total(r, &met.right));
+        let Some(shown) = shown else {
+            against_all(&base, &met.left, &mut out);
+            return out;
+        };
+        // Weaker kinds come first: start by losing to everything, and win each strength once passed.
+        let mut w = total(shown, &met.right);
+        w.iter_mut().zip(&base).for_each(|(w, b)| *w = b - *w);
+        for run in &self.runs {
+            let at = run.kinds.clone();
+            if run.tied {
+                let gain = total(&shown[at.clone()], &met.right[at.clone()]);
+                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
+                against_all(&w, &met.left[at.clone()], &mut out[at]);
+                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
+            } else {
+                sweep(
+                    &mut w,
+                    &shown[at.clone()],
+                    &met.right[at.clone()],
+                    &met.left[at.clone()],
+                    &mut out[at],
+                );
+            }
+        }
+        out
+    }
+
     /// Values `after` a draw, for every kind that throws `count` cards to get there. Whoever holds a hand now holds
     /// it against the opponents' cards of now: `clear` is the chance of each kind to share none with them. The draw
     /// cannot change that chance, as new cards come from a deck without the opponents' cards. So the values are

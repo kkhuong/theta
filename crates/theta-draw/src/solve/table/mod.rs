@@ -15,8 +15,9 @@
 //! - `trainer`: learns ([`TableTrainer`]).
 //! - `strategy`: what came of it ([`TableStrategy`]), and anyone who can be asked what to do ([`Player`]).
 //! - `file`: both on disk.
-//! - `rest`: the rest of a hand from a point on, played out whole: graded and solved.
+//! - `rest`: the rest of a hand from a point on played out whole, to grade a strategy. `duel`: solves it for two.
 
+mod duel;
 mod file;
 mod rest;
 mod spec;
@@ -26,7 +27,8 @@ mod tests;
 mod trainer;
 mod view;
 
-pub(super) use rest::{loss, solve, Place};
+pub(super) use duel::solve;
+pub(super) use rest::{loss, Place};
 pub(super) use spec::bets;
 pub use spec::{Crowd, Detail, Pots, TableSpec, DEEP_STACK};
 pub(super) use strategy::At;

@@ -8,9 +8,8 @@ use super::error::SolveError;
 use super::spot::{Choice, Line, Walk};
 use super::table::{solve, TableStrategy};
 
-/// The finest this is solved to, as a share of the pot, and the most passes it takes.
-pub const FINEST: f64 = 0.005;
-const PASSES: u64 = 400;
+/// The most passes this takes. A hundred come to some 0.2% of the pot.
+const PASSES: u32 = 1_000;
 
 pub struct DrawTwo {
     before: Vec<Choice>,
@@ -22,14 +21,14 @@ pub struct DrawTwo {
 
 impl DrawTwo {
     /// Solves what comes after `before`, which ends with the last card of draw 2, until it is `off` by no more than
-    /// `target` or [`FINEST`]. Takes some seconds.
+    /// `target` of the pot. Takes some seconds.
     pub fn solve(
         trained: &TableStrategy,
         before: &[Choice],
         target: f64,
     ) -> Result<DrawTwo, SolveError> {
         let start = trained.walk(before)?;
-        let (strategy, off) = solve(trained.spec(), &start.place, target.max(FINEST), PASSES)?;
+        let (strategy, off) = solve(trained.spec(), &start.place, target, PASSES)?;
         Ok(DrawTwo {
             before: before.to_vec(),
             start,
@@ -57,7 +56,7 @@ mod tests {
     use super::*;
     use crate::rules::{BetAction, Street};
     use crate::solve::spot::Reached;
-    use crate::solve::table::{TableSpec, TableTrainer};
+    use crate::solve::table::{loss, TableSpec, TableTrainer};
     use BetAction::*;
     use Choice::{Bet as B, Draw as D};
 
@@ -79,6 +78,14 @@ mod tests {
         let before = s.until(&line, Street::Draw2).unwrap().to_vec();
         assert_eq!(before, line);
         let solved = DrawTwo::solve(&s, &before, 0.05).unwrap();
+        // The solver's own price of its answer, and that of the grader, which shares no walk with it.
+        let graded = loss(&solved.strategy, &solved.start.place, Street::Draw3).unwrap();
+        let graded = graded / f64::from(solved.start.place.hand.pot());
+        assert!(
+            (graded / solved.off - 1.0).abs() < 0.05,
+            "{graded} {}",
+            solved.off
+        );
         let was = s.loss_after(&before, Street::Draw3).unwrap();
         assert!(
             solved.off <= 0.05 && solved.off < was,
