@@ -432,9 +432,23 @@ fn the_plan_knows_the_size_of_its_tables() {
         ("Qh9c5d", 4),
     ] {
         let (cfg, ranges, payoff) = spot(board, players, true, true);
-        let how = Build { evaluator: Kind::Fast, bunching: false, max_memory: 1 << 30, compress: Some(true) };
+        let how = Build {
+            evaluator: Kind::Fast,
+            bunching: false,
+            max_memory: 1 << 30,
+            compress: Some(true),
+        };
         let said = estimate(&cfg, &ranges, &payoff, &how).unwrap();
-        let without = estimate(&cfg, &ranges, &payoff, &Build { bunching: true, ..how }).unwrap();
+        let without = estimate(
+            &cfg,
+            &ranges,
+            &payoff,
+            &Build {
+                bunching: true,
+                ..how
+            },
+        )
+        .unwrap();
         let mut g = Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(true)).unwrap();
         let bytes = |g: &Game| {
             g.ctx
@@ -460,6 +474,9 @@ fn the_plan_knows_the_size_of_its_tables() {
             (0, without.needed_bytes()),
             "{board}, {players} players: with bunching"
         );
-        assert!((without.not_kept_bytes, without.keep.bytes) == (0, 0) && without.work > said.work, "{board}, {players} players: with bunching");
+        assert!(
+            (without.not_kept_bytes, without.keep.bytes) == (0, 0) && without.work > said.work,
+            "{board}, {players} players: with bunching"
+        );
     }
 }
