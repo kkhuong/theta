@@ -39,6 +39,18 @@ on the way?
 Only the bet faced: the whole line gains little (and is judged by a count that fills the whole line up as well), moves nodelocks against usual bets, and does not make two solves agree (over 1 % apart in 23 of 31,
 not 25; so far down a rare line they are apart before any nodelock too). On these narrow ranges the mend itself is small: wrong hands were few already. `raw/two_streets.txt.gz`, `node two_streets.mjs`.
 
+## Several frequencies at once
+
+The judge's 60 rivers (results/lock_judge_2027-01-01, `lock_several`) with the fold as one action like the others, and two mixes more: 50/50/0 and 45/50/5 (fold / call / raise). Wrong hands: folds that
+give away over 1 % of the pot against the call.
+
+| Decision | Mixes | Nodelocks | Wrong hands | Worst | Still to win by other hands, % of the pot |
+|---|---|---|---|---|---|
+| a usual bet | all eleven | 831 | 0 | 0.0 | 0.0 |
+| a bet made under 1 % | all eleven | 420 | 13 | 2.4 | 5.3 |
+
+`raw/several_frequencies.txt.gz`.
+
 ## Open: the call set to a frequency
 
 Not in the first study. Where the player can also raise, a nodelock of the **call** has the same fault, and is left as it was:
