@@ -271,16 +271,20 @@ fn place(entry: &[u8]) -> RecordPlace {
     (word(entry, 0), word(entry, 4), word(entry, 8))
 }
 
-/// The places of the next `n` chunks; `rest` goes on behind them.
+/// The next `n` entries of `N` bytes each; `rest` goes on behind them.
+fn read_table<const N: usize, T>(rest: &mut &[u8], n: usize, entry: impl Fn(&[u8; N]) -> T) -> Result<Vec<T>, FileError> {
+    let table = n.checked_mul(N).and_then(|bytes| take(rest, bytes)).ok_or(FileError::DirectoryEndsEarly)?;
+    Ok(table.as_chunks().0.iter().map(entry).collect())
+}
+
+/// The places of the next `n` chunks.
 pub fn read_chunk_table(rest: &mut &[u8], n: usize) -> Result<Vec<ChunkPlace>, FileError> {
-    let table = n.checked_mul(16).and_then(|n| take(rest, n)).ok_or(FileError::DirectoryEndsEarly)?;
-    Ok(table.as_chunks::<16>().0.iter().map(|e| (u64::from(word(e, 0)) | u64::from(word(e, 4)) << 32, word(e, 8), word(e, 12))).collect())
+    read_table(rest, n, |e: &[u8; 16]| (u64::from(word(e, 0)) | u64::from(word(e, 4)) << 32, word(e, 8), word(e, 12)))
 }
 
 /// The places of the next `n` records, in a file without lines.
 pub fn read_record_table(rest: &mut &[u8], n: usize) -> Result<Vec<RecordPlace>, FileError> {
-    let table = n.checked_mul(12).and_then(|n| take(rest, n)).ok_or(FileError::DirectoryEndsEarly)?;
-    Ok(table.as_chunks::<12>().0.iter().map(|e| place(e)).collect())
+    read_table(rest, n, |e: &[u8; 12]| place(e))
 }
 
 /// The places of the next `n` records, and the line of each.
