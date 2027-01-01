@@ -3,7 +3,6 @@
 use super::amounts::{parts_of_steps, whole};
 use super::typed::{menus, Call, Player};
 use super::*;
-use theta_preflop::positions::{self, Position};
 use theta_study::equity::EquityArgs;
 use theta_study::spots::blinds;
 use theta_study::spots::bunching::Seats;
@@ -116,14 +115,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     if !(2..=4).contains(&n) {
         return Err("2 to 4 players".into());
     }
-    let table = places.map_or(positions::Table::default(), Seats::table);
-    table.check_count(n).map_err(|e| format!("seats.players: {e}"))?;
-    places.map_or(Ok(()), |seats| seats.check_pot(table)).map_err(|e| format!("seats.{e}"))?;
-    if call.table_stacks()?.is_empty() {
-        // (With `table_stacks` the places say it: `icm::in_order`. A player named after no seat is taken where the list has them.)
-        let seats: Vec<Position> = players.iter().filter_map(|p| table.named(p.name.as_deref()?)).collect();
-        table.check_order(&seats).map_err(|e| format!("players: {e}"))?;
-    }
     let default_menus = menus(call.bets.as_ref(), &Default::default())?;
     let mut stacks = vec![];
     let mut ranges = vec![];
@@ -225,6 +216,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         behind.extend(others.iter().map(|&x| units(x)));
         (behind, (0..n).collect())
     };
+    super::order::check(players, places, table_stacks.len())?;
     let mut start = behind.clone();
     for (p, &s) in seat.iter().enumerate() {
         start[s] += invested[p];
@@ -261,7 +253,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         Some(x) => put_in::PutIn { by_player: vec![x; n], folded: vec![] },
         None if all_in => {
             let seated = if table_stacks.is_empty() {
-                places.and_then(|s| put_in::Table::named(s, table, &stacks))
+                places.and_then(|s| put_in::Table::named(s, &stacks))
             } else {
                 Some(put_in::Table::seated(behind.clone(), seat.clone(), places))
             };

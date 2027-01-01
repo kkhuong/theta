@@ -11,6 +11,7 @@ pub mod inputs;
 #[cfg(test)]
 mod inputs_tests;
 mod filled_in;
+pub(crate) mod order;
 mod put_in;
 mod suits;
 mod typed;

@@ -18,16 +18,21 @@ fn postflop_solve(dealt_in: usize, [oop, ip]: [&str; 2]) -> Result<Value, String
     call("postflop_solve", &spot).map(|answer| answer.json)
 }
 
-/// The players by the names of their seats.
-fn postflop_solve_multiway(dealt_in: usize, names: &[&str]) -> Result<Value, String> {
+/// The players by the names of their seats, and nothing else of who sat where.
+fn multiway(names: &[&str]) -> Value {
     let players: Vec<Value> = names
         .iter()
         .map(|name| json!({"name": name, "stack": 20, "range": "QQ,AJs,KQs,TT"}))
         .collect();
-    let spot = json!({
-        "board": "Kh7d2c5s9h", "pot": 5, "small_blind": 0.5, "big_blind": 1, "players": players, "bets": {"bet": [75], "raise": [], "allin": true},
-        "iterations": 2, "bunching": "none", "seats": {"in_pot": names, "players": dealt_in},
-    });
+    json!({
+        "board": "Kh7d2c5s9h", "pot": 5, "small_blind": 0.5, "big_blind": 1, "ante": 0, "players": players, "bets": {"bet": [75], "raise": [], "allin": true},
+        "iterations": 2, "bunching": "none",
+    })
+}
+
+fn postflop_solve_multiway(dealt_in: usize, names: &[&str]) -> Result<Value, String> {
+    let mut spot = multiway(names);
+    spot["seats"] = json!({"in_pot": names, "players": dealt_in});
     call("postflop_solve_multiway", &spot).map(|answer| answer.json)
 }
 
@@ -90,6 +95,76 @@ fn two_dealt_in_is_known_without_their_number() {
     assert!(two_players(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"other_stacks": [20]}, "seats": {"oop": "BB", "ip": "SB"}})).is_err());
 }
 
+/// Of BB and SB with nobody saying how many were dealt in, both tables are named: neither order is the wrong one.
+#[test]
+fn the_blinds_alone_are_asked_how_many_were_dealt_in() {
+    let both = "SB acts before BB at a table of three or more. Heads-up BB acts first: say that two were dealt in (seats.players: 2)";
+    let error =
+        two_players(json!({"bunching": "none", "seats": {"oop": "BB", "ip": "SB"}})).unwrap_err();
+    assert!(error.contains(both), "{error}");
+    let mut spot = multiway(&["BB", "SB"]);
+    let error = call("postflop_solve_multiway", &spot).unwrap_err();
+    assert!(error.contains(both), "{error}");
+    spot["bunching"] = json!("nobody folded");
+    call("postflop_solve_multiway", &spot).unwrap();
+}
+
+/// The seats said twice, by names and by places in `table_stacks`, are one table.
+#[test]
+fn names_and_places_of_one_call_agree() {
+    let solve = |players: [(&str, usize); 3]| {
+        let names = players.map(|player| player.0);
+        let mut spot = multiway(&names);
+        for (player, (_, seat)) in players.into_iter().enumerate() {
+            spot["players"][player]["seat"] = json!(seat);
+        }
+        spot["table_stacks"] = json!([20, 20, 20, 20, 20, 20]);
+        call("postflop_solve_multiway", &spot).map(|answer| answer.json)
+    };
+    solve([("SB", 4), ("BB", 5), ("BTN", 3)]).unwrap();
+    solve([("Ann", 4), ("BB", 5), ("bu", 3)]).unwrap();
+    // (Nobody in the small blind: the button is right before the big blind, and acts last.)
+    solve([("BB", 5), ("LJ", 1), ("BTN", 4)]).unwrap();
+    for players in [
+        [("SB", 4), ("BB", 5), ("CO", 3)],
+        [("BTN", 4), ("BB", 5), ("CO", 3)],
+        [("BB", 5), ("CO", 2), ("SB", 4)],
+    ] {
+        let error = solve(players).expect_err("other seats than their names'");
+        assert!(error.contains("is in seat"), "{players:?}: {error}");
+    }
+    let two = |oop: &str, ip: &str| {
+        two_players(
+            json!({"bunching": "none", "equity": {"model": "icm", "payouts": [50, 30, 20]}, "seats": {"oop": oop, "ip": ip},
+            "table": {"table_stacks": [20, 20, 20, 20, 20, 20], "seats": [5, 3]}}),
+        )
+    };
+    two("BB", "BTN").unwrap();
+    assert!(
+        two("BB", "CO")
+            .unwrap_err()
+            .contains("a player called CO is in seat 3, which is the BTN")
+    );
+}
+
+/// A file whose words have the players in another order is refused as the call is.
+#[test]
+fn a_file_in_the_wrong_order_is_refused() {
+    let folder = theta_runtime::tempdir::TempDir::new("acting-order-file");
+    let path = folder.path().join("a.theta");
+    let mut spot = multiway(&["BB", "BTN"]);
+    spot["save"] = json!(path);
+    call("postflop_solve_multiway", &spot).unwrap();
+    let load = || call("postflop_load_multiway", &json!({"file": path})).map(|answer| answer.json);
+    load().unwrap();
+    let swapped = theta_runtime::stored::mangled::meta(&std::fs::read(&path).unwrap(), |meta| {
+        let players = meta.pointer_mut("/settings/spot/players").unwrap();
+        (players[0]["name"], players[1]["name"]) = (json!("BTN"), json!("BB"));
+    });
+    std::fs::write(&path, swapped).unwrap();
+    assert!(load().unwrap_err().contains("BB acts before BTN"));
+}
+
 /// More players than were dealt in, and seats that the table does not have.
 #[test]
 fn a_table_that_cannot_be_is_refused() {
@@ -111,6 +186,14 @@ fn a_table_that_cannot_be_is_refused() {
             "a table of 5 has no LJ",
         ),
         (two("SB", "BTN", json!({"players": 2})), "one seat"),
+        (
+            two("BTN", "BTN", json!({"players": 6})),
+            "two players in the BTN",
+        ),
+        (
+            postflop_solve_multiway(6, &["BB", "BTN", "BTN"]),
+            "two players in the BTN",
+        ),
         (
             two("SB", "BTN", json!({"players": 6, "dead_sb": true})),
             "without a small blind has no SB",

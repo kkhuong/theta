@@ -71,6 +71,12 @@ eq('a file at 0.5/1', spotForm({ amounts: 'chips' }, solveSpotFields({ pot: 20, 
 eq('seats of six', ['LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB', 'U7'].map((p) => seatOf(p, 6)), [0, 1, 2, 3, 4, 5, -1]);
 eq('dead small blind', ['HJ', 'CO', 'BTN', 'SB', 'BB'].map((p) => seatOf(p, 4, true)), [0, 1, 2, -1, 3]);
 eq('heads-up', ['SB', 'BTN', 'BB', 'CO'].map((p) => seatOf(p, 2)), [0, 0, 1, -1]);
+{
+  // A heads-up hand after the flop, chip EV: nobody folded, so two were dealt in, and the spot says so.
+  const { NOBODY, foldArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+  const { fields } = flopSpotFields({ args: { big_blind: 2, small_blind: 1, equity: { model: 'chip_ev' } }, pot: 12, behind: [294, 294], oop: 'AA', ip: 'KK', oopSeat: 'BB', ipSeat: 'SB', folded: NOBODY });
+  eq('heads-up after the flop', foldArgs(spotForm({}, fields)), { bunching: NOBODY, seats: { oop: 'BB', ip: 'BTN', players: 2 } });
+}
 for (const dead of [false, true]) for (let n = 2; n <= 8; n++) for (let s = 0; s < n; s++) eq(`place ${s} of ${n}`, seatOf(positionOf(s, n, dead), n, dead), s);
 
 // A 4-handed preflop spot (100-chip big blind, big blind ante) after BTN raises and BB calls, chips after the line.

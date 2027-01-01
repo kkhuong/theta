@@ -174,10 +174,8 @@ struct Before {
 /// Taken out of `call`.
 fn who_folded(call: &mut multiway::Call) -> Result<Before, String> {
     call.cash = None;
-    let (asked, mut seats) = (call.bunching.take(), call.seats.take());
-    if asked.as_ref().is_some_and(crate::postflop_bunching::nobody_folded) {
-        seats.get_or_insert_default().players.get_or_insert(call.players.len());
-    }
+    let asked = call.bunching.take();
+    let seats = multiway::order::with_nobody_folded(call.seats.take(), asked.as_ref(), call.players.len());
     let counts = asked.as_ref().map(crate::postflop_bunching::method).transpose()?.flatten().is_some();
     Ok(Before { folds: asked.clone().filter(|_| counts), asked, seats })
 }

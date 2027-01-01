@@ -23,6 +23,8 @@
 
 pub(crate) mod argument;
 
+use theta_runtime::error::Error;
+use theta_runtime::fault::said;
 use argument::{Around, Counted, Doubt, How, InATree, Info, Note, Used, Who, Word};
 use serde::Deserialize;
 use super::run::Info as Said;
@@ -497,27 +499,38 @@ impl Seats {
 
     /// Refuses a seat the table does not have, more players than were dealt in, and OOP and IP the wrong way round. `heads_up`: nobody but the two in the pot
     /// was dealt in.
-    pub(super) fn check(&self, heads_up: bool) -> Result<(), String> {
+    pub(super) fn check(&self, heads_up: bool) -> Result<(), Error> {
         let lists = [&self.in_pot, &self.left_out].into_iter().flatten().flatten();
         let all = [&self.oop, &self.ip, &self.raiser, &self.three_bettor].into_iter().flatten().chain(lists);
         let strange = all.into_iter().find_map(|s| Position::read(s).err().map(|e| (s, e)));
         let of = |s: &String| [("oop", &self.oop), ("ip", &self.ip), ("raiser", &self.raiser), ("three_bettor", &self.three_bettor)].iter().find(|(_, x)| x.as_ref() == Some(s)).map_or("in_pot, left_out", |x| x.0);
         if let Some((s, e)) = strange {
-            return Err(format!("{}: {e}", of(s)));
+            return Err(Error::new(e).context(of(s)));
         }
         let mut table = self.table();
         table.dealt_in = table.dealt_in.or(heads_up.then_some(2));
         if let [Some(oop), Some(ip)] = [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?)) {
-            table.check_order(&[oop, ip]).map_err(|e| format!("oop, ip: {e}"))?;
+            table.check_order(&[oop, ip]).map_err(|e| wrong_seats("oop, ip", e))?;
         }
         self.check_pot(table)
     }
 
     /// Refuses an `in_pot` with more players than were dealt in at `table`, or a seat it does not have.
-    pub fn check_pot(&self, table: positions::Table) -> Result<(), String> {
-        let in_pot: Vec<Position> = self.in_pot.iter().flatten().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| format!("in_pot: {e}"))?;
-        table.check_seats(&in_pot).map_err(|e| format!("in_pot: {e}"))
+    pub fn check_pot(&self, table: positions::Table) -> Result<(), Error> {
+        let in_pot: Vec<Position> = self.in_pot.iter().flatten().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| Error::new(e).context("in_pot"))?;
+        table.check_seats(&in_pot).map_err(|e| wrong_seats("in_pot", e))
     }
+}
+
+/// What is wrong with the seats at `place` of a call, for a program and in the app's words.
+pub fn wrong_seats(place: &str, e: positions::WrongSeats) -> Error {
+    use positions::WrongSeats::*;
+    let fault = match e {
+        OutOfOrder { first: Position::SB, later: Position::BB, dealt_in: None } => said::seats_order_of_the_blinds(),
+        OutOfOrder { .. } => said::seats_order(),
+        _ => said::seats_of_the_table(),
+    };
+    fault.error(format!("{place}: {e}")).caused_by(e)
 }
 
 pub fn seats_schema() -> Value {

@@ -978,7 +978,7 @@ pub fn solve_schema() -> Value {
 /// The arguments of a `postflop_solve` call as its solve reads them.
 fn read_call(args: &Value) -> Result<SolveArgs, String> {
     let call: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
-    call.check_seats().map_err(|e| format!("seats: {e}"))?;
+    call.check_seats().map_err(|e| e.context("seats"))?;
     Ok(call)
 }
 
@@ -1541,13 +1541,19 @@ impl SolveArgs {
         in_words("allin_commit", allin_commit(&self.allin_commit).map(drop))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
         self.equity.as_ref().map_or(Ok(()), crate::equity::EquityArgs::check).map_err(|e| format!("equity.{e}"))?;
-        in_words("seats", self.check_seats())?;
+        self.check_seats().map_err(|e| e.context("seats"))?;
         in_words("bunching", self.bunching.as_ref().map_or(Ok(()), bunching::check))
     }
 
     /// Refuses seats no table has, and OOP and IP the wrong way round.
-    fn check_seats(&self) -> Result<(), String> {
-        self.seats.as_ref().map_or(Ok(()), |seats| seats.check(self.is_heads_up()))
+    fn check_seats(&self) -> Result<(), theta_runtime::error::Error> {
+        let Some(seats) = &self.seats else { return Ok(()) };
+        seats.check(self.is_heads_up())?;
+        // (Who sits where said twice: one table, or another game than one of the two says.)
+        let Some((stacks, places)) = self.table.as_ref().and_then(|t| Some((t.table_stacks.as_ref()?, t.seats?))) else { return Ok(()) };
+        let table = theta_preflop::positions::Table { dealt_in: Some(stacks.len()), ..seats.table() };
+        let names = [&seats.oop, &seats.ip].map(|name| table.named(name.as_deref()?));
+        table.check_names(&places, &names).map_err(|e| bunching::wrong_seats("oop, ip", e))
     }
 
     /// Nobody was dealt in but the two in the pot, as the folds or the table say it.

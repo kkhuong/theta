@@ -53,9 +53,10 @@ impl Table {
         Table { dead_sb: last || seats.and_then(|s| s.dead_sb).unwrap_or(false), behind, seat, whole: true }
     }
 
-    /// Of the seats a call names (`in_pot`, at the table `said`) for players with `stacks`, who act in the order of their places. (Not told how many
+    /// Of the seats a call names (`in_pot`, `players`, `dead_sb`) for players with `stacks`, who act in the order of their places. (Not told how many
     /// were dealt in, the table is the players and the blinds: a folded player's part of a regular ante is then nobody's.)
-    pub fn named(seats: &Seats, said: positions::Table, stacks: &[i64]) -> Option<Table> {
+    pub fn named(seats: &Seats, stacks: &[i64]) -> Option<Table> {
+        let said = seats.table();
         let mut in_pot = seats.in_pot.as_ref()?.iter().map(|name| Position::of(name)).collect::<Option<Vec<Position>>>()?;
         in_pot.sort_unstable_by_key(|p| p.after_flop(said.dealt_in));
         if in_pot.len() != stacks.len() {

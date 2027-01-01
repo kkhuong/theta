@@ -106,10 +106,12 @@ pub struct Table {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WrongSeats {
     /// Listed in another order than they act in after the flop.
-    OutOfOrder { first: Position, later: Position, heads_up: bool },
+    OutOfOrder { first: Position, later: Position, dealt_in: Option<usize> },
     OneSeat(Position, Position),
     TooMany { in_the_pot: usize, dealt_in: usize },
     NoSuchSeat { seat: Position, table: Table },
+    /// A player at one place of a table, named after the seat at another.
+    NamedOtherwise { name: Position, place: usize, seat: Position },
     /// With two dealt in the button posts the small blind.
     DeadSmallBlindOfTwo,
 }
@@ -117,8 +119,12 @@ pub enum WrongSeats {
 impl fmt::Display for WrongSeats {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            WrongSeats::OutOfOrder { first, later, heads_up } => {
-                let table = if heads_up { ", with two dealt in" } else { "" };
+            WrongSeats::OutOfOrder { first: Position::SB, later: Position::BB, dealt_in: None } => write!(
+                f,
+                "SB acts before BB at a table of three or more. Heads-up BB acts first: say that two were dealt in (seats.players: 2)"
+            ),
+            WrongSeats::OutOfOrder { first, later, dealt_in } => {
+                let table = if dealt_in == Some(2) { ", with two dealt in" } else { "" };
                 write!(f, "{} acts before {} after the flop{table}: list them in that order, each with their own range and stack", first.name(), later.name())
             }
             WrongSeats::OneSeat(a, b) if a == b => write!(f, "two players in the {}", a.name()),
@@ -129,6 +135,7 @@ impl fmt::Display for WrongSeats {
                 let dead = if table.dead_sb { " without a small blind" } else { "" };
                 write!(f, "a table{of}{dead} has no {}", seat.name())
             }
+            WrongSeats::NamedOtherwise { name, place, seat } => write!(f, "a player called {} is in seat {place}, which is the {}", name.name(), seat.name()),
             WrongSeats::DeadSmallBlindOfTwo => write!(f, "dead_sb: with two dealt in the button posts the small blind"),
         }
     }
@@ -176,7 +183,23 @@ impl Table {
     pub fn check_order(self, listed: &[Position]) -> Result<(), WrongSeats> {
         self.check_seats(listed)?;
         let wrong = listed.windows(2).find(|two| two[0].after_flop(self.dealt_in) > two[1].after_flop(self.dealt_in));
-        wrong.map_or(Ok(()), |two| Err(WrongSeats::OutOfOrder { first: two[1], later: two[0], heads_up: self.dealt_in == Some(2) }))
+        // (With more than two in the pot more than two were dealt in.)
+        let dealt_in = self.dealt_in.or((listed.len() > 2).then_some(listed.len()));
+        wrong.map_or(Ok(()), |two| Err(WrongSeats::OutOfOrder { first: two[1], later: two[0], dealt_in }))
+    }
+
+    /// Refuses a player named after another seat than the one at their place (`places`: preflop order, the big blind last, listed as they act after the flop;
+    /// `names`: as [`Table::named`], by player). A place without a name of ours says nothing.
+    pub fn check_names(self, places: &[usize], names: &[Option<Position>]) -> Result<(), WrongSeats> {
+        let Some(n) = self.dealt_in else { return Ok(()) };
+        // (The last to act sits right before the big blind only where nobody is in the small blind.)
+        let dead_sb = self.dead_sb || n > 2 && places.last() == Some(&(n - 2));
+        let wrong = places.iter().zip(names).find_map(|(&place, &name)| {
+            let (name, seat) = (name?, Position::at(place, n, dead_sb)?);
+            let same = name.after_flop(self.dealt_in) == seat.after_flop(self.dealt_in);
+            (!same).then_some(WrongSeats::NamedOtherwise { name, place, seat })
+        });
+        wrong.map_or(Ok(()), Err)
     }
 }
 
