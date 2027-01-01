@@ -74,14 +74,14 @@ fn gains(spec: &TableSpec, new: &[&dyn Player], old: &dyn Player, hands: u64) ->
         .collect()
 }
 
-/// Chips of every kind against fixed ranges, added up one opponent hand at a time.
+/// Chips of every bucket against fixed ranges, added up one opponent hand at a time.
 #[test]
 fn pots_are_split_as_the_rules_split_them() {
     // Three players, the last one all in for less: a main pot for all and a side pot for two.
     let mut spec = TableSpec::whole_hand(4, 200, 3);
     spec.setup.stacks = vec![200, 200, 25, 200];
     let t = TableTrainer::new(spec.clone()).unwrap();
-    let kd = &t.kinds;
+    let kd = &t.buckets;
     let mut h = Hand::start(spec.setup).unwrap();
     // First to act is seat 3: it raises and folds later, so its chips stay in.
     let mut first = true;
@@ -114,7 +114,7 @@ fn pots_are_split_as_the_rules_split_them() {
         "{:?}",
         (0..4).map(|s| h.contrib(s)).collect::<Vec<_>>()
     );
-    // Few kinds each, chosen so that two- and three-way ties happen.
+    // Few buckets each, chosen so that two- and three-way ties happen.
     let strong = |k: usize| {
         kd.labels
             .of
@@ -175,7 +175,7 @@ fn pots_are_split_as_the_rules_split_them() {
         }
         assert!(
             (got[i] - want).abs() < 1e-2,
-            "kind {i}: {} for {want}",
+            "bucket {i}: {} for {want}",
             got[i]
         );
     }
@@ -359,7 +359,7 @@ fn two_players_play_like_the_heads_up_trainer() {
     };
     let at = Instant::now();
     let mut t = TableTrainer::new(spec.clone()).unwrap();
-    eprintln!("kinds {:?}", at.elapsed());
+    eprintln!("buckets {:?}", at.elapsed());
     let at = Instant::now();
     t.train(passes, threads());
     eprintln!(

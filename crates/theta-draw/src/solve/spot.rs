@@ -2,7 +2,7 @@
 
 use super::blueprint::Blueprint;
 use super::error::SolveError;
-use super::kinds::{kinds_with, Kinds};
+use super::hand_buckets::{buckets_with, BadugiHandBuckets};
 use super::pairs::Policy;
 use super::table::{bets, loss, At, Place, TableStrategy};
 use super::tree::{Act, Node};
@@ -320,7 +320,7 @@ impl Blueprint {
     }
 }
 
-/// Where a line has led, and every seat's range there, by kind.
+/// Where a line has led, and every seat's range there, by bucket.
 pub(super) struct Walk {
     pub place: Place,
     pub steps: Vec<Step>,
@@ -364,22 +364,22 @@ impl TableStrategy {
         let Place {
             hand,
             ranges,
-            kinds,
+            buckets,
         } = &place;
         let reached = match hand.actor() {
-            Some(seat) => Reached::Decision(self.spot_at(hand, kinds, &ranges[seat])?),
+            Some(seat) => Reached::Decision(self.spot_at(hand, buckets, &ranges[seat])?),
             None => Reached::over(hand),
         };
         Ok(Line { steps, reached })
     }
 
     pub(super) fn walk(&self, line: &[Choice]) -> Result<Walk, SolveError> {
-        let kinds = kinds_with(&self.labels);
+        let buckets = buckets_with(&self.labels);
         let hand = Hand::start(self.spec.setup.clone())?;
         let deal = Place {
-            ranges: vec![kinds.share.clone(); hand.n()],
+            ranges: vec![buckets.share.clone(); hand.n()],
             hand,
-            kinds,
+            buckets,
         };
         self.walk_from(deal, line)
     }
@@ -389,15 +389,15 @@ impl TableStrategy {
         let Place {
             hand: mut h,
             ranges: mut range,
-            kinds,
+            buckets,
         } = from;
-        let k = kinds.len();
+        let k = buckets.len();
         let mut steps = Vec::new();
         for &choice in line {
             let seat = h.actor().ok_or(SolveError::NotADecision)?;
             let mut after = h.clone();
             apply(&mut after, choice)?;
-            let (choices, at) = self.here(&h, &kinds)?;
+            let (choices, at) = self.here(&h, &buckets)?;
             let left = h.street().draws_left();
             let took: Vec<f32> = at
                 .chances
@@ -408,14 +408,14 @@ impl TableStrategy {
             // The part of the range that takes each choice, still holding its cards.
             let part = |x: usize| match choices[x] {
                 Choice::Bet(_) => took[x * k..(x + 1) * k].to_vec(),
-                Choice::Draw(n) => kinds.sent(&took, left, n),
+                Choice::Draw(n) => buckets.sent(&took, left, n),
             };
             let sum = |r: &[f32]| r.iter().map(|&x| x as f64).sum::<f64>();
             let mix = (0..choices.len()).map(|x| sum(&part(x))).collect();
             let step = Step::at(&h, &choices, mix, choice)?;
             let mut next = part(step.took);
             if let Choice::Draw(n) = choice {
-                next = kinds.replaced(&next, left, n);
+                next = buckets.replaced(&next, left, n);
             }
             let total = sum(&next);
             if total <= 0.0 {
@@ -431,22 +431,27 @@ impl TableStrategy {
             place: Place {
                 hand: h,
                 ranges: range,
-                kinds,
+                buckets,
             },
             steps,
         })
     }
 
     /// The decision at `h` of a player with `range`.
-    fn spot_at(&self, h: &Hand, kinds: &Kinds, range: &[f32]) -> Result<Spot, SolveError> {
-        let k = kinds.len();
-        let (choices, at) = self.here(h, kinds)?;
+    fn spot_at(
+        &self,
+        h: &Hand,
+        buckets: &BadugiHandBuckets,
+        range: &[f32],
+    ) -> Result<Spot, SolveError> {
+        let k = buckets.len();
+        let (choices, at) = self.here(h, buckets)?;
         let drawing = matches!(choices[0], Choice::Draw(_));
-        let counts = &kinds.count[h.street().draws_left()];
-        // Kinds of one strength hold the same live cards and differ in the draw they are offered.
+        let counts = &buckets.count[h.street().draws_left()];
+        // Buckets of one strength hold the same live cards and differ in the draw they are offered.
         let mut one = vec![0usize; k];
-        for (i, &kind) in kinds.labels.of.iter().enumerate() {
-            one[kind as usize] = i;
+        for (i, &bucket) in buckets.labels.of.iter().enumerate() {
+            one[bucket as usize] = i;
         }
         let of: Vec<usize> = (0..k).filter(|&i| range[i] > 0.0).collect();
         let key = |i: usize| combos()[one[i]].key;
@@ -477,11 +482,15 @@ impl TableStrategy {
         Spot::at(h, choices, unseen, rows)
     }
 
-    /// The choices of the player to act, and what every kind does: a row of kinds per bet, or for standing pat and
+    /// The choices of the player to act, and what every bucket does: a row of buckets per bet, or for standing pat and
     /// for drawing.
-    pub(super) fn here(&self, h: &Hand, kinds: &Kinds) -> Result<(Vec<Choice>, At), SolveError> {
+    pub(super) fn here(
+        &self,
+        h: &Hand,
+        buckets: &BadugiHandBuckets,
+    ) -> Result<(Vec<Choice>, At), SolveError> {
         let bets = bets(h, &self.spec);
-        let rows = self.rows_at(h, kinds)?.ok_or(SolveError::NeverPlayed)?;
+        let rows = self.rows_at(h, buckets)?.ok_or(SolveError::NeverPlayed)?;
         let choices = if bets.is_empty() {
             (0..=self.spec.max_draw).map(Choice::Draw).collect()
         } else {

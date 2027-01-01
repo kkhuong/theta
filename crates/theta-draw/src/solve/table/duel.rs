@@ -4,7 +4,7 @@
 //! together. Discounted CFR (1.5, 0.5, 2), the players learning in turn.
 
 use super::super::error::SolveError;
-use super::super::kinds::{Kinds, NEVER};
+use super::super::hand_buckets::{BadugiHandBuckets, NEVER};
 use super::super::tree::Act;
 use super::rest::Place;
 use super::spec::{after, bets, Detail, Pots, TableSpec};
@@ -14,8 +14,8 @@ use crate::rules::{side_pots, Hand};
 use std::sync::{Arc, Mutex};
 use theta_runtime::resources::threads;
 
-/// Every kind is held at least this much of the time. An average strategy counts only what a player brings, so without it
-/// a kind nobody holds would play every choice alike, and be worth what that earns. Far below what moves anything else.
+/// Every bucket is held at least this much of the time. An average strategy counts only what a player brings, so without it
+/// a bucket nobody holds would play every choice alike, and be worth what that earns. Far below what moves anything else.
 const TRACE: f32 = 1e-9;
 
 /// Passes between two looks at how far the answer still is.
@@ -44,7 +44,7 @@ pub(super) struct Node {
     pub learned: Mutex<Learned>,
 }
 
-/// One row of kinds a choice.
+/// One row of buckets a choice.
 pub(super) struct Learned {
     pub regrets: Vec<f32>,
     pub sums: Vec<f32>,
@@ -74,7 +74,7 @@ enum Walk {
 }
 
 pub(super) struct Duel {
-    pub kinds: Arc<Kinds>,
+    pub buckets: Arc<BadugiHandBuckets>,
     spec: TableSpec,
     pub nodes: Vec<Node>,
     /// The players as the hand seats them, and their ranges.
@@ -96,7 +96,7 @@ pub(in crate::solve) fn solve(
     Ok((duel.strategy(u64::from(passes)), off))
 }
 
-/// What the rest at `at` is worth, solved as by [`solve`], to every kind of the two players, the lower seat first: net
+/// What the rest at `at` is worth, solved as by [`solve`], to every bucket of the two players, the lower seat first: net
 /// chips of the whole hand, times the chance to share no card with the other's range.
 pub(in crate::solve) fn worth(
     spec: &TableSpec,
@@ -145,7 +145,7 @@ impl Duel {
             earlier_draws: 1,
         };
         let mut duel = Duel {
-            kinds: at.kinds.clone(),
+            buckets: at.buckets.clone(),
             spec: TableSpec {
                 two_way,
                 ..spec.clone()
@@ -168,7 +168,7 @@ impl Duel {
         }
     }
 
-    /// What the average strategy is worth to every kind of each player, or what each wins at `best` from the other's.
+    /// What the average strategy is worth to every bucket of each player, or what each wins at `best` from the other's.
     pub fn worth(&self, best: bool) -> [Vec<f32>; 2] {
         let walk = if best { Walk::Best } else { Walk::Average };
         [0, 1].map(|p| self.walk(0, p, &self.ranges[1 - p], walk))
@@ -185,7 +185,7 @@ impl Duel {
             bets(h, &self.spec).into_iter().map(Act::Bet).collect()
         };
         let choices = if view.draw { 2 } else { acts.len() };
-        let empty = || vec![0.0; choices * self.kinds.len()];
+        let empty = || vec![0.0; choices * self.buckets.len()];
         let node = self.nodes.len();
         let learned = Learned {
             regrets: empty(),
@@ -225,24 +225,24 @@ impl Duel {
         end
     }
 
-    /// How often every kind takes each choice at `node`.
+    /// How often every bucket takes each choice at `node`.
     fn policy(&self, node: &Node, walk: Walk) -> Vec<f32> {
         let learned = node.learned.lock().unwrap_or_else(|e| e.into_inner());
         let mut out: Vec<f32> = match walk {
             Walk::Learn(_) => learned.regrets.iter().map(|x| x.max(0.0)).collect(),
             _ => learned.sums.clone(),
         };
-        let counts = || &self.kinds.count[node.view.left as usize][..];
+        let counts = || &self.buckets.count[node.view.left as usize][..];
         normalise(
             &mut out,
             node.choices,
-            self.kinds.len(),
+            self.buckets.len(),
             node.view.draw.then(counts),
         );
         out
     }
 
-    /// Value of every kind of `p` from `at` on, in net chips of the whole hand, against `range` of the other.
+    /// Value of every bucket of `p` from `at` on, in net chips of the whole hand, against `range` of the other.
     fn walk(&self, at: usize, p: usize, range: &[f32], walk: Walk) -> Vec<f32> {
         let node = &self.nodes[at];
         let policy = self.policy(node, walk);
@@ -260,7 +260,7 @@ impl Duel {
             Way::Over(end) => {
                 let times = |x: f32| range.iter().map(|r| r * x).collect::<Vec<_>>();
                 let even = (end.even != 0.0).then(|| times(end.even));
-                self.kinds
+                self.buckets
                     .settle(Some(&times(end.sure[p])), even.as_deref())
             }
         }
@@ -275,7 +275,7 @@ impl Duel {
         mut took: Vec<f32>,
         walk: Walk,
     ) -> Vec<f32> {
-        let (kinds, k) = (&*self.kinds, range.len());
+        let (buckets, k) = (&*self.buckets, range.len());
         for part in took.chunks_mut(k) {
             part.iter_mut().zip(range).for_each(|(x, r)| *x *= r);
         }
@@ -283,14 +283,14 @@ impl Duel {
         if node.view.draw {
             let left = node.view.left as usize;
             let drawn = self.each(node, |c, way| {
-                let held = kinds.sent(&took, left, c);
+                let held = buckets.sent(&took, left, c);
                 if held.iter().sum::<f32>() <= self.skips {
                     return Vec::new();
                 }
-                let now = kinds.replaced(&held, left, c);
+                let now = buckets.replaced(&held, left, c);
                 let mut v = self.down(way, p, &now, walk);
                 if c > 0 {
-                    kinds.still_held(&mut v, &kinds.clear(&held), &kinds.clear(&now));
+                    buckets.still_held(&mut v, &buckets.clear(&held), &buckets.clear(&now));
                 }
                 v
             });
@@ -321,7 +321,7 @@ impl Duel {
                 }
             }
             if node.ways.iter().any(|w| matches!(w, Way::Over(_))) {
-                let v = kinds.settle(Some(&sure), even.as_deref());
+                let v = buckets.settle(Some(&sure), even.as_deref());
                 value.iter_mut().zip(v).for_each(|(o, v)| *o += v);
             }
         }
@@ -335,22 +335,22 @@ impl Duel {
 
     /// The player's own decision.
     fn own(&self, node: &Node, p: usize, range: &[f32], policy: &[f32], walk: Walk) -> Vec<f32> {
-        let (kinds, k, n) = (&*self.kinds, range.len(), node.choices);
+        let (buckets, k, n) = (&*self.buckets, range.len(), node.choices);
         let (draw, left) = (node.view.draw, node.view.left as usize);
         let worth = self.each(node, |_, way| self.down(way, p, range, walk));
         let mut v = if draw {
             let mut v = vec![0f32; n * k];
             v[..k].copy_from_slice(&worth[0]);
-            let clear = kinds.clear(range);
+            let clear = buckets.clear(range);
             for (c, w) in worth.iter().enumerate().skip(1) {
-                kinds.before_draw(&mut v[k..], left, c as u8, w, &clear);
+                buckets.before_draw(&mut v[k..], left, c as u8, w, &clear);
             }
             v
         } else {
             worth.concat()
         };
         // A hand with nothing to throw has one choice at a draw.
-        let can = |c: usize, i: usize| !draw || c == 0 || kinds.count[left][i] > 0;
+        let can = |c: usize, i: usize| !draw || c == 0 || buckets.count[left][i] > 0;
         let value: Vec<f32> = (0..k)
             .map(|i| {
                 let of = (0..n).filter(|&c| can(c, i));
@@ -405,7 +405,7 @@ impl Duel {
                 let all = v.iter().zip(&self.ranges[p]);
                 all.map(|(v, w)| f64::from(v * w)).sum::<f64>()
             };
-            (sum(&best[p]) - sum(&played[p])) / sum(&self.kinds.clear(&self.ranges[1 - p]))
+            (sum(&best[p]) - sum(&played[p])) / sum(&self.buckets.clear(&self.ranges[1 - p]))
         };
         (gain(0) + gain(1)) / 2.0
     }
@@ -420,7 +420,7 @@ impl Duel {
             })
             .collect();
         let sums = sums.iter().map(|(view, sums)| (*view, &sums[..]));
-        TableStrategy::of_sums(&self.spec, &self.kinds.labels, passes, sums)
+        TableStrategy::of_sums(&self.spec, &self.buckets.labels, passes, sums)
     }
 }
 
@@ -428,12 +428,12 @@ impl Duel {
 mod tests {
     use super::*;
     use crate::rules::{BetAction, Street};
-    use crate::solve::kinds::kinds;
+    use crate::solve::hand_buckets::buckets;
 
-    /// A spot after draw 2 with nobody having bet, where each player lacks every third kind, not the same ones.
+    /// A spot after draw 2 with nobody having bet, where each player lacks every third bucket, not the same ones.
     fn with_gaps() -> (TableSpec, Place) {
         let spec = TableSpec::whole_hand(2, 400, 1);
-        let kinds = kinds(spec.max_draw);
+        let buckets = buckets(spec.max_draw);
         let mut hand = Hand::start(spec.setup.clone()).unwrap();
         while hand.street() != Street::Draw2 {
             let bets = bets(&hand, &spec);
@@ -442,7 +442,7 @@ mod tests {
             hand = after(&hand, quiet.map_or(Act::Draw(1), Act::Bet));
         }
         let range = |lacks: usize| -> Vec<f32> {
-            let held = kinds.share.iter().enumerate();
+            let held = buckets.share.iter().enumerate();
             let held: Vec<f32> = held
                 .map(|(i, &x)| if i % 3 == lacks { 0.0 } else { x })
                 .collect();
@@ -455,26 +455,26 @@ mod tests {
             Place {
                 hand,
                 ranges,
-                kinds,
+                buckets,
             },
         )
     }
 
-    /// A kind the player does not hold is worth what it would win by playing well, as it may be held next time.
+    /// A bucket the player does not hold is worth what it would win by playing well, as it may be held next time.
     #[test]
-    fn kinds_nobody_holds_are_played_well_too() {
+    fn buckets_nobody_holds_are_played_well_too() {
         let (spec, at) = with_gaps();
         let duel = Duel::new(&spec, &at).unwrap();
         (1..=100).for_each(|pass| duel.pass(pass));
         let (played, best) = (duel.worth(false), duel.worth(true));
         let pot = at.hand.pot() as f32;
         for p in 0..2 {
-            let met = at.kinds.clear(&at.ranges[1 - p]);
+            let met = at.buckets.clear(&at.ranges[1 - p]);
             for i in 0..met.len() {
                 let gap = (best[p][i] - played[p][i]) / met[i] / pot;
                 assert!(
                     gap < 0.05,
-                    "player {p}, kind {i}: gives up {gap} of the pot"
+                    "player {p}, bucket {i}: gives up {gap} of the pot"
                 );
             }
         }

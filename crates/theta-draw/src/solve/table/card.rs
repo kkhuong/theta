@@ -4,17 +4,17 @@
 //! The lines and what they pay are read off the trees of [`Duel`], and each pass does what [`Duel::pass`] does, in the same
 //! order. Spots differ in ranges and chips alone. A tree falls into a few shapes that repeat: the round after draw 2 once,
 //! the draws of the first and of the second to draw, and the round after draw 3 once for every way to get there. All of one
-//! shape are worked on side by side. A row is a number for every kind, and the work on rows is of few sorts:
+//! shape are worked on side by side. A row is a number for every bucket, and the work on rows is of few sorts:
 //!
-//! - [`bet_down`] and [`bet_up`], a thread for each kind and round: a whole round of betting, first what the other player
+//! - [`bet_down`] and [`bet_up`], a thread for each bucket and round: a whole round of betting, first what the other player
 //!   brings to each decision, then what everything is worth.
-//! - [`settle`], a thread for each row: what a range meets and beats (`Kinds::clear`, `Kinds::settle`).
+//! - [`settle`], a thread for each row: what a range meets and beats (`BadugiHandBuckets::clear`, `BadugiHandBuckets::settle`).
 //! - [`draw_other`] with [`arrive`] and [`kept`], and [`draw_own`]: the other player's draw and the player's own.
 //! - [`gather`]: the other's numbers of cards added up.
 
 #![allow(clippy::too_many_arguments, clippy::assign_op_pattern)]
 
-use super::super::kinds::{Kinds, RANK};
+use super::super::hand_buckets::{BadugiHandBuckets, RANK};
 use super::duel::{fade, Duel, Way};
 use super::rest::Place;
 use super::spec::TableSpec;
@@ -73,20 +73,20 @@ fn bet_down(
     out: &mut [f32],
     rounds: u32,
     nodes: u32,
-    kinds: u32,
+    buckets: u32,
     share: u32,
     outs: u32,
     player: u32,
     walk: u32,
     average: f32,
 ) {
-    let k = kinds as usize;
+    let k = buckets as usize;
     if ABSOLUTE_POS < rounds as usize * k {
         let round = ABSOLUTE_POS / k;
-        let kind = ABSOLUTE_POS % k;
+        let bucket = ABSOLUTE_POS % k;
         let mut held = Array::<f32>::new(NODES);
         let mut policy = Array::<f32>::new(CHOICES);
-        held[0] = reach[round / share as usize * k + kind];
+        held[0] = reach[round / share as usize * k + bucket];
         for n in 0..nodes {
             let node = n as usize;
             let here = held[node];
@@ -104,12 +104,12 @@ fn bet_down(
                         held[to] = here;
                     }
                     if ways[way * 2] == OUT {
-                        out[(round * outs as usize + to) * k + kind] = here;
+                        out[(round * outs as usize + to) * k + bucket] = here;
                     }
                 }
             } else {
                 for c in 0..choices {
-                    let at = (first * CHOICES + c as usize) * k + kind;
+                    let at = (first * CHOICES + c as usize) * k + bucket;
                     policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
                 }
                 scale(&mut policy, choices);
@@ -122,7 +122,7 @@ fn bet_down(
                         held[to] = part;
                     }
                     if what == OUT {
-                        out[(round * outs as usize + to) * k + kind] = part;
+                        out[(round * outs as usize + to) * k + bucket] = part;
                     }
                     if what == OVER {
                         let pay = (first * CHOICES + c as usize) * 3;
@@ -130,13 +130,13 @@ fn bet_down(
                         even += part * pays[pay + 2];
                     }
                     if walk == LEARN {
-                        let at = (first * CHOICES + c as usize) * k + kind;
+                        let at = (first * CHOICES + c as usize) * k + bucket;
                         sums[at] = sums[at] * average + part;
                     }
                 }
             }
-            settled[first * k + kind] = sure;
-            shown[first * k + kind] = even;
+            settled[first * k + bucket] = sure;
+            shown[first * k + bucket] = even;
         }
     }
 }
@@ -155,17 +155,17 @@ fn bet_up(
     worth: &mut [f32],
     rounds: u32,
     nodes: u32,
-    kinds: u32,
+    buckets: u32,
     outs: u32,
     player: u32,
     walk: u32,
     gains: f32,
     losses: f32,
 ) {
-    let k = kinds as usize;
+    let k = buckets as usize;
     if ABSOLUTE_POS < rounds as usize * k {
         let round = ABSOLUTE_POS / k;
-        let kind = ABSOLUTE_POS % k;
+        let bucket = ABSOLUTE_POS % k;
         let mut value = Array::<f32>::new(NODES);
         let mut policy = Array::<f32>::new(CHOICES);
         let mut each = Array::<f32>::new(CHOICES);
@@ -173,8 +173,8 @@ fn bet_up(
         for n in 0..nodes {
             let node = actor[2 * NODES + n as usize] as usize;
             let first = round * nodes as usize + node;
-            let sure = settled[first * k + kind];
-            let even = shown[first * k + kind];
+            let sure = settled[first * k + bucket];
+            let even = shown[first * k + bucket];
             let choices = actor[NODES + node];
             let own = actor[node] == player;
             let mut all = 0.0f32;
@@ -187,7 +187,7 @@ fn bet_up(
                     v = value[to];
                 }
                 if what == OUT {
-                    v = after[(round * outs as usize + to) * k + kind];
+                    v = after[(round * outs as usize + to) * k + bucket];
                 }
                 if what == OVER && own {
                     let pay = (first * CHOICES + c as usize) * 3;
@@ -204,7 +204,7 @@ fn bet_up(
                     }
                 } else {
                     for c in 0..choices {
-                        let at = (first * CHOICES + c as usize) * k + kind;
+                        let at = (first * CHOICES + c as usize) * k + bucket;
                         policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
                     }
                     scale(&mut policy, choices);
@@ -215,7 +215,7 @@ fn bet_up(
                 }
                 if walk == LEARN {
                     for c in 0..choices {
-                        let at = (first * CHOICES + c as usize) * k + kind;
+                        let at = (first * CHOICES + c as usize) * k + bucket;
                         let was = regrets[at];
                         let was = select(was > 0.0f32, was * gains, was * losses);
                         regrets[at] = was + each[c as usize] - all;
@@ -227,11 +227,11 @@ fn bet_up(
             }
             value[node] = all;
         }
-        worth[round * k + kind] = value[0];
+        worth[round * k + bucket] = value[0];
     }
 }
 
-/// Of each row, in place: the part of `settled` every kind shares no card with, and with a `showdown` what every kind beats
+/// Of each row, in place: the part of `settled` every bucket shares no card with, and with a `showdown` what every bucket beats
 /// of `shown` less what beats it. Neighbours of one strength make a group (`groups`: where each starts, and the end).
 #[cube(launch)]
 fn settle(
@@ -242,16 +242,16 @@ fn settle(
     groups: &[u32],
     rows: u32,
     strengths: u32,
-    kinds: u32,
+    buckets: u32,
     showdown: u32,
 ) {
     if ABSOLUTE_POS < rows as usize {
-        let at = ABSOLUTE_POS * kinds as usize;
+        let at = ABSOLUTE_POS * buckets as usize;
         let mut all = Array::<f32>::new(RANK);
         for f in 0..RANK {
             all[f] = 0.0f32;
         }
-        for i in 0..kinds {
+        for i in 0..buckets {
             let j = i as usize;
             let x = settled[at + j];
             if x != 0.0f32 {
@@ -260,7 +260,7 @@ fn settle(
                 }
             }
         }
-        for i in 0..kinds {
+        for i in 0..buckets {
             let j = i as usize;
             let mut sum = 0.0f32;
             for f in 0..RANK {
@@ -269,13 +269,13 @@ fn settle(
             settled[at + j] = sum;
         }
         if showdown == 1u32 {
-            // Weaker kinds come first: start by losing to everything, and win each strength once passed.
+            // Weaker buckets come first: start by losing to everything, and win each strength once passed.
             let mut won = Array::<f32>::new(RANK);
             let mut gain = Array::<f32>::new(RANK);
             for f in 0..RANK {
                 won[f] = 0.0f32;
             }
-            for i in 0..kinds {
+            for i in 0..buckets {
                 let j = i as usize;
                 let x = shown[at + j];
                 if x != 0.0f32 {
@@ -325,22 +325,22 @@ fn draw_other(
     throws: &[u32],
     held: &mut [f32],
     draws: u32,
-    kinds: u32,
+    buckets: u32,
     share: u32,
     walk: u32,
     average: f32,
 ) {
-    let k = kinds as usize;
+    let k = buckets as usize;
     if ABSOLUTE_POS < draws as usize * k {
         let draw = ABSOLUTE_POS / k;
-        let kind = ABSOLUTE_POS % k;
-        let here = reach[draw / share as usize * k + kind];
+        let bucket = ABSOLUTE_POS % k;
+        let here = reach[draw / share as usize * k + bucket];
         let mut policy = Array::<f32>::new(CHOICES);
         // A hand with nothing to throw has one choice.
-        let choices = select(throws[kind] == 0u32, 1u32, 2u32);
+        let choices = select(throws[bucket] == 0u32, 1u32, 2u32);
         policy[1] = 0.0f32;
         for c in 0..choices {
-            let at = (draw * 2 + c as usize) * k + kind;
+            let at = (draw * 2 + c as usize) * k + bucket;
             policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
         }
         scale(&mut policy, choices);
@@ -348,21 +348,21 @@ fn draw_other(
             let mut part = 0.0f32;
             if c == 0u32 {
                 part = here * policy[0];
-            } else if c == throws[kind] {
+            } else if c == throws[bucket] {
                 part = here * policy[1];
             }
-            held[(draw * CARDS + c as usize) * k + kind] = part;
+            held[(draw * CARDS + c as usize) * k + bucket] = part;
         }
         if walk == LEARN {
             for c in 0..choices {
-                let at = (draw * 2 + c as usize) * k + kind;
+                let at = (draw * 2 + c as usize) * k + bucket;
                 sums[at] = sums[at] * average + here * policy[c as usize];
             }
         }
     }
 }
 
-/// What was held, after the replacements: `from[to[j]..to[j + 1]]` are the kinds that draw to `j`, with their chances.
+/// What was held, after the replacements: `from[to[j]..to[j + 1]]` are the buckets that draw to `j`, with their chances.
 #[cube(launch)]
 fn arrive(
     held: &[f32],
@@ -371,17 +371,17 @@ fn arrive(
     chance: &[f32],
     now: &mut [f32],
     draws: u32,
-    kinds: u32,
+    buckets: u32,
 ) {
-    let k = kinds as usize;
+    let k = buckets as usize;
     if ABSOLUTE_POS < draws as usize * CARDS * k {
         let row = ABSOLUTE_POS / k;
-        let kind = ABSOLUTE_POS % k;
+        let bucket = ABSOLUTE_POS % k;
         let mut sum = 0.0f32;
         if row % CARDS == 0 {
             sum = held[ABSOLUTE_POS];
         } else {
-            for e in to[kind]..to[kind + 1] {
+            for e in to[bucket]..to[bucket + 1] {
                 sum += held[row * k + from[e as usize] as usize] * chance[e as usize];
             }
         }
@@ -401,22 +401,22 @@ fn kept(before: &mut [f32], after: &[f32], cells: u32) {
 
 /// The other's numbers of cards added up: each row of `worth` times that of `share`.
 #[cube(launch)]
-fn gather(worth: &[f32], share: &[f32], sum: &mut [f32], rows: u32, kinds: u32) {
-    let k = kinds as usize;
+fn gather(worth: &[f32], share: &[f32], sum: &mut [f32], rows: u32, buckets: u32) {
+    let k = buckets as usize;
     if ABSOLUTE_POS < rows as usize * k {
         let row = ABSOLUTE_POS / k;
-        let kind = ABSOLUTE_POS % k;
+        let bucket = ABSOLUTE_POS % k;
         let mut all = 0.0f32;
         for c in 0..4u32 {
-            let at = (row * CARDS + c as usize) * k + kind;
+            let at = (row * CARDS + c as usize) * k + bucket;
             all += worth[at] * share[at];
         }
         sum[ABSOLUTE_POS] = all;
     }
 }
 
-/// The player's own draw (`Kinds::before_draw`). `clear`: the part of the other's range each kind can meet.
-/// `into[to[i]..to[i + 1]]` are the kinds that kind `i` draws to, with their chances.
+/// The player's own draw (`BadugiHandBuckets::before_draw`). `clear`: the part of the other's range each bucket can meet.
+/// `into[to[i]..to[i + 1]]` are the buckets that bucket `i` draws to, with their chances.
 #[cube(launch)]
 fn draw_own(
     worth: &[f32],
@@ -429,29 +429,29 @@ fn draw_own(
     chance: &[f32],
     value: &mut [f32],
     draws: u32,
-    kinds: u32,
+    buckets: u32,
     walk: u32,
     gains: f32,
     losses: f32,
 ) {
-    let k = kinds as usize;
+    let k = buckets as usize;
     if ABSOLUTE_POS < draws as usize * k {
         let draw = ABSOLUTE_POS / k;
-        let kind = ABSOLUTE_POS % k;
-        let throw = throws[kind] as usize;
-        let pat = worth[draw * CARDS * k + kind];
+        let bucket = ABSOLUTE_POS % k;
+        let throw = throws[bucket] as usize;
+        let pat = worth[draw * CARDS * k + bucket];
         let mut all = pat;
         if throw > 0 {
             let mut sum = 0.0f32;
             let mut met = 0.0f32;
-            for e in to[kind]..to[kind + 1] {
+            for e in to[bucket]..to[bucket + 1] {
                 let j = into[e as usize] as usize;
                 sum += chance[e as usize] * worth[(draw * CARDS + throw) * k + j];
                 met += chance[e as usize] * clear[draw * k + j];
             }
             let drawn = select(
                 met > 0.0f32,
-                sum * clear[draw * k + kind] / max(met, 1.0e-30f32),
+                sum * clear[draw * k + bucket] / max(met, 1.0e-30f32),
                 0.0f32,
             );
             if walk == BEST {
@@ -459,14 +459,14 @@ fn draw_own(
             } else {
                 let mut policy = Array::<f32>::new(CHOICES);
                 for c in 0..2u32 {
-                    let at = (draw * 2 + c as usize) * k + kind;
+                    let at = (draw * 2 + c as usize) * k + bucket;
                     policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
                 }
                 scale(&mut policy, 2u32);
                 all = policy[0] * pat + policy[1] * drawn;
                 if walk == LEARN {
                     for c in 0..2u32 {
-                        let at = (draw * 2 + c as usize) * k + kind;
+                        let at = (draw * 2 + c as usize) * k + bucket;
                         let was = regrets[at];
                         let was = select(was > 0.0f32, was * gains, was * losses);
                         regrets[at] = was + select(c == 0u32, pat, drawn) - all;
@@ -519,23 +519,23 @@ struct Draw {
     value: CubeBuf,
 }
 
-/// The kinds on the card.
+/// The buckets on the card.
 struct Tables {
     left: CubeBuf,
     right: CubeBuf,
     groups: CubeBuf,
     strengths: u32,
     throws: CubeBuf,
-    /// The draw, row by row: where each kind's row starts, the kinds it draws to, and their chances.
+    /// The draw, row by row: where each bucket's row starts, the buckets it draws to, and their chances.
     from: [CubeBuf; 3],
-    /// The same by the kind it ends in.
+    /// The same by the bucket it ends in.
     into: [CubeBuf; 3],
 }
 
 /// Spots solved side by side.
 struct Batch {
     client: Client,
-    kinds: u32,
+    buckets: u32,
     tables: Tables,
     /// After draw 2 and after draw 3.
     rounds: [Round; 2],
@@ -618,7 +618,7 @@ impl Known {
 
 impl Round {
     /// The rounds after draw 2 (`r` 0) or after draw 3 (1) of all `duels`, whose trees are alike.
-    fn new(c: &Client, duels: &[Duel], shapes: &[Shapes], r: usize, kinds: usize) -> Round {
+    fn new(c: &Client, duels: &[Duel], shapes: &[Shapes], r: usize, buckets: usize) -> Round {
         let one = &shapes[0].rounds[r][0];
         let (mut actor, mut ways) = (vec![0; 3 * NODES], vec![0; 2 * NODES * CHOICES]);
         let mut outs = 0;
@@ -658,7 +658,7 @@ impl Round {
                 }
             }
         }
-        let cells = every.len() * nodes * kinds;
+        let cells = every.len() * nodes * buckets;
         Round {
             rounds: every.len() as u32,
             nodes: nodes as u32,
@@ -670,17 +670,17 @@ impl Round {
             known: Known::nothing(c, cells * CHOICES),
             settled: CubeBuf::empty(c, cells),
             shown: CubeBuf::empty(c, cells),
-            worth: CubeBuf::empty(c, every.len() * kinds),
+            worth: CubeBuf::empty(c, every.len() * buckets),
         }
     }
 }
 
 impl Draw {
-    fn new(c: &Client, draws: usize, kinds: usize) -> Draw {
-        let room = |rows: usize| CubeBuf::empty(c, draws * rows * kinds);
+    fn new(c: &Client, draws: usize, buckets: usize) -> Draw {
+        let room = |rows: usize| CubeBuf::empty(c, draws * rows * buckets);
         Draw {
             draws: draws as u32,
-            known: Known::nothing(c, draws * 2 * kinds),
+            known: Known::nothing(c, draws * 2 * buckets),
             held: room(CARDS),
             now: room(CARDS),
             value: room(1),
@@ -689,18 +689,18 @@ impl Draw {
 }
 
 impl Tables {
-    fn new(c: &Client, kinds: &Kinds) -> Tables {
+    fn new(c: &Client, buckets: &BadugiHandBuckets) -> Tables {
         // One draw is left.
-        let draws = &kinds.draws[1];
-        let meets = kinds.meets();
+        let draws = &buckets.draws[1];
+        let meets = buckets.meets();
         let mut starts = Vec::new();
-        for run in &kinds.runs {
-            let all = run.kinds.clone().map(|i| i as u32);
+        for run in &buckets.runs {
+            let all = run.buckets.clone().map(|i| i as u32);
             starts.extend(all.take(if run.tied { 1 } else { usize::MAX }));
         }
         let strengths = starts.len() as u32;
-        starts.push(kinds.len() as u32);
-        let mut back = vec![Vec::new(); kinds.len()];
+        starts.push(buckets.len() as u32);
+        let mut back = vec![Vec::new(); buckets.len()];
         for (i, row) in draws.iter().enumerate() {
             for &(j, p) in row {
                 back[j as usize].push((i as u16, p));
@@ -715,7 +715,7 @@ impl Tables {
             let (who, chance): (Vec<u32>, Vec<f32>) = all.unzip();
             [words(c, &at), words(c, &who), floats(c, &chance)]
         };
-        let throws: Vec<u32> = kinds.count[1].iter().map(|&c| u32::from(c)).collect();
+        let throws: Vec<u32> = buckets.count[1].iter().map(|&c| u32::from(c)).collect();
         Tables {
             left: floats(c, &meets.left.concat()),
             right: floats(c, &meets.right.concat()),
@@ -733,7 +733,7 @@ impl Batch {
     fn new(duels: &[Duel]) -> Result<Batch, String> {
         let (client, _) = device()?;
         let c = &client;
-        let k = duels[0].kinds.len();
+        let k = duels[0].buckets.len();
         let shapes: Vec<Shapes> = duels.iter().map(Shapes::of).collect();
         let draws = [0, 1].map(|d| {
             let all = shapes.iter().map(|s| s.draws[d].len()).sum();
@@ -748,8 +748,8 @@ impl Batch {
         });
         let outs = draws[0].draws as usize * k;
         Ok(Batch {
-            kinds: k as u32,
-            tables: Tables::new(c, &duels[0].kinds),
+            buckets: k as u32,
+            tables: Tables::new(c, &duels[0].buckets),
             rounds: [0, 1].map(|r| Round::new(c, duels, &shapes, r, k)),
             ranges,
             out: CubeBuf::empty(c, outs),
@@ -775,7 +775,7 @@ impl Batch {
             t.groups.arg(),
             rows,
             t.strengths,
-            self.kinds,
+            self.buckets,
             u32::from(shown.is_some()),
         );
     }
@@ -785,7 +785,7 @@ impl Batch {
         let x = &self.rounds[r];
         bet_down::launch(
             &self.client,
-            groups((x.rounds * self.kinds) as usize),
+            groups((x.rounds * self.buckets) as usize),
             group(),
             reach.arg(),
             x.known.regrets.arg(),
@@ -798,7 +798,7 @@ impl Batch {
             self.out.arg(),
             x.rounds,
             x.nodes,
-            self.kinds,
+            self.buckets,
             share,
             x.outs,
             player as u32,
@@ -813,7 +813,7 @@ impl Batch {
         let x = &self.rounds[r];
         bet_up::launch(
             &self.client,
-            groups((x.rounds * self.kinds) as usize),
+            groups((x.rounds * self.buckets) as usize),
             group(),
             x.settled.arg(),
             x.shown.arg(),
@@ -826,7 +826,7 @@ impl Batch {
             x.worth.arg(),
             x.rounds,
             x.nodes,
-            self.kinds,
+            self.buckets,
             x.outs,
             player as u32,
             walk,
@@ -840,10 +840,10 @@ impl Batch {
     fn other(&self, d: usize, reach: &CubeBuf, share: u32, walk: u32, average: f32) {
         let (x, t, c) = (&self.draws[d], &self.tables, &self.client);
         let rows = x.draws * CARDS as u32;
-        let cells = (rows * self.kinds) as usize;
+        let cells = (rows * self.buckets) as usize;
         draw_other::launch(
             c,
-            groups((x.draws * self.kinds) as usize),
+            groups((x.draws * self.buckets) as usize),
             group(),
             reach.arg(),
             x.known.regrets.arg(),
@@ -851,7 +851,7 @@ impl Batch {
             t.throws.arg(),
             x.held.arg(),
             x.draws,
-            self.kinds,
+            self.buckets,
             share,
             walk,
             average,
@@ -867,7 +867,7 @@ impl Batch {
             chance.arg(),
             x.now.arg(),
             x.draws,
-            self.kinds,
+            self.buckets,
         );
         self.copy(&x.now, &self.spare, cells);
         self.settle(&x.held, None, rows);
@@ -895,7 +895,7 @@ impl Batch {
         let [to, into, chance] = &t.from;
         draw_own::launch(
             &self.client,
-            groups((x.draws * self.kinds) as usize),
+            groups((x.draws * self.buckets) as usize),
             group(),
             worth.arg(),
             clear.arg(),
@@ -907,7 +907,7 @@ impl Batch {
             chance.arg(),
             x.value.arg(),
             x.draws,
-            self.kinds,
+            self.buckets,
             walk,
             gains,
             losses,
@@ -917,13 +917,13 @@ impl Batch {
     fn gather(&self, worth: &CubeBuf, share: &CubeBuf, sum: &CubeBuf, rows: u32) {
         gather::launch(
             &self.client,
-            groups((rows * self.kinds) as usize),
+            groups((rows * self.buckets) as usize),
             group(),
             worth.arg(),
             share.arg(),
             sum.arg(),
             rows,
-            self.kinds,
+            self.buckets,
         );
     }
 
@@ -952,7 +952,7 @@ impl Batch {
             self.gather(&last.worth, &second.held, &self.spare, second.draws);
             self.settle(&self.out, None, first.draws);
             self.own(0, &self.spare, &self.out, walk, fade);
-            let cells = (first.draws * self.kinds) as usize;
+            let cells = (first.draws * self.buckets) as usize;
             self.copy(&first.value, &self.after, cells);
         } else {
             self.other(0, &self.out, 1, walk, fade[2]);
@@ -971,7 +971,7 @@ impl Batch {
         (0..2).for_each(|p| self.walk(p, LEARN, fade(self.passes)));
     }
 
-    /// What every spot is worth to each kind of both players, a row a spot (`Duel::worth`).
+    /// What every spot is worth to each bucket of both players, a row a spot (`Duel::worth`).
     fn worth(&self, walk: u32) -> Result<[Vec<f32>; 2], String> {
         let of = |p: usize| {
             self.walk(p, walk, [1.0; 3]);
@@ -982,7 +982,7 @@ impl Batch {
     }
 }
 
-/// [`super::duel::worth`] of many spots of one game at once, after `passes` passes: what each is worth to every kind of its
+/// [`super::duel::worth`] of many spots of one game at once, after `passes` passes: what each is worth to every bucket of its
 /// two players, and what a perfect opponent still wins on average, as a share of the pot.
 pub(in crate::solve) fn worth_all(
     spec: &TableSpec,
@@ -994,9 +994,10 @@ pub(in crate::solve) fn worth_all(
     let mut batch = Batch::new(&duels)?;
     (0..passes).for_each(|_| batch.pass());
     let (played, best) = (batch.worth(AVERAGE)?, batch.worth(BEST)?);
-    let kinds = batch.kinds as usize;
-    let of =
-        |all: &[Vec<f32>; 2], s: usize| [0, 1].map(|p| all[p][s * kinds..(s + 1) * kinds].to_vec());
+    let buckets = batch.buckets as usize;
+    let of = |all: &[Vec<f32>; 2], s: usize| {
+        [0, 1].map(|p| all[p][s * buckets..(s + 1) * buckets].to_vec())
+    };
     let solved = duels.iter().zip(spots).enumerate().map(|(s, (duel, at))| {
         let played = of(&played, s);
         let off = duel.loss_by(&played, &of(&best, s)) / f64::from(at.hand.pot());
@@ -1009,15 +1010,15 @@ pub(in crate::solve) fn worth_all(
 mod tests {
     use super::*;
     use crate::rules::{BetAction, Hand, Street};
-    use crate::solve::kinds::kinds;
+    use crate::solve::hand_buckets::buckets;
     use crate::solve::table::spec::{after, bets};
     use crate::solve::tree::Act;
 
     /// Two spots after draw 2: one where nobody bet before, and one with more chips where one range is strong.
     fn spots() -> (TableSpec, Vec<Place>) {
         let spec = TableSpec::whole_hand(2, 400, 1);
-        let kinds = kinds(spec.max_draw);
-        let n = kinds.len() as f32;
+        let buckets = buckets(spec.max_draw);
+        let n = buckets.len() as f32;
         let spot = |raise: bool, strong: bool| {
             let mut hand = Hand::start(spec.setup.clone()).unwrap();
             while hand.street() != Street::Draw2 {
@@ -1034,7 +1035,7 @@ mod tests {
             }
             let tilt = |i: usize| if strong { i as f32 / n } else { 1.0 };
             let range = |t: &dyn Fn(usize) -> f32| -> Vec<f32> {
-                let all: Vec<f32> = kinds
+                let all: Vec<f32> = buckets
                     .share
                     .iter()
                     .enumerate()
@@ -1046,7 +1047,7 @@ mod tests {
             Place {
                 hand,
                 ranges: vec![range(&tilt), range(&|_| 1.0)],
-                kinds: kinds.clone(),
+                buckets: buckets.clone(),
             }
         };
         (spec.clone(), vec![spot(false, false), spot(true, true)])
@@ -1072,16 +1073,16 @@ mod tests {
             batch.pass();
             same.iter().for_each(|d| d.pass(pass));
         }
-        let kinds = spots[0].kinds.len();
+        let buckets = spots[0].buckets.len();
         for (walk, best) in [(AVERAGE, false), (BEST, true)] {
             let got = batch.worth(walk).unwrap();
             for (s, duel) in same.iter().enumerate() {
                 for (got, want) in got.iter().zip(duel.worth(best)) {
-                    let got = &got[s * kinds..(s + 1) * kinds];
+                    let got = &got[s * buckets..(s + 1) * buckets];
                     for (i, (x, y)) in got.iter().zip(&want).enumerate() {
                         assert!(
                             (x - y).abs() < 0.005,
-                            "best {best}, spot {s}, kind {i}: {x}, not {y} chips"
+                            "best {best}, spot {s}, bucket {i}: {x}, not {y} chips"
                         );
                     }
                 }

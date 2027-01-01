@@ -65,7 +65,7 @@ pub enum Grouping {
     /// numbers of cards never share one.
     Strength { buckets: u32, by_draw: bool },
     /// The same live cards and the same draw ([`super::ranges`]).
-    Kinds,
+    HandBuckets,
 }
 
 /// Savings for large games. `Cuts::default()` cuts nothing.
@@ -136,10 +136,10 @@ impl SamplerSpec {
         }
     }
 
-    /// The same hand for [`super::strategy::Method::Ranges`]: hands grouped by kind.
+    /// The same hand for [`super::strategy::Method::Ranges`]: hands grouped by bucket.
     pub fn whole_ranges(stack: u32, seed: u64) -> Self {
         let mut spec = Self::full_hand(stack, seed);
-        spec.cuts.groups = Grouping::Kinds;
+        spec.cuts.groups = Grouping::HandBuckets;
         spec
     }
 
@@ -588,7 +588,7 @@ impl Sampler {
         let bucket = match spec.cuts.groups {
             Grouping::Every => vec![],
             Grouping::Strength { buckets, by_draw } => make_buckets(buckets, by_draw),
-            Grouping::Kinds => vec![super::kinds::kind_of(spec.max_draw); 4],
+            Grouping::HandBuckets => vec![super::hand_buckets::bucket_of(spec.max_draw); 4],
         };
         let mut g = Game {
             spec,

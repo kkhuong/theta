@@ -103,8 +103,8 @@ impl TableSpec {
     ///   three in, the others are sorted by what shows of them;
     /// - a pot (without the chips that live seats show) of `b` big blinds is step `round(ln(b) / ln(1 + step))`;
     /// - `behind` is a stack at the start of the round, at most what can still be bet;
-    /// - a row has one list of kinds per bet, in the order fold, check, call, bet, raise of those allowed, or two for a
-    ///   draw: standing pat, and the draw the file offers the hand. Kinds are numbered by strength, then cards drawn.
+    /// - a row has one list of buckets per bet, in the order fold, check, call, bet, raise of those allowed, or two for a
+    ///   draw: standing pat, and the draw the file offers the hand. Buckets are numbered by strength, then cards drawn.
     const VIEW_RULES: u32 = 1;
 
     /// The game and what is remembered of it, in words and numbers that stay the same when the program changes. Files

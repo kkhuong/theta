@@ -1,7 +1,7 @@
 //! Counterfactual regret minimisation over whole ranges, sampled, for any number of players.
 
 use super::super::error::SolveError;
-use super::super::kinds::{kinds, kinds_with, Kinds, Met, NEVER};
+use super::super::hand_buckets::{buckets, buckets_with, BadugiHandBuckets, Met, NEVER};
 use super::super::pairs::Mix;
 use super::super::ranges::{sample, times};
 use super::super::tree::{skip_to, Act};
@@ -85,7 +85,7 @@ pub(super) struct Update {
     pub add: Vec<f32>,
 }
 
-/// An opponent's range, with what every kind makes of it. Much of a walk asks that again and again.
+/// An opponent's range, with what every bucket makes of it. Much of a walk asks that again and again.
 pub(super) struct OpponentRange {
     pub weight: Vec<f32>,
     clear: OnceLock<Vec<f32>>,
@@ -101,16 +101,16 @@ impl OpponentRange {
         })
     }
 
-    /// For each kind, the weight that shares no card with it.
-    pub fn clear(&self, kinds: &Kinds) -> &[f32] {
+    /// For each bucket, the weight that shares no card with it.
+    pub fn clear(&self, buckets: &BadugiHandBuckets) -> &[f32] {
         self.met.get().map_or_else(
-            || self.clear.get_or_init(|| kinds.clear(&self.weight)),
+            || self.clear.get_or_init(|| buckets.clear(&self.weight)),
             |m| &m.all,
         )
     }
 
-    fn met(&self, kinds: &Kinds) -> &Met {
-        self.met.get_or_init(|| kinds.against(&self.weight))
+    fn met(&self, buckets: &BadugiHandBuckets) -> &Met {
+        self.met.get_or_init(|| buckets.against(&self.weight))
     }
 }
 
@@ -118,16 +118,22 @@ impl OpponentRange {
 #[derive(Clone)]
 pub(super) struct Ranges {
     pub seats: [Option<Arc<OpponentRange>>; MAX_PLAYERS],
-    /// For each kind, the chance that it shares no card with the players who folded.
+    /// For each bucket, the chance that it shares no card with the players who folded.
     pub clear: Arc<Vec<f32>>,
 }
 
 impl Ranges {
     /// After `seat` acted and has `range` left. What it folded is out of the deck.
-    pub fn with(&self, seat: usize, range: Vec<f32>, folded: bool, kinds: &Kinds) -> Ranges {
+    pub fn with(
+        &self,
+        seat: usize,
+        range: Vec<f32>,
+        folded: bool,
+        buckets: &BadugiHandBuckets,
+    ) -> Ranges {
         let mut next = self.clone();
         if folded {
-            let mut clear = kinds.clear(&range);
+            let mut clear = buckets.clear(&range);
             mul(&mut clear, &self.clear);
             next.clear = Arc::new(clear);
             next.seats[seat] = None;
@@ -174,7 +180,7 @@ type Learned = (f32, Vec<Update>);
 
 pub struct TableTrainer {
     pub(super) spec: TableSpec,
-    pub(super) kinds: Arc<Kinds>,
+    pub(super) buckets: Arc<BadugiHandBuckets>,
     start: Hand,
     pub(super) rows: Rows,
     /// When set, only this seat learns, against a strategy that stays as it is.
@@ -190,18 +196,21 @@ impl TableTrainer {
         if spec.max_draw as usize > MAX_DRAW {
             return Err(SolveError::DrawLimit(spec.max_draw));
         }
-        let kinds = kinds(spec.max_draw);
-        Self::with(spec, kinds)
+        let buckets = buckets(spec.max_draw);
+        Self::with(spec, buckets)
     }
 
-    pub(super) fn with(spec: TableSpec, kinds: Arc<Kinds>) -> Result<Self, SolveError> {
+    pub(super) fn with(
+        spec: TableSpec,
+        buckets: Arc<BadugiHandBuckets>,
+    ) -> Result<Self, SolveError> {
         let mut start = Hand::start(spec.setup.clone())?;
         skip_to(&mut start, spec.draws)?;
         if start.actor().is_none() {
             return Err(SolveError::NoDecision);
         }
         Ok(Self {
-            kinds,
+            buckets,
             start,
             rows: Rows::new(),
             against: None,
@@ -224,7 +233,7 @@ impl TableTrainer {
                 seed,
                 ..strategy.spec.clone()
             },
-            kinds_with(&strategy.labels),
+            buckets_with(&strategy.labels),
         )?;
         t.against = Some((seat, strategy));
         Ok(t)
@@ -245,7 +254,7 @@ impl TableTrainer {
 
     /// Groups of hands that share a strategy.
     pub fn hand_groups(&self) -> usize {
-        self.kinds.len()
+        self.buckets.len()
     }
 
     /// Views that training has reached.
@@ -253,10 +262,10 @@ impl TableTrainer {
         self.rows.len()
     }
 
-    /// The strategy of a view, one row of kinds per action.
+    /// The strategy of a view, one row of buckets per action.
     fn policy(&self, view: &View, n: usize) -> Vec<f32> {
-        let k = self.kinds.len();
-        let count = view.draw.then(|| &self.kinds.count[view.left as usize]);
+        let k = self.buckets.len();
+        let count = view.draw.then(|| &self.buckets.count[view.left as usize]);
         let mut out = match self.rows.get(view) {
             Some(r) if !r.regrets.is_empty() => r.regrets.iter().map(|x| x.max(0.0)).collect(),
             _ => vec![0f32; n * k],
@@ -265,7 +274,7 @@ impl TableTrainer {
         out
     }
 
-    /// Chips from here on, for every kind of the player at place `p` of the view, per unit of the opponents' ranges. None until someone came by.
+    /// Chips from here on, for every bucket of the player at place `p` of the view, per unit of the opponents' ranges. None until someone came by.
     fn guess(&self, view: &View, p: usize) -> Option<&Guess> {
         self.rows
             .get(view)
@@ -279,7 +288,7 @@ impl TableTrainer {
         h.contrib(p) as f32 * APART.powi(h.n() as i32 - 1)
     }
 
-    /// For every kind of `p`: the chips it nets once `h` is over, or `p` is out of it.
+    /// For every bucket of `p`: the chips it nets once `h` is over, or `p` is out of it.
     pub(super) fn settle(&self, h: &Hand, p: usize, r: &Ranges) -> Vec<f32> {
         let paid = h.contrib(p) as f32;
         let others = || {
@@ -295,11 +304,11 @@ impl TableTrainer {
                 h.pot() as f32 - paid
             };
             let mut out = times(&r.clear, net);
-            others().for_each(|(_, x)| mul(&mut out, x.clear(&self.kinds)));
+            others().for_each(|(_, x)| mul(&mut out, x.clear(&self.buckets)));
             return out;
         }
-        let met: Vec<(usize, &Met)> = others().map(|(s, x)| (s, x.met(&self.kinds))).collect();
-        let mut out = vec![-paid; self.kinds.len()];
+        let met: Vec<(usize, &Met)> = others().map(|(s, x)| (s, x.met(&self.buckets))).collect();
+        let mut out = vec![-paid; self.buckets.len()];
         met.iter().for_each(|(_, m)| mul(&mut out, &m.all));
         let (contrib, folded): (Vec<u32>, Vec<bool>) =
             (0..h.n()).map(|s| (h.contrib(s), h.folded(s))).unzip();
@@ -307,14 +316,14 @@ impl TableTrainer {
             .into_iter()
             .filter(|x| x.1.contains(&p))
         {
-            // `ties[j]`: for each kind, the chance to beat everyone in the pot but `j` who tie.
-            let mut ties = vec![vec![1f32; self.kinds.len()]];
+            // `ties[j]`: for each bucket, the chance to beat everyone in the pot but `j` who tie.
+            let mut ties = vec![vec![1f32; self.buckets.len()]];
             for (s, m) in &met {
                 if !who.contains(s) {
                     ties.iter_mut().for_each(|t| mul(t, &m.all));
                     continue;
                 }
-                ties.push(vec![0f32; self.kinds.len()]);
+                ties.push(vec![0f32; self.buckets.len()]);
                 for j in (0..ties.len()).rev() {
                     mul(&mut ties[j], &m.win);
                     if let Some([less, t]) = j.checked_sub(1).and_then(|i| ties.get_mut(i..=j)) {
@@ -334,7 +343,7 @@ impl TableTrainer {
         out
     }
 
-    /// Note what `h` was worth to every kind of `p`.
+    /// Note what `h` was worth to every bucket of `p`.
     fn learn(&self, h: &Hand, p: usize, v: &[f32], out: &mut Vec<Update>) {
         if let Some(view) = View::of(h, &self.spec) {
             let paid = self.paid(h, p);
@@ -360,7 +369,7 @@ impl TableTrainer {
             .for_each(|(v, &g)| *v += m * (f32::from(g) * unit - paid));
     }
 
-    /// Value of every kind of `p`, in net chips of the whole hand.
+    /// Value of every bucket of `p`, in net chips of the whole hand.
     fn walk(
         &self,
         h: &Hand,
@@ -394,11 +403,11 @@ impl TableTrainer {
         rng: &mut Rng,
         out: &mut Vec<Update>,
     ) -> Vec<f32> {
-        let k = self.kinds.len();
+        let k = self.buckets.len();
         let n = if view.draw { 2 } else { bets.len() };
         let range = r.seats[actor].clone().expect("the actor has a range");
         let mut took = match &self.against {
-            Some((_, s)) => s.rows_of(&view, n, &self.kinds),
+            Some((_, s)) => s.rows_of(&view, n, &self.buckets),
             None => self.policy(&view, n),
         };
         for a in 0..n {
@@ -411,7 +420,7 @@ impl TableTrainer {
         let parts: Vec<(Hand, Vec<f32>)> = if view.draw {
             (0..=self.spec.max_draw)
                 .map(|c| (after(h, Act::Draw(c)), c))
-                .map(|(x, c)| (x, self.kinds.sent(&took, view.left as usize, c)))
+                .map(|(x, c)| (x, self.buckets.sent(&took, view.left as usize, c)))
                 .collect()
         } else {
             bets.iter()
@@ -426,7 +435,7 @@ impl TableTrainer {
                 add: took,
             });
         }
-        let to = |x: &Hand, part: Vec<f32>| r.with(actor, part, x.folded(actor), &self.kinds);
+        let to = |x: &Hand, part: Vec<f32>| r.with(actor, part, x.folded(actor), &self.buckets);
         let mut mass: Vec<f32> = parts.iter().map(|x| x.1.iter().sum()).collect();
         let mut base = vec![0f32; k];
         let mut stop = 0.0;
@@ -441,20 +450,20 @@ impl TableTrainer {
                 let next = to(
                     x,
                     if view.draw {
-                        self.kinds.replaced(part, view.left as usize, a as u8)
+                        self.buckets.replaced(part, view.left as usize, a as u8)
                     } else {
                         part.to_vec()
                     },
                 );
                 let mut v = self.settle(x, p, &next);
                 if view.draw && a > 0 {
-                    self.kinds.still_held(
+                    self.buckets.still_held(
                         &mut v,
-                        &self.kinds.clear(part),
+                        &self.buckets.clear(part),
                         next.seats[actor]
                             .as_ref()
                             .expect("still in")
-                            .clear(&self.kinds),
+                            .clear(&self.buckets),
                     );
                 }
                 v.iter().zip(&mut base).for_each(|(v, b)| *b += v);
@@ -485,15 +494,18 @@ impl TableTrainer {
             .map(|x| if *x > NEVER { x / m } else { 0.0 })
             .collect::<Vec<_>>();
         let v = if view.draw && c > 0 {
-            let next = to(&x, self.kinds.replaced(&part, view.left as usize, c as u8));
+            let next = to(
+                &x,
+                self.buckets.replaced(&part, view.left as usize, c as u8),
+            );
             let mut v = self.walk(&x, p, &next, rng, out);
-            self.kinds.still_held(
+            self.buckets.still_held(
                 &mut v,
-                &self.kinds.clear(&part),
+                &self.buckets.clear(&part),
                 next.seats[actor]
                     .as_ref()
                     .expect("still in")
-                    .clear(&self.kinds),
+                    .clear(&self.buckets),
             );
             v
         } else {
@@ -517,7 +529,7 @@ impl TableTrainer {
         rng: &mut Rng,
         out: &mut Vec<Update>,
     ) -> Vec<f32> {
-        let k = self.kinds.len();
+        let k = self.buckets.len();
         let n = if view.draw { 2 } else { bets.len() };
         // Before its round a responder plays what the others know it to play, and learns nothing.
         let fixed = self
@@ -525,26 +537,26 @@ impl TableTrainer {
             .as_ref()
             .filter(|_| h.street().index() < self.from.index());
         let sig = match fixed {
-            Some((_, s)) => s.rows_of(&view, n, &self.kinds),
+            Some((_, s)) => s.rows_of(&view, n, &self.buckets),
             None => self.policy(&view, n),
         };
         let mut v = vec![0f32; n * k];
         if view.draw {
             let left = view.left as usize;
-            let counts = &self.kinds.count[left];
-            // For each kind, the chance to share no card with anyone.
+            let counts = &self.buckets.count[left];
+            // For each bucket, the chance to share no card with anyone.
             let mut clear = r.clear.to_vec();
             r.seats
                 .iter()
                 .flatten()
-                .for_each(|x| mul(&mut clear, x.clear(&self.kinds)));
+                .for_each(|x| mul(&mut clear, x.clear(&self.buckets)));
             let only = (self.spec.sample_draws_from > 0
                 && view.left >= self.spec.sample_draws_from)
                 .then(|| {
                     let mut mass = [0f32; MAX_DRAW + 1];
                     for i in 0..k {
-                        mass[0] += self.kinds.share[i] * sig[i];
-                        mass[counts[i] as usize] += self.kinds.share[i] * sig[k + i];
+                        mass[0] += self.buckets.share[i] * sig[i];
+                        mass[counts[i] as usize] += self.buckets.share[i] * sig[k + i];
                     }
                     sample(rng, &mass[..=self.spec.max_draw as usize], DRAW_FLOOR)
                 });
@@ -568,7 +580,7 @@ impl TableTrainer {
                     v[..k].copy_from_slice(&w);
                     continue;
                 }
-                self.kinds.before_draw(&mut v[k..], left, c, &w, &clear);
+                self.buckets.before_draw(&mut v[k..], left, c, &w, &clear);
             }
         } else {
             for (a, &b) in bets.iter().enumerate() {
@@ -595,7 +607,7 @@ impl TableTrainer {
         }
         if view.draw {
             (0..k)
-                .filter(|&i| self.kinds.count[view.left as usize][i] == 0)
+                .filter(|&i| self.buckets.count[view.left as usize][i] == 0)
                 .for_each(|i| v[k + i] = 0.0);
         }
         if fixed.is_some() {
@@ -626,7 +638,7 @@ impl TableTrainer {
                 .collect();
             let seeds: Vec<u64> = (0..b * learners.len()).map(|_| self.rng.next()).collect();
             let this = &*self;
-            let share = this.kinds.share.clone();
+            let share = this.buckets.share.clone();
             let walk = |x: usize| -> Learned {
                 let (j, p) = (x / learners.len(), learners[x % learners.len()]);
                 let share = OpponentRange::new(share.clone());
@@ -639,7 +651,7 @@ impl TableTrainer {
                     p,
                     &Ranges {
                         seats,
-                        clear: Arc::new(vec![1f32; this.kinds.len()]),
+                        clear: Arc::new(vec![1f32; this.buckets.len()]),
                     },
                     &mut Rng::new(seeds[x]),
                     &mut out,
@@ -688,7 +700,7 @@ impl TableTrainer {
     pub fn strategy(&self) -> TableStrategy {
         let played = self.rows.iter().filter(|r| !r.1.sums.is_empty());
         let sums = played.map(|(view, row)| (*view, &row.sums[..]));
-        TableStrategy::of_sums(&self.spec, &self.kinds.labels, self.iters, sums)
+        TableStrategy::of_sums(&self.spec, &self.buckets.labels, self.iters, sums)
     }
 }
 

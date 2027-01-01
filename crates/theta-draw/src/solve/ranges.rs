@@ -1,16 +1,16 @@
 //! Trains a [`Sampler`]'s strategy with whole ranges instead of one dealt pair.
 //!
-//! Hands are grouped into kinds: the same live cards (ranks) and the same number of cards
+//! Hands are grouped into buckets: the same live cards (ranks) and the same number of cards
 //! thrown by the draw offered beside standing pat. A walk carries the opponent's range over
-//! kinds and returns a value for every kind of the trained player. The trained player tries
+//! buckets and returns a value for every bucket of the trained player. The trained player tries
 //! every bet; the opponent's action, and the trained player's draw before the last one, are
 //! sampled for the whole range at once.
 //!
-//! Approximations beyond the sampler's own: suits and dead cards are averaged within a kind,
+//! Approximations beyond the sampler's own: suits and dead cards are averaged within a bucket,
 //! and card removal is applied to the final hands only.
 
 use super::error::SolveError;
-use super::kinds::{kinds, Kinds, NEVER};
+use super::hand_buckets::{buckets, BadugiHandBuckets, NEVER};
 use super::pairs::{pick, Deals, Grouping, Menu, Sampler, SamplerSpec};
 use super::strategy::{Strategy, Trainer};
 use super::tree::Node;
@@ -22,7 +22,7 @@ enum End {
     Shown(f32),
 }
 
-/// Regrets then strategy sums of one decision, one row of kinds per action.
+/// Regrets then strategy sums of one decision, one row of buckets per action.
 type Rows = Vec<f32>;
 
 /// What one walk learns about a node.
@@ -50,7 +50,7 @@ pub(super) struct Guess {
 /// A solve over ranges. [`Trainer::strategy`] hands its strategy to an ordinary [`Sampler`].
 pub struct RangeTrainer {
     pub(super) s: Sampler,
-    pub(super) kinds: Arc<Kinds>,
+    pub(super) buckets: Arc<BadugiHandBuckets>,
     pub(super) rows: Vec<Rows>,
     /// Per node, what it was lately worth to each player. A sampled branch only corrects this, so that
     /// a rare branch does not swing every value when its turn comes. Any guess leaves the mean right.
@@ -67,15 +67,15 @@ impl RangeTrainer {
         {
             return Err(SolveError::RangeTrainingNeeds);
         }
-        let kinds = kinds(spec.max_draw);
-        spec.cuts.groups = Grouping::Kinds;
+        let buckets = buckets(spec.max_draw);
+        spec.cuts.groups = Grouping::HandBuckets;
         let mut s = Sampler::new(spec)?;
         s.g.tree.grow_all()?;
         let rows = vec![Vec::new(); s.g.tree.nodes.len()];
         let guess = vec![Default::default(); rows.len()];
         Ok(Self {
             s,
-            kinds,
+            buckets,
             rows,
             guess,
             iters: 0,
@@ -90,10 +90,10 @@ impl RangeTrainer {
         }
     }
 
-    /// Strategy of every kind, one row per action. At a draw action 0 stands pat and action 1 is the
-    /// kind's draw, if it has one.
+    /// Strategy of every bucket, one row per action. At a draw action 0 stands pat and action 1 is the
+    /// bucket's draw, if it has one.
     fn policy(&self, node: usize) -> Vec<f32> {
-        let (n, k) = (self.actions(node), self.kinds.len());
+        let (n, k) = (self.actions(node), self.buckets.len());
         let draw = self.draw_left(node);
         let mut out = vec![0f32; n * k];
         let r = &self.rows[node];
@@ -107,7 +107,7 @@ impl RangeTrainer {
             sum.iter_mut().zip(&out[a * k..]).for_each(|(s, x)| *s += x);
         }
         for i in 0..k {
-            let choices = if draw.is_some_and(|l| self.kinds.count[l][i] == 0) {
+            let choices = if draw.is_some_and(|l| self.buckets.count[l][i] == 0) {
                 1
             } else {
                 n
@@ -173,7 +173,7 @@ impl RangeTrainer {
         }
     }
 
-    /// Value of every kind of `p` against the range `opp`, in chips times the range's weight.
+    /// Value of every bucket of `p` against the range `opp`, in chips times the range's weight.
     fn walk(
         &self,
         node: usize,
@@ -183,11 +183,11 @@ impl RangeTrainer {
         out: &mut Vec<Update>,
     ) -> Vec<f32> {
         match self.over(node, p) {
-            Some(End::Fixed(x)) => return self.kinds.settle(Some(&times(opp, x)), None),
-            Some(End::Shown(x)) => return self.kinds.settle(None, Some(&times(opp, x))),
+            Some(End::Fixed(x)) => return self.buckets.settle(Some(&times(opp, x)), None),
+            Some(End::Shown(x)) => return self.buckets.settle(None, Some(&times(opp, x))),
             None => {}
         }
-        let k = self.kinds.len();
+        let k = self.buckets.len();
         let n = self.actions(node);
         let sig = self.policy(node);
         let draw = self.draw_left(node);
@@ -205,7 +205,7 @@ impl RangeTrainer {
             if let Some(left) = draw {
                 mass[0] = add[..k].iter().sum();
                 for i in 0..k {
-                    mass[self.kinds.count[left][i] as usize] += add[k + i];
+                    mass[self.buckets.count[left][i] as usize] += add[k + i];
                 }
             } else {
                 for a in 0..n {
@@ -238,7 +238,7 @@ impl RangeTrainer {
                     stop += std::mem::take(&mut mass[a]);
                 }
                 if fixed.is_some() || shown.is_some() {
-                    let v = self.kinds.settle(fixed.as_deref(), shown.as_deref());
+                    let v = self.buckets.settle(fixed.as_deref(), shown.as_deref());
                     mass[n] = stop;
                     ended = Some(v);
                 }
@@ -262,7 +262,7 @@ impl RangeTrainer {
                         .enumerate()
                         .map(|(x, s)| s * opp[x % k])
                         .collect();
-                    self.kinds.sent(&took, left, c as u8)
+                    self.buckets.sent(&took, left, c as u8)
                 }
                 None => opp.iter().zip(&sig[c * k..]).map(|(r, s)| r * s).collect(),
             };
@@ -270,10 +270,13 @@ impl RangeTrainer {
                 .for_each(|x| *x = if *x > NEVER { *x / q } else { 0.0 });
             let v = match draw.filter(|_| c > 0) {
                 Some(left) => {
-                    let r = self.kinds.replaced(&part, left, c as u8);
+                    let r = self.buckets.replaced(&part, left, c as u8);
                     let mut v = self.walk(self.child(node, c), p, &r, rng, out);
-                    self.kinds
-                        .still_held(&mut v, &self.kinds.clear(&part), &self.kinds.clear(&r));
+                    self.buckets.still_held(
+                        &mut v,
+                        &self.buckets.clear(&part),
+                        &self.buckets.clear(&r),
+                    );
                     v
                 }
                 None => self.walk(self.child(node, c), p, &part, rng, out),
@@ -284,16 +287,16 @@ impl RangeTrainer {
         }
         let mut v = vec![0f32; n * k];
         if let Some(left) = draw {
-            let clear = self.kinds.clear(opp);
-            let counts = &self.kinds.count[left];
+            let clear = self.buckets.clear(opp);
+            let counts = &self.buckets.count[left];
             let sampled = self.s.g.spec.cuts.sample_draws_from;
             let mut only = None;
             if sampled > 0 && left >= sampled as usize {
                 // One number of cards for the whole range, as often as the range would pick it.
                 let mut mass = [0f32; 5];
                 for i in 0..k {
-                    mass[0] += self.kinds.share[i] * sig[i];
-                    mass[counts[i] as usize] += self.kinds.share[i] * sig[k + i];
+                    mass[0] += self.buckets.share[i] * sig[i];
+                    mass[counts[i] as usize] += self.buckets.share[i] * sig[k + i];
                 }
                 only = Some(sample(rng, &mass[..most + 1], 0.3));
             }
@@ -327,7 +330,7 @@ impl RangeTrainer {
                     v[..k].iter_mut().zip(&w).for_each(|(v, w)| *v = *w);
                     continue;
                 }
-                self.kinds
+                self.buckets
                     .before_draw(&mut v[k..], left, c as u8, &w, &clear);
             }
         } else {
@@ -349,7 +352,7 @@ impl RangeTrainer {
         }
         if let Some(left) = draw {
             (0..k)
-                .filter(|&i| self.kinds.count[left][i] == 0)
+                .filter(|&i| self.buckets.count[left][i] == 0)
                 .for_each(|i| v[k + i] = 0.0);
         }
         out.push(Update {
@@ -371,7 +374,7 @@ impl RangeTrainer {
                 let mut out = Vec::new();
                 let mut rng = Rng::new(seeds[j]);
                 for p in 0..2 {
-                    self.walk(0, p, &self.kinds.share, &mut rng, &mut out);
+                    self.walk(0, p, &self.buckets.share, &mut rng, &mut out);
                 }
                 out
             };
@@ -434,7 +437,7 @@ impl RangeTrainer {
     /// The average strategy as an ordinary [`Sampler`], for matches and grading.
     #[cfg(test)]
     pub fn finish(&self) -> Result<Sampler, SolveError> {
-        let k = self.kinds.len();
+        let k = self.buckets.len();
         let mut s = Sampler::new(self.s.g.spec.clone())?;
         s.g.tree.grow_all()?;
         s.iters = self.iters;
@@ -443,7 +446,7 @@ impl RangeTrainer {
             let draw = self.draw_left(node);
             let sums = &rows[n * k..];
             for i in 0..k {
-                let (n, offered) = match draw.map(|l| self.kinds.count[l][i]) {
+                let (n, offered) = match draw.map(|l| self.buckets.count[l][i]) {
                     None => (n, 0),
                     Some(0) => (1, 1),
                     Some(c) => (2, 1 | 1 << c),
@@ -472,7 +475,7 @@ impl Trainer for RangeTrainer {
     }
 
     fn strategy(self: Box<Self>) -> Strategy {
-        let mut s = Strategy::empty(self.s.g.clone(), self.kinds.len());
+        let mut s = Strategy::empty(self.s.g.clone(), self.buckets.len());
         self.write(&mut s);
         s
     }
@@ -481,15 +484,15 @@ impl Trainer for RangeTrainer {
 impl RangeTrainer {
     /// The average strategy so far, into an empty one of the same game.
     pub(super) fn write(&self, s: &mut Strategy) {
-        let k = self.kinds.len();
-        // Any hand of a kind asks the same row.
+        let k = self.buckets.len();
+        // Any hand of a bucket asks the same row.
         let mut one = vec![0u32; k];
-        self.kinds
+        self.buckets
             .labels
             .of
             .iter()
             .enumerate()
-            .for_each(|(i, &kind)| one[kind as usize] = i as u32);
+            .for_each(|(i, &bucket)| one[bucket as usize] = i as u32);
         for (node, rows) in self.rows.iter().enumerate().filter(|x| !x.1.is_empty()) {
             let sums = &rows[rows.len() / 2..];
             for i in 0..k {
@@ -526,7 +529,7 @@ pub(super) fn sample(rng: &mut Rng, mass: &[f32], floor: f32) -> (usize, f32) {
 #[cfg(test)]
 mod tests {
     use super::super::blueprint;
-    use super::super::kinds::{kind_of, sweep, RANK};
+    use super::super::hand_buckets::{bucket_of, sweep, RANK};
     use super::super::pairs::Policy;
     use super::super::tree::{skip_to, Act, Memory};
     use super::*;
@@ -536,7 +539,7 @@ mod tests {
     use std::time::Instant;
     use theta_cards::badugi::parse_hand;
 
-    fn kind(k: &Kinds, s: &str) -> usize {
+    fn bucket(k: &BadugiHandBuckets, s: &str) -> usize {
         k.labels.of[combo_index(parse_hand(s).unwrap())] as usize
     }
 
@@ -550,20 +553,20 @@ mod tests {
         eprintln!("hands {:?}", at.elapsed());
         crate::hands::draw_value::DrawTable::get();
         eprintln!("draw table {:?}", at.elapsed());
-        kind_of(3);
+        bucket_of(3);
         eprintln!("labels {:?}", at.elapsed());
         Strategy::of_game(SamplerSpec::whole_ranges(200, 1)).unwrap();
         eprintln!("strategy {:?}", at.elapsed());
-        kinds(3);
-        eprintln!("kinds {:?}", at.elapsed());
+        buckets(3);
+        eprintln!("buckets {:?}", at.elapsed());
     }
 
     #[test]
-    fn kinds_count_what_the_deck_gives() {
-        let k = kinds(3);
+    fn buckets_count_what_the_deck_gives() {
+        let k = buckets(3);
         let n = k.len();
         assert!((k.share.iter().sum::<f32>() - 1.0).abs() < 1e-4);
-        let nuts = kind(&k, "As2h3d4c");
+        let nuts = bucket(&k, "As2h3d4c");
         assert_eq!(nuts, n - 1);
         assert!((k.share[nuts] * 270_725.0 - 24.0).abs() < 0.01);
         // Of the 24 orders of suits, 9 leave no card in common with one of them.
@@ -574,7 +577,7 @@ mod tests {
             k.meet(nuts, nuts)
         );
         // A-2-3 throwing one card: 10 of 48 cards make a Badugi.
-        let (kd, pat) = (kind(&k, "As2h3dKd"), kind(&k, "As2h3d4c"));
+        let (kd, pat) = (bucket(&k, "As2h3dKd"), bucket(&k, "As2h3d4c"));
         for left in 1..4 {
             assert_eq!(k.count[left][kd], 1);
             let to = &k.draws[left][kd];
@@ -598,7 +601,7 @@ mod tests {
     /// The factored clash table against counting every pair of hands.
     #[test]
     fn few_factors_are_enough() {
-        let k = kinds(3);
+        let k = buckets(3);
         let (mut worst, mut sq, mut w) = (0f32, 0f32, 0f32);
         for i in (0..k.len()).step_by(23).chain([k.len() - 1]) {
             let mine: Vec<u64> = k
@@ -612,7 +615,7 @@ mod tests {
             let (mut free, mut size) = (vec![0u32; k.len()], vec![0u32; k.len()]);
             for (&j, h) in k.labels.of.iter().zip(combos()) {
                 size[j as usize] += 1;
-                // Every suit twin of a hand is in the same kind, so few of the kind's hands are needed.
+                // Every suit twin of a hand is in the same bucket, so few of the bucket's hands are needed.
                 free[j as usize] += mine
                     .iter()
                     .step_by(1 + mine.len() / 48)
@@ -941,10 +944,10 @@ mod tests {
                 continue;
             }
             ends_done += 1;
-            // The best a strategy can do that plays all hands of a kind alike: near the exact one, averaged.
+            // The best a strategy can do that plays all hands of a bucket alike: near the exact one, averaged.
             let mut x = for_hand(&h, hands.clone(), None, sub.clone(), Some(4)).unwrap();
             x.iterate(100);
-            let kind: Vec<usize> = pick.iter().map(|&i| b.s.g.bucket[0][i] as usize).collect();
+            let bucket: Vec<usize> = pick.iter().map(|&i| b.s.g.bucket[0][i] as usize).collect();
             let mut same = for_hand(&h, hands.clone(), None, sub.clone(), Some(4)).unwrap();
             same.load_strategy(|line, _| {
                 let mut path = vec![];
@@ -960,13 +963,14 @@ mod tests {
                     .map(|(a, &name)| {
                         let f = x.action_freq(at, a);
                         let (mut top, mut all) = (vec![0f64; 1 << 16], vec![0f64; 1 << 16]);
-                        for (i, &k) in kind.iter().enumerate() {
+                        for (i, &k) in bucket.iter().enumerate() {
                             top[k] += sub[q][i] * f[i] as f64;
                             all[k] += sub[q][i];
                         }
                         (
                             name,
-                            kind.iter()
+                            bucket
+                                .iter()
                                 .zip(&f)
                                 .map(|(&k, &f)| {
                                     if all[k] > 0.0 {
@@ -992,7 +996,7 @@ mod tests {
             }
         }
         eprintln!(
-            "O mean {:.2}% of the pot, kinds alone cost {:.2}%, over {:.0}% of hands",
+            "O mean {:.2}% of the pot, buckets alone cost {:.2}%, over {:.0}% of hands",
             sum / all,
             low / low_of,
             100.0 * all
@@ -1007,13 +1011,13 @@ mod tests {
         tr.iterate(200, 8, 4);
         for l in 1..4 {
             let per = |c: u8| {
-                (0..tr.kinds.len())
-                    .filter(|&i| tr.kinds.count[l][i] == c)
-                    .map(|i| tr.kinds.draws[l][i].len())
+                (0..tr.buckets.len())
+                    .filter(|&i| tr.buckets.count[l][i] == c)
+                    .map(|i| tr.buckets.draws[l][i].len())
                     .fold((0, 0), |a, x| (a.0 + 1, a.1 + x))
             };
             eprintln!(
-                "W left {l}: kinds and entries by cards drawn {:?}",
+                "W left {l}: buckets and entries by cards drawn {:?}",
                 [1, 2, 3].map(per)
             );
         }
@@ -1023,7 +1027,7 @@ mod tests {
         for _ in 0..20 {
             for p in 0..2 {
                 let mut out = vec![];
-                tr.walk(0, p, &tr.kinds.share, &mut rng, &mut out);
+                tr.walk(0, p, &tr.buckets.share, &mut rng, &mut out);
                 ups += out.len();
                 floats += out.iter().map(|u| u.add.len()).sum::<usize>();
             }
@@ -1042,18 +1046,18 @@ mod tests {
         };
         eprintln!(
             "W tiny factors {} {}",
-            small(&tr.kinds.meets().left),
-            small(&tr.kinds.meets().right)
+            small(&tr.buckets.meets().left),
+            small(&tr.buckets.meets().right)
         );
-        let mut o = vec![0f32; tr.kinds.len()];
+        let mut o = vec![0f32; tr.buckets.len()];
         let t = Instant::now();
         for _ in 0..1000 {
             let mut w = std::hint::black_box([0f32; RANK]);
             sweep(
                 &mut w,
-                &tr.kinds.share,
-                &tr.kinds.meets().right,
-                &tr.kinds.meets().left,
+                &tr.buckets.share,
+                &tr.buckets.meets().right,
+                &tr.buckets.meets().left,
                 &mut o,
             );
             std::hint::black_box(&o);
@@ -1061,25 +1065,25 @@ mod tests {
         eprintln!("W sweep {:?}", t.elapsed() / 1000);
         eprintln!(
             "W runs {:?}",
-            tr.kinds
+            tr.buckets
                 .runs
                 .iter()
-                .map(|r| r.kinds.len())
+                .map(|r| r.buckets.len())
                 .collect::<Vec<_>>()
         );
         for scale in [1e-20f32, 1e-30, 1e-38, 1e-41] {
-            let tiny = times(&tr.kinds.share, scale);
+            let tiny = times(&tr.buckets.share, scale);
             let t = Instant::now();
             for _ in 0..1000 {
-                std::hint::black_box(tr.kinds.settle(None, Some(std::hint::black_box(&tiny))));
+                std::hint::black_box(tr.buckets.settle(None, Some(std::hint::black_box(&tiny))));
             }
             eprintln!("W showdown at {scale:e} {:?}", t.elapsed() / 1000);
         }
         let t = Instant::now();
         for _ in 0..1000 {
             std::hint::black_box(
-                tr.kinds
-                    .settle(None, Some(std::hint::black_box(&tr.kinds.share))),
+                tr.buckets
+                    .settle(None, Some(std::hint::black_box(&tr.buckets.share))),
             );
         }
         eprintln!("W one showdown {:?}", t.elapsed() / 1000);
@@ -1098,9 +1102,9 @@ mod tests {
                 let took: Vec<f32> = sig
                     .iter()
                     .enumerate()
-                    .map(|(x, s)| s * tr.kinds.share[x % tr.kinds.len()])
+                    .map(|(x, s)| s * tr.buckets.share[x % tr.buckets.len()])
                     .collect();
-                std::hint::black_box(tr.kinds.replaced(&tr.kinds.sent(&took, 3, c), 3, c));
+                std::hint::black_box(tr.buckets.replaced(&tr.buckets.sent(&took, 3, c), 3, c));
             }
             eprintln!("W one draw of {c} {:?}", t.elapsed() / 1000);
         }
@@ -1170,8 +1174,8 @@ mod tests {
         let t = Instant::now();
         let mut tr = RangeTrainer::new(spec).unwrap();
         eprintln!(
-            "V {} kinds, {} nodes, set up in {:?}",
-            tr.kinds.len(),
+            "V {} buckets, {} nodes, set up in {:?}",
+            tr.buckets.len(),
             tr.rows.len(),
             t.elapsed()
         );

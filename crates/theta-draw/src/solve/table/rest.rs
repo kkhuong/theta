@@ -1,9 +1,9 @@
 //! The rest of a hand, from any point of it on and with any ranges, played out whole: no line is sampled and none
-//! merged. So a strategy is graded there ([`loss`]). Hands count as their kinds, and a draw has the two choices of the
+//! merged. So a strategy is graded there ([`loss`]). Hands count as their buckets, and a draw has the two choices of the
 //! training.
 
 use super::super::error::SolveError;
-use super::super::kinds::{Kinds, NEVER};
+use super::super::hand_buckets::{BadugiHandBuckets, NEVER};
 use super::super::tree::Act;
 use super::spec::{after, bets};
 use super::strategy::TableStrategy;
@@ -13,12 +13,12 @@ use crate::rules::{Hand, Street};
 use std::sync::Arc;
 use theta_runtime::resources::threads;
 
-/// A point of a hand, and the range of every seat there, by kind.
+/// A point of a hand, and the range of every seat there, by bucket.
 #[derive(Clone)]
 pub(in crate::solve) struct Place {
     pub hand: Hand,
     pub ranges: Vec<Vec<f32>>,
-    pub kinds: Arc<Kinds>,
+    pub buckets: Arc<BadugiHandBuckets>,
 }
 
 /// Who plays how in a walk of the rest.
@@ -50,7 +50,7 @@ impl Place {
             seats: std::array::from_fn(|s| {
                 live(s).then(|| OpponentRange::new(self.ranges[s].clone()))
             }),
-            clear: Arc::new(vec![1.0; self.kinds.len()]),
+            clear: Arc::new(vec![1.0; self.buckets.len()]),
         }
     }
 }
@@ -62,7 +62,7 @@ pub(in crate::solve) fn loss(
     at: &Place,
     until: Street,
 ) -> Result<f64, SolveError> {
-    let game = TableTrainer::with(strategy.spec().clone(), at.kinds.clone())?;
+    let game = TableTrainer::with(strategy.spec().clone(), at.buckets.clone())?;
     let live = at.live();
     let gain = |&p: &usize| {
         let r = at.against(p);
@@ -70,7 +70,7 @@ pub(in crate::solve) fn loss(
         r.seats
             .iter()
             .flatten()
-            .for_each(|x| mul(&mut apart, x.clear(&at.kinds)));
+            .for_each(|x| mul(&mut apart, x.clear(&at.buckets)));
         let of = |play| {
             let side = Side {
                 game: &game,
@@ -112,10 +112,10 @@ impl Side<'_> {
         })
     }
 
-    /// Value of every kind of the player, in net chips of the whole hand, per unit of the opponents' ranges.
+    /// Value of every bucket of the player, in net chips of the whole hand, per unit of the opponents' ranges.
     fn walk(&self, h: &Hand, r: &Ranges) -> Vec<f32> {
-        let kinds = &*self.game.kinds;
-        let (p, k) = (self.player, kinds.len());
+        let buckets = &*self.game.buckets;
+        let (p, k) = (self.player, buckets.len());
         let Some(view) = View::of(h, self.game.spec()).filter(|_| !h.folded(p)) else {
             return self.game.settle(h, p, r);
         };
@@ -130,7 +130,7 @@ impl Side<'_> {
         };
         let n = if view.draw { 2 } else { acts.len() };
         let sig = match self.play {
-            Play::All(s) | Play::PerfectAgainst(s, _) => s.rows_of(&view, n, kinds),
+            Play::All(s) | Play::PerfectAgainst(s, _) => s.rows_of(&view, n, buckets),
         };
         if actor == p {
             return self.own(h, r, &view, &acts, &sig);
@@ -144,7 +144,7 @@ impl Side<'_> {
         let branch = |a: usize, act: Act| {
             let left = view.left as usize;
             let part = match act {
-                Act::Draw(c) => kinds.sent(&took, left, c),
+                Act::Draw(c) => buckets.sent(&took, left, c),
                 Act::Bet(_) => took[a * k..(a + 1) * k].to_vec(),
             };
             if part.iter().sum::<f32>() <= NEVER {
@@ -153,13 +153,13 @@ impl Side<'_> {
             let x = after(h, act);
             match act {
                 Act::Draw(c) if c > 0 => {
-                    let next = r.with(actor, kinds.replaced(&part, left, c), false, kinds);
+                    let next = r.with(actor, buckets.replaced(&part, left, c), false, buckets);
                     let mut v = self.walk(&x, &next);
                     let now = next.seats[actor].as_ref().expect("still in");
-                    kinds.still_held(&mut v, &kinds.clear(&part), now.clear(kinds));
+                    buckets.still_held(&mut v, &buckets.clear(&part), now.clear(buckets));
                     v
                 }
-                _ => self.walk(&x, &r.with(actor, part, x.folded(actor), kinds)),
+                _ => self.walk(&x, &r.with(actor, part, x.folded(actor), buckets)),
             }
         };
         let mut value = vec![0f32; k];
@@ -171,8 +171,8 @@ impl Side<'_> {
 
     /// The player's own decision.
     fn own(&self, h: &Hand, r: &Ranges, view: &View, acts: &[Act], sig: &[f32]) -> Vec<f32> {
-        let kinds = &*self.game.kinds;
-        let (k, left) = (kinds.len(), view.left as usize);
+        let buckets = &*self.game.buckets;
+        let (k, left) = (buckets.len(), view.left as usize);
         let mut v = vec![0f32; sig.len()];
         let mut clear = Vec::new();
         let worth = self.each(view, acts, |_, act| self.walk(&after(h, act), r));
@@ -184,14 +184,14 @@ impl Side<'_> {
                         r.seats
                             .iter()
                             .flatten()
-                            .for_each(|x| mul(&mut clear, x.clear(kinds)));
+                            .for_each(|x| mul(&mut clear, x.clear(buckets)));
                     }
-                    kinds.before_draw(&mut v[k..], left, c, &w, &clear);
+                    buckets.before_draw(&mut v[k..], left, c, &w, &clear);
                 }
                 _ => v[a * k..(a + 1) * k].copy_from_slice(&w),
             }
         }
-        let can = |a: usize, i: usize| !view.draw || a == 0 || kinds.count[left][i] > 0;
+        let can = |a: usize, i: usize| !view.draw || a == 0 || buckets.count[left][i] > 0;
         let n = sig.len() / k;
         let value: Vec<f32> = (0..k)
             .map(|i| {

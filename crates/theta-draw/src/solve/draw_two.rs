@@ -1,7 +1,7 @@
 //! The rest of the hand from draw 2 on between two players, solved for the ranges a trained strategy brings there.
 //!
 //! Nothing of that rest is merged, as it is in training: each line has its own strategy, by every bet and draw. Hands
-//! count as their kinds, and a draw has the two choices of the training. After draw 3 [`super::draw_three`] goes on
+//! count as their buckets, and a draw has the two choices of the training. After draw 3 [`super::draw_three`] goes on
 //! from here hand by hand.
 
 use super::error::SolveError;

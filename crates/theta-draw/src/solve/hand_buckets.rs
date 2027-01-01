@@ -1,5 +1,5 @@
-//! Hands grouped into kinds: the same live cards (ranks), and the same number of cards thrown by the draw offered
-//! beside standing pat. What the range trainers know about hands is here: how kinds meet, draw and compare.
+//! Hands grouped into buckets: the same live cards (ranks), and the same number of cards thrown by the draw offered
+//! beside standing pat. What the range trainers know about hands is here: how buckets meet, draw and compare.
 
 use super::pairs::second_choice;
 use crate::hands::classes::Classes;
@@ -16,39 +16,42 @@ pub(super) const RANK: usize = 32;
 /// handles some thirty times slower.
 pub(super) const NEVER: f32 = 1e-15;
 
-/// Groups of hands that share every row, and what the solver needs to know about them.
-/// Chance that hands of two kinds share no card, as `RANK` factors per kind: the sum of `left[i] * right[j]` over the
+/// A hand as the solvers see it: every hand with the same live cards that is offered the same draws. Weakest first.
+pub(super) type BadugiHandBucket = u16;
+
+/// Chance that hands of two buckets share no card, as `RANK` factors per bucket: the sum of `left[i] * right[j]` over the
 /// factors.
 pub(super) struct Meets {
     pub left: Vec<[f32; RANK]>,
     pub right: Vec<[f32; RANK]>,
-    /// The chance that two hands of the same kind share no card.
+    /// The chance that two hands of the same bucket share no card.
     itself: Vec<f32>,
 }
 
-pub(super) struct Kinds {
+/// The buckets, and what a solver needs to know about them.
+pub(super) struct BadugiHandBuckets {
     pub labels: Arc<Labels>,
-    /// Share of random hands in each kind.
+    /// Share of random hands in each bucket.
     pub share: Vec<f32>,
     pub runs: Vec<Run>,
     /// Cards thrown by the draw beside standing pat, per draws left; 0 when there is none.
     pub count: [Vec<u8>; 4],
     /// Counted when first asked for: it takes seconds, and reading a strategy does without.
     meets: OnceLock<Meets>,
-    /// Per draws left, the kinds that draw leads to, for every kind.
-    pub draws: [Vec<Vec<(u16, f32)>>; 4],
+    /// Per draws left, the buckets that draw leads to, for every bucket.
+    pub draws: [Vec<Vec<(BadugiHandBucket, f32)>>; 4],
 }
 
-/// For every kind: the weight of a range it beats, ties with, and meets at all.
+/// For every bucket: the weight of a range it beats, ties with, and meets at all.
 pub(super) struct Met {
     pub win: Vec<f32>,
     pub tie: Vec<f32>,
     pub all: Vec<f32>,
 }
 
-/// Neighbouring kinds, weakest first: either all of one showdown strength, or each alone at its own.
+/// Neighbouring buckets, weakest first: either all of one showdown strength, or each alone at its own.
 pub(super) struct Run {
-    pub kinds: std::ops::Range<usize>,
+    pub buckets: std::ops::Range<usize>,
     pub tied: bool,
 }
 
@@ -56,12 +59,12 @@ fn runs(key: &[u32]) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
     let mut at = 0;
     for g in key.chunk_by(|a, b| a == b) {
-        let kinds = at..at + g.len();
-        at = kinds.end;
+        let buckets = at..at + g.len();
+        at = buckets.end;
         match out.last_mut() {
-            Some(r) if !r.tied && g.len() == 1 => r.kinds.end = at,
+            Some(r) if !r.tied && g.len() == 1 => r.buckets.end = at,
             _ => out.push(Run {
-                kinds,
+                buckets,
                 tied: g.len() > 1,
             }),
         }
@@ -69,15 +72,15 @@ fn runs(key: &[u32]) -> Vec<Run> {
     out
 }
 
-/// Which kind each hand is, without what the trainer needs to know about the kinds.
+/// Which bucket each hand is, without what the trainer needs to know about the buckets.
 pub(super) struct Labels {
     /// Of each class, the draw beside standing pat per draws left. All the rest follows from it.
     pub second: Vec<[u8; 4]>,
-    /// Strength and cards thrown per draws left. Weakest first, so a kind's number grows with its strength.
+    /// Strength and cards thrown per draws left. Weakest first, so a bucket's number grows with its strength.
     labels: Vec<(u32, [u8; 4])>,
-    of_class: Vec<u16>,
-    /// Kind of each hand.
-    pub of: Vec<u16>,
+    of_class: Vec<BadugiHandBucket>,
+    /// Bucket of each hand.
+    pub of: Vec<BadugiHandBucket>,
 }
 
 impl Labels {
@@ -110,7 +113,7 @@ impl Labels {
         let mut labels: Vec<_> = (0..cl.count()).map(label).collect();
         labels.sort_unstable();
         labels.dedup();
-        let of_class: Vec<u16> = (0..cl.count())
+        let of_class: Vec<BadugiHandBucket> = (0..cl.count())
             .map(|k| labels.binary_search(&label(k)).unwrap() as u16)
             .collect();
         let of = cl.spread(&of_class);
@@ -126,7 +129,7 @@ impl Labels {
         self.labels.len()
     }
 
-    /// Changes if any hand gets another kind.
+    /// Changes if any hand gets another bucket.
     pub fn print(&self) -> u64 {
         let bytes: Vec<u8> = self.of.iter().flat_map(|x| x.to_le_bytes()).collect();
         super::blueprint::checksum(&bytes)
@@ -139,13 +142,13 @@ impl Labels {
     }
 }
 
-/// The kind of every hand, for reading a finished strategy.
-pub(super) fn kind_of(max_draw: u8) -> Vec<u16> {
+/// The bucket of every hand, for reading a finished strategy.
+pub(super) fn bucket_of(max_draw: u8) -> Vec<BadugiHandBucket> {
     Labels::new(max_draw).of
 }
 
-impl Kinds {
-    /// For every kind, the weight of a range that shares no card with it.
+impl BadugiHandBuckets {
+    /// For every bucket, the weight of a range that shares no card with it.
     pub fn clear(&self, r: &[f32]) -> Vec<f32> {
         let mut out = vec![0f32; self.len()];
         let m = self.meets();
@@ -153,13 +156,13 @@ impl Kinds {
         out
     }
 
-    /// Every kind held against a range.
+    /// Every bucket held against a range.
     pub fn against(&self, r: &[f32]) -> Met {
         let (mut win, mut tie) = (vec![0f32; self.len()], vec![0f32; self.len()]);
         let m = self.meets();
         let mut w = [0f32; RANK];
         for run in &self.runs {
-            let at = run.kinds.clone();
+            let at = run.buckets.clone();
             if run.tied {
                 let gain = total(&r[at.clone()], &m.right[at.clone()]);
                 against_all(&w, &m.left[at.clone()], &mut win[at.clone()]);
@@ -173,7 +176,7 @@ impl Kinds {
                     &m.left[at.clone()],
                     &mut win[at.clone()],
                 );
-                // Alone at its strength, a kind ties with itself.
+                // Alone at its strength, a bucket ties with itself.
                 for ((t, r), x) in tie[at.clone()]
                     .iter_mut()
                     .zip(&r[at.clone()])
@@ -188,7 +191,7 @@ impl Kinds {
         Met { win, tie, all }
     }
 
-    /// For every kind: what it nets against the part `fixed` of a range, whose chips change hands without a
+    /// For every bucket: what it nets against the part `fixed` of a range, whose chips change hands without a
     /// showdown, plus what it nets from the part `shown`, each already times the chips won.
     pub fn settle(&self, fixed: Option<&[f32]>, shown: Option<&[f32]>) -> Vec<f32> {
         let mut out = vec![0f32; self.len()];
@@ -198,11 +201,11 @@ impl Kinds {
             against_all(&base, &met.left, &mut out);
             return out;
         };
-        // Weaker kinds come first: start by losing to everything, and win each strength once passed.
+        // Weaker buckets come first: start by losing to everything, and win each strength once passed.
         let mut w = total(shown, &met.right);
         w.iter_mut().zip(&base).for_each(|(w, b)| *w = b - *w);
         for run in &self.runs {
-            let at = run.kinds.clone();
+            let at = run.buckets.clone();
             if run.tied {
                 let gain = total(&shown[at.clone()], &met.right[at.clone()]);
                 w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
@@ -221,8 +224,8 @@ impl Kinds {
         out
     }
 
-    /// Values `after` a draw, for every kind that throws `count` cards to get there. Whoever holds a hand now holds
-    /// it against the opponents' cards of now: `clear` is the chance of each kind to share none with them. The draw
+    /// Values `after` a draw, for every bucket that throws `count` cards to get there. Whoever holds a hand now holds
+    /// it against the opponents' cards of now: `clear` is the chance of each bucket to share none with them. The draw
     /// cannot change that chance, as new cards come from a deck without the opponents' cards. So the values are
     /// averaged over the hands such a deck gives.
     pub fn before_draw(
@@ -251,7 +254,7 @@ impl Kinds {
         }
     }
 
-    /// The same when the opponent draws: `before` and `after` are each kind's chances to share no card with them.
+    /// The same when the opponent draws: `before` and `after` are each bucket's chances to share no card with them.
     pub fn still_held(&self, v: &mut [f32], before: &[f32], after: &[f32]) {
         v.iter_mut()
             .zip(before)
@@ -303,7 +306,7 @@ impl Kinds {
         self.meets.get_or_init(|| Meets::count(&self.labels))
     }
 
-    pub fn new(made: Arc<Labels>) -> Kinds {
+    pub fn new(made: Arc<Labels>) -> BadugiHandBuckets {
         let (all, cl) = (combos(), Classes::get());
         let Labels {
             second,
@@ -319,7 +322,7 @@ impl Kinds {
             if left == 0 {
                 return vec![];
             }
-            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.count(), Vec::new(), |k| {
+            let rows: Vec<Vec<(BadugiHandBucket, f32)>> = par_fill(cl.count(), Vec::new(), |k| {
                 after_draw(all[cl.rep[k] as usize].cards, second[k][left], of, n)
             });
             let mut dense = vec![vec![0f64; n]; n];
@@ -340,7 +343,7 @@ impl Kinds {
                 })
                 .collect()
         });
-        Kinds {
+        BadugiHandBuckets {
             labels: made.clone(),
             meets: OnceLock::new(),
             share: size.iter().map(|x| (x / all.len() as f64) as f32).collect(),
@@ -364,7 +367,7 @@ impl Meets {
         let mut size = vec![0f64; n];
         of.iter().for_each(|&k| size[k as usize] += 1.0);
 
-        // Suit twins meet a whole kind equally often, so one hand per class is enough.
+        // Suit twins meet a whole bucket equally often, so one hand per class is enough.
         let meets: Vec<Vec<u32>> = par_fill(cl.count(), Vec::new(), |k| {
             let m = all[cl.rep[k] as usize].mask;
             let mut c = vec![0u32; n];
@@ -430,8 +433,13 @@ fn factor(m: &[f64], n: usize) -> (Vec<[f32; RANK]>, Vec<[f32; RANK]>) {
     (single(&times(&q)), single(&q))
 }
 
-/// Chance of each kind after throwing `mask` from `hole`, every replacement counted.
-fn after_draw(hole: [Card; 4], mask: u8, of: &[u16], n: usize) -> Vec<(u16, f32)> {
+/// Chance of each bucket after throwing `mask` from `hole`, every replacement counted.
+fn after_draw(
+    hole: [Card; 4],
+    mask: u8,
+    of: &[BadugiHandBucket],
+    n: usize,
+) -> Vec<(BadugiHandBucket, f32)> {
     let slots: Vec<usize> = (0..4).filter(|i| mask & (1 << i) != 0).collect();
     let live: Vec<Card> = (0..52).filter(|c| !hole.contains(c)).collect();
     let mut hits = vec![0u32; n];
@@ -456,8 +464,8 @@ fn after_draw(hole: [Card; 4], mask: u8, of: &[u16], n: usize) -> Vec<(u16, f32)
         .collect()
 }
 
-/// The kinds for one draw limit, counted once per process.
-pub(super) fn kinds(max_draw: u8) -> Arc<Kinds> {
+/// The buckets for one draw limit, counted once per process.
+pub(super) fn buckets(max_draw: u8) -> Arc<BadugiHandBuckets> {
     static MADE: Mutex<Vec<(u8, Arc<Labels>)>> = Mutex::new(Vec::new());
     let labels = {
         let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
@@ -470,17 +478,17 @@ pub(super) fn kinds(max_draw: u8) -> Arc<Kinds> {
             }
         }
     };
-    kinds_with(&labels)
+    buckets_with(&labels)
 }
 
-/// The kinds of these labels, counted once per process.
-pub(super) fn kinds_with(labels: &Arc<Labels>) -> Arc<Kinds> {
-    static MADE: Mutex<Vec<Arc<Kinds>>> = Mutex::new(Vec::new());
+/// The buckets of these labels, counted once per process.
+pub(super) fn buckets_with(labels: &Arc<Labels>) -> Arc<BadugiHandBuckets> {
+    static MADE: Mutex<Vec<Arc<BadugiHandBuckets>>> = Mutex::new(Vec::new());
     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(k) = made.iter().find(|k| k.labels.second == labels.second) {
         return k.clone();
     }
-    let k = Arc::new(Kinds::new(labels.clone()));
+    let k = Arc::new(BadugiHandBuckets::new(labels.clone()));
     made.push(k.clone());
     k
 }
@@ -512,13 +520,13 @@ pub(super) fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
     lanes.iter().sum()
 }
 
-/// Every kind against one set of factors.
+/// Every bucket against one set of factors.
 #[inline(never)]
 pub(super) fn against_all(w: &[f32; RANK], left: &[[f32; RANK]], out: &mut [f32]) {
     out.iter_mut().zip(left).for_each(|(o, l)| *o = dot(l, w));
 }
 
-/// Kinds each alone at their strength, weakest first: what each beats.
+/// Buckets each alone at their strength, weakest first: what each beats.
 #[inline(never)]
 fn climb(
     w: &mut [f32; RANK],
@@ -535,7 +543,7 @@ fn climb(
     }
 }
 
-/// Kinds each alone at their strength: stop losing to one, take its own value while tied with itself, then start
+/// Buckets each alone at their strength: stop losing to one, take its own value while tied with itself, then start
 /// winning against it.
 #[inline(never)]
 pub(super) fn sweep(
@@ -573,7 +581,7 @@ mod tests {
     /// for before the draw, and going on, settled after it, could not be compared.
     #[test]
     fn a_draw_does_not_change_what_sunk_chips_weigh() {
-        let k = kinds(3);
+        let k = buckets(3);
         // An opponent who holds low cards, and may throw some.
         let n = k.len();
         let range: Vec<f32> = k
@@ -590,7 +598,7 @@ mod tests {
                 for i in (0..n).filter(|&i| k.count[left][i] == count) {
                     assert!(
                         (before[i] - held[i]).abs() <= 1e-4 * held[i].abs(),
-                        "kind {i}: {} for {}",
+                        "bucket {i}: {} for {}",
                         before[i],
                         held[i]
                     );
@@ -607,9 +615,9 @@ mod tests {
         }
     }
 
-    /// A file of one computer is read on another: the draws offered and the kinds may not depend on the processor.
+    /// A file of one computer is read on another: the draws offered and the buckets may not depend on the processor.
     #[test]
-    fn kinds_are_the_same_on_every_computer() {
+    fn buckets_are_the_same_on_every_computer() {
         let l = Labels::new(3);
         let sum = |bytes: Vec<u8>| super::super::blueprint::checksum(&bytes);
         let got = (

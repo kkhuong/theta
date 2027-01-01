@@ -226,11 +226,11 @@ Timings: `cargo test --profile fast-test -p theta-draw -- --ignored --nocapture`
 
 ## Think-through, training every hand at once (2026-12-31)
 
-`vector.rs`: each walk carries both players' whole ranges over hand kinds (the live cards, and how many cards the hand would draw) instead of one dealt pair.
+`vector.rs`: each walk carries both players' whole ranges over hand buckets (the live cards, and how many cards the hand would draw) instead of one dealt pair.
 
 1. **Who else uses this?** It fills the same [`Sampler`] table, so `versus`, `response_gain`, the blueprint file and Play read it unchanged. Nothing trains with it until it wins a match.
-2. **Same logic twice?** Tree, payoffs, menus and regret matching are the sampler's. New: the chance that two kinds can be held together, and what a kind becomes after a draw. Both are counted from the 270,725 hands, never typed.
-3. **Silent wrong:** card removal is averaged within a kind and applied once, at the end of the hand; a sampled line weighted wrongly; a kind written to another kind's row. Tests: pair chances and draw results against direct counting, zero-sum values, and a known spot. The judge is a match on real cards, where nothing is averaged.
+2. **Same logic twice?** Tree, payoffs, menus and regret matching are the sampler's. New: the chance that two buckets can be held together, and what a bucket becomes after a draw. Both are counted from the 270,725 hands, never typed.
+3. **Silent wrong:** card removal is averaged within a bucket and applied once, at the end of the hand; a sampled line weighted wrongly; a bucket written to another bucket's row. Tests: pair chances and draw results against direct counting, zero-sum values, and a known spot. The judge is a match on real cards, where nothing is averaged.
 4. **Must not change:** the dealt-pair sampler, its bucket numbers, and the cached blueprint.
 5. **Tests first:** the counts, before the first training run.
 6. **Small first:** one draw left, then three draws, head to head at the same training time.
@@ -248,7 +248,7 @@ A reader that did not write the code (commit cc49de312) found these; each has a 
 
 ## Think-through, whole ranges for two to six players (2027-01-01)
 
-1. **Who else uses this?** `table.rs` is new and nothing trains with it but `train_table`; Study reads its files through `library.rs`. `kinds.rs` was cut out of `ranges.rs`, which still trains heads-up with it; reading a strategy needs only `kind_of`, so opening one no longer builds the trainer's tables.
+1. **Who else uses this?** `table.rs` is new and nothing trains with it but `train_table`; Study reads its files through `library.rs`. `hand_buckets.rs` was cut out of `ranges.rs`, which still trains heads-up with it; reading a strategy needs only `bucket_of`, so opening one no longer builds the trainer's tables.
 2. **Same logic twice?** `ranges.rs` and `table.rs` are one method with and without a stored tree. The heads-up one is twice as fast and its long training is under way, so both stay for now; with two players they must play alike (`two_players_play_like_the_heads_up_trainer`: after 6,000 passes of the one-draw game 0.03 ± 0.03 chips a hand apart). If `table.rs` catches up in speed, `ranges.rs` goes. Pots and bets come from the rules engine in both.
 3. **Silent mistakes:** a pot split wrongly (checked against counting hand by hand, with a side pot, a folded player's chips, two- and three-way ties), lines merged that differ (the legal bets are part of a `View`), a guess filed under the wrong player (guesses go by place in the view), a strategy read for another game (fingerprint of stacks, draws, caps and grouping).
 4. **What could change that should not?** Heads-up training, bit for bit: `a_stopped_training_goes_on_as_if_it_never_had` and the running training's files, which still open.
@@ -308,8 +308,8 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 ## Think-through, the rest of a hand solved from draw 2 (2027-01-01)
 
 1. **Who else uses this?** `table/rest.rs` walks with the trainer's own pieces (`settle`, `Ranges::with`, `policy`, a `View` and its row), so the rules of a pot, a draw and card removal stay in one place. Trainings and their files do not change. `DrawTwo` and `DrawThree` answer with the same `Line` as a trained strategy.
-2. **Same logic twice?** Three walks: `trainer.rs` samples and keeps guesses, `rest.rs` plays every line to grade any strategy, `duel.rs` solves for two players on a tree laid out once. They share the rules engine, `side_pots`, the draws of `Kinds` and its `settle`, which the heads-up trainer uses too. `rest.rs` stays apart from `duel.rs` on purpose: it checks it.
-3. **Silent mistakes:** two lines of the rest sharing a view (between two players the last bettor and the exact pot tell all the betting of a round, one earlier draw is remembered); a wrong price of a strategy. The price is counted by independent code: from draw 3, hand by hand in `last_round.rs` and by kinds in `rest.rs`, 1.56% and 1.54% of the pot on one line; from draw 2, by `duel.rs` and `rest.rs`, 0.636% and 0.637%. Tests hold both together.
+2. **Same logic twice?** Three walks: `trainer.rs` samples and keeps guesses, `rest.rs` plays every line to grade any strategy, `duel.rs` solves for two players on a tree laid out once. They share the rules engine, `side_pots`, the draws of `BadugiHandBuckets` and its `settle`, which the heads-up trainer uses too. `rest.rs` stays apart from `duel.rs` on purpose: it checks it.
+3. **Silent mistakes:** two lines of the rest sharing a view (between two players the last bettor and the exact pot tell all the betting of a round, one earlier draw is remembered); a wrong price of a strategy. The price is counted by independent code: from draw 3, hand by hand in `last_round.rs` and by buckets in `rest.rs`, 1.56% and 1.54% of the pot on one line; from draw 2, by `duel.rs` and `rest.rs`, 0.636% and 0.637%. Tests hold both together.
 4. **How good, how soon?** Four cores, a 2-max line from draw 2: 3.6% of the pot after 20 passes (2 s), 0.64% after 50 (5.5 s), 0.17% after 100 (11 s), 0.06% after 200. The trained play gives up 7.9% there. Linear weights with both players learning at once needed 200 passes for 2.3%.
 5. **Not solved:** the ranges that get to draw 2, pots for more than two, draw 1 (a pass is some 150 times as long).
 
@@ -334,7 +334,7 @@ One round alone, the rest played as trained (120 lines each):
 
 1. **Why?** Draw 1 alone gives up 1.1% of the pot as it is played at 2-max and 3-max and 2.0% at 6-max (12 lines each), and up to 20% on rare lines. Solved like draw 2 it has some 150 times the lines: minutes and 8 GB a spot. With the worth of every draw 2 spot at hand it is as small as draw 3.
 2. **Who else uses this?** Nobody yet. `duel::worth` is the solver of draw 2 that gives values in place of a strategy.
-3. **Silent mistakes:** values of the wrong player (the first to act comes first in both halves), or that do not add up (`a_lesson_shares_out_the_pot`); a net shown ranges no lesson had (so lessons start from good and blind lines alike and go on by made-up rules); hands grouped otherwise than where the net is used (`kinds_print` is kept with the lessons).
+3. **Silent mistakes:** values of the wrong player (the first to act comes first in both halves), or that do not add up (`a_lesson_shares_out_the_pot`); a net shown ranges no lesson had (so lessons start from good and blind lines alike and go on by made-up rules); hands grouped otherwise than where the net is used (`buckets_print` is kept with the lessons).
 4. **Small first:** 56 lessons on four cores in 65 s, each solved to 0.5% of the pot.
 5. **Only for deep stacks,** where nobody can be all in: a stack that runs out would be one more number to learn.
 
@@ -342,13 +342,13 @@ One round alone, the rest played as trained (120 lines each):
 
 1. **Why?** A net needs tens of thousands of lessons, and Study on a Mac should not wait. `scripts/badugi/draw_two_gpu.py` is one PyTorch program for CUDA and Metal; the lessons and the net are made with it.
 2. **Same logic twice?** It is `duel.rs` with all lines side by side, so the method is written twice, in two languages. The tables come from this crate (`lessons::tables`) and not from a second count, and `draw_two_lessons` alone makes up spots. `check` solves the program's own lessons again.
-3. **Silent mistakes:** both went wrong alike, and an independent review found it: a kind its player does not hold had no average strategy, played every choice alike and was recorded up to 0.8 pots too low, a third of all numbers. Every check had weighed by the range. Every kind is now held a billionth of the time (`TRACE`), `kinds_nobody_holds_are_played_well_too` looks at each kind, and so does `check`: after 100 passes values are 0.10% of the pot from the program's where held and 0.22% over all kinds (12 lessons, M3 Pro). The review also dealt four million hands of real cards by this strategy and met its values within 0.1% of the pot.
+3. **Silent mistakes:** both went wrong alike, and an independent review found it: a bucket its player does not hold had no average strategy, played every choice alike and was recorded up to 0.8 pots too low, a third of all numbers. Every check had weighed by the range. Every bucket is now held a billionth of the time (`TRACE`), `buckets_nobody_holds_are_played_well_too` looks at each bucket, and so does `check`: after 100 passes values are 0.10% of the pot from the program's where held and 0.22% over all buckets (12 lessons, M3 Pro). The review also dealt four million hands of real cards by this strategy and met its values within 0.1% of the pot.
    A file of lessons now has one source, its settings beside it, and is never added to by another; a run stops at the first wrong or torn lesson; the made-up ranges hold more pat hands, a quarter of the lessons being the trained strategy's own play up to draw 2.
 4. **Speed, spots solved to some 0.4% of the pot (60 passes):** an RTX 4090 41,000 an hour ($0.89), an M3 Pro beside a training some 2,400, four cores some 3,000. Four fifths of the card's time go to small steps between the products, so a native kernel that joins them has most to win; `torch.compile` made it slower, 16-bit products were not tried.
 
 ## Think-through, the card's solver in this program (2027-01-01)
 
-1. **Why?** In PyTorch four fifths of a card's time go to small steps between products. `table/card.rs` does a whole round of betting in one thread for each kind, and a showdown row by row as the processor does. It is CubeCL: one source for CUDA, Vulkan and Metal.
-2. **Same logic twice?** The rules, lines and payoffs are read off the trees of `duel.rs`, the fading is one function, and lessons take either solver (`lessons::Question`). The walk itself is written twice, and a test holds both together: after four passes every kind of two spots is worth the same within 0.005 chips.
+1. **Why?** In PyTorch four fifths of a card's time go to small steps between products. `table/card.rs` does a whole round of betting in one thread for each bucket, and a showdown row by row as the processor does. It is CubeCL: one source for CUDA, Vulkan and Metal.
+2. **Same logic twice?** The rules, lines and payoffs are read off the trees of `duel.rs`, the fading is one function, and lessons take either solver (`lessons::Question`). The walk itself is written twice, and a test holds both together: after four passes every bucket of two spots is worth the same within 0.005 chips.
 3. **Found on the way:** the processor leaves out ways the other's whole range never takes, and what is known there does not fade. The card walks them all. Both settle equally well (after 40 passes 0.41 and 0.42, 0.56 and 0.52 chips from perfect). `Duel::skips` turns it off to compare.
 4. **Lessons come once each.** A review found one in ten repeated, as common lines were made up again and again.

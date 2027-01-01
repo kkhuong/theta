@@ -11,7 +11,7 @@ use std::path::Path;
 
 const MAGIC: &[u8; 8] = b"THBDGT01";
 
-/// Every list of a node starts with its length, which is at most this many times the kinds of hand.
+/// Every list of a node starts with its length, which is at most this many times the hand buckets.
 const MOST_ROWS: usize = 32;
 
 /// Numbers written and read while a running sum is kept of them.
@@ -112,7 +112,7 @@ impl RangeTrainer {
         }
         t.iters = file.word()?;
         t.s.rng = Rng::new(file.word()?);
-        let most = MOST_ROWS * t.kinds.len();
+        let most = MOST_ROWS * t.buckets.len();
         for (rows, guess) in t.rows.iter_mut().zip(&mut t.guess) {
             *rows = file.take_list(most)?;
             for g in guess {

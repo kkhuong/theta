@@ -1,12 +1,12 @@
 //! Trains a whole hand for two to six players, with whole ranges.
 //!
 //! The method of [`super::ranges`], for any number of players: a walk trains one player, who tries every bet with
-//! every kind of hand at once; each opponent is a range over kinds, whose action is sampled for the range as a whole.
+//! every hand bucket at once; each opponent is a range over buckets, whose action is sampled for the range as a whole.
 //! No tree is kept. A walk plays the rules engine, and what was learned is found by what the table looks like
 //! (`view`), so only places that training reaches cost memory.
 //!
 //! With more than two players no method promises an equilibrium. What is promised is measured: see
-//! [`TableTrainer::responder`]. Approximations: those of `kinds`, and the player's hand is held against each
+//! [`TableTrainer::responder`]. Approximations: those of `hand_buckets`, and the player's hand is held against each
 //! opponent's range by itself, so cards that two opponents both need are not noticed. Cards of players who folded
 //! are (`bunching: each folded range against the player's own hand`).
 //!

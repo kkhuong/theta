@@ -6,7 +6,7 @@
 //! leaves them to `scripts/badugi/draw_two_gpu.py`.
 //!
 //! OUT grows by one record a lesson, all little-endian `f32`: the pot in big bets, what a perfect opponent still wins,
-//! and then the two ranges and the two rows of values, each of KINDS numbers, the first to act first. OUT.json says what
+//! and then the two ranges and the two rows of values, each of BUCKETS numbers, the first to act first. OUT.json says what
 //! it is of and how it was made, and OUT.tables holds what `draw_two_gpu.py` needs: as `f32` the left and right factors,
 //! the strength, the cards thrown with one and two draws left, and the two draws (`lessons::Tables`). A run makes its own
 //! file, so what is in one has one source and no spot twice; give each its own SEED.
@@ -103,13 +103,13 @@ fn main() -> Result<(), Failure> {
     let t = tables(&s);
     let about = format!(
         concat!(
-            r#"{{"kinds":{},"factors":{},"kinds_print":"{:016x}","made_by":"draw_two_lessons","solved":"{}","#,
+            r#"{{"buckets":{},"factors":{},"buckets_print":"{:016x}","made_by":"draw_two_lessons","solved":"{}","#,
             r#""processor_target":{},"card_passes":{},"from_passes":{},"seed":{},"description":{}}}"#,
             "\n"
         ),
         s.hand_groups(),
         t.factors,
-        s.kinds_print(),
+        s.buckets_print(),
         word,
         TARGET,
         ON_CARD.0,

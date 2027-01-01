@@ -5,7 +5,7 @@
                                                                            where OUT ends
 
 It is `solve/table/duel.rs` with every line of a round and every spot side by side: discounted CFR, two deep players in
-turn, one strategy for each line. Nearly all of it is products with four tables of kinds by kinds.
+turn, one strategy for each line. Nearly all of it is products with four tables of buckets by buckets.
 Chips are in big bets here. LESSONS is a file of the example `draw_two_lessons`, with its .json and .tables.
 """
 import argparse
@@ -19,31 +19,31 @@ import numpy as np
 import torch
 
 DRAWS = 4  # none to three cards
-TRACE = 1e-9  # every kind is held this much at least, or its average strategy is none (`duel::TRACE`)
-# What `check` lets pass, in pots: the mean gap to the program's values over held kinds and over all, and what the worst
-# kind of the worst spot still gives up.
+TRACE = 1e-9  # every bucket is held this much at least, or its average strategy is none (`duel::TRACE`)
+# What `check` lets pass, in pots: the mean gap to the program's values over held buckets and over all, and what the worst
+# bucket of the worst spot still gives up.
 LIMITS = {"held": 0.006, "all": 0.01, "worst": 0.15}
 
 
-class Kinds:
-    """What hands of each kind meet, beat and draw to (`lessons::Tables`)."""
+class BadugiHandBuckets:
+    """What hands of each bucket meet, beat and draw to (`lessons::Tables`)."""
 
     def __init__(self, path, device):
         about = json.load(open(path + ".json"))
-        k, f = about["kinds"], about["factors"]
+        k, f = about["buckets"], about["factors"]
         flat = torch.from_numpy(np.fromfile(path + ".tables", "<f4"))
         left, right, strength, count_last, _, draw_last, _ = flat.split([k * f, k * f, k, k, k, k * k, k * k])
         self.n, self.about = k, about
         self.left, self.right = left.view(k, f).to(device), right.view(k, f).to(device)
         beats = torch.sign(strength[:, None] - strength[None, :]).to(device)
-        # Row times table: what a range holds, seen from every kind.
+        # Row times table: what a range holds, seen from every bucket.
         self.better = ((self.left @ self.right.T) * beats).T.contiguous()
         self.draw = draw_last.view(k, k).to(device)
-        # throws[c]: the kinds whose draw throws c cards.
+        # throws[c]: the buckets whose draw throws c cards.
         self.throws = torch.stack([count_last == c for c in range(DRAWS)]).float().to(device)
 
     def clear(self, ranges):
-        """The part of a range each kind shares no card with."""
+        """The part of a range each bucket shares no card with."""
         return (ranges @ self.right) @ self.left.T
 
 
@@ -79,7 +79,7 @@ class Betting:
 
 
 class Learned:
-    """Regrets and sums of decisions of one shape: [..., choices, kinds]."""
+    """Regrets and sums of decisions of one shape: [..., choices, buckets]."""
 
     def __init__(self, shape, legal, device):
         self.regrets, self.sums = torch.zeros(shape, device=device), torch.zeros(shape, device=device)
@@ -93,20 +93,20 @@ class Learned:
 
 
 class Duels:
-    """A batch of spots: pots [spots], ranges [spots, kinds] of the first to act and of the other."""
+    """A batch of spots: pots [spots], ranges [spots, buckets] of the first to act and of the other."""
 
-    def __init__(self, kinds, pots, ranges):
-        self.k, self.ranges = kinds, [x.clamp(min=TRACE) for x in ranges]
-        device, spots, n = pots.device, pots.shape[0], kinds.n
+    def __init__(self, buckets, pots, ranges):
+        self.k, self.ranges = buckets, [x.clamp(min=TRACE) for x in ranges]
+        device, spots, n = pots.device, pots.shape[0], buckets.n
         self.pots = pots
-        self.round = Betting(kinds.about["description"]["bets_a_round"])
+        self.round = Betting(buckets.about["description"]["bets_a_round"])
         b = self.round
         self.paid = torch.tensor(b.ends, dtype=torch.float32, device=device)
         legal = torch.zeros(len(b.nodes), b.most_actions, 1, device=device)
         for i, node in enumerate(b.nodes):
             legal[i, :len(node["ways"])] = 1
         ends = len(b.ends)
-        draws = torch.stack([torch.ones(n, device=device), 1 - kinds.throws[0]])
+        draws = torch.stack([torch.ones(n, device=device), 1 - buckets.throws[0]])
         self.bets = [Learned((spots, *more, *legal.shape[:2], n), legal, device) for more in ((), (ends, DRAWS, DRAWS))]
         self.drawn = [Learned((spots, ends, *more, 2, n), draws, device) for more in ((), (DRAWS,))]
         self.passes = 0
@@ -194,7 +194,7 @@ class Duels:
         return torch.cat([pat, now], -2), torch.cat([torch.ones_like(pat), kept], -2)
 
     def own_draw(self, learned, reach, values, mode):
-        """The player's own draw. `values`: [..., cards, kinds] after it."""
+        """The player's own draw. `values`: [..., cards, buckets] after it."""
         k = self.k
         clear = k.clear(reach)
         met = clear @ k.draw.T
@@ -212,11 +212,11 @@ class Duels:
         return value
 
     def walk(self, p, mode):
-        """Value to every kind of player `p` of the whole rest, times the chance to meet the other's range."""
+        """Value to every bucket of player `p` of the whole rest, times the chance to meet the other's range."""
         ends, n = len(self.round.ends), self.k.n
         paid = self.paid.view(1, ends, 1, 1, 1)
 
-        def go_on(reach):  # [spots, ends, kinds]
+        def go_on(reach):  # [spots, ends, buckets]
             first, second = self.drawn
             if p == 1:
                 now, kept = self.other_draws(first, reach, mode)
@@ -236,8 +236,8 @@ class Duels:
                 self.walk(p, "learn")
 
     def worth(self):
-        """Values in pots against the part of the other's range each kind can meet, the share of the pot that a perfect
-        opponent still wins on average, and the most any kind gives up, held or not."""
+        """Values in pots against the part of the other's range each bucket can meet, the share of the pot that a perfect
+        opponent still wins on average, and the most any bucket gives up, held or not."""
         off, out, most = 0, [], 0
         for p in (0, 1):
             met = self.k.clear(self.ranges[1 - p])
@@ -274,15 +274,15 @@ def wait(device):
         torch.mps.synchronize()
 
 
-def duels_of(kinds, pots, ranges, device):
-    return Duels(kinds, pots.to(device), [ranges[:, p].to(device) for p in (0, 1)])
+def duels_of(buckets, pots, ranges, device):
+    return Duels(buckets, pots.to(device), [ranges[:, p].to(device) for p in (0, 1)])
 
 
 @torch.no_grad()
 def check(a):
-    kinds = Kinds(a.lessons, a.device)
-    pots, off, ranges, values = read_lessons(a.lessons, kinds.n, a.count)
-    duels = duels_of(kinds, pots, ranges, a.device)
+    buckets = BadugiHandBuckets(a.lessons, a.device)
+    pots, off, ranges, values = read_lessons(a.lessons, buckets.n, a.count)
+    duels = duels_of(buckets, pots, ranges, a.device)
     for passes in a.passes:
         at = time.time()
         duels.solve(passes - duels.passes)
@@ -292,7 +292,7 @@ def check(a):
         gap = (got.cpu() - values).abs()
         found = {"held": ((gap * ranges).sum(-1) / ranges.sum(-1)).mean(), "all": gap.mean(), "worst": most.max()}
         print(f"{passes} passes of {len(pots)} spots in {took:.1f} s more: off by {100 * lost.mean():.3f}% of the pot, the worst "
-              f"{100 * lost.max():.3f}%; the worst kind by {100 * found['worst']:.2f}%; values {100 * found['held']:.2f}% of the pot from "
+              f"{100 * lost.max():.3f}%; the worst bucket by {100 * found['worst']:.2f}%; values {100 * found['held']:.2f}% of the pot from "
               f"the program's where held and {100 * found['all']:.2f}% over all, which are off by {100 * off.mean():.2f}%", flush=True)
     wrong = [f"{k}: {float(x):.4f}" for k, x in found.items() if not x <= LIMITS[k]]
     if wrong:
@@ -326,15 +326,15 @@ def solved_before(a, n, settings):
 
 @torch.no_grad()
 def solve(a):
-    kinds = Kinds(a.spots, a.device)
-    done = solved_before(a, kinds.n, settings_of(a))
+    buckets = BadugiHandBuckets(a.spots, a.device)
+    done = solved_before(a, buckets.n, settings_of(a))
     begun, made = time.time(), 0
     with open(a.out, "ab") as to:
         while time.time() - begun < a.hours * 3600:
-            pots, _, ranges, _ = read_lessons(a.spots, kinds.n, a.batch, done + made)
+            pots, _, ranges, _ = read_lessons(a.spots, buckets.n, a.batch, done + made)
             if not len(pots):
                 break
-            duels = duels_of(kinds, pots, ranges, a.device)
+            duels = duels_of(buckets, pots, ranges, a.device)
             duels.solve(a.passes)
             values, off, most = duels.worth()
             if not (torch.isfinite(values).all() and torch.isfinite(off).all()):
@@ -342,7 +342,7 @@ def solve(a):
             write_lessons(to, pots, off.cpu(), ranges, values.cpu())
             made += len(pots)
             print(f"{done + made} lessons, {made / (time.time() - begun) * 3600:.0f} an hour, the last off by {100 * off.mean():.3f}% "
-                  f"of the pot, the worst {100 * off.max():.3f}%, the worst kind {100 * most.max():.1f}%", flush=True)
+                  f"of the pot, the worst {100 * off.max():.3f}%, the worst bucket {100 * most.max():.1f}%", flush=True)
 
 
 def main():

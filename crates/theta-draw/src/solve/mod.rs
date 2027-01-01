@@ -2,7 +2,7 @@
 //!
 //! - [`last_round`]: exact, for the betting after the last draw.
 //! - [`draw_three`]: that, for the two ranges a table's strategy brings there.
-//! - [`draw_two`]: the rest of the hand from draw 2 on, in the same way, by kinds of hands.
+//! - [`draw_two`]: the rest of the hand from draw 2 on, in the same way, by hand buckets.
 //! - [`lessons`]: solved spots from draw 2 on, for a net to learn what such a spot is worth.
 //! - [`pairs`]: a whole heads-up hand, by dealing one pair of hands at a time.
 //! - [`ranges`]: the same game, with both whole ranges at once.
@@ -16,7 +16,7 @@ mod checkpoint;
 pub mod draw_three;
 pub mod draw_two;
 mod error;
-mod kinds;
+mod hand_buckets;
 pub mod last_round;
 pub mod lessons;
 pub mod library;

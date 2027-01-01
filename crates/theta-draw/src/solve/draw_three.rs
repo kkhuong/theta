@@ -6,7 +6,7 @@
 use super::draw_two::DrawTwo;
 use super::error::SolveError;
 #[cfg(test)]
-use super::kinds::kinds_with;
+use super::hand_buckets::buckets_with;
 use super::last_round::{Hands, LastRound, LastRoundSpot};
 use super::spot::{apply, live, players, Choice, Line, Reached, Row, Spot, Step, Walk};
 use super::table::{TableSpec, TableStrategy};
@@ -72,13 +72,13 @@ impl DrawThree {
     fn trained(strategy: &TableStrategy, before: &[Choice]) -> Result<DrawThree, SolveError> {
         let walk = strategy.walk(before)?;
         let mut round = Self::unsolved(strategy.spec(), before, walk)?;
-        let kinds = kinds_with(&strategy.labels);
-        let (of, k) = (&kinds.labels.of, kinds.len());
+        let buckets = buckets_with(&strategy.labels);
+        let (of, k) = (&buckets.labels.of, buckets.len());
         let start = &round.start;
         round.solved.load_strategy(|path, _| {
             let mut h = start.clone();
             path.iter().try_for_each(|&b| h.bet(b))?;
-            let (choices, at) = match strategy.here(&h, &kinds) {
+            let (choices, at) = match strategy.here(&h, &buckets) {
                 Err(SolveError::NeverPlayed) => {
                     let bets = h.legal_bets();
                     let calls = bets
@@ -117,14 +117,14 @@ impl DrawThree {
         let first = first.ok_or(SolveError::NotADecision)?;
         let other = (0..h.n()).find(|&s| s != first && !h.folded(s));
         let seats = [first, other.ok_or(SolveError::NotADecision)?];
-        let of = &place.kinds.labels.of;
-        let mut held = vec![0.0; place.kinds.len()];
-        of.iter().for_each(|&kind| held[kind as usize] += 1.0);
-        // A kind's share is split evenly among its hands.
+        let of = &place.buckets.labels.of;
+        let mut held = vec![0.0; place.buckets.len()];
+        of.iter().for_each(|&bucket| held[bucket as usize] += 1.0);
+        // A bucket's share is split evenly among its hands.
         let reach = seats.map(|s| {
             let range = &place.ranges[s];
             of.iter()
-                .map(|&kind| range[kind as usize] as f64 / held[kind as usize])
+                .map(|&bucket| range[bucket as usize] as f64 / held[bucket as usize])
                 .collect()
         });
         let spot = LastRoundSpot {
@@ -288,13 +288,13 @@ mod tests {
         let exact =
             DrawThree::solve_for(s.spec(), &line, s.walk(&line).unwrap(), TARGET, 10).unwrap();
         assert!(exact.off < 0.05, "{}", exact.off);
-        // A few hundred passes play it worse, and by how much is the same counted by kinds of hands.
+        // A few hundred passes play it worse, and by how much is the same counted by hand buckets.
         let trained = DrawThree::trained(&s, &line).unwrap();
         assert!(trained.off > exact.off, "{} {}", trained.off, exact.off);
-        let by_kinds = s.loss_after(&line, Street::Draw3).unwrap();
+        let by_buckets = s.loss_after(&line, Street::Draw3).unwrap();
         assert!(
-            (by_kinds / trained.off - 1.0).abs() < 0.1,
-            "{by_kinds} {}",
+            (by_buckets / trained.off - 1.0).abs() < 0.1,
+            "{by_buckets} {}",
             trained.off
         );
         line.push(B(Bet));

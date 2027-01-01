@@ -1,11 +1,11 @@
 //! Table trainings and strategies in files: a training goes on with the same bits as if it never stopped.
 //!
-//! A file says what it is of ([`TableSpec::describe`]) and brings the draw each hand was offered, from which the kinds
+//! A file says what it is of ([`TableSpec::describe`]) and brings the draw each hand was offered, from which the buckets
 //! of hands follow. So it can be read by a later program and on another computer.
 
 use super::super::checkpoint::Sums;
 use super::super::error::StoreError;
-use super::super::kinds::{kinds_with, Labels};
+use super::super::hand_buckets::{buckets_with, Labels};
 use super::spec::TableSpec;
 use super::strategy::{Chances, TableStrategy};
 use super::trainer::{Guess, Row, TableTrainer};
@@ -156,7 +156,7 @@ impl TableTrainer {
             path,
             magic,
             &self.spec,
-            &self.kinds.labels,
+            &self.buckets.labels,
             &[self.iters, self.rng.state(), self.rows.len() as u64],
             |out| {
                 for (view, row) in sorted(self.rows.iter()) {
@@ -184,7 +184,7 @@ impl TableTrainer {
     /// Go on with the training of `spec` that [`Self::save`] wrote.
     pub fn resume(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
         let (mut file, labels, magic) = open(path, &[TRAINING, SHORT_TRAINING], &spec)?;
-        let mut t = TableTrainer::with(spec, kinds_with(&labels))?;
+        let mut t = TableTrainer::with(spec, buckets_with(&labels))?;
         t.iters = file.word()?;
         t.rng = Rng::new(file.word()?);
         let k = labels.len();
@@ -286,7 +286,7 @@ impl TableStrategy {
         mut each: impl FnMut(View, u64, &[u8]),
     ) -> Result<(Self, std::fs::File), StoreError> {
         let (mut file, labels, _) = open(path, &[STRATEGY], &spec)?;
-        let kinds = labels.len();
+        let buckets = labels.len();
         let s = TableStrategy {
             rows: Chances::Held(HashMap::new()),
             labels,
@@ -297,7 +297,7 @@ impl TableStrategy {
         for _ in 0..file.word()? {
             let view = view(&mut file)?;
             let n = file.word()? as usize;
-            if n == 0 || !n.is_multiple_of(kinds) || n > MOST_ACTIONS * kinds {
+            if n == 0 || !n.is_multiple_of(buckets) || n > MOST_ACTIONS * buckets {
                 return Err(StoreError::Damaged);
             }
             let start = file.file.stream_position().map_err(StoreError::file)?;

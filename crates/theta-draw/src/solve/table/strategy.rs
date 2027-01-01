@@ -2,7 +2,7 @@
 
 use super::super::blueprint::{in_order, Blueprint};
 use super::super::error::SolveError;
-use super::super::kinds::{Kinds, Labels};
+use super::super::hand_buckets::{BadugiHandBuckets, Labels};
 use super::super::tree::Act;
 use super::spec::{bets, TableSpec};
 use super::view::View;
@@ -15,7 +15,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex};
 use theta_cards::cards::Card;
 
-/// A chance of 1, in one byte. [`UNSEEN`]: no hand of the kind came here.
+/// A chance of 1, in one byte. [`UNSEEN`]: no hand of the bucket came here.
 const ONE: f32 = 254.0;
 const UNSEEN: u8 = 255;
 
@@ -58,7 +58,7 @@ pub struct TableStrategy {
 }
 
 impl TableStrategy {
-    /// From the weights of every view's choices, in any scale: one list of kinds per choice.
+    /// From the weights of every view's choices, in any scale: one list of buckets per choice.
     pub(super) fn of_sums<'a>(
         spec: &TableSpec,
         labels: &Arc<Labels>,
@@ -96,7 +96,7 @@ impl TableStrategy {
     }
 
     /// Tells one way to group hands from another.
-    pub fn kinds_print(&self) -> u64 {
+    pub fn buckets_print(&self) -> u64 {
         self.labels.print()
     }
 
@@ -104,11 +104,11 @@ impl TableStrategy {
         self.passes
     }
 
-    /// What every kind does at `h`, one row of kinds per action. None where training never was.
+    /// What every bucket does at `h`, one row of buckets per action. None where training never was.
     pub(in crate::solve) fn rows_at(
         &self,
         h: &Hand,
-        kinds: &Kinds,
+        buckets: &BadugiHandBuckets,
     ) -> Result<Option<At>, SolveError> {
         let Some(view) = View::of(h, &self.spec) else {
             return Ok(None);
@@ -120,23 +120,29 @@ impl TableStrategy {
             bets(h, &self.spec).len()
         };
         Ok(row.map(|r| At {
-            chances: self.scaled(Some(&r), &view, n, kinds),
-            seen: r[..kinds.len()].iter().map(|&x| x != UNSEEN).collect(),
+            chances: self.scaled(Some(&r), &view, n, buckets),
+            seen: r[..buckets.len()].iter().map(|&x| x != UNSEEN).collect(),
         }))
     }
 
-    /// One row of kinds per action, each scaled to 1.
-    pub(super) fn rows_of(&self, view: &View, n: usize, kinds: &Kinds) -> Vec<f32> {
+    /// One row of buckets per action, each scaled to 1.
+    pub(super) fn rows_of(&self, view: &View, n: usize, buckets: &BadugiHandBuckets) -> Vec<f32> {
         self.scaled(
             self.rows.get(view).ok().flatten().as_deref(),
             view,
             n,
-            kinds,
+            buckets,
         )
     }
 
-    fn scaled(&self, row: Option<&[u8]>, view: &View, n: usize, kinds: &Kinds) -> Vec<f32> {
-        let k = kinds.len();
+    fn scaled(
+        &self,
+        row: Option<&[u8]>,
+        view: &View,
+        n: usize,
+        buckets: &BadugiHandBuckets,
+    ) -> Vec<f32> {
+        let k = buckets.len();
         let mut out = match row {
             Some(r) => r
                 .iter()
@@ -148,15 +154,15 @@ impl TableStrategy {
             &mut out,
             n,
             k,
-            view.draw.then(|| &kinds.count[view.left as usize][..]),
+            view.draw.then(|| &buckets.count[view.left as usize][..]),
         );
         out
     }
 }
 
-/// What every kind does at a decision, and whether training ever brought it there.
+/// What every bucket does at a decision, and whether training ever brought it there.
 pub(in crate::solve) struct At {
-    /// One row of kinds per action.
+    /// One row of buckets per action.
     pub chances: Vec<f32>,
     pub seen: Vec<bool>,
 }
@@ -173,7 +179,7 @@ impl Player for TableStrategy {
         let view = View::of(h, &self.spec)?;
         let row = self.rows.get(&view).ok()??;
         let i = combo_index(hole);
-        let (kind, k) = (
+        let (bucket, k) = (
             self.labels.of[i] as usize,
             row.len()
                 / if view.draw {
@@ -191,7 +197,7 @@ impl Player for TableStrategy {
             bets(h, &self.spec).into_iter().map(Act::Bet).collect()
         };
         let p: Vec<f64> = (0..acts.len())
-            .map(|a| row[a * k + kind])
+            .map(|a| row[a * k + bucket])
             .take_while(|&x| x != UNSEEN)
             .map(f64::from)
             .collect();
@@ -256,8 +262,8 @@ pub fn play(start: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, 
     )
 }
 
-/// Scale each kind's weights to a strategy; where there are none, every choice alike. At a draw, `count` says which
-/// kinds have a draw to choose.
+/// Scale each bucket's weights to a strategy; where there are none, every choice alike. At a draw, `count` says which
+/// buckets have a draw to choose.
 pub(super) fn normalise(out: &mut [f32], n: usize, k: usize, count: Option<&[u8]>) {
     let mut sum = vec![0f32; k];
     for a in 0..n {

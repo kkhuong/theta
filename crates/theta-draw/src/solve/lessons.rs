@@ -5,7 +5,7 @@
 //! leads to draw 1, and from there on both players act by rules made up for each lesson.
 
 use super::error::SolveError;
-use super::kinds::{kinds_with, Kinds, RANK};
+use super::hand_buckets::{buckets_with, BadugiHandBuckets, RANK};
 use super::spot::Reached;
 #[cfg(feature = "gpu-cubecl")]
 use super::table::worth_all;
@@ -21,43 +21,43 @@ use theta_cards::badugi::evaluate;
 pub struct Lesson {
     /// The pot, in big bets.
     pub pot: f32,
-    /// Each player's range by kind, 1 in all.
+    /// Each player's range by bucket, 1 in all.
     pub ranges: [Vec<f32>; 2],
-    /// What the spot is worth to each kind, held or not, in pots won from here on, against the part of the other's range
+    /// What the spot is worth to each bucket, held or not, in pots won from here on, against the part of the other's range
     /// it can meet.
     pub values: [Vec<f32>; 2],
     /// What a perfect opponent still wins of the pot on average. Infinite, with all values 0, when nobody solved it yet.
     pub off: f32,
 }
 
-/// What a solver outside this program needs to know of the kinds, every table row by row.
+/// What a solver outside this program needs to know of the buckets, every table row by row.
 pub struct Tables {
-    /// The chance that hands of kinds `i` and `j` share no card is the sum of `left[i] * right[j]` over the factors.
+    /// The chance that hands of buckets `i` and `j` share no card is the sum of `left[i] * right[j]` over the factors.
     pub factors: usize,
     pub left: Vec<f32>,
     pub right: Vec<f32>,
-    /// Kinds of one showdown strength share a number, the weakest 0.
+    /// Buckets of one showdown strength share a number, the weakest 0.
     pub strength: Vec<f32>,
     /// Cards thrown by the draw beside standing pat, with one and with two draws left. 0: there is none.
     pub count: [Vec<f32>; 2],
-    /// The chance that this draw of kind `i` ends in kind `j`, with one and with two draws left.
+    /// The chance that this draw of bucket `i` ends in bucket `j`, with one and with two draws left.
     pub draws: [Vec<f32>; 2],
 }
 
 pub fn tables(strategy: &TableStrategy) -> Tables {
-    let kinds = kinds_with(&strategy.labels);
-    let (meets, n) = (kinds.meets(), kinds.len());
+    let buckets = buckets_with(&strategy.labels);
+    let (meets, n) = (buckets.meets(), buckets.len());
     let mut strength = Vec::with_capacity(n);
-    for run in &kinds.runs {
-        for i in run.kinds.clone() {
+    for run in &buckets.runs {
+        for i in run.buckets.clone() {
             let next = strength.last().map_or(0.0, |x| x + 1.0);
-            let same = run.tied && i > run.kinds.start;
+            let same = run.tied && i > run.buckets.start;
             strength.push(if same { next - 1.0 } else { next });
         }
     }
     let draws = [1, 2].map(|left: usize| {
         let mut dense = vec![0.0; n * n];
-        for (row, to) in dense.chunks_mut(n).zip(&kinds.draws[left]) {
+        for (row, to) in dense.chunks_mut(n).zip(&buckets.draws[left]) {
             to.iter().for_each(|&(j, p)| row[j as usize] = p);
         }
         dense
@@ -67,12 +67,13 @@ pub fn tables(strategy: &TableStrategy) -> Tables {
         left: meets.left.concat(),
         right: meets.right.concat(),
         strength,
-        count: [1, 2].map(|left: usize| kinds.count[left].iter().map(|&c| f32::from(c)).collect()),
+        count: [1, 2]
+            .map(|left: usize| buckets.count[left].iter().map(|&c| f32::from(c)).collect()),
         draws,
     }
 }
 
-/// The smallest part of a range that every kind must be able to meet.
+/// The smallest part of a range that every bucket must be able to meet.
 const LEAST_MET: f32 = 0.2;
 
 /// The most passes a lesson takes when it is solved alone.
@@ -83,12 +84,12 @@ pub struct Question {
     place: Place,
     /// The two players' seats, the first to act first.
     seats: [usize; 2],
-    /// The part of the other's range each kind of the two can meet.
+    /// The part of the other's range each bucket of the two can meet.
     met: [Vec<f32>; 2],
 }
 
 /// A spot made up from `rng`. None when the line it began with ended, left more than two players, or led to a range of
-/// hardly more than one kind. Only for deep tables.
+/// hardly more than one bucket. Only for deep tables.
 pub fn question(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Question>, SolveError> {
     if !strategy.spec().never_all_in() {
         return Err(SolveError::StacksCount);
@@ -110,8 +111,8 @@ pub fn question(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Questi
     };
     let other = (0..hand.n()).find(|&s| s != first && !hand.folded(s));
     let seats = [first, other.ok_or(SolveError::NotADecision)?];
-    // The table of who meets whom is a close fit, and fails against a range of hardly more than one kind.
-    let met = [1, 0].map(|p: usize| place.kinds.clear(&place.ranges[seats[p]]));
+    // The table of who meets whom is a close fit, and fails against a range of hardly more than one bucket.
+    let met = [1, 0].map(|p: usize| place.buckets.clear(&place.ranges[seats[p]]));
     let enough = met.iter().flatten().all(|&m| m >= LEAST_MET);
     Ok(enough.then_some(Question { place, seats, met }))
 }
@@ -240,19 +241,19 @@ fn play_on(strategy: &TableStrategy, place: &mut Place, rng: &mut Rng) {
         let Some(seat) = place.hand.actor() else {
             return;
         };
-        let (kinds, left) = (&*place.kinds, place.hand.street().draws_left());
+        let (buckets, left) = (&*place.buckets, place.hand.street().draws_left());
         let bets: Vec<BetAction> = bets(&place.hand, strategy.spec())
             .into_iter()
             .filter(|&b| b != BetAction::Fold)
             .collect();
         let range = &place.ranges[seat];
-        let some = taste(kinds, rng);
+        let some = taste(buckets, rng);
         let (act, next) = if bets.is_empty() {
-            // `some` of each kind stands pat, and the rest draws. Mostly those who have a badugi, as in good play.
+            // `some` of each bucket stands pat, and the rest draws. Mostly those who have a badugi, as in good play.
             let some: Vec<f32> = if rng.below(2) == 0 {
                 let (pat, snow) = (1.0 - rng.unit().powi(4), rng.unit().powi(4));
                 let pick = |&badugi: &bool| if badugi { pat as f32 } else { snow as f32 };
-                badugis(kinds).iter().map(pick).collect()
+                badugis(buckets).iter().map(pick).collect()
             } else {
                 some
             };
@@ -260,8 +261,8 @@ fn play_on(strategy: &TableStrategy, place: &mut Place, rng: &mut Rng) {
             let draws = range.iter().zip(&some).map(|(r, s)| r * (1.0 - s));
             let took: Vec<f32> = pat.chain(draws).collect();
             let count = rng.below(usize::from(strategy.spec().max_draw) + 1) as u8;
-            let sent = kinds.sent(&took, left, count);
-            (Act::Draw(count), kinds.replaced(&sent, left, count))
+            let sent = buckets.sent(&took, left, count);
+            (Act::Draw(count), buckets.replaced(&sent, left, count))
         } else {
             let next = range.iter().zip(&some).map(|(r, s)| r * s).collect();
             (Act::Bet(bets[rng.below(bets.len())]), next)
@@ -277,24 +278,24 @@ fn play_on(strategy: &TableStrategy, place: &mut Place, rng: &mut Rng) {
     }
 }
 
-/// Which kinds are four cards that count.
-fn badugis(kinds: &Kinds) -> Vec<bool> {
-    let mut out = vec![false; kinds.len()];
-    for (hand, &kind) in combos().iter().zip(&kinds.labels.of) {
-        out[kind as usize] = evaluate(hand.cards).is_pat();
+/// Which buckets are four cards that count.
+fn badugis(buckets: &BadugiHandBuckets) -> Vec<bool> {
+    let mut out = vec![false; buckets.len()];
+    for (hand, &bucket) in combos().iter().zip(&buckets.labels.of) {
+        out[bucket as usize] = evaluate(hand.cards).is_pat();
     }
     out
 }
 
-/// How much of each kind does something: more of the strong or of the weak, or of both ends, with some noise.
-fn taste(kinds: &Kinds, rng: &mut Rng) -> Vec<f32> {
+/// How much of each bucket does something: more of the strong or of the weak, or of both ends, with some noise.
+fn taste(buckets: &BadugiHandBuckets, rng: &mut Rng) -> Vec<f32> {
     // From all alike to a sharp line between those who do and those who do not.
     let steep = (5.0 * rng.unit()).exp() - 1.0;
     let steep = if rng.below(2) == 0 { steep } else { -steep };
     let (middle, noise) = (rng.unit(), rng.unit() * rng.unit());
     let (floor, both) = (rng.unit() * rng.unit(), rng.below(4) == 0);
-    let n = kinds.len() as f64;
-    (0..kinds.len())
+    let n = buckets.len() as f64;
+    (0..buckets.len())
         .map(|i| {
             let strength = i as f64 / n - middle;
             let strength = if both {
@@ -325,9 +326,9 @@ mod tests {
                 break x.solve(&s, 0.05).unwrap();
             }
         };
-        let kinds = kinds_with(&s.labels);
+        let buckets = buckets_with(&s.labels);
         let sum = |p: usize| {
-            let met = kinds.clear(&x.ranges[1 - p]);
+            let met = buckets.clear(&x.ranges[1 - p]);
             let of = |v: &[f32]| {
                 (0..met.len())
                     .map(|i| x.ranges[p][i] * met[i] * v[i])
