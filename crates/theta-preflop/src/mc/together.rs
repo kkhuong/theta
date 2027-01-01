@@ -191,7 +191,7 @@ impl McSolver {
         let Some(on_average) = &mut learner.on_average else {
             return Ok(());
         };
-        let seed = Self::seed_after(seed, learner.node as u64, SeedOf::RareSpot);
+        let seed = Self::seed_after(seed, learner.node as u64, SeedOf::Learner);
         let Some(mut now) = now else {
             on_average.count(if is_top { 1.0 } else { SLIPS });
             return self.deal_to(on_average, deals, threads, seed, stop);

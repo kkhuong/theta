@@ -1530,7 +1530,7 @@ cards of its own from the call's `seed`.
 `"all"` is the pass over every such decision. It is off by default. It takes one family of rare decisions after the other, each whole or not at all: stopped, the one it was at
 is put back to the last bit (in the middle of the rounds a decision that was solved before knows less than it did, against others who are half solved). Started again
 it does the rest, and on one thread comes to the same as never having stopped (`mc/aimed.rs`, tests). In the middle of a family the hand is half learnt
-(`McSolver::is_half_learnt`): no file is written of it. A live session holds a save back until the family is done, and writes the hand before the pass begins, as `--save` does. `rare_pass` counts what all passes over the hand finished.
+(`McSolver::is_half_learnt`): no file is written of it. A live session holds a save back until the family is done (`save_waits` in its status; up to half a minute), stops the pass when the program closes, and writes the hand before the pass begins, as `--save` does. `rare_pass` counts what all passes over the hand finished.
 It can take many times as long as the solve, so it first times a few families (about a second; taken back) and says how long it will take; `"time"` says only that. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
 regrets of the whole hand takes it back. Spots solved one by one leave no note there: the visits each decision keeps in the file say it, and
 the marks read those.

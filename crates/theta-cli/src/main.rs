@@ -919,7 +919,7 @@ fn put_given<'a>(arguments: &mut Value, given: impl IntoIterator<Item = (&'a str
 #[derive(Clone, Copy, PartialEq)]
 enum Told {
     Nothing,
-    /// How long the pass over the rare spots will take, once, when it begins: it can be many times as long as the solve.
+    /// That the rare spots are solved now and how long all of them will take, once, when it begins: it can be many times as long as the solve.
     TimeOfRareSpots,
     Everything,
 }
@@ -927,25 +927,26 @@ enum Told {
 /// How a long operation is run.
 struct Watch {
     told: Told,
-    /// It ends with the pass over the rare spots: Ctrl-C stops it as the app's Stop does, and what was solved until then is written and shown.
-    is_pass: bool,
+    /// It ends with deals aimed at rare spots: Ctrl-C stops it as the app's Stop does, and what was solved until then is written and shown.
+    aims: bool,
 }
 
 impl Watch {
     fn told(progress: bool) -> Self {
-        Watch { told: if progress { Told::Everything } else { Told::Nothing }, is_pass: false }
+        Watch { told: if progress { Told::Everything } else { Told::Nothing }, aims: false }
     }
 
     fn of(more: &MoreArgs) -> Self {
-        match more.rare_spots {
-            true if !more.progress => Watch { told: Told::TimeOfRareSpots, is_pass: true },
-            is_pass => Watch { is_pass, ..Watch::told(more.progress) },
+        let aims = more.rare_spots || more.rare_spot.is_some();
+        match aims {
+            true if !more.progress => Watch { told: Told::TimeOfRareSpots, aims },
+            _ => Watch { aims, ..Watch::told(more.progress) },
         }
     }
 }
 
 /// Runs an operation, with its progress on standard error as far as it is asked for.
-fn call_watched(Watch { told, is_pass }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
+fn call_watched(Watch { told, aims }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     if told == Told::Nothing {
         return call(name, args);
     }
@@ -978,7 +979,7 @@ fn call_watched(Watch { told, is_pass }: Watch, name: &str, args: &Value) -> Res
         }
     };
     let control = theta_api::control::Control { progress: Some(std::sync::Arc::new(tell)), ..Default::default() };
-    if let Some(stopped) = is_pass.then(|| control.cancel.clone()) {
+    if let Some(stopped) = aims.then(|| control.cancel.clone()) {
         // (A second one ends the program at once.)
         let stop = move |_| {
             stopped.store(true, std::sync::atomic::Ordering::Relaxed);

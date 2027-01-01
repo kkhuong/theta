@@ -220,6 +220,37 @@ fn ranges_that_collide_are_refused_with_the_seats() {
     assert_eq!(at(&answer, call2)["mark"], "not_solved_yet");
 }
 
+/// Three players with an ace each and one on aces would need five of them, and the decision before the last call is no rare one: nobody learns anything.
+#[test]
+fn where_every_spot_is_refused_the_evs_are_not_from_before() {
+    let (raise, call1, call2) = (
+        "[R1242.5]",
+        "[R1242.5, C987.5]",
+        "[R1242.5, C987.5, C1237.5]",
+    );
+    let last = "[R1242.5, C987.5, C1237.5, C354.5]";
+    let ace =
+        |node: &str, action: &str| json!({"node": node, "action": action, "range": "A2s+, A2o+"});
+    let locks = json!([
+        ace("[]", "R1242.5"),
+        ace(raise, "C987.5"),
+        ace(call1, "C1237.5"),
+        {"node": call2, "action": "C354.5", "range": "AA"}
+    ]);
+    let answer = call(
+        "nash",
+        hand(json!({"locks": locks, "rare_spots": {"node": last}})),
+    )
+    .unwrap();
+    let done = &answer["rare_spots"];
+    assert_eq!(
+        (&done["learned"], done["refused"].as_array().unwrap().len()),
+        (&json!(0), 1),
+        "{done}"
+    );
+    assert!(answer["stale"].is_null(), "{}", answer["stale"]);
+}
+
 #[test]
 fn stopped_in_the_middle_it_leaves_all_as_it_was_and_says_so() {
     let plain = call("nash", hand(json!({}))).unwrap();

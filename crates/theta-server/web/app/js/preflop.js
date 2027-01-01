@@ -314,7 +314,7 @@ export function preflopPage() {
     if (run.state === 'starting' || run.state === 'building') return { f: null, t: run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : 'Building the tree…' };
     if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
-    if (p.phase === 'rare_spots') return { f: p.fraction, t: p.status };
+    if (p.phase === 'rare_spots') return { f: p.fraction, t: `${p.status}${run.saveWaits ? '. The file is saved once the spots being solved now are done.' : ''}` };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
     const elapsed = (Date.now() - (run.started || Date.now())) / 1000;

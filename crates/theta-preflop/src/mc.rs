@@ -198,8 +198,8 @@ enum SeedOf {
     Reset = u64::MAX - 1,
     /// The updates of the decision a branch solve starts at.
     Branch = u64::MAX - 2,
-    /// The number of a rare spot, so that each draws cards of its own.
-    RareSpot = u64::MAX - 3,
+    /// The number of a decision that deals are aimed at ([`aimed`]), so that each draws cards of its own.
+    Learner = u64::MAX - 3,
 }
 
 /// xoshiro256**, with the derived methods of Commons RNG 1.6 (`XoShiRo256StarStar`, `LongProvider`).

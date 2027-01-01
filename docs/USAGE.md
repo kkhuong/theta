@@ -304,7 +304,8 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   take many times as long as the solve: 20 s after 3 for eight players with all in or fold, two minutes after 4 s for six with raises, up to twelve for a satellite of eight
   with raises (4 cores, `results/rare_spots_2026-12-31`). How long is said when it begins; `rare_spots: "time"` asks for that alone and changes nothing. Spots that depend on each other are solved as one group. Stopped (Ctrl-C
   in the command line), it keeps the groups it finished and leaves the others as they were; started again it does the rest. `--save` writes the hand before the pass
-  and again after it; a save asked for in the middle of a group waits until the group is done. Under chip EV some spots that were solved before come out a
+  and again after it; a save asked for in the middle of a group waits until the group is done. Closing the
+  program stops the pass and keeps the solve. `--rare-spot` is stopped the same way. Under chip EV some spots that were solved before come out a
   little worse, about 0.04 big blinds a hand, mostly a player's answer to a re-raise. The hand and its
   file keep that it ran (`rare_pass`: the seed, deals each, how many were finished, refused and left), until the regrets are
   reset. They are still rare lines then: solved, for ranges that hardly ever get there.

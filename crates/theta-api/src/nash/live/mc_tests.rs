@@ -456,8 +456,22 @@ fn a_save_in_the_middle_of_rare_spots_waits_for_whole_ones() {
             copies
         })
     };
+    // Who waits for a save is told that it waits.
+    let watcher = {
+        let (id, done) = (id.clone(), done.clone());
+        std::thread::spawn(move || {
+            let mut waited = false;
+            while !done.load(Ordering::Relaxed) {
+                waited |= status(&id).unwrap()["save_waits"] == true;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            waited
+        })
+    };
     let passed = live_run(&id, &json!({"iterations": 0, "rare_spots": "all", "threads": 1, "seed": 1})).unwrap();
     done.store(true, Ordering::Relaxed);
+    assert!(watcher.join().unwrap());
+    assert_eq!(status(&id).unwrap()["save_waits"], false);
     let copies = saver.join().unwrap();
     let visits = |answer: &Value| -> Vec<u64> { answer["nodes"].as_array().unwrap().iter().filter_map(|n| n["visits"].as_u64()).collect() };
     let (before, after) = (visits(&solved["result"]), visits(&passed["result"]));

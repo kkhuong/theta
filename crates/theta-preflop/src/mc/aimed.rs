@@ -10,6 +10,8 @@
 //! never do the same twice).
 //!
 //! No other decision is dealt to: its strategy stays as it is, to the last bit.
+//!
+//! From [`crate::rare`] come only how many deals and rounds, and the note of a pass that the hand's file keeps ([`RarePass`]): they have that name there and in the file.
 
 use super::branch::Stop;
 pub use super::together::Before;
@@ -164,7 +166,8 @@ impl McSolver {
             match self.group_learns(&mut group, aim.seed, aim.threads, &stop, &mut before_a_turn) {
                 GroupOutcome::All { refused } => {
                     let was_refused = |at: usize| refused.iter().any(|&(node, _)| node == at);
-                    out.learned += size - refused.len();
+                    let learned = size - refused.len();
+                    out.learned += learned;
                     out.finished
                         .extend(here.into_iter().filter(|&at| !was_refused(at)));
                     out.refused.extend(
@@ -172,7 +175,9 @@ impl McSolver {
                             .into_iter()
                             .filter(|(node, _)| wanted.contains(node)),
                     );
-                    self.changed_without_deals(aim.evs_are_from_before);
+                    if learned > 0 {
+                        self.changed_without_deals(aim.evs_are_from_before);
+                    }
                 }
                 GroupOutcome::Failed(why) => out
                     .refused

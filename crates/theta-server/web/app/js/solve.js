@@ -141,6 +141,7 @@ async function waitIdle(id, run, { onTick } = {}) {
     if (status.state === 'failed') throw problemOf(status);
     if (status.state === 'idle') return status;
     run.progress = status.progress || null;
+    run.saveWaits = !!status.save_waits;
     run.state = status.state;
     onTick?.(status);
     await sleep(wait);
@@ -333,6 +334,7 @@ async function follow(run, request, { event = 'progress', each } = {}) {
     const status = await live.status(run.session).catch(() => null);
     if (status && !finished) {
       run.progress = status.progress;
+      run.saveWaits = !!status.save_waits;
       each?.(status.progress || {});
       emit(event);
     }

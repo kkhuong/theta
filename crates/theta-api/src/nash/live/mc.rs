@@ -163,6 +163,8 @@ pub(super) struct McStatus {
     autosave: Duration,
     pub(super) readers: usize,
     deals: u64,
+    /// Somebody asked for a save, which has to wait until the hand is whole again ([`McSolver::is_half_learnt`]).
+    save_waits: bool,
 }
 
 impl McStatus {
@@ -178,6 +180,7 @@ impl McStatus {
         value["autosave_seconds"] = json!(self.autosave.as_secs());
         value["readers"] = json!(self.readers);
         value["deals"] = json!(self.deals);
+        value["save_waits"] = json!(self.save_waits);
     }
 }
 
@@ -258,7 +261,7 @@ pub(super) fn create(args: &Value) -> Result<String, String> {
         }
     };
     let hand: HandCell = Arc::new(RwLock::new(None));
-    let status = McStatus { work: work.clone(), dirty: false, written: None, autosave, readers: 0, deals: 0 };
+    let status = McStatus { work: work.clone(), dirty: false, written: None, autosave, readers: 0, deals: 0, save_waits: false };
     let shared = Shared::new(Some(status), rounded);
     let (thread_shared, thread_hand) = (shared.clone(), hand.clone());
     register(shared, Some(hand), move |id, inbox| Worker::run(id, source, work, thread_shared, thread_hand, inbox))
@@ -746,6 +749,7 @@ impl Worker {
             status.last = Some(last);
             status.used = Instant::now();
             if let Some(mc) = &mut status.mc {
+                mc.save_waits = false;
                 mc.dirty |= changed;
                 mc.deals = deals;
             }
@@ -792,11 +796,15 @@ impl Worker {
         let before = solver.iterations;
         let control = crate::control::Control { cancel: self.shared.cancel.clone(), progress: Some(self.progress()) };
         let (settings, state_now, set_now, told): (&Value, &Value, &Option<AbstractionSet>, &[String]) = (settings, state, set, told);
-        // Between two chunks of deals: those who want to see the hand, and the safety net. (A hand in the middle of rare spots cannot be saved: who asks
-        // for that waits until it can, a few seconds.)
+        // Between two chunks of deals: those who want to see the hand, and the safety net. (A hand in the middle of a group of rare spots cannot be saved.
+        // Who asks for that waits until the group is done, which can take half a minute; the status says so. A program that closes has no such
+        // time: the pass is stopped, the group put back, and then the hand is written.)
         let mut waiting: VecDeque<Command> = VecDeque::new();
         let mut serve = |solver: &McSolver| {
             let can_save = !solver.is_half_learnt();
+            if !can_save && super::stop::closing() {
+                self.shared.cancel.store(true, Ordering::Relaxed);
+            }
             loop {
                 let asked = if can_save { waiting.pop_front() } else { None };
                 match asked.map_or_else(|| self.inbox.try_recv(), Ok) {
@@ -830,6 +838,9 @@ impl Worker {
                         break;
                     }
                 }
+            }
+            if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
+                mc.save_waits = !waiting.is_empty();
             }
             // During a long run the working file is written too: the hand as it is between two chunks.
             if can_save && !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
