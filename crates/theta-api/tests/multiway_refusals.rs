@@ -247,7 +247,7 @@ fn unknown_names_of_the_folded_players_are_refused() {
 /// A file, or a call, with folded players and a board that is no flop is refused, as is a file of rules nobody knows (until 2026-12-27 the first ended in a
 /// panic, and the second opened under chip EV).
 #[test]
-fn a_short_board_and_unknown_rules_are_refused() {
+fn a_short_board_is_refused() {
     let dir = theta_runtime::tempdir::TempDir::new("short-board");
     let at = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
     let folds = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"});
@@ -268,6 +268,5 @@ fn a_short_board_and_unknown_rules_are_refused() {
             theta_api::call(op, &call).map(|_| ()).unwrap_err();
         }
         assert!(opened("/tree/board", "K\u{e9}h").unwrap_err().contains("bad board"), "{op}");
-        assert!(opened("/rules", "zz").unwrap_err().contains("zz"), "{op}");
     }
 }

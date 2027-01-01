@@ -46,7 +46,7 @@ fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
     ] {
         let e = call(op, &json!({key: d.join(file)})).unwrap_err();
         let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-        assert!(e.contains("solved by HRC's own rules") && e.contains("solve it again") && plain.contains("older version"), "{file}: {e} / {plain}");
+        assert!(e.contains("an earlier Theta") && e.contains("HRC's own") && e.contains("solve it again") && plain.contains("older version"), "{file}: {e} / {plain}");
     }
 }
 

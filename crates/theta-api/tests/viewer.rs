@@ -46,7 +46,7 @@ fn postflop_calculation_from_a_viewer_save() {
 #[test]
 fn bunching_on_a_viewer_save() {
     let (path, _) = fixture();
-    let answers = Cases::among(RECORDED, "/bunching").check(|case, want| bunching_panel::panel(&path, case, want));
+    let answers = Cases::among(RECORDED, "bunching").check(|case, want| bunching_panel::panel(&path, case, want));
     let refused = answers.iter().filter(|a| a.get("error").is_some()).count();
     assert_eq!((answers.len() - refused, refused), (2, 1));
 }

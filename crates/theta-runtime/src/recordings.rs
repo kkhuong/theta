@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 /// The key under which a recording of theta's own names why HRC's is not taken: entries of docs/reference/hrc-differences.md.
 pub const DIFFERS_FROM_HRC: &str = "differs_from_hrc";
 
+/// Whose answer a case holds.
+const HRCS: &str = "hrc";
+const THETAS: &str = "theta";
+
 /// Whether a recording is theta's own. Panics if it names no difference, or one that is not in the list.
 pub fn is_thetas_own(recording: &Value, what: &str) -> bool {
     let Some(named) = recording.get(DIFFERS_FROM_HRC) else {
@@ -47,19 +51,23 @@ pub fn updating() -> bool {
 pub struct Cases {
     path: PathBuf,
     document: Value,
-    /// Where the list is in the document.
-    at: &'static str,
+    /// The document's field that is the list; None: the document is.
+    at: Option<&'static str>,
 }
 
 impl Cases {
     /// Of a file that has nothing but cases.
     pub fn read(path: impl AsRef<Path>) -> Cases {
-        Cases::among(path, "")
+        Cases::of(path.as_ref(), None)
     }
 
-    /// Of a document that has the cases at the JSON pointer `at`.
+    /// Of a document whose field `at` is the list of them.
     pub fn among(path: impl AsRef<Path>, at: &'static str) -> Cases {
-        let path = path.as_ref().to_path_buf();
+        Cases::of(path.as_ref(), Some(at))
+    }
+
+    fn of(path: &Path, at: Option<&'static str>) -> Cases {
+        let path = path.to_path_buf();
         let bad = |e: &dyn std::fmt::Display| -> ! { panic!("{}: {e}", path.display()) };
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| bad(&e));
         let parse = |t: &str| serde_json::from_str(t).unwrap_or_else(|e| bad(&e));
@@ -76,16 +84,20 @@ impl Cases {
     /// its difference from HRC.
     pub fn check(mut self, mut ours: impl FnMut(&Value, &Value) -> Value) -> Vec<Value> {
         let (mut answers, mut wrong) = (vec![], vec![]);
-        let list = self.document.pointer_mut(self.at).and_then(Value::as_array_mut);
-        for (i, case) in list.expect("a list of cases").iter_mut().enumerate() {
+        let list = match self.at {
+            Some(field) => &mut self.document[field],
+            None => &mut self.document,
+        };
+        let list = list.as_array_mut().expect("a list of cases");
+        for (i, case) in list.iter_mut().enumerate() {
             let what = format!("{} case {i}", self.path.display());
-            let want = &case[if is_thetas_own(case, &what) { "theta" } else { "hrc" }];
+            let want = &case[if is_thetas_own(case, &what) { THETAS } else { HRCS }];
             let got = ours(case, want);
             if let Some(d) = first_difference(&got, want, "") {
                 wrong.push(format!("{what}{d}"));
                 let m = case.as_object_mut().expect("a case is an object");
-                m.remove("hrc");
-                m.insert("theta".into(), got.clone());
+                m.remove(HRCS);
+                m.insert(THETAS.into(), got.clone());
                 m.entry(DIFFERS_FROM_HRC).or_insert(json!([]));
             }
             answers.push(got);
@@ -110,7 +122,7 @@ impl Cases {
 }
 
 fn is_lines(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == "jsonl")
+    path.extension() == Some("jsonl".as_ref())
 }
 
 /// The first place two answers differ, with both. (1 and 1.0 are one number.)

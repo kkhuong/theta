@@ -21,7 +21,7 @@ fn replay(file: &str, recorded: &str, display: &str) -> usize {
     if !expected["board"].is_null() {
         args["board"] = expected["board"].clone();
     }
-    let answers = Cases::among(recorded, "/texts").check(|case, _| {
+    let answers = Cases::among(recorded, "texts").check(|case, _| {
         let mut one = args.clone();
         one["player"] = case["player"].clone();
         if case["scope"].as_i64().unwrap() >= 0 {

@@ -2,6 +2,7 @@
 //! today, so that a file of another game is known as one, and its numbers are never taken for hold'em's.
 
 use crate::fault::said;
+use serde::Deserialize;
 use serde_json::Value;
 
 pub const GAME: &str = "holdem";
@@ -16,11 +17,21 @@ pub fn in_a_fingerprint() -> Vec<u8> {
 /// field that is missing or no text is left to the list's reader, who names it; the other one is enough to know another game by.
 /// So is a list that names its `rules`: HRC's own, with its bugs, were a second set, and every list said which.
 pub fn solved(v: &Value) -> Result<(), String> {
-    if let Some(rules) = v.get("rules") {
-        let by = if rules == "hrc" { "It was solved by HRC's own rules, its bugs included, which Theta no longer plays by" } else { "It is from an earlier Theta, whose files named their rules" };
-        return Err(said::file_version(Some(false)).text(format!("{by}: solve it again")));
+    #[derive(Deserialize, Default)]
+    struct Named {
+        poker_game: Option<Value>,
+        betting: Option<Value>,
+        rules: Option<Value>,
     }
-    let (game, betting) = (v["poker_game"].as_str().unwrap_or(GAME), v["betting"].as_str().unwrap_or(BETTING));
+    let named = Named::deserialize(v).unwrap_or_default();
+    if named.rules.is_some() {
+        let why = "It is from an earlier Theta, whose files named the rules they were solved by (HRC's own with its bugs, or Theta's): solve it again";
+        return Err(said::file_version(Some(false)).text(why));
+    }
+    fn text<'a>(given: &'a Option<Value>, usual: &'a str) -> &'a str {
+        given.as_ref().and_then(Value::as_str).unwrap_or(usual)
+    }
+    let (game, betting) = (text(&named.poker_game, GAME), text(&named.betting, BETTING));
     if (game, betting) == (GAME, BETTING) {
         return Ok(());
     }
@@ -57,9 +68,9 @@ mod tests {
             assert!(e.starts_with(&format!("This Theta does not solve {name}. ")) && !e.contains("damaged"), "{e}");
             assert!(crate::fault::of(&e).unwrap().plain.contains("newer"));
         }
-        for (rules, says) in [("hrc", "HRC's own rules"), ("fixed", "an earlier Theta")] {
+        for rules in ["hrc", "fixed"] {
             let e = solved(&json!({"poker_game": GAME, "betting": BETTING, "rules": rules})).unwrap_err();
-            assert!(e.contains(says) && e.contains("solve it again") && crate::fault::of(&e).unwrap().plain.contains("older version"), "{e}");
+            assert!(e.contains("HRC's own") && e.contains("solve it again") && crate::fault::of(&e).unwrap().plain.contains("older version"), "{e}");
         }
         // One of the two is enough.
         assert!(solved(&json!({"poker_game": "badugi"})).unwrap_err().contains("does not solve badugi. ") && solved(&json!({"betting": "limit"})).unwrap_err().contains("limit hold'em. "));
