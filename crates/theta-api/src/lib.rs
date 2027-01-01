@@ -419,9 +419,9 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
-/// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.
-pub fn is_report(path: &std::path::Path) -> bool {
-    theta_study::report_file::given(&json!({"path": path.to_string_lossy()})).is_err()
+/// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
+pub fn file_kind(path: &std::path::Path) -> Option<&'static str> {
+    theta_study::report_file::kind_of_header(path)
 }
 
 /// [`call`] without the solve cache.

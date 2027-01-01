@@ -7,7 +7,7 @@ import { ruleNow, withStopRule } from './stoprule.js';
 import { OFFLINE, Problem, problemOf, written } from './problem.js';
 
 /** @import { Arguments, Answers } from '#types/operations' */
-/** @import { FileStat, FolderInfo, JobStatus, Listing, LiveResult, LiveStatus, Operation, OperationInfo, UpdateStatus, WrittenFile } from '#types/server' */
+/** @import { FileStat, FolderInfo, JobStatus, Listing, LiveResult, LiveStatus, Operation, OperationInfo, Running, UpdateStatus, WrittenFile } from '#types/server' */
 
 /** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
 export class ApiError extends Problem {}
@@ -76,10 +76,20 @@ export const run = (name, args, options) => call(name, args, options).then((body
 
 /** The question of each job, for the unit of its answer. @type {Map<number, [Operation, unknown]>} */
 const started = new Map();
+/** Tells the top bar that something began (running.js). */
+const began = () => { globalThis.dispatchEvent?.(new Event('theta-began')); };
 /** Background jobs (theta_api::control): start one, ask where it stands, stop it, forget it. */
 export const jobs = {
+  /** Everything the server works on or has not forgotten, the newest first; no arguments or results in it. @returns {Promise<Running[]>} */
+  list: () => request('api/jobs').then((body) => body.jobs),
+  /** What a job was asked, for a page that did not start it. @param {number} id @returns {Promise<{ operation: Operation, arguments: any }>} (any: of whichever operation it is) */
+  async asked(id) {
+    const body = await request(`api/jobs/${id}/arguments`);
+    started.set(id, [body.operation, body.arguments]);
+    return body;
+  },
   /** @template {Operation} Name @param {Name} name @param {Arguments[Name]} args @returns {Promise<number>} */
-  start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(withStopRule(name, args, ruleNow()))).then((body) => { started.set(body.job, [name, args]); return body.job; }),
+  start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(withStopRule(name, args, ruleNow()))).then((body) => { started.set(body.job, [name, args]); began(); return body.job; }),
   /** @template {Operation} Name @param {number} id @param {Name} [_name] the operation it was started for @returns {Promise<JobStatus<Name>>} */
   status: async (id, _name) => {
     const s = await request(`api/jobs/${id}`);
@@ -113,9 +123,11 @@ export const update = {
 export const live = {
   /** Starts a session from `nash` arguments (or, Monte Carlo, from { path, work }); resolves to its id at once.
    *  @param {Arguments['nash'] | (Arguments['load'] & { work?: string | null, autosave_seconds?: number })} args @returns {Promise<string>} */
-  create: (args) => request('api/live', json(withStopRule('nash', args, ruleNow()))).then((body) => body.session),
+  create: (args) => request('api/live', json(withStopRule('nash', args, ruleNow()))).then((body) => { began(); return body.session; }),
   /** @type {(id: string) => Promise<LiveStatus>} */
   status: (id) => request(`api/live/${id}`),
+  /** What a session was created from. @param {string} id @returns {Promise<{ operation: Operation, arguments: any }>} (any: `nash` arguments, or a file's) */
+  asked: (id) => request(`api/live/${id}/arguments`),
   /** { steps, wait, view }: with wait the answer is the status after the steps, with view also `result`.
    *  @type {(id: string, body: object) => Promise<LiveStatus & Partial<LiveResult>>} */
   steps: (id, body) => request(`api/live/${id}/steps`, json(body)),
@@ -176,6 +188,10 @@ export const fs = {
   write: (path, content, overwrite = false) => request('api/fs/upload?' + query({ path, overwrite }), { method: 'POST', body: content }),
   /** @type {(path: string) => Promise<{ path: string }>} */
   mkdir: (path) => request('api/fs/mkdir', json({ path })),
+  /** Deletes a file, or an empty folder, that a person chose. @param {string} path */
+  delete: (path) => request('api/fs/delete', json({ path })),
+  /** Moves or renames a file; status 409 where the new place has one. @type {(path: string, to: string) => Promise<{ path: string }>} */
+  move: (path, to) => request('api/fs/move', json({ path, to })),
   /** Deletes a file of the work directory; never rejects. @param {string} path */
   remove: (path) => request('api/fs/remove', json({ path })).catch(() => {}),
 };

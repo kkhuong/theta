@@ -13,7 +13,7 @@ export default async function (t) {
   const idle = () => until(() => !$('.solve-bar .btn.primary').disabled, 60000);
   const solve = async () => { const n = toasts.length; click(/^Solve/, $('.solve-bar')); return toastAfter(n, /Solved|accurate|iterations/i, 60000); };
   const sideOf = (re) => $$('.pane-r .sec').map((x) => text(x)).find((x) => re.test(x)) || '';
-  const exploitable = () => /Exploitable([\d.]+)%/.exec(sideOf(/OOP game value/))?.[1];
+  const exploitable = () => /Exploitable([\d.]+)%/.exec(sideOf(/(?:OOP|BB) game value/))?.[1];
   await go('#/postflop');
   check('solved', await solve());
   await idle();
@@ -161,7 +161,7 @@ export default async function (t) {
   await go('#/postflop');
   check('solved under ICM', await solve());
   await idle(); await sleep(300);
-  check('game values under ICM have no bb', /OOP game value[\d.,]+ \$/.test(sideOf(/OOP game value/)), sideOf(/OOP game value/).slice(0, 80));
+  check('game values under ICM have no bb', /(?:OOP|BB) game value[\d.,]+ \$/.test(sideOf(/(?:OOP|BB) game value/)), sideOf(/(?:OOP|BB) game value/).slice(0, 80));
   click('Sims screen');
   check('Insights under ICM has no bb', await until(() => $('.sm-why th'), 10000) && !/bb/.test(text('.sm-why th')), text('.sm-why th'));
 

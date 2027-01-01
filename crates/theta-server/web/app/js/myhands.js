@@ -195,14 +195,14 @@ export function myHandsPage() {
     if (!list.length) return h('p', { class: 'small muted' }, 'No mistake found in the graded decisions.');
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Mistakes, worst first (${list.length})`),
       h('div', { style: { overflow: 'auto', maxHeight: '560px' } }, h('table', { class: 'tbl' },
-        h('thead', null, h('tr', null, h('th', null, 'Hand'), h('th', null, 'Street'), h('th', null, 'Spot'), h('th', null, 'Cards'), h('th', null, 'Played'), h('th', null, 'theta'), h('th', { class: 'num' }, 'Cost (bb)'))),
+        h('thead', null, h('tr', null, h('th', null, 'Cards'), h('th', null, 'Played'), h('th', null, 'Theta'), h('th', { class: 'num' }, 'Cost (bb)'), h('th', null, 'Street'), h('th', null, 'Spot'), h('th', null, 'Hand'))),
         h('tbody', null, list.map((m) => {
           const opened = sel != null && result.replays[sel]?.hand === m.hand;
           const tr = h('tr', { class: `st-row${opened ? ' mh-open' : ''}`, tabindex: 0, title: 'Replay this hand', 'data-hand': m.hand },
-            h('td', { class: 'small' }, `${m.hand}`, h('div', { class: 'faint' }, m.date || '')),
-            h('td', null, m.street), h('td', null, m.spot, m.line ? h('div', { class: 'small faint' }, m.line) : null),
             h('td', null, m.cards ? cardsText(m.cards) : ''), h('td', null, played(m.played || m.action)), h('td', null, m.best),
-            h('td', { class: 'num' }, fmt.num(m.loss_bb, 2)));
+            h('td', { class: 'num' }, fmt.num(m.loss_bb, 2)),
+            h('td', null, m.street), h('td', null, m.spot, m.line ? h('div', { class: 'small faint' }, m.line) : null),
+            h('td', { class: 'small' }, `${m.hand}`, h('div', { class: 'faint' }, m.date || '')));
           const open = () => { sel = result.replays.findIndex((r) => r.hand === m.hand); step = 0; markOpened(); drawReplay(); };
           tr.addEventListener('click', open);
           tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });

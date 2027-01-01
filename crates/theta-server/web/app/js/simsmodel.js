@@ -267,6 +267,19 @@ export function postflopNode(raw, ctx) {
   };
 }
 
+/** What the end of a line says: who wins the pot, or the pot that is shown down. `i`: the end's place on the line. @param {ReadonlyArray<{ node: any, token?: string | null }>} line (any: a node of either page, or its end) @param {number} i */
+export function endText(line, i) {
+  const own = line[i]?.node;
+  if (own?.text) return String(own.text); // (A preflop line says its own: simspremodel.js preflopEnd.)
+  const last = line.slice(0, i).reverse().find((s) => s.node.type === 'decision');
+  if (!last) return 'Hand over';
+  const { node } = last;
+  const action = node.actions.find((/** @type {{ token: string }} */ a) => a.token === last.token);
+  const left = node.stacks.map((/** @type {[string, number]} */ x) => x[0]).filter((/** @type {string} */ p) => p !== node.actor);
+  if (action?.kind === 'fold' && left.length === 1) return `${left[0]} wins ${bb(node.pot)}`;
+  return `Showdown for ${bb(node.pot + (action?.kind === 'call' || action?.kind === 'allin' ? Math.min(node.toCall || 0, node.behind?.[node.actorKey] ?? Infinity) : 0))}`;
+}
+
 /**
  * The decision strip of a line: `line` is the nodes along it ({ node, token }: token = the step taken from that node,
  * null at the last one). Returns cards { kind: 'street'|'seat'|'end', status: 'past'|'cur'|'next', ... } in order:
@@ -291,7 +304,7 @@ export function stripCards(line, { cur = line.length - 1 } = {}) {
       cards.push({ kind: 'street', street: next, cards: dealt ? [dealt] : [], empty: !dealt, pot: step.pot ?? null, index: i, status });
       return;
     }
-    if (n.type !== 'decision') { cards.push({ kind: 'end', index: i, status, text: step.text || 'Hand over' }); return; }
+    if (n.type !== 'decision') { cards.push({ kind: 'end', index: i, status, text: step.text || endText(line, i) }); return; }
     const s = n.street.toUpperCase();
     if (s !== street) {
       street = s;

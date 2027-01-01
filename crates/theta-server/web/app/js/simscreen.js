@@ -19,6 +19,7 @@
 //   root() -> path; child(path, token) -> path
 //   node(path) -> Promise<node>                       simsmodel.js postflopNode's shape
 //   edit()                                            the spot's setup ("Change")
+//   save()                                            saves the solved spot (none: nothing to save)
 //   cardTools(node) -> [{ label, title, run, off }]   under the current card (Lock, Edit, Report); off: why it cannot be used, greyed
 //   streetTools(card) -> [{ label, title, run }]      under a street card (Report)
 //   panels: [{ id, title, column: 'mid'|'side', draw(ctx) -> Node }]   ctx: { node, sel, cell, setSel, line, screen }
@@ -34,7 +35,7 @@
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
 import { h, clear, toast, kv, problemEl, icon, ICONS } from './ui.js';
-import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds } from './simsmodel.js';
+import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds, endText } from './simsmodel.js';
 import { fitNumbersIn } from './gridnumber.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
@@ -161,7 +162,7 @@ export function createSimScreen(adapter) {
       h('span', { class: 'sm-spot-t' }, sp.title),
       sp.sub ? h('span', { class: 'sm-sub' }, Array.isArray(sp.sub) ? kv(...sp.sub) : sp.sub) : null,
       sp.sub2 ? h('span', { class: 'sm-sub' }, sp.sub2) : null,
-      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, sp.bunching ? h('span', { class: 'sm-tag sm-tag-s', title: sp.bunching.tip }, sp.bunching.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change'), sp.used ? h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Accuracy, payouts, bunching, device, storage', onclick: sp.used }, 'Solved with') : null));
+      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, sp.bunching ? h('span', { class: 'sm-tag sm-tag-s', title: sp.bunching.tip }, sp.bunching.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change'), adapter.save ? h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Save the solved spot as a file (⌘S)', onclick: () => adapter.save() }, 'Save') : null, sp.used ? h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Accuracy, payouts, bunching, device, storage', onclick: sp.used }, 'Solved with') : null));
     const out = [backCard, spotCard];
     for (const c of cards) out.push(stripCard(c));
     clear(stripEl, out);
@@ -325,7 +326,15 @@ export function createSimScreen(adapter) {
   // ---------- a chance node: pick the card ----------
 
   function drawDeck(n) {
-    if (n.type !== 'chance') { deckEl.hidden = true; clear(deckEl); return; }
+    if (n.type === 'decision') { deckEl.hidden = true; clear(deckEl); return; }
+    if (n.type !== 'chance') {
+      deckEl.hidden = false;
+      clear(deckEl,
+        h('h2', null, endText(line, cur)),
+        h('p', { class: 'sm-note' }, n.end === 'flop' ? 'The flop comes next: "Study the flop" on its card solves it with these ranges.' : 'The hand ends here.'),
+        h('div', null, h('button', { type: 'button', class: 'sm-tool', onclick: back }, 'One step back')));
+      return;
+    }
     const can = new Set(n.cards || []);
     const RK = 'AKQJT98765432';
     const nextName = n.board.length === 3 ? 'turn' : 'river';
@@ -458,7 +467,7 @@ export function createSimScreen(adapter) {
 
 /** The hand panel: the class's mix, each action's frequency and EV, EV / EQ / EQR, and every combo. */
 /** The selected hand: its mix, EV and equity, each combo. `ev` writes an EV (evText); `equity` / `actionEv`: the solver gives them. */
-export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv = true } = {}) {
+export function handPanel(c, { evLabel = 'EV', evTip = null, ev = ev2, equity = true, actionEv = true } = {}) {
   const n = c.node;
   if (n.type !== 'decision') return null;
   const cls = c.sel;
@@ -472,14 +481,14 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
   return h('div', null, head,
     h('div', { class: 'sm-mix sm-mix-l', 'aria-hidden': 'true' }, acts.map((a) => ({ a, f: cell.strategy[a.index] || 0 })).filter((x) => x.f > 0).map((x) => h('span', { style: { flex: `0 0 ${x.f * 100}%`, background: x.a.color } }))),
     h('table', { class: 'sm-tbl sm-handtbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', null, 'Frequency'), actionEv ? h('th', null, evLabel) : null)),
+      h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', null, 'Frequency'), actionEv ? h('th', { title: evTip }, evLabel) : null)),
       h('tbody', null, acts.map((a) => {
         const f = cell.strategy[a.index] || 0;
         const e = cell.actionEv[a.index];
         return h('tr', { class: f > 0 ? '' : 'sm-zero' }, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(f)), actionEv ? h('td', { class: f > 0 && e === best ? 'sm-best' : '', 'data-num': e, 'data-unit': ev(0).replace('0.00', '') }, ev(e)) : null);
       }))),
     h('div', { class: 'sm-tiles' },
-      h('div', null, h('span', null, evLabel), h('b', null, ev(cell.ev))),
+      h('div', { title: evTip }, h('span', null, evLabel), h('b', null, ev(cell.ev))),
       equity ? h('div', null, h('span', null, 'EQ'), h('b', null, pc1(cell.equity))) : null,
       eqrOk ? h('div', { title: 'EV ÷ (EQ × pot)' }, h('span', null, 'EQR'), h('b', null, pc1(cell.eqr))) : null),
     combos.length ? h('section', { class: 'sm-combos', 'aria-label': 'Each combo' },

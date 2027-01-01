@@ -94,7 +94,7 @@ kbd {
 /* ---------- controls ---------- */
 
 input, select, textarea, button { font: inherit; color: inherit; }
-input[type="text"], input.num-in, select, textarea {
+input[type="text"], input[type="search"], input.num-in, select, textarea {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--r);
@@ -1677,6 +1677,7 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-tag-s { height: 18px; background: #EEF3FA; }
 .sm-stop { margin-left: 4px; cursor: help; font-weight: 600; }
 .sm-stop-settled { background: #E3F1E4; color: #1E6B2A; }
+.sm-stop-note { background: #fff1d6; color: #8a5a00; }
 .sm-stop-moving { background: #fff1d6; color: #8a5a00; }
 .sm-linkbtn { border: 0; background: none; padding: 0; color: #0066BE; font-size: 12px; cursor: pointer; text-align: left; }
 .sm-spot .sm-linkbtn { color: #C9D6F2; font-size: 11px; }
@@ -1773,6 +1774,7 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-tbl th { font-weight: 500; font-size: 12px; color: #595959; text-align: right; padding: 0 0 6px 6px; white-space: nowrap; }
 .sm-tbl th:first-child, .sm-tbl td:first-child { text-align: left; padding-left: 0; }
 .sm-tbl td { text-align: right; padding: 4px 0 4px 6px; border-top: 1px solid #EFEFEF; white-space: nowrap; }
+.sm-p-players > div { overflow-x: auto; }
 .sm-tbl tfoot td { font-size: 12px; color: #595959; }
 .sm-tbl tr.sm-zero td { color: #6B6B6B; }
 .sm-best { font-weight: 700; color: #00175A; }
@@ -1870,7 +1872,7 @@ dd.im-v-mistake { color: var(--danger); }
 .sp-icm thead th:first-child { width: 40px; }
 .sp-icm tbody th { text-align: left; display: flex; flex-direction: column; line-height: 1.15; padding: 2px 0; }
 .sp-icm tbody th span { font-weight: 400; color: #595959; font-size: 9.5px; }
-.sp-icm td { height: 32px; border-radius: 3px; text-align: center; vertical-align: middle; line-height: 1.15; padding: 0; color: #1F1F1F; }
+.sp-icm td { height: 32px; min-width: 32px; border-radius: 3px; text-align: center; vertical-align: middle; line-height: 1.15; padding: 0 3px; color: #1F1F1F; }
 .sp-icm td b { display: block; font-weight: 700; font-size: 10px; }
 .sp-icm td span { display: block; font-size: 9.5px; color: #3D3D3D; }
 .sp-icm td.sp-self { background: #F4F4F4; }

@@ -153,7 +153,7 @@ export function postflopPage() {
         amountField(f, 'Bet step', f.increment, (v) => { f.increment = v ?? ''; save(); }, { min: 0, hint: 'blank: any size', step: 0.5 }),
         hasMinBet(f) ? amountField(f, 'Min bet', f.minBet, (v) => { f.minBet = v ?? ''; save(); }, { min: 0, hint: 'blank: the game\'s own', step: 1 }) : null,
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
-      h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
+      h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in (among the raises too: the first bet may then be all-in). Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
 
   /** A range taken from a preflop solve: its seat and the line's folds come along (postflopform.js). */
@@ -277,8 +277,8 @@ export function postflopPage() {
     try {
       const r = await runJob('postflop_solve', { ...args, estimate_only: true }).promise;
       const e = r.estimate || {};
-      const range = Array.isArray(e.est_seconds_range) ? ` (${fmtSec(e.est_seconds_range[0])}–${fmtSec(e.est_seconds_range[1])})` : '';
-      estEl.textContent = `About ${fmtSec(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
+      const range = Array.isArray(e.est_seconds_range) ? ` (${fmt.time(e.est_seconds_range[0])}–${fmt.time(e.est_seconds_range[1])})` : '';
+      estEl.textContent = `About ${fmt.time(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (err) {
       estEl.hidden = true;
       showProblem(formErr, err, formBody);
@@ -561,7 +561,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, `Fast pack ${name}…`);
-    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmtSec((Date.now() - started) / 1000)}`); });
+    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmt.time((Date.now() - started) / 1000)}`); });
     try {
       const r = await job.promise;
       toast(`${name}: ${r.ready} of ${r.spots} spots ready${r.failed?.length ? `, ${r.failed.length} failed` : ''}${r.cancelled ? ' (stopped)' : ''}`);
@@ -583,8 +583,8 @@ export function postflopPage() {
     let t = p.status || '';
     if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable on average${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
     if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
-    t += `, ${fmtSec(elapsed)}`;
-    if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
+    t += `, ${fmt.time(elapsed)}`;
+    if (est?.est_seconds) t += ` of ~${fmt.time(est.est_seconds)}`;
     if (est?.memory_bytes) t += `, ${fmtMb(est.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
@@ -598,7 +598,7 @@ export function postflopPage() {
     pb.set(frac, t);
     const mini = progressBar();
     mini.set(frac, '');
-    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmtSec(elapsed)}`), mini.el);
+    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmt.time(elapsed)}`), mini.el);
   }
   let startPct = null;
 
@@ -675,7 +675,8 @@ export function postflopPage() {
         handle, info, pos, model,
         edit: () => showSetup(),
         noLock: () => noLock(),
-        classic: (q) => { showSetup(); go(q); },
+        save: saveTree,
+        lock: async (q) => { showSetup(); await go(q); if (node?.type === 'decision' && path === q) openPanel(decoOf(node)); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
         riverReport: (c) => { const q = at(c); if (q) reports.river(q); },
@@ -761,7 +762,7 @@ export function postflopPage() {
       const next = history[i + 1];
       if (!next) {
         lineEl.append(h('span', { class: 'ln-sep' }, '›'));
-        const label = st.node.type === 'decision' ? [h('b', null, st.node.player), h('span', { class: 'faint' }, 'to act')] : st.node.type === 'chance' ? [h('span', { class: 'faint' }, 'next card')] : [h('span', { class: 'faint' }, 'end of hand')];
+        const label = st.node.type === 'decision' ? [h('b', null, nameOf(st.node.player)), h('span', { class: 'faint' }, 'to act')] : st.node.type === 'chance' ? [h('span', { class: 'faint' }, 'next card')] : [h('span', { class: 'faint' }, 'end of hand')];
         lineEl.append(h('span', { class: 'ln-step current', 'aria-current': 'step' }, label, st.node.locked ? icon(ICONS.lock, 12) : null));
         return;
       }
@@ -771,12 +772,12 @@ export function postflopPage() {
         lineEl.append(h('button', { type: 'button', class: 'ln-step', onclick: () => go(st.path), title: 'Pick another card' }, cardEl(tok, true)));
       } else {
         const a = decoOf(st.node).find((x) => x.token === tok);
-        lineEl.append(h('button', { type: 'button', class: 'ln-step', onclick: () => go(st.path), title: `Back to ${st.node.player}'s decision` },
-          h('b', null, st.node.player), h('span', { class: 'ln-act' }, h('span', { class: 'sw', style: { background: a?.color } }), a?.label || tok), st.node.locked ? icon(ICONS.lock, 12) : null));
+        lineEl.append(h('button', { type: 'button', class: 'ln-step', onclick: () => go(st.path), title: `Back to ${nameOf(st.node.player)}'s decision` },
+          h('b', null, nameOf(st.node.player)), h('span', { class: 'ln-act' }, h('span', { class: 'sw', style: { background: a?.color } }), a?.label || tok), st.node.locked ? icon(ICONS.lock, 12) : null));
         // Branch: take another action at this past decision (the line from there on is dropped).
         const others = decoOf(st.node).filter((x) => x.token !== tok);
         if (others.length) {
-          const sel = h('select', { class: 'ln-branch', 'aria-label': `Another action for ${st.node.player} here`, title: 'Take another action here' },
+          const sel = h('select', { class: 'ln-branch', 'aria-label': `Another action for ${nameOf(st.node.player)} here`, title: 'Take another action here' },
             h('option', { value: '' }, '▾'), others.map((x) => h('option', { value: x.token }, x.label)));
           sel.addEventListener('change', () => { if (!sel.value) return; history.length = i + 1; go(`${st.path}:${sel.value}`); });
           lineEl.append(sel);
@@ -792,7 +793,7 @@ export function postflopPage() {
     }
     const deco = decoOf(node);
     clear(nodeHead,
-      h('span', null, h('b', null, node.player), ' to act'),
+      h('span', null, h('b', null, nameOf(node.player)), ' to act'),
       h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} ${amountUnit()}`)),
       node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} ${amountUnit()}`)) : null,
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
@@ -825,7 +826,7 @@ export function postflopPage() {
       if (!combos.has(name)) combos.set(name, []);
       combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, chip: x.chip_ev, aev: x.action_ev });
     }
-    rv.setTitle(`${node.player} strategy${study.filter ? `, ${study.filter.label}` : ''}`);
+    rv.setTitle(`${nameOf(node.player)} strategy${study.filter ? `, ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : amountUnit(), evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
@@ -836,7 +837,7 @@ export function postflopPage() {
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const ow = new Float64Array(169);
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
-    pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
+    pair.set([{ id: opp, label: nameOf(opp), weights: ow }], opp);
     if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl), alt.panel);
     else clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
     studyNode(deco);
@@ -904,9 +905,9 @@ export function postflopPage() {
       eqrNote: nodeHasEqr() ? node.eqr_note || '' : '',
       detailExtra: (k) => {
         const v = node.players?.[opp]?.class_values?.[CLASS_NAMES[k]];
-        if (!v) return h('div', { class: 'hd-eq opp small' }, `${opp.toUpperCase()}: not in range`);
-        return h('div', { class: 'hd-eq opp small', title: `${opp.toUpperCase()} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
-          kv(...[h('b', null, `${opp.toUpperCase()} ${CLASS_NAMES[k]}`),
+        if (!v) return h('div', { class: 'hd-eq opp small' }, `${nameOf(opp)}: not in range`);
+        return h('div', { class: 'hd-eq opp small', title: `${nameOf(opp)} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
+          kv(...[h('b', null, `${nameOf(opp)} ${CLASS_NAMES[k]}`),
             h('span', { class: 'num' }, `EV ${fmt.signed(v.ev, 2)} ${unit}`),
             v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} ${amountUnit()}`) : null,
             h('span', { class: 'num' }, `EQ ${fmt.pct1(v.eq)}`),
@@ -938,33 +939,34 @@ export function postflopPage() {
     if (r.error) return { panel: h('p', { class: 'small err' }, r.error) };
     if (view === 'best') {
       const bv = bestResponseView(r, node, deco);
-      rv.setTitle(`${node.player} best response`);
+      rv.setTitle(`${nameOf(node.player)} best response`);
       rv.set({ ...withEq(bv), unit: unitOf(), ...eqrExtras() });
       const t = r.totals || {};
       return { panel: h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, h('span', null, 'Best response'), h('span', { class: 'faint' }, 'no re-solve')),
-        h('p', { class: 'small muted' }, `Each hand's best reply from here on to ${node.player === 'OOP' ? 'IP' : 'OOP'} as he plays now (his locks included), pure per combo. Cell weights are the solved reach.`),
+        h('p', { class: 'small muted' }, `Each hand's best reply from here on to ${nameOf(node.player === 'OOP' ? 'ip' : 'oop')} as he plays now (his locks included), pure per combo. Cell weights are the solved reach.`),
         h('dl', { class: 'kv' },
           h('dt', null, 'Solved EV'), h('dd', null, `${fmt.num(t.ev, 2)} ${unitOf()}`),
           h('dt', null, 'Best response EV'), h('dd', null, `${fmt.num(t.best_ev, 2)} ${unitOf()}`),
           h('dt', null, 'Gain a hand'), h('dd', null, `${fmt.signed(t.gain, 3)} ${unitOf()}`))) };
     }
     const filterKind = whyPreview ?? whyPin;
-    rv.setTitle(`${node.player}: why ${r.target?.label || 'bet'}${filterKind ? `, ${filterKind}` : ''}`);
+    rv.setTitle(`${nameOf(node.player)}: why ${r.target?.label || 'bet'}${filterKind ? `, ${filterKind}` : ''}`);
     rv.set({ ...withEq(whyView(r, filterKind)), unit: unitOf(), ...eqrExtras() });
     const targets = deco.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin').map((a) => ({ index: a.index, label: a.label, token: a.token }));
     return { panel: whyPanel(r, {
       pinned: whyPin,
       targets,
       onTarget: (t) => { whyTarget = t.token; draw(); },
-      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? `, ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
+      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${nameOf(node.player)}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? `, ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
       onPin: (k) => { whyPin = k; whyPreview = null; draw(); },
     }) };
   }
 
   // ---------- exploit ladder (ladder.js, laddermodel.js) ----------
-  /** Our position names for OOP and IP. */
-  function ladderNames() {
+  /** The two players by their positions, where the spot or the form says them. */
+  const nameOf = (who) => sideNames()[String(who).toLowerCase() === 'oop' ? 'oop' : 'ip'];
+  function sideNames() {
     const sp = store.get('postflop.solvedSpot', {}) || {};
     const ok = (x) => x && x !== 'OOP' && x !== 'IP';
     return { oop: ok(sp.oop) ? sp.oop : f.oopPos || 'OOP', ip: ok(sp.ip) ? sp.ip : f.ipPos || 'IP' };
@@ -992,7 +994,7 @@ export function postflopPage() {
     ladderLoad();
     return ladderPanel({
       record: ladder.record,
-      names: ladderNames(),
+      names: sideNames(),
       node,
       picked: ladder.picked,
       reply: ladder.reply,
@@ -1245,7 +1247,7 @@ export function postflopPage() {
       if (!p) continue;
       const w = new Float64Array(169);
       for (const [name, c] of Object.entries(p.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) w[k] = c / combosIn(k); }
-      const v = createRangeViewer({ title: who.toUpperCase(), compact: true, showDetail: false });
+      const v = createRangeViewer({ title: nameOf(who), compact: true, showDetail: false });
       v.setRange(w, { label: 'Range' });
       v.el.querySelector('.rv-tools').append(button('Edit', () => { handoff.editor = expandClasses(w); location.hash = '#/ranges'; }, { kind: 'ghost sm', title: 'Open in the range editor' }));
       rangesRow.append(h('div', null, v.el, h('p', { class: 'small muted', title: EQR_HELP }, rangeValuesText(p))));
@@ -1258,8 +1260,8 @@ export function postflopPage() {
       const r = node.results || solveInfo;
       parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Solve'),
         h('dl', { class: 'kv' },
-          h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} ${unitOf()}`),
-          h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} ${unitOf()}`),
+          h('dt', null, `${nameOf('oop')} game value`), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} ${unitOf()}`),
+          h('dt', null, `${nameOf('ip')} game value`), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} ${unitOf()}`),
           h('dt', null, 'Exploitable, average'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           r.worst_gain?.gain_pct != null ? [h('dt', null, 'Exploitable, worst player'), h('dd', { title: 'The larger of the two mistakes: what one player could still win by switching to the best response' }, `${fmt.num(r.worst_gain.gain_pct, 3)}% of the pot`)] : null,
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
@@ -1267,7 +1269,7 @@ export function postflopPage() {
           fileHolds(solveInfo) ? [h('dt', null, 'File'), h('dd', null, fileHolds(solveInfo))] : null,
           solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
-        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or strategy16 for viewing)' }))));
+        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or small for viewing)' }))));
     }
     clear(sideBody, parts);
   }
@@ -1316,7 +1318,7 @@ export function postflopPage() {
       const a = lockCompare.after?.game_value || {};
       s.append(h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Game value'), h('th', { class: 'num' }, 'Before'), h('th', { class: 'num' }, 'After'), h('th', { class: 'num' }, 'Change'))),
-        h('tbody', null, ['oop', 'ip'].map((p) => h('tr', null, h('td', null, p.toUpperCase()), h('td', { class: 'num' }, fmt.num(b[p], 2)), h('td', { class: 'num' }, fmt.num(a[p], 2)), h('td', { class: 'num' }, fmt.signed((a[p] ?? 0) - (b[p] ?? 0), 2)))))),
+        h('tbody', null, ['oop', 'ip'].map((p) => h('tr', null, h('td', null, nameOf(p)), h('td', { class: 'num' }, fmt.num(b[p], 2)), h('td', { class: 'num' }, fmt.num(a[p], 2)), h('td', { class: 'num' }, fmt.signed((a[p] ?? 0) - (b[p] ?? 0), 2)))))),
       lockCompare.path === path && lockCompare.replies?.length ? h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Reply'), h('th', { class: 'num' }, 'Before'), h('th', { class: 'num' }, 'After'))),
         h('tbody', null, lockCompare.replies.flatMap((rep) => rep.actions.map((a, i) => h('tr', null,
@@ -1363,7 +1365,7 @@ export function postflopPage() {
     if (!handle || node.type !== 'decision') return;
     const lockedPath = path;
     openNodelock({
-      names: (() => { const n = ladderNames(); return { OOP: n.oop, IP: n.ip }; })(),
+      names: (() => { const n = sideNames(); return { OOP: n.oop, IP: n.ip }; })(),
       handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
       runLock: (args) => locks.around(async () => {
         pb.el.hidden = false;
@@ -1480,7 +1482,7 @@ export function postflopPage() {
       if (!p) return null;
       const w = new Float64Array(169);
       for (const [name, c] of Object.entries(p.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) w[k] = c / combosIn(k); }
-      return { label: who.toUpperCase(), where: `at ${where} (postflop)`, weights: Array.from(w) };
+      return { label: nameOf(who), where: `at ${where} (postflop)`, weights: Array.from(w) };
     }).filter((x) => x && x.weights);
   }
 
@@ -1598,7 +1600,7 @@ export function postflopPage() {
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
     if (node !== at) return;
     const deco = decoOf(node);
-    const where = `${node.player} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
+    const where = `${nameOf(node.player)} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
     openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board, fixed: !!node.locked || (!!model && model.player === node.player) });
   }
 
@@ -1846,4 +1848,3 @@ export async function treeMemory(request) {
 }
 
 function fmtMb(mb) { if (mb < 1) return '< 1 MB'; return mb >= 1000 ? `${fmt.num(mb / 1000, 1)} GB` : `${fmt.num(mb, 0)} MB`; }
-function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }

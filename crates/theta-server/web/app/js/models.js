@@ -60,7 +60,7 @@ export function modelsPage() {
       h('h1', null, 'Player models'),
       h('div', { class: 'row', style: { gap: '4px' } },
         button('New', () => newModel(), { kind: 'sm', title: 'An empty profile: every number at equilibrium until you type one' }),
-        button('From VAULT…', () => fromVault(), { kind: 'sm', title: 'Measure a player or the population in your hand database (read-only)' }))),
+        button('From a hand database…', () => fromVault(), { kind: 'sm', title: 'Measure a player or the population in a database of the program VAULT (read-only)' }))),
     h('p', { class: 'small muted' }, 'A model is a saved opponent: preflop frequencies by position and spot, postflop tendencies by street. Every number says where it comes from: measured (with how often the decision was seen), estimated, or nothing (the seat plays theta\'s equilibrium there). Give seats models on the Preflop page; lock one onto a player on the Postflop page (Play as model). Study only: no HUD, no live use.'),
     h('div', { class: 'md-cols' }, listEl, editEl)));
 

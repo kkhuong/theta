@@ -57,8 +57,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   const gridWrap = h('div', { class: 'rv-gridwrap re-grid' }, canvas);
   const stats = h('span', { class: 'rv-stats' });
   const title = h('div', { class: 'rv-head' }, h('div', { class: 'rv-name' }, h('span', { class: 'rv-title' }, 'Range'), stats), h('div', { class: 'rv-tools' }));
-  const undoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Undo (⌘/Ctrl+Z)', onclick: () => doUndo() }, 'Undo');
-  const redoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Redo (⇧⌘/Ctrl+Shift+Z)', onclick: () => doRedo() }, 'Redo');
+  const undoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Undo (⌘Z)', onclick: () => doUndo() }, 'Undo');
+  const redoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Redo (⇧⌘Z)', onclick: () => doRedo() }, 'Redo');
   const clearBtn = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => apply(() => new Float64Array(1326)) }, 'Clear');
   title.lastChild.append(undoBtn, redoBtn, clearBtn);
 
@@ -416,8 +416,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     for (const [n, x] of Object.entries(latest.hands || {})) { const k = CLASS_NAMES.indexOf(n); if (k >= 0) cls[k] = x; }
     apply(() => expandClasses(cls));
   }
-  const evSec = evs ? h('div', { class: 'sec re-ev' }, h('div', { class: 'sec-t' }, 'EVs', h('span', { class: 'faint' }, '⌘/Ctrl+E')), evSeg,
-    h('div', { class: 'rin-btns' }, button('Filter by edge…', () => filterByEdge(), { kind: 'sm', title: 'The hands whose EV is at least an edge (⌘/Ctrl+E)' })),
+  const evSec = evs ? h('div', { class: 'sec re-ev' }, h('div', { class: 'sec-t' }, 'EVs', h('span', { class: 'faint' }, '⌘E')), evSeg,
+    h('div', { class: 'rin-btns' }, button('Filter by edge…', () => filterByEdge(), { kind: 'sm', title: 'The hands whose EV is at least an edge (⌘E)' })),
     evLegend, h('p', { class: 'small faint' }, 'Top % fills by the hands\' EVs here, best first.')) : null;
   drawEvLegend();
 
@@ -433,7 +433,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', { class: 'sec-t' }, 'As text'), fmtSeg), ta, warn.el, taStatus,
       h('div', { class: 'sec-t' }, 'Import and copy'), importRow, copyRow),
     combos: comboPanel,
-    saved: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('span', { class: 'faint' }, '⌘/Ctrl+B'), h('span', { class: 'rin-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…'), h('button', { type: 'button', class: 'btn sm', onclick: manageLib, title: 'Categories, rename, delete, move, import and export, another library file' }, 'Manage…'))), libSearch, libList, libWhere),
+    saved: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('span', { class: 'faint' }, '⌘B'), h('span', { class: 'rin-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…'), h('button', { type: 'button', class: 'btn sm', onclick: manageLib, title: 'Categories, rename, delete, move, import and export, another library file' }, 'Manage…'))), libSearch, libList, libWhere),
     compare: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Compare'), compareInfo, compareRow, equityEl),
     ...(evSec ? { ev: evSec } : {}),
   };

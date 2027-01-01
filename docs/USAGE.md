@@ -2040,9 +2040,9 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
 
 ## 14. GUI, HTTP API and MCP server
 
-    theta-website                       # web GUI + HTTP API at http://127.0.0.1:8787/
+    theta-website                       # the app and its HTTP API at http://127.0.0.1:8787/ (`--root DIR`, `--addr HOST:PORT`, ...: `theta-website --help`)
     theta-website mcp --root DIR        # MCP server on stdin/stdout (Claude Code, Claude Desktop, ...)
-    theta-website http --root DIR       # HTTP API only
+    theta-website http --root DIR       # the same as without `http`, for scripts that say it
 
 ### Desktop app
 
@@ -2117,7 +2117,7 @@ recent sim; Preflop `P`, Postflop `F`), Play (`G`), Practice (`X`), Review (My h
 editor `R`, Models `O`, Files `D`), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
 Settings (`⌘/Ctrl+,`), the shortcut list (`?`) and the ⋯ menu (Help, Check for updates, About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
 closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
-you changed) asks "Discard changes?" first, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
+you changed) asks "Discard changes?" first; the browser's Back closes it too, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
 written in its folder (`--root`). (The older interfaces, Classic, Studio, Lab and the first postflop page, were
 merged into the app on 2026-12-16; their addresses, `/?classic`, `/studio/`, `/lab/`, `/postflop/`, open the
 matching page of the app.)
@@ -2222,13 +2222,12 @@ you opened it from. The Sims home lists the recent files under Continue. The for
 you chose are remembered in this browser. Both dialogs browse the theta folder (Up, New folder, Upload from this
 computer, all files or only openable ones); Save asks before replacing a file and can also download a copy.
 
-**Files** (`D`): every file in the theta folder, newest first, with search and kinds (solved hands, spots, postflop,
-hand histories, other); Open goes to the right page, Download saves a copy on this computer, Import sends a hand
+**Files** (`D`): every file in the theta folder, newest first, with search and kinds (preflop, spots, postflop,
+hand histories, other); `⋯` renames, moves and deletes (it always asks); Theta's own files show when asked for; Open goes to the right page, Download saves a copy on this computer, Import sends a hand
 history to the Import page, and files dropped on the page are uploaded.
 
-**Import** (`I`): hand-history files (several at once, from this computer or the theta folder) or pasted text, or
-the rows a tracker database returned (Import from tracker: the SQL for a filter, the `theta-tracker` command, then
-paste or load the rows). The tournaments and their hands (sort, filters: text, position, result, max bb, push/fold
+**Import** (`I`): hand-history files (several at once, from this computer or the theta folder) or pasted text. (Rows of a
+tracker database: `tracker_import`; the page does not offer it until it has been tried on a real one.) The tournaments and their hands (sort, filters: text, position, result, max bb, push/fold
 only), the import log, Show history (`H`). **Quick analyze** (`Alt+A`) checks the hero's push-or-fold decisions
 against Nash ranges (`review_hands`: prizes, KO bounty, warning and mistake thresholds, max effective bb, strict
 all-in): a verdict per hand, EQDiff, the Nash range grid. **Open in Preflop** (`Alt+O`, Enter) fills the spot form
@@ -2251,7 +2250,7 @@ console** (any operation with JSON arguments, `⌘/Ctrl+Enter`).
 
 **Settings** (`⌘/Ctrl+,`): threads, how often a full tree's working file is written, the unit of tournament EVs,
 ask before leaving while a solve runs, FGS depth rules (HRC's by default), the saved-ranges and structures library
-files, and the tracker database. **Help** (`#/help`) explains the concepts (chip EV, ICM, FGS, satellites,
+files. **Help** (`#/help`) explains the concepts (chip EV, ICM, FGS, satellites,
 bubbles, bounties, engines, Monte Carlo, exploits, abstraction, Pio, EVs, rake, caps, review) and lists the keys.
 **About** shows the version, the compatibility mode, the server and its memory. The update line says when a newer
 theta is released (Check for updates, Update now, Build and restart). In the desktop app, closing the window while a

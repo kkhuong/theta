@@ -4,7 +4,7 @@
 // Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled, openPath?(path, kind),
 // fileActions? (the File menu of the desktop app: desktop.js setFileActions) }.
 
-import { h, clear, icon, ICONS, dialog, store, toast, problemEl } from './ui.js';
+import { h, clear, icon, ICONS, dialog, dismissDialog, store, toast, problemEl } from './ui.js';
 import { menuButton } from './menu.js';
 import { settings } from './settings.js';
 import * as solver from './solve.js';
@@ -154,12 +154,26 @@ setInterval(async () => {
 
 let current = null;
 let routeId = null;
+/** The steps of the browser's history are numbered, to tell Back from a link. */
+let step = Number(window.history.state?.step) || 0;
+/** Back with a dialog open closes the dialog, as on a phone, and the page behind it stays. */
+function backClosedDialog() {
+  const to = Number(window.history.state?.step);
+  const back = window.history.state?.step != null && to < step;
+  if (window.history.state?.step == null) window.history.replaceState({ step: step + 1 }, '');
+  const top = back ? [...document.querySelectorAll('dialog[open]')].pop() : null;
+  if (top) { window.history.go(step - to); dismissDialog(top); return true; }
+  step = Number(window.history.state.step);
+  return false;
+}
 async function route() {
   const id = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || '';
   const page = PAGES[id] ? id : '';
   if (page === routeId && current) return;
   pageCrumbs = null;
   try { current?.dispose?.(); } catch (e) { console.error(e); }
+  // (What went wrong on a page is not about the next one.)
+  document.querySelectorAll('.toast-error').forEach((t) => t.remove());
   desktop.setFileActions(null);
   routeId = page;
   for (const [k, a] of Object.entries(links)) { if (k === PAGES[page].section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
@@ -178,7 +192,8 @@ async function route() {
     clear(main, h('div', { class: 'empty' }, h('h2', null, 'This page did not load'), problemEl(e)));
   }
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => { if (!backClosedDialog()) route(); });
+if (window.history.state?.step == null) window.history.replaceState({ step }, '');
 route();
 
 // ---------- keys ----------
@@ -196,13 +211,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 export const SHORTCUTS = [
-  ['Everywhere', [['P', 'Preflop spot'], ['F', 'Postflop spot'], ['R', 'Range editor'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['X', 'Practice: your leaks dealt again'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['?', 'This list']]],
-  ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
-  ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘/Ctrl + Z, ⇧ + ⌘/Ctrl + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
+  ['Everywhere', [['P', 'Preflop spot'], ['F', 'Postflop spot'], ['R', 'Range editor'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['X', 'Practice: your leaks dealt again'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘ + ,', 'Settings'], ['?', 'This list']]],
+  ['Spot and solve', [['⌘ + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
+  ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘ + Z, ⇧ + ⌘ + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
   ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],
   ['Play vs theta (your turn)', [['F', 'Fold'], ['C', 'Check or call'], ['B', 'Bet or raise: the size box'], ['1 – 6', 'A size preset'], ['A', 'All-in'], ['N / Space', 'Next hand (after a hand)']]],
   ['Practice', [['1 – 9', 'Pick an action'], ['Space / Enter', 'Next hand (after the answer)']]],
-  ['Range editor', [['B', 'Brush'], ['E', 'Eraser'], ['⌘/Ctrl + Z', 'Undo'], ['⇧ + ⌘/Ctrl + Z', 'Redo'], ['1 – 4', 'Brush 100%, 75%, 50%, 25%']]],
+  ['Range editor', [['B', 'Brush'], ['E', 'Eraser'], ['⌘ + Z', 'Undo'], ['⇧ + ⌘ + Z', 'Redo'], ['1 – 4', 'Brush 100%, 75%, 50%, 25%']]],
 ];
 
 function shortcuts() {

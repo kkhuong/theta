@@ -51,7 +51,6 @@ import { tournamentSetup } from './simstourney.js';
 import { Problem } from './problem.js';
 import { seatValueOf } from './payouts.js';
 
-const secs = (s) => (!Number.isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
 const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 const DISPLAYS = [['table_equity', 'Table equity', 'Percent of the players\' equity before the hand'], ['regular_prizes', 'Regular prizes', 'Percent of the prizes'], ['base', 'Prizes ($)', 'The prizes\' own unit']];
@@ -71,7 +70,7 @@ export function preflopPage() {
   stopBtn.hidden = true;
   optsBtn.hidden = true;
   pb.el.hidden = true;
-  const convEl = h('p', { class: 'small muted pf-conv', 'aria-live': 'polite' });
+  const convEl = h('p', { class: 'small muted pf-conv', 'aria-live': 'polite', title: 'CI: how far the sampled EVs may still be off. More samples make it smaller: under 10 is good, over 100 is rough' });
   const warnEl = h('div', null);
   /** The accuracy of the hand on screen and what its answer warns of. */
   const sayConvergence = (none) => { convEl.textContent = none ? '' : convergenceText(); clear(warnEl, none ? null : warningLines(last?.result)); };
@@ -117,8 +116,8 @@ export function preflopPage() {
   const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, warnEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
-      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘/Ctrl+O)', onclick: () => openSaved() }, 'Open…'),
-      h('button', { type: 'button', class: 'btn ghost sm', title: 'Save the solved hand: theta\'s .theta (default) or HRC\'s .hrcz (⌘/Ctrl+S)', onclick: () => saveSolved() }, 'Save…'),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘O)', onclick: () => openSaved() }, 'Open…'),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Save the solved hand: theta\'s .theta (default) or HRC\'s .hrcz (⌘S)', onclick: () => saveSolved() }, 'Save…'),
       menuButton('Hand', () => handMenuItems(ctx()), { title: 'Tools on the solved hand and this decision' }))),
     h('div', { class: 'pane-sub' }, form.kindSeg), form.el, solveBar);
 
@@ -252,9 +251,9 @@ export function preflopPage() {
     const leftS = (samples - deals) / rate;
     if (leftS < 20) return;
     const done = new Date(Date.now() + leftS * 1000);
-    const options = [[0, `all ${fmt.num(samples / 1e6, 1)}M`], ...[0.5, 0.25, 0.1].map((f) => [Math.round(samples * f), `${fmt.num((samples * f) / 1e6, 1)}M (~${secs((samples * f - deals) / rate)})`]).filter(([n]) => n > deals)];
+    const options = [[0, `all ${fmt.num(samples / 1e6, 1)}M`], ...[0.5, 0.25, 0.1].map((f) => [Math.round(samples * f), `${fmt.num((samples * f) / 1e6, 1)}M (~${fmt.time((samples * f - deals) / rate)})`]).filter(([n]) => n > deals)];
     const sel = select(options, 0, (v) => { run.stopAt = Number(v) || null; planEl.querySelector('.pf-plan-t').textContent = planText(run.stopAt || samples); }, { label: 'Stop at' });
-    const planText = (n) => `Sampling ${fmt.num(rate / 1000, 0)}k a second: ${fmt.num(n / 1e6, 1)} million take about ${secs((n - deals) / rate)} more (done around ${new Date(Date.now() + ((n - deals) / rate) * 1000).toTimeString().slice(0, 5)}).`;
+    const planText = (n) => `Sampling ${fmt.num(rate / 1000, 0)}k a second: ${fmt.num(n / 1e6, 1)} million take about ${fmt.time((n - deals) / rate)} more (done around ${new Date(Date.now() + ((n - deals) / rate) * 1000).toTimeString().slice(0, 5)}).`;
     clear(planEl, h('span', { class: 'pf-plan-t' }, planText(samples)), h('label', { class: 'row', style: { gap: '4px', alignItems: 'center' } }, h('span', null, 'Stop at'), sel));
     void done;
     planEl.hidden = false;
@@ -311,17 +310,22 @@ export function preflopPage() {
 
   function progressText(run) {
     const p = run.progress;
-    if (run.state === 'starting' || run.state === 'building') return { f: null, t: run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : 'Building the tree…' };
+    if (run.state === 'starting' || run.state === 'building') {
+      const what = run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : p?.status || 'Building the tree…';
+      const s = (Date.now() - (run.started || Date.now())) / 1000;
+      return { f: p?.fraction ?? null, t: s < 2 ? what : `${what} ${fmt.time(s)}` };
+    }
     if (!p) return { f: null, t: 'Solving…' };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
     const elapsed = (Date.now() - (run.started || Date.now())) / 1000;
-    let t = p.status || `${fmt.pct(f)}`;
+    // (The time left is said below, once; the server's own is to its indicator's target, which a full tree need not have.)
+    let t = (p.status || '').replace(/[,\s]*ETA:? ?\S+/, '') || `${fmt.pct(f)}`;
     const ci = p.ci ?? null;
     if (ci != null && Number.isFinite(ci)) t += `, CI ${fmt.num(ci, 2)}${run.userTarget && run.spot.targetCi ? ` (target ${fmt.num(run.spot.targetCi, 1)})` : ''}`;
-    t += `, ${secs(elapsed)}`;
-    if (p.deals_per_second > 0 && total > p.deals) t += `, ~${secs((total - p.deals) / p.deals_per_second)} left`;
-    else if (f > 0.02 && f < 1) t += `, ~${secs(elapsed * (1 - f) / f)} left`;
+    t += `, ${fmt.time(elapsed)}`;
+    if (p.deals_per_second > 0 && total > p.deals) t += `, ~${fmt.time((total - p.deals) / p.deals_per_second)} left`;
+    else if (f > 0.02 && f < 1) t += `, ~${fmt.time(elapsed * (1 - f) / f)} left`;
     return { f, t };
   }
 
@@ -350,9 +354,20 @@ export function preflopPage() {
   }
 
   let lastLive = 0;
+  /** The run whose strategy is on screen, or is on its way there. */
+  let shownRun = null;
+  /** The spot before's strategy is not the new one's: an empty place until there is a first answer. */
+  function forgetShown(run) {
+    last = null;
+    path = null;
+    clear(lineEl);
+    clear(centerBody, h('div', { class: 'empty' }, h('h2', null, `Solving ${run.spot?.name || 'the spot'}`), h('p', { class: 'muted' }, run.spot?.engine === 'monte_carlo' ? 'The strategy shows here while it is sampled, and gets better with the samples.' : 'The strategy shows here when it is done.')));
+    clear(sideBody);
+  }
   function onSolverState(what) {
     const run = solver.current;
     const busy = solver.busy();
+    if (what === 'state' && busy && run !== shownRun) { shownRun = run; forgetShown(run); }
     solveBtn.disabled = busy;
     stopBtn.hidden = !busy;
     pb.el.hidden = !busy;
@@ -366,9 +381,12 @@ export function preflopPage() {
       mini.set(f, '');
       setStatus(h('span', { class: 'small muted' }, run.spot?.name || 'Solving'), mini.el);
       // A full tree's strategy on screen follows the sampling, every few seconds.
-      if (what === 'progress' && run.state === 'running' && run.spot.engine === 'monte_carlo' && last && path && Date.now() - lastLive > 5000) {
+      if (what === 'progress' && run.state === 'running' && run.spot.engine === 'monte_carlo' && Date.now() - lastLive > 5000) {
         lastLive = Date.now();
-        solver.view(path, 'main', { fresh: true }).then((v) => { if (solver.busy() && v.nodes.has(path)) { last = v; draw(); } }).catch(() => {});
+        solver.view(path || '[]', 'main', { fresh: true }).then((v) => {
+          const at = path || v.root;
+          if (solver.busy() && run === solver.current && v.nodes.has(at)) { path = at; last = v; draw(); }
+        }).catch(() => {});
       }
     } else {
       setStatus();
@@ -1163,6 +1181,7 @@ export function preflopPage() {
       sims?.dispose();
       sims = preflopSims({
         edit: () => (form.kind === 'quick' ? showSetup() : showClassic()),
+        save: saveSolved,
         classic: (q, t) => { showClassic(); if (t && t !== tab) { tabSeg.setValue(t); setTab(t); } show(q); },
         flop: studyFlop,
       });

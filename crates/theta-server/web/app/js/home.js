@@ -15,7 +15,6 @@ import { librarySummary, libraryFolders, srcBadge, stateEl, lens } from './simsl
 
 /** @type {Record<string, string>} */
 const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', multiway: '3-way', setup: 'Setup' };
-const MOD = () => (/Mac/.test(navigator.platform) ? '⌘O' : 'Ctrl+O');
 
 export function homePage() {
   /** @param {string} title @param {string} text @param {(() => unknown) | null} run @param {{ href?: string, attrs?: { title?: string } }} [extra] */
@@ -32,7 +31,7 @@ export function homePage() {
     start('Tournament spot', 'ICM over the field: payouts, players left, stacks', () => startPreflop('quick', store.get('preflop.qForm', null)), { attrs: { title: 'The Quick MTT form (P)' } }),
     start('Postflop spot', 'Positions, stacks, board and sizes', null, { href: '#/postflop', attrs: { title: 'Postflop (F)' } }),
     start('Cash game', 'Rake, straddles, live presets', () => startPreflop('cash')),
-    start('Open a file', desktop.isDesktop() ? `theta, HRC (${MOD()} or drop a file)` : 'theta, HRC files in the theta folder', openFile, { attrs: { title: desktop.isDesktop() ? `Open… (${MOD()})` : 'Files in the theta folder (D)' } }));
+    start('Open a file', desktop.isDesktop() ? `theta, HRC (⌘O or drop a file)` : 'theta, HRC files in the theta folder', openFile, { attrs: { title: desktop.isDesktop() ? `Open… (⌘O)` : 'Files in the theta folder (D)' } }));
 
   // ---------- Continue: the last spots, then the recent files ----------
   const contList = h('div', { class: 'sh-rows' });

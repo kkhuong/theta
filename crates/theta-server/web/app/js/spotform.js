@@ -188,7 +188,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       if (dir > 0) a.push(a.shift()); else a.unshift(a.pop());
     }
   }
-  const edited = (form) => { form.preset = null; saveForms(); drawForm(); };
+  const TITLES = [...Object.values(PRESETS), ...Object.values(CASH_PRESETS)].map((p) => p.title);
+  /** A form that is no preset any more: its name goes too, unless a person typed one. */
+  const edited = (form) => { form.preset = null; if (TITLES.includes(form.name)) form.name = ''; saveForms(); drawForm(); };
 
   function rowMenu(form, i, anchor) {
     const labels = labelsOf(form);

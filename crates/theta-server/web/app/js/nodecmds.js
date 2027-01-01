@@ -16,12 +16,11 @@
 //   board()         the board of a postflop decision ('' = none)
 // }
 
-import { h, field, num, dialog, toast, copyText, fmt, segmented } from './ui.js';
+import { h, field, num, dialog, toast, copyText, fmt, isMac, segmented } from './ui.js';
 import { rangeText, comboIndexes as expandIdx } from './range.js';
 import { openRangeEditor } from './editor.js';
 
 const name = (path) => path.slice(1, -1);
-const isMac = () => /Mac|iP(hone|ad)/.test(navigator.platform || navigator.userAgent || '');
 const mod = () => (isMac() ? '⌘' : 'Ctrl+');
 
 /** An action's range counting how often each hand gets here (HRC's Copy Range). */

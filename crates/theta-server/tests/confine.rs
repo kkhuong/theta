@@ -4,6 +4,7 @@
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::path::PathBuf;
 use std::time::Duration;
 use theta_server::http::HttpServer;
 
@@ -206,6 +207,30 @@ fn every_file_of_the_server_is_inside_its_root() {
         .0,
         403
     );
+
+    // What a person renames, moves and deletes stays in the root too, overwrites nothing, and is never a folder with files or one of Theta's own.
+    let at = |name: &str| root.join(name);
+    for name in ["a.theta", "b.theta"] {
+        std::fs::write(at(name), name).unwrap();
+    }
+    std::fs::create_dir(at("sims")).unwrap();
+    let take = |from: PathBuf, to: PathBuf| post(addr, "/api/fs/move", &json!({"path": from, "to": to})).0;
+    let delete = |path: PathBuf| post(addr, "/api/fs/delete", &json!({ "path": path })).0;
+    assert_eq!(take(at("a.theta"), at("b.theta")), 409);
+    assert_eq!(take(at("a.theta"), outside.join("a.theta")), 403);
+    assert_eq!(take(outside.join("secret.txt"), at("s.txt")), 403);
+    assert_eq!(take(at("a.theta"), at("sims/a 12.5bb.theta")), 200);
+    assert_eq!(std::fs::read(at("sims/a 12.5bb.theta")).unwrap(), b"a.theta");
+    assert_eq!(std::fs::read(at("b.theta")).unwrap(), b"b.theta");
+    assert_eq!(delete(at("sims")), 400, "not empty");
+    assert_eq!(delete(at("sims/a 12.5bb.theta")), 200);
+    assert_eq!(delete(at("sims")), 200);
+    assert_eq!(delete(at("work")), 400);
+    assert_eq!(take(at("work"), at("elsewhere")), 400);
+    assert_eq!(delete(root.clone()), 400);
+    assert_eq!(delete(outside.join("secret.txt")), 403);
+    assert_eq!(delete(at("nothing.theta")), 404);
+    std::fs::remove_file(at("b.theta")).unwrap();
 
     // A link inside the root that leads out does not get out.
     #[cfg(unix)]

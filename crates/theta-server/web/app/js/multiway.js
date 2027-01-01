@@ -9,6 +9,7 @@ import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem, named, readable } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
+import * as desktop from './desktop.js';
 import { boardPicker, rangeInput } from './spotparts.js';
 import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
@@ -33,7 +34,6 @@ import { readRange } from './rangetext.js';
 import { comboRangeText } from './range.js';
 
 const mb = (x) => (x >= 1000 ? `${fmt.num(x / 1000, 1)} GB` : x < 1 ? '< 1 MB' : `${fmt.num(x, 0)} MB`);
-const sec = (s) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
 
 export function multiwayPage() {
   const saved = store.get('multiway.form', null);
@@ -177,7 +177,7 @@ export function multiwayPage() {
     const { equity: _, bunching: __, seats: _____, table_stacks: ___, ante: ____, ante_type: ______, ...a } = args;
     return run('postflop_solve_multiway', { ...a, players: a.players.map(({ seat: s, invested: i, ...p }) => { void s; void i; return p; }), estimate_only: true });
   }
-  const sizeText = (e) => `Tree ≈ ${mb(e.compressed ? e.memory_mb_compressed : e.memory_mb)}, up to about ${sec(e.est_seconds)}${e.fits_in_memory ? '' : `: more than the ${mb(e.memory_limit_mb)} allowed`}`;
+  const sizeText = (e) => `Tree ≈ ${mb(e.compressed ? e.memory_mb_compressed : e.memory_mb)}, up to about ${fmt.time(e.est_seconds)}${e.fits_in_memory ? '' : `: more than the ${mb(e.memory_limit_mb)} allowed`}`;
 
   // ---------- solving ----------
   function busy(on) {
@@ -211,7 +211,7 @@ export function multiwayPage() {
       const file = await newWorkFile();
       job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (p) => {
         const gain = p.exploitability_pct ?? p.max_gain_pct_pot;
-        const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${sec((Date.now() - started) / 1000)}`;
+        const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started) / 1000)}`;
         pb.set(p.fraction ?? null, t);
         setStatus(h('span', { class: 'small muted' }, `3-way ${t}`));
       });
@@ -282,7 +282,7 @@ export function multiwayPage() {
   function drawMiddle() {
     toSims.hidden = !solved;
     if (!solved) {
-      clear(middle, h('div', { class: 'empty' }, h('h3', null, 'Three players see the flop'), h('ol', null, h('li', null, 'Pick the board, the players\' positions, stacks and ranges, and the pot.'),
+      clear(middle, h('div', { class: 'empty' }, h('h3', null, `${f.players.length === 4 ? 'Four' : 'Three'} players see the flop`), h('ol', null, h('li', null, 'Pick the board, the players\' positions, stacks and ranges, and the pot.'),
         h('li', null, 'One bet size a street keeps the tree small. A river takes a second, a turn seconds to minutes, a flop minutes to hours.'), h('li', null, 'Solve. The result opens on the Sims screen.'))));
       return;
     }
@@ -358,6 +358,7 @@ export function multiwayPage() {
         used: () => dialog({ title: 'Solved with', body: usedList(used(), true), width: 460 }),
       }),
       edit: () => showSetup(),
+      save: saveAs,
       cardTools: (n) => (n?.type === 'decision' ? [{ label: 'Nodelock', title: 'Give this decision your own frequencies and solve again', run: () => nodelock(n) }] : []),
       panels: [
         { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { ev, equity: false, actionEv: false }) },
@@ -481,6 +482,7 @@ export function multiwayPage() {
   function onKey(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); solve(); return true; }
     if (e.key === 'Escape' && job) { job.cancel(); return true; }
+    if (!desktop.isDesktop() && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's') { saveAs(); return true; }
     if (!simHost.hidden) return sims?.onKey(e);
     return false;
   }

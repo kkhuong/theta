@@ -2,7 +2,7 @@
 // server's: a report goes on without the page that asked for it, and one that a restart interrupted begins again, so every report is listed, whoever began it, and
 // each button is for the report it stands beside.
 import { run } from './api.js';
-import { h, toast } from './ui.js';
+import { fmt, h, toast } from './ui.js';
 
 /** @import { Answers } from '#types/operations' */
 /** One report of the queue. @typedef {{ id: number, label: string, stopping?: boolean, progress?: { fraction?: number | null, status?: string, elapsed_s?: number, remaining_s?: number, settle?: { settled?: boolean, movement_pp?: number } } | null }} Item */
@@ -24,19 +24,11 @@ export async function endReport(id) {
   await run('report_queue', { action: running?.id === id ? 'stop' : 'remove', id });
 }
 
-/** @param {number | undefined} s */
-export const secs = (s) => {
-  if (s === undefined || !Number.isFinite(s)) return '–';
-  if (s < 60) return `${Math.round(s)}s`;
-  const m = Math.floor(s / 60);
-  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-};
-
 /** What a running report says. @param {Item} x */
 function progressOf(x) {
   const p = x.progress ?? {};
   const moving = p.settle?.settled === false && p.settle.movement_pp != null ? `, moving ${p.settle.movement_pp.toFixed(1)} pts` : '';
-  return `${x.stopping ? 'stopping, ' : ''}${p.status || 'starting'}${p.remaining_s !== undefined && Number.isFinite(p.remaining_s) ? `, ${secs(p.remaining_s)} left` : ''}${moving}`;
+  return `${x.stopping ? 'stopping, ' : ''}${p.status || 'starting'}${p.remaining_s !== undefined && Number.isFinite(p.remaining_s) ? `, ${fmt.time(p.remaining_s)} left` : ''}${moving}`;
 }
 
 /**

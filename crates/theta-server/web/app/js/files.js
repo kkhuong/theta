@@ -60,6 +60,12 @@ export const recent = {
     store.set(KEY, recent.list().filter((e) => e.path !== path));
     return desktop.isDesktop() ? desktop.forgetRecent(path).catch(() => {}) : Promise.resolve();
   },
+  /** A file that was renamed or moved stays on the list under its new name. */
+  moved(path, to) {
+    const entry = recent.list().find((e) => e.path === path);
+    recent.remove(path);
+    if (entry) store.set(KEY, [{ ...entry, path: to }, ...recent.list()]);
+  },
   /** The list to show: the desktop app's (kept by the shell), else this browser's. No reports: they are not opened from files for now. */
   async shown() {
     if (!desktop.isDesktop()) return recent.list().filter((e) => e.kind !== 'report');
@@ -171,7 +177,7 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
   const input = h('input', { type: 'text', class: 'mono', value: `${base}.${format}`, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'File name' });
   const hint = h('p', { class: 'small muted' });
   const precRow = h('div');
-  const precSeg = segmented([['f32', 'Exact (f32)', 'Every regret and strategy sum: exact, can be solved further'], ['strategy16', 'Small (strategy16)', 'The average strategies in 16 bits: about a third of the size, for viewing']], precision, (v) => { precision = v; sync(); }, { label: 'Precision' });
+  const precSeg = segmented([['f32', 'Exact', 'Every regret and strategy sum: exact, can be solved further'], ['strategy16', 'Small', 'The average strategies in 16 bits: about a third of the size, for viewing']], precision, (v) => { precision = v; sync(); }, { label: 'Precision' });
   const precHint = h('small', { class: 'fld-h' });
   precRow.append(field('Precision', precSeg), precHint);
   const fmtSeg = segmented(formats.map(([id, label]) => [id, label]), format, (v) => {

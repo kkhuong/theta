@@ -172,7 +172,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     estEl.textContent = 'Building the first flop\'s tree and timing a few iterations…';
     try {
       const r = await runJob('postflop_report', { ...args(), estimate_only: true }).promise;
-      estEl.textContent = r.cached ? 'This report is in the cache: Run shows it at once.' : `${r.flops} flops, about ${fmtSec(r.per_flop_seconds)} each, ${fmtSec(r.total_seconds)} in all, ${fmt.num((r.memory_bytes || 0) / 1e6, 0)} MB per tree${r.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
+      estEl.textContent = r.cached ? 'This report is in the cache: Run shows it at once.' : `${r.flops} flops, about ${fmt.time(r.per_flop_seconds)} each, ${fmt.time(r.total_seconds)} in all, ${fmt.num((r.memory_bytes || 0) / 1e6, 0)} MB per tree${r.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (e) { clear(estEl, problemEl(e)); }
   }
 
@@ -201,7 +201,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
       if (!job) { stopBtn.hidden = !running; pb.el.hidden = !running; }
       if (running && !job) {
         const p = running.progress || {};
-        pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? `, ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? `, ~${fmtSec(p.remaining_s)} left` : ''}`);
+        pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? `, ${fmt.time(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? `, ~${fmt.time(p.remaining_s)} left` : ''}`);
         if (watching.has(running.id) && shownId == null) {
           const st = await call('report_queue', { action: 'result', id: running.id });
           if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops });
@@ -218,7 +218,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
         shownId = dn.id;
         drawResults(r);
         hooks.onReport?.(r, args());
-        toast(r.cancelled ? 'Stopped: the flops done so far' : r.cached ? 'From the cache' : `Report done in ${fmtSec(r.seconds)}`);
+        toast(r.cancelled ? 'Stopped: the flops done so far' : r.cached ? 'From the cache' : `Report done in ${fmt.time(r.seconds)}`);
         takes();
         shownId = null;
       }
@@ -336,7 +336,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
       h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows), unsureCount(rows)), skippedText(r) ? h('p', { class: 'small muted' }, skippedText(r)) : null, r.least_exact?.flop ? h('p', { class: 'small muted', title: weakerSide(r.least_exact)?.tip }, `Least exact flop by its weaker side${r.least_exact.against_model ? ' against the model' : ''}: ${r.least_exact.flop}, ${fmt.num(r.least_exact.exploitability_pct, 2)}% of the pot on average${weakerBeside(r.least_exact)}${above(r.least_exact, r.accuracy_of, r.spot?.accuracy) ? `, above the target ${fmt.num(r.spot.accuracy, 1)}%${ruleWords(r.accuracy_of)}` : ''}`) : null, h('div', { class: 'rp-scroll' }, flopTable),
-      r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot${r.spot?.settle === false ? '' : ', settled'}; cap ${r.spot?.max_iterations} it a flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}`));
+      r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot${r.spot?.settle === false ? '' : ', settled'}; cap ${r.spot?.max_iterations} it a flop; ${r.cached ? 'from the cache' : `${fmt.time(r.seconds)}`}`));
   }
 }
 
@@ -432,7 +432,6 @@ function exportCsv(rows, oopKeys, ipKeys, freq) {
   document.body.append(a); a.click(); a.remove();
 }
 
-function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
 
 /**
  * What the page does around the next report dialog (postflop.js): onReport(report, request) when a report finishes.

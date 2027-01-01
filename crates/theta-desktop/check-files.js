@@ -109,7 +109,7 @@
 
     await step('the Start page lists the recent files', async () => {
       location.hash = '#/';
-      const rows = await until(() => { const r = [...document.querySelectorAll('.recent-item')]; return r.length ? r : null; }, 10000);
+      const rows = await until(() => { const r = [...document.querySelectorAll('.sh-continue .sh-row')]; return r.length ? r : null; }, 10000);
       return { rows: rows.map((r) => r.textContent.trim()).slice(0, 6) };
     });
 

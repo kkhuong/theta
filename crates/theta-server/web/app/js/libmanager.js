@@ -203,7 +203,7 @@ export function libraryManager(kind, { file: fixedFile = null, onChange = null, 
   let clipboard = '';
   let rows = [];
 
-  const filter = h('input', { type: 'search', placeholder: `Filter ${K.items} (⌘/Ctrl+F)`, 'aria-label': `Filter ${K.items}` });
+  const filter = h('input', { type: 'search', placeholder: `Filter ${K.items} (⌘F)`, 'aria-label': `Filter ${K.items}` });
   const where = h('p', { class: 'small faint lm-file' });
   const errEl = h('p', { class: 'err', role: 'alert', hidden: true });
   const status = h('p', { class: 'small muted', role: 'status' });

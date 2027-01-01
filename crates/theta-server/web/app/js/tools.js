@@ -33,7 +33,7 @@ export function toolsPage() {
     id = t;
     store.set('tools.tab', t);
     const base = location.hash.split('?')[0] || '#/tools';
-    if (location.hash !== `${base}?tool=${t}`) window.history.replaceState(null, '', `${base}?tool=${t}`);
+    if (location.hash !== `${base}?tool=${t}`) window.history.replaceState(window.history.state, '', `${base}?tool=${t}`);
     const mine = ++seq;
     clear(body, h('p', { class: 'small muted' }, 'Loading…'));
     try {

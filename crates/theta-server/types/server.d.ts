@@ -95,6 +95,19 @@ export interface JobStatus<Name extends Operation = Operation> extends Partial<R
   text?: string;
 }
 
+/** One thing the server works on, or has done and not forgotten (`GET /api/jobs`): a job, a preflop hand kept in memory, a flop report of the queue. */
+export interface Running {
+  kind: 'job' | 'live' | 'report';
+  id: number | string;
+  operation: string;
+  state: 'waiting' | 'running' | 'stopping' | 'idle' | 'done' | 'failed';
+  /** Unix ms. */
+  started: number | null;
+  /** A plain call, which stops when its caller goes. */
+  caller_waits: boolean;
+  progress: Progress | null;
+}
+
 export interface LiveStatus extends Partial<Omit<Refusal, 'error'>> {
   session: string;
   engine: 'enumerated' | 'monte_carlo';
@@ -140,6 +153,8 @@ export interface FileEntry {
   dir: boolean;
   size: number | null;
   modified: number | null;
+  /** What a .theta file holds. */
+  kind: 'preflop' | 'postflop' | 'multiway' | null;
 }
 
 export interface Listing {

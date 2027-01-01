@@ -329,7 +329,7 @@ export function libraryPage() {
     const empty = !rows.length && !near.length;
     clear(listEl,
       h('div', { class: 'la-listh' }, crumb, h('span', { class: 'lb-small lb-muted' }, `${(data?.count ?? 0).toLocaleString('en-US')} spots`), h('span', { class: 'bar-spacer' }), viewSeg),
-      h('div', { class: 'la-scroll' }, empty ? h('p', { class: 'sh-empty' }, data?.total ? 'No spots here.' : 'No library spots yet. Add reference folders, or solve the starter set.')
+      h('div', { class: 'la-scroll' }, empty ? h('p', { class: 'sh-empty' }, data?.total ? 'No spots here.' : 'The library is empty: it shows sets of solved spots, and none comes with Theta yet. Your own solves are under Continue on the Sims page and in Files. A folder of solved sets can be added with "Reference folders…".')
         : h('table', { class: 'lb-tbl' },
           h('thead', null, h('tr', null, h('th', { 'aria-label': 'Favourite' }), h('th', null, 'Spot'), h('th', null, 'Source'), h('th', { class: 'num', title: 'Exploitability, % of the pot' }, 'Expl'), h('th', null, 'Ante'), h('th'))),
           h('tbody', null, rows, rows.length ? null : near))));

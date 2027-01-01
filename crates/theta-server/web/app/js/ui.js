@@ -26,18 +26,28 @@ export function h(tag, attrs = {}, ...children) {
       else if (k === 'dataset') Object.assign(el.dataset, v);
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), /** @type {EventListener} */ (v));
       else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled' || k === 'hidden') own[k] = v;
-      else el.setAttribute(k, v === true ? '' : String(v));
+      else el.setAttribute(k, v === true ? '' : NAMES_KEYS.includes(k) ? keysHere(String(v)) : String(v));
     }
   }
   append(el, children);
   return el;
 }
 
+/** A Mac: its keys are written ⌘ ⌥ ⇧, others' Ctrl, Alt, Shift. */
+export const isMac = () => /Mac|iP(hone|ad)/.test(globalThis.navigator?.platform || '');
+/** A text that names keys, written the Mac's way, as this computer's keyboard has them. @param {string} s */
+export function keysHere(s) {
+  if (!/[⌘⌥⇧]/.test(s)) return s;
+  if (isMac()) return s;
+  return s.replace(/⇧⌘/g, 'Ctrl+Shift+').replace(/⌘(?=[^\s+])/g, 'Ctrl+').replace(/⌘/g, 'Ctrl').replace(/⌥(?=[^\s+])/g, 'Alt+').replace(/⌥/g, 'Alt').replace(/⇧/g, 'Shift');
+}
+const NAMES_KEYS = ['title', 'placeholder'];
+
 /** @param {Element} el @param {readonly Child[]} children */
 function append(el, children) {
   for (const c of /** @type {unknown[]} */ (children).flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
-    el.append(c instanceof Node ? c : String(c));
+    el.append(c instanceof Node ? c : keysHere(String(c)));
   }
 }
 
@@ -86,7 +96,7 @@ export const ICONS = {
 const nf = new Map();
 /** @param {number} digits */
 function numberFormat(digits) {
-  const had = nf.get(digits) ?? new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const had = nf.get(digits) ?? new Intl.NumberFormat('en-US', { signDisplay: 'negative', minimumFractionDigits: digits, maximumFractionDigits: digits });
   nf.set(digits, had);
   return had;
 }
@@ -108,6 +118,15 @@ export const fmt = {
     if (p > 0 && p < 1) return `${p.toFixed(1)}%`;
     if (p > 99 && p < 100) return `${p.toFixed(1)}%`;
     return `${Math.round(p)}%`;
+  },
+  /** Seconds as 45 s, 3:05, 3 h 13 min. @type {(s: Num) => string} */
+  time: (s) => {
+    if (s == null || !Number.isFinite(s)) return '–';
+    const all = Math.max(0, Math.round(s));
+    if (all < 60) return `${all} s`;
+    if (all < 3600) return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, '0')}`;
+    const min = Math.round(all / 60);
+    return `${Math.floor(min / 60)} h ${min % 60} min`;
   },
   /** A frequency with one decimal, for tables. @type {(x: Num) => string} */
   pct1: (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`),
@@ -469,7 +488,7 @@ export async function copyText(textValue, what = 'Copied') {
   } catch {
     // Without clipboard permission: show it to copy by hand.
     const ta = h('textarea', { class: 'mono', rows: 8, readonly: true }, textValue);
-    dialog({ title: 'Copy', body: [h('p', { class: 'muted' }, 'Select the text and copy it (⌘C / Ctrl+C).'), ta] });
+    dialog({ title: 'Copy', body: [h('p', { class: 'muted' }, 'Select the text and copy it (⌘C).'), ta] });
     setTimeout(() => ta.select(), 50);
   }
 }
@@ -486,26 +505,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @template {Operation} Name
  * @param {Name} op @param {Arguments[Name]} args @param {(p: Progress) => unknown} [onProgress]
  */
-export function runJob(op, args, onProgress) {
+export const runJob = (op, args, onProgress) => watchJob(op, jobs.start(op, args), onProgress);
+
+/** Solves that another tab, or this page after a reload, may ask for when they are done: the server forgets them by itself after an hour. */
+const SHARED = ['postflop_solve', 'postflop_solve_multiway'];
+/**
+ * The same for a job that runs already: its number, as the server's list has it, or the promise of one. `id` is known once it runs.
+ * @template {Operation} Name
+ * @param {Name} op @param {number | Promise<number>} job @param {(p: Progress) => unknown} [onProgress]
+ */
+export function watchJob(op, job, onProgress) {
   /** @type {number | null} */
   let started = null;
   let cancelled = false;
+  const number = Promise.resolve(job);
+  const forget = (/** @type {number} */ id) => { if (!SHARED.includes(op)) jobs.forget(id); };
   /** @returns {Promise<Answers[Name]>} */
   const work = async () => {
-    const id = await jobs.start(op, args);
+    const id = await number;
     started = id;
     if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
     let wait = 120;
     for (;;) {
       const s = await jobs.status(id, op);
-      if (s.state === 'done') { jobs.forget(id); return /** @type {Answers[Name]} */ (s.result); }
-      if (s.state === 'failed') { jobs.forget(id); throw problemOf(s); }
+      if (s.state === 'done') { forget(id); return /** @type {Answers[Name]} */ (s.result); }
+      if (s.state === 'failed') { forget(id); throw problemOf(s); }
       if (s.progress) onProgress?.(s.progress);
       await sleep(wait);
       wait = Math.min(wait + 60, 400);
     }
   };
   return {
+    id: number,
     promise: work(),
     cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
     get cancelled() { return cancelled; },
@@ -515,7 +546,7 @@ export function runJob(op, args, onProgress) {
 // ---------- storage ----------
 
 /** The spot a tab works on: its form, the solve on screen and where it is looked at. Each tab keeps its own over a reload; a new tab begins with the last one's. */
-const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView)|multiway\.(form|last)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath))$/;
+const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView|job)|multiway\.(form|last|job)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current))$/;
 export const store = {
   /** What was kept, as it was kept: by an earlier version perhaps. @template T @param {string} key @param {T} fallback @returns {T} */
   get(key, fallback) {

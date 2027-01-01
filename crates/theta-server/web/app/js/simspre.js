@@ -6,7 +6,7 @@
 // spot card, cEV vs ICM (each action's frequency under ICM and under chip EV, and the hand's; solve.js startCompare).
 // The full browser (locks, the tree, node menu, quiz, exports) is the Lock / Tree tools of the current card.
 //
-//   preflopSims({ edit, classic(path, tab), flop(spotForPostflop) }) -> the sim screen (simscreen.js)
+//   preflopSims({ edit, save, classic(path, tab), flop(spotForPostflop) }) -> the sim screen (simscreen.js)
 
 import * as solver from './solve.js';
 import { handTree, joinPath, describeEntry } from './hand.js';
@@ -28,7 +28,7 @@ import { showUsedRows } from './usedsettings.js';
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
 const lastStep = (path) => { const t = path.slice(1, -1).split(/,\s*(?![^[]*\])/); return t[t.length - 1] || null; };
 
-export function preflopSims({ edit, classic, flop }) {
+export function preflopSims({ edit, save, classic, flop }) {
   const run0 = solver.current;
   const spot = run0.spot;
   const args = spot.args;
@@ -91,14 +91,18 @@ export function preflopSims({ edit, classic, flop }) {
     return preflopEnd({ path, seats: up.seats, bb: chip, state: e.table });
   }
 
+  const num = (x) => Number(x).toLocaleString('en-US');
   // ---------- the spot card: title, the stage, the blinds; cEV | ICM | Both ----------
   const anteKind = !(args.ante > 0) ? 'none' : args.ante_type === 'regular' ? 'all' : 'bb';
-  const blinds = blindsText({ sb: args.small_blind, bb: args.big_blind, ante: args.ante || 0, anteKind });
+  // A third blind or a straddle is posted like a blind: each is twice the one before.
+  const extra = { single: [2], double: [2, 4], button: [2] }[args.straddle] || [];
+  const blinds = [blindsText({ sb: args.small_blind, bb: args.big_blind, ante: args.ante || 0, anteKind }), ...extra.map((x) => num(x * args.big_blind))].join('/');
   const paid = (args.equity?.payouts || []).filter((p) => p > 0).length;
   const title = spot.quick ? (f.name || 'Tournament spot').replace(/^[a-z0-9_]+: /i, '') : spot.name || `${n}-max`;
-  const num = (x) => Number(x).toLocaleString('en-US');
   const sub = spot.quick ? [['Left', `${num(Number(f.left) || n)} of ${Number(f.entries) ? num(f.entries) : '?'}`], ['Paid', num((f.payouts || []).filter((p) => p > 0).length || paid)]]
     : tournament ? [`${n}-max`, ['Paid', String(paid)]] : [`${n}-max`, ['Stacks', `${bb(Math.min(...startBb))}–${bb(Math.max(...startBb))}`]];
+  // The preflop engine plays no flop: hands that see one are worth less or more than in the game, and the answer says so.
+  const noFlops = spot.engine !== 'monte_carlo' && args.tree && args.tree.type !== 'push_fold' ? { kind: 'note', label: 'No play after the flop', tip: 'Hands that see a flop are checked down here, so speculative hands look worse than they are. "Full hand" in the setup plays the flops too.' } : null;
   const modelSeg = tournament ? seg([['cev', 'cEV', 'The same spot solved in chip EV'], ['icm', 'ICM', 'This solve (ICM)'], ['both', 'Both', 'ICM and chip EV side by side']], mode, (v) => setMode(v), { label: 'Model', cls: 'sp-model' }) : null;
   function setMode(v) {
     mode = v;
@@ -151,8 +155,9 @@ export function preflopSims({ edit, classic, flop }) {
     stepOf: (path) => lastStep(path),
     node: (path) => nodeAt(path),
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
-    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
+    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', stop: noFlops, tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
+    save,
     onNode: (nd) => store.set('preflop.simPath', nd.path),
     cardTools: (nd) => (nd?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this decision (the full browser: locks, node menu, best response, quiz)', run: () => classic(nd.path, 'grid') },
@@ -161,7 +166,7 @@ export function preflopSims({ edit, classic, flop }) {
     ] : []),
     streetTools: (c) => (c.street === 'FLOP' && c.live?.length >= 2 && c.live.length <= 4 ? [{ label: 'Study the flop', title: c.live.length === 2 ? 'Postflop with these two ranges, the pot and the stacks' : `${c.live.length}-way with these ranges, the pot and the stacks`, run: () => studyFlop(c) }] : []),
     panels: [
-      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { evLabel: evLabel() }) },
+      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { evLabel: evLabel(), evTip: evLabel() === 'CSTE' ? 'Chip-scaled tournament equity: what the prizes won are worth, written in big blinds' : null }) },
       { id: 'table', title: 'Table', column: 'mid', draw: (c) => tablePanel(c) },
       { id: 'icm', title: 'ICM pressure', tab: 'ICM', column: 'side', when: () => tournament, draw: (c) => pressurePanel(c) },
       { id: 'both', title: 'cEV vs ICM', tab: 'Both', column: 'mid', when: (nd) => tournament && mode === 'both' && nd.type === 'decision', draw: (c) => bothPanel(c) },
@@ -184,7 +189,7 @@ export function preflopSims({ edit, classic, flop }) {
     const rows = nd.seats.map((p, i) => {
       const isActor = nd.type === 'decision' && i === nd.actorIndex;
       // What a blind really put in: a stack shorter than its blind (after an ante) posts what it has.
-      const posted = i === n - 1 || i === sb ? `Posted ${bb((blinds.bets[i] || 0) / chip)}` : '';
+      const posted = i === n - 1 || i === sb || (!(args.ante > 0) && blinds.bets[i] > 0) ? `Posted ${bb((blinds.bets[i] || 0) / chip)}` : '';
       const what = isActor ? 'To act' : did[p] || (st.folded[i] ? 'Fold' : posted);
       return h('tr', { class: `${isActor ? 'sp-actor' : ''}${st.folded[i] ? ' sp-folded' : ''}` },
         h('td', null, h('b', null, p), names[p] ? h('span', { class: 'sp-name' }, names[p]) : null),
