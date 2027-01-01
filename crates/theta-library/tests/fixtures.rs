@@ -8,69 +8,35 @@
 
 mod common;
 
-use serde_json::{json, Value};
-use theta_runtime::recordings::{is_thetas_own, DIFFERS_FROM_HRC};
+use theta_runtime::recordings::Cases;
 
 #[test]
 fn recorded_cases() {
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-    let (mut cases, mut problems) = (0, Vec::new());
+    let mut cases = 0;
     for file in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()) {
-        let mut lines = Vec::new();
-        for (n, line) in std::fs::read_to_string(&file).unwrap().lines().enumerate() {
-            let entry: Value = serde_json::from_str(line).unwrap();
+        let answers = Cases::read(file).check(|entry, recorded| {
             let case = &entry["case"];
-            let at = format!("{}:{} case {case}", file.display(), n + 1);
             // Three-way pots need the three-way table, which a checkout may lack.
             if case["op"] == "hand"
                 && case["stacks"].as_array().unwrap().len() > 2
                 && theta_preflop::preflop3::table().is_err()
             {
-                eprintln!("no three-way table: {at} skipped");
-                lines.push(line.to_string());
-                continue;
+                eprintln!("no three-way table: {case} skipped");
+                return recorded.clone();
             }
-            let answer = if is_thetas_own(&entry, &at) {
-                "theta"
-            } else {
-                "hrc"
-            };
-            let mut expected = entry[answer].clone();
+            let ours = common::run_case(case, false);
+            let mut expected = recorded.clone();
             common::normalise(&mut expected);
-            let got = common::run_case(case, false);
-            cases += 1;
-            if got == expected {
-                lines.push(line.to_string());
-                continue;
+            if ours == expected {
+                recorded.clone()
+            } else {
+                ours
             }
-            let (g, e) = (got.as_object().unwrap(), expected.as_object().unwrap());
-            for key in e.keys().chain(g.keys().filter(|k| !e.contains_key(*k))) {
-                if g.get(key) != e.get(key) {
-                    problems.push(format!(
-                        "{at}\n key {key}\n  recorded {:?}\n  theta    {:?}",
-                        e.get(key),
-                        g.get(key)
-                    ));
-                }
-            }
-            let differs = entry
-                .get(DIFFERS_FROM_HRC)
-                .cloned()
-                .unwrap_or_else(|| json!([]));
-            lines.push(json!({"case": case, "theta": got, DIFFERS_FROM_HRC: differs}).to_string());
-        }
-        if update {
-            std::fs::write(&file, lines.join("\n") + "\n").unwrap();
-        }
+        });
+        cases += answers.len();
     }
     assert!(cases > 0, "no fixtures in {}", dir.display());
-    assert!(
-        problems.is_empty(),
-        "{} differences:\n{}",
-        problems.len(),
-        problems.join("\n")
-    );
 }
 
 #[test]

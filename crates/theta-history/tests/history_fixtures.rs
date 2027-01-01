@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use theta_history::{self as history, Event, Hand, PlayerAction, Site, Tournament};
 use theta_preflop::betting::ActionKind;
-use theta_runtime::recordings::{is_thetas_own, DIFFERS_FROM_HRC};
+use theta_runtime::recordings::{is_thetas_own, updating, DIFFERS_FROM_HRC};
 
 /// The fixtures; `re/harness/history_fuzz.py` points this at its own directory.
 fn dir(name: &str) -> PathBuf {
@@ -216,7 +216,7 @@ fn recorded(name: &str) -> Value {
 
 /// Compares the results by the name of their recording. With `GOLDEN_UPDATE=1` those that differ are recorded.
 fn check(results: &[(String, Value)], compare: impl Fn(&Value, Value, &mut Vec<String>)) {
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let update = updating();
     let mut problems = Vec::new();
     for (name, ours) in results {
         let mut out = Vec::new();

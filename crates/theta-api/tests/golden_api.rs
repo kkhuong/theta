@@ -737,7 +737,7 @@ fn api_golden(shard: usize) {
     // Goes with the shard. (Until 2026-12-26 a static held it, and what a static holds is never dropped: each process left its folder
     // behind, 30 GB of them on one machine.)
     let _env = setup_env();
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let update = theta_runtime::recordings::updating();
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let expected_dir = golden_dir().join("expected");
     let notes = GpuNotes { no_device: no_device_note(), preflop_runs: preflop_cpu_runs(), unmeasured: GPU_PATH };

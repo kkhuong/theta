@@ -12,7 +12,7 @@ use theta_study::review::review_all;
 use theta_history as history;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use theta_runtime::recordings::{is_thetas_own, DIFFERS_FROM_HRC};
+use theta_runtime::recordings::{is_thetas_own, updating, DIFFERS_FROM_HRC};
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/review")
@@ -77,7 +77,7 @@ fn review_matches_hrc() {
         .collect();
     fixtures.sort();
     assert!(!fixtures.is_empty());
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let update = updating();
     let (mut reviewed, mut skipped, mut own, mut wrong) = (0, 0, 0, vec![]);
     for path in fixtures {
         let mut fixture: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();

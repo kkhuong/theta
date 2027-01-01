@@ -169,7 +169,7 @@ fn escape(s: &str) -> String {
 
 fn check(name: &str, got: &str) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
-    if std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1") {
+    if theta_runtime::recordings::updating() {
         std::fs::write(&path, got).unwrap();
         return;
     }
@@ -191,7 +191,7 @@ fn range_texts_parse_and_print_as_before() {
     // The inputs are scanned when recording and read back from the recorded list otherwise, so new files in the
     // repository do not change the test.
     let list = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/ranges_inputs.json");
-    let texts: Vec<String> = if std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1") {
+    let texts: Vec<String> = if theta_runtime::recordings::updating() {
         let all: Vec<String> = inputs().into_iter().collect();
         let texts: Vec<String> = all.iter().zip(all_outputs(&all)).filter(|(_, o)| o.is_some()).map(|(s, _)| s.clone()).collect();
         std::fs::write(&list, serde_json::to_string_pretty(&texts).unwrap() + "\n").unwrap();

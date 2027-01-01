@@ -126,7 +126,7 @@ fn is_lines(path: &Path) -> bool {
 }
 
 /// The first place two answers differ, with both. (1 and 1.0 are one number.)
-fn first_difference(ours: &Value, want: &Value, at: &str) -> Option<String> {
+pub fn first_difference(ours: &Value, want: &Value, at: &str) -> Option<String> {
     match (ours, want) {
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
             .iter()
