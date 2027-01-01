@@ -38,6 +38,8 @@ use crate::multiway::tree::{ActionNode, Lock, Node};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
 use theta_runtime::stored;
+use theta_runtime::stored::numbers::{self, put, put_bits, put_f32s, put_u16s, ChunkPlace, Record, RecordPlace, Tables};
+use crate::save::quantize;
 
 const KIND_F32: u32 = 1;
 const KIND_PACKED: u32 = 2;
@@ -102,42 +104,6 @@ fn hands_of(a: &ActionNode) -> usize {
     len / a.actions.len().max(1)
 }
 
-fn put(out: &mut Vec<u8>, w: u32) {
-    out.extend(w.to_le_bytes());
-}
-
-fn put_f32s(out: &mut Vec<u8>, v: &[f32]) {
-    for x in v {
-        out.extend(x.to_le_bytes());
-    }
-}
-
-fn put_u16s(out: &mut Vec<u8>, v: impl IntoIterator<Item = u16>) {
-    let mut pending: Option<u16> = None;
-    for x in v {
-        match pending.take() {
-            None => pending = Some(x),
-            Some(lo) => put(out, u32::from(lo) | u32::from(x) << 16),
-        }
-    }
-    if let Some(lo) = pending {
-        put(out, u32::from(lo));
-    }
-}
-
-fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u16> {
-    let mut q = vec![0u16; actions * hands];
-    for h in 0..hands {
-        let mut left = 65535i64;
-        for a in 0..actions {
-            let v = if a + 1 == actions { left } else { ((strategy[a * hands + h] as f64 * 65535.0).round() as i64).clamp(0, left) };
-            left -= v;
-            q[a * hands + h] = v as u16;
-        }
-    }
-    q
-}
-
 fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
@@ -187,74 +153,17 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
     }
     if let Some(lock) = &a.lock {
         put_f32s(out, &lock.strategy);
-        let mut words = vec![0u32; hands.div_ceil(32)];
-        for (h, &m) in lock.mask.iter().enumerate() {
-            if m {
-                words[h / 32] |= 1 << (h % 32);
-            }
-        }
-        for w in words {
-            put(out, w);
-        }
+        put_bits(out, &lock.mask);
     }
     if acc {
         put_f32s(out, &a.acc);
     }
 }
 
-fn planes(words: &[u8]) -> Vec<u8> {
-    let n = words.len() / 4;
-    let mut out = vec![0u8; words.len()];
-    for (i, w) in words.chunks_exact(4).enumerate() {
-        for b in 0..4 {
-            out[b * n + i] = w[b];
-        }
-    }
-    out
-}
-
-fn unplanes(p: &[u8]) -> Vec<u8> {
-    let n = p.len() / 4;
-    let mut out = vec![0u8; p.len()];
-    for i in 0..n {
-        for b in 0..4 {
-            out[4 * i + b] = p[b * n + i];
-        }
-    }
-    out
-}
-
 /// Writes `game` with `settings` (the JSON arguments it is rebuilt from).
 pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: Options) -> Result<(), Error> {
-    use rayon::prelude::*;
     let list = decisions(&game.root, game.ctx.cfg.chip);
-    let mut groups = Vec::new();
-    let (mut start, mut size) = (0usize, 0usize);
-    for (i, (_, a)) in list.iter().enumerate() {
-        size += 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.regrets.len())) + 32;
-        if size >= options.chunk_bytes {
-            groups.push((start, i + 1));
-            start = i + 1;
-            size = 0;
-        }
-    }
-    if start < list.len() {
-        groups.push((start, list.len()));
-    }
-    let chunks: Vec<Result<crate::save::StoredChunk, Error>> = groups
-        .par_iter()
-        .map(|&(a, b)| {
-            let mut raw = Vec::new();
-            let mut places = Vec::new();
-            for (_, node) in &list[a..b] {
-                let at = raw.len();
-                record(node, options.precision, &mut raw);
-                places.push((at as u32, (raw.len() - at) as u32));
-            }
-            let stored = stored::pack(&planes(&raw), options.level)?;
-            Ok((stored, places, raw.len() as u32))
-        })
-        .collect();
+    let groups = numbers::groups(list.iter().map(|(_, a)| 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.regrets.len()))), options.chunk_bytes);
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
     // theta-api `tests/saved_files.rs`).
     let caller = Caller::of(settings)?;
@@ -273,34 +182,10 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     meta["settings"] = Caller::taken_out(settings.clone());
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary.unwrap_or_default()))?;
-    let mut offset = stored::header::begin(&mut w, &summary)?;
-    let mut table = Vec::new();
-    let mut index = Vec::new();
-    let mut paths = list.iter().map(|(p, _)| p);
-    for (c, chunk) in chunks.into_iter().enumerate() {
-        let (stored, places, raw_len) = chunk?;
-        w.write_all(&stored)?;
-        table.extend(offset.to_le_bytes());
-        table.extend((stored.len() as u32).to_le_bytes());
-        table.extend(raw_len.to_le_bytes());
-        offset += stored.len() as u64;
-        for (at, len) in places {
-            let path = paths.next().unwrap();
-            index.extend((c as u32).to_le_bytes());
-            index.extend(at.to_le_bytes());
-            index.extend(len.to_le_bytes());
-            index.extend((path.len() as u16).to_le_bytes());
-            index.extend(path.as_bytes());
-        }
-    }
-    let meta = serde_json::to_vec(&meta)?;
-    let mut dir = Vec::new();
-    dir.extend((meta.len() as u32).to_le_bytes());
-    dir.extend(&meta);
-    dir.extend(&table);
-    dir.extend(&index);
-    let dir = stored::pack(&dir, 9)?;
-    stored::header::end(&mut w, stored::header::MULTIWAY, &summary, offset, &dir, &game.notes.remarks)
+    let mut tables = Tables::new(stored::header::begin(&mut w, &summary)?);
+    tables.write(&mut w, &groups, options.level, |i, out| record(list[i].1, options.precision, out), |i| Some(&list[i].0))?;
+    let dir = tables.directory(&meta, &[])?;
+    stored::header::end(&mut w, stored::header::MULTIWAY, &summary, tables.offset, &dir, &game.notes.remarks)
 }
 
 /// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
@@ -398,8 +283,8 @@ pub struct Index {
     pub meta: Value,
     /// Decision paths in file order.
     pub paths: Vec<String>,
-    chunks: Vec<(u64, u32, u32)>,
-    places: Vec<(u32, u32, u32)>,
+    chunks: Vec<ChunkPlace>,
+    places: Vec<RecordPlace>,
     /// The user's own text and tags; or why they cannot be read.
     pub remarks: Result<stored::header::Remarks, Error>,
 }
@@ -435,27 +320,10 @@ impl Index {
         let remarks = header.remarks(r);
         let dir = stored::directory(r, &header)?;
         let (meta, mut c) = stored::words(&dir)?;
-        let mut take = |n: usize| stored::take(&mut c, n).ok_or(stored::FileError::DirectoryEndsEarly);
         theta_runtime::file_notes::whole(&meta)?;
         let words = Many::read(&meta)?;
-        let (n, m) = (words.decisions, words.chunks);
-        let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
-        for _ in 0..m {
-            let e = take(16)?;
-            chunks.push((
-                u64::from_le_bytes(e[..8].try_into().unwrap()),
-                u32::from_le_bytes(e[8..12].try_into().unwrap()),
-                u32::from_le_bytes(e[12..16].try_into().unwrap()),
-            ));
-        }
-        let (mut places, mut paths) = (Vec::with_capacity(n.min(dir.len() / 14)), Vec::with_capacity(n.min(dir.len() / 14)));
-        for _ in 0..n {
-            let e = take(14)?;
-            let word = |i: usize| u32::from_le_bytes(e[i..i + 4].try_into().unwrap());
-            places.push((word(0), word(4), word(8)));
-            let plen = u16::from_le_bytes([e[12], e[13]]) as usize;
-            paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
-        }
+        let chunks = numbers::read_chunk_table(&mut c, words.chunks)?;
+        let (places, paths) = numbers::read_line_table(&mut c, words.decisions)?;
         stored::in_order(&chunks, &places, None)?;
         Ok(Index { words, meta, paths, chunks, places, remarks })
     }
@@ -484,83 +352,38 @@ impl Index {
         self.words.isomorphic
     }
 
-    /// The decisions of the chunks from `chunk` on, as many chunks as are decompressed side by side, in file order: read in turn they take the
-    /// memory of one batch, not of the file. Second: the chunk after them.
-    fn batch<R: Read + Seek>(&self, r: &mut R, chunk: usize) -> Result<(Vec<Decision>, usize), Error> {
-        use rayon::prelude::*;
-        let end = stored::together(&self.chunks, chunk, rayon::current_num_threads())?;
-        let chunks = &self.chunks[chunk..end];
-        let mut stored = Vec::with_capacity(chunks.len());
-        for &(offset, len, _) in chunks {
-            stored.push(stored::read_at(r, offset, len.into())?);
-        }
-        let raws: Vec<Result<Vec<u8>, Error>> = stored.par_iter().zip(chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
-        let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
-        // (Written chunk by chunk: `install` checks it.)
-        let first = self.places.partition_point(|&(c, _, _)| (c as usize) < chunk);
-        let decisions = self.places[first..]
-            .iter()
-            .take_while(|&&(c, _, _)| (c as usize) < end)
-            .map(|&(c, at, len)| parse(stored::part(&raws[c as usize - chunk], at, len).ok_or("a decision points outside its chunk")?))
-            .collect::<Result<_, Error>>()?;
-        Ok((decisions, end))
+    /// The decisions of the chunks from `from` on that are unpacked side by side ([`numbers::records_from`]), and the chunk after them.
+    fn batch<R: Read + Seek>(&self, r: &mut R, from: usize) -> Result<(Vec<Decision>, usize), Error> {
+        let (_, decisions, after) = numbers::records_from(r, &self.chunks, &self.places, from, parse)?;
+        Ok((decisions, after))
     }
-}
-
-fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, Error> {
-    Ok(unplanes(&stored::unpack(stored, raw_len.into(), stored::CHUNK_MAX)?))
 }
 
 fn parse(rec: &[u8]) -> Result<Decision, Error> {
-    let mut c = rec;
-    let mut word = || stored::take_u32(&mut c).ok_or_else(|| err!("a decision record ends early"));
-    let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
+    let mut c = Record(rec);
+    let (kind, player, actions, hands, flags) = (c.u32()?, c.u32()? as usize, c.u32()? as usize, c.u32()? as usize, c.u32()?);
     crate::save::known_parts(flags, 14)?;
     let m = crate::save::entries(rec, actions, hands)?;
-    let floats = |word: &mut dyn FnMut() -> Result<u32, Error>, n: usize| -> Result<Vec<f32>, Error> {
-        (0..n).map(|_| word().map(f32::from_bits)).collect()
-    };
-    let halves = |word: &mut dyn FnMut() -> Result<u32, Error>, n: usize| -> Result<Vec<u16>, Error> {
-        let mut out = Vec::with_capacity(n);
-        for _ in 0..n.div_ceil(2) {
-            let w = word()?;
-            out.push(w as u16);
-            out.push((w >> 16) as u16);
-        }
-        out.truncate(n);
-        Ok(out)
-    };
     let mut d = Decision { player, actions, hands, regrets: None, strat_sum: None, packed: None, strategy: None, pred: None, acc: None, lock: None };
     match kind {
         KIND_F32 => {
-            d.regrets = Some(floats(&mut word, m)?);
-            d.strat_sum = Some(floats(&mut word, m)?);
+            d.regrets = Some(c.f32s(m)?);
+            d.strat_sum = Some(c.f32s(m)?);
         }
         KIND_PACKED => {
-            let s = floats(&mut word, 2)?;
-            let r = halves(&mut word, m)?.into_iter().map(|x| x as i16).collect();
-            let st = halves(&mut word, m)?;
+            let s = c.f32s(2)?;
+            let r = c.u16s(m)?.into_iter().map(|x| x as i16).collect();
+            let st = c.u16s(m)?;
             d.packed = Some((s[0], s[1], r, st));
         }
-        KIND_STRATEGY16 => {
-            d.strategy = Some(halves(&mut word, m)?.into_iter().map(|q| q as f32 / 65535.0).collect());
-        }
+        KIND_STRATEGY16 => d.strategy = Some(c.frequencies(m)?),
         k => return Err(err!("a decision record of unknown kind {k}")),
     }
     if flags & 4 != 0 {
-        d.pred = Some(floats(&mut word, m)?);
+        d.pred = Some(c.f32s(m)?);
     }
     if flags & 2 != 0 {
-        let strategy = floats(&mut word, m)?;
-        let mut mask = vec![false; hands];
-        for i in 0..hands.div_ceil(32) {
-            let w = word()?;
-            for b in 0..32 {
-                if i * 32 + b < hands {
-                    mask[i * 32 + b] = w >> b & 1 == 1;
-                }
-            }
-        }
+        let (strategy, mask) = (c.f32s(m)?, c.bits(hands)?);
         // (As `Game::lock` refuses them.)
         if strategy.iter().any(|x| !x.is_finite() || *x < 0.0) {
             return Err("a nodelock in the file has a frequency that is negative or not a number".into());
@@ -568,11 +391,9 @@ fn parse(rec: &[u8]) -> Result<Decision, Error> {
         d.lock = Some(Lock { mask, strategy });
     }
     if flags & 8 != 0 {
-        d.acc = Some(floats(&mut word, 2 * hands)?);
+        d.acc = Some(c.f32s(2 * hands)?);
     }
-    if !c.is_empty() {
-        return Err(crate::save::TOO_LONG.into());
-    }
+    c.end()?;
     Ok(d)
 }
 
@@ -584,9 +405,6 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
     let (file, here) = (index.words.method.algorithm, game.algorithm);
     if file != here && (file.averages_apart() || here.averages_apart()) {
         return Err(OtherGame::Averages { file: file.name(), here: here.name() }.into());
-    }
-    if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
-        return Err("the decisions are not in the order of their chunks".into());
     }
     let list = decisions(&game.root, game.ctx.cfg.chip);
     let here = crate::save::with_the_list(&fingerprint(game, &list), &Caller::of(index.settings())?.inputs);
