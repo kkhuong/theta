@@ -125,7 +125,7 @@ pub fn set_phase_rows(rows: usize) {
 
 static PAIRS_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-/// Whether three-player ends may be counted by the weights of pairs (`multiway/showdown/pairs.rs`).
+/// Whether three-player ends may be counted by the weights of pairs (`multiway/showdown/three_way.rs`).
 #[inline]
 pub(crate) fn pairs() -> bool {
     PAIRS_NOW.load(std::sync::atomic::Ordering::Relaxed)

@@ -186,7 +186,7 @@ fn each<T: Send, R: Send>(items: Vec<T>, par: bool, f: impl Fn(T) -> R + Sync) -
 }
 
 /// What a walk is for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Purpose {
     /// A round of the solver: suit twins play alike (`ActionNode::tie`), so one stands for the other without asking.
     Learn,
@@ -552,10 +552,10 @@ impl Walk<'_> {
         }
     }
 
-    /// Whether these ends, which could share a sweep, are counted one by one by the weights of pairs.
+    /// Whether these ends, which could share a sweep, are counted one by one by the weights of pairs (`showdown/three_way.rs`).
     fn goes_by_pairs(&self, ends: &[Job]) -> bool {
         let opponents_hands = (0..self.ctx.n).filter(|&p| p != self.trav).map(|p| self.hands(p)).sum();
-        crate::kernel::pairs() && ends.len() <= Terminal::ends_by_pairs(&ends[0].route, opponents_hands)
+        self.purpose == Purpose::Learn && crate::kernel::pairs() && ends.len() <= Terminal::ends_by_pairs(&ends[0].route, opponents_hands)
     }
 
     /// `f` of the values of `batch` (1 to 8 jobs of one key): per hand 4 lanes, or 8 for more than 4 jobs.
@@ -600,7 +600,7 @@ impl Walk<'_> {
             let reach = &self.refs(reach, j.reach)[..ctx.n];
             if self.goes_by_pairs(batch) {
                 let end = ctx.terminal(&t, self.trav, reach, self.board);
-                end.eval_by_pairs(&j.route, self.purpose, &mut one);
+                end.eval_by_pairs(&j.route, &mut one);
             } else {
                 terminal_refs(ctx, &t, self.trav, reach, &mut one, self.board);
             }
