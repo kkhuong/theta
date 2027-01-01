@@ -2,7 +2,7 @@
 // to postflop_solve, its default, its limits, and with which other setting it has no effect. The reasons are held to the
 // server by tests/postflop_settings.rs: what the form lets through is solved, what it stops is refused or changes nothing.
 import { blindOf, shown, stepOf } from './amounts.js';
-import { allInFrom, readOwnSizes, sendOwnSizes, twoNames } from './betsizes.js';
+import { treeSettings, twoNames } from './betsizes.js';
 import { isTournament } from './payouts.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
@@ -53,17 +53,10 @@ export const POSTFLOP_SETTINGS = [
   { key: 'treePreset', arg: 'tree_preset', group: 'tree', label: 'Tree preset', kind: 'select', def: '',
     options: [['', 'The sizes above'], ['gtow_library', 'GTO Wizard library', 'Single-raised pots: flop b20 to b125 with a b33 lead, turn b20 to b200, rivers by SPR']],
     help: 'GTO Wizard\'s library sizes instead of the ones above; a much bigger tree' },
-  { key: 'ownSizes', arg: 'bets.oop', group: 'tree', label: 'Sizes of one player, and leads', kind: 'grid', def: '',
+  ...treeSettings({ arg: 'bets.oop', names: (args) => twoNames(args.seats), own: OWN_ROWS, dealt: DEALT,
     rows: [['oopBet', 'OOP bets'], ['oopRaise', 'OOP raises'], ['donk', 'OOP leads'], ['ipBet', 'IP bets'], ['ipRaise', 'IP raises']],
-    cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']],
-    colOff: DEALT,
     off: (f) => (f.treePreset ? 'the whole tree is chosen above' : ''),
-    help: '% of the pot; blank: as above. A lead is OOP\'s bet into the player who bet last. Every size grows the tree',
-    send: (v, args, f) => sendOwnSizes(v, args, twoNames(args.seats), OWN_ROWS, (street) => DEALT[street]?.(f)),
-    read: (args) => readOwnSizes(args, twoNames(args.seats), OWN_ROWS) },
-  { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
-    help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
-  ...allInFrom(DEALT),
+    help: '% of the pot; blank: as above. A lead is OOP\'s bet into the player who bet last. Every size grows the tree' }),
   { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most per player on a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap',
     help: 'Live cap: the most one player can put in on a street' },
   // The server's own rounding is to whole chips, or to 0.01 when a first bet would move by more than 3 %; a form in big blinds

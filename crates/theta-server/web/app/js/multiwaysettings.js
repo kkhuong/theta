@@ -1,7 +1,7 @@
 // theta app: the 3-way page's Advanced settings, as data (advancedmodel.js): what each sends to postflop_solve_multiway.
 // The reasons are held to the server by tests/multiway_form.rs.
 import { blindOf, hasMinBet, ownMinBet, shown, stepOf } from './amounts.js';
-import { allInFrom, readOwnSizes, sendOwnSizes } from './betsizes.js';
+import { treeSettings } from './betsizes.js';
 
 /** @import { Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -23,21 +23,13 @@ const DEALT = { flop: (f) => (cards(f) > 3 ? 'the turn is dealt' : ''), turn: (f
 /** What is in the table of own sizes: a row for each player's bets, raises and donk bets. (Nobody acts behind the last one, who has no donk bet.)
  *  @type {import('./betsizes.js').OwnRows} */
 const OWN_ROWS = Object.fromEntries([0, 1, 2, 3].flatMap((i) => [[`${i}bet`, [i, 'bet']], [`${i}raise`, [i, 'raise']], ...(i < 3 ? [[`${i}donk`, [i, 'donk']]] : [])]));
-/** @param {{ players?: Array<{ name: string }> }} args */
-const namesOf = (args) => (args.players || []).map((p) => p.name);
 
 /** @type {Setting[]} */
 export const MULTIWAY_SETTINGS = [
-  { key: 'ownSizes', arg: 'bets', group: 'tree', label: 'Sizes of one player, and leads', kind: 'grid', def: '',
-    rows: [0, 1, 2, 3].flatMap((i) => /** @type {Array<[string, string]>} */ ([[`${i}bet`, `${NTH[i]} to act bets`], [`${i}raise`, `${NTH[i]} raises`], ...(i < 3 ? [[`${i}donk`, `${NTH[i]} leads`]] : [])])), cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']],
+  ...treeSettings({ arg: 'bets', names: (args) => (args.players || []).map((/** @type {{ name: string }} */ p) => p.name), own: OWN_ROWS, dealt: DEALT,
+    rows: [0, 1, 2, 3].flatMap((i) => /** @type {Array<[string, string]>} */ ([[`${i}bet`, `${NTH[i]} to act bets`], [`${i}raise`, `${NTH[i]} raises`], ...(i < 3 ? [[`${i}donk`, `${NTH[i]} leads`]] : [])])),
     rowOff: (r, f) => (Number(r[0]) >= (f.live?.length || 3) ? 'no such player' : r.endsWith('donk') && Number(r[0]) === (f.live?.length || 3) - 1 ? 'nobody acts after this player' : ''),
-    colOff: DEALT,
-    help: '% of the pot; blank: as above. A lead is a bet into the player who bet last, before they act. Every size grows the tree a lot',
-    send: (v, args, f) => sendOwnSizes(v, args, namesOf(args), OWN_ROWS, (street) => DEALT[street]?.(f)),
-    read: (args) => readOwnSizes(args, namesOf(args), OWN_ROWS) },
-  { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
-    help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
-  ...allInFrom(DEALT),
+    help: '% of the pot; blank: as above. A lead is a bet into the player who bet last, before they act. Every size grows the tree a lot' }),
   { key: 'maxBet', arg: 'caps.max_bet', group: 'tree', label: 'Max bet', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'none', help: 'Live cap on one bet or raise' },
   { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most per player on a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap', help: 'Live cap: the most one player can put in on a street' },
   { key: 'maxRaises', arg: 'caps.max_raises_per_street', group: 'tree', label: 'Raises a street', kind: 'num', def: '', min: 0, max: 20, int: true, defText: () => 'none', help: 'After the first bet; fewer make the tree smaller' },

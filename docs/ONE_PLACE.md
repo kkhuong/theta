@@ -77,7 +77,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
 - a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
-- bet sizes after the flop, any number of players: the type `theta-postflop/src/street_sizes.rs: StreetSizes`; read from a call, its schema, the players' names in it: `theta-study/src/spots/bets.rs: menus, SizeList, schema, two_players`; app: `js/betsizes.js: betsArg, formSizes, sizeText`, the fields `js/betsizeform.js: betSizeFields`
+- bet sizes after the flop, any number of players: the type `theta-postflop/src/street_sizes.rs: StreetSizes`; read from a call, its schema, the players' names in it: `theta-study/src/spots/bets.rs: menus, SizeList, schema, two_players`; app: `js/betsizes.js: betsArg, formSizes, sizeText`, the settings of a tree on both pages `treeSettings`, the fields `js/betsizeform.js: betSizeFields`
 - writing over a file: refused by `theta-runtime/src/files.rs: ask_before`, the app's question `js/api.js: askingToReplace`, a Save dialog's own `js/files.js: saidToReplace`
 - that an operation was told to stop, in its answer: `theta-runtime/src/control.rs: mark_stopped, was_stopped`
 - a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`

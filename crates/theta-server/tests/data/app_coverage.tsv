@@ -516,7 +516,7 @@ postflop_solve.bets.river.bet	app	betsizes.js
 postflop_solve.bets.river.raise	app	betsizes.js
 postflop_solve.bets.river.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
 postflop_solve.cap	app	postflop.js
-postflop_solve.allin_threshold	app	postflopsettings.js
+postflop_solve.allin_threshold	app	betsizes.js
 postflop_solve.allin_commit	app	betsizes.js#allin_commit
 postflop_solve.tree_preset	app	postflopsettings.js
 postflop_solve.chip_unit	app	postflopsettings.js
@@ -774,7 +774,7 @@ postflop_solve_multiway.locks[].player	app	multiwaymodel.js
 postflop_solve_multiway.locks[].strategy	app	multiwaymodel.js
 postflop_solve_multiway.locks[].combos	app	multiwaymodel.js
 postflop_solve_multiway.locks[].until_iteration	out	a method for research, no nodelock of a player
-postflop_solve_multiway.allin_threshold	app	multiwaysettings.js
+postflop_solve_multiway.allin_threshold	app	betsizes.js
 postflop_solve_multiway.algorithm	app	multiwaysettings.js
 postflop_solve_multiway.low_memory	app	multiwaysettings.js
 postflop_solve_multiway.spike_guard	app	multiwaysettings.js

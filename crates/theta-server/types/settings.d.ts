@@ -33,10 +33,13 @@ interface Base {
   read?(args: any, chips: number): any;
 }
 
+/** A table of text fields. */
+export type Grid = { kind: 'grid'; def?: string; rows: Array<[string, string]>; cols: Array<[string, string]>; rowOff?(row: string, f: Form): string; colOff?: Record<string, (f: Form) => string> };
+
 export type Setting = Base & (
   | { kind: 'num'; def?: number | string | null; min?: number; max?: number; int?: boolean; scale?: number; step?: boolean; chips?: boolean }
   | { kind: 'text'; def?: string | null }
   | { kind: 'json'; def?: string | null; lines?: boolean }
   | { kind: 'select'; def?: string | number | null; options: Option[] }
-  | { kind: 'grid'; def?: string; rows: Array<[string, string]>; cols: Array<[string, string]>; rowOff?(row: string, f: Form): string; colOff?: Record<string, (f: Form) => string> }
+  | Grid
 );
