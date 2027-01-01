@@ -20,15 +20,16 @@ eq('typed spot', P.foldArgs(form({})), { seats: { oop: 'BB', ip: 'BTN' } });
 eq('typed spot, off', P.foldArgs(form({ bunching: 'none' })), { bunching: 'none', seats: { oop: 'BB', ip: 'BTN' } });
 eq('typed spot, separable', P.foldArgs(form({ bunching: 'separable' })).bunching, { method: 'separable' });
 eq('players, pot and depth chosen', P.seatsArg(form({ dealt: '6', potType: '3bet', depth: 40 })), { oop: 'BB', ip: 'BTN', players: 6, depth_bb: 40, pot_type: '3bet' });
-// Positions that cannot say who folded: asked for, nothing sent (not even a method alone, an error on the server).
-eq('one seat twice', [P.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', {}]);
+// Positions that cannot say who folded: asked for, and no method alone is sent (an error on the server). The seats are: without them it would solve another game.
+eq('one seat twice', [P.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', { seats: { oop: 'BB', ip: 'BB' } }]);
 eq('no such seat at the table', P.seatsAsk(form({ ipPos: 'LJ', dealt: '5' })), 'Choose positions of a 5-handed table');
 eq('U9 is a seat', P.seatsAsk(form({ ipPos: 'U9' })), null);
 // Two dealt in: the big blind and the button, who posts the small blind and has one name.
 eq('heads-up: no such seat', P.seatsAsk(form({ ipPos: 'CO', dealt: '2' })), 'With two players dealt in, choose BB and BTN');
 for (const ipPos of ['SB', 'BTN']) for (const x of [{ dealt: '2' }, { folded: P.NOBODY }]) eq(`heads-up, ${ipPos}`, P.seatsArg(form({ ipPos, ...x })), { oop: 'BB', ip: 'BTN', players: 2 });
 const three = (x) => form({ live: ['SB', 'BB', 'BTN'], players: [], ...x });
-eq('three in the pot, two dealt in', [P.seatsAsk(three({ dealt: '2' })), P.seatsArg(three({ dealt: '2' }))], ['Choose at least 3 players dealt in', undefined]);
+eq('three in the pot, two dealt in', [P.seatsAsk(three({ dealt: '2' })), P.seatsArg(three({ dealt: '2' })).players], ['Choose at least 3 players dealt in', 2]);
+for (const [oopPos, ipPos, dealt] of [['BTN', 'BB', '2'], ['SB', 'BB', '2'], ['BTN', 'BB', '']]) eq(`a wrong order is sent: ${oopPos}, ${ipPos}`, P.foldArgs(form({ oopPos, ipPos, dealt, bunching: 'none' })).seats, { oop: dealt && oopPos === 'SB' ? 'BTN' : oopPos, ip: ipPos, ...(dealt ? { players: 2 } : {}) });
 eq('three in the pot, nobody folded', P.seatsArg(three({ folded: P.NOBODY })).players, 3);
 eq('players dealt in to choose from', [form({}), three({})].map((f) => P.dealtChoices(f).map((x) => x[0]).join(' ')), [' 2 3 4 5 6 7 8 9', ' 3 4 5 6 7 8 9']);
 
@@ -72,6 +73,7 @@ eq('back: exact by the server itself is On', back({ ...folds, method: 'exact', b
 eq('back: separable', back({ ...folds, method: 'separable' }), { ...folds, method: 'separable' });
 eq('back: off', back('none'), 'none');
 eq('back: nobody folded', back('nobody folded'), 'nobody folded');
+for (const b of ['nobody folded', { method: 'none', reason: 'nobody folded before the flop' }]) eq('back: nobody folded, of a heads-up file', P.foldArgs(backForm(b, { oop: 'BB', ip: 'SB' })), { bunching: 'nobody folded', seats: { oop: 'BB', ip: 'BTN', players: 2 } });
 eq('back: absent', back(undefined), undefined);
 // A spot off for its own reason keeps it, and is not the user's Off.
 const why = { method: 'none', reason: 'a reason' };

@@ -111,7 +111,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let (board, pot) = read.board_and_pot();
     // (As it was typed where that is still the list's folds, for the words of who folded and where the ranges came from.)
     let folds = match &read.bunching {
-        None => json!("none"),
+        // (Nobody folded: that says how many were dealt in, and a file made of this one says it on.)
+        None => call.bunching.take().filter(crate::postflop_bunching::nobody_folded).unwrap_or(json!("none")),
         Some(f) => {
             let same = |said: &Value| said.is_object() && theta_study::spots::resolved::Folds::of(said, true).is_ok_and(|s| s == *f);
             call.bunching.take().filter(same).map_or_else(|| f.argument(), Ok)?
@@ -122,7 +123,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
         compress: None,
         // The game, the tree's shape and the method are the file's, whatever was typed and whatever is the default by now.
-        board: board.into(), pot, bunching: Some(folds), seats: None, cash: None, algorithm: Some(algorithm), low_memory: Some(last_iterate),
+        board: board.into(), pot, bunching: Some(folds), cash: None, algorithm: Some(algorithm), low_memory: Some(last_iterate),
         isomorphism: if index.isomorphic() { call.isomorphism } else { Some(false) },
         iterations: Some(index.iteration() + a.iterations.unwrap_or(0)),
         target_exploitability: a.target_exploitability.or(call.target_exploitability), check_every: a.check_every.or(call.check_every),
@@ -158,16 +159,14 @@ fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
     }
     // Files the arguments name, read once: the solve and the save's settings see the same content.
     let given = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
-    Ok((multiway::Call::read(&with_cash(&given)?)?, given))
+    Ok((multiway::read(&with_cash(&given)?)?, given))
 }
 
-/// Whether a solve would take who sits where in this call: words that the solve cache's question leaves out, and a call refused for them is no question.
+/// Whether an operation would take who sits where in its call, or in the call's spot: words that the solve cache's question leaves out, and a call refused for
+/// them is no question.
 pub(crate) fn seats_fit(name: &str, args: &Value) -> bool {
-    match name {
-        "postflop_solve" => hu::check_call(args).is_ok(),
-        "postflop_solve_multiway" => read_call(args).is_ok_and(|(call, _)| call.check_seats().is_ok()),
-        _ => true,
-    }
+    let spot = args.get("spot").filter(|spot| spot.is_object()).unwrap_or(args);
+    !name.starts_with("postflop_") || if spot.get("players").is_some() { multiway::order::check(spot) } else { hu::who_sits::check(spot) }.is_ok()
 }
 
 /// What a call says of the play before the flop.

@@ -216,7 +216,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         behind.extend(others.iter().map(|&x| units(x)));
         (behind, (0..n).collect())
     };
-    super::order::check(players, places, table_stacks.len())?;
     let mut start = behind.clone();
     for (p, &s) in seat.iter().enumerate() {
         start[s] += invested[p];

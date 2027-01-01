@@ -147,9 +147,16 @@ fn name_of(p: &typed::Player, i: usize) -> String {
     p.name.clone().unwrap_or(format!("P{i}"))
 }
 
+/// A call, whose players can sit as it says.
+pub fn read(args: &Value) -> Result<Call, theta_runtime::error::Error> {
+    let call = Call::read(args)?;
+    call.check_seats()?;
+    Ok(call)
+}
+
 /// The spot of a call.
 pub fn parse(args: &Value) -> Result<Parsed, String> {
-    parse_with(&Call::read(args)?, &Beside::default())
+    parse_with(&read(args)?, &Beside::default())
 }
 
 fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
@@ -170,6 +177,8 @@ fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
         parsed.names[i] = name_of(p, i);
     }
     parsed.warnings = warnings;
+    let table = beside.seats.as_ref().or(call.seats.as_ref()).map_or_else(Default::default, |seats| seats.table());
+    parsed.warnings.extend(order::unsure(&parsed.names, table).filter(|_| call.players.iter().any(|p| p.seat.is_none())));
     Ok(parsed)
 }
 
@@ -179,7 +188,7 @@ fn locks(call: &Call, names: &[String]) -> Result<Vec<typed::Lock>, String> {
 }
 
 pub fn solve(args: Value) -> Result<Value, String> {
-    solve_with(Call::read(&args)?, None, &Beside::default())
+    solve_with(read(&args)?, None, &Beside::default())
 }
 
 /// `solve` with the folded players' cards (`bunching`) out of the deck.

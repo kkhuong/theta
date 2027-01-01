@@ -111,7 +111,10 @@ pub enum WrongSeats {
     TooMany { in_the_pot: usize, dealt_in: usize },
     NoSuchSeat { seat: Position, table: Table },
     /// A player at one place of a table, named after the seat at another.
-    NamedOtherwise { name: Position, place: usize, seat: Position },
+    /// `after_dead_sb`: every name would be right at a table without a small blind.
+    NamedOtherwise { name: Position, place: usize, seat: Position, after_dead_sb: bool },
+    /// Nobody folded, and more were dealt in than are in the pot.
+    SomebodyFolded { in_the_pot: usize, dealt_in: usize },
     /// With two dealt in the button posts the small blind.
     DeadSmallBlindOfTwo,
 }
@@ -135,7 +138,11 @@ impl fmt::Display for WrongSeats {
                 let dead = if table.dead_sb { " without a small blind" } else { "" };
                 write!(f, "a table{of}{dead} has no {}", seat.name())
             }
-            WrongSeats::NamedOtherwise { name, place, seat } => write!(f, "a player called {} is in seat {place}, which is the {}", name.name(), seat.name()),
+            WrongSeats::NamedOtherwise { name, place, seat, after_dead_sb } => {
+                let other = if after_dead_sb { ": right where nobody sat in the small blind, which has to be said (seats.dead_sb)" } else { "" };
+                write!(f, "a player called {} is in seat {place}, which is the {}{other}", name.name(), seat.name())
+            }
+            WrongSeats::SomebodyFolded { in_the_pot, dealt_in } => write!(f, "nobody folded and {in_the_pot} are in the pot, and {dealt_in} were dealt in"),
             WrongSeats::DeadSmallBlindOfTwo => write!(f, "dead_sb: with two dealt in the button posts the small blind"),
         }
     }
@@ -150,6 +157,11 @@ impl Table {
         // (GTO Wizard has no table without a small blind: its names there are those of one player more.)
         let at = |n| Position::at_table(name, n + usize::from(self.dead_sb));
         self.dealt_in.and_then(at).or_else(|| Position::of(name))
+    }
+
+    /// Whether a name that is none of ours would be a seat (GTO Wizard's UTG, UTG+1..) were it said how many were dealt in.
+    pub fn needs_its_size(self, name: &str) -> bool {
+        self.named(name).is_none() && self.dealt_in.is_none() && (2..=NAMES.len()).any(|n| Position::at_table(name, n).is_some())
     }
 
     fn has(self, seat: Position) -> bool {
@@ -179,12 +191,12 @@ impl Table {
         shared.map_or(Ok(()), |two| Err(WrongSeats::OneSeat(two[0], two[1])))
     }
 
-    /// [`Table::check_seats`], and refuses players listed in another order than they act in after the flop.
-    pub fn check_order(self, listed: &[Position]) -> Result<(), WrongSeats> {
+    /// [`Table::check_seats`], and refuses players listed in another order than they act in after the flop. `in_the_pot`: with those whose seats nobody knows.
+    pub fn check_order(self, listed: &[Position], in_the_pot: usize) -> Result<(), WrongSeats> {
         self.check_seats(listed)?;
         let wrong = listed.windows(2).find(|two| two[0].after_flop(self.dealt_in) > two[1].after_flop(self.dealt_in));
         // (With more than two in the pot more than two were dealt in.)
-        let dealt_in = self.dealt_in.or((listed.len() > 2).then_some(listed.len()));
+        let dealt_in = self.dealt_in.or((in_the_pot > 2).then_some(in_the_pot));
         wrong.map_or(Ok(()), |two| Err(WrongSeats::OutOfOrder { first: two[1], later: two[0], dealt_in }))
     }
 
@@ -194,12 +206,15 @@ impl Table {
         let Some(n) = self.dealt_in else { return Ok(()) };
         // (The last to act sits right before the big blind only where nobody is in the small blind.)
         let dead_sb = self.dead_sb || n > 2 && places.last() == Some(&(n - 2));
-        let wrong = places.iter().zip(names).find_map(|(&place, &name)| {
-            let (name, seat) = (name?, Position::at(place, n, dead_sb)?);
-            let same = name.after_flop(self.dealt_in) == seat.after_flop(self.dealt_in);
-            (!same).then_some(WrongSeats::NamedOtherwise { name, place, seat })
-        });
-        wrong.map_or(Ok(()), Err)
+        let wrong = |dead_sb: bool| {
+            places.iter().zip(names).find_map(|(&place, &name)| {
+                let (name, seat) = (name?, Position::at(place, n, dead_sb)?);
+                let same = name.after_flop(self.dealt_in) == seat.after_flop(self.dealt_in);
+                (!same).then_some((name, place, seat))
+            })
+        };
+        let after_dead_sb = n > 2 && !dead_sb && wrong(true).is_none();
+        wrong(dead_sb).map_or(Ok(()), |(name, place, seat)| Err(WrongSeats::NamedOtherwise { name, place, seat, after_dead_sb }))
     }
 }
 

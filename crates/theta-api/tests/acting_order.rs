@@ -109,6 +109,34 @@ fn the_blinds_alone_are_asked_how_many_were_dealt_in() {
     assert!(error.contains(both), "{error}");
     spot["bunching"] = json!("nobody folded");
     call("postflop_solve_multiway", &spot).unwrap();
+    // With a third player in the pot no two were dealt in, whatever the third is called; and where nobody folded, no more than are in the pot.
+    let error = call("postflop_solve_multiway", &multiway(&["BB", "SB", "Ann"])).unwrap_err();
+    assert!(
+        error.contains("SB acts before BB") && !error.contains("seats.players: 2"),
+        "{error}"
+    );
+    let error = two_players(
+        json!({"bunching": "nobody folded", "seats": {"oop": "SB", "ip": "BB", "players": 8}}),
+    )
+    .unwrap_err();
+    assert!(error.contains("8 were dealt in"), "{error}");
+}
+
+/// A name that is a seat only at a table of a known size is taken where it is listed, and the answer says so.
+#[test]
+fn a_name_that_needs_the_size_of_the_table_is_told() {
+    let codes = |spot: &Value| {
+        let answer = call("postflop_solve_multiway", spot).unwrap().json;
+        let warnings = answer["warnings"].as_array().cloned().unwrap_or_default();
+        warnings
+            .iter()
+            .any(|warning| warning["code"] == "seats_not_known")
+    };
+    let mut spot = multiway(&["UTG", "BB"]);
+    assert!(codes(&spot));
+    (spot["players"][0]["name"], spot["players"][1]["name"]) = (json!("BB"), json!("UTG"));
+    spot["seats"] = json!({"players": 6});
+    assert!(!codes(&spot) && !codes(&multiway(&["Ann", "BB"])));
 }
 
 /// The seats said twice, by names and by places in `table_stacks`, are one table.
@@ -127,6 +155,9 @@ fn names_and_places_of_one_call_agree() {
     solve([("Ann", 4), ("BB", 5), ("bu", 3)]).unwrap();
     // (Nobody in the small blind: the button is right before the big blind, and acts last.)
     solve([("BB", 5), ("LJ", 1), ("BTN", 4)]).unwrap();
+    // (Right after a dead small blind, which nobody said.)
+    let error = solve([("BB", 5), ("HJ", 2), ("CO", 3)]).unwrap_err();
+    assert!(error.contains("dead_sb"), "{error}");
     for players in [
         [("SB", 4), ("BB", 5), ("CO", 3)],
         [("BTN", 4), ("BB", 5), ("CO", 3)],
@@ -167,6 +198,21 @@ fn the_cache_answers_no_call_that_is_refused() {
         "this test needs the answer in the cache"
     );
     assert!(two("BTN", "BB").unwrap_err().contains("BB acts before BTN"));
+    // Every operation of a spot, and what only asks whether an answer is there.
+    let cache = theta_api::cache::Cache::from_env().unwrap();
+    let report = |oop: &str, ip: &str| {
+        json!({"flops": ["Kh7d2c"], "spot": {"pot": 5, "stack": 20, "oop_range": "QQ", "ip_range": "AA", "ante": 0, "bunching": "none", "max_iterations": 2,
+        "bets": {"flop": {"bet": "75"}, "turn": {"bet": "75"}, "river": {"bet": "75"}}, "seats": {"oop": oop, "ip": ip, "players": 8}}})
+    };
+    call("postflop_report", &report("BB", "BTN")).unwrap();
+    assert!(
+        cache.has("postflop_report", &report("BB", "CO")),
+        "this test needs the report in the cache"
+    );
+    assert!(
+        !cache.has("postflop_report", &report("BTN", "BB"))
+            && call("postflop_report", &report("BTN", "BB")).is_err()
+    );
     postflop_solve_multiway(2, &["BB", "SB"]).unwrap();
     assert!(!postflop_solve_multiway(2, &["BB", "SB"]).unwrap()["cached"].is_null());
     assert!(call("postflop_solve_multiway", &multiway(&["BB", "SB"])).is_err());
@@ -187,7 +233,46 @@ fn a_file_in_the_wrong_order_is_refused() {
         (players[0]["name"], players[1]["name"]) = (json!("BTN"), json!("BB"));
     });
     std::fs::write(&path, swapped).unwrap();
-    assert!(load().unwrap_err().contains("BB acts before BTN"));
+    let error = load().unwrap_err();
+    assert!(
+        error.contains("BB acts before BTN") && !error.contains("cannot read"),
+        "{error}"
+    );
+}
+
+/// A file made of a file (the app's "Save..." and "Solve further" of 3 and 4 players) says who sat where as the first one does, and opens.
+#[test]
+fn a_file_of_a_file_still_says_who_sat_where() {
+    let folder = theta_runtime::tempdir::TempDir::new("acting-order-again");
+    let mut dead_small_blind = multiway(&["BB", "HJ", "CO"]);
+    for (player, seat) in [5, 2, 3].into_iter().enumerate() {
+        dead_small_blind["players"][player]["seat"] = json!(seat);
+    }
+    dead_small_blind["table_stacks"] = json!([20, 20, 20, 20, 20, 20]);
+    dead_small_blind["seats"] = json!({"in_pot": ["BB", "HJ", "CO"], "dead_sb": true});
+    dead_small_blind["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+    let mut two_said = multiway(&["BB", "SB"]);
+    two_said["seats"] = json!({"in_pot": ["BB", "SB"], "players": 2});
+    let mut nobody_folded = multiway(&["BB", "SB"]);
+    nobody_folded["bunching"] = json!("nobody folded");
+    for (i, mut spot) in [dead_small_blind, two_said, nobody_folded]
+        .into_iter()
+        .enumerate()
+    {
+        let file = |n: usize| folder.path().join(format!("{i}-{n}.theta"));
+        spot["save"] = json!(file(0));
+        call("postflop_solve_multiway", &spot).unwrap_or_else(|e| panic!("{spot}: {e}"));
+        for (n, more) in [(0, json!({})), (1, json!({"iterations": 2}))] {
+            let mut again = json!({"file": file(n), "save": file(n + 1)});
+            again
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            call("postflop_load_multiway", &again).unwrap_or_else(|e| panic!("{i}, file {n}: {e}"));
+        }
+        call("postflop_load_multiway", &json!({"file": file(2)}))
+            .unwrap_or_else(|e| panic!("{i}, the last file: {e}"));
+    }
 }
 
 /// More players than were dealt in, and seats that the table does not have.
@@ -288,14 +373,14 @@ fn names_and_places_give_one_order() {
             dead_sb,
         };
         let by_name: Vec<Position> = by_place.iter().map(name).collect();
-        table.check_order(&by_name).unwrap();
+        table.check_order(&by_name, dealt_in).unwrap();
         check_places(&by_place, dealt_in).unwrap();
         for i in 1..dealt_in {
             let (mut names, mut places) = (by_name.clone(), by_place.clone());
             names.swap(i - 1, i);
             places.swap(i - 1, i);
             assert!(
-                table.check_order(&names).is_err(),
+                table.check_order(&names, dealt_in).is_err(),
                 "{dealt_in} dealt in, dead small blind {dead_sb}: {names:?}"
             );
             // (Places alone do not say whether the small blind is dead: two orders are right.)

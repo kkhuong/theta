@@ -510,7 +510,7 @@ impl Seats {
         let mut table = self.table();
         table.dealt_in = table.dealt_in.or(heads_up.then_some(2));
         if let [Some(oop), Some(ip)] = [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?)) {
-            table.check_order(&[oop, ip]).map_err(|e| wrong_seats("oop, ip", e))?;
+            table.check_order(&[oop, ip], 2).map_err(|e| wrong_seats("oop, ip", e))?;
         }
         self.check_pot(table)
     }
@@ -649,7 +649,7 @@ pub(super) fn two_seats(typed: Option<&super::SolveArgs>) -> crate::worst_gain::
     let folds = a.bunching.as_ref().filter(|b| b.is_object()).and_then(|b| Who::read(b).ok()?.in_pot);
     let two: [String; 2] = [&own.in_pot, &table.in_pot, &folds].into_iter().find_map(|v| v.clone()?.try_into().ok())?;
     // The first to act after the flop is OOP.
-    let dealt_in = own.players.or(a.is_heads_up().then_some(2));
+    let dealt_in = own.players.or(a.who_sits().is_heads_up().then_some(2));
     let at = |x: &str| Some(Position::of(x)?.after_flop(dealt_in));
     let [a, b] = [at(&two[0])?, at(&two[1])?];
     Some(if a < b { two } else { let [x, y] = two; [y, x] })

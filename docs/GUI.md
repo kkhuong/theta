@@ -364,8 +364,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   saved with the old 1000 becomes blank once).
   **Bunching effect** (2026-12-24, `bunchingform.js`, data in `postflopform.js`): On (marginal) / Off / Separable / Exact (from the turn
   on), and one line that says who folded and where that comes from. *8-max charts* is the default: the players' positions go to the
-  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot, the players dealt in and the
-  stacks before the flop are read from the spot and can be set. Else the *Preflop line* the spot or a range came from ("From preflop…"
+  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot and the
+  stacks before the flop are read from the spot and can be set. *Players at the table* stands beside the positions, bunching on or off: heads-up (2) the big blind acts first. The positions are
+  always sent, and a pair that cannot be is refused with what to change. Else the *Preflop line* the spot or a range came from ("From preflop…"
   puts the player on their seat too), a *Preflop file* or a *GTOW file*. Where the positions are missing (a file that has none) or
   impossible, Solve asks for them first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by
   itself. Changing a position to a seat that folded on the line drops the line's folds. A pill beside the accuracy and on the Sims spot card names

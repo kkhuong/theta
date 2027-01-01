@@ -4,12 +4,14 @@
 // and never solves without on its own. The data and what is sent: postflopform.js.
 //
 //   bunchingSection({ f, save, redraw })   the section
+//   playersField({ f, save, redraw })      how many were dealt in, for beside the positions
 //   await askFolds(f)                      asks who folded; true: solve (with the folds, or without by choice)
 import { h, clear, field, num, text, select, segmented, button, dialog } from './ui.js';
 import { openDialog } from './files.js';
-import { BUNCHING, POT_TYPES, asksFolds, dealtChoices, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
+import { BUNCHING, NOBODY, POT_TYPES, asksFolds, dealtChoices, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
 import { POSITIONS } from './positions.js';
 import { bunchingOff } from './postflopsettings.js';
+import { bySeat } from './payouts.js';
 
 const TITLE = 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards';
 const cards = (f) => String(f.board || '').replace(/\s+/g, '').length / 2;
@@ -17,6 +19,11 @@ const cards = (f) => String(f.board || '').replace(/\s+/g, '').length / 2;
 /** The sources the form can offer now: value, label. */
 const sourcesOf = (f) => [['charts', '8-max charts'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ['file', 'Preflop file'], ['gtow', 'GTOW file']];
 const pickSource = (f, v) => (v === 'line' ? f.lineFolded : v === 'file' ? { from_preflop: { file: '', node: '' } } : v === 'gtow' ? { from_gtow: { file: '', line: '' } } : null);
+
+/** How many were dealt in, beside the positions: it says who acts first of the blinds, whatever bunching does. Nothing where a table by seat or a line on
+ *  which nobody folded says it. */
+export const playersField = ({ f, save, redraw }) => (bySeat(f) || f.folded === NOBODY ? null : h('div', { 'data-arg': 'seats.players seats' },
+  field('Players at the table', select(dealtChoices(f), String(f.dealt || ''), (v) => { f.dealt = v; save(); redraw(); }, { label: 'Players at the table' }), 'the tournament\'s table, else 8')));
 
 export function bunchingSection({ f, save, redraw, multiway = false }) {
   const from = foldsFrom(f);
@@ -35,11 +42,10 @@ export function bunchingSection({ f, save, redraw, multiway = false }) {
     if (asksFolds(f)) more.push(h('p', { class: 'small faint' }, `${seatsAsk(f)}. The form asks before it solves.`));
     if (from === 'file') more.push(...fileFields('from_preflop', 'node', 'The last decision', 'its number, or its line: F, F, R250', 'preflop'));
     if (from === 'gtow') more.push(...fileFields('from_gtow', 'line', 'The preflop line', 'GTO Wizard codes: F-F-F-F-F-R2-F-C'));
-    // Rarely changed: another table than the spot's, other stacks before the flop, and how the deals are counted.
-    const table = from === 'charts' ? h('div', { class: 'grid2' },
-      h('div', { 'data-arg': 'seats.players' }, field('Players at the table', select(dealtChoices(f), String(f.dealt || ''), (v) => { f.dealt = v; save(); redraw(); }, { label: 'Players dealt in' }), 'the tournament\'s table, else 8')),
+    // Rarely changed: other stacks before the flop, and how the deals are counted.
+    const table = from === 'charts' ? h('div', null,
       h('div', { 'data-arg': 'seats.depth_bb' }, field('Stack before the flop (bb)', num(f.depth, { min: 1, step: 1, label: 'Stacks before the flop', placeholder: String(Math.round(depthOf({ ...f, depth: '' }))), title: 'The nearest chart of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { f.depth = v ?? ''; put(); } }), 'the effective stack'))) : null;
-    more.push(h('details', { class: 'sec-more', open: [f.bunchCount, f.dealt, f.depth].some((x) => String(x || '') !== '') || null }, h('summary', null, 'Players dealt in, stacks, counting'),
+    more.push(h('details', { class: 'sec-more', open: [f.bunchCount, f.depth].some((x) => String(x || '') !== '') || null }, h('summary', null, 'Stacks before the flop, counting'),
       h('div', { class: 'sec-more-b' }, table, h('div', { 'data-arg': 'bunching.counting' }, field('Deals sampled', text(f.bunchCount, { label: 'Deals counted', placeholder: 'automatic', onInput: (v) => { f.bunchCount = v; save(); } }), 'blank: exact up to 3 folded players, else 500,000 deals; "exact": in groups of 3')))));
   }
   function fileFields(key, second, label, hint, kind) {
@@ -51,7 +57,7 @@ export function bunchingSection({ f, save, redraw, multiway = false }) {
     return [h('div', { class: 'row', 'data-arg': `bunching.${key}.file bunching.${key}` }, field('File', path), browse),
       h('div', { class: act ? 'grid2 bf-file' : 'bf-file' }, h('div', { 'data-arg': `bunching.${key}.${second}` }, field(label, text(src[second], { mono: true, label, onInput: (v) => set(second, v) }), hint)), act ? h('div', { 'data-arg': `bunching.${key}.action` }, act) : null)];
   }
-  return h('div', { class: 'sec', 'data-arg': 'bunching bunching.method bunching.default seats' }, h('div', { class: 'sec-t', title: TITLE }, 'Bunching effect'), seg, line, more);
+  return h('div', { class: 'sec', 'data-arg': 'bunching bunching.method bunching.default' }, h('div', { class: 'sec-t', title: TITLE }, 'Bunching effect'), seg, line, more);
 }
 
 /** Asks who folded, where bunching is on and nothing says it. Resolves true to solve: with the folds chosen, or without. */
