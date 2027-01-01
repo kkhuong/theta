@@ -29,6 +29,8 @@
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
 #  15 copies      a copy of code that is new since origin/main, renamed copies too, or a place that docs/ONE_PLACE.md names and is not
 #                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
+#  16 features    a feature (WHY, player models, Play, ..) written inside theta-postflop or theta-preflop, which only solve (scripts/check-solver-features.sh,
+#                 scripts/solver_features_waiting.txt: what still waits for its move, a list that may only get shorter)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -41,7 +43,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -426,8 +428,13 @@ say "== 15 copies: no copied code is new, and docs/ONE_PLACE.md is right (script
 { self_test 1 node scripts/check-copies.mjs --self-test; ran node scripts/check-copies.mjs; } > "$TMPL"
 told; N_COPIES=$N
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES)"
+# ---------------------------------------------------------------------------------------------
+say "== 16 features: nothing but the solver in the solver (scripts/check-solver-features.sh, scripts/solver_features_waiting.txt) =="
+{ self_test 1 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
+told; N_FEATURES=$N
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES + N_FEATURES))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES, features $N_FEATURES)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

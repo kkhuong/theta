@@ -17,6 +17,8 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
    names, schemas, docs, validation, sessions, caching and JSON.
    Engines return numbers and enums; display text (labels, names of kinds, sentences) belongs to services,
    compatibility crates and the app (refactor phase 6).
+   **Nothing but the solver in an engine (decided 2027-01-01):** theta-postflop and theta-preflop solve a game and answer questions about it;
+   a feature sits on top (docs/reference/solver-and-features.md; check-arch group 16).
 4. **Dependencies point down.** A crate depends only on crates in lower layers (table below).
 5. **Externals are contracts.** CLI commands, API operations and their JSON, UPI output, and file formats are
    pinned by golden tests. Changing one is a deliberate, documented change with a version bump where it applies.
@@ -81,7 +83,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
 | 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the one error type (`error`; what one means to a person: `fault`), the resource manager (`registry`), system info, Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates |
-| 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit results, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
+| 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks (one decision, or every decision of a player: `decisions`), GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 1 | `theta-save` | theta's own save of a hand solved with the Monte Carlo engine: the save model (`Save`: settings, state, tree, what every node has learned; `Save::of_solver`) and the `.theta` format (`native`). Beside the preflop engine, as theta-postflop's own save is inside that engine; the model is also the content of HRC's `.hrcz`, but theta-save does not depend on theta-hrc |
 | 2 Compatibility | `theta-pio` | UPI interpreter, `.cfr` read/write, Pio tree walks and rounding, Pio preflop tables, Pio's board suit classes, `calc_eq` equity and board text (was `theta-upi` + Pio code in the engine and, since phase 6, in theta-cards) |
 | 2 | `theta-hrc` | HRC's files on top of theta-save: the `.hrcz` / `.hrcv` container, HRC's `settings.json`, save files of either format and `convert`, the viewer, HRC's edits of a saved hand, `HrcSave` (a solver that continues a saved hand), HRC's data files (`structures.json`, `htmlexport.template`), the FGS depth rules of HRC's preferences (`fgsdepth`), the port's side of the HRC comparisons (examples, replay tests). |

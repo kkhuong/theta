@@ -1,0 +1,21 @@
+# Features that still stand in the solver crates (scripts/check-solver-features.sh): file | names of a feature in it | what it waits for.
+# It may only get shorter: take a line off with the move that empties it, never add one.
+crates/theta-postflop/src/exploit.rs | 11 | arithmetic on answers, to theta-study: after theta-no-doubles-0101
+crates/theta-postflop/src/why.rs | 6 | the WHY split, to theta-study: after theta-why-0101
+crates/theta-postflop/src/why_walk.rs | 1 | the walk stays under a name of its own (values against pieces of a range), with why.rs
+crates/theta-postflop/src/rnr.rs | 13 | the game with a lock held with a probability stays, trust's names and read-out go: after the branches that change it
+crates/theta-postflop/src/rnr_walk.rs | 1 | with rnr.rs
+crates/theta-postflop/src/support.rs | 1 | with rnr.rs
+crates/theta-postflop/src/solver.rs | 2 | the modules rnr and why
+crates/theta-postflop/src/fast.rs | 2 | the modules rnr_walk and why_walk
+crates/theta-postflop/src/unbeaten.rs | 2 | a rule of tools that reach a frequency, to theta-study: after theta-lock-folds-0101
+crates/theta-postflop/src/lib.rs | 2 | the modules exploit and unbeaten
+crates/theta-preflop/src/nash/rnr.rs | 11 | as theta-postflop's rnr.rs
+crates/theta-preflop/src/nash.rs | 1 | the module rnr
+crates/theta-preflop/src/mc/linestats.rs | 2 | to theta-study, once dealing and playing out a hand from a decision is public
+crates/theta-preflop/src/mc.rs | 1 | the module linestats
+crates/theta-preflop/src/rangetools.rs | 1 | to theta-study, with eqr.rs, which reads its tables
+crates/theta-preflop/src/grade.rs | 3 | theta-study and theta-play both use it and may not use each other: needs a home below both
+crates/theta-preflop/src/fgs/review.rs | 5 | the review of imported hands, paused: moved last
+crates/theta-preflop/src/fgs.rs | 1 | the module review
+crates/theta-preflop/src/lib.rs | 2 | the modules rangetools and grade
