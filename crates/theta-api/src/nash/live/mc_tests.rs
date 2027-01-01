@@ -166,7 +166,7 @@ fn rng_seed() -> u64 {
 fn sessions(answer: &Value) -> Value {
     let mut result = answer["result"].clone();
     result.as_object_mut().map(|m| m.remove("file_info"));
-    super::super::super::quality::take_out(&mut result);
+    theta_runtime::quality::Quality::take_out(&mut result);
     result
 }
 

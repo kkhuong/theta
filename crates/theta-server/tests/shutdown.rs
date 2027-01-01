@@ -139,7 +139,13 @@ fn load(work: &str) -> Value {
         .json;
     // (What a file says of itself, a session has no file for.)
     json.as_object_mut().unwrap().remove("file_info").unwrap();
-    json
+    plain(json)
+}
+
+/// Without how good it is: an .hrcz has no place for that.
+fn plain(mut answer: Value) -> Value {
+    theta_runtime::quality::Quality::take_out(&mut answer);
+    answer
 }
 
 /// A hand with a finished run that is not written yet: the signal writes it.
@@ -169,7 +175,7 @@ fn idle_hand_is_written(name: &str) {
     );
     assert_eq!(
         load(&work),
-        shown["result"],
+        plain(shown["result"].clone()),
         "the working file holds the run"
     );
 }
@@ -229,7 +235,7 @@ fn the_restart_after_an_update_writes_first() {
     let shown = live::result(&id, Some(&json!({"detail": ["evs"]}))).unwrap();
     let why = theta_server::update::reexec(&dir.join("no-such-program"), &[], &[]);
     assert!(!why.is_empty());
-    assert_eq!(load(&work), shown["result"]);
+    assert_eq!(load(&work), plain(shown["result"].clone()));
     assert_eq!(live::status(&id).unwrap()["dirty"], false);
     // The restart did not happen: runs are taken again.
     live::run(&id, &run, true).unwrap();

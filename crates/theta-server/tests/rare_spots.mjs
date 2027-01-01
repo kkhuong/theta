@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir] = process.argv.slice(2);
 const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
-const [R, P, M] = [await load('rarespots.js'), await load('simspremodel.js'), await load('simsmodel.js')];
+const [R, P, M, C] = [await load('rarespots.js'), await load('simspremodel.js'), await load('simsmodel.js'), await load('range.js')];
 const checks = [];
 const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, want), got, want });
 
@@ -26,7 +26,7 @@ eq('next to nothing', R.unsolvedText({ unsolved: { share: 0.0001 } }, 'BB').star
 eq('nothing solved', R.unsolvedText({ unsolved: { share: 1 } }, 'BB'), 'Not solved: no deal has reached BB here with any hand of the range.');
 
 // A decision of two actions: AA (168) solved, KK (154) not. No action has KK in it.
-const k = (name) => P.SERVER_CLASSES.indexOf(name);
+const k = (name) => C.CLASS_INDEX.get(name);
 const row = (aa) => { const s = new Array(169).fill(0); s[k('AA')] = aa; return s; };
 const missing = new Array(169).fill(0);
 missing[k('KK')] = 1;

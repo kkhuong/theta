@@ -137,20 +137,6 @@ impl Sampled<'_> {
     }
 }
 
-/// For tests that hold a session's answer to the one of a run from its file: only the session knows how far the strategies moved.
-#[cfg(test)]
-pub(crate) fn take_out(answer: &mut Value) {
-    match answer {
-        Value::Object(m) => {
-            m.remove("quality");
-            m.remove("quality.json");
-            m.values_mut().for_each(take_out);
-        }
-        Value::Array(list) => list.iter_mut().for_each(take_out),
-        _ => {}
-    }
-}
-
 fn named(line: &str) -> &str {
     if strip(line).is_empty() { "the first decision" } else { line }
 }

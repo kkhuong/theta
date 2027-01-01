@@ -276,6 +276,20 @@ impl Quality {
         Said::deserialize(answer).ok()?.quality
     }
 
+    /// Takes what an answer and its parts say of themselves out of it, to hold it against one that knows more or less of how it was solved: how far the
+    /// strategies moved a session knows and a run from a file does not, and an `.hrcz` has no place for what was measured.
+    pub fn take_out(answer: &mut Value) {
+        match answer {
+            Value::Object(m) => {
+                m.remove("quality");
+                m.remove("quality.json");
+                m.values_mut().for_each(Quality::take_out);
+            }
+            Value::Array(list) => list.iter_mut().for_each(Quality::take_out),
+            _ => {}
+        }
+    }
+
     /// Of one number somebody else measured, % of the pot.
     pub fn of_pct(pct: Option<f64>) -> Quality {
         Quality::of(Measured { gain: pct.map(|x| Gain::counted(Of::Hand, x)), ..Measured::default() })

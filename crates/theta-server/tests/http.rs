@@ -1975,7 +1975,9 @@ fn live_monte_carlo_hands_take_runs() {
     let read = post(addr, "/api/load", &json!({"path": work, "detail": ["evs"]}));
     let mut from_file = read.json()["result"].clone();
     from_file.as_object_mut().unwrap().remove("file_info").unwrap();
-    assert_eq!(from_file, shown.json()["result"]);
+    let mut from_memory = shown.json()["result"].clone();
+    [&mut from_file, &mut from_memory].into_iter().for_each(theta_runtime::quality::Quality::take_out);
+    assert_eq!(from_file, from_memory);
     // Steps are for the enumerated engine; runs for this one.
     assert_eq!(
         post(addr, &format!("{path}/steps"), &json!({"steps": []})).status,

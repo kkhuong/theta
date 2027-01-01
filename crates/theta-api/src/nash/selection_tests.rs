@@ -88,8 +88,8 @@ pub(crate) fn agrees(whole: &Value, part: &Value, open: &[String], selected: Opt
     let (mut whole, mut part) = (whole.clone(), part.clone());
     // (A live session beside a run from its file: only the session knows how far the strategies moved.)
     if whole.get("file_info").is_some() != part.get("file_info").is_some() {
-        super::quality::take_out(&mut whole);
-        super::quality::take_out(&mut part);
+        theta_runtime::quality::Quality::take_out(&mut whole);
+        theta_runtime::quality::Quality::take_out(&mut part);
     }
     let (whole, part) = (&whole, &part);
     let w = Whole::of(whole);
@@ -279,7 +279,7 @@ fn names_that_reach_no_decision_are_reported() {
 fn lazy_load_equals_load() {
     // (An .hrcz does not say how good the hand is: loaded whole it is measured, read lazily it is not.)
     let numbers = |mut answer: Value| {
-        super::quality::take_out(&mut answer);
+        theta_runtime::quality::Quality::take_out(&mut answer);
         if let Some(content) = answer["export"]["content"].as_str() {
             answer["export"]["content"] = json!(content.lines().filter(|l| !l.starts_with("# quality")).collect::<Vec<_>>());
         }
