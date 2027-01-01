@@ -14,5 +14,6 @@ Options:
       --no-tune            Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --slider             With --fill: as HRC's slider, whole hand classes added to or removed from the given range
       --ranking <RANKING>  With --fill: a JSON array of 169 values (null for none) to rank by instead of HRC's sklansky.range
+      --replace            Replace the files the command writes where there are some; without it an export asks first
   -h, --help               Print help
 --- stderr

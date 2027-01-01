@@ -205,6 +205,8 @@ pub struct GpuRun {
     note: Option<String>,
     /// How many iterations the next command gets: it follows the card's speed from step to step.
     commands: CommandSize,
+    /// Iterations of this run so far.
+    iterations: u32,
     /// Why a step failed (`crate::gpu_fault`): the rows are half updated, every later call returns this.
     failed: Option<Error>,
 }
@@ -367,7 +369,7 @@ pub fn need(run: &crate::gpu_need::Run, game: u64, limit: Option<u64>) -> Option
 impl GpuRun {
     /// A run that has not iterated yet, on the kernel `inner`.
     fn on(inner: Inner, note: Option<String>) -> GpuRun {
-        GpuRun { inner, note, commands: CommandSize::by_time(), failed: None }
+        GpuRun { inner, note, commands: CommandSize::by_time(), iterations: 0, failed: None }
     }
 
     /// The run with its commands cut another way (tests: no cut changes a bit).
@@ -593,7 +595,11 @@ impl GpuRun {
     /// (`Game::restart_solve`).
     pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         self.usable()?;
-        let done = self.commands.run(count, |n| each!(&mut self.inner, s => s.iterate(n)));
+        let done = self.commands.run(count, |n| {
+            self.iterations += n;
+            crate::gpu_fault::step_ends_with(self.iterations);
+            each!(&mut self.inner, s => s.iterate(n))
+        });
         self.failed = done.as_ref().err().cloned();
         done
     }

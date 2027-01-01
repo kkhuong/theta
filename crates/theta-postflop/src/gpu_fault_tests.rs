@@ -169,6 +169,21 @@ fn a_long_step_is_several_commands() {
     }
 }
 
+/// A run sizes its commands by time: the first has one iteration, so a step of two is two commands.
+#[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn a_runs_first_command_is_one_iteration() {
+    for kernel in kernels_here() {
+        let mut g = game(RIVER, Storage::F32);
+        let mut run = crate::gpu_kernel::GpuRun::start_kernel(&mut g, kernel).unwrap();
+        inject(Some((1, Fault::Error)));
+        let done = run.iterate(2);
+        assert_eq!(inject(None), None, "{}: both iterations in one command", kernel.name());
+        assert!(done.is_err(), "{}: its error is lost", kernel.name());
+    }
+}
+
 /// Commands are sized by the clock, so two runs of one solve are cut differently: every cut gives the same bits.
 #[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
 #[test]

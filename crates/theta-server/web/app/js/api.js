@@ -38,6 +38,35 @@ async function request(path, init) {
   return body;
 }
 
+/** Asks the person whether a file is replaced, in these words; the page's dialog (ui.js). @type {(question: string) => Promise<boolean>} */
+let mayReplace = async () => false;
+/** @param {(question: string) => Promise<boolean>} ask */
+export const askBeforeReplacing = (ask) => { mayReplace = ask; };
+
+/** `args` with `overwrite` beside the argument `field` names ("save", "export.file"). @template Args @param {Args} args @param {string | null} field @returns {Args} */
+function withOverwrite(args, field) {
+  const inside = (field ?? '').split('.').slice(0, -1);
+  /** @type {(value: any, path: string[]) => any} (any: arguments of whatever operation) */
+  const put = (value, [name, ...rest]) => (name === undefined ? { ...value, overwrite: true } : { ...value, [name]: put(value[name], rest) });
+  return put(args, inside);
+}
+
+/**
+ * Does what may write over a file. Where one is there the server refuses before it starts; the person is asked once, and on a yes it is done again with
+ * leave to replace it. On a no nothing was done: a Problem that is a note (isStop).
+ * @template Args, Answer
+ * @param {Args} args @param {(args: Args) => Promise<Answer>} send @returns {Promise<Answer>}
+ */
+export async function askingToReplace(args, send) {
+  try {
+    return await send(args);
+  } catch (e) {
+    if (!(e instanceof Problem) || e.code !== 'file_there') throw e;
+    if (!await mayReplace(`${e.plain} Replace it?`)) throw new Problem('Not saved: the file that was there stays as it was.', { code: 'stopped' });
+    return send(withOverwrite(args, e.field));
+  }
+}
+
 /** @type {(value: unknown) => RequestInit} */
 const json = (value) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
 
@@ -64,7 +93,7 @@ export async function schemaOf(name) {
  * @returns {Promise<{ result: Answers[Name], text: string }>}
  */
 export function call(name, args, { signal } = {}) {
-  return request('api/' + encodeURIComponent(name), { ...json(withStopRule(name, args, ruleNow())), signal }).then((body) => { written(body.result); inView(name, args, body.result); return body; });
+  return askingToReplace(args, (asked) => request('api/' + encodeURIComponent(name), { ...json(withStopRule(name, asked, ruleNow())), signal })).then((body) => { written(body.result); inView(name, args, body.result); return body; });
 }
 
 /**
@@ -121,13 +150,13 @@ export const live = {
   steps: (id, body) => request(`api/live/${id}/steps`, json(body)),
   /** { result, text, state, revision, iterations, progress } of the hand as it is, also during a run. `view`: arguments of load.
    *  @type {(id: string, view: object) => Promise<LiveResult>} */
-  result: (id, view) => request(`api/live/${id}/result`, json(view)),
+  result: (id, view) => askingToReplace(view, (asked) => request(`api/live/${id}/result`, json(asked))),
   /** Monte Carlo: a run with load's arguments; with wait the answer has load's `result`.
    *  @type {(id: string, body: object) => Promise<LiveStatus & Partial<LiveResult>>} */
   run: (id, body) => request(`api/live/${id}/run`, json(body)),
-  /** Monte Carlo: writes the hand ({ path, viewer }; nothing: the working file).
-   *  @type {(id: string, body?: { path?: string, viewer?: boolean }) => Promise<LiveStatus & { path: string }>} */
-  save: (id, body = {}) => request(`api/live/${id}/save`, json(body)),
+  /** Monte Carlo: writes the hand ({ path, viewer, precision, overwrite }; nothing: the working file).
+   *  @type {(id: string, body?: { path?: string, viewer?: boolean, precision?: string, overwrite?: boolean }) => Promise<LiveStatus & { path: string }>} */
+  save: (id, body = {}) => askingToReplace(body, (asked) => request(`api/live/${id}/save`, json(asked))),
   /** @param {string} id */
   cancel: (id) => request(`api/live/${id}/cancel`, { method: 'POST' }),
   /** @param {string} id */
@@ -171,9 +200,9 @@ export const fs = {
   /** Puts a File, Blob or string into the server's work directory under `name`; resolves to {path, size}.
    *  @type {(name: string, content: BodyInit) => Promise<WrittenFile>} */
   upload: (name, content) => request('api/fs/upload?' + query({ name }), { method: 'POST', body: content }),
-  /** Writes a file at `path`. Rejects with status 409 if it exists and `overwrite` is not set.
-   *  @type {(path: string, content: BodyInit, overwrite?: boolean) => Promise<WrittenFile>} */
-  write: (path, content, overwrite = false) => request('api/fs/upload?' + query({ path, overwrite }), { method: 'POST', body: content }),
+  /** Writes a file at `path`; where one is there the person is asked first.
+   *  @type {(path: string, content: BodyInit) => Promise<WrittenFile>} */
+  write: (path, content) => askingToReplace({ path }, (asked) => request('api/fs/upload?' + query(asked), { method: 'POST', body: content })),
   /** @type {(path: string) => Promise<{ path: string }>} */
   mkdir: (path) => request('api/fs/mkdir', json({ path })),
   /** Deletes a file of the work directory; never rejects. @param {string} path */

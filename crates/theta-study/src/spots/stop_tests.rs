@@ -66,9 +66,9 @@ fn an_answer_says_why_its_solve_stopped() {
     assert_eq!(says(json!({"accuracy": 1e9, "time_limit": hour}), quiet), (some("target"), 10, true, false));
     assert_eq!(says(json!({"accuracy": 0, "max_iterations": 25, "time_limit": hour}), quiet), (some("iterations"), 25, false, false));
     assert_eq!(says(json!({"accuracy": 0, "max_iterations": 0, "time_limit": hour}), quiet), (some("iterations"), 0, false, false));
-    assert_eq!(says(json!({"accuracy": 0, "time_limit": 1e-6}), quiet), (some("time"), 10, false, false), "one stretch is always done");
+    assert_eq!(says(json!({"accuracy": 0, "time_limit": 1e-6}), quiet), (some("time"), 1, false, false), "one iteration is always done");
     // Both at once: the check the clock forces meets the target.
-    assert_eq!(says(json!({"accuracy": 1e9, "time_limit": 1e-6}), quiet), (some("target"), 10, true, false));
+    assert_eq!(says(json!({"accuracy": 1e9, "time_limit": 1e-6}), quiet), (some("target"), 1, true, false));
     let cancel_at_20: fn(&Value, &AtomicBool) = |m, c| if m["iterations"].as_u64() == Some(20) { c.store(true, Ordering::Relaxed) };
     assert_eq!(says(json!({"accuracy": 0, "time_limit": hour}), cancel_at_20), (some("cancelled"), 20, false, true));
     // Settled: early, under its floor; and not yet, with the target met at every check: the limit stops it.
@@ -133,7 +133,7 @@ fn a_solve_that_has_arrived_goes_no_further_than_its_first_look() {
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 #[test]
 fn a_gpu_that_fails_leaves_nothing_in_the_answer() {
-    use theta_postflop::gpu_fault::{inject, Fault::*};
+    use theta_postflop::gpu_fault::{inject, inject_when, Fault::*, When, When::*};
     if !gpu_ready() {
         eprintln!("no GPU: skipped");
         return;
@@ -144,26 +144,27 @@ fn a_gpu_that_fails_leaves_nothing_in_the_answer() {
             a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             a
         };
-        let failing = |skip: u32, fault, device: &str| {
-            inject(Some((skip, fault)));
+        let failing = |when: When, fault, device: &str| {
+            inject_when(Some((when, fault)));
             let r = with_device_warnings(|| solve(&args(device)));
-            assert_eq!(inject(None), None, "never reached: {fault:?} after {skip}");
+            assert_eq!(inject(None), None, "never reached: {fault:?} {when:?}");
             r.map(|o| o.json)
         };
         let cpu = answer(&args("cpu"), quiet);
         assert_eq!(answer(&args("gpu"), quiet)["run"]["device"], "gpu");
-        for (skip, fault) in [(0, Error), (0, Silent), (2, LateError), (2, Silent), (3, Error), (1, CopyBack)] {
-            let r = failing(skip, fault, "gpu").unwrap_or_else(|e| panic!("{fault:?} after {skip}: {e}"));
+        let (start, midway, last) = (AfterSteps(0), InIteration(20), InIteration(40));
+        for (when, fault) in [(start, Error), (start, Silent), (midway, LateError), (midway, Silent), (last, Error), (AfterSteps(1), CopyBack)] {
+            let r = failing(when, fault, "gpu").unwrap_or_else(|e| panic!("{fault:?} {when:?}: {e}"));
             let run = &r["run"];
-            assert_eq!((&run["device"], run["iterations"].as_u64(), &run["gpu_failure"]["device"]), (&json!("cpu"), Some(40), &json!("gpu")), "{fault:?} after {skip}: {run}");
+            assert_eq!((&run["device"], run["iterations"].as_u64(), &run["gpu_failure"]["device"]), (&json!("cpu"), Some(40), &json!("gpu")), "{fault:?} {when:?}: {run}");
             for k in ["game_value", "exploitability", "best_response", "gain", "iterations"] {
-                assert_eq!(r[k], cpu[k], "{fault:?} after {skip}: {k}");
+                assert_eq!(r[k], cpu[k], "{fault:?} {when:?}: {k}");
             }
             assert_eq!(run["checks"], cpu["run"]["checks"]);
-            assert!(r["warnings"].to_string().contains("the GPU failed during the solve"), "{fault:?} after {skip}: the user is not warned: {run}");
+            assert!(r["warnings"].to_string().contains("the GPU failed during the solve"), "{fault:?} {when:?}: the user is not warned: {run}");
             close(&json!({"handle": r["handle"]})).unwrap();
         }
-        assert!(failing(1, Silent, "gpu_only").unwrap_err().contains("the GPU failed during the solve"));
+        assert!(failing(AfterSteps(1), Silent, "gpu_only").unwrap_err().contains("the GPU failed during the solve"));
     }
 }
 

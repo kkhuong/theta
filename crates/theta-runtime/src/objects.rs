@@ -27,7 +27,7 @@ fn needed<E: Error>(v: &Value) -> E {
 const NEEDED: &str = "an object with names is needed";
 
 /// What is said of `v` where an object belongs.
-pub(crate) fn refusal(v: &Value) -> String {
+pub fn refusal(v: &Value) -> String {
     let text: String = v.to_string().chars().take(60).collect();
     format!("{NEEDED}, not {text}")
 }

@@ -235,6 +235,11 @@ pub fn rake() -> Fault {
     .field("rake")
 }
 
+pub fn rake_and_prizes() -> Error {
+    const WHY: &str = "Rake is for cash games; a tournament with prizes has none.";
+    say(Code::Rake, WHY, "Take the rake out, or choose chip EV.").field("rake").error(WHY)
+}
+
 // ---------------------------------------------------------------- tournaments
 
 /// `field`: "equity.payouts", or "payouts" where an operation takes them bare.
@@ -600,6 +605,19 @@ pub fn bad_request() -> Fault {
     say(Code::BadRequest, "Theta could not use one of the values it was sent.", "Check the fields for a blank or a word where a number belongs. If they are all right, this is a bug: the details say where.")
 }
 
+/// A file that would be written over without a word.
+pub fn file_there(path: &str) -> Fault {
+    say(Code::FileThere, format!("{} exists already.", name_of(path)), "Choose another name, or say that it is to be replaced.")
+}
+
+/// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code).
+pub fn value(name: &str, what: &str) -> Fault {
+    let plain = |text: &str| text.replace('_', " ");
+    let (name, what) = (plain(name), plain(what.split(", not ").next().unwrap_or(what)));
+    let name = name.chars().take(1).flat_map(char::to_uppercase).chain(name.chars().skip(1)).collect::<String>();
+    say(Code::Value, format!("{name} {what}."), "Change it and try again.")
+}
+
 pub fn broke_down() -> Fault {
     say(Code::BrokeDown, "The solve went wrong and its strategy cannot be trusted, so none is shown.", "Solve it again; if it happens again, change a bet size or a range a little, and report it with the details.")
 }
@@ -682,6 +700,8 @@ mod tests {
             stopped(),
             bad_request(),
             broke_down(),
+            file_there("b.theta"),
+            value("max_iterations", "must be at least 0, not -1"),
             internal(),
         ];
         for f in all {

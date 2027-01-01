@@ -504,8 +504,6 @@ pub fn sample(
         }
     }
     let (mut value, text) = render(&sampler);
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     Ok(Output { json: value, text })
 }

@@ -927,7 +927,7 @@ pub fn report_schema() -> Value {
                               "properties": {"model": {"type": ["string", "object"], "description": "A model name or profile."},
                                              "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
-                                             "trust": {"type": "number", "minimum": 0, "maximum": 1},
+                                             "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "How far the model is believed: 0 not at all, 1 fully."},
                                              "fit": {"type": "string", "enum": ["folds", "ev", "scale"], "default": "folds", "description": "As postflop_play_as_model's."},
                                              "dir": {"type": "string"}}},
             "lead_raise": {"type": "string", "default": REPORT_LEAD_RAISE, "description": "IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. \"\": the spot's tree as given."},
@@ -1024,6 +1024,14 @@ pub fn report_plan(args: &Value) -> Result<(Value, usize), String> {
     let a: ReportArgs = crate::parse(args)?;
     let spot = report_spot(&a)?;
     Ok((json!({"spot": spot, "why": a.why}), flop_list(&a)?.len()))
+}
+
+/// The first flop of a report as `postflop_solve` is asked for it.
+pub fn first_spot(args: &Value) -> Result<Value, theta_runtime::error::Error> {
+    let a: ReportArgs = crate::parse(args)?;
+    let mut spot = report_spot(&a)?;
+    spot["board"] = json!(flop_list(&a)?[0].0);
+    Ok(spot)
 }
 
 /// Puts a named bet menu ("standard", "gtow"; "spot" leaves the spot as it is) into a report's spot: its bets, cap and
@@ -1277,7 +1285,8 @@ fn make(args: &Value) -> Result<Made, String> {
             Ok(d) => d,
             Err(e) => {
                 let _ = crate::spots::close(&json!({"handle": handle}));
-                return Err(theta_runtime::fault::within(flop, &e));
+                // Stopped before this flop had a strategy: the report is of the flops before it.
+                return if cancel.load(Ordering::Relaxed) { Ok(None) } else { Err(theta_runtime::fault::within(flop, &e)) };
             }
         };
         if done.run.cancelled || cancel.load(Ordering::Relaxed) {

@@ -214,7 +214,7 @@ fn load_args(args: Option<&Value>) -> Result<LoadArgs, String> {
         return Err("path: the hand is the session's".into());
     }
     object.insert("path".into(), json!("live"));
-    let a: LoadArgs = crate::parse(&Value::Object(object))?;
+    let a: LoadArgs = crate::parse(&*crate::door::enter("load", &Value::Object(object))?)?;
     if a.raw || a.node.is_some() {
         return Err("raw and node read a file: not for a live session".into());
     }
@@ -315,11 +315,15 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
     #[serde(deny_unknown_fields)]
     struct SaveArgs {
         path: Option<String>,
+        overwrite: Option<bool>,
         viewer: Option<bool>,
         precision: Option<theta_runtime::stored::Precision>,
     }
-    let said: Option<SaveArgs> = theta_runtime::words::part(args).map_err(|e| Error::Rejected(format!("save takes path, viewer and precision: {e}")))?;
-    let SaveArgs { path, viewer, precision } = said.unwrap_or_default();
+    let said: Option<SaveArgs> = theta_runtime::words::part(args).map_err(|e| Error::Rejected(format!("save takes path, overwrite, viewer and precision: {e}")))?;
+    let SaveArgs { path, overwrite, viewer, precision } = said.unwrap_or_default();
+    if let Some(path) = &path {
+        crate::door::ask_to_save(path, overwrite == Some(true)).map_err(|e| Error::Rejected(e.into()))?;
+    }
     let (viewer, strategy16) = (viewer.unwrap_or(false), precision == Some(theta_runtime::stored::Precision::Strategy16));
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_none() {

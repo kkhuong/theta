@@ -6,6 +6,8 @@
 //!   one path never share a temporary file.
 //! - [`copy_whole`] / [`write_over`]: the same over a file a person chose, which may be a link, a device, or in a folder that takes no
 //!   new file. The older file stays whole when the disk is full, so for a moment both need room.
+//! - [`change`]: a file that is read, changed and written back (a list of ranges, structures, favourites, the report queue): one change at a time,
+//!   whichever program makes it, so that none is lost.
 //! - [`replace`]: a rename over a file that may be there. Windows refuses it while another program (a virus scanner,
 //!   the search indexer, a cloud drive, a spreadsheet) has either file open without sharing it; most let go within
 //!   moments, so it is tried again for [`PATIENCE`] there.
@@ -14,6 +16,7 @@
 //!
 //! `scripts/check-windows.sh` finds `fs::rename` elsewhere (theta-update uses no theta crate).
 
+use crate::error::Error;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,6 +56,13 @@ pub fn beside_unreadable(file: &Path) -> PathBuf {
     (1..).map(|n| file.with_extension(format!("unreadable-{n}.json"))).find(|p| !p.exists()).expect("a free name")
 }
 
+/// Keeps what a file of Theta's own holds and Theta cannot read, before the file is written anew; where it is kept ([`beside_unreadable`]).
+pub fn put_aside(file: &Path, held: &[u8]) -> std::io::Result<PathBuf> {
+    let aside = beside_unreadable(file);
+    write_whole(&aside, held)?;
+    Ok(aside)
+}
+
 /// Renames `from` to `to`, replacing `to`. A folder at `to` fails at once: no wait makes a file replace it.
 pub fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
     patiently(
@@ -74,6 +84,11 @@ pub fn temporary_beside(path: &Path) -> PathBuf {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
+    named_beside(path, &end)
+}
+
+/// `path` with `end` after its name, which is cut where the whole would be too long for one.
+fn named_beside(path: &Path, end: &str) -> PathBuf {
     if let Some(name) = path.file_name().map(|n| n.to_string_lossy()) {
         let room = LONGEST_NAME - end.len();
         if name.len() > room {
@@ -281,6 +296,47 @@ fn linked(path: &Path) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
+/// How the person at a program says that it may write over a file: what a refusal tells them to do.
+#[derive(Clone, Copy, PartialEq)]
+pub enum WayToReplace {
+    /// An argument of the call.
+    Argument,
+    /// The command line's flag.
+    Flag,
+}
+
+impl WayToReplace {
+    fn words(self) -> &'static str {
+        match self {
+            WayToReplace::Argument => "\"overwrite\": true",
+            WayToReplace::Flag => "--replace",
+        }
+    }
+}
+
+static WAY_TO_REPLACE: std::sync::OnceLock<WayToReplace> = std::sync::OnceLock::new();
+
+/// Said once, where a program starts; without it refusals name the [`WayToReplace::Argument`].
+pub fn refusals_name(way: WayToReplace) {
+    let _ = WAY_TO_REPLACE.set(way);
+}
+
+/// Refuses to write over a file without a word. (An empty one has nothing to lose, and what is no file, `/dev/stdout`, is none to replace.)
+/// `field`: the argument that names the file.
+pub fn ask_before(path: &Path, overwrite: bool, field: &str) -> Result<(), Error> {
+    let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0);
+    if there && !overwrite {
+        return Err(crate::fault::said::file_there(&path.to_string_lossy()).field(field).error(format!("{} exists already; give {} to replace it", path.display(), WAY_TO_REPLACE.get().unwrap_or(&WayToReplace::Argument).words())));
+    }
+    Ok(())
+}
+
+/// A path that begins with `~/`, as a shell would read it: in the home folder. (None: it does not, or there is no home.)
+pub fn in_home(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("~/")?;
+    Some(crate::cache::home()?.join(rest).to_string_lossy().into_owned())
+}
+
 /// Whether a save may go to `path` now: its folder is there and takes a new file, no folder has its name, and a file that is there is not
 /// marked read-only (a rename would replace it all the same). Asked before a long solve that ends in a save, and of a cached answer's copy.
 pub fn check_writable(path: &Path) -> std::io::Result<()> {
@@ -313,6 +369,88 @@ pub fn save_with<E>(path: &Path, io: impl Fn(std::io::Error) -> E, write: impl F
 /// Writes `path` whole ([`write_whole_with`], not durable).
 pub fn write_whole(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
     write_whole_with(path, false, |e| e, |out| out.write_all(bytes.as_ref()))
+}
+
+// ---------- a file that is read, changed and written back ----------
+
+/// A turn at a file: nobody else has one at the same file while it lives, in this program or another of this machine, whoever runs it. (The system's own
+/// lock on a file beside it, gone with the program that held it; the file itself is not touched.)
+pub struct Turn {
+    /// None once it is given back.
+    lock: Option<std::fs::File>,
+    beside: Option<PathBuf>,
+}
+
+impl Turn {
+    /// Waits for a turn at `path`.
+    pub fn at(path: &Path) -> std::io::Result<Turn> {
+        let file = linked(path).unwrap_or_else(|| path.to_path_buf());
+        let beside = named_beside(&file, ".turn");
+        loop {
+            let made = std::fs::File::options().read(true).write(true).create(true).truncate(false).open(&beside);
+            // (Another user's turn can be waited for, not written.)
+            if made.is_err() && !file.parent().is_some_and(|folder| folder == Path::new("") || folder.is_dir()) {
+                // No folder, so no file to take turns at; whoever writes it says so.
+                return Ok(Turn { lock: None, beside: None });
+            }
+            let lock = match made.or_else(|e| std::fs::File::open(&beside).map_err(|_| e)) {
+                Ok(lock) => lock,
+                Err(e) => {
+                    // A folder that takes no new file: nothing takes the file's own place there either ([`over`]), so the turn is at the file itself.
+                    let lock = std::fs::File::open(&file).map_err(|_| e)?;
+                    lock.lock()?;
+                    return Ok(Turn { lock: Some(lock), beside: None });
+                }
+            };
+            lock.lock()?;
+            if is_at(&lock, &beside) {
+                return Ok(Turn { lock: Some(lock), beside: Some(beside) });
+            }
+            // Whoever had the turn before took the file away: the next ones wait at a new one.
+        }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // (Windows has no way to ask whether an open file is still the one of that name, so there it stays.)
+        if let Some(beside) = self.beside.take().filter(|_| cfg!(unix)) {
+            let _ = std::fs::remove_file(beside);
+        }
+        self.lock = None;
+    }
+}
+
+/// Whether the open `file` is the one at `path` now.
+#[cfg(unix)]
+fn is_at(file: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let of = |m: std::io::Result<std::fs::Metadata>| m.ok().map(|m| (m.dev(), m.ino()));
+    let open = of(file.metadata());
+    open.is_some() && open == of(std::fs::metadata(path))
+}
+
+#[cfg(not(unix))]
+fn is_at(_: &std::fs::File, _: &Path) -> bool {
+    true
+}
+
+/// Reads `path` (None: it is not there), has `edit` say what it holds from now on, and writes that whole; None: it stays as it is. Nobody else changes it
+/// meanwhile ([`Turn`]), so two changes at once are both in it. `edit` refuses a file it does not know, and nothing is written then. It must not change
+/// the same file again itself.
+pub fn change<R, E: From<Error>>(path: &Path, edit: impl FnOnce(Option<&[u8]>) -> Result<(Option<Vec<u8>>, R), E>) -> Result<R, E> {
+    let said = |e: std::io::Error| Error::from(e).context(path.display());
+    let _turn = Turn::at(path).map_err(said)?;
+    let old = match std::fs::read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(said(e).into()),
+    };
+    let (new, out) = edit(old.as_deref())?;
+    if let Some(new) = new {
+        write_over(path, new).map_err(said)?;
+    }
+    Ok(out)
 }
 
 // ---------- a copy of what this call wrote ----------
@@ -532,25 +670,50 @@ mod tests {
         let d = TempDir::new("files-sticky");
         if let Some(to) = crate::environment::TEST_STICKY.get() {
             write_over(&to, "new").unwrap();
+            // Two lists of this user's own, beside one a turn of the other user's that a killed program left.
+            for list in ["left", "fresh"] {
+                change(&to.with_file_name(list), |old| Ok::<_, Error>((Some([old.unwrap_or_default(), b"one"].concat()), ()))).unwrap();
+            }
             return;
         }
         let to = d.join("theirs");
         std::fs::write(&to, "old").unwrap();
         let set = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
         set(&to, 0o666);
+        drop(Turn::at(&d.join("mine")).unwrap());
+        std::fs::write(d.join("left.turn"), "").unwrap();
+        set(&d.join("left.turn"), 0o644);
         set(&d, 0o1777);
         // The test program where that user can run it.
         let me = d.join("me");
         std::fs::copy(std::env::current_exe().unwrap(), &me).unwrap();
         set(&me, 0o755);
-        let run = std::process::Command::new(&me).args(["over_another_users_file", "--nocapture"]).current_dir(&*d).env("THETA_TEST_STICKY", &to).env("TMPDIR", &*d).uid(65534).gid(65534).output();
+        let run = std::process::Command::new(&me).args(["over_another_users_file", "--nocapture"]).current_dir(&*d).env("THETA_TEST_STICKY", &to).env("TMPDIR", std::env::temp_dir()).uid(65534).gid(65534).output();
         // (Only root can run a program as someone else.)
         let Ok(run) = run else {
             eprintln!("not root: skipped");
             return;
         };
         assert!(run.status.success(), "{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
-        assert_eq!(std::fs::read_to_string(&to).unwrap(), "new");
+        for (file, now) in [("theirs", "new"), ("left", "one"), ("fresh", "one")] {
+            assert_eq!(std::fs::read_to_string(d.join(file)).unwrap(), now);
+        }
+        assert_eq!(names(&d), ["fresh", "left", "left.turn", "me", "theirs"], "a turn is taken away with its holder");
+    }
+
+    /// Many changes at once are all in the file, though each takes its turn's file away.
+    #[test]
+    fn every_change_has_its_turn() {
+        let d = TempDir::new("files-turns");
+        let list = d.join("list");
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| (0..50).for_each(|_| change(&list, |old| Ok::<_, Error>((Some([old.unwrap_or_default(), b"x"].concat()), ()))).unwrap()));
+            }
+        });
+        assert_eq!(std::fs::read(&list).unwrap().len(), 400);
+        #[cfg(unix)]
+        assert_eq!(names(&d), ["list"]);
     }
 
     fn names(dir: &Path) -> Vec<String> {

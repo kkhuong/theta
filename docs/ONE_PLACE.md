@@ -48,7 +48,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - rules of the game as switches: `theta-runtime/src/rules.rs: TDA_RAISES`
 - side pots, uncalled bets, who busts whom: `theta-preflop/src/betting.rs: end_states_of`; multiway after the flop: `theta-postflop/src/multiway/payoff.rs: PayoffModel`. Also in: history/writer.rs pots
 - an odd chip of a split pot: `theta-cards/src/pots.rs: chop`
-- rake: `theta-preflop/src/betting.rs: Rake`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
+- rake: `theta-preflop/src/betting.rs: Rake`; of a postflop call, and never with prizes: `theta-study/src/spots/resolved.rs: rake_of`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
 - ICM: `theta-payout/src/equity.rs: icm, icm_with_busted, icm_many`; a table in a field of any size: `theta-payout/src/mtt_de.rs: equities_many, equities_with_busted`
 - bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders and a pasted lobby: `theta-payout/src/ladder.rs: standard, parse_lobby`
 - bubble factor and risk premium: `theta-preflop/src/bubble.rs: bubble_factors`
@@ -75,10 +75,19 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
+- a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
+- bet sizes after the flop as they are typed: `theta-study/src/spots.rs: size_tokens, sizes_schema`, `spots/runout.rs: sizes_of`
+- writing over a file: refused by `theta-runtime/src/files.rs: ask_before`, the app's question `js/api.js: askingToReplace`, a Save dialog's own `js/files.js: saidToReplace`
+- that an operation was told to stop, in its answer: `theta-runtime/src/control.rs: mark_stopped, was_stopped`
+- a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`
+- a file that is read, changed and written back (a list, a queue), one at a time over all programs: `theta-runtime/src/files.rs: change, Turn`; a person's list of ranges or structures: `theta-library/src/own_file.rs: change`
+- writing over a file is asked for: `theta-runtime/src/files.rs: ask_before`; which operations write one: `theta-api/src/door/files.rs: FILES`
 - a temporary folder: `theta-runtime/src/tempdir.rs: TempDir`; the cache's folder, the person's home: `theta-runtime/src/cache.rs: cache_dir, subdir, home`
 - a solve's `.theta`: `theta-postflop/src/save.rs`, `theta-postflop/src/multiway/save.rs`, `theta-save/src/native.rs`; its words: `theta-runtime/src/file_notes.rs`; read strictly: `theta-runtime/src/words.rs: read, part`
 - what a spot is built from: `theta-study/src/spots/resolved.rs: Inputs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
-- progress and Cancel: `theta-runtime/src/control.rs: under, current`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
+- what an argument may be (kind, range, words, null, `~/`): `theta-api/src/door.rs: enter`, from the schema; ranges and units by a field's name: `theta-api/src/door/numbers.rs: NUMBERS`
+- what works in this program: `theta-runtime/src/running.rs: Work, State`; the list: `theta-api/src/control.rs: list`
+- progress and Cancel: `theta-runtime/src/control.rs: under, current, cancelled, Pace`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
 - threads and memory of a solve: `theta-runtime/src/resources.rs: threads, threads_for, resolve_threads`; which device: `theta-runtime/src/device.rs: decide`
 - how large the next part of a long job is, by how long the last one took: `theta-runtime/src/part_size.rs: next_size`; a GPU step cut into commands: `theta-postflop/src/gpu_commands.rs: CommandSize, in_commands`
 - environment variables: `theta-runtime/src/environment.rs: TABLE`
