@@ -77,7 +77,7 @@ struct Read {
 fn read(path: &str, own: Own) -> Result<Read, String> {
     let here = |e: String| format!("{path}: {e}");
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
-    let index = theta_postflop::save::Index::read(&mut file).map_err(here)?;
+    let index = theta_postflop::save::Index::read(&mut file).map_err(String::from).map_err(here)?;
     let (mut contents, notes) = Contents::read(index.settings(), &index.meta, path)?;
     let (Some(inputs), Some(mut typed)) = (contents.kept.inputs.clone(), contents.kept.typed.take()) else {
         return Err(said::file_unreadable(path).text(format!("{path}: the file does not say what its spot is built from (settings.inputs, settings.spot)")));
@@ -145,7 +145,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
         spot.file_notes.push(why);
     }
     spot.file_notes.extend(notes);
-    spot.file_notes.extend(index.remarks.as_ref().err().cloned());
+    spot.file_notes.extend(index.remarks.as_ref().err().map(|e| e.to_string()));
     spot.file_notes.extend(theta_runtime::file_notes::newer_writer(&index.meta));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;

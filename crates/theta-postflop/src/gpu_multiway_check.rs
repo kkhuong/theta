@@ -9,6 +9,7 @@
 //!   frequencies within 2 points, or else principle 8's iterative-solver contract (a 10x reference solve and a band of
 //!   last-bit-perturbed CPU runs); a second GPU run gives the same bits.
 
+use theta_runtime::error::Error;
 use crate::cards::parse_board;
 use crate::gpu_multiway_plan::{self as plan, Plan3};
 use crate::gpu_multiway_pays::Pays;
@@ -232,7 +233,7 @@ pub(crate) fn bunching_spots() -> [(&'static str, Spot, usize); 3] {
 /// Bunching on the 3-way kernels: every terminal of a river, a turn and an isomorphic turn within `tol` of the CPU's
 /// `bunching::eval`, then the solves; after two iterations each is at least a hundred times nearer to the CPU's than
 /// the CPU's without bunching is (a kernel that ignored the weights would fail). `solver` puts a game on the GPU.
-pub(crate) fn check_bunching(eval: &mut dyn FnMut(&Game) -> Box<dyn TermEval>, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
+pub(crate) fn check_bunching(eval: &mut dyn FnMut(&Game) -> Box<dyn TermEval>, solve: &dyn Fn(&mut Game, u32) -> Result<(), Error>) {
     const EARLY: u32 = 2;
     for (name, spot, k) in bunching_spots() {
         let g = bunched(&spot, k);
@@ -375,7 +376,7 @@ pub(crate) struct Gap3 {
 
 /// `iters` iterations of `make()` on the CPU and with `solve` (the backend), compared (see the module comment); `low`:
 /// both in the low-memory last iterate. Also runs `solve` twice and requires the same bits.
-pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: bool, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>, bar_pct: f64) -> Gap3 {
+pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: bool, solve: &dyn Fn(&mut Game, u32) -> Result<(), Error>, bar_pct: f64) -> Gap3 {
     let prep = |g: &mut Game| {
         if low {
             g.set_last_iterate();
@@ -460,7 +461,7 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
 /// The zero-reach river of `multiway::solver::zero_reach_tests` (decisions of a traverser below lines some opponent
 /// no longer reaches, results/multiway_zero_reach_2026-12-23) on the backend against the CPU: `check_solve` at 100
 /// iterations, after making sure the CPU solve reaches such decisions.
-pub(crate) fn check_zero_reach(name: &str, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) -> Gap3 {
+pub(crate) fn check_zero_reach(name: &str, solve: &dyn Fn(&mut Game, u32) -> Result<(), Error>) -> Gap3 {
     use crate::multiway::solver::zero_reach_tests::{dead_own_decisions, river};
     let mut g = river();
     for _ in 0..100 {
@@ -598,7 +599,7 @@ fn locked_rows_hold(name: &str, g: &Game) -> usize {
 /// ICM, bounties, bunching, 16-bit storage, the low-memory last iterate, and a lock put on after a solve. After a few
 /// iterations (before two right solves can part, results/bunching_default_2026-12-24) the GPU is within 0.002 % of the pot
 /// of the CPU in every EV and gain (and three times what rounding of that size does to the CPU's own solve of the locked game), and at least a hundred times nearer than the CPU is without the lock.
-pub(crate) fn check_locks(solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
+pub(crate) fn check_locks(solve: &dyn Fn(&mut Game, u32) -> Result<(), Error>) {
     use crate::gpu_multiway_pays as pays;
     const EARLY: u32 = 3;
     let all = |_: usize| true;
@@ -870,7 +871,7 @@ pub(crate) fn check_timed_unlocks(start: &dyn Fn(&Game) -> Box<dyn plan::Solver3
     let mut g = river_growing().game(false);
     let mut s = start(&g);
     lock_game(&mut g, LockAt::First, &half, false);
-    assert!(s.relock(&g).unwrap_err().contains("started again"));
+    assert!(s.relock(&g).unwrap_err().to_string().contains("started again"));
 }
 
 /// A device that ignores the nodelocks, or holds them for all hands but one, or holds another number, is an error at the next
@@ -904,11 +905,11 @@ pub(crate) fn check_ignored_locks(make: &dyn Fn(&Game, Plan3) -> Box<dyn plan::S
         if what.starts_with("best response") {
             assert_eq!(steps, None, "{what}, iterations");
         } else {
-            assert!(steps.as_deref().is_some_and(|e| e.contains("nodelocks")), "{what}, iterations: {steps:?}");
+            assert!(steps.as_ref().is_some_and(|e| e.to_string().contains("nodelocks")), "{what}, iterations: {steps:?}");
         }
         // (The values put every player's locks on at once, `hold_all`.)
         if what != "never put on" {
-            assert!(values.as_deref().is_some_and(|e| e.contains("nodelocks")), "{what}, values: {values:?}");
+            assert!(values.as_ref().is_some_and(|e| e.to_string().contains("nodelocks")), "{what}, values: {values:?}");
         }
     }
 }
@@ -972,7 +973,7 @@ pub(crate) fn check_device_twins(name: &str, p: &Plan3, ssum: &[f32]) {
 /// `twin_tol` in probability, and no further apart than the CPU's own reduced solve leaves them plus `twin_tol`), and
 /// the reduced solve's EVs and gains agree with the backend's and the CPU's full-tree solves within `bar_pct` of the pot (in low memory:
 /// both of the backend's solves with the CPU's full tree within the CPU's own band under last-bit moves).
-pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>, twin_tol: f64, bar_pct: f64) {
+pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool, solve: &dyn Fn(&mut Game, u32) -> Result<(), Error>, twin_tol: f64, bar_pct: f64) {
     let run = |mut g: Game, on_backend: bool| {
         if low {
             g.set_last_iterate();
@@ -1436,7 +1437,7 @@ mod metal {
 /// The double-float canary (any backend: `sum` adds the slice in one GPU thread with the shared double-float header
 /// and returns (hi, lo)): 1 + 1000 x 2^-30 needs more than f32's 24 bits; the low word must carry it and the pair
 /// must be exact. Fails under fast math.
-pub(crate) fn check_df_canary(sum: impl Fn(&[f32]) -> Result<(f32, f32), String>) {
+pub(crate) fn check_df_canary(sum: impl Fn(&[f32]) -> Result<(f32, f32), Error>) {
     let tiny = (-30f32).exp2();
     let mut xs = vec![1.0f32];
     xs.extend(std::iter::repeat_n(tiny, 1000));

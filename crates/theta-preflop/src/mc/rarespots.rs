@@ -8,6 +8,7 @@
 use super::branch::Stop;
 use super::{McSolver, NodeKind, Rng};
 use crate::rare::{line_reach, Mark, McLines, RarePass, AIMED_DEALS, SOLVED_VISITS};
+use theta_runtime::error::Error;
 
 /// Deals between two looks at who watches ([`Aim::between`]).
 const CHUNK: u64 = 25_000;
@@ -37,21 +38,21 @@ pub struct Aimed {
 impl McSolver {
     /// The decisions marked as not solved yet on the way to decision `to`, itself included, from the top down. An error for a
     /// calculation without decisions before the flop.
-    pub fn unsolved_spots(&self, to: usize) -> Result<Vec<usize>, String> {
+    pub fn unsolved_spots(&self, to: usize) -> Result<Vec<usize>, Error> {
         let line: Vec<usize> = self.line_to(to).into_iter().map(|(at, _)| at).chain([to]).collect();
         self.unsolved_among(line)
     }
 
     /// Every decision marked as not solved yet, the fewest actions into the hand first: so each one comes after those above it, and what
     /// is reached the least is what a stop leaves.
-    pub fn all_unsolved_spots(&self) -> Result<Vec<usize>, String> {
+    pub fn all_unsolved_spots(&self) -> Result<Vec<usize>, Error> {
         let mut spots = self.unsolved_among((0..self.nodes.len()).collect())?;
         spots.sort_by_key(|&at| self.nodes[at].path.len());
         Ok(spots)
     }
 
     /// Those of the decisions `among` that are marked as not solved yet, in their order.
-    fn unsolved_among(&self, among: Vec<usize>) -> Result<Vec<usize>, String> {
+    fn unsolved_among(&self, among: Vec<usize>) -> Result<Vec<usize>, Error> {
         let lines = McLines::new(self).ok_or("rare spots are decisions before the flop: this calculation starts after it")?;
         let players = self.setup.players();
         let unsolved = |&at: &usize| {
@@ -68,7 +69,7 @@ impl McSolver {
     }
 
     /// The pass: [`Self::aim_at`] every decision marked as not solved yet. The hand and its file keep that it ran ([`McSolver::rare_pass`]).
-    pub fn finish_rare_spots(&mut self, aim: &mut Aim) -> Result<Aimed, String> {
+    pub fn finish_rare_spots(&mut self, aim: &mut Aim) -> Result<Aimed, Error> {
         let spots = self.all_unsolved_spots()?;
         let done = self.aim_at(&spots, aim);
         let [finished, refused, left] = [done.finished.len(), done.refused.len(), done.left.len()];

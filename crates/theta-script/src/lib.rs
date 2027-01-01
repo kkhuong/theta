@@ -49,6 +49,8 @@
 //! - HRC evaluates the script once per builder thread; here there is one
 //!   context. Scripts should not keep state between calls in either.
 
+use theta_runtime::error::{Context as _, Error};
+use theta_runtime::err;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -118,18 +120,19 @@ pub struct Script {
     setup: RefCell<Option<Rc<HandSetup>>>,
 }
 
-fn js_error(e: rquickjs::Error) -> String {
-    format!("script engine: {e}")
+#[track_caller]
+fn js_error(e: rquickjs::Error) -> Error {
+    Error::from_cause(e).context("script engine")
 }
 
 impl Script {
     /// Evaluates a script. Fails on a syntax error or if its top level throws.
-    pub fn load(source: &str) -> Result<Self, String> {
+    pub fn load(source: &str) -> Result<Self, Error> {
         Self::load_with(source, Limits::default())
     }
 
     /// As [`Self::load`], with other limits.
-    pub fn load_with(source: &str, limits: Limits) -> Result<Self, String> {
+    pub fn load_with(source: &str, limits: Limits) -> Result<Self, Error> {
         let runtime = Runtime::new().map_err(js_error)?;
         runtime.set_memory_limit(limits.memory);
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
@@ -138,7 +141,7 @@ impl Script {
             watched.get().is_some_and(|end| Instant::now() > end)
         })));
         let context = Context::full(&runtime).map_err(js_error)?;
-        let helpers = context.with(|ctx| -> Result<_, String> {
+        let helpers = context.with(|ctx| -> Result<_, Error> {
             let host = Object::new(ctx.clone()).map_err(js_error)?;
             host.set(
                 "pow",
@@ -188,8 +191,8 @@ impl Script {
     fn guarded<T>(
         &self,
         what: &str,
-        body: impl for<'js> FnOnce(&Ctx<'js>, &Object<'js>) -> Result<T, String>,
-    ) -> Result<T, String> {
+        body: impl for<'js> FnOnce(&Ctx<'js>, &Object<'js>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let end = Instant::now() + self.limits.call_time;
         self.deadline.set(Some(end));
         let result = self.context.with(|ctx| {
@@ -197,14 +200,14 @@ impl Script {
             body(&ctx, &helpers)
         });
         self.deadline.set(None);
-        result.map_err(|message| {
+        result.map_err(|e| {
             if Instant::now() > end {
-                format!(
+                err!(
                     "{what}: stopped after {} seconds",
                     self.limits.call_time.as_secs_f64()
                 )
             } else {
-                format!("{what}: {message}")
+                e.context(what)
             }
         })
     }
@@ -216,8 +219,8 @@ impl Script {
         name: &str,
         pos: &Position,
         optional: bool,
-        convert: impl for<'js> FnOnce(&Object<'js>, Value<'js>) -> Result<T, String>,
-    ) -> Result<Option<T>, String> {
+        convert: impl for<'js> FnOnce(&Object<'js>, Value<'js>) -> Result<T, Error>,
+    ) -> Result<Option<T>, Error> {
         let setup = {
             let mut slot = self.setup.borrow_mut();
             match &*slot {
@@ -239,7 +242,7 @@ impl Script {
                 };
             }
             let Some(function) = function.as_function() else {
-                return Err(format!(
+                return Err(err!(
                     "the script defines this name as a {}, not a function",
                     function.type_name()
                 ));
@@ -254,48 +257,48 @@ impl Script {
         })
     }
 
-    fn sizes(&self, name: &str, pos: &Position) -> Result<Vec<i64>, String> {
+    fn sizes(&self, name: &str, pos: &Position) -> Result<Vec<i64>, Error> {
         let sizes = self.call(name, pos, false, |helpers, value| {
             let normalise: Function = helpers.get("sizes").map_err(js_error)?;
-            let list: Array = normalise.call((value,)).map_err(|e| format!("cannot read the result: {e}"))?;
-            list.iter::<Value>().map(|item| units_of(&item.map_err(js_error)?, pos.setup.grain)).collect::<Result<Vec<i64>, String>>()
+            let list: Array = normalise.call((value,)).map_err(Error::from_cause).context("cannot read the result")?;
+            list.iter::<Value>().map(|item| units_of(&item.map_err(js_error)?, pos.setup.grain)).collect::<Result<Vec<i64>, Error>>()
         })?;
         Ok(sizes.unwrap_or_default())
     }
 
-    fn flag(&self, name: &str, pos: &Position, default: Option<bool>) -> Result<bool, String> {
+    fn flag(&self, name: &str, pos: &Position, default: Option<bool>) -> Result<bool, Error> {
         let flag = self.call(name, pos, default.is_some(), |helpers, value| {
             let unbox: Function = helpers.get("unbox").map_err(js_error)?;
             let value: Value = unbox.call((value,)).map_err(js_error)?;
             value
                 .as_bool()
-                .ok_or_else(|| format!("must return true or false, not {}", show(&value)))
+                .ok_or_else(|| err!("must return true or false, not {}", show(&value)))
         })?;
         Ok(flag.or(default).expect("a required function returned"))
     }
 
     /// `getSizingsPreflop(ctx)`: the raise sizes, as returned (not yet clamped or sorted).
-    pub fn sizings_preflop(&self, pos: &Position) -> Result<Vec<i64>, String> {
+    pub fn sizings_preflop(&self, pos: &Position) -> Result<Vec<i64>, Error> {
         self.sizes("getSizingsPreflop", pos)
     }
 
     /// `canFlatCallPreflop(ctx)`.
-    pub fn can_flat_preflop(&self, pos: &Position) -> Result<bool, String> {
+    pub fn can_flat_preflop(&self, pos: &Position) -> Result<bool, Error> {
         self.flag("canFlatCallPreflop", pos, None)
     }
 
     /// `getSizingsPostflop(ctx)`.
-    pub fn sizings_postflop(&self, pos: &Position) -> Result<Vec<i64>, String> {
+    pub fn sizings_postflop(&self, pos: &Position) -> Result<Vec<i64>, Error> {
         self.sizes("getSizingsPostflop", pos)
     }
 
     /// `canFlatCallPostflop(ctx)`; true if the script does not define it.
-    pub fn can_flat_postflop(&self, pos: &Position) -> Result<bool, String> {
+    pub fn can_flat_postflop(&self, pos: &Position) -> Result<bool, Error> {
         self.flag("canFlatCallPostflop", pos, Some(true))
     }
 
     /// `hasNextStreetBetting(ctx)`.
-    pub fn has_next_street(&self, pos: &Position) -> Result<bool, String> {
+    pub fn has_next_street(&self, pos: &Position) -> Result<bool, Error> {
         self.flag("hasNextStreetBetting", pos, None)
     }
 
@@ -303,7 +306,7 @@ impl Script {
     /// the script's context, calls it with the decision context of `pos`
     /// and returns the result as text (`String(result)`). For inspecting
     /// what a script sees, and for the tests of the context API.
-    pub fn eval_with_context(&self, pos: &Position, function: &str) -> Result<String, String> {
+    pub fn eval_with_context(&self, pos: &Position, function: &str) -> Result<String, Error> {
         let setup = Rc::new(pos.setup.clone());
         let snapshot = Rc::new(Snapshot::new(&setup, pos));
         self.guarded("eval", |ctx, helpers| {
@@ -331,9 +334,9 @@ impl Script {
 }
 
 /// The message of a JavaScript exception.
-fn describe<'js>(ctx: &Ctx<'js>, helpers: &Object<'js>, error: rquickjs::Error) -> String {
+fn describe<'js>(ctx: &Ctx<'js>, helpers: &Object<'js>, error: rquickjs::Error) -> Error {
     if !matches!(error, rquickjs::Error::Exception) {
-        return error.to_string();
+        return Error::from_cause(error);
     }
     let thrown = ctx.catch();
     let text = helpers
@@ -342,7 +345,7 @@ fn describe<'js>(ctx: &Ctx<'js>, helpers: &Object<'js>, error: rquickjs::Error) 
         .unwrap_or_else(|_| "exception".into());
     // A failed conversion inside `describe` leaves its own exception behind.
     let _ = ctx.catch();
-    text
+    Error::new(text)
 }
 
 fn show(value: &Value) -> String {
@@ -360,20 +363,20 @@ fn show(value: &Value) -> String {
 
 /// A size a script returned, in the hand's units: a whole number of hundredths, as HRC has it; in a hand counted finer, the
 /// nearest unit to any number of them.
-fn units_of(value: &Value, grain: Grain) -> Result<i64, String> {
+fn units_of(value: &Value, grain: Grain) -> Result<i64, Error> {
     if grain == Grain::ONE {
         return to_long(value);
     }
     match value.as_number() {
         Some(x) if x.is_finite() && x.abs() < 1e15 => Ok((x * grain.times() as f64).round() as i64),
-        _ => Err(format!("a size must be a number, not {}", show(value))),
+        _ => Err(err!("a size must be a number, not {}", show(value))),
     }
 }
 
 /// `Value.asLong()`: a number without a fraction that fits (so not -0, NaN
 /// or 1e19), or a BigInt.
-fn to_long(value: &Value) -> Result<i64, String> {
-    let refuse = || format!("a size must be a whole number, not {}", show(value));
+fn to_long(value: &Value) -> Result<i64, Error> {
+    let refuse = || err!("a size must be a whole number, not {}", show(value));
     if let Some(i) = value.as_int() {
         return Ok(i as i64);
     }
@@ -594,12 +597,12 @@ fn dispatch<'js>(
 pub struct ScriptRules {
     preflop: Option<Rc<Script>>,
     postflop: Option<Rc<Script>>,
-    error: RefCell<Option<String>>,
+    error: RefCell<Option<Error>>,
 }
 
 impl ScriptRules {
     /// One script that supplies both rule sets, as a script loaded in HRC does.
-    pub fn new(source: &str) -> Result<Rc<Self>, String> {
+    pub fn new(source: &str) -> Result<Rc<Self>, Error> {
         let script = Rc::new(Script::load(source)?);
         Ok(Rc::new(ScriptRules {
             preflop: Some(Rc::clone(&script)),
@@ -611,7 +614,7 @@ impl ScriptRules {
     /// One script per rule set, as HRC combines its own. Without a preflop
     /// script the tree is push or fold; without a postflop script there is
     /// no betting after the flop.
-    pub fn split(preflop: Option<&str>, postflop: Option<&str>) -> Result<Rc<Self>, String> {
+    pub fn split(preflop: Option<&str>, postflop: Option<&str>) -> Result<Rc<Self>, Error> {
         let load = |source: Option<&str>| source.map(|s| Script::load(s).map(Rc::new)).transpose();
         Ok(Rc::new(ScriptRules {
             preflop: load(preflop)?,
@@ -639,9 +642,9 @@ impl ScriptRules {
     /// The first error of a script call since the rules were made, if any.
     /// Call it after building a tree: a tree built with an error is not the
     /// script's tree.
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         match &*self.error.borrow() {
-            Some(message) => Err(format!("tree script: {message}")),
+            Some(e) => Err(e.clone().context("tree script")),
             None => Ok(()),
         }
     }
@@ -649,7 +652,7 @@ impl ScriptRules {
     fn ask<T: Default>(
         &self,
         script: &Option<Rc<Script>>,
-        call: impl FnOnce(&Script) -> Result<T, String>,
+        call: impl FnOnce(&Script) -> Result<T, Error>,
     ) -> T {
         let Some(script) = script else {
             return T::default();
@@ -657,8 +660,8 @@ impl ScriptRules {
         if self.error.borrow().is_some() {
             return T::default();
         }
-        call(script).unwrap_or_else(|message| {
-            *self.error.borrow_mut() = Some(message);
+        call(script).unwrap_or_else(|e| {
+            *self.error.borrow_mut() = Some(e);
             T::default()
         })
     }
@@ -693,7 +696,7 @@ pub fn decisions(
     max_active: usize,
     rules: &Rc<ScriptRules>,
     limit: usize,
-) -> Result<(Vec<String>, usize), String> {
+) -> Result<(Vec<String>, usize), Error> {
     let tree = custom::decisions(
         setup,
         max_active,
@@ -702,5 +705,5 @@ pub fn decisions(
         limit,
     );
     rules.check()?;
-    tree
+    Ok(tree?)
 }

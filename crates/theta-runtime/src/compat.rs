@@ -24,6 +24,7 @@
 //! if setup.compat.is_hrc() { /* HRC's behaviour, as before */ } else { /* the fix */ }
 //! ```
 
+use crate::error::Error;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Which behaviour to follow where HRC has a bug.
@@ -68,7 +69,7 @@ impl crate::choice::Choice for Compat {
         Compat::name(self)
     }
 
-    fn unknown(_: &str) -> String {
+    fn unknown(_: &str) -> Error {
         "fixed, or hrc: HRC's own bugs reproduced".into()
     }
 }

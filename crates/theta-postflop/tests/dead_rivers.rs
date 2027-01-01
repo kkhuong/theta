@@ -282,7 +282,7 @@ fn dead_rivers_native_save_round_trip() {
     let e = save::install(&mut built("Ks7s2s4d", false), &mut file)
         .map(|_| ())
         .expect_err("an unmerged game took a merged file");
-    assert!(e.contains("dead-card rivers on"), "{e}");
+    assert!(e.to_string().contains("dead-card rivers on"), "{e}");
     // A save without the merge: named too, and a merged game refuses it.
     let off = built("Ks7s2s4d", false);
     let mut file = std::io::Cursor::new(Vec::new());
@@ -297,7 +297,7 @@ fn dead_rivers_native_save_round_trip() {
     let e = save::install(&mut built("Ks7s2s4d", true), &mut file)
         .map(|_| ())
         .expect_err("a merged game took an unmerged file");
-    assert!(e.contains("dead-card rivers off"), "{e}");
+    assert!(e.to_string().contains("dead-card rivers off"), "{e}");
 }
 
 /// The bunching effect weights each terminal by the folded players' chance of holding none of its cards, so two dead

@@ -4,6 +4,8 @@
 //! arguments, so that theta-preflop does not depend on this crate; theta-api passes this to
 //! theta-preflop as its flop solver (refactor phase 2; it was theta-realize's `solve_flops`).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::inputs::{Rake, Spot};
 use crate::range::Range;
 use crate::solver::{BuildOptions, Target};
@@ -57,7 +59,7 @@ pub(crate) fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
 }
 
 /// The spot every solve here is, with `bets` or (None) checked down, for the solves and for what they are estimated to take. In hundredths of a big blind.
-pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&FlopBets>, ranges: [Range; 2], rake: Option<FlopRake>) -> Result<Spot, String> {
+pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&FlopBets>, ranges: [Range; 2], rake: Option<FlopRake>) -> Result<Spot, Error> {
     let (menus, cap) = bets.map_or((Default::default(), 0), |b| (sizes(b), b.cap));
     let mut tree = crate::inputs::plain(crate::cards::parse_board(board)?, pot, eff_stack, menus, cap, 0.01);
     tree.caps.min_bet = bets.and_then(|b| b.min_bet);
@@ -82,7 +84,7 @@ pub fn solve_flop_evs(
     ranges: [&[f32]; 2],
     target: impl Into<Target>,
     max_iterations: u32,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, None, None, FlopDevice::Cpu)
 }
 
@@ -99,17 +101,17 @@ pub struct FlopIcm {
 impl FlopIcm {
     /// What winning the pot is worth over losing it, per player ($). An error on stacks or payouts that are not numbers, or
     /// no payouts.
-    pub fn swing(&self, pot: f64) -> Result<[f64; 2], String> {
+    pub fn swing(&self, pot: f64) -> Result<[f64; 2], Error> {
         Ok(self.worth(pot)?.map(|w| w.swing))
     }
 
-    fn worth(&self, pot: f64) -> Result<[PotWorth; 2], String> {
-        theta_payout::mtt_de::pot_worth(&self.payouts, self.behind, pot, &self.others)
+    fn worth(&self, pot: f64) -> Result<[PotWorth; 2], Error> {
+        Ok(theta_payout::mtt_de::pot_worth(&self.payouts, self.behind, pot, &self.others)?)
     }
 
     /// What the pot is worth to each player; refused where that is practically nothing ([`MIN_POT_WORTH`] of the largest
     /// difference between two places' prizes).
-    fn worth_checked(&self, pot: f64) -> Result<[PotWorth; 2], String> {
+    fn worth_checked(&self, pot: f64) -> Result<[PotWorth; 2], Error> {
         let worth = self.worth(pot)?;
         let prizes = (0..2 + self.others.len()).map(|k| self.payouts.get(k).copied().unwrap_or(0.0));
         let (low, high) = prizes.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)));
@@ -133,15 +135,15 @@ impl FlopIcm {
 pub const MIN_POT_WORTH: f64 = 1e-12;
 
 /// An error, for a poker player, where winning the pot adds less than [`MIN_POT_WORTH`] of `stake` to player `p`.
-fn pot_worth_something(p: usize, pot: f64, swing: f64, stake: f64, of_what: &str) -> Result<(), String> {
+fn pot_worth_something(p: usize, pot: f64, swing: f64, stake: f64, of_what: &str) -> Result<(), Error> {
     if swing >= MIN_POT_WORTH * stake.abs() && swing > 0.0 {
         return Ok(());
     }
     let who = ["out of position", "in position"][p];
     if !swing.is_finite() || swing < -MIN_POT_WORTH * stake.abs() {
-        return Err(format!("winning this pot of {pot} does not gain the player {who} any prize money (it changes by {swing:e}): check the payouts and the stacks"));
+        return Err(err!("winning this pot of {pot} does not gain the player {who} any prize money (it changes by {swing:e}): check the payouts and the stacks"));
     }
-    Err(format!(
+    Err(err!(
         "winning this pot of {pot} is worth practically nothing in prize money to the player {who} (less than a trillionth of {of_what}): \
          the prize is as good as decided whatever happens in the hand, so there is no tournament strategy to solve. Solve the spot for chips, or check the payouts and the stacks"
     ))
@@ -165,10 +167,10 @@ pub struct FlopCurve {
 
 impl FlopCurve {
     /// Checks the shape: at least two points, ascending, finite, one value per point.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Error> {
         let n = self.stacks.len();
         if n < 2 || self.values.iter().any(|v| v.len() != n) {
-            return Err(format!("a value curve needs at least two points and one value per point per player ({n} points)"));
+            return Err(err!("a value curve needs at least two points and one value per point per player ({n} points)"));
         }
         if self.stacks.windows(2).any(|w| !(w[1] > w[0])) || self.stacks.iter().chain(self.values.iter().flatten()).any(|x| !x.is_finite()) {
             return Err("a value curve's stacks must ascend and every number be finite".into());
@@ -216,7 +218,7 @@ pub fn solve_flop_evs_curve(
     target: impl Into<Target>,
     max_iterations: u32,
     curve: &FlopCurve,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     let curve = curve_checked(curve, pot, eff_stack)?;
     solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Curve(&curve)), None, FlopDevice::Cpu)
 }
@@ -259,13 +261,13 @@ pub fn solve_flop_evs_icm_traced(
     max_iterations: u32,
     icm: &FlopIcm,
     trace: &mut FlopTrace,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Icm(icm)), Some(trace), FlopDevice::Cpu)
 }
 
 /// The curve [`solve_flop_evs_curve`] solves with: validated, stacks a rounding below the effective stack lifted to it,
 /// every player's swing positive.
-fn curve_checked(curve: &FlopCurve, pot: f64, eff_stack: f64) -> Result<FlopCurve, String> {
+fn curve_checked(curve: &FlopCurve, pot: f64, eff_stack: f64) -> Result<FlopCurve, Error> {
     curve.validate()?;
     // Stacks read off a chip grid can sit a rounding below the effective stack.
     let mut curve = curve.clone();
@@ -287,7 +289,7 @@ enum Payoff<'a> {
 }
 
 impl Payoff<'_> {
-    fn set(&self, game: &mut Game) -> Result<(), String> {
+    fn set(&self, game: &mut Game) -> Result<(), Error> {
         match *self {
             Payoff::Icm(i) => game.set_icm(i.behind, &i.others, &i.payouts),
             Payoff::Curve(c) => {
@@ -299,7 +301,7 @@ impl Payoff<'_> {
     }
     /// What the pot is worth to each player; an error where a label could not be read in its units (a curve was checked by
     /// `curve_checked`).
-    fn worth(&self, pot: f64) -> Result<[PotWorth; 2], String> {
+    fn worth(&self, pot: f64) -> Result<[PotWorth; 2], Error> {
         match *self {
             Payoff::Icm(i) => i.worth_checked(pot),
             Payoff::Curve(c) => {
@@ -326,7 +328,7 @@ pub fn solve_flop_evs_icm(
     target: impl Into<Target>,
     max_iterations: u32,
     icm: &FlopIcm,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, Some(Payoff::Icm(icm)), None, FlopDevice::Cpu)
 }
 
@@ -374,7 +376,7 @@ pub fn solve_flop_evs_on(
     target: impl Into<Target>,
     max_iterations: u32,
     payoff: FlopPayoff,
-) -> Result<FlopSolved, String> {
+) -> Result<FlopSolved, Error> {
     let target = target.into();
     let curve;
     let p = match payoff {
@@ -387,10 +389,10 @@ pub fn solve_flop_evs_on(
     };
     let solve = |device| {
         let evs = solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target, max_iterations, p, None, device)?;
-        Ok::<_, String>(FlopSolved { evs, device, gpu_refused: None })
+        Ok::<_, Error>(FlopSolved { evs, device, gpu_refused: None })
     };
     match solve(device) {
-        Err(why) if device == FlopDevice::Gpu => Ok(FlopSolved { gpu_refused: Some(why), ..solve(FlopDevice::Cpu)? }),
+        Err(why) if device == FlopDevice::Gpu => Ok(FlopSolved { gpu_refused: Some(why.to_string()), ..solve(FlopDevice::Cpu)? }),
         done => done,
     }
 }
@@ -412,22 +414,22 @@ type FlopGpu = crate::gpu_kernel::GpuRun;
 enum FlopGpu {}
 
 /// Whether [`FlopDevice::Gpu`] can run here (a GPU kernel built and its device found), else why not.
-pub fn flop_gpu_ready() -> Result<(), String> {
+pub fn flop_gpu_ready() -> Result<(), Error> {
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     return match crate::gpu_kernel::GpuRun::unavailable_reason() {
         None => Ok(()),
-        Some(why) => Err(why),
+        Some(why) => Err(Error::new(why)),
     };
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
     Err("this theta was built without a GPU kernel (feature gpu on macOS, or gpu-cubecl)".into())
 }
 
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-fn flop_gpu_start(game: &mut Game) -> Result<FlopGpu, String> {
+fn flop_gpu_start(game: &mut Game) -> Result<FlopGpu, Error> {
     crate::gpu_kernel::GpuRun::start(game)
 }
 #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-fn flop_gpu_start(_: &mut Game) -> Result<FlopGpu, String> {
+fn flop_gpu_start(_: &mut Game) -> Result<FlopGpu, Error> {
     Err("this theta was built without a GPU kernel (feature gpu on macOS, or gpu-cubecl)".into())
 }
 
@@ -443,12 +445,12 @@ fn flop_gpu_sums(gpu: &FlopGpu) -> &'static str {
 
 /// `count` iterations on the GPU, then the strategy sums (and the iteration count) into the game for its readers.
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-fn flop_gpu_iterate(gpu: &mut FlopGpu, game: &mut Game, count: u32) -> Result<(), String> {
+fn flop_gpu_iterate(gpu: &mut FlopGpu, game: &mut Game, count: u32) -> Result<(), Error> {
     gpu.iterate(count)?;
     gpu.sync_strategy_sums(game)
 }
 #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-fn flop_gpu_iterate(gpu: &mut FlopGpu, _: &mut Game, _: u32) -> Result<(), String> {
+fn flop_gpu_iterate(gpu: &mut FlopGpu, _: &mut Game, _: u32) -> Result<(), Error> {
     match *gpu {}
 }
 
@@ -464,7 +466,7 @@ fn solve_flop_evs_with(
     icm: Option<Payoff>,
     trace: Option<&mut FlopTrace>,
     device: FlopDevice,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target, max_iterations, icm, trace, device, None)
 }
 
@@ -488,7 +490,7 @@ pub fn solve_flop_evs_raked(
     target: impl Into<Target>,
     max_iterations: u32,
     rake: FlopRake,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target.into(), max_iterations, None, None, FlopDevice::Cpu, Some(rake))
 }
 
@@ -505,7 +507,7 @@ fn solve_flop_evs_raked_with(
     trace: Option<&mut FlopTrace>,
     device: FlopDevice,
     rake: Option<FlopRake>,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     if rake.is_some() && (icm.is_some() || device != FlopDevice::Cpu) {
         return Err("a raked flop is solved for chips on the CPU".into());
     }
@@ -540,7 +542,7 @@ fn solve_flop_evs_raked_with(
 #[allow(clippy::too_many_arguments)]
 fn solve_built(
     mut game: Game,
-    checkdown: &dyn Fn() -> Result<Game, String>,
+    checkdown: &dyn Fn() -> Result<Game, Error>,
     worth: Option<[PotWorth; 2]>,
     pot: f64,
     target: Target,
@@ -549,7 +551,7 @@ fn solve_built(
     mut clock: Clock,
     device: FlopDevice,
     kept: Option<&mut Kept>,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopEvs, Error> {
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = worth.map_or(1.0, |w| (w[0].swing + w[1].swing) / 2.0 / pot);
     if let Some(t) = trace.as_deref_mut() {
@@ -567,7 +569,7 @@ fn solve_built(
         evs.iter().map(|x| (x - lose) * k).collect()
     };
     // The check-down game's EVs. First when snapshots are wanted (each snapshot needs them).
-    let checked_down = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], Game), String> {
+    let checked_down = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], Game), Error> {
         let mut check = checkdown()?;
         check.set_fast_isomorphism(true);
         let down = [0, 1].map(|p| in_chips(&check, p, &check.hand_evs_from_zero(p)));
@@ -627,7 +629,7 @@ fn solve_built(
         // label: the solve is refused with the reason (a GPU solve then runs on the CPU, `solve_flop_evs_on`).
         if !held.is_finite() {
             let on = if gpu.is_some() { "GPU" } else { "CPU" };
-            return Err(format!("the {on} flop solve's exploitability at iteration {} is not a number ({held})", game.iteration));
+            return Err(err!("the {on} flop solve's exploitability at iteration {} is not a number ({held})", game.iteration));
         }
         if let Some((down, _)) = &early {
             let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_from_zero(p)));
@@ -830,19 +832,19 @@ mod tests {
         for n in [3usize, 9, 42] {
             let icm = FlopIcm { behind: [20.0, 30.0], others: vec![9.0; n - 2], payouts: vec![1.0; n] };
             let e = solve_flop_evs_icm("Kh7d2c", 6.0, 20.0, &bets(), [&ranges, &ranges], 1.0, 20, &icm).unwrap_err();
-            assert!(e.contains("pays the same"), "{n}: {e}");
+            assert!(e.to_string().contains("pays the same"), "{n}: {e}");
         }
         // As good as safe: 3 players for 2 seats, stacks a billion times the third's.
         let icm = FlopIcm { behind: [2e9, 3e9], others: vec![5.0], payouts: vec![1.0; 2] };
         let e = solve_flop_evs_icm("Kh7d2c", 6.0, 20.0, &bets(), [&ranges, &ranges], 1.0, 20, &icm).unwrap_err();
-        assert!(e.contains("practically nothing"), "{e}");
+        assert!(e.to_string().contains("practically nothing"), "{e}");
         let bad = FlopIcm { behind: [20.0, 30.0], others: vec![f64::NAN; 40], payouts: vec![1.0] };
         assert!(bad.swing(6.0).is_err() && FlopIcm { payouts: vec![], ..icm }.swing(6.0).is_err());
         // A curve: flat, falling, and moving in the last digits of its values only.
         for (gain, why) in [(0.0, "practically nothing"), (-0.01, "does not gain"), (1e-15, "practically nothing")] {
             let curve = FlopCurve { behind: [20.0, 30.0], stacks: vec![0.0, 20.0, 26.0, 46.0], values: [0, 1].map(|p| [0.0f64, 1.0, 2.0, 3.0].map(|k| 1.0 + gain * if p == 0 { k } else { 3.0 - k }).to_vec()) };
             let e = solve_flop_evs_curve("Kh7d2c", 6.0, 20.0, &bets(), [&ranges, &ranges], 1.0, 20, &curve).unwrap_err();
-            assert!(e.contains(why), "{gain}: {e}");
+            assert!(e.to_string().contains(why), "{gain}: {e}");
         }
     }
 
@@ -1012,7 +1014,7 @@ mod tests {
         let solve = |device| solve_flop_evs_on(device, "Ks 7d 2c", 10.0, 20.0, &bets(), [&r[0].0, &r[1].0], 0.0, 60, FlopPayoff::Chips);
         POISON_CHECK.with(|n| n.set(true));
         let why = solve(FlopDevice::Cpu).expect_err("refused");
-        assert!(why.contains("not a number"), "{why}");
+        assert!(why.to_string().contains("not a number"), "{why}");
         let cpu = solve(FlopDevice::Cpu).unwrap();
         assert!(cpu.evs.exploitability.is_finite());
         if flop_gpu_ready().is_ok() {

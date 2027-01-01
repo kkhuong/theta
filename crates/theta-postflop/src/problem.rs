@@ -6,6 +6,7 @@
 //! where they are, so the same table set again counts as another problem: a caller then solves anew, which is right,
 //! only slower).
 
+use theta_runtime::error::Error;
 use super::symmetry::in_frame;
 use super::{twin_child, Frame, Game, Tables};
 use crate::tree::{ActionNode, ChanceNode, Node, NodeExtra, NodeLock};
@@ -99,7 +100,7 @@ impl Game {
     /// attachments stay as they were. Each side may be the full tree or a reduced one (suit isomorphism, dead-card
     /// rivers merged). An attachment builds the cards it tells apart, so this side is first built out as far as `from`
     /// is; then every decision here takes what the decision standing for it there has, in its own hands.
-    pub fn attach_from(&mut self, from: &Game) -> Result<(), String> {
+    pub fn attach_from(&mut self, from: &Game) -> Result<(), Error> {
         let mask = |g: &Game| crate::cards::mask_of(&g.cfg.board);
         if self.t.hands != from.t.hands || mask(self) != mask(from) {
             return Err("the two spots have different ranges or boards".into());

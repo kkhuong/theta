@@ -423,7 +423,7 @@ pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityM
     }
     let solver = slot.as_mut().unwrap();
     let measure = |solver: &Solver| -> Result<f64, String> {
-        theta_runtime::gains::worst_gain(&(0..k).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?)
+        theta_runtime::gains::worst_gain(&(0..k).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?).map_err(String::from)
     };
     // Warm starts are often already within tolerance: measure first, then iterate in doubling
     // chunks (an exploitability costs about an iteration per player).

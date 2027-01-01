@@ -18,6 +18,8 @@ pub mod flop;
 pub mod hh;
 pub mod preflop;
 /// Hand grading (theta-preflop `grade`, shared with theta-study's My Hands).
+use theta_runtime::error::{invalid_arguments, Context, Error};
+use theta_runtime::err;
 pub use theta_preflop::grade as review;
 pub mod rules;
 pub mod session;
@@ -30,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use session::{Session, Settings, HUMAN, THETA};
 use theta_runtime::gains::Rule;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use theta_runtime::registry::{self, Limits, Registry};
 
 /// What a Play call returns: the JSON for programs and a rendering for people.
@@ -40,10 +42,10 @@ pub struct Output {
     pub text: String,
 }
 
-fn sessions_dir() -> Result<std::path::PathBuf, String> {
+fn sessions_dir() -> Result<std::path::PathBuf, Error> {
     preflop::dir()
         .map(|d| d.join("sessions"))
-        .ok_or_else(|| "no directory for sessions (set THETA_PLAY_DIR)".into())
+        .ok_or_else(|| Error::new("no directory for sessions (set THETA_PLAY_DIR)"))
 }
 
 fn valid_id(id: &str) -> bool {
@@ -54,21 +56,20 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-fn load(id: &str) -> Result<Session, String> {
+fn load(id: &str) -> Result<Session, Error> {
     if !valid_id(id) {
         return Err("invalid session id".into());
     }
     let f = sessions_dir()?.join(format!("{id}.json"));
-    let b = std::fs::read(&f).map_err(|_| theta_runtime::fault::said::match_gone().text(format!("no session \"{id}\"")))?;
-    serde_json::from_slice(&b).map_err(|e| format!("session \"{id}\" cannot be read: {e}"))
+    let b = std::fs::read(&f).map_err(|_| theta_runtime::fault::said::match_gone().error(format!("no session \"{id}\"")))?;
+    serde_json::from_slice(&b).context(format_args!("session \"{id}\" cannot be read"))
 }
 
-fn save(s: &Session) -> Result<(), String> {
+fn save(s: &Session) -> Result<(), Error> {
     let d = sessions_dir()?;
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&d)?;
     let f = d.join(format!("{}.json", s.id));
-    theta_runtime::files::write_whole(&f, serde_json::to_vec(s).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+    Ok(theta_runtime::files::write_whole(&f, serde_json::to_vec(s)?)?)
 }
 
 type Locks = Registry<String, Arc<Mutex<()>>>;
@@ -98,7 +99,7 @@ fn lock_for(id: &str) -> Arc<Mutex<()>> {
 }
 
 /// The arguments of a call as a struct; what is misspelled or of another kind is refused with its place.
-fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
+fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, Error> {
     theta_runtime::words::arguments(args)
 }
 
@@ -106,18 +107,18 @@ fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> 
 fn with_session(
     session: Option<String>,
     state: Option<Value>,
-    f: impl FnOnce(&mut Session) -> Result<(), String>,
-) -> Result<(Session, bool), String> {
+    f: impl FnOnce(&mut Session) -> Result<(), Error>,
+) -> Result<(Session, bool), Error> {
     if let Some(state) = state {
-        let mut s: Session = serde_json::from_value(state).map_err(|e| format!("invalid state: {e}"))?;
+        let mut s: Session = serde_json::from_value(state).context("invalid state")?;
         let l = lock_for(&s.id);
-        let _g = l.lock().unwrap();
+        let _g = l.lock().unwrap_or_else(PoisonError::into_inner);
         f(&mut s)?;
         return Ok((s, true));
     }
-    let id = &session.ok_or("invalid arguments: missing field `session` (a session id from play_new; or `state`, the whole session)")?;
+    let id = &session.ok_or_else(|| invalid_arguments("missing field `session` (a session id from play_new; or `state`, the whole session)"))?;
     let l = lock_for(id);
-    let _g = l.lock().unwrap();
+    let _g = l.lock().unwrap_or_else(PoisonError::into_inner);
     let mut s = load(id)?;
     f(&mut s)?;
     save(&s)?;
@@ -167,7 +168,7 @@ struct EndArgs {
     _threads: Option<usize>,
 }
 
-fn parse_move(s: &Session, args: &ActArgs) -> Result<Move, String> {
+fn parse_move(s: &Session, args: &ActArgs) -> Result<Move, Error> {
     let h = s.current.as_ref().ok_or("no hand in progress")?;
     let l = h
         .table
@@ -188,7 +189,7 @@ fn parse_move(s: &Session, args: &ActArgs) -> Result<Move, String> {
             to.ok_or("bet and raise need to (chips) or to_bb: the total for the street")?,
         ),
         _ => {
-            return Err(format!(
+            return Err(err!(
                 "unknown action \"{action}\": fold, check, call, bet, raise, allin or deal"
             ))
         }
@@ -751,7 +752,7 @@ struct NewArgs {
     _threads: Option<usize>,
 }
 
-pub fn play_new(args: &Value) -> Result<Output, String> {
+pub fn play_new(args: &Value) -> Result<Output, Error> {
     let mut a = args.as_object().cloned().unwrap_or_default();
     // (These are of the call; what is left are the settings, which refuse a name they don't know.)
     let mut own = serde_json::Map::new();
@@ -762,7 +763,7 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
     let stateless = stateless.unwrap_or(false);
     // A game is asked for explicitly: a stack (a cash-style session) or a tournament.
     if !a.contains_key("stack_bb") && !a.contains_key("tournament") {
-        return Err("invalid arguments: missing field `stack_bb` (big blinds, 10 to 200; or `tournament` for a match)".into());
+        return Err(invalid_arguments("missing field `stack_bb` (big blinds, 10 to 200; or `tournament` for a match)"));
     }
     // Its ante is asked for too, never assumed.
     let given = |k: &str| a.get(k).is_some_and(|v| !v.is_null());
@@ -790,7 +791,7 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
 }
 
 /// The human's move by a test policy.
-pub fn auto_move(s: &mut Session, policy: &str) -> Result<Move, String> {
+pub fn auto_move(s: &mut Session, policy: &str) -> Result<Move, Error> {
     let h = s.current.as_ref().ok_or("no hand")?;
     let t = h.table.clone();
     let l = t.legal().ok_or("hand over")?;
@@ -840,7 +841,7 @@ pub fn auto_move(s: &mut Session, policy: &str) -> Result<Move, String> {
     }
 }
 
-pub fn play_act(args: &Value) -> Result<Output, String> {
+pub fn play_act(args: &Value) -> Result<Output, Error> {
     let mut a: ActArgs = arguments(args)?;
     let (s, stateless) = with_session(a.session.take(), a.state.take(), |s| {
         if s.ended {
@@ -861,13 +862,13 @@ pub fn play_act(args: &Value) -> Result<Output, String> {
     Ok(answer(&s, stateless))
 }
 
-pub fn play_state(args: &Value) -> Result<Output, String> {
+pub fn play_state(args: &Value) -> Result<Output, Error> {
     let StateArgs { session, state, .. } = arguments(args)?;
     let (s, stateless) = with_session(session, state, |_| Ok(()))?;
     Ok(answer(&s, stateless))
 }
 
-pub fn play_review(args: &Value) -> Result<Output, String> {
+pub fn play_review(args: &Value) -> Result<Output, Error> {
     let ReviewArgs { session, state, hand, .. } = arguments(args)?;
     let (s, _) = with_session(session, state, |_| Ok(()))?;
     let all: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).collect();
@@ -875,7 +876,7 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
         let h = all
             .iter()
             .find(|h| h.number == n)
-            .ok_or(format!("no hand {n}"))?;
+            .ok_or_else(|| err!("no hand {n} in this session"))?;
         let r = h.result.as_ref();
         let v = json!({
             "session": s.id,
@@ -950,7 +951,7 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
 /// The tournament presets (`play_structures`): each preset's name, starting stack, level length and levels, with
 /// the blinds in the compact form and the stack in big blinds at each level, for a setup form to show before
 /// `play_new`.
-pub fn play_structures(_args: &Value) -> Result<Output, String> {
+pub fn play_structures(_args: &Value) -> Result<Output, Error> {
     let presets = ["turbo", "hyper", "live"].map(|id| (id, tournament::preset(id).expect("a preset")));
     let shown = presets.iter().map(|(id, p)| json!({
         "id": id, "name": p.name, "starting_stack": p.starting_stack, "level_minutes": p.level_minutes,
@@ -970,7 +971,7 @@ pub fn play_structures(_args: &Value) -> Result<Output, String> {
     })
 }
 
-pub fn play_end(args: &Value) -> Result<Output, String> {
+pub fn play_end(args: &Value) -> Result<Output, Error> {
     let EndArgs { session, state, delete, .. } = arguments(args)?;
     let (s, stateless) = with_session(session, state, |s| {
         s.ended = true;

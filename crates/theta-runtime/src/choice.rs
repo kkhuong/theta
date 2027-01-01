@@ -4,7 +4,8 @@
 //! An enum says its words once ([`Choice`]); its serde is [`take`] and [`write`]. "auto" is a value of what is asked ([`Asked`]) and of no enum a
 //! solver works by, so that it cannot get as far as one.
 
-use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
+use crate::error::Error;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::borrow::Cow;
 
 pub trait Choice: Copy + PartialEq + 'static {
@@ -17,7 +18,7 @@ pub trait Choice: Copy + PartialEq + 'static {
     fn name(self) -> &'static str;
 
     /// What is said of a `word` that is none of these; it lists those there are.
-    fn unknown(word: &str) -> String;
+    fn unknown(word: &str) -> Error;
 
     /// Every name, for menus and tests.
     fn names() -> Vec<&'static str> {
@@ -29,7 +30,7 @@ pub trait Choice: Copy + PartialEq + 'static {
         word.into()
     }
 
-    fn read(word: &str) -> Result<Self, String> {
+    fn read(word: &str) -> Result<Self, Error> {
         let w = Self::tidy(word);
         let named = Self::ALL.iter().copied().find(|c| c.name() == w);
         named.or_else(|| Self::ALSO.iter().find(|(also, _)| *also == w).map(|(_, c)| *c)).ok_or_else(|| Self::unknown(word))
@@ -38,7 +39,7 @@ pub trait Choice: Copy + PartialEq + 'static {
 
 /// `Deserialize` of a [`Choice`].
 pub fn take<'de, T: Choice, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
-    T::read(&String::deserialize(d)?).map_err(D::Error::custom)
+    T::read(&String::deserialize(d)?).map_err(crate::error::for_serde)
 }
 
 /// `Serialize` of a [`Choice`].
@@ -54,7 +55,7 @@ pub enum Asked<T> {
 }
 
 impl<T: Choice> Asked<T> {
-    pub fn read(word: &str) -> Result<Asked<T>, String> {
+    pub fn read(word: &str) -> Result<Asked<T>, Error> {
         if word == "auto" { Ok(Asked::Auto) } else { T::read(word).map(Asked::Named) }
     }
 
@@ -76,7 +77,7 @@ pub fn named<T>(asked: Option<Asked<T>>) -> Option<T> {
 
 impl<'de, T: Choice> Deserialize<'de> for Asked<T> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Asked::read(&String::deserialize(d)?).map_err(D::Error::custom)
+        Asked::read(&String::deserialize(d)?).map_err(crate::error::for_serde)
     }
 }
 
@@ -104,6 +105,6 @@ pub fn check_words<T: Choice + std::fmt::Debug + Serialize + serde::de::Deserial
         assert_eq!(serde_json::to_value(c).ok(), Some(c.name().into()), "{word}");
     }
     for word in ["", "autoo", "f33", "\u{1}"] {
-        assert_eq!(serde_json::from_value::<T>(word.into()).unwrap_err().to_string(), T::unknown(word));
+        assert_eq!(serde_json::from_value::<T>(word.into()).unwrap_err().to_string(), T::unknown(word).to_string());
     }
 }

@@ -6,6 +6,7 @@ use std::time::Instant;
 use theta_preflop::mc::rarespots::Aim;
 use theta_preflop::mc::McSolver;
 use theta_preflop::rare::{RarePass, AIMED_DEALS, SOLVED_VISITS};
+use theta_runtime::error::Error;
 
 #[derive(Deserialize, Clone)]
 #[serde(untagged, expecting = "rare_spots takes \"all\" or {\"node\": a decision}")]
@@ -65,7 +66,7 @@ struct Refused {
 }
 
 /// Refused before the first deal of the call: what `rare_spots` cannot do.
-pub(super) fn check(arg: Option<&RareSpotsArg>, compat: theta_preflop::betting::Compat) -> Result<(), String> {
+pub(super) fn check(arg: Option<&RareSpotsArg>, compat: theta_preflop::betting::Compat) -> Result<(), Error> {
     match arg.is_some() && compat.is_hrc() {
         true => Err("rare_spots: not in HRC mode, whose answers are HRC's".into()),
         false => Ok(()),
@@ -73,7 +74,7 @@ pub(super) fn check(arg: Option<&RareSpotsArg>, compat: theta_preflop::betting::
 }
 
 /// The run; its part of the answer, and whether it was stopped. None: the call asks for none.
-pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Done, bool)>, String> {
+pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Done, bool)>, Error> {
     let Some(arg) = &a.rare_spots else { return Ok(None) };
     let opened = match arg {
         RareSpotsArg::Every(Every::All) => None,
@@ -137,7 +138,7 @@ mod tests {
     #[test]
     fn hrc_mode_refuses_it() {
         let arg = RareSpotsArg::Every(Every::All);
-        assert!(check(Some(&arg), Compat::Hrc).unwrap_err().contains("not in HRC mode"));
+        assert!(check(Some(&arg), Compat::Hrc).unwrap_err().to_string().contains("not in HRC mode"));
         assert_eq!((check(Some(&arg), Compat::Fixed), check(None, Compat::Hrc)), (Ok(()), Ok(())));
     }
 }

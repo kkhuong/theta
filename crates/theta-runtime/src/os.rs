@@ -517,7 +517,7 @@ pub type StopHandler = Box<dyn FnOnce(&'static str) + Send>;
 /// 128 + the signal on Unix, 130 on Windows). Only the first call installs anything; later calls
 /// drop their handler and return `Ok`. Elsewhere nothing is caught. `Err` says why nothing could be
 /// caught ("cannot catch signals: ...", "cannot catch Ctrl+C: ...").
-pub fn on_stop(handler: StopHandler) -> Result<(), String> {
+pub fn on_stop(handler: StopHandler) -> Result<(), crate::error::Error> {
     #[cfg(unix)]
     return stop::install(handler);
     #[cfg(windows)]
@@ -531,6 +531,7 @@ pub fn on_stop(handler: StopHandler) -> Result<(), String> {
 
 #[cfg(unix)]
 mod stop {
+    use crate::error::{Context, Error};
     use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
     static PIPE: AtomicI32 = AtomicI32::new(-1);
@@ -561,11 +562,11 @@ mod stop {
         }
     }
 
-    pub(super) fn install(handler: super::StopHandler) -> Result<(), String> {
+    pub(super) fn install(handler: super::StopHandler) -> Result<(), Error> {
         let mut fds = [0 as libc::c_int; 2];
         // SAFETY: `pipe` writes two descriptors into the two-element array.
         if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
-            return Err(format!("cannot catch signals: {}", std::io::Error::last_os_error()));
+            return Err(std::io::Error::last_os_error()).context("cannot catch signals");
         }
         let (read, write) = (fds[0], fds[1]);
         // Not handed to the programs started from here (the restart after an update, builds).
@@ -598,7 +599,7 @@ mod stop {
             handler(signal_name(byte as libc::c_int));
         });
         if let Err(error) = spawned {
-            return Err(format!("cannot catch signals: {error}"));
+            return Err(error).context("cannot catch signals");
         }
         for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
             // A signal the program was started to ignore (nohup, a background job) stays ignored.
@@ -625,6 +626,7 @@ mod stop {
 
 #[cfg(windows)]
 mod stop {
+    use crate::error::{Context, Error};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
 
@@ -672,7 +674,7 @@ mod stop {
         1
     }
 
-    pub(super) fn install(handler: super::StopHandler) -> Result<(), String> {
+    pub(super) fn install(handler: super::StopHandler) -> Result<(), Error> {
         if INSTALLED.fetch_add(1, Ordering::SeqCst) > 0 {
             return Ok(());
         }
@@ -682,7 +684,7 @@ mod stop {
         // SAFETY: `caught` has the signature the console calls (a `HANDLER_ROUTINE`) and, a plain function,
         // stays valid for the life of the program.
         if unsafe { SetConsoleCtrlHandler(Some(caught as Handler), 1) } == 0 {
-            return Err(format!("cannot catch Ctrl+C: {}", std::io::Error::last_os_error()));
+            return Err(std::io::Error::last_os_error()).context("cannot catch Ctrl+C");
         }
         Ok(())
     }

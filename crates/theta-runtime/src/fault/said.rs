@@ -1,8 +1,9 @@
 //! Every plain sentence of a [`Fault`], in one place: what is wrong, then what to do. Poker words (ranges, board, stacks,
 //! nodelock), no names of code, arguments or operations, no numbers a person did not type or cannot use. Whoever raises
-//! the error gives its own text beside it (`said::range_empty("OOP", "oop_range").text("the OOP range is empty")`).
+//! the error gives its own text beside it (`said::range_empty("OOP", "oop_range").error("the OOP range is empty")`).
 
 use super::{Code, Fault};
+use crate::error::Error;
 
 fn say(code: Code, plain: impl Into<String>, fix: impl Into<String>) -> Fault {
     Fault::new(code, plain).fix(fix)
@@ -180,12 +181,13 @@ pub fn other_stacks(field: &str) -> Fault {
 }
 
 /// Tournament ICM by DE-ICM with a stack under a billionth of the `largest` ones together: the error's text too, the same in every operation.
-pub fn stacks_too_far_apart(who: &str, has: f64, largest: usize, together: f64, field: &str) -> String {
+#[track_caller]
+pub fn stacks_too_far_apart(who: &str, has: f64, largest: usize, together: f64, field: &str) -> Error {
     let (few, chips) = (["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][largest.min(10)], if has == 1.0 { "chip" } else { "chips" });
     let plain = format!("{who} has {} {chips} and the {few} largest stacks have {} together.", amount(has), amount(together));
     let fix = "Tournament ICM is exact only up to a billion to one. Check the stack for a typo, or choose \"As HRC\".";
     let text = format!("{plain} {fix}");
-    say(Code::Stacks, plain, fix).field(field).text(text)
+    say(Code::Stacks, plain, fix).field(field).error(text)
 }
 
 /// Chips with commas between the thousands, to a millionth.
@@ -461,8 +463,9 @@ pub fn file_unreadable(path: &str) -> Fault {
 }
 
 /// The words for a file that lacks what files say now: `kept` since, and the `way` out.
-pub fn earlier_theta(kept: &str, way: &str) -> String {
-    file_version(Some(false)).text(format!("saved by an earlier Theta, before files kept {kept}: {way}"))
+#[track_caller]
+pub fn earlier_theta(kept: &str, way: &str) -> Error {
+    file_version(Some(false)).error(format!("saved by an earlier Theta, before files kept {kept}: {way}"))
 }
 
 pub fn file_version(newer: Option<bool>) -> Fault {
@@ -495,8 +498,9 @@ pub fn cfr_parked() -> Fault {
 }
 
 /// [`cfr_parked`] as the error of an operation on `what` (a path, a command).
-pub fn cfr_refused(what: &str) -> String {
-    cfr_parked().text(format!("{what}: Theta does not open or save .cfr files for now. Save as .theta: one file with everything in it"))
+#[track_caller]
+pub fn cfr_refused(what: &str) -> Error {
+    cfr_parked().error(format!("{what}: Theta does not open or save .cfr files for now. Save as .theta: one file with everything in it"))
 }
 
 /// Reports are not saved to files (owner, 2026-12-26; docs/reference/reports-parked.md): the code stays, and every way in asks here for its words.
@@ -505,8 +509,9 @@ pub fn reports_parked() -> Fault {
 }
 
 /// [`reports_parked`] as the error of an operation on `what` (a path).
-pub fn report_refused(what: &str) -> String {
-    reports_parked().text(format!("{what}: Theta does not save reports to a file for now. Export the numbers as CSV"))
+#[track_caller]
+pub fn report_refused(what: &str) -> Error {
+    reports_parked().error(format!("{what}: Theta does not save reports to a file for now. Export the numbers as CSV"))
 }
 
 /// A `.cfr` alone: PioSOLVER's own, or one parted from its settings. `beside`: a settings file is there and does not say how the spot was set up.
@@ -614,8 +619,8 @@ mod tests {
     #[test]
     fn a_stack_too_small_for_tournament_icm() {
         let said = stacks_too_far_apart("Seat 4", 1.0, 10, 1.5e9, "stacks.3");
-        assert_eq!(said, "Seat 4 has 1 chip and the ten largest stacks have 1,500,000,000 together. Tournament ICM is exact only up to a billion to one. Check the stack for a typo, or choose \"As HRC\".");
-        let fault = super::super::of(&said).unwrap();
+        assert_eq!(said.to_string(), "Seat 4 has 1 chip and the ten largest stacks have 1,500,000,000 together. Tournament ICM is exact only up to a billion to one. Check the stack for a typo, or choose \"As HRC\".");
+        let fault = said.fault().unwrap();
         assert_eq!((fault.field.as_deref(), fault.code), (Some("stacks.3"), Code::Stacks));
         assert_eq!([amount(0.01), amount(1234.5), amount(999.0), amount(1000.0)], ["0.01", "1,234.5", "999", "1,000"]);
     }

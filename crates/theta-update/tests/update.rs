@@ -4,6 +4,7 @@
 
 mod common;
 
+use theta_runtime::error::Error;
 use common::*;
 use theta_update::code::public_key_of;
 use theta_update::{parse_version, seal, Fetched, Release, State, Updater};
@@ -72,7 +73,7 @@ impl World {
         updater.build = Box::new(move |_root, line| {
             line("   Compiling theta-preflop v0.1.0 (/somewhere)");
             ran.lock().unwrap().push("build".into());
-            fails.lock().unwrap().clone().map_or(Ok(()), Err)
+            fails.lock().unwrap().clone().map_or(Ok(()), |why| Err(Error::new(why)))
         });
         updater
     }
@@ -98,7 +99,7 @@ fn says_nothing_when_the_copy_has_the_version_online() {
     let status = world.updater().check().unwrap();
     assert_eq!((status.state, status.current, status.latest, status.behind), (State::None, Some(1), Some(1), 0));
     assert!(status.published);
-    assert!(world.updater().apply(&mut |_| {}).unwrap_err().message.contains("Already up to date"));
+    assert!(world.updater().apply(&mut |_| {}).unwrap_err().error.to_string().contains("Already up to date"));
 }
 
 #[test]
@@ -136,7 +137,7 @@ fn wont_update_a_copy_with_changes_of_its_own_but_untracked_files_dont_count() {
     assert_eq!(status.state, State::Blocked);
     assert!(status.why.as_deref().unwrap().contains("changes of its own"));
     let failed = world.updater().apply(&mut |_| {}).unwrap_err();
-    assert!(failed.message.contains("Can't update automatically"), "{failed}");
+    assert!(failed.error.to_string().contains("Can't update automatically"), "{failed}");
     assert!(!failed.pulled);
     assert_eq!(read(&world.install.join("app.txt")), "my edit\n");
     assert!(world.ran().is_empty());
@@ -186,7 +187,7 @@ fn a_copy_that_updates_by_hand_is_told_how() {
     }
     assert!(status.sentence().starts_with("Update available: version 2 (Second) (you have version 1). This copy doesn't update itself"), "{}", status.sentence());
     let failed = updater.apply(&mut |_| panic!("no step")).unwrap_err();
-    assert!(failed.message.contains("An update is available: version 2 (you have 1)"), "{failed}");
+    assert!(failed.error.to_string().contains("An update is available: version 2 (you have 1)"), "{failed}");
     assert_eq!(failed.recover.as_deref(), Some(instructions));
     assert!(!failed.pulled);
     assert_eq!(read(&world.install.join("app.txt")), "v1\n");
@@ -195,7 +196,7 @@ fn a_copy_that_updates_by_hand_is_told_how() {
     sh(&world.install, &["pull", "--quiet", "origin", "main"]);
     updater.built = Some(1);
     let failed = updater.apply(&mut |_| {}).unwrap_err();
-    assert!(failed.message.contains("files are version 2, but the program running is version 1"), "{failed}");
+    assert!(failed.error.to_string().contains("files are version 2, but the program running is version 1"), "{failed}");
     assert!(world.ran().is_empty());
     // Not manual: no instructions.
     let json = world.updater().check().unwrap().to_json();
@@ -209,7 +210,7 @@ fn says_so_when_the_version_online_isnt_on_github_yet() {
     *world.online.lock().unwrap() = Some(sealed(6, "Not pushed yet"));
     world.release(5, "Pushed", &[], false);
     let failed = world.updater().apply(&mut |_| {}).unwrap_err();
-    assert!(failed.message.contains("Version 6 isn't on GitHub yet (this copy is now at 5)"), "{failed}");
+    assert!(failed.error.to_string().contains("Version 6 isn't on GitHub yet (this copy is now at 5)"), "{failed}");
     assert!(world.ran().is_empty());
 }
 
@@ -218,11 +219,11 @@ fn ignores_a_version_file_that_wasnt_made_with_its_key() {
     let world = World::new("key");
     *world.online.lock().unwrap() = Some(sealed(99, ""));
     let other = world.updater_at(&world.install, &"33".repeat(32));
-    assert!(other.check().unwrap_err().contains("isn't signed with this copy's release key"));
-    assert!(other.apply(&mut |_| {}).unwrap_err().message.contains("isn't signed with this copy's release key"));
+    assert!(other.check().unwrap_err().to_string().contains("isn't signed with this copy's release key"));
+    assert!(other.apply(&mut |_| {}).unwrap_err().error.to_string().contains("isn't signed with this copy's release key"));
     // Nor one that is no sealed line at all (an error page, say).
     *world.online.lock().unwrap() = Some("<html>Not here</html>".into());
-    assert!(world.updater().check().unwrap_err().contains("isn't signed with this copy's release key"));
+    assert!(world.updater().check().unwrap_err().to_string().contains("isn't signed with this copy's release key"));
 }
 
 #[test]
@@ -258,7 +259,7 @@ fn a_repository_without_a_remote_has_nowhere_to_pull_from() {
     let status = world.updater().check().unwrap();
     assert_eq!(status.state, State::Unsupported);
     assert!(status.why.as_deref().unwrap().contains("no repository to pull from"), "{:?}", status.why);
-    assert!(world.updater().apply(&mut |_| {}).unwrap_err().message.contains("Can't update automatically"));
+    assert!(world.updater().apply(&mut |_| {}).unwrap_err().error.to_string().contains("Can't update automatically"));
 }
 
 #[test]
@@ -270,7 +271,7 @@ fn never_merges_a_copy_with_commits_of_its_own() {
     let before = sh(&world.install, &["rev-parse", "HEAD"]);
     world.release(2, "Second", &[("app.txt", "v2\n")], true);
     let failed = world.updater().apply(&mut |_| {}).unwrap_err();
-    assert!(failed.message.contains("couldn't be downloaded"), "{failed}");
+    assert!(failed.error.to_string().contains("couldn't be downloaded"), "{failed}");
     assert!(!failed.pulled);
     assert_eq!(sh(&world.install, &["rev-parse", "HEAD"]), before);
     assert_eq!(read(&world.install.join("app.txt")), "v1\n");
@@ -288,7 +289,7 @@ fn a_build_that_fails_leaves_the_old_program_and_can_be_tried_again() {
     *world.build_fails.lock().unwrap() = Some("error[E0308]: mismatched types".into());
     let failed = updater.apply(&mut |_| {}).unwrap_err();
     assert!(failed.pulled);
-    assert!(failed.message.contains("Version 2 was downloaded, but it didn't build: error[E0308]"), "{failed}");
+    assert!(failed.error.to_string().contains("Version 2 was downloaded, but it didn't build: error[E0308]"), "{failed}");
     assert!(failed.recover.as_deref().unwrap().contains("cargo build --release"));
     assert_eq!(world.ran(), ["build"]);
 

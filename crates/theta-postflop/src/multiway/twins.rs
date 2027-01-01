@@ -2,6 +2,7 @@
 //! 2-way walks run (results/suit_check_2026-12-24, results/twin_check_multiway_2026-12-25). This file translates: hands are combo
 //! numbers here, a chance node's left-out cards `(card, child, swap)`. Which solves have been tested so: `support::untested`.
 
+use theta_runtime::error::Error;
 use super::showdown::combo_cards_table;
 use super::solver::{Ctx, Game};
 use super::tree::{ChanceNode, Node};
@@ -35,7 +36,7 @@ impl Ctx {
     }
 
     /// Whether the bunching weights `w` treat suit twins alike (`twins::weights`).
-    pub(super) fn verify_weights(&self, w: &super::bunching::Weights) -> Result<(), String> {
+    pub(super) fn verify_weights(&self, w: &super::bunching::Weights) -> Result<(), Error> {
         let boards: Vec<u64> = w.boards.keys().copied().collect();
         twins::weights(&self.cfg.board, &self.swaps(), &boards, |board, twin, k| {
             let (a, Some(b)) = (&w.boards[&board], w.boards.get(&twin)) else { return false };
@@ -59,8 +60,8 @@ impl Game {
 
     /// The suit swaps this game reads through, checked against its hands, its tree and its bunching weights: what no walk could
     /// notice (`crate::Game::verify_twins`). Run when a game is built.
-    pub fn verify_twins(&self) -> Result<(), String> {
-        fn deals(n: &Node, board: &mut Vec<Card>, check: &mut impl FnMut(&[Card], &ChanceNode) -> Result<(), String>) -> Result<(), String> {
+    pub fn verify_twins(&self) -> Result<(), Error> {
+        fn deals(n: &Node, board: &mut Vec<Card>, check: &mut impl FnMut(&[Card], &ChanceNode) -> Result<(), Error>) -> Result<(), Error> {
             match n {
                 Node::Action(a) if board.len() < 5 => a.children.iter().try_for_each(|c| deals(c, board, check)),
                 Node::Chance(c) => {

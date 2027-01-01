@@ -14,6 +14,7 @@
 //! `btn_bb_ranges.txt` written by theta-library's example bunching_folds), river and turn,
 //! bets 33 / 75 % + all-in, solved to 0.05 % of the pot without bunching and with each model.
 
+use theta_runtime::error::Error;
 use std::time::Instant;
 
 use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Counting};
@@ -229,7 +230,7 @@ fn freqs(g: &Game, path: &str) -> Vec<(String, f64)> {
         .collect()
 }
 
-fn solve(board: &str, pot: f64, stack: f64, oop: &Range, ip: &Range, bun: Option<(&[Range], BunchingMethod, Counting)>, target: f64) -> Result<Res, String> {
+fn solve(board: &str, pot: f64, stack: f64, oop: &Range, ip: &Range, bun: Option<(&[Range], BunchingMethod, Counting)>, target: f64) -> Result<Res, Error> {
     // Flop: one size (75 %) + all-in and 16-bit storage, to stay under ~1 GB.
     let flop = board.len() == 6;
     let bets = if flop { vec![75.0] } else { vec![33.0, 75.0] };

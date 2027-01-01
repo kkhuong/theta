@@ -974,6 +974,7 @@ export interface Arguments {
     estimate_only?: boolean;
     folded_invested?: Array<number>;
     iterations?: number;
+    lines?: Array<string>;
     locks?: Array<Record<string, unknown>>;
     memory_limit_mb?: number;
     moving_button?: boolean;

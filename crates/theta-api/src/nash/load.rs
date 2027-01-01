@@ -286,7 +286,7 @@ const MOST_RUNOUTS: u32 = 1000;
 /// A hand saved small has no regrets to deal on from; from the start (`reset: all`) it can be solved.
 pub(super) fn refuse_strategies(a: &McOptions, reset: ResetArg, solver: &theta_preflop::mc::McSolver) -> Result<(), String> {
     match a.samples() && reset != ResetArg::All {
-        true => solver.notes.may_solve_on("reset \"all\" solves the hand again from the start"),
+        true => solver.notes.may_solve_on("reset \"all\" solves the hand again from the start").map_err(String::from),
         false => Ok(()),
     }
 }

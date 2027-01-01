@@ -23,6 +23,8 @@
 //! * **Nothing runs from a file.** The shell opens files by handing their paths to the page,
 //!   which asks the server to read them like any other file.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use crate::store::{self, Kept, PanelAnswers, RecentFile};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -97,9 +99,9 @@ impl Desktop {
     }
 
     /// The Sims folder, made if missing, and let through to the server.
-    pub fn sims_dir(&self) -> Result<PathBuf, String> {
+    pub fn sims_dir(&self) -> Result<PathBuf, Error> {
         let dir = self.sims_dir.lock().unwrap().clone();
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::create_dir_all(&dir).context(dir.display())?;
         theta_server::files::grant_dir(&dir)
     }
 
@@ -152,7 +154,7 @@ pub fn open_file(app: &AppHandle, path: &Path) {
         Err(error) => {
             eprintln!("theta-desktop: {error}");
             if let Some(window) = app.get_webview_window("main") {
-                send(&window, json!({"type": "error", "message": error}));
+                send(&window, json!({"type": "error", "message": error.to_string()}));
             }
             return;
         }
@@ -183,9 +185,26 @@ pub struct Ready {
     recent: Vec<RecentFile>,
 }
 
+/// An error as the page gets it from a command: its text.
+pub struct Shown(Error);
+
+impl<E: Into<Error>> From<E> for Shown {
+    #[track_caller]
+    fn from(e: E) -> Shown {
+        Shown(e.into())
+    }
+}
+
+impl serde::Serialize for Shown {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.0.log();
+        s.collect_str(&self.0)
+    }
+}
+
 /// The page has loaded: where the Sims folder is, the files waiting to be opened, the recent files.
 #[tauri::command]
-pub fn desktop_ready(state: tauri::State<'_, Desktop>) -> Result<Ready, String> {
+pub fn desktop_ready(state: tauri::State<'_, Desktop>) -> Result<Ready, Shown> {
     let sims_dir = state.sims_dir()?;
     state.ready.store(true, Ordering::SeqCst);
     let pending = std::mem::take(&mut *state.pending.lock().unwrap());
@@ -205,7 +224,7 @@ pub async fn desktop_open_panel(
     app: AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, Desktop>,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<PathBuf>, Shown> {
     let answer = state.answers.lock().unwrap().next();
     let picked = match answer {
         Some(answer) => answer,
@@ -240,7 +259,7 @@ pub async fn desktop_save_panel(
     format: String,
     name: String,
     title: Option<String>,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<PathBuf>, Shown> {
     let format = store::check_format(&kind, &format)?;
     let name = store::clean_name(&name);
     let answer = state.answers.lock().unwrap().next();
@@ -272,7 +291,7 @@ pub async fn desktop_save_panel(
     };
     let Some(path) = picked else { return Ok(None) };
     if !path.is_absolute() || path.is_dir() {
-        return Err(format!("{}: not a file", path.display()));
+        return Err(err!("{}: not a file", path.display()).into());
     }
     Ok(Some(theta_server::files::grant_file(store::with_format(
         &path, format,
@@ -286,7 +305,7 @@ pub fn desktop_autosave_path(
     name: String,
     format: String,
     kind: String,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Shown> {
     let format = store::check_format(&kind, &format)?;
     let dir = state.sims_dir()?;
     Ok(store::unique_in(&dir, &name, format))
@@ -295,7 +314,7 @@ pub fn desktop_autosave_path(
 /// The unsaved-changes mark: on macOS the dot in the close button (NSWindow.documentEdited); the
 /// title stays "theta". Windows and Linux have no such convention: nothing changes there.
 #[tauri::command]
-pub fn desktop_set_edited(window: WebviewWindow, edited: bool) -> Result<(), String> {
+pub fn desktop_set_edited(window: WebviewWindow, edited: bool) -> Result<(), Shown> {
     crate::edited::set(&window, edited);
     Ok(())
 }
@@ -309,7 +328,7 @@ pub fn desktop_note_recent(
     path: String,
     kind: String,
     detail: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), Shown> {
     let file = store::openable(Path::new(&path))?;
     theta_server::files::allowed(&file)?;
     let kind = if matches!(kind.as_str(), "preflop" | "postflop" | "multiway" | "setup") {
@@ -367,7 +386,7 @@ pub fn desktop_menu_state(app: AppHandle, save: bool, setup: bool, export_hrcz: 
 
 /// Shows the Sims folder in Finder / Explorer / the file manager.
 #[tauri::command]
-pub fn desktop_show_sims_folder(state: tauri::State<'_, Desktop>) -> Result<(), String> {
+pub fn desktop_show_sims_folder(state: tauri::State<'_, Desktop>) -> Result<(), Shown> {
     crate::reveal(&state.sims_dir()?);
     Ok(())
 }
@@ -378,7 +397,7 @@ pub async fn desktop_choose_sims_folder(
     app: AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, Desktop>,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<PathBuf>, Shown> {
     let answer = state.answers.lock().unwrap().next();
     let picked = match answer {
         Some(answer) => answer,
@@ -397,7 +416,7 @@ pub async fn desktop_choose_sims_folder(
     };
     let Some(dir) = picked else { return Ok(None) };
     if !dir.is_absolute() || !dir.is_dir() {
-        return Err(format!("{}: not a folder", dir.display()));
+        return Err(err!("{}: not a folder", dir.display()).into());
     }
     let dir = theta_server::files::grant_dir(&dir)?;
     *state.sims_dir.lock().unwrap() = dir.clone();
@@ -416,7 +435,7 @@ pub async fn desktop_choose_reference_folder(
     app: AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, Desktop>,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<PathBuf>, Shown> {
     let answer = state.answers.lock().unwrap().next();
     let picked = match answer {
         Some(answer) => answer,
@@ -430,7 +449,7 @@ pub async fn desktop_choose_reference_folder(
     };
     let Some(dir) = picked else { return Ok(None) };
     if !dir.is_absolute() || !dir.is_dir() {
-        return Err(format!("{}: not a folder", dir.display()));
+        return Err(err!("{}: not a folder", dir.display()).into());
     }
     let dir = theta_server::files::grant_dir(&dir)?;
     {
@@ -438,7 +457,7 @@ pub async fn desktop_choose_reference_folder(
         let text = dir.to_string_lossy().into_owned();
         if !kept.reference_dirs.contains(&text) {
             if kept.reference_dirs.len() >= MAX_REFERENCE_DIRS {
-                return Err(format!("at most {MAX_REFERENCE_DIRS} reference folders"));
+                return Err(err!("at most {MAX_REFERENCE_DIRS} reference folders").into());
             }
             kept.reference_dirs.push(text);
         }
