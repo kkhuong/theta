@@ -44,6 +44,7 @@ use crate::multiway::payoff::code_of;
 pub use four::FEW_HANDS;
 pub use ordered::FEW_DEALS;
 
+mod by_order;
 mod deals;
 mod exact;
 mod few_hands;
@@ -377,10 +378,15 @@ pub enum Route {
     General,
 }
 
-/// `semi`'s payoffs: the separable part's by class (`sweep_u`), and the weights of the masses of ordered pairs: b > c
-/// and b = c both weaker than h (`lg`, `le`), and all (`ag`, `ae`).
+/// `semi`'s payoffs, and the same sorted for its kernel: the separable part's by class (`sweep_u`), and the weights of the masses of ordered pairs:
+/// b > c and b = c both weaker than h (`lg`, `le`), and all (`ag`, `ae`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SemiWeights {
+    /// By the classes of b and c; where both are on one side of h, with b < c.
+    pub(super) by_class: [[f64; 3]; 3],
+    /// What b > c and b = c add to it, both weaker than h and both stronger.
+    pub(super) below: [f64; 2],
+    pub(super) above: [f64; 2],
     pub ub: [[f64; 3]; 3],
     pub lg: f64,
     pub le: f64,
@@ -389,6 +395,16 @@ pub struct SemiWeights {
 }
 
 impl SemiWeights {
+    pub(super) fn new(by_class: [[f64; 3]; 3], below: [f64; 2], above: [f64; 2]) -> SemiWeights {
+        // v = sum U M + below . LL + above . (ALL - LL - between): the between cells' payoffs absorb -above.
+        let mut ub = by_class;
+        ub[2][0] -= above[0];
+        ub[2][1] -= above[0];
+        ub[1][0] -= above[0];
+        ub[1][1] -= above[1];
+        SemiWeights { by_class, below, above, ub, lg: below[0] - above[0], le: below[1] - above[1], ag: above[0], ae: above[1] }
+    }
+
     /// The largest payoff (the scale of `snap`).
     pub(super) fn max(&self) -> f64 {
         self.ub.iter().flatten().chain(&[self.lg, self.le, self.ag, self.ae]).fold(0f64, |m, x| m.max(x.abs()))
@@ -603,14 +619,7 @@ impl Terminal<'_> {
         }
         let ll = [uu(3, 2, 1) - ubase[0][0], uu(3, 1, 1) - ubase[0][0]]; // b > c, b = c
         let ww = [uu(3, 5, 4) - ubase[2][2], uu(3, 4, 4) - ubase[2][2]];
-        // v = sum U M + ll . LL + ww . (ALL - LL - between): the between cells' payoffs absorb -ww.
-        let mut ub = ubase;
-        ub[2][0] -= ww[0];
-        ub[2][1] -= ww[0];
-        ub[1][0] -= ww[0];
-        ub[1][1] -= ww[1];
-        let w = SemiWeights { ub, lg: ll[0] - ww[0], le: ll[1] - ww[1], ag: ww[0], ae: ww[1] };
-        Route::Semi { j: j as u8, k: k as u8, w }
+        Route::Semi { j: j as u8, k: k as u8, w: SemiWeights::new(ubase, ll, ww) }
     }
 
     /// `folded_showdown`'s opponents and payoffs by the order of j's hand against k's, when it applies.
@@ -1396,7 +1405,7 @@ impl Terminal<'_> {
     fn semi_weighted(&self, j: usize, k: usize, w: &SemiWeights, out: &mut [f32]) {
         let ct = combo_table();
         let cc = combo_cards_table();
-        let &SemiWeights { ub, lg, le, ag, ae } = w;
+        let &SemiWeights { ub, lg, le, ag, ae, .. } = w;
         let mut ps = PAIRS.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(PairSweep::new()));
         let mut sep = std::mem::take(&mut ps.sep);
         sep.clear();

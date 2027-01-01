@@ -19,7 +19,7 @@
 //! name, the tables' layout, one table for both, the walk through the strengths, what counts as rounding noise, the tests.
 
 use super::four::DealCounter;
-use super::holdings::{at, bump, Holdings, Number, Partners, Row, LANES};
+use super::holdings::{at, bump, plus, times, Holdings, Number, Partners, Row, LANES};
 use super::live::{LiveHand, CARDS};
 use crate::cards::{cards_in, mask_of_two};
 use crate::simd::v::{add, mul, sub, V};
@@ -45,8 +45,8 @@ pub(super) struct Pairs<T, const G: usize, const N: usize, const BY_ROWS: bool> 
 }
 /// For four players.
 pub(super) type F64Pairs = Pairs<f64, LANES, { CARDS / LANES }, false>;
-/// For three. (52 cards: four places at the end are never used.)
-pub(super) type F32Pairs = Pairs<f32, 8, 7, true>;
+/// For three.
+pub(super) type F32Pairs = Pairs<f32, 8, { CARDS.div_ceil(8) }, true>;
 
 impl<T: Number, const G: usize, const N: usize, const BY_ROWS: bool> Pairs<T, G, N, BY_ROWS> {
     /// (In one piece: the tables are read together.)
@@ -106,11 +106,9 @@ impl<T: Number, const G: usize, const N: usize, const BY_ROWS: bool> Pairs<T, G,
         let Ok([crossed_p, crossed_q]) = self.crossed.get_disjoint_mut([p, q]) else {
             unreachable!("a hand has two cards")
         };
-        // (Whole groups in, whole groups out: written so, the compiler makes each step one instruction.)
-        let plus = |x: [T; G], y: [T; G]| -> [T; G] { std::array::from_fn(|k| x[k] + y[k]) };
         for g in 0..N {
-            let by_p = with_p.0[g].map(|x| x * T::of(w));
-            let by_q = with_q.0[g].map(|x| x * T::of(w));
+            let by_p = times(with_p.0[g], T::of(w));
+            let by_q = times(with_q.0[g], T::of(w));
             self.through.0[g] = plus(self.through.0[g], plus(by_p, by_q));
             crossed_p.0[g] = plus(crossed_p.0[g], by_q);
             crossed_q.0[g] = plus(crossed_q.0[g], by_p);

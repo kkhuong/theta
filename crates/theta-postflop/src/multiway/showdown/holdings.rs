@@ -1,5 +1,5 @@
 //! One opponent's hands as far as they are in, by their cards: what every count that lets hands enter one by one keeps (`pairs.rs` for three and four
-//! players, `deals.rs` for four).
+//! players, `by_order.rs` for three, `deals.rs` for four).
 
 use super::live::CARDS;
 use crate::cards::{cards_in, mask_of_two};
@@ -44,6 +44,9 @@ pub(super) const LANES: usize = 4;
 #[repr(align(64))]
 pub(super) struct Row<T, const G: usize, const N: usize>(pub [[T; G]; N]);
 pub(super) type F64Row = Row<f64, LANES, { CARDS / LANES }>;
+/// (52 cards: four places at the end are never used.)
+pub(super) type F32Row = Row<f32, 8, { CARDS.div_ceil(8) }>;
+pub(super) type F32Holdings = Holdings<f32, 8, { CARDS.div_ceil(8) }>;
 /// A number for each two cards.
 pub(super) type Grid = Box<[F64Row; CARDS]>;
 
@@ -55,6 +58,17 @@ pub(super) fn grid() -> Grid {
 
 impl<T: Number, const G: usize, const N: usize> Row<T, G, N> {
     pub(super) const ZERO: Row<T, G, N> = Row([[T::ZERO; G]; N]);
+}
+
+// (Whole groups in, whole groups out: written so, the compiler makes each of these one instruction.)
+#[inline(always)]
+pub(super) fn plus<T: Number, const G: usize>(x: [T; G], y: [T; G]) -> [T; G] {
+    std::array::from_fn(|k| x[k] + y[k])
+}
+
+#[inline(always)]
+pub(super) fn times<T: Number, const G: usize>(x: [T; G], by: T) -> [T; G] {
+    x.map(|x| x * by)
 }
 
 #[inline(always)]
