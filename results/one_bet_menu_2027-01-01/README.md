@@ -67,3 +67,9 @@ player everywhere. Only the order in which the sizes are listed differs.
 - An exact realization of 3 players ignored the smallest bet of its spot (`theta-postflop/src/realize3.rs`); it takes it now.
 - A raise lifted to the smallest legal one is not told in the answer; the documents say it.
 - Rake on a pot won by a fold: a call cannot choose it with two players either, and the default is the same. Left to the one solver.
+- The flop solves inside a hand before the flop (`nash.postflop.bets`) still have a form of their own: lists by street beside `allin` and `cap`. Not changed here.
+
+## Files
+
+A file of 3 and more players from before is refused in one sentence (solve it again); one stays in `tests/data/saves/before-2027-01-01-menus` for that test. The 12
+samples were recorded again: all 8,050 numbers their writer read from them are as before.
