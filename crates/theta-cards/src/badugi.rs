@@ -13,6 +13,8 @@
 #![allow(clippy::needless_range_loop)]
 
 use crate::cards::{card_name, parse_card, rank, suit, Card};
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// Number of distinct 4-card hands.
 pub const NUM_HANDS: usize = 270_725;
@@ -166,22 +168,29 @@ fn is_badugi(cards: &[Card]) -> bool {
     true
 }
 
+/// The letters of a list of cards, two a card.
+fn letters(text: &str) -> Vec<char> {
+    let is_letter = |c: &char| !c.is_whitespace() && *c != ',';
+    text.chars().filter(is_letter).collect()
+}
+
+fn card_of(letters: &[char]) -> Result<Card, Error> {
+    let name: String = letters.iter().collect();
+    parse_card(&name).ok_or_else(|| err!("could not parse card {name}"))
+}
+
 /// Four distinct cards from text such as `"As2h3d4c"`.
-pub fn parse_hand(s: &str) -> Result<[Card; 4], String> {
-    let chars: Vec<char> = s
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != ',')
-        .collect();
+pub fn parse_hand(s: &str) -> Result<[Card; 4], Error> {
+    let chars = letters(s);
     if chars.len() != 8 {
         return Err("expected four cards, e.g. As2h3d4c".into());
     }
     let mut cards = [0u8; 4];
     let mut seen = 0u64;
     for i in 0..4 {
-        let name: String = chars[i * 2..i * 2 + 2].iter().collect();
-        let c = parse_card(&name).ok_or_else(|| format!("could not parse card {name}"))?;
+        let c = card_of(&chars[i * 2..i * 2 + 2])?;
         if seen & (1u64 << c) != 0 {
-            return Err(format!("duplicate card {}", card_name(c)));
+            return Err(err!("duplicate card {}", card_name(c)));
         }
         seen |= 1u64 << c;
         cards[i] = c;
@@ -203,11 +212,11 @@ pub fn masked_text(cards: [Card; 4], mask: u8) -> String {
 }
 
 /// Who wins a showdown: 1 hero, -1 villain, 0 split.
-pub fn showdown(hero: [Card; 4], villain: [Card; 4]) -> Result<i8, String> {
+pub fn showdown(hero: [Card; 4], villain: [Card; 4]) -> Result<i8, Error> {
     let mut seen = 0u64;
     for &c in hero.iter().chain(villain.iter()) {
         if seen & (1u64 << c) != 0 {
-            return Err(format!("card {} is in both hands", card_name(c)));
+            return Err(err!("card {} is in both hands", card_name(c)));
         }
         seen |= 1u64 << c;
     }
@@ -218,17 +227,21 @@ pub fn showdown(hero: [Card; 4], villain: [Card; 4]) -> Result<i8, String> {
     })
 }
 
-struct Rng(u64);
+/// Shuffles cards, the same way for the same seed: a deck, and what it is shuffled with again when it runs out.
+#[derive(Clone, Debug)]
+pub struct Shuffler(u64);
 
-impl Rng {
-    fn new(seed: u64) -> Self {
+impl Shuffler {
+    pub fn new(seed: u64) -> Self {
         Self(if seed == 0 {
             0x9E37_79B9_7F4A_7C15
         } else {
             seed
         })
     }
-    fn next(&mut self) -> u64 {
+
+    /// The next number (xorshift64).
+    pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 7;
@@ -236,15 +249,12 @@ impl Rng {
         self.0 = x;
         x
     }
-    fn gen_range(&mut self, n: usize) -> usize {
-        (self.next() as usize) % n
-    }
-}
 
-fn shuffle(deck: &mut [Card], rng: &mut Rng) {
-    for i in (1..deck.len()).rev() {
-        let j = rng.gen_range(i + 1);
-        deck.swap(i, j);
+    pub fn shuffle(&mut self, cards: &mut [Card]) {
+        for i in (1..cards.len()).rev() {
+            let j = (self.next_u64() as usize) % (i + 1);
+            cards.swap(i, j);
+        }
     }
 }
 
@@ -257,13 +267,12 @@ fn full_deck() -> [Card; 52] {
 }
 
 /// Deal `n` non-overlapping 4-card hands from a deck shuffled with `seed`. `n` is 1 or 2.
-pub fn deal(seed: u64, n: usize) -> Result<Vec<[Card; 4]>, String> {
+pub fn deal(seed: u64, n: usize) -> Result<Vec<[Card; 4]>, Error> {
     if n != 1 && n != 2 {
         return Err("deal 1 or 2 hands".into());
     }
     let mut deck = full_deck();
-    let mut rng = Rng::new(seed);
-    shuffle(&mut deck, &mut rng);
+    Shuffler::new(seed).shuffle(&mut deck);
     let mut out = Vec::with_capacity(n);
     for h in 0..n {
         let mut hand = [0u8; 4];
@@ -275,26 +284,22 @@ pub fn deal(seed: u64, n: usize) -> Result<Vec<[Card; 4]>, String> {
 
 /// Replace the cards of `hand` named in `discard`. Drawn cards come from the remaining deck,
 /// shuffled with `seed`. Current-hand cards that are kept stay out of the deck.
-pub fn draw(hand: [Card; 4], discard: &str, seed: u64) -> Result<[Card; 4], String> {
+pub fn draw(hand: [Card; 4], discard: &str, seed: u64) -> Result<[Card; 4], Error> {
     let throw = if discard.trim().is_empty() {
         [false; 4]
     } else {
-        let chars: Vec<char> = discard
-            .chars()
-            .filter(|c| !c.is_whitespace() && *c != ',')
-            .collect();
+        let chars = letters(discard);
         if chars.len() % 2 != 0 {
             return Err("discard cards look like As2h".into());
         }
         let mut flags = [false; 4];
         for pair in chars.chunks(2) {
-            let name: String = pair.iter().collect();
-            let c = parse_card(&name).ok_or_else(|| format!("could not parse card {name}"))?;
+            let c = card_of(pair)?;
             let Some(i) = hand.iter().position(|&x| x == c) else {
-                return Err(format!("{} is not in the hand", card_name(c)));
+                return Err(err!("{} is not in the hand", card_name(c)));
             };
             if flags[i] {
-                return Err(format!("duplicate discard {}", card_name(c)));
+                return Err(err!("duplicate discard {}", card_name(c)));
             }
             flags[i] = true;
         }
@@ -305,8 +310,7 @@ pub fn draw(hand: [Card; 4], discard: &str, seed: u64) -> Result<[Card; 4], Stri
         dead |= 1u64 << c;
     }
     let mut deck: Vec<Card> = (0..52u8).filter(|&c| dead & (1u64 << c) == 0).collect();
-    let mut rng = Rng::new(seed);
-    shuffle(&mut deck, &mut rng);
+    Shuffler::new(seed).shuffle(&mut deck);
     let mut next = hand;
     let mut k = 0usize;
     for i in 0..4 {

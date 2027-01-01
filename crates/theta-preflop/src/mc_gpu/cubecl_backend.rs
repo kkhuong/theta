@@ -720,9 +720,7 @@ pub struct CubeclBackend {
     tables: Option<Tables>,
 }
 
-fn words(client: &Client, x: &[u32]) -> CubeBuf {
-    CubeBuf::from_words(client, x.len(), |i| x[i])
-}
+
 
 impl CubeclBackend {
     /// The process's CubeCL device.
@@ -761,13 +759,13 @@ impl Backend for CubeclBackend {
         self.tables = Some(once_more(c, || no_panic(|| {
             let proven = bounds::Proven::of(plan)?;
             Ok(Tables {
-                nodes: words(c, &plan.nodes),
-                kids: words(c, &plan.kids),
-                ends: words(c, &plan.ends),
-                eq: CubeBuf::from_words(c, plan.eq.len(), |i| plan.eq[i].to_bits()),
-                combos: words(c, &plan.combos),
-                evtab: words(c, &plan.evtab),
-                hashoff: words(c, &plan.hashoff),
+                nodes: CubeBuf::of_words(c, &plan.nodes),
+                kids: CubeBuf::of_words(c, &plan.kids),
+                ends: CubeBuf::of_words(c, &plan.ends),
+                eq: CubeBuf::of_floats(c, &plan.eq),
+                combos: CubeBuf::of_words(c, &plan.combos),
+                evtab: CubeBuf::of_words(c, &plan.evtab),
+                hashoff: CubeBuf::of_words(c, &plan.hashoff),
                 proven,
             })
         }))?);
@@ -784,8 +782,8 @@ impl Backend for CubeclBackend {
         once_more(c, || no_panic(|| {
             let admitted = t.proven.admit(plan, snap, launch)?;
             let need = admitted.need;
-            let regrets = CubeBuf::from_words(c, snap.regrets.len(), |i| snap.regrets[i].to_bits());
-            let pexp = CubeBuf::from_words(c, snap.pexp.len(), |i| snap.pexp[i].to_bits());
+            let regrets = CubeBuf::of_floats(c, &snap.regrets);
+            let pexp = CubeBuf::of_floats(c, &snap.pexp);
             // The mark shows a deal that never ran (`check_out`).
             let ev = CubeBuf::guarded(c, need.ev, |_| gpu_fault::UNWRITTEN.to_bits());
             let log = CubeBuf::empty_guarded(c, need.log);
