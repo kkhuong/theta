@@ -408,7 +408,7 @@ pub(crate) struct VillainModel {
 impl VillainModel {
     /// Of a call; None: the report is against no model.
     pub fn of(v: Option<&Value>) -> Result<Option<VillainModel>, String> {
-        v.filter(|v| !v.is_null()).map(|v| crate::objects::one(v).map_err(|e: serde_json::Error| format!("villain_model: {e}"))).transpose()
+        v.filter(|v| !v.is_null()).map(|v| theta_runtime::objects::one(v).map_err(|e: serde_json::Error| format!("villain_model: {e}"))).transpose()
     }
 
     /// The model's name (None: a profile without one, or a model named by a call from inside).

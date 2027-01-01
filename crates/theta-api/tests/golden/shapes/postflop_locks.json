@@ -1,0 +1,665 @@
+{
+  "postflop_close": {
+    "closed": {
+      "[]": "string"
+    },
+    "open": {
+      "[]": []
+    }
+  },
+  "postflop_lock": {
+    "after": {
+      "algorithm": "string",
+      "best_response": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "exploitability": "number",
+      "exploitability_pct": "number",
+      "gain": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "game_value": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "isomorphic": "boolean",
+      "iterations": "number",
+      "pot_value": "number",
+      "stale?": "string",
+      "units": "string",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "before": {
+      "algorithm": "string",
+      "best_response": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "exploitability": "number",
+      "exploitability_pct": "number",
+      "gain": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "game_value": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "isomorphic": "boolean",
+      "iterations": "number",
+      "pot_value": "number",
+      "units": "string",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "compare": {
+      "actions": {
+        "[]": {
+          "ev": {
+            "after": [
+              "null",
+              "number"
+            ],
+            "before": "number",
+            "change": [
+              "null",
+              "number"
+            ]
+          },
+          "frequency": {
+            "after": "number",
+            "before": "number",
+            "change": "number"
+          },
+          "label": "string"
+        }
+      },
+      "game_value": {
+        "ip": {
+          "after": "number",
+          "before": "number",
+          "change": "number"
+        },
+        "oop": {
+          "after": "number",
+          "before": "number",
+          "change": "number"
+        }
+      },
+      "node_ev": {
+        "ip": {
+          "after": "number",
+          "before": "number"
+        },
+        "oop": {
+          "after": "number",
+          "before": "number"
+        }
+      }
+    },
+    "edits": "number",
+    "frozen": {
+      "[]": "string"
+    },
+    "handle": "string",
+    "held": {
+      "[]": "string"
+    },
+    "lock": "string",
+    "locked": {
+      "[]": "string"
+    },
+    "node": {
+      "actions": {
+        "[]": {
+          "action": "string",
+          "allin?": "boolean",
+          "amount?": "number",
+          "ev": [
+            "null",
+            "number"
+          ],
+          "frequency": "number",
+          "label": "string",
+          "pct_pot?": "number",
+          "size?": "string",
+          "street_to?": "number",
+          "to?": "number",
+          "token": "string"
+        }
+      },
+      "behind": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "board": "string",
+      "eqr_pot": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "ev_units": "string",
+      "grid": {
+        "*": {
+          "action_ev": {
+            "[]": [
+              "null",
+              "number"
+            ]
+          },
+          "combos": "number",
+          "eqr": [
+            "null",
+            "number"
+          ],
+          "equity": "number",
+          "ev": "number",
+          "strategy": {
+            "[]": "number"
+          }
+        }
+      },
+      "invested": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "line": {
+        "[]": "string"
+      },
+      "locked": "boolean",
+      "path": "string",
+      "player": "string",
+      "players": {
+        "ip": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "number",
+            "ev": "number"
+          }
+        },
+        "oop": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "number",
+            "ev": "number"
+          }
+        }
+      },
+      "pot": "number",
+      "pot_start": "number",
+      "pot_value": "number",
+      "spr": "number",
+      "stale?": "string",
+      "to_call": "number",
+      "type": "string"
+    },
+    "path": "string",
+    "paths": {
+      "[]": "string"
+    },
+    "run": {
+      "accuracy_of": "string",
+      "cancelled": "boolean",
+      "check_times": {
+        "[]": {
+          "[]": "number"
+        }
+      },
+      "checks": {
+        "[]": {
+          "exploitability_pct": "number",
+          "iteration": "number",
+          "largest_gain_pct": "number"
+        }
+      },
+      "converged": "boolean",
+      "device": "string",
+      "device_note": "null",
+      "elapsed_ms": "number",
+      "estimate": "null",
+      "iterate_ms": "number",
+      "iterations": "number",
+      "target_exploitability_pct": "number",
+      "target_from?": "string",
+      "total_iterations": "number"
+    }
+  },
+  "postflop_locks": {
+    "details": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "allin?": "boolean",
+            "amount?": "number",
+            "frequency": "number",
+            "label": "string",
+            "pct_pot?": "number",
+            "size?": "string",
+            "street_to?": "number",
+            "to?": "number",
+            "token": "string"
+          }
+        },
+        "board": "string",
+        "hands_locked": "number",
+        "kind": "string",
+        "path": "string",
+        "player": "string"
+      }
+    },
+    "edits": "number",
+    "handle": "string",
+    "held": {
+      "[]": "string"
+    },
+    "in_tree": {
+      "[]": "string"
+    },
+    "incentives": {
+      "[]": []
+    },
+    "locked": {
+      "[]": "string"
+    },
+    "model": "null",
+    "trust": "null"
+  },
+  "postflop_node": {
+    "actions": {
+      "[]": {
+        "action": "string",
+        "allin?": "boolean",
+        "amount?": "number",
+        "ev": [
+          "null",
+          "number"
+        ],
+        "frequency": "number",
+        "label": "string",
+        "pct_pot?": "number",
+        "size?": "string",
+        "street_to?": "number",
+        "to?": "number",
+        "token": "string"
+      }
+    },
+    "behind": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "board": "string",
+    "eqr_pot": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "ev_units": "string",
+    "grid": {
+      "*": {
+        "action_ev": {
+          "[]": [
+            "null",
+            "number"
+          ]
+        },
+        "combos": "number",
+        "eqr": [
+          "null",
+          "number"
+        ],
+        "equity": "number",
+        "ev": "number",
+        "strategy": {
+          "[]": "number"
+        }
+      }
+    },
+    "handle": "string",
+    "invested": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "line": {
+      "[]": "string"
+    },
+    "locked": "boolean",
+    "path": "string",
+    "player": "string",
+    "players": {
+      "ip": {
+        "combos": "number",
+        "equity": "number",
+        "ev": "number",
+        "grid": {
+          "*": "number"
+        },
+        "values": {
+          "eq": "number",
+          "eqr": "number",
+          "ev": "number"
+        }
+      },
+      "oop": {
+        "combos": "number",
+        "equity": "number",
+        "ev": "number",
+        "grid": {
+          "*": "number"
+        },
+        "values": {
+          "eq": "number",
+          "eqr": "number",
+          "ev": "number"
+        }
+      }
+    },
+    "pot": "number",
+    "pot_start": "number",
+    "pot_value": "number",
+    "results": {
+      "algorithm": "string",
+      "best_response": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "exploitability": "number",
+      "exploitability_pct": "number",
+      "gain": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "game_value": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "isomorphic": "boolean",
+      "iterations": "number",
+      "pot_value": "number",
+      "units": "string",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "spr": "number",
+    "to_call": "number",
+    "type": "string"
+  },
+  "postflop_resolve": {
+    "handle": "string",
+    "results": {
+      "algorithm": "string",
+      "best_response": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "exploitability": "number",
+      "exploitability_pct": "number",
+      "gain": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "game_value": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "isomorphic": "boolean",
+      "iterations": "number",
+      "pot_value": "number",
+      "units": "string",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "run": {
+      "accuracy_of": "string",
+      "cancelled": "boolean",
+      "check_times": {
+        "[]": {
+          "[]": "number"
+        }
+      },
+      "checks": {
+        "[]": {
+          "exploitability_pct": "number",
+          "iteration": "number",
+          "largest_gain_pct": "number"
+        }
+      },
+      "converged": "boolean",
+      "device": "string",
+      "device_note": "null",
+      "elapsed_ms": "number",
+      "estimate": "null",
+      "iterate_ms": "number",
+      "iterations": "number",
+      "target_exploitability_pct": "number",
+      "target_from": "string",
+      "total_iterations": "number"
+    }
+  },
+  "postflop_solve": {
+    "algorithm": "string",
+    "best_response": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "board": "string",
+    "exploitability": "number",
+    "exploitability_pct": "number",
+    "gain": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "game_value": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "handle": "string",
+    "isomorphic": "boolean",
+    "iterations": "number",
+    "pot": "number",
+    "pot_value": "number",
+    "root": {
+      "actions": {
+        "[]": {
+          "action": "string",
+          "allin?": "boolean",
+          "amount?": "number",
+          "ev": "number",
+          "frequency": "number",
+          "label": "string",
+          "pct_pot?": "number",
+          "size?": "string",
+          "street_to?": "number",
+          "to?": "number",
+          "token": "string"
+        }
+      },
+      "behind": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "board": "string",
+      "eqr_pot": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "ev_units": "string",
+      "grid": {
+        "*": {
+          "action_ev": {
+            "[]": "number"
+          },
+          "combos": "number",
+          "eqr": "number",
+          "equity": "number",
+          "ev": "number",
+          "strategy": {
+            "[]": "number"
+          }
+        }
+      },
+      "invested": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "line": {
+        "[]": []
+      },
+      "locked": "boolean",
+      "path": "string",
+      "player": "string",
+      "players": {
+        "ip": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "number",
+            "ev": "number"
+          }
+        },
+        "oop": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "number",
+            "ev": "number"
+          }
+        }
+      },
+      "pot": "number",
+      "pot_start": "number",
+      "pot_value": "number",
+      "spr": "number",
+      "to_call": "number",
+      "type": "string"
+    },
+    "run": {
+      "accuracy_of": "string",
+      "bunching": {
+        "method": "string",
+        "reason": "string"
+      },
+      "cancelled": "boolean",
+      "check_times": {
+        "[]": {
+          "[]": "number"
+        }
+      },
+      "checks": {
+        "[]": {
+          "exploitability_pct": "number",
+          "iteration": "number",
+          "largest_gain_pct": "number"
+        }
+      },
+      "converged": "boolean",
+      "device": "string",
+      "device_note": "null",
+      "elapsed_ms": "number",
+      "estimate": {
+        "available_memory": "number",
+        "device": "string",
+        "est_iterations": "number",
+        "est_seconds": "number",
+        "est_seconds_range": {
+          "[]": "number"
+        },
+        "fits_in_memory": "boolean",
+        "hands": {
+          "[]": "number"
+        },
+        "isomorphic": "boolean",
+        "low_memory": "boolean",
+        "memory_bytes": "number",
+        "memory_bytes_compressed": "number",
+        "memory_bytes_full_tree": "number",
+        "memory_limit": "number",
+        "memory_parts": {
+          "base": "number",
+          "metadata": "number",
+          "rows": "number",
+          "scratch": "number",
+          "tables": "number"
+        },
+        "method": "string",
+        "nodes": "number",
+        "ram_bytes": "number",
+        "seconds_per_iteration": "number",
+        "storage": "string",
+        "storage_reason": "string",
+        "threads": "number"
+      },
+      "iterate_ms": "number",
+      "iterations": "number",
+      "target_exploitability_pct": "number",
+      "total_iterations": "number"
+    },
+    "stack": "number",
+    "tree": {
+      "isomorphic": "boolean",
+      "memory_mb": "number",
+      "nodes": "number"
+    },
+    "units": "string",
+    "weaker_side": {
+      "gain_pct": "number",
+      "player": "string"
+    },
+    "worst_gain": {
+      "gain": "number",
+      "gain_pct": "number",
+      "player": "string"
+    }
+  }
+}

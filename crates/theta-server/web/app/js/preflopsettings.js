@@ -12,25 +12,43 @@
 import { chipsOf, exact, NO_MIN_BET, ofTheFile, ownMinBet } from './amounts.js';
 import { changedOf, readSettings, sendSettings } from './advancedmodel.js';
 
+/** @import { Setting } from '#types/settings' */
+/** @typedef {import('./amounts.js').Form} Form */
+/** Why a setting does not count here. @typedef {(f: Form) => string} Why */
+/** A nash question. @typedef {Record<string, any>} Hand (any: read and changed by the settings' own names) */
+/** How amounts are typed: the unit's name and its chips. @typedef {{ unit?: string, chips?: number }} Units */
+
+/** @type {Array<[string, string]>} */
 export const PREFLOP_GROUPS = [
   ['how', 'Algorithm'], ['flop', 'Values after the flop'], ['tree', 'Betting tree'], ['icm', 'Payouts'], ['where', 'Where it runs'],
 ];
 
+/** @param {Form} f */
 const exactOnly = (f) => (f.mc ? 'only the enumerated engine' : '');
+/** @param {Form} f */
 const mcOnly = (f) => (f.mc ? '' : 'only Monte Carlo');
+/** @param {Form} f */
 const valued = (f) => mcOnly(f) || (f.tree === 'push_fold' ? 'push or fold has no play after the flop' : '');
+/** @param {...string} kinds @returns {Why} */
 const values = (...kinds) => (f) => valued(f) || (!f.flopValues ? 'the betting tree plays after the flop' : kinds.includes(f.flopValues) ? '' : f.flopValues === 'leafnet' ? 'the leaf net solves no flops' : 'only with the leaf net');
 const both = values('realization', 'leafnet');
 const solves = values('realization');
-/** Rounds given, 2 unless changed. */
+/** Rounds given, 2 unless changed. @param {Form} f */
 const rounds = (f) => (f.flopRounds === '' || f.flopRounds == null ? 2 : Number(f.flopRounds));
+/** @param {Why} of @returns {Why} */
 const inRounds = (of) => (f) => of(f) || (rounds(f) === 0 ? 'there are no rounds' : '');
+/** @param {Why} of @returns {Why} */
 const laterRounds = (of) => (f) => of(f) || (rounds(f) < 2 ? 'from the second round on' : '');
+/** @param {string} on @param {string} off @returns {Array<[string, string]>} */
 const onOff = (on, off) => [['on', on], ['off', off]];
+/** @param {string} key @returns {Pick<Setting, 'send'>} */
 const bool = (key) => ({ send: (v, a) => { a.postflop[key] = v === 'on'; } });
+/** @type {Array<[string, string]>} */
 const SIZES = [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River'], ['raise', 'Raises'], ['donk', 'Leads']];
+/** @param {unknown} text */
 const numbers = (text) => String(text).split(/[,;\s]+/).filter(Boolean).map((x) => Number(x.replace(/%$/, '')));
 
+/** @param {Units} [options] @returns {Setting[]} */
 export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
   return [
     // ---------- algorithm ----------
@@ -123,10 +141,10 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
   ];
 }
 
-/** The settings that can count in the Quick MTT form: it is always the enumerated engine, push or fold. */
+/** The settings that can count in the Quick MTT form: it is always the enumerated engine, push or fold. @param {Units} [units] */
 export const quickSettings = (units) => preflopSettings(units).filter((s) => !s.off?.({ mc: false, tree: 'push_fold', post: 'off', chip: false, field: true, algorithm: 'cfr_plus' }));
 
-/** What the reasons need to know of a request. `engine`: 'monte_carlo' or 'enumerated'. */
+/** What the reasons need to know of a request. `engine`: 'monte_carlo' or 'enumerated'. @param {Hand} args @param {string} engine */
 export function contextOf(args, engine) {
   const type = args.tree?.type;
   return {
@@ -135,13 +153,14 @@ export function contextOf(args, engine) {
   };
 }
 
-/** Puts the changed settings of a form into its nash arguments. */
+/** Puts the changed settings of a form into its nash arguments.
+ *  @template {Hand} A @param {A} args @param {string} engine @param {Form | null | undefined} more @param {Units} [options] */
 export function applySettings(args, engine, more, { unit = 'bb', chips = 100 } = {}) {
   Object.assign(args, ofTheFile(more));
   return sendSettings(preflopSettings({ unit, chips }), { ...(more || {}), ...contextOf(args, engine) }, args);
 }
 
-/** A request's settings as `form.more` (only the changed ones, so a form stays small). */
+/** A request's settings as `form.more` (only the changed ones, so a form stays small). @param {Hand} args @param {Units} [options] */
 export function moreFrom(args, { unit = 'bb', chips = args.big_blind || 100 } = {}) {
   const list = preflopSettings({ unit, chips });
   const all = readSettings(list, args);
@@ -149,12 +168,13 @@ export function moreFrom(args, { unit = 'bb', chips = args.big_blind || 100 } = 
   return { ...Object.fromEntries(changedOf(list, ctx).map((s) => [s.key, all[s.key]])), ...ofTheFile(args) };
 }
 
-/** Flop values are made while the hand is solved and not kept: such a hand is solved in one go, not sampled on. */
+/** Flop values are made while the hand is solved and not kept: such a hand is solved in one go, not sampled on. @param {Hand | null | undefined} args */
 export const notSampledOn = (args) => (['realization', 'leafnet'].includes(args?.postflop?.type)
-  ? `Solved with ${args.postflop.type === 'leafnet' ? 'the leaf net' : 'exact flop solves'}: its flop values are not kept, so it cannot be sampled on. Solve it again with more samples.` : '');
+  ? `Solved with ${args?.postflop.type === 'leafnet' ? 'the leaf net' : 'exact flop solves'}: its flop values are not kept, so it cannot be sampled on. Solve it again with more samples.` : '');
 
-/** The same hand under chip EV: what counts only with payouts is left out (a leaf net for payouts is refused there). */
+/** The same hand under chip EV: what counts only with payouts is left out (a leaf net for payouts is refused there). @param {Hand} args */
 export function chipTwin(args) {
+  /** @type {Hand} */
   const out = { ...args, equity: { model: 'chip_ev' } };
   if (out.postflop?.icm || out.postflop?.tournament) { const { icm, tournament, ...rest } = out.postflop; void icm; void tournament; out.postflop = rest; }
   return out;

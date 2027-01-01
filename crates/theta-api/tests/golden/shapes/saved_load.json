@@ -1,0 +1,170 @@
+{
+  "load": {
+    "engine?": "string",
+    "ev?": {
+      "[]": "number"
+    },
+    "file_info?": {
+      "contents": "string"
+    },
+    "iterations?": "number",
+    "memory?": {
+      "allocated_bytes": "number",
+      "bytes": "number",
+      "decisions": "number",
+      "ends": {
+        "bytes": "number",
+        "nodes": "number",
+        "size": "string"
+      },
+      "own": {
+        "bytes": "number",
+        "ends": {
+          "bytes": "number",
+          "size": "string"
+        },
+        "measured": "boolean",
+        "path_bytes": "number",
+        "size": "string",
+        "streets": {
+          "flop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "preflop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "river": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "turn": {
+            "bytes": "number",
+            "size": "string"
+          }
+        }
+      },
+      "size": "string",
+      "streets": {
+        "flop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "preflop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "river": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "turn": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        }
+      },
+      "tables": {
+        "bytes": "number",
+        "parts": {
+          "[]": {
+            "bytes": "number",
+            "name": "string",
+            "size": "string"
+          }
+        },
+        "size": "string"
+      },
+      "total": {
+        "bytes": "number",
+        "size": "string"
+      }
+    },
+    "nodes": {
+      "[]": {
+        "actions?": [
+          "string",
+          {
+            "[]": {
+              "action": "string",
+              "frequency?": "number",
+              "range?": "string"
+            }
+          }
+        ],
+        "children?": {
+          "[]": "number"
+        },
+        "cut?": "boolean",
+        "data?": {
+          "buckets?": "number",
+          "kind?": "number",
+          "locked?": {
+            "[]": []
+          },
+          "rows?": "number",
+          "values": {
+            "[]": "number"
+          }
+        },
+        "parent?": [
+          "null",
+          "number"
+        ],
+        "path?": "string",
+        "player?": "number",
+        "reached?": "number",
+        "reached_text?": "string",
+        "seat?": "string",
+        "street?": "number",
+        "type": "string",
+        "unsolved?": {
+          "hands": "string",
+          "share": "number"
+        },
+        "visits?": "number"
+      }
+    },
+    "seats?": {
+      "[]": "string"
+    },
+    "settings": {
+      "engine": {
+        "maxactive": "number",
+        "type": "string"
+      },
+      "eqmodel": {
+        "id": "string",
+        "raked": "boolean"
+      },
+      "handdata": {
+        "*": [
+          "boolean",
+          "string",
+          {
+            "[]": "number"
+          }
+        ]
+      },
+      "treeconfig": {
+        "mode": "string"
+      }
+    },
+    "start_equity?": {
+      "[]": "number"
+    },
+    "state?": {
+      "eqpost": {
+        "[]": "number"
+      },
+      "eqpre": {
+        "[]": "number"
+      }
+    },
+    "viewer?": "boolean"
+  }
+}

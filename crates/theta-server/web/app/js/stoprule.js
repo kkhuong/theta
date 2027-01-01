@@ -5,7 +5,7 @@
 export const LARGEST = 'largest gain';
 export const MEAN = 'mean gain';
 
-/** Value, label, tooltip. */
+/** Value, label, tooltip. @type {Array<[string, string, string]>} */
 export const STOP_RULES = [
   [LARGEST, 'Each player', 'Stops when the mistake of each player is within the accuracy'],
   [MEAN, 'Average', 'Stops when the average of the two mistakes is within the accuracy: a little faster, and one player can be less exact. The rule until December 2026'],
@@ -14,6 +14,7 @@ export const STOP_RULE_HELP = 'For new solves; an open spot and a file go on by 
 
 /** The setting as it is now. settings.js says where it is kept; until then, and in a test without a page, the default. */
 let kept = () => LARGEST;
+/** @param {() => string} read */
 export const keptIn = (read) => { kept = read; };
 export const ruleNow = () => kept();
 
@@ -21,8 +22,10 @@ export const ruleNow = () => kept();
 const OWN = ['postflop_solve', 'postflop_auto_sizing', 'my_hands', 'play_new'];
 const IN_SPOT = ['postflop_report', 'postflop_patterns', 'postflop_best_size'];
 
-/** The arguments of a call with the setting in them. */
+/** The arguments of a call with the setting in them.
+ *  @param {string} name @param {any} args (any: of whichever operation; api.js `call` has checked them) @param {string} rule */
 export function withStopRule(name, args, rule) {
+  /** @param {{ accuracy_of?: string | null }} x */
   const put = (x) => (x.accuracy_of == null ? { ...x, accuracy_of: rule } : x);
   if (OWN.includes(name)) return put(args || {});
   if (IN_SPOT.includes(name) && args?.spot) return { ...args, spot: put(args.spot) };
@@ -30,11 +33,13 @@ export function withStopRule(name, args, rule) {
   return args;
 }
 
-/** The number a solve's accuracy is held against, % of the pot: `r` an answer or a progress event with both. */
+/** The number a solve's accuracy is held against, % of the pot: `r` an answer or a progress event with both.
+ *  @param {import('./problem.js').Sides | null | undefined} r @param {string | null | undefined} rule */
 export const heldPct = (r, rule) => (rule === LARGEST ? r?.worst_gain?.gain_pct : null) ?? r?.exploitability_pct ?? null;
 
-/** " for each player", " on average", or '' where nobody said: behind a target. */
-export const ruleWords = (rule) => ({ [LARGEST]: ' for each player', [MEAN]: ' on average' }[rule] || '');
+/** " for each player", " on average", or '' where nobody said: behind a target. @param {string | null | undefined} rule */
+export const ruleWords = (rule) => (rule === LARGEST ? ' for each player' : rule === MEAN ? ' on average' : '');
 
-/** Whether `r` (an answer, a report's row) is above `target` by `rule`'s number. */
-export const above = (r, rule, target) => target > 0 && heldPct(r, rule) > target;
+/** Whether `r` (an answer, a report's row) is above `target` by `rule`'s number.
+ *  @param {import('./problem.js').Sides | null | undefined} r @param {string | null | undefined} rule @param {number} target */
+export const above = (r, rule, target) => target > 0 && (heldPct(r, rule) ?? 0) > target;

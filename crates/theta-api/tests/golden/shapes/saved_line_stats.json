@@ -1,0 +1,140 @@
+{
+  "line_stats": {
+    "actions": {
+      "[]": {
+        "action": "string",
+        "hands": "number",
+        "label": "string",
+        "results": {
+          "[]": {
+            "avg": [
+              "null",
+              "number"
+            ],
+            "max": [
+              "null",
+              "number"
+            ],
+            "min": [
+              "null",
+              "number"
+            ],
+            "n": "number",
+            "sd": [
+              "null",
+              "number"
+            ]
+          }
+        },
+        "share": "number",
+        "stats": {
+          "[]": {
+            "af": {
+              "[]": [
+                "null",
+                "number"
+              ]
+            },
+            "afq": {
+              "[]": [
+                "null",
+                "number"
+              ]
+            },
+            "cbet": {
+              "[]": "null"
+            },
+            "check_raise": {
+              "[]": [
+                "null",
+                "number"
+              ]
+            },
+            "donk": {
+              "[]": "null"
+            },
+            "fold_to_cbet": {
+              "[]": "null"
+            },
+            "hands": "number",
+            "pfr": [
+              "null",
+              "number"
+            ],
+            "probe": {
+              "[]": "null"
+            },
+            "vpip": [
+              "null",
+              "number"
+            ],
+            "wtsd": [
+              "null",
+              "number"
+            ]
+          }
+        }
+      }
+    },
+    "board": "string",
+    "hands": "number",
+    "node": "string",
+    "player": "number",
+    "results": {
+      "[]": {
+        "avg": "number",
+        "max": "number",
+        "min": "number",
+        "n": "number",
+        "sd": "number"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "stats": {
+      "[]": {
+        "af": {
+          "[]": [
+            "null",
+            "number"
+          ]
+        },
+        "afq": {
+          "[]": [
+            "null",
+            "number"
+          ]
+        },
+        "cbet": {
+          "[]": "null"
+        },
+        "check_raise": {
+          "[]": [
+            "null",
+            "number"
+          ]
+        },
+        "donk": {
+          "[]": "null"
+        },
+        "fold_to_cbet": {
+          "[]": "null"
+        },
+        "hands": "number",
+        "pfr": "number",
+        "probe": {
+          "[]": "null"
+        },
+        "vpip": "number",
+        "wtsd": [
+          "null",
+          "number"
+        ]
+      }
+    },
+    "text": "string",
+    "threads": "number",
+    "unit": "string"
+  }
+}

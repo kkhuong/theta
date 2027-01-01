@@ -1,6 +1,7 @@
 //! The `nash` operation: request parsing, solving and presentation.
 
 use theta_hrc::HrcSave;
+use theta_runtime::warnings::Warning;
 use crate::Output;
 use theta_preflop::betting::{format_path, AnteType, HandSetup, Straddle};
 use theta_preflop::hands::{class_weight, NUM_CLASSES};
@@ -200,21 +201,14 @@ pub(crate) fn iterate_watched(solver: &mut Solver, count: usize, total: usize, w
 }
 
 /// The warnings of a call's amounts that no grain holds: the hand is played with the nearest ones.
-pub(crate) fn rounding_warnings(a: &NashArgs) -> Vec<Value> {
+pub(crate) fn rounding_warnings(a: &NashArgs) -> Vec<Warning> {
     amounts::grain(a).map(|grain| theta_study::equity::rounding_warnings(&amounts::of_call(a), grain)).unwrap_or_default()
 }
 
 /// Adds [`rounding_warnings`] to an answer and its text.
-pub(crate) fn say_rounding(rounded: &[Value], json: &mut Value, text: &mut String) {
-    if rounded.is_empty() {
-        return;
-    }
-    for w in rounded {
-        text.push_str(&format!("\nwarning: {}", w["message"].as_str().unwrap_or_default()));
-    }
-    match json["warnings"].as_array_mut() {
-        Some(list) => list.extend_from_slice(rounded),
-        None => json["warnings"] = json!(rounded),
+pub(crate) fn say_rounding(rounded: &[Warning], json: &mut Value, text: &mut String) {
+    for line in theta_runtime::warnings::say(rounded, json) {
+        text.push_str(&format!("\n{line}"));
     }
 }
 
@@ -257,7 +251,7 @@ pub(crate) struct ReportArgs {
     pub display: Option<String>,
     #[serde(default)]
     pub nodes: Option<selection::NodesArg>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::list")]
     pub plots: Vec<plots::PlotArgs>,
     #[serde(default)]
     pub export: Option<crate::library::ExportArgs>,
@@ -341,7 +335,7 @@ fn run_block(solver: &Solver) -> Option<Value> {
     let mut run = solver.run_device.clone()?;
     if let Some(g) = solver.gpu() {
         if let Some(why) = &g.failure {
-            run.gpu_failure = Some(json!({"device": "gpu", "error": why}));
+            run.gpu_failure = Some(why.into());
             run.device = "cpu".into();
         }
         run.workers = None;

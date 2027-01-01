@@ -1,0 +1,99 @@
+{
+  "tune": {
+    "device_classes?": {
+      "never": {
+        "[]": {
+          "classes": "string",
+          "why": "string"
+        }
+      },
+      "not_measured": {
+        "[]": []
+      }
+    },
+    "excluded?": {
+      "[]": {
+        "setting": "string",
+        "why": "string"
+      }
+    },
+    "file": "string",
+    "fingerprint?": {
+      "arch": "string",
+      "cores": "number",
+      "cpu": [
+        "null",
+        "string"
+      ],
+      "cpu_walk": "string",
+      "features": {
+        "[]": "string"
+      },
+      "gpu_adapter": [
+        "null",
+        "string"
+      ],
+      "knobs": "string",
+      "memory_gb": "number",
+      "os": "string",
+      "performance_cores": [
+        "null",
+        "number"
+      ],
+      "races": "number",
+      "theta_version": "string"
+    },
+    "gpu?": {
+      "adapter": [
+        "null",
+        "string"
+      ],
+      "hardware": {
+        "[]": {
+          "driver": [
+            "null",
+            "string"
+          ],
+          "name": "string",
+          "vendor": "string"
+        }
+      },
+      "software": [
+        "boolean",
+        "null"
+      ],
+      "usable": "boolean",
+      "why_unused": [
+        "null",
+        "string"
+      ]
+    },
+    "knobs?": {
+      "*": {
+        "default": "string",
+        "neutral": "string",
+        "source": "string",
+        "value": [
+          "number",
+          "string"
+        ],
+        "what": "string"
+      }
+    },
+    "limits?": {
+      "available_memory_mb": "number",
+      "busy": "boolean",
+      "cores": "number",
+      "load_1m": "number",
+      "memory_limit_mb": "number",
+      "threads": "number",
+      "tune_threads": "number"
+    },
+    "profile?": "null",
+    "removed?": "boolean",
+    "seconds?": "null",
+    "speeds?": "null",
+    "state?": "string",
+    "tuned_at?": "null"
+  }
+}

@@ -624,6 +624,21 @@ when a spot has one), **Within (bb)** for Practice's close hands, **Remove** on 
 histories, **Nutted, equity from** in Study, **Solve further…** on a 3-way spot, and Settings > **This computer** (`tunesection.js`, tune:
 what was measured, every automatic choice and where it comes from, Measure, Forget).
 
+## Types (scripts/check-app-types.sh)
+
+The app is plain JavaScript modules, served as they are; TypeScript only checks them, on a developer's machine and in CI (lint and the page part). Types stand in
+JSDoc comments and in `crates/theta-server/types`:
+
+- `operations.d.ts`: `Arguments` and `Answers` of every operation, made by `theta-api/tests/app_types.rs` from the JSON Schemas and from the shapes
+  of the golden answers (`tests/golden/shapes`). `call`, `run` and `runJob` take the operation's name and know both. A field the app reads and no golden
+  answer has: let a golden case show it.
+- `server.d.ts`: files, jobs, live sessions, updates; held to a running server by `theta-server/tests/app_types.rs`.
+- `ui.d.ts`: what `h` (ui.js) takes.
+- `unchecked.txt`: the files that are not held to it yet. It only gets shorter: `scripts/check-app-types.sh FILE.js` lists a file's faults, `--lower` takes the
+  clean ones off. A name or an import that does not exist fails in every file. A new file starts checked.
+
+In code: `/** @import { Answers } from '#types/operations' */`, then `@param {Answers['postflop_node']} node`. `any` needs its reason on the same line.
+
 ## What the app covers (2026-12-24)
 
 Every operation and argument of the API has a line in `crates/theta-server/tests/data/app_coverage.tsv`: the module of the app that

@@ -38,6 +38,7 @@ const listeners = new Set();
 export const on = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (what) => { for (const fn of [...listeners]) { try { fn(what); } catch (e) { console.error(e); } } };
 
+/** @type {Record<string, any> | null} (any: this file is not under the type checker yet) */
 export let current = null;
 
 /**
@@ -450,7 +451,8 @@ export async function solveRareSpot(path) {
     emit('state');
     const answer = await follow(run, live.run(run.session, { iterations: 0, rare_spots: { node: path }, threads: Number(settings.get('threads')) || 0, wait: true, nodes: { open: [], depth: 0 } }));
     run.revision = answer.revision;
-    run.aimed.set(path, { ...answer.result.rare_spots, stopped: !!answer.result.cancelled });
+    // (Stopped before it began: the answer says nothing of them.)
+    run.aimed.set(path, { deals_each: 0, finished: 0, refused: [], left: 0, ...answer.result.rare_spots, stopped: !!answer.result.cancelled });
     run.saved = false;
     remember();
   } catch (e) {

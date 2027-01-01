@@ -11,14 +11,20 @@
 import { h, clear, button } from './ui.js';
 import { downloadBlob } from './handkit.js';
 
+/** A line: points [x, y], a label per point. @typedef {{ name: string, points: Array<[number, number]>, labels?: string[], axis?: string, dashed?: boolean, area?: boolean, color?: string }} Series */
+/** @typedef {(v: number) => string} Format */
+/** @typedef {{ series: Series[], xLabel?: string, yLabel?: string, y2Label?: string, xFormat?: Format, yFormat?: Format, y2Format?: Format, yRange?: [number, number], y2Range?: [number, number], zeroLine?: boolean }} ChartData */
+
 const NS = 'http://www.w3.org/2000/svg';
+/** @param {string} tag @param {Record<string, string | number | null>} [attrs] @param {string} [text] */
 const svg = (tag, attrs = {}, text) => {
   const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, String(v));
   if (text != null) e.textContent = text;
   return e;
 };
 
+/** @param {number} min @param {number} max @param {number} [count] */
 function ticks(min, max, count = 5) {
   if (!(max > min)) return [min];
   const raw = (max - min) / count;
@@ -28,11 +34,13 @@ function ticks(min, max, count = 5) {
   for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
   return out;
 }
+/** @param {number} v */
 const trim = (v) => {
   const a = Math.abs(v);
   const t = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toFixed(3);
   return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t;
 };
+/** @param {Series[]} series @returns {[number, number]} */
 function extent(series) {
   let lo = Infinity;
   let hi = -Infinity;
@@ -54,8 +62,10 @@ export function lineChart({ label = 'Chart', height = 300 } = {}) {
   const box = h('div', { class: 'ht-chartbox' });
   const tip = h('div', { class: 'ht-tip', hidden: true, role: 'status' });
   const el = h('div', { class: 'ht-chart' }, legend, h('div', { class: 'ht-chartwrap' }, box, tip));
+  /** @type {ChartData} */
   let data = { series: [] };
   const hidden = new Set();
+  /** @type {Element | null} */
   let svgEl = null;
   let cursor = -1;
 
@@ -71,8 +81,10 @@ export function lineChart({ label = 'Chart', height = 300 } = {}) {
     const y2r = right.length ? data.y2Range || extent(right) : null;
     const pw = W - L - (y2r ? R : 12);
     const ph = H - T - B;
+    /** @param {number} v */
     const X = (v) => L + ((v - xmin) / (xmax - xmin)) * pw;
-    const Y = (v, r = yr) => T + (1 - (v - r[0]) / (r[1] - r[0])) * ph;
+    /** @param {number} v @param {[number, number] | null} [r] */
+    const Y = (v, r = yr) => { const [lo, hi] = r ?? yr; return T + (1 - (v - lo) / (hi - lo)) * ph; };
     const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'ht-svg', role: 'img', 'aria-label': `${label}: ${shown.map((x) => x.name).join(', ')}` });
     const xf = data.xFormat || trim;
     const yf = data.yFormat || trim;
@@ -101,18 +113,20 @@ export function lineChart({ label = 'Chart', height = 300 } = {}) {
     const hit = svg('rect', { x: L, y: T, width: pw, height: ph, fill: 'transparent' });
     s.append(hit);
     const base = shown[0];
+    /** @param {number} index */
     function at(index) {
       if (!base) return;
       cursor = Math.max(0, Math.min(base.points.length - 1, index));
       const x = base.points[cursor][0];
-      cross.setAttribute('x1', X(x)); cross.setAttribute('x2', X(x)); cross.setAttribute('visibility', 'visible');
+      cross.setAttribute('x1', String(X(x))); cross.setAttribute('x2', String(X(x))); cross.setAttribute('visibility', 'visible');
+      /** @type {HTMLElement[]} */
       const rows = [];
       shown.forEach((ser, k) => {
         let best = null;
         for (const p of ser.points) if (best == null || Math.abs(p[0] - x) < Math.abs(best[0] - x)) best = p;
-        const j = ser.points.indexOf(best);
+        const j = best ? ser.points.indexOf(best) : -1;
         if (best && best[1] != null && Number.isFinite(best[1])) {
-          dots[k].setAttribute('cx', X(best[0])); dots[k].setAttribute('cy', Y(best[1], ser.axis === 'right' ? y2r : yr)); dots[k].setAttribute('visibility', 'visible');
+          dots[k].setAttribute('cx', String(X(best[0]))); dots[k].setAttribute('cy', String(Y(best[1], ser.axis === 'right' ? y2r : yr))); dots[k].setAttribute('visibility', 'visible');
           rows.push(h('div', { class: 'ht-tiprow' }, h('span', { class: `sw ht-f${ser.i % 8}` }), `${ser.name}${ser.labels?.[j] ? ` ${ser.labels[j]}` : ''}: `, h('b', null, (ser.axis === 'right' ? data.y2Format || trim : yf)(best[1]))));
         } else dots[k].setAttribute('visibility', 'hidden');
       });
@@ -146,11 +160,12 @@ export function lineChart({ label = 'Chart', height = 300 } = {}) {
     }));
   }
 
-  /** The SVG with the page's colours written in (for files: no stylesheet there). */
-  function standalone() {
-    const copy = svgEl.cloneNode(true);
-    const live = svgEl.querySelectorAll('*');
+  /** The SVG with the page's colours written in (for files: no stylesheet there). @param {Element} from */
+  function standalone(from) {
+    const copy = /** @type {SVGElement} */ (from.cloneNode(true));
+    const live = from.querySelectorAll('*');
     copy.querySelectorAll('*').forEach((n, i) => {
+      if (!(n instanceof SVGElement)) return;
       const cs = getComputedStyle(live[i]);
       for (const p of ['stroke', 'fill', 'stroke-width', 'stroke-dasharray', 'font-size', 'font-family', 'font-weight']) { const v = cs.getPropertyValue(p); if (v) n.style.setProperty(p, v); }
     });
@@ -162,22 +177,26 @@ export function lineChart({ label = 'Chart', height = 300 } = {}) {
 
   return {
     el,
+    /** @param {ChartData} d */
     set(d) { data = d; hidden.clear(); drawLegend(); draw(); },
     redraw: draw,
-    saveSvg(name) { if (svgEl) downloadBlob(name, standalone(), 'image/svg+xml'); },
+    /** @param {string} name */
+    saveSvg(name) { if (svgEl) downloadBlob(name, standalone(svgEl), 'image/svg+xml'); },
+    /** @param {string} name */
     async savePng(name) {
       if (!svgEl) return;
-      const url = URL.createObjectURL(new Blob([standalone()], { type: 'image/svg+xml' }));
+      const url = URL.createObjectURL(new Blob([standalone(svgEl)], { type: 'image/svg+xml' }));
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('The browser could not draw the chart.')); img.src = url; });
       const c = document.createElement('canvas');
       c.width = W * 2; c.height = H * 2;
-      const g = c.getContext('2d');
+      const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
       g.scale(2, 2);
       g.drawImage(img, 0, 0);
       URL.revokeObjectURL(url);
-      await new Promise((res) => c.toBlob((b) => { downloadBlob(name, b, 'image/png'); res(); }, 'image/png'));
+      await /** @type {Promise<void>} */ (new Promise((res) => { c.toBlob((b) => { if (b) downloadBlob(name, b, 'image/png'); res(); }, 'image/png'); }));
     },
+    /** @param {string} name */
     tools(name) {
       return h('div', { class: 'row ht-charttools' },
         button('PNG', () => this.savePng(`${name}.png`).catch(() => this.saveSvg(`${name}.svg`)), { kind: 'ghost sm', ico: 'download', title: 'Save the chart as a PNG image' }),

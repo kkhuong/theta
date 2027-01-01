@@ -1,0 +1,128 @@
+{
+  "nash": {
+    "bunching": "string",
+    "ev": {
+      "[]": "number"
+    },
+    "exploitability": {
+      "[]": "number"
+    },
+    "export?": {
+      "content": "string",
+      "format": "string",
+      "node": "string",
+      "unit": "string"
+    },
+    "iterations": "number",
+    "nodes": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "combos?": "number",
+            "ev?": {
+              "[]": "number"
+            },
+            "ev_vs_best?": {
+              "[]": "number"
+            },
+            "frequency": "number",
+            "frequency_reached?": "number",
+            "locked?": "boolean",
+            "range": "string",
+            "range_reached?": "string",
+            "range_text?": "string"
+          }
+        },
+        "path": "string",
+        "player": "number",
+        "reach?": {
+          "[]": "number"
+        },
+        "reached": "number",
+        "reached_text": "string",
+        "seat": "string",
+        "type": "string"
+      }
+    },
+    "plots?": {
+      "[]": {
+        "action": "number",
+        "equity_action?": "number",
+        "equity_node?": "string",
+        "node": "string",
+        "order?": {
+          "[]": "string"
+        },
+        "response_action?": "number",
+        "response_node?": "string",
+        "series": {
+          "[]": {
+            "axis?": "string",
+            "best_response?": "boolean",
+            "hand?": "string",
+            "player?": "number",
+            "points": {
+              "[]": {
+                "[]": "number"
+              }
+            },
+            "range?": "number",
+            "seat?": "string"
+          }
+        },
+        "type": "string",
+        "x_title?": "string",
+        "y_title?": "string"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "selection?": {
+      "decisions": "number",
+      "missing": {
+        "[]": []
+      },
+      "root": "string"
+    },
+    "stack_info?": {
+      "[]": {
+        "adj_blinds": "number",
+        "blinds": "number",
+        "chips": "number",
+        "m_factor": "number"
+      }
+    },
+    "start_equity": {
+      "[]": "number"
+    },
+    "unit?": {
+      "base": {
+        "base": "null",
+        "columns": {
+          "diff": "string",
+          "exploit": "string",
+          "post": "string",
+          "pre": "string"
+        },
+        "diff": "string",
+        "factor": "number",
+        "kind": "string",
+        "symbol": "string",
+        "title": "string"
+      },
+      "columns": {
+        "diff": "string",
+        "exploit": "string",
+        "post": "string",
+        "pre": "string"
+      },
+      "diff": "string",
+      "factor": "number",
+      "kind": "string",
+      "symbol": "string",
+      "title": "string"
+    }
+  }
+}

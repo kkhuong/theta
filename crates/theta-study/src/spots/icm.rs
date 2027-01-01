@@ -124,15 +124,23 @@ pub fn grain_of_amounts(args: &Value) -> Grain {
 }
 
 fn table_of_call(args: &Value) -> Option<(Vec<(String, f64)>, Blinds)> {
-    let number = |k: &str| args[k].as_f64();
-    let Ok(equity) = crate::parse::<crate::equity::EquityArgs>(&args["equity"]) else { return None };
+    // (One that cannot be read is refused by the solve.)
+    let Counts { equity, table, pot, stack, chip_unit } = crate::parse(args).ok()?;
     if matches!(equity, crate::equity::EquityArgs::ChipEv { .. }) {
         return None;
     }
-    let table = crate::parse::<TableArgs>(&args["table"]).unwrap_or_default();
-    let (Some(pot), Some(stack)) = (number("pot"), number("stack")) else { return None };
-    let Ok(blinds) = Blinds::of(args) else { return None };
-    Some((amounts_of(&equity, &table, blinds, stack, pot, number("chip_unit")), blinds))
+    let blinds = Blinds::of(args).ok()?;
+    Some((amounts_of(&equity, &table.unwrap_or_default(), blinds, stack, pot, chip_unit), blinds))
+}
+
+/// What of a call its table is counted by, besides the blinds.
+#[derive(Deserialize)]
+struct Counts {
+    equity: crate::equity::EquityArgs,
+    table: Option<TableArgs>,
+    pot: f64,
+    stack: f64,
+    chip_unit: Option<f64>,
 }
 
 /// The table as the valuation takes it.

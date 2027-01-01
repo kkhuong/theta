@@ -5,7 +5,7 @@ import * as solver from './solve.js';
 import { button, h, dialog, progressBar, toast } from './ui.js';
 import { aimedText, markOf, unsolvedText } from './rarespots.js';
 
-/** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes. */
+/** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes. @param {string} seat @param {string} taken @param {object} hook */
 async function study(seat, taken, hook) {
   const v = await dialog({
     title: 'How to study this line',
@@ -31,14 +31,18 @@ function progressRow() {
 }
 
 /** The note of `node` (a decision of a view), or null. `seats`: the page's names by the server's seat number; `labelAt(path, token)`: the page's name of an action;
- *  `named`: the server's names of the seats. */
+ *  `named`: the server's names of the seats. @param {import('./rarespots.js').RareNode & { path: string, player: number, study?: { hook: object } }} node @param {ReadonlyArray<string>} seats
+ *  @param {(path: string, token: string) => string} labelAt @param {ReadonlyArray<string>} named */
 export function rareNote(node, seats, labelAt, named) {
   const led = node.led_off;
+  const hook = node.study?.hook;
   const taken = led ? labelAt(led.at, led.action) : '';
   const mark = markOf(node, seats, taken);
   const missing = unsolvedText(node, seats[node.player]);
   const run = solver.current;
-  const [aiming, aimed] = [run?.aiming === node.path, run?.aimed?.get(node.path)];
+  const aiming = run?.aiming === node.path;
+  /** @type {import('./rarespots.js').Aimed | undefined} */
+  const aimed = run?.aimed?.get(node.path);
   const said = mark && !aiming ? aimedText(aimed, { from: named, to: seats }) : '';
   // (Once refused, it would be again.)
   const again = mark?.kind === 'not_solved_yet' && !aiming && !solver.busy() && !aimed?.error && !aimed?.refused?.length && (run?.session || run?.file);
@@ -49,5 +53,5 @@ export function rareNote(node, seats, labelAt, named) {
     said ? h('p', null, said) : null,
     missing ? h('p', null, missing) : null,
     again ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => solver.solveRareSpot(node.path) }, 'Solve this spot')) : null,
-    mark && led && node.study ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => study(seats[led.player], taken, node.study.hook) }, 'How to study this line')) : null);
+    mark && led && hook ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => study(seats[led.player], taken, hook) }, 'How to study this line')) : null);
 }

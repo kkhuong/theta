@@ -23,7 +23,7 @@
 //! flop's mean, so a flop where the line is rare counts as much as one where it is common); a class's frequencies are
 //! these weighted means. EQR of a class is the ratio of the sums, Σ(EV + invested) / Σ(EQ × pot), as one node's EQR.
 
-use crate::flop_report::{round, OfTheSpot, Report, Row, Texture};
+use crate::flop_report::{round, ReportSpot, Report, Row, Texture};
 use crate::named::Named;
 use crate::spots::action::{Kind, Node};
 use crate::spots::bunching::argument::Used;
@@ -563,7 +563,7 @@ fn report_args(a: &Args) -> Value {
 /// The flop level's points (one per flop) and the report it read.
 fn flop_points(a: &Args) -> Result<(Vec<Point>, Report), String> {
     let rep = Report::of(&op("postflop_report", &report_args(a), crate::postflop::report)?)?;
-    let pot = OfTheSpot::of(&rep.spot)?.pot.unwrap_or(f64::NAN);
+    let pot = ReportSpot::of(&rep.spot)?.pot.unwrap_or(f64::NAN);
     let point = |row: &Row| {
         let sides = [0, 1].map(|who| row.side(who));
         Point {

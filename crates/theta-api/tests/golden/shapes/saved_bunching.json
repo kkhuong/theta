@@ -1,0 +1,35 @@
+{
+  "bunching": {
+    "node": "string",
+    "ranks": "string",
+    "samples": "number",
+    "seats": {
+      "[]": "string"
+    },
+    "steps": {
+      "[]": {
+        "action": "string",
+        "baseline_density": {
+          "[]": "number"
+        },
+        "baseline_remaining": "number",
+        "density": {
+          "[]": {
+            "[]": "number"
+          }
+        },
+        "passed": "number",
+        "player": "number",
+        "range": "number",
+        "remaining": {
+          "[]": "number"
+        },
+        "seat": "string",
+        "tested": "number",
+        "unknown_cards": "number"
+      }
+    },
+    "text": "string",
+    "threads": "number"
+  }
+}

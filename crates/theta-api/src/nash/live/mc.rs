@@ -25,12 +25,13 @@ use super::super::{
     abstraction_of, branch, decision_named, load::mc_rng_again, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
     ResetArg, SubtreeView,
 };
-use super::{find_session, register, registry, Command, Error, Shared, State};
+use super::{find_session, register, registry, At, Command, Error, Shared, Shown, State};
 use theta_preflop::abstraction::AbstractionSet;
 use theta_preflop::mc::live::{deals, look, read_back};
 use theta_preflop::mc::{McSolver, Rng, Sampling};
 use theta_save::inputs::{without_ours, Method};
 use theta_save::Save;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::ops::Deref;
@@ -180,24 +181,24 @@ impl McStatus {
     }
 }
 
-type Reply = Sender<Result<Value, String>>;
+type Reply<T> = Sender<Result<T, String>>;
 
 pub(super) enum McCommand {
-    Run(Box<LoadArgs>, Option<Reply>),
-    View(Box<LoadArgs>, Option<String>, Reply),
+    Run(Box<LoadArgs>, Option<Reply<Shown>>),
+    View(Box<LoadArgs>, Option<String>, Reply<Shown>),
     /// To a file (`None`: the working file), as a viewer save or not, in 16-bit strategies or not.
-    Save(Option<String>, bool, bool, Reply),
+    Save(Option<String>, bool, bool, Reply<Value>),
 }
 
 impl McCommand {
     /// Sent to a session of the enumerated engine.
     pub(super) fn refuse(self) {
-        let reply = match self {
-            McCommand::Run(_, reply) => reply,
-            McCommand::View(_, _, reply) | McCommand::Save(_, _, _, reply) => Some(reply),
-        };
-        if let Some(reply) = reply {
-            let _ = reply.send(Err("this live session holds a hand of the enumerated engine".into()));
+        let why = "this live session holds a hand of the enumerated engine".to_string();
+        // (Nobody may be waiting any more.)
+        match self {
+            McCommand::Run(_, None) => {}
+            McCommand::Run(_, Some(reply)) | McCommand::View(_, _, reply) => drop(reply.send(Err(why))),
+            McCommand::Save(_, _, _, reply) => drop(reply.send(Err(why))),
         }
     }
 }
@@ -303,7 +304,7 @@ pub fn run(id: &str, args: &Value, wait: bool) -> Result<Option<Value>, Error> {
         status if status.state == State::Failed => Error::Failed(status.said()),
         _ => Error::Unknown,
     };
-    answer.recv().map_err(|_| gone())?.map(Some).map_err(Error::Rejected)
+    answer.recv().map_err(|_| gone())?.map(|shown| Some(json!(shown))).map_err(Error::Rejected)
 }
 
 /// Writes the hand: `{"path"}` to that file (default: the working file), `{"viewer": true}` as a
@@ -317,7 +318,7 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
         viewer: Option<bool>,
         precision: Option<theta_runtime::stored::Precision>,
     }
-    let said: Option<SaveArgs> = theta_runtime::words::arguments(args).map_err(|e| Error::Rejected(format!("save takes path, viewer and precision: {e}")))?;
+    let said: Option<SaveArgs> = theta_runtime::words::part(args).map_err(|e| Error::Rejected(format!("save takes path, viewer and precision: {e}")))?;
     let SaveArgs { path, viewer, precision } = said.unwrap_or_default();
     let (viewer, strategy16) = (viewer.unwrap_or(false), precision == Some(theta_runtime::stored::Precision::Strategy16));
     let (shared, commands, hand) = find_session(id)?;
@@ -342,7 +343,7 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
 /// [`super::result`] of a Monte Carlo session: what `load` shows of the hand as it is (the view
 /// takes `load`'s arguments that change nothing, and `check_branch`: the warnings of a run on
 /// the subtree of that decision).
-pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Option<&Value>) -> Result<Value, Error> {
+pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Option<&Value>) -> Result<Shown, Error> {
     let mut view = view.cloned().unwrap_or(Value::Null);
     let check = match view.as_object_mut().and_then(|o| o.remove("check_branch")) {
         None | Some(Value::Null) => None,
@@ -359,13 +360,8 @@ pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Optio
     };
     let (reply, answer) = channel();
     commands.send(Command::Mc(McCommand::View(Box::new(a), check, reply))).map_err(|_| failed())?;
-    let mut answer = answer.recv().map_err(|_| failed())?.map_err(Error::Rejected)?;
-    let status = shared.status.lock().unwrap();
-    answer["state"] = json!(status.state.name());
-    answer["revision"] = json!(status.revision);
-    answer["iterations"] = json!(status.iterations);
-    answer["progress"] = json!(status.progress);
-    Ok(answer)
+    let shown = answer.recv().map_err(|_| failed())?.map_err(Error::Rejected)?;
+    Ok(Shown { at: Some(At::of(&shared.status.lock().unwrap())), ..shown })
 }
 
 /// What the hand's file said otherwise, as `load` has it.
@@ -386,11 +382,11 @@ fn view_of(
     mut a: LoadArgs,
     check: Option<String>,
     iterations_before: u64,
-) -> Result<Value, String> {
+) -> Result<Shown, String> {
     if let Some(node) = check {
         let index = decision_named(solver, &node)?;
         let warnings: Vec<Value> = branch::rarely_reached(solver, index)?.into_iter().collect();
-        return Ok(json!({"result": {"warnings": warnings}, "text": ""}));
+        return Ok(Shown { result: json!({"warnings": warnings}), text: String::new(), at: None });
     }
     let earlier = theta_save::after(state);
     let options = a.options(theta_save::before(state))?;
@@ -404,7 +400,7 @@ fn view_of(
     let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new(), None, None))?;
     out.json["settings"] = without_ours(settings);
     say(told, &mut out.json);
-    Ok(json!({"result": out.json, "text": out.text}))
+    Ok(out.into())
 }
 
 /// A Monte Carlo session's hand for an operation that reads it (`"path": "live:<id>"`): found by
@@ -514,6 +510,16 @@ struct Worker {
     changed: bool,
     later: VecDeque<Command>,
     gone: bool,
+}
+
+/// What a run's answer says of how it went; each is there only where there is something to say.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Ran {
+    cancelled: bool,
+    ci: Option<f64>,
+    warnings: Vec<Value>,
+    range_warnings: Vec<Value>,
 }
 
 impl Worker {
@@ -630,7 +636,7 @@ impl Worker {
                     let _solving = theta_runtime::tuning::solving();
                     let (mut outcome, warnings) = theta_preflop::range_warn::collect(|| self.run_command(*args));
                     if let (Ok(answer), false) = (&mut outcome, warnings.is_empty()) {
-                        answer["result"]["range_warnings"] =
+                        answer.result["range_warnings"] =
                             warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();
                     }
                     let changed = outcome.is_ok() || self.changed;
@@ -711,7 +717,7 @@ impl Worker {
 
     /// The end of a run: its outcome in the status; `changed` says whether the hand now differs
     /// from what it was (and so from its working file).
-    fn settle(&mut self, outcome: &Result<Value, String>, changed: bool) {
+    fn settle(&mut self, outcome: &Result<Shown, String>, changed: bool) {
         let (bytes, deals) = {
             let guard = self.hand.read().unwrap();
             let solver = &guard.as_ref().expect("a built hand").solver;
@@ -719,10 +725,8 @@ impl Worker {
         };
         let last = match outcome {
             Ok(answer) => {
-                let result = &answer["result"];
-                json!({"error": null, "cancelled": result["cancelled"].as_bool().unwrap_or(false), "ci": result["ci"],
-                       "warnings": result.get("warnings").cloned().unwrap_or(json!([])), "deals": deals,
-                       "range_warnings": result.get("range_warnings").cloned().unwrap_or(json!([]))})
+                let ran = Ran::deserialize(&answer.result).unwrap_or_default();
+                json!({"error": null, "cancelled": ran.cancelled, "ci": ran.ci, "warnings": ran.warnings, "deals": deals, "range_warnings": ran.range_warnings})
             }
             Err(error) => {
                 let mut last = json!({"error": null, "cancelled": false, "ci": null, "warnings": [], "deals": deals});
@@ -749,7 +753,7 @@ impl Worker {
     }
 
     /// A run: what `load {"path": W, .., "save": W}` does to the working file W.
-    fn run_command(&mut self, mut a: LoadArgs) -> Result<Value, String> {
+    fn run_command(&mut self, mut a: LoadArgs) -> Result<Shown, String> {
         let cell = self.hand.clone();
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
@@ -867,7 +871,7 @@ impl Worker {
         let report = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), before, sampled).map(|mut out| {
             out.json["settings"] = without_ours(settings);
             say(told, &mut out.json);
-            json!({"result": out.json, "text": out.text})
+            out.into()
         });
         // ... and the next call reads it from the file.
         read_back(solver)?;

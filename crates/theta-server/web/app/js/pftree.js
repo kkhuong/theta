@@ -13,12 +13,21 @@
 import { h, clear, fmt, segmented, store, button, problemEl } from './ui.js';
 import { joinPath as childPath } from './hand.js';
 
+/** @typedef {import('./hand.js').HandNode} HandNode */
+/** What a decision is drawn from: its actions with their averages (acts), in the order they are drawn (deco). @typedef {{ acts: Array<{ frequency?: number, evAvg?: number | null, evBestAvg?: number | null }>, deco: Array<import('./actions.js').Decorated<{ kind: string, label: string, [more: string]: any }>>, [more: string]: any }} Described (any: what preflop.js draws besides) */
+/** @typedef {{ nodes: Map<string, HandNode>, root?: string, result?: { selection?: { decisions?: number } } }} View */
+/** @typedef {{ path: string, ai: number, depth: number, node: HandNode, child: string, hasChild: boolean, d: Described, a: Described['deco'][number] }} Row */
+
+/** @type {Array<[string, string]>} */
 const MODES = [['off', 'Off'], ['range', 'Range'], ['evs', 'EVs'], ['best', 'EVs vs best'], ['all', 'All actions'], ['continue', 'Continuation']];
 const MAX_OPEN = 150; // decisions Expand all opens at most
 
+/** @param {{ load: (open: string[]) => Promise<View>, describe: (view: View, path: string) => Described, onGo: (path: string) => void, onMenu: (path: string, action: number, at: { clientX: number, clientY: number }) => void, current: () => string | null }} options */
 export function createTree({ load, describe, onGo, onMenu, current }) {
   let open = new Set(['[]']);
+  /** @type {View | null} */
   let view = null;
+  /** @type {Row[]} */
   let rows = [];
   let focus = 0;
   let mode = store.get('pftree.mode', 'range');
@@ -63,22 +72,27 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
 
   /** Each open decision's actions, depth first: { path, ai, depth, node, child, d }. */
   function flatten() {
+    if (!view) return [];
+    const { nodes, root } = view, of = view;
+    /** @type {Row[]} */
     const out = [];
+    /** @param {string} p @param {number} depth */
     const walk = (p, depth) => {
-      const node = view.nodes.get(p);
+      const node = nodes.get(p);
       if (!node || depth > 40) return;
-      const d = describe(view, p);
+      const d = describe(of, p);
       for (const a of d.deco) {
         const child = childPath(p, node.actions[a.index].action);
-        const hasChild = view.nodes.has(child);
+        const hasChild = nodes.has(child);
         out.push({ path: p, ai: a.index, depth, node, child, hasChild, d, a });
         if (hasChild && open.has(child)) walk(child, depth + 1);
       }
     };
-    if (view) walk(view.root || '[]', 0);
+    walk(root || '[]', 0);
     return out;
   }
 
+  /** @param {Row} r */
   function stratCell(r) {
     const act = r.d.acts[r.ai];
     if (mode === 'off') return h('span');
@@ -118,7 +132,7 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
       h('span', { role: 'gridcell', class: 'num' }, fmt.pct1(freq)),
       h('span', { role: 'gridcell', class: 'pft-r mono', title: r.node.actions[r.ai].range || '' }, r.node.actions[r.ai].range || ''),
       h('span', { role: 'gridcell' }, stratCell(r)));
-      row.addEventListener('click', (e) => { focus = i; if (e.target.closest('.pft-tw')) toggle(r); else draw(); });
+      row.addEventListener('click', (e) => { focus = i; if (e.target instanceof Element && e.target.closest('.pft-tw')) toggle(r); else draw(); });
       row.addEventListener('dblclick', () => go(r));
       row.addEventListener('contextmenu', (e) => { e.preventDefault(); focus = i; onMenu(r.path, r.ai, e); });
       return row;
@@ -126,11 +140,13 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
     body.setAttribute('aria-activedescendant', rows.length ? `pft-${Math.min(focus, rows.length - 1)}` : '');
   }
 
+  /** @param {Row} r */
   function toggle(r) {
     if (!r.hasChild) return;
     if (open.has(r.child)) open.delete(r.child); else open.add(r.child);
     refresh();
   }
+  /** @param {Row} r */
   function go(r) { onGo(r.hasChild ? r.child : r.path); }
 
   body.addEventListener('keydown', (e) => {
@@ -158,7 +174,7 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
     body.querySelector(`#pft-${focus}`)?.scrollIntoView?.({ block: 'nearest' });
   });
 
-  /** Opens the decisions on the way to `path`. */
+  /** Opens the decisions on the way to `path`. @param {string} path */
   function reveal(path) {
     const inner = path.slice(1, -1);
     if (inner) {

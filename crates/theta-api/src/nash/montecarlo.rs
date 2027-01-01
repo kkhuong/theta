@@ -275,7 +275,7 @@ pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, 
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?)));
+        return Ok(estimated(a, setup.players(), &size, &own, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?));
     }
     check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?)?;
     let fgs = fgs_device(a, model, setup)?;
@@ -295,8 +295,8 @@ pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, 
     }
     let report = realize::prepare(a, r, &mut solver)?;
     let mut out = finish_after_locks(a, solver, settings, None, None, nodelocked)?;
-    out.text = format!("{}{}", report["text"].as_str().unwrap_or(""), out.text);
-    out.json["realization"] = report;
+    out.text = format!("{}{}", report.text, out.text);
+    out.json["realization"] = json!(report);
     Ok(out)
 }
 
@@ -391,7 +391,7 @@ pub(super) fn run_subtree_given(
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(model, &set, setup.compat)?)));
+        return Ok(estimated(a, setup.players(), &size, &own, &theta_preflop::mc::memory::tables(model, &set, setup.compat)?));
     }
     check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &set, setup.compat)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
@@ -639,8 +639,9 @@ pub(super) fn memory_json(size: &theta_preflop::mc::TreeSize, own: &theta_preflo
 /// Time: dealt hands / a rate measured on one heads-up 20bb tree with postflop play (2M deals in
 /// 2.7 s on 11 threads of an M3 Pro, about 175k deals per CPU-second), scaled by players / 2;
 /// a rough figure (range a third to three times).
-pub(super) fn with_time_estimate(a: &McOptions, players: usize, mut out: Output) -> Output {
-    let bytes = out.json["memory"]["total"]["bytes"].as_u64().unwrap_or(0);
+fn estimated(a: &McOptions, players: usize, size: &theta_preflop::mc::TreeSize, own: &theta_preflop::mc::OwnSize, tables: &[theta_preflop::mc::memory::Table]) -> Output {
+    let bytes = own.total_bytes() + tables.iter().map(|t| t.bytes).sum::<u64>();
+    let mut out = size_output(size, own, tables);
     let ram = theta_pio::theta_postflop::estimate::physical_memory();
     // The limit a run enforces ([`check_mc_memory`]).
     let limit = theta_preflop::resources::memory_limit(a.memory_mb);
@@ -665,7 +666,7 @@ pub(super) fn with_time_estimate(a: &McOptions, players: usize, mut out: Output)
 /// The result of `estimate_only`: first what this program will use, the
 /// tree and then the lookup tables, then for reference the text of HRC's
 /// tree page and its tooltip.
-pub(super) fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflop::mc::OwnSize, tables: &[theta_preflop::mc::memory::Table]) -> Output {
+fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflop::mc::OwnSize, tables: &[theta_preflop::mc::memory::Table]) -> Output {
     use theta_preflop::mc::memory::{own_size_text, size_text};
     let table_bytes: u64 = tables.iter().map(|t| t.bytes).sum();
     let mut text = format!(
@@ -896,19 +897,18 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
 /// Notes this call's deals and the machine for the hand's files (`theta_runtime::file_notes`).
 fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64, seconds: f64) {
     let run = solver.run_block().unwrap_or_default();
-    let said = |k: &str| run[k].as_str().map(String::from);
     let gpu = solver.gpu().filter(|g| g.deals() > 0).map(|g| g.device().to_string());
     let asked = a.device.filter(|d| matches!(d, Wanted::Gpu | Wanted::GpuOnly));
-    let refused = match run["gpu_failure"]["error"].as_str() {
+    let refused = match &run.gpu_failure {
         Some(e) => Some(format!("the GPU failed, the CPU went on: {e}")),
-        None => said("device_note").filter(|_| asked.is_some() && gpu.is_none()),
+        None => run.device_note.clone().filter(|_| asked.is_some() && gpu.is_none()),
     };
-    let before = solver.notes.solved_with.last().and_then(|l| l["iterations_to"].as_u64()).unwrap_or(0);
+    let before = solver.notes.last_stretch().iterations_to.unwrap_or(0);
     solver.notes.solved(theta_runtime::file_notes::Stretch {
         algorithm: None,
         device: if gpu.is_some() { "gpu".into() } else { "cpu".into() },
-        gpu_kernel: said("gpu_kernel").filter(|_| gpu.is_some()),
-        not_on_the_gpu: said("device_note").filter(|_| gpu.is_none()),
+        gpu_kernel: run.gpu_kernel.filter(|_| gpu.is_some()),
+        not_on_the_gpu: run.device_note.filter(|_| gpu.is_none()),
         gpu,
         threads: mc_threads(a).unwrap_or(1),
         memory_limit: theta_preflop::resources::memory_limit(a.memory_mb),
@@ -1032,7 +1032,7 @@ pub(super) fn report_monte_carlo(
         value["cancelled"] = json!(true);
     }
     if let Some(run) = solver.run_block() {
-        value["run"] = run;
+        value["run"] = run.to_json();
     }
     super::fgsdevice::describe(solver.valuation.fgs_device(), &mut value);
     if let Some(view) = view {

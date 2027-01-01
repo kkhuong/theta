@@ -49,7 +49,7 @@ Two solves of 200 million deals (two seeds), then five versions of the pass, aga
 | 3 | **Solve a marked spot when it is opened (done),** 100,000 deals | small to medium |
 | 4 | **The pass (done, off by default),** an option after a Monte Carlo solve: marked spots under 10,000 visits, top down, 100,000 deals each, with progress and stop | medium |
 | 5 | **Two marks instead of one (done):** "not solved yet" (too few visits) and "rare line: depends on unlikely ranges" (solved) | small |
-| 6 | **Deal smarter (done)** for possible but slow spots: the tightest range first, the others only from hands that still fit, each deal weighted so the result stays fair | medium; needs proof against today's dealing |
+| 6 | **Deal smarter (done 2026-12-31)** for possible but slow spots: the tightest range first, each hand as often as the other players can still be dealt beside it. No weights are needed. Proof: `results/rare_dealing_2026-12-31/` | medium |
 
 For impossible lines, offer looser ranges only as a choice with its own label: that answers another question. A player model does the same for a real opponent.
 

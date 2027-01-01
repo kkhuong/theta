@@ -1,0 +1,385 @@
+{
+  "library_mark": {
+    "favourite": "boolean",
+    "favourites": {
+      "[]": "string"
+    },
+    "id": "string",
+    "removed": "boolean"
+  },
+  "library_spot": {
+    "node?": {
+      "actor": "string",
+      "grid": {
+        "actions": {
+          "[]": {
+            "allin": "boolean",
+            "code": "string",
+            "freq": "number",
+            "label": "string",
+            "shares": {
+              "[]": "number"
+            },
+            "size": "number"
+          }
+        },
+        "classes": {
+          "[]": "string"
+        }
+      },
+      "line": "string",
+      "reach": "null",
+      "seat": "number"
+    },
+    "others?": {
+      "[]": {
+        "ante": {
+          "bb": "number",
+          "on_top": "boolean",
+          "type": "string"
+        },
+        "ante_short": "string",
+        "ante_text": "string",
+        "bytes": "number",
+        "depth": "number",
+        "expl_text": "string",
+        "exploitability_pct": "null",
+        "favourite": "boolean",
+        "format": "string",
+        "format_label": "string",
+        "hero": "string",
+        "id": "string",
+        "kind": "string",
+        "kind_label": "string",
+        "line": "string",
+        "pack": "string",
+        "path": "string",
+        "players": "number",
+        "players_label": "string",
+        "read_only": "boolean",
+        "source": "string",
+        "source_label": "string",
+        "stage": "null",
+        "stage_label": "null",
+        "state": "string",
+        "state_text": "string",
+        "sub": "string",
+        "title": "string",
+        "totals": {
+          "[]": {
+            "code": "string",
+            "freq": "number",
+            "label": "string"
+          }
+        },
+        "tree": "string",
+        "version": "string",
+        "villain": "null"
+      }
+    },
+    "resolve?": {
+      "kind": "string",
+      "name?": "string",
+      "nash?": {
+        "ante": "number",
+        "big_blind": "number",
+        "equity": {
+          "model": "string"
+        },
+        "locks": {
+          "[]": {
+            "action": "string",
+            "node": "string",
+            "range": "string"
+          }
+        },
+        "small_blind": "number",
+        "stacks": {
+          "[]": "number"
+        },
+        "tree": {
+          "allow_sb_complete": "boolean",
+          "allowed_flats_per_raise": {
+            "[]": "number"
+          },
+          "preflop_sizes": {
+            "[]": "string"
+          },
+          "type": "string"
+        }
+      },
+      "notes?": {
+        "[]": []
+      },
+      "on_disk?": "boolean",
+      "path?": "string",
+      "ranges?": {
+        "[]": {
+          "range": "string",
+          "seat": "string"
+        }
+      }
+    },
+    "seats?": {
+      "[]": "string"
+    },
+    "spot": {
+      "ante": {
+        "bb": "number",
+        "on_top": "boolean",
+        "type": "string"
+      },
+      "ante_short": "string",
+      "ante_text": "string",
+      "bytes": [
+        "null",
+        "number"
+      ],
+      "depth": "number",
+      "expl_text": "string",
+      "exploitability_pct": [
+        "null",
+        "number"
+      ],
+      "favourite": "boolean",
+      "format": "string",
+      "format_label": "string",
+      "grid?": {
+        "actions": {
+          "[]": {
+            "allin": "boolean",
+            "code": "string",
+            "freq": "number",
+            "label": "string",
+            "shares": {
+              "[]": "number"
+            },
+            "size": "number"
+          }
+        },
+        "classes": {
+          "[]": "string"
+        }
+      },
+      "hero": "string",
+      "id": "string",
+      "kind": "string",
+      "kind_label": "string",
+      "line": "string",
+      "pack": "string",
+      "path": "string",
+      "players": "number",
+      "players_label": "string",
+      "read_only": "boolean",
+      "source": "string",
+      "source_label": "string",
+      "stage": "null",
+      "stage_label": "null",
+      "state": "string",
+      "state_text": "string",
+      "sub": "string",
+      "title": "string",
+      "totals": {
+        "[]": {
+          "code": "string",
+          "freq": "number",
+          "label": "string"
+        }
+      },
+      "tree": "string",
+      "version": "string",
+      "villain": [
+        "null",
+        "string"
+      ]
+    },
+    "table?": {
+      "all_in": {
+        "[]": "boolean"
+      },
+      "bet": "number",
+      "bets": {
+        "[]": "number"
+      },
+      "folded": {
+        "[]": "boolean"
+      },
+      "pot": "number",
+      "stacks": {
+        "[]": "number"
+      },
+      "still_to_act": {
+        "[]": "number"
+      },
+      "then": "string",
+      "to_call": "number"
+    }
+  },
+  "library_spots": {
+    "count": "number",
+    "counts": {
+      "downloaded": "number",
+      "favourites": "number",
+      "included": "number",
+      "local": "number",
+      "remote": "number"
+    },
+    "favourites": {
+      "[]": {
+        "ante": {
+          "bb": "number",
+          "on_top": "boolean",
+          "type": "string"
+        },
+        "ante_short": "string",
+        "ante_text": "string",
+        "bytes": "number",
+        "depth": "number",
+        "expl_text": "string",
+        "exploitability_pct": "null",
+        "favourite": "boolean",
+        "format": "string",
+        "format_label": "string",
+        "hero": "string",
+        "id": "string",
+        "kind": "string",
+        "kind_label": "string",
+        "line": "string",
+        "pack": "string",
+        "path": "string",
+        "players": "number",
+        "players_label": "string",
+        "read_only": "boolean",
+        "source": "string",
+        "source_label": "string",
+        "stage": "null",
+        "stage_label": "null",
+        "state": "string",
+        "state_text": "string",
+        "sub": "string",
+        "title": "string",
+        "totals": {
+          "[]": {
+            "code": "string",
+            "freq": "number",
+            "label": "string"
+          }
+        },
+        "tree": "string",
+        "version": "string",
+        "villain": "string"
+      }
+    },
+    "near": {
+      "[]": []
+    },
+    "problems": {
+      "[]": []
+    },
+    "sources": {
+      "[]": {
+        "count": "number",
+        "id": "string",
+        "label": "string",
+        "reference": "boolean"
+      }
+    },
+    "spots": {
+      "[]": {
+        "ante": {
+          "bb": "number",
+          "on_top": "boolean",
+          "type": "string"
+        },
+        "ante_short": "string",
+        "ante_text": "string",
+        "bytes": [
+          "null",
+          "number"
+        ],
+        "chart?": {
+          "actions": {
+            "[]": {
+              "allin": "boolean",
+              "code": "string",
+              "freq": "number"
+            }
+          },
+          "enc": {
+            "[]": "string"
+          }
+        },
+        "depth": "number",
+        "expl_text": "string",
+        "exploitability_pct": [
+          "null",
+          "number"
+        ],
+        "favourite": "boolean",
+        "format": "string",
+        "format_label": "string",
+        "hero": "string",
+        "id": "string",
+        "kind": "string",
+        "kind_label": "string",
+        "line": "string",
+        "pack": "string",
+        "path": "string",
+        "players": "number",
+        "players_label": "string",
+        "read_only": "boolean",
+        "source": "string",
+        "source_label": "string",
+        "stage": "null",
+        "stage_label": "null",
+        "state": "string",
+        "state_text": "string",
+        "sub": "string",
+        "title": "string",
+        "totals": {
+          "[]": {
+            "code": "string",
+            "freq": "number",
+            "label": "string"
+          }
+        },
+        "tree": "string",
+        "version": "string",
+        "villain": [
+          "null",
+          "string"
+        ]
+      }
+    },
+    "tokens": {
+      "[]": {
+        "field": "string",
+        "text": "string"
+      }
+    },
+    "total": "number",
+    "tree": {
+      "[]": {
+        "children": {
+          "[]": {
+            "children": {
+              "[]": {
+                "count": "number",
+                "depth": "number",
+                "id": "string",
+                "label": "string"
+              }
+            },
+            "count": "number",
+            "id": "string",
+            "label": "string",
+            "players": "number"
+          }
+        },
+        "count": "number",
+        "id": "string",
+        "label": "string"
+      }
+    }
+  }
+}

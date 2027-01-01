@@ -17,7 +17,7 @@ export const brand = BRANDS[BRAND];
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** The bird (docs/design/brand/tools/make_brand.py): a θ for a body, a beak and a forked tail. The same for every brand. */
+/** The bird (docs/design/brand/tools/make_brand.py): a θ for a body, a beak and a forked tail. The same for every brand. @param {string} cls */
 export function bird(cls) {
   const s = document.createElementNS(SVG, 'svg');
   s.setAttribute('viewBox', '1.8 9.3 35.4 27.9');
@@ -30,8 +30,8 @@ export function bird(cls) {
     ['rect', { x: 8.5, y: 20.2, width: 21, height: 2.6, fill: '#FFFFFF' }],
     ['circle', { cx: 24.2, cy: 15.4, r: 1.4, fill: '#FFFFFF' }],
   ]) {
-    const e = document.createElementNS(SVG, tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    const e = document.createElementNS(SVG, String(tag));
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
     s.append(e);
   }
   return s;
