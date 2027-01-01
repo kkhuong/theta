@@ -1,0 +1,30 @@
+spot	seed	threads	deals	dealing_s	looking_s	new_deals	gain_at_least_bb	error_bb	gain_at_most_bb	moved_pp	line	settled	worth_bb
+p6r	1	4	35000000	30	1	20000	0.0261	0.0033	0.1853	3.77	[F, R4600, F, F]	false	NaN
+p6r	1	4	70000000	64	1	20000	0.0106	0.0023	0.1546	2.37	[F, F, F, R4600]	false	0.0785
+p6r	1	4	140000000	121	2	20000	0.0101	0.0018	0.1569	1.80	[F, F, R4600, F]	false	0.0786
+p6r	1	4	280000000	235	172	5120000	0.0072	0.0001	0.0085	1.25	[F, R4600, F, R60000, F, F]	true	0.1130
+spot	seed	deals	reference_deals	decisions	worst_range_pp	mean_range_pp	worst_hand_pp	mean_hand_pp
+p6r	1	35000000	280000000	39	3.33	1.03	8.21	3.07
+#	p6r	1	35000000	3.33 points	0.0997bb	[F, F, R4600, F]
+#	p6r	1	35000000	2.39 points	0.0619bb	[R4600, F, F, F]
+#	p6r	1	35000000	2.36 points	0.4511bb	[F, F, R4600, F, R60000, F]
+#	p6r	1	35000000	2.24 points	0.3601bb	[F, F, R4600, R60000, F, F]
+#	p6r	1	35000000	2.06 points	0.0535bb	[R4600]
+p6r	1	70000000	280000000	43	1.88	0.61	6.52	2.18
+#	p6r	1	70000000	1.88 points	0.0899bb	[F, F, R4600, F]
+#	p6r	1	70000000	1.76 points	0.0691bb	[R4600, F, F]
+#	p6r	1	70000000	1.48 points	0.3672bb	[F, F, R4600, F, R60000, F]
+#	p6r	1	70000000	1.28 points	0.0221bb	[F, F, F, F]
+#	p6r	1	70000000	1.21 points	0.1716bb	[F, R4600, F, R60000, F, F]
+p6r	1	140000000	280000000	43	1.92	0.48	5.36	1.67
+#	p6r	1	140000000	1.92 points	0.0517bb	[R4600, F, F]
+#	p6r	1	140000000	1.74 points	0.0497bb	[F, F, F, R4600]
+#	p6r	1	140000000	1.36 points	0.2332bb	[F, F, R4600, F, R60000, F]
+#	p6r	1	140000000	1.24 points	0.0559bb	[F, F, F, F, C1000, R6000]
+#	p6r	1	140000000	1.03 points	0.1036bb	[F, R4600, F, R60000, F, F]
+p6r	1	280000000	280000000	46	2.54	0.37	3.84	1.43
+#	p6r	1	280000000	2.54 points	0.0281bb	[F, F, F, R4600]
+#	p6r	1	280000000	1.52 points	0.0304bb	[F, F, F, F, C1000, R6000]
+#	p6r	1	280000000	1.05 points	0.1508bb	[F, F, R4600, F, R60000, F]
+#	p6r	1	280000000	1.03 points	0.0489bb	[R4600, F, F]
+#	p6r	1	280000000	0.76 points	0.0553bb	[F, F, F, F, R7000]

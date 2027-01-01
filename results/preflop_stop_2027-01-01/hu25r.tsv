@@ -1,4 +1,0 @@
-spot	seed	threads	deals	dealing_s	looking_s	new_deals	gain_at_least_bb	error_bb	gain_at_most_bb	moved_pp	line	settled
-hu25r	1	4	30000000	8	0	20000	0.0021	0.0005	0.0074	1.65	[R7000]	true
-spot	seed	deals	reference_deals	decisions	worst_range_pp	mean_range_pp	worst_hand_pp	mean_hand_pp
-hu25r	1	30000000	120000000	6	1.34	0.63	4.41	2.50
