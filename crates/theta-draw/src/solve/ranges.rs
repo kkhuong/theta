@@ -10,183 +10,12 @@
 //! and card removal is applied to the final hands only.
 
 use super::error::SolveError;
-use super::pairs::{pick, second_choice, Deals, Grouping, Menu, Sampler, SamplerSpec};
+use super::kinds::{against_all, kinds, sweep, total, Kinds, NEVER, RANK};
+use super::pairs::{pick, Deals, Grouping, Menu, Sampler, SamplerSpec};
 use super::strategy::{Strategy, Trainer};
 use super::tree::Node;
-use crate::hands::classes::Classes;
-use crate::hands::draw_value::{par_fill, Rng};
-use crate::hands::{combo_index, combos};
-use theta_cards::cards::Card;
-use std::sync::{Arc, Mutex};
-
-/// Factors kept of the table of card clashes. 96 follow the table seven times as closely and grade no better
-/// (results/badugi_ranges_2026-12-31), so the fewer, faster ones stay.
-const RANK: usize = 32;
-
-/// A hand this unlikely is dropped from a range. Kept, its weight would shrink into numbers a processor
-/// handles some thirty times slower.
-const NEVER: f32 = 1e-15;
-
-/// Groups of hands that share every row, and what the solver needs to know about them.
-pub(crate) struct Kinds {
-    /// Kind of each hand.
-    pub of: Vec<u16>,
-    /// Share of random hands in each kind.
-    share: Vec<f32>,
-    runs: Vec<Run>,
-    /// Cards thrown by the draw beside standing pat, per draws left; 0 when there is none.
-    count: [Vec<u8>; 4],
-    /// Chance that hands of two kinds share no card, as `RANK` factors per kind: the sum of
-    /// `left[i] * right[j]` over the factors.
-    left: Vec<[f32; RANK]>,
-    right: Vec<[f32; RANK]>,
-    /// Per draws left, the kinds that draw leads to, for every kind.
-    draws: [Vec<Vec<(u16, f32)>>; 4],
-}
-
-/// Neighbouring kinds, weakest first: either all of one showdown strength, or each alone at its own.
-struct Run {
-    kinds: std::ops::Range<usize>,
-    tied: bool,
-}
-
-fn runs(key: &[u32]) -> Vec<Run> {
-    let mut out: Vec<Run> = Vec::new();
-    let mut at = 0;
-    for g in key.chunk_by(|a, b| a == b) {
-        let kinds = at..at + g.len();
-        at = kinds.end;
-        match out.last_mut() {
-            Some(r) if !r.tied && g.len() == 1 => r.kinds.end = at,
-            _ => out.push(Run { kinds, tied: g.len() > 1 }),
-        }
-    }
-    out
-}
-
-impl Kinds {
-    #[cfg(test)]
-    fn meet(&self, i: usize, j: usize) -> f32 {
-        self.left[i].iter().zip(&self.right[j]).map(|(x, y)| x * y).sum()
-    }
-
-    pub fn len(&self) -> usize {
-        self.share.len()
-    }
-
-    pub fn new(max_draw: u8) -> Kinds {
-        let all = combos();
-        let cl = Classes::get();
-        let second: Vec<[u8; 4]> = par_fill(cl.count(), [0u8; 4], |k| {
-            let i = cl.rep[k] as usize;
-            [0, 1, 2, 3].map(|left| if left == 0 { 0 } else { second_choice(i, left, max_draw) })
-        });
-        let label = |k: usize| (all[cl.rep[k] as usize].key, second[k].map(|m| m.count_ones() as u8));
-        // Weakest first, so a kind's number grows with its strength.
-        let mut labels: Vec<_> = (0..cl.count()).map(label).collect();
-        labels.sort_unstable();
-        labels.dedup();
-        let of_class: Vec<u16> = (0..cl.count()).map(|k| labels.binary_search(&label(k)).unwrap() as u16).collect();
-        let of = cl.spread(&of_class);
-        let n = labels.len();
-        let mut size = vec![0f64; n];
-        of.iter().for_each(|&k| size[k as usize] += 1.0);
-
-        // Suit twins meet a whole kind equally often, so one hand per class is enough.
-        let meets: Vec<Vec<u32>> = par_fill(cl.count(), Vec::new(), |k| {
-            let m = all[cl.rep[k] as usize].mask;
-            let mut c = vec![0u32; n];
-            for (h, &j) in all.iter().zip(&of) {
-                c[j as usize] += u32::from(h.mask & m == 0);
-            }
-            c
-        });
-        let mut meet = vec![0f64; n * n];
-        for (k, c) in meets.iter().enumerate() {
-            let i = of_class[k] as usize;
-            for (x, &c) in meet[i * n..(i + 1) * n].iter_mut().zip(c) {
-                *x += cl.size[k] as f64 * c as f64;
-            }
-        }
-        let meet: Vec<f64> = (0..n * n).map(|x| meet[x] / (size[x / n] * size[x % n])).collect();
-        let (left, right) = factor(&meet, n);
-
-        let draws = [0usize, 1, 2, 3].map(|left| {
-            if left == 0 {
-                return vec![];
-            }
-            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.count(), Vec::new(), |k| after_draw(all[cl.rep[k] as usize].cards, second[k][left], &of, n));
-            let mut dense = vec![vec![0f64; n]; n];
-            for (k, r) in rows.iter().enumerate() {
-                let i = of_class[k] as usize;
-                for &(j, p) in r {
-                    dense[i][j as usize] += p as f64 * cl.size[k] as f64 / size[i];
-                }
-            }
-            dense.iter().map(|r| r.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(j, &p)| (j as u16, p as f32)).collect()).collect()
-        });
-        Kinds {
-            share: size.iter().map(|x| (x / all.len() as f64) as f32).collect(),
-            runs: runs(&labels.iter().map(|l| l.0).collect::<Vec<_>>()),
-            count: [0, 1, 2, 3].map(|left| labels.iter().map(|l| l.1[left]).collect()),
-            of,
-            left,
-            right,
-            draws,
-        }
-    }
-}
-
-/// The closest product of two thin tables to the symmetric `n` by `n` table `m`.
-fn factor(m: &[f64], n: usize) -> (Vec<[f32; RANK]>, Vec<[f32; RANK]>) {
-    let times = |q: &[[f64; RANK]]| -> Vec<[f64; RANK]> {
-        par_fill(n, [0f64; RANK], |i| {
-            let mut out = [0f64; RANK];
-            for (x, row) in m[i * n..(i + 1) * n].iter().zip(q) {
-                out.iter_mut().zip(row).for_each(|(o, y)| *o += x * y);
-            }
-            out
-        })
-    };
-    let mut rng = Rng::new(1);
-    let mut q: Vec<[f64; RANK]> = (0..n).map(|_| [0; RANK].map(|_| rng.unit() - 0.5)).collect();
-    for _ in 0..30 {
-        // Repeated multiplication turns the columns towards the directions that matter most.
-        q = times(&q);
-        for c in 0..RANK {
-            for _ in 0..2 {
-                for b in 0..c {
-                    let d: f64 = q.iter().map(|r| r[b] * r[c]).sum();
-                    q.iter_mut().for_each(|r| r[c] -= d * r[b]);
-                }
-            }
-            let len = q.iter().map(|r| r[c] * r[c]).sum::<f64>().sqrt().max(1e-300);
-            q.iter_mut().for_each(|r| r[c] /= len);
-        }
-    }
-    let single = |v: &[[f64; RANK]]| v.iter().map(|r| r.map(|x| x as f32)).collect();
-    (single(&times(&q)), single(&q))
-}
-
-/// Chance of each kind after throwing `mask` from `hole`, every replacement counted.
-fn after_draw(hole: [Card; 4], mask: u8, of: &[u16], n: usize) -> Vec<(u16, f32)> {
-    let slots: Vec<usize> = (0..4).filter(|i| mask & (1 << i) != 0).collect();
-    let live: Vec<Card> = (0..52).filter(|c| !hole.contains(c)).collect();
-    let mut hits = vec![0u32; n];
-    fn fill(x: &mut [Card; 4], slots: &[usize], live: &[Card], hit: &mut impl FnMut([Card; 4])) {
-        let Some((&s, rest)) = slots.split_first() else { return hit(*x) };
-        for (i, &c) in live.iter().enumerate() {
-            x[s] = c;
-            fill(x, rest, &live[i + 1..], hit);
-        }
-    }
-    let mut total = 0u32;
-    fill(&mut hole.clone(), &slots, &live, &mut |x| {
-        hits[of[combo_index(x)] as usize] += 1;
-        total += 1;
-    });
-    hits.iter().enumerate().filter(|x| *x.1 > 0).map(|(j, &c)| (j as u16, c as f32 / total as f32)).collect()
-}
+use crate::hands::draw_value::Rng;
+use std::sync::Arc;
 
 enum End {
     Fixed(f32),
@@ -290,24 +119,6 @@ impl RangeTrainer {
             Node::Decide { children, .. } => children[c].expect("tree grown"),
             Node::End(_) => unreachable!(),
         }
-    }
-
-    /// The part of a range that throws `count` cards, after the replacements.
-    fn drawn(&self, r: &[f32], sig: &[f32], left: usize, count: u8) -> Vec<f32> {
-        let k = self.kinds.len();
-        if count == 0 {
-            return r.iter().zip(sig).map(|(r, s)| r * s).collect();
-        }
-        let mut out = vec![0f32; k];
-        for i in 0..k {
-            let w = r[i] * sig[k + i];
-            if w > 0.0 && self.kinds.count[left][i] == count {
-                for &(j, p) in &self.kinds.draws[left][i] {
-                    out[j as usize] += w * p;
-                }
-            }
-        }
-        out
     }
 
     /// For every kind: what it nets against the part `fixed` of a range, whose chips change hands without a
@@ -417,7 +228,10 @@ impl RangeTrainer {
                 return base;
             }
             let mut r = match draw {
-                Some(left) => self.drawn(opp, &sig, left, c as u8),
+                Some(left) => {
+                    let took: Vec<f32> = sig.iter().enumerate().map(|(x, s)| s * opp[x % k]).collect();
+                    self.kinds.replaced(&self.kinds.sent(&took, left, c as u8), left, c as u8)
+                }
                 None => opp.iter().zip(&sig[c * k..]).map(|(r, s)| r * s).collect(),
             };
             r.iter_mut().for_each(|x| *x = if *x > NEVER { *x / q } else { 0.0 });
@@ -614,75 +428,12 @@ impl RangeTrainer {
     }
 }
 
-/// The kinds for one draw limit, counted once per process.
-pub(crate) fn kinds(max_draw: u8) -> Arc<Kinds> {
-    static MADE: Mutex<Vec<(u8, Arc<Kinds>)>> = Mutex::new(Vec::new());
-    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(k) = made.iter().find(|k| k.0 == max_draw) {
-        return k.1.clone();
-    }
-    let k = Arc::new(Kinds::new(max_draw));
-    made.push((max_draw, k.clone()));
-    k
-}
-
-// The loops a walk spends its time in. Time them in a build with one codegen unit, as releases have: with more, the
-// small functions in them are not inlined and a showdown takes many times as long.
-
-/// The factors of a range.
-#[inline(never)]
-fn total(r: &[f32], right: &[[f32; RANK]]) -> [f32; RANK] {
-    let mut t = [0f32; RANK];
-    for (&w, x) in r.iter().zip(right).filter(|x| *x.0 != 0.0) {
-        for f in 0..RANK {
-            t[f] += w * x[f];
-        }
-    }
-    t
-}
-
-/// The sum of products. In lanes: added one after another, the sum would use one of the processor's eight.
-#[inline(always)]
-fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
-    let mut lanes = [0f32; 8];
-    for (a, b) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0) {
-        for l in 0..8 {
-            lanes[l] += a[l] * b[l];
-        }
-    }
-    lanes.iter().sum()
-}
-
-/// Every kind against one set of factors.
-#[inline(never)]
-fn against_all(w: &[f32; RANK], left: &[[f32; RANK]], out: &mut [f32]) {
-    out.iter_mut().zip(left).for_each(|(o, l)| *o = dot(l, w));
-}
-
-/// Kinds each alone at their strength: stop losing to one, take its own value while tied with itself, then start
-/// winning against it.
-#[inline(never)]
-fn sweep(w: &mut [f32; RANK], shown: &[f32], right: &[[f32; RANK]], left: &[[f32; RANK]], out: &mut [f32]) {
-    for (((&s, r), x), o) in shown.iter().zip(right).zip(left).zip(out) {
-        let mut lanes = [0f32; 8];
-        for ((w, r), x) in w.as_chunks_mut::<8>().0.iter_mut().zip(r.as_chunks::<8>().0).zip(x.as_chunks::<8>().0) {
-            for l in 0..8 {
-                let gain = s * r[l];
-                let tie = w[l] + gain;
-                lanes[l] += x[l] * tie;
-                w[l] = tie + gain;
-            }
-        }
-        *o = lanes.iter().sum();
-    }
-}
-
-fn times(r: &[f32], x: f32) -> Vec<f32> {
+pub(super) fn times(r: &[f32], x: f32) -> Vec<f32> {
     r.iter().map(|r| r * x).collect()
 }
 
 /// Pick an entry by weight, every non-empty one at least `floor / count` of the time, with its chance.
-fn sample(rng: &mut Rng, mass: &[f32], floor: f32) -> (usize, f32) {
+pub(super) fn sample(rng: &mut Rng, mass: &[f32], floor: f32) -> (usize, f32) {
     let total: f32 = mass.iter().sum();
     let live = if floor > 0.0 { mass.len() } else { 0 };
     let mut q = [0f32; 16];
@@ -699,13 +450,34 @@ mod tests {
     use super::super::blueprint;
     use super::super::pairs::Policy;
     use super::super::tree::{skip_to, Act, Memory};
+    use super::super::kinds::kind_of;
     use super::*;
+    use crate::hands::classes::Classes;
+    use crate::hands::{combo_index, combos};
     use crate::rules::{BetAction, Hand, Setup};
     use std::time::Instant;
     use theta_cards::badugi::parse_hand;
 
     fn kind(k: &Kinds, s: &str) -> usize {
         k.of[combo_index(parse_hand(s).unwrap())] as usize
+    }
+
+    /// What opening a saved strategy waits for.
+    #[test]
+    #[ignore = "timing"]
+    fn load_parts() {
+        let at = Instant::now();
+        combos();
+        Classes::get();
+        eprintln!("hands {:?}", at.elapsed());
+        crate::hands::draw_value::DrawTable::get();
+        eprintln!("draw table {:?}", at.elapsed());
+        kind_of(3);
+        eprintln!("labels {:?}", at.elapsed());
+        Strategy::of_game(SamplerSpec::whole_ranges(200, 1)).unwrap();
+        eprintln!("strategy {:?}", at.elapsed());
+        kinds(3);
+        eprintln!("kinds {:?}", at.elapsed());
     }
 
     #[test]
@@ -1043,7 +815,8 @@ mod tests {
         for c in 0..4 {
             let t = Instant::now();
             for _ in 0..1000 {
-                std::hint::black_box(tr.drawn(std::hint::black_box(&tr.kinds.share), &sig, 3, c));
+                let took: Vec<f32> = sig.iter().enumerate().map(|(x, s)| s * tr.kinds.share[x % tr.kinds.len()]).collect();
+                std::hint::black_box(tr.kinds.replaced(&tr.kinds.sent(&took, 3, c), 3, c));
             }
             eprintln!("W one draw of {c} {:?}", t.elapsed() / 1000);
         }

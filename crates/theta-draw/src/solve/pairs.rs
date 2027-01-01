@@ -496,7 +496,7 @@ impl Sampler {
         let bucket = match spec.cuts.groups {
             Grouping::Every => vec![],
             Grouping::Strength { buckets, by_draw } => make_buckets(buckets, by_draw),
-            Grouping::Kinds => vec![super::ranges::kinds(spec.max_draw).of.clone(); 4],
+            Grouping::Kinds => vec![super::kinds::kind_of(spec.max_draw); 4],
         };
         let mut g = Game { spec, tree, deck, cum, cum1, bucket, two: vec![] };
         if g.spec.menu == Menu::Two && g.spec.deck.len() == 52 {

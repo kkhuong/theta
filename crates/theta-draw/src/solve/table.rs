@@ -1,0 +1,797 @@
+//! Trains a whole hand for two to six players, with whole ranges.
+//!
+//! The method of [`super::ranges`], for any number of players: a walk trains one player, who tries every bet with
+//! every kind of hand at once; each opponent is a range over kinds, whose action is sampled for the range as a whole.
+//! No tree is kept. A walk plays the rules engine, and what was learned is found by what the table looks like
+//! ([`View`]), so only places that training reaches cost memory.
+//!
+//! With more than two players no method promises an equilibrium. What is promised is measured: see
+//! [`TableTrainer::responder`]. Approximations: those of [`super::kinds`], and the player's hand is held against each
+//! opponent's range by itself, so cards that two opponents both need are not noticed. Cards of players who folded
+//! are (`bunching: each folded range against the player's own hand`).
+
+use super::blueprint::in_order;
+use super::error::SolveError;
+use super::kinds::{kinds, Kinds, Met, NEVER};
+use super::pairs::second_choice;
+use super::ranges::sample;
+use super::tree::{skip_to, Act};
+use crate::hands::combo_index;
+use crate::hands::draw_value::Rng;
+use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
+use crate::MAX_PLAYERS;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+use theta_cards::cards::Card;
+
+/// The most cards a player may throw in one draw here.
+const MAX_DRAW: usize = 3;
+/// Stands for nothing in a [`View`].
+const NOTHING: u8 = 9;
+/// How often, at least, each number of cards is tried when the trained player's own draw is sampled.
+const DRAW_FLOOR: f32 = 0.3;
+/// The chance that two random hands share no card: what a chip is worth, roughly, when one more range is dealt in.
+const APART: f32 = 0.7187;
+/// Walks that read the same tables before their updates are added.
+const BATCH: u64 = 4;
+
+/// How closely the pot is looked at where lines are merged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Pots {
+    Exact,
+    /// Pots that differ by less than this many percent, roughly, are treated alike.
+    Steps(u32),
+}
+
+#[derive(Clone, Debug)]
+pub struct TableSpec {
+    /// Seats, stacks and stakes.
+    pub setup: Setup,
+    /// Draws still to come. Earlier rounds are played passively.
+    pub draws: u8,
+    pub max_draw: u8,
+    /// Bets and raises a round. The rules may stop earlier.
+    pub max_bets: u8,
+    pub pots: Pots,
+    /// Remember who bet last in the round before.
+    pub bettor: bool,
+    /// With this many draws left or more, the trained player's own draw is sampled. 0: never.
+    pub sample_draws_from: u8,
+    pub seed: u64,
+}
+
+impl TableSpec {
+    /// A whole hand for `players`, each with `stack` chips.
+    pub fn whole_hand(players: usize, stack: u32, seed: u64) -> Self {
+        let setup = Setup { stacks: vec![stack; players], players_left_in_event: players, ..Setup::six_max(seed) };
+        Self { setup, draws: 3, max_draw: 3, max_bets: 4, pots: Pots::Exact, bettor: true, sample_draws_from: 2, seed }
+    }
+}
+
+/// A seat as the others see it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Seen {
+    /// No such seat, or folded.
+    Gone,
+    In {
+        /// Chips put in this round.
+        put: u32,
+        acted: bool,
+        /// Cards drawn on the latest draw.
+        drew: u8,
+        all_in: bool,
+    },
+}
+
+/// What a decision looks like: lines that look alike share a strategy. Seats count from the button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct View {
+    left: u8,
+    draw: bool,
+    actor: u8,
+    /// Which bets are allowed, one bit each.
+    bets: u8,
+    pot: u32,
+    bettor: u8,
+    seats: [Seen; MAX_PLAYERS],
+}
+
+impl View {
+    fn of(h: &Hand, spec: &TableSpec) -> Option<View> {
+        let actor = h.actor()?;
+        let n = h.n();
+        let place = |s: usize| ((s + n - h.button()) % n) as u8;
+        let left = h.street().draws_left() as u8;
+        let draw = h.phase() == Phase::Drawing;
+        let round = MAX_DRAW - left as usize;
+        let mut seats = [Seen::Gone; MAX_PLAYERS];
+        let mut before = h.pot();
+        for s in 0..n {
+            let put = if draw { 0 } else { h.street_put(s) };
+            before -= put;
+            if h.folded(s) {
+                continue;
+            }
+            let drew = match (draw, round) {
+                (true, _) if h.has_acted(s) => h.draw_count(s, round),
+                (false, 1..) => h.draw_count(s, round - 1),
+                _ => NOTHING,
+            };
+            seats[place(s) as usize] = Seen::In { put, acted: h.has_acted(s), drew, all_in: h.stacks()[s] == 0 };
+        }
+        let past = if draw { Some(round) } else { round.checked_sub(1) };
+        let bettor = past.filter(|_| spec.bettor).and_then(|r| h.bettor(Street::ALL[r])).filter(|&s| !h.folded(s));
+        Some(View {
+            left,
+            draw,
+            actor: place(actor),
+            bets: bets(h, spec).iter().fold(0, |m, &b| m | 1 << b as u8),
+            pot: match spec.pots {
+                Pots::Exact => before,
+                Pots::Steps(percent) => {
+                    let blinds = before.max(1) as f64 / h.stakes().big_blind() as f64;
+                    (blinds.max(1.0).ln() / (1.0 + percent as f64 / 100.0).ln()).round() as u32
+                }
+            },
+            bettor: bettor.map_or(NOTHING, place),
+            seats,
+        })
+    }
+}
+
+/// The bets a player may choose from.
+fn bets(h: &Hand, spec: &TableSpec) -> Vec<BetAction> {
+    let mut b = h.legal_bets();
+    if h.bets_made() >= spec.max_bets {
+        b.retain(|a| !matches!(a, BetAction::Bet | BetAction::Raise));
+    }
+    b
+}
+
+fn after(h: &Hand, a: Act) -> Hand {
+    let mut x = h.clone();
+    match a {
+        Act::Bet(b) => x.bet(b),
+        // Which cards go does not matter: only the number is seen.
+        Act::Draw(count) => x.draw((1 << count) - 1),
+    }
+    .expect("an action the rules offered");
+    x
+}
+
+/// A running estimate and how often it was corrected.
+#[derive(Clone, Default)]
+struct Guess {
+    value: Vec<f32>,
+    seen: u32,
+}
+
+/// What is known of one view.
+#[derive(Clone, Default)]
+struct Row {
+    regrets: Vec<f32>,
+    sums: Vec<f32>,
+    /// What being here was lately worth to each seat, in chips won from here on.
+    guess: [Guess; MAX_PLAYERS],
+}
+
+#[derive(Clone, Copy)]
+enum To {
+    Regrets,
+    Sums,
+    Guess(usize),
+}
+
+/// What one walk learns about a view.
+struct Update {
+    view: View,
+    to: To,
+    add: Vec<f32>,
+}
+
+/// The ranges at a point of a walk. Each opponent's weighs 1 in all.
+#[derive(Clone)]
+struct Ranges {
+    seats: [Option<Rc<Vec<f32>>>; MAX_PLAYERS],
+    /// For each kind, the chance that it shares no card with the players who folded.
+    clear: Rc<Vec<f32>>,
+}
+
+pub struct TableTrainer {
+    spec: TableSpec,
+    kinds: Arc<Kinds>,
+    start: Hand,
+    rows: HashMap<View, Row>,
+    /// When set, only this seat learns, against a strategy that stays as it is.
+    against: Option<(usize, Arc<TableStrategy>)>,
+    rng: Rng,
+    iters: u64,
+}
+
+impl TableTrainer {
+    pub fn new(spec: TableSpec) -> Result<Self, SolveError> {
+        if spec.max_draw as usize > MAX_DRAW {
+            return Err(SolveError::DrawLimit(spec.max_draw));
+        }
+        let mut start = Hand::start(spec.setup.clone())?;
+        skip_to(&mut start, spec.draws)?;
+        if start.actor().is_none() {
+            return Err(SolveError::NoDecision);
+        }
+        Ok(Self { kinds: kinds(spec.max_draw), start, rows: HashMap::new(), against: None, rng: Rng::new(spec.seed), iters: 0, spec })
+    }
+
+    /// Trains `seat` alone against `strategy`, which the others play. What it then wins over `strategy` in that
+    /// seat is at least how far `strategy` is from unbeatable there.
+    pub fn responder(strategy: Arc<TableStrategy>, seat: usize, seed: u64) -> Result<Self, SolveError> {
+        let mut t = Self::new(TableSpec { seed, ..strategy.spec.clone() })?;
+        t.against = Some((seat, strategy));
+        Ok(t)
+    }
+
+    pub fn passes(&self) -> u64 {
+        self.iters
+    }
+
+    /// Views that training has reached.
+    pub fn views(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// The strategy of a view, one row of kinds per action.
+    fn policy(&self, view: &View, n: usize) -> Vec<f32> {
+        let k = self.kinds.len();
+        let count = view.draw.then(|| &self.kinds.count[view.left as usize]);
+        let mut out = match self.rows.get(view) {
+            Some(r) if !r.regrets.is_empty() => r.regrets.iter().map(|x| x.max(0.0)).collect(),
+            _ => vec![0f32; n * k],
+        };
+        normalise(&mut out, n, k, count.map(|c| &c[..]));
+        out
+    }
+
+    /// Chips from here on, for every kind of seat `p`, per unit of the opponents' ranges. None until someone came by.
+    fn guess(&self, view: &View, p: usize) -> Option<&[f32]> {
+        self.rows.get(view).map(|r| &r.guess[p].value[..]).filter(|v| !v.is_empty())
+    }
+
+    /// What the chips `p` has put in so far weigh in a value: guesses leave them out, so that pots of different
+    /// histories can share one.
+    fn paid(&self, h: &Hand, p: usize) -> f32 {
+        h.contrib(p) as f32 * APART.powi(h.n() as i32 - 1)
+    }
+
+    /// For every kind of `p`: the chips it nets once `h` is over, or `p` is out of it.
+    fn settle(&self, h: &Hand, p: usize, r: &Ranges) -> Vec<f32> {
+        let k = self.kinds.len();
+        let paid = h.contrib(p) as f32;
+        let others: Vec<(usize, &Vec<f32>)> = r.seats.iter().enumerate().filter_map(|(s, x)| Some((s, &**x.as_ref()?))).collect();
+        if h.folded(p) || others.is_empty() {
+            let net = if h.folded(p) { -paid } else { h.pot() as f32 - paid };
+            let mut out: Vec<f32> = r.clear.iter().map(|c| c * net).collect();
+            for (_, x) in others {
+                self.kinds.clear(x).iter().zip(&mut out).for_each(|(c, o)| *o *= c);
+            }
+            return out;
+        }
+        let folded: Vec<bool> = (0..h.n()).map(|s| h.folded(s)).collect();
+        let contrib: Vec<u32> = (0..h.n()).map(|s| h.contrib(s)).collect();
+        let pots: Vec<(f32, Vec<usize>)> = side_pots(&contrib, &folded).into_iter().filter(|x| x.1.contains(&p)).map(|(c, w)| (c as f32, w)).collect();
+        let met: Vec<(usize, Met)> = others.iter().map(|(s, x)| (*s, self.kinds.against(x))).collect();
+        (0..k)
+            .map(|i| {
+                let all: f32 = met.iter().map(|(_, m)| m.all[i]).product();
+                let won: f32 = pots
+                    .iter()
+                    .map(|(chips, who)| {
+                        // `ties[j]`: the chance to beat everyone but `j` who tie.
+                        let mut ties = [0f32; MAX_PLAYERS];
+                        ties[0] = 1.0;
+                        for (s, m) in &met {
+                            if who.contains(s) {
+                                for j in (0..MAX_PLAYERS).rev() {
+                                    ties[j] = ties[j] * m.win[i] + if j > 0 { ties[j - 1] * m.tie[i] } else { 0.0 };
+                                }
+                            } else {
+                                ties.iter_mut().for_each(|t| *t *= m.all[i]);
+                            }
+                        }
+                        chips * ties.iter().enumerate().map(|(j, t)| t / (j + 1) as f32).sum::<f32>()
+                    })
+                    .sum();
+                r.clear[i] * (won - paid * all)
+            })
+            .collect()
+    }
+
+    /// Note what `h` was worth to every kind of `p`.
+    fn learn(&self, h: &Hand, p: usize, v: &[f32], out: &mut Vec<Update>) {
+        if let Some(view) = View::of(h, &self.spec) {
+            let paid = self.paid(h, p);
+            out.push(Update { view, to: To::Guess(p), add: v.iter().map(|x| x + paid).collect() });
+        }
+    }
+
+    /// Add `m` times the guessed worth of `h` to `v`.
+    fn add_guess(&self, v: &mut [f32], h: &Hand, p: usize, m: f32) {
+        let Some(g) = View::of(h, &self.spec).and_then(|w| self.guess(&w, p)) else { return };
+        let paid = self.paid(h, p);
+        v.iter_mut().zip(g).for_each(|(v, g)| *v += m * (g - paid));
+    }
+
+    /// Value of every kind of `p`, in net chips of the whole hand.
+    fn walk(&self, h: &Hand, p: usize, r: &Ranges, rng: &mut Rng, out: &mut Vec<Update>) -> Vec<f32> {
+        let Some(view) = View::of(h, &self.spec).filter(|_| !h.folded(p)) else { return self.settle(h, p, r) };
+        let actor = h.actor().expect("a view has an actor");
+        let bets = bets(h, &self.spec);
+        if actor == p { self.own(h, view, &bets, p, r, rng, out) } else { self.other(h, view, &bets, actor, p, r, rng, out) }
+    }
+
+    /// An opponent's decision: answers that end the hand are added up, one of the others is followed.
+    #[allow(clippy::too_many_arguments)]
+    fn other(&self, h: &Hand, view: View, bets: &[BetAction], actor: usize, p: usize, r: &Ranges, rng: &mut Rng, out: &mut Vec<Update>) -> Vec<f32> {
+        let k = self.kinds.len();
+        let n = if view.draw { 2 } else { bets.len() };
+        let range = r.seats[actor].clone().expect("the actor has a range");
+        let mut took = match &self.against {
+            Some((_, s)) => s.rows_of(&view, n, &self.kinds),
+            None => self.policy(&view, n),
+        };
+        for a in 0..n {
+            took[a * k..(a + 1) * k].iter_mut().zip(&*range).for_each(|(x, r)| *x *= r);
+        }
+        // The next hand and the part of the range that goes there, for each bet or number of cards.
+        let parts: Vec<(Hand, Vec<f32>)> = if view.draw {
+            (0..=self.spec.max_draw).map(|c| (after(h, Act::Draw(c)), c)).map(|(x, c)| (x, self.kinds.sent(&took, view.left as usize, c))).collect()
+        } else {
+            bets.iter().enumerate().map(|(a, &b)| (after(h, Act::Bet(b)), took[a * k..(a + 1) * k].to_vec())).collect()
+        };
+        if self.against.is_none() {
+            out.push(Update { view, to: To::Sums, add: took });
+        }
+        let to = |x: &Hand, part: Vec<f32>| {
+            let mut next = r.clone();
+            if x.folded(actor) {
+                next.seats[actor] = None;
+                next.clear = Rc::new(self.kinds.clear(&part).iter().zip(&*r.clear).map(|(a, b)| a * b).collect());
+            } else {
+                next.seats[actor] = Some(Rc::new(part));
+            }
+            next
+        };
+        let mut mass: Vec<f32> = parts.iter().map(|x| x.1.iter().sum()).collect();
+        let mut base = vec![0f32; k];
+        let mut stop = 0.0;
+        for (a, ((x, part), m)) in parts.iter().zip(&mut mass).enumerate().filter(|x| *x.1.1 > NEVER) {
+            if x.actor().is_none() {
+                // With everyone all in, the last draw ends the hand.
+                let part = if view.draw { self.kinds.replaced(part, view.left as usize, a as u8) } else { part.clone() };
+                self.settle(x, p, &to(x, part)).iter().zip(&mut base).for_each(|(v, b)| *b += v);
+                stop += std::mem::take(m);
+            }
+        }
+        mass.push(stop);
+        let (c, _) = sample(rng, &mass, 0.0);
+        for (a, (x, _)) in parts.iter().enumerate().filter(|x| mass[x.0] > NEVER) {
+            self.add_guess(&mut base, x, p, mass[a] - if a == c { mass.iter().sum::<f32>() } else { 0.0 });
+        }
+        let Some((x, part)) = parts.into_iter().nth(c) else { return base };
+        let m = mass[c];
+        let part = part.iter().map(|x| if *x > NEVER { x / m } else { 0.0 }).collect::<Vec<_>>();
+        let part = if view.draw { self.kinds.replaced(&part, view.left as usize, c as u8) } else { part };
+        let v = self.walk(&x, p, &to(&x, part), rng, out);
+        self.learn(&x, p, &v, out);
+        let all: f32 = mass.iter().sum();
+        base.iter_mut().zip(&v).for_each(|(b, v)| *b += all * v);
+        base
+    }
+
+    /// The trained player's decision: every bet, and every draw or a sampled one.
+    #[allow(clippy::too_many_arguments)]
+    fn own(&self, h: &Hand, view: View, bets: &[BetAction], p: usize, r: &Ranges, rng: &mut Rng, out: &mut Vec<Update>) -> Vec<f32> {
+        let k = self.kinds.len();
+        let n = if view.draw { 2 } else { bets.len() };
+        let sig = self.policy(&view, n);
+        let mut v = vec![0f32; n * k];
+        if view.draw {
+            let left = view.left as usize;
+            let counts = &self.kinds.count[left];
+            let only = (self.spec.sample_draws_from > 0 && view.left >= self.spec.sample_draws_from).then(|| {
+                let mut mass = [0f32; MAX_DRAW + 1];
+                for i in 0..k {
+                    mass[0] += self.kinds.share[i] * sig[i];
+                    mass[counts[i] as usize] += self.kinds.share[i] * sig[k + i];
+                }
+                sample(rng, &mass[..=self.spec.max_draw as usize], DRAW_FLOOR)
+            });
+            for c in 0..=self.spec.max_draw {
+                let x = after(h, Act::Draw(c));
+                let w = match only {
+                    None => self.walk(&x, p, r, rng, out),
+                    Some((o, q)) => {
+                        let hit = o == c as usize;
+                        let mut w = vec![0f32; k];
+                        self.add_guess(&mut w, &x, p, if hit { 1.0 - 1.0 / q } else { 1.0 });
+                        if hit {
+                            let got = self.walk(&x, p, r, rng, out);
+                            self.learn(&x, p, &got, out);
+                            w.iter_mut().zip(&got).for_each(|(w, g)| *w += g / q);
+                        }
+                        w
+                    }
+                };
+                if c == 0 {
+                    v[..k].copy_from_slice(&w);
+                    continue;
+                }
+                for i in (0..k).filter(|&i| counts[i] == c) {
+                    v[k + i] = self.kinds.draws[left][i].iter().map(|&(j, p)| p * w[j as usize]).sum::<f32>();
+                }
+            }
+        } else {
+            for (a, &b) in bets.iter().enumerate() {
+                v[a * k..(a + 1) * k].copy_from_slice(&self.walk(&after(h, Act::Bet(b)), p, r, rng, out));
+            }
+        }
+        let mut ev = vec![0f32; k];
+        for a in 0..n {
+            for ((e, s), v) in ev.iter_mut().zip(&sig[a * k..]).zip(&v[a * k..]) {
+                *e += s * v;
+            }
+        }
+        for a in 0..n {
+            v[a * k..(a + 1) * k].iter_mut().zip(&ev).for_each(|(v, e)| *v -= e);
+        }
+        if view.draw {
+            (0..k).filter(|&i| self.kinds.count[view.left as usize][i] == 0).for_each(|i| v[k + i] = 0.0);
+        }
+        out.push(Update { view, to: To::Regrets, add: v });
+        if self.against.is_some() {
+            out.push(Update { view, to: To::Sums, add: sig });
+        }
+        ev
+    }
+
+    /// Run `passes` passes, each training every seat once. The result does not depend on `threads`.
+    pub fn train(&mut self, passes: u64, threads: usize) {
+        let end = self.iters + passes;
+        while self.iters < end {
+            let b = BATCH.min(end - self.iters) as usize;
+            let seeds: Vec<u64> = (0..b).map(|_| self.rng.next()).collect();
+            let this = &*self;
+            let one = |j: usize| {
+                let mut out = Vec::new();
+                let mut rng = Rng::new(seeds[j]);
+                let share = Rc::new(this.kinds.share.clone());
+                let clear = Rc::new(vec![1f32; this.kinds.len()]);
+                for p in (0..this.start.n()).filter(|&p| this.against.as_ref().is_none_or(|a| a.0 == p)) {
+                    let seats = std::array::from_fn(|s| (s < this.start.n() && s != p && !this.start.folded(s)).then(|| share.clone()));
+                    this.walk(&this.start, p, &Ranges { seats, clear: clear.clone() }, &mut rng, &mut out);
+                }
+                out
+            };
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let mut got: Vec<(usize, Vec<Update>)> = std::thread::scope(|sc| {
+                let work = || {
+                    let take = || Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).filter(|&j| j < b);
+                    std::iter::from_fn(take).map(|j| (j, one(j))).collect::<Vec<_>>()
+                };
+                let hs: Vec<_> = (0..threads.clamp(1, b)).map(|_| sc.spawn(work)).collect();
+                hs.into_iter().flat_map(|h| h.join().expect("table trainer thread")).collect()
+            });
+            got.sort_unstable_by_key(|x| x.0);
+            for (j, updates) in got {
+                // Later passes know more, so they count more.
+                let w = (self.iters + j as u64 + 1) as f32;
+                updates.into_iter().for_each(|u| self.add(u, w));
+            }
+            self.iters += b as u64;
+        }
+    }
+
+    fn add(&mut self, u: Update, w: f32) {
+        let row = self.rows.entry(u.view).or_default();
+        let to = match u.to {
+            To::Guess(p) => {
+                let g = &mut row.guess[p];
+                g.value.resize(u.add.len(), 0.0);
+                g.seen += 1;
+                // The strategy moves, so old values fade.
+                let rate = 1.0 / (g.seen as f32).min(10.0);
+                g.value.iter_mut().zip(&u.add).for_each(|(g, x)| *g += rate * (x - *g));
+                return;
+            }
+            To::Regrets => &mut row.regrets,
+            To::Sums => &mut row.sums,
+        };
+        to.resize(u.add.len(), 0.0);
+        to.iter_mut().zip(&u.add).for_each(|(x, y)| *x += w * y);
+    }
+
+    /// The average strategy so far.
+    pub fn strategy(&self) -> TableStrategy {
+        let k = self.kinds.len();
+        let rows = self.rows.iter().filter(|r| !r.1.sums.is_empty());
+        let rows = rows.map(|(view, r)| {
+            let n = r.sums.len() / k;
+            let mut total = vec![0f32; k];
+            (0..n).for_each(|a| total.iter_mut().zip(&r.sums[a * k..]).for_each(|(t, x)| *t += x));
+            (*view, r.sums.iter().enumerate().map(|(x, s)| if total[x % k] > 0.0 { (ONE * s / total[x % k]).round() as u8 } else { UNSEEN }).collect())
+        });
+        TableStrategy { rows: rows.collect(), kind_of: self.kinds.of.clone(), spec: self.spec.clone(), passes: self.iters }
+    }
+}
+
+/// Scale each kind's weights to a strategy; where there are none, every choice alike. At a draw, `count` says which
+/// kinds have a draw to choose.
+fn normalise(out: &mut [f32], n: usize, k: usize, count: Option<&[u8]>) {
+    let mut sum = vec![0f32; k];
+    for a in 0..n {
+        sum.iter_mut().zip(&out[a * k..]).for_each(|(s, x)| *s += x);
+    }
+    for i in 0..k {
+        let choices = if count.is_some_and(|c| c[i] == 0) { 1 } else { n };
+        for a in 0..n {
+            let x = &mut out[a * k + i];
+            *x = if sum[i] > 0.0 { *x / sum[i] } else if a < choices { 1.0 / choices as f32 } else { 0.0 };
+        }
+    }
+}
+
+/// A chance of 1, in one byte. [`UNSEEN`]: no hand of the kind came here.
+const ONE: f32 = 254.0;
+const UNSEEN: u8 = 255;
+
+/// A finished strategy for a table.
+pub struct TableStrategy {
+    rows: HashMap<View, Vec<u8>>,
+    kind_of: Vec<u16>,
+    spec: TableSpec,
+    passes: u64,
+}
+
+impl TableStrategy {
+    pub fn passes(&self) -> u64 {
+        self.passes
+    }
+
+    /// One row of kinds per action, each scaled to 1.
+    fn rows_of(&self, view: &View, n: usize, kinds: &Kinds) -> Vec<f32> {
+        let k = kinds.len();
+        let mut out = match self.rows.get(view) {
+            Some(r) => r.iter().map(|&x| if x == UNSEEN { 0.0 } else { x as f32 }).collect(),
+            None => vec![0f32; n * k],
+        };
+        normalise(&mut out, n, k, view.draw.then(|| &kinds.count[view.left as usize][..]));
+        out
+    }
+}
+
+/// Someone who can be asked what to do at a table.
+pub trait Player {
+    /// The chance of each action of the player to act, holding `hole`. Draws are masks over `hole`. None: the
+    /// strategy does not know the spot.
+    fn chances(&self, h: &Hand, hole: [Card; 4]) -> Option<Vec<(Act, f64)>>;
+}
+
+impl Player for TableStrategy {
+    fn chances(&self, h: &Hand, hole: [Card; 4]) -> Option<Vec<(Act, f64)>> {
+        let view = View::of(h, &self.spec)?;
+        let row = self.rows.get(&view)?;
+        let i = combo_index(hole);
+        let (kind, k) = (self.kind_of[i] as usize, row.len() / if view.draw { 2 } else { bets(h, &self.spec).len() });
+        let acts: Vec<Act> = if view.draw {
+            vec![Act::Draw(0), Act::Draw(second_choice(i, view.left as usize, self.spec.max_draw))]
+        } else {
+            bets(h, &self.spec).into_iter().map(Act::Bet).collect()
+        };
+        let p: Vec<f64> = (0..acts.len()).map(|a| row[a * k + kind]).take_while(|&x| x != UNSEEN).map(f64::from).collect();
+        let sum: f64 = p.iter().sum();
+        (p.len() == acts.len() && sum > 0.0).then(|| acts.into_iter().zip(p).map(|(a, p)| (in_order(hole, a), p / sum)).collect())
+    }
+}
+
+impl Player for super::blueprint::Blueprint {
+    fn chances(&self, h: &Hand, hole: [Card; 4]) -> Option<Vec<(Act, f64)>> {
+        self.strategy(self.find(h)?, hole)
+    }
+}
+
+/// Net chips of each seat after one dealt hand, and how many decisions nobody had an answer to. Those are played
+/// passively, without a draw.
+pub fn play(start: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, u32) {
+    let mut h = start.clone();
+    let mut lost = 0;
+    while let Some(s) = h.actor() {
+        let hole = h.hole(s);
+        let u = rng.unit();
+        let act = match players[s].chances(&h, hole) {
+            Some(c) => {
+                let mut acc = 0.0;
+                c.iter().find(|x| { acc += x.1; u < acc }).or(c.last()).expect("a choice").0
+            }
+            None => {
+                lost += 1;
+                if h.phase() == Phase::Drawing {
+                    Act::Draw(0)
+                } else if h.legal_bets().contains(&BetAction::Check) {
+                    Act::Bet(BetAction::Check)
+                } else {
+                    Act::Bet(BetAction::Call)
+                }
+            }
+        };
+        match act {
+            Act::Bet(b) => h.bet(b),
+            Act::Draw(m) => h.draw(m),
+        }
+        .expect("an action the rules offer");
+    }
+    ((0..h.n()).map(|s| h.payouts()[s] as f64 - h.contrib(s) as f64).collect(), lost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::blueprint::Blueprint;
+    use super::super::pairs::SamplerSpec;
+    use super::super::strategy::Method;
+    use super::*;
+    use std::time::Instant;
+
+    fn threads() -> usize {
+        std::env::var("THREADS").ok().and_then(|x| x.parse().ok()).unwrap_or(2)
+    }
+
+    fn set<T: std::str::FromStr>(name: &str, or: T) -> T {
+        std::env::var(name).ok().and_then(|x| x.parse().ok()).unwrap_or(or)
+    }
+
+    /// What `players[0]` wins over `players[1]` in each seat, the others being `players[1]`: mean and standard error.
+    fn gains(spec: &TableSpec, new: &[&dyn Player], old: &dyn Player, hands: u64) -> Vec<(f64, f64)> {
+        let n = spec.setup.stacks.len();
+        let mut lost = [0; 2];
+        let mut sum = vec![(0.0, 0.0); n];
+        for i in 0..hands {
+            let mut start = Hand::start(Setup { seed: 1_000_003 + i, ..spec.setup.clone() }).unwrap();
+            skip_to(&mut start, spec.draws).unwrap();
+            let same = play(&start, &vec![old; n], &mut Rng::new(i));
+            lost[1] += same.1;
+            for s in 0..n {
+                let mut who = vec![old; n];
+                who[s] = new[s];
+                let x = play(&start, &who, &mut Rng::new(i));
+                lost[0] += x.1;
+                let d = x.0[s] - same.0[s];
+                sum[s].0 += d;
+                sum[s].1 += d * d;
+            }
+        }
+        eprintln!("  unanswered {lost:?} of {hands} hands");
+        let m = hands as f64;
+        sum.into_iter().map(|(a, b)| (a / m, ((b / m - (a / m).powi(2)) / m).sqrt())).collect()
+    }
+
+    /// Chips of every kind against fixed ranges, added up one opponent hand at a time.
+    #[test]
+    fn pots_are_split_as_the_rules_split_them() {
+        // Three players, the last one all in for less: a main pot for all and a side pot for two.
+        let mut spec = TableSpec::whole_hand(4, 200, 3);
+        spec.setup.stacks = vec![200, 200, 25, 200];
+        let t = TableTrainer::new(spec.clone()).unwrap();
+        let kd = &t.kinds;
+        let mut h = Hand::start(spec.setup).unwrap();
+        // First to act is seat 3: it raises and folds later, so its chips stay in.
+        let mut first = true;
+        while h.actor().is_some() {
+            h = match h.phase() {
+                Phase::Drawing => after(&h, Act::Draw(0)),
+                _ => {
+                    let l = h.legal_bets();
+                    let s = h.actor().unwrap();
+                    let a = if s == 3 && !first && l.contains(&BetAction::Fold) {
+                        BetAction::Fold
+                    } else if let Some(&r) = l.iter().find(|a| matches!(a, BetAction::Bet | BetAction::Raise)).filter(|_| h.bets_made() < 3) {
+                        r
+                    } else if l.contains(&BetAction::Call) {
+                        BetAction::Call
+                    } else {
+                        BetAction::Check
+                    };
+                    first &= s != 3;
+                    after(&h, Act::Bet(a))
+                }
+            };
+        }
+        assert!(h.folded(3) && !h.folded(0) && h.contrib(2) < h.contrib(0), "{:?}", (0..4).map(|s| h.contrib(s)).collect::<Vec<_>>());
+        // Few kinds each, chosen so that two- and three-way ties happen.
+        let strong = |k: usize| kd.of.iter().position(|&o| o as usize == k).map(|i| crate::hands::combos()[i].key).unwrap();
+        let tied = (0..kd.len() - 1).find(|&k| strong(k) == strong(k + 1)).unwrap();
+        let range = |who: &[usize]| {
+            let mut r = vec![0f32; kd.len()];
+            who.iter().for_each(|&k| r[k] = 1.0 / who.len() as f32);
+            r
+        };
+        let (a, b, gone) = (range(&[tied, tied + 1, 40, 700]), range(&[tied + 1, 300, 900]), range(&[5, 800]));
+        let r = Ranges {
+            seats: std::array::from_fn(|s| match s { 1 => Some(Rc::new(a.clone())), 2 => Some(Rc::new(b.clone())), _ => None }),
+            clear: Rc::new(kd.clear(&gone)),
+        };
+        let got = t.settle(&h, 0, &r);
+        let pots = side_pots(&(0..4).map(|s| h.contrib(s)).collect::<Vec<_>>(), &[false, false, false, true]);
+        for i in [tied, tied + 1, 0, 41, 500, 899, kd.len() - 1] {
+            let mut want = 0.0;
+            for (x, wx) in a.iter().enumerate().filter(|x| *x.1 > 0.0) {
+                for (y, wy) in b.iter().enumerate().filter(|x| *x.1 > 0.0) {
+                    let meet: f32 = kd.meet(i, x) * kd.meet(i, y) * gone.iter().enumerate().filter(|g| *g.1 > 0.0).map(|(g, w)| w * kd.meet(i, g)).sum::<f32>();
+                    let key = [strong(i), strong(x), strong(y)];
+                    let mut net = -(h.contrib(0) as f32);
+                    for (chips, who) in &pots {
+                        let best = who.iter().map(|&s| key[s]).max().unwrap();
+                        if key[0] == best {
+                            net += *chips as f32 / who.iter().filter(|&&s| key[s] == best).count() as f32;
+                        }
+                    }
+                    want += wx * wy * meet * net;
+                }
+            }
+            assert!((got[i] - want).abs() < 1e-2, "kind {i}: {} for {want}", got[i]);
+        }
+    }
+
+    #[test]
+    fn the_answer_does_not_depend_on_threads() {
+        let run = |threads| {
+            let mut t = TableTrainer::new(TableSpec { draws: 1, ..TableSpec::whole_hand(3, 200, 5) }).unwrap();
+            t.train(8, threads);
+            let mut rows: Vec<_> = t.rows.iter().map(|(v, r)| (format!("{v:?}"), r.regrets.clone(), r.sums.clone())).collect();
+            rows.sort_by(|a, b| a.0.cmp(&b.0));
+            rows
+        };
+        assert!(run(1) == run(3));
+    }
+
+    /// Two players: against the heads-up trainer after as many passes.
+    #[test]
+    #[ignore = "a minute or more"]
+    fn two_players_play_like_the_heads_up_trainer() {
+        let (draws, passes) = (set("DRAWS", 1u8), set("PASSES", 2000u64));
+        let spec = TableSpec { draws, ..TableSpec::whole_hand(2, 200, 1) };
+        let at = Instant::now();
+        let mut t = TableTrainer::new(spec.clone()).unwrap();
+        eprintln!("kinds {:?}", at.elapsed());
+        let at = Instant::now();
+        t.train(passes, threads());
+        eprintln!("table {passes} passes {:?}, {} views", at.elapsed(), t.views());
+        let at = Instant::now();
+        let old = Blueprint::train(Method::Ranges, SamplerSpec { draws, ..SamplerSpec::whole_ranges(200, 1) }, passes, threads(), |_| ()).unwrap();
+        eprintln!("heads-up {:?}", at.elapsed());
+        let new = t.strategy();
+        eprintln!("new over old, by seat: {:?}", gains(&spec, &[&new, &new], &old, set("HANDS", 200_000)));
+        eprintln!("old over new, by seat: {:?}", gains(&spec, &[&old, &old], &new, set("HANDS", 200_000)));
+    }
+
+    /// How much a player who knows the others' strategy wins over it, in each seat.
+    #[test]
+    #[ignore = "minutes"]
+    fn what_a_responder_wins() {
+        let (players, draws) = (set("PLAYERS", 3usize), set("DRAWS", 1u8));
+        let pots = match set("POTS", 0) { 0 => Pots::Exact, x => Pots::Steps(x) };
+        let spec = TableSpec { draws, pots, bettor: set("BETTOR", 1) > 0, ..TableSpec::whole_hand(players, 200, 1) };
+        let mut t = TableTrainer::new(spec.clone()).unwrap();
+        let passes = set("PASSES", 1000u64);
+        let at = Instant::now();
+        t.train(passes, threads());
+        eprintln!("{players} players {draws} draws {pots:?}: {passes} passes {:?}, {} views", at.elapsed(), t.views());
+        let s = Arc::new(t.strategy());
+        let made: Vec<TableStrategy> = (0..players)
+            .map(|p| {
+                let mut r = TableTrainer::responder(s.clone(), p, 9).unwrap();
+                r.train(passes, threads());
+                r.strategy()
+            })
+            .collect();
+        let made: Vec<&dyn Player> = made.iter().map(|x| x as &dyn Player).collect();
+        eprintln!("responder wins {:?}", gains(&spec, &made, &*s, set("HANDS", 200_000)));
+    }
+}

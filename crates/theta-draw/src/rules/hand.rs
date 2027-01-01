@@ -17,13 +17,10 @@ pub enum Street {
 }
 
 impl Street {
-    fn index(self) -> usize {
-        match self {
-            Street::PreDraw => 0,
-            Street::Draw1 => 1,
-            Street::Draw2 => 2,
-            Street::Draw3 => 3,
-        }
+    pub const ALL: [Street; 4] = [Street::PreDraw, Street::Draw1, Street::Draw2, Street::Draw3];
+
+    pub fn index(self) -> usize {
+        self as usize
     }
     pub fn next(self) -> Option<Street> {
         match self {
@@ -565,15 +562,12 @@ impl Hand {
             self.showdown();
             return Ok(());
         }
-        // If nobody can draw (everyone all-in), run the remaining draws with no action? Design: all-in still draws.
+        // All-in players still choose their draws.
         // Betting used `acted`; drawing reuses it, so clear it or the second player is skipped.
         self.acted = vec![false; self.n];
         self.pending = vec![None; self.n];
         self.phase = Phase::Drawing;
         self.to_act = self.first_drawer();
-        if !self.can_draw(self.to_act) {
-            self.finish_draws_for_all_in()?;
-        }
         Ok(())
     }
 
@@ -590,18 +584,6 @@ impl Hand {
             s = self.next_from(s);
         }
         self.button
-    }
-
-    fn finish_draws_for_all_in(&mut self) -> Result<(), RuleError> {
-        // Live players still draw even when all-in; they choose pat if we auto-pat? They must still choose.
-        // If no one can act betting, drawing still happens. If to_act cannot draw, find next.
-        if self.phase != Phase::Drawing {
-            return Ok(());
-        }
-        if self.can_draw(self.to_act) {
-            return Ok(());
-        }
-        self.advance_draw()
     }
 
     /// Discard cards by mask: bit i throws hole card i. 0 stands pat.
@@ -677,10 +659,6 @@ impl Hand {
         self.bet_to = 0;
         self.raises = 0;
         self.full_to = 0;
-        if (0..self.n).filter(|&p| self.can_act(p)).count() < 2 && self.live_count() >= 2 {
-            // Everyone left is all-in: keep drawing through the remaining streets with pat? They still choose.
-            // Open betting; if no one can act, close immediately.
-        }
         self.to_act = self.first_to_act();
         if self.betting_closed() {
             return self.close_street();

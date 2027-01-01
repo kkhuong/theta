@@ -357,7 +357,7 @@ impl Blueprint {
     }
 }
 
-fn in_order(hole: [Card; 4], a: Act) -> Act {
+pub(super) fn in_order(hole: [Card; 4], a: Act) -> Act {
     match a {
         Act::Draw(m) => Act::Draw(unsort(hole, m)),
         b => b,

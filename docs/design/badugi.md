@@ -113,6 +113,8 @@ Land in this order, each slice on its own branch:
 
 The owner asked on 2026-12-29 for something tryable in the GUI before the solver. The ranking tryout (Tools › Badugi, four ranking operations) therefore landed before `theta-draw`. It does not claim a solve.
 
+Where study lives: the owner wants Badugi study under **Sims**, beside the Hold'em sims, not under Tools (2027-01-01). The page stays a Tools tab until the branch is merged, then moves. Mock-ups show it under Sims.
+
 Do not mix a hold'em refactor into a Badugi slice. Do not reformat a shared file. Do not leave the design note untracked on the main checkout: it belongs on the Badugi branch.
 
 A slice that only adds `theta-draw` and its tests can pass `test-affected.sh` without rebuilding the hold'em engines' dependents beyond the new crate. A slice that edits `USAGE.md` or the API waits for the code-tier gates.
