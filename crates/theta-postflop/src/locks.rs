@@ -15,7 +15,7 @@ pub(crate) fn nodelock(path: &str, mut strategy: Vec<f32>, mask: Vec<bool>, acti
     }
     for hand in (0..hands).filter(|&hand| mask[hand]) {
         let sum: f32 = (0..actions).map(|action| strategy[action * hands + hand].max(0.0)).sum();
-        if !(sum > 0.0) || !sum.is_finite() {
+        if sum <= 0.0 || !sum.is_finite() {
             return Err(LockError::EmptyRow { path: path.into(), hand });
         }
         for action in 0..actions {
