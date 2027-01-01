@@ -13,6 +13,8 @@ use theta_postflop::tree as pt;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bounty::Bounty as Prize;
 use theta_preflop::grain::Grain;
+use theta_preflop::positions::Position;
+use theta_runtime::error::Error;
 use theta_preflop::nash::EquityModel;
 use theta_postflop::range::Range;
 
@@ -515,7 +517,26 @@ impl Inputs {
         let list: Inputs = read(v)?;
         super::blinds::of_a_file(list.ante)?;
         board_of_a_file(&list.tree.board)?;
+        list.by_player()?;
         Ok(list)
+    }
+
+    /// Refuses lists by player that are not of as many players, a seat that is none, and fewer dealt in than are in the pot.
+    fn by_player(&self) -> Result<(), Error> {
+        let unreadable = |why: String| said::file_unreadable("This file").error(format!("settings.inputs: {why}"));
+        let players = self.players();
+        let lists = [("tree.stacks", players), ("tree.bets", self.tree.bets.len()), ("tree.sits_out", self.tree.sits_out.len()), ("hands", self.hands.len()), ("seats", self.seats.as_ref().map_or(players, Vec::len))];
+        if lists.iter().any(|(_, n)| *n != players) {
+            let counted: Vec<String> = lists.iter().map(|(name, n)| format!("{name} {n}")).collect();
+            return Err(unreadable(format!("one of each for every player: {}", counted.join(", "))));
+        }
+        for seat in self.seats.iter().flatten() {
+            Position::read(seat).map_err(|e| unreadable(format!("seats: {e}")))?;
+        }
+        match self.dealt_in.filter(|&n| n < players) {
+            Some(n) => Err(unreadable(format!("dealt_in: {n}, and {players} are in the pot"))),
+            None => Ok(()),
+        }
     }
 
     /// The board, the pot and the stack as `a` typed them, where they are the list's, else the list's: nothing after this goes by another number than the
