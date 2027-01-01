@@ -494,6 +494,19 @@ impl Duel {
         (gain(0) + gain(1)) / 2.0
     }
 
+    /// What the average strategy of every decision is made of.
+    pub fn averages(&self) -> Vec<Vec<f32>> {
+        let nodes = self.nodes.iter();
+        nodes.map(|n| n.known().sums.clone()).collect()
+    }
+
+    /// The average strategy is this one again ([`Self::averages`]).
+    pub fn play(&self, averages: &[Vec<f32>]) {
+        for (node, sums) in self.nodes.iter().zip(averages) {
+            node.known().sums.copy_from_slice(sums);
+        }
+    }
+
     pub fn strategy(&self, passes: u64) -> TableStrategy {
         let sums: Vec<(View, Vec<f64>)> = self
             .nodes

@@ -42,7 +42,7 @@ impl DrawOne {
     }
 
     /// Solved until a perfect opponent wins no more than `target` of the pot on average, as the net sees it, and what it
-    /// still wins. At most `most` passes.
+    /// still wins. At most `most` passes, and the best answer on the way. It is not to be passed on from there.
     pub fn solve(
         spec: &TableSpec,
         at: &Place,
@@ -51,14 +51,22 @@ impl DrawOne {
         most: u32,
     ) -> Result<(DrawOne, f64), SolveError> {
         let mut one = Self::new(spec, at)?;
+        // The answer does not come closer steadily, so the best one seen is kept.
+        let mut best = (f64::INFINITY, Vec::new());
         loop {
             one.pass(net)?;
-            if one.passes % LOOK == 0 || one.passes >= most {
-                let said = one.said(net)?;
-                let off = one.loss(said);
-                if off <= target || one.passes >= most {
-                    return Ok((one, off));
-                }
+            let last = one.passes >= most;
+            if !last && one.passes % LOOK != 0 {
+                continue;
+            }
+            let said = one.said(net)?;
+            let off = one.loss(said);
+            if off < best.0 {
+                best = (off, one.duel.averages());
+            }
+            if best.0 <= target || last {
+                one.duel.play(&best.1);
+                return Ok((one, best.0));
             }
         }
     }
