@@ -574,8 +574,9 @@ impl GpuRun {
         self.note.as_deref()
     }
 
-    /// `count` iterations, at most [`crate::gpu_need::MOST_IN_A_COMMAND`] in one command. An error (the device's, or no trace of the work: `crate::gpu_fault`) ends the run: the game's
-    /// rows may be half updated (they can be the GPU's own buffers), so start it again (`Game::restart_solve`).
+    /// `count` iterations, at most [`crate::gpu_need::MOST_IN_A_COMMAND`] in one command. An error (the device's, or no trace of the work:
+    /// `crate::gpu_fault`) ends the run: the game's rows may be half updated (they can be the GPU's own buffers), so start it again
+    /// (`Game::restart_solve`).
     pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         self.usable()?;
         let done = crate::gpu_need::commands(count).try_for_each(|n| each!(&mut self.inner, s => s.iterate(n)));

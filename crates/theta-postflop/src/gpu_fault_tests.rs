@@ -138,7 +138,6 @@ fn a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve() {
     }
 }
 
-/// A nodelocked game keeps its lock through the restart.
 /// However many iterations a caller asks for at once, a kernel gets `gpu_need::MOST_IN_A_COMMAND` at a time: of two such commands and one iteration, the
 /// third can fail.
 #[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
@@ -165,6 +164,7 @@ fn a_long_step_is_several_commands() {
     }
 }
 
+/// A nodelocked game keeps its lock through the restart.
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn a_restart_keeps_the_nodelocks() {
