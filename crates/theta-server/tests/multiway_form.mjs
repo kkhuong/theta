@@ -25,7 +25,7 @@ const form = (x) => M.spotForm(null, { ...BASE, ...x });
 const TABLE = '12, 25, 30, 25.5, 20'; // HJ CO BTN SB BB
 const RIVER = { river: { bet: [75], raise: [100], allin: true } };
 const api = (x, seats = null) => ({
-  board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { invested: 3, seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', small_blind: 0.5, big_blind: 1, ...x,
+  board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', small_blind: 0.5, big_blind: 1, ...x,
 });
 // The game's own chips at 2,500/5,000 and $1/$3, typed in chips and in big blinds: one question; nodelocks by the names their bets have there.
 {
@@ -159,6 +159,13 @@ refuses('FGS: the ante is asked', () => M.requestOf(form({ model: 'fgs', payouts
 refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
 
 // From a preflop line: chips at 100 a big blind, seats HJ CO BU SB BB, the CO opened, BU and BB called.
+// What was put in before the flop goes along where it was typed, and is the server's to fill in (and to say) where it was not.
+{
+  const puts = (...put) => M.requestOf(form({ model: 'icm', payouts: '50, 30, 20', table: TABLE, players: PLAYERS.map((p, i) => ({ ...p, put: put[i] ?? '' })) })).players.map((p) => p.invested);
+  eq('put in before: nobody said', puts(), [undefined, undefined, undefined]);
+  eq('put in before: as typed', puts('1', '4', '4'), [1, 4, 4]);
+  eq('put in before: one said, the server refuses it', puts('1'), [1, undefined, undefined]);
+}
 const args = { big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_first', stacks: [1200, 2500, 3000, 2550, 2300], equity: { model: 'icm', payouts: [50, 30, 20] } };
 const st = { stacks: [1200, 2280, 2780, 2500, 1980] };
 const spot = M.flopSpot({ args, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) });
