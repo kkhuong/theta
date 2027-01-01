@@ -3,6 +3,7 @@
 //! sizes (as shares of the pot, for the human only), theta's earlier decisions on the street
 //! locked to the strategy it actually played, iterated until 0.5% of the pot or the time budget.
 
+use theta_runtime::error::Error;
 use crate::rules::{other, Move, Table};
 use crate::solve;
 use crate::tree::Step;
@@ -22,7 +23,7 @@ impl solve::Game for ExactGame {
     fn iterate(&mut self) {
         self.game.iterate();
     }
-    fn check(&self, rule: Rule) -> Result<(f64, Reached), String> {
+    fn check(&self, rule: Rule) -> Result<(f64, Reached), Error> {
         let (pot, gains) = (self.game.cfg.pot, self.game.gains(rule, false));
         Ok((gains.held()? / pot * 100.0, gains.reached().pct_of(pot)))
     }
@@ -73,7 +74,7 @@ impl ExactGame {
         ranges: [&[f32]; 2],
         extras: &[(usize, bool, f64)],
         coarse: bool,
-    ) -> Result<ExactGame, String> {
+    ) -> Result<ExactGame, Error> {
         let oop_seat = other(root.button);
         let street = root.street; // 2 turn, 3 river
         let (bets, raises) = menu(street, coarse);
@@ -165,12 +166,12 @@ impl ExactGame {
     }
 
     /// A seat's strategy at a decision (actions x its hands).
-    pub fn strategy(&self, path: &str) -> Result<Vec<f32>, String> {
+    pub fn strategy(&self, path: &str) -> Result<Vec<f32>, Error> {
         Ok(self.game.strategy_at(path)?.1)
     }
 
     /// Per action, the EV of every hand of the seat to act at `path` (chips, the game's frame).
-    pub fn action_evs(&self, path: &str, seat: usize) -> Result<Vec<Vec<f64>>, String> {
+    pub fn action_evs(&self, path: &str, seat: usize) -> Result<Vec<Vec<f64>>, Error> {
         let tokens = self.game.children_at(path)?;
         tokens
             .iter()
@@ -179,11 +180,11 @@ impl ExactGame {
                     .node_hand_evs(&format!("{path}:{t}"), self.player(seat))
                     .map(|x| x.0)
             })
-            .collect()
+            .collect::<Result<_, theta_runtime::error::Error>>()
     }
 
     /// A seat's reach on 1326 combos at `path` (a path may end with the next street's card).
-    pub fn range_at(&self, path: &str, seat: usize) -> Result<Vec<f32>, String> {
+    pub fn range_at(&self, path: &str, seat: usize) -> Result<Vec<f32>, Error> {
         let v = self.game.walk_path(path)?;
         let p = self.player(seat);
         let mut out = vec![0.0f32; 1326];
@@ -204,7 +205,7 @@ impl ExactGame {
     }
 
     /// A seat's EV per combo (1326, NaN where absent) of each action at `path`.
-    pub fn action_evs_combos(&self, path: &str, seat: usize) -> Result<Vec<Vec<f64>>, String> {
+    pub fn action_evs_combos(&self, path: &str, seat: usize) -> Result<Vec<Vec<f64>>, Error> {
         let p = self.player(seat);
         let index: std::collections::HashMap<(Card, Card), usize> = all_combos()
             .into_iter()
@@ -240,7 +241,7 @@ impl ExactGame {
         target: impl Into<Target>,
         max_iter: u32,
         deadline: Option<std::time::Instant>,
-    ) -> Result<Reached, String> {
+    ) -> Result<Reached, Error> {
         self.solve_settled(
             target,
             max_iter,
@@ -258,7 +259,7 @@ impl ExactGame {
         max_iter: u32,
         deadline: Option<std::time::Instant>,
         settle: &mut Settle,
-    ) -> Result<Reached, String> {
+    ) -> Result<Reached, Error> {
         let target = target.into();
         // A nodelock after a solve starts the averages again, which moves the count back: before the loop counts. Not where the limit is reached
         // already: nothing would be iterated after it, and the averages are the answer.

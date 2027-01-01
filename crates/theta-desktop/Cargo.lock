@@ -3741,6 +3741,7 @@ version = "0.1.0"
 dependencies = [
  "rquickjs",
  "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]

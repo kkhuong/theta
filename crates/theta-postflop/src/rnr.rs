@@ -11,6 +11,8 @@
 //! villain's regrets and strategy sums live in an `Alt` tree beside the game's (the read keeps
 //! the game's arenas), the walks are in `rnr_walk.rs`.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::fast::{self, rnr_walk};
 use super::{Gains, Game, Node};
 
@@ -143,15 +145,15 @@ impl Game {
     /// `iterate`. The free villain starts from the villain's current arenas; a new level restarts
     /// the averages (`restart_averaging(10)`), as a lock does, so a sweep warm-starts from the
     /// last level. 16-bit storage is refused; the fast isomorphism is synced and turned off.
-    pub fn set_trust(&mut self, hero: usize, p: f64) -> Result<(), String> {
+    pub fn set_trust(&mut self, hero: usize, p: f64) -> Result<(), Error> {
         if hero > 1 {
-            return Err("hero: 0 (OOP) or 1 (IP)".into());
+            return Err(err!("hero: 0 (OOP) or 1 (IP), not {hero}"));
         }
         if !(0.0..=1.0).contains(&p) || !p.is_finite() {
-            return Err(format!("trust {p}: between 0 and 1"));
+            return Err(err!("trust {p}: between 0 and 1"));
         }
         if self.is_compressed() || self.last_iterate || self.is_compact() {
-            return Err(theta_runtime::fault::said::storage_lock().text(crate::support::TRUST_NEEDS_SUMS));
+            return Err(theta_runtime::fault::said::storage_lock().error(crate::support::TRUST_NEEDS_SUMS));
         }
         if self.t.fast_iso {
             self.sync_isomorphic();
@@ -172,7 +174,7 @@ impl Game {
 
     /// The dial as a file has it: `rows` the free villain's by decision (`Alt::rows`; of a file of strategies alone his averages, without
     /// regrets). Whether the averages start again is the caller's to set.
-    pub(crate) fn install_trust(&mut self, hero: usize, p: f64, rows: Vec<Option<(Vec<f32>, Vec<f32>)>>) -> Result<(), String> {
+    pub(crate) fn install_trust(&mut self, hero: usize, p: f64, rows: Vec<Option<(Vec<f32>, Vec<f32>)>>) -> Result<(), Error> {
         let pending = self.restart_pending;
         self.set_trust(hero, p)?;
         self.restart_pending = pending;
@@ -303,7 +305,7 @@ impl Game {
     /// Per-action incentives at the decision `path` (Pio's `set_incentives_node`: each action's
     /// value gains incentive x matchup in the fast DCFR's regret update; `None` clears them). The
     /// full tree is built first when the incentives break the reduced one's suit symmetry (`symmetry`).
-    pub fn set_incentives(&mut self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
+    pub fn set_incentives(&mut self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), Error> {
         // Clearing a row that is there changes nothing the tree's shape depends on.
         if incentives.is_some() {
             self.attach_at(path, &crate::tree::NodeExtra { incentives: incentives.clone(), ..Default::default() })?;
@@ -313,10 +315,10 @@ impl Game {
         }
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
-            return Err(format!("{path} is not a decision"));
+            return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };
         if incentives.as_ref().is_some_and(|v| v.len() != a.actions.len()) {
-            return Err(format!("{} incentives for {} actions", incentives.map_or(0, |v| v.len()), a.actions.len()));
+            return Err(err!("{} incentives for {} actions", incentives.map_or(0, |v| v.len()), a.actions.len()));
         }
         a.set_incentives_row(incentives);
         Ok(())
@@ -327,13 +329,13 @@ impl Game {
     /// locks included; his own locked hands keep their lock below) and the matchup weight, in
     /// this game's hand order, as `node_hand_evs` (value per unit of the opponent's compatible
     /// reach, NaN where that is 0). The opponent reaches the node by his average strategy.
-    pub fn node_best_response(&self, path: &str, player: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
+    pub fn node_best_response(&self, path: &str, player: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), Error> {
         let v = self.walk_path(path)?;
         let Node::Action(a) = v.node else {
-            return Err(format!("{path} is not a decision"));
+            return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };
         if a.player != player {
-            return Err(format!("{path} is the other player's decision"));
+            return Err(err!("{path} is the other player's decision"));
         }
         let opp = &v.reach[1 - player];
         let tree_board: Vec<_> = v.board.iter().map(|&c| v.map[c as usize]).collect();

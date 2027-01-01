@@ -2,6 +2,7 @@
 
 #![allow(dead_code)] // Each test program takes what it needs.
 
+use theta_runtime::error::Error;
 use theta_postflop::convergence::{GuardConfig, GuardReport};
 use theta_postflop::kernel::KernelOptions;
 use theta_postflop::run::{self, Grid, Limits, Solve};
@@ -12,15 +13,15 @@ use theta_postflop::Game;
 struct TwoWay<'a>(&'a mut Game, Rule);
 
 impl Solve for TwoWay<'_> {
-    type Fault = String;
+    type Fault = Error;
     fn iterations(&self) -> u64 {
         self.0.iteration as u64
     }
-    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         (0..n).for_each(|_| self.0.iterate());
         Ok(())
     }
-    fn measure(&mut self) -> Result<f64, String> {
+    fn measure(&mut self) -> Result<f64, Error> {
         Ok(100.0 * self.0.gains(self.1, false).held()? / self.0.cfg.pot)
     }
 }
@@ -34,14 +35,14 @@ pub struct Solved {
 }
 
 /// `most` more iterations with `opts`, or until `target`, a check at every tenth; the spike guard as every solve has it.
-pub fn solve(g: &mut Game, opts: KernelOptions, target: impl Into<Target>, most: u32) -> Result<Solved, String> {
+pub fn solve(g: &mut Game, opts: KernelOptions, target: impl Into<Target>, most: u32) -> Result<Solved, Error> {
     g.set_kernel_options(opts);
     let guard = GuardConfig::for_last_iterate(g.is_last_iterate());
     solve_guarded(g, target, most, guard)
 }
 
 /// The same with the game's own options and the guard given.
-pub fn solve_guarded(g: &mut Game, target: impl Into<Target>, most: u32, guard: GuardConfig) -> Result<Solved, String> {
+pub fn solve_guarded(g: &mut Game, target: impl Into<Target>, most: u32, guard: GuardConfig) -> Result<Solved, Error> {
     // A restart of the averages moves the count back: before it starts.
     g.settle();
     let (start, target) = (g.iteration, target.into());

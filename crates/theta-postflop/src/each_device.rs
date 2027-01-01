@@ -5,6 +5,7 @@
 //! `GpuRun::start_kernel`). The CPU+GPU split (`device: "both"`, `gpu_split::SplitRun`) runs at the GPU shares 0.3 and
 //! 0.5 where Metal is (its race and bit-identity tests stay in gpu_split).
 
+use theta_runtime::error::Error;
 use crate::gpu_kernel::GpuRun;
 use crate::Game;
 use theta_runtime::device::Kernel;
@@ -31,7 +32,7 @@ impl TestDevice {
 
     /// The GPU run of `game` on this device's kernel: None on the CPU and the split (they iterate through
     /// [`iterate_on`]); Some(Err) when the kernel refuses the game.
-    pub fn start(self, game: &mut Game) -> Option<Result<GpuRun, String>> {
+    pub fn start(self, game: &mut Game) -> Option<Result<GpuRun, Error>> {
         match self {
             TestDevice::Cpu | TestDevice::Split(_) => None,
             TestDevice::Gpu(k) => Some(GpuRun::start_kernel(game, k)),
@@ -76,7 +77,7 @@ pub fn each_device(mut f: impl FnMut(TestDevice)) {
 }
 
 /// `iterations` DCFR iterations of `game` on `d` (the GPU's strategy sums synced back), for agreement tests.
-pub fn iterate_on(d: TestDevice, game: &mut Game, iterations: u32) -> Result<(), String> {
+pub fn iterate_on(d: TestDevice, game: &mut Game, iterations: u32) -> Result<(), Error> {
     if let TestDevice::Split(share) = d {
         #[cfg(all(feature = "gpu", target_os = "macos"))]
         let out = crate::gpu_split::SplitRun::new(game, Some(share as f32 / 1000.0), 0).and_then(|mut run| {
@@ -84,7 +85,7 @@ pub fn iterate_on(d: TestDevice, game: &mut Game, iterations: u32) -> Result<(),
             run.finish(game)
         });
         #[cfg(not(all(feature = "gpu", target_os = "macos")))]
-        let out = Err(format!("the split (share {share}, {iterations} iterations) is not in this build"));
+        let out = Err(theta_runtime::err!("the split (share {share}, {iterations} iterations) is not in this build"));
         return out;
     }
     match d.start(game) {

@@ -249,11 +249,11 @@ fn what_cannot_be_cut_out_says_why() {
     (0..5).for_each(|_| g.iterate());
     for (path, want) in [("r:0:c:c", "not a decision"), ("r:0:c:c:Kh", "Kh"), ("r:0:b66:f", "not a decision")] {
         let e = g.cut_out(path, &[], Entrance::AsTheyCome).err().unwrap();
-        assert!(e.contains(want), "{path}: {e}");
+        assert!(e.to_string().contains(want), "{path}: {e}");
     }
     let (_, rows) = g.strategy_at("r:0").unwrap();
     g.lock_strategy("r:0", &rows, None).unwrap();
-    assert!(g.cut_out("r:0", &[33.0], Entrance::AsTheyCome).err().unwrap().contains("nodelocked"));
+    assert!(g.cut_out("r:0", &[33.0], Entrance::AsTheyCome).err().unwrap().to_string().contains("nodelocked"));
     g.set_trust(1, 0.5).unwrap();
-    assert!(g.cut_out("r:0:c", &[], Entrance::AsTheyCome).err().unwrap().contains("trusted read"));
+    assert!(g.cut_out("r:0:c", &[], Entrance::AsTheyCome).err().unwrap().to_string().contains("trusted read"));
 }

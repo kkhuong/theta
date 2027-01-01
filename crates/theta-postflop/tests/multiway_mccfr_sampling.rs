@@ -1,6 +1,7 @@
 //! 3-player MCCFR (external sampling): what it averages and the numbers it draws. A river, chip EV, no ante (the pot is
 //! dead money at the root), every player 1000 chips behind, a 50 % bet.
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use theta_postflop::cards::parse_board;
 use theta_postflop::convergence::GuardConfig;
@@ -13,7 +14,7 @@ use theta_postflop::range::Range;
 
 struct Chips;
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64).collect())
     }
     fn chip_ev(&self) -> bool {

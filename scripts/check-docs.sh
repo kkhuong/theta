@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fails when the usage docs miss something the program offers (CLAUDE.md, "Documentation"):
 # every operation (`theta ops`) must appear in docs/USAGE.md and docs/operations.md, and every
-# `theta` subcommand in docs/USAGE.md.
+# `theta` subcommand in docs/USAGE.md. Also when a link in the skill for AI agents (skills/) leads nowhere, or the skill
+# starts `theta-website` with an option it does not have (what the skill's other commands do: crates/theta-cli/tests/skill.rs).
 #   scripts/check-docs.sh [path/to/theta]        (default: target/release/theta)
 set -e
 cd "$(dirname "$0")/.."
@@ -16,5 +17,17 @@ for cmd in $("$bin" --help | sed -n '/^Commands:/,/^$/p' | awk 'NR>1 && $1!="" {
   [ "$cmd" = help ] && continue
   grep -q "theta $cmd" docs/USAGE.md || { echo "docs/USAGE.md does not show the command: theta $cmd"; missing=1; }
 done
+for page in $(find skills -name '*.md'); do
+  for link in $(grep -oE '\]\([^)#]+' "$page" | cut -c3- | grep -v '^https\{0,1\}:'); do
+    [ -e "$(dirname "$page")/$link" ] || { echo "$page links $link, which is not there"; missing=1; }
+  done
+done
+website=$(dirname "$bin")/theta-website
+if [ -x "$website" ]; then
+  help=$("$website" --help 2>&1)
+  for option in $(grep -rhoE 'theta-website (http|mcp)[^`]*' skills | grep -oE -- '--[a-z-]+|(http|mcp)' | sort -u); do
+    case $help in *"$option"*) ;; *) echo "skills/ starts theta-website with $option, which it does not have"; missing=1 ;; esac
+  done
+fi
 [ $missing = 0 ] && echo "docs cover every operation and command"
 exit $missing

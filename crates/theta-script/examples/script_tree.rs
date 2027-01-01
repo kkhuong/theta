@@ -7,6 +7,8 @@
 //! `--native` the tree is built by `theta-preflop`'s ports of those scripts instead
 //! (`compare_script.py --native`).
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use std::io::BufRead;
 use std::rc::Rc;
 
@@ -28,13 +30,13 @@ fn bundled(name: &str) -> String {
     )
 }
 
-fn source(input: &Value, file: &str, settings: &str) -> Result<String, String> {
+fn source(input: &Value, file: &str, settings: &str) -> Result<String, Error> {
     let path = file
         .strip_prefix("bundled:")
         .map_or_else(|| file.to_string(), bundled);
     let text = match input["source"].as_str() {
         Some(text) if file.is_empty() => text.to_string(),
-        _ => std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?,
+        _ => std::fs::read_to_string(&path).context(&path)?,
     };
     let lines = input
         .get(settings)
@@ -71,7 +73,7 @@ fn setup(input: &Value) -> HandSetup {
     setup
 }
 
-fn probe(input: &Value, setup: &HandSetup) -> Result<Value, String> {
+fn probe(input: &Value, setup: &HandSetup) -> Result<Value, Error> {
     let mut pos = Position::new(setup);
     for step in input["at"].as_array().into_iter().flatten() {
         let step = step.as_str().unwrap();
@@ -81,7 +83,7 @@ fn probe(input: &Value, setup: &HandSetup) -> Result<Value, String> {
             "C" => pos.call(),
             "N" => pos.next_street(),
             "R" => pos.raise_to((step[1..].parse::<f64>().unwrap() * 100.0).round() as i64),
-            other => return Err(format!("unknown step {other}")),
+            other => return Err(err!("unknown step {other}")),
         };
     }
     let script = match input["script"].as_str() {
@@ -108,8 +110,8 @@ fn probe(input: &Value, setup: &HandSetup) -> Result<Value, String> {
 #[path = "../tests/common/native.rs"]
 mod native;
 
-fn run(line: &str, native_rules: bool) -> Result<Value, String> {
-    let input: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+fn run(line: &str, native_rules: bool) -> Result<Value, Error> {
+    let input: Value = serde_json::from_str(line)?;
     let setup = setup(&input);
     if native_rules {
         let max_active = input["maxActive"]
@@ -177,7 +179,7 @@ fn main() {
     let print = |line: &str| {
         println!(
             "{}",
-            run(line, native_rules).unwrap_or_else(|message| json!({ "error": message }))
+            run(line, native_rules).unwrap_or_else(|message| json!({ "error": message.to_string() }))
         )
     };
     match args.into_iter().find(|a| a != "--native") {

@@ -5,6 +5,8 @@
 //! The frames: 64-bit little-endian words, one behind the other, a million bytes a frame, as byte planes (every first byte of the words, then every second,
 //! ...). The checksum is of the list, of the words beside and of the frames: none of them fits another hand's.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::inputs::{self, Engine, Inputs};
 use crate::{fingerprint, Body, Save, SavedNode};
 use rayon::prelude::*;
@@ -59,9 +61,9 @@ impl Words {
         Words::deserialize(Value::Object(words)).ok()
     }
 
-    fn checked(self) -> Result<Words, String> {
-        if self.trusted_read.as_ref().is_some_and(|t| !(0.0..=1.0).contains(&t.trust)) {
-            return Err("trusted_read.trust: from 0 to 1".into());
+    fn checked(self) -> Result<Words, Error> {
+        if let Some(t) = self.trusted_read.as_ref().filter(|t| !(0.0..=1.0).contains(&t.trust)) {
+            return Err(err!("trusted_read.trust: from 0 to 1, not {}", t.trust));
         }
         Ok(self)
     }
@@ -138,14 +140,14 @@ struct Writing {
 }
 
 impl Writing {
-    fn pack(&mut self) -> Result<(), String> {
-        let done: Vec<_> = self.words.par_chunks(FRAME).map(|w| Ok((stored::pack(&planes(w), 3)?, w.len() as u32 * 8))).collect::<Result<_, String>>()?;
+    fn pack(&mut self) -> Result<(), Error> {
+        let done: Vec<_> = self.words.par_chunks(FRAME).map(|w| Ok((stored::pack(&planes(w), 3)?, w.len() as u32 * 8))).collect::<Result<_, Error>>()?;
         self.frames.extend(done);
         self.words.clear();
         Ok(())
     }
 
-    fn full(&mut self) -> Result<(), String> {
+    fn full(&mut self) -> Result<(), Error> {
         // (Whole frames only, but for the last.)
         if self.words.len() < FRAME * TOGETHER {
             return Ok(());
@@ -163,12 +165,12 @@ impl Tape for Writing {
             return Err("the solve holds something that is no number: it cannot be saved".into());
         }
         self.words.extend(values.iter().map(|v| v.to_bits()));
-        self.full()
+        Ok(self.full()?)
     }
 
     fn word(&mut self, value: &mut u64) -> Result<(), String> {
         self.words.push(*value);
-        self.full()
+        Ok(self.full()?)
     }
 }
 
@@ -179,7 +181,7 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn next(&mut self, n: usize) -> Result<&[u64], String> {
+    fn next(&mut self, n: usize) -> Result<&[u64], Error> {
         while self.words.len() - self.at < n {
             if self.frames.is_empty() {
                 return Err("the numbers of the solve end early".into());
@@ -188,7 +190,7 @@ impl Reading<'_> {
             self.frames = later;
             self.words.drain(..self.at);
             self.at = 0;
-            let more: Vec<Vec<u64>> = now.par_iter().map(|(f, raw)| Ok(unplanes(&stored::unpack(f, u64::from(*raw), stored::CHUNK_MAX)?))).collect::<Result<_, String>>()?;
+            let more: Vec<Vec<u64>> = now.par_iter().map(|(f, raw)| Ok(unplanes(&stored::unpack(f, u64::from(*raw), stored::CHUNK_MAX)?))).collect::<Result<_, Error>>()?;
             more.iter().for_each(|m| self.words.extend(m));
         }
         self.at += n;
@@ -221,7 +223,7 @@ impl Exact {
     }
 
     /// Puts the frames at `offset`; the words that go into the file.
-    pub(crate) fn write<W: Write>(&self, save: &Save, w: &mut W, offset: &mut u64) -> Result<Value, String> {
+    pub(crate) fn write<W: Write>(&self, save: &Save, w: &mut W, offset: &mut u64) -> Result<Value, Error> {
         let mut words = json!(self.words);
         let sha256 = Self::sum(&save.settings, &save.state, &words, &self.frames);
         let placed = json!(Placed { at: *offset, frames: self.frames.iter().map(|(f, raw)| (f.len() as u64, *raw)).collect(), sha256 });
@@ -229,41 +231,44 @@ impl Exact {
             m.extend(placed);
         }
         for (f, _) in &self.frames {
-            w.write_all(f).map_err(|e| e.to_string())?;
+            w.write_all(f)?;
             *offset += f.len() as u64;
         }
         Ok(words)
     }
 
     /// Those of the file; None: a hand of the Monte Carlo engine. The list says which, so that neither passes for the other.
-    pub(crate) fn read<R: Read + Seek>(index: &crate::native::Index, r: &mut R) -> Result<Option<Exact>, String> {
-        let damaged = |why: &str| said::file_unreadable("This file").text(format!("the numbers of the solve (enumerated): {why}"));
-        let list = Inputs::among(&index.settings)?.ok_or("no list")?;
+    pub(crate) fn read<R: Read + Seek>(index: &crate::native::Index, r: &mut R) -> Result<Option<Exact>, Error> {
+        let damaged = |why: Error| {
+            let why = why.context("the numbers of the solve (enumerated)");
+            said::file_unreadable("This file").error(why.to_string()).caused_by(why)
+        };
+        let list = Inputs::among(&index.settings)?.ok_or("the file has no list of what the hand is built from (settings.inputs)")?;
         let words = &index.meta[KEY];
         match (list.engine()?, words.is_object()) {
             (Engine::MonteCarlo, false) if words.is_null() => return Ok(None),
             (Engine::Enumerated(..), true) => {}
-            _ => return Err(damaged("they are not of the algorithm the file names")),
+            _ => return Err(damaged("they are not of the algorithm the file names".into())),
         }
         let mut words = words.clone();
         let m = words.as_object_mut().expect("asked above");
         let placed: Value = ["at", "frames", "sha256"].iter().filter_map(|k| Some((k.to_string(), m.shift_remove(*k)?))).collect::<serde_json::Map<_, _>>().into();
-        let (Placed { mut at, frames: sizes, sha256 }, _) = theta_runtime::words::read(&placed).map_err(|e| damaged(&e))?;
+        let (Placed { mut at, frames: sizes, sha256 }, _) = theta_runtime::words::read(&placed).map_err(damaged)?;
         if sizes.iter().any(|(_, r)| *r as usize > FRAME * 8 || r % 8 != 0 || *r == 0) {
-            return Err(damaged("frames: a frame of no size of a frame"));
+            return Err(damaged("frames: a frame of no size of a frame".into()));
         }
         // Unpacked into the hand, beside the frames of a moment.
         stored::fits(sizes.iter().map(|s| u64::from(s.1)).sum::<u64>().saturating_mul(2), "")?;
         let mut read = Vec::with_capacity(sizes.len());
         for (len, raw) in sizes {
             theta_preflop::interrupt::check()?;
-            read.push((stored::read_at(r, at, len).map_err(|_| damaged("the file ends early"))?, raw));
+            read.push((stored::read_at(r, at, len).map_err(|e| damaged(e.into()))?, raw));
             at = at.saturating_add(len);
         }
-        let words_of_it = theta_runtime::words::read::<Words>(&words).and_then(|(w, _)| w.checked()).map_err(|e| damaged(&e))?;
+        let words_of_it = theta_runtime::words::read::<Words>(&words).and_then(|(w, _)| w.checked()).map_err(damaged)?;
         if sha256 != Self::sum(&index.settings, &index.state, &words, &read) {
             return Err(damaged(
-                "they are damaged, or belong to another hand: sha256 is another over settings.inputs, settings.fingerprint, state (eqpre, eqpost), the words beside them (accuracy: gains, largest_gain; nodelocks: line, actions; player_models) and the numbers (frames)",
+                "they are damaged, or belong to another hand: sha256 is another over settings.inputs, settings.fingerprint, state (eqpre, eqpost), the words beside them (accuracy: gains, largest_gain; nodelocks: line, actions; player_models) and the numbers (frames)".into(),
             ));
         }
         Ok(Some(Exact { words: words_of_it, frames: read }))
@@ -276,14 +281,14 @@ impl Exact {
 }
 
 /// How well a hand is solved: per player what the best response gains, and the worst.
-fn accuracy(solver: &Solver) -> Result<(Vec<f64>, Vec<f64>), String> {
+fn accuracy(solver: &Solver) -> Result<(Vec<f64>, Vec<f64>), Error> {
     let of = |f: &dyn Fn(usize) -> Result<f64, String>| (0..solver.setup.players()).map(f).collect::<Result<Vec<f64>, String>>();
     Ok((of(&|p| solver.ev(p))?, of(&|p| solver.exploitability(p))?))
 }
 
 impl Save {
     /// Everything `solver` knows. `settings`: HRC's words of the hand, with the list it was built from under [`inputs::KEY`].
-    pub fn of_enumerated(solver: &mut Solver, mut settings: Value) -> Result<Save, String> {
+    pub fn of_enumerated(solver: &mut Solver, mut settings: Value) -> Result<Save, Error> {
         if solver.setup.stacks.iter().any(|&s| s >= 1 << 47) {
             return Err("a stack this large cannot be saved: a file holds amounts below 1.4e12 chips".into());
         }
@@ -316,7 +321,7 @@ impl Save {
             accuracy: Accuracy { largest_gain: theta_runtime::gains::worst_gain(&gains)?, gains, accuracy_of: theta_runtime::gains::Rule::Worst },
             nodelocks,
             trusted_read: solver.trust().map(|(trust, seats)| TrustedRead { trust, seats: seats.to_vec() }),
-            player_models: solver.note.as_deref().map(serde_json::from_str::<Value>).transpose().map_err(|e| e.to_string())?,
+            player_models: solver.note.as_deref().map(serde_json::from_str::<Value>).transpose()?,
         };
         let mut tape = Writing::default();
         solver.state(&mut tape, false)?;
@@ -339,14 +344,14 @@ impl Save {
 
     /// The solver of a file of the enumerated engine as it was saved, and what this Theta values otherwise than the file says. No iteration is run, and no
     /// next hand of FGS where the file has them.
-    pub fn enumerated_solver(&self) -> Result<(Solver, Vec<String>), String> {
+    pub fn enumerated_solver(&self) -> Result<(Solver, Vec<String>), Error> {
         let exact = self.enumerated.as_ref().ok_or("a hand of the Monte Carlo engine")?;
         let list = Inputs::among(&self.settings)?.ok_or("the file has no list of what the hand is built from")?;
-        let damaged = |e: String| said::file_unreadable("This file").text(e);
+        let damaged = |e: String| said::file_unreadable("This file").error(e);
         let (mut solver, from_the_file, mut told) = crate::setup::enumerated_of_a_file(&list, self)?;
         let here = fingerprint::of_enumerated(&solver, &self.settings[inputs::KEY]);
         if self.settings[inputs::FINGERPRINT].as_str() != Some(&here) {
-            return Err(theta_runtime::answers::another("hand", &here, &self.settings[inputs::FINGERPRINT]));
+            return Err(Error::new(theta_runtime::answers::another("hand", &here, &self.settings[inputs::FINGERPRINT])));
         }
         let mut tape = Reading { frames: &exact.frames, words: vec![], at: 0 };
         let apart = solver.state(&mut tape, true).map_err(damaged)?;

@@ -1685,6 +1685,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `iterations` | integer |  | `1000` |  |
 | `target_exploitability` | number |  | `0.3` |  |
 | `locks` | array of object |  |  | [{line, player, strategy: {action: range}, combos?, until_iteration?}] |
+| `lines` | array of string |  |  | Full reports of these decisions: the actions and cards from the start, joined by '-', as the answer's nodes name them in path and actions ("x-x" is the third player after two checks, "x-b264-c-f-/Ah" a turn card). A line that is not in the tree is refused before the solve. |
 | `estimate_only` | boolean |  | `false` | Size and time first, nothing allocated. |
 | `memory_limit_mb` | number |  |  | Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available). |
 | `threads` | integer |  |  | 0 or absent: THETA_THREADS, else every core. |

@@ -3,6 +3,8 @@
 //! names and formats of files. Plain functions without a window, so that they are tested
 //! (`cargo test --release` in crates/theta-desktop).
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -21,35 +23,36 @@ pub fn ext_of(path: &Path) -> String {
 }
 
 /// A file the app may open: an absolute path to an existing file of a format it reads.
-pub fn openable(path: &Path) -> Result<PathBuf, String> {
+pub fn openable(path: &Path) -> Result<PathBuf, Error> {
     if !path.is_absolute() {
-        return Err(format!("{}: not an absolute path", path.display()));
+        return Err(err!("{}: not an absolute path", path.display()));
     }
     if ext_of(path) == "cfr" {
         // (Parked: docs/reference/cfr-parked.md.)
         let said = theta_runtime::fault::said::cfr_parked();
-        return Err(format!("{} {}", said.plain, said.fix.unwrap_or_default()));
+        let text = format!("{} {}", said.plain, said.fix.as_deref().unwrap_or_default());
+        return Err(said.error(text));
     }
     if !OPEN_EXTS.contains(&ext_of(path).as_str()) {
-        return Err(format!(
+        return Err(err!(
             "{}: theta opens .theta, .hrcz, .hrcv and .json files",
             path.display()
         ));
     }
     if !path.is_file() {
-        return Err(format!("{}: no such file", path.display()));
+        return Err(err!("{}: no such file", path.display()));
     }
     Ok(path.to_path_buf())
 }
 
 /// What the page saves (`kind`) and the formats each takes; the first is the default.
-pub fn formats_of(kind: &str) -> Result<&'static [&'static str], String> {
+pub fn formats_of(kind: &str) -> Result<&'static [&'static str], Error> {
     Ok(match kind {
         "preflop" => &["theta", "hrcz"],
         "postflop" | "multiway" => &["theta"],
         "setup" => &["json"],
         other => {
-            return Err(format!(
+            return Err(err!(
                 "kind {other:?}: preflop, postflop, multiway or setup"
             ))
         }
@@ -67,12 +70,12 @@ pub fn format_label(format: &str) -> &'static str {
 }
 
 /// `format` if `kind` saves in it.
-pub fn check_format(kind: &str, format: &str) -> Result<&'static str, String> {
+pub fn check_format(kind: &str, format: &str) -> Result<&'static str, Error> {
     formats_of(kind)?
         .iter()
         .copied()
         .find(|f| *f == format)
-        .ok_or_else(|| format!("{kind} is not saved as .{format}"))
+        .ok_or_else(|| err!("{kind} is not saved as .{format}"))
 }
 
 /// A file name the page proposed, made safe: no folders, no characters the file systems refuse,
@@ -196,13 +199,13 @@ impl Kept {
     }
 
     /// Written to `file` (whole, then renamed, so a crash never leaves half of it).
-    pub fn save(&self, file: &Path) -> Result<(), String> {
+    pub fn save(&self, file: &Path) -> Result<(), Error> {
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            std::fs::create_dir_all(dir).context(dir.display())?;
         }
-        let text = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        let text = serde_json::to_vec_pretty(self)?;
         theta_runtime::files::write_whole(file, text)
-            .map_err(|e| format!("{}: {e}", file.display()))
+            .context(file.display())
     }
 
     /// `entry` first in the recent files (once), at most [`MAX_RECENT`].
@@ -233,13 +236,13 @@ impl Kept {
 pub struct PanelAnswers(Option<std::collections::VecDeque<Option<String>>>);
 
 impl PanelAnswers {
-    pub fn from_file(file: Option<&Path>) -> Result<PanelAnswers, String> {
+    pub fn from_file(file: Option<&Path>) -> Result<PanelAnswers, Error> {
         let Some(file) = file else {
             return Ok(PanelAnswers(None));
         };
-        let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let text = std::fs::read_to_string(file).context(file.display())?;
         let list: Vec<Option<String>> =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+            serde_json::from_str(&text).context(file.display())?;
         Ok(PanelAnswers(Some(list.into())))
     }
 
@@ -307,7 +310,7 @@ mod tests {
             Path::new("/a/b.hrcz")
         );
         let refused = openable(&std::env::current_dir().unwrap().join("b.cfr")).unwrap_err();
-        assert!(refused.starts_with("Theta does not open or save .cfr files for now."));
+        assert!(refused.to_string().starts_with("Theta does not open or save .cfr files for now."));
         assert_eq!(
             with_format(Path::new("/a/b.v2"), "theta"),
             Path::new("/a/b.v2.theta")
@@ -321,12 +324,12 @@ mod tests {
         std::fs::write(&sim, b"THETASAV").unwrap();
         std::fs::write(dir.join("x.txt"), b"text").unwrap();
         assert_eq!(openable(&sim).unwrap(), sim);
-        assert!(openable(&dir.join("x.txt")).unwrap_err().contains("opens"));
+        assert!(openable(&dir.join("x.txt")).unwrap_err().to_string().contains("opens"));
         assert!(openable(&dir.join("missing.theta"))
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("no such file"));
         assert!(openable(Path::new("relative.theta"))
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("absolute"));
         std::fs::create_dir_all(dir.join("folder.theta")).unwrap();
         assert!(

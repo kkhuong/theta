@@ -1,6 +1,7 @@
 //! What a node shows per hand, read on the solver's own walk (the one that knows the bunching weights and the payouts): EVs in the
 //! payoff's units or in chips, best-response values, equities. (Moved out of solver.rs, 2026-12-24.)
 
+use theta_runtime::error::Error;
 use rayon::prelude::*;
 
 use super::{fast, permute_in, Game, PathNode};
@@ -15,27 +16,27 @@ impl Game {
     /// With `set_fast_isomorphism`, call `sync_isomorphic` first when `path` goes through a
     /// turn or river card. On an isomorphic build any card works (a left-out card is answered
     /// from its twin).
-    pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+    pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), Error> {
         self.node_hand_values(path, player, false)
     }
 
     /// [`Self::node_hand_evs`], or with `best_response` each hand's best-response value against the opponent's
     /// average strategy below the node (same units and weights): a subgame's own exploitability is the
     /// weight-weighted gain of the best responses.
-    pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
+    pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), Error> {
         self.node_values_paid(path, player, best_response, false)
     }
 
     /// [`Self::node_hand_evs`] in chips whatever the game pays (ICM, bounties): what [`Self::node_ev_weight_at`] is without
     /// bunching, which its walk does not know.
-    pub fn node_chip_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+    pub fn node_chip_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), Error> {
         self.node_values_paid(path, player, false, true)
     }
 
     /// Each hand's equity at `path` (its share of the pot if the rest of the board is dealt with no more betting, against the
     /// opponent's reach there) with the solve's bunching weights on every runout, and its weight (as `node_hand_evs`), in
     /// this game's hand order. NaN for a hand that meets no opponent hand. The two players' equities add up to one.
-    pub fn node_equity(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+    pub fn node_equity(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), Error> {
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];
         let n = self.t.hands[player].len();
@@ -77,16 +78,16 @@ impl Game {
     }
 
     /// [`Self::node_hand_evs`]'s EVs less the payoff table's zero, as [`Self::hand_evs_from_zero`] gives the root's.
-    pub(crate) fn node_hand_evs_from_zero(&self, path: &str, player: usize) -> Result<Vec<f64>, String> {
+    pub(crate) fn node_hand_evs_from_zero(&self, path: &str, player: usize) -> Result<Vec<f64>, Error> {
         Ok(self.node_values_through(path, player, false, false, |x| x)?.0)
     }
 
-    fn node_values_paid(&self, path: &str, player: usize, best_response: bool, chips: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
+    fn node_values_paid(&self, path: &str, player: usize, best_response: bool, chips: bool) -> Result<(Vec<f64>, Vec<f64>), Error> {
         self.node_values_through(path, player, best_response, chips, |v| if chips { v } else { self.in_payoff_units(player, v) })
     }
 
     /// The walk of the readers above, each value through `units`.
-    fn node_values_through(&self, path: &str, player: usize, best_response: bool, chips: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), String> {
+    fn node_values_through(&self, path: &str, player: usize, best_response: bool, chips: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), Error> {
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];
         let out = self.node_raw_values(&v, player, best_response, chips);

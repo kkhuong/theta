@@ -14,6 +14,8 @@
 //! - mirrors: `mir[moff[v]..moff[v + 1]]`, their representative node, suit pair (< `subtree_plan::PERM_ROWS`: six swaps,
 //!   then a dead-card river's identity) and card, and the permutation `perm[(trav * PERM_ROWS + pair) * maxh + h]`.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::{ACTION, CHANCE, FOLD, SHOW};
 
 /// The flattened tables and the lengths of the buffers they index (in elements of each buffer's type).
@@ -63,8 +65,8 @@ pub(crate) struct Tables<'a> {
 const NONE: u32 = u32::MAX;
 
 /// Ok when every index the breadth-first shaders compute from `t` stays inside its buffer.
-pub(crate) fn check(t: &Tables) -> Result<(), String> {
-    let fail = |what: String| Err(format!("the breadth-first kernel's bounds: {what}"));
+pub(crate) fn check(t: &Tables) -> Result<(), Error> {
+    let fail = |what: String| Err(err!("the breadth-first kernel's bounds: {what}"));
     let nn = t.kind.len();
     let per_node = [t.player.len(), t.parent.len(), t.first.len(), t.nch.len(), t.soff.len(), t.roff.len(), t.rlen.len(), t.packed.len(), t.loff.len(), t.lkoff.len(), t.rslot.len(), t.board.len(), t.boff.len()];
     if nn == 0 || per_node.iter().any(|&l| l != nn) || t.moff.len() != nn + 1 || !(t.mqoff.is_empty() || t.mqoff.len() == nn) {
@@ -236,7 +238,7 @@ mod tests {
         }
     }
 
-    fn run(t: &T) -> Result<(), String> {
+    fn run(t: &T) -> Result<(), Error> {
         check(&Tables {
             levels: &t.levels,
             kind: &t.kind,
@@ -295,12 +297,12 @@ mod tests {
             let mut t = small();
             f(&mut t);
             let e = run(&t).expect_err(what);
-            assert!(e.contains(want), "{what}: {e}");
+            assert!(e.to_string().contains(want), "{what}: {e}");
         }
         // Marginal bunching: a block of 10 + 10 weights a board. The second terminal's block one weight past the end, or a node without one.
         let weighed = |second: u32, nodes: usize| T { mqoff: vec![0, 0, second][..nodes].to_vec(), mq: 40, ..small() };
         assert_eq!(run(&weighed(20, 3)), Ok(()));
-        assert!(run(&weighed(21, 3)).expect_err("a block past the weights").contains("bunching weights"));
+        assert!(run(&weighed(21, 3)).expect_err("a block past the weights").to_string().contains("bunching weights"));
         assert!(run(&weighed(20, 2)).is_err());
         // A lock entry that fits: 10 flags and 2 x 10 rows.
         let mut t = small();
@@ -331,12 +333,12 @@ mod tests {
         assert_eq!(run(&chance(0)), Ok(()));
         assert_eq!(run(&chance(crate::tree::IDENTITY_PAIR as u32)), Ok(()));
         let e = run(&chance(7)).expect_err("pair 7");
-        assert!(e.contains("mirror"), "{e}");
+        assert!(e.to_string().contains("mirror"), "{e}");
         let mut t = chance(6);
         t.perm.truncate(2 * 6 * 10);
-        assert!(run(&t).expect_err("six rows").contains("perm"));
+        assert!(run(&t).expect_err("six rows").to_string().contains("perm"));
         let mut t = chance(6);
         t.perm[2 * 7 * 10 - 1] = 10;
-        assert!(run(&t).expect_err("entry").contains("perm"));
+        assert!(run(&t).expect_err("entry").to_string().contains("perm"));
     }
 }

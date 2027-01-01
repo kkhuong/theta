@@ -15,6 +15,8 @@
 #                                    only if its answers are byte-identical (the idea of GTOpen 1.51); release only
 #   scripts/setup.sh --profile P     cargo profile (default release; CI uses fast-test)
 #   scripts/setup.sh --no-verify     skip the GPU solve at the end
+#   scripts/setup.sh --skill         at the end, give AI agents the skill that uses Theta (scripts/install-skill.sh: text files in
+#                                    ~/.claude/skills/theta). Asked when left out; --yes alone does not do it
 #
 # What it installs, and never: Rust through the official rustup installer (asked first; the only download run as a
 # script); on Linux only user-space packages through the system's package manager (asked first, sudo when not root):
@@ -35,7 +37,7 @@
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-YES=0; DRY=0; DEPS_ONLY=0; FORCE=; NATIVE=1; PROFILE=release; VERIFY=1
+YES=0; DRY=0; DEPS_ONLY=0; FORCE=; NATIVE=1; PROFILE=release; VERIFY=1; SKILL=0
 usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case $1 in
@@ -49,6 +51,7 @@ while [ $# -gt 0 ]; do
     --profile) [ $# -ge 2 ] || { usage; exit 2; }; PROFILE=$2; shift ;;
     --profile=*) PROFILE=${1#--profile=} ;;
     --no-verify) VERIFY=0 ;;
+    --skill) SKILL=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "setup.sh: unknown option $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -592,6 +595,15 @@ if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ] && [ "$DRY" = 0 ] && [ "$VERIFY" = 1 
   fi
 fi
 
+# The skill for AI agents: into another program's folder, so only when it is wanted (--skill, or a yes typed here).
+SKILL_LINE=
+if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ]; then
+  if [ "$DRY" = 1 ]; then [ "$SKILL" = 1 ] && SKILL_LINE="would be copied to ~/.claude/skills/theta (dry run)"
+  elif [ "$SKILL" = 1 ] || { [ "$YES" = 0 ] && [ -t 0 ] && ask "Do you use an AI agent such as Claude Code? Copy the skill that lets it use Theta (text files) to ~/.claude/skills/theta?"; }; then
+    SKILL_LINE=$("$ROOT/scripts/install-skill.sh" --bin "$BIN_DIR") || problem "the skill was not installed" "scripts/install-skill.sh --help"
+  fi
+fi
+
 # ---------------------------------------------------------------------------------------------------------------
 # Summary.
 if [ -z "$GPU_LINE" ]; then
@@ -614,6 +626,7 @@ echo "  installed  ${INSTALLED:-nothing new}"
 [ -n "$BUILD_LINE" ] && echo "  build      $BUILD_LINE"
 [ -n "$BUILD_LINE" ] && [ -n "$NATIVE_LINE" ] && echo "  tuned      $NATIVE_LINE"
 echo "  gpu path   $GPU_LINE"
+[ -n "$SKILL_LINE" ] && echo "  skill      $SKILL_LINE"
 if [ -n "$PROBLEM" ]; then
   echo "  why        $PROBLEM"
   [ -n "$FIX" ] && echo "  fix        $FIX"

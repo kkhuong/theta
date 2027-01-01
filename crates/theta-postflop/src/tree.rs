@@ -6,6 +6,11 @@
 //! root, so the two payoffs always sum to `pot`.
 
 mod counted;
+use theta_runtime::err;
+use theta_runtime::error::{Case, Error};
+use theta_runtime::fault::Fault;
+use crate::tree_error::TreeError;
+use std::fmt;
 pub(crate) use counted::check as check_amounts;
 pub use counted::near_all_in;
 use counted::{Counted, Play};
@@ -120,20 +125,20 @@ impl RunoutSizes {
 
     /// Checks the rules against a tree whose board has `board_len` cards: streets after the board's, runouts no
     /// longer than the cards still to come.
-    pub fn check(&self, board_len: usize) -> Result<(), String> {
-        for (i, r) in self.rules.iter().enumerate() {
+    pub fn check(&self, board_len: usize) -> Result<(), TreeError> {
+        for (rule, r) in self.rules.iter().enumerate() {
             if !(1..=2).contains(&r.street) || r.street + 3 <= board_len {
-                return Err(format!("runout rule {i}: street {} is not dealt after a {board_len}-card board (1 = turn, 2 = river)", r.street));
+                return Err(TreeError::RuleStreet { rule, street: r.street, board: board_len });
             }
             if r.cards.len() > r.street + 3 - board_len {
-                return Err(format!("runout rule {i}: {} cards for a street with {} dealt after the board", r.cards.len(), r.street + 3 - board_len));
+                return Err(TreeError::RuleCards { rule, cards: r.cards.len(), dealt: r.street + 3 - board_len });
             }
             if let Some((lo, hi)) = r.spr {
                 if r.cards.iter().any(Option::is_some) {
-                    return Err(format!("runout rule {i}: a rule with an SPR range names no cards"));
+                    return Err(TreeError::RuleCardsAndSpr { rule });
                 }
                 if !(lo >= 0.0 && lo < hi) {
-                    return Err(format!("runout rule {i}: SPR range [{lo}, {hi}) is empty or negative"));
+                    return Err(TreeError::RuleSpr { rule, low: lo, high: hi });
                 }
             }
         }
@@ -2117,7 +2122,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Where the tree begins. An error: the hand's tree has no such decision (`TreeConfig::inside`).
-    fn root(&self) -> Result<State, String> {
+    fn root(&self) -> Result<State, Error> {
         let hand = State {
             board: Board::new(&self.cfg.board[..self.cfg.first_cards()]),
             seats: [Seat::new(self.money.stack); 2],
@@ -2133,7 +2138,7 @@ impl<'a> Builder<'a> {
         // (`plays_on`: somebody acts there; else a card comes, or the hand is over.)
         let (mut at, mut plays_on) = (hand, true);
         for tok in path {
-            let missing = || format!("the hand's tree has no '{tok}' in {}", path.join(":"));
+            let missing = || err!("the hand's tree has no '{tok}' in {}", path.join(":"));
             if plays_on {
                 let play = self.menu(&at).into_iter().find(|&a| self.token(&at, a) == *tok).filter(|&a| a != Play::Fold).ok_or_else(missing)?;
                 plays_on = self.play(&mut at, play);
@@ -2144,13 +2149,13 @@ impl<'a> Builder<'a> {
             }
         }
         if !plays_on || at.board[..] != self.cfg.board[..] {
-            return Err(format!("nobody acts at {}", path.join(":")));
+            return Err(err!("nobody acts at {}", path.join(":")));
         }
         Ok(State { first: true, ..at })
     }
 
     /// Whether the tree can be built: it begins at a decision of the hand's tree (`TreeConfig::inside`).
-    pub fn begins(&self) -> Result<(), String> {
+    pub fn begins(&self) -> Result<(), Error> {
         self.root().map(drop)
     }
 
@@ -2594,34 +2599,61 @@ pub fn number_decisions(root: &mut Node) {
     go(root, &mut 0);
 }
 
-/// Why a path names no node, each with its text.
+/// Why a path names no node, or none of the kind asked for. `token`: the step that leads nowhere.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoNode {
-    /// It is no path: it does not start at the root.
-    NotAPath(String),
-    /// The tree has no such child on the way.
-    Missing(String),
+    /// It does not start at the root.
+    NotAPath { path: String },
+    NoChild { path: String, token: String },
+    /// Suit isomorphism left the card out; `solved` stands for it.
+    LeftOut { path: String, token: String, solved: String },
+    /// A river no hand holds a card of (`Builder::dead_rivers`).
+    DeadRiver { path: String, token: String, solved: String },
+    PastTheEnd { path: String },
+    NotADecision { path: String },
 }
 
-impl From<NoNode> for String {
-    fn from(e: NoNode) -> String {
-        let (NoNode::NotAPath(e) | NoNode::Missing(e)) = e;
-        e
+impl fmt::Display for NoNode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoNode::NotAPath { path } => write!(f, "node path must start with r:0 ('{path}')"),
+            NoNode::NoChild { path, token } => write!(f, "no child '{token}' in path '{path}'"),
+            NoNode::LeftOut { path, token, solved } => write!(
+                f,
+                "'{token}' in path '{path}' is not built (suit isomorphism: it is {solved} with the suits swapped); \
+                 use that card, or Game::expand_isomorphic()"
+            ),
+            NoNode::DeadRiver { path, token, solved } => write!(
+                f,
+                "'{token}' in path '{path}' is not built (a river no hand holds a card of: it plays as {solved}); use that \
+                 card, or Game::expand_isomorphic()"
+            ),
+            NoNode::PastTheEnd { path } => write!(f, "'{path}' steps through a terminal"),
+            NoNode::NotADecision { path } => write!(f, "{path} is not a decision"),
+        }
+    }
+}
+
+impl std::error::Error for NoNode {}
+
+impl Case for NoNode {
+    fn fault(&self) -> Option<Fault> {
+        None
     }
 }
 
 /// Follow a node path such as `r:0:c:b50:2c:c`. Tokens after `r:0` are `f`, `c`,
 /// `bN`, and dealt cards. `bN` is the larger of the two chip shorts on the child.
 pub fn find<'n>(root: &'n Node, path: &str) -> Result<&'n Node, NoNode> {
-    let toks = path_tokens(path).map_err(NoNode::NotAPath)?;
+    let toks = path_tokens(path)?;
     let mut n = root;
     for t in toks {
-        n = step(n, &t).ok_or_else(|| NoNode::Missing(missing(n, &t, path)))?;
+        n = step(n, &t).ok_or_else(|| missing(n, &t, path))?;
     }
     Ok(n)
 }
 
-pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, String> {
+pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, NoNode> {
     let toks = path_tokens(path)?;
     let mut n = root;
     for t in toks {
@@ -2637,31 +2669,21 @@ pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, Stri
 
 /// The error for a token `t` that names no child of `n`; a card left out by suit isomorphism
 /// says which card stands for it.
-pub fn missing(n: &Node, t: &str, path: &str) -> String {
-    if let Node::Chance(c) = n {
-        if let Some(m) = c.mirrors.iter().find(|m| card_str(m.card).eq_ignore_ascii_case(t)) {
-            if m.pair == IDENTITY_PAIR {
-                return format!(
-                    "'{t}' in path '{path}' is not built (a river no hand holds a card of: it plays as {}); use that \
-                     card, or Game::expand_isomorphic()",
-                    card_str(c.cards[m.rep])
-                );
-            }
-            return format!(
-                "'{t}' in path '{path}' is not built (suit isomorphism: it is {} with the suits swapped); \
-                 use that card, or Game::expand_isomorphic()",
-                card_str(c.cards[m.rep])
-            );
-        }
+pub fn missing(n: &Node, t: &str, path: &str) -> NoNode {
+    let (path, token) = (path.into(), t.into());
+    let Node::Chance(c) = n else { return NoNode::NoChild { path, token } };
+    match c.mirrors.iter().find(|m| card_str(m.card).eq_ignore_ascii_case(t)) {
+        Some(m) if m.pair == IDENTITY_PAIR => NoNode::DeadRiver { path, token, solved: card_str(c.cards[m.rep]) },
+        Some(m) => NoNode::LeftOut { path, token, solved: card_str(c.cards[m.rep]) },
+        None => NoNode::NoChild { path, token },
     }
-    format!("no child '{t}' in path '{path}'")
 }
 
 /// The tokens of a node path after `r:0`.
-pub fn path_tokens(path: &str) -> Result<Vec<String>, String> {
+pub fn path_tokens(path: &str) -> Result<Vec<String>, NoNode> {
     let mut it = path.split(':');
     if it.next() != Some("r") || it.next() != Some("0") {
-        return Err(format!("node path must start with r:0 ('{path}')"));
+        return Err(NoNode::NotAPath { path: path.into() });
     }
     Ok(it.filter(|s| !s.is_empty()).map(String::from).collect())
 }

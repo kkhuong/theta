@@ -14,6 +14,8 @@
 //! The version is published only after the push: no copy is told about a version its
 //! repository does not have.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use crate::code::{now_iso, open, seal, Release};
 use crate::publish::{publish_version, Publish};
 use crate::run::{git, Run};
@@ -32,7 +34,7 @@ pub struct Ship<'a> {
     /// Where the clone of the public repository is kept.
     pub release_dir: &'a Path,
     /// Reads the public version file (to learn the version that is published).
-    pub fetch: &'a (dyn Fn(&str) -> Result<Fetched, String> + 'a),
+    pub fetch: &'a (dyn Fn(&str) -> Result<Fetched, Error> + 'a),
     /// Told each step.
     pub step: &'a mut dyn FnMut(&str),
     /// The private release signing key, 64 hex digits ([`crate::code::signing_key_from_env`]).
@@ -51,22 +53,22 @@ pub fn release_dir() -> PathBuf {
 }
 
 /// Runs a command of the checks with its output on the terminal.
-fn shown(root: &Path, program: &str, args: &[&str]) -> Result<(), String> {
+fn shown(root: &Path, program: &str, args: &[&str]) -> Result<(), Error> {
     let status = Command::new(program)
         .args(args)
         .current_dir(root)
         .stdin(Stdio::null())
         .status()
-        .map_err(|e| format!("{program} could not be started: {e}"))?;
+        .context(format_args!("{program} could not be started"))?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("{program} {} failed: nothing was committed.", args.join(" ")))
+        Err(err!("{program} {} failed: nothing was committed.", args.join(" ")))
     }
 }
 
 /// The version that is published now: 0 when there is none, or when the file is not signed with this key.
-fn published_version(config: &Config, public_key: &str, fetch: &dyn Fn(&str) -> Result<Fetched, String>) -> Result<u64, String> {
+fn published_version(config: &Config, public_key: &str, fetch: &dyn Fn(&str) -> Result<Fetched, Error>) -> Result<u64, Error> {
     match fetch(&config.version_url)? {
         Fetched::Missing => Ok(0),
         Fetched::Text(text) => Ok(open(&text, public_key).map_or(0, |release| release.version)),
@@ -85,26 +87,26 @@ fn monorepo_prefix(root: &Path, top: &Path) -> Option<String> {
 }
 
 /// Ships a release from `root`; returns what was published.
-pub fn ship(ship: Ship) -> Result<Release, String> {
+pub fn ship(ship: Ship) -> Result<Release, Error> {
     let Ship { root, message, checks, release_dir, fetch, step, signing_key, public_key } = ship;
     // The key is checked before anything is committed or pushed: a release that cannot be signed stops here.
     if !crate::code::public_key_of(signing_key)?.eq_ignore_ascii_case(public_key.trim()) {
-        return Err("The signing key is not the key the program checks releases with: nothing was committed.".to_string());
+        return Err("The signing key is not the key the program checks releases with: nothing was committed.".into());
     }
     let message = message.trim();
     if message.is_empty() {
-        return Err("Give the commit message on standard input: scripts/ship.sh < message.txt".to_string());
+        return Err("Give the commit message on standard input: scripts/ship.sh < message.txt".into());
     }
     let title = message.lines().next().unwrap_or("").trim().to_string();
     let config = Config::load(Some(root))?;
     let branch = git(root, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     if branch != "main" {
-        return Err(format!("On {branch}: releases go from main."));
+        return Err(err!("On {branch}: releases go from main."));
     }
     if git(root, &["remote", "get-url", "origin"]).is_err() {
         return Err("This copy has no remote \"origin\" to push to. Create the program's repository on GitHub and add it: \
                     git remote add origin <address> (README.md, \"Updates\")."
-            .to_string());
+            .into());
     }
     if git(root, &["config", "core.hooksPath"]).ok().as_deref() != Some(".githooks") {
         git(root, &["config", "core.hooksPath", ".githooks"])?;
@@ -114,13 +116,13 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
     let prefix = monorepo_prefix(root, &top);
     if let Some(prefix) = &prefix {
         if git(root, &["remote", "get-url", &config.mirror_remote]).is_err() {
-            return Err(format!("No release mirror: git remote add {} {}", config.mirror_remote, config.mirror_url));
+            return Err(err!("No release mirror: git remote add {} {}", config.mirror_remote, config.mirror_url));
         }
         // Another project's staged files would ride along in the release commit.
         let exclude = format!(":(top,exclude){prefix}");
         let others = git(root, &["diff", "--cached", "--name-only", "--", ":(top)", &exclude])?;
         if !others.is_empty() {
-            return Err(format!("Staged files outside {prefix}/ (commit or unstage them first):\n{others}"));
+            return Err(err!("Staged files outside {prefix}/ (commit or unstage them first):\n{others}"));
         }
     }
 
@@ -138,7 +140,7 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
                 .in_dir(root)
                 .timeout(600)
                 .output()
-                .map_err(|e| format!("{lock} could not be brought up to date: {e} Nothing was committed."))?;
+                .map_err(|e| err!("{lock} could not be brought up to date: {e} Nothing was committed.").caused_by(e))?;
         }
     }
 
@@ -146,9 +148,9 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
     // Higher than everything a copy can have seen: this copy's number (the hook raises it with
     // commits on main, merges leave it), the last commit's, and the published one.
     let committed = git(root, &["show", "HEAD:./version.txt"]).ok().and_then(|text| parse_version(&text)).unwrap_or(0);
-    let published = published_version(&config, public_key, fetch).map_err(|e| format!("{e} The published version must be known before a release: nothing was committed."))?;
+    let published = published_version(&config, public_key, fetch).map_err(|e| err!("{e} The published version must be known before a release: nothing was committed.").caused_by(e))?;
     let version = local_version(root).unwrap_or(0).max(committed).max(published) + 1;
-    std::fs::write(root.join("version.txt"), format!("{version}\n")).map_err(|e| format!("version.txt: {e}"))?;
+    std::fs::write(root.join("version.txt"), format!("{version}\n")).context("version.txt")?;
     // This folder only (in the monorepo, the other projects aren't the program's).
     git(root, &["add", "-A", "--", "."])?;
     let mut commit = Command::new("git")
@@ -158,14 +160,14 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
         .env("THETA_SKIP_VERSION_BUMP", "1")
         .stdin(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("git could not be started: {e}"))?;
+        .context("git could not be started")?;
     {
         use std::io::Write;
         let mut stdin = commit.stdin.take().expect("piped");
-        stdin.write_all(message.as_bytes()).and_then(|()| stdin.write_all(b"\n")).map_err(|e| e.to_string())?;
+        stdin.write_all(message.as_bytes()).and_then(|()| stdin.write_all(b"\n"))?;
     }
-    if !commit.wait().map_err(|e| e.to_string())?.success() {
-        return Err("git commit failed: nothing was pushed or published.".to_string());
+    if !commit.wait()?.success() {
+        return Err("git commit failed: nothing was pushed or published.".into());
     }
     step(&format!("version {version}: {title}"));
 
@@ -174,7 +176,7 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
         .in_dir(root)
         .timeout(600)
         .output()
-        .map_err(|e| format!("The push failed: {e}. The release is committed here but not published: push it, then run theta-release publish."))?;
+        .map_err(|e| err!("The push failed: {e}. The release is committed here but not published: push it, then run theta-release publish.").caused_by(e))?;
     if let Some(prefix) = &prefix {
         step(&format!("Push {prefix}/ to the release mirror ({})", config.mirror_remote));
         let split = git(&top, &["subtree", "split", "-q", &format!("--prefix={prefix}"), "HEAD"])?;
@@ -182,7 +184,7 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
             .in_dir(&top)
             .timeout(600)
             .output()
-            .map_err(|e| format!("The push to {} failed: {e}. Copies update from it: push it (git push {} $(git subtree split --prefix={prefix} HEAD):main), then run theta-release publish.", config.mirror_remote, config.mirror_remote))?;
+            .map_err(|e| err!("The push to {} failed: {e}. Copies update from it: push it (git push {} $(git subtree split --prefix={prefix} HEAD):main), then run theta-release publish.", config.mirror_remote, config.mirror_remote).caused_by(e))?;
     }
 
     step("Publish the version");
@@ -190,12 +192,12 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
 }
 
 /// Publishes `version` of the copy at `root` (it must be pushed already).
-pub fn publish(root: &Path, config: &Config, release_dir: &Path, version: u64, title: &str, signing_key: &str) -> Result<Release, String> {
+pub fn publish(root: &Path, config: &Config, release_dir: &Path, version: u64, title: &str, signing_key: &str) -> Result<Release, Error> {
     // Never a version the program's repository does not have.
     let branch = git(root, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     let pushed = git(root, &["show", &format!("refs/remotes/origin/{branch}:./version.txt")]).ok().and_then(|text| parse_version(&text));
     if pushed.is_none_or(|pushed| pushed < version) {
-        return Err(format!(
+        return Err(err!(
             "Version {version} is not pushed (origin/{branch} has {}): push first.",
             pushed.map_or("no version".to_string(), |v| v.to_string())
         ));

@@ -3,6 +3,7 @@
 //! `postflop_solve_multiway` formats what this returns. With the spike guard on (`Plan::guard`; the low-memory
 //! last iterate) an iteration limit that arrives while the largest gain spikes is extended (`crate::convergence`).
 
+use theta_runtime::error::Error;
 use super::solver::{Algorithm, Game};
 use crate::convergence::{GuardConfig, GuardReport};
 use crate::run::{self, Grid, Limits, Now, Solve};
@@ -96,11 +97,11 @@ struct Cpu<'a> {
 }
 
 impl Solve for Cpu<'_> {
-    type Fault = String;
+    type Fault = Error;
     fn iterations(&self) -> u64 {
         self.g.iterations as u64
     }
-    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         for _ in 0..n {
             if self.g.algorithm == Algorithm::Mccfr {
                 // One "iteration" = `mccfr_samples` sampled deals per player.
@@ -115,7 +116,7 @@ impl Solve for Cpu<'_> {
         }
         Ok(())
     }
-    fn measure(&mut self) -> Result<f64, String> {
+    fn measure(&mut self) -> Result<f64, Error> {
         // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
         // this one test covers the root values too.
         let now = self.last.insert(self.g.gains());
@@ -124,7 +125,7 @@ impl Solve for Cpu<'_> {
     fn next_change(&self, from: u64) -> Option<u64> {
         self.plan.next_unlock(from)
     }
-    fn change(&mut self) -> Result<(), String> {
+    fn change(&mut self) -> Result<(), Error> {
         self.plan.unlocks(self.g.iterations).try_for_each(|line| self.g.unlock(line))
     }
     fn progress(&mut self, now: &Now) {
@@ -135,7 +136,7 @@ impl Solve for Cpu<'_> {
 }
 
 /// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
-pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
+pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, Error> {
     let rng = if g.drawn != 0 { g.drawn } else { mccfr_seed(g.iterations) };
     let mut s = Cpu { rng, g, plan, last: None, on_check };
     let ended = run::solve(&mut s, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;

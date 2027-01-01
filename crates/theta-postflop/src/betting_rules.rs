@@ -3,6 +3,8 @@
 //! menus per runout and donk bets are theirs. Any number of players. An amount is a whole number of the tree's own units ([`Chips`]): millionths of a
 //! chip there, hundredths or finer here. `reference/fuzz` has the rules written apart on purpose, as the referee: nothing of this file belongs there.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::ops::{Add, Sub};
 use theta_runtime::rules::TDA_RAISES;
 
@@ -88,10 +90,10 @@ pub fn most_wagers(cap: u32, max_raises: Option<u32>) -> u32 {
 }
 
 /// Refuses a largest bet, or most on a street, that is less than the smallest bet there is: `limits` in chips, bets are multiples of `unit`.
-pub fn check_limits(limits: [Option<f64>; 2], unit: f64) -> Result<(), String> {
+pub fn check_limits(limits: [Option<f64>; 2], unit: f64) -> Result<(), Error> {
     for (name, limit) in ["max_bet", "max_bet_total"].into_iter().zip(limits) {
         if let Some(x) = limit.filter(|&x| x < unit) {
-            return Err(format!("{name} {x}: less than the smallest bet, {unit} (bets are multiples of it), so nobody could bet. Give a larger {name} or smaller steps"));
+            return Err(err!("{name} {x}: less than the smallest bet, {unit} (bets are multiples of it), so nobody could bet. Give a larger {name} or smaller steps"));
         }
     }
     Ok(())

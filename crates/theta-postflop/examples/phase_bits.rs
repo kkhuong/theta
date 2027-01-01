@@ -10,6 +10,7 @@
 //! decision's sums and regrets, every hand's EV, the best-response gains and the check's numbers, several times during the solve.
 //! The pot is dead money at the root (no ante or blind is modelled).
 
+use theta_runtime::error::Error;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -258,7 +259,7 @@ fn two(r: &mut Rng) -> (String, u64) {
     let mut g = match build() {
         Ok(g) => g,
         Err(e) => {
-            e.hash(&mut h);
+            e.to_string().hash(&mut h);
             return (format!("{text}: {e}"), h.finish());
         }
     };
@@ -315,7 +316,7 @@ fn two(r: &mut Rng) -> (String, u64) {
         } else {
             BunchingMethod::Marginal
         };
-        let done = Bunching::new(&folded, &bd[..3], method).and_then(|b| g.set_bunching(&b));
+        let done = Bunching::new(&folded, &bd[..3], method).map_err(theta_runtime::error::Error::from).and_then(|b| g.set_bunching(&b));
         format!("{done:?}").hash(&mut h);
         text += if done.is_ok() {
             " bunching"
@@ -391,7 +392,7 @@ fn chips(end: &HandEnd) -> Vec<f64> {
 }
 
 impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(chips(end))
     }
     fn chip_ev(&self) -> bool {
@@ -419,7 +420,7 @@ impl Icm {
 }
 
 impl EndValue for Icm {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         let mut stacks = chips(end);
         stacks.extend(self.0);
         Ok((0..end.stacks.len())
@@ -588,7 +589,7 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
     let mut g = match make() {
         Ok(g) => g,
         Err(e) => {
-            e.hash(&mut h);
+            e.to_string().hash(&mut h);
             return (format!("{text}: {e}"), h.finish());
         }
     };

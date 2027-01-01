@@ -39,6 +39,7 @@ Sections marked *(in progress)* describe features being built; their arguments m
                                                 # (Windows: scripts\setup.ps1; CPU-only by hand: cargo build --release)
     theta --help                                # commands for people
     theta ops                                   # every operation (what the API, MCP and GUI call)
+    theta ops nash                              # the arguments of one; theta ops nash.equity: of one argument
     theta --json call eval '{"cards":"AsKsQsJsTs2c3d"}'      # -> {"strength":7462}
 
 Every feature is an **operation**: JSON arguments in, one JSON object out. The CLI's short commands (`theta nash`,

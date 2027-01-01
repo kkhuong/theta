@@ -1,6 +1,9 @@
 //! What a pot of three or more players is built from, as far as this crate goes: as [`crate::inputs`] for two, whose hands and rake these are. A file holds
 //! [`Tree`] in its list (`theta_api::postflop::multiway::inputs`); [`Spot::game`] makes the game, of a file, a call or a program's own.
 
+use crate::tree_error::TreeError;
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::payoff::PayoffModel;
 use super::showdown::Kind;
 use super::solver::Game;
@@ -81,11 +84,11 @@ impl Tree {
     }
 
     /// The settings for the engine. `amount`: chips in the parts that are counted (refused where they are no amount).
-    pub fn config(&self, amount: &dyn Fn(f64) -> Result<i64, String>, isomorphism: bool) -> Result<TreeConfig, String> {
+    pub fn config(&self, amount: &dyn Fn(f64) -> Result<i64, Error>, isomorphism: bool) -> Result<TreeConfig, Error> {
         let t = self;
         let n = t.stacks.len();
         if [t.bets.len(), t.sits_out.len()] != [n; 2] {
-            return Err(format!("{n} stacks and {} menus of bets: one of each per player", t.bets.len()));
+            return Err(err!("{n} stacks and {} menus of bets: one of each per player", t.bets.len()));
         }
         let some = |x: Option<f64>| x.map(amount).transpose();
         let menu = |m: &Menu| StreetMenu { bet: m.bet.clone(), raise: m.raise.clone(), allin: m.allin };
@@ -108,13 +111,13 @@ impl Tree {
 }
 
 /// Refuses settings of a tree that cannot be, typed or read from a file.
-pub fn check(t: &TreeConfig) -> Result<(), String> {
-    let sizes = |l: &[f64]| l.iter().all(|x| *x > 0.0 && x.is_finite());
-    if t.menus.iter().flatten().any(|m| !sizes(&m.bet) || !sizes(&m.raise)) {
-        return Err("bets and raises: % of the pot, above 0".into());
+pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
+    let sizes = t.menus.iter().flatten().flat_map(|m| m.bet.iter().chain(&m.raise));
+    if let Some(x) = sizes.copied().find(|x| !(*x > 0.0 && x.is_finite())) {
+        return Err(TreeError::Size(x));
     }
     if !(t.allin_threshold >= 0.0 && t.allin_threshold.is_finite()) {
-        return Err(format!("allin_threshold {}: 0 or more", t.allin_threshold));
+        return Err(TreeError::AllinThreshold(t.allin_threshold));
     }
     Ok(())
 }
@@ -145,14 +148,14 @@ pub struct Spot<'a> {
 
 impl Spot<'_> {
     /// `compress`: as `Game::new_with`.
-    pub fn game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
+    pub fn game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, Error> {
         let (t, n) = (self.tree, self.tree.stacks.len());
         check(t)?;
         if t.pot <= 0 || t.chip <= 0 || t.stacks.iter().any(|s| *s < 0) {
-            return Err(format!("a pot of {} and stacks of {:?} in parts of 1/{} of a chip: they cannot be", t.pot, t.stacks, t.chip));
+            return Err(err!("a pot of {} and stacks of {:?} in parts of 1/{} of a chip: they cannot be", t.pot, t.stacks, t.chip));
         }
         if [self.ranges.len(), t.menus.len(), t.sit_out.len()] != [n; 3] {
-            return Err(format!("{n} stacks, {} menus of bets, {} players' hands: one of each per player", t.menus.len(), self.ranges.len()));
+            return Err(err!("{n} stacks, {} menus of bets, {} players' hands: one of each per player", t.menus.len(), self.ranges.len()));
         }
         let names: Vec<String> = (1..=n).map(|p| format!("player {p}")).collect();
         crate::inputs::weights(&names.iter().map(String::as_str).collect::<Vec<_>>(), &self.ranges.iter().map(Vec::as_slice).collect::<Vec<_>>())?;

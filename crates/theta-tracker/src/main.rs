@@ -23,24 +23,25 @@
 //! own code (`re/harness/compare_tracker.py`). The database side of this
 //! program has never been run: there was no tracker database to test with.
 
+use theta_runtime::error::{Context, Error};
 use serde_json::{json, Value};
 
 mod settings;
 
 use settings::Settings;
 
-fn usage() -> String {
+fn usage() -> Error {
     "usage: theta-tracker query hem2|pt4 [filter json]\n       \
      theta-tracker import hem2|pt4 CONNECTION|SETTINGS [filter json]   (needs the cargo feature \"postgres\")\n       \
      theta-tracker settings [settings json]                           (connects to nothing)\n       \
      theta-tracker databases SETTINGS | test SETTINGS                 (need the cargo feature \"postgres\")"
-        .to_string()
+        .into()
 }
 
-fn settings_of(text: Option<&String>) -> Result<Settings, String> {
+fn settings_of(text: Option<&String>) -> Result<Settings, Error> {
     let value: Value = match text {
         Some(text) => {
-            serde_json::from_str(text).map_err(|e| format!("the settings are not JSON: {e}"))?
+            serde_json::from_str(text).context("the settings are not JSON")?
         }
         None => json!({}),
     };
@@ -49,9 +50,9 @@ fn settings_of(text: Option<&String>) -> Result<Settings, String> {
 
 /// "Select Database": the databases of the server that can be a tracker's.
 #[cfg(feature = "postgres")]
-fn databases(s: &Settings) -> Result<String, String> {
+fn databases(s: &Settings) -> Result<String, Error> {
     use postgres::{Client, NoTls};
-    let failed = |e: postgres::Error| format!("{}: {e}", settings::TEST_FAILED);
+    let failed = |e: postgres::Error| Error::from_cause(e).context(settings::TEST_FAILED);
     let mut client = Client::connect(&s.connection("postgres"), NoTls).map_err(failed)?;
     let rows = client.query(settings::DATABASES_SQL, &[]).map_err(failed)?;
     let names: Vec<String> = rows
@@ -68,36 +69,38 @@ fn databases(s: &Settings) -> Result<String, String> {
 
 /// "Test Settings": connect to the selected database and ask it the tracker's probe.
 #[cfg(feature = "postgres")]
-fn test(s: &Settings) -> Result<String, String> {
+fn test(s: &Settings) -> Result<String, Error> {
     use postgres::{Client, NoTls};
     if s.database.is_empty() {
         return Err(settings::NO_DATABASE.into());
     }
     let mut client = Client::connect(&s.connection(&s.database), NoTls)
-        .map_err(|e| format!("{}: {e}", settings::TEST_FAILED))?;
+        .map_err(Error::from_cause)
+        .context(settings::TEST_FAILED)?;
     client
         .query(s.tracker.probe(), &[])
-        .map_err(|e| format!("{}: {}: {e}", settings::TEST_FAILED, s.tracker.mismatch()))?;
+        .map_err(Error::from_cause)
+        .context(format_args!("{}: {}", settings::TEST_FAILED, s.tracker.mismatch()))?;
     Ok(json!({"ok": true, "message": settings::TEST_OK}).to_string())
 }
 
 #[cfg(not(feature = "postgres"))]
-fn databases(_: &Settings) -> Result<String, String> {
+fn databases(_: &Settings) -> Result<String, Error> {
     Err("this build has no database client; rebuild with `cargo build --release --features postgres`".into())
 }
 
 #[cfg(not(feature = "postgres"))]
-fn test(s: &Settings) -> Result<String, String> {
+fn test(s: &Settings) -> Result<String, Error> {
     if s.database.is_empty() {
         return Err(settings::NO_DATABASE.into());
     }
     Err("this build has no database client; rebuild with `cargo build --release --features postgres`".into())
 }
 
-fn arguments(tracker: &str, filter: Option<&String>) -> Result<Value, String> {
+fn arguments(tracker: &str, filter: Option<&String>) -> Result<Value, Error> {
     let mut args: Value = match filter {
         Some(text) => {
-            serde_json::from_str(text).map_err(|e| format!("the filter is not JSON: {e}"))?
+            serde_json::from_str(text).context("the filter is not JSON")?
         }
         None => json!({}),
     };
@@ -124,17 +127,17 @@ fn typed(tracker: &str, sql: &str) -> String {
 }
 
 /// The query of an import. (An answer without one is an error, no empty query.)
-fn query(args: &Value) -> Result<String, String> {
+fn query(args: &Value) -> Result<String, Error> {
     let out = theta_api::call("tracker_import", args)?;
-    out.json.pointer("/sql").and_then(Value::as_str).map(String::from).ok_or("tracker_import: no sql in its answer".into())
+    out.json.pointer("/sql").and_then(Value::as_str).map(String::from).ok_or_else(|| Error::new("tracker_import: no sql in its answer"))
 }
 
 #[cfg(feature = "postgres")]
-fn import(tracker: &str, connection: &str, mut args: Value) -> Result<String, String> {
+fn import(tracker: &str, connection: &str, mut args: Value) -> Result<String, Error> {
     use postgres::{Client, NoTls};
     let sql = query(&args)?;
     let mut client =
-        Client::connect(connection, NoTls).map_err(|e| format!("cannot connect: {e}"))?;
+        Client::connect(connection, NoTls).map_err(Error::from_cause).context("cannot connect")?;
     // HRC's test of the database type.
     let (probe, name) = match tracker {
         "hem2" => ("select * from hand_markings limit 1", "HEM2"),
@@ -146,10 +149,12 @@ fn import(tracker: &str, connection: &str, mut args: Value) -> Result<String, St
     debug_assert!(probe == settings::HEM2_PROBE || probe == settings::PT4_PROBE);
     client
         .query(probe, &[])
-        .map_err(|e| format!("Database structure does not appear to match type {name}: {e}"))?;
+        .map_err(Error::from_cause)
+        .context(format_args!("Database structure does not appear to match type {name}"))?;
     let rows = client
         .query(typed(tracker, &sql).as_str(), &[])
-        .map_err(|e| format!("the query failed: {e}"))?;
+        .map_err(Error::from_cause)
+        .context("the query failed")?;
     let rows: Vec<Value> = rows
         .iter()
         .map(|row| match tracker {
@@ -175,11 +180,11 @@ fn import(tracker: &str, connection: &str, mut args: Value) -> Result<String, St
 }
 
 #[cfg(not(feature = "postgres"))]
-fn import(_tracker: &str, _connection: &str, _args: Value) -> Result<String, String> {
+fn import(_tracker: &str, _connection: &str, _args: Value) -> Result<String, Error> {
     Err("this build has no database client; rebuild with `cargo build --release --features postgres`".into())
 }
 
-fn run(args: &[String]) -> Result<String, String> {
+fn run(args: &[String]) -> Result<String, Error> {
     match args.first().map(String::as_str) {
         Some("settings") => return Ok(settings_of(args.get(1))?.describe().to_string()),
         Some("databases") => return databases(&settings_of(Some(args.get(1).ok_or_else(usage)?))?),
@@ -217,8 +222,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
         Ok(text) => println!("{text}"),
-        Err(message) => {
-            eprintln!("{message}");
+        Err(e) => {
+            e.log();
+            eprintln!("{e}");
             std::process::exit(1);
         }
     }

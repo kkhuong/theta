@@ -39,7 +39,7 @@ fn cpu(g: &mut Game, n: u32) {
 }
 
 /// A kernel run one iteration at a time: how many iterations passed before the error, and the error.
-type Stepper = fn(&mut Game, u32) -> Result<(), (u32, String)>;
+type Stepper = fn(&mut Game, u32) -> Result<(), (u32, theta_runtime::error::Error)>;
 
 macro_rules! stepper {
     ($g:ident, $new:expr, |$s:ident| $step:expr) => {
@@ -107,7 +107,7 @@ fn check(what: &str, make: &dyn Fn() -> Game) {
                 assert_eq!(inject(None), None, "{what} on {kernel}: {fault:?} at {at} was never reached");
                 let (i, e) = failed.expect_err(&format!("{what} on {kernel}: {fault:?} at iteration {at} passed for a good solve"));
                 assert_eq!(i, at, "{what} on {kernel}: {fault:?}: {e}");
-                assert!(e.contains(if fault == Fault::Silent { "never written" } else { "injected" }), "{what} on {kernel}: {fault:?}: {e}");
+                assert!(e.to_string().contains(if fault == Fault::Silent { "never written" } else { "injected" }), "{what} on {kernel}: {fault:?}: {e}");
                 g.restart_solve().unwrap();
                 assert_eq!(g.iteration, 0);
                 cpu(&mut g, 10);
@@ -170,7 +170,7 @@ fn a_restart_on_the_cpu_is_a_fresh_solve() {
     let mut g = game(RIVER, Storage::F32);
     let Node::Action(a) = &mut g.root else { unreachable!() };
     a.locked = true;
-    assert!(g.restart_solve().unwrap_err().contains("locked decision"));
+    assert!(g.restart_solve().unwrap_err().to_string().contains("locked decision"));
 }
 
 /// The router and the split refuse everything after a failed step: nothing copies its rows out.
@@ -203,7 +203,7 @@ fn nothing_is_read_from_a_failed_run() {
     let mut run = GpuRun::start(&mut g).unwrap();
     inject(Some((1, Fault::CopyBack)));
     run.iterate(1).unwrap();
-    assert!(run.sync_strategy_sums(&mut g).unwrap_err().contains("could not be read"));
+    assert!(run.sync_strategy_sums(&mut g).unwrap_err().to_string().contains("could not be read"));
 }
 
 /// What the marks and their check cost a step (run in a quiet window: `--ignored --nocapture`), beside steps of 1 and

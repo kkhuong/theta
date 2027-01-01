@@ -12,6 +12,7 @@
 //! % of the pot at doubling iteration counts (chip EV, pot 10, 30 behind each, no rake, no antes or blinds; THREADS
 //! solver threads, default 3). store: the rounding alone, ns per entry, default against exact.
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use theta_postflop::cards::parse_board;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
@@ -67,7 +68,7 @@ fn hu(spot: &str, iters: u32) {
 struct Chips;
 
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
     }
     fn chip_ev(&self) -> bool {

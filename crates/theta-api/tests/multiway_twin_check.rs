@@ -325,7 +325,7 @@ fn a_tree_reduced_by_the_wrong_swap_is_refused() {
             let k = deal(&mut g).iso[0].2 as usize;
             plant(&mut g, k);
             let e = g.verify_twins().expect_err(what);
-            assert!(e.contains(says), "{n} players, {what}: {e}");
+            assert!(e.to_string().contains(says), "{n} players, {what}: {e}");
         }
     }
 }
@@ -397,7 +397,7 @@ fn a_nodelock_that_parts_twins_is_refused_on_a_reduced_tree() {
         let taken = locked(&g);
         for (rows, mask) in [(&alike, only(&[h])), (&alike, only(&[first])), (&bets(h), only(&[h, first]))] {
             let e = g.lock("", 0, rows, &mask).expect_err("a lock that parts twins");
-            assert!(e.contains("every suit"), "{e}");
+            assert!(e.to_string().contains("every suit"), "{e}");
             assert!(taken.is_some() && locked(&g) == taken, "the lock before it is gone");
         }
         (0..60).for_each(|_| g.iterate());
@@ -414,7 +414,7 @@ fn a_nodelock_that_parts_twins_is_refused_on_a_reduced_tree() {
         save::save(&g, &json!({}), &mut file, save::Options::default()).unwrap();
         file.set_position(0);
         let e = save::install(&mut build(&args, true, how), &mut file).err().expect("a file whose lock parts twins");
-        assert!(e.contains("every suit"), "{e}");
+        assert!(e.to_string().contains("every suit"), "{e}");
     }
 }
 
@@ -424,7 +424,7 @@ fn bunching_weights_that_tell_suits_apart_are_refused() {
     let args = spot(3, "Ks8s4d7d", json!({"model": "chip_ev"}));
     let mut g = build(&args, true, PLAIN);
     let hearts = |dead: u64| 1.0 + (0..13).filter(|r| dead >> (r * 4 + 2) & 1 == 1).count() as f64;
-    assert!(g.set_bunching(2, &hearts).unwrap_err().contains("bunching weights"));
+    assert!(g.set_bunching(2, &hearts).unwrap_err().to_string().contains("bunching weights"));
     assert!(g.ctx.bunching.is_none());
     build(&args, false, PLAIN).set_bunching(2, &hearts).unwrap();
 }

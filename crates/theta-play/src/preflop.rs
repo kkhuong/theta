@@ -8,6 +8,7 @@
 //! A human size that is not in the blueprint is mapped to the nearest one (log of the raise-to
 //! ratio); theta's own raises are scaled back to the table (`translate`).
 
+use theta_runtime::error::Error;
 use crate::rules::{Move, Structure, Table};
 use crate::session::THETA;
 use crate::solve;
@@ -122,7 +123,7 @@ fn memory() -> &'static Blueprints {
 /// breaks down.
 ///
 /// Each rule has its own: the strategies of one are the start of every range after the flop.
-pub fn blueprint(s: &Structure, rule: Rule) -> Result<Arc<Blueprint>, String> {
+pub fn blueprint(s: &Structure, rule: Rule) -> Result<Arc<Blueprint>, Error> {
     let k = key(s, rule);
     let mem = memory();
     if let Some(b) = mem.get(&k) {
