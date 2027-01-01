@@ -115,5 +115,5 @@ pub struct Building {
 /// The building is over and something can be shown from here on: a cancel
 /// now stops the sampling, which returns what it has.
 pub fn building_done() {
-    crate::interrupt::set(None);
+    crate::interrupt::clear();
 }

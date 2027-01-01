@@ -29,13 +29,12 @@ thread_local! {
     static WATCH: RefCell<Option<Watch>> = const { RefCell::new(None) };
 }
 
-/// Puts a watch on the work of this thread, or takes it off with `None`.
-/// Returns the one before, to be put back.
-pub fn set(watch: Option<Watch>) -> Option<Watch> {
-    WATCH.with(|w| w.replace(watch))
+/// Takes the watch off the work of this thread.
+pub fn clear() {
+    WATCH.with(|w| w.replace(None));
 }
 
-/// [`set`], until the guard is dropped.
+/// Puts a watch on the work of this thread (None: takes it off) until the guard is dropped.
 pub fn for_now(watch: Option<Watch>) -> crate::scoped::ForNow<RefCell<Option<Watch>>> {
     crate::scoped::for_now(&WATCH, watch)
 }
@@ -80,13 +79,12 @@ mod tests {
         let seen: Arc<Mutex<Vec<&str>>> = Arc::default();
         let heard = seen.clone();
         let stop = Arc::new(AtomicBool::new(false));
-        let before = set(Some(Watch { stop: stop.clone(), phase: Some(Arc::new(move |name| heard.lock().unwrap().push(name))) }));
-        assert!(before.is_none());
+        let watched = for_now(Some(Watch { stop: stop.clone(), phase: Some(Arc::new(move |name| heard.lock().unwrap().push(name))) }));
         assert!(phase("tree").is_ok() && check().is_ok());
         stop.store(true, Ordering::Relaxed);
         assert_eq!(check().unwrap_err().to_string(), STOPPED);
         assert_eq!(phase("equities").unwrap_err().to_string(), STOPPED);
-        set(None);
+        drop(watched);
         assert!(check().is_ok());
         assert_eq!(*seen.lock().unwrap(), ["tree", "equities"]);
     }

@@ -1333,7 +1333,7 @@ thread_local! {
     static STOP: std::cell::RefCell<StopFlag> = const { std::cell::RefCell::new(None) };
 }
 
-/// The error of a calculation that was stopped through [`set_stop`].
+/// The error of a calculation that was stopped through [`stop_for_now`].
 pub const STOPPED: &str = "the equity calculation was stopped";
 
 thread_local! {
@@ -1343,7 +1343,7 @@ thread_local! {
 }
 
 /// Says whether this thread is one of many valuing hands side by side, until the answer is dropped.
-pub(crate) fn set_nested(nested: bool) -> ForNow<std::cell::Cell<bool>> {
+pub(crate) fn nested_for_now(nested: bool) -> ForNow<std::cell::Cell<bool>> {
     for_now(&NESTED, nested)
 }
 
@@ -1354,7 +1354,7 @@ pub type StopFlag = Option<std::sync::Arc<std::sync::atomic::AtomicBool>>;
 /// it is set, valuing a future hand fails with [`STOPPED`] instead of simulating it. Until the
 /// answer is dropped: then the flag from before is back. Deep simulations with many players
 /// take long, and without this nothing could end one that is no longer wanted.
-pub fn set_stop(flag: StopFlag) -> ForNow<std::cell::RefCell<StopFlag>> {
+pub fn stop_for_now(flag: StopFlag) -> ForNow<std::cell::RefCell<StopFlag>> {
     for_now(&STOP, flag)
 }
 
@@ -1370,7 +1370,7 @@ pub struct Calculator {
     template: HandSetup,
     /// Values of future hands by depth.
     cache: Vec<Mutex<HashMap<CacheKey, Vec<f64>>>>,
-    /// Set from outside to end the calculation ([`set_stop`], else the flag of the thread's
+    /// Set from outside to end the calculation ([`stop_for_now`], else the flag of the thread's
     /// [`crate::interrupt`] watch), and the error it ends with.
     stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     stopped: &'static str,
@@ -1847,7 +1847,7 @@ thread_local! {
 }
 
 /// Sets the mode of the calculators made on this thread until the guard is dropped (None: `THETA_FGS`). For tests and comparisons.
-pub fn set_mode(mode: Option<FgsMode>) -> theta_runtime::scoped::ForNow<std::cell::Cell<Option<FgsMode>>> {
+pub fn mode_for_now(mode: Option<FgsMode>) -> theta_runtime::scoped::ForNow<std::cell::Cell<Option<FgsMode>>> {
     theta_runtime::scoped::for_now(&MODE, mode)
 }
 
@@ -1975,7 +1975,7 @@ mod tests {
         }
         let setup = HandSetup::new(vec![150000, 150000, 150000], 10000, 5000, 0);
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let stop = set_stop(Some(flag.clone()));
+        let stop = stop_for_now(Some(flag.clone()));
         let calculator = Calculator::new(&setup, vec![50.0, 30.0, 20.0], 2, 1, None).unwrap();
         drop(stop);
         let value = calculator.value(&setup.stacks, false, 1, None).unwrap();
@@ -2009,7 +2009,7 @@ mod tests {
             (vec![30_000, 250_000], vec![65.0, 35.0], 3),
         ];
         let calculator = |(stacks, payouts, depth): &(Vec<i64>, Vec<f64>, usize)| {
-            let _for_now = set_mode(Some(FgsMode::Batched));
+            let _for_now = mode_for_now(Some(FgsMode::Batched));
             Calculator::new(&HandSetup::new(stacks.clone(), 10_000, 5_000, 10_000), payouts.clone(), *depth, 1, None).unwrap()
         };
         let bits = |v: Vec<f64>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
@@ -2024,7 +2024,7 @@ mod tests {
             let of = |h: usize, turn: i64| {
                 let (hand, calculator, stacks, bits) = (&hands[h], &calculator, &stacks, &bits);
                 scope.spawn(move || {
-                    let _nested = set_nested(true);
+                    let _nested = nested_for_now(true);
                     bits(calculator(hand).value(&stacks(&hand.0, turn), false, 1, None).unwrap())
                 })
             };
@@ -2035,7 +2035,7 @@ mod tests {
                 let (hands, fresh, calculator, stacks, bits) = (&hands, &fresh, &calculator, &stacks, &bits);
                 scope.spawn(move || {
                     // Every hand on this thread itself, so that it goes through this thread's arrays.
-                    let _nested = set_nested(true);
+                    let _nested = nested_for_now(true);
                     let last = 1u64 << (64 - GENERATION_SHIFT);
                     // Generations 1, 2, ... first; then the end of the counter, which starts them again; twice.
                     for (round, start) in [0, last - 2 - thread as u64, last - 20].into_iter().enumerate() {

@@ -888,7 +888,7 @@ fn small_batches_and_refusals() {
     };
     assert_eq!((of(true), of(false)), (1, hands_that_pay()));
     assert!(hands_that_pay() >= MIN_HANDS_PER_THREAD);
-    let _for_now = set_mode(Some(FgsMode::Classic));
+    let _for_now = mode_for_now(Some(FgsMode::Classic));
     assert!(refusal().unwrap().contains("classic"));
 }
 

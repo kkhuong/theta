@@ -1,5 +1,5 @@
 //! SHA-256 (FIPS 180-4) as text: the sums of files, the keys of answers, fingerprints. The `sha2` crate does the work: it uses the processor's SHA
-//! instructions where there are some, which makes loading a card abstraction several times faster than the plain implementation this replaced.
+//! instructions where there are some, and loading a card abstraction takes several times as long without them.
 
 use sha2::Digest;
 

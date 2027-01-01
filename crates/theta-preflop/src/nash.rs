@@ -522,7 +522,7 @@ impl EndSet {
         let next = AtomicUsize::new(0);
         let halted = AtomicBool::new(false);
         let work = |nested: bool| {
-            let _nested = fgs::set_nested(nested);
+            let _nested = fgs::nested_for_now(nested);
             let mut done: Vec<(usize, Result<Vec<f64>, String>)> = Vec::new();
             loop {
                 if stopped() {

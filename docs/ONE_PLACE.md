@@ -13,7 +13,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - reading amounts a person typed, app: `js/payouts.js: numbersIn` (a list); `js/tourney.js: chipsOf, parseBlinds` ("2.5K", "100/200(200)"). Also in: tourney.js parseStacks, importer.js, bubble.js, icm.js
 - bb or chips in the app's forms: `js/amounts.js: exact, chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
 - writing a number, app: `js/ui.js: fmt`; of the Sims screen: `js/simsmodel.js: bb, signed, pct`; in a cell of a grid: `js/gridnumber.js: fitNumber, canvasNumber`
-- chips in an action's name: `theta-postflop/src/tree.rs: fmt_chips`; big blinds in an answer's text: `theta-study/src/myhands.rs: fmt_bb`. Also in: practice.rs, play session.rs
+- chips in an action's name: `theta-postflop/src/tree.rs: fmt_chips`; big blinds in it: `theta-runtime/src/amount.rs: big_blinds_text`. Also in: theta-library sims/line.rs, theta-api simslib.rs
 - rounding for an answer (none for NaN): `theta-study/src/flop_report.rs: round`. Also in: about sixty places written out
 - HRC's and Java's way to write and round numbers: `theta-library/src/jfmt.rs: fixed, double_to_string`, `theta-runtime/src/jmath.rs: round`
 - EV units (chips, bb, prize money): `theta-payout/src/evunits.rs: ev_units, prizes_left`, `theta-library/src/units.rs: Unit`
@@ -73,9 +73,9 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
 - a temporary folder: `theta-runtime/src/tempdir.rs: TempDir`; the cache's folder, the person's home, the settings' folder: `theta-runtime/src/cache.rs: cache_dir, subdir, home, config_dir`
-- the numbers in a `.theta`, of every kind of file (records, chunks, the tables of where they are), written and read: `theta-runtime/src/stored/numbers.rs: groups, Tables, put_f32s, put_u16s, put_bits, Record, records_from, read_chunks, OneChunk`; a strategy in 16 bits: `theta-postflop/src/save.rs: quantize`. Also in: native.rs (its rows are HRC's, f64), enumerated.rs (64-bit words)
+- the numbers in a `.theta`, of every kind of file (records, chunks, the tables of where they are), written and read: `theta-runtime/src/stored/numbers.rs: groups, Tables, put_f32s, put_u16s, put_bits, Record, records_from, read_chunks, OneChunk`; a strategy in 16 bits: `theta-postflop/src/save.rs: quantize`. 64-bit words as byte planes (the tape of an enumerated hand in enumerated.rs, the values of the next hands in next_hands.rs): `theta-runtime/src/stored/numbers.rs: planes_of_words, words_of_planes`. Also in: native.rs (its rows are HRC's, f64)
 - a solve's `.theta`: `theta-postflop/src/save.rs`, `theta-postflop/src/multiway/save.rs`, `theta-save/src/native.rs`; its words: `theta-runtime/src/file_notes.rs`; read strictly: `theta-runtime/src/words.rs: read, part`
-- Pio's algorithms, what they share of a decision's rows (a hand's lane, locks on lanes, equal strategies, the last action as the rest): `theta-pio/src/walk/rows.rs`; their walk of the tree: `theta-pio/src/walk/pass.rs: walk, Algorithm, Pass`
+- Pio's algorithms, what they share of a decision's rows (a hand's lane, locks on lanes, equal strategies, the last action as the rest): `theta-pio/src/walk/rows.rs: Lanes, HeldLanes, combo_lock_mask, rows_on_lanes, class_lanes`; chips in a node's 16 bits: `theta-pio/src/walk/mod.rs: shorts_of`; the preflop count tables and the walk that makes them: `theta-pio/src/pf_tables.rs: Deck, enumerate, write`; their walk of the tree: `theta-pio/src/walk/pass.rs: walk, Algorithm, Pass`
 - what a spot is built from: `theta-study/src/spots/resolved.rs: Inputs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
 - a setting of the thread for the length of one call: `theta-runtime/src/scoped.rs: for_now`
 - progress and Cancel: `theta-runtime/src/control.rs: under, current`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
@@ -84,7 +84,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - defaults of a spot: `theta-study/src/defaults.rs: now`; accuracy and iterations: `theta-study/src/mode.rs: default_accuracy_pct, default_max_iterations`; app: `js/defaults.js: SOLVER, APP`
 - a setting that is one of a few words: `theta-runtime/src/choice.rs: Choice`; an argument that is an object: `theta-runtime/src/objects.rs: call, held`
 - an error and its plain words: `theta-runtime/src/fault.rs: Fault`, `theta-runtime/src/fault/said.rs: board`; a warning: `theta-runtime/src/warnings.rs: Warning`; app: `js/problem.js: Problem, problemOf, asProblem`
-- SHA-256 as text, of bytes, of a file, piece by piece: `theta-runtime/src/sha256.rs: hex, hex_of_file, Sha256`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`. Also in: theta-api cache.rs, source_id.rs (build.rs compiles it alone), theta-update code.rs (no crate of Theta below it)
+- SHA-256 as text, of bytes, of a file, piece by piece: `theta-runtime/src/sha256.rs: hex, hex_of_file, Sha256`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`. Also in: theta-api cache.rs, source_id.rs (build.rs compiles it alone)
 - the day as text: `theta-runtime/src/stored.rs: today`. Also in: six other places
 - a call to an operation, files and paths, app: `js/api.js: run, splitPath, joinPath`; to this computer: `js/filebrowser.js: downloadFile`, `js/handkit.js: downloadBlob`; settings drawn and sent: `js/advancedmodel.js: sendSettings, readSettings`
 - range grids: `js/rangeviewer.js: createRangeViewer`; a chart of lines: `js/linechart.js: lineChart`; heat colours: `js/heat.js: heatFill, divergingFill`

@@ -43,7 +43,7 @@ pub struct Ship<'a> {
     pub public_key: &'a str,
 }
 
-/// `~/.theta-release`, or `THETA_RELEASE_DIR`. Without a home folder there is none: it was made wherever the program was started.
+/// `~/.theta-release`, or `THETA_RELEASE_DIR`. Without a home folder there is none: never one wherever the program was started.
 pub fn release_dir() -> Result<PathBuf, Error> {
     match theta_runtime::environment::RELEASE_DIR.get() {
         Some(dir) => Ok(dir),
