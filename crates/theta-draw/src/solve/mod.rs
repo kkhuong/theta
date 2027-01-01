@@ -9,9 +9,11 @@
 //! - [`table`]: two to six players, with whole ranges.
 //! - [`strategy`]: what a trainer makes, small and read-only, and the one face of all trainers.
 //! - [`library`]: the strategies of larger tables this computer has.
+//! - `bucket_rows` and `side_by_side`: what the solvers with whole ranges share, for rows of buckets and for threads.
 //! - [`blueprint`]: a strategy for a whole hand, saved and read. [`spot`]: one decision of it, for study.
 
 pub mod blueprint;
+mod bucket_rows;
 mod checkpoint;
 pub mod draw_three;
 pub mod draw_two;
@@ -25,6 +27,7 @@ pub mod ranges;
 #[cfg(test)]
 mod referee;
 pub mod showdown;
+mod side_by_side;
 pub mod spot;
 pub mod strategy;
 pub mod table;

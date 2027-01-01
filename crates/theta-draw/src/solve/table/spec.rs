@@ -218,6 +218,15 @@ pub(in crate::solve) fn bets(h: &Hand, spec: &TableSpec) -> Vec<BetAction> {
     b
 }
 
+/// All a player may do at a decision: its bets, or at a `draw` each number of cards.
+pub(super) fn acts(h: &Hand, draw: bool, spec: &TableSpec) -> Vec<Act> {
+    if draw {
+        (0..=spec.max_draw).map(Act::Draw).collect()
+    } else {
+        bets(h, spec).into_iter().map(Act::Bet).collect()
+    }
+}
+
 pub(in crate::solve) fn after(h: &Hand, a: Act) -> Hand {
     let mut x = h.clone();
     match a {

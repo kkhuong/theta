@@ -1,5 +1,6 @@
 //! What a decision looks like to the players at it.
 
+use super::super::hand_buckets::BadugiHandBuckets;
 use super::spec::{bets, Crowd, Pots, TableSpec};
 use crate::rules::{Hand, Phase, Street};
 use crate::MAX_PLAYERS;
@@ -41,6 +42,13 @@ pub(super) struct View {
     pub pot: u32,
     bettor: u8,
     pub seats: [Seen; MAX_PLAYERS],
+}
+
+impl View {
+    /// At a draw, the cards each bucket's draw throws.
+    pub fn throws<'a>(&self, buckets: &'a BadugiHandBuckets) -> Option<&'a [u8]> {
+        self.draw.then(|| &buckets.count[self.left as usize][..])
+    }
 }
 
 /// The seats of a [`View`], and the place in it of every player still in the hand.

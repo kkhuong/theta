@@ -75,7 +75,19 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - whether the first decisions have settled: `theta-postflop/src/settle.rs: Settle`; whether the error still falls: `theta-postflop/src/convergence.rs: assess, Guard`
 - what an engine cannot do, with the reason: `theta-postflop/src/support.rs: refusal, Ask`
 
+## Badugi and draws
+- a badugi hand read, written and ranked: `theta-cards/src/badugi.rs: parse_hand, hand_text, evaluate, showdown`; its cards shuffled by a seed, Theta's tryout and Play's deck alike: `theta-cards/src/badugi.rs: Shuffler`
+- the rules of one hand, its pots, the two who face each other: `theta-draw/src/rules/hand.rs: Hand, side_pots, facing`; what may be done at a decision, and the hand after it: `theta-draw/src/solve/table/spec.rs: bets, acts, after`
+- rows of numbers by hand bucket (a strategy of what is known, a decision's worth and regrets, a choice drawn by weight): `theta-draw/src/solve/bucket_rows.rs: normalise, played, best, regrets, learned, sample`
+- ranges by bucket (who meets and beats whom, a draw from either side, a trained player's own draw): `theta-draw/src/solve/hand_buckets.rs: clear, against, settle, sent, replaced, draw_choices, own_draw`
+- a dealt pair of hands played on: `theta-draw/src/solve/pairs.rs: fresh, step, play_from, worth_of`
+- work of a solver on threads, in an order that never depends on them: `theta-draw/src/solve/side_by_side.rs: numbered, each`
+- files of trainings and strategies, with a sum at the end: `theta-draw/src/solve/checkpoint.rs: write, Input, Sums`
+- a type shown by its `word`: the macro shown_by_word of `theta-draw/src/rules/hand.rs`
+
 ## Files, jobs, settings, errors
+- SplitMix64, numbers that are the same everywhere for a seed: `theta-runtime/src/split_mix.rs: SplitMix64`. Also in: play session.rs, mttstacks.rs, mc.rs, fp8.rs, multiway/run.rs, tree.rs (its mixing step)
+- words and numbers put on a card through CubeCL: `theta-runtime/src/cubecl_device.rs: of_words, of_floats`. Also in: gpu_multiway_cubecl.rs
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
 - a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
 - bet sizes after the flop as they are typed: `theta-study/src/spots.rs: size_tokens, sizes_schema`, `spots/runout.rs: sizes_of`

@@ -738,6 +738,40 @@ impl Game {
         c
     }
 
+    /// The next `n` cards, in order, that replace what is thrown at a draw.
+    pub(super) fn fresh(&self, rng: &mut Rng, d: &Deal, n: usize) -> [Card; 4] {
+        let (mut fresh, mut used) = ([0; 4], d.used);
+        for f in fresh.iter_mut().take(n) {
+            *f = self.take(rng, &mut used);
+        }
+        fresh
+    }
+
+    /// The same for whoever decides at `h`, as many as may be thrown. None before a bet.
+    pub(super) fn fresh_at(&self, h: &Here, rng: &mut Rng, d: &Deal) -> [Card; 4] {
+        let most = if h.nbets == 0 { self.spec.max_draw } else { 0 };
+        self.fresh(rng, d, most as usize)
+    }
+
+    /// Net chips of whoever decides at `h` when it takes choice `a` and `t` plays on for both.
+    pub(super) fn worth_of<P: Policy>(
+        &self,
+        t: &P,
+        h: &Here,
+        a: usize,
+        fresh: &[Card; 4],
+        d: Deal,
+        seed: u64,
+    ) -> f64 {
+        let (k, e) = self.step(h.key.0 as usize, h, a, fresh, d);
+        let v = self.play_from([t, t], k, e, seed);
+        if h.q == 0 {
+            v
+        } else {
+            -v
+        }
+    }
+
     pub(super) fn deal(&self, rng: &mut Rng) -> Deal {
         let mut used = 0;
         let hands = match &self.spec.deals {
@@ -845,13 +879,7 @@ impl Game {
             let q = self.actor(node);
             let h = self.here(node, d.now[q], d.thrown[q]);
             let a = pick(&mut rng, &t[q].policy(&h)[..h.n]);
-            let mut fresh = [0u8; 4];
-            if h.nbets == 0 {
-                let mut used = d.used;
-                for f in fresh.iter_mut().take(self.spec.max_draw as usize) {
-                    *f = self.take(&mut cards, &mut used);
-                }
-            }
+            let fresh = self.fresh_at(&h, &mut cards, &d);
             (node, d) = self.step(node, &h, a, &fresh, d);
         }
     }
@@ -926,18 +954,9 @@ impl Game {
         }
 
         // One order of replacement cards, shared by every draw choice here.
-        let mut fresh = [0u8; 4];
-        if h.nbets == 0 {
-            let most = h.menu[..n]
-                .iter()
-                .map(|m| m.count_ones())
-                .max()
-                .unwrap_or(0);
-            let mut used = d.used;
-            for f in fresh.iter_mut().take(most as usize) {
-                *f = self.take(rng, &mut used);
-            }
-        }
+        let thrown = h.menu[..n].iter().map(|m| m.count_ones() as usize);
+        let most = if h.nbets == 0 { thrown.max() } else { None };
+        let fresh = self.fresh(rng, &d, most.unwrap_or(0));
         if q != p {
             if fixed.is_none() {
                 let mut u = [0f32; 16];
@@ -1164,11 +1183,8 @@ impl Sampler {
                 let h = self.g.here(node, d.now[q], d.thrown[q]);
                 let sig = self.policy(&h);
                 let a = pick(&mut self.rng, &sig[..h.n]);
-                let mut fresh = [0u8; 4];
-                let mut used = d.used;
-                for f in fresh.iter_mut().take(h.menu[a].count_ones() as usize) {
-                    *f = self.g.take(&mut self.rng, &mut used);
-                }
+                let thrown = h.menu[a].count_ones() as usize;
+                let fresh = self.g.fresh(&mut self.rng, &d, thrown);
                 (node, d) = self.g.step(node, &h, a, &fresh, d);
             }
         }
@@ -1202,13 +1218,7 @@ impl Sampler {
                     let h = s.g.here(node, d.now[q], d.thrown[q]);
                     let sig = s.policy(&h);
                     let act = pick(&mut rng, &sig[..h.n]);
-                    let mut fresh = [0u8; 4];
-                    let mut used = d.used;
-                    if h.nbets == 0 {
-                        for f in fresh.iter_mut().take(self.g.spec.max_draw as usize) {
-                            *f = self.g.take(&mut cards, &mut used);
-                        }
-                    }
+                    let fresh = self.g.fresh_at(&h, &mut cards, &d);
                     let (k, e) = self.g.step(a, &h, act, &fresh, d);
                     let c = if h.nbets == 0 {
                         h.menu[act].count_ones() as usize
@@ -1310,10 +1320,7 @@ impl Sampler {
                         break;
                     }
                     u[..o.n].iter_mut().for_each(|x| *x /= tot);
-                    let mut used = d.used;
-                    for f in fresh.iter_mut().take(c) {
-                        *f = self.g.take(&mut rng, &mut used);
-                    }
+                    fresh = self.g.fresh(&mut rng, &d, c);
                     pick(&mut rng, &u[..o.n])
                 };
                 if w <= 0.0 {
@@ -1329,17 +1336,9 @@ impl Sampler {
             wsq += w * w;
             let order = rng.next();
             self.g.open_draw(node, &mut d, &mut rng);
-            let mut fresh = [0u8; 4];
-            if h.nbets == 0 {
-                let mut used = d.used;
-                for f in fresh.iter_mut().take(self.g.spec.max_draw as usize) {
-                    *f = self.g.take(&mut rng, &mut used);
-                }
-            }
+            let fresh = self.g.fresh_at(&h, &mut rng, &d);
             for (a, x) in acc.iter_mut().enumerate() {
-                let (k, e) = self.g.step(node, &h, a, &fresh, d);
-                let v = self.g.play_from([&self.t, &self.t], k, e, order);
-                let v = if me == 0 { v } else { -v };
+                let v = self.g.worth_of(&self.t, &h, a, &fresh, d, order);
                 x.0 += w * v;
                 x.1 += w * w * v * v;
             }

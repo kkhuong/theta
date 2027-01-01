@@ -1,6 +1,5 @@
 //! The review of a finished hand: what each decision of the human was worth against the best one.
 
-use std::fmt;
 use std::sync::Arc;
 use theta_cards::badugi::hand_text;
 use theta_cards::cards::Card;
@@ -71,17 +70,7 @@ impl Verdict {
     }
 }
 
-impl fmt::Display for JudgedBy {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.word())
-    }
-}
-
-impl fmt::Display for Verdict {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.word())
-    }
-}
+theta_draw::shown_by_word!(JudgedBy, Verdict);
 
 /// One reviewed decision. Values are net chips for the human.
 #[derive(Clone, Debug)]

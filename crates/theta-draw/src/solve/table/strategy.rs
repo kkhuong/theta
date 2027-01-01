@@ -1,6 +1,7 @@
 //! A finished strategy, and playing it.
 
 use super::super::blueprint::{in_order, Blueprint};
+use super::super::bucket_rows::normalise;
 use super::super::error::SolveError;
 use super::super::hand_buckets::{BadugiHandBuckets, Labels};
 use super::super::tree::Act;
@@ -150,12 +151,7 @@ impl TableStrategy {
                 .collect(),
             None => vec![0f32; n * k],
         };
-        normalise(
-            &mut out,
-            n,
-            k,
-            view.draw.then(|| &buckets.count[view.left as usize][..]),
-        );
+        normalise(&mut out, n, k, view.throws(buckets));
         out
     }
 }
@@ -260,30 +256,4 @@ pub fn play(start: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, 
             .collect(),
         lost,
     )
-}
-
-/// Scale each bucket's weights to a strategy; where there are none, every choice alike. At a draw, `count` says which
-/// buckets have a draw to choose.
-pub(super) fn normalise(out: &mut [f32], n: usize, k: usize, count: Option<&[u8]>) {
-    let mut sum = vec![0f32; k];
-    for a in 0..n {
-        sum.iter_mut().zip(&out[a * k..]).for_each(|(s, x)| *s += x);
-    }
-    for i in 0..k {
-        let choices = if count.is_some_and(|c| c[i] == 0) {
-            1
-        } else {
-            n
-        };
-        for a in 0..n {
-            let x = &mut out[a * k + i];
-            *x = if sum[i] > 0.0 {
-                *x / sum[i]
-            } else if a < choices {
-                1.0 / choices as f32
-            } else {
-                0.0
-            };
-        }
-    }
 }

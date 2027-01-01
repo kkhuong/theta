@@ -163,7 +163,7 @@ mod tests {
         ] {
             line.extend(next);
             let at = std::time::Instant::now();
-            let spot = s.spot(&line).unwrap();
+            let spot = s.line(&line).and_then(Line::spot).unwrap();
             eprintln!(
                 "{} {} {:?}: {:.1}% unseen, {:?}",
                 spot.actor.word(),

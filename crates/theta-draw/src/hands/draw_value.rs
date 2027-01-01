@@ -17,33 +17,7 @@ use std::sync::OnceLock;
 use theta_cards::badugi::{ace_low, evaluate};
 use theta_cards::cards::{suit, Card};
 
-/// SplitMix64.
-#[derive(Clone, Debug)]
-pub struct Rng(u64);
-
-impl Rng {
-    pub fn new(seed: u64) -> Self {
-        Self(seed)
-    }
-    /// The seed that goes on from here.
-    pub(crate) fn state(&self) -> u64 {
-        self.0
-    }
-    #[allow(clippy::should_implement_trait)] // Never ends, so an iterator's Option would only be in the way.
-    pub fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-    pub fn below(&mut self, n: usize) -> usize {
-        (((self.next() >> 32) * n as u64) >> 32) as usize
-    }
-    pub fn unit(&mut self) -> f64 {
-        (self.next() >> 11) as f64 / ((1u64 << 53) as f64)
-    }
-}
+pub use theta_runtime::split_mix::SplitMix64 as Rng;
 
 /// Fill `out` in parallel chunks; `f(index)` must not depend on the thread.
 pub(crate) fn par_fill<T: Send + Clone>(

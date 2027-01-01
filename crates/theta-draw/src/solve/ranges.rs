@@ -9,9 +9,11 @@
 //! Approximations beyond the sampler's own: suits and dead cards are averaged within a bucket,
 //! and card removal is applied to the final hands only.
 
+use super::bucket_rows::{add_to, learned, mul_each, normalise, of_each, sample, times};
 use super::error::SolveError;
-use super::hand_buckets::{buckets, BadugiHandBuckets, NEVER};
-use super::pairs::{pick, Deals, Grouping, Menu, Sampler, SamplerSpec};
+use super::hand_buckets::{buckets, After, BadugiHandBuckets, OwnDraw, NEVER};
+use super::pairs::{Deals, Grouping, Menu, Sampler, SamplerSpec};
+use super::side_by_side::numbered;
 use super::strategy::{Strategy, Trainer};
 use super::tree::Node;
 use crate::hands::draw_value::Rng;
@@ -58,6 +60,27 @@ pub struct RangeTrainer {
     pub(super) iters: u64,
 }
 
+/// What follows a number of cards the trained player `p` draws.
+struct Next<'a> {
+    trainer: &'a RangeTrainer,
+    node: usize,
+    p: usize,
+    opp: &'a [f32],
+}
+
+impl After for Next<'_> {
+    type Update = Update;
+    fn walk(&self, rng: &mut Rng, out: &mut Vec<Update>) -> Vec<f32> {
+        self.trainer.walk(self.node, self.p, self.opp, rng, out)
+    }
+    fn learn(&self, worth: &[f32], weight: f32, out: &mut Vec<Update>) {
+        self.trainer.learn(self.node, self.p, worth, weight, out);
+    }
+    fn guess(&self, to: &mut [f32], times: f32) {
+        self.trainer.add_guess(to, self.node, self.p, times);
+    }
+}
+
 impl RangeTrainer {
     pub fn new(mut spec: SamplerSpec) -> Result<Self, SolveError> {
         if !matches!(spec.deals, Deals::Random)
@@ -94,36 +117,18 @@ impl RangeTrainer {
     /// bucket's draw, if it has one.
     fn policy(&self, node: usize) -> Vec<f32> {
         let (n, k) = (self.actions(node), self.buckets.len());
-        let draw = self.draw_left(node);
-        let mut out = vec![0f32; n * k];
-        let r = &self.rows[node];
-        if !r.is_empty() {
-            for (o, &x) in out.iter_mut().zip(&r[..n * k]) {
-                *o = x.max(0.0);
-            }
-        }
-        let mut sum = vec![0f32; k];
-        for a in 0..n {
-            sum.iter_mut().zip(&out[a * k..]).for_each(|(s, x)| *s += x);
-        }
-        for i in 0..k {
-            let choices = if draw.is_some_and(|l| self.buckets.count[l][i] == 0) {
-                1
-            } else {
-                n
-            };
-            for a in 0..n {
-                let x = &mut out[a * k + i];
-                *x = if sum[i] > 0.0 {
-                    *x / sum[i]
-                } else if a < choices {
-                    1.0 / choices as f32
-                } else {
-                    0.0
-                };
-            }
-        }
+        let mut out: Vec<f32> = match &self.rows[node][..] {
+            [] => vec![0f32; n * k],
+            r => r[..n * k].iter().map(|x| x.max(0.0)).collect(),
+        };
+        normalise(&mut out, n, k, self.throws(node));
         out
+    }
+
+    /// At a draw, the cards each bucket's draw throws.
+    fn throws(&self, node: usize) -> Option<&[u8]> {
+        self.draw_left(node)
+            .map(|left| &self.buckets.count[left][..])
     }
 
     /// Draws left at a draw decision.
@@ -194,12 +199,7 @@ impl RangeTrainer {
         let most = self.s.g.spec.max_draw.min(3) as usize;
         if self.s.g.actor(node) != p {
             let mut add = sig.clone();
-            for a in 0..n {
-                add[a * k..(a + 1) * k]
-                    .iter_mut()
-                    .zip(opp)
-                    .for_each(|(x, r)| *x *= r);
-            }
+            mul_each(&mut add, opp);
             // How much of the range takes each action.
             let mut mass = [0f32; 5];
             if let Some(left) = draw {
@@ -282,79 +282,29 @@ impl RangeTrainer {
                 None => self.walk(self.child(node, c), p, &part, rng, out),
             };
             self.learn(self.child(node, c), p, &v, mass[c] / q, out);
-            base.iter_mut().zip(&v).for_each(|(b, v)| *b += v);
+            add_to(&mut base, &v);
             return base;
         }
-        let mut v = vec![0f32; n * k];
-        if let Some(left) = draw {
-            let clear = self.buckets.clear(opp);
-            let counts = &self.buckets.count[left];
-            let sampled = self.s.g.spec.cuts.sample_draws_from;
-            let mut only = None;
-            if sampled > 0 && left >= sampled as usize {
-                // One number of cards for the whole range, as often as the range would pick it.
-                let mut mass = [0f32; 5];
-                for i in 0..k {
-                    mass[0] += self.buckets.share[i] * sig[i];
-                    mass[counts[i] as usize] += self.buckets.share[i] * sig[k + i];
-                }
-                only = Some(sample(rng, &mass[..most + 1], 0.3));
-            }
-            let weight: f32 = if only.is_some() {
-                opp.iter().sum()
-            } else {
-                0.0
+        let mut v = if let Some(left) = draw {
+            let draw = OwnDraw {
+                left,
+                most: most as u8,
+                sample_from: self.s.g.spec.cuts.sample_draws_from,
+                weight: opp.iter().sum(),
+                clear: &self.buckets.clear(opp),
+                chances: &sig,
             };
-            for c in 0..=most {
-                let child = self.child(node, c);
-                let w = match only {
-                    None => self.walk(child, p, opp, rng, out),
-                    Some((o, q)) => {
-                        let hit = o == c;
-                        let mut w = vec![0f32; k];
-                        self.add_guess(
-                            &mut w,
-                            child,
-                            p,
-                            if hit { weight - weight / q } else { weight },
-                        );
-                        if hit {
-                            let got = self.walk(child, p, opp, rng, out);
-                            self.learn(child, p, &got, weight, out);
-                            w.iter_mut().zip(&got).for_each(|(w, g)| *w += g / q);
-                        }
-                        w
-                    }
-                };
-                if c == 0 {
-                    v[..k].iter_mut().zip(&w).for_each(|(v, w)| *v = *w);
-                    continue;
-                }
-                self.buckets
-                    .before_draw(&mut v[k..], left, c as u8, &w, &clear);
-            }
+            let next = |count: u8| Next {
+                trainer: self,
+                node: self.child(node, count as usize),
+                p,
+                opp,
+            };
+            self.buckets.own_draw(&draw, next, rng, out)
         } else {
-            for a in 0..n {
-                let w = self.walk(self.child(node, a), p, opp, rng, out);
-                v[a * k..(a + 1) * k].copy_from_slice(&w);
-            }
-        }
-        let mut ev = vec![0f32; k];
-        for a in 0..n {
-            for i in 0..k {
-                ev[i] += sig[a * k + i] * v[a * k + i];
-            }
-        }
-        for a in 0..n {
-            for i in 0..k {
-                v[a * k + i] -= ev[i];
-            }
-        }
-        if let Some(left) = draw {
-            (0..k)
-                .filter(|&i| self.buckets.count[left][i] == 0)
-                .for_each(|i| v[k + i] = 0.0);
-        }
+            of_each(n, k, |a| self.walk(self.child(node, a), p, opp, rng, out))
+        };
+        let ev = learned(&sig, &mut v, k, self.throws(node));
         out.push(Update {
             node: node as u32,
             to: To::Regrets,
@@ -378,28 +328,7 @@ impl RangeTrainer {
                 }
                 out
             };
-            let next = std::sync::atomic::AtomicUsize::new(0);
-            let mut got: Vec<(usize, Vec<Update>)> = std::thread::scope(|sc| {
-                let hs: Vec<_> = (0..threads.clamp(1, b))
-                    .map(|_| {
-                        sc.spawn(|| {
-                            let mut mine = Vec::new();
-                            loop {
-                                let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                if j >= b {
-                                    return mine;
-                                }
-                                mine.push((j, one(j)));
-                            }
-                        })
-                    })
-                    .collect();
-                hs.into_iter()
-                    .flat_map(|h| h.join().expect("range trainer thread"))
-                    .collect()
-            });
-            got.sort_unstable_by_key(|x| x.0);
-            for (j, updates) in got {
+            for (j, updates) in numbered(b, threads, one).into_iter().enumerate() {
                 let w = (self.iters + j as u64 + 1) as f32;
                 for u in updates {
                     if let To::Guess(p) = u.to {
@@ -505,31 +434,10 @@ impl RangeTrainer {
     }
 }
 
-pub(super) fn times(r: &[f32], x: f32) -> Vec<f32> {
-    r.iter().map(|r| r * x).collect()
-}
-
-/// Pick an entry by weight, every non-empty one at least `floor / count` of the time, with its chance.
-pub(super) fn sample(rng: &mut Rng, mass: &[f32], floor: f32) -> (usize, f32) {
-    let total: f32 = mass.iter().sum();
-    let live = if floor > 0.0 { mass.len() } else { 0 };
-    let mut q = [0f32; 16];
-    for (q, &m) in q.iter_mut().zip(mass) {
-        let share = if total > 0.0 {
-            m / total
-        } else {
-            1.0 / mass.len() as f32
-        };
-        *q = (1.0 - floor) * share + if live > 0 { floor / live as f32 } else { 0.0 };
-    }
-    let c = pick(rng, &q[..mass.len()]);
-    (c, q[c])
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::blueprint;
-    use super::super::hand_buckets::{bucket_of, sweep, RANK};
+    use super::super::hand_buckets::{bucket_of, sweep, Part, RANK};
     use super::super::pairs::Policy;
     use super::super::tree::{skip_to, Act, Memory};
     use super::*;
@@ -1050,16 +958,15 @@ mod tests {
             small(&tr.buckets.meets().right)
         );
         let mut o = vec![0f32; tr.buckets.len()];
+        let all = Part {
+            range: &tr.buckets.share,
+            right: &tr.buckets.meets().right,
+            left: &tr.buckets.meets().left,
+        };
         let t = Instant::now();
         for _ in 0..1000 {
             let mut w = std::hint::black_box([0f32; RANK]);
-            sweep(
-                &mut w,
-                &tr.buckets.share,
-                &tr.buckets.meets().right,
-                &tr.buckets.meets().left,
-                &mut o,
-            );
+            sweep(&mut w, &all, &mut o);
             std::hint::black_box(&o);
         }
         eprintln!("W sweep {:?}", t.elapsed() / 1000);

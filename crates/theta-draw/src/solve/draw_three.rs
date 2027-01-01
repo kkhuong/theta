@@ -8,7 +8,7 @@ use super::error::SolveError;
 #[cfg(test)]
 use super::hand_buckets::buckets_with;
 use super::last_round::{Hands, LastRound, LastRoundSpot};
-use super::spot::{apply, live, players, Choice, Line, Reached, Row, Spot, Step, Walk};
+use super::spot::{apply, live, Choice, Line, Row, Step, Walk};
 use super::table::{TableSpec, TableStrategy};
 use crate::hands::combos;
 use crate::rules::{BetAction, Hand, Street};
@@ -111,15 +111,11 @@ impl DrawThree {
 
     fn unsolved(spec: &TableSpec, before: &[Choice], walk: Walk) -> Result<DrawThree, SolveError> {
         let (place, h) = (&walk.place, walk.place.hand.clone());
-        let first = h
-            .actor()
-            .filter(|_| h.street() == Street::Draw3 && players(&h).len() == 2);
-        let first = first.ok_or(SolveError::NotADecision)?;
-        let other = (0..h.n()).find(|&s| s != first && !h.folded(s));
-        let seats = [first, other.ok_or(SolveError::NotADecision)?];
-        let of = &place.buckets.labels.of;
-        let mut held = vec![0.0; place.buckets.len()];
-        of.iter().for_each(|&bucket| held[bucket as usize] += 1.0);
+        let two = h.street() == Street::Draw3 && place.live().len() == 2;
+        let seats = h.facing().filter(|_| two);
+        let seats = seats.ok_or(SolveError::NotADecision)?;
+        let labels = &place.buckets.labels;
+        let (of, held) = (&labels.of, labels.hands());
         // A bucket's share is split evenly among its hands.
         let reach = seats.map(|s| {
             let range = &place.ranges[s];
@@ -130,7 +126,7 @@ impl DrawThree {
         let spot = LastRoundSpot {
             pot: h.pot() as f64,
             bet: spec.setup.stakes.big_bet() as f64,
-            stack0: h.stacks()[first] as f64,
+            stack0: h.stacks()[seats[0]] as f64,
             stack1: h.stacks()[seats[1]] as f64,
             cap: Some(spec.max_bets),
         };
@@ -169,14 +165,11 @@ impl DrawThree {
             node = self.solved.follow(&path)?;
             h = after;
         }
-        let reached = match self.at(node) {
-            Some((player, choices, rows)) => {
-                let rows = by_live_cards(&ranges[player], &rows);
-                Reached::Decision(Spot::at(&h, choices, 0.0, rows)?)
-            }
-            None => Reached::over(&h),
-        };
-        Ok(Line { steps, reached })
+        let at = self.at(node).map(|(player, choices, rows)| {
+            let rows = by_live_cards(&ranges[player], &rows);
+            (choices, 0.0, rows)
+        });
+        Line::to(&h, steps, at)
     }
 
     /// Who decides at `node`, between what, and how often every hand takes each.
@@ -225,6 +218,7 @@ fn by_live_cards(range: &[f64], rows: &[Vec<f32>]) -> Vec<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::solve::spot::Reached;
     use crate::solve::table::{TableSpec, TableTrainer};
     use BetAction::*;
     use Choice::{Bet as B, Draw as D};
@@ -278,7 +272,10 @@ mod tests {
         // What each range does most, so that training has been there.
         let mut line = Vec::new();
         while s.until(&line, Street::Draw3).is_none() {
-            let x = s.spot(&line).unwrap_or_else(|e| panic!("{line:?}: {e}"));
+            let x = s
+                .line(&line)
+                .and_then(Line::spot)
+                .unwrap_or_else(|e| panic!("{line:?}: {e}"));
             let often = |i: usize| x.rows.iter().map(|r| r.weight * r.chances[i]).sum::<f64>();
             let stays = (0..x.choices.len()).filter(|&i| x.choices[i] != B(Fold));
             let most = stays.max_by(|&i, &j| often(i).total_cmp(&often(j)));

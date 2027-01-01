@@ -108,11 +108,10 @@ pub fn question(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Questi
     };
     play_on(strategy, &mut place, rng);
     let hand = &place.hand;
-    let Some(first) = hand.actor().filter(|_| hand.street() == Street::Draw2) else {
+    if hand.actor().is_none() || hand.street() != Street::Draw2 {
         return Ok(None);
-    };
-    let other = (0..hand.n()).find(|&s| s != first && !hand.folded(s));
-    let seats = [first, other.ok_or(SolveError::NotADecision)?];
+    }
+    let seats = hand.facing().ok_or(SolveError::NotADecision)?;
     // The table of who meets whom is a close fit, and fails against a range of hardly more than one bucket.
     let met = [1, 0].map(|p: usize| place.buckets.clear(&place.ranges[seats[p]]));
     let enough = met.iter().flatten().all(|&m| m >= LEAST_MET);

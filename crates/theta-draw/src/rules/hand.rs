@@ -3,7 +3,6 @@
 use super::deck::Deck;
 use super::RuleError;
 use crate::{MAX_PLAYERS, MIN_PLAYERS};
-use std::fmt;
 use theta_cards::badugi::evaluate;
 use theta_cards::cards::Card;
 
@@ -59,23 +58,19 @@ impl Phase {
     }
 }
 
-impl fmt::Display for Street {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.word())
-    }
+/// Types that are shown by their `word`.
+#[macro_export]
+macro_rules! shown_by_word {
+    ($($of:ty),+) => {$(
+        impl std::fmt::Display for $of {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.word())
+            }
+        }
+    )+};
 }
 
-impl fmt::Display for Phase {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.word())
-    }
-}
-
-impl fmt::Display for BetAction {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.word())
-    }
-}
+shown_by_word!(Street, Phase, BetAction);
 
 /// What the hand is waiting for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -701,8 +696,7 @@ impl Hand {
     }
 
     fn showdown(&mut self) {
-        let pots = side_pots(&self.contrib, &self.folded);
-        for (amount, eligible) in pots {
+        for (amount, eligible) in self.side_pots() {
             if eligible.is_empty() || amount == 0 {
                 continue;
             }
@@ -739,13 +733,25 @@ impl Hand {
         self.phase = Phase::Showdown;
     }
 
+    /// The pots, the main pot first: the chips of each, and the seats that can win it.
+    pub(crate) fn side_pots(&self) -> Vec<(u32, Vec<usize>)> {
+        side_pots(&self.contrib, &self.folded)
+    }
+
+    /// The player to act and the next seat still in, who is its opponent when two are left.
+    pub(crate) fn facing(&self) -> Option<[usize; 2]> {
+        let first = self.actor()?;
+        let other = (0..self.n).find(|&s| s != first && !self.folded(s))?;
+        Some([first, other])
+    }
+
     /// Rank name of a seat's current hand.
     pub fn hand_name(&self, seat: usize) -> String {
         evaluate(self.hole[seat]).name()
     }
 }
 
-pub(crate) fn side_pots(contrib: &[u32], folded: &[bool]) -> Vec<(u32, Vec<usize>)> {
+fn side_pots(contrib: &[u32], folded: &[bool]) -> Vec<(u32, Vec<usize>)> {
     let mut levels: Vec<u32> = contrib.iter().copied().filter(|&c| c > 0).collect();
     levels.sort_unstable();
     levels.dedup();
