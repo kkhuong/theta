@@ -33,7 +33,7 @@ import { moreFrom } from './preflopsettings.js';
 import { preflopAdvanced } from './preflopadvanced.js';
 import { pickStructure, loadStructureFile, saveStructureAs } from './structpick.js';
 import { quickForm, quickSpot } from './tourneyform.js';
-import { contextOfForm as quickContext, defaultQuick, formFromSpotFile, sbFieldState } from './tourney.js';
+import { contextOfForm as quickContext, defaultQuick, formFromSpotFile, resizeTable, sbFieldState } from './tourney.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite'], ['continuation', 'Continuation']];
 const MODEL_TOPIC = { chip: 'chipev', icm: 'icm', fgs: 'fgs', satellite: 'satellite' };
@@ -255,10 +255,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
 
   function playersSelect(form, fill, label) {
     return select(Array.from({ length: MAX_PLAYERS - 1 }, (_, k) => [k + 2, `${k + 2} players`]), form.players, (v) => {
-      const n = Number(v);
-      form.stacks = Array.from({ length: n }, (_, i) => form.stacks[i] ?? fill);
-      if (Array.isArray(form.bounties) && form.bounties.length) form.bounties = Array.from({ length: n }, (_, i) => form.bounties[i] ?? form.bounties[0] ?? 0);
-      form.players = n;
+      form.stacks = resizeTable(form.stacks, Number(v), fill);
+      if (Array.isArray(form.bounties) && form.bounties.length) form.bounties = resizeTable(form.bounties, Number(v), 0);
+      form.players = form.stacks.length;
       edited(form);
     }, { label });
   }
