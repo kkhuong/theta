@@ -37,17 +37,6 @@ fn attached(h: &mut DefaultHasher, a: &ActionNode) {
     }
 }
 
-fn walk(h: &mut DefaultHasher, n: &Node) {
-    match n {
-        Node::Action(a) => {
-            attached(h, a);
-            a.children.iter().for_each(|c| walk(h, c));
-        }
-        Node::Chance(c) => c.built_children().iter().for_each(|c| walk(h, c)),
-        _ => {}
-    }
-}
-
 impl Game {
     fn hash_problem(&self, h: &mut DefaultHasher) {
         let Game {
@@ -74,7 +63,7 @@ impl Game {
         payoff.as_ref().map(|p| std::sync::Arc::as_ptr(p) as usize).hash(h);
         format!("{:?}", kernel.opts).hash(h);
         trust.as_ref().and_then(|_| self.trust()).map(|(hero, p)| (hero, p.to_bits())).hash(h);
-        walk(h, root);
+        root.each_decision(&mut |a| attached(h, a));
     }
 
     /// The whole problem: tree, menus, ranges, payoffs, rake, bunching, trust, solver options and everything attached

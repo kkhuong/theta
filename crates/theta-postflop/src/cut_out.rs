@@ -267,18 +267,8 @@ impl Game {
 
     /// The numbers from the decision at `path` ([`Self::own_path`]) on as they are now, to go back to ([`Self::go_back`]).
     pub fn numbers_from(&self, path: &str) -> Result<Numbers, String> {
-        fn take(n: &Node, out: &mut Vec<(Vec<f32>, Vec<f32>, Option<Packed>)>) {
-            match n {
-                Node::Action(a) => {
-                    out.push((a.regrets.to_vec(), a.strat_sum.to_vec(), a.packed.as_deref().cloned()));
-                    a.children.iter().for_each(|c| take(c, out));
-                }
-                Node::Chance(c) => c.built_children().iter().for_each(|c| take(c, out)),
-                _ => {}
-            }
-        }
         let mut rows = vec![];
-        take(self.walk_path(path)?.node, &mut rows);
+        self.walk_path(path)?.node.each_decision(&mut |a| rows.push((a.regrets.to_vec(), a.strat_sum.to_vec(), a.packed.as_deref().cloned())));
         Ok(Numbers { rows })
     }
 

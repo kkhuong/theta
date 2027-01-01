@@ -1713,6 +1713,18 @@ pub enum Node {
 }
 
 impl Node {
+    /// Calls `f` on every decision from here on, each before those after it. A shared river deal shows the cards that are built.
+    pub fn each_decision(&self, f: &mut impl FnMut(&ActionNode)) {
+        match self {
+            Node::Action(a) => {
+                f(a);
+                a.children.iter().for_each(|c| c.each_decision(f));
+            }
+            Node::Chance(c) => c.built_children().iter().for_each(|c| c.each_decision(f)),
+            _ => {}
+        }
+    }
+
     pub fn count(&self) -> (usize, usize) {
         // (nodes, strategy entries)
         match self {
