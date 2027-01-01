@@ -264,7 +264,11 @@ impl Terminal<'_> {
     /// The opponents who did not fold.
     pub(super) fn in_hand(&self) -> Set {
         let opponents = self.opponents();
-        opponents.iter().enumerate().map(|(i, &p)| usize::from(!self.folded[p]) << i).sum()
+        opponents
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| usize::from(!self.folded[p]) << i)
+            .sum()
     }
 
     /// By hand of the traverser: the value, and the weight of the deals beside it. Gives the weight of the triples of hands that the count started from,

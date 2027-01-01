@@ -1,45 +1,65 @@
 # Three players: ends of a hand counted by the weights of pairs (2027-01-01)
 
-The method: `docs/reference/multiway.md`, "Three players, many hands" (`showdown/pairs.rs`). Intel Xeon at 2.1 GHz, 4 threads, both builds for that processor, nothing else
+The method: `docs/reference/multiway.md`, "Three players, many hands" (`showdown/three_way.rs`). Intel Xeon at 2.1 GHz, 4 cores, every build for that processor, nothing else
 running; the machine's speed still moves by 10 to 20 % between runs, so only the larger differences mean something.
 
 ## Whole solves
 
-Chips, 30 in the pot, 60 / 15 / 35 behind, bet 50 % or all-in and one all-in raise; on a flop only all-in afterwards. Board Qh9c5d(2s)(7h). Rows: `rows.jsonl`; medians of 5, flops one run.
+Chips, 30 in the pot, 60 / 15 / 35 behind, bet 50 % or all-in and one all-in raise; on a flop only all-in afterwards. Board Qh9c5d(2s)(7h). Milliseconds for a round, 4 threads; in brackets
+seconds until nobody can gain 0.3 % of the pot. Rows: `rows.jsonl`; medians of 3, the wide flop one run. "Main" is `c937b0ece`: main of that day with the first four-player branch, which is the same for three players;
+"without" and "with" are this branch, which has the walk of `theta-multiway-walk-0101` too; GTOpen is 1.133.1 (`9d951ccdb`).
 
-| Spot | Hands each | A round before | After | To 0.3 % of the pot, before | After |
+| Spot | Hands each | GTOpen | Main | Without pairs | With pairs |
 |---|---|---|---|---|---|
-| River | 28 to 44 | 0.14 ms | 0.14 ms | 0.008 s | 0.008 s |
-| River | 124 to 172 | 0.75 ms | 0.65 ms | 0.040 s | 0.040 s |
-| River | 309 to 434 | 1.59 ms | 1.22 ms | 0.085 s | 0.074 s |
-| Turn | 31 to 44 | 4.3 ms | 4.4 ms | 0.41 s | 0.39 s |
-| Turn | 127 to 176 | 22.0 ms | 19.6 ms | 1.46 s | 1.37 s |
-| Turn | 319 to 448 | 69 ms | 52 ms | 4.1 s | 3.0 s |
-| Flop | 31 to 44 | 213 ms | 187 ms | | |
-| Flop | 127 to 180 | 1,572 ms | 1,549 ms | | |
+| River | 6 to 9 | 0.04 | 0.09 | 0.10 | 0.10 |
+| River | 28 to 44 | 0.06 (0.006) | 0.07 (0.008) | 0.08 (0.009) | 0.07 (0.009) |
+| River | 124 to 172 | 0.18 (0.022) | 0.47 (0.035) | 0.46 (0.034) | 0.40 (0.033) |
+| River | 309 to 434 | 0.50 (0.045) | 1.30 (0.088) | 1.24 (0.069) | 0.72 (0.059) |
+| Turn | 6 to 9 | 1.3 | 1.9 | 1.4 | 1.4 |
+| Turn | 31 to 44 | 3.4 (0.38) | 3.4 (0.38) | 2.8 (0.32) | 2.8 (0.33) |
+| Turn | 127 to 176 | 12.8 (0.74) | 20.5 (1.40) | 19.4 (1.23) | 17.0 (1.15) |
+| Turn | 319 to 448 | 27.9 (1.59) | 68.5 (3.91) | 62.8 (3.62) | 44.3 (2.64) |
+| Flop | 31 to 44 | 110 | 188 | 107 | 107 |
+| Flop | 127 to 180 | 463 | 1,660 | 1,006 | 887 |
 
-On a flop about a third of the ends are all-ins before the river. They are still priced one by one in the walk from node to node, which does not come by here; why the
-other ends gain so little there was not looked into. With branch `theta-multiway-walk-0101`, which
-sends them through the phases, the two together took the widest turn to 45 to 48 ms, the wide turn to 18, the flops to about 120 and 1,015 ms (a trial merge).
+With short ranges nothing goes by pairs, and the times with and without are level.
+
+## Where the time of a round goes
+
+The wide flop and the widest turn, 16 rounds on one thread. An end is one player's value for all his hands at one end of the hand.
+
+| | Flop, 127 to 180 hands | Turn, 319 to 448 |
+|---|---|---|
+| All-ins before the river: on the flop | 10 % | |
+| on the turn | 32 % | 23 % |
+| Ends after bets on the river | 46 % | 66 % |
+| Everything that is no showdown | 11 % | 10 % |
+| By kind: three in / one folded / one number | 53 / 29 / 7 % | 43 / 32 / 14 % |
+| Ends a round, Theta and GTOpen | 390,000 and 438,000 | 8,800 and 8,300 |
+| Millionths of a second an end | 6.0 and 3.7 | 16 and 8.7 |
+
+Both programs price about the same number of ends. GTOpen's cost less each: the gap that is left is in the showdown itself.
 
 ## One end of a hand
 
-Microseconds, one thread, x86-64-v3, half of the opponents' hands there / nine in ten. A sweep of `lanes.rs` takes the whole time even if only some of its four places are filled.
+Millionths of a second, one thread, x86-64-v3, every end alone. The opponents' hands that are there: half, and nine in ten.
 
-| Hands each | By pairs (f32), three in | A sweep for four, three in | By pairs, one folded | A sweep for four, one folded |
-|---|---|---|---|---|
-| about 40 | 1.5 / 1.9 | 5 / 5 | 1.4 / 1.5 | 1.4 / 1.6 |
-| about 150 | 7 / 10 | 27 / 28 | 4.6 / 6.0 | 9 / 9 |
-| 370 to 400 | 17 / 24 | 125 / 130 | 11 / 16 | 40 / 44 |
+| Hands each | By pairs, three in | By four players' table, three in | By touching hands, three in | By pairs, one folded | By four players' table | By touching hands |
+|---|---|---|---|---|---|---|
+| 40 (nine in ten) | 3.4 | 3.7 | 5.4 | 2.5 | 3.0 | 1.6 |
+| 150 | 8.8 / 11.9 | 10.1 / 14.1 | 17.1 / 23.7 | 6.0 / 7.8 | 8.2 / 11.4 | 7.0 / 9.9 |
+| 400 | 21.9 / 31.2 | 28.4 / 46.8 | 64.0 / 85.8 | 15.3 / 19.7 | 23.6 / 43.9 | 31.4 / 55.3 |
 
-(The sweeps were timed on other random ranges of the same size.) Why it pays: on turns a sweep held 3.1 ends with three in and 2.2 with one folded, of four.
-
-What made the difference while writing it: rows aligned to a cache line and all tables in one block (1.5 and 1.3 times), f32 in place of f64 (1.3), a list of live hands without a branch. Tried
-without gain: four of the traverser's hands read at once, his hands read in runs where no opponent ties.
+- **The four players' table** is `pairs.rs` in the same sweep: the same sums in f64, from lists of each card's hands. It would save a table, and lose half of the gain with wide ranges.
+- **The same table in f64** took 1.2 to 1.7 times as long as in f32. So what is measured stays with the kernels before, and there is no table for it.
+- **When.** A sweep of `lanes.rs` counts up to four ends by touching hands in hardly more time than one. On turns a sweep held 3.1 ends with three in and 2.2 with one folded. `ends_by_pairs` has the limits.
+- Rows aligned to a cache line and all tables in one block made it 1.5 and 1.3 times as quick. Tried without gain: the traverser's hands read four at once, or in runs where no opponent ties.
 
 ## The same answers
 
-- Every value against the kernels before, on 120 random rivers: in f64 but for the last digit, in f32 within 2e-7 of the scale, blocked hands exactly 0 (`pairs::tests`).
+- Every value against the kernels before, on 120 random rivers: within 2e-7 of the scale, blocked hands exactly 0 (`three_way::tests`).
 - **f32 does not limit a solve.** Rounds until nobody can gain 0.1 / 0.02 / 0.005 % of the pot, before and after: four rivers of 309 to 434 hands the same to the round, four turns of 127
-  to 176 within 10 (one within 30 of 480). The check itself is in f64.
-- No recorded answer moved.
+  to 176 within 10 (one within 30 of 480).
+- EVs and gains are measured by the kernels before.
+
+*Why code was taken.* GTOpen's table is small, does one thing, and a version of our own would be the same table again. It is rewritten to Theta's names and sweep; credit in the file and in `NOTICE`.
