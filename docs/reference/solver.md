@@ -1512,18 +1512,6 @@ cards of its own from the call's `seed`.
 rarest. It is off by default. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
 regrets of the whole hand takes it back.
 
-**Ranges that seldom fit together** (`crates/theta-preflop/src/mc/tightest.rs`). A deal below a decision draws every hand from its range
-and starts over when two share a card. With several ranges of nearly only aces that is thousands of draws a deal, and a few such
-spots took half the time of a pass. Where fewer than one draw in four hundred fits, `rare_spots` deals another way: the tightest
-range first, each other one only from hands that still fit, each hand taken more often the more it leaves of the tight ranges to come. The
-deal then counts
-
-$$w = \prod_i \frac{p_i(h_i)}{q_i(h_i)}$$
-
-with $p_i$ the range's weight of the hand and $q_i$ the chance it was drawn with, so the answer is the same on average. The tests
-compare it with every deal there is, check that the walk counts a deal by its weight, and compare a decision's answer with the other
-way's. `solve_branch` and HRC mode deal as before.
-
 ## Preflop: memory before a build
 
 `preflop_memory` (prices in `crates/theta-preflop/src/memory.rs`, the operation in `crates/theta-api/src/nash/preview.rs`) answers before anything is built: the RAM the game needs

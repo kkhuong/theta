@@ -102,7 +102,6 @@ mod ranges;
 pub mod rarespots;
 mod runouts;
 mod saved;
-mod tightest;
 mod view;
 
 pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch};
@@ -1469,8 +1468,6 @@ struct Worker {
     runouts: Option<Box<runouts::Runouts>>,
     /// The last deal of [`McSolver::iterate`], whose vectors the next one reuses.
     spare: Option<Deal>,
-    /// What the deal counts in the walk for one player below a decision ([`tightest`]); 1 for every other deal.
-    weight: f64,
 }
 
 pub struct McSolver {
@@ -1756,7 +1753,7 @@ impl McSolver {
     pub fn run(&mut self, iterations: u64) {
         let n = self.setup.players();
         self.prepare_runouts();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None, weight: 1.0 };
+        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
         worker.runouts = self.runouts_for(&worker.rng);
         let mut sums = vec![0.0; n];
         {
@@ -1866,7 +1863,7 @@ impl McSolver {
                     scope.spawn(move || {
                         let rng = Rng::for_worker(seed, t);
                         let runouts = this.runouts_for(&rng);
-                        let mut worker = Worker { rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None, weight: 1.0 };
+                        let mut worker = Worker { rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None };
                         let mut sums = vec![0.0; n];
                         loop {
                             let start = next.fetch_add(batch, Ordering::Relaxed);
@@ -2093,8 +2090,7 @@ impl McSolver {
                     let reach = if a == sampled { reach } else { 0.0 };
                     worker.buffer[at + n + a] = self.walk_one(worker, deal, d.children[a], player, own_decisions, reach, below);
                 }
-                let weight = worker.weight;
-                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, weight, reach * weight, worker.shared);
+                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
                 return worker.buffer[at + n + sampled];
             }
         }

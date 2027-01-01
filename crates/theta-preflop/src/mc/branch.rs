@@ -11,7 +11,6 @@
 //!   node deals from.
 
 use super::ranges::GuideTable;
-use super::tightest::TightestFirst;
 use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
 use crate::betting::{Action, ActionKind, Compat, Position};
 use crate::cards::CardSet;
@@ -30,13 +29,11 @@ pub struct Branch {
     /// For every player, the weight of each hand class at the node.
     pub ranges: Vec<Vec<f64>>,
     /// `None` for a player whose range is all hands with equal weight.
-    pub(super) samplers: Vec<Option<GuideTable>>,
+    samplers: Vec<Option<GuideTable>>,
     /// The hand's mode, for the draws ([`GuideTable::sample`]).
-    pub(super) compat: Compat,
+    compat: Compat,
     /// Asked while a deal is looked for, see [`Self::stop_when`].
     stop: Option<Stop>,
-    /// For the walks of each player, where the others' hands seldom fit together and the deals are weighted ([`McSolver::deal_tightest_first`]).
-    pub(super) tightest: Vec<Option<TightestFirst>>,
 }
 
 /// Whether the work is to stop: a caller's cancel flag.
@@ -329,12 +326,12 @@ impl McSolver {
                 Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
             });
         }
-        Ok(Branch { node, actors, ranges, samplers, compat: self.setup.compat, stop: None, tightest: (0..n).map(|_| None).collect() })
+        Ok(Branch { node, actors, ranges, samplers, compat: self.setup.compat, stop: None })
     }
 
     /// One attempt to draw the hands of the players with a sampler who are
     /// `dealt` (`lw.a(int[], long, int)`, whose number is the one left out).
-    pub(super) fn try_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], dealt: impl Fn(usize) -> bool, dead: CardSet) -> Option<CardSet> {
+    fn try_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], dealt: impl Fn(usize) -> bool, dead: CardSet) -> Option<CardSet> {
         let cards = &combos().cards;
         let mut used = dead;
         for (player, sampler) in branch.samplers.iter().enumerate() {
@@ -357,16 +354,11 @@ impl McSolver {
     /// Everything that deals below a decision before the flop deals here (`solve_branch`, `line_stats`,
     /// `hand_histories`), after [`Branch::check_fits`]. The search ends when the branch's [`Stop`] says so.
     pub(super) fn deal_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, dead: CardSet) -> Result<CardSet, NoDeal> {
-        let used = Self::until_it_fits(branch, || Self::try_branch_hands(branch, rng, hands, |p| Some(p) != skip, dead))?;
-        Ok(Self::any_two_cards(branch, rng, hands, skip, used))
-    }
-
-    /// What the first try gives that gives something. The search ends when the branch's [`Stop`] says so.
-    fn until_it_fits<T>(branch: &Branch, mut deal: impl FnMut() -> Option<T>) -> Result<T, NoDeal> {
+        let cards = &combos().cards;
         let mut tries = 0u64;
-        loop {
-            if let Some(dealt) = deal() {
-                return Ok(dealt);
+        let mut used = loop {
+            if let Some(used) = Self::try_branch_hands(branch, rng, hands, |p| Some(p) != skip, dead) {
+                break used;
             }
             tries += 1;
             if tries % 256 == 0 {
@@ -377,12 +369,7 @@ impl McSolver {
                     return Err(NoDeal::NeverFits);
                 }
             }
-        }
-    }
-
-    /// Any two cards not in `used` for `skip` and for the players without a sampler; all the cards dealt then.
-    fn any_two_cards(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, mut used: CardSet) -> CardSet {
-        let cards = &combos().cards;
+        };
         for (player, sampler) in branch.samplers.iter().enumerate() {
             if sampler.is_none() || Some(player) == skip {
                 hands[player] = loop {
@@ -394,7 +381,7 @@ impl McSolver {
                 used |= cards[hands[player]];
             }
         }
-        used
+        Ok(used)
     }
 
     fn branch_deal(worker: &Worker, boards: [CardSet; 4]) -> Deal {
@@ -405,7 +392,7 @@ impl McSolver {
 
     /// One iteration of `mn`'s loop in mode 1 or 2.
     fn iterate_branch(&self, branch: &Branch, worker: &mut Worker) -> Result<(), NoDeal> {
-        if !branch.per_player() && branch.tightest.iter().all(Option::is_none) {
+        if !branch.per_player() {
             let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, None, 0)?;
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
@@ -414,17 +401,7 @@ impl McSolver {
         }
         let class = &combos().class;
         for &player in &branch.actors {
-            let used = match &branch.tightest[player] {
-                None => {
-                    worker.weight = 1.0;
-                    Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, Some(player), 0)?
-                }
-                Some(dealer) => {
-                    let (used, weight) = Self::until_it_fits(branch, || dealer.deal(&mut worker.rng, &mut worker.hands))?;
-                    worker.weight = weight;
-                    Self::any_two_cards(branch, &mut worker.rng, &mut worker.hands, Some(player), used)
-                }
-            };
+            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, Some(player), 0)?;
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
             let reach = branch.ranges[player][class[worker.hands[player]] as usize];
@@ -478,8 +455,7 @@ impl McSolver {
                 self.walk_one(worker, deal, d.children[a], player, 0, 0.0, below)
             };
         }
-        let weight = worker.weight;
-        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, weight, reach * weight, worker.shared);
+        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
         worker.buffer[at + n + sampled]
     }
 
@@ -490,7 +466,7 @@ impl McSolver {
     /// `iterations` when it was stopped ([`Branch::stop_when`]).
     pub fn run_branch(&mut self, branch: &Branch, iterations: u64) -> Result<u64, String> {
         let n = self.setup.players();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None, weight: 1.0 };
+        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
         let done = self.iterate_branch_times(branch, &mut worker, iterations);
         self.rng = worker.rng;
         done
@@ -519,7 +495,7 @@ impl McSolver {
             let workers: Vec<_> = (0..threads)
                 .map(|t| scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
-                    let mut worker = Worker { rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None, weight: 1.0 };
+                    let mut worker = Worker { rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
                     this.iterate_branch_times(branch, &mut worker, share)
                 }))
                 .collect();
