@@ -83,6 +83,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`spot_fingerprint`](#spot_fingerprint) | The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
 | [`postflop_turn_cards`](#postflop_turn_cards) | A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card. |
+| [`postflop_river_cards`](#postflop_river_cards) | The same for the river: every river card after a line of a solved flop or turn spot, in the groups of postflop_turn_cards (against all four cards before it), with the decision that follows. |
 | [`tune`](#tune) | Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per postflop tree class) and save the fastest values that give the same answers to the tuning file, which every later call uses when a setting is not given or is auto (an explicit argument or environment variable wins). |
 | [`postflop_exploit`](#postflop_exploit) | Exploit view of a solved 2-way postflop spot (theta's kernel): at a decision, each hand's best response to the opponent's current strategy (with his node locks), without solving again. |
 | [`postflop_trust`](#postflop_trust) | "Trust the read" (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007) on a solved 2-way postflop spot: the villain's node locks are the read; the hero solves against a villain who plays the read with probability trust (0 to 1) and adapts freely otherwise. 1 is the maximal exploit, 0 the equilibrium. |
@@ -2439,7 +2440,21 @@ A turn decision read by what the turn card did to the flop (GTOpen's Turn cards 
 | `handle` | string |  |  | A flop spot solved by postflop_solve (or loaded). |
 | `file` | string |  |  | Instead of handle: a saved .theta file. |
 | `line` | string | yes |  | The flop actions up to the turn card, as postflop_node's line ("check, check", "bet 33, call") or a Pio path ("r:0:c:c"). |
-| `after` | string |  | `""` | Turn actions after the card ("": the first turn decision; "bet 75": the reply to that bet; with a Pio path, Pio tokens: "b56", "b56:c"). |
+| `after` | string |  | `""` | The turn's actions after the card ("": its first decision; "bet 75": the reply to that bet; with a Pio path, Pio tokens: "b56"). |
+
+
+## postflop_river_cards
+
+The same for the river: every river card after a line of a solved flop or turn spot, in the groups of postflop_turn_cards (against all four cards before it), with the decision that follows. Each card's ev_weight is how often it comes with these two ranges: no card is held twice.
+
+`theta --json call postflop_river_cards '{..}'` · `POST /api/postflop_river_cards` · MCP tool `postflop_river_cards`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string |  |  | A flop or turn spot solved by postflop_solve (or loaded). |
+| `file` | string |  |  | Instead of handle: a saved .theta file. |
+| `line` | string | yes |  | The actions, and the turn card, up to the river card, as postflop_node's line ("check, check, 4h, bet 75, call") or a Pio path ("r:0:c:c:4h:b75:c"). |
+| `after` | string |  | `""` | The river's actions after the card ("": its first decision; "bet 75": the reply to that bet; with a Pio path, Pio tokens: "b56"). |
 
 
 ## tune

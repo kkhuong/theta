@@ -944,6 +944,11 @@
           },
           "allocated_bytes": 297912
         },
+        "icm_units": {
+          "chips_in_play": 60.0,
+          "prizes_left": 100.0,
+          "cste_bb_per_ev": 0.6
+        },
         "leaf_net": "tournament",
         "warnings": [
           {
@@ -2160,6 +2165,11 @@
             "size": "170 MB"
           },
           "allocated_bytes": 297912
+        },
+        "icm_units": {
+          "chips_in_play": 60.0,
+          "prizes_left": 100.0,
+          "cste_bb_per_ev": 0.6
         },
         "leaf_net": "tournament",
         "warnings": [

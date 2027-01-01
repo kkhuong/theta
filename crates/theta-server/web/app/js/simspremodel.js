@@ -4,8 +4,6 @@
 // imports only simsmodel.js, so tests run it in plain node (crates/theta-server/tests/sims_preflop.rs).
 //
 //   preflopLabel({ kind, amount })          "Raise 2.3bb", "All-in 40bb", "Call 2.3bb", "Check", "Fold"
-//   evScale(stacksBb, startEquity)          bb per unit of the solve's EVs: chip EV 1; ICM: CSTE, the equity scaled to
-//                                           the table's chips (the stacks' sum ÷ the equities' sum)
 //   preflopNode(d)                          the node (decision): actor by position, pot, stacks behind, ordered
 //                                           actions, 169 cells (strategy, EV in bb, EQ), values
 //   preflopEnd(d)                           the node after the last action (type terminal): who wins, a showdown,
@@ -24,7 +22,7 @@ import { bb, orderActions } from './simsmodel.js';
 /**
  * What a preflop decision is drawn from.
  * @typedef {{ path: string, seats: string[], actor: number, names?: string[] | null, bb?: number, state: TableState, acts: PreflopAct[], reach?: number[] | null, eq?: Num[] | null, eqr?: Num[] | null,
- *   scale?: number, locked?: unknown, reachedText?: string }} PreflopInput
+ *   icmUnits?: { chips_in_play: number, prizes_left: number, cste_bb_per_ev: number } | null, locked?: unknown, reachedText?: string }} PreflopInput
  * @typedef {ReturnType<typeof preflopNode> | ReturnType<typeof preflopEnd>} PreflopNode
  */
 /** A seat's weights by class. @typedef {ArrayLike<number>} Weights */
@@ -49,22 +47,13 @@ export function preflopLabel({ kind, amount }) {
   return `Raise ${bb(amount)}`;
 }
 
-/** bb per unit of the EVs: Σ stacks (bb) ÷ Σ the players' equity before the hand, in the solve's unit. Chip EV in bb
- * gives 1; an ICM solve in $ or in % gives CSTE (chip-scaled tournament equity, GTO Wizard's ICM EV in bb).
- *  @param {number[] | null | undefined} stacksBb @param {Num[] | null | undefined} startEquity */
-export function evScale(stacksBb, startEquity) {
-  const chips = (stacksBb || []).reduce((a, b) => a + b, 0);
-  const eq = (startEquity || []).map((x) => (x != null && Number.isFinite(x) ? x : 0)).reduce((a, b) => a + b, 0);
-  return chips > 0 && eq > 0 ? chips / eq : 1;
-}
-
 /**
  * A preflop decision as the Sims screen's node.
  * d: { path, seats: [pos], actor (seat index), names: [name] (optional), bb: chips in a big blind,
  *      state: the table at the decision, in chips (detail "table" of nash),
  *      acts: [{ token, kind: allin|raise|call|check|fold, amount (bb, raise-to), frequency, strategy[169] (server
  *              order), ev[169] (the solve's unit) }],
- *      reach[169], eq[169] | null, eqr[169] | null, scale (bb per EV unit), locked, reachedText }
+ *      reach[169], eq[169] | null, eqr[169] | null, icmUnits (nash's `icm_units`: the EVs in bb as CSTE; without it they are in bb already), locked, reachedText }
  * @param {PreflopInput} d
  */
 export function preflopNode(d) {
@@ -77,7 +66,7 @@ export function preflopNode(d) {
   pos.forEach((p, i) => { behind[p] = st.stacks[i] / chip; });
   const toCall = (st.to_call || 0) / chip;
   const live = pos.map((_, k) => (actor + k) % pos.length).filter((i) => !st.folded[i]);
-  const scale = d.scale ?? 1;
+  const scale = d.icmUnits?.cste_bb_per_ev ?? 1;
   const actions = orderActions(d.acts.map((a) => ({
     kind: a.kind, size: a.kind === 'allin' ? 1e9 : a.amount ?? 0, token: a.token,
     label: preflopLabel(a), short: preflopLabel(a).replace(/ .*/, ''), freq: a.frequency ?? 0,
@@ -101,7 +90,7 @@ export function preflopNode(d) {
     pot: st.pot / chip, potStart: st.pot / chip, toCall, behind,
     stacks: live.map((i) => [pos[i], st.stacks[i] / chip]), spr: null,
     actions, cells, hands: [], values: {}, combos,
-    locked: !!d.locked, reachedText: d.reachedText || '',
+    icmUnits: d.icmUnits ?? null, locked: !!d.locked, reachedText: d.reachedText || '',
     // The players still to act after this decision (the dashed cards of the strip).
     pending: st.still_to_act.map((i) => pos[i]),
     seats: pos, state: st,

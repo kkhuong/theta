@@ -721,6 +721,11 @@
           "decisions": 7,
           "missing": []
         },
+        "icm_units": {
+          "chips_in_play": 32.0,
+          "prizes_left": 100.0,
+          "cste_bb_per_ev": 0.32
+        },
         "unit": {
           "kind": "table_equity",
           "symbol": "%",

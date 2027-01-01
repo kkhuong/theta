@@ -1302,6 +1302,11 @@ next unit of HRC's tooltips) and `stack_info` (per seat `chips`, `blinds`, `adj_
 `m_factor`: the tooltip of the stack column). For a loaded hand the table equity is that of the
 file's `eqpre`, as in HRC.
 
+**`icm_units`** (`nash`, `load`; every model with a payout ladder): what writes the answer's EVs as chip-scaled tournament equity (CSTE), by the
+definition `postflop_node` uses: `chips_in_play` (this table's and the other tables'), `prizes_left` (places 1 to the players left, without
+bounties) and `cste_bb_per_ev`: an EV of the answer, in its unit, times this is big blinds. The EVs of a bounty tournament hold the bounties. None
+for a satellite with a target stack.
+
 **`steps`** (`nash`, `load`): what is done to a hand after its first run, in order. The
 operations keep no hand between calls, so a session is replayed; the enumerated engine and a
 seeded Monte Carlo run on one thread repeat exactly.

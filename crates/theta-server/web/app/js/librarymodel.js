@@ -159,7 +159,7 @@ export function refNode(answer, { players, line }) {
   return {
     path: line, seats, actor: node.seat, bb: 1, acts,
     state: st,
-    reach: node.reach ? toServer(node.reach) : null, eq: null, eqr: null, scale: 1,
+    reach: node.reach ? toServer(node.reach) : null, eq: null, eqr: null,
   };
 }
 

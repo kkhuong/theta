@@ -140,6 +140,8 @@ pub(crate) struct Detail {
     pub eq: bool,
     pub table: bool,
     pub unit: Option<Unit>,
+    /// Under a payout ladder: what chip-scaled tournament equity is made of.
+    cste: Option<Cste>,
     /// Chip EV: how many of the hand's chips one of the caller's is ([`theta_preflop::grain`]); 1 under every other model.
     grain: theta_preflop::grain::Grain,
 }
@@ -153,6 +155,7 @@ impl Detail {
             eq: list.contains(&DetailArg::Eq),
             table: list.contains(&DetailArg::Table),
             unit: None,
+            cste: None,
             grain: Default::default(),
         }
     }
@@ -190,6 +193,7 @@ impl Detail {
         if matches!(model, EquityModel::ChipEv { .. }) {
             self.grain = setup.grain;
         }
+        self.cste = Cste::of(model, setup)?;
         let Some(display) = display else { return Ok(()) };
         if !["table_equity", "regular_prizes", "base"].contains(&display) {
             return Err("display must be table_equity, regular_prizes or base".into());
@@ -228,10 +232,40 @@ impl Detail {
         if self.table {
             add_tables(setup, value);
         }
+        if let Some(cste) = &self.cste {
+            value["icm_units"] = json!({
+                "chips_in_play": cste.basis.chips_in_play, "prizes_left": cste.basis.prizes_left,
+                "cste_bb_per_ev": cste.basis.chips_per_dollar() / cste.big_blind / self.factor(),
+            });
+        }
         if let Some(unit) = &self.unit {
             value["unit"] = unit_json(unit, self.grain);
             value["stack_info"] = stack_info(setup);
         }
+    }
+}
+
+/// Chip-scaled tournament equity (CSTE) before the flop: prize money written as chips, by the one definition of `theta_preflop::evunits`. The EVs
+/// of a game with bounties hold the bounties; the prizes they are measured against don't, as after the flop.
+#[derive(Clone)]
+struct Cste {
+    basis: theta_preflop::evunits::UnitsBasis,
+    /// In the caller's chips.
+    big_blind: f64,
+}
+
+impl Cste {
+    /// None: a model without a ladder, or one that pays nobody who is left.
+    fn of(model: &EquityModel, setup: &HandSetup) -> Result<Option<Cste>, String> {
+        let at_table = setup.grain.chips(setup.stacks.iter().sum());
+        let Some(parts) = theta_study::equity::chips_and_prizes(model, setup.grain, at_table, setup.players()) else { return Ok(None) };
+        let (chips, prizes) = parts?;
+        if prizes <= 0.0 {
+            return Ok(None);
+        }
+        // (No decision is looked at: no pot, no share of the table's equity.)
+        let basis = theta_preflop::evunits::UnitsBasis::new(chips, prizes, 0.0, 0.0)?;
+        Ok(Some(Cste { basis, big_blind: setup.grain.chips(setup.big_blind) }))
     }
 }
 

@@ -159,7 +159,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   setup, every action most aggressive first with its frequency: All-in 41.25bb, Raise 2.3bb, Call 2.3bb, Fold), the
   players still to act as dashed cards, and the end of the line (HAND OVER: BB wins 2.5bb, an all-in; or FLOP with
   the pot and Study the flop: Postflop with the two ranges). The grid of the player to act (the foundation's views;
-  EV in bb, under ICM CSTE: the solve's equity scaled to the table's chips, Σ stacks ÷ Σ equity before the hand; EQ
+  EV in bb, under ICM CSTE: EV × chips in play ÷ prizes left, the server's factor (`icm_units` of nash); EQ
   where the server has it; theta's preflop EQR only with Settings > Advanced), the head (pot, every stack behind by
   position). Panels: **Hand** (CSTE under ICM), **Table** (each seat: what it did on this line, the blinds posted,
   folded seats greyed, the player to act marked, the stack behind; the pot), **ICM pressure** (ICM solves: risk
@@ -249,7 +249,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Change, the street cards with board and pot, a card per decision: position, stack behind, every action with its
   frequency, bNN / rNN sizes), the grid of the player to act, and the panels Runout hotness (if the street closes
   here: the call, a check behind or both checks; every turn card from postflop_turn_cards on the flop, every river
-  card's first decision on the turn; colour by either player's EV or the first player's bets; a click shows the card,
+  card from postflop_river_cards on the turn; colour by either player's EV or the first player's bets; a click shows the card,
   Go to the turn / river opens it; Full report: the Turn cards dialog), Equity (both players' equity curves from
   postflop_study, hover shows both hands at that percentile; EV, EQ, EQR, combos and the pot), Hand and Insights
   (postflop_why for the class against the check or call, or the fold: value, bluff, denial, called by better, split, costs and the gain
@@ -303,9 +303,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   equilibrium: it does not take the player model, and says so where one is chosen; under a payout model its losses are prize money.
   Patterns… (`patterns.js`, model `patternsmodel.js`, operation postflop_patterns): where each player bets most and least, in
   sentences, and a table by kind of flop; a kind opens its turn cards, a kind of turn card its river cards.
-  Turn report: two
-  postflop_turn_cards reads (after "" and the check); river report: postflop_node at every river card and after its
-  check (six at a time). Reports are not saved to files for now
+  Turn and
+  river report: two reads each of postflop_turn_cards or postflop_river_cards (after "" and the check), every card weighted by how often it
+  comes with these ranges (`ev_weight`). Reports are not saved to files for now
   ([reference/reports-parked.md](reference/reports-parked.md)). The setup's Flop report…
   opens the same page. Phones: the line above the report, one column, 44px controls. CSS: section "Sims reports" of
   `app.css`, classes `sr-*`.

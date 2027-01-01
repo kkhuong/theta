@@ -10,7 +10,7 @@
 //! - **Turn level** (`level: "turn"`, `flop_class`): the class's flops (the heaviest `max_flops`) solved with the
 //!   report's settings through `postflop_solve` (the solve cache keeps their trees), every turn card after `line` read
 //!   (OOP's first turn decision and IP's after OOP checks) and grouped by what the card did
-//!   ([`crate::turn_cards::classify`]: overcard, pairs the top card, pairs a lower card, flush card, straight card,
+//!   ([`crate::street_cards::classify`]: overcard, pairs the top card, pairs a lower card, flush card, straight card,
 //!   blank).
 //! - **River level** (`level: "river"`, `flop_class`, `turn_class`): the same for every river card after the turn
 //!   cards of that class and `turn_line`.
@@ -373,7 +373,7 @@ fn aggregate(points: &[Point], kind_order: &[&str]) -> (ClassRow, Vec<ClassRow>,
                 .iter()
                 .position(|k| k == by)
                 .unwrap_or(kind_order.len()),
-            crate::turn_cards::GROUPS
+            crate::street_cards::GROUPS
                 .iter()
                 .position(|g| g.0 == c)
                 .unwrap_or(0),
@@ -736,7 +736,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         None
     };
     if let Some(t) = &turn_class {
-        if !crate::turn_cards::GROUPS.iter().any(|g| g.0 == t) {
+        if !crate::street_cards::GROUPS.iter().any(|g| g.0 == t) {
             return Err(format!(
                 "turn_class \"{t}\": overcard, pairs_top, pairs_lower, flush, straight or blank"
             ));
@@ -835,7 +835,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
             let of_class: Vec<u8> = turns
                 .iter()
                 .copied()
-                .filter(|&t| crate::turn_cards::classify(&board, t).contains(&tc.as_str()))
+                .filter(|&t| crate::street_cards::classify(&board, t).contains(&tc.as_str()))
                 .collect();
             for t in spread(&of_class, a.max_turn_cards) {
                 if cancel.load(Ordering::Relaxed) {
@@ -848,7 +848,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
                 for r in (0u8..52).filter(|c| !b4.contains(c)) {
                     read(
                         &join(pio, &[&at_turn, &card_str(r)]),
-                        crate::turn_cards::classify(&b4, r),
+                        crate::street_cards::classify(&b4, r),
                         &mut pts,
                     );
                 }
@@ -857,7 +857,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
             for t in turns {
                 read(
                     &join(pio, &[&line, &card_str(t)]),
-                    crate::turn_cards::classify(&board, t),
+                    crate::street_cards::classify(&board, t),
                     &mut pts,
                 );
             }

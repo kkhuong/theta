@@ -1036,6 +1036,11 @@ postflop_turn_cards.handle	app	simsreport.js
 postflop_turn_cards.file	out	a file is opened first
 postflop_turn_cards.line	app	simsreport.js
 postflop_turn_cards.after	app	simsreport.js
+postflop_river_cards	app	simsreport.js#postflop_river_cards
+postflop_river_cards.handle	app	simsreport.js
+postflop_river_cards.file	out	a file is opened first
+postflop_river_cards.line	app	simsreport.js
+postflop_river_cards.after	app	simsreport.js
 tune	app	tunesection.js
 tune.profile	app	tunesection.js
 tune.show	app	tunesection.js

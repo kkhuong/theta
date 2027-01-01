@@ -1,5 +1,5 @@
 // Run by tests/sims_report_model.rs: drives the Sims reports' model (web/app/js/simsreportmodel.js) in node on saved
-// data (tests/data/sims_report: theta's six-flop report of results/settled_root_2026-12-18 and the K72 turn and river
+// data (tests/data/sims_report: theta's six-flop report of results/settled_root_2026-12-18 and the K72 turn
 // reads of results/k72_turn_river_reports_2026-12-18, both in chips, 1bb = 100) and prints one JSON object: every
 // check as {name, ok, got, want}.
 //
@@ -17,17 +17,7 @@ const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, w
 const near = (name, got, want, tol = 1e-6) => checks.push({ name, ok: got != null && Math.abs(got - want) <= tol, got, want });
 const r1 = (x) => Math.round(x * 10) / 10;
 
-// ---------- card groups: postflop_turn_cards's own groups on K72r, every card ----------
 const tb = read('turn_bb.json');
-const board = ['Ks', '7d', '2c'];
-const diff = tb.cards.filter((c) => !isDeepStrictEqual(M.cardGroups(board, c.card), c.groups)).map((c) => c.card);
-eq('cardGroups: the server\'s groups on all 49 turns of Ks7d2c', diff, []);
-eq('cardGroups: A on K72 is an overcard', M.cardGroups(board, 'Ah'), ['overcard']);
-eq('cardGroups: flush card (3rd of a suit)', M.cardGroups(['Ks', '7s', '2c'], 'Qs'), ['flush']);
-eq('cardGroups: straight card on 9-8-4', M.cardGroups(['9h', '8d', '4c'], '6s'), ['straight']);
-eq('cardGroups: river A on Ks7d2c4h: overcard and straight', M.cardGroups(['Ks', '7d', '2c', '4h'], 'As'), ['overcard', 'straight']);
-eq('cardGroups: river 5 on Ks7d2c4h: straight', M.cardGroups(['Ks', '7d', '2c', '4h'], '5c'), ['straight']);
-eq('cardGroups: river Q on Ks7d2c4h: blank', M.cardGroups(['Ks', '7d', '2c', '4h'], 'Qc'), ['blank']);
 
 // ---------- textures ----------
 eq('flopTexture: Ks7d2c', M.flopTexture(['Ks', '7d', '2c']), { high: 'K', pairing: 'unpaired', suits: 'rainbow', connected: false });
@@ -106,8 +96,9 @@ eq('groupRowsOf: textures', gr.map((g) => [g.label, g.rows.length]), [['All flop
 
 // ---------- the turn report: K72r, BB checks, BTN b20, BB calls (k72 solve, chips) ----------
 // (The recorded answers are from before the server said them.)
-tb.cards.forEach((c) => Object.assign(c, { invested: { oop: 120, ip: 120 }, behind: { oop: 3650, ip: 3650 } }));
-const td = M.fromTurnCards(tb, read('turn_btn.json'), { line: 'r:0:c:b120:c' });
+const btn = read('turn_btn.json');
+tb.cards.forEach((c, i) => Object.assign(c, { invested: { oop: 120, ip: 120 }, behind: { oop: 3650, ip: 3650 }, ev_weight: c.combos * btn.cards[i].combos, other_ev: 850 - 240 - c.ev }));
+const td = M.fromStreetCards('turn', tb, btn, { line: 'r:0:c:b120:c' });
 eq('turn doc: 49 cards', td.rows.length, 49);
 eq('turn doc: pot and behind', [td.pot, td.behind], [850, 3650]);
 eq('turn doc: BB first is check or all-in', td.first.acts.map((a) => a.short), ['All-in', 'Check']);
@@ -122,28 +113,29 @@ near('turn doc: weights average 1', td.rows.reduce((s, x) => s + x.w, 0) / 49, 1
 eq('turn doc: groups as columns', M.columnsOf(td, td.rows).map((c) => [c.key, c.rows.length]), [['overcard', 4], ['pairs_top', 3], ['pairs_lower', 6], ['blank', 36]]);
 const tavg = M.average(td.rows, td);
 const tchk = td.reply.acts.find((a) => a.key === 'check');
-// The server's own BTN check frequency over the 49 cards weights by BTN's combos only; the report weights by both
-// players' combos (results/k72_turn_river_reports_2026-12-18: check 46.3%, b55 53.1%).
+// The server's own BTN check frequency over the 49 cards weights by BTN's combos only; the report by how often the card
+// comes (results/k72_turn_river_reports_2026-12-18: check 46.3%, b55 53.1%).
 eq('turn doc: BTN checks about 46% over every card', Math.round(tavg.reply[tchk.index] * 100), 46);
 eq('turn doc: one-card slot', ids(td.rows.filter((x) => M.keepRow(x, { slots: ['A'] }))), ['Ac', 'Ad', 'Ah', 'As']);
 eq('groupRowsOf: turn groups', M.groupRowsOf(td, td.rows).map((g) => g.label), ['All cards', 'Overcards', 'Pairs the top card', 'Pairs a lower card', 'Blanks']);
 
-// ---------- the river report: after 4h, BB checks, BTN b55, BB calls ----------
-const rv = read('river_nodes.json');
-Object.values(rv.bb).forEach((n) => { n.behind = { oop: 3182, ip: 3182 }; });
-const rd = M.fromRiverNodes(rv.chance, rv.bb, rv.btn);
-eq('river doc: 48 cards', rd.rows.length, 48);
+// ---------- the river report: two cards, one of which comes three times as often with these ranges ----------
+const river = (card, ev_weight, over, check) => ({
+  card, groups: ['blank'], ev_weight, combos: 40, pot: 1786, behind: { oop: 3182, ip: 3182 }, invested: { oop: 588, ip: 588 }, ev: -88, other_ev: 698, equity: 0.3, ...over,
+  actions: [{ key: 'check', frequency: check }, { key: 'bet 75', frequency: 1 - check }, { key: 'allin', frequency: 0 }],
+});
+const rivers = { board: 'Ks7d2c4h', cards: [river('2d', 30, {}, 1), river('As', 10, { groups: ['overcard', 'straight'] }, 0), { card: '9h', groups: ['blank'], type: 'end' }] };
+const rd = M.fromStreetCards('river', rivers, rivers);
+eq('river doc: the cards with a decision', [rd.kind, rd.rows.map((x) => x.id)], ['river', ['2d', 'As']]);
 eq('river doc: pot and behind', [rd.pot, rd.behind], [1786, 3182]);
-eq('river doc: BTN after the check: b75, all-in, check', rd.reply.acts.map((a) => a.short), ['All-in', 'b75', 'Check']);
-const r2d = rd.rows.find((x) => x.id === '2d');
-near('river doc: 2d BB EV is the pot share (EV + 588)', r2d.p.oop.ev, rv.bb['2d'].players.oop.ev + 588, 1e-6);
-near('river doc: EVs add up to the pot', r2d.p.oop.ev + r2d.p.ip.ev, 1786, 1e-3);
-near('river doc: EQR as the server\'s values.eqr', r2d.p.oop.eqr, rv.bb['2d'].players.oop.values.eqr, 1e-9);
-eq('river doc: groups', [...new Set(rd.rows.flatMap((x) => x.groups))].sort(), ['blank', 'overcard', 'pairs_lower', 'pairs_top', 'straight']);
-const rchk = rd.first.acts.find((a) => a.key === 'check');
-eq('river doc: BB first checks about 98.6%', r1(M.average(rd.rows, rd).first[rchk.index] * 100) >= 98 && r1(M.average(rd.rows, rd).first[rchk.index] * 100) <= 99, true);
-const icm = M.fromRiverNodes(rv.chance, rv.bb, rv.btn, { model: 'icm' });
-eq('river doc: no EQR under ICM', icm.rows[0].p.oop.eqr, null);
+eq('river doc: actions', rd.reply.acts.map((a) => a.short), ['All-in', 'b75', 'Check']);
+eq('river doc: each card as often as the server says it comes', rd.rows.map((x) => x.w), [1.5, 0.5]);
+near('river doc: so the average leans to it', M.average(rd.rows, rd).first[rd.first.acts.find((a) => a.key === 'check').index], 0.75);
+near('river doc: EV is the pot share (EV + 588)', rd.rows[0].p.oop.ev, 500);
+near('river doc: EVs add up to the pot', rd.rows[0].p.oop.ev + rd.rows[0].p.ip.ev, 1786);
+near('river doc: EQR', rd.rows[0].p.oop.eqr, 500 / (0.3 * 1786));
+eq('river doc: groups', rd.rows[1].groups, ['overcard', 'straight']);
+eq('river doc: no EQR under ICM', M.fromStreetCards('river', rivers, rivers, { model: 'icm' }).rows[0].p.oop.eqr, null);
 
 // ---------- formats ----------
 eq('metricText: EV', M.metricText(2.731, 'ev'), '2.73bb');
@@ -167,10 +159,5 @@ eq('compared in chips: shares of the pot', [chips.rows.map((x) => Math.round(x.e
 const prizes = [M.compareReports(side(400, 0.2, { model: 'icm' }), side(410, 0.5, { model: 'icm' })), M.compareReports(side(2, 0.2), side(410, 0.5, { model: 'icm' })), M.compareReports(side(400, 0.2, { model: 'icm' }), side(2, 0.5, { model: 'chip_ev' }))];
 eq('compared with prize money: no share of a pot in chips', prizes.map((x) => [x.ev, x.rows.map((y) => y.ev)]), Array(3).fill([false, [null, null]]));
 eq('and the bets as before', prizes.map((x) => Math.round(x.oop * 1000) / 1000), [0.3, 0.3, 0.3]);
-
-// A turn card counts by the deals where the answer has them, not by combos times combos.
-const weighed = (w) => { const cards = tb.cards.filter((c) => c.actions).map((c, i) => ({ ...c, ev_weight: w ? (i ? 1 : 3) : undefined })); return M.fromTurnCards({ ...tb, cards }, null, {}).rows.map((x) => x.w); };
-eq('the deals weigh a turn card', Math.round((weighed(true)[0] / weighed(true)[1]) * 1000) / 1000, 3);
-eq('without them, as before', weighed(false), M.fromTurnCards(tb, null, {}).rows.map((x) => x.w));
 
 process.stdout.write(JSON.stringify({ checks }));

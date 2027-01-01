@@ -6,6 +6,7 @@
 
 #![recursion_limit = "256"]
 
+use theta_study::street_cards::Street;
 use theta_preflop::{cards, eval, hands, range};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -510,7 +511,8 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "file_kind" => theta_study::report_file::kind(args).map(Output::from),
         "fast_pack" => theta_study::packs::run(args).map(Output::from),
         "spot_fingerprint" => cache::fingerprint_op(args),
-        "postflop_turn_cards" => theta_study::turn_cards::run(args).map(Output::from),
+        "postflop_turn_cards" => theta_study::street_cards::run(Street::Turn, args).map(Output::from).map_err(Into::into),
+        "postflop_river_cards" => theta_study::street_cards::run(Street::River, args).map(Output::from).map_err(Into::into),
         "preflop_memory" => nash::preview::memory_run(args),
         "my_hands" => theta_study::myhands::run(args).map(Output::from),
         "tune" => tune::run(args),

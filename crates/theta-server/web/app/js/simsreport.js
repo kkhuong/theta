@@ -10,8 +10,7 @@
 // the averages that include them; a turn or river report carries its solve's verdict.
 //
 // Data: the flop report is postflop_report (run through report_queue with report.js's settings, the settle check on);
-// the turn report is two postflop_turn_cards reads; the river report one postflop_node read per river card and
-// decision. A report file (postflop_report_save) keeps the flop report, `turn` ({flop: turn report}) and `river`
+// the turn and river reports are two reads of postflop_turn_cards or postflop_river_cards each. A report file (postflop_report_save) keeps the flop report, `turn` ({flop: turn report}) and `river`
 // ({"flop turn": river report}) as simsreportmodel.js docs.
 //
 //   const r = createReports({ screen, host, handle, pos, info, model, solveInfo, spot, pickFlop, settings, onChange, onClose })
@@ -26,7 +25,7 @@ import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
 import { boardCards } from './boardtext.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard } from './simsmodel.js';
-import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { fromFlopReport, fromStreetCards, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
 import { isPaused } from './paused.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
@@ -135,6 +134,13 @@ export function createReports(o) {
     show('flop', side, flopDoc());
     watch();
   }
+  /** The report of a street: OOP's first decision after each of its cards, and IP's after a check. */
+  async function readCards(kind, path, about) {
+    const read = (after) => run(kind === 'turn' ? 'postflop_turn_cards' : 'postflop_river_cards', { handle: handle(), line: path, after });
+    const first = await read('');
+    const reply = await read('c').catch(() => null); // OOP cannot check here
+    return fromStreetCards(kind, first, reply, about);
+  }
   async function openTurn(path, side = 'first') {
     let doc = Object.values(turns).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
     if (!doc) {
@@ -142,10 +148,7 @@ export function createReports(o) {
       show('turn', side, { kind: 'turn', loading: 'Reading every turn card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
-        const fst = await run('postflop_turn_cards', { handle: handle(), line: path, after: '' });
-        let rep = null;
-        try { rep = await run('postflop_turn_cards', { handle: handle(), line: path, after: 'c' }); } catch { /* OOP cannot check here */ }
-        doc = fromTurnCards(fst, rep, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
+        doc = await readCards('turn', path, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
         doc.steps = steps;
         doc.flop = info.board;
         doc.via = steps[0]?.via || {};
@@ -162,22 +165,7 @@ export function createReports(o) {
       show('river', side, { kind: 'river', loading: 'Reading every river card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
-        const chance = await run('postflop_node', { handle: handle(), line: path });
-        const cards = chance.cards || [];
-        const firstN = {};
-        const replyN = {};
-        const queue = [...cards];
-        let done = 0;
-        await Promise.all(Array.from({ length: 6 }, async () => {
-          while (queue.length) {
-            const c = queue.shift();
-            try { firstN[c] = await run('postflop_node', { handle: handle(), line: `${path}:${c}` }); } catch { /* a card that cannot come */ }
-            try { replyN[c] = await run('postflop_node', { handle: handle(), line: `${path}:${c}:c` }); } catch { /* no check here */ }
-            done++;
-            if (cur?.kind === 'river' && cur.doc.loading) { cur.doc.loading = `Reading every river card… ${done}/${cards.length}`; drawLoading(); }
-          }
-        }));
-        doc = fromRiverNodes(chance, firstN, replyN, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
+        doc = await readCards('river', path, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
         doc.steps = steps;
         doc.flop = info.board;
         doc.card = steps[1]?.cards?.[0] || null;

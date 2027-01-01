@@ -1233,6 +1233,7 @@ export interface Arguments {
   spot_fingerprint: { args: Record<string, unknown>; operation: string; result?: string; };
   preflop_memory: { nash: Record<string, unknown>; };
   postflop_turn_cards: { after?: string; file?: string; handle?: string; line: string; };
+  postflop_river_cards: { after?: string; file?: string; handle?: string; line: string; };
   tune: { profile?: "quick" | "default" | "thorough"; reset?: boolean; save?: boolean; show?: boolean; };
   postflop_exploit: { handle: string; hands?: boolean; line: string; threads?: number; };
   postflop_trust: {
@@ -1357,6 +1358,7 @@ export interface Answers {
     ev?: Array<number>;
     exploitability?: Array<number>;
     export?: { content: string; format: string; node: string; unit: string; };
+    icm_units?: { chips_in_play: number; cste_bb_per_ev: number; prizes_left: number; };
     iterations?: number;
     leaf_net?: string;
     memory?: {
@@ -4003,6 +4005,35 @@ export interface Answers {
     line: string;
     player: string;
   };
+  postflop_river_cards: {
+    after: string;
+    board: string;
+    cards: Array<{
+      actions: Array<{ ev: number; frequency: number; key: string; label: string; }>;
+      behind: { ip: number; oop: number; };
+      card: string;
+      combos: number;
+      equity: number;
+      ev: number;
+      ev_weight: number;
+      groups: Array<string>;
+      invested: { ip: number; oop: number; };
+      other_ev: number;
+      pot: number;
+    }>;
+    groups: Array<{
+      actions: Array<{ frequency: number; key: string; label: string; }>;
+      card_list: Array<string>;
+      cards: number;
+      equity: number;
+      ev: number;
+      group: string;
+      label: string;
+    }>;
+    handle: string;
+    line: string;
+    player: string;
+  };
   tune: {
     device_classes?: { never: Array<{ classes: string; why: string; }>; not_measured: Array<never>; };
     excluded?: Array<{ setting: string; why: string; }>;
@@ -4141,6 +4172,22 @@ export interface Answers {
   };
   postflop_why: {
     aside: boolean;
+    averages: {
+      classes: Record<string, {
+        base_frequency: number;
+        combos: number;
+        frequency: number;
+        gain: number;
+        parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
+      }>;
+      kinds: Record<string, {
+        base_frequency: number;
+        combos: number;
+        frequency: number;
+        gain: number;
+        parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
+      }>;
+    };
     base: { index: number; label: string; share: number; solved: boolean; };
     check: { max_parts_minus_gain: number; };
     handle: string;

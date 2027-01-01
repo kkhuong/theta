@@ -11,7 +11,6 @@ const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const B = await load('blockersmodel.js');
 const { cardIndex, comboIndex } = await load('range.js');
 const F = await load('foldmodel.js');
-const { classOf } = await load('simsmodel.js');
 const checks = [];
 const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, want), got, want });
 const near = (name, got, want, tol = 1e-9) => checks.push({ name, ok: Number.isFinite(got) && Math.abs(got - want) <= tol, got, want });
@@ -88,23 +87,17 @@ const fl = B.blockerModel({ hands, oppRange, oppCurve: [{ hand: '6h5h', made: 'n
 eq('flop: draw row', fl.classes.map((c) => c.key), ['flush_draw']);
 
 // ---------- Fold ----------
+const row = (combos, frequency, gain, parts) => ({ combos, frequency, base_frequency: 1 - frequency, gain, parts: { bluff: 0, denial: 0, raised: 0, lost: 0, ...parts } });
+const suited = row(2, 0.22, -0.38, { value: 3.86, draw: 0.52, split: 0.11, pays: -4.47, bloat: -0.4 });
+const aces = row(2, 1, 2.41, { value: 3.1, draw: 0, split: 0, pays: -0.41, bloat: -0.28 });
 const why = {
-  parts: ['value', 'bluff', 'denial', 'draw', 'pays', 'bloat', 'raised', 'lost', 'split'], aside: false, target: { solved: true },
-  check: { max_parts_minus_gain: 0 },
-  lines: [{ kind: 'Sets and better' }, { kind: 'Second pair' }],
-  hands: [
-    { hand: '9h8h', weight: 1, frequency: 0.22, base_frequency: 0.78, gain: -0.38, kind: 'Second pair', parts: { value: 3.86, draw: 0.52, split: 0.11, pays: -4.47, bloat: -0.4 } },
-    { hand: '9d8d', weight: 1, frequency: 0.22, base_frequency: 0.78, gain: -0.38, kind: 'Second pair', parts: { value: 3.86, draw: 0.52, split: 0.11, pays: -4.47, bloat: -0.4 } },
-    { hand: 'AsAh', weight: 2, frequency: 1, base_frequency: 0, gain: 2.41, kind: 'Sets and better', parts: { value: 3.1, draw: 0, split: 0, pays: -0.41, bloat: -0.28 } },
-  ],
+  aside: false, target: { solved: true }, check: { max_parts_minus_gain: 0.002 },
+  averages: { classes: { '98s': suited, AA: aces }, kinds: { 'Sets and better': aces, 'Second pair': suited } },
 };
-const fm = F.foldModel(why, classOf);
-eq('fold: classes', [...fm.classes.keys()].sort(), ['98s', 'AA']);
-near('fold: class gain', fm.classes.get('98s').gain, -0.38);
-near('fold: class combos', fm.classes.get('98s').combos, 2);
-near('fold: class call share', fm.classes.get('98s').call, 0.22);
-near('fold: class fold share', fm.classes.get('98s').fold, 0.78);
-near('fold: parts add to the gain (gap)', fm.gap, 0, 1e-9);
+const fm = F.foldModel(why);
+eq('fold: classes', [...fm.classes.keys()], ['98s', 'AA']);
+eq('fold: a class as the server averages it', { ...fm.classes.get('98s'), parts: null }, { combos: 2, gain: -0.38, call: 0.22, fold: 0.78, parts: null });
+eq('fold: the parts check is the server\'s', fm.gap, 0.002);
 near('fold: Chops part value', fm.classes.get('98s').parts.split, 0.11);
 eq('fold: Chops shown when nonzero', fm.showChops, true);
 eq('fold: five parts shown', fm.parts.map((p) => p.label), ['Favourite', 'Underdog, gains', 'Chops', 'Underdog, loses', 'Favourite, loses']);
@@ -112,12 +105,10 @@ eq('fold: a column heading is short words', F.FOLD_PARTS.every((p) => p.tip && p
 eq('fold: kinds in the engine order', fm.kinds.map((k) => k.kind), ['Sets and better', 'Second pair']);
 near('fold: kind gain', fm.kinds[0].gain, 2.41);
 near('fold: max abs', fm.maxAbs, 2.41);
-const noChops = F.foldModel({ ...why, hands: why.hands.map((x) => ({ ...x, gain: x.gain - (x.parts.split || 0), parts: { ...x.parts, split: 0 } })) }, classOf);
+const noChops = F.foldModel({ ...why, averages: { classes: { AA: aces }, kinds: {} } });
 eq('fold: Chops hidden when zero everywhere', noChops.parts.map((p) => p.key), ['value', 'draw', 'pays', 'bloat']);
-eq('fold: showChops false', noChops.showChops, false);
-const broken = F.foldModel({ ...why, hands: [{ ...why.hands[0], gain: 0 }] }, classOf);
-near('fold: gap reports a mismatch', broken.gap, 0.38, 1e-9);
-eq('fold: aside flag', F.foldModel({ ...why, aside: true }, classOf).aside, true);
+eq('fold: aside flag', F.foldModel({ ...why, aside: true }).aside, true);
+eq('fold: nothing read yet', F.foldModel(null).classes.size, 0);
 near('pot odds b75 into 20', F.potOdds(35, 15), 0.3);
 near('EQR needed', F.eqrNeeded(0.3, 0.312), 0.9615384615, 1e-6);
 eq('EQR needed without equity', F.eqrNeeded(0.3, 0), null);

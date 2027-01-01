@@ -1,7 +1,6 @@
-//! The Sims reports' web model (`web/app/js/simsreportmodel.js`): card groups as theta's postflop_turn_cards (all 49
-//! turns of Ks7d2c, river cards on a four-card board), flop textures, report actions (bNN with the amount, rNN,
+//! The Sims reports' web model (`web/app/js/simsreportmodel.js`): flop textures, report actions (bNN with the amount, rNN,
 //! All-in, the action palette), theta's six-flop report (BB checks Ks7d2c at 86.7 % frequency, Th9h6c unsettled), the
-//! K72 turn and river reports (GTO Wizard's pot-share EV: both players' EVs add up to the pot; EQR = EV / (EQ x pot)),
+//! K72 turn report and a river report (GTO Wizard's pot-share EV: both players' EVs add up to the pot; EQR = EV / (EQ x pot)),
 //! weighted averages, rank / pairing / connectivity filters, sorting, columns and groups. Runs the model in node
 //! (`tests/sims_report_model.mjs`) on `tests/data/sims_report`; skipped with a notice when node is missing.
 

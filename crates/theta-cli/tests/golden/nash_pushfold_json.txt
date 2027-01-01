@@ -160,7 +160,12 @@ exit: 0
       "reached": 0.0198151032,
       "reached_text": "2.0%"
     }
-  ]
+  ],
+  "icm_units": {
+    "chips_in_play": 32.0,
+    "prizes_left": 100.0,
+    "cste_bb_per_ev": 0.32
+  }
 }
 --- stderr
 

@@ -7,6 +7,11 @@
     "exploitability": {
       "[]": "number"
     },
+    "icm_units": {
+      "chips_in_play": "number",
+      "cste_bb_per_ev": "number",
+      "prizes_left": "number"
+    },
     "iterations": "number",
     "nodes": {
       "[]": {

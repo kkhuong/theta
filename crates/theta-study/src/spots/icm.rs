@@ -485,16 +485,9 @@ impl Payoffs {
     /// for places 1 to the players left (bounties not included). `None` for models without a plain
     /// ladder (chip EV, milestone satellites).
     pub fn units_parts(&self, pot: f64) -> Option<Result<(f64, f64), String>> {
-        let (payouts, elsewhere): (&[f64], &[f64]) = match &self.valuation.model {
-            EquityModel::Icm { payouts, .. } | EquityModel::Fgs { payouts, .. } | EquityModel::Continuation { payouts, .. } => (payouts, &[]),
-            EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),
-            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
-        };
-        let table: i64 = self.behind.iter().sum();
         let grain = self.setup.grain;
-        let chips = grain.chips(table) + elsewhere.iter().map(|&s| grain.outer(s)).sum::<f64>() + pot;
-        let players = self.behind.len() + elsewhere.len();
-        Some(theta_preflop::evunits::prizes_left(payouts, players).map(|prizes| (chips, prizes)))
+        let at_table = grain.chips(self.behind.iter().sum()) + pot;
+        crate::equity::chips_and_prizes(&self.valuation.model, grain, at_table, self.behind.len())
     }
 
     /// The stacks behind of OOP and IP at the start of the spot (chips).

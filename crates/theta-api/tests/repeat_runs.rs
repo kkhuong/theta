@@ -173,7 +173,8 @@ fn cases() -> Vec<Case> {
         case("turn cards", vec![
             ("postflop_solve", json!({"board": "9h8h4c", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,99,AhKh,QhJh,T7s", "ip_range": "AA,QQ,TT,AK,76s", "threads": 3,
                 "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}}, "accuracy": 0, "max_iterations": 6, "handle": "h"})),
-            ("postflop_turn_cards", json!({"handle": "h", "line": "check, check"}))]),
+            ("postflop_turn_cards", json!({"handle": "h", "line": "check, check"})),
+            ("postflop_river_cards", json!({"handle": "h", "line": "check, check, Ac, check, check"}))]),
         case("saved and loaded", vec![
             ("postflop_solve", with(turn(), json!({"max_iterations": 20}))),
             ("postflop_save", json!({"handle": "h", "save": "{TMP}/spot.theta"})),

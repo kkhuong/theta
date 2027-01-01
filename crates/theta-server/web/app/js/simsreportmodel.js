@@ -12,10 +12,7 @@
 // so both players' EVs add up to the pot in chip EV; EQR = EV / (EQ x pot).
 //
 //   fromFlopReport(report, ctx)            a postflop_report answer (or report_queue's result, or a partial)
-//   fromTurnCards(first, reply, ctx)       two postflop_turn_cards answers: OOP first, IP after the check
-//   fromRiverNodes(chance, first, reply, ctx)  postflop_node answers at the river chance node and per card
-//   cardGroups(board, card)                overcard, pairs_top, pairs_lower, flush, straight, blank (theta's
-//                                          postflop_turn_cards rules, also on a four-card board)
+//   fromStreetCards(kind, first, reply, ctx)  two answers of postflop_turn_cards or postflop_river_cards: OOP first, IP after the check
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
 import { unitOf } from './answerunit.js';
@@ -54,25 +51,6 @@ function windows(ranks) {
   }
   return out;
 }
-/** The groups of a card dealt on a board (the flop, or the flop and turn): never empty, a card in no other group is a blank. */
-export function cardGroups(board, card) {
-  const rk = (c) => LOW.indexOf(c[0].toUpperCase());
-  const ranks = board.map(rk);
-  const rank = rk(card);
-  const top = Math.max(...ranks);
-  const out = [];
-  if (rank > top) out.push('overcard');
-  else if (rank === top) out.push('pairs_top');
-  else if (ranks.includes(rank)) out.push('pairs_lower');
-  if (board.filter((c) => c[1].toLowerCase() === card[1].toLowerCase()).length >= 2) out.push('flush');
-  if (!ranks.includes(rank)) {
-    const before = windows(ranks);
-    if (windows([...ranks, rank]).some((lo) => !before.includes(lo))) out.push('straight');
-  }
-  if (!out.length) out.push('blank');
-  return out;
-}
-
 /** A flop's texture: high card ('A'..'T', '9 or lower'), pairing, suits, connected (three ranks within a five-rank window). */
 export function flopTexture(cards) {
   const r = cards.map((c) => c[0].toUpperCase());
@@ -176,20 +154,13 @@ export function fromFlopReport(r, ctx = {}) {
   };
 }
 
-/** The decision's actions in a postflop_node answer as report keys (bet 55, raise 33, allin, check, call, fold). */
-const nodeKeys = (raw) => (raw?.actions || []).map((a) => ({
-  key: a.allin ? 'allin' : a.action === 'bet' || a.action === 'raise' ? `${a.action} ${Math.round(a.pct_pot)}` : a.action,
-  frequency: a.frequency,
-}));
-
 function sideValues(evRoot, eq, inv, pot, chip) {
   // The solve's EVs count from its root; GTO Wizard's count the pot from this street on (+ the chips put in since).
   // Under ICM the EVs are prize money: chips are not added to them.
   const ev = evRoot == null ? null : evRoot + (chip ? inv || 0 : 0);
   return { ev, eq: eq ?? null, eqr: chip ? eqrOf(ev, eq, pot) : null };
 }
-/** Weights: how often the card comes with these ranges, as a share of the mean: the deals (a turn card's ev_weight), else both players' combos
- *  after it, which forgets that no card is held twice (the river report; turn cards of before 2026-12-26). */
+/** Weights: how often the card comes with these ranges (the server's `ev_weight`), as a share of the mean. */
 function normalise(rows) {
   const m = rows.reduce((s, x) => s + x.w, 0) / Math.max(1, rows.length);
   for (const x of rows) x.w = m > 0 ? x.w / m : 1;
@@ -197,62 +168,27 @@ function normalise(rows) {
 }
 
 /**
- * The turn report from two postflop_turn_cards answers on the line that ends at the turn card: `first` (after: ""),
- * OOP's first decision on every turn card, and `reply` (after: OOP's check), IP's decision after the check.
- * ctx: { line (the chance node's path), steps, model }.
+ * The turn or river report from two answers of postflop_turn_cards or postflop_river_cards on the line that ends at the card: `first`
+ * (after: ""), OOP's first decision on every card, and `reply` (after: OOP's check), IP's decision after the check.
+ * kind: 'turn' | 'river'; ctx: { line (the chance node's path), steps, model }.
  */
-export function fromTurnCards(first, reply, ctx = {}) {
+export function fromStreetCards(kind, first, reply, ctx = {}) {
   const chip = ctx.model !== 'icm';
-  const cards0 = first.cards || [];
-  const pot = cards0[0]?.pot ?? ctx.pot ?? null;
-  const at = cards0.find((c) => c.behind) || {};
+  const cards = (first.cards || []).filter((c) => c.actions);
+  const at = cards[0] || {};
+  const pot = at.pot ?? ctx.pot ?? null;
   const inv = at.invested?.oop ?? 0;
   const behind = at.behind?.oop ?? null;
-  const F = { actor: 'oop', acts: reportActs(keysOf(cards0, (x) => x.actions), { pot, behind }) };
+  const F = { actor: 'oop', acts: reportActs(keysOf(cards, (x) => x.actions), { pot, behind }) };
   const R = { actor: 'ip', acts: reportActs(keysOf(reply?.cards || [], (x) => x.actions), { pot, behind }) };
   const byCard = new Map((reply?.cards || []).map((c) => [c.card, c]));
   const board = boardCards(first.board || ctx.board);
-  const rows = cards0.map((c) => {
-    const rc = byCard.get(c.card);
-    const oop = sideValues(c.ev, c.equity, inv, pot, chip);
-    const ipEq = c.equity == null ? null : 1 - c.equity;
-    // IP's own EV (other_ev); reports from before it: the pot minus OOP's, chip EV only.
-    const ip = c.other_ev != null ? sideValues(c.other_ev, ipEq, inv, pot, chip)
-      : { ev: chip && oop.ev != null ? pot - oop.ev : null, eq: ipEq, eqr: null };
-    if (c.other_ev == null) ip.eqr = chip ? eqrOf(ip.ev, ip.eq, pot) : null;
-    return {
-      id: c.card, cards: [c.card], w: c.ev_weight ?? (c.combos || 0) * (rc?.combos || 1), groups: c.groups || cardGroups(board, c.card),
-      first: freqsOf(F.acts, c.actions), reply: freqsOf(R.acts, rc?.actions), p: { oop, ip }, settled: null, warn: null,
-    };
-  });
-  return { kind: 'turn', pot, behind, board, line: ctx.line ?? null, steps: ctx.steps || [], first: F, reply: R, rows: normalise(rows), n: rows.length, settle: ctx.settle || null, accuracy: ctx.accuracy ?? null, model: ctx.model || 'chip' };
-}
-
-/**
- * The river report from postflop_node answers: `chance` at the river card's chance node, `firstNodes` { card: answer }
- * (OOP's first river decision) and `replyNodes` { card: answer } (IP's after OOP checks). ctx as fromTurnCards.
- */
-export function fromRiverNodes(chance, firstNodes, replyNodes = {}, ctx = {}) {
-  const chip = ctx.model !== 'icm';
-  const board = boardCards(chance.board || ctx.board);
-  const cards = (chance.cards || Object.keys(firstNodes)).filter((c) => firstNodes[c]?.type === 'decision');
-  const any = firstNodes[cards[0]] || {};
-  const pot = any.pot ?? ctx.pot ?? null;
-  const inv = any.invested?.oop ?? 0;
-  const behind = any.behind?.oop ?? null;
-  const F = { actor: 'oop', acts: reportActs(keysOf(cards.map((c) => firstNodes[c]), nodeKeys), { pot, behind }) };
-  const R = { actor: 'ip', acts: reportActs(keysOf(cards.map((c) => replyNodes[c]).filter(Boolean), nodeKeys), { pot, behind }) };
-  const rows = cards.map((card) => {
-    const n = firstNodes[card];
-    const pl = n.players || {};
-    const vals = (k) => sideValues(pl[k]?.ev, pl[k]?.equity, n.invested?.[k] ?? inv, n.pot ?? pot, chip);
-    return {
-      id: card, cards: [card], w: (pl.oop?.combos || 0) * (pl.ip?.combos || 0), groups: cardGroups(board, card),
-      first: freqsOf(F.acts, nodeKeys(n)), reply: freqsOf(R.acts, nodeKeys(replyNodes[card])),
-      p: { oop: vals('oop'), ip: vals('ip') }, settled: null, warn: null,
-    };
-  });
-  return { kind: 'river', pot, behind, board, line: ctx.line ?? null, steps: ctx.steps || [], first: F, reply: R, rows: normalise(rows), n: rows.length, settle: ctx.settle || null, accuracy: ctx.accuracy ?? null, model: ctx.model || 'chip' };
+  const rows = cards.map((c) => ({
+    id: c.card, cards: [c.card], w: c.ev_weight ?? 0, groups: c.groups,
+    first: freqsOf(F.acts, c.actions), reply: freqsOf(R.acts, byCard.get(c.card)?.actions),
+    p: { oop: sideValues(c.ev, c.equity, inv, pot, chip), ip: sideValues(c.other_ev, c.equity == null ? null : 1 - c.equity, inv, pot, chip) }, settled: null, warn: null,
+  }));
+  return { kind, pot, behind, board, line: ctx.line ?? null, steps: ctx.steps || [], first: F, reply: R, rows: normalise(rows), n: rows.length, settle: ctx.settle || null, accuracy: ctx.accuracy ?? null, model: ctx.model || 'chip' };
 }
 
 // ---------- the views: filters, sorting, averages ----------

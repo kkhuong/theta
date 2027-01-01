@@ -975,7 +975,8 @@ at the node, before and after):
   one that costs `bloat`. Exact: the opponent's range is
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = what the target is worth to the hand over the base, each by the hand's best play afterwards (`postflop_exploit`'s values;
-  `check.max_parts_minus_gain`). For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
+  `check.max_parts_minus_gain`). `averages` has the same by class (`classes`) and by kind of hand (`kinds`): `combos`, `frequency`,
+  `base_frequency`, `gain` and `parts`, the gain averaged as often as each hand is dealt there, the frequencies by the range. For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
   denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
   hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
@@ -1138,12 +1139,15 @@ one call:
 - `postflop_turn_cards`: a turn decision read by what the turn card did to the flop. `handle`, `line` (the flop
   actions up to the turn card: `"check, check"` or a Pio path `"r:0:c:c"`) and `after` (turn actions after the card,
   `""` for the first turn decision, `"bet 75"` for the reply). Every turn card is in one or more groups: `overcard`
-  (above every flop card), `pairs_top`, `pairs_lower`, `flush` (the 3rd or 4th card of a suit on the board),
+  (above every flop card), `pairs_top`, `pairs_lower`, `flush` (the 3rd or a later card of a suit on the board),
   `straight` (it makes a straight possible that was not: a five-rank window, ace low too, holds three different board
   ranks with the turn card and held fewer before) or `blank`; a card can be in two (an overcard that is also a flush
   card). Per group: the number of cards, the actor's action frequencies weighted by the combos the actor holds after
   each card, EV and equity; `cards` has every card's own numbers. The GUI's **Turn cards…** button (Postflop, at the
   turn card or a turn decision) shows it; click a group for its cards and a card to go there.
+- `postflop_river_cards`: the same for the river, `line` up to the river card (`"check, check, 4h, bet 75, call"`); the groups go by all four
+  cards before it. Of both: a card's `ev_weight` is how often it comes with these two ranges, no card held twice. With aces in both ranges the
+  aces left in the deck come less often than each range's combos say. An average over the cards goes by it.
 - `postflop_best_size`: a best size sweep. `spot` and `flops` as `postflop_report` (default `"quick"`); `sizes` (%
   of the pot, default 25, 33, 50, 75, 125) of OOP's first flop bet or, with `player: "ip"`, IP's bet after a check;
   each size is one cached flop report with that single size. Per flop the best size (highest EV of the betting

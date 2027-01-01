@@ -19,6 +19,9 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - chips in an action's name: `theta-postflop/src/tree.rs: fmt_chips`; big blinds in an answer's text: `theta-study/src/myhands.rs: fmt_bb`. Also in: practice.rs, play session.rs
 - rounding for an answer (none for NaN): `theta-study/src/flop_report.rs: round`. Also in: about sixty places written out
 - HRC's and Java's way to write and round numbers: `theta-library/src/jfmt.rs: fixed, double_to_string`, `theta-runtime/src/jmath.rs: round`
+- chips in play and prizes left of a payout model (CSTE): `theta-study/src/equity.rs: chips_and_prizes`
+- what an action gains, averaged over a class or a kind of hand: `theta-study/src/spots/why_averages.rs: Split, Average`
+- what a turn or river card does to the board, and how often it comes: `theta-study/src/street_cards.rs: classify, run`
 - EV units (chips, bb, prize money): `theta-payout/src/evunits.rs: ev_units, prizes_left`, `theta-library/src/units.rs: Unit`
 
 ## Cards, boards, hands, ranges

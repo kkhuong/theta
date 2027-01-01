@@ -1,6 +1,6 @@
 {
   "case": "postflop_turn_cards",
-  "about": "postflop_turn_cards on a solved flop: groups by what the turn card did",
+  "about": "postflop_turn_cards and postflop_river_cards on a solved flop: groups by what the card did",
   "steps": [
     {
       "op": "postflop_solve",
@@ -434,7 +434,7 @@
           },
           {
             "group": "flush",
-            "label": "Flush card (3rd or 4th of a suit)",
+            "label": "Flush card (3rd or later of a suit)",
             "cards": 11,
             "card_list": [
               "2h",
@@ -697,7 +697,7 @@
         "  Overcard                                     20 cards  Check 38%, Bet 8 (80%) 62%",
         "  Pairs the top card                           3 cards  Check 49%, Bet 8 (80%) 51%",
         "  Pairs a lower card                           6 cards  Check 51%, Bet 8 (80%) 49%",
-        "  Flush card (3rd or 4th of a suit)            11 cards  Check 30%, Bet 8 (80%) 70%",
+        "  Flush card (3rd or later of a suit)          11 cards  Check 30%, Bet 8 (80%) 70%",
         "  Straight card (a straight becomes possible)  24 cards  Check 31%, Bet 8 (80%) 69%",
         "  Blank                                        6 cards  Check 52%, Bet 8 (80%) 48%"
       ]
@@ -805,7 +805,7 @@
           },
           {
             "group": "flush",
-            "label": "Flush card (3rd or 4th of a suit)",
+            "label": "Flush card (3rd or later of a suit)",
             "cards": 11,
             "card_list": [
               "2h",
@@ -1068,7 +1068,7 @@
         "  Overcard                                     20 cards  Fold 70%, Call 8 30%",
         "  Pairs the top card                           3 cards  Fold 76%, Call 8 24%",
         "  Pairs a lower card                           6 cards  Fold 78%, Call 8 22%",
-        "  Flush card (3rd or 4th of a suit)            11 cards  Fold 79%, Call 8 21%",
+        "  Flush card (3rd or later of a suit)          11 cards  Fold 79%, Call 8 21%",
         "  Straight card (a straight becomes possible)  24 cards  Fold 72%, Call 8 28%",
         "  Blank                                        6 cards  Fold 80%, Call 8 20%"
       ]
@@ -1076,6 +1076,1871 @@
     {
       "op": "postflop_turn_cards",
       "error": "the line \"check\" does not end where the turn is dealt (it is a decision node)"
+    },
+    {
+      "op": "postflop_river_cards",
+      "json": {
+        "handle": "g-flop",
+        "board": "9h8h4c2d",
+        "line": "check, check, 2d, check, check",
+        "after": "",
+        "player": "OOP",
+        "groups": [
+          {
+            "group": "overcard",
+            "label": "Overcard",
+            "cards": 20,
+            "card_list": [
+              "Tc",
+              "Td",
+              "Th",
+              "Ts",
+              "Jc",
+              "Jd",
+              "Jh",
+              "Js",
+              "Qc",
+              "Qd",
+              "Qh",
+              "Qs",
+              "Kc",
+              "Kd",
+              "Kh",
+              "Ks",
+              "Ac",
+              "Ad",
+              "Ah",
+              "As"
+            ],
+            "ev": 8.0238,
+            "equity": 0.7333,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.2092
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.7908
+              }
+            ]
+          },
+          {
+            "group": "pairs_top",
+            "label": "Pairs the top card",
+            "cards": 3,
+            "card_list": [
+              "9c",
+              "9d",
+              "9s"
+            ],
+            "ev": 10.5629,
+            "equity": 0.8217,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.1682
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.8318
+              }
+            ]
+          },
+          {
+            "group": "pairs_lower",
+            "label": "Pairs a lower card",
+            "cards": 9,
+            "card_list": [
+              "2c",
+              "2h",
+              "2s",
+              "4d",
+              "4h",
+              "4s",
+              "8c",
+              "8d",
+              "8s"
+            ],
+            "ev": 10.4016,
+            "equity": 0.821,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.1775
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.8225
+              }
+            ]
+          },
+          {
+            "group": "flush",
+            "label": "Flush card (3rd or later of a suit)",
+            "cards": 11,
+            "card_list": [
+              "2h",
+              "3h",
+              "4h",
+              "5h",
+              "6h",
+              "7h",
+              "Th",
+              "Jh",
+              "Qh",
+              "Kh",
+              "Ah"
+            ],
+            "ev": 8.2645,
+            "equity": 0.7864,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.3022
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.6978
+              }
+            ]
+          },
+          {
+            "group": "straight",
+            "label": "Straight card (a straight becomes possible)",
+            "cards": 32,
+            "card_list": [
+              "3c",
+              "3d",
+              "3h",
+              "3s",
+              "5c",
+              "5d",
+              "5h",
+              "5s",
+              "6c",
+              "6d",
+              "6h",
+              "6s",
+              "7c",
+              "7d",
+              "7h",
+              "7s",
+              "Tc",
+              "Td",
+              "Th",
+              "Ts",
+              "Jc",
+              "Jd",
+              "Jh",
+              "Js",
+              "Qc",
+              "Qd",
+              "Qh",
+              "Qs",
+              "Ac",
+              "Ad",
+              "Ah",
+              "As"
+            ],
+            "ev": 8.2038,
+            "equity": 0.7806,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.2643
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.7357
+              }
+            ]
+          }
+        ],
+        "cards": [
+          {
+            "card": "2c",
+            "groups": [
+              "pairs_lower"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 37.1677,
+            "ev": 10.630583,
+            "other_ev": -0.63058284,
+            "equity": 0.826202477,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.166968915,
+                "ev": 9.05463592
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.83303108,
+                "ev": 10.923381
+              }
+            ]
+          },
+          {
+            "card": "2h",
+            "groups": [
+              "pairs_lower",
+              "flush"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 37.1677,
+            "ev": 10.0411134,
+            "other_ev": -0.0411133919,
+            "equity": 0.827702358,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.201094228,
+                "ev": 8.66153319
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.798905786,
+                "ev": 10.3753871
+              }
+            ]
+          },
+          {
+            "card": "2s",
+            "groups": [
+              "pairs_lower"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 37.1677,
+            "ev": 10.630583,
+            "other_ev": -0.63058284,
+            "equity": 0.826202477,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.166968915,
+                "ev": 9.05463592
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.83303108,
+                "ev": 10.923381
+              }
+            ]
+          },
+          {
+            "card": "3c",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 37.1677,
+            "ev": 10.293798,
+            "other_ev": -0.293798063,
+            "equity": 0.889008804,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.229458212,
+                "ev": 9.48978648
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.770541783,
+                "ev": 10.5315625
+              }
+            ]
+          },
+          {
+            "card": "3d",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 37.1677,
+            "ev": 10.293798,
+            "other_ev": -0.293798063,
+            "equity": 0.889008804,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.229458212,
+                "ev": 9.48978648
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.770541783,
+                "ev": 10.5315625
+              }
+            ]
+          },
+          {
+            "card": "3h",
+            "groups": [
+              "flush",
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 37.1677,
+            "ev": 9.18215825,
+            "other_ev": 0.817842034,
+            "equity": 0.86296962,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.284624518,
+                "ev": 8.6973772
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.715375497,
+                "ev": 9.37329315
+              }
+            ]
+          },
+          {
+            "card": "3s",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 37.1677,
+            "ev": 10.293798,
+            "other_ev": -0.293798063,
+            "equity": 0.889008804,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.229458212,
+                "ev": 9.48978648
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.770541783,
+                "ev": 10.5315625
+              }
+            ]
+          },
+          {
+            "card": "4d",
+            "groups": [
+              "pairs_lower"
+            ],
+            "combos": 1.231,
+            "ev_weight": 35.1154,
+            "ev": 10.4367467,
+            "other_ev": -0.4367466,
+            "equity": 0.816045224,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.172441214,
+                "ev": 9.03524568
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.827558783,
+                "ev": 10.7097686
+              }
+            ]
+          },
+          {
+            "card": "4h",
+            "groups": [
+              "pairs_lower",
+              "flush"
+            ],
+            "combos": 1.1916,
+            "ev_weight": 33.7328,
+            "ev": 9.69313023,
+            "other_ev": 0.306869976,
+            "equity": 0.810158124,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.214855909,
+                "ev": 8.63938514
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.785144101,
+                "ev": 9.9762495
+              }
+            ]
+          },
+          {
+            "card": "4s",
+            "groups": [
+              "pairs_lower"
+            ],
+            "combos": 1.231,
+            "ev_weight": 35.1154,
+            "ev": 10.4367467,
+            "other_ev": -0.4367466,
+            "equity": 0.816045224,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.172441214,
+                "ev": 9.03524568
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.827558783,
+                "ev": 10.7097686
+              }
+            ]
+          },
+          {
+            "card": "5c",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2731,
+            "ev_weight": 36.6084,
+            "ev": 8.35144569,
+            "other_ev": 1.64855439,
+            "equity": 0.749797469,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.178663947,
+                "ev": 6.73187243
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.821336066,
+                "ev": 8.67819758
+              }
+            ]
+          },
+          {
+            "card": "5d",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2728,
+            "ev_weight": 36.5997,
+            "ev": 8.35219795,
+            "other_ev": 1.64780206,
+            "equity": 0.749845365,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.178677597,
+                "ev": 6.73187882
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.821322405,
+                "ev": 8.67914408
+              }
+            ]
+          },
+          {
+            "card": "5h",
+            "groups": [
+              "flush",
+              "straight"
+            ],
+            "combos": 1.2709,
+            "ev_weight": 36.5284,
+            "ev": 7.48899336,
+            "other_ev": 2.51100666,
+            "equity": 0.749483652,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.219155272,
+                "ev": 6.86322555
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.780844725,
+                "ev": 7.65413436
+              }
+            ]
+          },
+          {
+            "card": "5s",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2728,
+            "ev_weight": 36.5997,
+            "ev": 8.35219795,
+            "other_ev": 1.64780206,
+            "equity": 0.749845365,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.178677597,
+                "ev": 6.73187882
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.821322405,
+                "ev": 8.67914408
+              }
+            ]
+          },
+          {
+            "card": "6c",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2731,
+            "ev_weight": 35.4397,
+            "ev": 9.78644299,
+            "other_ev": 0.213557495,
+            "equity": 0.914522005,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.328120171,
+                "ev": 9.53075696
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.67187984,
+                "ev": 9.90976767
+              }
+            ]
+          },
+          {
+            "card": "6d",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2728,
+            "ev_weight": 35.4163,
+            "ev": 9.78192113,
+            "other_ev": 0.218078927,
+            "equity": 0.914592941,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.328785932,
+                "ev": 9.53187449
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.67121405,
+                "ev": 9.90293894
+              }
+            ]
+          },
+          {
+            "card": "6h",
+            "groups": [
+              "flush",
+              "straight"
+            ],
+            "combos": 1.2709,
+            "ev_weight": 35.6765,
+            "ev": 9.11691205,
+            "other_ev": 0.883088267,
+            "equity": 0.903012265,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.38865877,
+                "ev": 9.15438368
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.611341241,
+                "ev": 9.09306218
+              }
+            ]
+          },
+          {
+            "card": "6s",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2728,
+            "ev_weight": 35.4163,
+            "ev": 9.78192113,
+            "other_ev": 0.218078927,
+            "equity": 0.914592941,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.328785932,
+                "ev": 9.53187449
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.67121405,
+                "ev": 9.90293894
+              }
+            ]
+          },
+          {
+            "card": "7c",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2711,
+            "ev_weight": 35.4345,
+            "ev": 7.7098645,
+            "other_ev": 2.29013574,
+            "equity": 0.818111043,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.45914291,
+                "ev": 7.74903729
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.540857097,
+                "ev": 7.67617783
+              }
+            ]
+          },
+          {
+            "card": "7d",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2706,
+            "ev_weight": 35.4082,
+            "ev": 7.70881873,
+            "other_ev": 2.29118172,
+            "equity": 0.818111857,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.459730282,
+                "ev": 7.74831078
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.540269733,
+                "ev": 7.67477546
+              }
+            ]
+          },
+          {
+            "card": "7h",
+            "groups": [
+              "flush",
+              "straight"
+            ],
+            "combos": 1.2776,
+            "ev_weight": 35.9416,
+            "ev": 7.63417518,
+            "other_ev": 2.36582533,
+            "equity": 0.822215035,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.550195506,
+                "ev": 7.75307835
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.449804514,
+                "ev": 7.48830277
+              }
+            ]
+          },
+          {
+            "card": "7s",
+            "groups": [
+              "straight"
+            ],
+            "combos": 1.2706,
+            "ev_weight": 35.4082,
+            "ev": 7.70881873,
+            "other_ev": 2.29118172,
+            "equity": 0.818111857,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.459730282,
+                "ev": 7.74831078
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.540269733,
+                "ev": 7.67477546
+              }
+            ]
+          },
+          {
+            "card": "8c",
+            "groups": [
+              "pairs_lower"
+            ],
+            "combos": 1.2623,
+            "ev_weight": 36.2151,
+            "ev": 10.5623964,
+            "other_ev": -0.562396149,
+            "equity": 0.821630922,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168214644,
+                "ev": 9.03586239
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831785369,
+                "ev": 10.8491846
+              }
+            ]
+          },
+          {
+            "card": "8d",
+            "groups": [
+              "pairs_lower"
+            ],
+            "combos": 1.2634,
+            "ev_weight": 36.2539,
+            "ev": 10.5666717,
+            "other_ev": -0.566671425,
+            "equity": 0.821822218,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168069598,
+                "ev": 9.03589244
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831930414,
+                "ev": 10.8538977
+              }
+            ]
+          },
+          {
+            "card": "8s",
+            "groups": [
+              "pairs_lower"
+            ],
+            "combos": 1.2634,
+            "ev_weight": 36.2539,
+            "ev": 10.5666717,
+            "other_ev": -0.566671425,
+            "equity": 0.821822218,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168069598,
+                "ev": 9.03589244
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831930414,
+                "ev": 10.8538977
+              }
+            ]
+          },
+          {
+            "card": "9c",
+            "groups": [
+              "pairs_top"
+            ],
+            "combos": 1.2619,
+            "ev_weight": 36.1991,
+            "ev": 10.5605315,
+            "other_ev": -0.560531325,
+            "equity": 0.821552179,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168296497,
+                "ev": 9.03612089
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831703516,
+                "ev": 10.847127
+              }
+            ]
+          },
+          {
+            "card": "9d",
+            "groups": [
+              "pairs_top"
+            ],
+            "combos": 1.2628,
+            "ev_weight": 36.2319,
+            "ev": 10.5641441,
+            "other_ev": -0.564144277,
+            "equity": 0.821713779,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168173981,
+                "ev": 9.03614655
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831826017,
+                "ev": 10.8511106
+              }
+            ]
+          },
+          {
+            "card": "9s",
+            "groups": [
+              "pairs_top"
+            ],
+            "combos": 1.2628,
+            "ev_weight": 36.2319,
+            "ev": 10.5641441,
+            "other_ev": -0.564144277,
+            "equity": 0.821713779,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168173981,
+                "ev": 9.03614655
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831826017,
+                "ev": 10.8511106
+              }
+            ]
+          },
+          {
+            "card": "Tc",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2711,
+            "ev_weight": 32.1961,
+            "ev": 6.11260426,
+            "other_ev": 3.887396,
+            "equity": 0.638792748,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.201487612,
+                "ev": 4.76496521
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.798512375,
+                "ev": 6.42566236
+              }
+            ]
+          },
+          {
+            "card": "Td",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2706,
+            "ev_weight": 32.1488,
+            "ev": 6.11287033,
+            "other_ev": 3.8871298,
+            "equity": 0.638814289,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.201773681,
+                "ev": 4.76661002
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.79822632,
+                "ev": 6.42611781
+              }
+            ]
+          },
+          {
+            "card": "Th",
+            "groups": [
+              "overcard",
+              "flush",
+              "straight"
+            ],
+            "combos": 1.2776,
+            "ev_weight": 33.2102,
+            "ev": 5.73085341,
+            "other_ev": 4.26914667,
+            "equity": 0.649126628,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.334533076,
+                "ev": 5.78900281
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.66546692,
+                "ev": 5.70377295
+              }
+            ]
+          },
+          {
+            "card": "Ts",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2706,
+            "ev_weight": 32.1488,
+            "ev": 6.11287033,
+            "other_ev": 3.8871298,
+            "equity": 0.638814289,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.201773681,
+                "ev": 4.76661002
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.79822632,
+                "ev": 6.42611781
+              }
+            ]
+          },
+          {
+            "card": "Jc",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 36.1199,
+            "ev": 10.6367702,
+            "other_ev": -0.636770162,
+            "equity": 0.880399541,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.223252852,
+                "ev": 9.41250057
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.776747146,
+                "ev": 10.9762267
+              }
+            ]
+          },
+          {
+            "card": "Jd",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 36.0945,
+            "ev": 10.6356467,
+            "other_ev": -0.635646816,
+            "equity": 0.880357624,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.223252539,
+                "ev": 9.41210052
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.77674746,
+                "ev": 10.9749113
+              }
+            ]
+          },
+          {
+            "card": "Jh",
+            "groups": [
+              "overcard",
+              "flush",
+              "straight"
+            ],
+            "combos": 1.2806,
+            "ev_weight": 36.3724,
+            "ev": 9.41119994,
+            "other_ev": 0.588800021,
+            "equity": 0.871652099,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.252083044,
+                "ev": 8.96478198
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.747916958,
+                "ev": 9.55766619
+              }
+            ]
+          },
+          {
+            "card": "Js",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 36.0945,
+            "ev": 10.6356467,
+            "other_ev": -0.635646816,
+            "equity": 0.880357624,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.223252539,
+                "ev": 9.41210052
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.77674746,
+                "ev": 10.9749113
+              }
+            ]
+          },
+          {
+            "card": "Qc",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 33.5233,
+            "ev": 6.1356824,
+            "other_ev": 3.86431772,
+            "equity": 0.631673101,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.189779947,
+                "ev": 4.75057918
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.810220061,
+                "ev": 6.43672218
+              }
+            ]
+          },
+          {
+            "card": "Qd",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 33.5291,
+            "ev": 6.13325677,
+            "other_ev": 3.86674333,
+            "equity": 0.631564356,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.189779947,
+                "ev": 4.7483483
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.810220061,
+                "ev": 6.43425652
+              }
+            ]
+          },
+          {
+            "card": "Qh",
+            "groups": [
+              "overcard",
+              "flush",
+              "straight"
+            ],
+            "combos": 1.2806,
+            "ev_weight": 33.4424,
+            "ev": 5.75242726,
+            "other_ev": 4.24757301,
+            "equity": 0.623789991,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.278189307,
+                "ev": 5.53591223
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.72181069,
+                "ev": 5.8307756
+              }
+            ]
+          },
+          {
+            "card": "Qs",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2894,
+            "ev_weight": 33.5291,
+            "ev": 6.13325677,
+            "other_ev": 3.86674333,
+            "equity": 0.631564356,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.189779947,
+                "ev": 4.7483483
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.810220061,
+                "ev": 6.43425652
+              }
+            ]
+          },
+          {
+            "card": "Kc",
+            "groups": [
+              "overcard"
+            ],
+            "combos": 0.9327,
+            "ev_weight": 24.1257,
+            "ev": 11.1966301,
+            "other_ev": -1.19662995,
+            "equity": 0.834973067,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.172867933,
+                "ev": 9.93921424
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.827132078,
+                "ev": 11.4362589
+              }
+            ]
+          },
+          {
+            "card": "Kd",
+            "groups": [
+              "overcard"
+            ],
+            "combos": 0.9568,
+            "ev_weight": 24.6915,
+            "ev": 11.2707952,
+            "other_ev": -1.27079521,
+            "equity": 0.83876833,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168676263,
+                "ev": 9.93932991
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831323743,
+                "ev": 11.51791
+              }
+            ]
+          },
+          {
+            "card": "Kh",
+            "groups": [
+              "overcard",
+              "flush"
+            ],
+            "combos": 0.8283,
+            "ev_weight": 21.8557,
+            "ev": 10.5436319,
+            "other_ev": -0.543631658,
+            "equity": 0.829589781,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.235283737,
+                "ev": 9.39231211
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.764716255,
+                "ev": 10.8769725
+              }
+            ]
+          },
+          {
+            "card": "Ks",
+            "groups": [
+              "overcard"
+            ],
+            "combos": 0.9568,
+            "ev_weight": 24.6915,
+            "ev": 11.2707952,
+            "other_ev": -1.27079521,
+            "equity": 0.83876833,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.168676263,
+                "ev": 9.93932991
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.831323743,
+                "ev": 11.51791
+              }
+            ]
+          },
+          {
+            "card": "Ac",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.1951,
+            "ev_weight": 30.0614,
+            "ev": 7.39698852,
+            "other_ev": 2.60301128,
+            "equity": 0.697329328,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.120833572,
+                "ev": 7.9809838
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.879166436,
+                "ev": 7.32172147
+              }
+            ]
+          },
+          {
+            "card": "Ad",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2071,
+            "ev_weight": 30.3303,
+            "ev": 7.43408265,
+            "other_ev": 2.56591742,
+            "equity": 0.699538741,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.122787118,
+                "ev": 7.94750077
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.877212893,
+                "ev": 7.36655061
+              }
+            ]
+          },
+          {
+            "card": "Ah",
+            "groups": [
+              "overcard",
+              "flush",
+              "straight"
+            ],
+            "combos": 1.1172,
+            "ev_weight": 28.8805,
+            "ev": 6.49422195,
+            "other_ev": 3.5057783,
+            "equity": 0.670535291,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.342710675,
+                "ev": 7.03216442
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.657289334,
+                "ev": 6.23088545
+              }
+            ]
+          },
+          {
+            "card": "As",
+            "groups": [
+              "overcard",
+              "straight"
+            ],
+            "combos": 1.2071,
+            "ev_weight": 30.3303,
+            "ev": 7.43408265,
+            "other_ev": 2.56591742,
+            "equity": 0.699538741,
+            "pot": 10.0,
+            "behind": {
+              "oop": 20.0,
+              "ip": 20.0
+            },
+            "invested": {
+              "oop": 0.0,
+              "ip": 0.0
+            },
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.122787118,
+                "ev": 7.94750077
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.877212893,
+                "ev": 7.36655061
+              }
+            ]
+          }
+        ]
+      },
+      "text": [
+        "OOP on the river after check, check, 2d, check, check (9h8h4c2d):",
+        "  Overcard                                     20 cards  Check 21%, Bet 8 (80%) 79%",
+        "  Pairs the top card                           3 cards  Check 17%, Bet 8 (80%) 83%",
+        "  Pairs a lower card                           9 cards  Check 18%, Bet 8 (80%) 82%",
+        "  Flush card (3rd or later of a suit)          11 cards  Check 30%, Bet 8 (80%) 70%",
+        "  Straight card (a straight becomes possible)  32 cards  Check 26%, Bet 8 (80%) 74%"
+      ]
+    },
+    {
+      "op": "postflop_river_cards",
+      "error": "the river is not the next card here: the board is 9h8h4c"
     },
     {
       "op": "postflop_close",

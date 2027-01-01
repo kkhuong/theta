@@ -6,7 +6,7 @@
 //!
 //! - [`postflop`]: hand categories, the node study, the quiz and flop reports (sets, by class, compare,
 //!   standard sizes, villain model); [`report_summary`] (In short), [`flopsets`] (the flop subsets),
-//!   [`best_size`], [`turn_cards`], [`report_queue`] (the queue runner), [`patterns`] (study patterns by texture,
+//!   [`best_size`], [`street_cards`], [`report_queue`] (the queue runner), [`patterns`] (study patterns by texture,
 //!   turn and river card);
 //! - [`myhands`]: My Hands, the review of the hero's imported hands; [`practice`]: Practice, its decisions dealt again;
 //! - [`linestats`]: line stats of a saved Monte Carlo hand (the sampling, its sessions and text);
@@ -50,13 +50,13 @@ pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;
 pub mod spots;
+pub mod street_cards;
 pub(crate) mod tolerances;
 /// The spike guard's arguments, JSON and text (theta-postflop `convergence`).
 pub mod spike_guard;
 /// The settled-root check's argument and JSON (theta-postflop `settle`).
 pub mod settle;
 pub mod review;
-pub mod turn_cards;
 pub mod why;
 pub mod worst_gain;
 

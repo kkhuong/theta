@@ -1,6 +1,6 @@
 // theta app: the Sims screen for a solved postflop spot (simscreen.js): the adapter (postflop_node reads, the line's
-// strip, the spot card) and the postflop panels: Runout hotness (postflop_turn_cards on the flop, every river card's
-// node on the turn), Equity (postflop_study's curves, both players' EV / EQ / EQR / combos), Hand (the class's mix,
+// strip, the spot card) and the postflop panels: Runout hotness (postflop_turn_cards on the flop,
+// postflop_river_cards on the turn), Equity (postflop_study's curves, both players' EV / EQ / EQR / combos), Hand (the class's mix,
 // each action's frequency and EV, EV / EQ / EQR, each combo) and Insights (postflop_why for the class: value, bluff,
 // denial, draw and the costs of each bet or raise against the check or call).
 //
@@ -94,29 +94,10 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     const key = close.path;
     if (runoutCache.has(key)) return runoutCache.get(key);
     const p = (async () => {
-      if (n.street === 'flop') {
-        const r = await run('postflop_turn_cards', { handle, line: close.path });
-        const first = r.player === 'OOP' ? 'oop' : 'ip';
-        return { first, cards: r.cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.other_ev ?? null }, equity: c.equity, actions: c.actions })) };
-      }
-      // The turn: every river card's first decision, read one by one (no river report in the API).
-      const chance = await run('postflop_node', { handle, line: close.path });
-      const cards = chance.cards || [];
-      const out = [];
-      let first = 'oop';
-      const queue = [...cards];
-      await Promise.all(Array.from({ length: 6 }, async () => {
-        while (queue.length) {
-          const card = queue.shift();
-          try {
-            const x = await run('postflop_node', { handle, line: `${close.path}:${card}` });
-            if (x.type !== 'decision') continue;
-            first = x.player === 'OOP' ? 'oop' : 'ip';
-            out.push({ card, pot: x.pot, ev: { oop: x.players?.oop?.ev, ip: x.players?.ip?.ev }, equity: x.players?.[first]?.equity, actions: (x.actions || []).map((a) => ({ key: a.action, label: a.label, frequency: a.frequency, ev: a.ev })) });
-          } catch { /* a card that cannot come */ }
-        }
-      }));
-      return { first, cards: out };
+      const r = await run(n.street === 'flop' ? 'postflop_turn_cards' : 'postflop_river_cards', { handle, line: close.path });
+      const first = r.player === 'OOP' ? 'oop' : 'ip';
+      const cards = r.cards.filter((c) => c.actions);
+      return { first, cards: cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.other_ev ?? null }, equity: c.equity, actions: c.actions })) };
     })();
     runoutCache.set(key, p);
     p.catch(() => runoutCache.delete(key));
@@ -319,7 +300,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     return h('div', null, head, body);
   }
   function foldBody(c, n, call, fold, r, bestTokens, cls) {
-    const m = foldModel(r, classOf);
+    const m = foldModel(r);
     const v = m.classes.get(cls);
     const rawIdx = (a) => (n.raw?.actions || []).findIndex((x) => x.token === a.token);
     const cell = n.cells?.[cls];

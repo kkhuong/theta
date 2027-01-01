@@ -345,7 +345,12 @@
               "frequency": 0.00452488688
             }
           }
-        ]
+        ],
+        "icm_units": {
+          "chips_in_play": 53.0,
+          "prizes_left": 100.0,
+          "cste_bb_per_ev": 0.53
+        }
       },
       "text": [
         "CO    start    33.1411  ev    32.1010  (-1.0401)  exploitable by 0.000006",

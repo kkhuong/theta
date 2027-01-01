@@ -1,13 +1,13 @@
-//! `postflop_turn_cards`: a turn decision read by what the turn card did to the flop.
+//! `postflop_turn_cards` and `postflop_river_cards`: a decision on the turn or the river read by what that street's card did to the board.
 //!
-//! Every turn card is put in one or more groups ([`classify`]): an overcard (above every flop
-//! card), a card that pairs the top flop card, one that pairs a lower flop card, a flush card (the
-//! third or fourth card of a suit on the board), a straight card (it makes a straight possible that
-//! was not: a five-rank window, the ace also low, holds three different board ranks with the turn
+//! Every card is put in one or more groups ([`classify`]): an overcard (above every card of the
+//! board), a card that pairs the top card, one that pairs a lower card, a flush card (the
+//! third, fourth or fifth card of a suit on the board), a straight card (it makes a straight possible that
+//! was not: a five-rank window, the ace also low, holds three different board ranks with the card
 //! and held fewer before), or a blank (none of these). A card can be in two groups (an overcard
-//! that is also a flush card). Then the decision after each turn card is read with
+//! that is also a flush card). Then the decision after each card is read with
 //! `postflop_node`, and each group gets the actor's action frequencies, weighted by the combos the
-//! actor holds there, and its EV and equity.
+//! actor holds there, and its EV and equity. How often a card comes with these two ranges is each card's `ev_weight`.
 //!
 //! The idea (a "Turn cards" view of a turn decision) comes from GTOpen
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
@@ -17,13 +17,39 @@ use crate::spots::{node_at, NodeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::cards::card_str;
+use theta_runtime::err;
+use theta_runtime::error::Error;
+
+/// The street whose card is looked at.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Street {
+    Turn,
+    River,
+}
+
+impl Street {
+    fn name(self) -> &'static str {
+        match self {
+            Street::Turn => "turn",
+            Street::River => "river",
+        }
+    }
+
+    /// The cards on the board before its own.
+    fn cards_before(self) -> usize {
+        match self {
+            Street::Turn => 3,
+            Street::River => 4,
+        }
+    }
+}
 
 /// The groups, in display order.
 pub const GROUPS: [(&str, &str); 6] = [
     ("overcard", "Overcard"),
     ("pairs_top", "Pairs the top card"),
     ("pairs_lower", "Pairs a lower card"),
-    ("flush", "Flush card (3rd or 4th of a suit)"),
+    ("flush", "Flush card (3rd or later of a suit)"),
     ("straight", "Straight card (a straight becomes possible)"),
     ("blank", "Blank"),
 ];
@@ -49,11 +75,11 @@ fn windows(ranks: &[u8]) -> Vec<u8> {
     (0..10u8).filter(|&lo| (mask & (0x1F << lo)).count_ones() >= 3).collect()
 }
 
-/// The groups of a turn card on a flop (cards as 4 * rank + suit). Never empty: a card in no
+/// The groups of a card dealt on a board of three or four (cards as 4 * rank + suit). Never empty: a card in no
 /// other group is a blank.
-pub fn classify(flop: &[u8], turn: u8) -> Vec<&'static str> {
-    let rank = turn / 4;
-    let ranks: Vec<u8> = flop.iter().map(|c| c / 4).collect();
+pub fn classify(board: &[u8], card: u8) -> Vec<&'static str> {
+    let rank = card / 4;
+    let ranks: Vec<u8> = board.iter().map(|c| c / 4).collect();
     let top = *ranks.iter().max().unwrap();
     let mut out = Vec::new();
     if rank > top {
@@ -63,11 +89,11 @@ pub fn classify(flop: &[u8], turn: u8) -> Vec<&'static str> {
     } else if ranks.contains(&rank) {
         out.push("pairs_lower");
     }
-    let same_suit = flop.iter().filter(|c| *c % 4 == turn % 4).count();
+    let same_suit = board.iter().filter(|c| *c % 4 == card % 4).count();
     if same_suit >= 2 {
         out.push("flush");
     }
-    // A new window with three different ranks that holds the turn's rank.
+    // A new window with three different ranks that holds the card's rank.
     if !ranks.contains(&rank) {
         let before = windows(&ranks);
         let mut after_ranks = ranks.clone();
@@ -90,21 +116,30 @@ struct Args {
     handle: Option<String>,
     #[serde(default)]
     file: Option<String>,
-    /// The flop actions up to the turn card.
+    /// The actions up to the street's card.
     line: String,
-    /// Turn actions after the card ("" is the first turn decision).
+    /// Actions after the card ("" is the street's first decision).
     #[serde(default)]
     after: String,
 }
 
-pub fn schema() -> Value {
+pub fn schema(street: Street) -> Value {
+    let name = street.name();
+    let spot = match street {
+        Street::Turn => "A flop spot solved by postflop_solve (or loaded).",
+        Street::River => "A flop or turn spot solved by postflop_solve (or loaded).",
+    };
+    let line = match street {
+        Street::Turn => "The flop actions up to the turn card, as postflop_node's line (\"check, check\", \"bet 33, call\") or a Pio path (\"r:0:c:c\").",
+        Street::River => "The actions, and the turn card, up to the river card, as postflop_node's line (\"check, check, 4h, bet 75, call\") or a Pio path (\"r:0:c:c:4h:b75:c\").",
+    };
     json!({
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
-            "handle": {"type": "string", "description": "A flop spot solved by postflop_solve (or loaded)."},
+            "handle": {"type": "string", "description": spot},
             "file": {"type": "string", "description": "Instead of handle: a saved .theta file."},
-            "line": {"type": "string", "description": "The flop actions up to the turn card, as postflop_node's line (\"check, check\", \"bet 33, call\") or a Pio path (\"r:0:c:c\")."},
-            "after": {"type": "string", "default": "", "description": "Turn actions after the card (\"\": the first turn decision; \"bet 75\": the reply to that bet; with a Pio path, Pio tokens: \"b56\", \"b56:c\")."},
+            "line": {"type": "string", "description": line},
+            "after": {"type": "string", "default": "", "description": format!("The {name}'s actions after the card (\"\": its first decision; \"bet 75\": the reply to that bet; with a Pio path, Pio tokens: \"b56\").")},
         }
     })
 }
@@ -113,9 +148,9 @@ fn join(parts: &[&str]) -> String {
     parts.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
-/// The decision after one turn card, or why there is none.
+/// The decision after one card, or why there is none.
 #[derive(Serialize)]
-struct OnTurn {
+struct OnCard {
     card: String,
     groups: Vec<&'static str>,
     #[serde(flatten)]
@@ -143,7 +178,7 @@ struct Decision {
     pot: f64,
     behind: Chips,
     invested: Chips,
-    actions: Vec<TakenOnTurns>,
+    actions: Vec<TakenOnCards>,
 }
 
 #[derive(Serialize)]
@@ -160,7 +195,7 @@ impl From<[f64; 2]> for Chips {
 
 /// Of one card its EV too.
 #[derive(Serialize)]
-struct TakenOnTurns {
+struct TakenOnCards {
     key: String,
     label: String,
     frequency: Option<f64>,
@@ -177,31 +212,31 @@ struct Group {
     card_list: Vec<String>,
     ev: Option<f64>,
     equity: Option<f64>,
-    actions: Vec<TakenOnTurns>,
+    actions: Vec<TakenOnCards>,
 }
 
-pub fn run(args: &Value) -> Result<Output, String> {
+pub fn run(street: Street, args: &Value) -> Result<Output, Error> {
     let a: Args = crate::parse(args)?;
     if a.handle.is_none() && a.file.is_none() {
-        return Err("give handle (a solved spot) or file".into());
+        return Err(err!("give handle (a solved spot) or file"));
     }
     let (handle, chance) = node_at(&a.handle, &a.file, &a.line, false)?;
     let NodeKind::Chance { board: board_text } = chance.kind else {
-        return Err(format!("the line \"{}\" does not end where the turn is dealt (it is a {} node)", a.line, chance.kind.name()));
+        return Err(err!("the line \"{}\" does not end where the {} is dealt (it is a {} node)", a.line, street.name(), chance.kind.name()));
     };
-    let flop = crate::postflop::board_arg(&board_text)?;
-    if flop.len() != 3 {
-        return Err(format!("the turn-card view reads the turn: the board here is {board_text}"));
+    let board = crate::postflop::board_arg(&board_text)?;
+    if board.len() != street.cards_before() {
+        return Err(err!("the {} is not the next card here: the board is {board_text}", street.name()));
     }
     let a = Args { handle: Some(handle), ..a };
     // A Pio path ("r:0:c:c") continues with ":" tokens ("b75"), a line with ", " words.
     let pio = a.line.trim().starts_with("r:0");
-    // Every turn card the deck still holds. A suit-isomorphic tree reads a card through its twin,
+    // Every card the deck still holds. A suit-isomorphic tree reads a card through its twin,
     // so each card is asked for by name.
     let mut cards = Vec::new();
     let mut actor = None;
     let mut keys: Vec<(String, String)> = Vec::new();
-    for c in (0u8..52).filter(|c| !flop.contains(c)) {
+    for c in (0u8..52).filter(|c| !board.contains(c)) {
         let card = card_str(c);
         let at = if pio { [a.line.as_str(), &card, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &card, &a.after]) };
         let read = match node_at(&a.handle, &a.file, &at, true) {
@@ -217,17 +252,17 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     Read::Decision(Decision {
                         combos: crate::flop_report::round(n.combos[p], 4), ev_weight: crate::flop_report::round(n.dealt[p], 4), ev: n.values[p].ev, other_ev: n.values[1 - p].ev, equity: n.values[p].eq,
                         pot: pot + invested[0] + invested[1], behind: n.behind.into(), invested: invested.into(),
-                        actions: n.actions.into_iter().map(|x| TakenOnTurns { key: x.action.key(), label: x.action.label, frequency: x.frequency, ev: Some(x.ev.flatten()) }).collect(),
+                        actions: n.actions.into_iter().map(|x| TakenOnCards { key: x.action.key(), label: x.action.label, frequency: x.frequency, ev: Some(x.ev.flatten()) }).collect(),
                     })
                 }
                 other => Read::Other { r#type: other.name() },
             },
         };
-        cards.push(OnTurn { card, groups: classify(&flop, c), read });
+        cards.push(OnCard { card, groups: classify(&board, c), read });
     }
     let mut groups = Vec::new();
     for (group, label) in GROUPS {
-        let of: Vec<&OnTurn> = cards.iter().filter(|c| c.groups.contains(&group)).collect();
+        let of: Vec<&OnCard> = cards.iter().filter(|c| c.groups.contains(&group)).collect();
         if of.is_empty() {
             continue;
         }
@@ -242,10 +277,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let taken = |k: &str| mean(&|d| d.combos, &|d| d.actions.iter().find(|x| x.key == k)?.frequency);
         groups.push(Group {
             group, label, cards: of.len(), card_list: of.iter().map(|c| c.card.clone()).collect(), ev: mean(&|d| d.ev_weight, &|d| d.ev), equity: mean(&|d| d.ev_weight, &|d| d.equity),
-            actions: keys.iter().map(|(k, l)| TakenOnTurns { key: k.clone(), label: l.clone(), frequency: taken(k), ev: None }).collect(),
+            actions: keys.iter().map(|(k, l)| TakenOnCards { key: k.clone(), label: l.clone(), frequency: taken(k), ev: None }).collect(),
         });
     }
-    let mut text = format!("{} on the turn after {} ({}):\n", actor.unwrap_or("?"), if a.line.is_empty() { "the flop" } else { &a.line }, board_text);
+    let mut text = format!("{} on the {} after {} ({}):\n", actor.unwrap_or("?"), street.name(), if a.line.is_empty() { "the start" } else { &a.line }, board_text);
     for g in &groups {
         let f = g.actions.iter().map(|x| format!("{} {:.0}%", x.label, x.frequency.unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ");
         text.push_str(&format!("  {:<44} {} cards  {f}\n", g.label, g.cards));
@@ -275,9 +310,22 @@ mod tests {
     /// How often each action is taken after a card comes from the solve itself, by the names the app reads.
     #[test]
     fn a_card_says_its_decision_or_why_there_is_none() {
-        let of = |read: Read| json!(OnTurn { card: "2c".into(), groups: vec!["blank"], read });
+        let of = |read: Read| json!(OnCard { card: "2c".into(), groups: vec!["blank"], read });
         assert_eq!(of(Read::Failed { error: "x".into() }), json!({"card": "2c", "groups": ["blank"], "error": "x"}));
         assert_eq!(of(Read::Other { r#type: "end" }), json!({"card": "2c", "groups": ["blank"], "type": "end"}));
+    }
+
+    /// Ks7d2c4h. An ace: above the king, and A 2 4 stand in A..5. A 5: 2 4 5 in 2..6. A queen: Q K alone.
+    #[test]
+    fn a_river_card_goes_by_all_four_cards() {
+        let board = crate::postflop::board_arg("Ks7d2c4h").unwrap();
+        for (river, want) in [("As", vec!["overcard", "straight"]), ("5c", vec!["straight"]), ("Qc", vec!["blank"]), ("4c", vec!["pairs_lower"]), ("Kd", vec!["pairs_top"])] {
+            assert_eq!(classify(&board, card(river)), want, "{river}");
+        }
+        // The third, and the fourth, heart on the river.
+        for board in ["Ks7h2c4h", "Kh7h2c4h"] {
+            assert!(classify(&crate::postflop::board_arg(board).unwrap(), card("9h")).contains(&"flush"), "{board}");
+        }
     }
 
     fn groups(flop: &str, turn: &str) -> Vec<&'static str> {

@@ -37,12 +37,6 @@ eq('last edge: the closing call', edge('[F, R220, F, C120, X]'), { parent: '[F, 
 eq('last edge: a plain action', edge('[F, R220, F, R770]'), { parent: '[F, R220, F]', action: 'R770' });
 eq('last edge: from the root', edge('[R220]'), { parent: '[]', action: 'R220' });
 
-// Units: chip EV in bb stays; an ICM solve in $ becomes CSTE (equity scaled to the table's chips).
-near('scale: chip EV', M.evScale([20, 30, 50], [20, 30, 50]), 1);
-near('scale: % of the table', M.evScale([20, 30, 50], [25, 30, 45]), 1);
-near('scale: $', M.evScale([20, 30, 50], [2500, 3000, 4500]), 0.01);
-near('scale: nothing known', M.evScale([20, 30], []), 1);
-
 // A decision: BTN to act on a 4-handed table (CO folded), raise / all-in / fold, blinds posted, chips 100 a bb.
 const reach = new Array(169).fill(0);
 const AA = 168, AKs = 13 * 12 + 11, T2o = 13 * 0 + 8;
@@ -56,7 +50,7 @@ const node = M.preflopNode({
     { token: 'R200', kind: 'raise', amount: 2, frequency: 0.3, strategy: strat({ [AKs]: 0.4 }), ev: strat({ [AA]: 300, [AKs]: 120, [T2o]: -50 }), evAvg: 100 },
     { token: 'R2500', kind: 'allin', amount: 25, frequency: 0.1, strategy: strat({ [AA]: 1, [AKs]: 0.6 }), ev: strat({ [AA]: 500, [AKs]: 150, [T2o]: -300 }), evAvg: 200 },
   ],
-  reach, eq: null, eqr: null, scale: 0.01,
+  reach, eq: null, eqr: null, icmUnits: { chips_in_play: 10000, prizes_left: 10000, cste_bb_per_ev: 0.01 },
 });
 eq('node: actor by position', [node.type, node.actor, node.actorKey, node.street, node.name], ['decision', 'BTN', 'BTN', 'preflop', 'Terrance Reid']);
 eq('node: pot and to call in bb', [node.pot, node.toCall], [1.75, 1]);
