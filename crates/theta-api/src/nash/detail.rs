@@ -13,7 +13,7 @@
 
 use super::*;
 use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
-use theta_preflop::mc::McSolver;
+use theta_preflop::mc::{Decision, McSolver};
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};
@@ -562,11 +562,22 @@ use theta_preflop::table::{Line, Then};
 use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
 
 /// What a mark says of a decision of the Monte Carlo engine.
-struct Sampled<'a> {
+pub(crate) struct Sampled<'a> {
     /// As [`theta_preflop::rare::LineReach::mark`] takes it.
     solved: bool,
     /// What the player could still gain there ([`theta_preflop::mc::Decision::gain`]), in the unit of the answer's EVs.
     gain: &'a dyn Fn() -> Option<f64>,
+}
+
+impl<'a> Sampled<'a> {
+    pub(crate) fn new(d: &Decision, gain: &'a dyn Fn() -> Option<f64>) -> Self {
+        Sampled { solved: d.visited_enough(), gain }
+    }
+}
+
+/// What the player with `range` could still gain at a decision, in the unit of the answer's EVs.
+pub(crate) fn gain_shown(d: &Decision, range: &[f64], detail: &Detail) -> Option<f64> {
+    d.gain(range).map(|gain| detail.shown(gain))
 }
 
 /// Fills `reached`, `reached_text` and (rare decisions) `mark`, `gain`, `led_off` and `study`. `sampled`: None in the enumerated engine, which counts every deal at every decision.
@@ -635,14 +646,14 @@ pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLin
         let Some(&at) = node["path"].as_str().and_then(|p| lines.decisions.get(p)) else { continue };
         let Some(steps) = lines.line(at) else { return };
         let Some(d) = solver.nodes[at].decision() else { continue };
-        let gain = || d.gain(&lines.range_at(at)).map(|gain| detail.shown(gain));
-        mark_rare(node, &steps, Some(Sampled { solved: d.visited_enough(), gain: &gain }), seats, players, &path_of);
+        let gain = || gain_shown(d, &lines.range_at(at), detail);
+        mark_rare(node, &steps, Some(Sampled::new(d, &gain)), seats, players, &path_of);
     }
 }
 
 /// Rare-line marks on one preflop decision of a saved hand read lazily (`load` with `lazy`): the
-/// same marks from the file's strategies along the line. `d`, `range`: the decision, and the range of the player to act.
-pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, d: &theta_preflop::mc::Decision, range: &[f64], detail: &Detail, node: &mut Value, seats: &[String], path_of: &dyn Fn(usize) -> String) {
+/// same marks from the file's strategies along the line.
+pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, sampled: Sampled, node: &mut Value, seats: &[String], path_of: &dyn Fn(usize) -> String) {
     let Ok(line) = super::saved_line::line_to(save, at) else { return };
     let mut steps = Vec::new();
     for (parent, k) in line {
@@ -654,8 +665,7 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, d: &theta_pref
         let Some(child) = children[k] else { return };
         steps.push(Step { parent, actor: usize::from(*player), label: theta_preflop::rare::step_label(&save.nodes[child].actions), strategy });
     }
-    let gain = || d.gain(range).map(|gain| detail.shown(gain));
-    mark_rare(node, &steps, Some(Sampled { solved: d.visited_enough(), gain: &gain }), seats, seats.len(), path_of);
+    mark_rare(node, &steps, Some(sampled), seats, seats.len(), path_of);
 }
 
 #[cfg(test)]

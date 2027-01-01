@@ -99,13 +99,13 @@ agree are no proof that they are right either: that is what the exact engine abo
 ## Without the pass
 
 Three hands, one thread, the program before this work against this one: every strategy and EV is the same to the last bit. What
-differs: hands without a strategy are null instead of a mix, and the averages leave them out. (Checked on 2026-12-31; not again since.)
+differs: hands without a strategy are null instead of a mix, and the averages leave them out. (Checked on 2026-12-31, and two hands again on 2027-01-01: no number that is still there moved.)
 
 ## Not done
 
 - No comparison with GTO Wizard after this work; the one in the design document was made with `solve_branch` by script.
 - No 9-handed table, no FGS, no flop values, no GPU (the pass runs on the CPU).
 - The exact engine was asked with three players only.
-- The satellite with raises (about 2,800 rare spots) was not timed again: it took 150 s with a quarter of the deals.
+- The satellite with raises (2,799 spots, 2M) took 728 s with the pass, once, while other programs ran; 150 s before. Its seeds were not compared again.
 
 `tools/judge.mjs THETA TABLE SEED DEALS` asks the exact engine; `tools/pass.mjs THETA TABLE DEALS [THREADS]` compares two seeds.

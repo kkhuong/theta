@@ -90,7 +90,7 @@ fn the_spot_that_hung_is_dealt() {
         let node = nodes.iter().find(|n| n["type"] == "decision" && n["path"].as_str().is_some_and(|p| p.trim_matches(['[', ']']) == line(6))).unwrap();
         assert!(node["visits"].as_u64().unwrap() >= 100_000, "{}", node["visits"]);
         let strategy = node["actions"][1]["strategy"].as_array().unwrap();
-        let unlearned: Vec<usize> = (0..strategy.len()).filter(|&hand| strategy[hand].as_f64() == Some(0.5)).collect();
+        let unlearned: Vec<usize> = (0..strategy.len()).filter(|&hand| strategy[hand].is_null()).collect();
         // The players all-in hold every ace: two pairs of them, or one and a hand with an ace each.
         assert_eq!(unlearned, [theta_preflop::hands::class_index("AA").unwrap()], "{threads} threads");
     }
