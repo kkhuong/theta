@@ -379,6 +379,9 @@ These are HRC's own, kept so that results match.
 
 ## HRC bugs fixed
 
+Hand histories, libraries and exports, ranges, the bunching panel, the stack generator, tournament ICM and HRC's files have no HRC
+mode: their entries say what HRC does and what Theta does ("Theta:"). For the engines:
+
 HRC's own bugs that the port no longer has. Each was reproduced on purpose before; HRC mode
 (`THETA_COMPAT=hrc`, passed to the engines as `theta_runtime::compat::Compat`) keeps HRC's behaviour exactly, so the comparisons with
 HRC still hold, and each fix is tested in a file of its own that runs both modes on the same input
