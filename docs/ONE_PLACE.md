@@ -82,7 +82,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - writing over a file: refused by `theta-runtime/src/files.rs: ask_before`, the app's way `js/api.js: askingToReplace`, its question `js/ui.js: askToReplace`
 - that an operation was told to stop, in its answer: `theta-runtime/src/control.rs: mark_stopped, was_stopped`
 - a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`
-- a file that is read, changed and written back (a list, a queue), one at a time over all programs: `theta-runtime/src/files.rs: change, Turn`; a person's list of ranges or structures: `theta-library/src/own_file.rs: change`
+- a file that is read, changed and written back (a list, a queue), one at a time over all programs: `theta-runtime/src/files.rs: change, held`, `files/turn.rs: Turn`; a person's list of ranges or structures: `theta-library/src/own_file.rs: change`
 - writing over a file is asked for: `theta-runtime/src/files.rs: ask_before`; which operations write one: `theta-api/src/door/files.rs: FILES`
 - a temporary folder: `theta-runtime/src/tempdir.rs: TempDir`; the cache's folder, the person's home: `theta-runtime/src/cache.rs: cache_dir, subdir, home`
 - a solve's `.theta`: `theta-postflop/src/save.rs`, `theta-postflop/src/multiway/save.rs`, `theta-save/src/native.rs`; its words: `theta-runtime/src/file_notes.rs`; read strictly: `theta-runtime/src/words.rs: read, part`
