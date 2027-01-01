@@ -32,7 +32,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Seats, blinds, actions
 - names and order of the positions: `theta-cards/src/positions.rs: Position, names, seat_names, hrc_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
-- who acts first after the flop: `theta-preflop/src/betting.rs: postflop_place`
+- who acts first after the flop, by a seat's name: `theta-cards/src/positions.rs: after_flop, check_order`; app: `js/positions.js: afterFlop`; by its place at the table: `theta-preflop/src/betting.rs: postflop_place` (held together by theta-api's `acting_order.rs`)
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
 - blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js
 - colours and order of actions, most aggressive first: `js/actions.js: decorate, ACTION_COLORS, inkOn`; in an answer: `theta-study/src/practice.rs: rank`

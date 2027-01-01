@@ -111,6 +111,10 @@ table order: the players in the hand (action order), then `others`, unless `tabl
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
 next hands do not depend on it otherwise.
 
+**The order of the players.** `players` is the order they act in after the flop: the blinds first, the button last. Where every `name` is a seat (U9 to BB), or `table_stacks` gives each a
+`seat`, another order is refused: it would be another game. Heads-up (`seats.players` 2, or a table of two) the big blind comes first, as the button posts the small blind and is BTN or SB;
+with more dealt in, or nothing said, SB comes before BB. `postflop_solve` refuses `seats` with `oop` and `ip` the wrong way round by the same rule.
+
 ## Alike suits
 
 With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out

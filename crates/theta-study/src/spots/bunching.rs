@@ -28,7 +28,7 @@ use serde::Deserialize;
 use super::run::Info as Said;
 use serde_json::{json, Value};
 use theta_postflop::bunching::{chart_fold, misdealt_share, never_dealt, range_from_classes, Bunching, BunchingMethod, Counting};
-use theta_preflop::positions::{Position, NAMES};
+use theta_preflop::positions::{self, Position, NAMES};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 
@@ -485,13 +485,19 @@ pub enum PotType {
 }
 
 impl Seats {
-    /// Refuses a seat no table has.
-    pub(super) fn check(&self) -> Result<(), String> {
+    /// Refuses a seat no table has, and OOP and IP the wrong way round. `at_the_table`: players the spot's table has, where it has one.
+    pub(super) fn check(&self, at_the_table: Option<usize>) -> Result<(), String> {
         let lists = [&self.in_pot, &self.left_out].into_iter().flatten().flatten();
         let all = [&self.oop, &self.ip, &self.raiser, &self.three_bettor].into_iter().flatten().chain(lists);
         let strange = all.into_iter().find_map(|s| Position::read(s).err().map(|e| (s, e)));
         let of = |s: &String| [("oop", &self.oop), ("ip", &self.ip), ("raiser", &self.raiser), ("three_bettor", &self.three_bettor)].iter().find(|(_, x)| x.as_ref() == Some(s)).map_or("in_pot, left_out", |x| x.0);
-        strange.map_or(Ok(()), |(s, e)| Err(format!("{}: {e}", of(s))))
+        if let Some((s, e)) = strange {
+            return Err(format!("{}: {e}", of(s)));
+        }
+        match [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?)) {
+            [Some(oop), Some(ip)] => positions::check_order(&[oop, ip], self.players.or(at_the_table)).map_err(|e| format!("oop, ip: {e}")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -610,12 +616,10 @@ pub(super) fn two_seats(typed: Option<&super::SolveArgs>) -> crate::worst_gain::
     let table = a.table.as_ref().filter(|_| a.blinds().is_ok_and(|b| b.named)).and_then(|t| at_the_table(t.table_stacks.as_ref()?.len(), &t.seats?)).unwrap_or_default();
     let folds = a.bunching.as_ref().filter(|b| b.is_object()).and_then(|b| Who::read(b).ok()?.in_pot);
     let two: [String; 2] = [&own.in_pot, &table.in_pot, &folds].into_iter().find_map(|v| v.clone()?.try_into().ok())?;
-    // The first to act after the flop is OOP. (A two-handed table's small blind has the button: named by `seats` only.)
-    let at = |x: &str| Position::of(x).map(Position::after_flop);
+    // The first to act after the flop is OOP.
+    let dealt_in = own.players.or(table.players);
+    let at = |x: &str| Some(Position::of(x)?.after_flop(dealt_in));
     let [a, b] = [at(&two[0])?, at(&two[1])?];
-    if table.players == Some(2) || own.players == Some(2) {
-        return None;
-    }
     Some(if a < b { two } else { let [x, y] = two; [y, x] })
 }
 
@@ -1260,6 +1264,8 @@ mod seat_tests {
         assert_eq!(two(json!({"bunching": {"default": "8max", "in_pot": ["CO", "BB"]}})), is("BB CO"));
         assert_eq!(two(json!({"bunching": {"in_pot": ["BTN", "HJ"]}})), is("HJ BTN"));
         assert_eq!(two(json!({"seats": {"in_pot": ["SB", "BB"]}})), is("SB BB"));
+        assert_eq!(two(json!({"seats": {"in_pot": ["BTN", "BB"], "players": 2}})), is("BB BTN"));
+        assert_eq!(two(json!({"seats": {"in_pot": ["SB", "BB"], "players": 2}})), is("BB SB"));
         assert_eq!(two(json!({"bunching": {"in_pot": ["CO", "BTN", "BB"]}})), None);
         assert_eq!(two(json!({"bunching": "none"})), None);
     }

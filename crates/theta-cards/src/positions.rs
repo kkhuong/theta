@@ -66,15 +66,28 @@ impl Position {
         Some(Self::ALL[8usize.checked_sub(back)?])
     }
 
-    /// The place in the order they act after the flop: the blinds first, the button last. (Heads-up the small blind has the button: not here.)
-    pub fn after_flop(self) -> usize {
-        (self as usize + 2) % NAMES.len()
+    /// The place in the order they act after the flop: the blinds first, the button last. Heads-up the big blind is first: the button posts the
+    /// small blind, and is called BTN or SB. `dealt_in`: players dealt in, which alone tells the two apart; not said, more than two.
+    pub fn after_flop(self, dealt_in: Option<usize>) -> usize {
+        match dealt_in {
+            Some(2) => usize::from(self != Position::BB),
+            _ => (self as usize + 2) % NAMES.len(),
+        }
     }
 
     /// Its name among [`GROUPS`].
     pub fn group(self) -> &'static str {
         GROUPS[(self as usize).saturating_sub(2)]
     }
+}
+
+/// Refuses players listed in another order than their seats act in after the flop (`dealt_in`: [`Position::after_flop`]).
+pub fn check_order(listed: &[Position], dealt_in: Option<usize>) -> Result<(), String> {
+    let wrong = listed.windows(2).find(|two| two[0].after_flop(dealt_in) > two[1].after_flop(dealt_in));
+    wrong.map_or(Ok(()), |two| {
+        let table = if dealt_in == Some(2) { ", with two dealt in" } else { "" };
+        Err(format!("{} acts before {} after the flop{table}: list them in that order, each with their own range and stack", two[1].name(), two[0].name()))
+    })
 }
 
 /// A name with the button called as we call it (theta's preflop tables and HRC: BU).
@@ -171,7 +184,7 @@ mod tests {
         assert_eq!((table(4, false).as_str(), table(4, true).as_str()), ("CO BTN SB BB", "HJ CO BTN BB"));
         assert_eq!((table(9, true).as_str(), Position::at(3, 3, false)), ("- U9 U8 U7 LJ HJ CO BTN BB", None));
         let mut after = Position::ALL;
-        after.sort_by_key(|p| p.after_flop());
+        after.sort_by_key(|p| p.after_flop(None));
         assert_eq!(after.map(Position::name), ["SB", "BB", "U9", "U8", "U7", "LJ", "HJ", "CO", "BTN"]);
         assert_eq!(["U9", "U7", "LJ", "BTN", "BU", "SB", "BB", "UTG+1", "MP"].map(group_of), ["EP", "EP", "LJ", "BTN", "BTN", "SB", "BB", "EP", "EP"]);
     }

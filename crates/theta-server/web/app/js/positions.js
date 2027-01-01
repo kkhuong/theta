@@ -15,8 +15,12 @@ export const seatLabels = (n) => [...Array.from({ length: Math.max(0, n - 9) }, 
 /** One of our names from a file's, which may call the button BU; null for any other. @param {string} name */
 export const positionNamed = (name) => (name === 'BU' ? 'BTN' : POSITIONS.includes(name) ? name : null);
 
-/** The place in the order they act after the flop: the blinds first, the button last, what is no position after it. (Heads-up the small blind has the button: not here.) @param {string} position */
-export const afterFlop = (position) => (SEATS.includes(position) ? (SEATS.indexOf(position) + 2) % SEATS.length : SEATS.length);
+/** The place in the order they act after the flop: the blinds first, the button last, what is no position after it. Heads-up the big blind is first:
+ *  the button posts the small blind, and is called BTN or SB. @param {string} position @param {number | string | null | undefined} dealtIn players dealt in; not said, more than two */
+export function afterFlop(position, dealtIn) {
+  if (!SEATS.includes(position)) return SEATS.length;
+  return Number(dealtIn) === 2 ? Number(position !== 'BB') : (SEATS.indexOf(position) + 2) % SEATS.length;
+}
 
 /** The place of a position in a table of `n` in preflop order (the big blind last), below 0 for none. `deadSb`: no small blind. @param {string} position @param {number} n */
 export function seatOf(position, n, deadSb = false) {

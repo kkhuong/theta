@@ -135,6 +135,12 @@ eq('opened: the table and the ante', [limitArgs(opened).table, opened.ante, open
 const again = spotForm({}, solveSpotFields({ pot: form.pot, stack: form.stack, ...sent }).fields);
 eq('sent and opened again', U.sayBlinds(again, limitArgs(again)), sent);
 const two = spotForm({}, solveSpotFields({ pot: 400, stack: 500, equity: { model: 'fgs', payouts: [60, 40] }, table: { stacks: [500, 800], other_stacks: [] }, big_blind: 100, ante: 0 }).fields);
+// The two of a request that names them only for its folds: the first to act after the flop is out of position.
+for (const [name, in_pot, players, order] of [['heads-up', ['BTN', 'BB'], 2, ['BB', 'BTN']], ['heads-up, the button as the small blind', ['SB', 'BB'], 2, ['BB', 'SB']],
+  ['a full table, button and big blind', ['BTN', 'BB'], 8, ['BB', 'BTN']], ['a full table, the blinds', ['SB', 'BB'], 8, ['SB', 'BB']]]) {
+  const { fields } = solveSpotFields({ board: 'Kh7d2c', pot: 5, stack: 20, oop_range: 'QQ', ip_range: 'AA', bunching: { folded: [], in_pot, players } });
+  eq(`who is out of position: ${name}`, [fields.oopPos, fields.ipPos], order);
+}
 eq('heads-up: the button is the small blind', [two.table, two.oopPos, two.ipPos, limitArgs(two).table.seats], ['800, 500', 'BB', 'SB', [1, 0]]);
 
 // What a request leaves out is what the server took for it, not the form's own sizes: a file of the program solved again asked

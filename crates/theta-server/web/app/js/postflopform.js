@@ -219,10 +219,10 @@ export function foldArgs(f) {
   return { ...(bunching !== undefined ? { bunching } : {}), ...(seats ? { seats } : {}) };
 }
 
-/** The two in the pot as postflop order has them (the blinds first), from a line's `in_pot`. */
+/** The two in the pot as postflop order has them (`players`: dealt in), from a line's `in_pot`. */
 function potFields(line) {
   if (line?.in_pot?.length !== 2) return {};
-  const [oopPos, ipPos] = [...line.in_pot].sort((a, b) => afterFlop(a) - afterFlop(b));
+  const [oopPos, ipPos] = [...line.in_pot].sort((a, b) => afterFlop(a, line.players) - afterFlop(b, line.players));
   return { oopPos, ipPos };
 }
 
@@ -326,7 +326,8 @@ export function flopSpotFields({ args, pot, behind, others = [], table = null, s
 /** The two seats of a request that names them for its folds (`bunching.in_pot`): positions as form fields, {} for none. A table
  *  by seat has them already, but for a dead small blind: that seating fits two pairs of names, and the folds say which. */
 function potSeats(b, table) {
-  const two = [...(b?.in_pot || [])].sort((x, y) => afterFlop(x) - afterFlop(y));
+  const dealtIn = table?.table_stacks?.length ?? b?.players;
+  const two = [...(b?.in_pot || [])].sort((x, y) => afterFlop(x, dealtIn) - afterFlop(y, dealtIn));
   if (two.length !== 2 || !two.every((p) => POSITIONS.includes(p))) return {};
   const [oopPos, ipPos] = two;
   if (!table?.table_stacks) return { oopPos, ipPos };

@@ -976,7 +976,9 @@ pub fn solve_schema() -> Value {
 
 /// The arguments of a `postflop_solve` call as its solve reads them.
 fn read_call(args: &Value) -> Result<SolveArgs, String> {
-    Ok(crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?)
+    let call: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
+    call.check_seats().map_err(|e| format!("seats: {e}"))?;
+    Ok(call)
 }
 
 fn check_amounts(a: &SolveArgs) -> Result<(), String> {
@@ -1538,8 +1540,14 @@ impl SolveArgs {
         in_words("allin_commit", allin_commit(&self.allin_commit).map(drop))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
         self.equity.as_ref().map_or(Ok(()), crate::equity::EquityArgs::check).map_err(|e| format!("equity.{e}"))?;
-        in_words("seats", self.seats.as_ref().map_or(Ok(()), bunching::Seats::check))?;
+        in_words("seats", self.check_seats())?;
         in_words("bunching", self.bunching.as_ref().map_or(Ok(()), bunching::check))
+    }
+
+    /// Refuses seats no table has, and OOP and IP the wrong way round.
+    fn check_seats(&self) -> Result<(), String> {
+        let at_the_table = self.table.as_ref().and_then(icm::TableArgs::dealt_in);
+        self.seats.as_ref().map_or(Ok(()), |seats| seats.check(at_the_table))
     }
 }
 

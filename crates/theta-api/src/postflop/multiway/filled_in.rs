@@ -3,6 +3,7 @@
 use super::amounts::{parts_of_steps, whole};
 use super::typed::{menus, Call, Player};
 use super::*;
+use theta_preflop::positions::{self, Position};
 use theta_study::equity::EquityArgs;
 use theta_study::spots::blinds;
 use theta_study::spots::bunching::Seats;
@@ -114,6 +115,11 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let n = players.len();
     if !(2..=4).contains(&n) {
         return Err("2 to 4 players".into());
+    }
+    if call.table_stacks()?.is_empty() {
+        // (With `table_stacks` the places say it: `icm::in_order`.)
+        let seats: Option<Vec<Position>> = players.iter().map(|p| Position::of(p.name.as_deref()?)).collect();
+        positions::check_order(&seats.unwrap_or_default(), places.and_then(|s| s.players)).map_err(|e| format!("players: {e}"))?;
     }
     let default_menus = menus(call.bets.as_ref(), &Default::default())?;
     let mut stacks = vec![];

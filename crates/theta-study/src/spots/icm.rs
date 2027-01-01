@@ -57,6 +57,14 @@ pub struct TableArgs {
     pub moving_button: Option<bool>,
 }
 
+impl TableArgs {
+    /// How many sit at the table; `None`: it names nobody but the two in the pot, who may not be all.
+    pub(super) fn dealt_in(&self) -> Option<usize> {
+        let others = self.other_stacks.len();
+        self.table_stacks.as_ref().map(Vec::len).or((others > 0).then_some(others + 2))
+    }
+}
+
 pub fn table_schema() -> Value {
     json!({"type": "object", "additionalProperties": false,
         "description": "The table, for equity models other than chip_ev: either stacks and other_stacks (a progressive bounty's bounties are then in the order OOP, IP, others), or table_stacks and seats (bounties in the order of table_stacks). fgs and continuation play the next hands from the seating, so with three or more players at the table they need table_stacks and seats; with two, IP is the button and small blind and OOP the big blind. Each of OOP and IP starts the hand with its chips behind plus half the pot.",

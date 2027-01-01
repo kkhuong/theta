@@ -56,31 +56,30 @@ impl Table {
     /// Of the seats a call names (`seats`: `in_pot`, `players`, `dead_sb`) for players with `stacks`, who act in the order of their places. (Not told how many
     /// were dealt in, the table is the players and the blinds: a folded player's part of a regular ante is then nobody's.)
     pub fn named(seats: &Seats, stacks: &[i64]) -> Option<Table> {
-        let place = |name: &String| Position::of(name).map(Position::after_flop);
-        let mut places = seats.in_pot.as_ref()?.iter().map(place).collect::<Option<Vec<usize>>>()?;
-        places.sort_unstable();
-        places.dedup();
-        if places.len() != stacks.len() {
+        let mut in_pot = seats.in_pot.as_ref()?.iter().map(|name| Position::of(name)).collect::<Option<Vec<Position>>>()?;
+        in_pot.sort_unstable_by_key(|p| p.after_flop(seats.players));
+        in_pot.dedup_by_key(|p| p.after_flop(seats.players));
+        if in_pot.len() != stacks.len() {
             return None;
         }
-        let dead_sb = seats.dead_sb.unwrap_or(false);
-        if dead_sb && places[0] == 0 {
+        // (Heads-up the button posts the small blind: nobody else is there.)
+        let heads_up = seats.players == Some(2);
+        let dead_sb = !heads_up && seats.dead_sb.unwrap_or(false);
+        if dead_sb && in_pot[0] == Position::SB {
             return None;
         }
-        let blinds = 2 - usize::from(dead_sb);
-        let others = places.iter().filter(|&&p| p > 1).count();
+        let blinds = if heads_up || dead_sb { 1 } else { 2 };
+        let is_blind = |p: &Position| *p == Position::BB || !heads_up && *p == Position::SB;
+        let others = in_pot.iter().filter(|p| !is_blind(p)).count();
         let n = seats.players.unwrap_or(0).max(others + blinds);
         // (Preflop the others act first: where among them who folded sat changes nothing.)
-        let mut next = 0;
-        let seat: Vec<usize> = places
+        let mut next = 0..;
+        let seat: Vec<usize> = in_pot
             .iter()
-            .map(|&p| match p {
-                0 => n - 2,
-                1 => n - 1,
-                _ => {
-                    next += 1;
-                    next - 1
-                }
+            .map(|p| match p {
+                Position::BB => n - 1,
+                Position::SB if !heads_up => n - 2,
+                _ => next.next().unwrap_or(0),
             })
             .collect();
         let mut behind = vec![0; n];
