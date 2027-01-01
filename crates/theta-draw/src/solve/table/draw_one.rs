@@ -143,10 +143,8 @@ mod tests {
     use crate::solve::table::{after, bets};
     use crate::solve::tree::Act;
 
-    /// A net that only knows who wins if everyone draws once more and nobody bets. Betting into that game is learned to
-    /// the end, in its own eyes, and what the two win there adds up.
-    #[test]
-    fn draw_one_is_solved_for_what_the_net_says() {
+    /// The start of draw 1 after a hand nobody raised.
+    fn quiet() -> (TableSpec, Place) {
         let spec = TableSpec::whole_hand(2, 400, 1);
         let buckets = buckets(spec.max_draw);
         let mut hand = Hand::start(spec.setup.clone()).unwrap();
@@ -158,9 +156,17 @@ mod tests {
         let at = Place {
             hand,
             ranges: vec![buckets.share.clone(); 2],
-            buckets: buckets.clone(),
+            buckets,
         };
-        let net = silent(buckets);
+        (spec, at)
+    }
+
+    /// A net that only knows who wins if everyone draws once more and nobody bets. Betting into that game is learned to
+    /// the end, in its own eyes, and what the two win there adds up.
+    #[test]
+    fn draw_one_is_solved_for_what_the_net_says() {
+        let (spec, at) = quiet();
+        let net = silent(at.buckets.clone());
         let (mut solved, off) = DrawOne::solve(&spec, &at, &net, 0.0, 60).unwrap();
         let spots = solved.arrivals();
         // Nine ways to end the betting with two in, and sixteen ways to draw.
@@ -193,5 +199,23 @@ mod tests {
             ..at
         };
         assert!(DrawOne::new(&spec, &later).is_err());
+    }
+
+    /// What the tree and the answers of the net take of a pass.
+    #[test]
+    #[ignore = "a timing"]
+    fn a_pass_takes() {
+        let (spec, at) = quiet();
+        let net = silent(at.buckets.clone());
+        let mut one = DrawOne::new(&spec, &at).unwrap();
+        one.pass(&net).unwrap();
+        let time = |what: &str, work: &mut dyn FnMut()| {
+            let begun = std::time::Instant::now();
+            (0..10).for_each(|_| work());
+            eprintln!("{what}: {:?}", begun.elapsed() / 10);
+        };
+        time("the spots", &mut || drop(one.arrivals()));
+        time("the net", &mut || drop(one.said(&net).unwrap()));
+        time("learning", &mut || one.duel.learn(0, 2));
     }
 }

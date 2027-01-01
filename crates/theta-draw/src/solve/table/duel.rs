@@ -430,9 +430,9 @@ impl Duel {
     /// The spot at every leaf, with the ranges the two bring there on average, each 1 in all. Nobody else has a range. And how
     /// often the two come there, card clashes left aside.
     pub fn arrivals(&self) -> Vec<(f32, Place)> {
-        let mut brought = vec![[Vec::new(), Vec::new()]; self.leaves.len()];
-        self.bring(0, self.ranges.clone(), &mut brought);
-        let spot = |(leaf, mut two): (&Leaf, [Vec<f32>; 2])| {
+        let mut brought = self.bring(0, self.ranges.clone());
+        brought.sort_unstable_by_key(|x| x.0);
+        let spot = |(leaf, (_, mut two)): (&Leaf, (usize, [Vec<f32>; 2]))| {
             let mut ranges = vec![vec![0.0; self.buckets.len()]; leaf.hand.n()];
             let mut often = 1.0;
             for (&seat, range) in self.seats.iter().zip(&mut two) {
@@ -452,11 +452,12 @@ impl Duel {
         self.leaves.iter().zip(brought).map(spot).collect()
     }
 
-    fn bring(&self, at: usize, ranges: [Vec<f32>; 2], out: &mut [[Vec<f32>; 2]]) {
+    /// What the two bring to every leaf from `at` on.
+    fn bring(&self, at: usize, ranges: [Vec<f32>; 2]) -> Vec<(usize, [Vec<f32>; 2])> {
         let (node, buckets, k) = (&self.nodes[at], &*self.buckets, self.buckets.len());
         let mut took = self.policy(node, Walk::Average);
         mul_each(&mut took, &ranges[node.actor]);
-        for (c, way) in node.ways.iter().enumerate() {
+        let brought = each(node.view.draw, (0..).zip(&node.ways), |(c, way)| {
             let mut next = ranges.clone();
             next[node.actor] = if node.view.draw {
                 let (left, c) = (node.view.left as usize, c as u8);
@@ -465,11 +466,12 @@ impl Duel {
                 took[c * k..(c + 1) * k].to_vec()
             };
             match way {
-                Way::On(to) => self.bring(*to, next, out),
-                Way::Leaf(leaf) => out[*leaf] = next,
-                Way::Over(_) => {}
+                Way::On(to) => self.bring(*to, next),
+                Way::Leaf(leaf) => vec![(*leaf, next)],
+                Way::Over(_) => Vec::new(),
             }
-        }
+        });
+        brought.concat()
     }
 
     /// From now on the leaves are worth this, in the order of [`Self::arrivals`].
