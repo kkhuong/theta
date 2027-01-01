@@ -15,11 +15,9 @@ fn game(board: &str, iso: bool) -> Game {
         cap: 2,
         ..Default::default()
     };
-    for p in 0..2 {
-        for st in 0..3 {
-            cfg.sizes[p][st].bet = vec![50.0];
-            cfg.sizes[p][st].raise = vec![100.0];
-        }
+    for street in cfg.sizes.iter_mut().flatten() {
+        street.bet = vec![50.0];
+        street.raise = vec![100.0];
     }
     let oop = Range::parse("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s").unwrap();
     let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s").unwrap();
