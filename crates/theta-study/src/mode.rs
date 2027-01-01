@@ -474,7 +474,7 @@ pub const SIMPLIFY_LEVELS: [Simplify; 3] = [
 /// two = the smallest and the largest, more = all; an all-in ("a") is kept. Returns the new list as text.
 pub fn keep_sizes(list: &Value, keep: usize) -> Value {
     // Raises by level ("33,55 | a", [[33, 55], ["a"]]): each level kept on its own.
-    if let Some(levels) = crate::spots::raise_levels(list) {
+    if let Some(levels) = crate::spots::bets::raise_levels(list) {
         let kept: Vec<String> = levels.iter().map(|l| keep_sizes(l, keep).as_str().unwrap_or("").to_string()).collect();
         return json!(kept.join(" | "));
     }
@@ -505,14 +505,15 @@ pub fn keep_sizes(list: &Value, keep: usize) -> Value {
     json!(kept.into_iter().chain(others).collect::<Vec<_>>().join(","))
 }
 
-/// The bets of a solve simplified to `level` (`bets` as postflop_solve takes it: street keys and `oop` / `ip`
-/// keys with `bet`, `raise`, `donk` lists). `default_bets` is the engine's default menu, which applies where
-/// the call gives no sizes for a street (so it is written out and simplified as well).
-pub fn simplify_bets(bets: &Option<Value>, level: Simplify, streets: &[&str], default_bets: &Value) -> Value {
+/// The bets of a solve simplified to `level` (`bets` as postflop_solve takes it, its two `players` under their names). The defaults
+/// apply where the call gives no sizes for a street (so they are written out and simplified as well).
+pub fn simplify_bets(bets: &Option<Value>, level: Simplify, streets: &[&str], players: &[String; 2]) -> Value {
     let mut out = bets.clone().unwrap_or_else(|| json!({}));
     if !out.is_object() {
         return out;
     }
+    crate::spots::bets::by_street(&mut out, players, streets);
+    let defaults = crate::defaults::now();
     let index = |street: &str| ["flop", "turn", "river"].iter().position(|s| *s == street).unwrap_or(2);
     let simplify_street = |street: &str, st: &mut Value| {
         if let Some(m) = st.as_object_mut() {
@@ -528,14 +529,13 @@ pub fn simplify_bets(bets: &Option<Value>, level: Simplify, streets: &[&str], de
         if !entry.is_object() {
             *entry = if entry.is_null() { json!({}) } else { json!({"bet": entry.clone()}) };
         }
-        if let (Some(m), Some(d)) = (entry.as_object_mut(), default_bets.as_object()) {
-            for (k, v) in d {
-                m.entry(k.clone()).or_insert_with(|| v.clone());
-            }
+        if let Some(m) = entry.as_object_mut() {
+            m.entry("bet").or_insert_with(|| json!(defaults.bet));
+            m.entry("raise").or_insert_with(|| json!(defaults.raise));
         }
         simplify_street(street, entry);
     }
-    for player in ["oop", "ip"] {
+    for player in players {
         if let Some(p) = out.get_mut(player).and_then(Value::as_object_mut) {
             for (street, st) in p.iter_mut() {
                 simplify_street(street, st);
@@ -547,7 +547,7 @@ pub fn simplify_bets(bets: &Option<Value>, level: Simplify, streets: &[&str], de
 
 /// A short description of what a simplification changed, for the accuracy sentence ("flop bets 33,75 of
 /// 25,33,50,75,a; cap 3 of 4").
-pub fn simplification_text(before: &Value, after: &Value, cap_before: Option<u32>, cap_after: u32) -> String {
+pub fn simplification_text(before: &Value, after: &Value, players: &[String; 2], cap_before: Option<u32>, cap_after: u32) -> String {
     let mut parts = Vec::new();
     let mut walk = |path: String, b: &Value, a: &Value| {
         if b != a {
@@ -562,7 +562,7 @@ pub fn simplification_text(before: &Value, after: &Value, cap_before: Option<u32
                 walk(format!("{street} {kind}"), &b, &a);
             }
         }
-        for player in ["oop", "ip"] {
+        for player in players {
             for kind in ["bet", "raise", "donk"] {
                 let b = before.get(player).and_then(|p| p.get(street)).and_then(|s| s.get(kind)).map(|v| keep_sizes(v, usize::MAX)).unwrap_or(Value::Null);
                 let a = after.get(player).and_then(|p| p.get(street)).and_then(|s| s.get(kind)).cloned().unwrap_or(Value::Null);
@@ -631,11 +631,11 @@ mod tests {
 
     #[test]
     fn simplifies_bets() {
-        let def = json!({"bet": "33,75", "raise": "60"});
-        let b = simplify_bets(&Some(json!({"flop": {"bet": "25,33,50,75,a", "raise": "60,a"}})), SIMPLIFY_LEVELS[0], &["flop", "turn", "river"], &def);
+        let players = crate::spots::bets::two_players(None);
+        let b = simplify_bets(&Some(json!({"flop": {"bet": "25,33,50,75,a", "raise": "60,a"}})), SIMPLIFY_LEVELS[0], &["flop", "turn", "river"], &players);
         assert_eq!(b["flop"], json!({"bet": "25,75,a", "raise": "60,a"}));
         assert_eq!(b["turn"], json!({"bet": "33,75", "raise": "60"}));
-        let b = simplify_bets(&None, SIMPLIFY_LEVELS[2], &["river"], &def);
+        let b = simplify_bets(&None, SIMPLIFY_LEVELS[2], &["river"], &players);
         assert_eq!(b, json!({"river": {"bet": "33", "raise": "60"}}));
         assert_eq!(accuracy_text(1.43), "accurate to 1.4% of the pot");
         assert_eq!(accuracy_text(0.456), "accurate to 0.46% of the pot");

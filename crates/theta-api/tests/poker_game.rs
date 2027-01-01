@@ -20,7 +20,7 @@ fn every_file_names_its_game() {
     let d = theta_runtime::tempdir::TempDir::new("poker-game");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     let river = json!({"board": "Ks7d2c5h9s", "pot": 100, "stack": 200, "ante": 0, "oop_range": "QQ+,AKs", "ip_range": "QQ+,AKs", "bets": {"river": {"bet": "66"}}, "max_iterations": 5, "threads": 1, "device": "cpu"});
-    let three = json!({"board": "Ks7d2c5h9s", "pot": 30, "ante": 0, "players": [{"name": "SB", "stack": 60, "range": "KK"}, {"name": "BB", "stack": 60, "range": "AA"}, {"name": "CO", "stack": 60, "range": "77"}], "bets": {"bet": [50]}, "iterations": 5, "threads": 1, "device": "cpu"});
+    let three = json!({"board": "Ks7d2c5h9s", "pot": 30, "ante": 0, "players": [{"name": "SB", "stack": 60, "range": "KK"}, {"name": "BB", "stack": 60, "range": "AA"}, {"name": "CO", "stack": 60, "range": "77"}], "bets": {"bet": [50], "raise": []}, "iterations": 5, "threads": 1, "device": "cpu"});
     let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1});
     for (solve, open, key, mut args) in [("postflop_solve", "postflop_load", "file", river), ("postflop_solve_multiway", "postflop_load_multiway", "file", three), ("nash", "load", "path", hand)] {
         let (file, other) = (at("x.theta"), at("other.theta"));
@@ -82,7 +82,7 @@ fn the_fingerprint_is_what_the_format_says() {
     let file = d.join("x.theta").to_string_lossy().into_owned();
     // Checked down: two decisions for two players, three for three.
     let two = json!({"board": "Ks7d2c5h9s", "pot": 10, "ante": 0, "stack": 20, "cap": 0, "oop_range": "QQ:0.5", "ip_range": "AKs", "bets": {"river": {"bet": "66"}}, "max_iterations": 5, "threads": 1, "device": "cpu"});
-    let three = json!({"board": "Ks7d2c5h9s", "pot": 10, "ante": 0, "cap": 0, "players": [{"name": "SB", "stack": 20, "range": "QQ:0.5"}, {"name": "BB", "stack": 20, "range": "AKs"}, {"name": "CO", "stack": 20, "range": "77"}], "bets": {"bet": [50]}, "iterations": 5, "threads": 1, "device": "cpu"});
+    let three = json!({"board": "Ks7d2c5h9s", "pot": 10, "ante": 0, "cap": 0, "players": [{"name": "SB", "stack": 20, "range": "QQ:0.5"}, {"name": "BB", "stack": 20, "range": "AKs"}, {"name": "CO", "stack": 20, "range": "77"}], "bets": {"bet": [50], "raise": []}, "iterations": 5, "threads": 1, "device": "cpu"});
     for (op, mut args, weights) in [("postflop_solve", two, vec![0.5f32, 1.0]), ("postflop_solve_multiway", three, vec![0.5, 1.0, 1.0])] {
         args["save"] = json!(file);
         call(op, &args).unwrap();

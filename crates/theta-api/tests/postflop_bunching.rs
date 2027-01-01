@@ -94,7 +94,7 @@ fn multiway_with_bunching() {
             {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
             {"name": "BTN", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 100, "threads": 2,
+        "bets": {"bet": [50, "a"], "raise": []}, "iterations": 100, "threads": 2,
     });
     let mut b = spot.clone();
     b["bunching"] = json!({"default": "8max", "in_pot": ["CO", "BTN", "BB"], "depth_bb": 40});

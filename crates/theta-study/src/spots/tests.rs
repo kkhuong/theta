@@ -46,33 +46,7 @@ fn classes() {
 }
 
 #[test]
-fn bet_lines() {
-    let b = Some(json!({"river": {"bet": "75,a"}, "oop": {"river": {"donk": [33]}}}));
-    let lines = bet_commands(&b, 5).unwrap();
-    assert!(lines.contains(&"set_bet_sizes oop,river,bet,75,a".to_string()), "{lines:?}");
-    assert!(lines.contains(&"set_bet_sizes oop,river,donk,33".to_string()));
-    assert!(lines.contains(&"set_bet_sizes ip,river,raise,60".to_string()));
-    assert_eq!(lines.len(), 5);
-    assert!(bet_commands(&Some(json!({"preflop": {}})), 3).is_err());
-    assert!(bet_commands(&Some(json!({"flop": {"bet": "x"}})), 3).is_err());
-}
-
-#[test]
-fn raise_level_lines() {
-    // Levels split by "|", or an array of lists: raise (level 1), then raise2, raise3, ...
-    for raise in [json!("33,55 | a"), json!([[33, 55], ["a"]]), json!([[33, 55], "a"])] {
-        let lines = bet_commands(&Some(json!({"river": {"bet": "50", "raise": raise}})), 5).unwrap();
-        assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55".to_string()), "{lines:?}");
-        assert!(lines.contains(&"set_bet_sizes oop,river,raise2,a".to_string()), "{lines:?}");
-        assert!(lines.contains(&"set_bet_sizes ip,river,raise2,a".to_string()), "{lines:?}");
-    }
-    // An empty level: no sized raise there.
-    let lines = bet_commands(&Some(json!({"ip": {"river": {"raise": "60 | | 25"}}})), 5).unwrap();
-    assert!(lines.ends_with(&["set_bet_sizes ip,river,raise,60".to_string(), "set_bet_sizes ip,river,raise2,".to_string(), "set_bet_sizes ip,river,raise3,25".to_string()]), "{lines:?}");
-    // A plain list stays one command (the old trees, byte for byte).
-    let lines = bet_commands(&Some(json!({"river": {"raise": [33, 55, "a"]}})), 5).unwrap();
-    assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55,a".to_string()) && !lines.iter().any(|l| l.contains("raise2")));
-    assert!(bet_commands(&Some(json!({"river": {"raise": "33 | x"}})), 5).is_err());
+fn a_raise_list_by_level_is_cut_level_by_level() {
     assert_eq!(crate::mode::keep_sizes(&json!("25,33,75 | 50,a"), 1), json!("33 | 50,a"));
 }
 

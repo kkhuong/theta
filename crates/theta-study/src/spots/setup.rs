@@ -69,7 +69,6 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
     let fast = a.thetas();
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
     e.cmd(&format!("set_board {board}")).map_err(|m| faults::board(&a.board, &m))?;
-    let cards = board.len() / 2;
     set_range(e, "OOP", &a.oop_range)?;
     set_range(e, "IP", &a.ip_range)?;
     e.cmd(&format!("set_pot 0 0 {}", a.pot))?;
@@ -81,17 +80,13 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
     } else {
         e.cmd(&format!("set_eff_stack {}", a.stack))?;
     }
-    for line in bet_commands(&a.bets, cards)? {
-        e.cmd(&line)?;
-    }
-    // A bet and max_raises_per_street raises: Pio's cap counts the bet.
-    let cap = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1)).unwrap_or(crate::defaults::now().cap);
-    e.cmd(&format!("set_cap {cap}"))?;
+    e.set_sizes(a.menus()?);
+    e.cmd(&format!("set_cap {}", wagers_a_street(a.cap, a.caps.as_ref())))?;
     if let Some(t) = a.allin_threshold {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
     e.set_pio_rounding(!a.thetas());
-    allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
+    allin_commit(a.allin_commit.as_ref())?; // checked here; set with the caps (apply_caps)
     if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
         return Err("chip_unit: a positive number of chips".into());
     }

@@ -8,7 +8,7 @@ use serde_json::json;
 fn a_solve_refuses_a_part_it_cannot_read() {
     let two = |oop: &str| json!({"board": "Kh7d2c5s9h", "pot": 30, "ante": 0, "stack": 60, "oop_range": oop, "ip_range": "QQ,JJ", "max_iterations": 5});
     let three = |r: &str| {
-        json!({"board": "Kh7d2c5s9h", "pot": 30, "ante": 0, "iterations": 5, "bets": {"bet": [50], "raise": [], "allin": false},
+        json!({"board": "Kh7d2c5s9h", "pot": 30, "ante": 0, "iterations": 5, "bets": {"bet": [50], "raise": []},
                "players": [{"stack": 60, "range": r}, {"stack": 60, "range": "QQ"}, {"stack": 60, "range": "JJ"}]})
     };
     let folded = |r: &str| {

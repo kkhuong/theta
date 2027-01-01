@@ -17,7 +17,7 @@ fn with(base: &Value, more: Value) -> Value {
 /// A river of `n` players with uneven stacks.
 fn river(n: usize) -> Value {
     let players: Vec<Value> = [("SB", 40.0, "KK,QQ"), ("BB", 90.0, "AA,KJ"), ("CO", 65.0, "TT,22"), ("BTN", 120.0, "77,A5s")][..n].iter().map(|(name, stack, range)| json!({"name": name, "stack": stack, "range": range})).collect();
-    json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "players": players, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "threads": 1, "device": "cpu"})
+    json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "cap": 2, "iterations": 20, "threads": 1, "device": "cpu"})
 }
 
 struct Files(theta_runtime::tempdir::TempDir);

@@ -19,7 +19,7 @@ fn river(extra: Value) -> Value {
     let mut a = json!({
         "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0,
         "players": [{"name": "A", "stack": 100, "range": R1}, {"name": "B", "stack": 80, "range": R2}, {"name": "C", "stack": 60, "range": R3}],
-        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 2,
+        "bets": {"bet": [50, "a"], "raise": [100]}, "cap": 2,
         "iterations": 60, "check_every": 1000, "threads": 2, "lines": ["x", "x-x"], "hand_evs": true,
     });
     for (k, v) in extra.as_object().unwrap() {
@@ -78,7 +78,7 @@ fn isomorphic_turn_reloads_identically_and_solves_on() {
     let args = json!({
         "board": "Ks 8d 4c 7h", "pot": 30, "ante": 0,
         "players": [{"name": "A", "stack": 60, "range": "AA,KK,88,AK,KQ,T9s,65s"}, {"name": "B", "stack": 60, "range": "QQ,77,AK,KJ,98s,A5s"}, {"name": "C", "stack": 60, "range": "JJ,44,AQ,KT,87s"}],
-        "bets": {"bet": [75], "raise": [], "allin": false}, "cap": 1,
+        "bets": {"bet": [75], "raise": []}, "cap": 1,
         "iterations": 20, "check_every": 1000, "threads": 2, "lines": ["x-x-x-/2c"], "save": path,
     });
     let solved = solve(args.clone()).unwrap();
@@ -126,7 +126,7 @@ fn a_call_cannot_take_a_files_numbers_for_another_game() {
         ("bunching", json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}]})),
         ("equity", json!({"model": "icm", "payouts": [50, 30, 20]})),
         ("algorithm", json!("cfr+")),
-        ("bets", json!({"bet": [33, 75], "raise": [], "allin": false})),
+        ("bets", json!({"bet": [33, 75], "raise": []})),
     ] {
         let mut call = river(json!({"compress": false, "load": path}));
         call[what] = value.clone();

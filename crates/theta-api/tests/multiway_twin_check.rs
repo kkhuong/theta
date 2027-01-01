@@ -26,9 +26,9 @@ fn spot(n: usize, board: &str, equity: Value) -> Value {
 
 fn spot_with(n: usize, board: &str, equity: Value, ranges: [&str; 4]) -> Value {
     let streets = if board.len() == 6 {
-        json!({"flop": {"bet": [50], "raise": [], "allin": false}, "turn": {"bet": [], "raise": [], "allin": true}, "river": {"bet": [], "raise": [], "allin": false}})
+        json!({"flop": {"bet": [50], "raise": []}, "turn": {"bet": ["a"], "raise": []}, "river": {"bet": [], "raise": []}})
     } else {
-        json!({"bet": [50], "raise": [], "allin": true})
+        json!({"bet": [50, "a"], "raise": []})
     };
     let players: Vec<Value> = (0..n).map(|q| json!({"name": NAMES[q], "stack": ([20, 30, 25, 40][q]), "range": (ranges[q])})).collect();
     let mut a = json!({"board": board, "pot": 10, "ante": 0, "bets": streets, "cap": 1, "equity": equity, "threads": 2, "players": players});

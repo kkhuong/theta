@@ -20,7 +20,7 @@ fn spot(board: &str, compress: bool, iterations: u32) -> Value {
             {"name": "B", "stack": 30, "range": "77+,A8s+,A5s,A4s,KTs+,QTs+,JTs,T9s,ATo+,KJo+"},
             {"name": "C", "stack": 30, "range": "TT-55,AQs-ATs,KJs+,QJs,JTs,T9s,98s,AQo,AJo"},
         ],
-        "bets": {"bet": [33, 75], "raise": [60], "allin": true}, "cap": 3,
+        "bets": {"bet": [33, 75, "a"], "raise": [60]}, "cap": 3,
         "equity": {"model": "chip_ev"},
         "compress": compress, "iterations": iterations, "check_every": iterations / 8, "target_exploitability": 0.0,
     })

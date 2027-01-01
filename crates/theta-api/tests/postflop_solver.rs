@@ -339,7 +339,7 @@ fn multiway_through_the_api() {
             {"name": "B", "stack": 100, "range": "AA,KK,AK,KQ"},
             {"name": "C", "stack": 70, "range": "QQ,TT,AQ,KJ"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 100, "threads": 1,
+        "bets": {"bet": [50, "a"], "raise": []}, "iterations": 100, "threads": 1,
     });
     let mut est = spot.clone();
     est["estimate_only"] = json!(true);

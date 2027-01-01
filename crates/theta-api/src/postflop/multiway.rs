@@ -24,7 +24,7 @@ use theta_postflop::gpu_multiway_route as route;
 use theta_postflop::multiway::run;
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
-use theta_postflop::multiway::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig};
+use theta_postflop::multiway::tree::{fmt_units, walk, Caps, TreeConfig};
 use theta_postflop::range::Range;
 use theta_postflop::support::{refusal, Ask, Method, Payoff, Rows, Solver};
 use theta_preflop::betting::{EndState, HandSetup};
@@ -688,18 +688,6 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
 
 /// JSON Schema of `solve`'s arguments (for MCP / HTTP tool definitions). docs/reference/multiway.md has the prose.
 pub fn schema() -> Value {
-    let menu = json!({
-        "type": "object",
-        "properties": {
-            "bet": theta_study::spots::sizes_schema("Bets in % of the pot"),
-            "raise": theta_study::spots::sizes_schema("Raises in % of the pot after calling"),
-            "allin": {"type": "boolean", "description": "always offer an all-in"}
-        }
-    });
-    let bets = json!({
-        "description": "one menu for every street, or {flop, turn, river}",
-        "oneOf": [menu.clone(), {"type": "object", "properties": {"flop": menu.clone(), "turn": menu.clone(), "river": menu.clone()}}]
-    });
     let range = json!({"description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax) or 1326 weights",
                        "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "number"}, "minItems": 1326, "maxItems": 1326}]});
     let mut s = json!({
@@ -719,7 +707,6 @@ pub fn schema() -> Value {
                         "stack": {"type": "number", "description": "chips behind"},
                         "range": {"description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax), or {\"gtow\": {file, line, actor}} as postflop_solve's",
                                   "oneOf": [{"type": "string"}, {"type": "object", "additionalProperties": false, "required": ["gtow"], "properties": {"gtow": theta_study::gtow::source_schema()}}]},
-                        "bets": bets.clone(),
                         "invested": {"type": "number", "description": "chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts"},
                         "seat": {"type": "integer", "description": "seat at the table, with table_stacks"},
                         "sit_out": {"type": "boolean"}
@@ -727,10 +714,11 @@ pub fn schema() -> Value {
                 }
             },
             "folded_invested": {"type": "array", "items": {"type": "number"}, "description": "What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained)."},
-            "bets": bets,
-            "cap": {"type": "integer", "default": 4},
+            "bets": theta_study::spots::bets::schema(),
+            "cap": {"type": "integer", "description": "Bets and raises per street, the first bet included (default 4, or one more than caps.max_raises_per_street)."},
             "allin_threshold": {"type": "number", "default": 0},
-            "round_to": {"type": "number", "default": 1, "description": "bet totals rounded to this many chips"},
+            "allin_commit": theta_study::spots::caps::allin_commit_schema(),
+            "round_to": {"type": "number", "description": "Bet totals are rounded to this many chips (default: whole chips, or hundredths where whole chips would move a bet by more than 3 %)."},
             "caps": {"type": "object", "description": "The betting limits of a cash game.", "properties": {
                 "max_bet": {"type": "number"}, "max_bet_total": {"type": "number"},
                 "max_raises_per_street": {"type": "integer"}, "bet_increment": {"type": "number"}, "min_bet": theta_study::spots::min_bet::schema()}},

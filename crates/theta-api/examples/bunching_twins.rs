@@ -162,7 +162,7 @@ fn three(iterations: usize, k: usize, board: &str) {
         let args = json!({
             "board": board, "pot": 30, "isomorphism": iso,
             "players": [{"name": "A", "stack": 100, "range": R1}, {"name": "B", "stack": 100, "range": R2}, {"name": "C", "stack": 100, "range": R3}],
-            "bets": {"bet": [50], "raise": [], "allin": true},
+            "bets": {"bet": [50, "a"], "raise": []},
         });
         let p = theta_api::postflop::multiway::parse(&args).unwrap();
         let mut g = Game3::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 12 << 30).unwrap();

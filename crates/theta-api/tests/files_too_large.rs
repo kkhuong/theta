@@ -16,7 +16,7 @@ fn a_file_larger_than_the_memory_says_what_it_takes() {
         "max_iterations": 2, "accuracy": 0, "threads": 2, "device": "cpu", "save": at("two.theta")});
     theta_api::call("postflop_solve", &two).unwrap();
     let seats: Vec<Value> = ["SB", "BB", "BTN"].iter().map(|n| json!({"name": n, "stack": 200, "range": range})).collect();
-    let three = json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "bets": {"bet": [66]}, "iterations": 2, "threads": 2, "players": seats, "save": at("three.theta")});
+    let three = json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "bets": {"bet": [66], "raise": []}, "iterations": 2, "threads": 2, "players": seats, "save": at("three.theta")});
     theta_api::call("postflop_solve_multiway", &three).unwrap();
     let hand = json!({"stacks": vec![5000; 9], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "iterations": 200, "threads": 2, "save": at("hand.theta")});
     theta_api::call("nash", &hand).unwrap();

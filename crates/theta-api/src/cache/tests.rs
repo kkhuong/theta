@@ -502,7 +502,7 @@ fn the_file_kept_is_the_one_this_solve_wrote() {
     let (td, cache) = temp_cache("own-file");
     let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
     let players = json!([{"name": "BB", "stack": 20, "range": "QQ,99"}, {"name": "CO", "stack": 20, "range": "JJ,AK"}, {"name": "BTN", "stack": 20, "range": "TT,KQ"}]);
-    let three = json!({"board": "Kh7d2c5s9h", "pot": 9, "ante": 0, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}}, "cap": 1, "iterations": 20, "threads": 1});
+    let three = json!({"board": "Kh7d2c5s9h", "pot": 9, "ante": 0, "players": players, "bets": {"river": {"bet": [50, "a"], "raise": []}}, "cap": 1, "iterations": 20, "threads": 1});
     let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
     for (op, args, ext) in [("postflop_solve", &river, "theta"), ("postflop_solve_multiway", &three, "theta"), ("nash", &sampled, "theta"), ("nash", &sampled, "hrcz")] {
         cache.clear();

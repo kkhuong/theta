@@ -301,19 +301,8 @@ const ALLIN: &str = "100000";
 
 /// "20,33,a" or [20, 33, "a"] as sizes, sorted, all-in last.
 fn parse_menu(v: &Value, what: &str) -> Result<Vec<Size>, String> {
-    let toks = size_tokens(v, what)?;
-    let mut out: Vec<Size> = toks
-        .iter()
-        .map(|t| {
-            if t == "a" {
-                Ok(Size::AllIn)
-            } else {
-                t.parse::<f64>()
-                    .map(Size::Pct)
-                    .map_err(|e| format!("{what}: {t}: {e}"))
-            }
-        })
-        .collect::<Result<_, _>>()?;
+    let list = super::bets::SizeList::read(v, what)?;
+    let mut out: Vec<Size> = list.percents.into_iter().map(Size::Pct).chain(list.all_in.then_some(Size::AllIn)).collect();
     out.sort_by(|a, b| a.partial_cmp(b).unwrap());
     out.dedup();
     if out.is_empty() {
@@ -881,7 +870,8 @@ fn choose(
 }
 
 /// The spot's bets object with the focus streets' menus.
-fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
+fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Result<Value, String> {
+    let players = super::bets::two_players_of(base)?;
     let mut spot = base.clone();
     let bets = spot
         .as_object_mut()
@@ -892,7 +882,7 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
         *bets = json!({});
     }
     for (slot, m) in menus {
-        let who = if slot.player == 0 { "oop" } else { "ip" };
+        let who = players[slot.player].as_str();
         let street = STREET_NAMES[slot.street];
         if !bets[who].is_object() {
             bets[who] = json!({});
@@ -908,7 +898,7 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
             Kind::Raise => bets[who][street]["raise"] = json!(format!("{text} | {ALLIN}")),
         }
     }
-    spot
+    Ok(spot)
 }
 
 /// A solve's figures (the tree itself is dropped as soon as its sizes are chosen: one big tree in memory at a time).
@@ -1110,7 +1100,7 @@ fn solve(
 ) -> Result<Solved, String> {
     check_cancel()?;
     let t = Instant::now();
-    let v = spot_with(base, menus);
+    let v = spot_with(base, menus)?;
     let a: SolveArgs = crate::parse(&v)?;
     let (mut spot, info) = step.under(a.accuracy.unwrap_or(0.0), || build_and_solve(&a, None))?;
     check_cancel()?;

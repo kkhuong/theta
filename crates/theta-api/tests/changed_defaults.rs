@@ -135,7 +135,7 @@ fn every_field_of_a_file_is_needed_and_used() {
 /// The same with three and four players.
 #[test]
 fn every_field_of_a_file_of_many_players_is_needed_and_used() {
-    let base = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": [60], "allin": true}, "cap": 3, "iterations": 10, "threads": 1, "device": "cpu",
+    let base = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50, "a"], "raise": [60]}, "cap": 3, "iterations": 10, "threads": 1, "device": "cpu",
         "players": [{"name": "SB", "stack": 40, "range": "KK,QQ:0.5"}, {"name": "BB", "stack": 90, "range": "AA,KJ"}, {"name": "CO", "stack": 65, "range": "TT,22"}]});
     let with = |stack: &str, v: Value| {
         let mut p = base["players"].clone();
@@ -163,10 +163,10 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
         ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+"}], "method": "marginal"}})),
         ("a turn", json!({"board": "Kc Qd 7h 4s", "iterations": 4})),
         // The short stack only calls: no decision says how much.
-        ("a short stack that only calls", json!({"bets": {"bet": [], "raise": [], "allin": false}, "players": [{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 50, "range": "AA,KJ"},
-            {"name": "CO", "stack": 100, "range": "TT,22", "bets": {"bet": [], "raise": [], "allin": true}}]})),
+        ("a short stack that only calls", json!({"bets": {"bet": [], "raise": [], "CO": {"bet": ["a"]}}, "players": [{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 50, "range": "AA,KJ"},
+            {"name": "CO", "stack": 100, "range": "TT,22"}]})),
         // Nobody can bet: there is no decision. (And a side pot made before the board.)
-        ("a short stack and a pot nobody bets at", json!({"bets": {"bet": [50]}, "players": [{"name": "SB", "stack": 0, "invested": 4, "range": "KK,QQ"}, {"name": "BB", "stack": 0, "invested": 10, "range": "AA,KJ"}, {"name": "CO", "stack": 100, "invested": 10, "range": "TT,22"}]})),
+        ("a short stack and a pot nobody bets at", json!({"bets": {"bet": [50], "raise": []}, "players": [{"name": "SB", "stack": 0, "invested": 4, "range": "KK,QQ"}, {"name": "BB", "stack": 0, "invested": 10, "range": "AA,KJ"}, {"name": "CO", "stack": 100, "invested": 10, "range": "TT,22"}]})),
         ("four, a short one", four(json!({"iterations": 4}))),
     ];
     let read = |f: &str| {

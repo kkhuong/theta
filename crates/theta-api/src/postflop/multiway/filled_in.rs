@@ -1,10 +1,10 @@
 //! A call with 3+ players read into the full list of its inputs ([`super::inputs`]): the only place here that knows a default.
 
 use super::amounts::{parts_of_steps, whole};
-use super::typed::{menus, Call, Player};
+use super::typed::{Call, Player};
 use super::*;
 use theta_study::equity::EquityArgs;
-use theta_study::spots::blinds;
+use theta_study::spots::{bets, blinds, caps};
 use theta_study::spots::bunching::Seats;
 
 /// The amounts of chips of a call that the engine keeps in whole units, by name.
@@ -115,10 +115,8 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     if !(2..=4).contains(&n) {
         return Err("2 to 4 players".into());
     }
-    let default_menus = menus(call.bets.as_ref(), &Default::default())?;
     let mut stacks = vec![];
     let mut ranges = vec![];
-    let mut player_menus = vec![];
     let mut sit_out = vec![];
     let mut invested = vec![];
     let mut seats = vec![];
@@ -143,7 +141,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     for (i, p) in call.players.iter().enumerate() {
         stacks.push(units(p.stack));
         ranges.push(range_of(&players[i], i)?);
-        player_menus.push(menus(p.bets.as_ref(), &default_menus)?);
         sit_out.push(p.sit_out.unwrap_or(false));
         invested.push(match share {
             Some(x) => units(p.stack + x) - units(p.stack),
@@ -152,22 +149,28 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         seats.push(p.seat);
     }
     let caps_v = call.caps.clone().unwrap_or_default();
-    let caps = Caps {
+    let limits = Caps {
         max_bet: caps_v.max_bet.map(units),
         max_bet_total: caps_v.max_bet_total.map(units),
         max_raises: caps_v.max_raises_per_street,
         bet_increment: caps_v.bet_increment.map(units),
         min_bet: caps_v.smallest_bet().map(units),
     };
+    let menus = call.menus()?;
+    // (The most that can be called: what the second deepest player has.)
+    let mut deepest: Vec<f64> = players.iter().map(|p| p.stack).collect();
+    deepest.sort_by(|a, b| b.total_cmp(a));
+    let round_to = call.round_to.unwrap_or_else(|| bets::chip_step(&menus, board.len() - 3, pot, deepest[1]));
     let cfg = TreeConfig {
         board,
         pot: units(pot),
         stacks: stacks.clone(),
-        menus: player_menus,
-        cap: call.cap.unwrap_or(4),
+        menus,
+        cap: caps::wagers_a_street(call.cap, call.caps.as_ref()),
         allin_threshold: call.allin_threshold.unwrap_or(0.0),
-        caps,
-        round_to: units(call.round_to.unwrap_or(1.0)).max(1),
+        allin_commit: caps::allin_commit(call.allin_commit.as_ref())?.unwrap_or_default(),
+        caps: limits,
+        round_to: units(round_to).max(1),
         chip: count,
         sit_out,
         iso_swaps: [false; 6],
@@ -278,7 +281,7 @@ pub(super) mod tests {
 
     /// Three players on the river, with `more` over it.
     pub fn call(more: Value) -> Value {
-        let mut v = json!({"board": "Kh9h5d2d3c", "pot": 12, "ante": 0, "bets": {"bet": [50], "allin": true}, "cap": 1, "bunching": "none",
+        let mut v = json!({"board": "Kh9h5d2d3c", "pot": 12, "ante": 0, "bets": {"bet": [50, "a"], "raise": []}, "cap": 1, "bunching": "none",
             "players": [{"stack": 20, "range": "QQ"}, {"stack": 35, "range": "JJ"}, {"stack": 60, "range": "TT"}]});
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         v
@@ -317,6 +320,18 @@ pub(super) mod tests {
         }
     }
 
+    /// The step of the bets and the bets a street may have, where the call does not say them, are two players' too.
+    #[test]
+    fn the_step_and_the_cap_are_two_players() {
+        let tree = |more: Value| list(more).0["tree"].clone();
+        let sizes = |bet: f64| json!({"bets": {"bet": bet, "raise": ""}});
+        // Half of 12 is 6; a third is 3.96, played as 4; 30 % is 3.6, which whole chips would play as 4.
+        assert_eq!([50.0, 33.0, 30.0].map(|bet| tree(sizes(bet))["chip_unit"].clone()), [json!(1.0), json!(1.0), json!(0.01)]);
+        let wagers = |more: Value| tree(more)["bets_and_raises_per_street"].clone();
+        let raises = json!({"max_raises_per_street": 5});
+        assert_eq!((wagers(json!({"cap": null})), wagers(json!({"cap": null, "caps": raises})), wagers(json!({"cap": 2, "caps": raises}))), (json!(4), json!(6), json!(2)));
+    }
+
     /// Bets in steps of a third of a chip: counted in a multiple of three parts, a step that is not named is still a chip, and nothing is said of amounts that these parts hold.
     #[test]
     fn thirds_of_a_chip_are_counted_whole() {
@@ -341,24 +356,14 @@ pub(super) mod tests {
         assert_eq!(seats(json!([]))["name"], "icm");
     }
 
-    /// A range is text or GTO Wizard's, and nothing beside it; a menu is for every street or for each.
+    /// A range is text or GTO Wizard's, and nothing beside it.
     #[test]
-    fn ranges_and_menus_are_read_or_refused() {
+    fn ranges_are_read_or_refused() {
         let mut aces = vec![0.0; 1326];
         aces[theta_postflop::cards::combo_index(48, 49)] = 1.0;
         assert_eq!(range_of(&player(json!({"gtow": {"combos": vec![1.0; 1326]}})), 0).unwrap(), vec![1.0f32; 1326]);
         for bad in [json!({"gtow": {"combos": aces}, "more": 1}), json!({"other": 1}), json!(5)] {
             assert!(range_of(&player(bad), 0).unwrap_err().contains("each player needs 'range'"));
-        }
-        let streets = |more: Value| {
-            let mut bets = json!({"flop": {"bet": [33]}, "river": {"bet": [75], "raise": [60]}});
-            bets.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            filled_in(&typed(json!({"bets": bets})), None, None).map(|x| json!(x.0)["tree"]["bets"][0].clone())
-        };
-        let menus = streets(json!({})).unwrap();
-        assert_eq!((&menus[0]["bet"], &menus[1]["bet"], &menus[2]["raise"]), (&json!([33.0]), &json!([]), &json!([60.0])));
-        for every in [json!({"bet": [50]}), json!({"raise": [50]}), json!({"allin": true})] {
-            assert!(streets(every).unwrap_err().contains("not both"));
         }
     }
 }

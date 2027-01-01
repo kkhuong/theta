@@ -18,7 +18,7 @@ fn spot(equity: Value) -> Value {
             {"name": "C", "stack": 140, "range": "QQ,TT,22,AQ,KJ,QJ"},
         ],
         "others": [40, 25],
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
         "cap": 2,
         "equity": equity,
     })

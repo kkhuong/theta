@@ -378,7 +378,7 @@ fn many_players(d: &mut Dice, spot: &Spot) {
     let n = spot.behind.len();
     let (names, hand) = deal(d, n);
     let players: Vec<Value> = (0..n).map(|p| json!({"stack": spot.behind[p], "invested": spot.share[p], "range": names[p]})).collect();
-    let mut v = json!({"board": "Kh9h5d2d3c", "pot": spot.pot, "ante": 0, "players": players, "bets": {"bet": [60], "raise": if n < 4 { vec![70] } else { vec![] }, "allin": true},
+    let mut v = json!({"board": "Kh9h5d2d3c", "pot": spot.pot, "ante": 0, "players": players, "bets": {"bet": "60,a", "raise": if n < 4 { "70" } else { "" }},
         "cap": if n < 4 { 3 } else { 2 }, "equity": spot.equity(), "bunching": "none"});
     if !matches!(spot.prizes, Prizes::Chips) {
         v["others"] = json!(spot.others);

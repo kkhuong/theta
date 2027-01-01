@@ -13,14 +13,15 @@
 //! - `spr` (optional): `[low, high]`, the stack-to-pot ratio when the street begins (chips behind / pot), low
 //!   included, high left out (`null` or absent: no upper bound); such a rule names no `cards`. GTO Wizard's library
 //!   picks its river sizes by it (`tree_preset: "gtow_library"`, `spots::preset`);
-//! - `oop` / `ip` (optional): that player's menu on the street, as `bets`' street objects (`bet`, `raise` with
+//! - `oop` / `ip`, or the players' seats where the spot gives `seats` (optional): that player's menu on the street, as `bets`' street objects (`bet`, `raise` with
 //!   levels, `donk`); kinds left out keep the spot's `bets`, a player left out keeps them all. "a" in any list
 //!   offers the all-in.
 //!
 //! The first rule that matches a decision wins.
 
 use super::engine::Engine;
-use super::{raise_levels, size_tokens, SolveArgs, STREETS};
+use super::bets::{self, STREETS};
+use super::SolveArgs;
 use serde_json::Value;
 use theta_postflop::cards::parse_card;
 use theta_postflop::tree::{fmt_chips, RunoutRule, RunoutSizes, StreetSizes};
@@ -53,15 +54,6 @@ pub(super) fn as_saved(v: &Option<Value>) -> Option<Value> {
     }
 }
 
-/// The sizes (% of the pot) of a list as it is typed ("33,75,a", 75 or [33, "a"]), and whether it offers the all-in: of every bet menu, for any number of
-/// players.
-pub fn sizes_of(v: &Value, what: &str) -> Result<(Vec<f64>, bool), String> {
-    let toks = size_tokens(v, what)?;
-    let allin = toks.iter().any(|t| t == "a");
-    let sizes = toks.iter().filter(|t| *t != "a").map(|t| t.parse::<f64>().map_err(|e| format!("{what}: {e}"))).collect::<Result<_, _>>()?;
-    Ok((sizes, allin))
-}
-
 /// One player's menu: `base` (the spot's `bets` for the street) with the kinds the rule gives replaced.
 fn street_sizes(v: &Value, base: &StreetSizes, what: &str) -> Result<StreetSizes, String> {
     let m = v.as_object().ok_or_else(|| format!("{what}: an object with bet, raise, donk"))?;
@@ -70,55 +62,19 @@ fn street_sizes(v: &Value, base: &StreetSizes, what: &str) -> Result<StreetSizes
             return Err(format!("{what}: unknown kind \"{k}\" (bet, raise, donk)"));
         }
     }
-    let mut out = base.clone();
-    let mut allin = None::<bool>;
-    let mut note = |a: bool| allin = Some(allin.unwrap_or(false) | a);
-    if let Some(b) = m.get("bet") {
-        let (s, a) = sizes_of(b, &format!("{what}.bet"))?;
-        out.bet = s;
-        note(a);
-    }
-    if let Some(d) = m.get("donk") {
-        let (s, a) = sizes_of(d, &format!("{what}.donk"))?;
-        out.donk = Some(s);
-        note(a);
-    }
-    if let Some(r) = m.get("raise") {
-        out.reraise.clear();
-        match raise_levels(r) {
-            Some(levels) => {
-                if levels.len() > 16 {
-                    return Err(format!("{what}.raise: at most 16 raise levels"));
-                }
-                for (i, l) in levels.iter().enumerate() {
-                    let (s, a) = sizes_of(l, &format!("{what}.raise level {}", i + 1))?;
-                    out.set_raise_level(i as u32 + 1, s);
-                    note(a);
-                }
-            }
-            None => {
-                let (s, a) = sizes_of(r, &format!("{what}.raise"))?;
-                out.raise = s;
-                note(a);
-            }
-        }
-    }
-    if let Some(a) = allin {
-        out.allin = a;
-    }
-    Ok(out)
+    Ok(bets::street(m.get("bet"), m.get("raise"), m.get("donk"), base, &format!("{what}."))?)
 }
 
 /// The rules of `runout_bets` for a spot on a board of `board_cards` cards, the spot's own menus `base`
-/// ([player][street]).
-pub(super) fn parse(v: &Value, board_cards: usize, base: &[[StreetSizes; 3]; 2]) -> Result<RunoutSizes, String> {
+/// ([player][street]), and what its two players are called.
+pub(super) fn parse(v: &Value, board_cards: usize, players: &[String; 2], base: &[[StreetSizes; 3]; 2]) -> Result<RunoutSizes, String> {
     let mut rules = vec![];
     for (i, r) in rules_json(v)?.iter().enumerate() {
         let what = format!("runout_bets[{i}]");
         let m = r.as_object().ok_or_else(|| format!("{what}: an object"))?;
         for k in m.keys() {
-            if !matches!(k.as_str(), "street" | "cards" | "line" | "spr" | "oop" | "ip" | "note") {
-                return Err(format!("{what}: unknown key \"{k}\" (street, cards, line, spr, oop, ip, note)"));
+            if !matches!(k.as_str(), "street" | "cards" | "line" | "spr" | "note") && !players.contains(k) {
+                return Err(format!("{what}: unknown key \"{k}\" (street, cards, line, spr, {}, note)", players.join(", ")));
             }
         }
         let street = match m.get("street").and_then(Value::as_str) {
@@ -184,8 +140,8 @@ pub(super) fn parse(v: &Value, board_cards: usize, base: &[[StreetSizes; 3]; 2])
             Some(_) => return Err(format!("{what}.spr: [low, high] (the street's starting stack-to-pot ratio)")),
         };
         let mut sizes = [None, None];
-        for (p, key) in ["oop", "ip"].iter().enumerate() {
-            if let Some(x) = m.get(*key) {
+        for (p, key) in players.iter().enumerate() {
+            if let Some(x) = m.get(key) {
                 sizes[p] = Some(street_sizes(x, &base[p][street], &format!("{what}.{key}"))?);
             }
         }
@@ -203,7 +159,7 @@ pub(super) fn apply(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
     };
     let cards = crate::mode::board_cards(&a.board);
     let base = e.sizes();
-    let r = parse(v, cards, &base)?;
+    let r = parse(v, cards, &bets::two_players(a.seats.as_ref()), &base)?;
     e.set_runout(r);
     Ok(())
 }
@@ -220,11 +176,11 @@ mod tests {
 
     #[test]
     fn spr_ranges_parse_and_bad_ones_are_refused() {
-        let r = parse(&json!([{"street": "river", "spr": [2, null], "oop": {"bet": "20,a"}}, {"street": "river", "spr": [0, 2]}]), 3, &base()).unwrap();
+        let r = parse(&json!([{"street": "river", "spr": [2, null], "oop": {"bet": "20,a"}}, {"street": "river", "spr": [0, 2]}]), 3, &bets::two_players(None), &base()).unwrap();
         assert_eq!(r.rules[0].spr, Some((2.0, f64::INFINITY)));
         assert_eq!(r.rules[1].spr, Some((0.0, 2.0)));
         for bad in [json!([{"street": "river", "spr": [2, 2]}]), json!([{"street": "river", "spr": "2"}]), json!([{"street": "river", "cards": "* 9s", "spr": [0, 1]}])] {
-            assert!(parse(&bad, 3, &base()).is_err(), "{bad}");
+            assert!(parse(&bad, 3, &bets::two_players(None), &base()).is_err(), "{bad}");
         }
     }
 
@@ -235,7 +191,7 @@ mod tests {
             {"street": "river", "cards": "* 9s", "ip": {"bet": "100"}},
             {"street": "turn", "line": ""},
         ]);
-        let r = parse(&v, 3, &base()).unwrap();
+        let r = parse(&v, 3, &bets::two_players(None), &base()).unwrap();
         assert_eq!(r.rules.len(), 3);
         let a = &r.rules[0];
         assert_eq!((a.street, a.cards.len(), a.line.clone()), (2, 2, Some(vec!["c".to_string(), "b170".into(), "c".into()])));
@@ -255,10 +211,10 @@ mod tests {
             {"street": "river", "line": "b170.0:c"},
             {"street": "river", "line": ["c", "b170.5", "b0340"]},
         ]);
-        let r = parse(&v, 4, &base()).unwrap();
+        let r = parse(&v, 4, &bets::two_players(None), &base()).unwrap();
         assert_eq!(r.rules[0].line, Some(vec!["b170".to_string(), "c".into()]));
         assert_eq!(r.rules[1].line, Some(vec!["c".to_string(), "b170.50".into(), "b340".into()]));
-        assert!(parse(&json!([{"street": "river", "line": "binf"}]), 4, &base()).is_err());
+        assert!(parse(&json!([{"street": "river", "line": "binf"}]), 4, &bets::two_players(None), &base()).is_err());
     }
 
     #[test]
@@ -273,7 +229,7 @@ mod tests {
             (json!([{"street": "river", "oop": {"bet": "big"}}]), 4, "not a size"),
             (json!([{"street": "river", "size": 3}]), 4, "unknown key"),
         ] {
-            let e = parse(&v, cards, &b).unwrap_err();
+            let e = parse(&v, cards, &bets::two_players(None), &b).unwrap_err();
             assert!(e.contains(want), "{v}: {e}");
         }
     }
@@ -298,7 +254,7 @@ mod tests {
         let dir = theta_runtime::tempdir::TempDir::new("runout-bets");
         let path = dir.path().join("rules.json");
         std::fs::write(&path, json!({"rules": [{"street": "river", "cards": "9s", "oop": {"bet": "20,a"}}]}).to_string()).unwrap();
-        let r = parse(&json!({"file": path.to_str().unwrap()}), 4, &base()).unwrap();
+        let r = parse(&json!({"file": path.to_str().unwrap()}), 4, &bets::two_players(None), &base()).unwrap();
         assert_eq!(r.rules.len(), 1);
     }
 }

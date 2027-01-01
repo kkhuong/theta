@@ -24,7 +24,7 @@ fn two() -> Value {
 
 fn three() -> Value {
     let players = json!([{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 80, "range": "AA,KJ"}, {"name": "CO", "stack": 90, "range": "TT,22"}]);
-    json!({"board": "Kc Qd 7h 4s 2c", "pot": 20, "players": players, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 1, "device": "cpu"})
+    json!({"board": "Kc Qd 7h 4s 2c", "pot": 20, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "iterations": 20, "threads": 1, "device": "cpu"})
 }
 
 /// The words of a file, for any number of players, and its summary.
@@ -129,7 +129,7 @@ fn the_next_hands_are_played_at_them() {
     };
     let three = |x: f64, more: Value| {
         let players = json!([{"stack": 10.0 * x, "range": "KK,QQ", "seat": 1}, {"stack": 14.0 * x, "range": "AA,KJ", "seat": 2}, {"stack": 20.0 * x, "range": "TT,22", "seat": 0}]);
-        let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "round_to": x, "players": players, "table_stacks": [20.0 * x, 10.0 * x, 14.0 * x], "equity": fgs, "bunching": "none", "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 1, "device": "cpu"});
+        let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "round_to": x, "players": players, "table_stacks": [20.0 * x, 10.0 * x, 14.0 * x], "equity": fgs, "bunching": "none", "bets": {"bet": [50, "a"], "raise": []}, "iterations": 20, "threads": 1, "device": "cpu"});
         call("postflop_solve_multiway", &with(&spot, more)).unwrap()
     };
     let worth = |v: &Value| json!([v["game_value"], v["players"].as_array().map(|p| p.iter().map(|p| p["ev"].clone()).collect::<Vec<_>>())]);

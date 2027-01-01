@@ -25,10 +25,10 @@
     ],
     "bets": {
      "bet": [
-      50
+      50,
+      "a"
      ],
-     "raise": [],
-     "allin": true
+     "raise": []
     },
     "iterations": 100,
     "threads": 1,
@@ -59,10 +59,10 @@
     ],
     "bets": {
      "bet": [
-      50
+      50,
+      "a"
      ],
-     "raise": [],
-     "allin": true
+     "raise": []
     },
     "iterations": 100,
     "threads": 1,
@@ -98,10 +98,10 @@
     ],
     "bets": {
      "bet": [
-      50
+      50,
+      "a"
      ],
-     "raise": [],
-     "allin": true
+     "raise": []
     },
     "iterations": 40,
     "check_every": 1000,

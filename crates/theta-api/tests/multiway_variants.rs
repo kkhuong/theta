@@ -12,7 +12,7 @@ fn heads_up() -> Game {
         "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0,
         "players": [{"name": "OOP", "stack": 100, "range": "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs"},
                     {"name": "IP", "stack": 100, "range": "AA,KQ,QJ,JT,T9s,77"}],
-        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,
+        "bets": {"bet": [50, "a"], "raise": [100]}, "cap": 3,
     });
     let p = parse(&args).unwrap();
     Game::new_with(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30, Some(false)).unwrap()
@@ -77,7 +77,7 @@ fn low_memory_json_on_16_bit_storage() {
             "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0,
             "players": [{"name": "OOP", "stack": 100, "range": "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs"},
                         {"name": "IP", "stack": 100, "range": "AA,KQ,QJ,JT,T9s,77"}],
-            "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,
+            "bets": {"bet": [50, "a"], "raise": [100]}, "cap": 3,
             "iterations": 1500, "check_every": 1500, "low_memory": low, "threads": 2,
         });
         theta_api::postflop::multiway::solve(args).unwrap()

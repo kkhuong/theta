@@ -485,6 +485,15 @@ pub enum PotType {
 }
 
 impl Seats {
+    /// The two players in the pot, who acts first after the flop first; None where these seats do not say both. (Heads-up, where the small blind has the
+    /// button, `oop` and `ip` say it, `in_pot` does not.)
+    pub(super) fn of_two(&self) -> Option<[String; 2]> {
+        match (&self.oop, &self.ip) {
+            (Some(oop), Some(ip)) => Some([oop.to_uppercase(), ip.to_uppercase()]),
+            _ => in_order(self.in_pot.as_deref()?).filter(|_| self.players != Some(2)),
+        }
+    }
+
     /// Refuses a seat no table has.
     pub(super) fn check(&self) -> Result<(), String> {
         let lists = [&self.in_pot, &self.left_out].into_iter().flatten().flatten();
@@ -602,21 +611,23 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
 
 /// The seats of a spot's two players, OOP and IP, where its settings name them: `seats`, a tournament table's places, or the folds' `in_pot`. Also where bunching is off.
 pub(super) fn two_seats(typed: Option<&super::SolveArgs>) -> crate::worst_gain::Seats {
-    let (a, none) = (typed?, Seats::default());
-    let own = a.seats.as_ref().unwrap_or(&none);
-    if let (Some(oop), Some(ip)) = (&own.oop, &own.ip) {
-        return Some([oop.to_uppercase(), ip.to_uppercase()]);
+    let a = typed?;
+    if let Some(two) = a.seats.as_ref().and_then(Seats::of_two) {
+        return Some(two);
     }
     let table = a.table.as_ref().filter(|_| a.blinds().is_ok_and(|b| b.named)).and_then(|t| at_the_table(t.table_stacks.as_ref()?.len(), &t.seats?)).unwrap_or_default();
     let folds = a.bunching.as_ref().filter(|b| b.is_object()).and_then(|b| Who::read(b).ok()?.in_pot);
-    let two: [String; 2] = [&own.in_pot, &table.in_pot, &folds].into_iter().find_map(|v| v.clone()?.try_into().ok())?;
-    // The first to act after the flop is OOP. (A two-handed table's small blind has the button: named by `seats` only.)
-    let at = |x: &str| Position::of(x).map(Position::after_flop);
-    let [a, b] = [at(&two[0])?, at(&two[1])?];
-    if table.players == Some(2) || own.players == Some(2) {
-        return None;
-    }
-    Some(if a < b { two } else { let [x, y] = two; [y, x] })
+    // (A two-handed table's small blind has the button: named by `seats` only.)
+    let heads_up = [table.players, a.seats.as_ref().and_then(|s| s.players)].contains(&Some(2));
+    [table.in_pot, folds].into_iter().flatten().find_map(|pot| in_order(&pot)).filter(|_| !heads_up)
+}
+
+/// The names of two seats in the order they act after the flop; None: not two, or no seats.
+fn in_order(pot: &[String]) -> Option<[String; 2]> {
+    let [a, b] = pot else { return None };
+    let mut two = [Position::of(a)?, Position::of(b)?];
+    two.sort_by_key(|p| p.after_flop());
+    Some(two.map(|p| p.name().to_string()))
 }
 
 /// The `seats` of a spot whose tournament table says where the players sit (`table.table_stacks` with `table.seats`, or 3-way

@@ -245,7 +245,7 @@ fn a_bet_size_is_a_number_too() {
         crate::call("postflop_solve_multiway", &call).unwrap_or_else(|e| panic!("{menu}: {e}")).json["nodes"].clone()
     };
     let text = nodes(json!({"bet": "33,75,a", "raise": "60"}));
-    assert_eq!(nodes(json!({"bet": [33, 75], "raise": 60, "allin": true})), text);
+    assert_eq!(nodes(json!({"bet": [33, 75, "a"], "raise": 60})), text);
     assert_ne!(nodes(json!({"bet": [33, 75], "raise": 60})), text);
     let report = json!({"spot": {"pot": 10, "stack": 20, "ante": 0, "oop_range": "AA", "ip_range": "QQ", "bets": {"flop": {"bet": 33}, "oop": {"river": {"bet": 75}}}}, "flops": ["Ks7d2c"]});
     assert!(enter("postflop_report", &report).is_ok());

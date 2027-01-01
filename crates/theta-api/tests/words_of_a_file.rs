@@ -46,7 +46,7 @@ fn walk(solve: &str, mut args: Value, open: &str, by: &str, more: &[(&str, &str)
 #[test]
 fn three_players() {
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 40, "target_exploitability": 0.001, "check_every": 7, "mccfr_samples": 77,
+    let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "raise": []}, "cap": 1, "threads": 1, "players": seats, "iterations": 40, "target_exploitability": 0.001, "check_every": 7, "mccfr_samples": 77,
         "spike_guard": true, "spike_grace": 0.4, "evaluator": "general", "ante": 1.5, "ante_type": "regular", "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "locks": [{"line": "", "player": "SB", "strategy": {"x": "KK,QQ"}}]});
     walk("postflop_solve_multiway", args, "postflop_load_multiway", "file", &[
@@ -55,10 +55,8 @@ fn three_players() {
         // Told, not refused: a file whose numbers this Theta counts otherwise opens, and says so.
         ("settings.results.", "compared with what is measured on opening"), ("settings.pot_worth.", "compared with what this Theta pays"),
         ("settings.inputs.payoffs.model.payouts[", "refused by the fingerprint: any prizes are possible ones"),
-        ("settings.inputs.tree.bets[", "refused by the fingerprint: another tree"),
         // As typed, to fill the form.
-        ("settings.spot.bets.bet[0]: missing", "the sizes solved with are settings.inputs.tree's"),
-        ("settings.spot.bets.bet[0]: of another kind", "a size may be text, as in a call"),
+        ("settings.spot.bets.", "sizes in any of a call's forms; the tree is settings.inputs.tree"),
         ("settings.spot.players[0].name", "a name somebody typed"), ("settings.spot.players[2].name", "a name somebody typed"),
         ("settings.spot.equity.payouts[", "the amounts are settings.inputs.payoffs'"),
     ]);
@@ -70,7 +68,7 @@ fn a_nodelock_opens_with_the_players_name() {
     let dir = theta_runtime::tempdir::TempDir::new("lock-name");
     let file = dir.path().join("a.theta");
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let mut args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 5, "bunching": "none", "ante": 0,
+    let mut args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "raise": []}, "cap": 1, "threads": 1, "players": seats, "iterations": 5, "bunching": "none", "ante": 0,
         "locks": [{"line": "x", "player": "BB", "strategy": {"x": "KJ", "b15": "AA"}}, {"line": "", "player": "SB", "strategy": {"x": "KK"}, "until_iteration": 3}], "save": file});
     call("postflop_solve_multiway", &args).unwrap();
     // One action of several gone is a nodelock of the rest: not the one the numbers were solved with. As is a nodelock the settings leave out.

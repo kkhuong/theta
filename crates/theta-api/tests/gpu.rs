@@ -289,7 +289,7 @@ fn multiway_device() {
         json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": 60, "check_every": 60, "target_exploitability": 0, "threads": 4, "device": device,
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
                 {"name": "BTN", "stack": 40, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
-            "bets": {"bet": [50], "raise": [100], "allin": true}})
+            "bets": {"bet": [50, "a"], "raise": [100]}})
     };
     let cpu = call("postflop_solve_multiway", spot("cpu"));
     assert_eq!(cpu["run"]["device"], "cpu", "{}", cpu["run"]);
@@ -345,7 +345,7 @@ fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
         json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": 20, "check_every": 10, "target_exploitability": 0, "threads": 2, "device": device,
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ,QJ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44,A8s"},
                 {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s,JT"}],
-            "bets": {"bet": [50], "raise": [100], "allin": true}})
+            "bets": {"bet": [50, "a"], "raise": [100]}})
     };
     let cpu = call("postflop_solve_multiway", spot("cpu"));
     // Steps: one command buffer an iteration; a check is six (EV and best response, a pass per traverser).
@@ -381,7 +381,7 @@ fn multiway_device_note_beside_accuracy_warning() {
         let r = call("postflop_solve_multiway", json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": iterations, "check_every": 1,
             "target_exploitability": 0, "threads": 2, "low_memory": true, "spike_grace": 0, "device": "gpu", "evaluator": "general",
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44"}, {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s"}],
-            "bets": {"bet": [50], "raise": [], "allin": true}}));
+            "bets": {"bet": [50, "a"], "raise": []}}));
         assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
         assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("evaluator")), "{}", r["run"]);
         r.get("accuracy_warning").is_some_and(Value::is_object).then_some(r)

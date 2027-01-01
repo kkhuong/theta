@@ -1,4 +1,4 @@
-//! The smallest bet of a spot after the flop: one big blind, and with it no-limit's smallest raise (the owner, 2026-12-30: a bet of 0.66bb is not legal).
+//! The smallest bet of a spot after the flop: one big blind (the owner, 2026-12-30: a bet of 0.66bb is not legal). The smallest raise is no setting: `theta_postflop::betting_rules`.
 //! [`fill`] decides it, for two players and for more, before a call is read; what it decides goes into the call's `caps.min_bet`, and from there into the
 //! spot's list and its file. So a file has the smallest bet it was solved with, also none, and is never asked here again.
 //!
@@ -74,7 +74,7 @@ pub fn fill(args: &mut Value) -> Result<(), String> {
     match caps.min_bet {
         // (A double's own error is no smaller bet: a third of a blind times three.)
         Some(MinBet::Chips(x)) if x < big * (1.0 - 1e-9) => Err(theta_runtime::fault::said::min_bet().text(format!(
-            "caps.min_bet {x}: less than the big blind, {big}. No-limit hold'em's smallest bet is one big blind: leave min_bet out for that, or give a larger one (\"none\": a tree without a smallest bet, as PioSolver builds)"
+            "caps.min_bet {x}: less than the big blind, {big}. No-limit hold'em's smallest bet is one big blind: leave min_bet out for that, or give a larger one (\"none\": a tree without a smallest bet)"
         ))),
         Some(_) => Ok(()),
         None => {
@@ -93,14 +93,14 @@ pub fn fill(args: &mut Value) -> Result<(), String> {
 
 /// `caps.min_bet`, for the operations' schemas.
 pub fn schema() -> Value {
-    json!({"type": ["number", "string"], "description": "The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. \"none\": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's."})
+    json!({"type": ["number", "string"], "description": "The smallest bet, in chips. (A raise always goes up by at least the last bet or raise; only an all-in may be less.) Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. \"none\": no smallest bet."})
 }
 
 /// What a new solve says where the smallest bet made its tree another one than its sizes alone give (theta-postflop `smallest_bet_matters`).
 /// None: the smallest bet is not the rule's (a call that names no big blind and types one, a game's own).
 pub fn lifted(chips: Option<f64>, blinds: Blinds) -> Option<String> {
     let chips = chips.filter(|x| blinds.named && *x == blinds.big)?;
-    Some(format!("sizes below no-limit's smallest bet ({chips} chips) or smallest raise are played as that: another tree than a file or an answer has that was solved before Theta had this rule (2026-12-30)"))
+    Some(format!("sizes below no-limit's smallest bet ({chips} chips) are played as that: another tree than a file or an answer has that was solved before Theta had this rule (2026-12-30)"))
 }
 
 /// The smallest bet a spot was built with, for an answer's text.

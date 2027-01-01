@@ -49,7 +49,7 @@ fn the_answer_names_the_method() {
     for (others, method) in [(4, Value::Null), (40, json!("de_icm"))] {
         let r = call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 9, "ante": 0, "players": [
             {"name": "SB", "stack": 20, "range": "KQ,77"}, {"name": "BB", "stack": 25, "range": "AK,55"}, {"name": "BTN", "stack": 30, "range": "KJ,99"}],
-            "bets": {"bet": [66], "raise": [], "allin": true}, "cap": 1, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": field(others), "iterations": 40, "threads": 1, "device": "cpu", "bunching": "none"}));
+            "bets": {"bet": [66, "a"], "raise": []}, "cap": 1, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": field(others), "iterations": 40, "threads": 1, "device": "cpu", "bunching": "none"}));
         assert_eq!(r["icm_method"], method, "{others} others");
     }
     let stacks = |n: usize| (0..n).map(|k| 1000 + 10 * k).collect::<Vec<_>>();

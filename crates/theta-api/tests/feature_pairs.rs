@@ -171,12 +171,12 @@ fn a_three_way_nodelock_equals_a_menu_without_the_bet_under_every_payoff() {
     ] {
         let solve = |locked: bool| {
             let mut a = small_spot("Ks8s4d7d", [20, 30, 25], model.clone());
-            let none = json!({"bet": [], "raise": [], "allin": false});
-            a["bets"] = json!({"turn": {"bet": [50], "raise": [], "allin": true}, "river": none});
+            let none = json!({"bet": [], "raise": []});
+            a["bets"] = json!({"turn": {"bet": [50, "a"], "raise": []}, "river": none});
             if locked {
                 a["locks"] = json!([{"line": "", "player": "SB", "strategy": {"x": a["players"][0]["range"]}}]);
             } else {
-                a["players"][0]["bets"] = json!({"turn": none, "river": none});
+                a["bets"]["SB"] = json!({"turn": none, "river": none});
             }
             let w = worth(&a);
             a["iterations"] = json!(150);

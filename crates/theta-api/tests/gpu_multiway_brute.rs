@@ -292,8 +292,8 @@ struct Spot {
 }
 
 fn spots() -> Vec<Spot> {
-    let river = json!({"bet": [50], "raise": [100], "allin": true});
-    let turn = json!({"turn": {"bet": [], "raise": [], "allin": true}, "river": {"bet": [60], "raise": [], "allin": false}});
+    let river = json!({"bet": [50, "a"], "raise": [100]});
+    let turn = json!({"turn": {"bet": ["a"], "raise": []}, "river": {"bet": [60], "raise": []}});
     let wide = [
         "AA,KK,88,AK,KQ,KJs,QJ,JTs,T9s",
         "KQ,KTs,87s,76s,A8s,QJ,JTs,44",
@@ -699,7 +699,7 @@ fn gpu3_terminals_match_the_rules_with_the_folded_hands_dealt() {
     spots.push(Spot {
         board: "Jc7c6d",
         stacks: [20.0, 35.0, 28.0],
-        bets: json!({"bet": [], "raise": [], "allin": true}),
+        bets: json!({"bet": ["a"], "raise": []}),
         ranges: ["JJ,AcJd,87s", "77,QJs,Tc9c", "66,AcKc,KJs"],
     });
     for (n, folds) in folded().iter().enumerate() {

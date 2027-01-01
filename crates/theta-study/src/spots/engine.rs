@@ -429,6 +429,11 @@ impl Engine {
         self.session.tree_config_mut().runout = r;
     }
 
+    /// Every player's bet sizes ([player][street]) for the next `build_tree`.
+    pub fn set_sizes(&mut self, sizes: [[theta_postflop::tree::StreetSizes; 3]; 2]) {
+        self.session.tree_config_mut().sizes = sizes;
+    }
+
     /// The menus set so far ([player][street]: `bets`).
     pub fn sizes(&mut self) -> [[theta_postflop::tree::StreetSizes; 3]; 2] {
         self.session.tree_config_mut().sizes.clone()

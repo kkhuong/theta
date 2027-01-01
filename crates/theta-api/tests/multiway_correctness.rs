@@ -29,7 +29,7 @@ fn spot(equity: Value, stacks: [f64; 3], ranges: [&str; 3]) -> Value {
             {"name": "C", "stack": stacks[2], "range": ranges[2]},
         ],
         "others": [40, 25],
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
         "equity": equity,
     })
 }
@@ -173,7 +173,7 @@ fn wide(equity: Value, players: usize) -> Value {
             {"name": "BTN", "stack": 80, "range": "TT-22,AQs-A6s,KTs+,QTs+,J9s+,T8s+,98s,87s,76s,65s,AQo-AJo,KQo"},
         ],
         "others": [40, 25],
-        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 2,
+        "bets": {"bet": [50, "a"], "raise": [100]}, "cap": 2,
         "equity": equity,
     });
     v["players"].as_array_mut().unwrap().truncate(players);
@@ -257,7 +257,7 @@ fn folded_third_player_equals_heads_up_theta_postflop() {
             {"name": "OOP", "stack": 100, "range": oop},
             {"name": "IP", "stack": 100, "range": ip},
         ],
-        "bets": {"bet": [50], "raise": [100], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": [100]},
         "cap": 3,
     });
     let p = parse(&args).unwrap();
@@ -487,7 +487,7 @@ fn pko_covering_player_calls_wider() {
                 {"name": "B", "stack": 150, "range": "AA,AK,KQ,KJ,QJ,QT,JT,T9,A7s,K7s,76s,99,88"},
             ],
             "others": [60, 60],
-            "bets": {"bet": [], "raise": [], "allin": true},
+            "bets": {"bet": ["a"], "raise": []},
             "equity": equity,
         });
         let p = parse(&args).unwrap();
@@ -521,7 +521,7 @@ fn washington_caps() {
             {"name": "B", "stack": 900, "range": "KK"},
             {"name": "C", "stack": 900, "range": "QQ"},
         ],
-        "bets": {"bet": [75], "raise": [100], "allin": true},
+        "bets": {"bet": [75, "a"], "raise": [100]},
         "cap": 10,
         "caps": {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1},
     });
@@ -586,13 +586,13 @@ fn lock_check_equals_no_bets() {
                 {"name": "CO", "stack": 100, "range": R2},
                 {"name": "BTN", "stack": 100, "range": R3},
             ],
-            "bets": {"bet": [50, 100], "raise": [], "allin": false},
+            "bets": {"bet": [50, 100], "raise": []},
             "iterations": 300, "check_every": 300,
         });
         if locked {
             v["locks"] = json!([{"line": "", "player": "BB", "strategy": {"x": R1}}]);
         } else {
-            v["players"][0]["bets"] = json!({"bet": [], "raise": [], "allin": false});
+            v["bets"]["BB"] = json!({"bet": [], "raise": []});
         }
         v
     };
@@ -643,7 +643,7 @@ fn four_way_river() {
             {"name": "CO", "stack": 60, "range": "AA,T9s"},
             {"name": "BTN", "stack": 100, "range": "77,KJs"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
         "iterations": 300, "check_every": 300,
     });
     let r = theta_api::postflop::multiway::solve(args).unwrap();
@@ -665,7 +665,7 @@ fn line_reports() {
             {"name": "B", "stack": 50, "range": "QQ,AQ"},
             {"name": "C", "stack": 50, "range": "AA,JTs"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": false},
+        "bets": {"bet": [50], "raise": []},
         "cap": 1, "iterations": 30, "check_every": 30,
         "lines": ["x-x-x-/2c", "x-x-x-/2c-x", "x-x-x"],
     });
@@ -729,7 +729,7 @@ fn turn_solve_matches_brute_force() {
             {"name": "B", "stack": 100, "range": "QQ,AQ,JTs"},
             {"name": "C", "stack": 70, "range": "AA,77,T9s"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2,
+        "bets": {"bet": [50, "a"], "raise": []}, "cap": 2,
     });
     for eq in [json!({"model": "chip_ev"}), json!({"model": "icm", "payouts": [50, 30, 20]})] {
         let mut a = args.clone();
@@ -765,7 +765,7 @@ fn isomorphism_same_values() {
             {"name": "B", "stack": 100, "range": "QQ,AQ,JTs,99"},
             {"name": "C", "stack": 80, "range": "AA,77,T9s,A5s"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2,
+        "bets": {"bet": [50, "a"], "raise": []}, "cap": 2,
         // Identical to 7 decimals for the first iterations; later, f32 rounding differences grow (the largest EV / gain
         // gap at 12 iterations 3.6e-5 / 1.9e-5, at 20 8e-4 / 1.7e-3, at 30 7e-4 / 2.6e-3 and 1.5e-2 / 2.1e-2 before the
         // zero-reach fix: results/multiway_zero_reach_2026-12-23). So 12 iterations: the reduced tree must give the
@@ -805,7 +805,7 @@ fn heads_up_equals_theta_postflop() {
     let args = json!({
         "board": "Kc Qd 7h 4s 2c", "pot": 100, "ante": 0,
         "players": [{"name": "OOP", "stack": 100, "range": oop}, {"name": "IP", "stack": 100, "range": ip}],
-        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,
+        "bets": {"bet": [50, "a"], "raise": [100]}, "cap": 3,
     });
     let p = parse(&args).unwrap();
     let mut g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
@@ -842,7 +842,7 @@ fn all_in_preflop_player() {
         ],
         "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "others": [40],
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
         "iterations": 100, "check_every": 100,
     });
     let r = theta_api::postflop::multiway::solve(args).unwrap();
@@ -862,7 +862,7 @@ fn four_way_evaluator_matches_brute_force() {
             {"name": "C", "stack": 60, "range": "44,AK,QJs,JTs,98s"},
             {"name": "D", "stack": 80, "range": "22,KQs,AQs,76s,K7s"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
     });
     let p = parse(&args).unwrap();
     let g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
@@ -925,7 +925,7 @@ fn four_way_dispatch_matches_brute_force_rake_and_icm() {
             {"name": "C", "stack": 60, "range": "44,AK,QJs,JTs,98s"},
             {"name": "D", "stack": 80, "range": "22,KQs,AQs,76s,K7s"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
     });
     let mut raked = base.clone();
     raked["rake"] = json!({"fraction": 0.05, "cap": 3});
@@ -980,7 +980,7 @@ fn four_way_river_with_rake() {
             {"name": "CO", "stack": 15, "range": "AA,T9s"},
             {"name": "BTN", "stack": 100, "range": "77,KJs"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
         "rake": {"fraction": 0.05, "cap": 3},
         "iterations": 300, "check_every": 300,
     });
@@ -1016,7 +1016,7 @@ fn a_threshold_makes_no_all_in_of_a_size_under_a_largest_bet() {
     let sizes = |caps: serde_json::Value| {
         let r = theta_api::call("postflop_solve_multiway", &serde_json::json!({"board": "Kh9h5d2d3c", "pot": 100, "ante": 0, "iterations": 1, "bunching": "none", "device": "cpu", "threads": 1,
             "players": [{"name": "A", "stack": 500, "range": "AsAd"}, {"name": "B", "stack": 500, "range": "QsQd"}, {"name": "C", "stack": 500, "range": "JsJd"}],
-            "bets": {"bet": [50, 250], "raise": [], "allin": false}, "allin_threshold": 1.0, "caps": caps})).unwrap().json;
+            "bets": {"bet": [50, 250], "raise": []}, "allin_threshold": 1.0, "caps": caps})).unwrap().json;
         r["nodes"][0]["actions"].as_array().unwrap().iter().filter_map(|a| a.as_str().and_then(|t| t.strip_prefix('b')).map(String::from)).collect::<Vec<_>>()
     };
     // 250 leaves 250 behind a pot of 350: all-in, without a cap and with one that allows it.

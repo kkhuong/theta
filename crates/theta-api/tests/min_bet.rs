@@ -159,7 +159,7 @@ fn no_bet_is_below_a_big_blind() {
             a["bets"] = json!({"turn": {"bet": bet, "raise": raise}, "river": {"bet": bet, "raise": raise}});
         } else {
             a["players"] = stacks.iter().zip(hands).map(|(s, h)| json!({"stack": s, "range": h})).collect();
-            (a["bets"], a["round_to"]) = (json!({"bet": bet, "raise": raise, "allin": true}), json!(big / 100.0));
+            (a["bets"], a["round_to"]) = (json!({"bet": [bet, "a"], "raise": raise}), json!(big / 100.0));
         }
         let (now, answer) = tree(&a, &stacks, big);
         assert_eq!(now.illegal, 0, "{k}: {a}");
@@ -227,7 +227,7 @@ fn two(more: Value) -> Value {
 }
 
 fn three(more: Value) -> Value {
-    let mut a = json!({"board": "Kh9h5d2d3c", "pot": 2, "ante": 0, "bunching": "none", "round_to": 0.01, "iterations": 10, "bets": {"bet": [10, 20, 33, 75]},
+    let mut a = json!({"board": "Kh9h5d2d3c", "pot": 2, "ante": 0, "bunching": "none", "round_to": 0.01, "iterations": 10, "bets": {"bet": [10, 20, 33, 75], "raise": []},
         "players": [{"stack": 20, "range": "KK"}, {"stack": 20, "range": "99"}, {"stack": 20, "range": "AKs"}]});
     a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     a
