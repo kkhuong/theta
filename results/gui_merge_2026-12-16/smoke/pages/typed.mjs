@@ -52,10 +52,10 @@ export default async function ({ $$, text, go, until, click, input, check, dialo
   localStorage.setItem('theta.preflop.kind', '"quick"');
   await go('#/preflop');
   const blinds = await until(() => seen('Blinds'), 5000);
-  input(blinds, '1000/2000/25');
+  input(blinds, '1000/2000/1000');
   solve();
   await until(() => shownErr());
-  check('1000/2000/25: who posts it is asked, and nothing is solved', /^Blinds: Who posts the ante of 25/.test(shownErr()), shownErr());
+  check('1000/2000/1000: who posts it is asked, and nothing is solved', /^Blinds: Who posts the ante of 1,000/.test(shownErr()), shownErr());
   input(blinds, '250/500/500');
   const q = kept('preflop.qForm');
   check('250/500/500 is a big blind ante', q.sb === 250 && q.bb === 500 && q.ante === 500 && q.anteKind === 'bb', JSON.stringify([q.sb, q.bb, q.ante, q.anteKind]));

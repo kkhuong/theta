@@ -1704,7 +1704,8 @@ pub fn level_text(s: &Structure) -> String {
 }
 
 /// Blinds in the one compact form the UI writes everywhere (the owner 2026-12-18): a BB ante `100/200(200)`, an
-/// ante from every player `100(25)/200(25)`, none `100/200`. Chips with thousands separators.
+/// ante from every player `100(25)/200(25)`, none `100/200`; a BB ante of another size than the big blind `100/200 BB ante 100`
+/// (the app's typed.js `blindsOf`, which reads `100/200(25)` as everybody's). Chips with thousands separators.
 pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
     fn chips(x: i64) -> String {
         let d = x.abs().to_string();
@@ -1726,7 +1727,8 @@ pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
         _ if ante == 0 => format!("{s}/{b}"),
         AnteType::None => format!("{s}/{b}"),
         AnteType::Regular => format!("{s}({a})/{b}({a})", a = chips(ante)),
-        AnteType::Bb | AnteType::BbAnteFirst => format!("{s}/{b}({})", chips(ante)),
+        AnteType::Bb | AnteType::BbAnteFirst if ante == bb => format!("{s}/{b}({b})"),
+        AnteType::Bb | AnteType::BbAnteFirst => format!("{s}/{b} BB ante {}", chips(ante)),
     }
 }
 

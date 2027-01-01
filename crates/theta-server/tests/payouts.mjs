@@ -140,10 +140,10 @@ for (const model of ['fgs', 'continuation']) {
   eq(`${model}: no ante by choice`, sayBlinds(form({ ...icm, model, anteType: 'none', ante: 3 }), {}).ante, 0);
 }
 eq('ICM and chip EV do not ask', [sayBlinds(form(icm), L({})()).ante, P.limitArgs(form({}))], [undefined, {}]);
-eq('the next hands in words', [U.blindsText({ small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_blind_first' }), U.blindsText({ small_blind: 2500, big_blind: 5000, ante: 625 }), U.blindsText({ ante: 0 }), U.blindsText({})], ['0.5/1 (1)', '2,500/5,000 (625 each)', '0.5/1', '0.5/1 (ante not given)']);
-eq('the raised level in words', [U.blindsText({ ante: 1, ante_type: 'bb_blind_first', equity: { next_level: { at_depth: 1, small_blind: 1, big_blind: 2, ante: 2 } } }), U.blindsText({ ante: 0, equity: { next_level: { at_depth: 3, small_blind: 1, big_blind: 2, ante: 0 } } })], ['0.5/1 (1), after 1 hand 1/2 (2)', '0.5/1, after 3 hands 1/2']);
+eq('the next hands in words', [U.blindsText({ small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_blind_first' }), U.blindsText({ small_blind: 2500, big_blind: 5000, ante: 625 }), U.blindsText({ ante: 0 }), U.blindsText({})], ['0.5/1(1)', '2,500(625)/5,000(625)', '0.5/1', '0.5/1 (ante not given)']);
+eq('the raised level in words', [U.blindsText({ ante: 1, ante_type: 'bb_blind_first', equity: { next_level: { at_depth: 1, small_blind: 1, big_blind: 2, ante: 2 } } }), U.blindsText({ ante: 0, equity: { next_level: { at_depth: 3, small_blind: 1, big_blind: 2, ante: 0 } } })], ['0.5/1(1), after 1 hand 1/2(2)', '0.5/1, after 3 hands 1/2']);
 eq('the raised level without its ante in words', U.blindsText({ ante: 0, equity: { next_level: { at_depth: 1, small_blind: 1, big_blind: 2 } } }), '0.5/1, after 1 hand 1/2 (ante not given)');
-eq('FGS in words', U.payoutsText({ model: 'fgs', payouts: [5, 3], depth: 2 }, { table_stacks: [1, 2, 3] }, 1, { small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_ante_first' }), 'FGS, 3 left, 2 paid, 2 hands ahead, next hands 0.5/1 (1)');
+eq('FGS in words', U.payoutsText({ model: 'fgs', payouts: [5, 3], depth: 2 }, { table_stacks: [1, 2, 3] }, 1, { small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_ante_first' }), 'FGS, 3 left, 2 paid, 2 hands ahead, next hands 0.5/1(1)');
 // The raised level says its ante too; a 0 is an answer, and comes back as one.
 const up = { model: 'fgs', anteType: 'bb_blind_first', ante: 1, nextAt: 1, nextSb: 1, nextBb: 2 };
 refuses('the raised level without an ante', L(up), 'equity.next_level.ante', 'its ante is not given');

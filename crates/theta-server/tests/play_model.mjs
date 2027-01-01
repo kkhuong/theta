@@ -48,7 +48,7 @@ eq('no levels is an error', !!err, true);
 const refused = (t) => { try { M.parseLevels(t); return 'taken'; } catch (e) { return e.message; } };
 eq('a level without its ante, or without who posts it', ['10,20', '[{"sb": 10, "bb": 20}]', '10,20,5', '10,20,5,none', '[{"sb": 10, "bb": 20, "ante": 5}]'].map((t) => /(say the ante|without its type)/.exec(refused(t))?.[0]), ['say the ante', 'say the ante', 'without its type', 'without its type', 'without its type']);
 eq('csv with thousands', M.parseLevels('1,000, 2,000, 2,000, bb\n1500\t3,000\t3000\tbb').levels, [{ sb: 1000, bb: 2000, ante: 2000, ante_type: 'bb' }, { sb: 1500, bb: 3000, ante: 3000, ante_type: 'bb' }]);
-for (const [t, part] of [['1,000,2,000,2,000', 'blinds must be'], ['12,5; 25; 0', 'Use a point for decimals: 12.5.'], ['100/200(25)', 'Who posts the ante of 25'], ['10,x,0', '"x" is not a number'], ['10,20,0\nfoo,bar', 'blinds are numbers']]) eq(`refused: ${t}`, refused(t).includes(part), true);
+for (const [t, part] of [['1,000,2,000,2,000', 'blinds must be'], ['12,5; 25; 0', 'Use a point for decimals: 12.5.'], ['100/200(150)', 'Who posts the ante of 150'], ['10,x,0', '"x" is not a number'], ['10,20,0\nfoo,bar', 'blinds are numbers']]) eq(`refused: ${t}`, refused(t).includes(part), true);
 eq('levels as csv round trip', M.parseLevels(M.levelsCsv([{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }])).levels, [{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }]);
 
 // The levels table and the match request.

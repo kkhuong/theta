@@ -1301,6 +1301,8 @@ fn blinds_in_the_compact_form() {
         blinds_text(5000, 10000, 10000, AnteType::Bb),
         "5,000/10,000(10,000)"
     );
+    // ("100/200(100)" would not say who posts it: the app asks.)
+    assert_eq!(blinds_text(100, 200, 100, AnteType::Bb), "100/200 BB ante 100");
     let v = theta_play::play_structures(&serde_json::json!({}))
         .unwrap()
         .json;

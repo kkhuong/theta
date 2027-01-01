@@ -150,6 +150,8 @@ export function readLobby(text) {
 }
 
 const BLINDS = 'Write the blinds as 100/200(200) for a big blind ante, 100(25)/200(25) for an ante from everyone, 100/200 for none.';
+/** An ante behind the blinds, "100/200 (25)", is everybody's where it is under this part of the big blind: no big blind posts so little for the table. */
+const EVERYBODYS_ANTE_UNDER = 0.5;
 /** Blinds as the app writes them, read back as they are. @param {Blinds} b @param {(x: number) => string} [say] how a number is written */
 export function blindsOf({ sb, bb, ante, payer }, say = plain) {
   const [s, b, a] = [sb, bb, ante].map((x) => say(x));
@@ -157,8 +159,8 @@ export function blindsOf({ sb, bb, ante, payer }, say = plain) {
   return payer === 'all' ? `${s}(${a})/${b}(${a})` : ante === bb ? `${s}/${b}(${a})` : `${s}/${b} BB ante ${a}`;
 }
 /**
- * Blinds as rooms and sites write them: 100/200, 100/200(200), 100(25)/200(25), 1000/2000/2000, 1,000-2,000-2,000, 2M/4M(4M), 1000/2000 ante 2000, 1000/2000 BB ante 1000.
- * An ante behind the blinds is the big blind's where it is as big; any other size could be the table's or each player's, so it is asked for.
+ * Blinds as rooms and sites write them: 100/200, 100/200(200), 100(25)/200(25), 1000/2000/2000, 1,000-2,000-2,000, 2M/4M(4M), 1000/2000 ante 2000, 1000/2000 BB ante 1000, 100/200 (25).
+ * An ante behind the blinds is the big blind's where it is as big, and everybody's where it is small (EVERYBODYS_ANTE_UNDER); one in between could be either, so it is asked for.
  * @param {unknown} text @returns {Blinds}
  */
 export function readBlinds(text) {
@@ -189,5 +191,6 @@ export function readBlinds(text) {
   if (ante == null) return words ? fail(`"${String(text).trim()}" is not read as blinds.`) : { sb, bb, ante: 0, payer: 'none' };
   if (ante === 0) return { sb, bb, ante, payer: 'none' };
   if (byBig || ante === bb) return { sb, bb, ante, payer: 'bb' };
+  if (ante < EVERYBODYS_ANTE_UNDER * bb) return { sb, bb, ante, payer: 'all' };
   return fail(`Who posts the ante of ${withCommas(ante)} is not said.`, `Write ${blindsOf({ sb, bb, ante, payer: 'bb' })} if the big blind posts it for the table, ${blindsOf({ sb, bb, ante, payer: 'all' })} if every player does.`);
 }

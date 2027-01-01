@@ -9,6 +9,7 @@ import { weakerBeside } from './problem.js';
 import { STOP_RULES } from './stoprule.js';
 import { NO_MIN_BET } from './amounts.js';
 import { viewNow } from './answerunit.js';
+import { blindsOf } from './typed.js';
 
 /** A note of an answer. @typedef {{ text: string, serious: boolean, file?: boolean }} Said */
 /** Name, value, tooltip, whether it stands out. @typedef {[string, string, (string | null)?, boolean?]} UsedRow */
@@ -20,15 +21,13 @@ const n = (x, d = 0) => Number(x).toLocaleString('en-US', { maximumFractionDigit
 const STORAGE = { f32: '32-bit', '16bit': '16-bit', compact: 'compact', compact_avg: 'compact, averaged' };
 const SHOWN = ['device', 'gpuShare', 'storage', 'lowMemory', 'algorithm', 'variant'];
 
-/** The blinds and ante a request's next hands are played at, in its own chips: "0.5/1 (1)", "0.5/1 (0.125 each)", without an
- *  ante "0.5/1", and said where the request names none, the raised level's too. With the level they go up to: "0.5/1 (1), after 1 hand 1/2 (2)".
+/** The blinds and ante a request's next hands are played at, in its own chips, as everywhere (typed.js blindsOf); said where the request names
+ *  no ante, the raised level's too. With the level they go up to: "0.5/1(1), after 1 hand 1/2(2)".
  *  @param {Any} spot */
 export function blindsText(spot) {
-  /** @param {unknown} v */
-  const x = (v) => n(v, 6);
-  const each = !spot.ante_type || spot.ante_type === 'regular';
-  /** @param {unknown} sb @param {unknown} bb @param {number | null | undefined} ante */
-  const at = (sb, bb, ante) => `${x(sb)}/${x(bb)}${ante != null && ante > 0 ? ` (${x(ante)}${each ? ' each' : ''})` : ante == null ? ' (ante not given)' : ''}`;
+  const payer = !spot.ante_type || spot.ante_type === 'regular' ? 'all' : 'bb';
+  /** @param {number} sb @param {number} bb @param {number | null | undefined} ante */
+  const at = (sb, bb, ante) => `${blindsOf({ sb, bb, ante: ante ?? 0, payer }, (x) => n(x, 6))}${ante == null ? ' (ante not given)' : ''}`;
   const up = spot.equity?.next_level;
   return [at(spot.small_blind ?? 0.5, spot.big_blind ?? 1, spot.ante),
     up && `after ${up.at_depth} ${up.at_depth === 1 ? 'hand' : 'hands'} ${at(up.small_blind, up.big_blind, up.ante)}`].filter(Boolean).join(', ');
