@@ -1445,6 +1445,7 @@ export interface Answers {
       gain?: number;
       led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
       mark?: string;
+      mark_text?: string;
       path: string;
       player: number;
       reach?: Array<number>;
@@ -1452,7 +1453,7 @@ export interface Answers {
       reached_text: string;
       seat: string;
       street?: number;
-      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
       type: string;
       unsolved?: { hands: string; share: number; };
       visits?: number;
@@ -5567,12 +5568,13 @@ export interface Answers {
         actions: Array<{ action: string; frequency: number; range: string; }>;
         led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
         mark?: string;
+        mark_text?: string;
         path: string;
         player: number;
         reached: number;
         reached_text: string;
         seat: string;
-        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
         type: string;
       }>;
       seats: Array<string>;
