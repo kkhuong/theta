@@ -107,7 +107,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', '44 flops standing for all 22100'], ['subset47', '47 flops (a subset of the 1755)'], ['subset95', '95 flops'], ['subset184', '184 flops'], ['flops1755', 'All 1755 distinct flops (long)']], pref.flops, (v) => { pref.flops = v; saveP(); });
   const treeSel = select([['gtow', 'GTO Wizard sizes'], ['standard', 'Standard report sizes'], ['spot', 'Setup form sizes']], pref.sizes, (v) => { pref.sizes = v; saveP(); adv?.refresh(); });
   treeSel.title = 'GTO Wizard sizes: OOP b33 / all-in; IP after a check b20 / b33 / b55 / b83 / b125 / all-in; raises 33 / 55 % / all-in; turn and river b75 / all-in. Standard: flop b33 / b75, turn and river b75, no raises. Setup form: the sizes of the Setup form.';
-  const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
+  const accIn = num(pref.accuracy, { label: 'Accuracy', min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
   const itIn = num(pref.cap, { min: 0, step: 100, onInput: (v) => { pref.cap = v; saveP(); } });
   const estEl = h('p', { class: 'small muted' });
   const pb = progressBar();
@@ -125,7 +125,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const estBtn = h('button', { type: 'button', class: 'btn' }, 'Estimate time');
   const whyBox = h('input', { type: 'checkbox', checked: !!pref.why });
   whyBox.addEventListener('change', () => { pref.why = whyBox.checked; saveP(); });
-  const sizeBtn = h('button', { type: 'button', class: 'btn', title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
+  const sizeBtn = h('button', { type: 'button', class: 'btn', 'data-starts': true, title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
   sizeBtn.addEventListener('click', () => bestSize());
   const patBtn = h('button', { type: 'button', class: 'btn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card' }, 'Patterns…');
   patBtn.addEventListener('click', () => { try { openPatterns({ args: args(), pos }); } catch (e) { toast(e, 'error'); } });

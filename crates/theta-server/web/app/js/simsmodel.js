@@ -273,7 +273,7 @@ export function endText(line, i) {
   const { node } = last;
   const action = node.actions.find((/** @type {{ token: string }} */ a) => a.token === last.token);
   const left = node.stacks.map((/** @type {[string, number]} */ x) => x[0]).filter((/** @type {string} */ p) => p !== node.actor);
-  if (action?.kind === 'fold' && left.length === 1) return `${left[0]} wins ${bb(node.pot)}`;
+  if (action?.kind === 'fold' && left.length === 1) return `${left[0]} wins ${bb(node.pot - (node.toCall || 0))}`; // (What nobody called goes back.)
   return `Showdown for ${bb(node.pot + (action?.kind === 'call' || action?.kind === 'allin' ? Math.min(node.toCall || 0, node.behind?.[node.actorKey] ?? Infinity) : 0))}`;
 }
 

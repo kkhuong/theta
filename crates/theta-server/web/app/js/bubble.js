@@ -90,7 +90,7 @@ export function bubbleTool() {
       other.addEventListener('input', () => { f.other = other.value; save(); });
       parts.push(
         field('Stacks (chips)', txt('stacks'), 'In action order, ending with the blinds: …, BTN, SB, BB.'),
-        h('div', { class: 'grid2' }, field('Big blind', num(f.bigBlind, { min: 0, onInput: (v) => { f.bigBlind = v; save(); } }), 'Only for the stacks in bb.'), h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Equity model'), model)),
+        h('div', { class: 'grid2' }, field('Big blind', num(f.bigBlind, { needs: true, min: 0, onInput: (v) => { f.bigBlind = v; save(); } }), 'Only for the stacks in bb.'), h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Equity model'), model)),
         field('Prizes, first place first', txt('payouts')),
         h('div', { class: 'rin-btns' }, button('Pick a structure…', () => pick(), { kind: 'sm', title: 'The prizes and bounty rules of a built-in or saved structure' })),
         f.model === 'mtt_icm' ? field('Other tables\' stacks (chips)', other, 'Separated by commas or new lines.') : null,

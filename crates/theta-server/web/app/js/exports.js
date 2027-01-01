@@ -299,8 +299,8 @@ export async function handHistories(ctx) {
   const actSel = actionSelect(d.acts, action, { label: 'After this action' });
   const fAct = field('Action', actSel);
   const board = boardField({ value: fixed });
-  const total = num(APP.exportHands, { min: 1, step: 1, label: 'Total hands' });
-  const batch = num(SOLVER.handsPerFile, { min: 500, max: 50000, step: 1, label: 'Hands per file' });
+  const total = num(APP.exportHands, { needs: true, int: true, min: 1, step: 1, label: 'Total hands' });
+  const batch = num(SOLVER.handsPerFile, { needs: true, int: true, min: 500, max: 50000, step: 1, label: 'Hands per file' });
   const format = select([['tournament', 'Tournament'], ['cash', 'Cash game']], raked ? 'cash' : 'tournament', null, { label: 'History format' });
   const prefix = text('', { label: 'Player prefix', mono: true });
   const postfix = text('', { label: 'Player postfix', mono: true });

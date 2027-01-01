@@ -27,7 +27,8 @@ export default async function (t) {
   // ---- session: stack and antes ----
   const stack = $('input[aria-label="Stack in bb"]');
   input(stack, '5');
-  check('a stack under 10bb is refused', deal().disabled && /10 to 200bb/.test(text('.pl-problem')), text('.pl-problem'));
+  click(deal());
+  check('a stack under 10bb is refused', /Stack in bb: From 10 to 200/.test(text('.pl-problem')) && $('.pl-setup'), text('.pl-problem'));
   input(stack, '30');
   check('30bb is fine', !deal().disabled);
   segBtn('Online').click();
@@ -51,7 +52,7 @@ export default async function (t) {
   check('all 19 levels', rows().length === 19, rows().length);
   segBtn('Live (BB ante)').click();
   await sleep(50);
-  check('live preset: 100/200(200) first, 20,000 chips', text(rows()[0]).includes('100/200(200)') && $('input[aria-label="Starting stack in chips"]').value === '20,000', text(rows()[0]));
+  check('live preset: 100/200(200) first, 20,000 chips', text(rows()[0]).includes('100/200(200)') && $('input[aria-label="Starting stack in chips"]').value === '20000', text(rows()[0]));
   input($('input[aria-label="Starting stack in chips"]'), '3000');
   await sleep(50);
   check('stack in bb follows the stack', /= 15bb at level 1/.test(text('.pl-setup')) && text(rows()[0]).includes('15bb'), text(rows()[0]));

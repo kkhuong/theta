@@ -49,8 +49,8 @@ async function generateDialog(form) {
   let players = Math.max(form.players + 1, Math.round(form.left) || form.players * 2);
   let avg = Number(form.avgStack) || activeTotal / form.players;
   const total = num(Math.round(avg * players), { min: 1, label: 'Total chips (bb)' });
-  const pl = num(players, { min: form.players + 1, step: 1, label: 'Remaining players' });
-  const av = num(fmt.num(avg, 1).replace(/,/g, ''), { min: 0.1, label: 'Average stack (bb)' });
+  const pl = num(players, { needs: true, int: true, min: form.players + 1, step: 1, label: 'Remaining players' });
+  const av = num(fmt.num(avg, 1).replace(/,/g, ''), { needs: true, min: 0.1, label: 'Average stack (bb)' });
   const sync = (from) => {
     const t = Number(total.value); const p = Number(pl.value); const a = Number(av.value);
     if (from === 'total' && p > 0) av.value = (t / p).toFixed(1);

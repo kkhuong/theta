@@ -119,7 +119,11 @@ export function preflopEnd(d) {
   const live = d.seats.map((p, i) => i).filter((i) => !st.folded[i]);
   const pot = st.pot / chip;
   const out = { type: /** @type {const} */ ('terminal'), path: d.path, street: 'preflop', board: [], pot, live: live.map((i) => d.seats[i]), seats: d.seats, state: st, actions: [], cells: {} };
-  if (st.then === 'win') return { ...out, end: 'win', text: `${d.seats[live[0]]} wins ${bb(pot)}` };
+  if (st.then === 'win') {
+    // (What nobody called goes back.)
+    const uncalled = Math.max(0, (st.bets?.[live[0]] ?? 0) - Math.max(0, ...(st.bets ?? []).filter((_, i) => i !== live[0])));
+    return { ...out, end: 'win', text: `${d.seats[live[0]]} wins ${bb(pot - uncalled / chip)}` };
+  }
   if (st.then === 'showdown') return { ...out, end: 'showdown', text: `All-in, pot ${bb(pot)}` };
   return { ...out, end: 'flop', text: `${live.map((i) => d.seats[i]).join(' vs ')}, pot ${bb(pot)}` };
 }

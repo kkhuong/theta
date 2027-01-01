@@ -53,9 +53,18 @@ function append(el, children) {
 
 /** Empties an element and puts `children` in it. @template {Element} El @param {El} el @param {...Child} children */
 export function clear(el, ...children) {
+  const refused = refusedIn(el);
   el.replaceChildren();
   append(el, children);
+  if (refused.length) putBack(el, refused);
   return el;
+}
+/** Puts `next` where `old` stands. @template {HTMLElement} El @param {HTMLElement} old @param {El} next @returns {El} */
+export function replace(old, next) {
+  const refused = refusedIn(old);
+  old.replaceWith(next);
+  if (refused.length) putBack(next, refused);
+  return next;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -180,6 +189,15 @@ export function field(label, control, hint) {
   return h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, label), control, hint ? h('small', { class: 'fld-h' }, hint) : null);
 }
 
+// ---------- what is typed and cannot be read ----------
+//
+// One rule for every field, form and button of the app:
+//   - a text that is not read stays in its field, marked with the reason, and changes nothing: no listener of a number field hears of it;
+//   - it stays through every redraw (`clear`, `replace`), until it is mended or `startOver` says that the form begins anew;
+//   - what starts work (a main button, ⌘↵) goes to the first such field of its form, or to an empty one that needs a number, and starts nothing (`guard`).
+
+/** How a field is looked at again after its text was put into it. @type {WeakMap<Element, () => void>} */
+const looks = new WeakMap();
 /**
  * A field whose text is read by one of the readers of typed.js. What it cannot read is marked with the reason, and its form does not solve (`readable`).
  * @template {HTMLInputElement | HTMLTextAreaElement} El
@@ -187,10 +205,38 @@ export function field(label, control, hint) {
  */
 export function checked(el, why) {
   const look = () => markUnread(el, why(typedIn(el)) || null);
+  looks.set(el, look);
   el.addEventListener('input', look);
   look();
   return el;
 }
+
+/** What a field is called on the form, in either unit. @param {HTMLElement} el */
+const nameOf = (el) => (el.getAttribute('aria-label') || el.closest('.fld')?.querySelector('.fld-l')?.textContent || '').replace(/ \((bb|chips)\)$/, '');
+/** @param {HTMLElement} el */
+const argOf = (el) => { const x = el.closest('[data-arg]'); return x instanceof HTMLElement ? x.dataset.arg : undefined; };
+/** The number of `el` among the fields of `scope` that `same` takes. @param {ParentNode} scope @param {(x: HTMLElement) => boolean} same */
+const alike = (scope, same) => [...scope.querySelectorAll(/** @type {'input'} */ ('input, textarea'))].filter(same);
+/** A refused text and where it stood. @typedef {{ text: string, name: string, arg: string | undefined, nth: number, ofArg: number, active: boolean }} Refused */
+/** @param {Element} scope @returns {Refused[]} */
+const refusedIn = (scope) => marked(scope, 'unread').map((el) => {
+  const [name, arg] = [nameOf(el), argOf(el)];
+  return { text: typedIn(/** @type {HTMLInputElement} */ (el)), name, arg, nth: alike(scope, (x) => nameOf(x) === name).indexOf(/** @type {HTMLInputElement} */ (el)), ofArg: alike(scope, (x) => argOf(x) === arg).indexOf(/** @type {HTMLInputElement} */ (el)), active: el === document.activeElement };
+});
+/** The refused texts into the same fields of a form that was drawn again; what is drawn a moment later is waited for. @param {Element} scope @param {Refused[]} refused */
+function putBack(scope, refused, again = true) {
+  const left = refused.filter((r) => {
+    const el = (r.name && alike(scope, (x) => nameOf(x) === r.name)[r.nth]) || (r.arg && alike(scope, (x) => argOf(x) === r.arg)[r.ofArg]);
+    const look = el && looks.get(el);
+    if (!el || !look) return true;
+    if (el.dataset.unread === undefined) { writeText(el, r.text); look(); }
+    if (r.active) el.focus({ preventScroll: true });
+    return false;
+  });
+  if (left.length && again) queueMicrotask(() => putBack(scope, left, false));
+}
+/** The form of `scope` begins anew (a preset, another spot): what was refused in it goes. @param {ParentNode} [scope] */
+export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) delete el.dataset.unread; };
 /** A field with a list of amounts: what is not read is marked, and where a comma was taken for one between thousands the numbers stand under it. @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @returns {E} */
 export function listField(el) {
   const note = h('small', { class: 'fld-h list-read', role: 'status' });
@@ -222,28 +268,56 @@ function markUnread(el, why) {
 const typedTexts = new WeakMap();
 /** @param {HTMLInputElement | HTMLTextAreaElement} el */
 const typedIn = (el) => typedTexts.get(el)?.() ?? el.value;
+/** Writes a text into a field as if typed: the `value` of a number field takes what is read as a number only. @param {HTMLInputElement | HTMLTextAreaElement} el @param {string} text */
+const writeText = (el, text) => { const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); if (own?.set) own.set.call(el, text); else el.value = text; };
 
 /** Refuses a form with something in it that is not read: a Problem that says where and why. Every page asks before it solves, every dialog before it closes with its main button.
  *  @param {ParentNode} scope */
 export function readable(scope) {
-  const el = marked(scope, 'unread').find((x) => !x.matches(':disabled') && !x.closest('[hidden]'));
+  const here = (/** @type {HTMLElement} */ x) => !x.matches(':disabled') && !x.closest('[hidden]');
+  const el = marked(scope, 'unread').find(here) || marked(scope, 'needs').find((x) => here(x) && !typedIn(/** @type {HTMLInputElement} */ (x)).trim());
   if (!el) return;
   const arg = el.closest('[data-arg]');
-  const name = el.getAttribute('aria-label') || el.closest('.fld')?.querySelector('.fld-l')?.textContent;
+  const name = nameOf(el);
   // (A field without a name of the API's gets one for showProblem.)
   for (const x of marked(scope, 'arg')) if (x.dataset.arg === UNREAD) delete x.dataset.arg;
   if (!(arg instanceof HTMLElement)) el.dataset.arg = UNREAD;
-  throw new Problem(`${name ? `${name}: ` : ''}${el.dataset.unread}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
+  throw new Problem(`${name ? `${name}: ` : ''}${el.dataset.unread ?? NEEDED}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
 }
 const UNREAD = 'unread';
+const NEEDED = 'Enter a number.';
+
+/** The form a button belongs to: its dialog, or the page. @param {Element | null} el */
+const formOf = (el) => /** @type {HTMLElement | null} */ (el?.closest('dialog') ?? document.getElementById('main'));
+/** Stops what starts work while a field of its form is refused, and goes to that field. @param {Event} e @param {HTMLElement | null} from */
+function guard(e, from) {
+  const scope = formOf(from);
+  if (!scope) return;
+  try { readable(scope); } catch (why) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    /** The form's own line for what is wrong, the nearest to the button. @type {HTMLElement | null} */
+    let line = null;
+    for (let p = from?.parentElement; p && !line; p = p === scope ? null : p.parentElement) line = [...p.querySelectorAll(/** @type {'p'} */ ('.err[role="alert"], .pl-problem'))].find((x) => !x.closest('.fld')) ?? null;
+    if (!line) toast(why, 'error');
+    showProblem(line ?? h('p'), why, scope);
+  }
+}
+globalThis.document?.addEventListener?.('click', (e) => {
+  const b = e.target instanceof Element ? e.target.closest('button') : null;
+  if (b?.matches('.primary, .pl-primary, [data-starts]') && !b.matches('[data-idle], :disabled')) guard(e, b);
+}, true);
+globalThis.document?.addEventListener?.('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) guard(e, e.target instanceof HTMLElement && e.target.closest('dialog') ? e.target : document.getElementById('main'));
+}, true);
 
 /**
- * A number field. Its text is read by typed.js: 1,000 and 12.5; what is none (12,5) is marked with how to write it. `onInput` gets null for an empty one and for what
- * cannot be read; `value` is the number as text ("" for none, and what was typed where it is not read). The arrow keys go by `step`.
+ * A number field. Its text is read by typed.js: 1,000 and 12.5; what is none (12,5) is marked with how to write it, as is what is under `min`, not over `above`, over `max`
+ * or, with `int`, no whole number. `onInput` gets null for an empty one and hears nothing of a refused one; `needs`: an empty one is refused too. `value` is the number as text ("" for none, and what was typed where it is not read). The arrow keys go by `step`.
  * @param {number | string | null | undefined} value
- * @param {{ min?: number, max?: number, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string }} [options]
+ * @param {{ min?: number, max?: number, above?: number, int?: boolean, needs?: boolean, limits?: boolean, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string }} [options]
  */
-export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title, disabled, class: also = '', id } = {}) {
+export function num(value, { min, max, above, int = false, needs = false, limits = true, step = 'any', width, onInput, label, placeholder, title, disabled, class: also = '', id } = {}) {
   const el = h('input', { type: 'text', class: `num-in ${also}`.trim(), id: id || null, value: plain(value), inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
   const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
   const typed = () => (own?.get ? own.get.call(el) : el.value);
@@ -255,8 +329,22 @@ export function num(value, { min, max, step = 'any', width, onInput, label, plac
       set: (x) => { own.set?.call(el, typeof x === 'number' ? plain(x) : x); markUnread(el, null); },
     });
   }
-  checked(el, (text) => readAmount(text).why);
-  if (onInput) el.addEventListener('input', () => { const x = amountIn(typed()); onInput(Number.isNaN(x) ? null : x); });
+  let touched = false; // (A form's own number is not refused before somebody types.)
+  el.addEventListener('input', () => { touched = true; });
+  checked(el, (text) => {
+    const { value: x, why } = readAmount(text);
+    if (why || !touched) return why;
+    if (x == null) return needs ? NEEDED : null;
+    if (limits && min != null && max != null && (x < min || x > max)) return `From ${plain(min)} to ${plain(max)}.`;
+    if (limits && min != null && x < min) return `At least ${plain(min)}.`;
+    if (above != null && x <= above) return `Above ${plain(above)}.`;
+    if (limits && max != null && x > max) return `At most ${plain(max)}.`;
+    return int && !Number.isInteger(x) ? 'A whole number.' : null;
+  });
+  looks.set(el, ((look) => () => { touched = true; look?.(); })(looks.get(el)));
+  if (needs) el.dataset.needs = '';
+  for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) e.stopImmediatePropagation(); });
+  if (onInput) el.addEventListener('input', () => onInput(amountIn(typed())));
   el.addEventListener('keydown', (e) => {
     if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey) return;
     const now = amountIn(typed()) ?? 0;
@@ -291,10 +379,11 @@ export function select(options, value, onChange, { label } = {}) {
 
 /**
  * @param {string | null} label @param {((e: MouseEvent) => unknown) | null} [onClick]
- * @param {{ kind?: string, title?: string | null, ico?: keyof typeof ICONS | string[], keys?: string, disabled?: boolean }} [look]
+ * `idle`: a main button that starts nothing from the form; `starts`: one that looks like the others and does (`guard`).
+ * @param {{ kind?: string, idle?: boolean, starts?: boolean, title?: string | null, ico?: keyof typeof ICONS | string[], keys?: string, disabled?: boolean }} [look]
  */
-export function button(label, onClick, { kind = '', title, ico, keys, disabled } = {}) {
-  const b = h('button', { type: 'button', class: `btn ${kind}`.trim(), title: title || null, disabled },
+export function button(label, onClick, { kind = '', idle = false, starts = false, title, ico, keys, disabled } = {}) {
+  const b = h('button', { type: 'button', class: `btn ${kind}`.trim(), title: title || null, disabled, 'data-idle': idle, 'data-starts': starts },
     ico ? icon(typeof ico === 'string' ? ICONS[ico] : ico) : null, label ? h('span', null, label) : null, keys ? h('kbd', null, keys) : null);
   if (onClick) b.addEventListener('click', onClick);
   return b;
@@ -426,9 +515,15 @@ export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false
     d.append(
       h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close(null) }, icon(ICONS.close))),
       h('div', { class: 'dlg-body' }, body), said,
-      h('footer', null, buttons.map(([label, value, kind]) => h('button', { type: 'button', class: `btn ${kind || ''}`, onclick: () => press(value, kind) }, label))),
+      h('footer', null, buttons.map(([label, value, kind]) => h('button', { type: 'button', class: `btn ${kind || ''}`, 'data-idle': true, onclick: () => press(value, kind) }, label))),
     );
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(null); });
+    // Enter in a dialog's one text field is its main button.
+    d.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !(e.target instanceof HTMLInputElement) || e.target.type !== 'text' || d.querySelectorAll('.dlg-body input[type="text"], .dlg-body textarea').length !== 1) return;
+      e.preventDefault();
+      d.querySelector(/** @type {'button'} */ ('footer .primary'))?.click();
+    });
     document.body.append(d);
     d.showModal();
     const first = d.querySelector(/** @type {'input'} */ ('textarea, input, select')) || d.querySelector(/** @type {'button'} */ ('footer .primary'));

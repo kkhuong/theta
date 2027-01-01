@@ -11,9 +11,9 @@ export const unitSwitch = (unit, pick) => segmented([['bb', 'bb'], ['chips', 'Ch
 
 export function amountSwitch({ f, save, redraw, shownNow = () => {} }) {
   // (Drawn again when a blind is typed in full: the amounts below may change with it.)
-  const blind = (label, value, put) => {
-    const el = num(value, { min: 0, label, onInput: () => {} });
-    el.addEventListener('change', () => { if (el.value !== '' && Number(el.value) >= 0) { put(Number(el.value)); save(); } redraw(); });
+  const blind = (label, value, put, limit) => {
+    const el = num(value, { needs: true, ...limit, label });
+    el.addEventListener('change', () => { put(Number(el.value)); save(); redraw(); });
     return field(label, el);
   };
   // Under every model: every file says it (payouts.js asks before a solve).
@@ -30,8 +30,8 @@ export function amountSwitch({ f, save, redraw, shownNow = () => {} }) {
     h('div', { 'data-arg': 'ante ante_type' }, field('Ante', select(ANTE_CHOICES, kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante' }), kind ? null : Number(f.ante) > 0 ? `an ante of ${shown(f, f.ante)}: who posts it?` : 'needed: every solve is kept with it')),
     kind && kind !== 'none' ? h('div', { 'data-arg': 'ante' }, field(`${payerLabel} (${unitText(f)})`, size), sizeNote) : h('span'));
   return h('div', null, h('div', { class: 'grid3 amount-unit' },
-    h('div', { 'data-arg': 'small_blind' }, blind('Small blind', smallOf(f), (v) => { f.sb = v; })),
-    h('div', { 'data-arg': 'big_blind' }, blind('Big blind', blindOf(f), (v) => { if (v > 0) setBlinds(f, { bigBlind: v }); })),
+    h('div', { 'data-arg': 'small_blind' }, blind('Small blind', smallOf(f), (v) => { f.sb = v; }, { min: 0 })),
+    h('div', { 'data-arg': 'big_blind' }, blind('Big blind', blindOf(f), (v) => { setBlinds(f, { bigBlind: v }); }, { above: 0 })),
     field('Amounts in', unitSwitch(inChips(f) ? 'chips' : 'bb', (v) => {
       f.amounts = v;
       save(); redraw(); shownNow();

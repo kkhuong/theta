@@ -7,7 +7,7 @@
 //   Hands       made-hand categories and draws (Pio / GTO Wizard style), same columns
 // A click on a bucket, category or draw filters the strategy grid to those combos (onFilter).
 //
-//   const st = createStudy({ onFilter(filter | null) })
+//   const st = createStudy({ onFilter(filter | null), nameOf('OOP') })
 //   st.el; st.load(handle, path, deco); st.matches(hand) -> bool for the active filter
 
 import { amountUnit } from './simsmodel.js';
@@ -23,7 +23,9 @@ const svg = (tag, attrs = {}) => {
   return e;
 };
 
-export function createStudy({ onFilter } = {}) {
+export function createStudy({ onFilter, nameOf = (who) => who } = {}) {
+  /** A text of the server with the players by their positions. */
+  const said = (s) => String(s).replace(/\b(OOP|IP)\b/g, (who) => nameOf(who));
   let tab = store.get('study.tab', 'summary');
   let curveKind = 'equity';
   let data = null;
@@ -138,9 +140,9 @@ export function createStudy({ onFilter } = {}) {
         h('td', { class: 'st-vs' }, vsBar(o, i)));
     };
     clear(body,
-      h('ul', { class: 'st-sum' }, (data.summary || []).map((s) => h('li', null, s))),
+      h('ul', { class: 'st-sum' }, (data.summary || []).map((s) => h('li', null, said(s)))),
       h('table', { class: 'tbl st-adv' },
-        h('thead', null, h('tr', null, h('th', null, ''), h('th', { class: 'num' }, h('span', { class: 'sw st-oop' }), 'OOP'), h('th', { class: 'num' }, h('span', { class: 'sw st-ip' }), 'IP'), h('th', null, ''))),
+        h('thead', null, h('tr', null, h('th', null, ''), h('th', { class: 'num' }, h('span', { class: 'sw st-oop' }), nameOf('OOP')), h('th', { class: 'num' }, h('span', { class: 'sw st-ip' }), nameOf('IP')), h('th', null, ''))),
         h('tbody', null,
           row('Equity', 'equity', 'Average equity of each range against the other (range advantage)'),
           row(h('span', { class: 'row', style: { gap: '4px', alignItems: 'center' } }, 'Nutted, equity from', select([0.8, 0.85, 0.9, 0.95].map((x) => [x, `${Math.round(x * 100)}%`]), adv.nut_equity ?? 0.9, (v) => { nut = Number(v); store.set('study.nut', nut); if (last) load(...last); }, { label: 'Nutted from this equity' })), 'nut_share', 'Share of each range with nut-like equity (nut advantage)'),
@@ -185,7 +187,7 @@ export function createStudy({ onFilter } = {}) {
     if (curveKind === 'ev') { lo = Math.min(0, ...vals); hi = Math.max(0.01, ...vals); const pad = (hi - lo) * 0.05; lo -= pad; hi += pad; }
     const X = (x) => L + x * pw;
     const Y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * ph;
-    const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'st-graph', role: 'img', 'aria-label': `${curveKind === 'equity' ? 'Equity' : 'EV'} of each combo against the share of the range, OOP and IP` });
+    const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'st-graph', role: 'img', 'aria-label': `${curveKind === 'equity' ? 'Equity' : 'EV'} of each combo against the share of the range, ${nameOf('OOP')} and ${nameOf('IP')}` });
     // grid and axes (recessive)
     const ticks = curveKind === 'equity' ? [0, 0.25, 0.5, 0.75, 1] : niceTicks(lo, hi);
     for (const t of ticks) {
@@ -245,7 +247,7 @@ export function createStudy({ onFilter } = {}) {
     });
     hit.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); tip.hidden = true; });
     const kind = segmented([['equity', 'Equity'], ['ev', 'EV']], curveKind, (v) => { curveKind = v; drawGraph(); }, { label: 'Graph shows', small: true });
-    clear(body, h('div', { class: 'st-graphhead' }, kind, h('span', { class: 'st-legend' }, h('span', { class: 'sw st-oop' }), `OOP ${fmt.pct1(data.advantage?.equity?.oop)}`, h('span', { class: 'sw st-ip', style: { marginLeft: '12px' } }), `IP ${fmt.pct1(data.advantage?.equity?.ip)}`)),
+    clear(body, h('div', { class: 'st-graphhead' }, kind, h('span', { class: 'st-legend' }, h('span', { class: 'sw st-oop' }), `${nameOf('OOP')} ${fmt.pct1(data.advantage?.equity?.oop)}`, h('span', { class: 'sw st-ip', style: { marginLeft: '12px' } }), `${nameOf('IP')} ${fmt.pct1(data.advantage?.equity?.ip)}`)),
       wrap,
       h('p', { class: 'small faint' }, curveKind === 'equity' ? 'Each combo\'s equity against the other range, best first; the x axis is the share of the range (by weight). A curve above the other at the left: more strong hands.' : `Each combo's EV (${data.ev_units === 'payout' ? 'payout units' : amountUnit()}) at this node, best first.`));
   }
@@ -260,8 +262,8 @@ export function createStudy({ onFilter } = {}) {
   function table(rows, kind, { extra } = {}) {
     const actor = actorKey();
     const head = h('tr', null, h('th', null, kind === 'bucket' ? 'Bucket' : kind === 'draw' ? 'Draw' : 'Hand'),
-      h('th', { class: 'num' }, h('span', { class: 'sw st-oop' }), 'OOP'), h('th', { class: 'num' }, h('span', { class: 'sw st-ip' }), 'IP'),
-      actor ? h('th', null, `${data.player} strategy`) : null,
+      h('th', { class: 'num' }, h('span', { class: 'sw st-oop' }), nameOf('OOP')), h('th', { class: 'num' }, h('span', { class: 'sw st-ip' }), nameOf('IP')),
+      actor ? h('th', null, `${nameOf(data.player)} strategy`) : null,
       actor ? deco.map((a) => h('th', { class: 'num', title: a.label }, h('span', { class: 'sw', style: { background: a.color } }))) : null,
       h('th', { class: 'num' }, 'Equity'));
     const trs = rows.map((r) => {

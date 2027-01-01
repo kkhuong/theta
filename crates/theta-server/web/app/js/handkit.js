@@ -337,7 +337,7 @@ export function workDialog({ title, body, buttons, width = 640, onClose }) {
     const close = (v) => { if (!d.open) return; d.close(); d.remove(); onClose?.(); resolve(v ?? null); };
     const footer = h('footer');
     for (const [label, fn, kind] of buttons) {
-      const b = h('button', { type: 'button', class: `btn ${kind || ''}`.trim() }, label);
+      const b = h('button', { type: 'button', class: `btn ${kind || ''}`.trim(), 'data-idle': !fn }, label);
       b.addEventListener('click', async () => {
         if (!fn) { close(null); return; }
         err.show('');

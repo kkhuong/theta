@@ -41,6 +41,7 @@ export function readAmount(text) {
   if (!m) return noNumber(t);
   if (!AMERICAN.test(m[2])) return whyNot(m[2]);
   const value = Number(m[2].replaceAll(',', ''));
+  if (value > Number.MAX_SAFE_INTEGER) return { why: `${t} is too large.`, mend: true };
   const many = MANY[/** @type {'k' | 'm'} */ (m[3].toLowerCase())];
   return { value: (many ? exact(value * many) : value) * (m[1] ? -1 : 1) };
 }
@@ -69,7 +70,7 @@ function withBareCommas(part, alone) {
 
 /**
  * A list of amounts: "50, 30, 20", "50,30,20", "$1,000 $500", "1,000, 500, 250", one per line. `values` has NaN where a part is not read, `why` says which, `mend` that it says how to write it;
- * `shown`: the numbers, where a comma was taken for one between thousands, for the field to say.
+ * `shown`: the numbers, where a comma could have been meant otherwise, for the field to say.
  * @param {unknown} text @returns {{ values: number[], why?: string, mend?: boolean, shown?: string }}
  */
 export function readList(text) {
@@ -78,15 +79,16 @@ export function readList(text) {
   const values = [];
   /** @type {{ why?: string, mend?: boolean }} */
   let wrong = {};
-  let thousands = false;
+  let say = false;
   for (const part of parts) {
     const one = /^0\d/.test(part) ? noNumber(part) : readAmount(part);
     const r = part.includes(',') ? withBareCommas(part, parts.length === 1) : { values: [one.value ?? NaN], why: one.why, mend: one.mend };
     if (r.why) { if (!wrong.why) wrong = { why: r.why, mend: r.mend }; }
-    else if (part.includes(',') && r.values.length === 1) thousands = true;
+    else if (/^\d+,\d{1,2}$/.test(part)) say = true; // (12,5 is 12 and 5 here; who means 12.5 sees it.)
+    else if (part.includes(',') && r.values.length === 1) say = true;
     values.push(...r.values);
   }
-  return { values, ...(wrong.why ? wrong : thousands && values.length > 1 ? { shown: values.map(withCommas).join(' · ') } : {}) };
+  return { values, ...(wrong.why ? wrong : say && values.length > 1 ? { shown: values.map(withCommas).join(' · ') } : {}) };
 }
 
 /** The numbers of a list, NaN for what cannot be read. @param {unknown} text */

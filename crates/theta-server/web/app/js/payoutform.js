@@ -132,7 +132,7 @@ function seatTable({ f, save, redraw, note, arg }) {
     const pos = positionOf(i, n, f.deadSb) || `Seat ${i + 1}`;
     const role = f.live ? (f.live.includes(pos) ? 'in' : '') : pos === f.oopPos || (n === 2 && i === 1) ? 'OOP' : pos === f.ipPos || (n === 2 && i === 0) ? 'IP' : '';
     return h('tr', { class: role ? 'in' : null }, h('th', { scope: 'row' }, pos), h('td', { class: 'small muted' }, role),
-      h('td', null, num(shown(f, stacks[i]), { min: 0, label: `Stack of the ${pos}`, onInput: (v) => put(stacks, 'table', i)(kept(f, v)) })),
+      h('td', null, num(shown(f, stacks[i]), { needs: true, min: 0, label: `Stack of the ${pos}`, onInput: (v) => put(stacks, 'table', i)(kept(f, v)) })),
       pko ? h('td', null, num(bounties[i] ?? '', { min: 0, label: `Bounty of the ${pos}`, onInput: put(bounties, 'bounties', i) })) : null);
   });
   const size = select(Array.from({ length: 8 }, (_, i) => [i + 2, String(i + 2)]), n, (v) => {

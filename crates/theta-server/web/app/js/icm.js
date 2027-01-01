@@ -80,14 +80,14 @@ export function icmTool() {
       save(); draw();
     }, { label: 'Players at the table' });
     const seats = h('div', { class: 'seats no-bounty' }, h('span', { class: 'hdr' }, 'Seat'), h('span', { class: 'hdr' }, 'Stack (bb)'),
-      labels.map((l, i) => [h('span', { class: 'seat-n' }, l), num(f.stacks[i], { min: 0.1, step: 0.5, label: `${l} stack in big blinds`, onInput: (v) => { f.stacks[i] = v; save(); drawBubble(); } })]));
+      labels.map((l, i) => [h('span', { class: 'seat-n' }, l), num(f.stacks[i], { needs: true, min: 0.1, step: 0.5, label: `${l} stack in big blinds`, onInput: (v) => { f.stacks[i] = v; save(); drawBubble(); } })]));
     const modeSeg = segmented([['payouts', 'Payout list'], ['satellite', 'Satellite seats']], f.mode, (v) => { f.mode = v; save(); draw(); }, { label: 'Payouts', small: true });
     const model = [];
     if (f.mode === 'satellite') {
       const cash = listField(h('input', { type: 'text', value: f.cash, placeholder: 'none' }));
       cash.addEventListener('input', () => { f.cash = cash.value; save(); });
       model.push(h('div', { class: 'grid2' },
-        field('Seats awarded', num(f.seats, { min: 1, step: 1, onInput: (v) => { f.seats = v; save(); drawBubble(); } })),
+        field('Seats awarded', num(f.seats, { needs: true, int: true, min: 1, step: 1, onInput: (v) => { f.seats = v; save(); drawBubble(); } })),
         field('Seat value ($)', num(f.seatValue, { min: 0, step: 1, onInput: (v) => { f.seatValue = v; save(); } }))),
         field('Cash after the seats ($)', cash, 'For the places right after the seats, separated by commas'));
     } else {
@@ -118,7 +118,7 @@ export function icmTool() {
   }
   async function typical() {
     const { dialog } = await import('./ui.js');
-    const paid = num(f.paid, { min: 1, step: 1, label: 'Places paid' });
+    const paid = num(f.paid, { needs: true, int: true, min: 1, step: 1, label: 'Places paid' });
     const pool = num(f.pool, { min: 0, label: 'Prize pool' });
     const ok = await dialog({ title: 'A typical payout curve', body: [h('div', { class: 'grid2' }, field('Places paid', paid), field('Prize pool ($)', pool))], buttons: [['Cancel', null], ['Fill', true, 'primary']], width: 400 });
     if (!ok) return;

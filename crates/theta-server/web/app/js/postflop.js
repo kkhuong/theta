@@ -22,7 +22,7 @@ import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, readable } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, readable, replace, startOver } from './ui.js';
 import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
@@ -174,7 +174,7 @@ export function postflopPage() {
   let bunchEl = null;
   function drawBunching() {
     const next = bunchingSection({ f, save, redraw: drawForm });
-    if (bunchEl?.isConnected) bunchEl.replaceWith(next);
+    if (bunchEl?.isConnected) replace(bunchEl, next);
     bunchEl = next;
     return next;
   }
@@ -208,7 +208,7 @@ export function postflopPage() {
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Pot and stacks (${unitText(f)})`), amountSwitch({ f, save, redraw: drawForm, shownNow }),
-        h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { min: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { min: 0, step: 0.5, label: 'Effective stack' })))),
+        h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { needs: true, above: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { needs: true, above: 0, step: 0.5, label: 'Effective stack' })))),
         sprEl),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop'), 'oop_range'), rangeInput(f, 'ip', 'IP', save, take('ip'), 'ip_range')),
       drawBunching(),
@@ -223,7 +223,7 @@ export function postflopPage() {
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
           : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${SOLVER.flopAccuracy} % on a flop, ${SOLVER.laterAccuracy} % on a turn or river`, onInput: (v) => { typeHow(f, 'accuracy', v); save(); } })),
-        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${SOLVER.flopIterations} on a flop, ${SOLVER.laterIterations} on a turn or river`, onInput: (v) => { typeHow(f, 'maxIterations', v); save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
+        field('Max iterations', itersIn = num(f.maxIterations, { int: true, min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${SOLVER.flopIterations} on a flop, ${SOLVER.laterIterations} on a turn or river`, onInput: (v) => { typeHow(f, 'maxIterations', v); save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
       advanced.el);
     advanced.refresh();
   }
@@ -576,6 +576,7 @@ export function postflopPage() {
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
   function openPackSpot(a) {
     // The pack's question exactly: nothing of the form's last spot stays (postflopform.js).
+    startOver(formBody);
     f = spotForm(f, { ...solveSpotFields(a, 1, f.amounts).fields, ...(a.accuracy ? { accuracy: a.accuracy } : {}) });
     store.set('postflop.form', f);
     drawForm();
@@ -620,7 +621,7 @@ export function postflopPage() {
   const nodeHead = h('div', { class: 'node-info' });
   const actsEl = h('div', { class: 'acts', role: 'toolbar', 'aria-label': 'Actions' });
   const rv = createRangeViewer({ title: '', onUnit: () => draw() });
-  const study = createStudy({ onFilter: () => draw() });
+  const study = createStudy({ onFilter: () => draw(), nameOf: (who) => nameOf(who) });
   const pair = sideBySide(rv);
   let studied = null;
   /** Reads the study of the node on screen, once for each solve of it. */
@@ -631,7 +632,7 @@ export function postflopPage() {
     study.load(handle, path, deco).then(() => { if (deco.length && studied === key) study.setNode(node); });
   }
   const centerBody = h('div', { class: 'center-body' });
-  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; markTree(true); go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop() });
+  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; markTree(true); go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop(), nameOf: (who) => nameOf(who) });
   // Trust the read drops down over the grid from the model's chip (GTOpen's Play as model); the chip, × or Esc close it.
   const trustDrop = h('div', { class: 'trust-drop', hidden: true });
   function toggleTrustDrop(open = trustDrop.hidden) {
@@ -1556,6 +1557,7 @@ export function postflopPage() {
         delete r.spot.isomorphic;
         const { fields, note } = solveSpotFields(r.spot, 1, undefined, r.inputs?.tree);
         ruleTyped = null;
+        startOver(formBody);
         f = spotForm(f, { ...fields, ...targetFields(r.target) });
         store.set('postflop.form', f);
         drawForm();

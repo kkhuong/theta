@@ -287,7 +287,7 @@ export function seatModelsSection(state, seats, onChange) {
       any ? h('p', { class: 'small faint' }, trustOn
         ? 'Each modelled seat plays its model this often and adapts otherwise; the hero solves against both (restricted Nash response).'
         : 'Modelled seats play their models (locked); everyone else adapts: the maximal exploit. A first solve without models picks the hands.') : null,
-      any ? field('Iterations of the first solve', num(state.iterations ?? '', { min: 1, step: 50, label: 'Iterations of the first solve', placeholder: 'as the solve', onInput: (v) => { state.iterations = v ?? ''; onChange(); } }), 'the solve without models that picks each model\'s hands') : null);
+      any ? field('Iterations of the first solve', num(state.iterations ?? '', { int: true, min: 1, step: 50, label: 'Iterations of the first solve', placeholder: 'as the solve', onInput: (v) => { state.iterations = v ?? ''; onChange(); } }), 'the solve without models that picks each model\'s hands') : null);
   }
   return sec;
 }

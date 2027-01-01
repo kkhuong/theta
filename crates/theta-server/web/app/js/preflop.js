@@ -60,7 +60,7 @@ export function preflopPage() {
   // ---------- the form ----------
   // (What an earlier Solve said of the form is about the form of then.)
   const form = createSpotForm({ onChange: () => { clearProblem(formErr, scope()); memCheck(); } });
-  const formErr = h('p', { class: 'err', hidden: true });
+  const formErr = h('p', { class: 'err', role: 'alert', hidden: true });
   /** Where the form is: this pane, or the tournament setup beside it. */
   const scope = () => document.getElementById('main') || form.el;
   const pb = progressBar();
@@ -227,7 +227,7 @@ export function preflopPage() {
     }
     const o = { iterations: SOLVER.iterations, ...store.get('preflop.enumOpts', {}), algorithm: run.spot.args.algorithm || 'fictitious_play', seed: run.spot.args.seed ?? 1 };
     let how = 'continue';
-    const its = num(o.iterations, { min: 1, step: 50, label: 'Iterations' });
+    const its = num(o.iterations, { needs: true, int: true, min: 1, step: 50, label: 'Iterations' });
     const alg = select([['fictitious_play', 'Fictitious play (HRC)'], ['cfr_plus', 'CFR+']], o.algorithm, null, { label: 'Algorithm' });
     const seed = num(o.seed, { min: 0, step: 1, label: 'Seed' });
     const ok = await dialog({
@@ -795,9 +795,9 @@ export function preflopPage() {
         locks.length ? h('ul', { class: 'small muted', style: { margin: 0, paddingLeft: '16px' } }, locks.map((l) => h('li', null, `${l.where}: ${l.label}`))) : null),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges at this node'), rangeCards.length ? h('div', { class: 'ranges-row' }, rangeCards) : h('p', { class: 'small muted' }, 'Nobody has acted yet: every player still holds every hand.')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Players${unit ? ` (${unit})` : ''}`),
-        h('table', { class: 'tbl pf-players' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th', { class: 'num' }, spot.kind === 'cash' ? 'Stack' : 'Stack (bb)'), h('th', { class: 'num' }, 'Before'), h('th', { class: 'num' }, 'EV'), h('th', { class: 'num' }, 'Gain'),
+        h('div', { class: 'pf-players-box' }, h('table', { class: 'tbl pf-players' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th', { class: 'num', title: spot.kind === 'cash' ? 'In dollars' : 'In big blinds' }, 'Stack'), h('th', { class: 'num' }, 'Before'), h('th', { class: 'num' }, 'EV'), h('th', { class: 'num' }, 'Gain'),
           ex ? h('th', { class: 'num' }, 'Exploit') : null, sat && unit === '$' ? h('th', { class: 'num', title: 'Chance of a seat: equity over the seat value' }, 'Seat chance') : null,
-          lockBefore ? h('th', { class: 'num', title: 'Change since the last lock' }, 'Δ lock') : null)), h('tbody', null, evRows)),
+          lockBefore ? h('th', { class: 'num', title: 'Change since the last lock' }, 'Δ lock') : null)), h('tbody', null, evRows))),
         h('p', { class: 'small faint' }, spot.summary || '')),
       lockReplies && lockReplies.path === path && lockReplies.before.length ? h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Replies before and after the lock'),
         h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Next decision'), h('th', { class: 'num' }, 'Before'), h('th', { class: 'num' }, 'After'))),

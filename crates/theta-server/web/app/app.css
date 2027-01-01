@@ -817,6 +817,10 @@ dialog > .toasts { position: absolute; }
 .act-btn .ab-l .ico { margin-left: 4px; vertical-align: -1px; color: #b0574a; }
 
 /* Side panel: players, table, settings, comparison. */
+.pf-players-box { overflow-x: auto; }
+.pf-players { font-size: 12px; }
+.pf-players th, .pf-players td { padding-left: 2px; padding-right: 3px; }
+.pf-players th { letter-spacing: 0; font-size: 10px; }
 .pf-players tr.acting td:first-child, .pf-table tr.acting td:first-child { font-weight: 600; }
 .pf-table tr.folded td { color: var(--text-3); }
 .pf-table summary, .pf-settings summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; }

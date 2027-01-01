@@ -122,7 +122,7 @@ export function myHandsPage() {
       h('div', { class: 'sec' }, drop, h('div', { class: 'row' }, button('Theta folder…', () => readServerFiles(), { kind: 'sm', title: 'Hand histories already in the theta folder (several at once)' })), fileInfo, paste),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Check against'),
         field('Payouts (ICM), 1st first', h('input', { type: 'text', class: 'mono', 'data-arg': 'payouts', value: pref.payouts, placeholder: 'empty: chip EV', oninput: (e) => { pref.payouts = e.target.value; save(); } })),
-        h('div', { class: 'grid2' }, field('Push/fold up to (bb)', num(pref.maxPush, { min: 1, step: 1, onInput: (v) => { pref.maxPush = v; save(); } })), field('Postflop spots', num(pref.maxPost, { min: 0, step: 1, onInput: (v) => { pref.maxPost = v; save(); } }))),
+        h('div', { class: 'grid2' }, field('Push/fold up to (bb)', num(pref.maxPush, { min: 1, step: 1, onInput: (v) => { pref.maxPush = v; save(); } })), field('Postflop spots', num(pref.maxPost, { int: true, min: 0, step: 1, onInput: (v) => { pref.maxPost = v; save(); } }))),
         h('label', { class: 'chk small' }, postBox, ' Solve 2-way flops (exact; cached)'),
         h('label', { class: 'chk small', title: 'With payouts, each flop is solved under ICM with the hand\'s stacks, and postflop losses are prize money (shown in big blinds at what the pot is worth). Off: postflop in chip EV.' }, icmBox, ' Postflop under ICM (with payouts)'),
         h('p', { class: 'small faint' }, 'Preflop: push, call and overcall decisions of short stacks against push/fold Nash. Postflop: 2-way pots, each flop solved with a small tree; the ranges are assumed from the preflop line (top shares by position), not solved.'))),

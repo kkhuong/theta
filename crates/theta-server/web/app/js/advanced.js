@@ -10,7 +10,7 @@
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
-import { h, num, select, button, marked } from './ui.js';
+import { h, num, select, button, marked, startOver } from './ui.js';
 import { changedOf, defaultsOf, idleOf, isChanged, isThere, menuOf, problemOf, reasonOff } from './advancedmodel.js';
 
 /** @import { Setting } from '#types/settings' */
@@ -26,7 +26,7 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
   const idle = h('span', { class: 'pill warn', hidden: true });
   const search = h('input', { type: 'search', placeholder: 'Find a setting', 'aria-label': `${title}: find a setting` });
   const none = h('p', { class: 'small faint', hidden: true }, 'No setting of that name.');
-  const reset = button('Back to defaults', () => { for (const [k, v] of Object.entries(defaultsOf(settings))) onChange(k, v); refresh(); }, { kind: 'sm' });
+  const reset = button('Back to defaults', () => { startOver(el); for (const [k, v] of Object.entries(defaultsOf(settings))) onChange(k, v); refresh(); }, { kind: 'sm' });
   let all = false;
   const rest = button('', () => { all = true; find(); }, { kind: 'ghost sm' });
   const parts = groups.map(([g, name]) => {
@@ -55,7 +55,7 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
     rest.textContent = `Show ${away.size} without effect here`;
     for (const p of parts) {
       let here = false;
-      for (const x of p.list) { const on = !!isThere(x.s, f) && words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x))); x.el.hidden = !on; here ||= on; }
+      for (const x of p.list) { const on = !!x.el.querySelector('[data-unread]') || (!!isThere(x.s, f) && words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x)))); x.el.hidden = !on; here ||= on; }
       p.el.hidden = !here;
       any ||= here;
     }
@@ -136,14 +136,14 @@ function settingField(s, form, set) {
     control = box;
     inputs = [box];
   } else {
-    const box = num(value(), { step: s.int ? 1 : 'any', min: s.min, max: s.unit === 'bb' ? undefined : s.max, label: `${s.label}${s.unit ? ` (${s.unit})` : ''}`, onInput: (v) => put(v ?? '') });
+    const box = num(value(), { limits: false, step: s.int ? 1 : 'any', min: s.min, max: s.unit === 'bb' ? undefined : s.max, label: `${s.label}${s.unit ? ` (${s.unit})` : ''}`, onInput: (v) => put(v ?? '') });
     control = box;
     inputs = [box];
   }
   for (const i of inputs) i.setAttribute('aria-describedby', line.id);
   const el = h('div', { class: `fld adv-f${s.kind === 'grid' || s.kind === 'json' ? ' wide' : ''}`, 'data-arg': s.arg },
     h('div', { class: 'adv-l' }, h('span', { class: 'fld-l' }, s.label, unit), back), control, line, err);
-  back.addEventListener('click', () => { set(defaultsOf([s])[s.key]); inputs[0].focus(); });
+  back.addEventListener('click', () => { startOver(el); set(defaultsOf([s])[s.key]); inputs[0].focus(); });
 
   /** @param {Form} f */
   function refresh(f) {
@@ -163,7 +163,7 @@ function settingField(s, form, set) {
       const cellOff = s.kind === 'grid' && row && col ? s.colOff?.[col]?.(f) || s.rowOff?.(row, f) || '' : '';
       i.disabled = !!off || !!cellOff;
       const now = row && col ? v?.[row]?.[col] ?? '' : v ?? '';
-      if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
+      if (document.activeElement !== i && i.dataset.unread === undefined && String(i.value) !== String(now)) i.value = now;
       if (col) i.title = cellOff;
       if (i instanceof HTMLInputElement && !col) i.placeholder = s.blank ?? s.defText?.(f) ?? '';
     }
@@ -178,7 +178,7 @@ function settingField(s, form, set) {
     line.textContent = off ? `Not used: ${off}` : `${choice && isChanged(s, f) ? choice : s.help}${def && isChanged(s, f) ? `. Default: ${def}` : ''}`;
     el.classList.toggle('off', !!off);
     el.classList.toggle('changed', isChanged(s, f));
-    back.hidden = !isChanged(s, f);
+    back.hidden = !isChanged(s, f) && !el.querySelector('[data-unread]');
     const wrong = problemOf(s, f);
     err.hidden = !wrong;
     err.textContent = wrong;

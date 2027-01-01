@@ -23,7 +23,7 @@ import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, change
 import { seatLabels } from './positions.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
-import { h, clear, fmt, field, listField, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
+import { h, clear, fmt, field, listField, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named, startOver } from './ui.js';
 import { popupMenu } from './menu.js';
 import { listText, prizesIn } from './typed.js';
 import { settings } from './settings.js';
@@ -143,7 +143,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return h('div', { class: 'sec' }, advanced.el);
   };
   const formBody = h('div', { class: 'pane-body' });
-  const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); drawForm(); }, { label: 'Game' });
+  const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); startOver(formBody); drawForm(); }, { label: 'Game' });
 
   function drawForm(extra) {
     if (extra) extraFn = extra;
@@ -222,7 +222,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     labels.forEach((l, i) => {
       const bbCell = h('span', { class: 'num small faint' }, cash ? fmt.num(form.stacks[i] / (Number(form.bb) || 1), 1) : '');
       const chipsIn = chipBB ? num(Math.round(form.stacks[i] * chipBB), { min: 0, step: 1, label: `${l} stack in chips` }) : null;
-      const stackIn = named(`stacks.${i}`, num(form.stacks[i], { min: 0, step: cash ? 1 : 0.5, label: `${l} stack`, onInput: (v) => { form.stacks[i] = v; if (chipsIn) chipsIn.value = Math.round((v || 0) * chipBB); if (cash) bbCell.textContent = fmt.num((v || 0) / (Number(form.bb) || 1), 1); saveForms(); } }));
+      const stackIn = named(`stacks.${i}`, num(form.stacks[i], { needs: true, min: 0, step: cash ? 1 : 0.5, label: `${l} stack`, onInput: (v) => { form.stacks[i] = v; if (chipsIn) chipsIn.value = Math.round((v || 0) * chipBB); if (cash) bbCell.textContent = fmt.num((v || 0) / (Number(form.bb) || 1), 1); saveForms(); } }));
       chipsIn?.addEventListener('input', () => { form.stacks[i] = toBb(Number(chipsIn.value), chipBB); stackIn.value = form.stacks[i]; saveForms(); });
       rows.push(h('span', { class: 'seat-n' }, l), stackIn);
       if (cash) rows.push(bbCell);
@@ -329,8 +329,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       h('p', { class: 'small faint' }, `FGS plays the next hands at this table: the whole field is here, so players left is ${f.players}.`),
       h('div', { class: 'grid3' },
         h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Depth'), check('Auto', f.fgsAuto !== false, (v) => { f.fgsAuto = v; saveForms(); drawForm(); }, 'Take the depth from the depth rules and the number of players')),
-        field('Hands ahead', named('equity.depth', num(f.fgsDepth, { min: 1, max: 19, step: 1, label: 'FGS depth', onInput: (v) => { f.fgsDepth = v; saveForms(); } })), '1 to 19'),
-        field('3-way pots while depth <', num(f.fgsDepth3, { min: 0, max: 20, step: 1, label: 'FGS three-way depth', onInput: (v) => { f.fgsDepth3 = v ?? ''; saveForms(); } }), 'blank: Settings')),
+        field('Hands ahead', named('equity.depth', num(f.fgsDepth, { int: true, min: 1, max: 19, step: 1, label: 'FGS depth', onInput: (v) => { f.fgsDepth = v; saveForms(); } })), '1 to 19'),
+        field('3-way pots while depth <', num(f.fgsDepth3, { int: true, min: 0, max: 20, step: 1, label: 'FGS three-way depth', onInput: (v) => { f.fgsDepth3 = v ?? ''; saveForms(); } }), 'blank: Settings')),
       depthNote(f),
       more('Blinds go up during the simulation', nl.on ? `from depth ${nl.at}` : '', nl.on,
         check('Increase the blinds', nl.on, (v) => { nl.on = v; saveForms(); }),
@@ -352,7 +352,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   }
 
   async function typicalCurve(f) {
-    const paid = num(Math.max(f.players, 9), { min: 1, step: 1, label: 'Places paid' });
+    const paid = num(Math.max(f.players, 9), { needs: true, int: true, min: 1, step: 1, label: 'Places paid' });
     const pool = num(100000, { min: 1, label: 'Prize pool' });
     const ok = await dialog({ title: 'A typical payout curve', body: [h('div', { class: 'grid2' }, field('Places paid', paid), field('Prize pool', pool)), h('p', { class: 'small muted' }, 'A smooth MTT-like curve for a quick start; the real payouts are in the lobby.')], buttons: [['Cancel', null], ['Fill', true, 'primary']] });
     if (!ok) return;
@@ -409,7 +409,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       mc ? h('div', { class: 'grid2' },
         field('Samples', select(SAMPLES, f.samples, (v) => { f.samples = Number(v); saveForms(); }, { label: 'Samples' }), 'dealt hands; the most if a CI is set'),
         field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'HRC suggests 1-10; blank: all samples'))
-        : field('Iterations', num(f.iterations || SOLVER.iterations, { min: 10, step: 50, label: 'Iterations', onInput: (v) => { f.iterations = v; saveForms(); } }), 'enumerated solver iterations'),
+        : field('Iterations', num(f.iterations || SOLVER.iterations, { needs: true, int: true, min: 10, step: 50, label: 'Iterations', onInput: (v) => { f.iterations = v; saveForms(); } }), 'enumerated solver iterations'),
       h('p', { class: 'small faint' }, mc ? 'Monte Carlo: any tree, betting after the flop, sampled (noise shrinks with samples).' : 'Enumerated: exact, deterministic, preflop only, at most three players a pot.'));
   }
 
@@ -418,7 +418,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const labels = formLabels(f);
     const presets = h('div', { class: 'presets' }, Object.entries(PRESETS).map(([id, p]) => {
       const b = h('button', { type: 'button', class: 'preset', 'aria-pressed': String(f.preset === id), title: p.text }, p.title);
-      b.addEventListener('click', () => { tForm = { ...applyPreset(tForm, id), bet: tForm.bet || defaultBet(), more: tForm.more || {} }; saveForms(); drawForm(); });
+      b.addEventListener('click', () => { startOver(formBody); tForm = { ...applyPreset(tForm, id), bet: tForm.bet || defaultBet(), more: tForm.more || {} }; saveForms(); drawForm(); });
       return b;
     }));
     const players = playersSelect(f, 20, 'Players at the table');
@@ -433,14 +433,14 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const modelFields = [];
     const typed = f.mttMode === 'typed' && !tableOnly(f) && f.model !== 'chip';
     const milestone = isMilestone(f);
-    const leftField = () => field('Players left', named('equity.other_stacks.left equity.other_stacks', num(f.left, { min: 2, step: 1, label: 'Players left', onInput: (v) => { f.left = v; saveForms(); } })));
+    const leftField = () => field('Players left', named('equity.other_stacks.left equity.other_stacks', num(f.left, { needs: true, int: true, min: 2, step: 1, label: 'Players left', onInput: (v) => { f.left = v; saveForms(); } })));
     const lockedLeft = (why) => h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Players left'), num(f.left, { disabled: true, title: why, label: 'Players left' }));
     if (f.model === 'icm' || f.model === 'fgs' || f.model === 'continuation') {
       const info = h('small', { class: 'fld-h', role: 'status' }, payoutsInfo(f));
       modelFields.push(
         h('div', { class: 'grid2' },
           f.model !== 'icm' ? lockedLeft(`${f.model === 'fgs' ? 'FGS' : 'The continuation model'} needs the whole field at this table`) : typed ? lockedLeft('This table plus the typed stacks (MTT stacks)') : leftField(),
-          f.model === 'icm' && !typed ? field('Field avg stack (bb)', named('equity.other_stacks.average equity.other_stacks', num(f.avgStack, { min: 1, label: 'Field average stack', onInput: (v) => { f.avgStack = v; saveForms(); } })), 'when more are left than seated') : h('span')),
+          f.model === 'icm' && !typed ? field('Field avg stack (bb)', named('equity.other_stacks.average equity.other_stacks', num(f.avgStack, { needs: true, min: 1, label: 'Field average stack', onInput: (v) => { f.avgStack = v; saveForms(); } })), 'when more are left than seated') : h('span')),
         h('div', { class: 'fld' }, between(h('span', { class: 'fld-l' }, 'Payouts, 1st place first'), h('button', { type: 'button', class: 'btn ghost sm', 'aria-haspopup': 'menu', onclick: (e) => structureMenu(f, e.currentTarget) }, 'Structure ▾')),
           named('equity.payouts', listField(text(f.payouts, { mono: true, label: 'Payouts', onInput: (v) => { f.payouts = v; f.structureName = ''; saveForms(); info.textContent = payoutsInfo(f); } }))), info));
       if (f.model === 'fgs') modelFields.push(...fgsFields(f));
@@ -448,14 +448,14 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     } else if (f.model === 'satellite') {
       modelFields.push(h('div', { class: 'grid3' },
         milestone || f.satFgs ? lockedLeft(milestone ? 'With a target stack the field is this table' : 'FGS needs the whole field at this table') : typed ? lockedLeft('This table plus the typed stacks') : leftField(),
-        field('Seats', num(f.satSeats, { min: 1, step: 1, label: 'Seats', onInput: (v) => { f.satSeats = v; saveForms(); } })),
+        field('Seats', num(f.satSeats, { needs: true, int: true, min: 1, step: 1, label: 'Seats', onInput: (v) => { f.satSeats = v; saveForms(); } })),
         field('Seat value', num(f.satValue, { min: 0, label: 'Seat value', onInput: (v) => { f.satValue = v; saveForms(); } }))),
       h('div', { class: 'grid2' },
         argOf('equity.extra', field('Prizes after the seats', listField(text(f.satExtra || '', { mono: true, label: 'Prizes after the seats', placeholder: 'none', onInput: (v) => { f.satExtra = v; saveForms(); } })), 'bubble cash, best first')),
         argOf('equity.milestone.target equity.milestone', field('Target stack (bb)', num(f.satTarget ?? '', { min: 0, label: 'Target stack', onInput: (v) => { const had = isMilestone(f); changeModel(f, () => { f.satTarget = v ?? ''; }); saveForms(); if (had !== isMilestone(f)) { drawForm(); formBody.querySelector('[aria-label="Target stack"]')?.focus(); } } }), 'reaching it wins a seat; blank: none'))),
       milestone ? null : h('div', { class: 'grid2' },
         field('Valued with', select([['icm', 'ICM'], ['fgs', 'FGS (whole field here)']], f.satFgs ? 'fgs' : 'icm', (v) => { changeModel(f, () => { f.satFgs = v === 'fgs'; }); saveForms(); drawForm(); }, { label: 'Satellite valued with' })),
-        !f.satFgs && !typed ? field('Field avg stack (bb)', named('equity.other_stacks.average equity.other_stacks', num(f.avgStack, { min: 1, label: 'Field average stack', onInput: (v) => { f.avgStack = v; saveForms(); } }))) : h('span')));
+        !f.satFgs && !typed ? field('Field avg stack (bb)', named('equity.other_stacks.average equity.other_stacks', num(f.avgStack, { needs: true, min: 1, label: 'Field average stack', onInput: (v) => { f.avgStack = v; saveForms(); } }))) : h('span')));
       if (f.satFgs && !milestone) modelFields.push(...fgsFields(f));
     }
     const bountySel = select([['none', 'No bounties'], ['pko', 'Progressive KO'], ['ko', 'Knockout'], ['mystery', 'Mystery']], f.bountyMode, (v) => { f.bountyMode = v; saveForms(); drawForm(); }, { label: 'Bounties' });
@@ -487,7 +487,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       sec('Preset', presets, field('Name of this spot', text(f.name, { label: 'Name of this spot', placeholder: PRESETS[f.preset]?.title || 'Tournament spot', onInput: (v) => { f.name = v; saveForms(); } }))),
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks, blinds, antes and bounties from a pasted hand history' }), players)],
         seatsTable(f, { bounties: f.bountyMode === 'pko' && f.model !== 'chip' && !noBounty }), ...tableTools(f, 20),
-        h('div', { class: 'grid2' }, field('Small blind (bb)', Object.assign(named('small_blind', num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })), sbFieldState(f, playsOn(f)))),
+        h('div', { class: 'grid2' }, field('Small blind (bb)', Object.assign(named('small_blind', num(f.sb, { needs: true, min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })), sbFieldState(f, playsOn(f)))),
           field('Ante (bb)', named('ante', anteSize))),
         check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
@@ -540,7 +540,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks and blinds from a pasted hand history' }), players)],
         seatsTable(f, { unit: '$' }), ...tableTools(f, f.stack || 100 * f.bb),
         h('div', { class: 'row', style: { alignItems: 'flex-end' } }, field('Stack for every seat ($)', everyone), button('Give everyone this stack', () => { f.stacks = f.stacks.map(() => Number(f.stack) || 0); edited(f); }, { kind: 'sm' })),
-        h('div', { class: 'grid2' }, field('Small blind ($)', named('small_blind', num(f.sb, { min: 0, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } }))), field('Big blind ($)', named('big_blind', num(f.bb, { min: 0, label: 'Big blind', onInput: (v) => { f.bb = v; saveForms(); } })))),
+        h('div', { class: 'grid2' }, field('Small blind ($)', named('small_blind', num(f.sb, { needs: true, min: 0, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } }))), field('Big blind ($)', named('big_blind', num(f.bb, { needs: true, above: 0, label: 'Big blind', onInput: (v) => { f.bb = v; saveForms(); } })))),
         h('div', { class: 'grid2', style: { alignItems: 'end' } }, check('Third blind of 2 bb', f.thirdBlind, (v) => { f.thirdBlind = v; saveForms(); drawForm(); }, 'A forced third blind (3-5-10 style)'), field('Straddle', straddle)),
         h('div', { class: 'grid2' }, splashField(f, '$', saveForms), h('span'))),
       sec(['Rake and caps', helpLink('rake', 'rake'), helpLink('caps', 'bet caps')],
