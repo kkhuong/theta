@@ -151,11 +151,9 @@ fn a_combo_lock_holds_the_lanes_whose_byte_is_set() {
 fn a_v4_turn_is_the_same_on_any_number_of_cores() {
     let solved = |large: bool, threads: usize| {
         let mut cfg = TreeConfig { board: parse_board("KcQd7h4s").unwrap(), pot: 100.0, eff_stack: 300.0, ..Default::default() };
-        for player in 0..2 {
-            for street in 1..3 {
-                cfg.sizes[player][street].bet = vec![50.0, 100.0];
-                cfg.sizes[player][street].raise = vec![60.0];
-            }
+        for sizes in cfg.sizes.iter_mut().flat_map(|streets| &mut streets[1..]) {
+            sizes.bet = vec![50.0, 100.0];
+            sizes.raise = vec![60.0];
         }
         let ranges = ["AA,KQs,QJs,98s,A7s,55", "KK,QQ,AKs,JTs,87s,44"].map(|r| Range::parse(r).unwrap());
         let mut g = pio_game(Game::new(cfg, [&ranges[0], &ranges[1]]).unwrap());
