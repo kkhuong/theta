@@ -6,7 +6,10 @@ use super::*;
 use super::action::{Kind, Node};
 use super::aim::Again;
 use super::run::StoppedBy;
+use super::call_value::CallValue;
 use super::exploit::Fit;
+use super::rarely_played::RarelyPlayed;
+use theta_runtime::error::Error;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +105,8 @@ impl Earlier {
 /// A spot's nodelock bookkeeping of this run of the program: the edits `undo` / `undo_all` take back, newest last, and what the tree itself says.
 #[derive(Default)]
 pub(super) struct Book {
+    /// How the solve itself played the decisions nodelocked since, from before their first nodelock (`played_by_the_solve`).
+    played: std::collections::HashMap<String, Vec<action::Taken>>,
     /// Decisions given incentives by postflop_incentives.
     pub(super) incentives: Vec<String>,
     edits: Vec<Edit>,
@@ -275,7 +280,7 @@ pub fn lock_schema() -> Value {
             "ranges": {"type": "object", "additionalProperties": {"type": "string"},
                        "description": "A range per action (key: an action as in a line: \"check\", \"bet 33\", \"allin\", \"f\", or its token \"b33\"): the hands of each range take that action with the range's weight; a hand in several ranges is split in proportion. E.g. {\"bet 75\": \"AA,KK,AK,65s:0.5\", \"check\": \"QQ-22\"}."},
             "frequency": {"type": "object", "additionalProperties": false, "required": ["action", "frequency"],
-                          "description": "Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved.",
+                          "description": "Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. Folds to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least fold, against a range filled up to 1 % (every hand bets more often, by as much as is missing), not against the few hands the solve happened to leave there. A bet or raise the solve makes under 3 % of the time: warnings in the answer says how rarely, and that which hands make it and the EV against it depend on the solve.",
                           "properties": {"action": {"type": "string"}, "frequency": {"type": "number"}}},
             "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
             "unlock": {"type": "boolean", "default": false, "description": "Unlock the node instead."},
@@ -478,13 +483,20 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         let k = action_index(&actions, &fl.action)?;
         let node = read_node(spot, path, labels.to_vec(), true)?;
         // Per hand of the report: its place, its weight, what every action is worth (also one it never takes: action_values).
-        let hands: Vec<(usize, f64, Vec<Option<f64>>)> = action_values(spot, path, player, &node)?
+        let mut hands: Vec<(usize, f64, Vec<Option<f64>>)> = action_values(spot, path, player, &node)?
             .into_iter()
             .map(|(i, weight, ev)| (i, weight, ev.into_iter().map(|x| (!x.is_nan()).then_some(x)).collect()))
             .collect();
         // Hands that never fold (`theta_postflop::unbeaten`): out of the count, with what the target leaves them. A fold 0 %; where
         // the action is the only other one, always.
         let fold = fold_of(&actions);
+        // Who folds to a bet that is hardly ever made goes by what the call is worth; also where the call is the one set and the fold is all
+        // there is beside it.
+        if a.fit.as_deref() != Some("scale") && (fold == Some(k) || n == 2) {
+            if let Some(call) = CallValue::at(spot, path, player, &actions)? {
+                hands.iter_mut().for_each(|(i, _, evs)| *evs = call.per_action(*i));
+            }
+        }
         let never = if fold.is_some() { unbeaten_at(spot, path, player)? } else { vec![false; NUM_COMBOS] };
         let forced = |i: usize| match fold {
             Some(f) if never[i] && f == k => Some(0.0),
@@ -543,6 +555,29 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         }
     }
     Ok((strat, named))
+}
+
+/// The actions at the decision `path` and how often the solve itself takes each: where it is nodelocked, or was since the last solve, from
+/// before that.
+fn played_by_the_solve(spot: &mut Spot, path: &str) -> Result<Vec<action::Taken>, Error> {
+    if spot.kept.stale.is_some() || spot.kept.locked.iter().any(|locked| locked == path) {
+        if let Some(played) = spot.nodelocks.played.get(path) {
+            return Ok(played.clone());
+        }
+    }
+    let played = played_now(spot, path)?;
+    spot.nodelocks.played.insert(path.to_string(), played.clone());
+    Ok(played)
+}
+
+/// The actions at the decision `path` and how often the range takes each now.
+fn played_now(spot: &mut Spot, path: &str) -> Result<Vec<action::Taken>, Error> {
+    let NodeKind::Decision { player, .. } = spot.node(path)? else {
+        return Err(Error::new(format!("{path} is not a decision")));
+    };
+    let range = row(&spot.range(player, path), 0).unwrap_or_default();
+    let strat = spot.strategy(path)?;
+    Ok(action::taken(spot.actions(path)?, &strat, &range, &(0..NUM_COMBOS).collect::<Vec<_>>()))
 }
 
 /// Where the fold is among a decision's actions.
@@ -631,6 +666,15 @@ fn share_rest(strat: &mut [Vec<f64>], i: usize, k: usize, share: f64, evs: &[Opt
     others <= 0.0 && best.is_none() && n > 2 && rest > 0.0
 }
 
+impl LockArgs {
+    /// Per action of a decision, the share of the range that this nodelock asks for. None: it asks for none (a range set by hand).
+    fn shares_asked(&self, actions: &[Action]) -> Vec<Option<f64>> {
+        let typed = |k: usize| self.filled.as_ref().and_then(|shares| shares.get(k).copied());
+        let one = self.frequency.as_ref().and_then(|asked| Some((action_index(actions, &asked.action).ok()?, asked.frequency)));
+        (0..actions.len()).map(|k| typed(k).or(one.filter(|(at, _)| *at == k).map(|(_, share)| share))).collect()
+    }
+}
+
 pub fn lock(args: &Value) -> Result<Output, String> {
     let a: LockArgs = crate::parse(args)?;
     let earlier = Earlier::of(&a)?;
@@ -677,6 +721,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut kind = "all";
     let mut fit = None;
     let mut short = None;
+    let mut rare: Option<RarelyPlayed> = None;
     let mut edit = Edit::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
@@ -698,6 +743,10 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 set_listed(&mut spot.kept.locked, t, false);
                 set_listed(&mut spot.kept.held, t, false);
                 continue;
+            }
+            let asked = a.shares_asked(&spot.actions(t)?);
+            if let Some(found) = RarelyPlayed::of(&played_by_the_solve(&mut spot, t)?, &asked) {
+                rare = Some(found.rarer(rare.take()));
             }
             let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
                 let (strat, named, how) = exploit::least_exploitable(&mut spot, t, &a, &labels)?;
@@ -774,7 +823,13 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if blind > 0 {
         out["rest_without_ev"] = json!(blind);
     }
-    let missed = fit.or(short).is_some_and(|fit| fit.say(&mut out, &mut text));
+    let mut warnings = Vec::new();
+    let missed = fit.or(short).is_some_and(|fit| fit.say(&mut out, &mut warnings));
+    warnings.extend(rare.map(|rare| rare.sentence()));
+    warnings.iter().for_each(|warning| text.push_str(&format!("\nwarning: {warning}")));
+    if !warnings.is_empty() {
+        out["warnings"] = json!(warnings);
+    }
     out["run"] = json!(run);
     if missed {
         // (It is no answer to what was asked: nothing goes on as if it had arrived.)
@@ -962,7 +1017,7 @@ pub fn locks_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["handle"], "properties": {
         "handle": {"type": "string"},
         "combos": {"type": "boolean", "default": false, "description": "Also each nodelock's hands: 1326 numbers in Pio's hand order, 1 = nodelocked (Pio's show_locked_combos)."},
-        "line": {"type": "string", "description": "A decision, as postflop_node's line: also unbeaten, the hands of the player who acts there that nothing in the other player's range beats on the river. No fit to a frequency lets them fold."}
+        "line": {"type": "string", "description": "A decision, as postflop_node's line: also unbeaten, the hands of the player who acts there that nothing in the other player's range beats on the river (no fit to a frequency lets them fold), and, facing a bet the solve makes under 1 % of the time, call_value: per hand what its call is worth over its fold, in the units of postflop_node's action_ev, against a range filled up to 1 % (every hand bets more often, by as much as is missing). Folds set to a frequency go by it, the least first."}
     }})
 }
 
@@ -970,14 +1025,17 @@ pub fn locks(args: &Value) -> Result<Output, String> {
     let a: LocksArgs = crate::parse(args)?;
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
-    let unbeaten = match a.line.as_deref() {
+    let asked_of_a_line = match a.line.as_deref() {
         Some(line) => {
             let (path, _) = resolve(&mut spot, line)?;
             let NodeKind::Decision { player, .. } = spot.node(&path)? else {
                 return Err(format!("{path} is not a decision"));
             };
             let never = unbeaten_at(&mut spot, &path, player)?;
-            Some((0..NUM_COMBOS).filter(|&i| never[i]).map(|i| spot.hands[i].clone()).collect::<Vec<_>>())
+            let unbeaten: Vec<String> = (0..NUM_COMBOS).filter(|&i| never[i]).map(|i| spot.hands[i].clone()).collect();
+            let actions = spot.actions(&path)?;
+            let call_value = CallValue::at(&spot, &path, player, &actions)?.map(|call| (0..NUM_COMBOS).filter_map(|i| Some((spot.hands[i].clone(), json!(call.of(i)?)))).collect::<Map<_, _>>());
+            Some((unbeaten, call_value))
         }
         None => None,
     };
@@ -1025,8 +1083,11 @@ pub fn locks(args: &Value) -> Result<Output, String> {
     let text = if list.is_empty() { "no nodelocked decisions".into() } else { format!("{}\n({} kept as solved for earlier play)", list.join("\n"), held.len()) };
     let mut json = json!({"handle": a.handle, "locked": list, "held": held, "details": details, "in_tree": in_tree, "edits": spot.nodelocks.edits.len(),
                           "incentives": incentive_list(&spot), "trust": trust, "model": as_model::chip(&a.handle)});
-    if let Some(hands) = unbeaten {
-        json["unbeaten"] = json!(hands);
+    if let Some((unbeaten, call_value)) = asked_of_a_line {
+        json["unbeaten"] = json!(unbeaten);
+        if let Some(call_value) = call_value {
+            json["call_value"] = json!(call_value);
+        }
     }
     Ok(Output { text, json })
 }

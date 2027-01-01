@@ -16,6 +16,7 @@
 
 use super::aim::Goal;
 use super::aside::Aside;
+use super::call_value::CallValue;
 use super::lock::is_card;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::action::{Action, Kind as Does};
@@ -388,11 +389,18 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let weight = spot.range(player, &path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
     let equity: HashMap<usize, f64> = node.hands.iter().filter_map(|h| Some((h.at, h.equity?))).collect();
     let mut key = vec![f64::NAN; NUM_COMBOS];
+    // Who folds more or less to a bet that is hardly ever made: as with a nodelock to a frequency.
+    let actions = spot.actions(&path)?;
+    let call = match leak {
+        Leak::Overfold | Leak::Overcall => CallValue::at(&spot, &path, player, &actions)?,
+        Leak::Underbluff | Leak::Passive => None,
+    };
     for (i, _, ev) in super::lock::action_values(&mut spot, &path, player, &node)? {
         let at = |k: usize| ev.get(k).copied().unwrap_or(f64::NAN);
+        let call_over_fold = |called: usize, fold: usize| call.as_ref().map_or(at(called) - at(fold), |call| call.of(i).unwrap_or(f64::NAN));
         key[i] = match leak {
-            Leak::Overfold => at(from[0]) - at(to),
-            Leak::Overcall => -(at(to) - at(from[0])),
+            Leak::Overfold => call_over_fold(from[0], to),
+            Leak::Overcall => -call_over_fold(to, from[0]),
             Leak::Underbluff => equity.get(&i).copied().unwrap_or(f64::NAN),
             Leak::Passive => from.iter().map(|&k| at(k)).fold(f64::NEG_INFINITY, f64::max) - at(to),
         };

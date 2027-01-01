@@ -113,7 +113,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const valuesRead = valued(live, () => run('postflop_exploit', { handle, line: path })).then((x) => { if (x !== live) { fillFrom = x; evFill = null; if (st.moved && dlg.open) draw(); } });
   function rangeFill() {
     if (st.mode !== 'range' || !st.moved) return null;
-    if (!evFill) evFill = fillByEv(fillFrom, deco, st.shares, st.locks?.unbeaten || []);
+    if (!evFill) evFill = fillByEv(fillFrom, deco, st.shares, st.locks || {});
     return evFill;
   }
   function mixOf(x) {
@@ -342,7 +342,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
 
   async function loadLocks() {
     try { st.locks = await run('postflop_locks', { handle, line: path }); } catch { st.locks = { details: [], held: [] }; }
-    evFill = null; // (the hands that never fold are known now)
+    evFill = null; // (the hands that never fold and what the calls are worth are known now)
     st.simLocked = (st.locks.locked || []).length > 0;
     if (!st.simLocked) { theory = current; keepTheory(tkey, current); }
     const here = (st.locks.details || []).find((d) => d.path === path);

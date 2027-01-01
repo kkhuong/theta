@@ -129,12 +129,16 @@ eq('no answer: the hands as they are', await valued(always, async () => { throw 
 // The nuts never fold, whatever is typed (the server names them): the others make up for them, as far as they can.
 const facing = [{ index: 0, token: 'f' }, { index: 1, token: 'c' }];
 const river3 = [['8s6s', 9], ['KhKd', 5], ['2h2d', -4]].map(([hand, call]) => ({ hand, weight: 1, action_ev: [0, call] }));
-eq('the fold asked for, from the others', fillByEv(river3, facing, [2 / 3, 1 / 3], ['8s6s']), { '8s6s': [0, 1], KhKd: [1, 0], '2h2d': [1, 0] });
+eq('the fold asked for, from the others', fillByEv(river3, facing, [2 / 3, 1 / 3], { unbeaten: ['8s6s'] }), { '8s6s': [0, 1], KhKd: [1, 0], '2h2d': [1, 0] });
 // They are placed first: with the calls given to a set of kings first, the straight had only the raise left, and 80 % was missed.
 const three80 = [['8s6s', 9, 12], ['KhKd', 5, -9], ['2h2d', -4, -20], ['3h3d', -5, -20], ['4h4d', -6, -20]].map(([hand, call, raise]) => ({ hand, weight: 1, action_ev: [0, call, raise] }));
-eq('a rate within reach is reached', fillByEv(three80, [...facing, { index: 2, token: 'b20' }], [0.8, 0.2, 0], ['8s6s']), { '8s6s': [0, 1, 0], KhKd: [1, 0, 0], '2h2d': [1, 0, 0], '3h3d': [1, 0, 0], '4h4d': [1, 0, 0] });
-eq('all of it asked', near(fillByEv(river3, facing, [1, 0], ['8s6s'])['8s6s']), [0, 1]);
-eq('no EV of a fold', near(fillByEv(river3.map((x) => ({ ...x, action_ev: [null, 1] })), facing, [1, 0], ['8s6s'])['8s6s']), [0, 1]);
+eq('a rate within reach is reached', fillByEv(three80, [...facing, { index: 2, token: 'b20' }], [0.8, 0.2, 0], { unbeaten: ['8s6s'] }), { '8s6s': [0, 1, 0], KhKd: [1, 0, 0], '2h2d': [1, 0, 0], '3h3d': [1, 0, 0], '4h4d': [1, 0, 0] });
+eq('all of it asked', near(fillByEv(river3, facing, [1, 0], { unbeaten: ['8s6s'] })['8s6s']), [0, 1]);
+eq('no EV of a fold', near(fillByEv(river3.map((x) => ({ ...x, action_ev: [null, 1] })), facing, [1, 0], { unbeaten: ['8s6s'] })['8s6s']), [0, 1]);
+// A bet the solve hardly ever makes: the EVs of the solve are against the few hands it happened to leave there. The server's worth of the call
+// says who folds, and a raise nobody makes does not keep a hand from it.
+const rareBet = [['QsQh', -3, -40], ['AhTc', 6, 90]].map(([hand, call, raise]) => ({ hand, weight: 1, action_ev: [0, call, raise] }));
+eq('folds go by the call alone', fillByEv(rareBet, [...facing, { index: 2, token: 'b20' }], [0.5, 0.5, 0], { call_value: { QsQh: 20, AhTc: -10 } }), { QsQh: [0, 1, 0], AhTc: [1, 0, 0] });
 eq('the shares in the node\'s order', filledShares([{ index: 1 }, { index: 0 }], [0.3, 0.7]), [0.7, 0.3]);
 
 // The quiz: an action without an EV was "close", at no loss.

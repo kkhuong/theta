@@ -1556,7 +1556,7 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `line` | string |  |  | The decision to nodelock, as postflop_node's line. Needed except with unlock_all, undo_all, or undo of the last edit. |
 | `strategy` | object |  |  | Frequencies of the node's actions in postflop_node's order, per "all" (every hand), hand class ("AKs", "AK", "QQ") or hand ("AhKh"); the more specific wins and rows are normalised. Also "combos": 1326 x actions numbers (action-major, Pio's hand order) for every hand at once. |
 | `ranges` | object |  |  | A range per action (key: an action as in a line: "check", "bet 33", "allin", "f", or its token "b33"): the hands of each range take that action with the range's weight; a hand in several ranges is split in proportion. E.g. {"bet 75": "AA,KK,AK,65s:0.5", "check": "QQ-22"}. |
-| `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. |
+| `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. Folds to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least fold, against a range filled up to 1 % (every hand bets more often, by as much as is missing), not against the few hands the solve happened to leave there. A bet or raise the solve makes under 3 % of the time: warnings in the answer says how rarely, and that which hands make it and the EV against it depend on the solve. |
 | `partial` | boolean |  | `false` | Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
 | `unlock` | boolean |  | `false` | Unlock the node instead. |
 | `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
@@ -1591,7 +1591,7 @@ The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio pat
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
 | `combos` | boolean |  | `false` | Also each nodelock's hands: 1326 numbers in Pio's hand order, 1 = nodelocked (Pio's show_locked_combos). |
-| `line` | string |  |  | A decision, as postflop_node's line: also unbeaten, the hands of the player who acts there that nothing in the other player's range beats on the river. No fit to a frequency lets them fold. |
+| `line` | string |  |  | A decision, as postflop_node's line: also unbeaten, the hands of the player who acts there that nothing in the other player's range beats on the river (no fit to a frequency lets them fold), and, facing a bet the solve makes under 1 % of the time, call_value: per hand what its call is worth over its fold, in the units of postflop_node's action_ev, against a range filled up to 1 % (every hand bets more often, by as much as is missing). Folds set to a frequency go by it, the least first. |
 
 
 ## postflop_incentives

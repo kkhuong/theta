@@ -891,6 +891,21 @@ impl Engine {
         })?
     }
 
+    /// [`Engine::node_best_response`]'s values against a range filled up where the opponent hardly ever comes this way
+    /// (`Game::node_best_response_filled`). None: nothing was to be filled.
+    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32, threads: usize) -> Result<Option<Vec<Vec<f64>>>, theta_runtime::error::Error> {
+        self.game_at(path, |_| ())?;
+        self.with_game_on(threads, |g| {
+            let Some(rows) = g.node_best_response_filled(path, player, at_least)? else { return Ok(None) };
+            let of_all_hands = |row: &Vec<f64>| {
+                let mut out = vec![f64::NAN; NUM_COMBOS];
+                g.t.hands[player].iter().zip(row).for_each(|(&(c1, c2), &value)| out[tp::cards::combo_index(c1, c2)] = value);
+                out
+            };
+            Ok(Some(rows.iter().map(of_all_hands).collect()))
+        })?
+    }
+
     /// The WHY split at `path` (theta-postflop `why`): `groups` labels the opponent's hands in
     /// Pio's 1326 order. Returns the view (per hand of the acting player, the game's order) and
     /// each of those hands' 1326 index.

@@ -1511,6 +1511,14 @@ impl Game {
     /// is followed through its twin (`PathNode::perm` relabels the hands), so every reader
     /// below answers for every card, as on the full tree, without expanding it.
     pub fn walk_path(&self, path: &str) -> Result<PathNode<'_>, Error> {
+        self.walk_path_filled(path, [0.0; 2]).map(|(there, _)| there)
+    }
+
+    /// [`Self::walk_path`] with each player's rare actions on the way filled up: an action that his range takes less than `at_least` of the time
+    /// (a share, by player) every hand of it takes more often, by as much as is missing. So the ranges are settled also where the solve hardly
+    /// ever goes, and are its own where it does. Also whether anything was missing.
+    pub(crate) fn walk_path_filled(&self, path: &str, at_least: [f32; 2]) -> Result<(PathNode<'_>, bool), Error> {
+        let mut filled = false;
         // `map` takes the path's cards to the tree's, `perm` our hands to the tree's hands there.
         let mut reach = [self.t.weights[0].clone(), self.t.weights[1].clone()];
         let mut board = match &self.root {
@@ -1529,8 +1537,17 @@ impl Game {
                     let n = self.t.hands[a.player].len();
                     let mut avg = vec![0.0f32; a.actions.len() * n];
                     fast::average_of(a, n, &mut avg);
+                    let took = |h: usize| avg[i * n + at(&perm, a.player, h)];
+                    let missing = match at_least[a.player] {
+                        0.0 => 0.0,
+                        share => {
+                            let (all, taken) = reach[a.player].iter().enumerate().fold((0.0f64, 0.0f64), |(all, taken), (h, &r)| (all + r as f64, taken + (r * took(h)) as f64));
+                            (share - (taken / all.max(f64::MIN_POSITIVE)) as f32).max(0.0)
+                        }
+                    };
+                    filled |= missing > 0.0;
                     for (h, r) in reach[a.player].iter_mut().enumerate() {
-                        *r *= avg[i * n + at(&perm, a.player, h)];
+                        *r *= took(h) + missing;
                     }
                     &a.children[i]
                 }
@@ -1560,7 +1577,7 @@ impl Game {
                 _ => return Err(NoNode::PastTheEnd { path: path.into() }.into()),
             };
         }
-        Ok(PathNode { node, reach, board, perm, map })
+        Ok((PathNode { node, reach, board, perm, map }, filled))
     }
 
     /// The child tokens of the node at `path` as on the full tree: actions (`c`, `f`, `bN`) or,

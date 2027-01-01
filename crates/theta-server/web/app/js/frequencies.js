@@ -82,17 +82,24 @@ export function filledShares(deco, shares) {
  * Per-combo strategies that give each action its share of the range: combos are assigned by EV gain (the action's EV minus the best
  * other), greedily, the last combo of an action in part. An action no hand has an EV for (`valued` had no answer) says nothing of
  * who would take it first: every hand takes it as often. `hands`: valued(postflop_node's); `shares` in the order of `deco`.
- * `unbeaten`: the hands that never fold (postflop_locks with a line: the server's rule, on the river what nothing in the other range
- * beats); they are placed first, so that the others leave them room in what is not a fold, and the others make up for them; where those
- * cannot, the fold stays under its share.
+ * `facts`: what the server knows of the decision (postflop_locks with its line), so that the hands here are the ones its own nodelock takes:
+ * - `unbeaten`: the hands that never fold (on the river what nothing in the other range beats); they are placed first, so that the others
+ *   leave them room in what is not a fold, and the others make up for them; where those cannot, the fold stays under its share.
+ * - `call_value`, against a bet the solve hardly ever makes: per hand what its call is worth over its fold. It stands in for the call's own EV,
+ *   which says little there, and a fold goes by it alone.
  * Returns { "AhKh": [freqs], ... } for postflop_lock, which gets the shares too (filledShares).
  */
-export function fillByEv(hands, deco, shares, unbeaten = []) {
+export function fillByEv(hands, deco, shares, { unbeaten = [], call_value = {} } = {}) {
   const n = deco.length;
   const fold = deco.find((a) => a.token === 'f')?.index ?? -1;
+  const call = fold >= 0 ? deco.find((a) => a.token === 'c')?.index ?? -1 : -1;
   const never = new Set(unbeaten);
   const barred = (x, a) => a === fold && never.has(x.hand);
-  const live = hands.filter((x) => x.weight > 0);
+  const live = hands.filter((x) => x.weight > 0).map((x) => {
+    const over = call_value[x.hand];
+    const folded = x.action_ev?.[fold];
+    return call < 0 || over == null || folded == null ? x : { ...x, action_ev: x.action_ev.map((ev, a) => (a === call ? folded + over : ev)) };
+  });
   const total = live.reduce((s, x) => s + x.weight, 0);
   const share = new Array(n).fill(0);
   deco.forEach((a, i) => { share[a.index] = shares[i]; });
@@ -109,7 +116,8 @@ export function fillByEv(hands, deco, shares, unbeaten = []) {
     for (let a = 0; a < n; a++) {
       if (ev[a] == null || barred(x, a)) continue;
       let best = -Infinity;
-      for (let b = 0; b < n; b++) if (b !== a && ev[b] != null) best = Math.max(best, ev[b]);
+      if (a === fold && call_value[x.hand] != null) best = ev[call];
+      else for (let b = 0; b < n; b++) if (b !== a && ev[b] != null) best = Math.max(best, ev[b]);
       pairs.push({ hand: x.hand, a, first: never.has(x.hand) ? 1 : 0, gain: ev[a] - (best === -Infinity ? 0 : best), w: x.weight });
     }
   }

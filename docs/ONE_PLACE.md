@@ -56,6 +56,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
 - EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: best_values`
+- who folds first to a bet hardly ever made, when folds are set to a number (a nodelock, the ladder, the app's fill): `theta-study/src/spots/call_value.rs: CallValue, BETS_AT_LEAST`
+- a bet or raise nodelocked up that the solve hardly ever makes, and the sentence: `theta-study/src/spots/rarely_played.rs: HARDLY_MADE, sentence`
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs

@@ -286,6 +286,7 @@ export function postflopPage() {
   let node = null;
   let solveInfo = null; // the solve's result (game values, exploitability)
   let lockCompare = null;
+  let lockSays = null; // what the last nodelock warned of: { handle, path, texts }; shown while it is on
   // Grid views beside the solved strategy (exploit.js): best response, WHY.
   let view = store.get('postflop.view', 'solved');
   const viewCache = new Map();
@@ -1280,6 +1281,7 @@ export function postflopPage() {
     const bonus = h('p', { class: 'small', hidden: true });
     s.append(bonus);
     if (/^theta/.test(solveInfo?.algorithm || 'theta')) listBonuses(handle).then((l) => { bonus.textContent = l.length ? `${bonusText(l)}: not an equilibrium of the game itself.` : ''; bonus.hidden = !l.length; }, () => {});
+    if (node.locked && lockSays?.handle === handle && lockSays.path === path) for (const text of lockSays.texts) s.append(h('p', { class: 'small warn-text', role: 'status' }, `${text}.`));
     if (lockCompare) {
       const b = lockCompare.before?.game_value || {};
       const a = lockCompare.after?.game_value || {};
@@ -1295,6 +1297,12 @@ export function postflopPage() {
       h('p', { class: 'small muted' }, 'Replies: how the other player answers each action of this node, before and after the lock.'));
     }
     return s;
+  }
+
+  /** A nodelock's warnings (a number out of reach, a bet the solve hardly ever makes): said at once, and kept beside the decision. */
+  function heedWarnings(r, lockedPath) {
+    lockSays = { handle, path: lockedPath, texts: r.warnings || [] };
+    for (const text of lockSays.texts) toast(text);
   }
 
   async function doLock(extra) {
@@ -1313,7 +1321,7 @@ export function postflopPage() {
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
-      if (r.fit?.met === false) toast(r.warnings[0]);
+      heedWarnings(r, lockedPath);
       const after = await responses(lockedPath).catch(() => []);
       if (solveNow) await solvedAgain(r);
       lockCompare = { ...r, path: lockedPath, replies: before.map((b) => ({ ...b, after: after.find((x) => x.token === b.token)?.actions || [] })) };
@@ -1341,7 +1349,7 @@ export function postflopPage() {
         const started = Date.now();
         job = runJob('postflop_lock', { ...again(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
-        try { const r = await job.promise; if (r.fit?.met === false) toast(r.warnings[0]); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
+        try { const r = await job.promise; heedWarnings(r, lockedPath); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       }),
       // The table's nodelock (Before / After) is not this one: an edit here may have taken it away.
       onDone: async () => { lockCompare = null; solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
@@ -1428,8 +1436,8 @@ export function postflopPage() {
     const plan = planOf(now, fields.typed, fit);
     if (plan.action != null) { await doLock({ frequency: { action: deco[plan.action].token, frequency: plan.share }, fit }); return; }
     const hands = await valued(node.hands || [], () => run('postflop_exploit', { handle, line: path }));
-    const { unbeaten = [] } = await run('postflop_locks', { handle, line: path });
-    await doLock({ strategy: fillByEv(hands, deco, plan.shares, unbeaten), filled: filledShares(deco, plan.shares) });
+    const facts = await run('postflop_locks', { handle, line: path });
+    await doLock({ strategy: fillByEv(hands, deco, plan.shares, facts), filled: filledShares(deco, plan.shares) });
   }
 
   async function lockHand(deco, name) {

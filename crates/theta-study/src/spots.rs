@@ -16,6 +16,8 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
+mod call_value;
+mod rarely_played;
 pub mod as_model;
 /// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
 pub mod auto_sizing;
@@ -2754,3 +2756,5 @@ mod ways_in_tests;
 mod words_tests;
 #[cfg(test)]
 mod pio_lock_tests;
+#[cfg(test)]
+mod rare_bet_tests;
