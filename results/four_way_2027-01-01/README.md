@@ -97,26 +97,29 @@ hands, and 5 and 20 % worse on the river of 124-175 and the turn: on average 2 t
 ### One table of pairs
 
 Three players (`three_way.rs`) and four with few hands (`few_hands.rs`) kept the same sums over two opponents' pairs in a table each. Now it is one (`pairs.rs`). Seconds on one thread, old and
-new in turn, the quickest of 11 to 15 runs (a second look at the same program moves by 1 to 2 %):
+new in turn, the quickest of 15 runs (a second look at the same program moves by 1 to 2 %):
 
 | Spot | Old | New | |
 |---|---|---|---|
-| 3 players, river, middle | 0.102 | 0.103 | +0.6 % |
-| 3 players, river, wide | 0.153 | 0.152 | -0.5 % |
-| 3 players, river, widest | 0.265 | 0.261 | -1.2 % |
-| 3 players, turn, middle | 0.333 | 0.317 | -4.6 % |
-| 3 players, turn, wide | 0.390 | 0.385 | -1.2 % |
-| 3 players, flop, thin | 0.430 | 0.439 | +2.1 % |
-| 3 players, flop, middle | 0.574 | 0.581 | +1.1 % |
-| River, thin | 0.180 | 0.177 | -1.7 % |
-| River, middle | 0.255 | 0.258 | +1.1 % |
-| River, narrow | 0.273 | 0.270 | -1.2 % |
-| River, one player middle, three widest (`one_few_river`) | 0.613 | 0.605 | -1.3 % |
-| River, wide | 0.393 | 0.388 | -1.2 % |
-| River, widest | 0.311 | 0.308 | -1.0 % |
-| Turn, thin | 0.336 | 0.332 | -1.2 % |
-| Turn, middle | 0.598 | 0.602 | +0.8 % |
-| Flop, thin | 2.410 | 2.427 | +0.7 % |
+| 3 players, river, middle | 0.105 | 0.105 | +0.4 % |
+| 3 players, river, wide | 0.152 | 0.152 | +0.0 % |
+| 3 players, river, widest | 0.255 | 0.255 | -0.1 % |
+| 3 players, turn, middle | 0.331 | 0.326 | -1.6 % |
+| 3 players, turn, wide | 0.383 | 0.385 | +0.5 % |
+| 3 players, flop, thin | 0.429 | 0.435 | +1.4 % |
+| 3 players, flop, middle | 0.587 | 0.579 | -1.3 % |
+| 3 players, prizes, turn, middle | 0.240 | 0.240 | +0.0 % |
+| 3 players, prizes, turn, wide | 0.263 | 0.265 | +0.6 % |
+| 3 players, prizes, flop, middle | 0.825 | 0.807 | -2.2 % |
+| 3 players, prizes, river, widest | 0.224 | 0.226 | +1.0 % |
+| River, thin | 0.180 | 0.180 | -0.4 % |
+| River, middle | 0.255 | 0.256 | +0.6 % |
+| River, narrow | 0.271 | 0.270 | -0.3 % |
+| Turn, thin | 0.333 | 0.335 | +0.7 % |
+| Turn, middle | 0.596 | 0.600 | +0.6 % |
+| River, wide | 0.389 | 0.383 | -1.4 % |
+| River, widest | 0.312 | 0.307 | -1.6 % |
+| River, one player middle, three widest (`one_few_river`) | 0.593 | 0.594 | +0.1 % |
 
 What does not serve both is how a hand enters. By whole rows, as three players with many hands want it, four players with few hands were 4 to 12 % slower: a question had to look in both
 directions, and with few hands a row is longer than the list. By whichever is shorter: up to 6 % slower. So the table has both, chosen when it is compiled. Four players stay in f64: no digit is lost.
