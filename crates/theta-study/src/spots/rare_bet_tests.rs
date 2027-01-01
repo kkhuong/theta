@@ -104,8 +104,7 @@ fn only_a_bet_hardly_ever_made_is_filled_up() {
         close(&json!({"handle": handle})).unwrap();
         solved(handle, "dcfr");
         locked(handle, line, more);
-        let worth = call_value(handle, TWICE_THE_POT);
-        worth
+        call_value(handle, TWICE_THE_POT)
     };
     assert_eq!(
         set("", json!({"strategy": {"all": [0.5, 0.499, 0.001]}})),
