@@ -134,10 +134,14 @@ fn attempt(name: &str, what: String, args: &Value) -> Seen {
     Seen { what, took: started.elapsed(), result }
 }
 
+/// A call that takes longer is taken for one that does not end. (Three sound ones took up to 36 s on a busy Intel Mac of GitHub's; on four Linux cores this whole program takes 8 s.
+/// So a call that only became slow is not seen here: this finds the endless ones.)
+const LONGEST: Duration = Duration::from_secs(90);
+
 /// What is wrong with an answer, if anything.
 fn wrong(seen: &Seen, args: &Value) -> Option<String> {
     let Some(result) = &seen.result else { return Some("panicked".into()) };
-    if seen.took > Duration::from_secs(20) {
+    if seen.took > LONGEST {
         return Some(format!("took {:?}", seen.took));
     }
     let Ok(value) = result else { return result.as_ref().err().filter(|e| e.trim().is_empty()).map(|_| "an error without a message".into()) };

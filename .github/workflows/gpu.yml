@@ -31,10 +31,10 @@ jobs:
         shell: bash
         run: |
           host=aarch64-apple-darwin
-          tests="gpu_fault_tests::a_long_step_is_several_commands gpu_subtree::tests::reduced_trees_match_the_cpu_and_the_full_tree gpu_subtree::tests::subtree_matches_the_cpu_kernel"
-          common="--locked -p theta-postflop --features gpu --lib -- --nocapture --test-threads 1 --exact $tests"
+          tests="gpu"
+          common="--locked -p theta-postflop --features gpu --lib -- --nocapture --test-threads 1 $tests"
           case ${{ matrix.how }} in
-            plain) cargo +1.101.0 test --profile fast-test $common ;;
+            plain) CARGO_PROFILE_FAST_TEST_DEBUG_ASSERTIONS=true cargo +1.101.0 test --profile fast-test $common ;;
             debug) cargo +nightly test --target $host $common ;;
             asan) RUSTFLAGS="-Zsanitizer=address --cfg theta_asan" CFLAGS_aarch64_apple_darwin=-fno-sanitize=address CXXFLAGS_aarch64_apple_darwin=-fno-sanitize=address ASAN_OPTIONS=detect_leaks=0 \
               cargo +nightly test --target $host $common ;;

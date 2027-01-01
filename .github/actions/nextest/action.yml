@@ -1,0 +1,15 @@
+# cargo-nextest, for the jobs that run tests through it. Tried twice: on Windows its installer's shell sometimes does not start (2026-12-18).
+name: nextest
+description: Installs cargo-nextest, at the second try where the first fails
+runs:
+  using: composite
+  steps:
+    - uses: taiki-e/install-action@v2
+      id: first
+      continue-on-error: true
+      with:
+        tool: nextest
+    - uses: taiki-e/install-action@v2
+      if: steps.first.outcome == 'failure'
+      with:
+        tool: nextest

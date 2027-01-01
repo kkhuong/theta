@@ -261,7 +261,7 @@ fn main() {
                 tb = t0.elapsed().as_secs_f64();
                 gpu.iterate(1).unwrap(); // warm-up (pipeline, first touches)
                 let t0 = Instant::now();
-                gpu.iterate(iters - 1).unwrap();
+                theta_postflop::gpu_need::in_commands(iters - 1, |n| gpu.iterate(n)).unwrap();
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
                 units = gpu.units(); eprintln!("cut {:?}, {} threads", gpu.cut(), gpu.threads());
@@ -280,7 +280,7 @@ fn main() {
                 tb = t0.elapsed().as_secs_f64();
                 gpu.iterate(1).unwrap(); // warm-up (shader pipelines, first touches)
                 let t0 = Instant::now();
-                gpu.iterate(iters - 1).unwrap();
+                theta_postflop::gpu_need::in_commands(iters - 1, |n| gpu.iterate(n)).unwrap();
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
                 eprintln!("prefix-sum layouts {} KB", gpu.layout_bytes() >> 10);

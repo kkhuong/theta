@@ -23,12 +23,17 @@ const COEFS: usize = 16;
 
 /// The most iterations a GPU run ([`crate::gpu_kernel::GpuRun`]) gives a kernel at once; a Metal kernel makes one command of them. macOS ends a
 /// command that takes too long ("GPU Timeout"), and the solve then starts again on the CPU: 400 iterations of a small tree were too many for a
-/// virtual Mac. A solve by itself never asks for more than this at once; a caller's own `check_every` can.
+/// virtual Mac. A solve with the default pace never asks for more than this at once; a caller's own `check_every` can, and a file's pace.
 pub const MOST_IN_A_COMMAND: u32 = crate::settle::MOST_BETWEEN_CHECKS as u32;
 
-/// The commands of a step of `count` iterations: how many iterations each has.
-pub fn commands(count: u32) -> impl Iterator<Item = u32> {
-    (0..count).step_by(MOST_IN_A_COMMAND as usize).map(move |done| (count - done).min(MOST_IN_A_COMMAND))
+/// The commands of a step of `count` iterations, `most` in each: how many iterations each has.
+pub fn commands(count: u32, most: u32) -> impl Iterator<Item = u32> {
+    (0..count).step_by(most as usize).map(move |done| (count - done).min(most))
+}
+
+/// Runs `count` iterations of a kernel, [`MOST_IN_A_COMMAND`] at a time; the first error ends them.
+pub fn in_commands(count: u32, iterate: impl FnMut(u32) -> Result<(), Error>) -> Result<(), Error> {
+    commands(count, MOST_IN_A_COMMAND).try_for_each(iterate)
 }
 
 /// How the native subtree kernel shares out a threadgroup's memory for `maxh` hands.
@@ -389,17 +394,28 @@ impl Lens {
 // (In every build: these need no card.)
 #[cfg(test)]
 mod command_tests {
-    use super::commands;
+    use super::{in_commands, MOST_IN_A_COMMAND};
 
     #[test]
     fn a_long_step_is_cut_into_commands() {
-        let cut = |count| commands(count).collect::<Vec<_>>();
+        let cut = |count| {
+            let mut each = vec![];
+            in_commands(count, |n| { each.push(n); Ok(()) }).unwrap();
+            each
+        };
         assert_eq!(cut(0), [] as [u32; 0]);
         assert_eq!((cut(1), cut(50)), (vec![1], vec![50]));
         assert_eq!((cut(51), cut(120)), (vec![50, 1], vec![50, 50, 20]));
-        assert_eq!(commands(1000).sum::<u32>(), 1000);
-        // What a solve asks for by itself is one command.
-        assert!((0..2000).all(|done| commands(crate::settle::spacing(done) as u32).count() == 1));
+        assert_eq!(cut(1000).iter().sum::<u32>(), 1000);
+        // The default distance between two checks is one command (a solve's own pace: theta-study's `pace`).
+        assert!((0..2000).all(|done| crate::settle::spacing(done) <= MOST_IN_A_COMMAND as u64));
+    }
+
+    #[test]
+    fn an_error_ends_the_step() {
+        let mut ran = 0;
+        let done = in_commands(200, |_| { ran += 1; if ran == 2 { Err("the card".into()) } else { Ok(()) } });
+        assert!(done.is_err() && ran == 2, "{ran}");
     }
 }
 
