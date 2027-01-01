@@ -45,6 +45,16 @@ pub enum Pots {
     Steps(u32),
 }
 
+/// How closely the other seats are looked at where lines are merged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Crowd {
+    /// Every seat by its place, chips and cards drawn.
+    Exact,
+    /// For larger tables. After the first draw seats count in the order they act, whoever folded between them. With
+    /// three or more players in, drawing two cards or more is one thing, and a player owes chips or does not.
+    Grouped,
+}
+
 #[derive(Clone, Debug)]
 pub struct TableSpec {
     /// Seats, stacks and stakes.
@@ -55,6 +65,7 @@ pub struct TableSpec {
     /// Bets and raises a round. The rules may stop earlier.
     pub max_bets: u8,
     pub pots: Pots,
+    pub crowd: Crowd,
     /// Remember who bet last in the round before.
     pub bettor: bool,
     /// With this many draws left or more, the trained player's own draw is sampled. 0: never.
@@ -66,7 +77,7 @@ impl TableSpec {
     /// A whole hand for `players`, each with `stack` chips.
     pub fn whole_hand(players: usize, stack: u32, seed: u64) -> Self {
         let setup = Setup { stacks: vec![stack; players], players_left_in_event: players, ..Setup::six_max(seed) };
-        Self { setup, draws: 3, max_draw: 3, max_bets: 4, pots: Pots::Exact, bettor: true, sample_draws_from: 2, seed }
+        Self { setup, draws: 3, max_draw: 3, max_bets: 4, pots: Pots::Exact, crowd: Crowd::Exact, bettor: true, sample_draws_from: 2, seed }
     }
 }
 
@@ -76,7 +87,7 @@ enum Seen {
     /// No such seat, or folded.
     Gone,
     In {
-        /// Chips put in this round.
+        /// Chips put in this round; in a [`Crowd::Grouped`] one, whether the seat owes any.
         put: u32,
         acted: bool,
         /// Cards drawn on the latest draw.
@@ -98,11 +109,27 @@ pub struct View {
     seats: [Seen; MAX_PLAYERS],
 }
 
+/// Where the players still in the hand sit in a [`View`].
+fn places(h: &Hand, spec: &TableSpec) -> [u8; MAX_PLAYERS] {
+    let n = h.n();
+    let mut out = [NOTHING; MAX_PLAYERS];
+    let by_order = spec.crowd == Crowd::Grouped && h.street() != Street::PreDraw;
+    let mut order = 0;
+    // From the first to act after a draw round to the button.
+    for s in (1..=n).map(|i| (h.button() + i) % n).filter(|&s| !h.folded(s)) {
+        out[s] = if by_order { order } else { ((s + n - h.button()) % n) as u8 };
+        order += 1;
+    }
+    out
+}
+
 impl View {
     fn of(h: &Hand, spec: &TableSpec) -> Option<View> {
         let actor = h.actor()?;
         let n = h.n();
-        let place = |s: usize| ((s + n - h.button()) % n) as u8;
+        let places = places(h, spec);
+        let live = (0..n).filter(|&s| !h.folded(s)).count();
+        let crowded = spec.crowd == Crowd::Grouped && live > 2;
         let left = h.street().draws_left() as u8;
         let draw = h.phase() == Phase::Drawing;
         let round = MAX_DRAW - left as usize;
@@ -119,14 +146,16 @@ impl View {
                 (false, 1..) => h.draw_count(s, round - 1),
                 _ => NOTHING,
             };
-            seats[place(s) as usize] = Seen::In { put, acted: h.has_acted(s), drew, all_in: h.stacks()[s] == 0 };
+            let drew = if crowded && drew != NOTHING { drew.min(2) } else { drew };
+            let put = if crowded && !draw { u32::from(put < h.bet_to()) } else { put };
+            seats[places[s] as usize] = Seen::In { put, acted: h.has_acted(s), drew, all_in: h.stacks()[s] == 0 };
         }
         let past = if draw { Some(round) } else { round.checked_sub(1) };
         let bettor = past.filter(|_| spec.bettor).and_then(|r| h.bettor(Street::ALL[r])).filter(|&s| !h.folded(s));
         Some(View {
             left,
             draw,
-            actor: place(actor),
+            actor: places[actor],
             bets: bets(h, spec).iter().fold(0, |m, &b| m | 1 << b as u8),
             pot: match spec.pots {
                 Pots::Exact => before,
@@ -135,7 +164,7 @@ impl View {
                     (blinds.max(1.0).ln() / (1.0 + percent as f64 / 100.0).ln()).round() as u32
                 }
             },
-            bettor: bettor.map_or(NOTHING, place),
+            bettor: bettor.map_or(NOTHING, |s| places[s]),
             seats,
         })
     }
@@ -200,7 +229,7 @@ pub(super) struct Guess {
 pub(super) struct Row {
     pub(super) regrets: Vec<f32>,
     pub(super) sums: Vec<f32>,
-    /// What being here was lately worth to each seat, in chips won from here on.
+    /// What being here was lately worth to the player at each place of the view, in chips won from here on.
     pub(super) guess: [Guess; MAX_PLAYERS],
 }
 
@@ -301,7 +330,7 @@ impl TableTrainer {
         out
     }
 
-    /// Chips from here on, for every kind of seat `p`, per unit of the opponents' ranges. None until someone came by.
+    /// Chips from here on, for every kind of the player at place `p` of the view, per unit of the opponents' ranges. None until someone came by.
     fn guess(&self, view: &View, p: usize) -> Option<&[f32]> {
         self.rows.get(view).map(|r| &r.guess[p].value[..]).filter(|v| !v.is_empty())
     }
@@ -355,13 +384,14 @@ impl TableTrainer {
     fn learn(&self, h: &Hand, p: usize, v: &[f32], out: &mut Vec<Update>) {
         if let Some(view) = View::of(h, &self.spec) {
             let paid = self.paid(h, p);
-            out.push(Update { view, to: To::Guess(p), add: v.iter().map(|x| x + paid).collect() });
+            let place = places(h, &self.spec)[p] as usize;
+            out.push(Update { view, to: To::Guess(place), add: v.iter().map(|x| x + paid).collect() });
         }
     }
 
     /// Add `m` times the guessed worth of `h` to `v`.
     fn add_guess(&self, v: &mut [f32], h: &Hand, p: usize, m: f32) {
-        let Some(g) = View::of(h, &self.spec).and_then(|w| self.guess(&w, p)) else { return };
+        let Some(g) = View::of(h, &self.spec).and_then(|w| self.guess(&w, places(h, &self.spec)[p] as usize)) else { return };
         let paid = self.paid(h, p);
         v.iter_mut().zip(g).for_each(|(v, g)| *v += m * (g - paid));
     }
@@ -845,8 +875,37 @@ mod tests {
         eprintln!("responder wins {:?}", gains(&spec, &made, &*s, set("HANDS", 200_000)));
     }
 
+    /// Decisions of a whole hand for each table size and way of looking, and the memory their rows take.
+    #[test]
+    #[ignore = "a minute"]
+    fn how_many_views() {
+        for players in set("FROM", 2)..=set("TO", 4usize) {
+            for (crowd, bettor, max_bets) in [(Crowd::Exact, true, 4), (Crowd::Grouped, true, 4), (Crowd::Grouped, false, 4), (Crowd::Grouped, false, 3)] {
+                let spec = TableSpec { crowd, bettor, max_bets, pots: Pots::Steps(set("POTS", 50)), ..TableSpec::whole_hand(players, 400, 1) };
+                let (mut seen, mut actions) = (std::collections::HashSet::new(), 0);
+                let mut left = vec![Hand::start(spec.setup.clone()).unwrap()];
+                while let Some(h) = left.pop() {
+                    let Some(view) = View::of(&h, &spec).filter(|_| seen.len() < 1_500_000) else { continue };
+                    if !seen.insert(view) {
+                        continue;
+                    }
+                    if view.draw {
+                        actions += 2;
+                        left.extend((0..=spec.max_draw).map(|c| after(&h, Act::Draw(c))));
+                    } else {
+                        let b = bets(&h, &spec);
+                        actions += b.len();
+                        left.extend(b.into_iter().map(|b| after(&h, Act::Bet(b))));
+                    }
+                }
+                let floats = 1145 * (2 * actions + seen.len() * players);
+                eprintln!("{players} players, {crowd:?}, bettor {bettor}, {max_bets} bets: {} views, {:.1} GB", seen.len(), 4.0 * floats as f64 / 1e9);
+            }
+        }
+    }
+
     /// Two ways of looking at a table, each trained for SECS: what one player of the first wins over a table of the
-    /// second, and the other way round. A and B: percent of a pot step (0: exact), 1 to remember the last bettor.
+    /// second, and the other way round. A and B: percent of a pot step (0: exact), 1 to remember the last bettor, 1 for a grouped crowd.
     #[test]
     #[ignore = "minutes"]
     fn views_head_to_head() {
@@ -855,7 +914,8 @@ mod tests {
             let text = set(name, or.to_string());
             let x: Vec<u32> = text.split(',').map(|x| x.parse().unwrap()).collect();
             let pots = if x[0] == 0 { Pots::Exact } else { Pots::Steps(x[0]) };
-            let spec = TableSpec { draws, pots, bettor: x[1] > 0, ..TableSpec::whole_hand(players, set("STACK", 200), 1) };
+            let crowd = if x.get(2) == Some(&1) { Crowd::Grouped } else { Crowd::Exact };
+            let spec = TableSpec { draws, pots, crowd, bettor: x[1] > 0, ..TableSpec::whole_hand(players, set("STACK", 200), 1) };
             let mut t = TableTrainer::new(spec.clone()).unwrap();
             let at = Instant::now();
             while at.elapsed().as_secs_f64() < secs {

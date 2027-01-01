@@ -10,8 +10,8 @@ use std::path::Path;
 
 /// A kind of file, and the version of what is in it.
 type Magic = [u8; 8];
-const TRAINING: Magic = *b"THBDTT01";
-const STRATEGY: Magic = *b"THBDTS01";
+const TRAINING: Magic = *b"THBDTT02";
+const STRATEGY: Magic = *b"THBDTS02";
 
 /// Actions of a view at most, in the lists of a file.
 const MOST_ACTIONS: usize = 4;
@@ -19,7 +19,7 @@ const MOST_ACTIONS: usize = 4;
 /// Everything a stored row's meaning depends on.
 fn fingerprint(spec: &TableSpec, kind_of: &[u16]) -> u64 {
     let s = &spec.setup;
-    let game = (&s.stacks, s.button, s.stakes, s.players_left_in_event, (spec.draws, spec.max_draw, spec.max_bets, spec.pots, spec.bettor));
+    let game = (&s.stacks, s.button, s.stakes, s.players_left_in_event, (spec.draws, spec.max_draw, spec.max_bets, spec.pots, spec.crowd, spec.bettor));
     let mut h = checksum(format!("{game:?}").as_bytes());
     kind_of.iter().for_each(|&k| fnv(&mut h, k as u64));
     h
