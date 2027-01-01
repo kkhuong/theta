@@ -105,6 +105,9 @@ enum Seen {
         /// Cards drawn on the latest draw.
         drew: u8,
         all_in: bool,
+        /// Chips it had when the round began, as far as they can still be bet: lines that leave more or less behind
+        /// are not alike. Stacks no betting can use up all look the same.
+        behind: u32,
     },
 }
 
@@ -116,68 +119,85 @@ pub struct View {
     actor: u8,
     /// Which bets are allowed, one bit each.
     bets: u8,
+    /// Bets made this round, where the seats do not show it.
+    made: u8,
     pot: u32,
     bettor: u8,
     seats: [Seen; MAX_PLAYERS],
 }
 
-/// Where the players still in the hand sit in a [`View`].
-fn places(h: &Hand, spec: &TableSpec) -> [u8; MAX_PLAYERS] {
-    let n = h.n();
-    let mut out = [NOTHING; MAX_PLAYERS];
-    let crowded = (0..n).filter(|&s| !h.folded(s)).count() > 2;
-    let by_order = crowded && spec.crowd == Crowd::Grouped && h.street() != Street::PreDraw;
-    let mut order = 0;
-    // From the first to act after a draw round to the button.
-    for s in (1..=n).map(|i| (h.button() + i) % n).filter(|&s| !h.folded(s)) {
-        out[s] = if by_order { order } else { ((s + n - h.button()) % n) as u8 };
-        order += 1;
-    }
-    out
+/// The seats of a [`View`], and the place in it of every player still in the hand.
+struct Seats {
+    places: [u8; MAX_PLAYERS],
+    seen: [Seen; MAX_PLAYERS],
+    /// Three or more players looked at less closely.
+    crowded: bool,
 }
 
-impl View {
-    fn of(h: &Hand, spec: &TableSpec) -> Option<View> {
-        let actor = h.actor()?;
+impl Seats {
+    fn of(h: &Hand, spec: &TableSpec) -> Seats {
         let n = h.n();
-        let places = places(h, spec);
-        let live = (0..n).filter(|&s| !h.folded(s)).count();
-        let crowded = spec.crowd == Crowd::Grouped && live > 2;
-        let left = h.street().draws_left() as u8;
         let draw = h.phase() == Phase::Drawing;
-        let round = MAX_DRAW - left as usize;
-        let mut seats = [Seen::Gone; MAX_PLAYERS];
-        let mut before = h.pot();
-        for s in 0..n {
+        let round = h.street().index();
+        // From the first to act after a draw round to the button.
+        let live: Vec<usize> = (1..=n).map(|i| (h.button() + i) % n).filter(|&s| !h.folded(s)).collect();
+        let crowded = spec.crowd == Crowd::Grouped && live.len() > 2;
+        let to_come = Street::ALL[round + usize::from(draw)..].iter().map(|&s| h.stakes().bet(s)).sum::<u32>() * u32::from(spec.max_bets);
+        let look = |s: usize| {
             let put = if draw { 0 } else { h.street_put(s) };
-            before -= put;
-            if h.folded(s) {
-                continue;
-            }
             let drew = match (draw, round) {
                 (true, _) if h.has_acted(s) => h.draw_count(s, round),
                 (false, 1..) => h.draw_count(s, round - 1),
                 _ => NOTHING,
             };
-            let drew = if crowded && drew != NOTHING { drew.min(2) } else { drew };
-            let put = if crowded && !draw { u32::from(put < h.bet_to()) } else { put };
-            seats[places[s] as usize] = Seen::In { put, acted: h.has_acted(s), drew, all_in: h.stacks()[s] == 0 };
-        }
-        if crowded && live > 3 && h.street() != Street::PreDraw {
+            Seen::In {
+                put: if crowded && !draw { u32::from(put < h.bet_to()) } else { put },
+                acted: h.has_acted(s),
+                drew: if crowded && drew != NOTHING { drew.min(2) } else { drew },
+                all_in: h.stacks()[s] == 0,
+                behind: (h.stacks()[s] + put).min(to_come),
+            }
+        };
+        let mut out = Seats { places: [NOTHING; MAX_PLAYERS], seen: [Seen::Gone; MAX_PLAYERS], crowded };
+        let mut order: Vec<(usize, Seen)> = live.into_iter().map(|s| (s, look(s))).collect();
+        let by_order = crowded && h.street() != Street::PreDraw;
+        if by_order && order.len() > 3 {
             // The player to act stays in place; the others line up by what they did.
-            let me = places[actor] as usize;
-            let mut others: Vec<Seen> = (0..live).filter(|&s| s != me).map(|s| seats[s]).collect();
-            others.sort_unstable();
-            for (to, seen) in (0..live).filter(|&s| s != me).zip(others) {
-                seats[to] = seen;
+            let me = order.iter().position(|x| Some(x.0) == h.actor());
+            let actor = me.map(|m| order.remove(m));
+            order.sort_by_key(|x| x.1);
+            if let (Some(m), Some(a)) = (me, actor) {
+                order.insert(m, a);
             }
         }
+        for (i, (s, seen)) in order.into_iter().enumerate() {
+            let place = if by_order { i } else { (s + n - h.button()) % n };
+            out.places[s] = place as u8;
+            out.seen[place] = seen;
+        }
+        out
+    }
+}
+
+/// Where player `p` sits in the view of `h`.
+fn place(h: &Hand, spec: &TableSpec, p: usize) -> usize {
+    Seats::of(h, spec).places[p] as usize
+}
+
+impl View {
+    fn of(h: &Hand, spec: &TableSpec) -> Option<View> {
+        let actor = h.actor()?;
+        let Seats { places, seen, crowded } = Seats::of(h, spec);
+        let draw = h.phase() == Phase::Drawing;
+        let round = h.street().index();
+        let before = h.pot() - if draw { 0 } else { (0..h.n()).map(|s| h.street_put(s)).sum() };
         let past = if draw { Some(round) } else { round.checked_sub(1) };
         let bettor = past.filter(|_| spec.bettor).and_then(|r| h.bettor(Street::ALL[r])).filter(|&s| !h.folded(s));
         Some(View {
-            left,
+            left: h.street().draws_left() as u8,
             draw,
             actor: places[actor],
+            made: if crowded && !draw { h.bets_made() } else { 0 },
             bets: bets(h, spec).iter().fold(0, |m, &b| m | 1 << b as u8),
             pot: match spec.pots {
                 Pots::Exact => before,
@@ -187,35 +207,39 @@ impl View {
                 }
             },
             bettor: bettor.map_or(NOTHING, |s| places[s]),
-            seats,
+            seats: seen,
         })
     }
 }
 
 /// Bytes of a [`View`] in a file.
-pub(super) const VIEW_BYTES: usize = 9 + 8 * MAX_PLAYERS;
+pub(super) const VIEW_BYTES: usize = HEAD_BYTES + SEAT_BYTES * MAX_PLAYERS;
+const HEAD_BYTES: usize = 10;
+const SEAT_BYTES: usize = 12;
 
 impl View {
     pub(super) fn to_bytes(self) -> [u8; VIEW_BYTES] {
         let mut out = [0u8; VIEW_BYTES];
-        out[..5].copy_from_slice(&[self.left, u8::from(self.draw), self.actor, self.bets, self.bettor]);
-        out[5..9].copy_from_slice(&self.pot.to_le_bytes());
-        for (o, s) in out[9..].as_chunks_mut::<8>().0.iter_mut().zip(self.seats) {
-            if let Seen::In { put, acted, drew, all_in } = s {
+        let (head, seats) = out.split_at_mut(HEAD_BYTES);
+        head[..6].copy_from_slice(&[self.left, u8::from(self.draw), self.actor, self.bets, self.made, self.bettor]);
+        head[6..].copy_from_slice(&self.pot.to_le_bytes());
+        for (o, s) in seats.as_chunks_mut::<SEAT_BYTES>().0.iter_mut().zip(self.seats) {
+            if let Seen::In { put, acted, drew, all_in, behind } = s {
                 o[..4].copy_from_slice(&[1, u8::from(acted), drew, u8::from(all_in)]);
-                o[4..].copy_from_slice(&put.to_le_bytes());
+                o[4..8].copy_from_slice(&put.to_le_bytes());
+                o[8..].copy_from_slice(&behind.to_le_bytes());
             }
         }
         out
     }
 
     pub(super) fn from_bytes(b: &[u8; VIEW_BYTES]) -> View {
-        let word = |at: usize| u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+        let word = |b: &[u8], at: usize| u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
         let seat = |s: usize| {
-            let at = 9 + 8 * s;
-            if b[at] == 0 { Seen::Gone } else { Seen::In { put: word(at + 4), acted: b[at + 1] != 0, drew: b[at + 2], all_in: b[at + 3] != 0 } }
+            let b = &b[HEAD_BYTES + SEAT_BYTES * s..];
+            if b[0] == 0 { Seen::Gone } else { Seen::In { put: word(b, 4), acted: b[1] != 0, drew: b[2], all_in: b[3] != 0, behind: word(b, 8) } }
         };
-        View { left: b[0], draw: b[1] != 0, actor: b[2], bets: b[3], bettor: b[4], pot: word(5), seats: std::array::from_fn(seat) }
+        View { left: b[0], draw: b[1] != 0, actor: b[2], bets: b[3], made: b[4], bettor: b[5], pot: word(b, 6), seats: std::array::from_fn(seat) }
     }
 }
 
@@ -305,7 +329,7 @@ pub struct TableTrainer {
     start: Hand,
     pub(super) rows: HashMap<View, Row>,
     /// When set, only this seat learns, against a strategy that stays as it is.
-    against: Option<(usize, Arc<TableStrategy>)>,
+    pub(super) against: Option<(usize, Arc<TableStrategy>)>,
     pub(super) rng: Rng,
     pub(super) iters: u64,
 }
@@ -406,14 +430,14 @@ impl TableTrainer {
     fn learn(&self, h: &Hand, p: usize, v: &[f32], out: &mut Vec<Update>) {
         if let Some(view) = View::of(h, &self.spec) {
             let paid = self.paid(h, p);
-            let place = places(h, &self.spec)[p] as usize;
+            let place = place(h, &self.spec, p);
             out.push(Update { view, to: To::Guess(place), add: v.iter().map(|x| x + paid).collect() });
         }
     }
 
     /// Add `m` times the guessed worth of `h` to `v`.
     fn add_guess(&self, v: &mut [f32], h: &Hand, p: usize, m: f32) {
-        let Some(g) = View::of(h, &self.spec).and_then(|w| self.guess(&w, places(h, &self.spec)[p] as usize)) else { return };
+        let Some(g) = View::of(h, &self.spec).and_then(|w| self.guess(&w, place(h, &self.spec, p))) else { return };
         let paid = self.paid(h, p);
         v.iter_mut().zip(g).for_each(|(v, g)| *v += m * (g - paid));
     }
@@ -464,8 +488,12 @@ impl TableTrainer {
         for (a, ((x, part), m)) in parts.iter().zip(&mut mass).enumerate().filter(|x| *x.1.1 > NEVER) {
             if x.actor().is_none() {
                 // With everyone all in, the last draw ends the hand.
-                let part = if view.draw { self.kinds.replaced(part, view.left as usize, a as u8) } else { part.clone() };
-                self.settle(x, p, &to(x, part)).iter().zip(&mut base).for_each(|(v, b)| *b += v);
+                let next = to(x, if view.draw { self.kinds.replaced(part, view.left as usize, a as u8) } else { part.clone() });
+                let mut v = self.settle(x, p, &next);
+                if view.draw && a > 0 {
+                    self.kinds.still_held(&mut v, &self.kinds.clear(part), next.seats[actor].as_ref().expect("still in").clear(&self.kinds));
+                }
+                v.iter().zip(&mut base).for_each(|(v, b)| *b += v);
                 stop += std::mem::take(m);
             }
         }
@@ -477,8 +505,14 @@ impl TableTrainer {
         let Some((x, part)) = parts.into_iter().nth(c) else { return base };
         let m = mass[c];
         let part = part.iter().map(|x| if *x > NEVER { x / m } else { 0.0 }).collect::<Vec<_>>();
-        let part = if view.draw { self.kinds.replaced(&part, view.left as usize, c as u8) } else { part };
-        let v = self.walk(&x, p, &to(&x, part), rng, out);
+        let v = if view.draw && c > 0 {
+            let next = to(&x, self.kinds.replaced(&part, view.left as usize, c as u8));
+            let mut v = self.walk(&x, p, &next, rng, out);
+            self.kinds.still_held(&mut v, &self.kinds.clear(&part), next.seats[actor].as_ref().expect("still in").clear(&self.kinds));
+            v
+        } else {
+            self.walk(&x, p, &to(&x, part), rng, out)
+        };
         self.learn(&x, p, &v, out);
         let all: f32 = mass.iter().sum();
         base.iter_mut().zip(&v).for_each(|(b, v)| *b += all * v);
@@ -495,6 +529,9 @@ impl TableTrainer {
         if view.draw {
             let left = view.left as usize;
             let counts = &self.kinds.count[left];
+            // For each kind, the chance to share no card with anyone.
+            let mut clear = r.clear.to_vec();
+            r.seats.iter().flatten().for_each(|x| mul(&mut clear, x.clear(&self.kinds)));
             let only = (self.spec.sample_draws_from > 0 && view.left >= self.spec.sample_draws_from).then(|| {
                 let mut mass = [0f32; MAX_DRAW + 1];
                 for i in 0..k {
@@ -523,9 +560,7 @@ impl TableTrainer {
                     v[..k].copy_from_slice(&w);
                     continue;
                 }
-                for i in (0..k).filter(|&i| counts[i] == c) {
-                    v[k + i] = self.kinds.draws[left][i].iter().map(|&(j, p)| p * w[j as usize]).sum::<f32>();
-                }
+                self.kinds.before_draw(&mut v[k..], left, c, &w, &clear);
             }
         } else {
             for (a, &b) in bets.iter().enumerate() {
@@ -663,6 +698,11 @@ impl TableStrategy {
         let view = View::of(h, &self.spec).filter(|v| self.rows.contains_key(v))?;
         let n = if view.draw { 2 } else { bets(h, &self.spec).len() };
         Some(self.rows_of(&view, n, kinds))
+    }
+
+    /// Whether training ever brought `kind` to `h`.
+    pub(super) fn seen(&self, h: &Hand, kind: usize) -> bool {
+        View::of(h, &self.spec).and_then(|v| self.rows.get(&v)).is_some_and(|r| r[kind] != UNSEEN)
     }
 
     /// One row of kinds per action, each scaled to 1.
@@ -884,6 +924,26 @@ mod tests {
         assert_ne!(button, cutoff);
         assert_eq!(view(&[0, 3, 2]), view(&[5, 3, 2]));
         assert_eq!(button, View::from_bytes(&button.to_bytes()));
+    }
+
+    #[test]
+    fn lines_that_cost_or_leave_different_chips_are_kept_apart() {
+        let at = |spec: &TableSpec, line: &[BetAction]| {
+            let h = line.iter().fold(Hand::start(spec.setup.clone()).unwrap(), |h, &b| after(&h, Act::Bet(b)));
+            View::of(&h, spec).unwrap()
+        };
+        use BetAction::{Call, Fold, Raise};
+        // The big blind facing a raise, and facing a raise of a raise.
+        let four = TableSpec::deep(4);
+        assert_ne!(at(&four, &[Call, Raise, Fold]), at(&four, &[Raise, Raise, Fold]));
+        // Short stacks show; deep ones do not.
+        let stacks = |chips: u32, more: u32| {
+            let mut spec = TableSpec { pots: Pots::Exact, ..TableSpec::deep(3) };
+            spec.setup.stacks = vec![chips, chips, chips + more];
+            at(&spec, &[Call])
+        };
+        assert_ne!(stacks(100, 0), stacks(100, 30));
+        assert_eq!(stacks(400, 0), stacks(400, 30));
     }
 
     /// Two players: against the heads-up trainer after as many passes.

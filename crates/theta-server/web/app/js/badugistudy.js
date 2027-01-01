@@ -162,12 +162,14 @@ export function badugiStudy() {
       return h('div', { class: 'bs-row' }, h('b', null, SIZE[n]), all.weight ? bars(all.mix) : h('span'), h('span', null, share(all.weight)));
     }));
     whereEl.textContent = `${SEATS[spot.actor] || spot.actor} ${spot.drawing ? 'draws' : 'acts'}. ${(spot.drawing ? DRAWS : ROUNDS)[spot.street]}. Pot ${spot.pot}${spot.to_call ? `, ${spot.to_call} to call` : ''}.${players > 2 ? ` Still in: ${spot.seats.join(', ')}.` : ''}`;
+    rareEl.textContent = spot.unseen > 0.01 ? `Rare spot: training never saw ${share(spot.unseen)} of these hands here. They show every choice alike; do not read anything into them.` : '';
     lookUp();
   }
 
   const whereEl = h('p', { class: 'bs-where' });
+  const rareEl = h('p', { class: 'small muted' });
   body.append(
-    lineEl, whereEl, actsEl,
+    lineEl, whereEl, rareEl, actsEl,
     h('div', { class: 'bs-cols' },
       h('div', null,
         h('div', { class: 'bs-halves' }, h('span', null, 'Three-card hands'), h('span', null, 'Badugis')), mainEl,

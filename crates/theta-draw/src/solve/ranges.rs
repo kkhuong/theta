@@ -227,21 +227,30 @@ impl RangeTrainer {
             if stops {
                 return base;
             }
-            let mut r = match draw {
+            let mut part: Vec<f32> = match draw {
                 Some(left) => {
                     let took: Vec<f32> = sig.iter().enumerate().map(|(x, s)| s * opp[x % k]).collect();
-                    self.kinds.replaced(&self.kinds.sent(&took, left, c as u8), left, c as u8)
+                    self.kinds.sent(&took, left, c as u8)
                 }
                 None => opp.iter().zip(&sig[c * k..]).map(|(r, s)| r * s).collect(),
             };
-            r.iter_mut().for_each(|x| *x = if *x > NEVER { *x / q } else { 0.0 });
-            let v = self.walk(self.child(node, c), p, &r, rng, out);
+            part.iter_mut().for_each(|x| *x = if *x > NEVER { *x / q } else { 0.0 });
+            let v = match draw.filter(|_| c > 0) {
+                Some(left) => {
+                    let r = self.kinds.replaced(&part, left, c as u8);
+                    let mut v = self.walk(self.child(node, c), p, &r, rng, out);
+                    self.kinds.still_held(&mut v, &self.kinds.clear(&part), &self.kinds.clear(&r));
+                    v
+                }
+                None => self.walk(self.child(node, c), p, &part, rng, out),
+            };
             self.learn(self.child(node, c), p, &v, mass[c] / q, out);
             base.iter_mut().zip(&v).for_each(|(b, v)| *b += v);
             return base;
         }
         let mut v = vec![0f32; n * k];
         if let Some(left) = draw {
+            let clear = self.kinds.clear(opp);
             let counts = &self.kinds.count[left];
             let sampled = self.s.g.spec.cuts.sample_draws_from;
             let mut only = None;
@@ -275,9 +284,7 @@ impl RangeTrainer {
                     v[..k].iter_mut().zip(&w).for_each(|(v, w)| *v = *w);
                     continue;
                 }
-                for i in (0..k).filter(|&i| counts[i] as usize == c) {
-                    v[k + i] = self.kinds.draws[left][i].iter().map(|&(j, p)| p * w[j as usize]).sum::<f32>();
-                }
+                self.kinds.before_draw(&mut v[k..], left, c as u8, &w, &clear);
             }
         } else {
             for a in 0..n {

@@ -89,7 +89,8 @@ pub(crate) fn operations() -> Vec<Operation> {
                           the range (weight) and a chance for each of choices. The first use trains the strategy in the \
                           background for a few minutes to half an hour, depending on the computer, and keeps it; until then \
                           ready is false and status says how far it is. Larger tables are only read: tables lists the sizes this computer has. \
-                          seats are the players still in, in the order they act after a draw. bunching: none heads-up; \
+                          seats are the players still in, in the order they act after a draw. unseen is the share of the range that \
+                          training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
                 json!({
@@ -424,7 +425,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     Ok(Output {
         json: json!({
             "ready": true, "status": status, "line": a.line, "actor": actor, "street": s.street.word(), "drawing": drawing, "pot": s.pot,
-            "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(), "hands": hands, "passes": passes, "players": a.players, "tables": tables,
+            "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(), "hands": hands, "unseen": short(s.unseen), "passes": passes, "players": a.players, "tables": tables,
             "seats": s.players.iter().map(|p| p.word()).collect::<Vec<_>>(),
             "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
         }),

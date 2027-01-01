@@ -10,8 +10,8 @@ use std::path::Path;
 
 /// A kind of file, and the version of what is in it.
 type Magic = [u8; 8];
-const TRAINING: Magic = *b"THBDTT02";
-const STRATEGY: Magic = *b"THBDTS02";
+const TRAINING: Magic = *b"THBDTT03";
+const STRATEGY: Magic = *b"THBDTS03";
 
 /// Actions of a view at most, in the lists of a file.
 const MOST_ACTIONS: usize = 4;
@@ -90,8 +90,12 @@ fn sorted<T>(rows: &std::collections::HashMap<View, T>) -> Vec<([u8; VIEW_BYTES]
 }
 
 impl TableTrainer {
-    /// Write everything learned. The file at `path` is replaced only once the new one is whole.
+    /// Write everything learned. The file at `path` is replaced only once the new one is whole. A responder is not
+    /// kept: read back, it would pass for a strategy of its own.
     pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
+        if self.against.is_some() {
+            return Err(BlueprintError::Unsuited);
+        }
         let head = [fingerprint(&self.spec, &self.kinds.of), self.iters, self.rng.state(), self.rows.len() as u64];
         write(path, TRAINING, &head, |out| {
             for (view, row) in sorted(&self.rows) {

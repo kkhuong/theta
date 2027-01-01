@@ -85,6 +85,8 @@ pub struct Spot {
     /// Chips the actor must add to stay in.
     pub to_call: u32,
     pub choices: Vec<Choice>,
+    /// Share of the range that training never brought here. Its rows show every choice alike.
+    pub unseen: f64,
     /// Weakest first. Live cards the range does not have are left out.
     pub rows: Vec<Row>,
 }
@@ -127,9 +129,16 @@ impl Blueprint {
             street: h.street(),
             pot: h.pot(),
             to_call: h.bet_to().saturating_sub(h.street_put(seat)),
+            unseen: self.unseen(node, &range[*player]),
             rows: self.rows(node, &range[*player], &choices),
             choices,
         })
+    }
+
+    fn unseen(&self, node: usize, range: &[f64]) -> f64 {
+        let total: f64 = range.iter().sum();
+        let lost: f64 = range.iter().enumerate().filter(|x| *x.1 > 0.0 && !self.s.seen(&self.s.g.here(node, x.0 as u32, 0))).map(|x| x.1).sum();
+        lost / total
     }
 
     fn rows(&self, node: usize, range: &[f64], choices: &[Choice]) -> Vec<Row> {
@@ -199,6 +208,7 @@ impl TableStrategy {
         kinds.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i);
         let of: Vec<usize> = (0..k).filter(|&i| range[seat][i] > 0.0).collect();
         let key = |i: usize| combos()[one[i]].key;
+        let unseen = of.iter().filter(|&&i| !self.seen(&h, i)).map(|&i| range[seat][i] as f64).sum();
         let rows = of
             .chunk_by(|&a, &b| key(a) == key(b))
             .map(|same| {
@@ -221,6 +231,7 @@ impl TableStrategy {
             pot: h.pot(),
             to_call: h.bet_to().saturating_sub(h.street_put(seat)),
             choices,
+            unseen,
             rows,
         })
     }

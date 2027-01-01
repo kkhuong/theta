@@ -1,0 +1,26 @@
+{
+ "about": "Badugi table trainer and long trainings, measured 2027-01-01 on a 4-core cloud machine that was also training. Chips at limit 10/20; gains are chips a hand with one standard error.",
+ "head_to_head_heads_up": [
+  {"a_passes": 105700, "a_minutes": 30, "b_passes": 20000, "a_wins": 0.338, "se": 0.028, "deals": 400000},
+  {"a_passes": 225200, "a_minutes": 60, "b_passes": 20000, "a_wins": 0.432, "se": 0.039, "deals": 200000},
+  {"a_passes": 225200, "a_minutes": 60, "b_passes": 105700, "a_wins": 0.106, "se": 0.020, "deals": 400000}
+ ],
+ "table_trainer_against_heads_up_trainer_one_draw": [
+  {"passes": 1500, "table_wins_by_seat": [-0.067, -0.152], "se": [0.039, 0.043]},
+  {"passes": 6000, "table_wins_by_seat": [-0.030, -0.036], "se": [0.029, 0.032], "seconds_table": 36.1, "seconds_heads_up": 17.5}
+ ],
+ "responder_three_players_one_draw": [
+  {"pots": "exact", "passes": 500, "responder_wins": [6.03, 6.06, 4.51]},
+  {"pots": "exact", "passes": 2000, "responder_wins": [1.97, 2.32, 1.92]},
+  {"pots": "steps of 50%", "passes": 2000, "responder_wins": [1.66, 1.89, 1.69]}
+ ],
+ "decisions_of_a_whole_deep_hand": [
+  {"players": 3, "crowd": "exact", "bettor": true, "views": 146055, "gigabytes": 5.6},
+  {"players": 3, "crowd": "grouped", "bettor": false, "views": 15279, "gigabytes": 0.6},
+  {"players": 4, "crowd": "grouped", "bettor": false, "views": 65657, "gigabytes": 2.7},
+  {"players": 5, "crowd": "grouped", "bettor": false, "views": 71247, "gigabytes": 3.3},
+  {"players": 6, "crowd": "grouped", "bettor": false, "views": 136744, "gigabytes": 6.8}
+ ],
+ "three_way_training": [{"minutes": 30, "threads": 2, "passes": 33880, "views": 124992, "state_bytes": 3305737992, "strategy_bytes": 358455520}],
+ "opening_a_strategy_seconds": {"before": 16.2, "after": 7.5, "threads": 2}
+}

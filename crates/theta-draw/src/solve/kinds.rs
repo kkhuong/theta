@@ -127,6 +127,26 @@ impl Kinds {
         Met { win, tie, all }
     }
 
+    /// Values `after` a draw, for every kind that throws `count` cards to get there. Whoever holds a hand now holds
+    /// it against the opponents' cards of now: `clear` is the chance of each kind to share none with them. The draw
+    /// cannot change that chance, as new cards come from a deck without the opponents' cards. So the values are
+    /// averaged over the hands such a deck gives.
+    pub fn before_draw(&self, out: &mut [f32], left: usize, count: u8, after: &[f32], clear: &[f32]) {
+        for (i, o) in out.iter_mut().enumerate().filter(|x| self.count[left][x.0] == count) {
+            let (mut value, mut met) = (0f32, 0f32);
+            for &(j, p) in &self.draws[left][i] {
+                value += p * after[j as usize];
+                met += p * clear[j as usize];
+            }
+            *o = if met > 0.0 { value * clear[i] / met } else { 0.0 };
+        }
+    }
+
+    /// The same when the opponent draws: `before` and `after` are each kind's chances to share no card with them.
+    pub fn still_held(&self, v: &mut [f32], before: &[f32], after: &[f32]) {
+        v.iter_mut().zip(before).zip(after).filter(|x| *x.1 > 0.0).for_each(|((v, b), a)| *v *= b / a);
+    }
+
     /// The part of a range that throws `count` cards, still holding them. `took`: the range times its strategy,
     /// standing pat then drawing.
     pub fn sent(&self, took: &[f32], left: usize, count: u8) -> Vec<f32> {
@@ -336,3 +356,33 @@ pub(super) fn sweep(w: &mut [f32; RANK], shown: &[f32], right: &[[f32; RANK]], l
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chips that change hands whatever happens weigh the same before a draw and after it: otherwise folding, paid
+    /// for before the draw, and going on, settled after it, could not be compared.
+    #[test]
+    fn a_draw_does_not_change_what_sunk_chips_weigh() {
+        let k = kinds(3);
+        // An opponent who holds low cards, and may throw some.
+        let n = k.len();
+        let range: Vec<f32> = k.share.iter().enumerate().map(|(i, s)| if i % 3 == 0 { s * i as f32 } else { 0.0 }).collect();
+        let held = k.clear(&range);
+        for left in 1..4 {
+            for count in 1..4u8 {
+                let mut before = vec![f32::NAN; n];
+                k.before_draw(&mut before, left, count, &held, &held);
+                for i in (0..n).filter(|&i| k.count[left][i] == count) {
+                    assert!((before[i] - held[i]).abs() <= 1e-4 * held[i].abs(), "kind {i}: {} for {}", before[i], held[i]);
+                }
+                let part = k.sent(&[vec![0f32; n], range.clone()].concat(), left, count);
+                let (before, after) = (k.clear(&part), k.clear(&k.replaced(&part, left, count)));
+                let mut v = after.clone();
+                k.still_held(&mut v, &before, &after);
+                assert!(v.iter().zip(&before).all(|(v, b)| (v - b).abs() <= 1e-4 * b.abs()));
+            }
+        }
+    }
+}
