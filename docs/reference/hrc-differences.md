@@ -71,8 +71,7 @@ What theta does wrong or lacks. The rest of this section is differences from HRC
   UTF-8, UTF-16 with a byte-order mark, and otherwise Windows-1252.
 - **The range parser** is a faithful port and so ignores much of what it cannot read instead of
   rejecting it; what it ignored is reported as `range_warnings` (see "Not ported" above the hand
-  histories), not refused. Outside HRC mode a solve refuses such a range (`range_warn::unread`,
-  2026-12-24): solving without the hand would answer another question without a word.
+  histories), not refused. A solve refuses such a range (`range_warn::unread`): solving without the hand would answer another question without a word.
 - **Structures and saved ranges, JSON reading.** HRC reads these files with Gson in lenient
   mode; the port wants strict JSON. A number given as a string must be plain decimal (`"NaN"`,
   hexadecimal and the like are refused), a name given as a number is rewritten (`1.50` becomes
@@ -102,8 +101,8 @@ Deliberate or harmless: other formats, orders, rounding in the last digits, or w
   are read, also where HRC would build a tree (its scripts take a null number for 0 and a
   null flag for false, and fail on a null list only when a decision indexes it).
 - **Range filling: the share is a single-precision number**, as in HRC, so "6 of 1326 combos"
-  can come out a hair above AA and the percent field then gives KK a weight around 1e-7 (in HRC
-  mode; otherwise such a share snaps to the whole classes, "HRC bugs fixed").
+  can come out a hair above AA and HRC's percent field then gives KK a weight around 1e-7 (Theta's snaps such a
+  share to the whole classes, "Range sampler and percent field").
 - **Sampled EV with `lock_after` or `steps`.** The port adds the EV sums of the deals before and
   after the locks, and of each `iterate` step, in parts; the total differs from HRC's in the last
   digits (about 1e-7 relative at most). Strategies are identical.
@@ -281,7 +280,7 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
 - **Export.** For a hand of the enumerated engine the first action of a decision cannot be
   exported: HRC gives such a range no EVs (`NashActionRange.m221_a`), and both of its exports
   then fail with a `NullPointerException` (run on such a range: `ExportHarness`,
-  `{"op":"firstaction"}`). The port returns an error. The page's title is escaped (HRC puts it in as typed; HRC mode does too).
+  `{"op":"firstaction"}`). The port returns an error.
 - **Export of a decision after the flop** (Monte Carlo hands) is the port's own, per combo on
   the board, see "Structures, ranges and exports". HRC's export writes the first 169 buckets of
   such a node under the names of the 169 hand classes, or fails if the node has fewer; that is
@@ -380,6 +379,9 @@ These are HRC's own, kept so that results match.
 
 ## HRC bugs fixed
 
+Hand histories, libraries and exports, ranges, the bunching panel, the stack generator, tournament ICM and HRC's files have no HRC
+mode: their entries say what HRC does and what Theta does ("Theta:"). For the engines:
+
 HRC's own bugs that the port no longer has. Each was reproduced on purpose before; HRC mode
 (`THETA_COMPAT=hrc`, passed to the engines as `theta_runtime::compat::Compat`) keeps HRC's behaviour exactly, so the comparisons with
 HRC still hold, and each fix is tested in a file of its own that runs both modes on the same input
@@ -476,7 +478,7 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   gives the first index with a weight, using no other number, so every other draw is HRC's.
   The range editor's percent field means to snap a share that is a whole number of classes to
   those classes but tests `Math.abs(..) < 0`, never true; the port snaps a share within a
-  millionth of all hands of a class boundary.
+  millionth of all hands of a class boundary (`theta-cards/src/ranked.rs`).
 - **Pio export.** From a decision where the player may check, HRC follows the fold its trees
   offer beside the check, so a limped or checked pot is refused from its last decision; the
   port follows the check. A raked chip-EV hand is exported with unraked values ("chip EV
@@ -488,33 +490,42 @@ None of these changes what HRC can read back from the port's save files: they ch
 and rules, not the format. The "relaxed" river below is the exception: HRC cannot open a
 postflop calculation the port made with it.
 
-- **Hand histories** (`history/sites`, `history_fixed.rs`). HRC: action amounts in both XML
-  formats (iPoker, Merge) 100 times too large; Full Tilt antes read as their last digit (75
-  becomes 5) and its all-in flag set on every action with an amount; iPoker text times of 12:xx
-  read as 00:xx (a twelve-hour clock); hands in PokerStars format never set the dead small blind
-  and are mis-ordered when there is one; a chat line that looks like an action of an unknown
-  player rejects the hand; an unexpected but well-formed iPoker XML hand aborts the whole file.
-  Now: amounts in chips; the whole ante and the all-in flag of the line (", and is all in");
-  24-hour times; with a big blind posted and no small blind (three players or more) `skip_sb`
-  set and the big blind last; the chat line skipped; the unexpected hand rejected with its
-  reason and the rest of the file read. Also (2026-12-22, study audit): 888 and PartyPoker
-  "Trny:" raises (chips added) read as street totals, the "Trny:" dead small blind, the all-in
-  words of GGPoker, CoinPoker and iPoker text read, an all-in that does not say whether it calls
-  or raises (Bovada, Cake, the older Winning text) judged by the street totals, the first
-  "Dealt to" of a PokerStars-format hand as the hero, and a CoinPoker line of an unknown name
-  skipped (details in [hand-histories](hand-histories.md)).
-- **Written hand histories** (`history/writer.rs`, `writer_fixed.rs`, `selfplay_fixed.rs`).
+- **Hand histories** (theta-history's `sites`, tests `sites.rs`). The recorded imports that differ from HRC's
+  (`tests/data/history/theta/`) name these entries:
+  - **XML amounts**: HRC converts the action amounts of both XML formats (iPoker, Merge) twice, so they are 100 times too
+    large. Theta: chips.
+  - **Full Tilt antes and all-ins**: HRC reads an ante as its last digit (75 becomes 5) and takes every action with an amount
+    for all-in. Theta: the whole ante, and the line's own ", and is all in".
+  - **iPoker text times**: HRC reads 12:xx as 00:xx (a twelve-hour clock). Theta: 24 hours.
+  - **Dead small blind**: in PokerStars' format and PartyPoker's "Trny:" format HRC orders from the button whatever was posted.
+    Theta: with a big blind posted and no small blind (three players or more), `skip_sb` is set and the big blind acts last.
+  - **Lines of unknown names**: a line that looks like an action of somebody not at the table (chat does) rejects the hand in HRC,
+    and in CoinPoker's format is the first player's action. Theta skips the line.
+  - **An unexpected iPoker XML hand**: one that is well-formed but, say, names an unknown player ends HRC's import of the whole
+    file. Theta rejects that hand with its reason (`unexpected hand, skipped: ..`) and reads the rest.
+  - **Raises that print the chips added**: 888 ("raises [x]") and PartyPoker's "Trny:" format ("raises [x]", "is all-In  [x]");
+    HRC takes them for street totals, which a raise's amount is everywhere else. Theta: the street total, blind posts included, and
+    an all-in for no more than the bet faced is a call.
+  - **All-ins read**: HRC never reads the all-in words of GGPoker, CoinPoker ("and is all-in") and iPoker text ("Call Allin",
+    "Raise (NF) Allin"), and takes an all-in line that does not say whether it calls or raises for one of them: Bovada's "All-in X"
+    (chips added) is always a call, the older Winning text's "allin (X)" and Cake's "is all in X" (street totals) always a raise.
+    Theta: the flag is read; an all-in above the largest street total so far is a raise to that total, and one to no more a call of
+    the difference (for CoinPoker and iPoker text too).
+  - **The hero**: HRC takes the last "Dealt to" of a PokerStars-format hand. Theta takes the first: Play's histories deal "Hero",
+    then "theta".
+  - **Antes**: HRC takes every ante as every player's. Theta reads who posted it, and refuses to solve a hand whose posts fit no rule.
+- **Written hand histories** (theta-history's `writer.rs`, tests `writer.rs`, `selfplay_fixed.rs`).
   HRC: the showdown calls the first pot "main pot" and the summary the last one; an odd chip of
   a split pot is shown with the last of the tied players although the stacks give it to the
   first; a player too short for the ante has the whole ante deducted, so the blind he posts next
   is printed as a negative amount (and he "calls 0 and is all-in"); bounty payments are printed
   only after a showdown; a raise that the tree marks as all-in while the player has chips behind
-  (the tree caps an all-in at what an opponent can call) is printed as a plain raise. Now: the
+  (the tree caps an all-in at what an opponent can call) is printed as a plain raise. Theta: the
   main pot is the first pot everywhere and the side pots are numbered in the order they were made,
   the side pots collected first, as PokerStars writes them; the odd chips where the stacks have them; the short ante is all he posts, no blind and no empty call follow; bounty lines
   after any elimination (with played hands every elimination is at a showdown, so this changes no
   text so far); the all-in raise is written as the whole stack, the part nobody can call coming
-  back as an uncalled bet. The written files read back with the port's PokerStars reader with
+  back as an uncalled bet. The written files read back with Theta's PokerStars reader with
   their stacks and actions, and their books balance.
 - **Line statistics** (`mc/linestats.rs`, `linestats_fixed.rs`). HRC: "PFR" and "VPIP" count
   raises and calls on every street; "WTSD" calls it a showdown when two players who acted did not
@@ -531,49 +542,49 @@ postflop calculation the port made with it.
   that never gets to a decision are written as 0 (`Math.round` of not-a-number), like a hand
   whose actions are worth the same; the EVs are in percent of the table's equity even when HRC
   displays percent of the prizes; a decision after the flop selected without board cards for its
-  street becomes a file containing `null`. Now: `null`; the unit asked for (`display`:
+  street becomes a file containing `null`. Theta: `null`; the unit asked for (`display`:
   `table_equity` or `regular_prizes`, named in `equityUnit` as `TABLE_EQUITY_PERCENT` or
   `REGULAR_PRIZE_PERCENT`); an error that names the decision and asks for the board.
-- **Bunching** (`mc/bunching.rs`, `bunching_fixed.rs`). HRC: the sample counter ends one above the
+- **Bunching** (`theta-cards/src/bunching/panel.rs`, `bunching_fixed.rs`). HRC: the sample counter ends one above the
   number of samples drawn, so "Passed of Total" is a hair low; a player's hand is dealt when he
-  first acts, so players who have not acted yet take no cards out of the deck. Now: the counter
+  first acts, so players who have not acted yet take no cards out of the deck. Theta: the counter
   counts the samples; every player is dealt a hand at the start of each sample, so the panel's
   unknown cards are the deck left after all hands are dealt (`52 - 2 x players` at every row)
   and its ranks count that deck, conditioned on the actions so far.
-- **Structure and folder names** (`structure.rs`, `library_fixed.rs`). HRC: `sanitizeName` turns
+- **Structure and folder names** (`structure.rs`, tests `structures.rs`). HRC: `sanitizeName` turns
   `$`, `€`, `£` into `USD`, `EUR`, `GBP` and means to drop every character outside letters,
   digits and `_+- ()[]&%;:`, but its pattern has a stray `]`: only such a character directly
-  followed by `]` is dropped, with the `]`s (`"a.]]b"` becomes `"ab"`, `"<b>"` stays). Now: a
+  followed by `]` is dropped, with the `]`s (`"a.]]b"` becomes `"ab"`, `"<b>"` stays). Theta: a
   name that is set (new, renamed, imported) keeps exactly the characters of that set; a stored
   name is shown with only the currency signs spelled out, since HRC's own structures have names
   such as `60/40` that the full cleaning would turn into `6040`.
 - **A knockout structure without a bounty** (`"bounty": null`). HRC: described as
-  `nu$ bounty (KO)` (Java prints `null` through `%.2f` cut to two characters). Now:
+  `nu$ bounty (KO)` (Java prints `null` through `%.2f` cut to two characters). Theta:
   `KO, bounty not set`.
 - **`DecimalFormat` on 0.0005** (`jfmt.rs`). HRC: a number below 0.001 whose shortest form is a
   single 5 just past the last digit kept is rounded down by the JDK as if it were an exact tie
-  (0.0005 to three places is `0.000`, though the double is above 0.0005). Now: rounded on its
+  (0.0005 to three places is `0.000`, though the double is above 0.0005). Theta: rounded on its
   exact value (`0.001`), like every other number.
-- **Tracker import** (`history/tracker.rs`, `tracker_fixed.rs`). HRC: for PT4 the query already
+- **Titles of exported tables** (`export.rs`). HRC puts a page's title in as typed, so `<20bb & 3-bet` breaks it. Theta
+  escapes it.
+- **Tracker import** (theta-history's `tracker.rs`, tests `tracker.rs`). HRC: for PT4 the query already
   adds the time offset to the tournament's start and end and HRC adds it a second time; for HEM2
-  a hand is logged once per parser that fails, also when a later parser reads it. Now: the
-  tournament's dates as the query gives them (the hand's own date, read from its text, is shifted
-  once in both modes); a hand is logged once, when no parser reads it.
-- **Tracker import of a hand without a date or tournament** (`history/tracker.rs`,
-  `tracker_blank_fixed.rs` in theta-preflop and theta-api). HRC: the import dies on a hand without a
-  date (HEM2 with a time offset, PT4 always) or without a tournament or its dates (HEM2); HRC
-  mode returns an error. Now: the hand is imported with those fields empty, as a file import
-  does; the import tab, Quick Analyze and Open Hand take it (no date, the tournament grouped by
+  a hand is logged once per parser that fails, also when a later parser reads it; the import dies on a hand without a
+  date (HEM2 with a time offset, PT4 always) or without a tournament or its dates (HEM2). Theta: the
+  tournament's dates as the query gives them; a hand is logged once, when no parser reads it; a hand without a date or tournament
+  is imported with those fields empty, as a file import
+  does, and the import tab, Quick Analyze and Open Hand take it (no date, the tournament grouped by
   its number).
 - **The range parser and percentages** (`range.rs`, `fixed_range_parser.rs`). HRC: only a text
   starting with `"100.0%"` is read as a share of hands (all of them), so `"100%"`, `"50%"` and
-  `"50.0%"` are the empty range. Now: a text that is just a percentage up to 100, with or without
+  `"50.0%"` are the empty range. Theta: a text that is just a percentage up to 100, with or without
   decimals, is that share of all hands, the best first in the order of `sklansky.range` and the
   class at the boundary in part (as the range editor's percent field fills it); above 100% it
-  is still nothing. Either way `range_warnings` says what was read as nothing.
-- **`AK-A8` in a range** (`range.rs`, 2026-12-24). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Now it is both,
-  as Pio reads it (theta's 2-way postflop ranges did already; a nodelock written so left those hands out). `AK@25` is a quarter of both.
-- **Libraries** (`organize.rs`, `gui/library.rs`, `organize_fixed.rs`). HRC: "Import Ranges"
+  is nothing, and `range_warnings` says so.
+- **`AK-A8` in a range** (`range.rs`). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Theta: it is both,
+  as Pio reads it, and `AK@25` is a quarter of both.
+- **The same card twice** (`range.rs`). HRC reads `AsAs` as a combo of AA. Theta: it is no hand, and the range is refused or warned about.
+- **Libraries** (`organize.rs`, `gui/library.rs`, tests `organize.rs`). HRC: "Import Ranges"
   means to call a nameless folder "Imported" but compares the name with `==` (never true), and
   its message speaks of "Custom/Imported" whatever the folder is called; "Import Structures"
   does not go back to the library's root between the files of one dialog, so once a folder
@@ -582,19 +593,22 @@ postflop calculation the port made with it.
   (inside the folder's copy and by itself); moves go through the copy constructors, so a moved
   ranges folder loses its ranges without text and a moved structure has its name cleaned;
   "New Category" with a structure selected looks for the structure among the folders (`indexOf`
-  gives -1, plus one) and puts the folder first in the structure's folder. Now: a folder without
+  gives -1, plus one) and puts the folder first in the structure's folder. Theta: a folder without
   a name or with an empty one is called "Imported" and the message names the folder it went
   into; every file of a structure import starts from the root; a node inside a selected folder
   moves with that folder only; moves keep the nodes as they are; "New Category" with a
   structure selected goes at the end of the structure's folder, as with a folder selected.
-- **"Auto Shape" of the MTT stack generator** (`mttstacks.rs`, `fixed_mtt_auto_shape.rs`). HRC:
-  the shape estimated from the active table is used as it is, also above 2, the limit of a
-  shape typed in. Now: held to 2.
+- **The MTT stack generator** (`theta-payout/src/mttstacks.rs`, tests `mttstacks_checks.rs`). HRC: the "Auto Shape"
+  estimated from the active table is used as it is, also above 2, the limit of a shape typed in; and the check that there are
+  enough chips compares them with a hundredth of the table's, so a total below the active table's own chips gives the other tables
+  negative stacks. Theta: the estimate is held to 2, and such a total is refused ("Total Chips is too small").
+- **Tournament ICM** (`theta-payout/src/mtt_de.rs`). HRC integrates exactly up to 99 players at other tables and approximates
+  from 100. Theta's "auto" is HRC's integral up to 20 players left in all and DE-ICM, exact at any size, above; `method` chooses by hand.
 - **"Relaxed" river abstraction** (`abstraction/rules.rs`, `fixed_river_relaxed.rs`,
   `theta-api/tests/fixed_river_suits.rs`). HRC's key for a hand on the river keeps the runout in
   canonical suits but adds the river card's suit as dealt (`card % 4`), so in a calculation that
   starts on the flop, runouts that are the same up to suits get different buckets: on AhAd7c,
-  KhQh after 2h 9h and KdQd after 2d 9d are one situation in two buckets. Now the river suit is
+  KhQh after 2h 9h and KdQd after 2d 9d are one situation in two buckets. Theta: the river suit is
   named in the suit order of the turn, as the hole cards are (`Rule::RiverRelaxedCanonical`), and
   such runouts share their buckets. Per player the count never grows; it shrinks on flops with
   suits that can be swapped (paired flops such as AhAd7c, trips), and stays the same where no
@@ -603,17 +617,15 @@ postflop calculation the port made with it.
   9h8h, 9d8d on AhAd7c each player has 965 river buckets instead of 1187.
   *Save files.* A saved calculation records the bucket count of every node, and loading refuses
   other counts, so a file must be continued with the rule it was solved with, and the choice is
-  made per file: a calculation the port creates outside HRC mode uses the new rule only where it
+  made per file: a new calculation uses Theta's rule only where it
   gives some player fewer buckets, and then says so in its settings (`"pieRiverSuits":
   "canonical"` in `subtree`; HRC reads that object key by key and ignores it). A file without the
-  key, every file of HRC and the port's own from HRC mode, is solved and continued with HRC's rule
-  in either mode, so HRC's files open and go on as in HRC (`compare_subtree.py --hrcz` holds on
+  key, so every file of HRC, is solved and continued with HRC's rule, so HRC's files open and go on as in HRC (`compare_subtree.py --hrcz` holds on
   such a calculation). The other way: **HRC cannot open a postflop calculation that starts on the
   flop with the "relaxed" river on a flop with suits that can be swapped** (a paired flop such as
-  AhAd7c, or trips), when the port made it outside HRC mode; it stops with "Unexpected number of
+  AhAd7c, or trips), when Theta made it; it stops with "Unexpected number of
   buckets" (checked with HRC's own loader). Where the counts would be the same the port keeps
-  HRC's rule, so HRC never reads such a file with its buckets in another order. HRC mode creates
-  calculations with HRC's rule.
+  HRC's rule, so HRC never reads such a file with its buckets in another order.
 - **Sampling below a node updates the node for every deal** (`mc/branch.rs`,
   `fixed_branch_sampling.rs`). In HRC's per-player mode (a player who acts below has a range that
   is not all hands) each deal is walked for one player like a side branch of a whole-tree walk,

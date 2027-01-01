@@ -11,7 +11,6 @@ use super::jregex::Pattern;
 use super::jtext::{round, Thrown};
 use super::model::{Event, Hand, PlayerAction, Seat};
 use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 
 pub(crate) mod bovada;
 pub(crate) mod cake;
@@ -174,10 +173,7 @@ pub(crate) fn from_dealer(seats: &Seats, dealer: i64, skip_sb: bool) -> Thrown<V
 }
 
 /// `C_mX_.m1904_a`: after an XML hand is put in order, its actions, which
-/// name players by seat, are rewritten to name them by position. HRC builds
-/// the new actions with the constructor that takes chips, so the amounts,
-/// already in hundredths, are multiplied by 100 once more; the same here in HRC mode. Fixed, the
-/// amounts are kept.
+/// name players by seat, are rewritten to name them by position.
 pub(crate) fn renumber(hand: &mut Hand) -> Thrown<()> {
     let mut position = [0usize; 11];
     for (i, seat) in hand.seats.iter().enumerate() {
@@ -188,15 +184,17 @@ pub(crate) fn renumber(hand: &mut Hand) -> Thrown<()> {
     }
     for event in hand.events.iter_mut() {
         if let Event::Action(a) = event {
-            let player = *position.get(a.player).ok_or("player out of bounds")?;
-            *event = if compat::hrc() {
-                action(player, a.kind, a.amount as f64, a.all_in)?
-            } else {
-                action_at(a.street, player, a.kind, a.amount, a.all_in)?
-            };
+            a.player = *position.get(a.player).ok_or("player out of bounds")?;
         }
     }
     Ok(())
+}
+
+/// The big blind's name where a blind post names a seated player as the big blind and none as the
+/// small blind, with three players or more: the small blind is dead, and the big blind acts last.
+pub(crate) fn dead_small_blind(seats: &Seats, small: bool, big: Option<String>) -> Option<String> {
+    let players = seats.iter().flatten().count();
+    big.filter(|name| !small && players > 2 && seats.iter().flatten().any(|s| s.name == *name))
 }
 
 /// The usual choice: after the big blind if one was posted, else from the button.
@@ -216,15 +214,10 @@ pub(crate) fn find(seats: &[Seat], name: &str) -> Thrown<usize> {
         .ok_or_else(|| format!("Player '{name}'not found."))
 }
 
-/// The player of an action line. HRC looks the name up with [`find`], so a line that looks like
-/// an action of somebody not at the table (a chat line can) rejects the hand; that stays so in
-/// HRC mode. Fixed, such a line is skipped (`Ok(None)`).
-pub(crate) fn actor(seats: &[Seat], name: &str) -> Thrown<Option<usize>> {
-    match find(seats, name) {
-        Ok(player) => Ok(Some(player)),
-        Err(e) if compat::hrc() => Err(e),
-        Err(_) => Ok(None),
-    }
+/// The player of an action line. A line that looks like an action of somebody not at the table
+/// (a chat line can) is nobody's: the caller skips it.
+pub(crate) fn actor(seats: &[Seat], name: &str) -> Option<usize> {
+    find(seats, name).ok()
 }
 
 /// `new ly(street, player, kind, amount, allIn)`.
@@ -266,125 +259,85 @@ pub(crate) fn substring(text: &str, begin: i64, end: i64) -> Thrown<&str> {
     Ok(&text[begin as usize..end as usize])
 }
 
-/// Fixed mode, for the formats whose raises give the chips the player adds ("raises [600]" on 888 and on
+/// Goes through the actions of a hand with what each player has put in on the street. `settle` gets an action, the
+/// player's street total before it and the largest total so far; it may correct the action, and returns the player's
+/// total after it. `posts` are the blinds each player posted (index into [`Hand::seats`], hundredths), which count
+/// towards the preflop total; antes do not.
+fn with_street_totals(
+    hand: &mut Hand,
+    posts: &[(usize, i64)],
+    settle: impl Fn(&mut PlayerAction, i64, i64) -> i64,
+) {
+    let mut street = vec![0i64; hand.seats.len()];
+    for &(p, chips) in posts {
+        if let Some(s) = street.get_mut(p) {
+            *s += chips;
+        }
+    }
+    for event in hand.events.iter_mut() {
+        match event {
+            Event::Board { .. } => street.fill(0),
+            Event::Action(a) => {
+                let most = street.iter().copied().max().unwrap_or(0);
+                if let Some(total) = street.get_mut(a.player) {
+                    *total = settle(a, *total, most);
+                }
+            }
+        }
+    }
+}
+
+/// For the formats whose raises give the chips the player adds ("raises [600]" on 888 and on
 /// PartyPoker's "Trny:" format, where a big blind of 200 that raises to 600 prints 400): turns each raise into
 /// the street total it makes, which is what the model promises and what every reader of a raise's amount uses
-/// (My Hands' pots and stacks, the replay's "raises to"). `posts` are the blinds each player posted (index into
-/// [`Hand::seats`], hundredths), which count towards the preflop total; antes do not. An all-in that makes no
+/// (My Hands' pots and stacks, the replay's "raises to"). An all-in that makes no
 /// more than the largest total so far is a call of what it adds (PartyPoker's "is all-In" is printed for both).
-/// HRC keeps the printed amounts; so does HRC mode.
 pub(crate) fn raises_to_totals(hand: &mut Hand, posts: &[(usize, i64)]) {
-    if compat::hrc() {
-        return;
-    }
-    let mut street = vec![0i64; hand.seats.len()];
-    for &(p, chips) in posts {
-        if let Some(s) = street.get_mut(p) {
-            *s += chips;
+    with_street_totals(hand, posts, |a, before, most| {
+        let total = before + a.amount;
+        match a.kind {
+            ActionKind::Fold | ActionKind::Check => return before,
+            ActionKind::Call => {}
+            ActionKind::Raise if a.all_in && total <= most => a.kind = ActionKind::Call,
+            ActionKind::Raise => a.amount = total,
         }
-    }
-    for event in hand.events.iter_mut() {
-        match event {
-            Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
-            Event::Action(a) => {
-                let Some(before) = street.get(a.player).copied() else {
-                    continue;
-                };
-                let most = street.iter().copied().max().unwrap_or(0);
-                match a.kind {
-                    ActionKind::Call => street[a.player] += a.amount,
-                    ActionKind::Raise => {
-                        let total = before + a.amount;
-                        if a.all_in && total <= most {
-                            a.kind = ActionKind::Call;
-                        } else {
-                            a.amount = total;
-                        }
-                        street[a.player] = total;
-                    }
-                    ActionKind::Fold | ActionKind::Check => {}
-                }
-            }
-        }
-    }
+        total
+    });
 }
 
-/// Fixed mode, for formats whose all-in line is always a raise to a street total (Winning's older text: "Player X
+/// For formats whose all-in line is always a raise to a street total (Winning's older text: "Player X
 /// allin  (429)"), which they print for an all-in call for less as well: a raise to no more than the largest total so
-/// far is a call of the difference. `posts` as for [`raises_to_totals`]. HRC keeps the raise to less.
+/// far is a call of the difference.
 pub(crate) fn all_in_raises_for_less_are_calls(hand: &mut Hand, posts: &[(usize, i64)]) {
-    if compat::hrc() {
-        return;
-    }
-    let mut street = vec![0i64; hand.seats.len()];
-    for &(p, chips) in posts {
-        if let Some(s) = street.get_mut(p) {
-            *s += chips;
+    with_street_totals(hand, posts, |a, before, most| match a.kind {
+        ActionKind::Fold | ActionKind::Check => before,
+        ActionKind::Call => before + a.amount,
+        ActionKind::Raise if a.all_in && a.amount <= most => {
+            let total = a.amount.max(before);
+            a.kind = ActionKind::Call;
+            a.amount = total - before;
+            total
         }
-    }
-    for event in hand.events.iter_mut() {
-        match event {
-            Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
-            Event::Action(a) => {
-                let Some(before) = street.get(a.player).copied() else {
-                    continue;
-                };
-                let most = street.iter().copied().max().unwrap_or(0);
-                match a.kind {
-                    ActionKind::Call => street[a.player] += a.amount,
-                    ActionKind::Raise => {
-                        if a.all_in && a.amount <= most {
-                            a.kind = ActionKind::Call;
-                            street[a.player] = a.amount.max(before);
-                            a.amount = (a.amount - before).max(0);
-                        } else {
-                            street[a.player] = a.amount;
-                        }
-                    }
-                    ActionKind::Fold | ActionKind::Check => {}
-                }
-            }
-        }
-    }
+        ActionKind::Raise => a.amount,
+    });
 }
 
-/// Fixed mode, for formats with an all-in line the reader takes for a call whatever it was (Bovada's "All-in X",
+/// For formats with an all-in line the reader takes for a call whatever it was (Bovada's "All-in X",
 /// iPoker text's "Call Allin X", X the chips added; only Bovada's "All-in(raise)" says it raises): an all-in call
-/// whose street total goes above the largest total so far is a bet or raise to that total. Raises are street totals already; `posts` are
-/// the blinds each player posted (index into [`Hand::seats`], hundredths). HRC reads every such line as a call.
+/// whose street total goes above the largest total so far is a bet or raise to that total. Raises are street totals already.
 pub(crate) fn all_in_calls_that_raise(hand: &mut Hand, posts: &[(usize, i64)]) {
-    if compat::hrc() {
-        return;
-    }
-    let mut street = vec![0i64; hand.seats.len()];
-    for &(p, chips) in posts {
-        if let Some(s) = street.get_mut(p) {
-            *s += chips;
-        }
-    }
-    for event in hand.events.iter_mut() {
-        match event {
-            Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
-            Event::Action(a) => {
-                let Some(before) = street.get(a.player).copied() else {
-                    continue;
-                };
-                let most = street.iter().copied().max().unwrap_or(0);
-                match a.kind {
-                    ActionKind::Call => {
-                        let total = before + a.amount;
-                        if a.all_in && total > most {
-                            a.kind = ActionKind::Raise;
-                            a.amount = total;
-                        }
-                        street[a.player] = total;
-                    }
-                    ActionKind::Raise => street[a.player] = a.amount,
-                    ActionKind::Fold | ActionKind::Check => {}
-                }
+    with_street_totals(hand, posts, |a, before, most| match a.kind {
+        ActionKind::Fold | ActionKind::Check => before,
+        ActionKind::Call => {
+            let total = before + a.amount;
+            if a.all_in && total > most {
+                a.kind = ActionKind::Raise;
+                a.amount = total;
             }
+            total
         }
-    }
+        ActionKind::Raise => a.amount,
+    });
 }
 
 /// Street number of a board line in the parsers that count from 0: flop 0, turn 1, river 2.

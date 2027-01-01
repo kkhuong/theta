@@ -537,13 +537,8 @@ pub fn range_table(r: &RangeEv, unit: &Unit) -> String {
 
 /// One section of the page: heading, the range as text, the table.
 pub fn section(r: &RangeEv, unit: &Unit, title: &str) -> String {
-    // HRC puts the title in as typed (kept in HRC mode); otherwise `<`, `>` and `&` are escaped,
-    // so a title like "<20bb & 3-bet" shows as written instead of breaking the page.
-    let title = if theta_preflop::compat::hrc() {
-        title.to_string()
-    } else {
-        escape_html(title)
-    };
+    // A title like "<20bb & 3-bet" shows as written instead of breaking the page.
+    let title = escape_html(title);
     format!(
         "<h2>{title}</h2>\n\n<p>{}</p>{}",
         threshold_text(&r.played, true),
@@ -567,8 +562,7 @@ fn escape_html(text: &str) -> String {
 }
 
 /// The HTML page HRC's range view exports (`pb`): `template` is the content
-/// of `htmlexport.template`, `title` the description the user typed (escaped,
-/// except in HRC mode, where it goes in as typed as in HRC).
+/// of `htmlexport.template`, `title` the description the user typed (it is escaped).
 pub fn html(template: &str, r: &RangeEv, unit: &Unit, title: &str) -> String {
     template_lines(template)
         .replace("<!--overviewtable-->", "")

@@ -2,8 +2,8 @@
 //! header (`C_nF_`) and the "Tourney Texas Holdem Game Table" format (`C_nH_`).
 
 use super::{
-    action, actor, after_big_blind, empty_seats, find, from_button, index_of, order, put,
-    raises_to_totals, street_from_zero, substring, Parser, State,
+    action, actor, after_big_blind, dead_small_blind, empty_seats, find, from_button, index_of,
+    order, put, raises_to_totals, street_from_zero, substring, Parser, State,
 };
 use crate::jdate::{SimpleDateFormat, StrictFormat};
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
@@ -11,7 +11,6 @@ use crate::jtext::{amount, cards, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
 use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 
 /// `C_nF_`.
 pub(crate) struct Party {
@@ -25,7 +24,7 @@ pub(crate) struct Party {
     buy_in: Pattern,
     zone: Pattern,
     date: SimpleDateFormat,
-    /// Blind posts, read in fixed mode only (HRC reads none in this format).
+    /// Blind posts.
     post: Pattern,
 }
 
@@ -119,26 +118,18 @@ impl Parser for Party {
             m.region(m.end(1), m.end(0));
         }
         hand.seats = from_button(&seats, button as i64)?;
-        // Fixed mode: a big blind posted and no small blind (a dead small blind, three players or more): the small
-        // blind is skipped and the big blind acts last, as the PokerStars reader does. HRC always orders from the
-        // button, so the first player after it is taken for the small blind and the next for the big blind.
-        if !compat::hrc() {
-            let (mut small, mut big) = (false, None);
-            let mut m = self.post.matcher(text);
-            while m.find() {
-                if m.group(0).is_some_and(|g| g.contains("posts small blind")) {
-                    small = true;
-                } else if big.is_none() {
-                    big = m.group(1).map(str::to_string);
-                }
+        let (mut small, mut big) = (false, None);
+        let mut m = self.post.matcher(text);
+        while m.find() {
+            if m.group(0).is_some_and(|g| g.contains("posts small blind")) {
+                small = true;
+            } else if big.is_none() {
+                big = m.group(1).map(str::to_string);
             }
-            let players = seats.iter().flatten().count();
-            if let Some(name) = big
-                .filter(|n| !small && players > 2 && seats.iter().flatten().any(|s| &s.name == n))
-            {
-                hand.skip_sb = true;
-                hand.seats = after_big_blind(&seats, Some(&name))?;
-            }
+        }
+        if let Some(name) = dead_small_blind(&seats, small, big) {
+            hand.skip_sb = true;
+            hand.seats = after_big_blind(&seats, Some(&name))?;
         }
 
         let begin = index_of(text, "** Dealing down cards **");
@@ -146,7 +137,7 @@ impl Parser for Party {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {
@@ -329,7 +320,7 @@ impl Parser for PartyTourney {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {

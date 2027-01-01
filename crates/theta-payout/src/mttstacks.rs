@@ -310,9 +310,12 @@ pub struct GeneratorSettings {
     pub shape: Option<f64>,
     /// "Randomize".
     pub randomize: bool,
-    /// HRC mode keeps HRC's automatic shape above 2.
+    /// Unread; callers still name it.
     pub compat: crate::Compat,
 }
+
+/// The largest shape of the distribution, typed or estimated.
+const LARGEST_SHAPE: f64 = 2.0;
 
 /// Most players of a generated field.
 pub const MOST_PLAYERS: i64 = 1_000_000;
@@ -342,10 +345,9 @@ impl Generator {
     /// The page opens with the chips of the tournament structure if it has
     /// any (`structure_chips`) and else with the active table's average
     /// (`jE.setVisible`); the dialog then derives the number of players
-    /// (`hS`'s constructor), and so does typing a total (`hS.a(int, Object)`). `compat`: HRC mode keeps
-    /// HRC's automatic shape above 2.
+    /// (`hS`'s constructor), and so does typing a total (`hS.a(int, Object)`).
     pub fn new(active: &[i64], typed: &GeneratorSettings) -> Result<Self, String> {
-        let GeneratorSettings { structure_chips, total_chips, average, players, shape, randomize, compat } = *typed;
+        let GeneratorSettings { structure_chips, total_chips, average, players, shape, randomize, compat: _ } = *typed;
         let n = active.len() as i64;
         if n == 0 {
             return Err("the active table has no stacks".into());
@@ -394,35 +396,23 @@ impl Generator {
         if g.players <= n {
             return Err(format!("Remaining Players must be more than the {n} players of the active table"));
         }
-        if let Some(total) = g.total_chips {
-            // HRC compares hundredths with a hundredth of the chips (`active_average / 100`), so it passes almost
-            // any total, and fewer chips than the table holds gave the other tables negative stacks. Fixed: the
-            // total must exceed the table's chips.
-            let table = if compat.is_hrc() { active_average / 100.0 * n as f64 } else { sum as f64 };
-            if (total as f64 - table).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-                return Err("Total Chips is too small".into());
-            }
+        // Fewer chips than the table holds would leave the other tables negative stacks.
+        if g.total_chips.is_some_and(|total| total <= sum) {
+            return Err("Total Chips is too small".into());
         }
-        if let Some(average) = g.average {
-            let table = if compat.is_hrc() { active_average / 100.0 * n as f64 } else { sum as f64 };
-            if (100.0 * average * g.players as f64 - table).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-                return Err("Chip Avg. is too small".into());
-            }
+        let more_than_the_table = |average: f64| 100.0 * average * g.players as f64 > sum as f64;
+        if g.average.is_some_and(|average| !more_than_the_table(average)) {
+            return Err("Chip Avg. is too small".into());
         }
         match shape {
             Some(shape) => {
-                if !(0.0..=2.0).contains(&shape) {
-                    return Err("Shape must be between 0 and 2".into());
+                if !(0.0..=LARGEST_SHAPE).contains(&shape) {
+                    return Err(format!("Shape must be between 0 and {LARGEST_SHAPE}"));
                 }
                 g.shape = shape;
                 g.auto_shape = false;
             }
-            // HRC takes the estimate as it is, also above 2, the limit of a shape typed in; outside
-            // HRC mode (`compat`) it is held to that limit.
-            None => {
-                let shape = auto_shape(active, g.average());
-                g.shape = if compat.is_hrc() { shape } else { shape.min(2.0) };
-            }
+            None => g.shape = auto_shape(active, g.average()).min(LARGEST_SHAPE),
         }
         Ok(g)
     }

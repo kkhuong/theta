@@ -16,7 +16,7 @@ pub(crate) struct Bovada {
     head: Pattern,
     buy_in: Pattern,
     blind: Pattern,
-    /// Blind posts with their amounts, read in fixed mode only.
+    /// Blind posts with their amounts.
     post: Pattern,
     ante: Pattern,
     seat: Pattern,
@@ -147,7 +147,7 @@ impl Parser for Bovada {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("Checks") {
@@ -210,7 +210,7 @@ impl Parser for Bovada {
                 hand.seats[hero].cards = cards(m.group(2))?;
             }
         }
-        // "All-in 8720" opening the pot is a raise, not a call (fixed mode).
+        // "All-in 8720" opening the pot is a raise, not a call.
         let mut posts = Vec::new();
         let mut m = self.post.matcher(text);
         while m.find() {
