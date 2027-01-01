@@ -429,10 +429,7 @@ fn jobs_report_progress_and_can_be_cancelled() {
     loop {
         let status = get(addr, &format!("/api/jobs/{bad}")).json();
         if status["state"] == "failed" {
-            assert!(status["error"]
-                .as_str()
-                .unwrap()
-                .contains("invalid arguments"));
+            assert_eq!(status["error"], "stacks must be a list, not the text \"many\"");
             break;
         }
         assert!(begun.elapsed().as_secs() < 60);
@@ -443,6 +440,49 @@ fn jobs_report_progress_and_can_be_cancelled() {
 /// A job that is stopped before it has anything to show (while its tree is built, the equity
 /// tables are made or a file is read) reports that phase and then fails with the one error
 /// that says so.
+/// A plain call is on the list of what runs while its caller waits, with what it was asked, and stops when the caller goes away: a program with a time
+/// limit of its own left a solve on every core that nobody could see or stop.
+#[test]
+fn a_plain_call_is_listed_and_ends_with_its_caller() {
+    let server = start();
+    let addr = server.addr();
+    // (Other tests of this program have work of their own on the list.)
+    let pot = 4321;
+    let solve = json!({"board": "KcQd7h4s2c", "pot": pot, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ", "ante": 0, "accuracy": 0,
+        "max_iterations": 2_000_000_000u64, "cache": false});
+    let mine = || {
+        let all = get(addr, "/api/jobs").json();
+        let of = |job: &Value| get(addr, &format!("/api/jobs/{}/arguments", job["job"])).json();
+        all["jobs"].as_array().unwrap().iter().find(|j| j["operation"] == "postflop_solve" && of(j)["arguments"]["pot"] == pot).cloned()
+    };
+    let wait_for = |what: &str, done: &dyn Fn() -> bool| {
+        let started = std::time::Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(60), "{what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        started.elapsed()
+    };
+    let body = solve.to_string();
+    let mut caller = connect(addr);
+    write!(caller, "POST /api/postflop_solve HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    wait_for("the call is not on the list", &|| mine().is_some_and(|j| j["progress"]["fraction"].is_number()));
+    let job = mine().unwrap();
+    assert_eq!((&job["state"], &job["waiting"]), (&json!("running"), &json!(true)));
+    assert!(job["started"].as_u64().unwrap() > 1_700_000_000_000 && job["seconds"].is_number(), "{job}");
+    drop(caller);
+    let took = wait_for("the solve goes on without its caller", &|| mine().is_none());
+    assert!(took < Duration::from_secs(20), "{took:?}");
+
+    // A job is on it too, and stays when it is over.
+    let id = post(addr, "/api/jobs/range", &json!({"range": "AA"})).json()["job"].clone();
+    let listed = || get(addr, "/api/jobs").json()["jobs"].as_array().unwrap().iter().find(|j| j["job"] == id).cloned().expect("the job is listed");
+    wait_for("the job does not end", &|| listed()["state"] == "done");
+    assert_eq!((&listed()["waiting"], listed().get("result")), (&json!(false), None));
+    assert_eq!(get(addr, &format!("/api/jobs/{id}/arguments")).json(), json!({"operation": "range", "arguments": {"range": "AA"}}));
+    assert_eq!(get(addr, "/api/jobs/999999999/arguments").status, 404);
+}
+
 #[test]
 fn jobs_can_be_cancelled_while_they_build() {
     let server = start();
@@ -1083,11 +1123,8 @@ fn read_one(stream: &mut TcpStream) -> (u16, Vec<u8>) {
     let mut raw = Vec::new();
     let mut byte = [0u8; 1];
     while !raw.ends_with(b"\r\n\r\n") {
-        assert_eq!(
-            stream.read(&mut byte).expect("reply headers"),
-            1,
-            "connection closed inside the headers"
-        );
+        // (`read_exact` goes on after a signal; `read` would end with it.)
+        stream.read_exact(&mut byte).expect("reply headers");
         raw.push(byte[0]);
     }
     let head = std::str::from_utf8(&raw).unwrap();

@@ -76,7 +76,7 @@ fn pack_answers_fast_questions_from_the_cache() {
     let mut unkept = hand.clone();
     unkept["cache"] = json!(false);
     let mut written = hand.clone();
-    written["json_export"] = json!(dir.join("x.json").to_string_lossy());
+    written["json_export"] = json!({"output": dir.join("x.json").to_string_lossy()});
     let odd = json!({"name": "odd", "items": [{"operation": "nash", "args": unkept}, {"operation": "nash", "args": written}]});
     let run = call("fast_pack", &json!({"action": "run", "pack": odd}));
     assert_eq!((run["solved"].as_array().unwrap().len(), run["failed"].as_array().unwrap().len()), (0, 2), "{run}");

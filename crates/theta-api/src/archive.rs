@@ -411,7 +411,7 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
         let text = archive::text(&hand, &scope, threshold)?;
         return Ok(match &a.output {
             Some(file) => {
-                std::fs::write(file, &text).map_err(|e| format!("{file}: {e}"))?;
+                theta_runtime::files::write_over(file.as_ref(), &text).map_err(|e| format!("{file}: {e}"))?;
                 Output { json: json!({"file": file}), text: format!("wrote {file}") }
             }
             None => Output { json: json!({"text": text}), text },

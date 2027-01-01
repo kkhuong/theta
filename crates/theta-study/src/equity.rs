@@ -574,7 +574,7 @@ pub fn schema() -> Value {
                                 other_stacks of the whole field (as mtt_icm).",
                 "properties": {
                     "model": {"const": "satellite"},
-                    "seats": {"type": "integer", "minimum": 1},
+                    "seats": {"type": "integer", "minimum": 1, "description": "Places that win a seat."},
                     "seat_value": {"type": "number"},
                     "extra": {"type": "array", "items": {"type": "number"}, "default": []},
                     "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
@@ -633,7 +633,7 @@ pub fn schema() -> Value {
                         "type": "object", "additionalProperties": false, "required": ["at_depth", "big_blind", "small_blind", "ante"],
                         "description": "Blinds go up for the simulated hands from this depth on.",
                         "properties": {
-                            "at_depth": {"type": "integer", "minimum": 1},
+                            "at_depth": {"type": "integer", "minimum": 1, "description": "The future hand (1: the next one) from which these blinds count."},
                             "big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number", "minimum": 0, "description": "0: none. Above 0, the call's ante_type says who posts it, also where the ante of this hand is 0."}
                         }
                     },

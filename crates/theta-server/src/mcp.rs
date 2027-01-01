@@ -4,9 +4,12 @@
 //! written to the output; diagnostics go to stderr.
 
 use crate::{run_operation, Failure};
+use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 /// Protocol revisions this server speaks, newest first.
@@ -18,7 +21,8 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
 /// Serves until `input` ends. Tool calls run on their own threads, so a long solve
-/// does not delay the answer to a later message; replies are matched by id.
+/// does not delay the answer to a later message; replies are matched by id. A call the client takes back
+/// (`notifications/cancelled`) stops and is not answered.
 pub fn serve<R: BufRead, W: Write + Send>(input: R, output: W) -> io::Result<()> {
     let output = Mutex::new(output);
     let send = |message: &Value| -> io::Result<()> {
@@ -28,6 +32,7 @@ pub fn serve<R: BufRead, W: Write + Send>(input: R, output: W) -> io::Result<()>
         writeln!(out, "{message}")?;
         out.flush()
     };
+    let calls = Calls::default();
     thread::scope(|scope| {
         // Lines as bytes: one that is not UTF-8 gets a parse error, as any other bad line, instead of ending the server.
         for line in input.split(b'\n') {
@@ -43,22 +48,29 @@ pub fn serve<R: BufRead, W: Write + Send>(input: R, output: W) -> io::Result<()>
                 ))?,
                 // JSON-RPC batch (part of the 2025-03-26 revision only).
                 Ok(Value::Array(batch)) if !batch.is_empty() => {
-                    let replies: Vec<Value> = batch.iter().filter_map(handle).collect();
+                    let replies: Vec<Value> = batch.iter().filter_map(|message| handle(message, &Arc::default())).collect();
                     if !replies.is_empty() {
                         send(&Value::Array(replies))?;
                     }
                 }
                 Ok(message) if message["method"] == "tools/call" && message.get("id").is_some() => {
-                    let send = &send;
+                    let (send, calls) = (&send, &calls);
+                    let id = message["id"].clone();
+                    let taken_back = calls.begin(&id);
                     scope.spawn(move || {
-                        if let Some(reply) = handle(&message) {
+                        let reply = handle(&message, &taken_back);
+                        calls.end(&id);
+                        if let Some(reply) = reply.filter(|_| !taken_back.load(Ordering::Relaxed)) {
                             // A failed write means the client is gone; the read loop will see that too.
                             let _ = send(&reply);
                         }
                     });
                 }
                 Ok(message) => {
-                    if let Some(reply) = handle(&message) {
+                    if let Ok(TakenBack::Cancelled { request_id }) = TakenBack::deserialize(&message) {
+                        calls.take_back(&request_id);
+                    }
+                    if let Some(reply) = handle(&message, &Arc::default()) {
                         send(&reply)?;
                     }
                 }
@@ -68,12 +80,44 @@ pub fn serve<R: BufRead, W: Write + Send>(input: R, output: W) -> io::Result<()>
     })
 }
 
+/// The notice that the client wants a call no longer.
+#[derive(Deserialize)]
+#[serde(tag = "method", content = "params")]
+enum TakenBack {
+    #[serde(rename = "notifications/cancelled", rename_all = "camelCase")]
+    Cancelled { request_id: Value },
+}
+
+/// The tool calls at work, by their id as the client wrote it, each with the flag that stops it.
+#[derive(Default)]
+struct Calls(Mutex<HashMap<String, Arc<AtomicBool>>>);
+
+impl Calls {
+    fn all(&self) -> MutexGuard<'_, HashMap<String, Arc<AtomicBool>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn begin(&self, id: &Value) -> Arc<AtomicBool> {
+        self.all().entry(id.to_string()).or_default().clone()
+    }
+
+    fn take_back(&self, id: &Value) {
+        if let Some(call) = self.all().get(&id.to_string()) {
+            call.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn end(&self, id: &Value) {
+        self.all().remove(&id.to_string());
+    }
+}
+
 fn error(id: Value, code: i64, message: impl Into<String>) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.into()}})
 }
 
-/// Handles one message. Notifications and responses get no reply.
-fn handle(message: &Value) -> Option<Value> {
+/// Handles one message. Notifications and responses get no reply. `taken_back` stops a tool call.
+fn handle(message: &Value, taken_back: &Arc<AtomicBool>) -> Option<Value> {
     let id = message.get("id").cloned();
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         // A response to a request of ours (we send none) is ignored; anything else is malformed.
@@ -93,7 +137,7 @@ fn handle(message: &Value) -> Option<Value> {
         "initialize" => Ok(initialize(params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tools()})),
-        "tools/call" => call_tool(params),
+        "tools/call" => call_tool(params, taken_back),
         _ => Err((METHOD_NOT_FOUND, format!("method not found: {method}"))),
     };
     Some(match result {
@@ -134,7 +178,7 @@ fn tools() -> Vec<Value> {
         .collect()
 }
 
-fn call_tool(params: &Value) -> Result<Value, (i64, String)> {
+fn call_tool(params: &Value, taken_back: &Arc<AtomicBool>) -> Result<Value, (i64, String)> {
     let name = params
         .get("name")
         .and_then(Value::as_str)
@@ -147,7 +191,7 @@ fn call_tool(params: &Value) -> Result<Value, (i64, String)> {
         None | Some(Value::Null) => &no_arguments,
         Some(arguments) => arguments,
     };
-    Ok(match run_operation(name, arguments) {
+    Ok(match run_operation(name, arguments, taken_back) {
         Ok(output) => {
             let mut result = json!({"content": [{"type": "text", "text": output.json.to_string()}], "isError": false});
             if output.json.is_object() {
@@ -240,6 +284,18 @@ mod tests {
         assert_eq!(replies[0]["id"], "a");
         assert_eq!(replies[1]["id"], "b");
         assert_eq!(replies[1]["result"]["structuredContent"]["notation"], "AA");
+    }
+
+    /// A solve the client takes back ends, and is not answered: without it the server would stay on it for hours.
+    #[test]
+    fn a_call_taken_back_stops_without_an_answer() {
+        let solve = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "postflop_solve", "arguments": {
+            "board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ", "ante": 0, "accuracy": 0, "max_iterations": 2_000_000_000, "cache": false,
+        }}});
+        let back = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7}});
+        let ping = json!({"jsonrpc": "2.0", "id": 8, "method": "ping"});
+        let replies = exchange(&format!("{solve}\n{back}\n{ping}\n"));
+        assert_eq!(replies.iter().map(|r| r["id"].clone()).collect::<Vec<_>>(), [json!(8)]);
     }
 
     #[test]

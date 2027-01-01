@@ -35,6 +35,10 @@ pub trait Folder: Sized + Clone {
     /// HRC's copy constructors, which the moves go through.
     fn copy(&self) -> Result<Self, String>;
     fn copy_item(item: &Self::Item) -> Result<Self::Item, String>;
+    /// What a library of this kind is called, the list a folder of it has, and the names its items have.
+    const KIND: &'static str;
+    const LIST: &'static str;
+    const ITEM: &'static [&'static str];
     fn parse(text: &str) -> Result<Self, String>;
     fn text(&self) -> String;
     /// Items in this folder and below.
@@ -81,6 +85,9 @@ impl Folder for RangeFolder {
     fn copy_item(item: &SavedRange) -> Result<SavedRange, String> {
         Ok(item.clone())
     }
+    const KIND: &'static str = "ranges";
+    const LIST: &'static str = "ranges";
+    const ITEM: &'static [&'static str] = &["name", "range"];
     fn parse(text: &str) -> Result<Self, String> {
         parse_ranges(text)
     }
@@ -145,6 +152,9 @@ impl Folder for StructureFolder {
         );
         Ok(copy)
     }
+    const KIND: &'static str = "structures";
+    const LIST: &'static str = "structures";
+    const ITEM: &'static [&'static str] = &["name", "bountyType", "bounty", "progressiveFactor", "chips", "prizes"];
     fn parse(text: &str) -> Result<Self, String> {
         parse_structures(text)
     }

@@ -217,9 +217,3 @@ pub fn read_library(path: &Path) -> Result<RangeFolder, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     parse_ranges(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
-
-/// Writes a ranges file (`writeRanges`).
-pub fn write_library(path: &Path, folder: &RangeFolder) -> Result<(), String> {
-    theta_runtime::files::write_whole(path, save_ranges(folder))
-        .map_err(|e| format!("{}: {e}", path.display()))
-}

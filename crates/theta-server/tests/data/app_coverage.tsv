@@ -196,9 +196,11 @@ nash.export.display	app	solve.js
 nash.export.file	app	solve.js
 nash.export.board	app	solve.js
 nash.export.detail	app	solve.js
+nash.export.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 nash.pio_export	app	solve.js
 nash.pio_export.node	app	solve.js
 nash.pio_export.output	app	solve.js
+nash.pio_export.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 nash.json_export	app	solve.js
 nash.json_export.output	app	solve.js
 nash.json_export.scope	app	treeform.js
@@ -210,6 +212,7 @@ nash.json_export.pretty	app	exports.js
 nash.json_export.board	app	solve.js
 nash.json_export.display	app	solve.js
 nash.json_export.format	app	solve.js
+nash.json_export.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 nash.add_branch	out	branches and selected subtrees run on the open hand (branches.js, load)
 nash.add_branch.*	out	branches and selected subtrees run on the open hand (branches.js, load)
 nash.add_branch.tree.*	as	nash.tree
@@ -273,12 +276,14 @@ nash.plots[].equity_action	app	plots.js
 nash.plots[].hands	app	solve.js
 nash.cache	out	the app solves in live hands, which never answer from the solve cache
 nash.mode	app	solve.js
+nash.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 convert	app	solve.js#convert
 convert.input	app	solve.js
 convert.output	app	solve.js
 convert.precision	app	solve.js
 convert.level	out	the default level
 convert.threads	app	solve.js
+convert.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 load	app	handkit.js#load
 load.path	app	handkit.js
 load.iterations	app	solve.js
@@ -319,6 +324,7 @@ load.export.display	app	solve.js
 load.export.file	app	handkit.js
 load.export.board	app	solve.js
 load.export.detail	app	solve.js
+load.export.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 load.detail	app	solve.js
 load.display	app	solve.js
 load.steps	as	nash.steps | same steps
@@ -328,6 +334,7 @@ load.nodes.open	app	handkit.js
 load.nodes.selected	app	solve.js
 load.nodes.depth	app	handkit.js
 load.reset	app	solve.js
+load.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 subtree_from	app	postflopcalc.js#subtree_from
 subtree_from.path	app	postflopcalc.js
 subtree_from.node	app	postflopcalc.js
@@ -351,6 +358,7 @@ subtree_from.save	app	postflopcalc.js
 subtree_from.target_ci	out	the page solves the calculation as a hand of its own, with the run options of any hand
 subtree_from.ci_interval	out	the page solves the calculation as a hand of its own, with the run options of any hand
 subtree_from.save_viewer	out	the page solves the calculation as a hand of its own, with the run options of any hand
+subtree_from.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 filter_by_edge	app	editor.js#filter_by_edge
 filter_by_edge.ev	app	editor.js
 filter_by_edge.edge	app	editor.js
@@ -404,11 +412,13 @@ hand_histories.tournament	app	exports.js
 hand_histories.date	app	exports.js
 hand_histories.from	app	exports.js
 hand_histories.board	app	exports.js
+hand_histories.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 pio_export	app	solve.js#pio_export
 pio_export.path	app	solve.js
 pio_export.node	app	solve.js
 pio_export.all	app	exports.js
 pio_export.output	app	solve.js
+pio_export.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 line_stats	app	samplers.js#line_stats
 line_stats.path	app	samplers.js
 line_stats.node	app	samplers.js
@@ -455,6 +465,7 @@ json_export.board	app	solve.js
 json_export.display	app	solve.js
 json_export.format	app	solve.js
 json_export.path	app	solve.js
+json_export.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 tracker_import	app	tracker.js#tracker_import
 tracker_import.tracker	app	tracker.js
 tracker_import.since	app	tracker.js
@@ -659,6 +670,7 @@ postflop_solve.bunching.from_gtow.line	app	bunchingform.js
 postflop_solve.bunching.from_preflop.file	app	bunchingform.js
 postflop_solve.bunching.from_preflop.node	app	bunchingform.js
 postflop_solve.bunching.from_preflop.action	app	bunchingform.js
+postflop_solve.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 postflop_node	app	simsreport.js#postflop_node
 postflop_node.handle	app	simsreport.js
 postflop_node.file	out	a file is opened first
@@ -703,6 +715,7 @@ postflop_save.save	app	postflop.js
 postflop_save.precision	app	postflop.js
 postflop_save.ante	out	the pages ask for the ante before the solve
 postflop_save.ante_type	out	the pages ask for the ante before the solve
+postflop_save.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 postflop_load	app	postflop.js#postflop_load
 postflop_load.file	app	postflop.js
 postflop_load.handle	out	the page keeps one open spot
@@ -757,6 +770,7 @@ postflop_solve_multiway.others	out	the page seats everyone (table_stacks and sea
 postflop_solve_multiway.table_stacks	app	multiwaymodel.js
 postflop_solve_multiway.moving_button	app	multiwaymodel.js
 postflop_solve_multiway.save_precision	out	Save… has the precision; the working file is exact
+postflop_solve_multiway.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 postflop_load_multiway	app	multiway.js#postflop_load_multiway
 postflop_load_multiway.file	app	multiway.js
 postflop_load_multiway.lines	app	multiway.js
@@ -770,6 +784,7 @@ postflop_load_multiway.check_every	out	the server picks how often it checks; it 
 postflop_load_multiway.threads	out	reading a decision is quick
 postflop_load_multiway.memory_limit_mb	out	the file was solved on this computer or is refused by the server
 postflop_load_multiway.device	app	multiwaymodel.js
+postflop_load_multiway.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 gtow_range	app	rangeviewer.js#gtow_range
 gtow_range.range	app	rangeviewer.js
 gtow_range.range.text	app	rangeviewer.js
@@ -784,6 +799,7 @@ hand_config.path	app	files.js
 hand_config.settings	app	preflop.js
 hand_config.nash	app	files.js
 hand_config.save	app	preflop.js
+hand_config.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 rename_hand	app	handtools.js#rename_hand
 rename_hand.path	app	handtools.js
 rename_hand.name	app	handtools.js
@@ -797,11 +813,13 @@ add_postflop_data	app	postflopcalc.js#add_postflop_data
 add_postflop_data.path	app	postflopcalc.js
 add_postflop_data.save	app	postflopcalc.js
 add_postflop_data.check	app	postflopcalc.js
+add_postflop_data.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 change_abstraction	app	postflopcalc.js#change_abstraction
 change_abstraction.path	app	postflopcalc.js
 change_abstraction.abstraction	app	postflopcalc.js
 change_abstraction.save	app	postflopcalc.js
 change_abstraction.check	app	postflopcalc.js
+change_abstraction.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 fgs_depth	app	settingsdialog.js#fgs_depth
 fgs_depth.players	app	settingsdialog.js
 fgs_depth.rules	app	settingsdialog.js
@@ -820,6 +838,7 @@ bubble_export.equity	app	icm.js
 bubble_export.equity.*	as	nash.equity
 bubble_export.format	app	icm.js
 bubble_export.file	app	bubble.js
+bubble_export.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 library_edit	app	libmanager.js#library_edit
 library_edit.file	app	libmanager.js
 library_edit.kind	app	libmanager.js
@@ -835,6 +854,7 @@ library_edit.structure	app	libmanager.js
 library_edit.text	app	libmanager.js
 library_edit.from	app	libmanager.js
 library_edit.to	app	libmanager.js
+library_edit.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 mtt_stacks	app	spot.js#mtt_stacks
 mtt_stacks.stacks	app	tourney.js
 mtt_stacks.big_blind	app	tourney.js
@@ -1081,6 +1101,7 @@ postflop_ladders.index	app	postflop.js
 postflop_ladders.format	app	postflop.js
 postflop_ladders.file	out	a file is opened first
 postflop_ladders.remove	app	postflop.js
+postflop_ladders.overwrite	todo	the app has to ask before it writes over a file; until then the file stays and the answer says so
 play_new	app	play.js#play_new
 play_new.stack_bb	app	playmodel.js
 play_new.ante	app	play.js

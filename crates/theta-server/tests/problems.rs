@@ -98,16 +98,16 @@ fn answers_say_what_is_wrong_beside_the_text() {
         (
             "postflop_solve",
             with("storage", json!("32")),
-            "bad_request",
+            "value",
             "storage",
-            "auto, f32, 16bit, compact_avg or compact",
+            "auto, f32, 16bit, compact or compact_avg",
         ),
         (
             "postflop_solve",
             with("equity", json!({"model": "icm", "payouts": "fifty"})),
-            "bad_request",
-            "",
-            "equity: invalid arguments",
+            "payouts",
+            "equity.payouts",
+            "must be a list",
         ),
         (
             "postflop_report",
@@ -185,7 +185,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             with("pot", json!(-1)),
             "stacks",
             "pot",
-            "pot must be positive",
+            "pot must be above 0",
         ),
         (
             "postflop_solve",
@@ -205,8 +205,8 @@ fn answers_say_what_is_wrong_beside_the_text() {
             "postflop_solve",
             with("rake", json!({"fraction": 1.5})),
             "rake",
-            "rake",
-            "fraction in [0, 1)",
+            "rake.fraction",
+            "at most 1, not 1.5",
         ),
         (
             "postflop_solve",
@@ -220,7 +220,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             with("equity", json!({"model": "icm", "payouts": []})),
             "payouts",
             "equity.payouts",
-            "non-negative numbers",
+            "at least 1 entry",
         ),
         (
             "postflop_solve",
@@ -236,9 +236,9 @@ fn answers_say_what_is_wrong_beside_the_text() {
         (
             "postflop_solve",
             with("cap", json!(-1)),
-            "bad_request",
-            "",
-            "invalid arguments",
+            "value",
+            "cap",
+            "cap must be at least 1",
         ),
         (
             "postflop_solve_multiway",
@@ -301,7 +301,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             nash(json!({"stacks": [1000]})),
             "stacks",
             "stacks",
-            "Enter two or more stacks",
+            "at least 2 entries",
         ),
         (
             "nash",
@@ -315,7 +315,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             nash(json!({"ante": -5})),
             "blinds",
             "ante",
-            "ante must be a finite number of chips, 0 or more",
+            "ante must be at least 0",
         ),
         (
             "nash",
@@ -348,9 +348,9 @@ fn answers_say_what_is_wrong_beside_the_text() {
         (
             "nash",
             nash(json!({"equity": {"model": "fgs", "payouts": [50, 30], "depth": 99}})),
-            "fgs_depth",
+            "value",
             "equity.depth",
-            "FGS depth",
+            "at most 20",
         ),
         (
             "nash",
@@ -519,42 +519,25 @@ fn a_failed_job_keeps_what_was_said() {
     };
     let (first, path) = failed(with("pot", json!(0)));
     let (second, _) = failed(with("stack", json!(-5)));
-    assert_eq!(first["error"], second["error"]);
+    assert_eq!((&first["error"], &second["error"]), (&json!("pot must be above 0, not 0"), &json!("stack must be at least 0, not -5")));
     assert_eq!(
         (first["field"].as_str(), second["field"].as_str()),
         (Some("pot"), Some("stack"))
     );
-    // Live sessions and the report queue keep theirs too.
+    // Live sessions keep theirs too.
     let hand = json!({"stacks": [1000, 0, 1000], "big_blind": 100, "small_blind": 50, "ante": 0});
     let (_, l) = ask(addr, "POST", "/api/live", &hand);
     let live = format!("/api/live/{}", l["session"].as_str().unwrap());
     let said = |v: &Value| ["error", "code", "field", "plain", "fix"].map(|k| v[k].clone());
     let live_first = said(&wait(addr, &live, &["building", "running"]));
     assert_eq!(live_first[1], "stacks");
-    let queue = |v: Value| ask(addr, "POST", "/api/report_queue", &v).1["result"].clone();
-    let report = |key: &str, x: i32| {
-        let mut spot = with(key, json!(x));
-        spot.as_object_mut().unwrap().remove("board");
-        let id = queue(json!({"action": "add", "args": {"spot": spot, "flops": ["Kh7d2c"]}}))["id"]
-            .clone();
-        loop {
-            let list = queue(json!({"action": "list"}));
-            if let Some(d) = list["done"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|d| d["id"] == id)
-            {
-                return said(d);
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    };
-    let (pot, stack) = (report("pot", 0), report("stack", -5));
-    assert_eq!(
-        (&pot[0], &pot[2], &stack[2]),
-        (&stack[0], &json!("pot"), &json!("stack"))
-    );
+    // A report that is put in the queue is refused at once, and is not in it.
+    let mut spot = with("pot", json!(0));
+    spot.as_object_mut().unwrap().remove("board");
+    let (status, refused) = ask(addr, "POST", "/api/report_queue", &json!({"action": "add", "args": {"spot": spot, "flops": ["Kh7d2c"]}}));
+    assert_eq!((status, &refused["field"], &refused["error"]), (400, &json!("args.spot.pot"), &json!("args.spot.pot must be above 0, not 0")));
+    let (_, list) = ask(addr, "POST", "/api/report_queue", &json!({"action": "list"}));
+    assert_eq!((&list["result"]["waiting"], &list["result"]["done"]), (&json!([]), &json!([])));
     for i in 0..300 {
         ask(
             addr,
@@ -565,6 +548,4 @@ fn a_failed_job_keeps_what_was_said() {
     }
     assert_eq!(ask(addr, "GET", &path, &Value::Null).1, first);
     assert_eq!(said(&ask(addr, "GET", &live, &Value::Null).1), live_first);
-    let done = queue(json!({"action": "list"}))["done"].clone();
-    assert_eq!([said(&done[1]), said(&done[0])], [pot, stack]);
 }

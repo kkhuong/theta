@@ -227,7 +227,7 @@ fn unknown_names_of_the_folded_players_are_refused() {
         for (b, words) in [
             (json!({"folded": [{"seat": "HJ", "range": "22+", "weigth": 0.5}]}), "bunching.folded[0]: unknown field `weigth`"),
             (json!({"folded": [{"seat": "HJ", "range": "22+"}], "methd": "exact"}), "bunching: unknown field `methd`"),
-            (json!({"folded": [{"seat": 3, "range": "22+"}]}), "bunching.folded[0].seat"),
+            (json!({"folded": [{"seat": 3, "range": "22+"}]}), "seat"),
             (json!({"from_preflop": {"file": "x.theta", "nod": 1}}), "bunching.from_preflop: unknown field `nod`"),
             (json!({"method": "none", "reson": "x"}), "bunching: unknown field `reson`"),
         ] {

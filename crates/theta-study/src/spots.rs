@@ -333,7 +333,7 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     found.ok_or_else(|| {
         let open = open_handles();
         said::spot_gone().text(format!(
-            "no postflop spot \"{handle}\" is open{}",
+            "no postflop spot \"{handle}\" is open in this program{}. A spot is open in the program that solved it until that ends: give its saved file, or ask the server that has it",
             if open.is_empty() { String::new() } else { format!(" (open: {})", open.join(", ")) }
         ))
     })
@@ -907,7 +907,7 @@ pub fn solve_schema() -> Value {
                      "description": "Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet \"33,75\", raise \"60\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then re-raises; the last level repeats). Example: {\"flop\": {\"bet\": \"33\", \"raise\": \"a\"}, \"ip\": {\"flop\": {\"bet\": \"33,75\"}}, \"turn\": {\"bet\": \"66\"}, \"river\": {\"bet\": \"75,a\"}}.",
                      "properties": {"flop": street_schema(), "turn": street_schema(), "river": street_schema(),
                                     "oop": player_schema(), "ip": player_schema()}},
-            "cap": {"type": "integer", "minimum": 1, "description": "Bets and raises per street, the first bet included (engine default 4)."},
+            "cap": {"type": "integer", "minimum": 0, "description": "Bets and raises per street, the first bet included (engine default 4; 0: checked down)."},
             "allin_threshold": {"type": "number", "description": "A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0)."},
             "allin_commit": {"type": ["number", "object"], "additionalProperties": false,
                              "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
@@ -1025,6 +1025,15 @@ fn read_inputs(e: &mut Engine, a: &SolveArgs, fast: bool, seated: Option<&icm::S
         None => Arc::new(resolved::of(e, a, seated, bunching)?),
     };
     Ok((tree, inputs))
+}
+
+/// Whether `postflop_solve` takes this call: everything it reads, before a tree is built.
+pub fn check(args: &Value) -> Result<(), String> {
+    let a = read_call(args)?;
+    check_amounts(&a)?;
+    let (seated, _) = seat_and_pay(&a)?;
+    let bunching = folded_of(&a)?;
+    read_inputs(&mut Engine::new(), &a, a.thetas(), seated.as_ref(), bunching).map(drop)
 }
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
@@ -1304,6 +1313,18 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     device.strict |= gpu_only;
     estimate.device = Some(device.name().to_string());
     let _building = theta_runtime::control::building();
+    theta_runtime::interrupt::phase("tree")?;
+    // What the solve takes is known before the tree is there, which on a wide flop is seconds.
+    if let Some(told) = theta_runtime::control::current().and_then(|c| c.progress) {
+        let before = crate::progress::Solving {
+            iterations: 0, cap: max_iterations, from: 0, elapsed: std::time::Duration::ZERO, status: "Building the tree".into(), done: false, cancelled: false,
+        };
+        let mut report = before.report();
+        report["phase"] = json!("tree");
+        report["building"] = json!(true);
+        report["estimate"] = json!(estimate);
+        told(&report);
+    }
     // Low memory: no strategy sums are ever allocated.
     let built = if compact {
         tp_build_compact_with(levers, || e.cmd("build_tree"))?
@@ -1315,6 +1336,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     } else {
         e.cmd("build_tree")?
     };
+    theta_runtime::interrupt::check()?;
     // "build_tree ok! nodes N memory X MB"
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
@@ -1331,6 +1353,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     if fast && kernel != Default::default() {
         e.set_kernel_options(kernel)?;
     }
+    theta_runtime::interrupt::check()?;
     drop(_building);
     theta_runtime::control::building_done();
     // The stack the tree was built with: exact on theta's kernel (`configure`); Pio's walks read `set_eff_stack` as a
@@ -1356,7 +1379,15 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     if let Some(n) = &narrow {
         used.doubt = n.doubt();
     }
+    let stopped = || Err(theta_runtime::interrupt::STOPPED.to_string());
+    if theta_runtime::control::cancelled() {
+        return stopped();
+    }
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
+    if run.cancelled && run.iterations == 0 && limits.start_at == 0 {
+        // Nothing was solved: to read the tree's first decision would only take longer than the solve did.
+        return stopped();
+    }
     spot.aimed(accuracy, max_iterations, time_limit, run.iterations > 0);
     (run.bunching, run.head_start) = (Some(used), Some(head_start).filter(|h| !h.is_null()));
     let tree = Tree { nodes, memory_mb, isomorphic: spot.engine.is_isomorphic().unwrap_or(false), smallest_bet: a.caps.as_ref().and_then(CapsArgs::smallest_bet) };

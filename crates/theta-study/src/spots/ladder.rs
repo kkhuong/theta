@@ -601,7 +601,7 @@ fn ladders(args: &Value) -> Result<Output, String> {
         Some(o) => return Err(format!("format {o:?}: json or csv")),
     };
     if let Some(f) = &a.file {
-        std::fs::write(f, &text).map_err(|e| format!("{f}: {e}"))?;
+        theta_runtime::files::write_over(f.as_ref(), &text).map_err(|e| format!("{f}: {e}"))?;
     }
     Ok(Output { text, json: json!({"handle": a.handle, "index": i, "format": format, "file": a.file, "ladder": record}) })
 }

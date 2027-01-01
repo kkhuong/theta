@@ -341,10 +341,11 @@ pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, String> {
         if text.is_empty() || text == "builtin" || text.starts_with("live:") {
             return Ok(());
         }
+        let text = &theta_runtime::files::in_home(text).unwrap_or_else(|| text.clone());
         let resolved = allowed(text)?;
         let given = Path::new(text);
         let plain = given.is_absolute() && !given.components().any(|c| matches!(c, std::path::Component::ParentDir));
-        if !plain {
+        if !plain || given.as_os_str() != inner.as_str().unwrap_or_default() {
             *inner = Value::String(resolved.to_string_lossy().into_owned());
         }
         Ok(())

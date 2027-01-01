@@ -33,6 +33,7 @@
 use serde::Serialize;
 use theta_runtime::fault::Told;
 use super::*;
+use crate::door;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
@@ -394,6 +395,9 @@ fn new_id() -> String {
     format!("{:016x}", hasher.finish())
 }
 
+/// Names a file a session is read from.
+const PATH: &str = "path";
+
 /// Starts a session from the arguments of `nash` (enumerated engine; `iterations` is the first
 /// run, `steps` are done after it) and returns its id. The work is done on a thread of the
 /// session: [`status`] is `"building"`, then `"running"`, then `"idle"`, or `"failed"` with the
@@ -402,6 +406,7 @@ fn new_id() -> String {
 /// With `"path"` (a complete save), or `"engine": "monte_carlo"` and the arguments of `nash`,
 /// the session holds a hand of the Monte Carlo engine instead ([`mc`]).
 pub fn create(args: &Value) -> Result<String, String> {
+    let args = &*door::enter(if args.get(PATH).is_some() { "load" } else { "nash" }, args)?;
     // A study mode (theta_study::mode): Fast's iterations where none are given; the result says how accurate it is.
     let mode = theta_study::mode::Mode::of_call("nash", args)?;
     // Which kind of session: the arguments are read whole by whoever builds it.
@@ -421,7 +426,7 @@ pub fn create(args: &Value) -> Result<String, String> {
     };
     let id = if let Some(path) = path.filter(|p| exact::is_one(p)) {
         // A solved hand of the enumerated engine: there at once, and it goes on where it stopped.
-        if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != "path") {
+        if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != PATH) {
             return Err(format!("{key}: a session read from a file of the enumerated engine takes its path only"));
         }
         let rounded = theta_hrc::files::settings_of_file(&path).map(|s| exact::rounded(&s)).unwrap_or_default();
@@ -506,7 +511,11 @@ pub fn wait(id: &str) -> Option<Value> {
 /// Checks the `view` of a result (as [`result`] takes it) without asking a session for anything,
 /// so that a request can be refused before it changes the hand.
 pub fn check_view(view: &Value) -> Result<(), Error> {
-    crate::parse::<ReportArgs>(view).map(|_| ()).map_err(Error::Rejected)
+    view_of(view).map(drop)
+}
+
+fn view_of(view: &Value) -> Result<ReportArgs, Error> {
+    door::enter("nash", view).and_then(|view| crate::parse(&view)).map_err(Error::Rejected)
 }
 
 /// Does steps (as `steps` of `nash`) to the hand as it is. Returns at once; the session is
@@ -514,7 +523,12 @@ pub fn check_view(view: &Value) -> Result<(), Error> {
 /// `iterate` among them are done together or, if one is refused, not at all; with one they are
 /// done in order up to the first that is refused or cancelled.
 pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
-    let steps: Vec<session::Step> = crate::parse(steps).map_err(Error::Rejected)?;
+    #[derive(serde::Deserialize)]
+    struct Steps {
+        steps: Vec<session::Step>,
+    }
+    let given = json!({"steps": steps});
+    let Steps { steps } = door::enter("nash", &given).and_then(|given| crate::parse(&given)).map_err(Error::Rejected)?;
     let (shared, commands) = find(id)?;
     {
         let mut status = shared.status.lock().unwrap();
@@ -544,7 +558,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     if hand.is_some() {
         return mc::view(&shared, &commands, view).map(|v| shared.said(v)).and_then(|v| describe_mode(id, v));
     }
-    let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
+    let view = view.map(view_of).transpose()?;
     let failed = || match &*shared.status.lock().unwrap() {
         status if status.state == State::Failed => Error::Failed(status.said()),
         _ => Error::Unknown,

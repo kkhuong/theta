@@ -761,6 +761,11 @@ fn truthy(v: Option<&Value>) -> bool {
     }
 }
 
+/// The arguments as the operation itself reads them: `cache` and `mode` are for the call around it.
+pub(crate) fn without_the_callers_words(args: &Value) -> Value {
+    theta_study::mode::default_args(&strip_cache_flag(args))
+}
+
 fn strip_cache_flag(args: &Value) -> Value {
     let mut a = args.clone();
     if let Some(m) = a.as_object_mut() {

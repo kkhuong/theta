@@ -812,7 +812,7 @@ fn read_settings(path: &str) -> Result<Value, String> {
 /// The settings as HRC writes a hand config (`SaveFiles.a(McHandEditorInput, Path)`): pretty-printed JSON.
 fn write_settings(path: &str, settings: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    std::fs::write(path, text).map_err(|e| format!("{path}: {e}"))
+    theta_runtime::files::write_over(path.as_ref(), text).map_err(|e| format!("{path}: {e}"))
 }
 
 pub fn run(a: HandConfigArgs) -> Result<Output, String> {

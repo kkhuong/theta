@@ -290,7 +290,13 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         Ok((g, unlock_at, loaded))
     };
     let run = || -> Result<Value, String> {
-        let (mut g, unlock_at, loaded) = make()?;
+        let (mut g, unlock_at, loaded) = {
+            let _watched = crate::control::building();
+            theta_runtime::interrupt::phase("tree")?;
+            let made = make()?;
+            theta_runtime::interrupt::check()?;
+            made
+        };
         if iterations as u64 > g.iterations as u64 {
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
@@ -305,6 +311,24 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         if !parsed.chip_ev {
             guard.detector.min_rise_pct = 0.0;
         }
+        // Where the solve is, to whoever watches it. `ended`: the last word, and whether it was stopped.
+        let accuracy = std::cell::Cell::new(None);
+        let tell = |step: &run::Step, ended: Option<bool>| {
+            if let Some(c) = step.check.as_ref().filter(|_| parsed.chip_ev) {
+                accuracy.set(Some(c.max_gain_pct_pot));
+            }
+            let Some(told) = crate::control::current().and_then(|c| c.progress) else { return };
+            let status = match accuracy.get() {
+                Some(pct) => format!("Iteration {} of at most {}: no player can gain more than {pct:.3}% of the pot", step.iteration, step.cap),
+                None => format!("Iteration {} of at most {}", step.iteration, step.cap),
+            };
+            let mut report = theta_study::progress::Solving {
+                iterations: step.iteration as u64, cap: step.cap as u64, from: before, elapsed: solving.elapsed(), status, done: ended.is_some(), cancelled: ended == Some(true),
+            }
+            .report();
+            report["exploitability_pct"] = json!(accuracy.get());
+            told(&report);
+        };
         let plan = run::Plan {
             iterations,
             every,
@@ -328,7 +352,12 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             let (ev, gain) = g.exploitability();
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
         }
-        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
+        if solves {
+            tell(&run::Step { iteration: g.iterations, cap: iterations, check: None }, None);
+        }
+        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |step| {
+            tell(step, None);
+            let Some(c) = &step.check else { return };
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -338,7 +367,13 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         })?;
         let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
         notes.extend(saving::note(&mut g, call.compress, loaded.as_ref(), &routed, ran));
-        let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
+        let run::Outcome { cancelled, ev, gain, guard, root_values } = routed.outcome;
+        if cancelled && g.iterations == 0 {
+            return Err(theta_runtime::interrupt::STOPPED.into());
+        }
+        let most = gain.iter().copied().fold(0.0, f64::max);
+        let last = run::Check { iteration: g.iterations, max_gain: most, max_gain_pct_pot: 100.0 * most / pot };
+        tell(&run::Step { iteration: g.iterations, cap: iterations, check: Some(last) }, Some(cancelled));
         if let Some(i) = compared.filter(|_| !solves) {
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
         }
@@ -430,6 +465,9 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "nodes": nodes,
             "lines": lines,
         });
+        if cancelled {
+            out["cancelled"] = json!(true);
+        }
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }
@@ -476,16 +514,16 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     {
         use theta_postflop::gpu_fault::inject;
         let carried = inject(None);
-        let (r, left) = pool.install(theta_runtime::files::carry(|| {
+        let (r, left) = pool.install(theta_runtime::control::carry(theta_runtime::files::carry(|| {
             inject(carried);
             let r = run();
             (r, inject(None))
-        }));
+        })));
         inject(left);
         r
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pool.install(theta_runtime::files::carry(run))
+    pool.install(theta_runtime::control::carry(theta_runtime::files::carry(run)))
 }
 
 /// The chips at a node in the caller's chips, lists in the order of `players`; at a decision also what its player has to call, the

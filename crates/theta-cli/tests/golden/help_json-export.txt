@@ -14,6 +14,7 @@ Options:
       --no-tune                Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --scope <SCOPE>          all, depth (at most --depth actions deep), through (lines through --node), selected (exactly --nodes) [default: all] [possible values: all, depth, through, selected]
       --depth <DEPTH>          With --scope depth or through; 0 is no limit [default: 0]
+      --replace                Replace the files the command writes where there are some; without it an export asks first
       --node <NODE>            With --scope through: a decision, by path or position among the decisions
       --nodes <NODES>          With --scope selected: decisions, by path or position; repeat the option
       --threshold <THRESHOLD>  HRC's node filter in percent: lines are cut at an action played with less than this share of hands [default: 0.1]

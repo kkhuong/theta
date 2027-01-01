@@ -7,8 +7,9 @@
 use theta_runtime::tempdir::TempDir;
 use theta_api::control::{call_with, Control};
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 const STOPPED: &str = "stopped before there was a result";
 
@@ -48,6 +49,17 @@ fn monte_carlo() -> Value {
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0]},
         "postflop": {"type": "basic"}, "abstraction": "classes", "iterations": 0,
     })
+}
+
+/// Sets the flag a little later, in the middle of the work that was just reported: the work itself has to look.
+fn set_soon(cancel: &Arc<AtomicBool>) {
+    let (cancel, now) = (cancel.clone(), Instant::now());
+    std::thread::spawn(move || {
+        while now.elapsed() < Duration::from_millis(200) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cancel.store(true, Ordering::Relaxed);
+    });
 }
 
 fn temp(dir: &TempDir, name: &str) -> String {
@@ -179,4 +191,132 @@ fn loading_a_hand_can_be_stopped() {
         assert_eq!(out.unwrap_err(), STOPPED);
         assert_eq!(phases.last().map(String::as_str), Some("tree"));
     }
+}
+
+/// Three players on the turn, more iterations than anybody waits for.
+fn three_way(iterations: u64) -> Value {
+    json!({
+        "board": "Kc7d4h2s", "pot": 60, "iterations": iterations, "target_exploitability": 0, "device": "cpu", "ante": 0,
+        "players": [{"name": "SB", "stack": 120, "range": "KQ,77"}, {"name": "BB", "stack": 120, "range": "KJ,44"}, {"name": "BTN", "stack": 120, "range": "AK,QJs"}],
+        "bets": {"bet": [50], "raise": [100], "allin": true},
+    })
+}
+
+/// A solve of three players says how far it is and stops when told to, with what it has; being watched changes nothing of its numbers.
+#[test]
+fn a_solve_of_three_players_can_be_watched_and_stopped() {
+    let told: Arc<Mutex<Vec<Value>>> = Arc::default();
+    // Stopped at the report of this iteration.
+    let watch = |stop: Option<u64>| {
+        let (control, told) = (Control::default(), told.clone());
+        let cancel = control.cancel.clone();
+        Control { progress: Some(Arc::new(move |p: &Value| {
+            told.lock().unwrap().push(p.clone());
+            cancel.store(stop.is_some_and(|at| p["iterations"].as_u64() >= Some(at)), Ordering::Relaxed);
+        })), ..control }
+    };
+    let started = Instant::now();
+    let out = call_with("postflop_solve_multiway", &three_way(1_000_000), watch(Some(1))).unwrap().json;
+    assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+    assert_eq!(out["cancelled"], true);
+    let done = out["iterations"].as_u64().unwrap();
+    assert!((1..1_000_000).contains(&done) && out["players"][0]["ev"].is_number(), "{done}");
+    let reports = std::mem::take(&mut *told.lock().unwrap());
+    assert_eq!((&reports[0]["phase"], &reports[0]["building"]), (&json!("tree"), &json!(true)));
+    let last = reports.last().unwrap();
+    assert_eq!((&last["iterations"], &last["total"], &last["done"], &last["cancelled"]), (&json!(done), &json!(1_000_000), &json!(true), &json!(true)));
+    assert!(last["fraction"].is_number() && last["exploitability_pct"].is_number() && last["status"].as_str().unwrap().contains("Iteration"), "{last}");
+
+    let of = |out: Value| json!([out["players"], out["nodes"], out["iterations"], out["cancelled"]]);
+    let watched = of(call_with("postflop_solve_multiway", &three_way(60), watch(None)).unwrap().json);
+    assert_eq!(watched, of(theta_api::call("postflop_solve_multiway", &three_way(60)).unwrap().json));
+    assert_eq!(watched[3], Value::Null);
+    // Before its first iteration there is nothing to keep.
+    let none = call_with("postflop_solve_multiway", &three_way(60), watch(Some(0)));
+    assert_eq!(none.map(|o| o.json).unwrap_err(), STOPPED);
+}
+
+/// My Hands stops between two decisions, with the hands it has: it solved and explained every hand that was left after the cancel.
+#[test]
+fn my_hands_stops_with_what_it_has() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/my_hands.txt")).unwrap();
+    let (out, _) = run("my_hands", &json!({"text": text}), Some("postflop"));
+    let out = out.unwrap();
+    assert_eq!(out["cancelled"], true);
+    assert!(out["replays"].as_array().unwrap().len() < 3 && out["notes"].to_string().contains("stopped: "), "{}", out["notes"]);
+}
+
+/// The models of trust the read are measured against an equilibrium that is solved first: a stop ends that solve too.
+#[test]
+fn the_solve_before_the_models_can_be_stopped() {
+    let hand = json!({
+        "stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 1_000_000, "threads": 2,
+        "tree": {"type": "push_fold"}, "models": {"seats": {"BB": "station"}, "hero": "SB"},
+    });
+    let control = Control::default();
+    let cancel = control.cancel.clone();
+    let control = Control {
+        progress: Some(Arc::new(move |p: &Value| {
+            if p["phase"] == "equilibrium" {
+                set_soon(&cancel);
+            }
+        })),
+        ..control
+    };
+    let out = call_with("preflop_trust", &json!({"hand": hand, "sweep": true}), control);
+    assert_eq!(out.map(|o| o.json).unwrap_err(), STOPPED);
+}
+
+/// A report that is stopped while its second flop is still being built is the report of the first.
+#[test]
+fn a_stopped_report_keeps_the_flops_it_has() {
+    let args = json!({
+        "spot": {"pot": 10, "stack": 20, "ante": 0, "oop_range": "AA,KK,QJs", "ip_range": "QQ,JJ,AK", "max_iterations": 20, "bets": {"flop": {"bet": "50"}}},
+        "flops": ["Ks7d2c", "9s8s7s", "AsKd3c"], "refresh": true, "device": "cpu",
+    });
+    let control = Control::default();
+    let cancel = control.cancel.clone();
+    let control = Control {
+        progress: Some(Arc::new(move |p: &Value| {
+            if p["status"].as_str().is_some_and(|s| s.starts_with("flop 2/3")) {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        })),
+        ..control
+    };
+    let out = call_with("postflop_report", &args, control).unwrap().json;
+    assert_eq!((&out["cancelled"], out["flops"].as_array().map(Vec::len)), (&json!(true), Some(1)), "{out}");
+}
+
+/// One iteration of a wide flop is long: a stop in the first one does not wait for its end.
+#[test]
+fn the_first_iteration_of_three_players_can_be_given_up() {
+    for soon in [true, false] {
+        give_up_a_wide_flop(soon);
+    }
+}
+
+/// `soon`: a little into the iteration; else before it begins.
+fn give_up_a_wide_flop(soon: bool) {
+    let wide = "55+,A8s+,KTs+,QJs,AJo+";
+    let flop = json!({
+        "board": "Ks7d2c", "pot": 60, "ante": 0, "iterations": 1000, "bets": {"bet": [50], "raise": [], "allin": true},
+        "players": [{"name": "SB", "stack": 400, "range": wide}, {"name": "BB", "stack": 400, "range": wide}, {"name": "BTN", "stack": 400, "range": wide}],
+    });
+    let control = Control::default();
+    let (cancel, asked) = (control.cancel.clone(), Arc::new(Mutex::new(None)));
+    let at = asked.clone();
+    let control = Control {
+        progress: Some(Arc::new(move |p: &Value| {
+            if p["iterations"] == 0 && at.lock().unwrap().is_none() && p["building"] != true {
+                *at.lock().unwrap() = Some(Instant::now());
+                if soon { set_soon(&cancel) } else { cancel.store(true, Ordering::Relaxed) }
+            }
+        })),
+        ..control
+    };
+    let out = call_with("postflop_solve_multiway", &flop, control);
+    assert_eq!(out.map(|o| o.json).unwrap_err(), STOPPED);
+    let took = asked.lock().unwrap().expect("the solve said that it begins").elapsed();
+    assert!(took.as_secs() < 20, "{took:?}");
 }

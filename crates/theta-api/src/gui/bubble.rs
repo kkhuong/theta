@@ -120,7 +120,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         value["stacks_bb"] = json!(stacks_bb);
     }
     if let Some(file) = &file {
-        std::fs::write(file, &text).map_err(|e| format!("{file}: {e}"))?;
+        theta_runtime::files::write_over(file.as_ref(), &text).map_err(|e| format!("{file}: {e}"))?;
         value["file"] = json!(file);
     }
     Ok(Output { json: value, text })

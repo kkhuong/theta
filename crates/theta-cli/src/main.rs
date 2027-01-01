@@ -30,6 +30,9 @@ struct Cli {
     /// defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file.
     #[arg(long, global = true)]
     no_tune: bool,
+    /// Replace the files the command writes where there are some; without it an export asks first.
+    #[arg(long, global = true)]
+    replace: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -2339,6 +2342,9 @@ fn main() {
     let cli = Cli::parse();
     if cli.no_tune {
         theta_api::tune::set_auto(false);
+    }
+    if cli.replace {
+        theta_api::replace_files();
     }
     match run(&cli) {
         Ok(out) => {

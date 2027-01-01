@@ -66,9 +66,9 @@ fn an_answer_says_why_its_solve_stopped() {
     assert_eq!(says(json!({"accuracy": 1e9, "time_limit": hour}), quiet), (some("target"), 10, true, false));
     assert_eq!(says(json!({"accuracy": 0, "max_iterations": 25, "time_limit": hour}), quiet), (some("iterations"), 25, false, false));
     assert_eq!(says(json!({"accuracy": 0, "max_iterations": 0, "time_limit": hour}), quiet), (some("iterations"), 0, false, false));
-    assert_eq!(says(json!({"accuracy": 0, "time_limit": 1e-6}), quiet), (some("time"), 10, false, false), "one stretch is always done");
+    assert_eq!(says(json!({"accuracy": 0, "time_limit": 1e-6}), quiet), (some("time"), 1, false, false), "one iteration is always done");
     // Both at once: the check the clock forces meets the target.
-    assert_eq!(says(json!({"accuracy": 1e9, "time_limit": 1e-6}), quiet), (some("target"), 10, true, false));
+    assert_eq!(says(json!({"accuracy": 1e9, "time_limit": 1e-6}), quiet), (some("target"), 1, true, false));
     let cancel_at_20: fn(&Value, &AtomicBool) = |m, c| if m["iterations"].as_u64() == Some(20) { c.store(true, Ordering::Relaxed) };
     assert_eq!(says(json!({"accuracy": 0, "time_limit": hour}), cancel_at_20), (some("cancelled"), 20, false, true));
     // Settled: early, under its floor; and not yet, with the target met at every check: the limit stops it.

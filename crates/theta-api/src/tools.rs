@@ -199,7 +199,7 @@ fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<PioExport, String> {
 
 fn write_out(output: &Option<String>, made: &PioExport) -> Result<(), String> {
     if let Some(path) = output {
-        std::fs::write(path, &made.text).map_err(|e| format!("{path}: {e}"))?;
+        theta_runtime::files::write_over(path.as_ref(), &made.text).map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(())
 }

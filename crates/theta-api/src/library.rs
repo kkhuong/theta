@@ -7,6 +7,7 @@ use theta_preflop::hands;
 use theta_preflop::nash::{EquityModel, NodeKind, Solver};
 use theta_preflop::range;
 use theta_library::export::{self, RangeEv};
+use theta_library::own_file;
 use theta_library::ranges::{self, SavedRange};
 use theta_library::structure::{self, BountyType, StructureEditor, StructureFolder, TournamentStructure};
 use theta_library::units::Unit;
@@ -229,10 +230,7 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
         if let Some(p) = &problem {
             return Err(format!("not saved: {p}"));
         }
-        let path = Path::new(file);
-        let mut lib = structure::read_library(path)?;
-        structure::add_custom_structure(&mut lib, normal)?;
-        structure::write_library(path, &lib)?;
+        own_file::change(Path::new(file), |lib| structure::add_custom_structure(lib, normal).map(|()| (true, ())))?;
         value["saved_to"] = json!(file);
         text.push_str(&format!("\nsaved to {file}"));
     }
@@ -265,16 +263,15 @@ pub struct SavedRangesArgs {
 
 pub fn saved_ranges(a: SavedRangesArgs) -> Result<Output, String> {
     let path = Path::new(&a.file);
-    let mut lib = ranges::read_library(path)?;
-    match (&a.add_name, &a.add_range) {
+    let lib = match (&a.add_name, &a.add_range) {
         (Some(name), Some(text)) => {
             range::parse_range(text, theta_preflop::compat::mode()).ok_or("add_range is not a valid range")?;
-            ranges::add_custom_range(&mut lib, SavedRange { name: Some(name.clone()), range: Some(text.clone()) })?;
-            ranges::write_library(path, &lib)?;
+            let new = SavedRange { name: Some(name.clone()), range: Some(text.clone()) };
+            own_file::change(path, |lib| ranges::add_custom_range(lib, new).map(|()| (true, ())))?.0
         }
-        (None, None) => {}
+        (None, None) => ranges::read_library(path)?,
         _ => return Err("add_name and add_range go together".into()),
-    }
+    };
     let mut list = Vec::new();
     let mut text = String::new();
     for (path, r) in lib.list() {
@@ -426,7 +423,7 @@ pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
     let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
     match &a.file {
         Some(file) => {
-            std::fs::write(file, &content).map_err(|e| format!("{file}: {e}"))?;
+            theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);
         }
         None => out["content"] = json!(content),
@@ -584,7 +581,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     }
     match &a.file {
         Some(file) => {
-            std::fs::write(file, &content).map_err(|e| format!("{file}: {e}"))?;
+            theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);
         }
         None => out["content"] = json!(content),

@@ -10,6 +10,19 @@ impl theta_study::host::Host for Api {
         crate::call(operation, args).map(Into::into)
     }
 
+    fn check(&self, operation: &str, args: &Value) -> Result<(), String> {
+        let args = &crate::cache::without_the_callers_words(&*crate::door::enter(operation, args)?);
+        match operation {
+            "postflop_solve" => theta_study::spots::check(args),
+            "postflop_report" => {
+                let spot = theta_study::postflop::first_spot(args)?;
+                self.check("postflop_solve", &spot).map_err(|e| format!("spot: {e}"))
+            }
+            "nash" => crate::nash::check(args),
+            other => Err(format!("{other} cannot be put off")),
+        }
+    }
+
     fn preflop_line(&self, file: &str, node: &str, action: Option<usize>) -> Result<theta_study::host::PreflopLine, String> {
         crate::bunching::line_steps(file, node, action)
     }

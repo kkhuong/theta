@@ -240,7 +240,7 @@ fn a_list_is_no_object_anywhere() {
     let locked = hand(json!({"locks": [["[]", 0, "22+"]]}));
     for (name, args) in [("nash", locked.clone()), ("tree_preview", json!({"nash": locked}))] {
         let refused = theta_api::call(name, &args).map(|o| o.json).unwrap_err();
-        assert!(refused.contains(r#"arguments: locks[0]: an object with names is needed, not ["[]",0,"22+"]"#), "{name}: {refused}");
+        assert!(refused.contains(r#"locks.0 is no object: an object with names is needed, not ["[]",0,"22+"]"#), "{name}: {refused}");
     }
 }
 
@@ -262,13 +262,13 @@ fn refused_with_a_reason() {
         ("nash", hand(json!({"small_blind": 2})), "larger than big_blind"),
         // Played without an ante.
         ("nash", hand(json!({"ante": 4e-7, "ante_type": "regular"})), "the smallest amount"),
-        ("nash", icm(json!({"type": "knockout", "amount": -5})), "non-negative"),
-        ("nash", icm(json!({"type": "progressive", "bounties": [5, -1, 5]})), "non-negative"),
-        ("nash", hand(json!({"equity": {"model": "satellite", "seats": 1, "seat_value": 10, "extra": [-4], "milestone": {"target": 20}}})), "non-negative"),
+        ("nash", icm(json!({"type": "knockout", "amount": -5})), "must be at least 0"),
+        ("nash", icm(json!({"type": "progressive", "bounties": [5, -1, 5]})), "must be at least 0"),
+        ("nash", hand(json!({"equity": {"model": "satellite", "seats": 1, "seat_value": 10, "extra": [-4], "milestone": {"target": 20}}})), "must be at least 0"),
         ("nash", hand(json!({"equity": {"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 1, "small_blind": 5, "ante": 0}}})), "next_level"),
         // Panics.
         ("bubble_factors", json!({"stacks": [4e-7, 10], "equity": {"model": "icm", "payouts": [1]}}), "the smallest amount"),
-        ("bubble_factors", json!({"stacks": vec![10; 24], "equity": {"model": "icm", "payouts": [1]}}), "two to ten"),
+        ("bubble_factors", json!({"stacks": vec![10; 24], "equity": {"model": "icm", "payouts": [1]}}), "at most 10 entries"),
         (
             "nash",
             json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "postflop": {"type": "basic"}, "abstraction": "strict",

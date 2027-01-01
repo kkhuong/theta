@@ -97,6 +97,11 @@ fn lock_for(id: &str) -> Arc<Mutex<()>> {
     locks().get_or_insert_with(id.to_string(), || (Arc::default(), 0))
 }
 
+/// A call's turn at a session. One that broke down leaves the session as it was stored, so the next call goes on.
+fn turn(lock: &Mutex<()>) -> std::sync::MutexGuard<'_, ()> {
+    lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// The arguments of a call as a struct; what is misspelled or of another kind is refused with its place.
 fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
     theta_runtime::words::arguments(args)
@@ -110,14 +115,16 @@ fn with_session(
 ) -> Result<(Session, bool), String> {
     if let Some(state) = state {
         let mut s: Session = serde_json::from_value(state).map_err(|e| format!("invalid state: {e}"))?;
+        // (As play_new checked them: a caller may hand back another game than it got.)
+        s.settings.check().map_err(|e| format!("invalid state: settings: {e}"))?;
         let l = lock_for(&s.id);
-        let _g = l.lock().unwrap();
+        let _turn = turn(&l);
         f(&mut s)?;
         return Ok((s, true));
     }
     let id = &session.ok_or("invalid arguments: missing field `session` (a session id from play_new; or `state`, the whole session)")?;
     let l = lock_for(id);
-    let _g = l.lock().unwrap();
+    let _turn = turn(&l);
     let mut s = load(id)?;
     f(&mut s)?;
     save(&s)?;

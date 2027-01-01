@@ -71,9 +71,8 @@ pub struct Skipped {
     pub why: String,
 }
 
-/// Sorts out a report's `flops` before the first is solved: one on which the players of `spot` cannot all hold a hand has
-/// no answer and is left out (it ended the report when its turn came, every flop before it solved for nothing, until
-/// 2026-12-24). An error when none is left.
+/// Sorts out a report's `flops` before the first is solved. One on which the players of `spot` cannot all hold a hand has
+/// no answer and is left out; so is one that is there already, which would count twice in every average and be solved twice. An error when none is left.
 pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealable, String> {
     let mut out = Dealable {
         flops: vec![],
@@ -91,8 +90,15 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
     let folded = super::bunching::folded_hands(a.bunching.as_ref())?;
     let n = flops.len();
     let mut refused = None;
+    let suits_alike = e.tree_inputs().1.iter().all(|r| tells_no_suits(&r.0)) && a.bunching.is_none();
     for (flop, weight) in flops {
         let board = theta_postflop::cards::parse_board(&flop)?;
+        let is_it = |other: &(String, f64)| theta_postflop::cards::parse_board(&other.0).is_ok_and(|b| crate::flopsets::same_flop(&b, &board, suits_alike));
+        if let Some((first, _)) = out.flops.iter().find(|f| is_it(f)) {
+            let why = format!("It is the same flop as {first} and counts once.");
+            out.skipped.push(Skipped { flop, weight, why });
+            continue;
+        }
         match e.check_deals_on(&board, &folded) {
             Ok(()) => out.flops.push((flop, weight)),
             Err(why) => {
@@ -115,13 +121,22 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
     }
 }
 
-/// "2 flops left out, no hands can be dealt on them: Kh7d2c, KsKd2c", from a report's `skipped_flops`.
+/// Whether the hands of every class are in a range (1326 weights) equally often, whatever their suits.
+fn tells_no_suits(range: &[f32]) -> bool {
+    let mut of_class = [None; theta_preflop::hands::NUM_CLASSES];
+    range.iter().enumerate().all(|(i, w)| {
+        let (a, b) = theta_postflop::cards::combo_cards(i);
+        *of_class[theta_preflop::hands::class_of_cards(a, b)].get_or_insert(w) == w
+    })
+}
+
+/// "2 flops left out: Kh7d2c, KsKd2c (Kh7d2c: ..)", from a report's `skipped_flops`.
 pub(crate) fn skipped_text(skipped: &[Skipped]) -> Option<String> {
     let names: Vec<&str> = skipped.iter().map(|f| f.flop.as_str()).collect();
     let first = &skipped.first()?.why;
     let (few, more) = names.split_at(names.len().min(12));
     Some(format!(
-        "{} flop{} left out, no hands can be dealt there: {}{} ({}: {first})",
+        "{} flop{} left out: {}{} ({}: {first})",
         names.len(),
         if names.len() == 1 { "" } else { "s" },
         few.join(", "),
