@@ -35,7 +35,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - who acts first after the flop: `theta-preflop/src/betting.rs: postflop_place`
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
 - blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js
-- colours and order of actions, most aggressive first: `js/actions.js: decorate, ACTION_COLORS, inkOn`; in an answer: `theta-study/src/practice.rs: rank`
+- colours and order of actions, most aggressive first: `js/actions.js: decorate, ACTION_COLORS, inkOn`; in an answer: `theta-study/src/practice.rs: rank`; by the words of a report: `theta-study/src/patterns.rs: key_order`
 - what an action of an answer is: `theta-study/src/spots/action.rs: Action, Taken, Node`; in the words of a report ("bets b75"): `theta-study/src/report_summary.rs: short_key, verb`; on the Sims screen: `js/simsmodel.js: postflopLabel, postflopShort`
 - an action's path before the flop as text: `theta-preflop/src/betting.rs: format_path`; a path of a save: `theta-save/src/line.rs`; a typed line after the flop: `theta-postflop/src/line.rs: chips`
 
@@ -59,7 +59,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs
-- how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies`. Also in: exploit.rs
+- how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies, range_frequencies_by_row` (empty: no hand is there, which is not 0 %)
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
 - a decision of a hand before the flop by its path or number: `theta-api/src/nash/branch.rs: find_decision`. Also in: session.rs, plots.rs, nash.rs, montecarlo.rs
 
