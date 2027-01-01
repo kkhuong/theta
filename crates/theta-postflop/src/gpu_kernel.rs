@@ -579,7 +579,7 @@ impl GpuRun {
     /// (`Game::restart_solve`).
     pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         self.usable()?;
-        let done = crate::gpu_need::commands(count).try_for_each(|n| each!(&mut self.inner, s => s.iterate(n)));
+        let done = crate::gpu_need::in_commands(count, |n| each!(&mut self.inner, s => s.iterate(n)));
         self.failed = done.as_ref().err().cloned();
         done
     }

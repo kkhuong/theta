@@ -144,23 +144,23 @@ fn a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve() {
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn a_long_step_is_several_commands() {
-    use crate::gpu_kernel::GpuRun;
+    use crate::gpu_kernel::{GpuRun, Kernel as Ran};
+    use theta_runtime::device::Kernel;
     if steppers().is_empty() {
         return;
     }
-    // On a Mac the breadth-first kernel, and without memory for its rows the subtree kernel.
-    #[cfg(all(feature = "gpu", target_os = "macos"))]
-    let starts = [|g: &mut Game| GpuRun::start_with_budget(g, None, None), |g: &mut Game| GpuRun::start_with_budget(g, Some(0), None)];
-    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
-    let starts = [|g: &mut Game| GpuRun::start(g)];
-    for start in starts {
+    // (Each by name: the routing would give this small river to the subtree kernel.)
+    let metal = [(Kernel::MetalBf, Ran::BreadthFirst), (Kernel::MetalSubtree, Ran::Subtree)];
+    let kernels = if cfg!(all(feature = "gpu", target_os = "macos")) { &metal[..] } else { &[(Kernel::Cubecl, Ran::Cubecl)] };
+    for &(kernel, ran) in kernels {
+        let name = kernel.name();
         let mut g = game(RIVER, Storage::F32);
-        let mut run = start(&mut g).unwrap();
+        let mut run = GpuRun::start_kernel(&mut g, kernel).unwrap();
+        assert_eq!(run.kernel(), ran);
         inject(Some((2, Fault::Error)));
         let done = run.iterate(2 * crate::gpu_need::MOST_IN_A_COMMAND + 1);
-        let kernel = run.kernel().name();
-        assert_eq!(inject(None), None, "{kernel}: no third command");
-        assert!(done.is_err(), "{kernel}: its error is lost");
+        assert_eq!(inject(None), None, "{name}: no third command");
+        assert!(done.is_err(), "{name}: its error is lost");
     }
 }
 

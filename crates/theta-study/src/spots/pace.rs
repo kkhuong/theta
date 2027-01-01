@@ -62,3 +62,22 @@ impl Pace {
         Ok(Pace { spike_guard: Pace::of(&RunLimits::default(), None, last_iterate)?.spike_guard, ..self })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With the default pace the iterations between two checks are one command of a GPU (`gpu_need::MOST_IN_A_COMMAND`) and the spacing theta-postflop
+    /// plans checks by.
+    #[test]
+    fn the_default_pace_is_one_command_between_checks() {
+        for last_iterate in [false, true] {
+            let pace = Pace::of(&RunLimits::default(), None, last_iterate).unwrap();
+            for done in 0..2000 {
+                let next = pace.check_every.after(done);
+                assert!(next <= theta_postflop::gpu_need::MOST_IN_A_COMMAND as u64, "after {done}: {next}");
+                assert_eq!(next, theta_postflop::settle::spacing(done), "after {done}");
+            }
+        }
+    }
+}
