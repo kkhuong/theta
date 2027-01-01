@@ -54,18 +54,30 @@ REPORT=$(mktemp "${TMPDIR:-/tmp}/check_arch.XXXXXX")
 trap 'rm -f "$REPORT"' EXIT
 say() { printf '%s\n' "$*" >> "$REPORT"; }
 
-# What a check says, as items of the report ("note:" lines as they are). One that failed without a word has crashed: that is an item too.
+# Every check that is a program of its own goes through one of these, so that a crash is a fault whatever it printed or did not print.
+# `ran [--but REGEX] COMMAND..`: what it says, as items of the report ("note:" lines as they are; without the lines REGEX matches, its words
+# for "all is well"). One that failed without naming a fault has crashed: that is an item too.
 ran() {
-  local out rc
+  local but='^$' out rc
+  if [ "$1" = --but ]; then but=$2; shift 2; fi
   out=$("$@" 2>&1); rc=$?
+  out=$(printf '%s\n' "$out" | grep -v -e '^$' | grep -vE "$but")
   [ -z "$out" ] || printf '%s\n' "$out" | sed -e '/^note:/s/^/  /' -e t -e 's/^/  [ ] /'
-  if [ "$rc" != 0 ] && ! printf '%s\n' "$out" | grep -qv '^note:'; then echo "  [ ] $* did not run (exit $rc)"; fi
+  if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qv '^note:'; then echo "  [ ] $* did not run (exit $rc)"; fi
 }
-# The same of a self-test that says ": ok" COUNT times.
+# The same of a self-test, which says ": ok" COUNT times and ends well.
 self_test() {
-  local want=$1 out; shift
-  out=$("$@" 2>&1)
-  [ "$(printf '%s\n' "$out" | grep -c ': ok$')" = "$want" ] || printf '%s\n' "$out" | grep -v ': ok$' | sed 's/^/  [ ] /' | grep . || echo "  [ ] $*: not every case was run"
+  local want=$1 out rc; shift
+  out=$("$@" 2>&1); rc=$?
+  if [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c ': ok$')" = "$want" ]; then return; fi
+  printf '%s\n' "$out" | grep -v -e ': ok$' -e '^$' | sed 's/^/  [ ] /' | grep . || echo "  [ ] $*: not every case was run (exit $rc)"
+}
+# The end of such a group: what $TMPL holds goes into the report; N is how many faults it names.
+told() {
+  N=$(grep -c '^  \[ \]' "$TMPL")
+  cat "$TMPL" >> "$REPORT"
+  say "  count: $N"
+  say ""
 }
 
 # Source files of the crates (no tests, examples, benches or build output).
@@ -366,12 +378,8 @@ say ""
 say "== 7 programs: program names that disagree with programs.toml =="
 # programs.toml holds the prefix and every program name; scripts/rename-programs.sh --check compares the generated
 # constants, the [[bin]] names, the desktop config, the CLI golden command lines and the retired names.
-: > "$TMPL"
-scripts/rename-programs.sh --check 2>&1 | grep -vE "^program names agree|^[0-9]+ stale program names" | sed "s/^/  [ ] /" >> "$TMPL"
-N_PROG=$(wc -l < "$TMPL" | tr -d " ")
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_PROG"
-say ""
+ran --but '^program names agree|^[0-9]+ stale program names' scripts/rename-programs.sh --check > "$TMPL"
+told; N_PROG=$N
 
 say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
 # the owner 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
@@ -382,18 +390,21 @@ if [ -z "$PY" ]; then
   N_GATE=1
 else
   GBASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null || echo main)
-  gate_out=$("$PY" scripts/check_unsafe.py check --base "$GBASE" 2>&1)
-  printf '%s\n' "$gate_out" | sed 's/^unsafe gate:/  unsafe gate:/' >> "$REPORT"
-  N_GATE=$(printf '%s\n' "$gate_out" | grep -c '^  \[ \]' || true)
-  if ! printf '%s\n' "$gate_out" | grep -q '^unsafe gate:'; then
-    N_GATE=$((N_GATE + 1))
-  fi
-  kani_out=$("$PY" scripts/kani_plan.py check 2>&1)
-  printf '%s\n' "$kani_out" | sed 's/^kani plan:/  kani plan:/' >> "$REPORT"
-  N_GATE=$((N_GATE + $(printf '%s\n' "$kani_out" | grep -c '^  \[ \]' || true)))
-  if ! printf '%s\n' "$kani_out" | grep -q '^kani plan:'; then
-    N_GATE=$((N_GATE + 1))
-  fi
+  N_GATE=0
+  # These two print a list of their own under a headline. No headline, or a failure that names no fault: it has crashed.
+  gate() {
+    local head=$1 out rc n; shift
+    out=$("$PY" "$@" 2>&1); rc=$?
+    printf '%s\n' "$out" | sed "s/^$head:/  $head:/" >> "$REPORT"
+    n=$(printf '%s\n' "$out" | grep -c '^  \[ \]')
+    if ! printf '%s\n' "$out" | grep -q "^$head:" || { [ "$rc" != 0 ] && [ "$n" = 0 ]; }; then
+      say "  [ ] $* did not run (exit $rc)"
+      n=$((n + 1))
+    fi
+    N_GATE=$((N_GATE + n))
+  }
+  gate "unsafe gate" scripts/check_unsafe.py check --base "$GBASE"
+  gate "kani plan" scripts/kani_plan.py check
 fi
 say "  count: $N_GATE"
 say ""
@@ -413,52 +424,34 @@ say ""
 
 # ---------------------------------------------------------------------------------------------
 say "== 10 windows: what fails only on Windows (scripts/check-windows.sh; results/windows_kinds_2026-12-24) =="
-{ bash scripts/check-windows.sh --self-test | grep -v ': ok$'; bash scripts/check-windows.sh 2> /dev/null
-  [ $? -le 1 ] || echo "scripts/check-windows.sh did not run"; } | sed 's/^/  [ ] /' > "$TMPL"
-N_WIN=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_WIN"
-say ""
+{ self_test 1 bash scripts/check-windows.sh --self-test
+  ran --but '^check-windows: [0-9]+ finding' bash scripts/check-windows.sh; } > "$TMPL"
+told; N_WIN=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 11 setup: a postflop spot set up outside the one setup (scripts/check-setup.sh, scripts/setup_places.txt) =="
-{ bash scripts/check-setup.sh --self-test | grep -v ': ok$'; bash scripts/check-setup.sh; } | sed 's/^/  [ ] /' > "$TMPL"
-N_SETUP=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_SETUP"
-say ""
+{ self_test 1 bash scripts/check-setup.sh --self-test; ran bash scripts/check-setup.sh; } > "$TMPL"
+told; N_SETUP=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 12 desktop: the desktop app's lock file (scripts/check-desktop-lock.sh) =="
-bash scripts/check-desktop-lock.sh | sed 's/^/  [ ] /' > "$TMPL"
-N_LOCK=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_LOCK"
-say ""
+ran bash scripts/check-desktop-lock.sh > "$TMPL"
+told; N_LOCK=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 13 file-words: a .theta file's words looked up by text (scripts/check-file-words.sh, scripts/file_words_places.txt) =="
-{ bash scripts/check-file-words.sh --self-test | grep -v ': ok$'; bash scripts/check-file-words.sh; } | sed 's/^/  [ ] /' > "$TMPL"
-N_WORDS=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_WORDS"
-say ""
+{ self_test 1 bash scripts/check-file-words.sh --self-test; ran bash scripts/check-file-words.sh; } > "$TMPL"
+told; N_WORDS=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
 { self_test 3 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
-N_REPEATS=$(grep -c '^  \[ \]' "$TMPL")
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_REPEATS"
-say ""
+told; N_REPEATS=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 15 copies: no copied code is new, and docs/ONE_PLACE.md is right (scripts/check-copies.mjs, scripts/copies_kept.txt) =="
 { self_test 1 node scripts/check-copies.mjs --self-test; ran node scripts/check-copies.mjs; } > "$TMPL"
-N_COPIES=$(grep -c '^  \[ \]' "$TMPL")
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_COPIES"
-say ""
+told; N_COPIES=$N
 
 TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES))
 say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES)"
