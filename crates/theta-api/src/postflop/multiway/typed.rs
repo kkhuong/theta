@@ -232,11 +232,19 @@ pub(super) fn no_model(name: &str) -> String {
 
 impl Call {
     pub fn read(args: &Value) -> Result<Call, Error> {
-        let players = args["players"].as_array();
-        if let Some(i) = players.and_then(|list| list.iter().position(|p| p.get("bets").is_some())) {
+        /// Words of two players' calls, or of older ones, that say here where their sizes go.
+        #[derive(Deserialize, Default)]
+        #[serde(default)]
+        struct Elsewhere {
+            bets: Option<serde::de::IgnoredAny>,
+            runout_bets: Option<serde::de::IgnoredAny>,
+            players: Vec<Elsewhere>,
+        }
+        let elsewhere = Elsewhere::deserialize(args).unwrap_or_default();
+        if let Some(i) = elsewhere.players.iter().position(|p| p.bets.is_some()) {
             return Err(err!("players[{i}].bets: one player's sizes stand in bets under the player's name, as in \"bets\": {{\"flop\": \"33\", \"BTN\": {{\"flop\": \"33,75\"}}}}"));
         }
-        if args.get("runout_bets").is_some() {
+        if elsewhere.runout_bets.is_some() {
             return Err("runout_bets: sizes by the turn or river card are for two players; with three and more give bets".into());
         }
         let call: Call = theta_runtime::words::arguments(args)?;

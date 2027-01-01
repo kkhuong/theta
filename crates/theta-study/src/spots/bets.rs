@@ -334,12 +334,13 @@ pub fn two_players(seats: Option<&Seats>) -> [String; 2] {
 
 /// [`two_players`] of a spot's arguments.
 pub(crate) fn two_players_of(spot: &Value) -> Result<[String; 2], Error> {
-    let seats: Option<Seats> = spot
-        .get("seats")
-        .filter(|s| !s.is_null())
-        .map(theta_runtime::objects::held)
-        .transpose()?;
-    Ok(two_players(seats.as_ref()))
+    #[derive(serde::Deserialize)]
+    struct Said {
+        #[serde(default)]
+        seats: Option<Seats>,
+    }
+    let said: Said = serde::Deserialize::deserialize(spot)?;
+    Ok(two_players(said.seats.as_ref()))
 }
 
 // ---------------------------------------------------------------- what whole chips do to a size
