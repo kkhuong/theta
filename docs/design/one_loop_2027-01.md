@@ -27,6 +27,19 @@ instead of one. Tried at two players in the update walk: the same bits, the same
 | the bonus on an action, locks, 16-bit and compact rows | by decision | as they are: they know no number of players. Compact and shared rivers say they take two |
 | a round: player 0, then 1 | | every player in turn |
 
+## Phases everywhere, or on the river alone
+
+The session of theta-multiway-walk-0101 proposes the phases (down, all ends of a street together, up) as the only form of the walk. Its branch does so for three players on every street.
+
+- **For it:** no second, node-by-node form beside them. A subtree that is too large hands its children over, each as a walk of its own; `fast.rs` does that on the river already
+  (a river over 256 action rows goes node by node and asks again at each child).
+- **Open for two players:** before the river their ends are few and their decisions are split over threads; phases there are not built and not timed. So the throwaway does the river
+  first with the walk as it is, and tries phases on the turn and flop after that, as a step of its own.
+- **What two players bring along:** in compact storage a river's rows are one shape with each card's numbers, lent to the walk a card at a time; dead-card rivers are left-out cards with
+  nothing to swap; pruning and the predictive methods do not go through the phases today.
+- **Must not get lost:** where an opponent never comes, our own decisions below still learn (`zero_opponent`, and the head of `cfr_node`).
+- **The node-by-node walk stays in the tests** as the reference the phases are compared with, bit for bit, in both solvers' tests. It leaves the program, not the tests.
+
 ## What comes in from theta-multiway-walk-0101
 
 - **A walk stops at our own fold** where that settles what we lose. Two players have it by themselves: there a fold ends the hand. One question in the walk, `settled_for(player)`.
