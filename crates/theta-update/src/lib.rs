@@ -16,6 +16,8 @@ pub mod release;
 mod run;
 pub mod updater;
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 pub use code::{open, seal, Release};
 pub use updater::{fetch_url, local_version, parse_version, Applied, Failed, Fetched, State, Status, Updater};
 
@@ -54,9 +56,9 @@ pub struct Legacy {
 }
 
 impl Config {
-    pub fn parse(text: &str) -> Result<Config, String> {
-        let value: Value = serde_json::from_str(text).map_err(|e| format!("release.json is not JSON: {e}"))?;
-        let member = |name: &str| value[name].as_str().map(str::to_string).ok_or(format!("release.json has no \"{name}\""));
+    pub fn parse(text: &str) -> Result<Config, Error> {
+        let value: Value = serde_json::from_str(text).context("release.json is not JSON")?;
+        let member = |name: &str| value[name].as_str().map(str::to_string).ok_or_else(|| err!("release.json has no \"{name}\""));
         let optional = |name: &str, default: &str| value[name].as_str().unwrap_or(default).to_string();
         Ok(Config {
             version_url: member("versionUrl")?,
@@ -73,7 +75,7 @@ impl Config {
     /// `release.json` of the copy at `root`; the one this program was built with if that
     /// copy has none (a program that was copied away from its repository can still say that
     /// there is a newer version). `THETA_VERSION_URL` replaces the address of the version file.
-    pub fn load(root: Option<&Path>) -> Result<Config, String> {
+    pub fn load(root: Option<&Path>) -> Result<Config, Error> {
         let on_disk = root.and_then(|root| std::fs::read_to_string(root.join("release.json")).ok());
         let mut config = Config::parse(on_disk.as_deref().unwrap_or(include_str!("../../../release.json")))?;
         if let Some(url) = theta_runtime::environment::VERSION_URL.get() {
@@ -129,7 +131,7 @@ pub fn find_root() -> Option<PathBuf> {
 }
 
 /// The updater of this copy of the program ([`find_root`], its `release.json`).
-pub fn updater() -> Result<Updater, String> {
+pub fn updater() -> Result<Updater, Error> {
     let root = find_root();
     let config = Config::load(root.as_deref())?;
     // Without a copy to update, the check still works against a directory that is none.
@@ -152,7 +154,7 @@ mod tests {
         // No key in release.json any more: the old AES key is gone for good.
         assert!(!include_str!("../../../release.json").contains("\"versionKey\""));
         assert_eq!(config.legacy.as_ref().map(|l| l.file.as_str()), Some("theta-version.txt"));
-        assert!(Config::parse("{}").unwrap_err().contains("versionUrl"));
+        assert!(Config::parse("{}").unwrap_err().to_string().contains("versionUrl"));
         assert!(Config::parse("nonsense").is_err());
     }
 

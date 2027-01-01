@@ -147,7 +147,7 @@ impl Contents {
         let mut settings = settings.clone();
         choice::as_written::<CfrVariant>(&mut settings, "/spot/cfr_variant");
         choice::as_written::<Mode>(&mut settings, "/spot/mode");
-        let (mut read, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, meta, "spot").map_err(|e| unread(path, &e))?;
+        let (mut read, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, meta, "spot").map_err(|e| unread(path, &String::from(e)))?;
         let target = &read.kept.target;
         target.aim.check().and_then(|()| target.pace.check()).map_err(|e| unread(path, &format!("settings.target.{e}")))?;
         for (i, l) in read.kept.ladders.iter().enumerate() {

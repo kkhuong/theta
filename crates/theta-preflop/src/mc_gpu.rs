@@ -657,5 +657,5 @@ pub fn decide(
         ..Context::default()
     };
     let refusals = Refusals { gpu: why, split: Some("the CPU+GPU split is not on the Monte Carlo engine (device gpu runs the deals on the GPU)".into()) };
-    theta_runtime::device::decide(requested, class, &refusals, &cx)
+    theta_runtime::device::decide(requested, class, &refusals, &cx).map_err(String::from)
 }

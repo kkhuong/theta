@@ -1,5 +1,7 @@
 //! 2-way: random spots, the engine's options, the checks.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::super::checks::Rng;
 use super::super::game::{RNode, RefGame, Utility};
 use super::super::solve::{
@@ -597,12 +599,12 @@ impl Spec2 {
     }
 
     /// The engine's game (not solved).
-    pub fn game(&self, iso: bool) -> Result<Game, String> {
+    pub fn game(&self, iso: bool) -> Result<Game, Error> {
         self.game_with(iso, crate::dead_rivers::on_cpu())
     }
 
     /// `game` with its dead-card rivers merged or not (`dead`; only a tree reduced by suits merges).
-    fn game_with(&self, iso: bool, dead: bool) -> Result<Game, String> {
+    fn game_with(&self, iso: bool, dead: bool) -> Result<Game, Error> {
         let ranges = [0, 1].map(|p| Range(gen::weights(&self.ranges[p])));
         let opts = BuildOptions {
             compressed: self.storage == Storage::Bits16,
@@ -672,7 +674,7 @@ impl Spec2 {
     }
 
     /// The reference's game, with its own money and bunching.
-    pub fn reference(&self, g: &Game, folded: Option<Rc<Folded>>) -> Result<RefGame, String> {
+    pub fn reference(&self, g: &Game, folded: Option<Rc<Folded>>) -> Result<RefGame, Error> {
         let utility = match &self.money {
             Money::Chips => None,
             Money::Icm {
@@ -774,7 +776,7 @@ impl Spec2 {
                 l.partial.then(|| (0..n).map(|_| rnd.chance(0.5)).collect());
             match g.lock_strategy(path, &row, mask.as_deref()) {
                 Ok(()) => r.tally.count(format!("nodelocks {:?}", l.kind)),
-                Err(e) if e.contains("compression") || e.contains("cannot be nodelocked") || e.contains("compact storage") => {
+                Err(e) if e.to_string().contains("compression") || e.to_string().contains("cannot be nodelocked") || e.to_string().contains("compact storage") => {
                     r.tally.count("nodelocks refused (16-bit or 8-bit rows)")
                 }
                 Err(e) => r.fail("lock", format!("{path}: {e}")),
@@ -1347,7 +1349,7 @@ fn replay(spec: &Spec2, g: &mut Game, paths: &[String], r: &mut Report) {
     }
 }
 
-fn same_bits(a: &mut Game, b: &mut Game, paths: &[String]) -> Result<(), String> {
+fn same_bits(a: &mut Game, b: &mut Game, paths: &[String]) -> Result<(), Error> {
     for g in [&mut *a, &mut *b] {
         g.unshare_rivers();
         g.sync_isomorphic();
@@ -1355,12 +1357,12 @@ fn same_bits(a: &mut Game, b: &mut Game, paths: &[String]) -> Result<(), String>
     for p in paths {
         let (x, y) = (a.strategy_at(p)?.1, b.strategy_at(p)?.1);
         if let Some(i) = (0..x.len()).find(|&i| x[i].to_bits() != y[i].to_bits()) {
-            return Err(format!("{p} entry {i}: {} and {}", x[i], y[i]));
+            return Err(err!("{p} entry {i}: {} and {}", x[i], y[i]));
         }
     }
     let (x, y) = (a.exploitability_fast(), b.exploitability_fast());
     if x.0.to_bits() != y.0.to_bits() {
-        return Err(format!("exploitability {} and {}", x.0, y.0));
+        return Err(err!("exploitability {} and {}", x.0, y.0));
     }
     Ok(())
 }
@@ -1384,8 +1386,8 @@ fn run_inner(spec: &Spec2) -> Report {
     let mut g = match spec.game(spec.iso) {
         Ok(g) => g,
         Err(e) => {
-            let folded = e.contains("no pair of live hands can be dealt") && spec.folded_leave_no_deal();
-            if deal == [true; 3] && !folded && !e.contains("cannot all be dealt") && !e.contains("is empty") {
+            let folded = e.to_string().contains("no pair of live hands can be dealt") && spec.folded_leave_no_deal();
+            if deal == [true; 3] && !folded && !e.to_string().contains("cannot all be dealt") && !e.to_string().contains("is empty") {
                 r.fail("build", e);
             } else {
                 r.tally.count("spots refused (no deal)");

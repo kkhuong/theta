@@ -1346,7 +1346,7 @@ mod tests {
         for what in ["out", "thr", "avg", "answer", "list", "count"] {
             let e = run(Some(what)).unwrap_err();
             assert!(
-                matches!(&e, DeviceError::PastEnd(said) if said.contains(&format!("`{what}`"))),
+                matches!(&e, DeviceError::PastEnd(said) if said.to_string().contains(&format!("`{what}`"))),
                 "{what}: {e}"
             );
         }

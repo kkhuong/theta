@@ -4390,6 +4390,7 @@ dependencies = [
  "theta-api",
  "theta-preflop",
  "theta-runtime",
+ "theta-server",
  "theta-update",
 ]
 

@@ -122,7 +122,7 @@ before the variable. *Read*: once (the first use decides for the process), or ea
 | `THETA_VERSION_URL` | text | release.json's | the address of the version file | each time |
 | `THETA_RELEASE_DIR` | a path | `~/.theta-release` | where a release is put together | each time |
 | `THETA_RESTARTED` | set to anything: on | not set | set by Theta for the program it starts after an update | each time |
-| `THETA_DEBUG` | set to anything: on | not set | an internal error is told with its place in the program | each time |
+| `THETA_DEBUG` | set to anything: on | not set | an internal error is told with its place in the program, and the way of every error (its contexts, places and cause) is printed | each time |
 | `THETA_DESKTOP_ADDR` | text | a free port | set by the desktop app for its restart: the address it had | each time |
 | `THETA_DESKTOP_CONFIG` | a path | `desktop.json` in the app's settings folder | the desktop app's settings | each time |
 | `THETA_DESKTOP_LOG` | set to anything: on | not set | the desktop app prints its requests | each time |

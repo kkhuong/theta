@@ -197,7 +197,9 @@ impl Inputs {
     /// The game. `depth_ruled`: for the words of the tournament alone (whether the call named FGS's depth).
     pub(super) fn build(self, isomorphism: bool, depth_ruled: bool) -> Result<Parsed, String> {
         // (What is wrong with a part is said with its place in the list: a file's reader has nothing else to look by.)
-        let of = |k: &'static str| move |e: String| format!("{k}: {e}");
+        fn of<E: Into<theta_runtime::error::Error>>(k: &'static str) -> impl Fn(E) -> String {
+            move |e| e.into().context(k).into()
+        }
         let t = &self.tree;
         let n = t.stacks.len();
         self.solved_here()?;
@@ -206,7 +208,7 @@ impl Inputs {
         }
         let count = t.parts_of_a_chip;
         let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || self.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
-        let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(format!("an amount of {x} chips")) };
+        let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(theta_runtime::err!("an amount of {x} chips")) };
         let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
         resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()).chain(self.invested.iter().flat_map(|x| x.by_player.iter().chain(&x.folded)).copied()), grain).map_err(of("tree.pot, stacks, chip_unit or caps, or invested"))?;
         // (Who folded counts by each hand's weight alone with three and more.)

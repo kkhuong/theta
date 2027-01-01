@@ -22,6 +22,7 @@
 //! memory available now without swapping ([`crate::sysinfo::available_memory`]), at least RAM / 8. Solves whose predicted size is
 //! above the limit are refused with the estimate in the message ([`check_memory`]).
 
+use crate::error::Error;
 use crate::environment::{MEMORY_MB, THREADS};
 use std::cell::Cell;
 
@@ -159,9 +160,9 @@ pub fn memory_limit(requested_mb: Option<u64>) -> Option<u64> {
 
 /// Refuses a solve that needs `need` bytes when that is above the limit for `requested_mb`.
 /// `what` names the solve in the message.
-pub fn check_memory(what: &str, need: u64, requested_mb: Option<u64>) -> Result<(), String> {
+pub fn check_memory(what: &str, need: u64, requested_mb: Option<u64>) -> Result<(), Error> {
     match memory_limit(requested_mb) {
-        Some(limit) if need > limit => Err(crate::fault::said::memory_preflop(need as f64 / 1e6, limit as f64 / 1e6).text(format!(
+        Some(limit) if need > limit => Err(crate::fault::said::memory_preflop(need as f64 / 1e6, limit as f64 / 1e6).error(format!(
             "{what} needs about {:.0} MB, above the memory limit of {:.0} MB (memory_mb, THETA_MEMORY_MB, or the \
              memory available): raise the limit, or make the tree smaller",
             need as f64 / MB as f64,
@@ -217,7 +218,7 @@ mod tests {
     #[test]
     fn memory_limit_from_argument() {
         assert_eq!(memory_limit(Some(100)), Some(100 * MB));
-        assert!(check_memory("x", 101 * MB, Some(100)).unwrap_err().contains("101 MB"));
+        assert!(check_memory("x", 101 * MB, Some(100)).unwrap_err().to_string().contains("101 MB"));
         assert!(check_memory("x", 99 * MB, Some(100)).is_ok());
     }
 }

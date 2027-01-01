@@ -1,6 +1,7 @@
 //! Side pots of 4 to 9 players against a count made apart from Theta (`data/side_pots.json`, from results/answers_check_2026-12-26/side_pots.mjs: 395 ends, 35 of
 //! them worked out by hand): who is left with what, who is out and by whom, and the rake.
 
+use theta_runtime::error::Error;
 use serde_json::Value;
 use std::sync::Arc;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
@@ -9,7 +10,7 @@ use theta_postflop::multiway::tree::EndKey;
 struct Chips;
 
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64).collect())
     }
     fn chip_ev(&self) -> bool {

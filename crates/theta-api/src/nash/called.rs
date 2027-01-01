@@ -80,6 +80,6 @@ impl Called {
             groups,
             flop_values,
             typed: &self.typed,
-        })
+        }).map_err(String::from)
     }
 }

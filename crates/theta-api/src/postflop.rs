@@ -73,6 +73,7 @@ pub(crate) fn multiway_schema() -> Value {
             "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
             "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
+            "lines": multiway::lines_schema(),
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
             "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},

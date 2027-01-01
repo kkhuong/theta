@@ -64,6 +64,6 @@ fn a_mac_refuses_the_wgsl_route_on_every_path() {
     if mac {
         assert_eq!(theta_postflop::gpu_cubecl::runtimes(), ["metal"]);
         let e = theta_postflop::gpu_cubecl::device().err().unwrap();
-        assert!(e.contains(NO_WGPU_ON_MACOS), "{e}");
+        assert!(e.to_string().contains(NO_WGPU_ON_MACOS), "{e}");
     }
 }

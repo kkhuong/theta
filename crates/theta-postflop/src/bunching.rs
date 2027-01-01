@@ -2,6 +2,7 @@
 //! counting ([`Bunching`]; the model and its two uses, `BunchingMethod`, are described there), and the
 //! terminal sweeps that apply them.
 
+use theta_runtime::error::Error;
 use std::collections::HashMap;
 
 use rayon::prelude::*;
@@ -75,7 +76,7 @@ impl GameBunching {
 
     /// Whether the swaps a tree uses (`sym`, on the starting board `root`) take the weights of every board to those of its twin, bit
     /// for bit: a left-out card's terminals are valued with its twin's board.
-    pub(crate) fn twins_alike(&self, root: &[Card], sym: &[bool; 6], seats: &[crate::twins::Seat<'_>; 2]) -> Result<(), String> {
+    pub(crate) fn twins_alike(&self, root: &[Card], sym: &[bool; 6], seats: &[crate::twins::Seat<'_>; 2]) -> Result<(), Error> {
         let boards: Vec<u64> = self.boards.keys().copied().collect();
         crate::twins::weights(root, sym, &boards, |board, twin, k| {
             let swaps = [0, 1].map(|p| seats[p].swaps[k].as_deref().expect("checked by twins::swaps"));

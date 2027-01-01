@@ -67,7 +67,7 @@ pub struct Output {
     pub text: String,
 }
 
-pub(crate) use theta_runtime::objects::{call as parse, invalid};
+pub(crate) use theta_runtime::objects::call as parse;
 
 #[cfg(test)]
 mod tests {

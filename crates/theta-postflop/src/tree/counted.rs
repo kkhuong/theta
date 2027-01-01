@@ -1,5 +1,6 @@
 //! A tree's amounts, counted ([`Amount`]): made here from [`TreeConfig`], added and compared by the builder, and turned into chips for the nodes.
 
+use theta_runtime::error::Error;
 use super::{Action, TreeConfig};
 use crate::betting_rules::{self, Chips, Limits};
 use theta_runtime::amount::{Amount, Step};
@@ -95,7 +96,7 @@ impl Chips<Amount> for Counted<'_> {
 }
 
 /// The amounts of `cfg` that cannot be counted, in words.
-pub(crate) fn check(cfg: &TreeConfig) -> Result<(), String> {
+pub(crate) fn check(cfg: &TreeConfig) -> Result<(), Error> {
     let caps = &cfg.caps;
     let given = [("pot", Some(cfg.pot)), ("effective stack", Some(cfg.eff_stack)), ("chip_unit", Some(cfg.chip_unit)), ("max_bet", caps.max_bet), ("max_bet_total", caps.max_bet_total),
         ("min_bet", caps.min_bet), ("bet_increment", caps.bet_increment)];

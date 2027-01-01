@@ -28,6 +28,8 @@
 //!
 //! `--threads N` everywhere.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::time::Instant;
 
 use serde_json::{json, Value};
@@ -454,7 +456,7 @@ fn run_gpu(
     target: f64,
     every: u32,
     max: u32,
-) -> Result<(Vec<(u32, f64)>, f64), String> {
+) -> Result<(Vec<(u32, f64)>, f64), Error> {
     let mut checks: Vec<(u32, f64)> = vec![];
     let mut secs = 0.0;
     let mut it = 0;
@@ -494,7 +496,7 @@ fn run_gpu(
                 }
             }
         }
-        other => Err(format!("device {other}: not in this build (cpu, metal with --features gpu, cubecl with --features gpu-cubecl)")),
+        other => Err(err!("device {other}: not in this build (cpu, metal with --features gpu, cubecl with --features gpu-cubecl)")),
     }
 }
 

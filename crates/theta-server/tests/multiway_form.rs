@@ -3,6 +3,7 @@
 //! Advanced setting is taken, and one greyed out changes nothing; at every decision of solved trees the page has the same
 //! player to act and the same pot. Skipped with a notice when node is missing.
 
+use theta_runtime::error::Error;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
@@ -24,7 +25,7 @@ fn cases() -> Option<Value> {
     Some(serde_json::from_str(&out).unwrap())
 }
 
-fn call(args: &Value) -> Result<Value, String> {
+fn call(args: &Value) -> Result<Value, Error> {
     let mut a = args.clone();
     a["cache"] = json!(false);
     a["threads"] = json!(1);
@@ -34,7 +35,7 @@ fn call(args: &Value) -> Result<Value, String> {
 }
 
 /// The players' EVs and gains, and the first decision; the solver's error otherwise.
-fn solve(args: &Value) -> Result<Value, String> {
+fn solve(args: &Value) -> Result<Value, Error> {
     let r = call(args)?;
     Ok(json!([r["players"], r["iterations"], r["nodes"][0]["frequencies"], r["nodes"][0]["classes"]]))
 }
@@ -301,7 +302,7 @@ fn the_form_asks_the_same_pots_again() {
     }
     for (more, says) in [(json!({"folded_invested": [9]}), "and the pot is 21"), (json!({"folded_invested": [1, 1, 1, 1]}), "folded_invested: 4 players"), (json!({"folded_invested": [-1]}), "folded_invested")] {
         let e = call(&river(21.0, &hj(1.0), with(&six, more.clone()))).unwrap_err();
-        assert!(e.contains(says), "{more}: {e}");
+        assert!(e.to_string().contains(says), "{more}: {e}");
     }
 }
 

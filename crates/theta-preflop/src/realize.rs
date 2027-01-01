@@ -749,13 +749,13 @@ pub fn solve_flops_raked(
         // `install` runs the job on a pool thread: the worker is set again there (it is a thread-local).
         let out = run(flops.len(), plan, &never, |k, w| match pool.install(|| theta_runtime::workers::as_worker(w, || solve_flop(&flops[k]))) {
             Ok(s) => Job::Done(s),
-            Err(e) => Job::Failed(e),
+            Err(e) => Job::Failed(e.into()),
         }, |_| {});
         FLOP_DEVICES.with(|c| {
             let [cpu, gpu] = c.get();
             c.set([cpu + out.count(Worker::Cpu), gpu + out.count(Worker::Gpu)]);
         });
-        return out.into_results();
+        return out.into_results().map_err(String::from);
     }
     // The CPU, decided: the solver need not decide again per flop (`workers::current` says the CPU).
     let on_cpu = |f: &(String, f64)| theta_runtime::workers::as_worker(theta_runtime::workers::Worker::Cpu, || solve_flop(f));

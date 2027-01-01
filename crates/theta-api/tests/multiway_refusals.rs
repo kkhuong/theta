@@ -270,3 +270,15 @@ fn a_short_board_is_refused() {
         assert!(opened("/tree/board", "K\u{e9}h").unwrap_err().contains("bad board"), "{op}");
     }
 }
+
+#[test]
+fn a_line_that_is_not_there_is_refused_before_the_solve() {
+    // Far more iterations than the test would wait for.
+    let long = [("iterations", json!(50_000_000)), ("target_exploitability", json!(0)), ("cache", json!(false))];
+    for (line, says) in [("x,x", "no action 'x,x'"), ("x-x-x-x", "past the end")] {
+        let refused = solve(&with(&with(&spot(), &long), &[("lines", json!([line]))])).unwrap_err();
+        assert!(refused.contains(says), "{refused}");
+    }
+    let third = solve(&with(&spot(), &[("lines", json!(["x-x"]))])).unwrap();
+    assert_eq!(third["lines"][0]["player"], "c");
+}

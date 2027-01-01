@@ -4,6 +4,7 @@
 //! player's realization discount (`FLOP_DISCOUNT`, scaled by the stack-to-pot ratio). The
 //! turn and river are solved exactly when they come (`exact.rs`).
 
+use theta_runtime::error::Error;
 use crate::solve;
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
@@ -20,7 +21,7 @@ impl solve::Game for FlopGame {
     fn iterate(&mut self) {
         self.game.iterate();
     }
-    fn check(&self, rule: Rule) -> Result<(f64, Reached), String> {
+    fn check(&self, rule: Rule) -> Result<(f64, Reached), Error> {
         solve::Game::check(&self.game, rule)
     }
     fn first_decisions(&self) -> Vec<Vec<f64>> {
@@ -194,7 +195,7 @@ impl FlopGame {
         alt: &[f32],
         tremble: f32,
         prefix: Vec<crate::tree::Step>,
-    ) -> Result<FlopGame, String> {
+    ) -> Result<FlopGame, Error> {
         let (h0, w0, i0) = hands_of(ranges[0], board);
         let (h1, w1, i1) = hands_of(ranges[1], board);
         if h0.is_empty() || h1.is_empty() {
@@ -251,7 +252,7 @@ impl FlopGame {
         ranges: [&[f32]; 2],
         tree: crate::tree::StreetTree,
         oop_seat: usize,
-    ) -> Result<FlopGame, String> {
+    ) -> Result<FlopGame, Error> {
         let (h0, w0, i0) = hands_of(ranges[0], board);
         let (h1, w1, i1) = hands_of(ranges[1], board);
         if h0.is_empty() || h1.is_empty() {

@@ -11,6 +11,9 @@
 //!
 //! Pure maths on strategy rows (actions x combos); the service locks and solves.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
+
 /// What an action is, for the leaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -47,23 +50,23 @@ impl Leak {
         }
     }
 
-    pub fn parse(s: &str) -> Result<Leak, String> {
+    pub fn parse(s: &str) -> Result<Leak, Error> {
         let k = s.trim().to_ascii_lowercase().replace(['-', '_', ' '], "");
         Ok(match k.as_str() {
             "overfold" | "overfolds" => Leak::Overfold,
             "overcall" | "overcalls" | "underfold" => Leak::Overcall,
             "underbluff" | "underbluffs" => Leak::Underbluff,
             "passive" | "neverraises" | "underraise" | "underbet" => Leak::Passive,
-            _ => return Err(format!("leak \"{s}\": overfold, overcall, underbluff or passive")),
+            _ => return Err(err!("leak \"{s}\": overfold, overcall, underbluff or passive")),
         })
     }
 
     /// The actions the leak takes hands from, and the one it gives them to.
-    pub fn moves(self, kinds: &[Kind]) -> Result<(Vec<usize>, usize), String> {
+    pub fn moves(self, kinds: &[Kind]) -> Result<(Vec<usize>, usize), Error> {
         let of = |k: Kind| -> Vec<usize> { (0..kinds.len()).filter(|&i| kinds[i] == k).collect() };
         let (fold, passive, aggressive) = (of(Kind::Fold), of(Kind::Passive), of(Kind::Aggressive));
-        let need = |v: &[usize], what: &str| -> Result<usize, String> {
-            v.first().copied().ok_or_else(|| format!("{}: this decision has no {what}", self.name()))
+        let need = |v: &[usize], what: &str| -> Result<usize, Error> {
+            v.first().copied().ok_or_else(|| err!("{}: this decision has no {what}", self.name()))
         };
         match self {
             Leak::Overfold => {
@@ -100,13 +103,13 @@ pub struct Step {
 /// in which hands leak (lowest first; a NaN or a combo without weight never moves); `points`: 0..=100 of the range.
 /// Every combo that does not move keeps its row exactly; a combo that moves gives the same share of each `from`
 /// action to `to`; at most one combo moves in part (the last one reached).
-pub fn step(strat: &[Vec<f64>], weight: &[f64], key: &[f64], from: &[usize], to: usize, points: f64) -> Result<Step, String> {
+pub fn step(strat: &[Vec<f64>], weight: &[f64], key: &[f64], from: &[usize], to: usize, points: f64) -> Result<Step, Error> {
     let n = weight.len();
     if strat.iter().any(|r| r.len() != n) || key.len() != n {
         return Err("ladder: rows, weights and keys differ in length".into());
     }
     if !(0.0..=100.0).contains(&points) || !points.is_finite() {
-        return Err(format!("ladder: a step is 0 to 100 points, not {points}"));
+        return Err(err!("ladder: a step is 0 to 100 points, not {points}"));
     }
     if from.contains(&to) || from.iter().chain([&to]).any(|&a| a >= strat.len()) {
         return Err("ladder: bad actions".into());

@@ -127,7 +127,7 @@ fn path_in(args: &Value) -> &str {
 
 /// `postflop_report_save`: parked.
 pub fn save(args: &Value) -> Result<Output, String> {
-    Err(theta_runtime::fault::said::report_refused(path_in(args)))
+    Err(theta_runtime::fault::said::report_refused(path_in(args)).into())
 }
 
 /// `postflop_report_load`: parked.
@@ -139,12 +139,12 @@ pub fn load(args: &Value) -> Result<Output, String> {
 pub fn given(args: &Value) -> Result<(), String> {
     // (Damage in the byte that names the kind makes a report of any other file: who opens it says that it is damaged.)
     let damaged = |p: &str| {
-        let read = std::fs::File::open(p).map_err(|e| e.to_string()).and_then(|mut f| theta_runtime::stored::header::Header::read(&mut f).map(drop));
+        let read = std::fs::File::open(p).map_err(|e| e.to_string()).and_then(|mut f| theta_runtime::stored::header::Header::read(&mut f).map(drop).map_err(String::from));
         read.is_err_and(|e| theta_runtime::fault::of(&e).is_some_and(|f| f.json()["code"] == "file_unreadable"))
     };
     let report = |p: &&str| theta_save::report::file_kind(p) == Some("report") && !damaged(p);
     match ["file", "path", "input"].iter().filter_map(|k| args[*k].as_str()).find(report) {
-        Some(path) => Err(theta_runtime::fault::said::report_refused(path)),
+        Some(path) => Err(theta_runtime::fault::said::report_refused(path).into()),
         None => Ok(()),
     }
 }
@@ -157,7 +157,7 @@ pub mod inside {
 
 fn remarks_of(path: &std::path::Path) -> Result<theta_runtime::stored::header::Remarks, String> {
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    theta_runtime::stored::header::Header::read(&mut f)?.0.remarks(&mut f)
+    theta_runtime::stored::header::Header::read(&mut f)?.0.remarks(&mut f).map_err(String::from)
 }
 
 #[doc(hidden)]
@@ -275,8 +275,8 @@ pub fn kind(args: &Value) -> Result<Output, String> {
     let text = match (&meta, kind) {
         (None, _) => format!("{}: no such file", a.path),
         (Some(_), Some(kind)) => format!("{}: {kind} ({format})", a.path),
-        (Some(_), None) if theta_save::report::file_kind(path) == Some("report") => theta_runtime::fault::said::report_refused(&a.path),
-        (Some(_), None) if json["format"] == "cfr" => theta_runtime::fault::said::cfr_refused(&a.path),
+        (Some(_), None) if theta_save::report::file_kind(path) == Some("report") => theta_runtime::fault::said::report_refused(&a.path).into(),
+        (Some(_), None) if json["format"] == "cfr" => theta_runtime::fault::said::cfr_refused(&a.path).into(),
         (Some(_), None) => format!("{}: not a file theta opens", a.path),
     };
     Ok(Output { json, text })

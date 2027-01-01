@@ -185,7 +185,7 @@ fn caps_of(settings: &Value, grain: Grain) -> Result<theta_preflop::tree::caps::
 /// a hand config).
 pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     match Inputs::among(settings)? {
-        Some(list) => list.hand(),
+        Some(list) => list.hand().map_err(String::from),
         None => hrc_hand(settings),
     }
 }
@@ -233,7 +233,7 @@ pub(crate) fn inputs_of(settings: &Value) -> Result<Inputs, String> {
         groups,
         flop_values,
         typed: &[],
-    })
+    }).map_err(String::from)
 }
 
 /// The actions before a postflop calculation, from HRC's `subtree`.
@@ -267,13 +267,13 @@ pub fn line_of(settings: &Value) -> Result<Option<String>, String> {
         Some(list) => list.line()?,
         None => start_of(&setup, &settings["subtree"])?,
     };
-    theta_save::line::to_file(&setup, &line, &Board { streets: start.boards }).map(Some)
+    theta_save::line::to_file(&setup, &line, &Board { streets: start.boards }).map(Some).map_err(String::from)
 }
 
 /// The card groups a saved hand was solved with; None: the 169 hands on every street. Refused where this Theta has others.
 pub fn card_groups(settings: &Value) -> Result<Option<AbstractionSet>, String> {
     if let Some(list) = Inputs::among(settings)? {
-        return list.groups();
+        return list.groups().map_err(String::from);
     }
     let Some(config) = abstraction_config(settings)? else {
         return match settings.get("subtree").is_some_and(|s| !s.is_null()) {
@@ -513,7 +513,7 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
 /// solved from preflop on.
 pub fn subtree_of(settings: &Value, players: usize) -> Result<Option<Subtree>, String> {
     if let Some(list) = Inputs::among(settings)? {
-        return list.subtree();
+        return list.subtree().map_err(String::from);
     }
     let Some(subtree) = settings.get("subtree").filter(|s| !s.is_null()) else {
         return Ok(None);

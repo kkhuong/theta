@@ -97,7 +97,7 @@ fn amounts_are_counted_or_refused() {
     };
     for (pot, stack, says) in [(1e13, 1.0, "pot: "), (1.0, 1e300, "effective stack: "), (1.0, 1e-9, "a millionth of a chip")] {
         let e = game(pot, stack).err().unwrap();
-        assert!(e.contains(says), "{e}");
+        assert!(e.to_string().contains(says), "{e}");
     }
     let g = game(7.0 / 3.0, 40.0 / 3.0).unwrap();
     let Node::Action(a) = &g.root else { panic!() };

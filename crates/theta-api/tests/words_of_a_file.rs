@@ -38,7 +38,7 @@ fn walk(solve: &str, mut args: Value, open: &str, by: &str, more: &[(&str, &str)
     let passed: Vec<_> = more.iter().chain(EVERY).copied().collect();
     let refused = all_refused(&words, "bad.theta", &passed, &mut |w| {
         std::fs::write(&bad, mangled::meta(&bytes, |m| *m = w.clone())).unwrap();
-        call(open, &opening).map(drop)
+        Ok(call(open, &opening).map(drop)?)
     });
     assert!(refused.is_empty(), "{} of them:\n{}", refused.len(), refused.join("\n"));
 }

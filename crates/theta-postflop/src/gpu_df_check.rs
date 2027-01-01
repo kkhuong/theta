@@ -6,6 +6,7 @@
 //! backend; turning fast math off is not enough), the renormalisation `s - p` of a product `p = a * b` becomes
 //! `s - (exact a * b)` and the product's error term is counted twice. Forming `p` with `fma(a, b, 0)` prevents it.
 
+
 /// Factors whose f32 squares are inexact: 1 + 2^-12 (its square ties) and three ordinary values.
 pub const PRODUCT_INPUTS: [f32; 4] = [1.000_244_1, 1.1, 0.7, 3.333_333_3];
 
@@ -46,7 +47,7 @@ pub fn product_fault(y: f32, r: Products) -> Option<String> {
 
 /// Assert a backend's products on every input (`run`: the backend's results for one factor).
 #[cfg(test)]
-pub(crate) fn check_df_products(run: impl Fn(f32) -> Result<Products, String>) {
+pub(crate) fn check_df_products(run: impl Fn(f32) -> Result<Products, theta_runtime::error::Error>) {
     for y in PRODUCT_INPUTS {
         assert_eq!(product_fault(y, run(y).unwrap()), None);
     }

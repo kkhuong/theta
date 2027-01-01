@@ -2,6 +2,7 @@
 //! name, and so is a number or a word of another kind (seat 1.9, a cap of -1), as two players' are (theta-study's `spots`, whose readers of the equity
 //! model, the rake and the caps these are). Nothing is rounded or passed over.
 
+use theta_runtime::error::Error;
 use super::*;
 use theta_study::spots::blinds::Blinds;
 use serde::{Deserialize, Serialize};
@@ -252,7 +253,7 @@ pub(super) fn no_model(name: &str) -> String {
 }
 
 impl Call {
-    pub fn read(args: &Value) -> Result<Call, String> {
+    pub fn read(args: &Value) -> Result<Call, Error> {
         theta_runtime::words::arguments(args)
     }
 

@@ -7,6 +7,8 @@
 //! - A calculation from a later street on makes its groups for its board and ranges, by rule or from a table. Their checksum is over the group of every
 //!   hand of every player who can still act, on every board that can come.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::inputs::named;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -44,8 +46,9 @@ pub struct Street {
     pub table: Option<String>,
 }
 
-fn other(what: String) -> String {
-    said::file_unreadable("This file").text(format!("{what}: the hand was solved with other card groups than this Theta has, and its strategies would be read for the wrong hands"))
+#[track_caller]
+fn other(what: String) -> Error {
+    said::file_unreadable("This file").error(format!("{what}: the hand was solved with other card groups than this Theta has, and its strategies would be read for the wrong hands"))
 }
 
 impl Groups {
@@ -61,7 +64,7 @@ impl Groups {
     }
 
     /// Of a calculation from a later street on: how each street's groups were made, and `set`, what came of it.
-    pub fn of(streets: &[StreetConfig], set: &AbstractionSet, start: &Subtree, active: &[bool]) -> Result<Groups, String> {
+    pub fn of(streets: &[StreetConfig], set: &AbstractionSet, start: &Subtree, active: &[bool]) -> Result<Groups, Error> {
         let one = |s: usize| {
             let c = &streets[s];
             let id = c.id.clone().unwrap_or_default();
@@ -77,7 +80,7 @@ impl Groups {
     }
 
     /// The groups, or why this Theta has others.
-    pub fn build(&self, start: Option<&Subtree>, active: &[bool]) -> Result<AbstractionSet, String> {
+    pub fn build(&self, start: Option<&Subtree>, active: &[bool]) -> Result<AbstractionSet, Error> {
         let registry = Registry::global();
         let [flop, turn, river] = &self.by_street[..] else { return Err("card_groups: flop, turn and river".into()) };
         let all = [flop, turn, river];
@@ -85,14 +88,14 @@ impl Groups {
             return Err("card_groups: flop, turn and river, in this order".into());
         }
         let table = |s: &Street| {
-            let id = s.table.as_deref().ok_or_else(|| format!("card_groups: a table without its checksum on the {}", s.street))?;
+            let id = s.table.as_deref().ok_or_else(|| err!("card_groups: a table without its checksum on the {}", s.street))?;
             registry.get(id).filter(|d| STREETS[d.street] == s.street).ok_or_else(|| other(format!("no table of the {} with the checksum {id}", s.street)))
         };
         let (Some(start), Some(said)) = (start, &self.checksum) else {
             if start.is_some() || self.checksum.is_some() || all.iter().any(|s| s.made_by != "table") {
                 return Err("card_groups: a whole hand has three tables, a calculation from a later street a checksum".into());
             }
-            return registry.set(table(flop)?, table(turn)?, table(river)?);
+            return Ok(registry.set(table(flop)?, table(turn)?, table(river)?)?);
         };
         let mut streets = vec![StreetConfig { buckets: Some(169), id: None, effective: None }];
         for s in all {
@@ -108,7 +111,7 @@ impl Groups {
                 }
                 CANONICAL => StreetConfig::new(-1, "relaxed"),
                 rule if BY_RULE.contains(&rule) => StreetConfig::new(-1, rule),
-                rule => return Err(format!("card_groups: this Theta does not know {rule:?}")),
+                rule => return Err(err!("card_groups: this Theta does not know {rule:?}")),
             });
         }
         let spec = SubtreeSpec {
@@ -129,7 +132,7 @@ impl Groups {
 
 /// SHA-256 of the groups: for every street from the first on, every board that can come (the later cards in ascending order), every player who can still
 /// act and every hand in order the group's number (i32, little-endian), -1 for a hand the board blocks.
-fn checksum(set: &AbstractionSet, start: &Subtree, active: &[bool]) -> Result<String, String> {
+fn checksum(set: &AbstractionSet, start: &Subtree, active: &[bool]) -> Result<String, Error> {
     let cards = &combos().cards;
     let mut sum = Sha256::new();
     let mut boards = vec![start.boards.clone()];
@@ -139,7 +142,7 @@ fn checksum(set: &AbstractionSet, start: &Subtree, active: &[bool]) -> Result<St
             let Some(groups) = set.combo_buckets(street, b, player)? else { continue };
             groups.iter().zip(cards).for_each(|(&g, c)| bytes.extend(if c & b[street] == 0 { g } else { -1 }.to_le_bytes()));
         }
-        Ok::<_, String>(bytes)
+        Ok::<_, Error>(bytes)
     };
     for street in start.street()..4 {
         // (The boards side by side, the sum over them in order.)

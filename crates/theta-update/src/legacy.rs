@@ -6,13 +6,14 @@
 //! release.json): it was never secret, which is why it is no longer trusted. Nothing in the
 //! program opens this format.
 
+use theta_runtime::error::{Context, Error};
 use crate::code::{base64url, Release};
 use aes_gcm::aead::{AeadInPlace, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use serde_json::Value;
 
 /// The 32 bytes of a key given as 64 hex digits.
-fn key_of(hex: &str) -> Result<[u8; 32], String> {
+fn key_of(hex: &str) -> Result<[u8; 32], Error> {
     let hex = hex.trim();
     let mut key = [0u8; 32];
     let ok = hex.len() == 64
@@ -21,21 +22,21 @@ fn key_of(hex: &str) -> Result<[u8; 32], String> {
     if ok {
         Ok(key)
     } else {
-        Err("The release key must be 32 bytes (64 hex digits).".to_string())
+        Err("The release key must be 32 bytes (64 hex digits).".into())
     }
 }
 
 /// A release, sealed: one line of base64url.
-pub fn seal_legacy(release: &Release, key_hex: &str) -> Result<String, String> {
+pub fn seal_legacy(release: &Release, key_hex: &str) -> Result<String, Error> {
     let key = key_of(key_hex)?;
     let mut iv = [0u8; 12];
-    getrandom::fill(&mut iv).map_err(|e| format!("no random bytes from the system: {e}"))?;
+    getrandom::fill(&mut iv).map_err(Error::from_cause).context("no random bytes from the system")?;
     // The member order of JSON.stringify({version, at, title}).
     let mut body =
         format!("{{\"version\":{},\"at\":{},\"title\":{}}}", release.version, Value::from(release.at.as_str()), Value::from(release.title.as_str()))
             .into_bytes();
-    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| e.to_string())?;
-    let tag = cipher.encrypt_in_place_detached(Nonce::from_slice(&iv), b"", &mut body).map_err(|e| e.to_string())?;
+    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| Error::new(e.to_string()))?;
+    let tag = cipher.encrypt_in_place_detached(Nonce::from_slice(&iv), b"", &mut body).map_err(|e| Error::new(e.to_string()))?;
     let mut raw = Vec::with_capacity(28 + body.len());
     raw.extend_from_slice(&iv);
     raw.extend_from_slice(&tag);
