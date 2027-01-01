@@ -684,11 +684,12 @@ postflop_lock.unlock_all	app	nodelock.js
 postflop_lock.undo	app	exploit.js
 postflop_lock.undo_all	out	Undo goes back one edit at a time, Unlock all clears them
 postflop_lock.fit	app	postflop.js
-postflop_lock.filled	app	postflop.js
+postflop_lock.frequencies	app	postflop.js
+postflop_lock.preview	app	nodelock.js
 postflop_locks	app	nodelock.js#postflop_locks
 postflop_locks.handle	app	nodelock.js
 postflop_locks.combos	out	the chips name the nodelock; its decision shows the hands
-postflop_locks.line	app	postflop.js
+postflop_locks.line	app	nodelock.js
 postflop_incentives	app	incentives.js
 postflop_incentives.handle	app	incentives.js
 postflop_incentives.line	app	incentives.js

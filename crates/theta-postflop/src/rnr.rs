@@ -139,6 +139,9 @@ impl TrustReadout {
     }
 }
 
+/// A row of values per action, one for each hand, and the hands' weights.
+type ValuesOfHands = (Vec<Vec<f64>>, Vec<f64>);
+
 impl Game {
     /// Turn the trust dial on (or move it): `hero` (0 OOP, 1 IP) solves against a villain who
     /// plays his locks (the read) with probability `p` and plays freely otherwise. Keep calling
@@ -333,17 +336,15 @@ impl Game {
         self.best_response_from(self.walk_path(path)?, path, player)
     }
 
-    /// [`Self::node_best_response`]'s values against a range that is filled up where the opponent hardly ever comes this way: each of his actions
-    /// on the way that he takes less than `at_least` of the time (a share), every hand takes more often, by as much as is missing. Below the
-    /// node he plays as he does. None: he takes each of them that often, and nothing is to be filled.
-    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32) -> Result<Option<Vec<Vec<f64>>>, Error> {
-        let mut by_player = [0.0; 2];
-        by_player[1 - player] = at_least;
-        let (there, filled) = self.walk_path_filled(path, by_player)?;
-        filled.then(|| self.best_response_from(there, path, player).map(|(values, _)| values)).transpose()
+    /// [`Self::node_best_response`] against a range that is filled up where the opponent hardly ever makes the bet faced (the last action of
+    /// `path`): made less than `at_least` of the time (a share), every hand makes it more often, by as much as is missing. Below the node he
+    /// plays as he does. None: he makes it that often, or it is nodelocked, and nothing is to be filled.
+    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32) -> Result<Option<ValuesOfHands>, Error> {
+        let (there, filled) = self.walk_path_filled(path, at_least)?;
+        filled.then(|| self.best_response_from(there, path, player)).transpose()
     }
 
-    fn best_response_from(&self, v: super::PathNode<'_>, path: &str, player: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), Error> {
+    fn best_response_from(&self, v: super::PathNode<'_>, path: &str, player: usize) -> Result<ValuesOfHands, Error> {
         let Node::Action(a) = v.node else {
             return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };

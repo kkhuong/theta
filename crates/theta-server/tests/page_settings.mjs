@@ -78,7 +78,7 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 // A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
-const { fillByEv, filledShares, oneTyped, planOf, sharesOf, shownShares, valued } = await load('frequencies.js');
+const { inNodeOrder, oneTyped, planOf, sharesOf, shownShares } = await load('frequencies.js');
 const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
 eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
 eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
@@ -105,41 +105,11 @@ eq('one hand\'s own mix: the numbers', near(shownShares([0.5, 0.25, 0.25], ['20'
 refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
 refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
 
-// The hands of those frequencies: by EV, and the share asked for also where the action has no EV because nobody takes it (after
-// "always check" a bet of 50 % locked 0 %).
-const deco3 = [{ index: 2 }, { index: 1 }, { index: 0 }]; // all-in, bet, check: the node's order is check, bet, all-in
-const got = (hands, shares) => { const f = fillByEv(hands, deco3, shares); const w = hands.reduce((t, x) => t + x.weight, 0); return near([0, 1, 2].map((a) => hands.reduce((t, x) => t + (f[x.hand]?.[a] || 0) * x.weight, 0) / w)); };
-const hand = (h, weight, ...action_ev) => ({ hand: h, weight, action_ev });
-const three = [hand('AhKh', 1, 1, 3, 2), hand('7h7d', 0.5, 2, 1, 0), hand('5h4h', 1, 0, 0.5, 1)];
-eq('filled by EV', got(three, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
-eq('the best hand bets first', near(fillByEv(three, deco3, [0, 0.4, 0.6]).AhKh), [0, 1, 0]);
-const never = three.map((x) => ({ ...x, action_ev: [x.action_ev[0], null, null] }));
-eq('bets nobody makes', got(never, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
-eq('every hand as often', near(fillByEv(never, deco3, [0, 0.5, 0.5])['7h7d']), [0.5, 0.5, 0]);
-eq('one hand without the EV', got([{ ...three[0], action_ev: [1, null, 2] }, three[1], three[2]], [0.1, 0.6, 0.3]), [0.3, 0.6, 0.1]);
-// An action a hand never took is worth its best play afterwards (postflop_exploit), as the server's own nodelock has it: fold 50 % where nobody
-// folds took half of every hand, deuces full and kings alike.
-const always = [['2h2d', 1, 200], ['KhKd', 1, 75], ['3h3d', 0, null]].map(([h, weight, call]) => ({ ...hand(h, weight, null, call), strategy: [0, 1] }));
-let askedFor = 0;
-const worth = await valued(always, async () => { askedFor++; return { hands: [{ hand: '2h2d', values: [0, 200] }, { hand: 'KhKd', values: [0, 75] }] }; });
-eq('the hand that loses least folds', fillByEv(worth, [{ index: 0 }, { index: 1 }], [0.5, 0.5]), { '2h2d': [0, 1], KhKd: [1, 0] });
-eq('asked once, and not where every EV is there', [await valued(three, async () => { askedFor++; }), askedFor], [three, 1]);
-eq('no answer: the hands as they are', await valued(always, async () => { throw new Error('no'); }), always);
+// (Which hands take them is the server's: theta-study by_frequency.rs.)
+eq('the shares in the node\'s order', inNodeOrder([{ index: 1 }, { index: 0 }], [0.3, 0.7]), [0.7, 0.3]);
 
-// The nuts never fold, whatever is typed (the server names them): the others make up for them, as far as they can.
-const facing = [{ index: 0, token: 'f' }, { index: 1, token: 'c' }];
-const river3 = [['8s6s', 9], ['KhKd', 5], ['2h2d', -4]].map(([hand, call]) => ({ hand, weight: 1, action_ev: [0, call] }));
-eq('the fold asked for, from the others', fillByEv(river3, facing, [2 / 3, 1 / 3], { unbeaten: ['8s6s'] }), { '8s6s': [0, 1], KhKd: [1, 0], '2h2d': [1, 0] });
-// They are placed first: with the calls given to a set of kings first, the straight had only the raise left, and 80 % was missed.
-const three80 = [['8s6s', 9, 12], ['KhKd', 5, -9], ['2h2d', -4, -20], ['3h3d', -5, -20], ['4h4d', -6, -20]].map(([hand, call, raise]) => ({ hand, weight: 1, action_ev: [0, call, raise] }));
-eq('a rate within reach is reached', fillByEv(three80, [...facing, { index: 2, token: 'b20' }], [0.8, 0.2, 0], { unbeaten: ['8s6s'] }), { '8s6s': [0, 1, 0], KhKd: [1, 0, 0], '2h2d': [1, 0, 0], '3h3d': [1, 0, 0], '4h4d': [1, 0, 0] });
-eq('all of it asked', near(fillByEv(river3, facing, [1, 0], { unbeaten: ['8s6s'] })['8s6s']), [0, 1]);
-eq('no EV of a fold', near(fillByEv(river3.map((x) => ({ ...x, action_ev: [null, 1] })), facing, [1, 0], { unbeaten: ['8s6s'] })['8s6s']), [0, 1]);
-// A bet the solve hardly ever makes: the EVs of the solve are against the few hands it happened to leave there. The server's worth of the call
-// says who folds, and a raise nobody makes does not keep a hand from it.
-const rareBet = [['QsQh', -3, -40], ['AhTc', 6, 90]].map(([hand, call, raise]) => ({ hand, weight: 1, action_ev: [0, call, raise] }));
-eq('folds go by the call alone', fillByEv(rareBet, [...facing, { index: 2, token: 'b20' }], [0.5, 0.5, 0], { call_value: { QsQh: 20, AhTc: -10 } }), { QsQh: [0, 1, 0], AhTc: [1, 0, 0] });
-eq('the shares in the node\'s order', filledShares([{ index: 1 }, { index: 0 }], [0.3, 0.7]), [0.7, 0.3]);
+const hand = (h, weight, ...action_ev) => ({ hand: h, weight, action_ev });
+const always = [['2h2d', 1, 200], ['KhKd', 1, 75], ['3h3d', 0, null]].map(([h, weight, call]) => ({ ...hand(h, weight, null, call), strategy: [0, 1] }));
 
 // The quiz: an action without an EV was "close", at no loss.
 const { grade, postflopDeal, preflopDeal, worthOf } = await load('trainer.js');

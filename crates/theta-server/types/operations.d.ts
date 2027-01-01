@@ -924,15 +924,16 @@ export interface Arguments {
     all_runouts?: boolean;
     check_every?: number;
     earlier?: "none" | "line" | "player" | "streets";
-    filled?: Array<number>;
     fit?: "ev" | "scale" | "exploit";
     freeze_line?: boolean;
+    frequencies?: Array<number>;
     frequency?: { action: string; frequency: number; };
     handle: string;
     hands?: boolean;
     line?: string;
     max_iterations?: number;
     partial?: boolean;
+    preview?: boolean;
     ranges?: Record<string, string>;
     strategy?: Record<string, Array<number>>;
     undo?: boolean;

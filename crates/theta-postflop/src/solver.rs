@@ -1511,13 +1511,14 @@ impl Game {
     /// is followed through its twin (`PathNode::perm` relabels the hands), so every reader
     /// below answers for every card, as on the full tree, without expanding it.
     pub fn walk_path(&self, path: &str) -> Result<PathNode<'_>, Error> {
-        self.walk_path_filled(path, [0.0; 2]).map(|(there, _)| there)
+        self.walk_path_filled(path, 0.0).map(|(there, _)| there)
     }
 
-    /// [`Self::walk_path`] with each player's rare actions on the way filled up: an action that his range takes less than `at_least` of the time
-    /// (a share, by player) every hand of it takes more often, by as much as is missing. So the ranges are settled also where the solve hardly
-    /// ever goes, and are its own where it does. Also whether anything was missing.
-    pub(crate) fn walk_path_filled(&self, path: &str, at_least: [f32; 2]) -> Result<(PathNode<'_>, bool), Error> {
+    /// [`Self::walk_path`] with the last action filled up where it is hardly ever taken: under `at_least` of the time (a share), every hand
+    /// takes it more often, by as much as is missing. A nodelocked one never is: somebody set it. Also whether anything was missing.
+    pub(crate) fn walk_path_filled(&self, path: &str, at_least: f32) -> Result<(PathNode<'_>, bool), Error> {
+        let tokens = crate::tree::path_tokens(path)?;
+        let last = tokens.len().saturating_sub(1);
         let mut filled = false;
         // `map` takes the path's cards to the tree's, `perm` our hands to the tree's hands there.
         let mut reach = [self.t.weights[0].clone(), self.t.weights[1].clone()];
@@ -1530,7 +1531,7 @@ impl Game {
         let mut perm: Option<[Vec<u32>; 2]> = None;
         let at = |perm: &Option<[Vec<u32>; 2]>, p: usize, h: usize| perm.as_ref().map_or(h, |q| q[p][h] as usize);
         let mut node = &self.root;
-        for tok in crate::tree::path_tokens(path)? {
+        for (step, tok) in tokens.into_iter().enumerate() {
             node = match node {
                 Node::Action(a) => {
                     let i = crate::tree::child_index(node, &tok).ok_or_else(|| crate::tree::missing(node, &tok, path))?;
@@ -1538,13 +1539,8 @@ impl Game {
                     let mut avg = vec![0.0f32; a.actions.len() * n];
                     fast::average_of(a, n, &mut avg);
                     let took = |h: usize| avg[i * n + at(&perm, a.player, h)];
-                    let missing = match at_least[a.player] {
-                        0.0 => 0.0,
-                        share => {
-                            let (all, taken) = reach[a.player].iter().enumerate().fold((0.0f64, 0.0f64), |(all, taken), (h, &r)| (all + r as f64, taken + (r * took(h)) as f64));
-                            (share - (taken / all.max(f64::MIN_POSITIVE)) as f32).max(0.0)
-                        }
-                    };
+                    let fills = at_least > 0.0 && step == last && !crate::locks::is_locked(a);
+                    let missing = if fills { missing_to(at_least, &reach[a.player], took) } else { 0.0 };
                     filled |= missing > 0.0;
                     for (h, r) in reach[a.player].iter_mut().enumerate() {
                         *r *= took(h) + missing;
@@ -2356,6 +2352,14 @@ pub fn showdown_values(
         v[h] = (pot + invested) * win - invested * lose + pot / 2.0 * tie;
     }
     v
+}
+
+/// How much more often (a share of the time) every hand of `reach` has to take an action for the range to take it `at_least` of the time, where
+/// each takes it `took`. 0: it does.
+fn missing_to(at_least: f32, reach: &[f32], took: impl Fn(usize) -> f32) -> f32 {
+    let all: f64 = reach.iter().map(|&r| r as f64).sum();
+    let taking: f64 = reach.iter().enumerate().map(|(h, &r)| r as f64 * took(h) as f64).sum();
+    (at_least - (taking / all.max(f64::MIN_POSITIVE)) as f32).max(0.0)
 }
 
 #[cfg(test)]

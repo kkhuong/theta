@@ -861,13 +861,16 @@ at the node, before and after):
   hands with the highest EV of that action over their best alternative take it first; a hand that never took an
   action is compared by its best play after each, as `postflop_exploit` values them). What is left of a hand goes to its other
   actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
-  **Folds** to a bet the solve makes under 1 % of the time go by the call alone (since 2027-01-01): the hands whose call is worth least over
-  the fold go first, against a range filled up to 1 % (every hand bets more often, by as much as is missing), so the few hands the solve
-  happened to leave there no longer decide who folds (results/lock_folds_2027-01-01: 16 wrong of 45 before, none now). Against any other bet
-  nothing changed. The exploit ladder's overfold and overcall, and the app's *Set frequencies*, go by it too. A **bet or raise** the solve
-  makes under 3 % of the time has no such rule yet: `warnings` says how rarely it is made, and that which hands make it and the EV against it depend on the solve; nodelock its range by hand. A **call** set where
-  the player could also raise still goes by the EVs of the solve: against a bet made under 1 % of the time `warnings` says so; set the
-  fold instead. Three players or more have no frequency nodelock: `locks` of `postflop_solve_multiway` takes the strategies as written.
+  `frequencies`: every action's share at once, in `postflop_node`'s order, adding up to 1. `preview: true` only answers the `strategy` a
+  nodelock would set, per hand (the app's Nodelock panel shows it).
+  **Folds** to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least over the fold go first,
+  against a range filled up to 1 % (every hand bets more often, by as much as is missing), for the few hands the solve happened to leave there
+  say little (results/lock_folds_2027-01-01). Only the bet faced counts, not the play before it; a nodelocked bet is never filled up. With
+  `frequencies` the folds are given out first, and the rest go by the EVs of the solve. The exploit ladder's overfold and overcall go by it too.
+  A **bet or raise** the solve makes under 3 % of the time has no such rule: `warnings` says how rarely it is made, and that which hands make it
+  and the EV against it depend on the solve; nodelock its range by hand. A **call** set where the player could also raise goes by the EVs of the
+  solve: against a bet made under 1 % of the time `warnings` says so; set the fold instead. Three players or more have no frequency nodelock:
+  `locks` of `postflop_solve_multiway` takes the strategies as written.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
@@ -889,8 +892,7 @@ at the node, before and after):
   solves further (a lock change restarts the averages at the next iteration, not before).
 - `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
   frequency there (the lock chips of the GUI), with a `line` also `unbeaten` (the hands that
-  never fold there) and, facing a bet the solve makes under 1 % of the time, `call_value` (per hand what its call is worth over the
-  fold: the order folds go in), `kind` (`all` / `partial`) and `hands_locked`, with `combos: true`
+  never fold there), `kind` (`all` / `partial`) and `hands_locked`, with `combos: true`
   each nodelock's 1326 hands (1 = nodelocked, Pio's `show_locked_combos`); `held` (decisions only kept as solved for
   earlier play), `in_tree` (every nodelocked decision in the tree, whoever set it: postflop_lock, a player model, UPI
   commands), `incentives`, `edits` (how many can be undone), and `trust` when "trust the read" is on.
@@ -2300,8 +2302,7 @@ on to see how the other player adapted.
   Redo of lock edits (`⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`). Lock options: *Solve after locking* (off: lock now, an amber line
   says the strategies are the older solve's until *Re-solve*) and *Freeze earlier decisions* (locks the line to this
   node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change). One
-  frequency typed is `postflop_lock`'s `frequency`; with several (*Least EV loss* only) the page gives the hands out by the
-  same values and sends the whole decision.
+  frequency typed is `postflop_lock`'s `frequency`; with several (*Least EV loss* only) its `frequencies`.
 - **Trust the read** (hand panel, when there are locks): the villain's locks are the read; a slider (5 % steps),
   *Solve at N%*, *Sweep* (100 to 0 %) and a chart of the hero's EV against the read (solid) and in the worst case
   (dashed) by trust; click a point to solve at that level.

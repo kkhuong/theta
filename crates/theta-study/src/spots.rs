@@ -16,6 +16,7 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
+mod by_frequency;
 mod call_value;
 mod rarely_played;
 pub mod as_model;

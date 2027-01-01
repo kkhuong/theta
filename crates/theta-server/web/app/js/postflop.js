@@ -38,7 +38,7 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection, playedModelNote } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
-import { fillByEv, filledShares, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
+import { inNodeOrder, oneTyped, planOf, sharesOf, shownShares } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, stopRule, studyMode } from './settings.js';
 import { heldPct, STOP_RULES } from './stoprule.js';
@@ -1454,9 +1454,7 @@ export function postflopPage() {
     if (!shares) return;
     const plan = planOf(now, fields.typed, fit);
     if (plan.action != null) { await doLock({ frequency: { action: deco[plan.action].token, frequency: plan.share }, fit }); return; }
-    const hands = await valued(node.hands || [], () => run('postflop_exploit', { handle, line: path }));
-    const facts = await run('postflop_locks', { handle, line: path });
-    await doLock({ strategy: fillByEv(hands, deco, plan.shares, facts), filled: filledShares(deco, plan.shares) });
+    await doLock({ frequencies: inNodeOrder(deco, plan.shares) });
   }
 
   async function lockHand(deco, name) {

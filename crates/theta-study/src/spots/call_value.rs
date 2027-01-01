@@ -1,10 +1,13 @@
 //! Who folds to a bet that the solve hardly ever makes, when folds are set to a number: a nodelock to a frequency (`lock`), the exploit ladder
-//! (`ladder`) and the app's "Set frequencies", which reads it from `postflop_locks`.
+//! (`ladder`) and what the app shows of either, which it asks the server for.
 //!
 //! The EVs of the solve say who folds first wherever the bet is made. Where it hardly ever is, the few hands that bet are what the first
 //! iterations left behind, and no range at all: ranked against them, QsQh folded on Jh9h7h5s4s and AhTc called. There the hands go by what
-//! their call is worth, and two things are different:
+//! their call is worth, and this is different:
 //!
+//! - Only the bet faced counts, not what came before it, and not one that is nodelocked: somebody set that. Over two streets, a usual river bet after
+//!   an action hardly ever taken: filling the whole line mended 3 of 31 nodelocks by 1.3 % of the pot at most, moved 5 by up to 3.2 %, and two
+//!   solves agreed no better.
 //! - The betting range is filled up to [`BETS_AT_LEAST`]: every hand bets more often, by as much as is missing. A bet made that often is met by
 //!   the solve's own range, and nothing changes.
 //! - Only the call is looked at. What a raise would be worth is settled only for the hands that raise.
@@ -54,7 +57,7 @@ impl CallValue {
         let (Some(fold), Some(call)) = (place(Kind::Fold), place(Kind::Call)) else {
             return Ok(None);
         };
-        let Some(worth) =
+        let Some((worth, _)) =
             spot.engine
                 .node_best_response_filled(path, player, BETS_AT_LEAST, spot.threads)?
         else {
@@ -71,6 +74,21 @@ impl CallValue {
             actions: actions.len(),
             over_the_fold,
         }))
+    }
+
+    #[cfg(test)]
+    pub(super) fn given(
+        fold: usize,
+        call: usize,
+        actions: usize,
+        over_the_fold: Vec<f64>,
+    ) -> CallValue {
+        CallValue {
+            fold,
+            call,
+            actions,
+            over_the_fold,
+        }
     }
 
     /// None: nothing is known of the hand.

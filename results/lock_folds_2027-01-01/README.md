@@ -24,6 +24,21 @@ The first study's rule let every hand bet 1 % more often against any bet. It cou
 moved by over 1 % of the pot, 13 % at worst** (Qd5d6hKs9s, prizes, a bet made 9 % of the time), because many hands lose the same by a fold and the 1 % put them in another order. The EVs of the solve had taken
 wrong hands only against bets made under 0.1 % of the time, and two solves were apart only under 0.3 %. So the range is filled up to 1 %, by what is missing: 0 of 72 move, and the rare bets are mended as well.
 
+## Over two streets: only the bet faced
+
+48 turns (narrow ranges), folds set on the river, both solves, earlier play kept, the EVs at the decision in % of the pot there. What should be filled up: the bet faced, or every action of the other player
+on the way?
+
+| On the way | Ranked by | Nodelocks | Wrong hands | Worst | Moved over 1 % | Worst |
+|---|---|---|---|---|---|---|
+| an action made under 1 %, then a usual bet | the solve's EVs; the bet faced filled up (the same) | 31 | 3 | 1.3 | 0 | 0.0 |
+| | the whole line filled up | 31 | 0 | 0.2 | 5 | 3.2 |
+| usual play, then a bet made under 1 % | the solve's EVs | 87 | 2 | 2.0 | 0 | 0.0 |
+| | the bet faced, or the whole line (the same) | 87 | 2 | 1.3 | 9 | 5.6 |
+
+Only the bet faced: the whole line gains little (and is judged by a count that fills the whole line up as well), moves nodelocks against usual bets, and does not make two solves agree (over 1 % apart in 23 of 31,
+not 25; so far down a rare line they are apart before any nodelock too). On these narrow ranges the mend itself is small: wrong hands were few already. `raw/two_streets.txt.gz`, `node two_streets.mjs`.
+
 ## Open: the call set to a frequency
 
 Not in the first study. Where the player can also raise, a nodelock of the **call** has the same fault, and is left as it was:
@@ -42,7 +57,7 @@ into calls. What is missing is a settled worth of the raise, as for bets. Until 
 ## How far to trust this
 
 - "Wrong" against a bet made under 0.1 % of the time is counted against the range before the bet, close to what the rule ranks by. The EV column does not depend on that.
-- The 1 % was not tuned here. No flops, rake, bunching or pots of three. A line of several streets is filled up bet by bet, and was not measured.
+- The 1 % was not tuned here. No flops, rake, bunching or pots of three. Over several streets only the lines above.
 
 ## Again
 

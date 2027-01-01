@@ -74,30 +74,61 @@ fn who_folds_to_a_bet_hardly_ever_made_does_not_hang_on_the_solve() {
     );
 }
 
-/// Only against a bet hardly ever made does anything stand in for the EVs of the solve; the fold of one it makes is as it was.
+/// What the call is worth at `line`, for IP. None: the EVs of the solve say who folds.
+fn call_value(handle: &str, line: &str) -> Option<[f64; 2]> {
+    let spot = get(handle).unwrap();
+    let mut spot = spot.lock().unwrap();
+    let path = resolve(&mut spot, line).unwrap().0;
+    let actions = spot.actions(&path).unwrap();
+    let call = call_value::CallValue::at(&spot, &path, 1, &actions).unwrap()?;
+    assert!(
+        !spot.engine.holds_threads(),
+        "an open spot keeps no threads between calls"
+    );
+    Some(["QsQh", "AhTc"].map(|hand| {
+        call.of(spot.hands.iter().position(|h| h == hand).unwrap())
+            .unwrap()
+    }))
+}
+
+/// Only a bet hardly ever made is filled up: not one the solve makes, and not one that somebody nodelocked, however rare.
 #[test]
-fn a_bet_the_solve_makes_keeps_its_own_evs() {
+fn only_a_bet_hardly_ever_made_is_filled_up() {
     let handle = "usual-bet";
     solved(handle, "dcfr");
-    let of = |line: &str| {
-        lock::locks(&json!({"handle": handle, "line": line}))
+    assert_eq!(call_value(handle, "bet 75"), None);
+    let [queens, ten] = call_value(handle, TWICE_THE_POT).unwrap();
+    assert!(queens > ten, "QsQh {queens}, AhTc {ten}");
+    locked(
+        handle,
+        "",
+        json!({"strategy": {"all": [0.5, 0.499, 0.001]}}),
+    );
+    assert_eq!(call_value(handle, TWICE_THE_POT), None);
+    close(&json!({"handle": handle})).unwrap();
+}
+
+/// All the frequencies typed at once: the same hands fold as with the fold alone.
+#[test]
+fn all_frequencies_at_once_fold_the_same_hands() {
+    let handle = "rare-bet-all";
+    solved(handle, "dcfr");
+    let strategy = |more: Value| {
+        let mut args = json!({"handle": handle, "line": TWICE_THE_POT, "preview": true});
+        args.as_object_mut()
             .unwrap()
-            .json["call_value"]
+            .extend(more.as_object().unwrap().clone());
+        lock::lock(&args).unwrap().json["strategy"]
+            .as_object()
+            .unwrap()
             .clone()
     };
-    assert!(
-        of("bet 75").is_null() && of("").is_null(),
-        "{}",
-        of("bet 75")
-    );
-    let call_value = of(TWICE_THE_POT);
-    let worth = |hand: &str| call_value[hand].as_f64().unwrap();
-    assert!(
-        worth("QsQh") > worth("AhTc"),
-        "QsQh {}, AhTc {}",
-        worth("QsQh"),
-        worth("AhTc")
-    );
+    let one = strategy(json!({"frequency": {"action": "fold", "frequency": 0.45}}));
+    let all = strategy(json!({"frequencies": [0.45, 0.5, 0.05]}));
+    for (hand, mix) in &one {
+        let (one, all) = (mix[0].as_f64().unwrap(), all[hand][0].as_f64().unwrap());
+        assert!((one - all).abs() < 1e-6, "{hand} folds {one} and {all}");
+    }
     close(&json!({"handle": handle})).unwrap();
 }
 
@@ -114,10 +145,7 @@ fn a_bet_locked_up_from_nearly_nothing_is_said() {
             json!({"frequency": {"action": TWICE_THE_POT, "frequency": 0.6}}),
             true,
         ),
-        (
-            json!({"strategy": {"all": [0.3, 0.2, 0.5]}, "filled": [0.3, 0.2, 0.5]}),
-            true,
-        ),
+        (json!({"frequencies": [0.3, 0.2, 0.5]}), true),
         (half("bet 75"), false),
         (half("check"), false),
         (json!({"strategy": {"all": [0.3, 0.2, 0.5]}}), false),
