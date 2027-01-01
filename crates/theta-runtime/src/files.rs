@@ -296,14 +296,36 @@ fn linked(path: &Path) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
-/// How a call says that it may write over a file, in the words of a refusal. (A program with another way to say it puts its own here.)
-pub const TO_REPLACE: &str = "give \"overwrite\": true to replace it";
+/// How the person at a program says that it may write over a file: what a refusal tells them to do.
+#[derive(Clone, Copy, PartialEq)]
+pub enum WayToReplace {
+    /// An argument of the call.
+    Argument,
+    /// The command line's flag.
+    Flag,
+}
+
+impl WayToReplace {
+    fn words(self) -> &'static str {
+        match self {
+            WayToReplace::Argument => "\"overwrite\": true",
+            WayToReplace::Flag => "--replace",
+        }
+    }
+}
+
+static WAY_TO_REPLACE: std::sync::OnceLock<WayToReplace> = std::sync::OnceLock::new();
+
+/// Said once, where a program starts; without it refusals name the [`WayToReplace::Argument`].
+pub fn refusals_name(way: WayToReplace) {
+    let _ = WAY_TO_REPLACE.set(way);
+}
 
 /// Refuses to write over a file without a word. (An empty one has nothing to lose, and what is no file, `/dev/stdout`, is none to replace.)
 pub fn ask_before(path: &Path, overwrite: bool) -> Result<(), Error> {
     let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0);
     if there && !overwrite {
-        return Err(crate::fault::said::file_there().error(format!("{} exists already; {TO_REPLACE}", path.display())));
+        return Err(crate::fault::said::file_there().error(format!("{} exists already; give {} to replace it", path.display(), WAY_TO_REPLACE.get().unwrap_or(&WayToReplace::Argument).words())));
     }
     Ok(())
 }

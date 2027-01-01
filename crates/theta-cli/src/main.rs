@@ -2362,6 +2362,7 @@ fn main() {
     if cli.no_tune {
         theta_api::tune::set_auto(false);
     }
+    theta_runtime::files::refusals_name(theta_runtime::files::WayToReplace::Flag);
     if cli.replace {
         theta_api::replace_files();
     }
@@ -2377,11 +2378,10 @@ fn main() {
         }
         Err(e) => {
             e.log();
-            let said = e.to_string().replace(theta_runtime::files::TO_REPLACE, "give --replace to replace it");
             if cli.json {
-                eprintln!("{}", json!({"error": said}));
+                eprintln!("{}", json!({"error": e.to_string()}));
             } else {
-                eprintln!("error: {said}");
+                eprintln!("error: {e}");
             }
             std::process::exit(1);
         }
