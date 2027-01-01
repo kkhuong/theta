@@ -19,7 +19,7 @@ use theta_preflop::betting::{format_path, Action, ActionKind};
 use theta_preflop::tree::preview::{preview, Decision};
 use theta_library::jfmt::{fixed, DecimalFormat};
 use serde::{Deserialize, Serialize};
-use theta_runtime::objects::held;
+use theta_runtime::objects::placed;
 use theta_runtime::warnings::Warning;
 use serde_json::{json, Value};
 
@@ -210,7 +210,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
 }
 
 fn shown(a: PreviewArgs) -> Result<Preview, String> {
-    let mut args: NashArgs = held(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
+    let mut args: NashArgs = placed(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let rounded = super::rounding_warnings(&args);
     let super::called::Called { setup, model, rules, script, .. } = super::called::called(&mut args)?;
     let players = setup.players();
@@ -357,7 +357,7 @@ pub(crate) fn memory_run(args: &Value) -> Result<Output, String> {
     for k in ["save", "estimate_only", "plots", "export", "pio_export", "json_export"] {
         m.remove(k);
     }
-    let Engine { engine } = held(&nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
+    let Engine { engine } = placed(&nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let monte_carlo = matches!(engine, super::EngineArg::MonteCarlo);
     let (tree_bytes, tables_bytes, detail) = if monte_carlo {
         let mut q = nash.clone();

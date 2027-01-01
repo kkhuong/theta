@@ -89,7 +89,7 @@ pub fn without_paths(args: &mut Value) {
 /// `{"gtow": {"file": ..}}` as the weights the file gives.
 pub(crate) fn resolve_range(range: &mut Value) -> Result<(), String> {
     if range.get("gtow").is_some_and(|g| g.get("file").is_some()) {
-        let src: crate::gtow::Source = serde_json::from_value(range["gtow"].clone()).map_err(|e| format!("gtow: {e}"))?;
+        let src: crate::gtow::Source = theta_runtime::objects::held(&range["gtow"]).map_err(|e| format!("gtow: {e}"))?;
         *range = json!({"gtow": {"combos": crate::gtow::weights(&src)?}});
     }
     Ok(())

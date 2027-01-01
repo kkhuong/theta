@@ -488,7 +488,7 @@ fn set_range(e: &mut Engine, who: &str, range: &Value) -> Result<(), String> {
     }
     let weights: Option<Vec<f64>> = match the_one(range) {
         Some(("gtow", v)) => {
-            let src: crate::gtow::Source = serde_json::from_value(v.clone()).map_err(|err| format!("{who} range gtow: {err}"))?;
+            let src: crate::gtow::Source = theta_runtime::objects::held(v).map_err(|err| format!("{who} range gtow: {err}"))?;
             Some(crate::gtow::weights(&src)?)
         }
         Some(("combos", v)) => {

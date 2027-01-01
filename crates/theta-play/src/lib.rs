@@ -100,7 +100,7 @@ fn lock_for(id: &str) -> Arc<Mutex<()>> {
 
 /// The arguments of a call as a struct; what is misspelled or of another kind is refused with its place.
 fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, Error> {
-    theta_runtime::words::part(args).map_err(invalid_arguments)
+    theta_runtime::words::arguments(args)
 }
 
 /// Run `f` on the session named by `session` or given as `state`, and store the result.
@@ -781,8 +781,7 @@ pub fn play_new(args: &Value) -> Result<Output, Error> {
             .map_or(1, |d| d.as_nanos() as u64)
     });
     a.entry(Rule::KEY).or_insert_with(|| json!(Rule::default()));
-    let settings: Settings =
-        serde_json::from_value(Value::Object(a)).map_err(invalid_arguments)?;
+    let settings: Settings = theta_runtime::objects::call(&Value::Object(a))?;
     let mut s = Session::new(settings, seed)?;
     s.deal()?;
     if !stateless {

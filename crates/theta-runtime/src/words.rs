@@ -22,6 +22,11 @@ pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, Error> {
     through_serde(|| held(v)).map_err(|e| said(&place(v, &e.to_string(), &refused), e))
 }
 
+/// The same of an operation's arguments.
+pub fn arguments<T: DeserializeOwned>(args: &Value) -> Result<T, Error> {
+    part(args).map_err(crate::error::invalid_arguments)
+}
+
 /// The same from the body of a request.
 pub fn body<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
     part(&serde_json::from_slice(bytes)?)

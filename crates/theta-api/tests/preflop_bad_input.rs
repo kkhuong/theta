@@ -217,6 +217,11 @@ fn a_list_is_no_object_anywhere() {
         ("nash", hand(fgs(json!([1, 2, 1, 0])))),
         ("nash", hand(json!({"locks": [["[]", 0, "22+"]]}))),
         ("nash", hand(steps(json!({"iterate": [5]})))),
+        ("nash", hand(json!({"tree": ["push_fold"]}))),
+        ("nash", hand(json!({"tree": ["simple", ["2.5bb"]]}))),
+        ("nash", hand(json!({"engine": "monte_carlo", "postflop": ["realization"]}))),
+        ("nash", hand(json!({"plots": [["range_vs_players", 0, 1]]}))),
+        ("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 6, "stack": 7, "ante": 0, "ip_range": "KK", "oop_range": {"gtow": ["x.json"]}})),
         ("nash", hand(json!({"tree": {"type": "general", "seat_sizes": [[0, "2.5bb", null, null]]}}))),
         ("nash", hand(json!({"engine": "monte_carlo", "postflop": {"type": "realization", "caps": [300]}}))),
         ("nash", hand(json!({"engine": "monte_carlo", "postflop": {"type": "realization", "bets": ["33", "75", "75"]}}))),
@@ -228,6 +233,12 @@ fn a_list_is_no_object_anywhere() {
     for (name, args) in cases {
         let refused = theta_api::call(name, &args).map(|o| o.json).unwrap_err();
         assert!(refused.contains("an object with names is needed, not ["), "{name} {args}: {refused}");
+    }
+    // The place too, in a call and in a hand inside one.
+    let locked = hand(json!({"locks": [["[]", 0, "22+"]]}));
+    for (name, args) in [("nash", locked.clone()), ("tree_preview", json!({"nash": locked}))] {
+        let refused = theta_api::call(name, &args).map(|o| o.json).unwrap_err();
+        assert!(refused.contains(r#"arguments: locks[0]: an object with names is needed, not ["[]",0,"22+"]"#), "{name}: {refused}");
     }
 }
 

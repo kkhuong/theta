@@ -514,7 +514,7 @@ pub fn check_view(view: &Value) -> Result<(), Error> {
 /// `iterate` among them are done together or, if one is refused, not at all; with one they are
 /// done in order up to the first that is refused or cancelled.
 pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
-    let steps: Vec<session::Step> = serde::Deserialize::deserialize(steps).map_err(|e| Error::Rejected(format!("invalid arguments: {e}")))?;
+    let steps: Vec<session::Step> = crate::parse(steps).map_err(Error::Rejected)?;
     let (shared, commands) = find(id)?;
     {
         let mut status = shared.status.lock().unwrap();

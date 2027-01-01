@@ -6,7 +6,7 @@
 #   nash/detail.rs (adds to decisions that several readers of files wrote); datagen/export.rs (one list for two and for more players, as form.rs);
 #   models.rs, nash/exact.rs (parts of an answer of nash that are there only for some hands: the trust readout, one node of many, a file's models);
 #   nash/handconfig.rs, caps.rs, leafnet.rs (HRC's own words, and a call being made); nash/live/mc.rs (progress lines of many kinds, most without deals);
-#   lib.rs, postflop.rs, postflop/multiway/typed.rs, tracker.rs (one name asked of a call before its strict reader, for plain words or before any operation is chosen)
+#   lib.rs, postflop.rs, postflop/multiway/typed.rs, filled_in.rs (a range that is text or an object), tracker.rs (one name asked of a call before its strict reader, for plain words or before any operation is chosen)
 # - theta-study: a call that is filled in before its strict reader has it, and has to go on with every other word as it was typed: inputs.rs (files named in it),
 #   models/mod.rs, models/preflop.rs (model names; the note a solver carries as text), equity.rs (the FGS depth), spots/blinds.rs (with refusals that name the
 #   field), spots/bunching.rs, cash.rs, postflop.rs (a report's flop menus). Each fills in another thing at another place: one function for all would be a list
@@ -14,12 +14,12 @@
 #   report_file.rs (reports in files are parked, and what a file says of itself is cleaned whoever wrote it); spots.rs, spots/weight.rs (the settings beside a .cfr, parked)
 # - theta-library: sims/pack.rs, gtow.rs, ranges.rs, structure.rs (other programs' files, which leave names out)
 # - theta-runtime: answers.rs (a list's fields by their places), stored.rs (four kinds of file; saved_files.rs holds every name of a summary), file_notes.rs (a newer
-#   Theta's file too), unsaved.rs, fault.rs (any operation's answer)
+#   Theta's file too), unsaved.rs, fault.rs (any operation's answer); poker.rs (the game's name, asked of a list that this Theta may have no reader for)
 # - theta-save, theta-postflop: the version or the age of a file, before the rest is read
 # - theta-server: mcp.rs (JSON-RPC: a null id is another thing than none); theta-script: functions of the script, no JSON
 # - theta-check: measuring programs, which stop at a name that is not there
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
-theta-api lookup 183
+theta-api lookup 186
 theta-api word 332
 theta-api string-error 528
 theta-cards string-error 14
@@ -49,7 +49,7 @@ theta-postflop word 37
 theta-preflop lookup 11
 theta-preflop string-error 415
 theta-preflop word 12
-theta-runtime lookup 34
+theta-runtime lookup 36
 theta-runtime word 32
 theta-save lookup 18
 theta-save string-error 5
@@ -59,7 +59,7 @@ theta-script string-error 0
 theta-server lookup 9
 theta-server string-error 0
 theta-server word 20
-theta-study lookup 88
+theta-study lookup 91
 theta-study word 197
 theta-study string-error 502
 theta-tracker lookup 1

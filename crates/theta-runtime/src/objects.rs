@@ -2,6 +2,10 @@
 //! `"rake": [0.05, 3]` was a rake and `"river": [33, 75]` a bet of 33 % and a raise of 75 %. Every call's arguments ([`call`], `words::part`) and
 //! every file's words (`words::read`) are held to it all the way down by [`held`]; for a part that serde keeps aside there is
 //! `#[serde(default, deserialize_with = "..")]`.
+//!
+//! Which is for when: an operation's arguments: [`call`], or `words::arguments` where every refusal says its place; arguments inside another call: [`placed`];
+//! a part of a call or an answer: `words::part`; a file's words: `words::read`; an error with words of its own: [`held`]. On a field: [`one`], [`maybe`],
+//! [`list`], [`maybe_list`] for objects, and always where the type has a `tag`.
 
 use crate::error::{invalid_arguments, through_serde};
 use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
@@ -20,15 +24,22 @@ fn needed<E: Error>(v: &Value) -> E {
     E::custom(refusal(v))
 }
 
+const NEEDED: &str = "an object with names is needed";
+
 /// What is said of `v` where an object belongs.
 pub(crate) fn refusal(v: &Value) -> String {
     let text: String = v.to_string().chars().take(60).collect();
-    format!("an object with names is needed, not {text}")
+    format!("{NEEDED}, not {text}")
 }
 
 /// An operation's arguments into their type.
 pub fn call<T: DeserializeOwned>(args: &Value) -> Result<T, crate::error::Error> {
-    through_serde(|| held(args)).map_err(invalid_arguments)
+    placed(args).map_err(invalid_arguments)
+}
+
+/// [`held`], and a refusal for want of an object says where (`locks[0]: ..`).
+pub fn placed<T: DeserializeOwned>(v: &Value) -> Result<T, crate::error::Error> {
+    through_serde(|| held(v)).or_else(|e| if e.to_string().starts_with(NEEDED) { crate::words::part(v) } else { Err(e) })
 }
 
 /// `v` as a `T`, with no list where a struct belongs, however deep. (Not seen in what serde keeps aside before it reads it: below `flatten`, `untagged` and
@@ -46,7 +57,7 @@ impl<'de> IntoDeserializer<'de, serde_json::Error> for Held<'de> {
     }
 }
 
-/// A value as serde_json reads it, its lists and objects with this reader inside.
+/// A value as serde_json reads it, its lists and objects with this reader inside. (But for a map whose names are numbers: refused here, and no argument is one.)
 impl<'de> Deserializer<'de> for Held<'de> {
     type Error = serde_json::Error;
 
@@ -63,6 +74,11 @@ impl<'de> Deserializer<'de> for Held<'de> {
     }
 
     fn deserialize_struct<V: Visitor<'de>>(self, _: &'static str, _: &'static [&'static str], visitor: V) -> Result<V::Value, Self::Error> {
+        if self.0.is_array() { Err(needed(self.0)) } else { self.deserialize_any(visitor) }
+    }
+
+    /// (A struct with `flatten`, an enum's variant with fields, a map.)
+    fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         if self.0.is_array() { Err(needed(self.0)) } else { self.deserialize_any(visitor) }
     }
 
@@ -88,7 +104,7 @@ impl<'de> Deserializer<'de> for Held<'de> {
     }
 
     serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit unit_struct seq tuple tuple_struct map identifier
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit unit_struct seq tuple tuple_struct identifier
     }
 }
 
@@ -144,6 +160,7 @@ mod tests {
         Stop,
         Go(Inner),
         By(f64, f64),
+        Of { a: f64, b: f64 },
     }
 
     /// Everything serde_json reads is read alike and refused in the same words, but for a list where a struct belongs, at any depth.
@@ -153,7 +170,7 @@ mod tests {
         for v in [
             json!({"one": inner}), json!({"one": {"a": 2.5, "b": "x"}, "maybe": null, "many": [inner, inner], "pair": [1, 2], "any": {"x": [1, {"y": 2}]}}),
             json!({"one": {"b": "x"}}), json!({"one": {"a": "1"}}), json!({"one": {"a": 1, "b": 4}}), json!({"one": inner, "pair": [1]}), json!({"one": 3}), json!({"one": inner, "step": "stop"}), json!({"one": inner, "step": {"stop": null}}), json!({"one": inner, "step": {"go": inner}}),
-            json!({"one": inner, "step": {"by": [1, 2]}}), json!({"one": inner, "step": {"go": {"a": "1"}}}), json!({"one": inner, "step": {"no": 1}}), json!({"one": inner, "step": {}}),
+            json!({"one": inner, "step": {"by": [1, 2]}}), json!({"one": inner, "step": {"of": {"a": 1, "b": 2}}}), json!({"one": inner, "step": {"go": {"a": "1"}}}), json!({"one": inner, "step": {"no": 1}}), json!({"one": inner, "step": {}}),
             json!({"one": inner, "step": {"go": inner, "stop": null}}), json!({"one": inner, "step": 3}), json!(null), json!("x"), json!({}),
         ] {
             assert_eq!(held::<Outer>(&v).map_err(|e| e.to_string()), serde_json::from_value::<Outer>(v.clone()).map_err(|e| e.to_string()), "{v}");
@@ -162,5 +179,14 @@ mod tests {
             assert!(serde_json::from_value::<Outer>(v.clone()).is_ok(), "{v}");
             assert!(held::<Outer>(&v).unwrap_err().to_string().starts_with("an object with names is needed, not ["), "{v}");
         }
+    }
+
+    #[test]
+    fn a_list_for_an_enums_fields_is_refused_and_says_where() {
+        let of = |step: Value| json!({"one": {"a": 1}, "step": step});
+        assert_eq!(placed::<Outer>(&of(json!({"of": [1, 2]}))).unwrap_err().to_string(), "step.of: an object with names is needed, not [1,2]");
+        assert_eq!(call::<Outer>(&json!({"one": {"a": 1}, "many": [{"a": 1}, [1, null]]})).unwrap_err().to_string(), "invalid arguments: many[1]: an object with names is needed, not [1,null]");
+        // Every other refusal is serde's own.
+        assert_eq!(call::<Outer>(&json!({"one": {"b": "x"}})).unwrap_err().to_string(), "invalid arguments: missing field `a`");
     }
 }
