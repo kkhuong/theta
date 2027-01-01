@@ -573,11 +573,16 @@ export function createSpotForm({ onChange = () => {} } = {}) {
 
   /** The whole nash arguments of a form, engine included (for the Preview and the memory line). */
   const fullArgs = (which = kind) => argumentsOf(places, () => fullArgsOf(which));
+  /** The cash form as it is at the press, with the arguments it makes. */
+  async function cashNow() {
+    const form = structuredClone(cForm);
+    caps ??= await capSettings().catch(() => ({}));
+    return { form, args: await cashArgsOf(form, caps || {}) };
+  }
   async function fullArgsOf(which) {
     if (which === 'cash') {
-      caps ??= await capSettings().catch(() => ({}));
-      const args = await cashArgsOf(cForm, caps || {});
-      return cForm.engine === 'full' ? { ...args, engine: 'monte_carlo' } : args;
+      const { form, args } = await cashNow();
+      return form.engine === 'full' ? { ...args, engine: 'monte_carlo' } : args;
     }
     const sp = await spotOf(tForm);
     return sp.engine === 'monte_carlo' ? { ...sp.args, engine: 'monte_carlo' } : { ...sp.args, engine: 'enumerated' };
@@ -589,14 +594,13 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   async function spotNow() {
     let s;
     if (kind === 'cash') {
-      caps ??= await capSettings().catch(() => ({}));
-      const args = await cashArgsOf(cForm, caps || {});
-      const mc = cForm.engine === 'full';
+      const { form, args } = await cashNow();
+      const mc = form.engine === 'full';
       s = {
-        kind: 'cash', name: cForm.name || 'Cash game', form: structuredClone(cForm), args,
-        engine: mc ? 'monte_carlo' : 'enumerated', iterations: mc ? Number(cForm.samples) || SOLVER.deals : Number(cForm.iterations) || APP.cashIterations,
-        targetCi: mc && Number(cForm.targetCi) > 0 ? Number(cForm.targetCi) : null,
-        seats: seatLabels(cForm.players), bb: Number(cForm.bb), increment: cForm.increment, model: 'chip',
+        kind: 'cash', name: form.name || 'Cash game', form, args,
+        engine: mc ? 'monte_carlo' : 'enumerated', iterations: mc ? Number(form.samples) || SOLVER.deals : Number(form.iterations) || APP.cashIterations,
+        targetCi: mc && Number(form.targetCi) > 0 ? Number(form.targetCi) : null,
+        seats: seatLabels(form.players), bb: Number(form.bb), increment: form.increment, model: 'chip',
       };
     } else if (kind === 'quick') {
       s = await quickSpot(qForm);

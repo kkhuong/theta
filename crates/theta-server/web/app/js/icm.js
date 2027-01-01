@@ -138,21 +138,27 @@ export function icmTool() {
     toast('The tournament spot of the Preflop page');
   }
 
+  /** What is asked: the stacks in chips, the payouts, and of a satellite the value of a seat. */
+  function asked() {
+    const table = f.stacks.map(postChips);
+    if (table.some((s) => !(s > 0))) throw new Error('Every seat needs a stack above 0.');
+    const others = othersIn(f.others, 'Other players').map(postChips);
+    const all = [...table, ...others];
+    const prizes = prizesOf(f);
+    if (!prizes.length) throw new Error('Enter the payouts.');
+    const satellite = f.mode === 'satellite';
+    const paid = satellite ? Math.round(Number(f.seats) || 0) : prizes.length;
+    const payouts = prizes.slice(0, all.length);
+    if (nothingAtStake(payouts, all.length)) throw new Error(`${all.length} players and ${paid} ${satellite ? 'seats' : 'prizes'}: everyone is paid the same, nothing is at stake.`);
+    if (all.length > 20) throw new Error('The ICM calculator takes at most 20 stacks in all. For a bigger field, enter the table and a few typical stacks for the rest.');
+    const equity = others.length ? { model: 'mtt_icm', payouts, other_stacks: others } : { model: 'icm', payouts: payouts.slice(0, table.length) };
+    return { table, others, all, paid, payouts, equity, satellite, seatValue: satellite ? seatValueOf({ model: 'satellite', seat_value: Number(f.seatValue) || 1, extra: prizes.slice(paid) }) : null };
+  }
   async function calculate() {
     errEl.hidden = true;
     calcBtn.disabled = true;
     try {
-      const table = argumentsOf(calcBtn, () => f.stacks.map(postChips));
-      if (table.some((s) => !(s > 0))) throw new Error('Every seat needs a stack above 0.');
-      const others = othersIn(f.others, 'Other players').map(postChips);
-      const all = [...table, ...others];
-      const prizes = prizesOf(f);
-      if (!prizes.length) throw new Error('Enter the payouts.');
-      const paid = f.mode === 'satellite' ? Math.round(Number(f.seats) || 0) : prizes.length;
-      const payouts = prizes.slice(0, all.length);
-      if (nothingAtStake(payouts, all.length)) throw new Error(`${all.length} players and ${paid} ${f.mode === 'satellite' ? 'seats' : 'prizes'}: everyone is paid the same, nothing is at stake.`);
-      if (all.length > 20) throw new Error('The ICM calculator takes at most 20 stacks in all. For a bigger field, enter the table and a few typical stacks for the rest.');
-      const equity = others.length ? { model: 'mtt_icm', payouts, other_stacks: others } : { model: 'icm', payouts: payouts.slice(0, table.length) };
+      const { table, others, all, paid, payouts, equity, satellite, seatValue } = argumentsOf(calcBtn, asked);
       clear(out, h('p', { class: 'small muted' }, 'Calculating…'));
       const [icm, bf, rp] = await Promise.all([
         run('icm', { stacks: all, payouts }),
@@ -164,11 +170,10 @@ export function icmTool() {
       const busts = await bustsOf(payouts);
       // The chance of a seat: the equity over the seat value, or with cash behind the seats the equity of the seats alone.
       let chance = null;
-      if (f.mode === 'satellite') {
-        const value = seatValueOf({ model: 'satellite', seat_value: Number(f.seatValue) || 1, extra: prizes.slice(paid) });
-        const over = (x) => x && x.map((v) => v / value);
+      if (satellite) {
+        const over = (x) => x && x.map((v) => v / seatValue);
         const seats = Array(paid).fill(1);
-        chance = value ? { now: over(icm.equities), busts: busts.map(over) } : { now: (await run('icm', { stacks: all, payouts: seats })).equities, busts: await bustsOf(seats) };
+        chance = seatValue ? { now: over(icm.equities), busts: busts.map(over) } : { now: (await run('icm', { stacks: all, payouts: seats })).equities, busts: await bustsOf(seats) };
       }
       drawResults({ table, others, payouts, all, icm: icm.equities, bf, rp, busts, chance });
     } catch (e) {

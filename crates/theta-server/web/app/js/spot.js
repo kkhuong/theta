@@ -307,11 +307,12 @@ export async function argsOf(form) {
 }
 
 /** The spot the solver takes from a form. */
-export async function spotOf(form, kind = 'tournament') {
+export async function spotOf(edited, kind = 'tournament') {
+  const form = structuredClone(edited); // (As it is at the press: who edits it while the server is asked edits the next one.)
   const args = await argsOf(form);
   const n = form.players;
   return {
-    kind, name: form.name || PRESETS[form.preset]?.title || 'Tournament spot', form: structuredClone(form), args,
+    kind, name: form.name || PRESETS[form.preset]?.title || 'Tournament spot', form, args,
     engine: engineOf(form),
     iterations: engineOf(form) === 'monte_carlo' ? Math.round(form.samples) || SOLVER.deals : Math.round(form.iterations) || SOLVER.iterations,
     targetCi: engineOf(form) === 'monte_carlo' && Number(form.targetCi) > 0 ? Number(form.targetCi) : null,

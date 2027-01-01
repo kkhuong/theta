@@ -51,13 +51,14 @@ export async function refreshLadder(form) {
   return r;
 }
 
-export async function quickSpot(form) {
+export async function quickSpot(edited) {
+  const form = structuredClone(edited); // (As it is at the press: who edits it while the server is asked edits the next one.)
   // (The ladder is read a moment after it is typed: what it says now is what is solved, or why it is not read.)
   await refreshLadder(form);
   const args = await requestOf(form, generate);
   const left = Math.round(Number(form.left));
   return {
-    kind: 'tournament', quick: true, name: form.name || `MTT, ${left} left`, form: structuredClone(form), args,
+    kind: 'tournament', quick: true, name: form.name || `MTT, ${left} left`, form, args,
     engine: 'enumerated', iterations: SOLVER.iterations, targetCi: null, seats: seatLabels(form.players), bb: args.big_blind,
     prizePool: args.equity.payouts.reduce((a, b) => a + b, 0), straddle: null, model: 'icm',
   };

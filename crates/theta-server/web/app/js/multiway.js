@@ -165,10 +165,14 @@ export function multiwayPage() {
   // ---------- size and time before the solve ----------
   let timer = null;
   let size = null;
+  let sizeAsked = 0; // the newest question: an older one that is answered later says nothing
   function estimate() {
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      try { size = await sizeOf(request()); } catch { size = null; }
+      const mine = ++sizeAsked;
+      const answer = await (async () => sizeOf(request()))().catch(() => null);
+      if (mine !== sizeAsked) return;
+      size = answer;
       sizeEl.textContent = size ? sizeText(size) : '';
       sizeEl.className = `small ${size && !size.fits_in_memory ? 'err' : 'muted'}`;
     }, 500);
