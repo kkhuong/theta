@@ -22,6 +22,7 @@ pub mod showdown;
 pub mod spot;
 pub mod strategy;
 pub mod table;
+mod table_file;
 pub mod tree;
 
 pub use error::SolveError;

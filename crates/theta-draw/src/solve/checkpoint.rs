@@ -14,9 +14,9 @@ const MAGIC: &[u8; 8] = b"THBDGT01";
 const MOST_ROWS: usize = 32;
 
 /// Numbers written and read while a running sum is kept of them.
-struct Sums<F> {
-    file: F,
-    sum: u64,
+pub(super) struct Sums<F> {
+    pub file: F,
+    pub sum: u64,
 }
 
 impl<F> Sums<F> {
@@ -26,12 +26,12 @@ impl<F> Sums<F> {
 }
 
 impl<F: Write> Sums<F> {
-    fn put(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+    pub fn put(&mut self, bytes: &[u8]) -> std::io::Result<()> {
         self.add(bytes);
         self.file.write_all(bytes)
     }
 
-    fn put_list(&mut self, v: &[f32]) -> std::io::Result<()> {
+    pub fn put_list(&mut self, v: &[f32]) -> std::io::Result<()> {
         self.put(&(v.len() as u64).to_le_bytes())?;
         let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
         self.put(&bytes)
@@ -39,19 +39,19 @@ impl<F: Write> Sums<F> {
 }
 
 impl<F: Read> Sums<F> {
-    fn take(&mut self, bytes: &mut [u8]) -> Result<(), BlueprintError> {
+    pub fn take(&mut self, bytes: &mut [u8]) -> Result<(), BlueprintError> {
         self.file.read_exact(bytes).map_err(|_| BlueprintError::EndsEarly)?;
         self.add(bytes);
         Ok(())
     }
 
-    fn word(&mut self) -> Result<u64, BlueprintError> {
+    pub fn word(&mut self) -> Result<u64, BlueprintError> {
         let mut b = [0u8; 8];
         self.take(&mut b)?;
         Ok(u64::from_le_bytes(b))
     }
 
-    fn take_list(&mut self, most: usize) -> Result<Vec<f32>, BlueprintError> {
+    pub fn take_list(&mut self, most: usize) -> Result<Vec<f32>, BlueprintError> {
         let n = self.word()? as usize;
         if n > most {
             return Err(BlueprintError::Damaged);

@@ -1,9 +1,9 @@
 """Keeps a badugi training in a private Hugging Face dataset.
 
-    python3 scripts/badugi/upload_training.py FOLDER NAME [--every MINUTES]
+    python3 scripts/badugi/upload_training.py FOLDER NAME [--every MINUTES] [--state-every MINUTES]
 
 Uploads strategy.bin, state.bin and a README of FOLDER to training/NAME. With --every it goes on until FOLDER/done
-exists. The token is read from HF_TOKEN and never printed. A dataset that is not private is refused.
+exists. state.bin can be large and every version is kept, so it may go up less often. The token is read from HF_TOKEN and never printed. A dataset that is not private is refused.
 """
 import argparse
 import os
@@ -31,6 +31,7 @@ def main():
     p.add_argument("folder", type=pathlib.Path)
     p.add_argument("name")
     p.add_argument("--every", type=float)
+    p.add_argument("--state-every", type=float, default=0)
     a = p.parse_args()
     api = HfApi(token=os.environ["HF_TOKEN"])
     if not api.repo_exists(DATASET, repo_type="dataset"):
@@ -38,15 +39,19 @@ def main():
         api.upload_file(path_or_fileobj=CARD.encode(), path_in_repo="README.md", repo_id=DATASET, repo_type="dataset")
     if not api.repo_info(DATASET, repo_type="dataset").private:
         raise SystemExit(f"{DATASET} is not private: nothing is uploaded")
-    sent = 0
+    sent = state_sent = 0
     while True:
         over = a.every is None or (a.folder / "done").exists()
         strategy = a.folder / "strategy.bin"
         if strategy.exists() and strategy.stat().st_mtime > sent:
             # The strategy is written last, so both files are of one moment unless the next save is under way.
             sent = strategy.stat().st_mtime
+            files = ["strategy.bin", "README.md", "log.txt"]
+            if over or sent - state_sent >= 60 * a.state_every:
+                files.append("state.bin")
+                state_sent = sent
             api.upload_folder(folder_path=a.folder, path_in_repo=f"training/{a.name}", repo_id=DATASET, repo_type="dataset",
-                              allow_patterns=["strategy.bin", "state.bin", "README.md", "log.txt"],
+                              allow_patterns=files,
                               commit_message=f"{a.name}: {(a.folder / 'log.txt').read_text().splitlines()[-1]}")
             print(time.strftime("%H:%M"), "uploaded", flush=True)
         if over:

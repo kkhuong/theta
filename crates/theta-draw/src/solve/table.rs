@@ -141,6 +141,33 @@ impl View {
     }
 }
 
+/// Bytes of a [`View`] in a file.
+pub(super) const VIEW_BYTES: usize = 9 + 8 * MAX_PLAYERS;
+
+impl View {
+    pub(super) fn to_bytes(self) -> [u8; VIEW_BYTES] {
+        let mut out = [0u8; VIEW_BYTES];
+        out[..5].copy_from_slice(&[self.left, u8::from(self.draw), self.actor, self.bets, self.bettor]);
+        out[5..9].copy_from_slice(&self.pot.to_le_bytes());
+        for (o, s) in out[9..].as_chunks_mut::<8>().0.iter_mut().zip(self.seats) {
+            if let Seen::In { put, acted, drew, all_in } = s {
+                o[..4].copy_from_slice(&[1, u8::from(acted), drew, u8::from(all_in)]);
+                o[4..].copy_from_slice(&put.to_le_bytes());
+            }
+        }
+        out
+    }
+
+    pub(super) fn from_bytes(b: &[u8; VIEW_BYTES]) -> View {
+        let word = |at: usize| u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+        let seat = |s: usize| {
+            let at = 9 + 8 * s;
+            if b[at] == 0 { Seen::Gone } else { Seen::In { put: word(at + 4), acted: b[at + 1] != 0, drew: b[at + 2], all_in: b[at + 3] != 0 } }
+        };
+        View { left: b[0], draw: b[1] != 0, actor: b[2], bets: b[3], bettor: b[4], pot: word(5), seats: std::array::from_fn(seat) }
+    }
+}
+
 /// The bets a player may choose from.
 fn bets(h: &Hand, spec: &TableSpec) -> Vec<BetAction> {
     let mut b = h.legal_bets();
@@ -163,18 +190,18 @@ fn after(h: &Hand, a: Act) -> Hand {
 
 /// A running estimate and how often it was corrected.
 #[derive(Clone, Default)]
-struct Guess {
-    value: Vec<f32>,
-    seen: u32,
+pub(super) struct Guess {
+    pub value: Vec<f32>,
+    pub seen: u32,
 }
 
 /// What is known of one view.
 #[derive(Clone, Default)]
-struct Row {
-    regrets: Vec<f32>,
-    sums: Vec<f32>,
+pub(super) struct Row {
+    pub(super) regrets: Vec<f32>,
+    pub(super) sums: Vec<f32>,
     /// What being here was lately worth to each seat, in chips won from here on.
-    guess: [Guess; MAX_PLAYERS],
+    pub(super) guess: [Guess; MAX_PLAYERS],
 }
 
 #[derive(Clone, Copy)]
@@ -222,14 +249,14 @@ struct Ranges {
 }
 
 pub struct TableTrainer {
-    spec: TableSpec,
-    kinds: Arc<Kinds>,
+    pub(super) spec: TableSpec,
+    pub(super) kinds: Arc<Kinds>,
     start: Hand,
-    rows: HashMap<View, Row>,
+    pub(super) rows: HashMap<View, Row>,
     /// When set, only this seat learns, against a strategy that stays as it is.
     against: Option<(usize, Arc<TableStrategy>)>,
-    rng: Rng,
-    iters: u64,
+    pub(super) rng: Rng,
+    pub(super) iters: u64,
 }
 
 impl TableTrainer {
@@ -568,10 +595,10 @@ const UNSEEN: u8 = 255;
 
 /// A finished strategy for a table.
 pub struct TableStrategy {
-    rows: HashMap<View, Vec<u8>>,
-    kind_of: Vec<u16>,
-    spec: TableSpec,
-    passes: u64,
+    pub(super) rows: HashMap<View, Vec<u8>>,
+    pub(super) kind_of: Vec<u16>,
+    pub(super) spec: TableSpec,
+    pub(super) passes: u64,
 }
 
 impl TableStrategy {
@@ -816,5 +843,30 @@ mod tests {
             .collect();
         let made: Vec<&dyn Player> = made.iter().map(|x| x as &dyn Player).collect();
         eprintln!("responder wins {:?}", gains(&spec, &made, &*s, set("HANDS", 200_000)));
+    }
+
+    /// Two ways of looking at a table, each trained for SECS: what one player of the first wins over a table of the
+    /// second, and the other way round. A and B: percent of a pot step (0: exact), 1 to remember the last bettor.
+    #[test]
+    #[ignore = "minutes"]
+    fn views_head_to_head() {
+        let (players, draws, secs) = (set("PLAYERS", 3usize), set("DRAWS", 1u8), set("SECS", 30.0f64));
+        let make = |name: &str, or: &str| {
+            let text = set(name, or.to_string());
+            let x: Vec<u32> = text.split(',').map(|x| x.parse().unwrap()).collect();
+            let pots = if x[0] == 0 { Pots::Exact } else { Pots::Steps(x[0]) };
+            let spec = TableSpec { draws, pots, bettor: x[1] > 0, ..TableSpec::whole_hand(players, set("STACK", 200), 1) };
+            let mut t = TableTrainer::new(spec.clone()).unwrap();
+            let at = Instant::now();
+            while at.elapsed().as_secs_f64() < secs {
+                t.train(4, threads());
+            }
+            eprintln!("{name} {text}: {} passes, {} views", t.passes(), t.views());
+            (spec, t.strategy())
+        };
+        let ((spec, a), (_, b)) = (make("A", "0,1"), make("B", "50,1"));
+        let hands = set("HANDS", 200_000);
+        eprintln!("A among B {:.3?}", gains(&spec, &vec![&a as &dyn Player; players], &b, hands));
+        eprintln!("B among A {:.3?}", gains(&spec, &vec![&b as &dyn Player; players], &a, hands));
     }
 }

@@ -89,7 +89,7 @@ pub struct Blueprint {
     passes: u64,
 }
 
-fn fnv(h: &mut u64, x: u64) {
+pub(super) fn fnv(h: &mut u64, x: u64) {
     for b in x.to_le_bytes() {
         *h = (*h ^ b as u64).wrapping_mul(0x100_0000_01b3);
     }
