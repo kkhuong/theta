@@ -40,7 +40,7 @@ pub(crate) fn detail_schema() -> Value {
             \"range_reached\" and \"frequency_reached\" (the range and its share of all hands counting reach) and \
             \"range_text\" (the same as the Range column of HRC's tree words it: the hands played more than half the time). \
             locks: per action \"locked\", and \"frequency_lock\" {targets, actual, edge} on a decision that has one. \
-            eq: GTO Wizard's EQ and EQR of the acting player's hand classes at a preflop decision (theta_preflop::eqr), as \"eq\": \
+            eq: GTO Wizard's EQ (equity) and EQR (the share of it that is realised) of the acting player's hand classes at a preflop decision, as \"eq\": \
             {opponents (seats still in the hand), pot (chips in the middle), eq (per class: all-in equity against the opponents' \
             ranges at the decision, exact two-way or three-way tables, card removal; null where not dealt), eqr (per class: EV as \
             a share of the pot / (EQ x pot); null where not defined, the whole array null under a tournament model or without a \

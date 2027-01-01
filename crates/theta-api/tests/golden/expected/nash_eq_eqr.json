@@ -1,6 +1,6 @@
 {
   "case": "nash_eq_eqr",
-  "about": "nash with detail eq (EQ / EQR of preflop decisions, theta_preflop::eqr) as the GUI asks: heads-up push/fold chip EV, 3-handed chip EV (EQ against two ranges), 3-handed ICM (EQ only, EQR not defined), a small Monte Carlo tree",
+  "about": "nash with detail eq (EQ / EQR of preflop decisions) as the GUI asks: heads-up push/fold chip EV, 3-handed chip EV (EQ against two ranges), 3-handed ICM (EQ only, EQR not defined), a small Monte Carlo tree",
   "steps": [
     {
       "op": "nash",
