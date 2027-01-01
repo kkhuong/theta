@@ -58,6 +58,7 @@ fn three_players() {
         ("settings.inputs.tree.bets[", "refused by the fingerprint: another tree"),
         // As typed, to fill the form.
         ("settings.spot.bets.bet[0]: missing", "the sizes solved with are settings.inputs.tree's"),
+        ("settings.spot.bets.bet[0]: of another kind", "a size may be text, as in a call"),
         ("settings.spot.players[0].name", "a name somebody typed"), ("settings.spot.players[2].name", "a name somebody typed"),
         ("settings.spot.equity.payouts[", "the amounts are settings.inputs.payoffs'"),
     ]);
