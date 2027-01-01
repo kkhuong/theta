@@ -37,3 +37,20 @@ What a perfect opponent wins is counted by the processor's solver, from the card
 | Folder | Tables | Lessons | From solved, mean and worst |
 |---|---|---|---|
 | `lessons/draw2-first-card` | 3-max, 6-max, seed 1 | 5,120 | 0.055%, 0.220% (6-max part) |
+| `lessons/draw2-50k` | 3-max and 4-max (RTX 4090), 5-max and 6-max (RTX 5090), seed 1 | 78,006 | 0.054%, 0.270% (6-max part) |
+
+Each lesson keeps its own distance from solved (the second number of its record).
+
+## What a net learns from them (RTX 4090, 8 minutes each; gap in % of the pot on 3,000 spots kept apart)
+
+| Net | Lessons | Hands held | All buckets |
+|---|---|---|---|
+| numbers of its own for every bucket, 12 minutes | 4,642 | 1.17 | 1.65 |
+| one small net for every bucket, 128 wide | 4,642 | 0.71 | 1.02 |
+| the same | 9,000 | 0.54 | 0.82 |
+| the same | 18,000 | 0.46 | 0.72 |
+| the same | 35,287 | 0.41 | 0.64 |
+| 192 wide, 5 steps | 35,287 | 0.45 | 0.70 |
+| 64 wide | 35,287 | 0.41 | 0.63 |
+
+The first two rows were measured on 478 spots of 3-max and 6-max, the others on 3-max and 5-max.
