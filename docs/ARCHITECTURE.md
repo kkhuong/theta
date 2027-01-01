@@ -19,6 +19,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
    compatibility crates and the app (refactor phase 6).
    **Nothing but the solver in an engine (decided 2027-01-01):** theta-postflop and theta-preflop solve a game and answer questions about it;
    a feature sits on top (docs/reference/solver-and-features.md; check-arch group 16).
+   The slow reference solvers the tests compare with are in no program (check-arch group 17).
 4. **Dependencies point down.** A crate depends only on crates in lower layers (table below).
 5. **Externals are contracts.** CLI commands, API operations and their JSON, UPI output, and file formats are
    pinned by golden tests. Changing one is a deliberate, documented change with a version bump where it applies.

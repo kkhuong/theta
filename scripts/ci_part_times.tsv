@@ -783,6 +783,8 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 4	3	2	3	theta-postflop	twins_tests::why_is_measured_as_twins_play
 6	5	5	3	theta-postflop	twins_tests::wrong_bunching_twins_are_refused
 1	2	1	1	theta-postflop	unbeaten::tests::as_every_hand_against_every_other
+1	2	1	2	theta-postflop	zero_opponent_reach_tests::decisions_below_an_untaken_opponent_action_keep_averaging
+4	3	27	4	theta-postflop	zero_opponent_reach_tests::fast_walk_matches_the_reference_walk
 1	2	3	1	theta-postflop::audit_known_wrong	a_river_nodelock_that_tells_suits_apart_builds_the_full_tree
 89	58	53	62	theta-postflop::audit_known_wrong	a_turn_that_pairs_the_flop_keeps_both_suits
 2	4	7	5	theta-postflop::audit_known_wrong	incentives_on_one_runout_price_that_runout_only
@@ -853,8 +855,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 22	15	20	22	theta-postflop::warm_start	every_storage_pair_maps
 22	16	10	12	theta-postflop::warm_start	warm_solve_reaches_the_cold_answer
 49	35	38	34	theta-postflop::why_brute	the_split_is_its_definition
-1	2	1	2	theta-postflop::zero_opponent_reach	decisions_below_an_untaken_opponent_action_keep_averaging
-4	3	27	4	theta-postflop::zero_opponent_reach	fast_walk_matches_the_reference_walk
 7	7	10	4	theta-preflop	abstraction::precomputed::embedded_tests::embedded_abstractions_load
 56	40	23	51	theta-preflop	continuation::tests::a_dead_small_blind_is_a_hand_of_its_own
 40	67	48	61	theta-preflop	continuation::tests::only_a_busted_big_blind_leaves_a_dead_small_blind

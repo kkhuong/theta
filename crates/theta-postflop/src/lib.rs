@@ -161,6 +161,9 @@ extern crate self as theta_postflop;
 mod two_way;
 #[cfg(test)]
 mod twins_tests;
+/// Tests: a player without reach, on the fast walk and on the f64 one.
+#[cfg(test)]
+mod zero_opponent_reach_tests;
 /// Warm start from a coarse solve: a lighter tree's regrets and strategy sums mapped onto the full tree.
 pub mod warm;
 

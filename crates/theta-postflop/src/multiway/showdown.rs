@@ -29,6 +29,8 @@
 
 use crate::multiway::payoff::code_of;
 
+/// The kernel before 2026-12-16, for the tests and benchmarks that compare with it.
+#[cfg(any(test, feature = "reference"))]
 mod reference;
 
 /// Everything a terminal evaluation needs.

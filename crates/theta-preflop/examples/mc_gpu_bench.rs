@@ -2,7 +2,7 @@
 //! run-to-run spread) and speed (CPU one thread, all threads, the device), on the 3-, 6- and 9-handed spots of
 //! `mc_gpu::accuracy` (chip EV and ICM, BB ante 1 bb and regular 0.125 bb, from the stack and on top).
 //!
-//!     cargo run --release -p theta-preflop --features gpu-cubecl --example mc_gpu_bench -- [--spots small|all]
+//!     cargo run --release -p theta-preflop --features gpu-cubecl,reference --example mc_gpu_bench -- [--spots small|all]
 //!         [--seeds 6] [--time-deals 1000000] [--no-accuracy] [--no-timing] [--twin] [--runouts 8] [--only NAME]
 //!         [--deals N] [--device-seeds 1] [--repeat 3] [--chunk 25000]
 //!

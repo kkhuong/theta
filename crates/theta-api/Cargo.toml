@@ -56,5 +56,8 @@ gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal", "theta-stud
 sha2 = "0.10"
 
 [dev-dependencies]
+# What the tests compare the solvers with (never in a program: scripts/check-tests-only.sh).
+theta-postflop = { path = "../theta-postflop", features = ["reference"] }
+theta-preflop = { path = "../theta-preflop", features = ["reference"] }
 # tests/fgs_depth.rs writes a .theta file as older versions did (its compressed directory).
 zstd = "0.12"

@@ -47,6 +47,8 @@ pub mod cubecl_backend;
 pub mod metal;
 #[cfg(test)]
 mod path_tests;
+/// The kernel in Rust, one deal after the other: what the tests and the benchmark hold the devices to.
+#[cfg(any(test, feature = "reference"))]
 pub mod reference;
 #[cfg(test)]
 pub(crate) mod tests;

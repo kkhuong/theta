@@ -122,7 +122,7 @@ SLIM="--no-default-features"
 
 say "build: tests and mc_gpu_bench (--features $FEATS, slim)"
 t0=$(date +%s)
-cargo build --release -p theta-preflop $SLIM --features "$FEATS" --example mc_gpu_bench 2>&1 | tail -5
+cargo build --release -p theta-preflop $SLIM --features "$FEATS,reference" --example mc_gpu_bench 2>&1 | tail -5
 echo "build_seconds_bench: $(( $(date +%s) - t0 ))" >> "$OUT/machine.txt"
 t0=$(date +%s)
 cargo test --release -p theta-preflop $SLIM --features "$FEATS" --lib --no-run 2>&1 | tail -3

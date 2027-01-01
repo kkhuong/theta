@@ -57,8 +57,9 @@ gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
 # sweep, arena rows and node lists in their own heap blocks. Same answers, bit for bit; slower or bigger, which is
 # why the default build does not use it. `cargo test --features theta-postflop/checked-kernels` runs the suite on it.
 checked-kernels = []
-# The independent reference solver (`reference` module): compiled for tests and for `examples/reference_check.rs`, never
-# in a release binary unless asked for.
+# What the tests compare the solver with: the independent reference solver (`reference`), the 3-way kernel before 2026-12-16
+# (`multiway::showdown::reference`), the f64 walk (`Game::iterate_reference`). For tests, examples and benchmarks only: no crate turns
+# it on for a program (scripts/check-tests-only.sh).
 reference = []
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -94,6 +95,14 @@ required-features = ["gpu-cubecl"]
 # Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).
 # `theta_asan`: AddressSanitizer builds (scripts/unsafe-checks.sh) take every arena block from the allocator.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(theta_asan)'] }
+
+[[example]]
+name = "b200_stall"
+required-features = ["reference"]
+
+[[example]]
+name = "jump_cause"
+required-features = ["reference"]
 
 [[example]]
 name = "reference_check"
