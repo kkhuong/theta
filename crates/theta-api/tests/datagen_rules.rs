@@ -137,13 +137,12 @@ fn labels_of_another_solver_or_of_a_changed_checkout_are_refused() {
 #[test]
 fn a_solve_with_other_settings_is_refused() {
     type Edit = fn(&mut theta_api::datagen::solve::SolvedWith);
-    let edits: [(&str, Edit); 7] = [
+    let edits: [(&str, Edit); 6] = [
         ("averaging", |w| w.averaging = 4),
         ("storage", |w| w.storage = "f32".into()),
         ("rounding", |w| w.rounding = "none".into()),
         ("algorithm", |w| w.algorithm = "cfr".into()),
         ("bunching", |w| w.bunching = "marginal".into()),
-        ("rules", |w| w.rules = "hrc".into()),
         ("merged", |w| w.rivers_merged = true),
     ];
     for (what, f) in edits {
@@ -249,7 +248,6 @@ fn sums_gains_and_targets_are_worked_out_again() {
 /// A list of real situations: drawn from a file the recipe pins, private by a mark no upload passes, readable without the file.
 #[test]
 fn a_private_list_is_solved_here_and_never_uploaded() {
-    fixed_rules();
     let dir = TempDir::new("datagen-list");
     let payoff = json!({"kind": "icm", "ladder": [2.0, 2.0, 2.0, 0.5], "players_left": 5, "stacks_bb": [20.0, 31.5, 8.0, 14.0, 60.0], "model": null});
     let spot = |board: &str| json!({"board": board, "pot_bb": 5.5, "players": [{"seat": "BB", "behind_bb": 20.0, "range": "22+,A2+,K9s+"}, {"seat": "BTN", "behind_bb": 31.5, "range": "55+,ATs+,KQo"}],
@@ -382,7 +380,6 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
 /// says otherwise is refused.
 #[test]
 fn a_table_has_no_more_seats_than_players_left_and_prize_kinds_are_in_order() {
-    fixed_rules();
     let kinds: serde_json::Value = serde_json::from_str(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
     let m = kinds["mixes"].as_array().unwrap().iter().find(|m| m["id"] == 9002).unwrap().clone();
     let parsed = |f: &dyn Fn(&mut serde_json::Value)| {
@@ -437,7 +434,6 @@ fn up_to_ten_players_read() {
 /// operation spells it, and nothing left for the program to fill in. (Here, not beside `call`: the rules are the whole process's.)
 #[test]
 fn every_kind_is_a_call_the_operations_take() {
-    fixed_rules();
     let kinds = mixes::parse(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
     for m in kinds.iter().chain(mixes::builtin()) {
         let (s, e) = (&m.solve, &m.engine);

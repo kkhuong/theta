@@ -53,7 +53,6 @@ The spot is built from this and nothing else.
 |---|---|
 | `version` | 1: of this list itself, wherever it lies |
 | `poker_game`, `betting` | the cards: "holdem"; how bets are made: "no_limit". One value each today; a file with another is of a game this Theta does not solve, and says which, before anything else of the list is read. In the `fingerprint` |
-| `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
 | `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV or ICM depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them: there they are in it |
 | `blinds_given` | true: the call, or its cash game, named the blinds; false: the program filled in 0.5 / 1, and what a chip is worth is not known. Words only, not in the `fingerprint`: where it is false, `tournament` states nothing in big blinds, and `settings.spot` names no blinds |
 | `ante`, `ante_type` | for any number of players and every payoff: `ante`: chips, 0 for none; never null: a file without it is not written, and refused when read. It is what each player posts with "every_player", one amount for the whole table with "big_blind_ante_first" and "big_blind_blind_first", which the big blind posts before or after the blind. `ante_type` is null where nobody said it: with an ante above 0, now or at FGS's next level, a list without it is refused (`game.table` of a hand before the flop has the same names). Its chips are in `pot` already. As the blinds: no answer under chip EV or ICM depends on it, and there it is not in the `fingerprint`; FGS and the continuation model play the next hands with it: there it is |
@@ -146,7 +145,6 @@ Filled in by: **C** the call, as it is; **D** a default of Theta's where the cal
 |---|---|---|
 | `version` | 1: of this list | T |
 | `poker_game`, `betting` | the cards: "holdem"; how bets are made: "no_limit". One value each today; a file with another is of a game this Theta does not solve, and says which, before anything else of the list is read. In the `fingerprint` | T |
-| `rules` | "fixed", or "hrc" (HRC's own bugs reproduced). The file decides, not the program that opens it | D |
 | `algorithm` | "monte_carlo"; "fictitious_play", "cfr_plus": the enumerated engine (every deal counted), whose numbers are under `enumerated` below | D |
 | `table.stacks` | by seat, chips, before blinds and antes | C |
 | `table.big_blind`, `.small_blind`, `.ante`, `.splash` | chips; `splash`: dead money in the pot before the deal. An ante of null is refused | C; D: `splash` (0) |
@@ -192,7 +190,7 @@ A row's regrets go with their weight. No other kind of file narrows its numbers:
 | Field of `next_hands` | What |
 |---|---|
 | `at`, `length`, `unpacked`, `hands` | the place of its zstd frame (behind the chunks), its bytes there and unpacked, how many hands |
-| `worked_out_from` | all that the values depend on: `method` (the number of the way they are worked out, `theta_preflop::fgs::known::METHOD`), `rules`, `parts_of_a_chip`; in those parts `stacks`, `big_blind`, `small_blind`, `ante`, `next_level`; `ante_type`, `straddle`, `dead_small_blind`, `moving_button`, `bet_caps`, `payouts`, `depth`, `depth_3way` |
+| `worked_out_from` | all that the values depend on: `method` (the number of the way they are worked out, `theta_preflop::fgs::known::METHOD`), `parts_of_a_chip`; in those parts `stacks`, `big_blind`, `small_blind`, `ante`, `next_level`; `ante_type`, `straddle`, `dead_small_blind`, `moving_button`, `bet_caps`, `payouts`, `depth`, `depth_3way` |
 | `sha256` | of `worked_out_from` as it is written there, then of the unpacked frame |
 
 The frame, per hand in 64-bit little-endian words: players, 1 where nobody posts the small blind, the number of words of the bounties; the stacks (i64, parts of a chip); the bounties (f64: none, one amount, or one per seat and the factor); the values (f64). As byte planes: every first byte of the words, then every second, ...

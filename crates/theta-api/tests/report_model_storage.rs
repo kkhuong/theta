@@ -68,9 +68,9 @@ fn needs(a: &Value, storage: &str) -> f64 {
     f(&theta_api::call("postflop_report", &a).unwrap().json["estimate"]["memory_bytes"]) / 1e6
 }
 
-/// Where f32 does not fit, the report is solved in compact_avg: the model is fitted to the average strategy there as in f32,
-/// so it is the same model. OOP's EV against it is f32's to the solves' accuracy (compact, fitted to the last strategy: 4.9 %
-/// of the pot off on this spot), and no note says otherwise. The review's first case (results/report_locked_gpu_2026-12-24).
+/// Where f32 does not fit, the report is solved in compact_avg: the model is fitted to the average strategy there as in f32, so no note says
+/// otherwise, and its frequency holds. What the storage may not change is what the spot is worth without the model. (The EV against the model goes by
+/// which of several equally good strategies the solve found, by 3.3 % of the pot in f32 alone: docs/reference/models.md. It has a loose bound.)
 #[test]
 fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
     let extra = |mb: Option<f64>| {
@@ -93,15 +93,44 @@ fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
         r["storage_note"].is_null() && x["villain_model"]["fitted_to"].is_null(),
         "{r}"
     );
-    let y = run(&extra(None)).0.unwrap()["flops"][0].clone();
-    assert_eq!(y["storage"], "f32");
+    let bets = after_check(x);
+    assert!((bets - 0.6).abs() < 2e-3, "the model bets {bets}");
+    let without = |storage: &str| {
+        let mut a = extra(None);
+        a.as_object_mut().unwrap().remove("villain_model");
+        a["spot"]["storage"] = json!(storage);
+        let row = run(&a).0.unwrap()["flops"][0].clone();
+        assert_eq!(row["storage"], storage);
+        row
+    };
+    let (against, x, y) = std::thread::scope(|s| {
+        let y = s.spawn(|| without("f32"));
+        let against = s.spawn(|| run(&extra(None)).0.unwrap()["flops"][0].clone());
+        (against.join().unwrap(), without("compact_avg"), y.join().unwrap())
+    });
+    // In % of the pot; the last strategy's model (compact) is further off than this.
+    const AGAINST_THE_MODEL: f64 = 4.0;
+    assert_eq!(against["storage"], "f32");
+    let (ev, want) = (f(&r["flops"][0]["oop"]["ev"]), f(&against["oop"]["ev"]));
+    assert!((ev - want).abs() < AGAINST_THE_MODEL, "against the model {ev} in compact_avg, {want} in f32");
     let (ev, want) = (f(&x["oop"]["ev"]), f(&y["oop"]["ev"]));
-    // In % of the pot (100 chips): the four solves' own accuracy by the worse player (`ev_bound`), 1.2 at most.
-    let errors = ev_bound::of_a_row(x) + ev_bound::of_a_row(&y);
+    // In % of the pot (100 chips): both solves' own accuracy by the worse player (`ev_bound`).
+    let errors = ev_bound::of_a_row(&x) + ev_bound::of_a_row(&y);
     assert!(
         (ev - want).abs() < errors,
         "{ev} in compact_avg, {want} in f32 ({errors})"
     );
+}
+
+/// How often IP bets after a check in a report's row.
+fn after_check(row: &Value) -> f64 {
+    row["ip"]["actions_after_check"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["key"] != "check")
+        .map(|a| f(&a["frequency"]))
+        .sum()
 }
 
 /// compact_avg runs on the CPU: a report asked onto the GPU says so in the row (where there is no GPU, the report says why), and a plain
@@ -178,13 +207,7 @@ fn a_report_that_fits_only_in_compact_says_so() {
         "{x}"
     );
     assert!(f(&x["oop"]["ev"]) > f(&y["oop"]["ev"]) + 1.0, "{x} and {y}");
-    let bets: f64 = x["ip"]["actions_after_check"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|a| a["key"] != "check")
-        .map(|a| f(&a["frequency"]))
-        .sum();
+    let bets = after_check(x);
     assert!((bets - 0.6).abs() < 2e-3, "the model bets {bets}");
 }
 

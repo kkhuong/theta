@@ -31,10 +31,18 @@ fn decisions(result: &Value) -> Vec<Value> {
     result["nodes"].as_array().unwrap().iter().filter(|n| n["type"] == "decision").cloned().collect()
 }
 
-/// The strategy of an action of a decision, per bucket.
+/// The strategy of an action of a decision, per bucket; not a number for one without a strategy.
 fn strategy(result: &Value, decision: usize, action: usize) -> Vec<f64> {
     let d = &decisions(result)[decision];
-    d["actions"][action]["strategy"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect()
+    d["actions"][action]["strategy"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()
+}
+
+/// Whether a lock on what was played holds after more deals: a bucket that had no strategy to lock may have learnt one.
+fn assert_held(now: &[f64], locked: &[f64]) {
+    assert_eq!(now.len(), locked.len());
+    for (bucket, (now, locked)) in now.iter().zip(locked).enumerate() {
+        assert!((now - locked).abs() < 1e-6 || locked.is_nan(), "bucket {bucket}: {now} for {locked}");
+    }
 }
 
 fn have_abstractions() -> bool {
@@ -55,7 +63,7 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
     .unwrap()
     .json;
     assert_eq!(decisions(&locked)[FLOP]["street"], 1);
-    let wanted: Vec<f64> = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap().iter().map(|&x| f64::from(x)).collect();
+    let wanted: Vec<f64> = theta_preflop::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
     // The strategy shown is what was locked, after 6000 more deals.
     assert_eq!(strategy(&locked, FLOP, 1), wanted);
     let fold: Vec<f64> = strategy(&locked, FLOP, 0);
@@ -90,7 +98,7 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
     })))
     .unwrap()
     .json;
-    assert_eq!(strategy(&later, FLOP, 0), before);
+    assert_held(&strategy(&later, FLOP, 0), &before);
 
     // set_strategy too.
     let set = call("nash", &with(hand("classes"), json!({
@@ -98,7 +106,7 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
     })))
     .unwrap()
     .json;
-    let aces_kings: Vec<f64> = theta_preflop::range::parse_range("AA, KK", theta_preflop::compat::mode()).unwrap().iter().map(|&x| f64::from(x)).collect();
+    let aces_kings: Vec<f64> = theta_preflop::range::parse_range("AA, KK").unwrap().iter().map(|&x| f64::from(x)).collect();
     assert_eq!(strategy(&set, FLOP, 1), aces_kings);
 }
 
@@ -113,7 +121,7 @@ fn locks_after_the_flop_are_saved_and_loaded() {
     })))
     .unwrap()
     .json;
-    let wanted: Vec<f64> = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap().iter().map(|&x| f64::from(x)).collect();
+    let wanted: Vec<f64> = theta_preflop::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
     // The file holds the lock records.
     let raw = call("load", &json!({"path": path, "raw": true})).unwrap().json;
     let locks: Vec<&Value> =
@@ -125,7 +133,7 @@ fn locks_after_the_flop_are_saved_and_loaded() {
     assert_eq!(strategy(&loaded, FLOP, 1), wanted);
     // The file keeps locks in single precision, as HRC's.
     let single: Vec<f64> = strategy(&locked, 8, 2).iter().map(|&x| f64::from(x as f32)).collect();
-    assert_eq!(strategy(&loaded, 8, 2), single);
+    assert_held(&strategy(&loaded, 8, 2), &single);
     assert_eq!(decisions(&loaded)[8]["actions"][2]["locked"], true);
 }
 
@@ -152,7 +160,7 @@ fn a_range_is_mapped_onto_the_buckets_through_a_board() {
     let weights: Vec<f64> = (0..1326)
         .map(|c| {
             let name = theta_preflop::cards::cards_to_string(combos.cards[c]);
-            let class = theta_preflop::range::parse_range("AA, KK, 72o:0.5", theta_preflop::compat::mode()).unwrap()[combos.class[c] as usize] as f64;
+            let class = theta_preflop::range::parse_range("AA, KK, 72o:0.5").unwrap()[combos.class[c] as usize] as f64;
             class + if name == "Ah5h" { 1.0 } else { 0.0 }
         })
         .collect();
@@ -161,7 +169,7 @@ fn a_range_is_mapped_onto_the_buckets_through_a_board() {
     let (expected, reached) = theta_preflop::mc::boardlock::frequencies_on_board(&solver_buckets, &weights, &strategy(&before, FLOP, 1));
     assert!(reached > 50, "{reached}");
     for (b, (s, e)) in shown.iter().zip(&expected).enumerate() {
-        assert!((s - e).abs() < 1e-12, "bucket {b}: {s} vs {e}");
+        assert!((s - e).abs() < 1e-12 || (s.is_nan() && e.is_nan()), "bucket {b}: {s} vs {e}");
     }
     // Per bucket directly.
     let per_bucket: Vec<f64> = (0..1024).map(|b| (b % 7) as f64 / 6.0).collect();

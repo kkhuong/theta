@@ -9,9 +9,6 @@ impl Solver {
     /// whoever checked ([`Self::initialise`]) until the first iteration; a nodelock set before it would add to that and
     /// have hands there more than once.
     fn settle_delta(&self, index: usize, player: usize, held: &[f64], delta: &[f64]) -> Hands {
-        if self.setup.compat.is_hrc() {
-            return delta.to_vec();
-        }
         let mut want = vec![1.0; N];
         let mut at = index;
         while let Some((above, position)) = self.nodes[at].parent {
@@ -32,7 +29,6 @@ impl Solver {
     /// Applies a change in `player`'s reach to everything below a node (`qZ.a(int, double[])`). The strategies are the
     /// new ones already.
     pub(super) fn push_reach(&mut self, index: usize, player: usize, delta: &[f64]) -> Result<(), String> {
-        let compat = self.setup.compat;
         // What an end node needs, for the showdown and for the three ranges of a third player who folded.
         let (own, third) = match &self.nodes[index].kind {
             NodeKind::End(end) => {
@@ -68,15 +64,15 @@ impl Solver {
                 if let (Some(local), Some(delta)) = (local, &own) {
                     match end.kind {
                         EndKind::Uncontested => end.update_uncontested(local, delta),
-                        EndKind::UncontestedPair => end.update_uncontested_pair(local, delta, compat),
-                        EndKind::Showdown2 => end.update_two_way(local, delta, compat)?,
-                        EndKind::Showdown3 => end.update_three_way(local, delta, preflop3::table(compat)?)?,
+                        EndKind::UncontestedPair => end.update_uncontested_pair(local, delta),
+                        EndKind::Showdown2 => end.update_two_way(local, delta)?,
+                        EndKind::Showdown3 => end.update_three_way(local, delta, preflop3::table()?)?,
                         EndKind::UncontestedTriple => {}
                     }
                 }
                 if let (Some(triple), Some(delta)) = (&mut end.triple, &third) {
                     if let Some(local) = triple.players.iter().position(|&p| p == player) {
-                        triple.update(local, delta, compat)?;
+                        triple.update(local, delta)?;
                     }
                 }
             }

@@ -174,15 +174,14 @@ pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, Str
     find_decision(solver, &selector)
 }
 
-/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused
-/// (HRC mode rounds it, as HRC does).
+/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused.
 fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -> Result<(), String> {
     match setup.grain.rounded(chips) {
-        Some(kept) if !setup.compat.is_hrc() => Err(format!(
+        Some(kept) => Err(format!(
             "{name} of {chips}: this hand is counted in steps of {} chips; the nearest is {kept}. Solve the hand with that size in its call to count it finer",
             setup.grain.smallest()
         )),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 
@@ -732,7 +731,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
                 let all = children.iter().flatten().copied().collect();
                 let d = theta_preflop::mc::Decision::from_saved((*player).into(), (*street).into(), all, data.kind, &values, &locked)
                     .map_err(|e| format!("the node after {label}: {e}"))?;
-                let per_bucket: Vec<Vec<f64>> = (0..data.buckets).map(|bucket| d.shown(bucket, setup.compat)).collect();
+                let per_bucket: Vec<Vec<f64>> = (0..data.buckets).map(|bucket| d.shown(bucket)).collect();
                 // The buckets are hand classes before the flop, and after it with the stand-in abstraction.
                 let classes = *street == 0 || (!subtree && !configured && data.buckets == NUM_CLASSES);
                 for (i, edge) in edges.iter().enumerate() {
@@ -764,9 +763,9 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
         if let (Some(tree), true) = (&tree, data.is_some()) {
             use super::detail::{combo_node, stored_node, Shown};
             let shown = Shown::Viewer { below_root: node.parent.is_some() };
-            stored_node(tree, setup.compat, id, &detail, !tree.is_subtree(), shown, &mut value)?;
+            stored_node(tree, id, &detail, !tree.is_subtree(), shown, &mut value)?;
             if let Some((set, boards)) = shown_on.as_ref().filter(|(_, boards)| boards.len() > usize::from(*street)) {
-                combo_node(tree, setup.compat, id, &detail, boards, set, &mut value)?;
+                combo_node(tree, id, &detail, boards, set, &mut value)?;
             }
         }
         nodes.push(value);

@@ -323,7 +323,7 @@ pub fn begin(a: &Args, has_control: bool) -> Result<Started, String> {
 /// played out, and takes every action equally often. After the flop every bucket counts the same.
 fn unsolved_share(solver: &McSolver, node: usize) -> f64 {
     let d = solver.nodes[node].decision().expect("a decision");
-    let shown: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b, solver.setup.compat)).collect();
+    let shown: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b)).collect();
     let missing = theta_preflop::mc::without_strategy(&shown);
     match d.street {
         0 => theta_preflop::mc::share_of_classes(&missing, &solver.reach_classes(node, d.actor)),

@@ -19,7 +19,6 @@ use theta_history::jtext;
 use theta_preflop::cards::{cards_to_string, CardSet};
 use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::jmath;
-use theta_preflop::compat;
 use theta_preflop::mc::{or_nothing, Decision, McSolver};
 use theta_preflop::nash::{NodeKind, Solver};
 use theta_preflop::range;
@@ -187,7 +186,7 @@ impl RangeEv {
             let values = d
                 .action_values(h)
                 .ok_or("this decision keeps no EVs (HRC's export fails on it too)")?;
-            *played = (d.shown(h, compat::mode())[action] * reach[h]) as f32;
+            *played = (d.shown(h)[action] * reach[h]) as f32;
             out.ev[h] = values[action] as f32;
         }
         Ok(out)
@@ -261,7 +260,7 @@ impl ComboRange {
             rows.push(ComboRow {
                 combo,
                 reach: reach[combo],
-                strategy: d.shown(b, compat::mode())[action],
+                strategy: d.shown(b)[action],
                 ev,
             });
         }
@@ -538,13 +537,8 @@ pub fn range_table(r: &RangeEv, unit: &Unit) -> String {
 
 /// One section of the page: heading, the range as text, the table.
 pub fn section(r: &RangeEv, unit: &Unit, title: &str) -> String {
-    // HRC puts the title in as typed (kept in HRC mode); otherwise `<`, `>` and `&` are escaped,
-    // so a title like "<20bb & 3-bet" shows as written instead of breaking the page.
-    let title = if theta_preflop::compat::hrc() {
-        title.to_string()
-    } else {
-        escape_html(title)
-    };
+    // A title like "<20bb & 3-bet" shows as written instead of breaking the page.
+    let title = escape_html(title);
     let solved = r.played.map(|x| or_nothing(x.into()) as f32);
     let missing: Vec<String> = (0..NUM_CLASSES).rev().filter(|&i| r.played[i].is_nan()).map(class_name).collect();
     let missing = if missing.is_empty() { String::new() } else { format!("<p>Not solved (n/a below): {}</p>", missing.join(" ")) };
@@ -571,8 +565,7 @@ fn escape_html(text: &str) -> String {
 }
 
 /// The HTML page HRC's range view exports (`pb`): `template` is the content
-/// of `htmlexport.template`, `title` the description the user typed (escaped,
-/// except in HRC mode, where it goes in as typed as in HRC).
+/// of `htmlexport.template`, `title` the description the user typed (it is escaped).
 pub fn html(template: &str, r: &RangeEv, unit: &Unit, title: &str) -> String {
     template_lines(template)
         .replace("<!--overviewtable-->", "")
@@ -616,7 +609,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn titles_are_escaped_outside_hrc_mode() {
+    fn titles_are_escaped() {
         assert_eq!(escape_html("<20bb & 3-bet>"), "&lt;20bb &amp; 3-bet&gt;");
     }
 

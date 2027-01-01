@@ -7,7 +7,6 @@ use theta_runtime::tempdir::TempDir;
 
 fn call(op: &str, args: &Value) -> Value {
     // (HRC shows every hand on one board.)
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
     theta_api::call_uncached(op, args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 

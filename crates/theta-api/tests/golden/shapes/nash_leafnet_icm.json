@@ -91,6 +91,7 @@
             "range": "string"
           }
         },
+        "gain?": "number",
         "led_off?": {
           "action": "string",
           "at": "string",

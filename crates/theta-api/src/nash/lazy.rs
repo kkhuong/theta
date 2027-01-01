@@ -208,7 +208,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         let path = file.label(id);
         let seat = &seats[usize::from(*player)];
         text.push_str(&format!("\n{path} {seat} to act\n"));
-        let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.shown(c, setup.compat)).collect();
+        let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.shown(c)).collect();
         // The buckets are hand classes before the flop, and after it without an abstraction.
         let classes = *street == 0 || !configured;
         let actions: Vec<Value> = children
@@ -233,7 +233,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
             false => unsolved::Unsolved::of_buckets(&per_class),
         };
         unsolved::Unsolved::say(unsolved, &mut value, &mut text);
-        stored_node(&tree, setup.compat, at, &detail, true, Shown::Editor, &mut value)?;
+        stored_node(&tree, at, &detail, true, Shown::Editor, &mut value)?;
         if *street == 0 {
             let old_id: BTreeMap<usize, usize> = new_id.iter().map(|(&o, &n)| (n, o)).collect();
             super::detail::mark_rare_saved(&save, at, d, &range(), &detail, &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());

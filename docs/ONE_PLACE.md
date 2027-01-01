@@ -63,8 +63,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a hand's strategy before the flop as it is shown, none for a hand never dealt there: `theta-preflop/src/mc/view.rs: shown, NOT_SOLVED, or_nothing`; the mean of those that
   have one, and the share without: `theta-preflop/src/mc/view.rs: mean_of_the_solved, without_strategy, share_of, share_of_classes`; in an answer: `theta-api/src/nash/unsolved.rs: Unsolved`
 - a range after its hands took an action, by class: `theta-preflop/src/rare.rs: play_on`; the range at a decision: `theta-preflop/src/mc/branch.rs: reach_classes`, of many: `theta-preflop/src/rare.rs: range_at`
-- a rare decision's mark (not solved yet, rare line) and its numbers: `theta-preflop/src/rare.rs: Mark, mark, SOLVED_VISITS, AIMED_DEALS`; its words, app: `js/rarespots.js: markOf, unsolvedText`
-- deals aimed at rare spots, one or all: `theta-preflop/src/mc/rarespots.rs: unsolved_spots, finish_rare_spots, aim_at`; deals in parts with a stop: `theta-preflop/src/mc/progress.rs: sample_until`
+- a rare decision's mark (not solved yet, rare line) and its numbers: `theta-preflop/src/rare.rs: Mark, mark, SOLVED_VISITS, AIMED_DEALS, OLD_COUNTS_AS, ROUNDS`; its words, app: `js/rarespots.js: markOf, unsolvedText`
+- deals aimed at rare spots, one or all: `theta-preflop/src/mc/rarespots.rs: rare_spots_at, finish_rare_spots, aim_at`; how they learn together: `theta-preflop/src/mc/together.rs: take_turn`; what a decision could still gain, by what it learnt: `theta-preflop/src/mc/view.rs: gain`; deals in parts with a stop: `theta-preflop/src/mc/progress.rs: sample_until`
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
 - a decision of a hand before the flop by its path or number: `theta-api/src/nash/branch.rs: find_decision`. Also in: session.rs, plots.rs, nash.rs, montecarlo.rs
 

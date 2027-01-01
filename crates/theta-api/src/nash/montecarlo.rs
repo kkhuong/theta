@@ -57,7 +57,6 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
                 .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
-    let compat = solver.setup.compat;
     // An edge is a value: under chip EV the caller's chips, which the hand may count finer.
     let edge_scale = if matches!(solver.valuation.model, EquityModel::ChipEv { .. }) { solver.setup.grain } else { Default::default() };
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
@@ -70,7 +69,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
     }
     let wanted: Vec<Option<f64>> = lock.targets.iter().map(|&t| (t >= 0.0).then_some(t)).collect();
     let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.iter().map(|&e| edge_scale.inner(e)).collect() };
-    decision.set_targets(&wanted, &edge, compat)
+    decision.set_targets(&wanted, &edge)
 }
 
 /// Locks an action of the Monte Carlo solver. Unlike the enumerated engine's
@@ -107,9 +106,8 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
         }
         Some(buckets) => buckets.clone(),
         None if lock.range.trim() == "current" => {
-            let compat = solver.setup.compat;
             let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
-            return decision.lock_current(action, compat);
+            return decision.lock_current(action);
         }
         None => mc_lock_frequencies(solver, node, action, &lock.range, lock.board.as_deref())?,
     };
@@ -143,7 +141,7 @@ pub(crate) fn mc_lock_frequencies(
     };
     let board = subtree_board.as_deref().or(board);
     let by_class = |range: &str| -> Result<Vec<f64>, String> {
-        let range = theta_preflop::range::parse_whole(range, solver.setup.compat).map_err(|e| format!("a locked range: {e}"))?;
+        let range = theta_preflop::range::parse_whole(range).map_err(|e| format!("a locked range: {e}"))?;
         Ok(range.iter().map(|&x| x as f64).collect())
     };
     let Some(board) = board.map(str::trim).filter(|b| !b.is_empty()) else {
@@ -162,7 +160,8 @@ pub(crate) fn mc_lock_frequencies(
     let cards = theta_preflop::cards::Board::parse(board).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
     let buckets = solver.board_buckets(node, &cards.streets)?;
     let per_combo = combo_weights(range)?;
-    let keep: Vec<f64> = (0..d.buckets()).map(|b| d.average(b)[action]).collect();
+    // (What is not solved has no frequency to keep: it stays open, as `lock_current` leaves it.)
+    let keep: Vec<f64> = (0..d.buckets()).map(|b| d.shown(b)[action]).collect();
     let (target, reached) = theta_preflop::mc::boardlock::frequencies_on_board(&buckets, &per_combo, &keep);
     if reached == 0 {
         return Err("no combo of this board has a bucket at this decision".into());
@@ -276,9 +275,9 @@ pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, 
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(estimated(a, setup.players(), &size, &own, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?));
+        return Ok(estimated(a, setup.players(), &size, &own, &theta_preflop::mc::memory::tables(model, &*abstraction)?));
     }
-    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?)?;
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &*abstraction)?)?;
     let fgs = fgs_device(a, model, setup)?;
     let solver = fgs.build(|| theta_save::setup::monte_carlo(&list, called.scripted(), set.as_ref(), mc_sampling(a.sampling), a.seed, rng));
     // A tree built with an error is some other tree: the error comes first.
@@ -392,9 +391,9 @@ pub(super) fn run_subtree_given(
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(estimated(a, setup.players(), &size, &own, &theta_preflop::mc::memory::tables(model, &set, setup.compat)?));
+        return Ok(estimated(a, setup.players(), &size, &own, &theta_preflop::mc::memory::tables(model, &set)?));
     }
-    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &set, setup.compat)?)?;
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &set)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
     let rng = mc_rng(a)?;
     let fgs = fgs_device(a, model, setup)?;
@@ -449,7 +448,7 @@ pub(super) fn subtree_nodes(
         }
     };
     text.push_str(&format!("\n{path} {} to act\n", seats[d.actor]));
-    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b, solver.setup.compat)).collect();
+    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b)).collect();
     let mut value = json!({
         "path": path, "type": "decision", "player": d.actor, "seat": seats[d.actor],
         "street": d.street, "visits": d.visits(), "buckets": d.buckets(),
@@ -459,7 +458,7 @@ pub(super) fn subtree_nodes(
         Some(boards) if !reach.is_empty() => view.set.combo_buckets(d.street, boards, d.actor)?,
         _ => None,
     };
-    let overall = d.node_shown(solver.setup.compat);
+    let overall = d.node_shown();
     // (Per combo: 1 where its bucket has no strategy.)
     let missing: Option<Vec<f64>> = buckets.as_ref().map(|b| b.iter().map(|&b| f64::from(b >= 0 && per_bucket[b as usize][0].is_nan())).collect());
     let mut actions = Vec::new();
@@ -512,7 +511,7 @@ pub(super) fn subtree_nodes(
     if shown {
         detail::mc_node(solver, index, detail, &mut value)?;
         if buckets.is_some() {
-            detail::combo_node(solver, solver.setup.compat, index, detail, &view.boards, &view.set, &mut value)?;
+            detail::combo_node(solver, index, detail, &view.boards, &view.set, &mut value)?;
         }
         nodes.push(value);
     }
@@ -740,7 +739,7 @@ impl McOptions {
 }
 
 /// Boards a Monte Carlo showdown is valued over when the call does not say
-/// (`results/mc_cache_2026-12-14.md`); HRC mode always plays one.
+/// (`results/mc_cache_2026-12-14.md`).
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 
 /// Deals `deals` hands as the call's sampling does (its threads and seed): on the GPU when the call's device decision
@@ -773,7 +772,7 @@ fn refuse_strict_realization(a: &McOptions) -> Result<(), String> {
 
 /// The device of the call's future hands (FGS), decided before the tree is built.
 fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<super::fgsdevice::FgsDevice, String> {
-    super::fgsdevice::FgsDevice::choose(model, setup, a.device, theta_preflop::mc_gpu::refusal(setup.compat))
+    super::fgsdevice::FgsDevice::choose(model, setup, a.device, theta_preflop::mc_gpu::refusal())
 }
 
 /// The device of the call's deals, decided before the first one (every sampling checks the hand again,
@@ -819,19 +818,17 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
         apply_mc_lock(solver, lock)?;
     }
     if a.reset != ResetArg::None {
-        let compat = solver.setup.compat;
         for node in &mut solver.nodes {
             if let McNode::Decision(decision) = &mut node.kind {
-                decision.reset(a.reset == ResetArg::All, compat);
+                decision.reset(a.reset == ResetArg::All);
             }
         }
     }
     // The deals before the locks were played in another game: the seats' EVs and the deal count start again here
-    // (as the enumerated engine's count after its locks); the nodes keep their updates. HRC mode keeps HRC's
-    // running sums, and so does a call that deals nothing more over the whole tree (its EVs are then the last ones
-    // there are; a branch run adds none).
+    // (as the enumerated engine's count after its locks); the nodes keep their updates. A call that deals
+    // nothing more over the whole tree keeps them (its EVs are then the last ones there are; a branch run adds none).
     let deals_more = a.iterations > 0 || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
-    if a.lock_after > 0 && deals_more && !solver.setup.compat.is_hrc() {
+    if a.lock_after > 0 && deals_more {
         solver.count_evs_from_here();
     }
     Ok(())
@@ -980,7 +977,7 @@ pub(super) fn report_monte_carlo(
         let value = match &node.kind {
             McNode::Decision(d) => {
                 text.push_str(&format!("\n{path} {} to act\n", seats[d.actor]));
-                let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.shown(c, solver.setup.compat)).collect();
+                let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.shown(c)).collect();
                 let classes = solver.buckets_are_classes(d.street);
                 let actions: Vec<Value> = d
                     .children
@@ -1000,7 +997,7 @@ pub(super) fn report_monte_carlo(
                     false => unsolved::Unsolved::of_buckets(&per_class),
                 };
                 unsolved::Unsolved::say(unsolved, &mut value, &mut text);
-                detail::mc_node(&solver, index, &detail, &mut value)?;
+                detail::mc_node(solver, index, &detail, &mut value)?;
                 Some(value)
             }
             McNode::End(e) if full => {

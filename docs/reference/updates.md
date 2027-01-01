@@ -144,6 +144,12 @@ Limits: the desktop window restarts itself only when it runs from
     scripts/ship.sh < message.txt            # or: echo "What changed" | scripts/ship.sh
     scripts/ship.sh --no-checks < message.txt
 
+Before anything else `ship.sh` asks GitHub whether the public CI passed on this very version (the same files, whatever the commit) in one run with
+everything the nightly has: every system's suite, Intel macOS and x86-64-v3's tests too, the graphics kernels, Miri. It refuses otherwise, with
+`--no-checks` too, and where `theta/` has changes that are not committed. Such a run is the nightly, or one started by hand: on GitHub, Actions, ci, "Run
+workflow" on `main` (several hours: it also has the whole suite under AddressSanitizer). `theta/` on `main` must stay as it is until the release: a landing meanwhile is
+another version, and needs a run of its own.
+
 `ship` (the `theta-release` program of `crates/theta-update`), run on `main`:
 
 1. sets `core.hooksPath` to `.githooks` if it is not;

@@ -379,7 +379,6 @@ fn nightly_every_drawn_spot_of_15_000_keeps_its_invariants() {
 
 /// Of each mix so many spots; the inputs built of one in `inputs_of`.
 fn drawn_spots_keep_their_invariants(mixes: [(u32, u64); 3], inputs_of: u64) {
-    fixed_rules();
     let pool = |id: &str| {
         ladders()
             .unwrap()
@@ -577,7 +576,6 @@ fn a_record_reads_back_as_written_with_its_tournament() {
 
 #[test]
 fn the_icm_v3_inputs_say_which_model_values_them() {
-    fixed_rules();
     // A spot whose table is the field (a final table) and one of a larger field are both solvable from their inputs.
     let mut mh = None;
     let mut mtt = None;
@@ -618,7 +616,6 @@ fn the_icm_v3_inputs_say_which_model_values_them() {
 #[test]
 #[cfg_attr(miri, ignore = "a flop solve")]
 fn a_big_field_spot_solves_from_its_inputs() {
-    fixed_rules();
     let mut at_5 = (0..400)
         .map(|i| Whole::new(mix(6), i).unwrap())
         .find(|i| i.beside.context.as_ref().is_some_and(|c| c.icm_model == MTT && c.players_left > 100) && i.view().unwrap().eff_stack() < 20.0)
@@ -635,7 +632,6 @@ fn a_big_field_spot_solves_from_its_inputs() {
 /// version, for every stage and with either player covering, and it reads back the same.
 #[test]
 fn an_icm_record_stores_the_whole_tournament() {
-    fixed_rules();
     let mut seen = BTreeMap::<(String, String), u64>::new();
     for n in 0..400 {
         let i = Whole::new(mix(6), 3_000_000 + n).unwrap();
@@ -668,7 +664,6 @@ fn an_icm_record_stores_the_whole_tournament() {
 /// preflop engine's equity models, not through the record's code. One spot per stage, on a river (the board does not matter).
 #[test]
 fn the_recorded_pot_worth_is_postflop_solves() {
-    fixed_rules();
     let mut left: Vec<&str> = STAGES.to_vec();
     for n in 0..2000 {
         let i = Whole::new(mix(6), 3_100_000 + n).unwrap();
@@ -834,7 +829,6 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
 /// iteration cap is cut so the test stays short; it is part of the inputs, so the rule still holds.
 #[test]
 fn a_record_with_a_tournament_is_solved_again_from_its_own_fields_and_matches() {
-    fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let mut i = Whole::new(mix(8), shallow(8)).unwrap();
     assert_eq!(i.view().unwrap().payoff, "icm");

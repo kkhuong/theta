@@ -89,10 +89,9 @@ fn preflop(case: &Case, depth: usize, deals: u64) -> McSolver {
         solver.run_parallel(deals, threads, 7 + round as u64);
         let (table, _, _) = theta_preflop::realize::compute(&solver, &settings, round, None, &Default::default(), &realize_solve_flop, &mut |_| {}).expect("leaf net tables");
         solver.set_realization(Some(Arc::new(table)));
-        let compat = solver.setup.compat;
         for node in &mut solver.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
-                d.reset(false, compat);
+                d.reset(false);
             }
         }
     }
@@ -148,7 +147,6 @@ fn main() {
             continue;
         }
         let solver = preflop(&case, depth, deals);
-        let compat = solver.setup.compat;
         let icm_valuation = Valuation::new(EquityModel::Icm { payouts: case.payouts.clone(), bounty: None }, &solver.setup).expect("ICM");
         let mut spots: Vec<Spot> = theta_preflop::realize::spots(&solver).expect("spots").into_iter().filter(|s| s.players.len() == 2).collect();
         spots.sort_by(|a, b| b.frequency.total_cmp(&a.frequency));
@@ -168,7 +166,7 @@ fn main() {
             let swing = |i: usize| sw[spot.order.iter().position(|&k| k == i).unwrap()];
             let s0 = swing(0);
             let mapped = |d: &Vec<Vec<f64>>| -> Vec<Vec<f64>> { (0..2).map(|i| d[i].iter().map(|x| x * s0 / swing(i)).collect()).collect() };
-            let chip_net_d = mapped(&chip_net.predict(spot, compat).delta);
+            let chip_net_d = mapped(&chip_net.predict(spot).delta);
             // The ICM features of the end: stacks behind (postflop order), the others, the payouts.
             let mut pos = theta_preflop::betting::Position::new(&solver.setup);
             for &a in &solver.nodes[spot.node].path {
@@ -179,7 +177,7 @@ fn main() {
             let behind = [st.stacks[seat(0)] as f64, st.stacks[seat(1)] as f64];
             let others: Vec<f64> = (0..8).filter(|p| !spot.players.contains(p)).map(|p| st.stacks[p] as f64).filter(|&s| s > 0.0).collect();
             let feats = icm_features(st.pot() as f64, behind, &others, &case.payouts);
-            let icm_net_d = icm_net.predict_icm(spot, feats, compat).delta;
+            let icm_net_d = icm_net.predict_icm(spot, feats).delta;
             let line = serde_json::json!({
                 "case": case.name, "path": spot.path, "players": spot.players, "order": spot.order, "pot": spot.pot,
                 "behind": spot.behind, "spr": spot.spr(), "frequency": spot.frequency, "reach": spot.reach,

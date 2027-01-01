@@ -3,7 +3,6 @@
 //! shows that, as HRC does (the goldens hold it to that); here the mode is the fixed one, and process-wide.
 
 use serde_json::{json, Value};
-use theta_preflop::compat::{self, Compat};
 use theta_preflop::rare::SOLVED_VISITS;
 use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};
 use theta_runtime::tempdir::TempDir;
@@ -12,7 +11,6 @@ mod rare_hand;
 use rare_hand::{decisions, hand};
 
 fn call(op: &str, args: Value) -> Value {
-    compat::set(Compat::Fixed);
     theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
@@ -54,7 +52,7 @@ fn a_hand_that_learnt_nothing_has_no_strategy_and_no_part_in_the_averages() {
             n => {
                 let share = of_range(&mut missing.iter().copied()) / of_range(&mut (0..NUM_CLASSES));
                 assert!(close(&d["unsolved"]["share"], share), "{path}: {} for {share}", d["unsolved"]);
-                let said = theta_preflop::range::parse_range(d["unsolved"]["hands"].as_str().unwrap(), Compat::Fixed).unwrap();
+                let said = theta_preflop::range::parse_range(d["unsolved"]["hands"].as_str().unwrap()).unwrap();
                 assert_eq!((0..NUM_CLASSES).filter(|&h| said[h] > 0.0).collect::<Vec<_>>(), missing, "{path}");
                 *(if n == NUM_CLASSES { &mut whole } else { &mut parts }) += 1;
             }

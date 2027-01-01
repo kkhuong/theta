@@ -35,7 +35,7 @@ Options:
       --splash <SPLASH>
           Splash pot in chips: money the card room adds to the pot before the deal (nobody pays it; the winner of the main pot takes it, a walk included; raked with the pot). Not with the continuation model
       --bunching <BUNCHING>
-          Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of the players who folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat. none: only the live hands leave the deck (HRC's model) [possible values: none, folded]
+          Enumerated engine: the bunching effect. folded (the default): the hands of the players who folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat. none: only the live hands leave the deck (HRC's model) [possible values: none, folded]
       --skip-sb
           The small blind is dead (the last two seats are BU and BB)
       --icm <ICM>

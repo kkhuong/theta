@@ -235,10 +235,8 @@ for (const method of ['separable', 'exact']) {
   const asked = M.requestFields(api({ bunching: { ...MODELS.bunching[1].bunching, method } }));
   eq(`${method} bunching in a file: marginal, and said`, [asked.fields.bunching, asked.note], ['auto', `bunching is marginal with three or more players (the file asks for ${method})`]);
 }
-// A file solved by other rules names them, and a solve from its form says so (the solver refuses it, theta-study rules.rs); another spot does not.
+// A file whose hand is counted otherwise than a new one says so, and a solve from its form too; another spot does not.
 {
-  const f = M.spotForm(null, M.requestFields({ ...deadSent, rules: 'hrc' }).fields);
-  eq('the rules of a file', [M.requestOf(f).rules, 'rules' in M.requestOf(M.spotForm(f, M.requestFields(deadSent).fields)), 'rules' in M.requestOf(M.freshForm())], ['hrc', false, false]);
   const counted = M.spotForm(null, M.requestFields({ ...deadSent, parts_of_a_chip: 100 }).fields);
   eq('how finely a file counts chips', [M.requestOf(counted).parts_of_a_chip, 'parts_of_a_chip' in M.requestOf(M.spotForm(counted, M.requestFields(deadSent).fields)), 'parts_of_a_chip' in M.requestOf(M.freshForm())], [100, false, false]);
 }

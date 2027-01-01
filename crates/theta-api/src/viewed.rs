@@ -160,7 +160,7 @@ impl ExportTree for ViewerTree<'_> {
         self.decisions[node].as_ref().map(Decision::buckets)
     }
     fn played(&self, node: usize, bucket: usize) -> Vec<f64> {
-        self.decisions[node].as_ref().expect("a decision with a record").shown(bucket, self.setup.compat)
+        self.decisions[node].as_ref().expect("a decision with a record").shown(bucket)
     }
     fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, String> {
         let d = self.decisions[node].as_ref().ok_or("the file has no strategies for this decision")?;
@@ -202,6 +202,6 @@ impl SpotTree for ViewerTree<'_> {
         if d.street != 0 || d.buckets() != NUM_CLASSES {
             return Err("the export needs preflop strategies per hand class".into());
         }
-        Ok((0..NUM_CLASSES).map(|class| theta_preflop::mc::or_nothing(d.shown(class, self.setup.compat)[action])).collect())
+        Ok((0..NUM_CLASSES).map(|class| theta_preflop::mc::or_nothing(d.shown(class)[action])).collect())
     }
 }

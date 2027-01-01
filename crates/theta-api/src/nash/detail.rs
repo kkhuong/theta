@@ -377,7 +377,7 @@ pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &m
 /// The same for a decision of the Monte Carlo engine whose buckets are the
 /// hand classes (a preflop decision of a whole hand).
 pub(crate) fn mc_node(solver: &McSolver, index: usize, detail: &Detail, node: &mut Value) -> Result<(), String> {
-    stored_node(solver, solver.setup.compat, index, detail, solver.subtree().is_none(), Shown::Editor, node)?;
+    stored_node(solver, index, detail, solver.subtree().is_none(), Shown::Editor, node)?;
     if detail.eq && solver.subtree().is_none() {
         if let Some(d) = solver.stored(index).filter(|d| d.street == 0 && d.buckets() == NUM_CLASSES) {
             let n = d.children.len();
@@ -426,7 +426,6 @@ pub(crate) enum Shown {
 /// the hand starts before the flop (no postflop calculation).
 pub(crate) fn stored_node(
     tree: &dyn RangeTree,
-    compat: theta_preflop::betting::Compat,
     index: usize,
     detail: &Detail,
     whole_hand: bool,
@@ -465,7 +464,7 @@ pub(crate) fn stored_node(
             action["ev_vs_best"] = json!(best);
         }
         if detail.reach {
-            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|h| d.shown(h, compat)[a]).collect();
+            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|h| d.shown(h)[a]).collect();
             reached(action, &reach, &strategy);
         }
     }
@@ -494,7 +493,6 @@ fn frequency_lock(d: &theta_preflop::mc::Decision, detail: &Detail, node: &mut V
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn combo_node(
     solver: &dyn RangeTree,
-    compat: theta_preflop::betting::Compat,
     index: usize,
     detail: &Detail,
     boards: &[CardSet],
@@ -517,7 +515,7 @@ pub(crate) fn combo_node(
     let table = combos();
     let live: Vec<usize> = (0..NUM_COMBOS).filter(|&c| table.cards[c] & dead == 0 && bucket[c] >= 0).collect();
     node["hands"] = json!(live.iter().map(|&c| theta_preflop::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
-    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b, compat)).collect();
+    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b)).collect();
     let values: Option<Vec<Vec<f64>>> = if detail.evs { (0..d.buckets()).map(|b| d.action_values(b)).collect() } else { None };
     let evs: Option<Vec<Vec<f64>>> =
         values.map(|v| (0..n).map(|a| live.iter().map(|&c| v[bucket[c] as usize][a]).collect()).collect());

@@ -1,7 +1,7 @@
 //! Hands the solver never updated at a decision, in the answers: `unsolved` of a decision, and its line in the text.
 //!
 //! Which hands those are says the engine (`theta_preflop::mc::Decision::shown`: no number, null in JSON). The averages of
-//! a decision leave them out; how much of the range they are stands here. HRC mode has none: HRC shows every action equally often.
+//! a decision leave them out; how much of the range they are stands here.
 
 use super::*;
 use theta_preflop::mc::{share_of, share_of_classes, without_strategy};

@@ -91,7 +91,7 @@
                 "strategy": [
                   0.0,
                   0.0,
-                  0.0,
+                  null,
                   null,
                   0.0,
                   0.0,
@@ -100,12 +100,12 @@
               },
               {
                 "action": "X",
-                "frequency": 0.0034345108,
-                "range": "6d5d:0.003, 8s7s:0.114, JcTc:0.500, AhKh:0.019",
+                "frequency": 0.00227881145,
+                "range": "6d5d:0.003, 8s7s:0.114, AhKh:0.019",
                 "strategy": [
                   0.00315173345,
                   0.114485981,
-                  0.5,
+                  null,
                   null,
                   0.0000206168563,
                   0.000397101162,
@@ -114,12 +114,12 @@
               },
               {
                 "action": "R111.48",
-                "frequency": 0.996565489,
-                "range": "6d5d:0.997, 8s7s:0.886, JcTc:0.500, KsKd, AdAc, AhKh:0.981",
+                "frequency": 0.997721189,
+                "range": "6d5d:0.997, 8s7s:0.886, KsKd, AdAc, AhKh:0.981",
                 "strategy": [
                   0.996848267,
                   0.885514019,
-                  0.5,
+                  null,
                   null,
                   0.999979383,
                   0.999602899,
@@ -128,8 +128,8 @@
               }
             ],
             "unsolved": {
-              "share": 0.162127108,
-              "hands": "QdQc"
+              "share": 0.164072633,
+              "hands": "JcTc, QdQc"
             }
           },
           {
@@ -262,64 +262,64 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.0976210123,
-                "range": "KsKd:0.044, AdAc:0.250, AhKh:0.083",
+                "frequency": 0.0479412033,
+                "range": "KsKd:0.044, AhKh:0.083",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
                   0.0441176471,
-                  0.25,
+                  null,
                   0.0833333333
                 ]
               },
               {
                 "action": "C235.75",
-                "frequency": 0.177692017,
-                "range": "KsKd:0.162, AdAc:0.250, AhKh:0.083",
+                "frequency": 0.154117593,
+                "range": "KsKd:0.162, AhKh:0.083",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
                   0.161764706,
-                  0.25,
+                  null,
                   0.0833333333
                 ]
               },
               {
                 "action": "R845.76",
-                "frequency": 0.216838244,
-                "range": "KsKd:0.183, AdAc:0.250, AhKh:0.417",
+                "frequency": 0.206026585,
+                "range": "KsKd:0.183, AhKh:0.417",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
                   0.183270277,
-                  0.25,
+                  null,
                   0.416666667
                 ]
               },
               {
                 "action": "R1900",
-                "frequency": 0.507848727,
-                "range": "KsKd:0.611, AdAc:0.250, AhKh:0.417",
+                "frequency": 0.591914618,
+                "range": "KsKd:0.611, AhKh:0.417",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
                   0.61084737,
-                  0.25,
+                  null,
                   0.416666667
                 ]
               }
             ],
             "unsolved": {
-              "share": 0.134028276,
-              "hands": "6d5d, 8s7s, JcTc, QdQc"
+              "share": 0.346943084,
+              "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc"
             }
           },
           {
@@ -443,36 +443,36 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.5,
-                "range": "KsKd:0.500, AhKh:0.500",
+                "frequency": null,
+                "range": "",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
-                  0.5,
                   null,
-                  0.5
+                  null,
+                  null
                 ]
               },
               {
                 "action": "C1054.24",
-                "frequency": 0.5,
-                "range": "KsKd:0.500, AhKh:0.500",
+                "frequency": null,
+                "range": "",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
-                  0.5,
                   null,
-                  0.5
+                  null,
+                  null
                 ]
               }
             ],
             "unsolved": {
-              "share": 0.391967873,
-              "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc"
+              "share": 1.0,
+              "hands": "6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh"
             }
           },
           {
@@ -587,10 +587,10 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.200976239,
-                "range": "6d5d:0.500, KsKd:0.167",
+                "frequency": 0.166666667,
+                "range": "KsKd:0.167",
                 "strategy": [
-                  0.5,
+                  null,
                   null,
                   null,
                   null,
@@ -601,10 +601,10 @@
               },
               {
                 "action": "C1788.52",
-                "frequency": 0.799023761,
-                "range": "6d5d:0.500, KsKd:0.833",
+                "frequency": 0.833333333,
+                "range": "KsKd:0.833",
                 "strategy": [
-                  0.5,
+                  null,
                   null,
                   null,
                   null,
@@ -615,8 +615,8 @@
               }
             ],
             "unsolved": {
-              "share": 0.342991543,
-              "hands": "8s7s, JcTc, QdQc, AdAc, AhKh"
+              "share": 0.410616579,
+              "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
             }
           },
           {
@@ -666,64 +666,64 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.0514742015,
-                "range": "6d5d:0.250, KsKd:0.007, AhKh:0.250",
+                "frequency": 0.00675675676,
+                "range": "KsKd:0.007",
                 "strategy": [
-                  0.25,
+                  null,
                   null,
                   null,
                   null,
                   0.00675675676,
                   null,
-                  0.25
+                  null
                 ]
               },
               {
                 "action": "C111.48",
-                "frequency": 0.0514742015,
-                "range": "6d5d:0.250, KsKd:0.007, AhKh:0.250",
+                "frequency": 0.00675675676,
+                "range": "KsKd:0.007",
                 "strategy": [
-                  0.25,
+                  null,
                   null,
                   null,
                   null,
                   0.00675675676,
                   null,
-                  0.25
+                  null
                 ]
               },
               {
                 "action": "R347.23",
-                "frequency": 0.343308957,
-                "range": "6d5d:0.250, KsKd:0.364, AhKh:0.250",
+                "frequency": 0.364326569,
+                "range": "KsKd:0.364",
                 "strategy": [
-                  0.25,
+                  null,
                   null,
                   null,
                   null,
                   0.364326569,
                   null,
-                  0.25
+                  null
                 ]
               },
               {
                 "action": "R1900",
-                "frequency": 0.55374264,
-                "range": "6d5d:0.250, KsKd:0.622, AhKh:0.250",
+                "frequency": 0.622159918,
+                "range": "KsKd:0.622",
                 "strategy": [
-                  0.25,
+                  null,
                   null,
                   null,
                   null,
                   0.622159918,
                   null,
-                  0.25
+                  null
                 ]
               }
             ],
             "unsolved": {
-              "share": 0.357976654,
-              "hands": "8s7s, JcTc, QdQc, AdAc"
+              "share": 0.476005188,
+              "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
             }
           },
           {
@@ -856,50 +856,50 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.333333333,
-                "range": "KsKd:0.333",
+                "frequency": null,
+                "range": "",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
-                  0.333333333,
+                  null,
                   null,
                   null
                 ]
               },
               {
                 "action": "C498.53",
-                "frequency": 0.333333333,
-                "range": "KsKd:0.333",
+                "frequency": null,
+                "range": "",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
-                  0.333333333,
+                  null,
                   null,
                   null
                 ]
               },
               {
                 "action": "R1900",
-                "frequency": 0.333333333,
-                "range": "KsKd:0.333",
+                "frequency": null,
+                "range": "",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
-                  0.333333333,
+                  null,
                   null,
                   null
                 ]
               }
             ],
             "unsolved": {
-              "share": 0.383990933,
-              "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
+              "share": 1.0,
+              "hands": "6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh"
             }
           },
           {
@@ -1014,36 +1014,36 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.5,
-                "range": "KsKd:0.500",
+                "frequency": null,
+                "range": "",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
-                  0.5,
+                  null,
                   null,
                   null
                 ]
               },
               {
                 "action": "C1552.77",
-                "frequency": 0.5,
-                "range": "KsKd:0.500",
+                "frequency": null,
+                "range": "",
                 "strategy": [
                   null,
                   null,
                   null,
                   null,
-                  0.5,
+                  null,
                   null,
                   null
                 ]
               }
             ],
             "unsolved": {
-              "share": 0.383990933,
-              "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
+              "share": 1.0,
+              "hands": "6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh"
             }
           },
           {
@@ -1443,9 +1443,9 @@
         "",
         "[C50, X, X, X, X, X, X] SB to act",
         "  F          0.0%  ",
-        "  X          0.3%  6d5d:0.003, 8s7s:0.114, JcTc:0.500, AhKh:0.019",
-        "  R111.48   99.7%  6d5d:0.997, 8s7s:0.886, JcTc:0.500, KsKd, AdAc, AhKh:0.981",
-        "  not solved 16.2% of the range  QdQc",
+        "  X          0.2%  6d5d:0.003, 8s7s:0.114, AhKh:0.019",
+        "  R111.48   99.8%  6d5d:0.997, 8s7s:0.886, KsKd, AdAc, AhKh:0.981",
+        "  not solved 16.4% of the range  JcTc, QdQc",
         "",
         "[C50, X, X, X, X, X, X, R111.48] BB to act",
         "  F         99.8%  KcQc:0.998, AdQd:0.995",
@@ -1454,11 +1454,11 @@
         "  R1900      0.0%  ",
         "",
         "[C50, X, X, X, X, X, X, R111.48, R347.23] SB to act",
-        "  F          9.8%  KsKd:0.044, AdAc:0.250, AhKh:0.083",
-        "  C235.75   17.8%  KsKd:0.162, AdAc:0.250, AhKh:0.083",
-        "  R845.76   21.7%  KsKd:0.183, AdAc:0.250, AhKh:0.417",
-        "  R1900     50.8%  KsKd:0.611, AdAc:0.250, AhKh:0.417",
-        "  not solved 13.4% of the range  6d5d, 8s7s, JcTc, QdQc",
+        "  F          4.8%  KsKd:0.044, AhKh:0.083",
+        "  C235.75   15.4%  KsKd:0.162, AhKh:0.083",
+        "  R845.76   20.6%  KsKd:0.183, AhKh:0.417",
+        "  R1900     59.2%  KsKd:0.611, AhKh:0.417",
+        "  not solved 34.7% of the range  6d5d, 8s7s, JcTc, QdQc, AdAc",
         "",
         "[C50, X, X, X, X, X, X, R111.48, R347.23, R845.76] BB to act",
         "  F         99.7%  KcQc:0.998, AdQd:0.969",
@@ -1466,25 +1466,25 @@
         "  R1900      0.1%  KcQc:0.001, AdQd:0.004",
         "",
         "[C50, X, X, X, X, X, X, R111.48, R347.23, R845.76, R1900] SB to act",
-        "  F         50.0%  KsKd:0.500, AhKh:0.500",
-        "  C1054.24  50.0%  KsKd:0.500, AhKh:0.500",
-        "  not solved 39.2% of the range  6d5d, 8s7s, JcTc, QdQc, AdAc",
+        "  F            -   ",
+        "  C1054.24     -   ",
+        "  not solved 100.0% of the range  6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh",
         "",
         "[C50, X, X, X, X, X, X, R111.48, R347.23, R1900] BB to act",
         "  F         99.9%  KcQc, AdQd:0.987",
         "  C1552.77   0.1%  AdQd:0.013",
         "",
         "[C50, X, X, X, X, X, X, R111.48, R1900] SB to act",
-        "  F         20.1%  6d5d:0.500, KsKd:0.167",
-        "  C1788.52  79.9%  6d5d:0.500, KsKd:0.833",
-        "  not solved 34.3% of the range  8s7s, JcTc, QdQc, AdAc, AhKh",
+        "  F         16.7%  KsKd:0.167",
+        "  C1788.52  83.3%  KsKd:0.833",
+        "  not solved 41.1% of the range  6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh",
         "",
         "[C50, X, X, X, X, X, R111.48] SB to act",
-        "  F          5.1%  6d5d:0.250, KsKd:0.007, AhKh:0.250",
-        "  C111.48    5.1%  6d5d:0.250, KsKd:0.007, AhKh:0.250",
-        "  R347.23   34.3%  6d5d:0.250, KsKd:0.364, AhKh:0.250",
-        "  R1900     55.4%  6d5d:0.250, KsKd:0.622, AhKh:0.250",
-        "  not solved 35.8% of the range  8s7s, JcTc, QdQc, AdAc",
+        "  F          0.7%  KsKd:0.007",
+        "  C111.48    0.7%  KsKd:0.007",
+        "  R347.23   36.4%  KsKd:0.364",
+        "  R1900     62.2%  KsKd:0.622",
+        "  not solved 47.6% of the range  6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh",
         "",
         "[C50, X, X, X, X, X, R111.48, R347.23] BB to act",
         "  F         97.2%  KcQc:0.970, AdQd:0.972",
@@ -1493,19 +1493,19 @@
         "  R1900      0.2%  KcQc:0.002, AdQd:0.002",
         "",
         "[C50, X, X, X, X, X, R111.48, R347.23, R845.76] SB to act",
-        "  F         33.3%  KsKd:0.333",
-        "  C498.53   33.3%  KsKd:0.333",
-        "  R1900     33.3%  KsKd:0.333",
-        "  not solved 38.4% of the range  6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh",
+        "  F            -   ",
+        "  C498.53      -   ",
+        "  R1900        -   ",
+        "  not solved 100.0% of the range  6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh",
         "",
         "[C50, X, X, X, X, X, R111.48, R347.23, R845.76, R1900] BB to act",
         "  F         95.6%  KcQc:0.995, AdQd:0.944",
         "  C1054.24   4.4%  KcQc:0.005, AdQd:0.056",
         "",
         "[C50, X, X, X, X, X, R111.48, R347.23, R1900] SB to act",
-        "  F         50.0%  KsKd:0.500",
-        "  C1552.77  50.0%  KsKd:0.500",
-        "  not solved 38.4% of the range  6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh",
+        "  F            -   ",
+        "  C1552.77     -   ",
+        "  not solved 100.0% of the range  6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh",
         "",
         "[C50, X, X, X, X, X, R111.48, R1900] BB to act",
         "  F         97.8%  KcQc:0.980, AdQd:0.978",

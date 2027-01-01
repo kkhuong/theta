@@ -63,7 +63,10 @@ impl McSolver {
         let rare = self.rare_decisions()?;
         let line = self.line_to(to);
         let on_the_way = |at: usize| at == to || line.iter().any(|&(above, _)| above == at);
-        let mut wanted: Vec<usize> = not_solved(&rare).map(|learner| learner.node).filter(|&at| on_the_way(at)).collect();
+        let mut wanted: Vec<usize> = not_solved(&rare)
+            .map(|learner| learner.node)
+            .filter(|&at| on_the_way(at))
+            .collect();
         if wanted.last() != Some(&to) && self.leaves_hands_out(to) {
             wanted.push(to);
         }
@@ -71,7 +74,10 @@ impl McSolver {
             return Ok(Spots::default());
         }
         let learners = if rare.iter().any(|(learner, _)| learner.node == to) {
-            rare.into_iter().map(|(learner, _)| learner).filter(|l| on_the_way(l.node) || l.is_below(to)).collect()
+            rare.into_iter()
+                .map(|(learner, _)| learner)
+                .filter(|l| on_the_way(l.node) || l.is_below(to))
+                .collect()
         } else {
             let top = line.len();
             vec![Learner::new(to, line, top, Before::CountsInFull)]
@@ -84,28 +90,45 @@ impl McSolver {
         let rare = self.rare_decisions()?;
         let wanted = not_solved(&rare).map(|learner| learner.node).collect();
         let families: HashSet<usize> = not_solved(&rare).map(Learner::top).collect();
-        let learners = rare.into_iter().map(|(learner, _)| learner).filter(|l| families.contains(&l.top())).collect();
+        let learners = rare
+            .into_iter()
+            .map(|(learner, _)| learner)
+            .filter(|l| families.contains(&l.top()))
+            .collect();
         Ok(Spots { wanted, learners })
     }
 
     /// Whether a decision before the flop has no strategy for a hand that gets there.
     fn leaves_hands_out(&self, at: usize) -> bool {
-        let Some(d) = self.nodes[at].decision().filter(|d| d.street == 0) else { return false };
-        self.reach_classes(at, d.actor).iter().enumerate().any(|(hand, &weight)| weight > 0.0 && !d.solved(hand))
+        let Some(d) = self.nodes[at].decision().filter(|d| d.street == 0) else {
+            return false;
+        };
+        self.reach_classes(at, d.actor)
+            .iter()
+            .enumerate()
+            .any(|(hand, &weight)| weight > 0.0 && !d.solved(hand))
     }
 
     /// The rare decisions with their marks, the fewest actions into the hand first: so each one comes after those above it.
     fn rare_decisions(&self) -> Result<Vec<(Learner, Mark)>, Error> {
-        let lines = McLines::new(self).ok_or("rare spots are decisions before the flop: this calculation starts after it")?;
+        let lines = McLines::new(self)
+            .ok_or("rare spots are decisions before the flop: this calculation starts after it")?;
         let players = self.setup.players();
         let mut before_the_flop: Vec<usize> = lines.decisions.values().copied().collect();
         before_the_flop.sort_by_key(|&at| (self.nodes[at].path.len(), at));
         let (mut rare, mut seen) = (Vec::new(), HashSet::new());
         for at in before_the_flop {
-            let (Some(d), Some(steps)) = (self.nodes[at].decision(), lines.line(at)) else { continue };
-            let Some(mark) = line_reach(&steps, players).mark(d.visited_enough()) else { continue };
+            let (Some(d), Some(steps)) = (self.nodes[at].decision(), lines.line(at)) else {
+                continue;
+            };
+            let Some(mark) = line_reach(&steps, players).mark(d.visited_enough()) else {
+                continue;
+            };
             let line = lines.way(at);
-            let top = line.iter().position(|(above, _)| seen.contains(above)).unwrap_or(line.len());
+            let top = line
+                .iter()
+                .position(|(above, _)| seen.contains(above))
+                .unwrap_or(line.len());
             seen.insert(at);
             rare.push((Learner::new(at, line, top, Before::CountsLess), mark));
         }
@@ -120,7 +143,10 @@ impl McSolver {
             return Ok(Aimed::default());
         }
         let done = self.aim_at(spots, aim);
-        let before = self.rare_pass.filter(|pass| pass.left > 0).map_or(0, |pass| pass.finished);
+        let before = self
+            .rare_pass
+            .filter(|pass| pass.left > 0)
+            .map_or(0, |pass| pass.finished);
         self.rare_pass = Some(RarePass {
             seed: aim.seed,
             deals_each: AIMED_DEALS,
@@ -134,7 +160,10 @@ impl McSolver {
 
     /// Aims [`AIMED_DEALS`] deals at each decision that learns, in [`ROUNDS`] rounds.
     pub fn aim_at(&mut self, spots: Spots, aim: &mut Aim) -> Aimed {
-        let Spots { wanted, mut learners } = spots;
+        let Spots {
+            wanted,
+            mut learners,
+        } = spots;
         let mut out = Aimed::default();
         if learners.is_empty() {
             return out;
@@ -143,7 +172,10 @@ impl McSolver {
         let stop = aim.control.clone().stopped();
         let mut refused = HashSet::new();
         for turn in 0..ROUNDS as usize * learners.len() {
-            let (share, place) = (turn as f64 / (ROUNDS as usize * learners.len()) as f64, turn % learners.len());
+            let (share, place) = (
+                turn as f64 / (ROUNDS as usize * learners.len()) as f64,
+                turn % learners.len(),
+            );
             let learner = &mut learners[place];
             (aim.between)(self, share, learner.node);
             if stop() {
@@ -161,10 +193,16 @@ impl McSolver {
             }
         }
         let stopped = aim.control.cancel.load(Ordering::Relaxed);
-        for learner in learners.iter().filter(|learner| !refused.contains(&learner.node)) {
+        for learner in learners
+            .iter()
+            .filter(|learner| !refused.contains(&learner.node))
+        {
             out.learned += 1;
             // (A common one has enough visits whatever it was asked for.)
-            let enough = !learner.is_common() && self.nodes[learner.node].decision().is_some_and(|d| d.visited_enough());
+            let enough = !learner.is_common()
+                && self.nodes[learner.node]
+                    .decision()
+                    .is_some_and(|d| d.visited_enough());
             if stopped && !enough {
                 out.left.push(learner.node);
             } else if wanted.contains(&learner.node) {
@@ -177,5 +215,7 @@ impl McSolver {
 
 /// The decisions to solve among the rare ones.
 fn not_solved(rare: &[(Learner, Mark)]) -> impl Iterator<Item = &Learner> {
-    rare.iter().filter(|(_, mark)| *mark == Mark::NotSolvedYet).map(|(learner, _)| learner)
+    rare.iter()
+        .filter(|(_, mark)| *mark == Mark::NotSolvedYet)
+        .map(|(learner, _)| learner)
 }

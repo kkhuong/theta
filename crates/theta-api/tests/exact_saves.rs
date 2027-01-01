@@ -4,7 +4,6 @@
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use theta_preflop::compat::{self, Compat};
 use theta_runtime::tempdir::TempDir;
 
 struct Dice(u64);
@@ -26,7 +25,6 @@ fn seeds(n: u64) -> u64 {
 }
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
-    compat::set(Compat::Fixed);
     theta_api::call_uncached(op, args).map(|o| o.json)
 }
 
@@ -441,7 +439,6 @@ fn what_cannot_be_saved_or_read_says_so() {
 fn a_live_session_saves_and_opens() {
     use theta_api::live;
     let dir = TempDir::new("exact-live");
-    compat::set(Compat::Fixed);
     let hand = with(three(), json!({"iterations": 12}));
     let path = dir.join("live.theta");
     let idle = |id: &str| {

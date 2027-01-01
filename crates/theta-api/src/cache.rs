@@ -14,7 +14,7 @@
 //! - for a preflop solve with `postflop: leafnet`, the contents of the nets in use (`THETA_LEAFNET*` can switch them
 //!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
-//!   program never answers from an older one's results) and the compat mode (`THETA_COMPAT`);
+//!   program never answers from an older one's results);
 //! - `THETA_DEVICE`, where it names a device other than `auto` and the answer depends on it (`device_from_env`).
 //!
 //! An entry is `<key>.json` (the result as JSON and text, when and how fast it was solved) and,
@@ -159,10 +159,9 @@ impl Cache {
         // The answers the leaf nets make: `leafnet`, and `three_way` (the three-player net, also under `realization`).
         let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet" || post["three_way"] == true);
         let text = format!(
-            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{}\n{name}\n{}{}{}",
+            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{name}\n{}{}{}",
             self.version,
             self.build,
-            theta_preflop::compat::name(),
             rounding_identity(),
             serde_json::to_string(&canon).unwrap_or_default(),
             if leafnet { format!("\n{}", theta_preflop::realize::leafnet::identity()) } else { String::new() },
@@ -342,9 +341,9 @@ impl Cache {
         packs.into_iter().map(|(p, (n, b))| json!({"pack": p, "entries": n, "bytes": b})).collect()
     }
 
-    /// Of this version, build and mode, and an answer of `name`.
+    /// Of this version and build, and an answer of `name`.
     fn is_current(&self, e: &Entry, name: &str) -> bool {
-        (e.format, &e.version, &e.build, e.compat.as_str(), e.operation.as_str()) == (FORMAT, &self.version, &self.build, theta_preflop::compat::name(), name)
+        (e.format, &e.version, &e.build, e.operation.as_str()) == (FORMAT, &self.version, &self.build, name)
     }
 
     /// `other_rule`: `key` is of the other rule than the one asked for.
@@ -432,7 +431,6 @@ impl Cache {
         }
         let mut info = json!({
             "key": key, "solved_at": entry.stored_at, "solve_seconds": entry.solve_seconds, "version": entry.version,
-            "compat": entry.compat,
         });
         if !entry.provenance.is_null() {
             info["provenance"] = entry.provenance;
@@ -476,7 +474,7 @@ impl Cache {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let body = serde_json::to_string(&Body { json: Cow::Borrowed(json), text: text.into() }).map_err(|e| e.to_string())?;
         let entry = Entry {
-            format: FORMAT, version: self.version.clone(), build: self.build.clone(), compat: theta_preflop::compat::name().into(),
+            format: FORMAT, version: self.version.clone(), build: self.build.clone(),
             operation: name.into(), stored_at: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()), solve_seconds: seconds, provenance: plan.provenance.clone(),
             artifact: tree.as_ref().map(|t| t.2.clone()), small: tree.is_some() && plan.small, artifact_sum: tree.as_ref().map(|t| t.3.clone()), sum: sha256_hex(body.as_bytes()), body,
         };
@@ -597,7 +595,7 @@ impl Cache {
         Stats {
             dir: self.dir.clone(), entries: list.len(), bytes, limit_bytes: self.limit_bytes,
             effective_limit_bytes: self.effective_limit(bytes), free_disk_bytes: free_disk_bytes(&self.dir),
-            version: self.version.clone(), compat: theta_preflop::compat::name(), pinned: self.pinned(),
+            version: self.version.clone(), pinned: self.pinned(),
         }
     }
 
@@ -717,7 +715,7 @@ impl Plan {
             json!({
                 "seed": obj.get("seed").and_then(Value::as_u64).unwrap_or(1),
                 "deals": obj.get("iterations").and_then(Value::as_u64).unwrap_or(theta_study::mode::MC_DEALS),
-                "runouts": if theta_preflop::compat::hrc() { json!(1) } else { obj.get("runouts").cloned().unwrap_or(json!(crate::nash::DEFAULT_RUNOUTS)) },
+                "runouts": obj.get("runouts").cloned().unwrap_or(json!(crate::nash::DEFAULT_RUNOUTS)),
                 "threads": threads,
                 "repeatable": threads == 1,
             })

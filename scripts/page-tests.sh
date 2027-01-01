@@ -20,6 +20,7 @@ theta-api tests/reference.rs
 theta-api tests/research_methods.rs
 theta-api tests/seeds.rs
 theta-runtime src/environment.rs
+theta-runtime src/recordings.rs
 theta-runtime tests/device_table.rs
 "
 # Named there, not read: a refusal's text names the page; the updater asks whether a folder is Theta's checkout.

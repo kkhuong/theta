@@ -3,7 +3,6 @@
 //! exported through `McActionRange`).
 
 use super::{Decision, StoreKind};
-use crate::betting::Compat;
 use crate::hands::class_weight;
 
 /// How often a hand takes an action where nobody knows: the hand learnt nothing at the decision that it has played ([`Decision::shown`]).
@@ -79,16 +78,16 @@ impl Decision {
     }
 
     /// The strategy of a bucket as every answer, grid and export has it: [`Self::average`], and [`NOT_SOLVED`] for every
-    /// action where the bucket has none ([`Self::solved`]). HRC mode shows what HRC does: every action equally often.
-    pub fn shown(&self, bucket: usize, compat: Compat) -> Vec<f64> {
-        if compat.is_hrc() || self.solved(bucket) { self.average(bucket) } else { vec![NOT_SOLVED; self.children.len()] }
+    /// action where the bucket has none ([`Self::solved`]).
+    pub fn shown(&self, bucket: usize) -> Vec<f64> {
+        if self.solved(bucket) { self.average(bucket) } else { vec![NOT_SOLVED; self.children.len()] }
     }
 
     /// [`Self::node_average`] as it is shown: [`NOT_SOLVED`] at a decision no deal has reached.
-    pub fn node_shown(&self, compat: Compat) -> Option<Vec<f64>> {
+    pub fn node_shown(&self) -> Option<Vec<f64>> {
         let average = self.node_average()?;
         let reached = (1..=self.store.actions).any(|i| self.store.data[i].get() != 0.0);
-        Some(if compat.is_hrc() || reached { average } else { vec![NOT_SOLVED; self.children.len()] })
+        Some(if reached { average } else { vec![NOT_SOLVED; self.children.len()] })
     }
 
     /// What the player could still gain here with the hands of `range` by taking each one's best action, per hand that gets here, in the

@@ -16,6 +16,7 @@
 
 use serde_json::Value;
 use std::io::{Read, Seek, Write};
+use theta_preflop::mc::average_of;
 use theta_save::{
     decode_action, encode_action, node_data_len, Body, DecisionData, EndData, Save, SavedNode,
 };
@@ -330,11 +331,12 @@ fn encode(save: &Save) -> Result<Entries, String> {
                                 .map(|(_, f)| 1 + f.len())
                                 .sum::<usize>());
                     header(record.kind, record.buckets, record.locked.len(), length);
+                    // (A lock as played leaves a hand open that had no strategy then. HRC knows no such: the lock gets what the hand plays by now.)
+                    let values: Vec<f64> = if record.locked.iter().any(|(_, f)| f.iter().any(|f| f.is_nan())) { record.values.iter().map(|&v| v.into()).collect() } else { Vec::new() };
+                    let plays = |bucket: usize, action: usize| average_of(record.kind, children.len(), &values, bucket).map_or(1.0 / children.len() as f64, |row| row[action]) as f32;
                     for (action, frequencies) in &record.locked {
                         data.extend((*action as i32).to_le_bytes());
-                        // (A hand without a strategy, which a lock as played leaves open: HRC knows no such, and shows every action equally often.)
-                        let open = 1.0 / children.len() as f32;
-                        data.extend(frequencies.iter().flat_map(|&f| if f.is_nan() { open } else { f }.to_le_bytes()));
+                        data.extend(frequencies.iter().enumerate().flat_map(|(bucket, &f)| if f.is_nan() { plays(bucket, *action) } else { f }.to_le_bytes()));
                     }
                     data.extend(record.values.iter().flat_map(|f| f.to_le_bytes()));
                 }

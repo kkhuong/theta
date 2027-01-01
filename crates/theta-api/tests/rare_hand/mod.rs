@@ -16,11 +16,17 @@ pub fn hand(more: Value) -> Value {
 }
 
 pub fn with(mut args: Value, more: Value) -> Value {
-    args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    args.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
     args
 }
 
 #[allow(dead_code)] // (Not every test that has this module reads an answer.)
 pub fn decisions(answer: &Value) -> impl Iterator<Item = &Value> {
-    answer["nodes"].as_array().unwrap().iter().filter(|n| n["type"] == "decision")
+    answer["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["type"] == "decision")
 }

@@ -45,8 +45,17 @@ impl Arrivals {
 
     /// Lets a deal count `times` as often as the other players bring it here: what the player who learns does comes on top.
     fn count(&mut self, times: f64) {
-        let others = |player: usize| self.come_on.iter().enumerate().filter(move |&(other, _)| other != player).map(|(_, share)| share).product::<f64>();
-        self.branch.counts = (0..self.come_on.len()).map(|player| times * others(player)).collect();
+        let others = |player: usize| {
+            self.come_on
+                .iter()
+                .enumerate()
+                .filter(move |&(other, _)| other != player)
+                .map(|(_, share)| share)
+                .product::<f64>()
+        };
+        self.branch.counts = (0..self.come_on.len())
+            .map(|player| times * others(player))
+            .collect();
     }
 }
 
@@ -73,7 +82,14 @@ pub(super) struct Learner {
 
 impl Learner {
     pub(super) fn new(node: usize, line: Vec<(usize, usize)>, top: usize, before: Before) -> Self {
-        Learner { node, line, top, before, on_average: None, visits: 0 }
+        Learner {
+            node,
+            line,
+            top,
+            before,
+            on_average: None,
+            visits: 0,
+        }
     }
 
     /// The first decision of its line that learns.
@@ -97,7 +113,11 @@ impl McSolver {
     /// at the top that this is. Above the top all play as the solution does.
     fn ranges_of_arrivals(&self, learner: &Learner, play: Play) -> (Vec<Vec<f64>>, Vec<f64>) {
         let (solution, learning) = learner.line.split_at(learner.top);
-        let hands = |range: &[f64]| (0..NUM_CLASSES).map(|class| range[class] * f64::from(class_weight(class))).sum::<f64>();
+        let hands = |range: &[f64]| {
+            (0..NUM_CLASSES)
+                .map(|class| range[class] * f64::from(class_weight(class)))
+                .sum::<f64>()
+        };
         let of_player = |player: usize| {
             let start = self.reach_along(solution, player);
             let all = hands(&start);
@@ -115,7 +135,10 @@ impl McSolver {
     fn arrivals_on_average(&self, learner: &Learner) -> Result<Arrivals, Error> {
         self.can_branch(learner.node, &learner.line)?;
         let (ranges, come_on) = self.ranges_of_arrivals(learner, Play::OnAverage);
-        Ok(Arrivals { branch: self.ready(self.branch_with(learner.node, ranges)?)?, come_on })
+        Ok(Arrivals {
+            branch: self.ready(self.branch_with(learner.node, ranges)?)?,
+            come_on,
+        })
     }
 
     /// Who comes to a learner now. None: nobody, or the ranges seldom fit together, which is as good as nobody.
@@ -125,15 +148,25 @@ impl McSolver {
             return Ok(None);
         }
         let mut branch = self.branch_with(learner.node, ranges)?;
-        Ok(branch.deals_readily().then_some(Arrivals { branch, come_on }))
+        Ok(branch
+            .deals_readily()
+            .then_some(Arrivals { branch, come_on }))
     }
 
     /// One turn of a learner: its deals of one round, less the updates it had from the others' turns since its last one (every deal goes on to the
     /// decisions below). An error when no deal can be aimed at it.
-    pub(super) fn take_turn(&mut self, learner: &mut Learner, seed: u64, threads: usize, stop: &Stop) -> Result<(), Error> {
+    pub(super) fn take_turn(
+        &mut self,
+        learner: &mut Learner,
+        seed: u64,
+        threads: usize,
+        stop: &Stop,
+    ) -> Result<(), Error> {
         if learner.on_average.is_none() {
             learner.on_average = Some(self.arrivals_on_average(learner)?);
-            if let (Before::CountsLess, NodeKind::Decision(d)) = (learner.before, &mut self.nodes[learner.node].kind) {
+            if let (Before::CountsLess, NodeKind::Decision(d)) =
+                (learner.before, &mut self.nodes[learner.node].kind)
+            {
                 d.count_at_most(OLD_COUNTS_AS);
             }
             learner.visits = self.visits_at(learner.node);
@@ -151,11 +184,24 @@ impl McSolver {
         self.nodes[node].decision().map_or(0, |d| d.visits())
     }
 
-    fn deal_a_turn(&mut self, learner: &mut Learner, deals: u64, seed: u64, threads: usize, stop: &Stop) -> Result<(), Error> {
+    fn deal_a_turn(
+        &mut self,
+        learner: &mut Learner,
+        deals: u64,
+        seed: u64,
+        threads: usize,
+        stop: &Stop,
+    ) -> Result<(), Error> {
         // (Above the top nobody learns: who comes there now are those who do on average.)
         let is_top = learner.top == learner.line.len();
-        let now = if is_top { None } else { self.arrivals_now(learner)? };
-        let Some(on_average) = &mut learner.on_average else { return Ok(()) };
+        let now = if is_top {
+            None
+        } else {
+            self.arrivals_now(learner)?
+        };
+        let Some(on_average) = &mut learner.on_average else {
+            return Ok(());
+        };
         let seed = Self::seed_after(seed, learner.node as u64, SeedOf::RareSpot);
         let Some(mut now) = now else {
             on_average.count(if is_top { 1.0 } else { SLIPS });
@@ -170,7 +216,14 @@ impl McSolver {
         self.deal_to(&mut now, deals - slipped, threads, seed, stop)
     }
 
-    fn deal_to(&mut self, arrivals: &mut Arrivals, deals: u64, threads: usize, seed: u64, stop: &Stop) -> Result<(), Error> {
+    fn deal_to(
+        &mut self,
+        arrivals: &mut Arrivals,
+        deals: u64,
+        threads: usize,
+        seed: u64,
+        stop: &Stop,
+    ) -> Result<(), Error> {
         arrivals.branch.stop_when(stop.clone());
         self.run_branch_parallel(&arrivals.branch, deals, threads, seed)?;
         Ok(())
@@ -188,15 +241,36 @@ mod tests {
     #[test]
     fn what_was_learnt_stays_when_it_counts_less() {
         let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
-        let mut hand = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &TreeRules::PushFold, Sampling::Explore, Rng::new([3, 1, 4, 1])).unwrap();
+        let mut hand = McSolver::new(
+            setup,
+            EquityModel::ChipEv { rake: None },
+            2,
+            &TreeRules::PushFold,
+            Sampling::Explore,
+            Rng::new([3, 1, 4, 1]),
+        )
+        .unwrap();
         hand.run(20_000);
-        let NodeKind::Decision(root) = &mut hand.nodes[0].kind else { panic!("the root decides") };
-        let says = |d: &super::super::Decision| (0..169).flat_map(|hand| [d.average(hand), d.action_values(hand).unwrap()].concat()).collect::<Vec<f64>>();
+        let NodeKind::Decision(root) = &mut hand.nodes[0].kind else {
+            panic!("the root decides")
+        };
+        let says = |d: &super::super::Decision| {
+            (0..169)
+                .flat_map(|hand| [d.average(hand), d.action_values(hand).unwrap()].concat())
+                .collect::<Vec<f64>>()
+        };
         let (visits, before) = (root.visits(), says(root));
         root.count_at_most(1_000);
-        assert!(visits > 10_000 && root.visits() == 1_000, "{visits}, then {}", root.visits());
+        assert!(
+            visits > 10_000 && root.visits() == 1_000,
+            "{visits}, then {}",
+            root.visits()
+        );
         for (was, is) in before.iter().zip(says(root)) {
-            assert!((was.is_nan() && is.is_nan()) || (was - is).abs() <= 1e-9 * was.abs().max(1.0), "{was}, then {is}");
+            assert!(
+                (was.is_nan() && is.is_nan()) || (was - is).abs() <= 1e-9 * was.abs().max(1.0),
+                "{was}, then {is}"
+            );
         }
         root.count_at_most(5_000);
         assert_eq!(root.visits(), 1_000, "never more than there were");

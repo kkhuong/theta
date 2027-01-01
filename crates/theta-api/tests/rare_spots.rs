@@ -5,7 +5,6 @@
 use serde_json::{json, Value};
 use std::sync::Arc;
 use theta_api::control::{call_with, Control};
-use theta_preflop::compat::{self, Compat};
 use theta_preflop::rare::{AIMED_DEALS, SOLVED_VISITS};
 use theta_runtime::tempdir::TempDir;
 
@@ -18,7 +17,6 @@ fn hand(more: Value) -> Value {
 }
 
 fn call(op: &str, args: Value) -> Result<Value, String> {
-    compat::set(Compat::Fixed);
     theta_api::call(op, &args).map(|a| a.json)
 }
 

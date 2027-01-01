@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use theta_preflop::betting::{AnteType, Compat, HandSetup};
+use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::hands::{combos, NUM_CLASSES};
 use theta_preflop::mc::{Decision, McSolver, NodeKind, Rng, Sampling};
 use theta_preflop::nash::EquityModel;
@@ -37,7 +37,7 @@ fn solve(stacks: &[i64], seed: u64, apart: bool, round_deals: u64, final_deals: 
         s.set_realization(Some(Arc::new(table)));
         for node in &mut s.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
-                d.reset(false, Compat::Fixed);
+                d.reset(false);
             }
         }
     }
@@ -66,7 +66,7 @@ fn truth(s: &mut McSolver, average: &Rows, seed: u64, deals: u64) -> Rows {
         for a in 0..d.children.len() {
             d.lock(a, &f.iter().map(|x| x[a]).collect::<Vec<_>>()).unwrap();
         }
-        d.reset(true, Compat::Fixed);
+        d.reset(true);
     }
     s.set_rng(Rng::for_worker(seed, 0));
     s.run(deals);

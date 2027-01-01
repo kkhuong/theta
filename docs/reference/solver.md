@@ -46,11 +46,10 @@ Exact agreement needs exact arithmetic: `jmath` reproduces `java.lang.Math`'s `e
 to break a tie and send the solver down another path), and `quad` ports the integrator HRC
 takes from jquantlib.
 
-Two HRC behaviours the port reproduces on purpose, and one it fixes:
+Two HRC behaviours the port keeps, and one it does not:
 
 - With full rake HRC counts an uncalled bet towards the raked pot: a 1000 shove into a fold pays
-  rake on 1100, not on the 200 contested. In HRC mode the port does the same; otherwise only
-  the contested pot is raked ("HRC bugs fixed").
+  rake on 1100, not on the 200 contested. The port rakes only the contested pot ("HRC bugs fixed").
 - A caller always pays up to a full big blind even when the big blind is all-in for less.
 - FGS reports as "start equity" the value of the stacks one hand later.
 
@@ -84,7 +83,7 @@ operations of `equity::icm` in the same order). `equity::icm` itself visits each
 sums the stacks outside a subset by a recursion over subsets that adds them in seat order, as the original summed
 them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
 `crates/theta-preflop/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
-progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
+progressive bounties, next level, dead small blind, moving button).
 
 **FGS seating** (`theta_payout::equity::next_hand`, `next_hand_played`). A hand's seats are in preflop order, the big blind
 last. In the next hand the survivors move on by one: the first to act now is the big blind then. With the dead button rule a
@@ -229,18 +228,14 @@ depend on anything from HRC.
 HRC's doubles are not always the double nearest to count / total: 4,468 of the 43,095 entries of
 `2wh.dat` (10 %) and 4,505,092 of the 10,644,465 of `3wh.dat` (42 %) are one unit in the last
 place off, never more. theta's table files therefore store the counts and that one-unit
-correction per entry (see "theta data files"), and the engine uses, for each table:
-
-- by default, the exact quotient `count / total`;
-- in HRC mode (`THETA_COMPAT=hrc`, the tests and `re/harness`), HRC's doubles, rebuilt bit for bit
-  from count and correction (`theta-data verify` checks every entry against HRC's file).
-
-The two modes thus differ in the last bit of 42 % of the three-way numbers, which can move a
-solver's results in their last digits.
+correction per entry (see "theta data files"). The engine uses the exact quotient `count / total`;
+the correction gives HRC's doubles back bit for bit (`theta-data verify` checks every entry against
+HRC's file). A solve can so differ from HRC's in its last digits, and before it is
+solved by more: hrc-differences.md, "The last bit of the equity tables".
 
 ## The bunching effect (enumerated engine)
 
-`nash` `bunching: "folded"` (the default outside HRC mode; `crates/theta-preflop/src/bunching.rs`, `Solver::set_bunching`)
+`nash` `bunching: "folded"` (the default; `crates/theta-preflop/src/bunching.rs`, `Solver::set_bunching`)
 takes the hands of the players who folded before a two-way showdown out of the deck. GTO Wizard deals every seat a
 hand, and so does theta's Monte Carlo engine; HRC's tables (`bunching: "none"`) remove only the live hands.
 
@@ -298,7 +293,7 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   - **When:** measured again when a range moved by 5 % of itself, but not before the solve has half as many iterations again, and
     coarser (up to 5 times) before iteration 60; after a strategy was set by hand (a nodelock, a plot) at the next iteration.
   - **Kept plain:** a player's side where the two others together hold fewer than one deal in 100,000. With no folder nothing
-    changes, to the last bit; so with `bunching: "none"` and in HRC mode. More than three players are never in one pot of
+    changes, to the last bit; so with `bunching: "none"`. More than three players are never in one pot of
     this engine.
   - The next hands of FGS are valued by their own simulation, which removes the live hands only.
 
@@ -344,7 +339,7 @@ zstd (level 19, long window) beat brotli on the counts once they are in columns 
 
     theta-data native crates/theta-data/tables/2wh.npy 2wh.tdat crates/theta-preflop/data/2wh.dat
     theta-data native crates/theta-preflop/data/3wh.dat 3wh.tdat         # level 19: about a minute
-    theta-data verify 3wh.tdat crates/theta-preflop/data/3wh.dat           # every entry, both modes
+    theta-data verify 3wh.tdat crates/theta-preflop/data/3wh.dat           # every entry: HRC's doubles and theta's
     theta-data native-abs abstractions/<file>.dat.br abstractions/      # same name, .tdat
     theta-data verify-abs <file>.tdat <file>.dat.br
 
@@ -357,14 +352,13 @@ counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB 
 
 - **Where:** `tables/` in theta's cache directory (`THETA_CACHE_DIR`, else `~/Library/Caches/theta`,
   `$XDG_CACHE_HOME/theta` or `~/.cache/theta`, `%LOCALAPPDATA%\theta\cache`), or `THETA_TABLE_CACHE_DIR`.
-  Files `3wh-theta.tmap`, `3wh-hrc.tmap` (HRC mode's doubles), `fgs3-theta.tmap`, `fgs3-hrc.tmap`.
+  Files `3wh-theta.tmap`, `fgs3-theta.tmap`.
   `THETA_TABLE_CACHE=off` keeps the old behaviour (decode into the heap).
 - **Format** (`theta_preflop::native::mapped`): magic `THETAMAP`, format version, a byte-order tag, the value
   size, the count, a 64-bit key, the CRC-32 of the values and the table's name, padded to 4096 bytes;
   then the doubles in the machine's byte order, aligned for `f64` in the mapping.
 - **Key:** what the numbers were made from: for the three-way table the source (a data-directory file
-  by path, size and time; the data built into the program by its CRC-32) and the mode (HRC's or
-  theta's numbers); for FGS's table that key, the ranking (`necombined.range`) and the version of its
+  by path, size and time; the data built into the program by its CRC-32); for FGS's table that key, the ranking (`necombined.range`) and the version of its
   construction. A file whose magic, format, byte order, size, key or checksum does not match is
   rebuilt; the checksum is verified on every open (about 10 ms for both tables).
 - **Writing:** a temporary file in the same directory, renamed over the old one, so no process
@@ -373,7 +367,7 @@ counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB 
   failure to write or map (read-only or full disk, no cache directory) keeps the decoded numbers in
   the heap.
 - **Same numbers:** the file holds the bits the decoder produced; tests
-  `preflop3::tests::mapped_tables_are_bit_identical` (both modes) and
+  `preflop3::tests::mapped_tables_are_bit_identical` and
   `fgs::tests::cached_triple_table_is_bit_identical`, and the preflop benchmarks' outputs are identical.
 - **Effect** (M3 Pro, 4 processes at once): FGS depth 2 on a 9-handed final table 276 -> 32 MB private
   memory per process (one 177 MB copy of the tables shared by all), 9 % less wall time; enumerated
@@ -422,9 +416,8 @@ Rao-Blackwellised estimate of the showdown value with `k` samples instead of one
 variance divided by `k`. The extra boards come from a generator of their own, once per deal and street, and are
 shared by every showdown of that deal; a strength is evaluated only for the players of a showdown that needs it.
 The main generator deals what it dealt before, so `threads: 1` with a seed stays repeatable, and one thread of the
-parallel run is the sequential run (`crates/theta-preflop/tests/fixed_mc_runouts.rs`). HRC mode and postflop
-calculations (a given board, ranges) always play one runout: HRC's sampler to the bit
-(`tests/mc_runouts_hrc.rs`). Default 8 outside HRC mode (`nash` `runouts`, CLI `--runouts`). Measured
+parallel run is the sequential run (`crates/theta-preflop/tests/mc_runouts.rs`). Postflop
+calculations (a given board, ranges) always play one runout, HRC's sampler. Default 8 (`nash` `runouts`, CLI `--runouts`). Measured
 (`results/mc_cache_2026-12-14.md`): 6-max 10bb push/fold against the exact enumerated answer, 8 runouts at 3M deals
 are as close as 1 runout at 10M (about 3x fewer deals, 2x less time); 6-max 20bb with Octopi's tree and postflop
 betting against a 40M-deal reference, about 1.75x fewer deals (1.5x less time); the 8-max 20bb Octopi benchmark
@@ -548,8 +541,7 @@ bucket of every node. That holds for calculations from the flop, turn and river,
 players, every abstraction kind, chip EV and ICM, all three sampling modes, random ranges, and
 with locked actions and resets. HRC draws hands with Commons RNG's guide-table sampler, which
 `mc/ranges.rs` reproduces; one draw in 2^53 it returns the hand `2d2c` whatever the range, HRC
-then fails, and the port draws again (outside HRC mode the sampler gives the first hand with a
-weight instead, "HRC bugs fixed").
+then fails; the port's sampler gives the first hand with a weight instead ("HRC bugs fixed").
 
 **Frequency locks.** HRC's command of that name gives a decision target frequencies: over all
 hands the player is to bet, say, 30% of the time, and the solver finds which hands. Such a node
@@ -578,7 +570,7 @@ after the flop of a solved hand and a board, and the wizard sets up the calculat
 - Each player gets the range with which it reaches the decision on that board (`lq`): its range at
   the start, times the saved strategy of each of its actions on the way, read through the
   calculation's card abstraction after the flop. Players who folded keep the range they folded.
-  Hands that share a card with the board are left out (in HRC mode only as unevenly as HRC does,
+  Hands that share a card with the board are left out (HRC does so unevenly,
   "HRC bugs fixed").
 - `--round N` is HRC's "Round Range Weights" (1 to 5 decimals, default 2): weights are written
   with that many decimals as Java formats them, and hands that round to nothing are dropped.
@@ -597,7 +589,7 @@ and updates the tree from there down. Every player's hand is drawn from the rang
 gets there. While all players who act below hold every hand with the same weight, a deal is one
 walk as for the whole tree; otherwise HRC goes player by player: the player gets any two cards,
 the others are drawn from their ranges, only that player's decisions learn, weighted by how
-likely the player is to arrive with those cards (outside HRC mode every decision of the player
+likely the player is to arrive with those cards (in the port every decision of the player
 on the sampled line learns from every deal; see "HRC bugs fixed"). As in HRC this is for decisions of a whole-hand
 calculation whose parent is a preflop decision, and the hand's sampled EVs stay those of the last
 run over the whole tree.
@@ -614,10 +606,10 @@ calculation's own rules or by others (`--branch-tree`, `--branch-tree-settings`,
 `--branch-postflop`, `--branch-postflop-settings`; in JSON `tree` and `postflop` inside
 `add_branch`). An action the decision already has is replaced with everything below it. In HRC
 the decision itself starts from nothing again (its number of actions may have changed, and its
-locks are dropped); the port does so in HRC mode, and otherwise only the new or rebuilt action
+locks are dropped); in the port only the new or rebuilt action
 starts from zero ("HRC bugs fixed"). The new nodes are empty, and all other nodes keep what
-they learned. A decision with a frequency lock is refused in HRC mode (HRC fails on it);
-otherwise its lock is set again with the targets of the actions still there ("HRC bugs fixed").
+they learned. HRC fails on a decision with a frequency lock;
+here its lock is set again with the targets of the actions still there ("HRC bugs fixed").
 HRC refuses an action that ends the hand, and so does the port. Works in postflop calculations
 too.
 
@@ -1165,7 +1157,7 @@ are not a preset field: give them with `--tree-settings`/`--postflop-settings`.
 takes nothing from a hand that ends before the flop and rakes one that saw a flop like a
 showdown, also when it ends in a fold. The rake is rounded to the cent, not to whole dollars
 as most rooms take it, and a jackpot drop is not modelled (add it to the rake if you want it
-counted). Without HRC mode a bet nobody called is not raked ("HRC bugs fixed").
+counted). A bet nobody called is not raked ("HRC bugs fixed").
 
 **Saved hands.** A hand's settings (`.hrcz`, `.hrcv`, `hand_config`) keep the caps with the
 other settings of the betting setup pages, in upper case (`MAX_BET`, `MAX_RAISES_PER_STREET`,
@@ -1235,8 +1227,8 @@ every level.
   players and with more, in reports, packs, Play and the training data). All-in for less is allowed. A size of the menu below it is lifted to it, several become one bet; the
   answer says it (`tree.smallest_bet`, with 3+ players `smallest_bet`) and the file keeps it (`tree.caps.min_bet`). It goes by `big_blind` or the cash game's blinds;
   a cash game with a larger smallest bet keeps that. `caps.min_bet`: a larger one, or `"none"`; less than the big blind is refused.
-  There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands, under HRC's
-  rules (`rules: "hrc"`), and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
+  There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands,
+  and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
   with `realization` values follow the same rule by the hand's big blind (`postflop.caps.min_bet`, a larger one or `"none"`; the file keeps it in `flop_values.min_bet`): it
   counts in pots under about 3bb, where 33 % is less than a big blind (results/realize_min_bet_2026-12-30). A file solved before opens and goes on with the tree it has,
   and is solved again so with `resolve`; its settings solved as a new spot play by the rule, and the answer says in `warnings` that sizes were lifted to it, where they
@@ -1337,7 +1329,7 @@ numbers of their own come first, and the error names the fewest players whose ra
 five players with the tightest ranges get each hand as often as the others can still be dealt beside it. The deals come in
 the same shares as drawing until no two players share a card, only sooner (`theta-preflop/src/mc/lookahead.rs`; proof and times:
 `results/rare_dealing_2026-12-31`). So three players on AA with a trace of other hands are dealt, and the answer rests on
-those traces. HRC mode deals such ranges the same way, so there it does not repeat HRC's own draws. With six or more very
+those traces. The deals of such ranges are not the ones HRC draws. With six or more very
 tight ranges a run can still be slow; it can be stopped at any time.
 
 **`filter_by_edge`** (`ev`, `edge`, `factor`): the range editor's "Filter by Edge" on the `ev` of
@@ -1473,9 +1465,11 @@ Tests: `tree::tests::sizes_follow_the_action` (the raise amounts, card by card t
 ## Preflop: hands that are not solved
 
 The Monte Carlo engine learns a hand at a decision only when a deal brings it there. One it never updated has no strategy sums, and dividing
-nothing by nothing gave every action equally often (HRC shows that; HRC mode still does). `Decision::shown` (`theta-preflop/src/mc/view.rs`) is
-the one place that says so: NaN for a hand without a strategy, null in JSON. An update always adds to a hand's sums; after the flop of a whole
-hand, where no sums are kept, regrets that are all 0 say it. Hands a nodelock decides are solved. The averages of a decision leave such hands
+nothing by nothing gave every action equally often (HRC shows that). `Decision::shown` (`theta-preflop/src/mc/view.rs`) is
+the one place that says so: NaN for a hand without a strategy, null in JSON. A hand dealt once shows nothing either: the first time it
+plays every action equally often, and as long as its sums are equal to the last bit it has never played what it learnt (until 2027-01-01 it stood there as an exact
+even mix, in up to 17 % of a common decision's range after 300,000 deals). That is the only line drawn: no count is kept of a hand's deals, so
+a hand dealt three times is shown, noise and all. After the flop of a whole hand, where no sums are kept, regrets that are all 0 say it. Hands a nodelock decides are solved. The averages of a decision leave such hands
 out; `unsolved` says which they are (`hands`, a range) and how much of the player's range (`share`).
 
 The solve itself is not changed: a deal that brings the hand plays every action equally often there, so `reach` (how the solver deals the
@@ -1489,7 +1483,7 @@ class) has `reached`: how often the hand gets there, the product over the player
 classes weighted by combos) that take each of their actions on the way; card removal between the players is left
 out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of two:
 
-- `"not_solved_yet"`: fewer than 10,000 deals came by (`visits`). The Monte Carlo solve works on a spot in proportion to
+- `"not_solved_yet"`: fewer than 100,000 deals came by (`visits`; 10,000 until 2027-01-01). The Monte Carlo solve works on a spot in proportion to
   how often it is reached, so its numbers are noise and two solves can disagree completely.
 - `"rare_line"`: it is solved, against ranges that hardly ever get there. Those ranges are what is left of hands that
   almost never take these actions and rest on few deals, so another solve can have others, and then other frequencies
@@ -1498,8 +1492,15 @@ out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of tw
 The enumerated engine counts every deal at every decision, so its rare decisions are always `"rare_line"`; so is a
 decision whose whole strategy is locked. Where nobody gets at all (`reached` 0: a lock or the strategies leave the line before it out)
 there is nothing to solve a decision against: `"not_solved_yet"` in either engine. A spot dealt to and stopped counts by the same
-10,000 visits as any other. The numbers and the choice are in one place
+100,000 visits as any other. The numbers and the choice are in one place
 (`theta_preflop::rare`: `RARE`, `SOLVED_VISITS`, `LineReach::mark`); a decision that is not rare has no mark, however few deals.
+
+**Why 100,000.** Against the exact engine, three players, chip EV and ICM, seeds 1 to 3: of the decisions with 10,000 to 30,000 visits 61 % and 39 % lose over
+0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %. Measured with three players only.
+
+`gain` of a marked decision of a sampled hand (in the unit of its EVs): what the player would win a hand there by always taking the best action, by the EVs the decision
+learnt (`Decision::gain`). After the pass it follows the truth (three players, chip EV: rank correlation about 0.9), and is on average two thirds to five sixths of it. Of a
+decision that did not learn together with the others it says little: 3 chips where the exact engine has 0.4, or 1 where it has 170.
 
 `led_off`
 is the step where the line fell under 0.1 %: the seat, the action (as the edge prints, `R2500`), the decision it was
@@ -1510,16 +1511,24 @@ player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates
 the hook (cancelable: a handler that takes it calls `preventDefault`).
 
 **Solving a rare spot** (`rare_spots`, `crates/theta-preflop/src/mc/rarespots.rs`). More deals of the whole hand hardly help: one in
-thousands gets there. Deals aimed at the decision, from the ranges that lead to it (as `solve_branch`), do: 100,000 of them
-(`rare::AIMED_DEALS`; ten times as many did no better, `docs/design/finish_rare_spots_2026-12-29.md`). A spot is solved for the
-ranges above it, so an unsolved decision above it comes first. Below a rare decision everything is rare, so no common decision
+thousands gets there. Deals aimed at the decision do: 400,000 of them (`rare::AIMED_DEALS`).
+
+A rare decision is not solved alone. Say SB re-raises BTN's raise, BTN goes all in, and SB's answer to that has too few deals. If only SB gets them, against the range
+BTN has there on average, SB finds the best answer to that one range, and may fold far too much. BTN should then go all in with everything, and is not
+asked. More deals for SB make it worse. So the rare decisions of a line take turns, 20 rounds of them: each is dealt from what the decisions above it play *by then*, and a deal
+counts as often as they bring it there. Those solved before learn on with them, and their old visits count as at most 30,000: what 800,000 visits learnt
+outweighs 400,000 new deals, and BTN could not change when SB calls better. Opening a spot does this for the rare decisions on the way to it and below it; the pass for
+every family of rare decisions with an unsolved one. The code and the reasons: `mc/together.rs`; what was measured: `results/rare_spots_2026-12-31`.
+
+Below a rare decision everything is rare, so no common decision
 is touched: its strategy stays the same to the last bit (`theta-api/tests/rare_spots.rs` compares them). Only when `node` itself is a
 common decision with hands no deal has reached (`unsolved`) is it dealt to, because somebody asked for just that; the app has the button,
 and does not do it by itself. Each decision draws
 cards of its own from the call's `seed`.
 
-`"all"` is the pass over every such decision, the fewest actions first, so each comes after those above it and a stop leaves the
-rarest. It is off by default. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
+`"all"` is the pass over every such decision. It is off by default. Stopped, it leaves every decision with the rounds it had; those under 100,000 visits are `left`, also
+one that was solved before and had begun to learn on. Started again it goes on, and adds what the stopped one had finished. With nothing to do it leaves the
+note of the pass before. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
 regrets of the whole hand takes it back. Spots solved one by one leave no note there: the visits each decision keeps in the file say it, and
 the marks read those.
 
@@ -1559,11 +1568,11 @@ misread comes back with every operation that reads a range as `range_warnings`
 (`[{"range", "warning"}]`, `theta_preflop::range_warn`; the text output has a line `warning: range
 ".."` each): a token that is not a hand, a weight outside 0..1 or not written `0.x`/`1`, a
 weight above 1 that is cut to 1, a hand given twice, a group whose closing weight differs, a
-percentage HRC reads as nothing (`"100%"`; outside HRC mode a text that is just a percentage is
-that share of hands, see "HRC bugs fixed"), characters dropped by the clean-up, text after
+percentage inside a longer text (a text that is just a percentage is
+that share of hands, see [HRC differences](hrc-differences.md), "The range parser and percentages"), characters dropped by the clean-up, text after
 `"100.0%"`. A solve does not go on without a hand it was given (2026-12-24): a range, a folded player's range, a locked range or
 strategy with a part that cannot be read (a token that is no hand, a weight that is none, a dropped character) is refused, naming
-the part; HRC mode solves with the rest, as HRC. The key is there only when there is something to say (`warnings` is taken by other
+the part. The key is there only when there is something to say (`warnings` is taken by other
 remarks of some operations). The live sessions put them in `last` (steps and runs); the GUI
 shows them under each range input (range editor, saved ranges, Range Equity, the postflop
 wizard's ranges, the tracker filter) and as a toast after a lock or a paste.
