@@ -325,8 +325,9 @@ fn why_is_measured_as_twins_play() {
         let split = |g: &Game, path: &str, pieces: bool| {
             let a = g.strategy_at(path).unwrap().0;
             let groups = vec![0; g.t.hands[1 - a].len()];
-            if pieces { g.why_by_pieces(path, None, None, &groups) } else { g.why(path, None, None, &groups) }.unwrap()
+            if pieces { g.why_by_pieces(path, None, None, &groups) } else { g.why_of_own_play(path, None, None, &groups) }.unwrap()
         };
+        let by_best_play = |g: &Game, path: &str| g.why(path, None, None, &vec![0; g.t.hands[1 - g.strategy_at(path).unwrap().0].len()]).unwrap();
         split(&g, "r:0", false);
         assert_eq!(g.left_out_walks(), 0, "{board} {storage}: tied twins are read from each other");
         part(&mut g);
@@ -347,6 +348,11 @@ fn why_is_measured_as_twins_play() {
             }
             let truly = split(&full, path, false);
             let unit = if g.payoff.is_some() { 100.0 } else { g.cfg.pot };
+            // By the best play afterwards too (a hand whose two best plays are worth the same may take another one: the gain is the same).
+            let (best, best_truly) = (by_best_play(&g, path), by_best_play(&full, path));
+            for (x, y) in best.gain.iter().zip(&best_truly.gain).filter(|(_, y)| y.is_finite()) {
+                assert!((x - y).abs() < 1e-4 * unit, "{board} {storage} {path}: by the best play {x}, with every suit written out {y}");
+            }
             let mut checked = 0;
             for h in (0..said.gain.len()).filter(|&h| truly.gain[h].is_finite()) {
                 assert!((said.gain[h] - truly.gain[h]).abs() < 1e-4 * unit, "{board} {storage} {path} hand {h}: gains {}, with every suit written out {}", said.gain[h], truly.gain[h]);
@@ -653,4 +659,13 @@ fn one_table_says_who_plays_as_whom() {
     }
     // Every set that can hold together: none, one swap (six), two apart (three), three suits (four), all four.
     assert_eq!(met.len(), 15, "{met:?}");
+}
+
+/// Hands 0, 1 and 2 are twins, 3 and 4 are, 5 is alone: what one of a group lacks, all of it lacks.
+#[test]
+fn a_group_holds_only_whole() {
+    let class = crate::twins::Class::new(&[&[1, 0, 2, 4, 3, 5], &[0, 2, 1, 3, 4, 5]]);
+    let mut holds = [true, true, false, true, true, true];
+    class.all_or_none(&mut holds);
+    assert_eq!(holds, [false, false, false, true, true, true]);
 }

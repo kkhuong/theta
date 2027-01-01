@@ -578,7 +578,7 @@ fn spot(seed: u64) -> Result<Vec<Seen>, Error> {
             let ng = groups.iter().max().map_or(1, |&x| x as usize + 1);
             for target in 1..na {
                 let w = g
-                    .why(&path, Some(target - 1), Some(target), &groups)
+                    .why_of_own_play(&path, Some(target - 1), Some(target), &groups)
                     .context(format_args!("{text}, {path}"))?;
                 let twins = g.is_isomorphic();
                 let (off, n, what) = worst(

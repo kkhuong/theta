@@ -786,6 +786,8 @@ fn api_golden(shard: usize) {
             continue;
         }
         let case = read_case(name);
+        // Every case starts with no spot open: one that closes all of them answers for its own alone, whichever cases ran before it in this process.
+        theta_api::call("postflop_close", &json!({"handle": "all"})).unwrap();
         let t = Instant::now();
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_case(name, &case)));
         let Ok((got, shapes)) = ran else {

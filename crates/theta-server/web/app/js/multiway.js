@@ -31,7 +31,6 @@ import { parseRangeFull } from './rangeviewer.js';
 import { comboRangeText, expandClasses } from './range.js';
 
 const mb = (x) => (x >= 1000 ? `${fmt.num(x / 1000, 1)} GB` : x < 1 ? '< 1 MB' : `${fmt.num(x, 0)} MB`);
-const sec = (s) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
 
 export function multiwayPage() {
   const saved = store.get('multiway.form', null);
@@ -174,7 +173,7 @@ export function multiwayPage() {
     const { equity: _, bunching: __, seats: _____, table_stacks: ___, ante: ____, ante_type: ______, ...a } = args;
     return run('postflop_solve_multiway', { ...a, players: a.players.map(({ seat: s, invested: i, ...p }) => { void s; void i; return p; }), estimate_only: true });
   }
-  const sizeText = (e) => `Tree ≈ ${mb(e.compressed ? e.memory_mb_compressed : e.memory_mb)}, up to about ${sec(e.est_seconds)}${e.fits_in_memory ? '' : `: more than the ${mb(e.memory_limit_mb)} allowed`}`;
+  const sizeText = (e) => `Tree ≈ ${mb(e.compressed ? e.memory_mb_compressed : e.memory_mb)}, up to about ${fmt.time(Math.max(1, e.est_seconds))}${e.fits_in_memory ? '' : `: more than the ${mb(e.memory_limit_mb)} allowed`}`;
 
   // ---------- solving ----------
   function busy(on) {
@@ -208,7 +207,7 @@ export function multiwayPage() {
       const file = await newWorkFile();
       job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (p) => {
         const gain = p.exploitability_pct ?? p.max_gain_pct_pot;
-        const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${sec((Date.now() - started) / 1000)}`;
+        const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started) / 1000)}`;
         pb.set(p.fraction ?? null, t);
         setStatus(h('span', { class: 'small muted' }, `3-way ${t}`));
       });

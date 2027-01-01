@@ -56,6 +56,12 @@ Those checks were written by reading the kernels: a position they miss, or a ker
 Done when all five hold and `safety/unsafe_sites.toml` says so for each GPU entry. This covers memory only: right answers are held by
 the comparisons with the CPU. Kani cannot model the driver or the card, so 1 and 3 have to run on real hardware.
 
+**Open: the Mac's GPU commands cut by time** (2027-01-01). macOS ends a GPU command that takes too long, and the spot is then solved again from
+the start on the CPU (the answer says so; never a wrong number). A 2-way solve puts at most 50 iterations into one command
+(`gpu_need::MOST_IN_A_COMMAND`), whatever the tree's size: about five seconds for a small flop on an M3 Pro, more on a larger one or an older Mac. Better: as many as take about half a
+second, by the time of the command before, and a look at cancel and the time limit between commands. To show before it lands: the same bits, and no slower
+on a real Mac (A/B). Not looked at yet: how CubeCL's runtime groups a step's launches on Windows and Linux, where a driver has such a limit too.
+
 **Next: cross-platform efficiency (decided 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
 Linux servers items below. Found on 2026-12-18: theta's CI has never run (`.github/workflows/ci.yml` triggers only in a

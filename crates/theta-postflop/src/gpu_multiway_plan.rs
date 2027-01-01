@@ -1207,13 +1207,7 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
     /// As many a call as the backend takes: nothing is read between them.
     fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         self.ran = true;
-        let (mut left, most) = (n as u32, self.s.most_per_call().max(1));
-        while left > 0 {
-            let now = left.min(most);
-            self.s.iterate(now)?;
-            left -= now;
-        }
-        Ok(())
+        crate::gpu_need::commands(n as u32, self.s.most_per_call().max(1)).try_for_each(|now| self.s.iterate(now))
     }
     fn measure(&mut self) -> Result<f64, Error> {
         self.worst = 0.0;

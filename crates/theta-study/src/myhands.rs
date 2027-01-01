@@ -754,11 +754,7 @@ fn postflop_review(
             if p == hero {
                 // The hero's combo: its EV per action and theta's frequencies.
                 if let Some((name, x)) = &node.hand {
-                    let mut evs = x.action_ev.clone();
-                    // (An action the solve never plays: as in postflop_quiz. It was graded "best".)
-                    if evs.iter().any(|e| e.is_nan()) {
-                        evs = crate::spots::best_values(&handle, &path, name)?;
-                    }
+                    let evs = crate::spots::values_of_hand(&handle, &path, name, &x.action_ev, actions)?;
                     let freqs = &x.strategy;
                     if evs.len() == actions.len() {
                         let g = grade(&evs, freqs, i, 0.5 * bb * rate);
@@ -1198,8 +1194,8 @@ fn other_of(hero: usize, oop: usize, ip: usize) -> usize {
 }
 
 /// WHY against every other choice (GTOpen 1.52.0's idea, re-implemented): the hero's action `i` against every other
-/// action `j` the solve has at the decision that is solved (a fold, or one the range takes at least `PLAYED` of
-/// the time), each the split of the louder action's gain over the quieter one's for the hero's combo (`why_for`
+/// action `j` the solve has at the decision that is solved (a fold, or one the range takes often enough
+/// for it), each the split of the louder action's gain over the quieter one's for the hero's combo (`why_for`
 /// with both), with the indices of the louder and the quieter action. `yours`: which of the two the hero played; `edge_bb`: EV(yours) - EV(other) for the combo, in bb.
 /// Order: where the hero's action is not the best, the best first (`best`); then by how often the solve plays each
 /// with the combo, most first.
@@ -1243,7 +1239,7 @@ struct Graded<'a> {
 impl Graded<'_> {
     /// Whether the play after action `j` is solved: a fold, or one the range takes often enough.
     fn solved(&self, j: usize) -> bool {
-        self.actions[j].action.action == Kind::Fold || self.actions[j].frequency.unwrap_or(0.0) >= theta_postflop::solver::why::PLAYED
+        self.actions[j].is_solved()
     }
 }
 
