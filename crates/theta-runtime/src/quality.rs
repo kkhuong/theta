@@ -62,7 +62,7 @@ pub const ABOUT_EQUAL_TIMES: f64 = 3.0;
 pub enum Verdict {
     Good,
     /// A hand that is played on after the flop: what is solved before it is good, and how well the play after it is solved nobody measured.
-    SettledBeforeTheFlop,
+    GoodBeforeTheFlop,
     /// Which hands do what, not how often.
     Rough,
     NotMeasured,
@@ -84,7 +84,7 @@ impl Verdict {
     fn word(self) -> &'static str {
         match self {
             Verdict::Good => "good",
-            Verdict::SettledBeforeTheFlop => "settled before the flop",
+            Verdict::GoodBeforeTheFlop => "good before the flop",
             Verdict::Rough => "rough",
             Verdict::NotMeasured => "not measured",
             Verdict::NotConverged => "not converged",
@@ -284,6 +284,8 @@ pub enum Problem {
     Stopped,
     /// How well the play after the flop is solved, where only the gain before it was measured.
     LaterStreets,
+    /// A sampled hand that is good before the flop after fewer hands than a solve deals that stops by itself: it is not finished.
+    FewerHands,
     /// Nobody can measure it there, and the text says why.
     Unknown,
 }
@@ -324,7 +326,7 @@ impl NotGood {
         )
     }
 
-    /// The best verdict an answer with it can have. (With [`Problem::LaterStreets`] and nothing else: [`Verdict::SettledBeforeTheFlop`].)
+    /// The best verdict an answer with it can have. (With [`Problem::LaterStreets`] and nothing else: [`Verdict::GoodBeforeTheFlop`].)
     fn at_best(&self) -> Verdict {
         match self.what {
             Problem::Hand | Problem::Decision => Verdict::NotConverged,
@@ -332,7 +334,7 @@ impl NotGood {
                 Verdict::NotMeasured
             }
             Problem::Hands | Problem::RareLine => Verdict::Rough,
-            Problem::Stopped => Verdict::Good,
+            Problem::Stopped | Problem::FewerHands => Verdict::Good,
         }
     }
 }
@@ -485,7 +487,7 @@ impl Quality {
         let of_the_rest = not_later.map(NotGood::at_best).chain([of_gain, of_moved]);
         let rest_is_good = of_the_rest.max() == Some(Verdict::Good);
         let verdict = match *parts.iter().max().expect("two at least") {
-            Verdict::NotMeasured if rest_is_good => Verdict::SettledBeforeTheFlop,
+            Verdict::NotMeasured if rest_is_good => Verdict::GoodBeforeTheFlop,
             verdict => verdict,
         };
         let good = verdict == Verdict::Good;
@@ -499,7 +501,9 @@ impl Quality {
         let about_equal_ev = times
             .filter(|x| known && x.is_finite())
             .map(|x| x.max(m.ev_noise.unwrap_or(0.0)));
-        let not_good = if good { vec![] } else { not_good };
+        let mut not_good = if good { vec![] } else { not_good };
+        // (Anywhere else the verdict says already that it is not finished.)
+        not_good.retain(|n| n.what != Problem::FewerHands || rest_is_good);
         let to_do = m.to_do.filter(|_| !rest_is_good);
 
         let mut said: Vec<String> = vec![];
@@ -835,9 +839,9 @@ mod tests {
         );
     }
 
-    /// A hand that is played on and settled before the flop is neither good nor unknown; where anything else is not good it is not measured.
+    /// A hand that is played on and good before the flop is neither good nor unknown; where anything else is not good it is not measured.
     #[test]
-    fn settled_before_the_flop_is_a_verdict_of_its_own() {
+    fn good_before_the_flop_is_a_verdict_of_its_own() {
         let played_on = |gain: f64, moved: f64| {
             Quality::of(Measured {
                 settled: Settled::Moved(Moved::at("", moved, 1.5)),
@@ -847,7 +851,7 @@ mod tests {
             })
         };
         let settled = played_on(0.1, 1.0);
-        assert_eq!(settled.verdict, Verdict::SettledBeforeTheFlop);
+        assert_eq!(settled.verdict, Verdict::GoodBeforeTheFlop);
         assert_eq!((settled.about_equal_ev, settled.to_do), (None, None));
         assert_eq!(played_on(0.1, 2.0).verdict, Verdict::NotMeasured);
         assert_eq!(played_on(1.0, 1.0).verdict, Verdict::NotMeasured);

@@ -5,7 +5,7 @@
 
 use super::*;
 use theta_preflop::betting::Position;
-use theta_preflop::mc::settled::{AllSeats, ERRORS_TO_BE_SURE, SETTLED_MOVE_POINTS};
+use theta_preflop::mc::settled::{AllSeats, ERRORS_TO_BE_SURE, MIN_DEALS, SETTLED_MOVE_POINTS};
 use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
 use theta_preflop::rare::Mark;
 use theta_runtime::error::Error;
@@ -113,6 +113,16 @@ fn only_new_deals_would_tell(
     settled && matches!(gain, Known::NotMeasured(_)) && not_good.is_empty()
 }
 
+/// Said of a hand that had fewer hands than a solve deals that stops by itself: good is not finished.
+fn fewer_hands(measured: &Accuracy) -> Option<NotGood> {
+    let text = format!(
+        "{} hands were dealt, and a solve that stops by itself deals at least {}",
+        rounded(measured.learnt_from),
+        rounded(MIN_DEALS)
+    );
+    (measured.learnt_from < MIN_DEALS).then(|| NotGood::new(Problem::FewerHands, text))
+}
+
 /// What of the play was not tried otherwise when the gains were measured: nobody knows what it could still win.
 fn what_the_gains_leave_out(measured: &Accuracy) -> impl Iterator<Item = NotGood> {
     let parts = [
@@ -195,6 +205,7 @@ impl Sampled<'_> {
             only_new_deals_would_tell || self.accuracy.is_some_and(|a| a.holds_a_frequency);
         let mut not_good = not_good;
         not_good.extend(self.accuracy.into_iter().flat_map(what_the_gains_leave_out));
+        not_good.extend(self.accuracy.and_then(fewer_hands));
         let known = Measured {
             gain,
             one_player_pct,

@@ -6,12 +6,12 @@ import { potPct as pct } from './problem.js';
 /** @typedef {'solve_on' | 'solve_spot' | 'measure'} Do */
 /** @typedef {{ do: Do, text: string, accuracy?: number | null, iterations?: number | null }} ToDo */
 /**
- * @typedef {{ verdict: 'good' | 'settled_before_the_flop' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats' | 'all_seats_before_the_flop', pct: number, good_pct: number, rough_pct: number, bb?: number | null, bound?: 'at_most' | 'at_least' | null } | null,
+ * @typedef {{ verdict: 'good' | 'good_before_the_flop' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats' | 'all_seats_before_the_flop', pct: number, good_pct: number, rough_pct: number, bb?: number | null, bound?: 'at_most' | 'at_least' | null } | null,
  *   moved?: { pp: number, target_pp: number, line: string } | null, about_equal_ev: number | null, not_good?: Array<{ what: string, text: string, line?: string | null, hands?: string | null }>, to_do?: ToDo | null }} Quality
  */
 
 const WORDS = {
-  settled_before_the_flop: ['Settled before the flop', ''],
+  good_before_the_flop: ['Good before the flop', ''],
   rough: ['Rough', 'This shows which hands do what, not exactly how often.'],
   not_converged: ['Not solved far enough', 'Don\'t go by these numbers yet.'],
   not_measured: ['Not checked', 'How good these numbers are is not known.'],
@@ -30,8 +30,8 @@ function gainText(g) {
 /** Said where a loss is within what the solve can tell apart (`too_close` of an answer). */
 export const TOO_CLOSE = 'Too close to call: the loss is smaller than what this solve can tell apart.';
 
-/** One quiet line for an answer that is good, which has no note: how exact it is; '' for any other. @param {Quality | null | undefined} q */
-export const goodText = (q) => (q?.verdict === 'good' ? `Solved. ${measuredText(q)}` : '');
+/** One quiet line for an answer that is good, which has no note: how exact it is (a sampled one can always go on); '' for any other. @param {Quality | null | undefined} q */
+export const goodText = (q) => (q?.verdict === 'good' ? `${q.moved ? 'Good so far.' : 'Solved.'} ${measuredText(q)}` : '');
 
 /** What was measured, in one sentence; '' where nothing was. @param {Quality} q */
 export function measuredText(q) {

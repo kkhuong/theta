@@ -1,7 +1,7 @@
 // How good an answer is, in the app's words (web/app/js/qualitymodel.js): node crates/theta-server/tests/quality.mjs
 
 import assert from 'node:assert/strict';
-import { qualityWords, helpLabel, tooNear } from '../web/app/js/qualitymodel.js';
+import { goodText, qualityWords, helpLabel, tooNear } from '../web/app/js/qualitymodel.js';
 
 const quality = (more) => ({ verdict: 'rough', text: 'quality: …', gain: { of: 'hand', pct: 1.2, good_pct: 0.2 }, about_equal_ev: 0.1, ...more });
 
@@ -43,6 +43,9 @@ assert.equal(helpLabel({ do: 'solve_on', text: '', iterations: 600 }), 'Solve 60
 assert.equal(helpLabel({ do: 'solve_on', text: '', accuracy: 0.5 }), 'Solve on to 0.5%');
 assert.equal(helpLabel({ do: 'solve_spot', text: '', accuracy: 0.1 }), 'Solve on from here');
 assert.equal(helpLabel({ do: 'measure', text: '' }), '');
-const settled = qualityWords(quality({ verdict: 'settled_before_the_flop', gain: { of: 'all_seats_before_the_flop', pct: 3.2, good_pct: 4, rough_pct: 16, bb: 0.08, bound: 'at_most' }, not_good: [{ what: 'later_streets', text: 'how well the play after the flop is solved is not measured' }] }));
-assert.deepEqual([settled.title, settled.text, settled.more], ['Settled before the flop', 'The players together could still win at most 0.08bb, 3.2% of the pot by playing differently before the flop.', ['How well the play after the flop is solved is not measured.']]);
+const settled = qualityWords(quality({ verdict: 'good_before_the_flop', gain: { of: 'all_seats_before_the_flop', pct: 3.2, good_pct: 4, rough_pct: 16, bb: 0.08, bound: 'at_most' }, not_good: [{ what: 'later_streets', text: 'how well the play after the flop is solved is not measured' }] }));
+assert.deepEqual([settled.title, settled.text, settled.more], ['Good before the flop', 'The players together could still win at most 0.08bb, 3.2% of the pot by playing differently before the flop.', ['How well the play after the flop is solved is not measured.']]);
+const good = { verdict: 'good', gain: { of: 'hand', pct: 0.0013, good_pct: 0.2, rough_pct: 2 } };
+assert.match(goodText(quality(good)), /^Solved\. A player could still win/);
+assert.match(goodText(quality({ ...good, moved: { pp: 1, target_pp: 1.5, line: '[]' } })), /^Good so far\./, 'a sampled hand is not finished by being good');
 console.log('quality: ok');

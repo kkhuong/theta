@@ -2,6 +2,8 @@
 
 use super::{Accuracy, Gain};
 
+/// A solve that stops by itself deals at least this many hands.
+pub const MIN_DEALS: u64 = 35_000_000;
 /// All seats together can gain less than this by playing otherwise, big blinds, in a hand that is checked down after its first street.
 pub const SETTLED_GAIN_BB: f64 = 0.01;
 /// The same in a hand that is played on.

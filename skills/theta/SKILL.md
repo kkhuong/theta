@@ -97,7 +97,7 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
   | `verdict` | What you do |
   |---|---|
   | `good` | Answer |
-  | `settled_before_the_flop` | Give the ranges before the flop, and say that how well the play after it is solved nobody measured: no EVs, no play after the flop from it |
+  | `good_before_the_flop` | Give the ranges before the flop, and say that how well the play after it is solved nobody measured: no EVs, no play after the flop from it |
   | `rough` | Better solve on first. Else trust which action is best where the gap is wider than `about_equal_ev`, and roughly how much the whole range bets (6 to 9 points off). Not how often one hand mixes, not which of two close sizes |
   | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either. (Against a player model it is always `not_measured`: say which way the answer leans, and that nobody knows how far its EVs are off. A sampled hand that is played on after the flop: [preflop.md](references/preflop.md), "Not good enough") |
 
