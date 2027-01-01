@@ -32,8 +32,14 @@ pub struct Field {
 
 /// Fields are written in snake case in every answer; any other key (`AKs`, `BTN`, `r:0:c`, `12`) is data, and so is an action (`b33`).
 fn is_field(key: &str) -> bool {
-    let action = key.len() > 1 && key.starts_with(['b', 'r']) && key[1..].chars().all(|c| c.is_ascii_digit());
-    !action && key.starts_with(|c: char| c.is_ascii_lowercase()) && key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    let action = key.len() > 1
+        && key.starts_with(['b', 'r'])
+        && key[1..].chars().all(|c| c.is_ascii_digit());
+    !action
+        && key.starts_with(|c: char| c.is_ascii_lowercase())
+        && key
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 fn any_of(shapes: impl Iterator<Item = Shape>) -> Box<Shape> {
@@ -44,11 +50,19 @@ impl Object {
     fn or(self, other: Object) -> Object {
         match (self, other) {
             (Object::Fields(mut a), Object::Fields(b)) => {
-                a.iter_mut().filter(|(k, _)| !b.contains_key(*k)).for_each(|(_, f)| f.always = false);
+                a.iter_mut()
+                    .filter(|(k, _)| !b.contains_key(*k))
+                    .for_each(|(_, f)| f.always = false);
                 for (k, f) in b {
                     let f = match a.remove(&k) {
-                        Some(had) => Field { always: had.always && f.always, shape: had.shape.or(f.shape) },
-                        None => Field { always: false, shape: f.shape },
+                        Some(had) => Field {
+                            always: had.always && f.always,
+                            shape: had.shape.or(f.shape),
+                        },
+                        None => Field {
+                            always: false,
+                            shape: f.shape,
+                        },
                     };
                     a.insert(k, f);
                 }
@@ -70,11 +84,17 @@ impl Object {
 
 impl Shape {
     fn plain(kind: &str) -> Shape {
-        Shape { plain: BTreeSet::from([kind.to_string()]), ..Shape::default() }
+        Shape {
+            plain: BTreeSet::from([kind.to_string()]),
+            ..Shape::default()
+        }
     }
 
     fn object(o: Object) -> Shape {
-        Shape { object: Some(o), ..Shape::default() }
+        Shape {
+            object: Some(o),
+            ..Shape::default()
+        }
     }
 
     pub fn of(v: &Value) -> Shape {
@@ -83,10 +103,23 @@ impl Shape {
             Value::Bool(_) => Shape::plain("boolean"),
             Value::Number(_) => Shape::plain("number"),
             Value::String(_) => Shape::plain("string"),
-            Value::Array(items) => Shape { list: Some(any_of(items.iter().map(Shape::of))), ..Shape::default() },
-            Value::Object(o) if o.keys().all(|k| is_field(k)) => {
-                Shape::object(Object::Fields(o.iter().map(|(k, x)| (k.clone(), Field { always: true, shape: Shape::of(x) })).collect()))
-            }
+            Value::Array(items) => Shape {
+                list: Some(any_of(items.iter().map(Shape::of))),
+                ..Shape::default()
+            },
+            Value::Object(o) if o.keys().all(|k| is_field(k)) => Shape::object(Object::Fields(
+                o.iter()
+                    .map(|(k, x)| {
+                        (
+                            k.clone(),
+                            Field {
+                                always: true,
+                                shape: Shape::of(x),
+                            },
+                        )
+                    })
+                    .collect(),
+            )),
             Value::Object(o) => Shape::object(Object::Map(any_of(o.values().map(Shape::of)))),
         }
     }
@@ -108,9 +141,19 @@ impl Shape {
     pub fn to_json(&self) -> Value {
         let mut kinds: Vec<Value> = self.plain.iter().map(|k| json!(k)).collect();
         kinds.extend(self.list.iter().map(|l| json!({"[]": l.to_json()})));
-        kinds.extend(self.object.iter().map(|o| match o {
-            Object::Map(v) => json!({"*": v.to_json()}),
-            Object::Fields(f) => f.iter().map(|(k, f)| (format!("{k}{}", if f.always { "" } else { "?" }), f.shape.to_json())).collect(),
+        kinds.extend(self.object.iter().map(|o| {
+            match o {
+                Object::Map(v) => json!({"*": v.to_json()}),
+                Object::Fields(f) => f
+                    .iter()
+                    .map(|(k, f)| {
+                        (
+                            format!("{k}{}", if f.always { "" } else { "?" }),
+                            f.shape.to_json(),
+                        )
+                    })
+                    .collect(),
+            }
         }));
         match kinds.len() {
             1 => kinds.remove(0),
@@ -124,14 +167,23 @@ impl Shape {
             Value::Array(kinds) => *any_of(kinds.iter().map(Shape::from_json)),
             Value::Object(o) => {
                 if let Some(items) = o.get("[]") {
-                    return Shape { list: Some(Box::new(Shape::from_json(items))), ..Shape::default() };
+                    return Shape {
+                        list: Some(Box::new(Shape::from_json(items))),
+                        ..Shape::default()
+                    };
                 }
                 if let Some(values) = o.get("*") {
                     return Shape::object(Object::Map(Box::new(Shape::from_json(values))));
                 }
                 let field = |(k, v): (&String, &Value)| {
                     let name = k.strip_suffix('?');
-                    (name.unwrap_or(k).to_string(), Field { always: name.is_none(), shape: Shape::from_json(v) })
+                    (
+                        name.unwrap_or(k).to_string(),
+                        Field {
+                            always: name.is_none(),
+                            shape: Shape::from_json(v),
+                        },
+                    )
                 };
                 Shape::object(Object::Fields(o.iter().map(field).collect()))
             }
@@ -154,9 +206,16 @@ pub fn add(answers: &mut Answers, op: &str, answer: &Value) {
 }
 
 pub fn to_json(answers: &Answers) -> Value {
-    answers.iter().map(|(op, s)| (op.clone(), s.to_json())).collect()
+    answers
+        .iter()
+        .map(|(op, s)| (op.clone(), s.to_json()))
+        .collect()
 }
 
 pub fn from_json(v: &Value) -> Answers {
-    v.as_object().expect("shapes by operation").iter().map(|(op, s)| (op.clone(), Shape::from_json(s))).collect()
+    v.as_object()
+        .expect("shapes by operation")
+        .iter()
+        .map(|(op, s)| (op.clone(), Shape::from_json(s)))
+        .collect()
 }
