@@ -2023,7 +2023,9 @@ mod tests {
                     if let Some((cb, cl)) = cpu_best {
                         // The last iterate: the best of the checkpoints (`crate::li_best`).
                         let (gb, gl) = crate::li_best(&mut g, |g, n| {
-                            s.iterate(n).unwrap();
+                            // The most a solve puts into one command by itself (`crate::settle::spacing`): 400 run into the time limit of a
+                            // virtual Mac's card.
+                            (0..n / 50).for_each(|_| s.iterate(50).unwrap());
                             s.sync_strategy_sums(g);
                             g.park_last_iterate();
                         });
