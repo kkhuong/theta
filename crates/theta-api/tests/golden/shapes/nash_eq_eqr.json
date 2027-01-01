@@ -1,0 +1,200 @@
+{
+  "nash": {
+    "bunching?": "string",
+    "engine?": "string",
+    "ev": {
+      "[]": "number"
+    },
+    "exploitability?": {
+      "[]": "number"
+    },
+    "iterations": "number",
+    "memory?": {
+      "allocated_bytes": "number",
+      "bytes": "number",
+      "decisions": "number",
+      "ends": {
+        "bytes": "number",
+        "nodes": "number",
+        "size": "string"
+      },
+      "own": {
+        "bytes": "number",
+        "ends": {
+          "bytes": "number",
+          "size": "string"
+        },
+        "measured": "boolean",
+        "path_bytes": "number",
+        "size": "string",
+        "streets": {
+          "flop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "preflop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "river": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "turn": {
+            "bytes": "number",
+            "size": "string"
+          }
+        }
+      },
+      "size": "string",
+      "streets": {
+        "flop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "preflop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "river": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "turn": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        }
+      },
+      "tables": {
+        "bytes": "number",
+        "parts": {
+          "[]": {
+            "bytes": "number",
+            "name": "string",
+            "size": "string"
+          }
+        },
+        "size": "string"
+      },
+      "total": {
+        "bytes": "number",
+        "size": "string"
+      }
+    },
+    "nodes": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "combos": "number",
+            "ev": {
+              "[]": "number"
+            },
+            "ev_vs_best": {
+              "[]": "number"
+            },
+            "frequency": "number",
+            "frequency_reached": "number",
+            "locked?": "boolean",
+            "range": "string",
+            "range_reached": "string",
+            "range_text": "string"
+          }
+        },
+        "eq": {
+          "eq": {
+            "[]": "number"
+          },
+          "eqr": [
+            "null",
+            {
+              "[]": "number"
+            }
+          ],
+          "note": [
+            "null",
+            "string"
+          ],
+          "opponents": {
+            "[]": "number"
+          },
+          "pot": "number",
+          "range": {
+            "eq": "number",
+            "eqr": [
+              "null",
+              "number"
+            ],
+            "ev": [
+              "null",
+              "number"
+            ]
+          }
+        },
+        "path": "string",
+        "player": "number",
+        "reach": {
+          "[]": "number"
+        },
+        "reached": "number",
+        "reached_text": "string",
+        "seat": "string",
+        "street?": "number",
+        "type": "string",
+        "visits?": "number"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "selection": {
+      "decisions": "number",
+      "missing": {
+        "[]": []
+      },
+      "root": "string"
+    },
+    "stack_info?": {
+      "[]": {
+        "adj_blinds": "number",
+        "blinds": "number",
+        "chips": "number",
+        "m_factor": "number"
+      }
+    },
+    "start_equity": {
+      "[]": "number"
+    },
+    "unit?": {
+      "base": {
+        "base": "null",
+        "columns": {
+          "diff": "string",
+          "exploit": "string",
+          "post": "string",
+          "pre": "string"
+        },
+        "diff": "string",
+        "factor": "number",
+        "kind": "string",
+        "symbol": "string",
+        "title": "string"
+      },
+      "columns": {
+        "diff": "string",
+        "exploit": "string",
+        "post": "string",
+        "pre": "string"
+      },
+      "diff": "string",
+      "factor": "number",
+      "kind": "string",
+      "symbol": "string",
+      "title": "string"
+    }
+  }
+}

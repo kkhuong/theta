@@ -61,6 +61,7 @@ pub(crate) fn multiway_schema() -> Value {
             "folded_invested": {"type": "array", "items": {"type": "number"}, "description": "What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained)."},
             "bets": {"type": "object", "description": "{bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river."},
             "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
+            "round_to": {"type": "number", "default": 1, "description": "Bet totals rounded to this many chips."},
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
             "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps."},

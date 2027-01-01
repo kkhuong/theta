@@ -459,14 +459,14 @@ not depend on the machine.
     |---|---|---|
     | docs | `*.md`, `*.tex`, `*.pdf`, `*.bib`, `docs/`, `pdf/`, `results/` (but the results folders a crate reads), LICENSE, NOTICE, `.gitignore` | check-arch only (15 s, builds nothing); no build, no bench-lock wait, no public CI, and the push carries `[skip ci]` so main's CI skips it too |
     | scripts | scripts no gate, test or merge-path CI job runs (`NO_GATE_SCRIPTS`: ship.sh, soak.sh, build-pdfs.sh, the gpu-cloud scripts, the referee and GTOW helpers, ...) | check-arch and their syntax (`bash -n`, shellcheck `-S error` where installed, `node --check`, a snake parse); no build, no CI, `[skip ci]` |
-    | web | `crates/theta-server/web/**`, the app's smoke pages | check-arch, the build, stale paths, the app smoke with every smoke page; no Rust suite, no CI before the merge |
+    | web | `crates/theta-server/web/**` and `types/**`, the app's smoke pages | check-arch, the app's types, the build, stale paths, the app smoke with every smoke page; no Rust suite, no CI before the merge |
     | code | Rust, the gate scripts, `safety/`, `version.txt`, `programs.toml`, `docs/operations.md` and `docs/USAGE.md` (a test and check-docs read them), the results folders the code reads, anything not listed | local: check-arch, script syntax, the build, check-docs, the train's affected tests (`scripts/test-affected.sh origin/main`), stale paths, the app smoke, the unsafe heavy checks when a module with unsafe sites changed; and the public CI's **core** jobs (`ci/train-<sha>`: the suite on Linux x86_64 in fourteen parts, lint, theta-check, windows-first), or its **page** part where that is enough (below) |
     | full | `.github/`, any `Cargo.toml`, `Cargo.lock`, `.cargo/`, `.config/`, the toolchain, `.gitattributes`, `fixtures/`, goldens (`*/tests/golden/`), the desktop schemas, setup.sh / setup.ps1 / build-native | as code, but all of the public CI on the train (`ci/full-<sha>`: every OS, gpu, setup) |
 
     **Which public CI a change needs** is one command, `scripts/integrate.sh --ci-kind BASE HEAD`: `page`, `train` or `full`
-    (`scripts/ci-branch.sh REF --name auto` asks it and pushes `ci/KIND-<sha>`). `page`: only the app (`crates/theta-server/web`,
+    (`scripts/ci-branch.sh REF --name auto` asks it and pushes `ci/KIND-<sha>`). `page`: only the app (`crates/theta-server/web`, `types`,
     `crates/theta-server/tests`), docs and results no crate reads; one part runs `scripts/page-tests.sh` (theta-server's tests and
-    every test elsewhere that reads the docs or the app) beside check-arch, check-docs and lint, no solver tests. A new test that
+    every test elsewhere that reads the docs or the app, and the type checker) beside check-arch, check-docs and lint, no solver tests. A new test that
     reads a page goes into that script's list; its `--self-test`, in lint, finds one that is missing. When in doubt: `train`.
     `scripts/ci-jobs.mjs` says which jobs each kind of branch runs. A train's fourteen parts and the two of `windows-first` are made by `scripts/ci-part.mjs`: each builds only
     the test programs it runs (of `windows-first`: those its filter in `.config/nextest.toml` can choose a test of), balanced by the times in `scripts/ci_part_times.tsv` (a test it does not know still runs; renew the file with

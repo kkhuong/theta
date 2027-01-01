@@ -1,0 +1,331 @@
+{
+  "my_hands": {
+    "decisions": {
+      "[]": {
+        "action": "string",
+        "best": "string",
+        "cards": "string",
+        "class": "string",
+        "date": "string",
+        "edge_bb": "number",
+        "hand": "string",
+        "loss": "number",
+        "loss_bb": "number",
+        "position": "string",
+        "prizes_per_bb": "null",
+        "range": "string",
+        "spot": "string",
+        "street": "string",
+        "table": {
+          "at": "number",
+          "board": "string"
+        },
+        "units": "string",
+        "verdict": "string"
+      }
+    },
+    "duplicates": "number",
+    "graded": "number",
+    "hands": "number",
+    "leaks": {
+      "class": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "line": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "position": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "spot": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "street": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      }
+    },
+    "loss_bb": "number",
+    "loss_per_100": "number",
+    "mistakes": {
+      "[]": {
+        "action": "string",
+        "best": "string",
+        "cards": "string",
+        "class": "string",
+        "date": "string",
+        "edge_bb": "number",
+        "hand": "string",
+        "loss": "number",
+        "loss_bb": "number",
+        "position": "string",
+        "prizes_per_bb": "null",
+        "range": "string",
+        "spot": "string",
+        "street": "string",
+        "table": {
+          "at": "number",
+          "board": "string"
+        },
+        "units": "string",
+        "verdict": "string"
+      }
+    },
+    "notes": {
+      "[]": []
+    },
+    "postflop_bunching": {
+      "marginal": "number",
+      "none": {}
+    },
+    "postflop_solved": "number",
+    "ranges_note": "string",
+    "replays": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "all_in?": "boolean",
+            "amount?": "number",
+            "chips": "string",
+            "player": "number",
+            "street": "number",
+            "text": "string",
+            "verb": "string"
+          }
+        },
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "board": {
+          "[]": "string"
+        },
+        "cards": "string",
+        "class": "string",
+        "date": "string",
+        "decisions": "number",
+        "end": {
+          "from_text": "boolean",
+          "hero_net": "number",
+          "how": "string",
+          "live": {
+            "[]": "boolean"
+          },
+          "pot": "number",
+          "put_in": {
+            "[]": "number"
+          },
+          "rake": "null",
+          "rank": {
+            "[]": "null"
+          },
+          "returned": {
+            "[]": "number"
+          },
+          "shown": {
+            "[]": "null"
+          },
+          "unexplained": "null",
+          "won": {
+            "[]": "number"
+          }
+        },
+        "hand": "string",
+        "hero": "number",
+        "loss_bb": "number",
+        "players": {
+          "[]": {
+            "cards?": "string",
+            "name": "string",
+            "seat": "number",
+            "stack": "number"
+          }
+        },
+        "position": "string",
+        "positions": {
+          "[]": "string"
+        },
+        "preflop_not_graded": "null",
+        "small_blind": "number"
+      }
+    },
+    "stats": {
+      "[]": {
+        "chances": "number",
+        "solve": [
+          "null",
+          "number"
+        ],
+        "solve_chances": [
+          "null",
+          "number"
+        ],
+        "stat": "string",
+        "you": "number"
+      }
+    },
+    "trend": {
+      "[]": {
+        "day": "string",
+        "hands": "number",
+        "loss_bb": "number",
+        "loss_per_100": "number"
+      }
+    }
+  },
+  "practice_grade": {
+    "as_theta": "boolean",
+    "best": "number",
+    "best_name": "string",
+    "cards": "string",
+    "eqr": "null",
+    "equity": "null",
+    "ev_bb": "number",
+    "ev_loss_bb": "number",
+    "frequency": "number",
+    "id": "string",
+    "loss_bb": "number",
+    "mix": {
+      "[]": {
+        "best": "boolean",
+        "cost_bb": "number",
+        "ev_bb": "number",
+        "frequency": "number",
+        "kind": "string",
+        "name": "string",
+        "picked": "boolean"
+      }
+    },
+    "pick": "number",
+    "picked": "string",
+    "pot_odds": "null",
+    "spot_label": "string",
+    "table": {
+      "action": "string",
+      "loss_bb": "number",
+      "verdict": "string"
+    },
+    "theta_does": {
+      "[]": "string"
+    },
+    "verdict": "string"
+  },
+  "practice_round": {
+    "by": "string",
+    "drillable": "number",
+    "items": {
+      "[]": {
+        "answer": {
+          "eqr": "null",
+          "equity": "null",
+          "mix": {
+            "[]": {
+              "ev_bb": "number",
+              "frequency": "number",
+              "kind": "string",
+              "name": "string"
+            }
+          },
+          "pot_odds": "null",
+          "units": "string"
+        },
+        "ante": "number",
+        "ante_type": "string",
+        "behind_bb": "null",
+        "big_blind": "number",
+        "board": "string",
+        "cards": "string",
+        "choices": {
+          "[]": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        "class": "string",
+        "date": "string",
+        "hand": "string",
+        "id": "string",
+        "key": "string",
+        "line": {
+          "[]": {
+            "seat": "string",
+            "street": "number",
+            "text": "string"
+          }
+        },
+        "open": "null",
+        "players": "number",
+        "pot_bb": "null",
+        "seat": "string",
+        "small_blind": "number",
+        "spot": "string",
+        "spot_label": "string",
+        "street": "string",
+        "table": {
+          "action": "string",
+          "loss_bb": "number",
+          "verdict": "string"
+        },
+        "to_call_bb": "null",
+        "villain": "string"
+      }
+    },
+    "leaks": {
+      "[]": {
+        "decisions": "number",
+        "key": "string",
+        "loss_bb": "number",
+        "loss_per_decision": "number",
+        "misses": "number"
+      }
+    },
+    "skipped": "number"
+  },
+  "practice_score": {
+    "as_theta": "number",
+    "by_spot": {
+      "[]": {
+        "as_theta": "number",
+        "done": "number",
+        "spot": "string"
+      }
+    },
+    "done": "number",
+    "loss_bb": "number",
+    "miss_ids": {
+      "[]": []
+    },
+    "misses": "number",
+    "share": "number",
+    "table_loss_bb": "number"
+  }
+}

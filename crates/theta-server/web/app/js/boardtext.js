@@ -8,15 +8,21 @@
 // first suits in the order spades, hearts, diamonds, clubs that give the texture (K72r = Ks7h2d,
 // K72tt = Ks7s2h, K72m = Ks7s2s). Text only: which cards a texture means, nothing about play.
 
+/** The cards, or what is wrong. @typedef {{ cards: string[], error?: undefined } | { error: string, cards?: undefined }} Parsed */
+
 const RANKS = 'AKQJT98765432';
 const SUITS = 'shdc';
 const TEXTURES = [['rainbow', 'r'], ['twotones', 'tt'], ['twotone', 'tt'], ['monotone', 'm'], ['mono', 'm'], ['tt', 'tt'], ['r', 'r'], ['m', 'm']];
 
+/** @param {string} c */
 const isRank = (c) => RANKS.includes(c.toUpperCase());
+/** @param {string} c */
 const isSuit = (c) => SUITS.includes(c);
+/** @param {string} rank @param {string} suit */
 const card = (rank, suit) => rank.toUpperCase() + suit;
 
-/** A typed board as cards: { cards: ["Ks", "7h", "2d"] } or { error }. `need` is how many cards are wanted (3-5), or null. */
+/** A typed board as cards: { cards: ["Ks", "7h", "2d"] } or { error }. `need` is how many cards are wanted (3-5), or null.
+ *  @param {string} text @param {number | null} [need] @returns {Parsed} */
 export function parseBoard(text, need = null) {
   const s = String(text || '').toLowerCase().replace(/[\s,;-]+/g, '');
   if (!s) return { error: 'Enter a board.' };
@@ -43,10 +49,11 @@ export function parseBoard(text, need = null) {
   const suits = [...tail];
   // "Ks7h2d": the body is "Ks7h2" and the tail "d", the last card's own suit.
   if (bare !== suits.length) return { error: bare > suits.length ? 'Give every card a suit, or end with r, tt or m (rainbow, two-tone, monotone).' : 'More suits than cards.' };
-  const cards = items.map((x) => (x.length === 1 ? card(x, suits.shift()) : x));
+  const cards = items.map((x) => (x.length === 1 ? card(x, suits.shift() ?? '') : x));
   return check(cards, need);
 }
 
+/** @param {string[]} cards @param {number | null} need @returns {Parsed} */
 function check(cards, need) {
   if (new Set(cards).size !== cards.length) return { error: 'A card appears twice.' };
   if (need != null && cards.length !== need) return { error: `Enter ${need} cards.` };
@@ -54,11 +61,13 @@ function check(cards, need) {
   return { cards };
 }
 
-/** The first board, in the canonical order, with these ranks and this texture. */
+/** The first board, in the canonical order, with these ranks and this texture. @param {string} ranksText @param {string} kind @returns {Parsed} */
 function textured(ranksText, kind) {
   const ranks = [...ranksText].map((r) => r.toUpperCase()).sort((a, b) => RANKS.indexOf(a) - RANKS.indexOf(b));
   const n = ranks.length;
+  /** @param {string[]} suits */
   const ok = (suits) => {
+    /** @type {Record<string, number>} */
     const counts = {};
     for (const x of suits) counts[x] = (counts[x] || 0) + 1;
     const distinct = Object.keys(counts).length;
@@ -67,6 +76,7 @@ function textured(ranksText, kind) {
     return distinct === 2 && Math.max(...Object.values(counts)) <= 2;
   };
   const suits = new Array(n);
+  /** @type {string[] | null} */
   let found = null;
   (function walk(i) {
     if (found) return;

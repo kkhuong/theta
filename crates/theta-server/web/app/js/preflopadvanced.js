@@ -9,6 +9,7 @@ import { advancedSection } from './advanced.js';
 import { isChanged } from './advancedmodel.js';
 import { PREFLOP_GROUPS, preflopSettings, quickSettings } from './preflopsettings.js';
 
+/** @param {{ more: () => import('./amounts.js').Form, context: () => object, units: import('./preflopsettings.js').Units, onChange: () => void, quick?: boolean }} options */
 export function preflopAdvanced({ more, context, units, onChange, quick = false }) {
   const settings = quick ? quickSettings(units) : preflopSettings(units);
   const groups = PREFLOP_GROUPS.filter(([g]) => settings.some((s) => s.group === g));
@@ -17,7 +18,8 @@ export function preflopAdvanced({ more, context, units, onChange, quick = false 
     onChange: (key, value) => {
       const m = more();
       m[key] = value;
-      if (!isChanged(settings.find((s) => s.key === key), m)) delete m[key];
+      const s = settings.find((x) => x.key === key);
+    if (s && !isChanged(s, m)) delete m[key];
       onChange();
     },
   });

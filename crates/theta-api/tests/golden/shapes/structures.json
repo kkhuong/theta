@@ -1,0 +1,65 @@
+{
+  "structure": {
+    "bounty_type": "string",
+    "chips": "null",
+    "description": "string",
+    "equity": {
+      "bounty?": {
+        "amount?": "number",
+        "factor?": "number",
+        "type": "string"
+      },
+      "model": "string",
+      "payouts": {
+        "[]": "number"
+      }
+    },
+    "hrc_json": "string",
+    "name": "string",
+    "note?": "string",
+    "paid_places": "number",
+    "payouts": {
+      "[]": "number"
+    },
+    "problem": "null",
+    "saved_to?": "string",
+    "structure": {
+      "*": [
+        "number",
+        "string",
+        {
+          "*": "number"
+        }
+      ]
+    },
+    "total": "number"
+  },
+  "structures": {
+    "count": "number",
+    "name": "string",
+    "structures": {
+      "[]": {
+        "bounty": [
+          "null",
+          "number"
+        ],
+        "bounty_type": "string",
+        "chips": [
+          "null",
+          "number"
+        ],
+        "name": "string",
+        "paid_places": "number",
+        "path": "string",
+        "payouts": {
+          "[]": "number"
+        },
+        "problem": "null",
+        "progressive_factor": [
+          "null",
+          "number"
+        ]
+      }
+    }
+  }
+}

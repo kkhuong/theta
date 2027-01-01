@@ -5,13 +5,26 @@
 // plain and fix, marks the field, and keeps the text behind "Details" (ui.js showProblem and toast). Nothing here looks
 // into the texts to find out what happened: that is what `code` is for.
 
+/** @import { Answers } from '#types/operations' */
+/** @import { Refusal, Side } from '#types/server' */
+/** @typedef {{ fix?: string, field?: string | null, code?: string | null, details?: string, status?: number | null, body?: Partial<Refusal> | null }} More */
+/** Where an accuracy may be read: an answer, a progress event, a report's row.
+ *  @typedef {{ weaker_side?: Side | null, worst_gain?: Side | null, exploitability_pct?: number | null }} Sides
+ *  @typedef {Sides & { accuracy?: (Sides & { stopped_by?: string | null }) | null }} Accurate */
+
 /** An error for a person: `message` is what every screen shows, `fix` part of it. */
 export class Problem extends Error {
-  /** `plain`: one sentence on what is wrong; `fix`: one on what to do; `field`: the form's field; `details`: the technical text. */
+  /** `plain`: one sentence on what is wrong; `fix`: one on what to do; `field`: the form's field; `details`: the technical text. @param {string} plain @param {More} [more] */
   constructor(plain, { fix = '', field = null, code = null, details = '', status = null, body = null } = {}) {
     super([plain, fix].filter(Boolean).join(' '));
     this.name = 'Problem';
-    Object.assign(this, { plain, fix, field, code, details, status, body });
+    this.plain = plain;
+    this.fix = fix;
+    this.field = field;
+    this.code = code;
+    this.details = details;
+    this.status = status;
+    this.body = body;
   }
   /** `field` by the name the settings' own checks use (advancedmodel.js, pageadvanced.js). */
   get arg() { return this.field; }
@@ -23,7 +36,8 @@ const NOT_WORDS = /\bNaN\b|\bundefined\b|\[object |panicked|^\s*[{[]|null, expec
 export const INTERNAL = { plain: 'Something went wrong inside Theta. This is a bug, not your settings.', fix: 'Try again. If it happens again, report it with the details.' };
 export const OFFLINE = { plain: 'Theta is not answering.', fix: 'Check that it is still running, then try again.' };
 
-/** An error answer ({ error, code, plain, fix, field }: a refused call, a failed job, a live session's status) as a Problem. */
+/** An error answer ({ error, code, plain, fix, field }: a refused call, a failed job, a live session's status) as a Problem.
+ *  @param {any} answer (any: whatever a server or a proxy before it sent) @param {{ status?: number | null, fallback?: { plain: string, fix: string } }} [options] */
 export function problemOf(answer, { status = null, fallback = INTERNAL } = {}) {
   const text = typeof answer?.error === 'string' ? answer.error.trim() : '';
   const more = { field: answer?.field || null, code: answer?.code || null, status, body: answer };
@@ -34,7 +48,8 @@ export function problemOf(answer, { status = null, fallback = INTERNAL } = {}) {
   return new Problem(sentence(text), more);
 }
 
-/** Any thrown thing as a Problem: one stays as it is, a script's own fault (a TypeError) is a bug and says so. */
+/** Any thrown thing as a Problem: one stays as it is, a script's own fault (a TypeError) is a bug and says so.
+ *  @param {any} e (any: whatever was thrown) */
 export function asProblem(e) {
   if (e instanceof Problem) return e;
   if (typeof e === 'string') return new Problem(sentence(e));
@@ -46,22 +61,22 @@ export function asProblem(e) {
   return new Problem(sentence(text), { field });
 }
 
-/** A capital first and a full stop last, unless the text starts with a name or a file. */
+/** A capital first and a full stop last, unless the text starts with a name or a file. @param {string} text */
 function sentence(text) {
   const t = /^[a-z]+[ ,;]/.test(text) ? text[0].toUpperCase() + text.slice(1) : text;
   return /[.!?:)…]$/.test(t) ? t : `${t}.`;
 }
 
-/** Stopped before there was anything to show: a note, not an error. */
+/** Stopped before there was anything to show: a note, not an error. @param {any} e (any: whatever was thrown) */
 export const isStop = (e) => e?.code === 'stopped';
 
-/** The problem on something the page is about ("Report", "Nodelock"): "Report: OOP's range is empty. Add hands to it." */
+/** The problem on something the page is about ("Report", "Nodelock"): "Report: OOP's range is empty. Add hands to it." @param {string} what @param {unknown} e */
 export function about(what, e) {
   const p = asProblem(e);
   return new Problem(`${what}: ${p.plain}`, p);
 }
 
-/** The names a form may have a server field under, the exact one first: "bets.river.bet", "bets.river", "bets". */
+/** The names a form may have a server field under, the exact one first: "bets.river.bet", "bets.river", "bets". @param {string | null} field */
 export function fieldNames(field) {
   if (!field) return [];
   const parts = String(field).split('.');
@@ -69,10 +84,13 @@ export function fieldNames(field) {
 }
 
 /** Which of a form's named controls (elements with data-arg: argument names, spaces between them) an error's field means:
- *  the one of that name, else of the nearest part of it, or the first control of a group ("bets"). "ranges" is both. */
+ *  the one of that name, else of the nearest part of it, or the first control of a group ("bets"). "ranges" is both.
+ *  @param {string | null} field @param {HTMLElement[]} controls @returns {HTMLElement[]} */
 export function controlsOf(field, controls) {
   if (field === 'ranges') return ['oop_range', 'ip_range'].flatMap((n) => controlsOf(n, controls));
-  const args = (x) => x.dataset.arg.split(' ');
+  /** @param {HTMLElement} x */
+  const args = (x) => (x.dataset.arg ?? '').split(' ');
+  /** @param {HTMLElement[]} list */
   const shown = (list) => list.find((x) => !x.closest?.('[hidden]')) || list[0];
   for (const n of fieldNames(field)) {
     const hit = shown(controls.filter((x) => args(x).includes(n))) || shown(controls.filter((x) => args(x).some((a) => a.startsWith(`${n}.`))));
@@ -81,7 +99,8 @@ export function controlsOf(field, controls) {
   return [];
 }
 
-/** The flops a report left out because no hands can be dealt on them (`skipped_flops`): a note, null without any. */
+/** The flops a report left out because no hands can be dealt on them (`skipped_flops`): a note, null without any.
+ *  @param {{ skipped_flops?: Array<{ flop: string, why: string }> } | null | undefined} r */
 export function skippedText(r) {
   const l = r?.skipped_flops || [];
   if (!l.length) return null;
@@ -93,22 +112,23 @@ export function skippedText(r) {
  * The one place of the words for the weaker side beside a 2-way solve's accuracy: { text: 'weaker side: BB, 0.55%', tip }; null for an answer without it and where both
  * sides are as exact to `digits`. `r`: an answer, a progress event or a report's row. weaker_side is the player whose strategy is the less exact; worst_gain the other one, who
  * could still win that much against it (docs/design/two_way_accuracy_2026-12-25.md).
+ * @param {Accurate | null | undefined} r
  */
 export function weakerSide(r, digits = 2) {
   const at = r?.weaker_side ? r : r?.accuracy;
   const side = at?.weaker_side;
   if (!side || !Number.isFinite(side.gain_pct)) return null;
   const pct = side.gain_pct.toFixed(digits);
-  const avg = r.exploitability_pct ?? at.exploitability_pct;
-  if (Number.isFinite(avg) && avg.toFixed(digits) === pct) return null;
+  const avg = r?.exploitability_pct ?? at?.exploitability_pct;
+  if (avg != null && Number.isFinite(avg) && avg.toFixed(digits) === pct) return null;
   const ip = side.player === 'ip';
-  const seat = at.worst_gain?.seat;
+  const seat = at?.worst_gain?.seat;
   const tip = side.seat && seat ? `${seat} could still win ${pct}% of the pot more against ${side.seat}'s strategy as it is.`
     : `The player ${ip ? 'out of' : 'in'} position could still win ${pct}% of the pot more against the ${ip ? 'in-position' : 'out-of-position'} strategy as it is.`;
   return { text: `weaker side: ${side.seat || (ip ? 'in position' : 'out of position')}, ${pct}%`, tip };
 }
 
-/** The same in brackets behind the average, or ''. */
+/** The same in brackets behind the average, or ''. @param {Accurate | null | undefined} r */
 export function weakerBeside(r, digits = 2) {
   const w = weakerSide(r, digits);
   return w ? ` (${w.text})` : '';
@@ -117,11 +137,12 @@ export function weakerBeside(r, digits = 2) {
 /**
  * How a postflop solve that a person or the clock ended stands: not an error, but how good its strategy is. null for one
  * that reached its accuracy. `r`: the solve's result.
+ * @param {(Accurate & { cancelled?: boolean, run?: { cancelled?: boolean, converged?: boolean | null, stopped_by?: string | null } }) | null | undefined} r
  */
 export function stopText(r) {
   const run = r?.run || {};
   const pct = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct;
-  const at = Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))}% of the pot on average${weakerBeside(r)}` : 'not measured yet';
+  const at = pct != null && Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))}% of the pot on average${weakerBeside(r)}` : 'not measured yet';
   const by = run.stopped_by || r?.accuracy?.stopped_by;
   if (run.cancelled || r?.cancelled) return `Stopped. The strategy so far is ${at}.`;
   if (by === 'time') return `Out of time. The strategy is ${at}.`;
@@ -132,6 +153,7 @@ export function stopText(r) {
 /**
  * An operation's answer, unless its file was not written (`save_error`, theta-runtime unsaved.rs): the solve is done, but what a page does
  * next (reads the file, deletes the one before, says "Saved") would be about another file or none. Every call of a page goes through here (api.js).
+ * @template {{ save_error?: string } | null | undefined} R @param {R} result
  */
 export function written(result) {
   if (!result?.save_error) return result;

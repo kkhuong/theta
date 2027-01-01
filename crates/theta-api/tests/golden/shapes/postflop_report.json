@@ -1,0 +1,791 @@
+{
+  "postflop_best_size": {
+    "best_mix": {
+      "[]": {
+        "share": "number",
+        "size": "number"
+      }
+    },
+    "bunching": {
+      "method": "string",
+      "reason": "string"
+    },
+    "flops": {
+      "[]": {
+        "best": "number",
+        "best_ev": "number",
+        "flop": "string",
+        "separable": "boolean",
+        "sizes": {
+          "[]": {
+            "ev": "number",
+            "exploitability": "number",
+            "size": "number"
+          }
+        },
+        "tie": {
+          "[]": "number"
+        },
+        "weight": "number"
+      }
+    },
+    "narrow_fold_flops": "null",
+    "one_size": {
+      "[]": {
+        "ev_loss": "number",
+        "size": "number"
+      }
+    },
+    "player": "string",
+    "sizes": {
+      "[]": "number"
+    },
+    "unseparable": "number"
+  },
+  "postflop_report": {
+    "accuracy_of?": "string",
+    "bunching?": {
+      "method": "string",
+      "reason": "string"
+    },
+    "by_class?": {
+      "ip_after_check": {
+        "[]": {
+          "actions": {
+            "[]": "number"
+          },
+          "group": "string",
+          "share": "number"
+        }
+      },
+      "oop": {
+        "[]": {
+          "actions": {
+            "[]": "number"
+          },
+          "group": "string",
+          "share": "number"
+        }
+      }
+    },
+    "cached": "boolean",
+    "cancelled?": "boolean",
+    "estimate?": {
+      "available_memory": "number",
+      "est_iterations": "number",
+      "est_seconds": "number",
+      "est_seconds_range": {
+        "[]": "number"
+      },
+      "fits_in_memory": "boolean",
+      "hands": {
+        "[]": "number"
+      },
+      "isomorphic": "boolean",
+      "low_memory": "boolean",
+      "memory_bytes": "number",
+      "memory_bytes_compressed": "number",
+      "memory_bytes_full_tree": "number",
+      "memory_limit": "number",
+      "memory_parts": {
+        "base": "number",
+        "metadata": "number",
+        "rows": "number",
+        "scratch": "number",
+        "tables": "number"
+      },
+      "method": "string",
+      "nodes": "number",
+      "ram_bytes": "number",
+      "seconds_per_iteration": "number",
+      "storage": "string",
+      "storage_reason": "string",
+      "threads": "number"
+    },
+    "estimate_only?": "boolean",
+    "fits_in_memory?": "boolean",
+    "flops": [
+      "number",
+      {
+        "[]": {
+          "cfr_variant": "string",
+          "device": "string",
+          "exploitability_pct": "number",
+          "flop": "string",
+          "ip": {
+            "actions_after_check": {
+              "[]": {
+                "ev": [
+                  "null",
+                  "number"
+                ],
+                "frequency": "number",
+                "key": "string",
+                "label": "string"
+              }
+            },
+            "by_class_after_check": {
+              "[]": {
+                "actions": {
+                  "[]": {
+                    "frequency": "number",
+                    "key": "string"
+                  }
+                },
+                "group": "string",
+                "share": "number"
+              }
+            },
+            "eqr": "number",
+            "equity": "number",
+            "ev": "number",
+            "why_after_check": [
+              "null",
+              {
+                "lines": {
+                  "[]": {
+                    "bet_parts": {
+                      "bloat": "number",
+                      "bluff": "number",
+                      "denial": "number",
+                      "draw": "number",
+                      "lost": "number",
+                      "pays": "number",
+                      "raised": "number",
+                      "split": "number",
+                      "value": "number"
+                    },
+                    "combos": "number",
+                    "draw": "boolean",
+                    "frequency": "number",
+                    "from": {
+                      "bloat": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "bluff": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "denial": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "draw": {
+                        "[]": []
+                      },
+                      "lost": {
+                        "[]": []
+                      },
+                      "pays": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "raised": {
+                        "[]": []
+                      },
+                      "split": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "value": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "kind": "string",
+                    "parts": {
+                      "bloat": "number",
+                      "bluff": "number",
+                      "denial": "number",
+                      "draw": "number",
+                      "lost": "number",
+                      "pays": "number",
+                      "raised": "number",
+                      "split": "number",
+                      "value": "number"
+                    }
+                  }
+                },
+                "target": "string"
+              }
+            ]
+          },
+          "iterations": "number",
+          "oop": {
+            "actions": {
+              "[]": {
+                "ev": [
+                  "null",
+                  "number"
+                ],
+                "frequency": "number",
+                "key": "string",
+                "label": "string"
+              }
+            },
+            "by_class": {
+              "[]": {
+                "actions": {
+                  "[]": {
+                    "frequency": "number",
+                    "key": "string"
+                  }
+                },
+                "group": "string",
+                "share": "number"
+              }
+            },
+            "eqr": "number",
+            "equity": "number",
+            "ev": "number",
+            "why": [
+              "null",
+              {
+                "lines": {
+                  "[]": {
+                    "bet_parts": {
+                      "bloat": "number",
+                      "bluff": "number",
+                      "denial": "number",
+                      "draw": "number",
+                      "lost": "number",
+                      "pays": "number",
+                      "raised": "number",
+                      "split": "number",
+                      "value": "number"
+                    },
+                    "combos": "number",
+                    "draw": "boolean",
+                    "frequency": "number",
+                    "from": {
+                      "bloat": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "bluff": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "denial": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "draw": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "lost": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "pays": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "raised": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "split": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      },
+                      "value": {
+                        "[]": {
+                          "amount": "number",
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "kind": "string",
+                    "parts": {
+                      "bloat": "number",
+                      "bluff": "number",
+                      "denial": "number",
+                      "draw": "number",
+                      "lost": "number",
+                      "pays": "number",
+                      "raised": "number",
+                      "split": "number",
+                      "value": "number"
+                    }
+                  }
+                },
+                "target": "string"
+              }
+            ]
+          },
+          "root_movement_pp": "number",
+          "seconds": "number",
+          "settle_warning": {
+            "band_pp": "number",
+            "iterations": "number",
+            "kind": "string",
+            "limit": "string",
+            "movement_pp": "number",
+            "span": "number"
+          },
+          "settled": "boolean",
+          "storage": "string",
+          "texture": {
+            "connected": "boolean",
+            "high": "string",
+            "pairing": "string",
+            "suits": "string"
+          },
+          "villain_model": [
+            "null",
+            {
+              "model": {
+                "aggressor": "null",
+                "by_kind": {
+                  "*": "number"
+                },
+                "decisions": "number",
+                "evidence": {
+                  "*": {
+                    "evidence": "string",
+                    "n": "null",
+                    "value": "number"
+                  }
+                },
+                "fit": "string",
+                "free": "number",
+                "frequencies": "string",
+                "kind": "string",
+                "model": "string",
+                "player": "string",
+                "player_index": "number"
+              },
+              "solved_again": {
+                "device": "string",
+                "exact_best_response": "boolean",
+                "exploitability_pct": "number",
+                "iterations": "number",
+                "note": "string",
+                "weaker_side": {
+                  "gain_pct": "number",
+                  "player": "string"
+                },
+                "worst_gain": {
+                  "gain": "number",
+                  "gain_pct": "number",
+                  "player": "string"
+                }
+              }
+            }
+          ],
+          "weaker_side": {
+            "gain_pct": "number",
+            "player": "string"
+          },
+          "weight": "number",
+          "worst_gain": {
+            "gain": "number",
+            "gain_pct": "number",
+            "player": "string"
+          }
+        }
+      }
+    ],
+    "flops_asked?": "number",
+    "flops_by_storage?": {
+      "f32": "number"
+    },
+    "game?": {
+      "algorithm": "string",
+      "allin_commit": {
+        "[]": "number"
+      },
+      "allin_threshold": "number",
+      "answer": "string",
+      "bets": {
+        "[]": {
+          "flop": {
+            "allin": "boolean",
+            "bet_pct": {
+              "[]": "number"
+            },
+            "donk_pct": "null",
+            "raise_pct": {
+              "[]": "number"
+            },
+            "reraise_pct": {
+              "[]": {
+                "[]": []
+              }
+            }
+          },
+          "river": {
+            "allin": "boolean",
+            "bet_pct": {
+              "[]": "number"
+            },
+            "donk_pct": "null",
+            "raise_pct": {
+              "[]": []
+            },
+            "reraise_pct": {
+              "[]": []
+            }
+          },
+          "turn": {
+            "allin": "boolean",
+            "bet_pct": {
+              "[]": "number"
+            },
+            "donk_pct": "null",
+            "raise_pct": {
+              "[]": []
+            },
+            "reraise_pct": {
+              "[]": []
+            }
+          }
+        }
+      },
+      "bets_and_raises_per_street": "number",
+      "board": "string",
+      "bunching": "string",
+      "caps": {
+        "bet_increment": "null",
+        "max_bet": "null",
+        "max_bet_total": "null",
+        "max_raises": "null",
+        "min_bet": "null"
+      },
+      "chip_unit": "number",
+      "effective_stack": "number",
+      "mode": "string",
+      "payoffs": {
+        "model": "string"
+      },
+      "players": "number",
+      "pot": "number",
+      "pruning": "boolean",
+      "rake": {
+        "cap": "number",
+        "folds": "boolean",
+        "fraction": "number"
+      },
+      "runout_rules": {
+        "[]": []
+      },
+      "table": "string"
+    },
+    "groups?": {
+      "[]": {
+        "by": "string",
+        "summary": {
+          "flops": "number",
+          "ip_after_check": {
+            "[]": "number"
+          },
+          "ip_equity": "number",
+          "oop": {
+            "[]": "number"
+          },
+          "oop_equity": "number",
+          "weight": "number"
+        },
+        "value": "string"
+      }
+    },
+    "in_short?": {
+      "ip_after_check": {
+        "actions": {
+          "[]": {
+            "frequency": "number",
+            "key": "string",
+            "name": "string"
+          }
+        },
+        "classes": {
+          "[]": {
+            "action": "string",
+            "from": {
+              "[]": {
+                "group": "string",
+                "share": "number"
+              }
+            }
+          }
+        },
+        "decision": "string",
+        "ev_share": "null",
+        "flops": "number",
+        "furthest": {
+          "[]": {
+            "distance": "number",
+            "flop": "string"
+          }
+        },
+        "kinds": {
+          "[]": []
+        },
+        "lines": {
+          "[]": "string"
+        },
+        "player": "string"
+      },
+      "min_flops_per_kind": "number",
+      "oop": {
+        "actions": {
+          "[]": {
+            "frequency": "number",
+            "key": "string",
+            "name": "string"
+          }
+        },
+        "classes": {
+          "[]": {
+            "action": "string",
+            "from": {
+              "[]": {
+                "group": "string",
+                "share": "number"
+              }
+            }
+          }
+        },
+        "decision": "string",
+        "ev_share": "null",
+        "flops": "number",
+        "furthest": {
+          "[]": {
+            "distance": "number",
+            "flop": "string"
+          }
+        },
+        "kinds": {
+          "[]": []
+        },
+        "lines": {
+          "[]": "string"
+        },
+        "player": "string"
+      }
+    },
+    "ip_actions?": {
+      "[]": {
+        "key": "string",
+        "label": "string"
+      }
+    },
+    "least_exact?": {
+      "against_model?": "boolean",
+      "exploitability_pct": "number",
+      "flop": "string",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
+    "memory_bytes?": "number",
+    "oop_actions?": {
+      "[]": {
+        "key": "string",
+        "label": "string"
+      }
+    },
+    "overall?": {
+      "flops": "number",
+      "ip_after_check": {
+        "[]": "number"
+      },
+      "ip_equity": "number",
+      "oop": {
+        "[]": "number"
+      },
+      "oop_equity": "number",
+      "weight": "number"
+    },
+    "per_flop_seconds?": "number",
+    "run_device?": {
+      "flops_by_device": {
+        "both": "number",
+        "cpu": "number",
+        "gpu": "number"
+      },
+      "requested": "string",
+      "source": "string",
+      "used": "string",
+      "why": "string",
+      "workers": {
+        "cpu": {
+          "threads": "number"
+        }
+      }
+    },
+    "seconds?": "number",
+    "solved_with?": {
+      "[]": {
+        "algorithm": "null",
+        "arch": "string",
+        "commit": "null",
+        "cores": "number",
+        "cpu": "string",
+        "device": "string",
+        "gpu_kernel": "null",
+        "gpus": "null",
+        "iterations_from": "number",
+        "iterations_to": "number",
+        "memory_bytes": "number",
+        "memory_limit_bytes": "number",
+        "not_on_the_gpu": "string",
+        "os": "string",
+        "peak_process_bytes": "number",
+        "performance_cores": "null",
+        "seconds": "number",
+        "stretches": "number",
+        "theta": "string",
+        "threads": "number",
+        "unit": "string"
+      }
+    },
+    "spot?": {
+      "accuracy": "number",
+      "accuracy_of": "string",
+      "bets": {
+        "flop": {
+          "bet": "string",
+          "raise": "string"
+        },
+        "ip": {
+          "flop": {
+            "bet": "string",
+            "raise": "string"
+          }
+        },
+        "river": {
+          "bet": "string",
+          "raise": "string"
+        },
+        "turn": {
+          "bet": "string",
+          "raise": "string"
+        }
+      },
+      "cap?": "number",
+      "ip_range": "string",
+      "max_iterations": "number",
+      "oop_range": "string",
+      "pot": "number",
+      "settle": "boolean",
+      "stack": "number",
+      "time_limit": "number"
+    },
+    "standard_sizes?": {
+      "flop": {
+        "bet": "string",
+        "raise": "string"
+      },
+      "river": {
+        "bet": "string",
+        "raise": "string"
+      },
+      "turn": {
+        "bet": "string",
+        "raise": "string"
+      }
+    },
+    "threads?": "number",
+    "total_seconds?": "number",
+    "unsettled_flops?": {
+      "[]": "string"
+    },
+    "villain_model?": {
+      "fit": "string",
+      "model": "string",
+      "note": "string",
+      "player": "string",
+      "trust": "null"
+    },
+    "why?": {
+      "ip_after_check": [
+        "null",
+        {
+          "flops": "number",
+          "lines": {
+            "[]": {
+              "bet_parts": {
+                "bloat": "number",
+                "bluff": "number",
+                "denial": "number",
+                "draw": "number",
+                "lost": "number",
+                "pays": "number",
+                "raised": "number",
+                "split": "number",
+                "value": "number"
+              },
+              "flops": "number",
+              "frequency": "number",
+              "kind": "string",
+              "share": "number"
+            }
+          }
+        }
+      ],
+      "oop": [
+        "null",
+        {
+          "flops": "number",
+          "lines": {
+            "[]": {
+              "bet_parts": {
+                "bloat": "number",
+                "bluff": "number",
+                "denial": "number",
+                "draw": "number",
+                "lost": "number",
+                "pays": "number",
+                "raised": "number",
+                "split": "number",
+                "value": "number"
+              },
+              "flops": "number",
+              "frequency": "number",
+              "kind": "string",
+              "share": "number"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

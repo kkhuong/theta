@@ -1,0 +1,672 @@
+{
+  "model_copy": {
+    "path": "string",
+    "profile": {
+      "corrections?": {
+        "*": {
+          "vs_open": {
+            "base": {
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            },
+            "cells": {
+              "[]": {
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raiser": "string",
+                "size": "string",
+                "stack": "string"
+              }
+            }
+          }
+        }
+      },
+      "created": "string",
+      "description": "string",
+      "kind": "string",
+      "name": "string",
+      "postflop": {
+        "any?": {
+          "bet_size_pct": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "cbet": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "fold_to_raise": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "lead": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "raise_vs_bet": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "reraise": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "stab": {
+            "evidence": "string",
+            "value": "number"
+          }
+        },
+        "flop?": {
+          "bet_size_pct": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "cbet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "value": "number"
+          }
+        }
+      },
+      "preflop": {
+        "*": {
+          "call_vs_raise?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "cold_vs_3bet?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "limp_vs_raise?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "rfi?": {
+            "call?": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            }
+          },
+          "vs_3bet?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "vs_4bet?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "vs_limp?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "vs_open?": {
+            "call": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            },
+            "raise?": {
+              "evidence": "string",
+              "value": "number"
+            }
+          }
+        }
+      },
+      "source?": {
+        "copied_from": "string",
+        "preset": "string"
+      },
+      "updated": "string",
+      "version?": "number"
+    },
+    "saved": "string"
+  },
+  "model_delete": {
+    "deleted": "string",
+    "path": "string"
+  },
+  "model_get": {
+    "corrections": [
+      "null",
+      {
+        "cells": "number",
+        "hand_rows": "number",
+        "measured_cells": "number",
+        "measured_samples": "number",
+        "tables": "number"
+      }
+    ],
+    "evidence": {
+      "estimated": "number",
+      "measured": "number",
+      "measured_samples": "number"
+    },
+    "profile": {
+      "corrections?": {
+        "*": {
+          "vs_open": {
+            "base": {
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            },
+            "cells": {
+              "[]": {
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raiser": "string",
+                "size": "string",
+                "stack": "string"
+              }
+            }
+          }
+        }
+      },
+      "created?": "string",
+      "description": "string",
+      "kind": "string",
+      "name": "string",
+      "postflop": {
+        "any?": {
+          "bet_size_pct?": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "cbet?": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "fold_to_raise?": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "lead?": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "raise_vs_bet?": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "reraise?": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "stab": {
+            "evidence": "string",
+            "value": "number"
+          }
+        },
+        "flop?": {
+          "bet_size_pct": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "cbet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "value": "number"
+          }
+        }
+      },
+      "preflop": {
+        "*": {
+          "call_vs_raise?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "cold_vs_3bet?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "limp_vs_raise?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "rfi?": {
+            "call?": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            }
+          },
+          "vs_3bet?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "vs_4bet?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "vs_limp?": {
+            "call": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "value": "number"
+            }
+          },
+          "vs_open?": {
+            "call": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            },
+            "raise?": {
+              "evidence": "string",
+              "value": "number"
+            }
+          }
+        }
+      },
+      "source?": {
+        "preset": "string"
+      },
+      "updated?": "string",
+      "version?": "number"
+    },
+    "vocabulary": {
+      "actions": {
+        "[]": "string"
+      },
+      "corrections": {
+        "hands": {
+          "[]": {
+            "key": "string",
+            "meaning": "string"
+          }
+        },
+        "lookup": {
+          "[]": "string"
+        },
+        "meaning": "string",
+        "raiser": {
+          "[]": "string"
+        },
+        "size": {
+          "[]": "string"
+        },
+        "spots": {
+          "[]": "string"
+        },
+        "stack": {
+          "[]": "string"
+        }
+      },
+      "evidence": {
+        "equilibrium": "string",
+        "estimated": "string",
+        "measured": "string"
+      },
+      "positions": {
+        "[]": "string"
+      },
+      "sizes": {
+        "[]": {
+          "key": "string",
+          "meaning": "string"
+        }
+      },
+      "spots": {
+        "[]": {
+          "key": "string",
+          "meaning": "string"
+        }
+      },
+      "stats": {
+        "[]": {
+          "key": "string",
+          "meaning": "string"
+        }
+      },
+      "streets": {
+        "[]": "string"
+      }
+    }
+  },
+  "model_list": {
+    "dir": "string",
+    "models": {
+      "[]": {
+        "corrections": [
+          "null",
+          {
+            "cells": "number",
+            "hand_rows": "number",
+            "measured_cells": "number",
+            "measured_samples": "number",
+            "tables": "number"
+          }
+        ],
+        "description": "string",
+        "evidence": {
+          "estimated": "number",
+          "measured": "number",
+          "measured_samples": "number"
+        },
+        "kind": "string",
+        "name": "string",
+        "positions": {
+          "[]": "string"
+        },
+        "source": [
+          "null",
+          {
+            "copied_from?": "string",
+            "preset": "string"
+          }
+        ],
+        "streets": {
+          "[]": "string"
+        }
+      }
+    },
+    "unreadable": {
+      "[]": []
+    }
+  },
+  "model_save": {
+    "evidence": {
+      "estimated": "number",
+      "measured": "number",
+      "measured_samples": "number"
+    },
+    "path": "string",
+    "profile": {
+      "corrections?": {
+        "*": {
+          "vs_open": {
+            "base": {
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            },
+            "cells": {
+              "[]": {
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raiser": "string",
+                "size": "string",
+                "stack": "string"
+              }
+            }
+          }
+        }
+      },
+      "created": "string",
+      "description": "string",
+      "kind": "string",
+      "name": "string",
+      "postflop": {
+        "any?": {
+          "fold_to_bet": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "stab": {
+            "evidence": "string",
+            "value": "number"
+          }
+        },
+        "flop?": {
+          "bet_size_pct": {
+            "evidence": "string",
+            "value": "number"
+          },
+          "cbet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "value": "number"
+          }
+        }
+      },
+      "preflop": {
+        "*": {
+          "rfi?": {
+            "call?": {
+              "evidence": "string",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n?": "number",
+              "value": "number"
+            }
+          },
+          "vs_open?": {
+            "call": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            }
+          }
+        }
+      },
+      "updated": "string",
+      "version?": "number"
+    },
+    "saved": "string"
+  }
+}

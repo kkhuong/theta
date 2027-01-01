@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir] = process.argv.slice(2);
 const M = await import(pathToFileURL(path.join(jsDir, 'simspremodel.js')).href);
+const { CLASS_NAMES } = await import(pathToFileURL(path.join(jsDir, 'range.js')).href);
 const T = await import(pathToFileURL(path.join(jsDir, 'tourney.js')).href);
 const checks = [];
 const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, want), got, want });
@@ -22,11 +23,11 @@ eq('label: fold', M.preflopLabel({ kind: 'fold' }), 'Fold');
 eq('label: check', M.preflopLabel({ kind: 'check' }), 'Check');
 
 // The server's class order: 22 first, AA last; suited above, offsuit below.
-eq('classes: 22 first', M.SERVER_CLASSES[0], '22');
-eq('classes: AA last', M.SERVER_CLASSES[168], 'AA');
-eq('classes: AKs', M.SERVER_CLASSES[13 * 12 + 11], 'AKs');
-eq('classes: AKo', M.SERVER_CLASSES[13 * 11 + 12], 'AKo');
-eq('classes: 169 distinct', new Set(M.SERVER_CLASSES).size, 169);
+eq('classes: 22 first', CLASS_NAMES[0], '22');
+eq('classes: AA last', CLASS_NAMES[168], 'AA');
+eq('classes: AKs', CLASS_NAMES[13 * 12 + 11], 'AKs');
+eq('classes: AKo', CLASS_NAMES[13 * 11 + 12], 'AKo');
+eq('classes: 169 distinct', new Set(CLASS_NAMES).size, 169);
 
 // The action that ends a line: a label with a comma (the call that ends the street) is one edge.
 const nodes = new Map([['[]', 0], ['[F]', 0], ['[F, R220]', 0], ['[F, R220, F]', 0]]);
@@ -153,7 +154,7 @@ eq('the strip marks it', [cardOf(true), cardOf(false)], [true, undefined]);
 
 // The average EV of an action heads-up: a class counts as often as it is dealt against the other range.
 const only = (...ks) => Array.from({ length: 169 }, (_, k) => (ks.includes(k) ? 1 : 0));
-const at = (name) => M.SERVER_CLASSES.indexOf(name);
+const at = (name) => CLASS_NAMES.indexOf(name);
 const left = M.combosLeft(only(at('AKo')));
 eq('combos left of AKo by AA, AKs, AKo, KK, 22', ['AA', 'AKs', 'AKo', 'KK', '22'].map((n) => left[at(n)]), [6, 6, 7, 6, 12]);
 eq('every hand leaves 1225', M.combosLeft(new Array(169).fill(1)).every((x) => x === 1225), true);

@@ -1,0 +1,38 @@
+{
+  "ev_graph": {
+    "cumulative": "boolean",
+    "hrc_shows": "boolean",
+    "points": {
+      "[]": {
+        "class": "number",
+        "cumulative": "number",
+        "hand": "string",
+        "x": "number",
+        "y": "number"
+      }
+    },
+    "x_range": {
+      "[]": "number"
+    },
+    "y_range": {
+      "[]": "number"
+    }
+  },
+  "filter_by_edge": {
+    "combos": "number",
+    "fraction": "number",
+    "hands": {
+      "*": "number"
+    },
+    "notation": "string",
+    "slider": {
+      "min": "number",
+      "start": "number",
+      "step": "number",
+      "steps": "number"
+    },
+    "strategy": {
+      "[]": "number"
+    }
+  }
+}

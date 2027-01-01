@@ -15,14 +15,20 @@
 // One window listener and one ResizeObserver serve every grid; a box that left the page is dropped at the next
 // measure (its options stay with it, so putting it back and calling fitGrid again resumes).
 
+/** @typedef {{ min?: number, below?: number, onFit?: ((px: number) => void) | null }} FitOptions */
+
+/** @type {WeakMap<HTMLElement, { min: number, below: number, onFit: ((px: number) => void) | null, last: number | null }>} */
 const opts = new WeakMap();
+/** @type {Set<HTMLElement>} */
 const live = new Set();
+/** @type {Set<Element>} */
 const watched = new Set(); // what scrolls the grids, and its content
 let queued = false;
 
 const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => refitGrids()) : null;
 if (typeof window !== 'undefined') window.addEventListener('resize', () => refitGrids());
 
+/** @param {HTMLElement} wrap @param {FitOptions} [options] */
 export function fitGrid(wrap, options) {
   if (options || !opts.has(wrap)) {
     const { min = 240, below = 8, onFit = null } = options || {};
@@ -45,14 +51,16 @@ export function refitGrids() {
   });
 }
 
+/** @param {Element} el */
 const scrolls = (el) => { const o = getComputedStyle(el).overflowY; return o === 'auto' || o === 'scroll'; };
 
-/** The nearest ancestor that scrolls (a pane, a page, a dialog body), or null for the window. */
+/** The nearest ancestor that scrolls (a pane, a page, a dialog body), or null for the window. @param {Element} el */
 function scroller(el) {
   for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) if (scrolls(p)) return p;
   return null;
 }
 
+/** @param {HTMLElement} wrap */
 function fit(wrap) {
   const o = opts.get(wrap);
   const r = wrap.getBoundingClientRect();

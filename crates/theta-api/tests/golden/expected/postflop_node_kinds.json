@@ -1,0 +1,586 @@
+{
+  "case": "postflop_node_kinds",
+  "about": "postflop_node where no player acts (a card to come, a fold), and what a solve with the settled-root check says of its stop",
+  "steps": [
+    {
+      "op": "postflop_solve",
+      "json": {
+        "game_value": {
+          "oop": 98.7920397,
+          "ip": 1.20795462
+        },
+        "best_response": {
+          "oop": 99.6012949,
+          "ip": 1.34345527
+        },
+        "exploitability": 0.472375064,
+        "exploitability_pct": 0.472375064,
+        "gain": {
+          "oop": 0.809255154,
+          "ip": 0.13550065
+        },
+        "units": "chips",
+        "pot_value": 100.0,
+        "algorithm": "theta",
+        "iterations": 10,
+        "isomorphic": true,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.809255154,
+          "gain_pct": 0.809255154
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.809255154
+        },
+        "handle": "g-kinds",
+        "pot": 100.0,
+        "stack": 100.0,
+        "board": "Ks7s2h5h",
+        "tree": {
+          "nodes": 954.0,
+          "memory_mb": 0.3,
+          "isomorphic": true
+        },
+        "run": {
+          "iterations": 10,
+          "total_iterations": 10,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 1.0,
+          "accuracy_of": "largest gain",
+          "converged": true,
+          "cancelled": false,
+          "estimate": {
+            "memory_bytes": 25140724,
+            "memory_bytes_compressed": 24994868,
+            "isomorphic": true,
+            "memory_bytes_full_tree": 25298386,
+            "low_memory": false,
+            "available_memory": "<masked>",
+            "ram_bytes": "<masked>",
+            "memory_limit": 4294967296,
+            "fits_in_memory": true,
+            "threads": "<masked>",
+            "nodes": 954,
+            "hands": [
+              36,
+              62
+            ],
+            "seconds_per_iteration": "<masked>",
+            "est_iterations": "<masked>",
+            "est_seconds": "<masked>",
+            "est_seconds_range": "<masked>",
+            "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+            "storage": "f32",
+            "storage_reason": "auto: 25 MB fits the 4295 MB memory limit",
+            "memory_parts": {
+              "rows": 332416,
+              "metadata": 96768,
+              "tables": 84480,
+              "scratch": 507904,
+              "base": 24119156
+            },
+            "device": "cpu"
+          },
+          "device": "cpu",
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 0.472375064,
+              "largest_gain_pct": 0.809255154
+            }
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>",
+          "cfr_variant": "dcfr-g4",
+          "settle": {
+            "settled": false,
+            "movement_pp": null,
+            "band_pp": 2.0,
+            "checks": 3,
+            "span": 0.5,
+            "min_iterations": 100,
+            "smooth": 1,
+            "decisions": [
+              "r:0",
+              "r:0:c",
+              "r:0:b50",
+              "r:0:c:b50"
+            ],
+            "settled_since": null,
+            "target_iteration": 10,
+            "history": [
+              {
+                "iteration": 10,
+                "frequencies": [
+                  [
+                    0.10223,
+                    0.89777
+                  ],
+                  [
+                    0.99966,
+                    0.00034
+                  ],
+                  [
+                    0.92148,
+                    0.07852
+                  ],
+                  [
+                    0.0001,
+                    0.9999
+                  ]
+                ]
+              }
+            ],
+            "early": true,
+            "floor_pct": 0.5,
+            "stopped_early": false
+          },
+          "stopped_by": "target",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+          }
+        },
+        "root": {
+          "path": "r:0",
+          "line": [],
+          "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 100.0,
+            "ip": 100.0
+          },
+          "type": "decision",
+          "player": "OOP",
+          "board": "Ks7s2h5h",
+          "pot": 100.0,
+          "pot_value": 100.0,
+          "invested": {
+            "oop": 0.0,
+            "ip": 0.0
+          },
+          "to_call": 0.0,
+          "behind": {
+            "oop": 100.0,
+            "ip": 100.0
+          },
+          "pot_start": 100.0,
+          "spr": 1.0,
+          "locked": false,
+          "actions": [
+            {
+              "token": "c",
+              "action": "check",
+              "label": "Check",
+              "frequency": 0.102229588,
+              "ev": 95.9678296
+            },
+            {
+              "token": "b50",
+              "action": "bet",
+              "allin": false,
+              "amount": 50.0,
+              "to": 50.0,
+              "street_to": 50.0,
+              "pct_pot": 50.0,
+              "size": "b50",
+              "label": "Bet 50 (50%)",
+              "frequency": 0.89777041,
+              "ev": 99.1132944
+            }
+          ],
+          "grid": {
+            "AA": {
+              "combos": 6.0,
+              "strategy": [
+                0.0350139309,
+                0.964986066
+              ],
+              "ev": 98.8270912,
+              "equity": 0.929082483,
+              "action_ev": [
+                90.9119529,
+                99.1142875
+              ],
+              "eqr": 1.06370632
+            },
+            "AKs": {
+              "combos": 3.0,
+              "strategy": [
+                0.119010391,
+                0.880989611
+              ],
+              "ev": 99.0491059,
+              "equity": 0.946969688,
+              "action_ev": [
+                94.6497268,
+                99.6434055
+              ],
+              "eqr": 1.04595857
+            },
+            "AKo": {
+              "combos": 9.0,
+              "strategy": [
+                0.0665731612,
+                0.933426824
+              ],
+              "ev": 99.0016688,
+              "equity": 0.943789734,
+              "action_ev": [
+                92.6929359,
+                99.4516173
+              ],
+              "eqr": 1.04898014
+            },
+            "KK": {
+              "combos": 3.0,
+              "strategy": [
+                0.680732727,
+                0.319267273
+              ],
+              "ev": 99.2176687,
+              "equity": 0.981200894,
+              "action_ev": [
+                98.5842308,
+                100.568283
+              ],
+              "eqr": 1.01118608
+            },
+            "KQs": {
+              "combos": 3.0,
+              "strategy": [
+                0.0553579703,
+                0.944642047
+              ],
+              "ev": 98.7736051,
+              "equity": 0.932709455,
+              "action_ev": [
+                93.2387412,
+                99.0979641
+              ],
+              "eqr": 1.0589965
+            },
+            "KQo": {
+              "combos": 9.0,
+              "strategy": [
+                0.033962294,
+                0.966037724
+              ],
+              "ev": 98.6315094,
+              "equity": 0.928451187,
+              "action_ev": [
+                91.0556096,
+                98.8978514
+              ],
+              "eqr": 1.06232305
+            },
+            "76s": {
+              "combos": 3.0,
+              "strategy": [
+                0.0000197370991,
+                0.999980211
+              ],
+              "ev": 97.9999384,
+              "equity": 0.384897361,
+              "action_ev": [
+                64.1811699,
+                98.0006109
+              ],
+              "eqr": 2.54613173
+            }
+          },
+          "players": {
+            "oop": {
+              "combos": 36.0,
+              "ev": 98.7920388,
+              "equity": 0.886398923,
+              "grid": {
+                "AA": 6.0,
+                "AKs": 3.0,
+                "AKo": 9.0,
+                "KK": 3.0,
+                "KQs": 3.0,
+                "KQo": 9.0,
+                "76s": 3.0
+              },
+              "values": {
+                "ev": 98.7920388,
+                "eq": 0.886398923,
+                "eqr": 1.11453248
+              }
+            },
+            "ip": {
+              "combos": 62.0,
+              "ev": 1.20795466,
+              "equity": 0.113601072,
+              "grid": {
+                "AQs": 4.0,
+                "KJs": 3.0,
+                "AQo": 12.0,
+                "QQ": 6.0,
+                "KJo": 9.0,
+                "JJ": 6.0,
+                "TT": 6.0,
+                "99": 6.0,
+                "98s": 4.0,
+                "88": 6.0
+              },
+              "values": {
+                "ev": 1.20795466,
+                "eq": 0.113601072,
+                "eqr": 0.106333033
+              }
+            }
+          }
+        }
+      },
+      "text": [
+        "g-kinds: Ks7s2h5h pot 100 stack 100",
+        "EV OOP 98.792  IP 1.208 chips  exploitable for 0.4724 chips (0.472% of the pot on average; weaker side: in position, 0.809%) after 10 iterations",
+        "",
+        "r:0",
+        "OOP to act on Ks7s2h5h, pot 100, to call 0",
+        "  Check                  10.2%   EV 95.968",
+        "  Bet 50 (50%)           89.8%   EV 99.113",
+        "OOP 36.0 combos, EV 98.792, equity 0.886   IP 62.0 combos, EV 1.208, equity 0.114",
+        "EQR (EV as a share of the pot / (equity x P)): OOP 111.5% (P 100)   IP 10.6% (P 100)",
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+      ]
+    },
+    {
+      "op": "postflop_node",
+      "json": {
+        "path": "r:0:c:c",
+        "line": [
+          "OOP Check",
+          "IP Check"
+        ],
+        "ev_units": "chips",
+        "type": "chance",
+        "board": "Ks7s2h5h",
+        "cards": [
+          "2c",
+          "2d",
+          "2s",
+          "3c",
+          "3d",
+          "3h",
+          "3s",
+          "4c",
+          "4d",
+          "4h",
+          "4s",
+          "5c",
+          "5d",
+          "5s",
+          "6c",
+          "6d",
+          "6h",
+          "6s",
+          "7c",
+          "7d",
+          "7h",
+          "8c",
+          "8d",
+          "8h",
+          "8s",
+          "9c",
+          "9d",
+          "9h",
+          "9s",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "Jc",
+          "Jd",
+          "Jh",
+          "Js",
+          "Qc",
+          "Qd",
+          "Qh",
+          "Qs",
+          "Kc",
+          "Kd",
+          "Kh",
+          "Ac",
+          "Ad",
+          "Ah",
+          "As"
+        ],
+        "players": {
+          "oop": {
+            "combos": 3.68026516,
+            "ev": 95.9431352,
+            "equity": 0.963699821,
+            "grid": {
+              "AA": 0.210083585,
+              "AKs": 0.357031174,
+              "AKo": 0.599158451,
+              "KK": 2.04219818,
+              "KQs": 0.166073911,
+              "KQo": 0.305660646,
+              "76s": 0.0000592112974
+            },
+            "values": {
+              "ev": 95.9431352,
+              "eq": 0.963699821,
+              "eqr": null
+            }
+          },
+          "ip": {
+            "combos": 61.9791981,
+            "ev": 4.05686216,
+            "equity": 0.036300132,
+            "grid": {
+              "AQs": 3.99865794,
+              "KJs": 2.99899346,
+              "AQo": 11.9959738,
+              "QQ": 5.99798691,
+              "KJo": 8.99698037,
+              "JJ": 5.99798691,
+              "TT": 5.99798691,
+              "99": 5.99798691,
+              "98s": 3.99865794,
+              "88": 5.99798691
+            },
+            "values": {
+              "ev": 4.05686216,
+              "eq": 0.036300132,
+              "eqr": null
+            }
+          }
+        },
+        "handle": "g-kinds",
+        "results": {
+          "game_value": {
+            "oop": 98.7920397,
+            "ip": 1.20795462
+          },
+          "best_response": {
+            "oop": 99.6012949,
+            "ip": 1.34345527
+          },
+          "exploitability": 0.472375064,
+          "exploitability_pct": 0.472375064,
+          "gain": {
+            "oop": 0.809255154,
+            "ip": 0.13550065
+          },
+          "units": "chips",
+          "pot_value": 100.0,
+          "algorithm": "theta",
+          "iterations": 10,
+          "isomorphic": true,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.809255154,
+            "gain_pct": 0.809255154
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.809255154
+          }
+        }
+      },
+      "text": [
+        "r:0:c:c  (OOP Check, IP Check)",
+        "card dealt to Ks7s2h5h: 48",
+        "OOP 3.7 combos, EV 95.943, equity 0.964   IP 62.0 combos, EV 4.057, equity 0.036"
+      ]
+    },
+    {
+      "op": "postflop_node",
+      "json": {
+        "path": "r:0:b50:f",
+        "line": [
+          "OOP Bet 50 (50%)",
+          "IP Fold"
+        ],
+        "ev_units": "chips",
+        "type": "end",
+        "what": "END_NODE IP folds",
+        "players": {
+          "oop": {
+            "combos": 32.3197348,
+            "ev": 100.0,
+            "equity": 0.890230757,
+            "grid": {
+              "AA": 5.7899164,
+              "AKs": 2.64296883,
+              "AKo": 8.40084141,
+              "KK": 0.957801819,
+              "KQs": 2.83392614,
+              "KQo": 8.69433951,
+              "76s": 2.99994063
+            },
+            "values": {
+              "ev": 100.0,
+              "eq": 0.890230757,
+              "eqr": null
+            }
+          },
+          "ip": {
+            "combos": 57.1317666,
+            "ev": 0.0,
+            "equity": 0.109769239,
+            "grid": {
+              "AQs": 2.09087061,
+              "KJs": 2.00540547,
+              "AQo": 11.9997625,
+              "QQ": 5.99988127,
+              "KJo": 8.9998219,
+              "JJ": 5.99988127,
+              "TT": 5.99988127,
+              "99": 5.99988127,
+              "98s": 2.03649978,
+              "88": 5.99988127
+            },
+            "values": {
+              "ev": 0.0,
+              "eq": 0.109769239,
+              "eqr": null
+            }
+          }
+        },
+        "handle": "g-kinds",
+        "results": {
+          "game_value": {
+            "oop": 98.7920397,
+            "ip": 1.20795462
+          },
+          "best_response": {
+            "oop": 99.6012949,
+            "ip": 1.34345527
+          },
+          "exploitability": 0.472375064,
+          "exploitability_pct": 0.472375064,
+          "gain": {
+            "oop": 0.809255154,
+            "ip": 0.13550065
+          },
+          "units": "chips",
+          "pot_value": 100.0,
+          "algorithm": "theta",
+          "iterations": 10,
+          "isomorphic": true,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.809255154,
+            "gain_pct": 0.809255154
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.809255154
+          }
+        }
+      },
+      "text": [
+        "r:0:b50:f  (OOP Bet 50 (50%), IP Fold)",
+        "end: END_NODE IP folds",
+        "OOP 32.3 combos, EV 100.000, equity 0.890   IP 57.1 combos, EV 0.000, equity 0.110"
+      ]
+    }
+  ]
+}
