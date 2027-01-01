@@ -446,7 +446,7 @@ say ""
 
 # ---------------------------------------------------------------------------------------------
 say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
-{ self_test 4 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
+{ self_test 3 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
 N_REPEATS=$(grep -c '^  \[ \]' "$TMPL")
 cat "$TMPL" >> "$REPORT"
 say "  count: $N_REPEATS"

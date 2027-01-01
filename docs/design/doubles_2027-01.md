@@ -45,6 +45,7 @@ Money, rules, solves. A rule changed in one place and not in the others gives wr
 | B10 | Values of a net for a flop (chip EV, ICM, tournament) | preflop/realize/leafnet.rs:349, :373, :416; `rows` and `rows3`; `strength`, `class_share` in leafnet.rs and leafnet3.rs; `class_share` again in realize.rs:464 and fgs/review.rs:256 | one `predict` with the features as an argument; `class_share` in theta-cards hands.rs | 90 | hrc |
 | B11 | How often a range takes each action | postflop/settle.rs:293, exploit.rs:347 | settle.rs (an empty range gives none) | 10 | error |
 | B12 | The postflop inputs' `bounty_of`, `hands_of` | save/inputs.rs:474 and :392, study/spots/resolved.rs:129, postflop/inputs.rs:112 | save/inputs.rs; a `From` of theta-payout for bounties | 30 | answer, exact, hrc, error, better |
+| B12b | Structs that say the same: bet caps (five), a hand's end, payoffs, tree sizes, a file's index | `Caps` in postflop/inputs.rs:68, multiway/inputs.rs:42, save/inputs.rs:105, `StreetCaps` in postflop/tree.rs:266, and multiway/tree.rs:38 with preflop/tree/caps.rs:35; `HandEnd` and `EndState`; save/inputs.rs:122 `Payoffs` and resolved.rs:69 `Model`; `Menu` and `StreetSizes`; `Index` in postflop/save.rs:702 and save/native.rs:686 | the engine's, which the file's uses; with B4, before the format is frozen | 120 | error, limits, hrc, answer, exact, rare, better |
 | B13 | The net of a flop subset: `FLOPS44` | preflop/realize.rs:44, study/postflop.rs:807 | realize.rs | 12 | hrc, better, limits |
 | B14 | The 1,755 flops with their counts | study/flopsets.rs:22, api/datagen/draw.rs:352, cards/iso.rs `canonical_boards(1)` | iso.rs with the counts; the order of draw.rs is frozen with its data | 40 | better, hrc |
 | B15 | A flop's texture | study/postflop.rs:822, flopsets.rs:61 `order_key`, js simsreportmodel.js:76, study/turn_cards.rs:60 and js simsreportmodel.js:57 (groups of a card) | the server's; the app shows what the answer says | 70 | better, 3way, limits |
@@ -93,7 +94,7 @@ The app's parts, and programs.
 The checked variants that the unsafe gate asks for (postflop/arena_checked.rs, sweep.rs `showdown_into_checked`, the `*_ref` and `*_unguarded` of fp8.rs,
 simd.rs and tree.rs), the references and brute-force judges, `icm_by_place_classic`, the 1-player-at-a-time forms of lanes (lanes.rs beside sweep.rs, mtt_de
 `on_field_lanes` beside `on_field`), the Metal and CubeCL kernels themselves, and the Java ports as long as HRC's mode is there. Each has a test that
-compares it with its twin; they are in the counts of `copies_counts.txt` and are not worked off.
+compares it with its twin; they are in the counts (`copied` in `scripts/repeats_counts.txt`) and are not worked off.
 
 ## Order
 
