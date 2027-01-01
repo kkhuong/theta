@@ -23,10 +23,11 @@ use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule}
 use theta_postflop::gpu_multiway_route as route;
 use theta_postflop::multiway::run;
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Build, Game};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::{Build, Game};
 use theta_postflop::multiway::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig};
 use theta_postflop::range::Range;
-use theta_postflop::support::{refusal, Ask, Method, Payoff, Rows, Solver};
+use theta_postflop::support::{refusal, Ask, Payoff, Rows, Solver};
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{EquityModel, Valuation};
@@ -89,7 +90,7 @@ impl Parsed {
     }
 
     /// What the solve is made of, for `support`. (Storage by itself, `packed` None, is 16 bits or f32: tested alike, and refused, where it is, once it is chosen.)
-    fn asks(&self, evaluator: Kind, algorithm: Algorithm, packed: Option<bool>, low_memory: bool, bunching: bool) -> Ask {
+    fn asks(&self, evaluator: Kind, algorithm: CfrVariant, packed: Option<bool>, low_memory: bool, bunching: bool) -> Ask {
         let payoff = if !self.chip_ev {
             Payoff::Tournament
         } else if self.payoff.rake.is_some() {
@@ -101,7 +102,7 @@ impl Parsed {
             players: self.ranges.len(),
             rows: if packed == Some(false) { Rows::F32 } else { Rows::Sixteen },
             sums: !low_memory,
-            method: Method::Many(algorithm),
+            method: algorithm,
             payoff,
             bunching: bunching.then_some(BunchingMethod::Marginal),
             evaluator,
@@ -154,7 +155,7 @@ fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
     let depth = |k: &str| call.equity.as_ref().and_then(|e| e.get(k)).is_some_and(|v| !v.is_null());
     let depth_ruled = !depth("depth") || depth("depth_rules");
     // Suit isomorphism: on unless asked off, or with node locks / MCCFR (which need every card).
-    let isomorphism = call.isomorphism.unwrap_or(true) && call.locks.as_ref().is_none_or(Vec::is_empty) && call.algorithm != Some(Algorithm::Mccfr);
+    let isomorphism = call.isomorphism.unwrap_or(true) && call.locks.as_ref().is_none_or(Vec::is_empty) && call.algorithm != Some(CfrVariant::Mccfr);
     let (inputs, warnings) = match &beside.file {
         Some((_, said)) => (said.inputs.clone(), vec![]),
         None => filled_in(call, beside.folds.as_ref(), beside.seats.as_ref().or(call.seats.as_ref()))?,
@@ -208,9 +209,9 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Multiway, call.threads.unwrap_or(0));
     // 16-bit storage by default (half the memory, same convergence on the benchmarks); MCCFR
     // needs f32, so it keeps "auto" (f32 unless only 16-bit fits).
-    let algorithm = call.algorithm.unwrap_or(Algorithm::Dcfr);
+    let algorithm = call.algorithm.unwrap_or(CfrVariant::Dcfr);
     let compress = match call.compress {
-        None => (algorithm != Algorithm::Mccfr).then_some(true),
+        None => (algorithm != CfrVariant::Mccfr).then_some(true),
         Some(Compress::Said(b)) => Some(b),
         Some(Compress::By(typed::Auto::Auto)) => None,
     };
@@ -243,7 +244,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             _ => new(compress),
         }
         .map_err(|e| saving::too_large(file, &parsed, &how, e));
-        let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
+        let mut g = if low_memory && algorithm != CfrVariant::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         g.algorithm = algorithm;
         if let Some(why) = refusal(&Ask { sums: !low_memory, ..Ask::of_many(&g) }, Solver::ManyCpu) {
             return Err(why.text);
@@ -750,7 +751,7 @@ pub fn schema() -> Value {
             "iterations": {"type": "integer", "default": 1000},
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
-            "algorithm": {"anyOf": [{"type": "string", "enum": Algorithm::SHOWN.map(Algorithm::name)}, {"type": "string"}], "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md). Research methods, taken by name too: docs/reference/research-methods.md"},
+            "algorithm": {"anyOf": [{"type": "string", "enum": theta_postflop::support::shown(Solver::ManyCpu).map(CfrVariant::name).collect::<Vec<_>>()}, {"type": "string"}], "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md). Research methods, taken by name too: docs/reference/research-methods.md"},
             "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},

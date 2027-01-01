@@ -144,22 +144,25 @@ does not stop a run while an `until_iteration` below `iterations` is still to co
 
 `"estimate_only": true` builds the tree skeleton (no solver state) and returns `action_nodes`, `terminals`, `nodes`,
 `rivers` (distinct river boards), `bytes` / `memory_mb` (regrets + strategy sums 8 bytes per action and hand, the
-skeleton, payoff tables, river tables), `memory_mb_compressed` (16-bit), `compressed` (what a solve would use),
+skeleton, payoff tables, river tables, and at most 64 MB of kept all-ins), `memory_mb_compressed` (16-bit), `compressed` (what a solve would use),
 `memory_limit_mb`, `fits_in_memory`, `est_cpu_seconds_per_iteration` and
 `est_seconds` (for the requested `iterations`, plus about two iterations per exploitability check).
 
-Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
-0.38 x (52 x the traverser's hands + 3 x the opponents'); 3-way ICM / bounties with the traverser in: 0.5 x 150 x
-n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way: 40 x all players' hands at a showdown
-the traverser is in, 10 x elsewhere, both x (0.16 + 0.0095 x the fewest hands of an opponent) where that is at most
-50, and under ICM / bounties 1.8 x n_i x the opponents' hands + at most 1,200 more where their order matters),
-plus decisions (0.2 x actions x hands per player pass) and chance deals; x 2.9e-9 CPU s per unit (M3 Pro), divided
-by 0.75 x cores above 1e6 units. Recalibrated in refactor phase 6 (2026-12-17) after the 2026-12-16 kernels,
-against measured solves of the eight standard spots (`results/refactor_phase6_small_2026-12-17`, `estimate3/`): the
-CPU estimate is now 0.86-1.22x the measured CPU (was 2.4-5.4x: 7.5e-9 per unit, the 2026-12-14 kernels, and 0.6 x
-cores above 5e6 units) and `est_seconds` 0.86-1.19x the measured wall time (was 3.3-6.3x). The memory estimate was
-right and is unchanged: `memory_mb_compressed` equals the solver's `memory_mb` on every spot (the process adds
-about 12 MB of tables and code). Wall time on a loaded machine is longer. A real solve is refused before allocating when the estimate is over
+Time model (`multiway/solver.rs`, `work`): work units per iteration, for the quick evaluator (`brute` and `general` take far longer). Each end of the hand
+counts once for every player still to be paid, as an iteration values it:
+- chips, 2 or 3 players: 0.38 x (52 x the player's hands + 3 x the others'), 0.4 of that where the payoff is one number (a fold);
+- ICM and bounties with all 3 in: 0.3 x (150 x the player's hands + 6 x the others');
+- 4 players: 40 x everybody's hands at a showdown the player is in, 10 x elsewhere, both x (0.16 + 0.0095 x the fewest hands of an opponent) where that is at
+  most 50. With prizes, where the order of the others' hands matters, 1.8 x the player's hands x the others' and at most 1,200 more, or each deal counted by
+  itself where there are few;
+- where a player has folded for chips, his walk stops: one fold there, nothing below;
+- an all-in before the river counts each board once, not in every order; one that is kept counts 0.1 for each set of hands.
+
+Decisions add 0.2 x actions x hands, plus 0.05 x actions x everybody's hands, for each walk; cards 0.05 x everybody's hands. A unit is 2.9e-9 CPU seconds on an M3
+Pro, times this machine's `speed_scale` (`theta tune`), divided by 0.75 x cores above 1e6 units. On 15 spots with 3 and 4 players the estimate was 0.8 to 1.6 times
+what an iteration took (`results/multiway_walk_2027-01-01`), and on 24 spots with 4 players, chips and prizes, 0.6 to 1.6 times (`results/four_way_2027-01-01`). The first iterations take longer, and so does a loaded machine.
+
+Short of memory a solve first goes without the kept all-ins, then takes 16-bit numbers. One that still needs more is refused before allocating: over
 `memory_limit_mb`, with the estimate in the message.
 
 ## Reading the results
@@ -353,7 +356,7 @@ one sees it. That is enough for two: of the pairs of hands that touch $h$, each 
 opponents, one can hold $\{a, c\}$, another $\{b, d\}$, and the third may hold $\{c, d\}$, which forbids the deal: this term is
 a product of the three players' card matrices, $\sum_{c,d} A_i[a,c]\,A_k[c,d]\,A_j[d,b]$, and no mass by card holds it. Going
 through the third opponent's hands one by one costs a whole 3-player sweep for each. So the
-state is the three matrices, and the product is made when a hand is read.
+state is the three matrices and their products.
 
 **Five hands.** The traverser has As Ks; the first opponent Qh Qd or As Qs, the second Jh Jd, the third Jh Th or 9c 9d, weight 1 each. Of
 the four ways to deal them two use the Jh twice: 2 deals. One of them has the As, none the Ks. Beside As Ks: 2 - 1 - 0 + 0 = 1. That
@@ -366,7 +369,7 @@ is all the method does, without ever listing the deals.
 | $T_i$ | `all` | the weight of all his hands |
 | $A_i s_j$ | `beside_cards_of` | for his hands with c: their weight times j's `by_card` of the other card |
 | $A_j \circ A_k$ | `same_hand` | two opponents' weights on the same hand, multiplied |
-| $A_i A_j$ | `products` | two tables multiplied, one row when it is read |
+| $A_i A_j$ | `products` | two tables multiplied, kept up to date as hands enter |
 | $V$, $V[a]$, $V[ab]$ | `total`, `deals_with_card`, `deals_with_both` | the weight of all deals, of those with the card a, with both |
 
 **Masses** (`showdown/deals.rs`). $A_i$ is symmetric, $A_i[c,d]$ the weight of $\{c,d\}$; $s_i[c] = \sum_d A_i[c,d]$;
@@ -410,10 +413,9 @@ the other way round. Two times 2. Likewise in `deals_with_card`: there `shared` 
 both of the two, each time with a 2: 4. `all_three` (all three on {c, d}) comes up for each of the three with a 4: 12. And `around` (three hands {c, d}, {d, e}, {e, c})
 once for each direction: 2.
 
-What hangs on one card (three rows of products, $V[a]$) is worked out once for all hands read before the next one enters. With
-$C = 52$ cards, $H$ hands a player and $G$ strengths: $O(C)$ per hand entered, $O(C)$ per hand read, and $O(C \cdot 2H/C)$ for
-each card read at a strength. In all about $O(H C + G\,c\,H)$ with $c$ the cards read at one strength (a few), against
-$O(H \cdot H C)$ before.
+What hangs on one card ($V[a]$ and the rows `through`) is worked out once for all hands read before the next one enters, and the part of it that is the same for every card once for all
+cards (`work_out_any_card`). When i's hand $\{p,q\}$ enters, the product $A_i A_j$ changes in the rows $p$ and $q$ only, and $A_k A_i$ only at $(c,q)$ and $(c,p)$ for the cards $c$ that k holds with $p$ or $q$:
+$O(C)$ for both. With $C = 52$ cards, $H$ hands a player, $G$ strengths and $c$ the cards read at one strength (a few): $O(C)$ per hand entered and per hand or card read, in all $O(C(H + G\,c))$.
 
 **Few hands** (`showdown/few_hands.rs`). Where the opponent with the fewest hands has at most 50, the deals are counted another way: go through his hands
 $\{c,d\}$ one by one, and for each ask what the pairs of the two others weigh beside $\{a,b\}$ and $\{c,d\}$. That is $P_{jk}$ above with four cards out in place of two. With $D$ the four

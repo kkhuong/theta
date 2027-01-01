@@ -1,6 +1,6 @@
 //! The suit check of the multiway solver (results/twin_check_multiway_2026-12-25): a gain measured on a tree with suits reduced is the gain of
 //! the same answer with every suit written out, whether or not suit twins play alike, for 2, 3 and 4 players; and every kind of solve that
-//! `support::untested` lets use the reduction is solved here. No ante in any spot: the dead money is the pot.
+//! `support::untested_for_many` lets use the reduction is solved here. No ante in any spot: the dead money is the pot.
 
 mod iso_true;
 use iso_true::{bounty, expand, icm, twin_gap, worst};
@@ -8,9 +8,10 @@ use serde_json::{json, Value};
 use theta_api::postflop::multiway::{parse, solve};
 use theta_postflop::bunching::{Bunching, BunchingMethod, Counting};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{build_without_sums, Algorithm, Game};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::{build_without_sums, Game};
 use theta_postflop::multiway::tree::{Lock, Node};
-use theta_postflop::support::{untested, Ask, Method, Payoff, Rows};
+use theta_postflop::support::{untested_for_many, Ask, Payoff, Rows};
 
 const NAMES: [&str; 4] = ["SB", "BB", "CO", "BTN"];
 const RANGES: [&str; 4] = ["AA,KQ,QJ,99", "QJ,JT,77,AJ", "AQ,QT,88", "KK,AJ,T9"];
@@ -44,11 +45,11 @@ fn spot_with(n: usize, board: &str, equity: Value, ranges: [&str; 4]) -> Value {
 struct How {
     packed: bool,
     low_memory: bool,
-    algorithm: Algorithm,
+    algorithm: CfrVariant,
     bunching: bool,
 }
 
-const PLAIN: How = How { packed: false, low_memory: false, algorithm: Algorithm::Dcfr, bunching: false };
+const PLAIN: How = How { packed: false, low_memory: false, algorithm: CfrVariant::Dcfr, bunching: false };
 
 fn build(args: &Value, reduced: bool, how: How) -> Game {
     let mut a = args.clone();
@@ -177,7 +178,7 @@ fn twins_set_apart_by_hand_are_measured_as_they_play() {
                 k += 1;
                 let (board, equity) = (TURNS[k % 5], [json!({"model": "chip_ev"}), icm(), bounty()][k % 3].clone());
                 let args = spot_with(n, board, equity, if n == 4 { TINY } else { RANGES });
-                let how = How { packed, low_memory, bunching: k % 4 == 0, algorithm: if low_memory { Algorithm::DcfrPlus } else { Algorithm::Dcfr } };
+                let how = How { packed, low_memory, bunching: k % 4 == 0, algorithm: if low_memory { CfrVariant::DcfrPlus } else { CfrVariant::Dcfr } };
                 let what = format!("{n} players, {board} {}, {how:?}, player {p} parted", args["equity"]["model"]);
                 let mut g = build(&args, true, how);
                 (0..if n == 4 { 3 } else { 10 }).for_each(|_| g.iterate());
@@ -198,7 +199,7 @@ fn twins_set_apart_by_hand_are_measured_as_they_play() {
 fn four_of_a_rank_are_measured_as_they_play() {
     for n in 2..=4 {
         for (packed, low_memory) in [(false, false), (true, false), (false, true), (true, true)] {
-            let algorithm = if low_memory { Algorithm::DcfrPlus } else { Algorithm::Dcfr };
+            let algorithm = if low_memory { CfrVariant::DcfrPlus } else { CfrVariant::Dcfr };
             let how = How { packed, low_memory, algorithm, bunching: false };
             let args = spot(n, "JhJsJcJd", json!({"model": "chip_ev"}));
             let mut g = build(&args, true, how);
@@ -254,19 +255,19 @@ fn solves_without_the_tie_report_what_they_give_up() {
     }
 }
 
-/// Every kind of solve `support::untested` lets use the reduction: twins equal to the bit after a few iterations, no card walked on its own, and the numbers those of the
+/// Every kind of solve `support::untested_for_many` lets use the reduction: twins equal to the bit after a few iterations, no card walked on its own, and the numbers those of the
 /// full tree. (The list and this test go through the same values: what is on it has been solved.)
 #[test]
 fn every_solve_on_the_list_is_tested() {
     let started = std::time::Instant::now();
     let (mut solved, mut refused) = (0, 0);
     for players in 2..=4 {
-        for &algorithm in <Algorithm as theta_runtime::choice::Choice>::ALL {
+        for algorithm in theta_postflop::support::variants(theta_postflop::support::Solver::ManyCpu) {
             for payoff in [Payoff::Chips, Payoff::Rake, Payoff::Tournament] {
                 for (packed, low_memory, bunching) in (0..8).map(|b| (b & 1 > 0, b & 2 > 0, b & 4 > 0)) {
                     let rows = if packed { Rows::Sixteen } else { Rows::F32 };
-                    let ask = Ask { players, rows, sums: !low_memory, method: Method::Many(algorithm), payoff, bunching: bunching.then_some(BunchingMethod::Marginal), ..Ask::PLAIN };
-                    if untested(&ask).is_some() {
+                    let ask = Ask { players, rows, sums: !low_memory, method: algorithm, payoff, bunching: bunching.then_some(BunchingMethod::Marginal), ..Ask::PLAIN };
+                    if untested_for_many(&ask).is_some() {
                         refused += 1;
                         continue;
                     }

@@ -13,7 +13,7 @@
 //! With real ranges the deals are never listed: 300 hands each are 27 million. For each opponent there is a table of 52 x 52
 //! cards, `weight[c][d]` the weight of the hand {c, d}. The deals without a card are then sums over rows of these tables.
 //! The one sum that is more: one opponent holds one of the traverser's cards, another the other one, and the third must
-//! not hit their side cards. That takes a product of tables (`products`), and is why the count for three players
+//! not hit their side cards. That takes products of the tables (`products`), and is why the count for three players
 //! does not simply take a fourth. The formulas, with the names used here: docs/reference/multiway.md, "Four players".
 //!
 //! `i`, `next(i)`, `prev(i)` are the three opponents, in a circle.
@@ -48,6 +48,14 @@ fn dot(x: &Row, y: &Row) -> f64 {
         .fold(splat(0.0), |total, (&x, &y)| add(total, mul(x, y))))
 }
 
+/// `row` gains `w` times the other.
+#[inline(always)]
+fn add_times(row: &mut Row, w: f64, other: &Row) {
+    for (x, &y) in row.0.iter_mut().zip(&other.0) {
+        *x = add(*x, mul(splat(w), y));
+    }
+}
+
 const fn next(i: usize) -> usize {
     (i + 1) % N
 }
@@ -78,20 +86,6 @@ fn of_prev(x: Each) -> Each {
     [x[2], x[0], x[1], 0.0]
 }
 
-/// Row c of the matrix product of two opponents' tables: by card e, over the cards d, the one's weight of {c, d} times the other's of {d, e},
-/// added up.
-#[inline(always)]
-fn products(one: &Holdings, c: usize, other: &Holdings) -> Row {
-    let mut row = ZERO;
-    for d in cards_in(one.partners[c]) {
-        let w = splat(at(&one.weight[c], d));
-        for (x, &y) in row.0.iter_mut().zip(&other.weight[d].0) {
-            *x = add(*x, mul(w, y));
-        }
-    }
-    row
-}
-
 /// Two opponents together (`[i]`: those other than i).
 struct Couple {
     /// The weight of one on a hand times the weight of the other on the same hand.
@@ -107,6 +101,11 @@ pub(super) struct Deals {
     range: [Holdings; N],
     /// `[i][j][c]`: for opponent i's hands with card c, each one's weight times opponent j's `by_card` of its other card, added up.
     beside_cards_of: [[Row; N]; N],
+    /// `[i]`, opponent i and the one after him: at (c, e), over the cards d, his weight of {c, d} times the other's of {d, e}, added up. (The matrix
+    /// product of the two tables.)
+    products: [Grid; N],
+    /// `[i][d]`: what the pairs of the two others lose or gain by opponent i's other card d (`work_out_any_card`).
+    by_other_card: [Row; N],
     couple: [Couple; N],
     /// The weight of all deals.
     total: f64,
@@ -121,6 +120,8 @@ impl Deals {
         Deals {
             range: std::array::from_fn(|_| Holdings::new()),
             beside_cards_of: [[ZERO; N]; N],
+            products: std::array::from_fn(|_| grid()),
+            by_other_card: [ZERO; N],
             couple: std::array::from_fn(|_| Couple {
                 same_hand: grid(),
                 same_hand_by_card: ZERO,
@@ -138,7 +139,6 @@ impl Deals {
                         blocked: NOTHING,
                     },
                     deals_with_card: 0.0,
-                    products: [ZERO; N],
                     through: [ZERO; N],
                 }; CARDS],
             ),
@@ -152,10 +152,13 @@ impl Deals {
             .iter_mut()
             .fold(0, |held, range| held | range.clear());
         self.beside_cards_of = [[ZERO; N]; N];
+        for c in cards_in(held) {
+            self.products.iter_mut().for_each(|table| table[c] = ZERO);
+            self.couple
+                .iter_mut()
+                .for_each(|couple| couple.same_hand[c] = ZERO);
+        }
         for couple in &mut self.couple {
-            for c in cards_in(held) {
-                couple.same_hand[c] = ZERO;
-            }
             couple.same_hand_by_card = ZERO;
             couple.touching = 0.0;
         }
@@ -171,24 +174,31 @@ impl Deals {
     fn add_weight(&mut self, i: usize, (p, q): (usize, usize), w: f64) {
         self.known = 0;
         let (x, y) = (&self.range[next(i)], &self.range[prev(i)]);
-        let Ok([of_x, of_y]) = self.beside_cards_of.get_disjoint_mut([next(i), prev(i)]) else {
-            unreachable!("three opponents")
-        };
-        let (of_x, of_y) = (&mut of_x[i], &mut of_y[i]);
-        // What the hand changes in the tables of the two others, x and y; and their product at the cards p and q, both ways.
-        let mut products = splat(0.0);
-        for g in 0..CARDS / LANES {
-            let (xp, xq, yp, yq) = (
-                x.weight[p].0[g],
-                x.weight[q].0[g],
-                y.weight[p].0[g],
-                y.weight[q].0[g],
-            );
-            of_x.0[g] = add(of_x.0[g], mul(splat(w), add(xp, xq)));
-            of_y.0[g] = add(of_y.0[g], mul(splat(w), add(yp, yq)));
-            products = add(products, add(mul(xp, yq), mul(xq, yp)));
+        // What the hand changes in the tables of the two others, x and y, and in the products that his own table is in. Nothing while
+        // the other has no hand in yet: those who folded enter first.
+        for (j, theirs) in [(next(i), x), (prev(i), y)] {
+            if theirs.all != 0.0 {
+                for card in [p, q] {
+                    add_times(&mut self.beside_cards_of[j][i], w, &theirs.weight[card]);
+                }
+            }
+        }
+        if x.all != 0.0 {
+            add_times(&mut self.products[i][p], w, &x.weight[q]);
+            add_times(&mut self.products[i][q], w, &x.weight[p]);
+        }
+        if y.all != 0.0 {
+            let before_him = &mut self.products[prev(i)];
+            for (card, other) in [(p, q), (q, p)] {
+                for c in cards_in(y.partners[card]) {
+                    bump(&mut before_him[c], other, w * at(&y.weight[card], c));
+                }
+            }
         }
         for (j, theirs) in [(next(i), x), (prev(i), y)] {
+            if theirs.all == 0.0 {
+                continue;
+            }
             let (sp, sq) = (at(&theirs.by_card, p), at(&theirs.by_card, q));
             bump(&mut self.beside_cards_of[i][j], p, w * sq);
             bump(&mut self.beside_cards_of[i][j], q, w * sp);
@@ -203,10 +213,15 @@ impl Deals {
             }
         }
         self.range[i].add((p, q), w);
+        if [next(i), prev(i)].iter().any(|&j| self.range[j].all == 0.0) {
+            return;
+        }
         // The pairs of the two others (i's own hands are not in this).
         let (at_p, at_q) = (self.on(p), self.on(q));
         let both = each(|j| at(&self.range[j].weight[p], q));
-        self.total += w * self.pairs(&at_p, &at_q, both, [sum(products); LANES])[i];
+        let product = &self.products[next(i)];
+        let both_ways = at(&product[p], q) + at(&product[q], p);
+        self.total += w * self.pairs(&at_p, &at_q, both, splat(both_ways))[i];
     }
 
     #[inline(always)]
@@ -259,8 +274,11 @@ impl Deals {
     /// The mass of the deals without the cards a and b.
     pub(super) fn beside(&mut self, (a, b): (usize, usize)) -> f64 {
         for c in [a, b] {
+            if self.known == 0 {
+                self.work_out_any_card();
+            }
             if self.known >> c & 1 == 0 {
-                self.of_card[c] = self.of_card(c);
+                self.work_out(c);
                 self.known |= 1 << c;
             }
         }
@@ -268,55 +286,62 @@ impl Deals {
         self.total - of_a.deals_with_card - of_b.deals_with_card + self.deals_with_both(of_a, of_b)
     }
 
-    #[inline(always)]
-    fn of_card(&self, c: usize) -> OfCard {
-        let range = &self.range;
-        let products: [Row; N] = std::array::from_fn(|i| products(&range[i], c, &range[next(i)]));
-        let through = std::array::from_fn(|j| {
-            let (x, y) = (&range[next(j)], &range[prev(j)]);
-            Row(std::array::from_fn(|g| {
-                let (xc, yc) = (x.weight[c].0[g], y.weight[c].0[g]);
-                let once = sub(
-                    add(mul(xc, sub(y.by_card.0[g], yc)), mul(yc, x.by_card.0[g])),
-                    mul(yc, xc),
-                );
-                add(products[next(j)].0[g], add(once, once))
-            }))
-        });
-        let on = self.on(c);
-        OfCard {
-            c,
-            deals_with_card: self.deals_with_card(c, &on, &products),
-            on,
-            products,
-            through,
-        }
-    }
-
-    /// The mass of the deals in which an opponent holds the card c: `pairs(i, c, d)` by opponent i's other card d.
-    #[inline(always)]
-    fn deals_with_card(&self, c: usize, on: &CardWeights, products: &[Row; N]) -> f64 {
-        let range = &self.range;
-        // What runs over opponent i's other card d, card by card. All else of `pairs(i, c, d)` is a sum by card already.
-        let (mut by_other, mut shared, mut around) = (splat(0.0), splat(0.0), splat(0.0));
-        for g in 0..CARDS / LANES {
-            for i in 0..N {
-                let (x, y, couple) = (&range[next(i)], &range[prev(i)], &self.couple[i]);
+    /// What `deals_with_card` needs alike for every card.
+    fn work_out_any_card(&mut self) {
+        for i in 0..N {
+            let (x, y) = (&self.range[next(i)], &self.range[prev(i)]);
+            for g in 0..CARDS / LANES {
+                let same_hand = self.couple[i].same_hand_by_card.0[g];
                 let blocked = sub(
                     add(
                         self.beside_cards_of[next(i)][prev(i)].0[g],
                         self.beside_cards_of[prev(i)][next(i)].0[g],
                     ),
-                    add(couple.same_hand_by_card.0[g], couple.same_hand_by_card.0[g]),
+                    add(same_hand, same_hand),
                 );
                 let both = mul(x.by_card.0[g], y.by_card.0[g]);
+                self.by_other_card[i].0[g] = add(blocked, add(both, both));
+            }
+        }
+    }
+
+    /// Fills `of_card[c]`.
+    fn work_out(&mut self, c: usize) {
+        let range = &self.range;
+        let of_card = &mut self.of_card[c];
+        for j in 0..N {
+            let (x, y) = (&range[next(j)], &range[prev(j)]);
+            for g in 0..CARDS / LANES {
+                let (xc, yc) = (x.weight[c].0[g], y.weight[c].0[g]);
+                let once = sub(
+                    add(mul(xc, sub(y.by_card.0[g], yc)), mul(yc, x.by_card.0[g])),
+                    mul(yc, xc),
+                );
+                of_card.through[j].0[g] = add(self.products[next(j)][c].0[g], add(once, once));
+            }
+        }
+        let on = self.on(c);
+        let deals_with_card = self.deals_with_card(c, &on);
+        let of_card = &mut self.of_card[c];
+        (of_card.c, of_card.on, of_card.deals_with_card) = (c, on, deals_with_card);
+    }
+
+    /// The mass of the deals in which an opponent holds the card c: `pairs(i, c, d)` by opponent i's other card d.
+    #[inline(always)]
+    fn deals_with_card(&self, c: usize, on: &CardWeights) -> f64 {
+        let range = &self.range;
+        // What runs over opponent i's other card d, card by card. All else of `pairs(i, c, d)` is a sum by card already.
+        let (mut by_other, mut shared, mut around) = (splat(0.0), splat(0.0), splat(0.0));
+        for g in 0..CARDS / LANES {
+            for i in 0..N {
+                let (y, couple) = (&range[prev(i)], &self.couple[i]);
                 by_other = add(
                     by_other,
-                    mul(range[i].weight[c].0[g], add(blocked, add(both, both))),
+                    mul(range[i].weight[c].0[g], self.by_other_card[i].0[g]),
                 );
                 shared = add(shared, mul(couple.same_hand[c].0[g], range[i].by_card.0[g]));
                 // Hands {c, d}, {d, e}, {e, c}, one of each opponent: each of the three can be the first, in two directions.
-                around = add(around, mul(products[i].0[g], y.weight[c].0[g]));
+                around = add(around, mul(self.products[i][c].0[g], y.weight[c].0[g]));
             }
         }
         let all_three = dot(&self.couple[0].same_hand[c], &range[0].weight[c]);
@@ -354,7 +379,7 @@ impl Deals {
                     once[i],
                     add(
                         mul(of_a.through[i].0[g], ib),
-                        mul(ia, of_b.products[next(i)].0[g]),
+                        mul(ia, self.products[next(i)][b].0[g]),
                     ),
                 );
                 twice[i] = add(twice[i], mul(ia, self.couple[i].same_hand[b].0[g]));
@@ -365,8 +390,8 @@ impl Deals {
         let both = each(|i| at(&range[i].weight[a], b));
         // The product of i's table and the next one's at the cards (a, b), and at (b, a).
         let (ab, ba) = (
-            each(|i| at(&of_a.products[i], b)),
-            each(|i| at(&of_b.products[i], a)),
+            each(|i| at(&self.products[i][a], b)),
+            each(|i| at(&self.products[i][b], a)),
         );
         let one = mul(
             both,
@@ -436,8 +461,6 @@ struct OfCard {
     on: CardWeights,
     /// The mass of the deals in which an opponent holds c.
     deals_with_card: f64,
-    /// `[i]`: `products` of i and the next one, for the card c.
-    products: [Row; N],
     /// `[j]`: what opponent j's hands {b, d} are multiplied with, by their side card d, when another opponent holds c.
     through: [Row; N],
 }

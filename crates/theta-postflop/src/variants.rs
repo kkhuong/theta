@@ -1254,7 +1254,7 @@ mod tests {
         let (free, moved) = (solve(plain, false, false, 0.0), solve(plain, false, false, -12.0));
         assert!((0..2).all(|i| free[i] - moved[i] > 0.15), "{free:?} {moved:?}");
         let mut runs: Vec<(String, [f64; 2])> = vec![("a trusted read".into(), solve(plain, false, true, -12.0))];
-        for v in CfrVariant::ALL {
+        for v in crate::support::variants(crate::support::Solver::Cpu) {
             for (what, last_iterate, prune, compressed) in [("", false, None, false), ("last iterate", true, None, false), ("pruned", false, Some(Pruning::default()), false), ("16 bits", false, None, true)] {
                 if last_iterate && !v.clips_regrets() || v.last_iterate_only() && !last_iterate {
                     continue;
@@ -1414,7 +1414,7 @@ mod tests {
     fn variants_converge_and_pruning_is_deterministic() {
         // IREG-PRM+ does not converge on this turn (results/experiments_2026-12-14.md, E2); it
         // has its own test on a river.
-        for v in CfrVariant::ALL.into_iter().filter(|&v| v != CfrVariant::IregPrmPlus) {
+        for v in crate::support::variants(crate::support::Solver::Cpu).filter(|&v| v != CfrVariant::IregPrmPlus) {
             let mut g = turn();
             let r = crate::two_way::solve(&mut g, KernelOptions { variant: v, prune: None, last_iterate: false }, 1.0, 400).unwrap();
             let (it, e) = (r.iterations, r.exploitability_pct);

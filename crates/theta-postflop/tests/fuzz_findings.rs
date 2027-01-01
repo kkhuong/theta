@@ -109,7 +109,7 @@ fn the_last_iterate_is_the_answer_on_16_bit_rows() {
 /// same bits. Before, its next iteration predicted nothing.
 #[test]
 fn a_saved_predictive_solve_goes_on_as_if_never_saved() {
-    for variant in CfrVariant::ALL {
+    for variant in theta_postflop::support::variants(theta_postflop::support::Solver::Cpu) {
         let mut g = river(false);
         let o = KernelOptions { variant, prune: None, last_iterate: false };
         g.set_kernel_options(o);
@@ -196,11 +196,11 @@ fn three(compress: bool) -> multiway::solver::Game {
 /// Seed 429 (multiway): APCFR+ and APDCFR+ take their prediction's step from sums kept per hand, which were not in the save.
 #[test]
 fn a_saved_3way_predictive_solve_goes_on_as_if_never_saved() {
-    use multiway::solver::Algorithm;
-    for name in <Algorithm as theta_runtime::choice::Choice>::names().into_iter().filter(|n| *n != "mccfr") {
+    use theta_postflop::method::CfrVariant;
+    for variant in theta_postflop::support::variants(theta_postflop::support::Solver::ManyCpu).filter(|&v| v != CfrVariant::Mccfr) {
         for compress in [false, true] {
             let (mut g, mut b) = (three(compress), three(compress));
-            g.algorithm = Algorithm::parse(name).unwrap();
+            g.algorithm = variant;
             b.algorithm = g.algorithm;
             for _ in 0..7 {
                 g.iterate();
@@ -213,7 +213,7 @@ fn a_saved_3way_predictive_solve_goes_on_as_if_never_saved() {
                 g.iterate();
                 b.iterate();
             }
-            assert_eq!(g.exploitability(), b.exploitability(), "{name}, 16-bit {compress}");
+            assert_eq!(g.exploitability(), b.exploitability(), "{variant:?}, 16-bit {compress}");
         }
     }
 }
@@ -223,7 +223,7 @@ fn a_saved_3way_predictive_solve_goes_on_as_if_never_saved() {
 #[test]
 fn mccfr_refuses_storage_it_cannot_sample() {
     let mut g = three(true);
-    g.algorithm = multiway::solver::Algorithm::Mccfr;
+    g.algorithm = theta_postflop::method::CfrVariant::Mccfr;
     assert!(g.mccfr(1, &mut 1).unwrap_err().to_string().contains("f32"));
     let mut g = three(false);
     g.set_last_iterate();
