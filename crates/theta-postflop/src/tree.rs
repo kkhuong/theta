@@ -1196,6 +1196,15 @@ impl crate::street::Decision for ActionNode {
     fn learns(&self) -> bool {
         !self.locked
     }
+    fn average(&self, hands: usize, to: &mut [f32]) {
+        crate::solver::fast::average_of(self, hands, to)
+    }
+    fn has_fixed(&self) -> bool {
+        self.plays_its_rows().is_some() || self.strategy_lock().is_some()
+    }
+    fn fixed(&self, hand: usize) -> bool {
+        self.plays_its_rows().is_some_and(|held| held(hand)) || self.strategy_lock().is_some_and(|l| l.mask[hand])
+    }
     fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
         crate::street::Stored {
             regrets: &mut self.regrets,
@@ -1209,6 +1218,12 @@ impl crate::street::Decision for ActionNode {
 impl crate::street::Node for Node {
     type Decision = ActionNode;
     fn decision(&mut self) -> Option<&mut ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn seen(&self) -> Option<&ActionNode> {
         match self {
             Node::Action(a) => Some(a),
             _ => None,

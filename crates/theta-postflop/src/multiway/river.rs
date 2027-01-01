@@ -1,6 +1,6 @@
 //! Two to four players in the one loop (`street.rs`): what an end is worth, how a card is dealt, and a street's ends valued several at a time (`lanes.rs`,
-//! three players; grouped by kernel). The measuring walk `values_both` has the same phases here: every decision's strategy and reaches on the way down, then
-//! the ends, then values on the way up. The bits are the node-by-node walk's (`river_phases_give_the_recursive_bits`, `walk_before_tests.rs`).
+//! three players; grouped by kernel). The measuring walk (`worth`, `street/measure.rs`) has the same
+//! phases. The bits are the node-by-node walk's (`river_phases_give_the_recursive_bits`, `walk_before_tests.rs`).
 //!
 //! Before the river the deals wait until the way down is done. A deal with decisions is a walk of its own for each card; the all-ins of the street's lines are
 //! valued together, board by board (`runouts.rs` has the boards), so that they share sweeps: alone, each has a table to itself. `price_all_in` does the same
@@ -15,38 +15,19 @@ use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
 use super::showdown::Route;
 use super::solver::{
-    both_own, both_theirs, learn, opponents_empty, terminal_refs, Ctx, Disc, PAR_WORK,
+    learn, terminal_refs, Ctx, Disc, PAR_WORK,
 };
-use super::solver::{chance_factor, chance_sum_rows, values_both as both_values};
+use super::solver::{chance_factor, chance_sum_rows};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
 use crate::solver::Discount;
+use crate::street::measure::{deal_apart, repeat, Measured, Worth};
 use crate::street::{self, take};
 use crate::tree::Mirror;
 use crate::twins::{self, Own};
 
 /// Players of the lane kernels.
 const LANE_PLAYERS: usize = 3;
-
-/// Whether the subtree of `node` has at most `kernel::PHASE_ROWS` action rows (the count stops at the next card's deals,
-/// which are walks of their own).
-pub(super) fn fits(node: &Node) -> bool {
-    crate::kernel::in_phase_rows(node, &|n| if let Node::Action(a) = n { Some(&a.children[..]) } else { None }, &mut crate::kernel::phase_rows())
-}
-
-/// Whether `values_both` takes `node` as a whole subtree if it `fits`: a decision of a 3-player game without bunching weights
-/// (they scale reaches per terminal), with the phases on (`kernel::phases`, the default).
-#[inline]
-pub(super) fn in_phases(ctx: &Ctx, node: &Node) -> bool {
-    #[cfg(test)]
-    if OFF.get() {
-        return false;
-    }
-    matches!(node, Node::Action(_))
-        && ctx.n == LANE_PLAYERS
-        && ctx.bunching.is_none()
-        && crate::kernel::phases()
-}
 
 /// A terminal to value: its table, each player's reach (offsets into `Scratch::reach`), where its values go
 /// (`Scratch::vals`) and its kernel.
@@ -58,27 +39,11 @@ struct Job {
     route: Route,
 }
 
-/// What the way down did at a node, in visiting order (parents first).
-enum Step {
-    /// A terminal's job, a river deal, or a subtree already done.
-    Leaf,
-    /// `values_both`: a river deal whose best-response values are in `best` already.
-    Both,
-    /// A decision: its children's rows, the traverser's average strategy there.
-    Decision {
-        rows: usize,
-        own: Option<Buf>,
-    },
-}
-
-/// A walk's scratch, kept per thread; stale contents.
+/// What the all-ins of one board are priced in (`Walk::showdowns`), kept per thread; stale contents.
 #[derive(Default)]
 struct Scratch {
     reach: Vec<f32>,
     vals: Vec<f32>,
-    /// `values_both`: the best responses' values, laid out as `vals`.
-    best: Vec<f32>,
-    steps: Vec<Step>,
     jobs: Vec<Job>,
 }
 
@@ -109,16 +74,6 @@ thread_local! {
 /// Whether a two-way payoff is one number whatever the live opponent holds (`Terminal::two_way`'s test).
 fn flat(om: &[f64; 3]) -> bool {
     om[0] == om[2] && om[1] == om[2]
-}
-
-/// The reach at `own` times each action's row of `strat`, into the rows from `below` on.
-fn spread(reach: &mut [f32], own: usize, below: usize, strat: &[f32], nh: usize) {
-    let (above, here) = reach.split_at_mut(below);
-    for (row, srow) in here.chunks_exact_mut(nh).zip(strat.chunks_exact(nh)) {
-        for ((o, &r), &x) in row.iter_mut().zip(&above[own..own + nh]).zip(srow) {
-            *o = r * x;
-        }
-    }
 }
 
 /// A deal put off to the end of the way down, or (`C` a payoff) an all-in among them.
@@ -179,79 +134,16 @@ struct Walk<'a> {
     purpose: Purpose,
 }
 
-/// The thread's scratch with the root's reaches in it: their offsets, the root's values (offset 0) and what is used.
-fn start(ctx: &Ctx, trav: usize, reach: [&[f32]; MAX_PLAYERS]) -> (Box<Scratch>, [usize; MAX_PLAYERS], usize, usize) {
-    let mut s = SCRATCH.with_borrow_mut(|s| s.pop()).unwrap_or_default();
-    s.steps.clear();
-    s.jobs.clear();
-    let (mut ra, mut va) = (0, 0);
-    let at = reach.map(|r| {
-        let at = take(&mut s.reach, &mut ra, r.len());
-        s.reach[at..at + r.len()].copy_from_slice(r);
-        at
-    });
-    take(&mut s.vals, &mut va, ctx.hands[trav].len());
-    (s, at, ra, va)
-}
-
-/// `solver::values_both` at a decision every opponent reaches (`in_phases`).
-pub(super) fn values_both(
-    ctx: &Ctx,
-    node: &Node,
-    trav: usize,
-    reach: &[Vec<f32>],
-    avg: &mut [f32],
-    best: &mut [f32],
-    board: u64,
-) {
-    let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| reach.get(p).map_or(&[][..], |r| &r[..])));
-    let w = Walk { ctx, trav, board, purpose: Purpose::Measure };
-    let par = matches!(node, Node::Action(a) if a.work > PAR_WORK);
-    let mut deals = vec![];
-    w.values_down(node, &mut s, &mut ra, &mut va, at, 0, &mut deals);
-    w.terminals(&mut s, par);
-    let mut steps = std::mem::take(&mut s.steps);
-    let Scratch {
-        reach,
-        vals,
-        best: b,
-        ..
-    } = &mut *s;
-    b.resize(vals.len(), 0.0);
-    if !deals.is_empty() {
-        let nt = avg.len();
-        let (ends, open) = all_ins_apart(deals, |n| n);
-        w.runouts(&ends, reach, vals, par);
-        for d in &ends {
-            b[d.out..d.out + nt].copy_from_slice(&vals[d.out..d.out + nt]);
-        }
-        let done = each(open, par, |d: Deal<&Node>| {
-            let reach: Vec<Vec<f32>> = w.refs(reach, d.reach)[..ctx.n].iter().map(|r| r.to_vec()).collect();
-            let (mut va, mut vb) = (vec![0.0; nt], vec![0.0; nt]);
-            both_values(ctx, d.node, trav, &reach, &mut va, &mut vb, board);
-            (d.out, va, vb)
-        });
-        for (out, va, vb) in done {
-            vals[out..out + nt].copy_from_slice(&va);
-            b[out..out + nt].copy_from_slice(&vb);
-        }
-    }
-    w.values_up(node, vals, b, &mut steps.drain(..), 0);
-    avg.copy_from_slice(&vals[..avg.len()]);
-    best.copy_from_slice(&b[..best.len()]);
-    s.steps = steps;
-    SCRATCH.with_borrow_mut(|v| v.push(s));
-}
-
 /// A player's walk in a round, for the one loop (`street.rs`).
 struct Round<'a> {
     walk: Walk<'a>,
-    d: Disc,
+    /// What the rule says for the round; None: the walk measures.
+    d: Option<Disc>,
 }
 
 /// `trav`'s values at `node` into `out`, his regrets and strategy sums updated.
 pub(super) fn learn_round(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
-    let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Learn }, d };
+    let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Learn }, d: Some(d) };
     match *reach {
         [a, b] => street::enter(&round, node, [a, b], out),
         [a, b, c] => street::enter(&round, node, [a, b, c], out),
@@ -261,13 +153,16 @@ pub(super) fn learn_round(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f3
 }
 
 impl Round<'_> {
-    /// Everybody's reach without the hands `card` takes.
-    fn dealt<const N: usize>(&self, card: u8, reach: [&[f32]; N]) -> [street::Buf; N] {
-        std::array::from_fn(|p| {
+    /// `f` of this walk behind `card`, with everybody's reach there, into the row of values: 0 for the hands the card takes.
+    fn behind<const N: usize>(&self, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32], f: impl FnOnce(&Self, street::Reaches<'_, N>, &mut [f32])) {
+        let Walk { ctx, trav, board, .. } = self.walk;
+        let dealt: [street::Buf; N] = std::array::from_fn(|p| {
             let mut r = street::Buf::copy_of(reach[p]);
-            self.walk.ctx.take_out(p, card, &mut r);
+            ctx.take_out(p, card, &mut r);
             r
-        })
+        });
+        f(&Round { walk: Walk { board: board | 1 << card, ..self.walk }, d: self.d }, std::array::from_fn(|p| &dealt[p][..]), row);
+        row.chunks_exact_mut(ctx.hands[trav].len()).for_each(|row| ctx.take_out(trav, card, row));
     }
 }
 
@@ -298,7 +193,7 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         true
     }
     fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
-        match Some(self.d).filter(|d| d.pred) {
+        match self.d.filter(|d| d.pred) {
             Some(d) => {
                 strat.copy_from_slice(&a.played_strategy(n, d.hat, d.pred_step, d.adaptive));
                 street::come_after(base, strat, reach);
@@ -338,12 +233,7 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         let Walk { ctx, trav, board, .. } = self.walk;
         let Node::Chance(c) = node else { unreachable!("neither a decision nor an end") };
         let c = &mut **c;
-        let one = |(row, (child, &card)): (&mut [f32], (&mut Node, &u8))| {
-            let dealt = self.dealt(card, reach);
-            let on = Round { walk: Walk { board: board | 1 << card, ..self.walk }, d: self.d };
-            street::enter::<N, _>(&on, child, std::array::from_fn(|p| &dealt[p][..]), row);
-            ctx.take_out(trav, card, row);
-        };
+        let one = |(row, (child, &card)): (&mut [f32], (&mut Node, &u8))| self.behind(card, reach, row, |on, reach, row| street::enter(on, child, reach, row));
         let nt = out.len();
         let mut rows = street::Buf::new(c.children.len() * nt);
         if c.work > PAR_WORK {
@@ -364,7 +254,7 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         street::deal_apart(self, open, rows, vals, split);
     }
     fn update(&self, a: &mut ActionNode, reach: street::Reaches<'_, N>, down: street::DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
-        let d = self.d;
+        let d = self.d.expect("a walk that learns");
         if d.is_plain() {
             street::learn(a, Discount { pos: d.pos, neg: d.neg, strat: d.strat }, down, cfv, out);
             a.tie();
@@ -376,6 +266,67 @@ impl<const N: usize> street::Game<N> for Round<'_> {
     }
 }
 
+impl<const N: usize> Measured<N> for Round<'_> {
+    fn cards_measured<const K: usize>(&self, node: &Node, reach: street::Reaches<'_, N>, ask: [Worth; K], out: &mut [f32]) {
+        let Walk { ctx, trav, board, .. } = self.walk;
+        let Node::Chance(c) = node else { unreachable!("neither a decision nor an end") };
+        let nt = ctx.hands[trav].len();
+        let wide = K * nt;
+        let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.behind(card, reach, row, |on, reach, row| on.measure(child, reach, ask, row));
+        let mut rows = street::Buf::new(c.children.len() * wide);
+        let each = |(row, (child, &card)): (&mut [f32], (&Node, &u8))| one(child, card, reach, row);
+        if c.work > PAR_WORK {
+            rows.par_chunks_mut(wide).zip(c.children.par_iter().zip(c.cards.par_iter())).for_each(each);
+        } else {
+            rows.chunks_mut(wide).zip(c.children.iter().zip(c.cards.iter())).for_each(each);
+        }
+        let own = if c.iso.is_empty() {
+            Own::NONE
+        } else {
+            ctx.left_out(c, trav, &reach.map(<[f32]>::to_vec), |child, card, reach| {
+                let mut row = street::Buf::new(wide);
+                one(child, card, std::array::from_fn(|p| &reach[p][..]), &mut row);
+                row
+            })
+        };
+        let f = chance_factor(ctx, board);
+        for (k, out) in out.chunks_exact_mut(nt).enumerate() {
+            let part = k * nt..(k + 1) * nt;
+            out.fill(0.0);
+            for row in rows.chunks_exact(wide) {
+                out.iter_mut().zip(&row[part.clone()]).for_each(|(o, &x)| *o += x);
+            }
+            for (i, &(_, rep, swap)) in c.iso.iter().enumerate() {
+                let v = own.row(i).map_or(&rows[rep as usize * wide..][part.clone()], |r| &r[part.clone()]);
+                for (o, &q) in out.iter_mut().zip(&ctx.perm[trav][swap as usize]) {
+                    if q != u32::MAX {
+                        *o += v[q as usize];
+                    }
+                }
+            }
+            out.iter_mut().for_each(|o| *o *= f);
+        }
+    }
+    fn deal_measured<const K: usize>(&self, deals: Vec<street::Deal<N, &Node>>, ask: [Worth; K], rows: &[f32], vals: &mut [f32], split: bool) {
+        let nt = self.walk.hands(self.walk.trav);
+        let (ends, open) = all_ins_apart(deals, |n| n);
+        self.walk.runouts(&ends, rows, vals, split);
+        ends.iter().for_each(|end| repeat::<K>(&mut vals[end.out..end.out + K * nt]));
+        deal_apart(self, open, ask, rows, vals, split);
+    }
+}
+
+/// The worth of `node` to `trav` under the average strategies, `K` rows of his hands.
+pub(super) fn worth<const K: usize>(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], ask: [Worth; K], out: &mut [f32], board: u64) {
+    let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Measure }, d: None };
+    match reach {
+        [a, b] => round.measure(node, [&a[..], b], ask, out),
+        [a, b, c] => round.measure(node, [&a[..], b, c], ask, out),
+        [a, b, c, e] => round.measure(node, [&a[..], b, c, e], ask, out),
+        _ => unreachable!("a tree has two to four players"),
+    }
+}
+
 impl Walk<'_> {
     fn hands(&self, p: usize) -> usize {
         self.ctx.hands.get(p).map_or(0, Vec::len)
@@ -383,15 +334,6 @@ impl Walk<'_> {
 
     fn refs<'r>(&self, reach: &'r [f32], at: [usize; MAX_PLAYERS]) -> [&'r [f32]; MAX_PLAYERS] {
         std::array::from_fn(|p| &reach[at[p]..at[p] + self.hands(p)])
-    }
-
-    /// Whether the walk stops at `node` (`Ctx::end_for`): then its job is noted.
-    fn ends(&self, node: &Node, s: &mut Scratch, at: [usize; MAX_PLAYERS], out: usize) -> bool {
-        let Some(t) = self.ctx.end_for(node, self.trav) else { return false };
-        let route = self.ctx.terminal_route(&t, self.trav, &self.refs(&s.reach, at)[..self.ctx.n], self.board);
-        s.jobs.push(Job { pay: t.pay, river: t.river, reach: at, out, route });
-        s.steps.push(Step::Leaf);
-        true
     }
 
     /// The values of the all-ins before the river `ends` (their payoffs, `TerminalNode::pay`) into `vals`, board by board (`Ctx::runouts`): a board's
@@ -480,7 +422,8 @@ impl Walk<'_> {
             let route = ctx.terminal_route(&t, self.trav, &self.refs(&s.reach, at)[..ctx.n], self.board);
             s.jobs.push(Job { pay: end.node, river: on.river, reach: at, out: k * nt, route });
         }
-        self.terminals(&mut s, false);
+        let Scratch { reach: rows, vals, jobs } = &mut *s;
+        self.value_ends(jobs, rows, vals, false);
         let mut out = s.vals[..ends.len() * nt].to_vec();
         out.chunks_exact_mut(nt).for_each(|row| on.cards.iter().for_each(|&card| ctx.take_out(self.trav, card, row)));
         SCRATCH.with_borrow_mut(|v| v.push(s));
@@ -510,13 +453,6 @@ impl Walk<'_> {
             let on = &part.finals[m.rep];
             Walk { board: on.board, ..*self }.showdowns(&[Deal { node: end.node, reach: at, out: 0 }], on, &reach)
         })
-    }
-
-    /// The jobs' values: those of one kernel and opponents several at a time (`v::batches`). `par`: the batches across threads (a
-    /// river solved on its own; terminals are nearly all of a river walk).
-    fn terminals(&self, s: &mut Scratch, par: bool) {
-        let Scratch { reach, vals, jobs, .. } = s;
-        self.value_ends(jobs, reach, vals, par);
     }
 
     fn value_ends(&self, jobs: &mut [Job], reach: &[f32], vals: &mut [f32], par: bool) {
@@ -691,98 +627,6 @@ impl Walk<'_> {
         let r = f(out.as_flattened());
         slot.set(Some(wide));
         r
-    }
-
-    /// `solver::values_both` on the way down: the average strategies' reaches.
-    #[allow(clippy::too_many_arguments)]
-    fn values_down<'n>(
-        &self,
-        node: &'n Node,
-        s: &mut Scratch,
-        ra: &mut usize,
-        va: &mut usize,
-        at: [usize; MAX_PLAYERS],
-        out: usize,
-        deals: &mut Vec<Deal<&'n Node>>,
-    ) {
-        let nt = self.hands(self.trav);
-        let refs = self.refs(&s.reach, at);
-        if opponents_empty(&refs[..self.ctx.n], self.trav) {
-            s.vals[out..out + nt].fill(0.0);
-            s.steps.push(Step::Leaf);
-            return;
-        }
-        if self.ends(node, s, at, out) {
-            return;
-        }
-        if matches!(node, Node::Chance(_)) {
-            deals.push(Deal {
-                node,
-                reach: at,
-                out,
-            });
-            s.steps.push(Step::Both);
-            return;
-        }
-        match node {
-            Node::Terminal(_) | Node::Chance(_) => unreachable!("handled above"),
-            Node::Action(a) => {
-                let p = a.player;
-                let nh = self.hands(p);
-                let na = a.actions.len();
-                let strat = a.average_strategy(nh);
-                let rows = take(&mut s.vals, va, na * nt);
-                let mut below = 0;
-                if p != self.trav {
-                    below = take(&mut s.reach, ra, na * nh);
-                    spread(&mut s.reach, at[p], below, &strat, nh);
-                }
-                s.steps.push(Step::Decision {
-                    rows,
-                    own: (p == self.trav).then(|| Buf::of(strat)),
-                });
-                for (i, child) in a.children.iter().enumerate() {
-                    let mut next = at;
-                    if p != self.trav {
-                        next[p] = below + i * nh;
-                    }
-                    self.values_down(child, s, ra, va, next, rows + i * nt, deals);
-                }
-            }
-        }
-    }
-
-    /// `solver::values_both` on the way up. `best` runs beside `vals`: the same offsets, the best responses' values.
-    fn values_up(
-        &self,
-        node: &Node,
-        vals: &mut [f32],
-        best: &mut [f32],
-        steps: &mut std::vec::Drain<'_, Step>,
-        out: usize,
-    ) {
-        let nt = self.hands(self.trav);
-        let (rows, own) = match steps.next() {
-            Some(Step::Decision { rows, own, .. }) => (rows, own),
-            Some(Step::Leaf) => return best[out..out + nt].copy_from_slice(&vals[out..out + nt]),
-            Some(Step::Both) => return,
-            None => unreachable!("a step per node"),
-        };
-        let Node::Action(a) = node else {
-            unreachable!("a step of another tree")
-        };
-        let na = a.actions.len();
-        for (i, child) in a.children.iter().enumerate() {
-            self.values_up(child, vals, best, steps, rows + i * nt);
-        }
-        let (va, vh) = vals.split_at_mut(rows);
-        let (ba, bh) = best.split_at_mut(rows);
-        let (avg, best) = (&mut va[out..out + nt], &mut ba[out..out + nt]);
-        let rows = (&vh[..na * nt], &bh[..na * nt]);
-        match own {
-            Some(strat) => both_own(a, &strat, rows, avg, best),
-            None => both_theirs(rows, avg, best),
-        }
     }
 
 }

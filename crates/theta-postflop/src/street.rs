@@ -1,5 +1,5 @@
 //! The walk that learns: one player's values below a node, his regrets and strategy sums updated on the way. Written once for any number of players
-//! (results/one_loop_2027-01-01 has the trial, the numbers and the steps; the measuring walks are still each solver's own).
+//! (results/one_loop_2027-01-01 has the trial, the numbers and the steps; what measures is `street/measure.rs`).
 //!
 //! It has two forms with the same bits. `nodes` goes node by node, the actions split over threads where that pays. `walk` takes a whole street in phases:
 //! every decision's strategy and reaches on the way down, then the ends, several at a time, then values and updates on the way up. `enter` chooses.
@@ -14,6 +14,8 @@ use crate::multiway::tree::MAX_PLAYERS;
 pub(crate) use crate::solver::fast::Buf;
 use crate::solver::fast::{no_reach, regret_match_into};
 use crate::solver::Discount;
+
+pub(crate) mod measure;
 
 /// A decision's 16-bit (or 8-bit) rows.
 pub(crate) trait PackedRows {
@@ -45,12 +47,19 @@ pub(crate) trait Decision {
     /// Whether anything is learned here.
     fn learns(&self) -> bool;
     fn stored(&mut self) -> Stored<'_, Self::Packed>;
+    /// The average strategy of the player's `hands` into `to`.
+    fn average(&self, hands: usize, to: &mut [f32]);
+    /// Whether some hand's play is fixed here (a lock, a frozen hand), so that its best answer is that play.
+    fn has_fixed(&self) -> bool;
+    fn fixed(&self, hand: usize) -> bool;
 }
 
 /// A tree's node.
-pub(crate) trait Node: Send + Sized {
+pub(crate) trait Node: Send + Sync + Sized {
     type Decision: Decision<Node = Self>;
     fn decision(&mut self) -> Option<&mut Self::Decision>;
+    /// `decision`, to look at.
+    fn seen(&self) -> Option<&Self::Decision>;
     /// What follows each action, if this is a decision.
     fn actions(&self) -> Option<&[Self]>;
 }
@@ -104,15 +113,18 @@ pub(crate) trait Game<const N: usize>: Sync + Sized {
         _children: &[Self::Node],
         _reach: Reaches<'_, N>,
         _cfv: &mut [f32],
+        _wide: usize,
     ) -> Pair {
         None
     }
-    /// Two children of a decision of the walker that share one sweep, if there are such; they are noted here.
+    /// Two children of a decision of the walker that share one sweep, if there are such; they are noted here. Action `i`'s values go
+    /// to `cfv + i * wide`.
     fn together(
         &self,
         _children: &[Self::Node],
         _reach: [usize; N],
         _cfv: usize,
+        _wide: usize,
         _jobs: &mut Self::Jobs,
     ) -> Pair {
         None
@@ -235,10 +247,39 @@ impl<J> Scratch<J> {
 
 /// How much of each row of `Scratch` is in use.
 #[derive(Default)]
-struct Used {
+pub(crate) struct Used {
     rows: usize,
     vals: usize,
     dec: usize,
+}
+
+/// A street in phases as it begins: whether its work is split over threads, the scratch with everybody's reach in it (at `at`), the place of its values.
+struct Begun<const N: usize, J> {
+    split: bool,
+    s: Box<Scratch<J>>,
+    used: Used,
+    at: [usize; N],
+    root: usize,
+}
+
+impl<const N: usize, J> Begun<N, J> {
+    /// From `node`, whose values take `wide` entries.
+    fn of<G: Game<N, Jobs = J>>(g: &G, node: &G::Node, reach: Reaches<'_, N>, wide: usize) -> Self {
+        let (mut s, mut used) = (g.scratch(), Used::default());
+        let at = reach.map(|r| {
+            let at = take(&mut s.rows, &mut used.rows, r.len());
+            s.rows[at..at + r.len()].copy_from_slice(r);
+            at
+        });
+        let root = take(&mut s.vals, &mut used.vals, wide);
+        Begun {
+            split: node.seen().is_some_and(|a| g.splits(a)),
+            s,
+            used,
+            at,
+            root,
+        }
+    }
 }
 
 /// The next `len` entries after `*at` of `v`, grown if needed; returns their start.
@@ -334,7 +375,7 @@ pub(crate) fn nodes<const N: usize, G: Game<N>>(
     );
     let mut cfv = Buf::new(a.children().len() * nt);
     let pair = if own {
-        g.together_now(a.children(), reach, &mut cfv)
+        g.together_now(a.children(), reach, &mut cfv, nt)
     } else {
         None
     };
@@ -384,17 +425,14 @@ pub(crate) fn walk<const N: usize, G: Game<N>>(
     reach: Reaches<'_, N>,
     out: &mut [f32],
 ) {
-    let split = node.decision().is_some_and(|a| g.splits(a));
-    let mut s = g.scratch();
+    let Begun {
+        split,
+        mut s,
+        mut used,
+        at,
+        root,
+    } = Begun::of(g, node, reach, out.len());
     s.steps.clear();
-    let mut used = Used::default();
-    let at = reach.map(|r| {
-        let at = take(&mut s.rows, &mut used.rows, r.len());
-        s.rows[at..at + r.len()].copy_from_slice(r);
-        at
-    });
-    let nt = out.len();
-    let root = take(&mut s.vals, &mut used.vals, nt);
     let mut deals = vec![];
     down(g, node, &mut s, &mut used, at, root, &mut deals);
     let Scratch {
@@ -405,7 +443,7 @@ pub(crate) fn walk<const N: usize, G: Game<N>>(
         g.deal(deals, rows, vals, split);
     }
     up(g, node, &mut s, &mut 0, root);
-    out.copy_from_slice(&s.vals[root..root + nt]);
+    out.copy_from_slice(&s.vals[root..root + out.len()]);
     g.put_back(s);
 }
 
@@ -421,9 +459,7 @@ fn down<'n, const N: usize, G: Game<N>>(
     let me = g.walker();
     let nt = g.hands(me);
     let own = node.decision().is_some_and(|a| a.player() == me);
-    if (!own || !G::DISCOUNTS_WHERE_NOBODY_COMES)
-        && (0..N).any(|p| p != me && no_reach(&s.rows[at[p]..at[p] + g.hands(p)]))
-    {
+    if (!own || !G::DISCOUNTS_WHERE_NOBODY_COMES) && !all_come(&rows_of(g, &s.rows, at), me) {
         nodes(g, node, rows_of(g, &s.rows, at), &mut s.vals[out..out + nt]);
         s.steps.push(Step::Leaf);
         return;
@@ -462,7 +498,7 @@ fn down<'n, const N: usize, G: Game<N>>(
         let (st, re) = here[..2 * len].split_at_mut(len);
         let un = a.packed().is_some().then(|| &mut s.dec[dec..dec + len]);
         g.plays(a, n, &above[at[p]..at[p] + n], un, st, re);
-        pair = g.together(a.children(), at, cfv, &mut s.jobs);
+        pair = g.together(a.children(), at, cfv, nt, &mut s.jobs);
         s.steps.push(Step::Ours {
             cfv,
             strat,
@@ -579,17 +615,20 @@ pub(crate) fn play<D: Decision>(
         );
     }
     regret_match_into(unpacked.as_deref().unwrap_or(a.regrets()), n, strat);
-    // Locked hands play their locked rows.
-    if let Some((mask, rows)) = a.lock() {
-        for (srow, lrow) in strat.chunks_exact_mut(n).zip(rows.chunks_exact(n)) {
-            for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(mask) {
-                if m {
-                    *s = x;
-                }
+    play_locked(a, n, strat);
+    come_after(base, strat, reach);
+}
+
+/// Locked hands play their locked rows.
+pub(crate) fn play_locked<D: Decision>(a: &D, n: usize, strat: &mut [f32]) {
+    let Some((mask, rows)) = a.lock() else { return };
+    for (srow, lrow) in strat.chunks_exact_mut(n).zip(rows.chunks_exact(n)) {
+        for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(mask) {
+            if m {
+                *s = x;
             }
         }
     }
-    come_after(base, strat, reach);
 }
 
 /// The reach `base` after each action of `strat`. (One pass, not a copy and then a multiply: the same products.)

@@ -346,6 +346,31 @@ impl crate::street::Decision for ActionNode {
     fn learns(&self) -> bool {
         true
     }
+    fn average(&self, hands: usize, to: &mut [f32]) {
+        let mut decoded = None;
+        let sums: &[f32] = match &self.packed {
+            Some(p) if !p.strat.is_empty() => {
+                let buf = decoded.insert(crate::street::Buf::new(to.len()));
+                crate::street::PackedRows::load_sums(&**p, buf);
+                buf
+            }
+            Some(_) => &[],
+            None => &self.strat_sum,
+        };
+        if sums.is_empty() {
+            // Low-memory mode (`Game::set_last_iterate`): no sums, the current strategy.
+            to.copy_from_slice(&self.average_strategy(hands));
+        } else {
+            crate::solver::fast::average_into(sums, hands, to);
+            crate::street::play_locked(self, hands, to);
+        }
+    }
+    fn has_fixed(&self) -> bool {
+        self.lock.is_some()
+    }
+    fn fixed(&self, hand: usize) -> bool {
+        self.locked(hand)
+    }
     /// (Locked hands go on learning here; what they learn is not played.)
     fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
         crate::street::Stored { regrets: &mut self.regrets, sums: &mut self.strat_sum, packed: self.packed.as_deref_mut(), held: None }
@@ -355,6 +380,12 @@ impl crate::street::Decision for ActionNode {
 impl crate::street::Node for Node {
     type Decision = ActionNode;
     fn decision(&mut self) -> Option<&mut ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn seen(&self) -> Option<&ActionNode> {
         match self {
             Node::Action(a) => Some(a),
             _ => None,

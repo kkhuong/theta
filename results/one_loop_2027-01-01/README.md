@@ -50,3 +50,28 @@ Instructions of a round, one thread: 3 players -3.0 to -4.6 %, 2 players the sam
 
 **What could have broken, and what notices:** suit twins no longer tied after an update (left out at first; the comparison saw it only once its board had twins, so it has now), and the two-player rule for unreached decisions: both make
 the comparison fail. A solve told to stop leaves at the next card or the next end, in phases as well.
+
+# Landing 3: the walks that measure are one walk too
+
+What the average strategies are worth to a player, as played (`Worth::Played`) and with the best answer (`Worth::Best`), is walked in `street/measure.rs` for two to four players, one or both at once. Before, two players had `br_walk` in
+two forms (node by node, a street in phases) and three and four had `values_both` in two more. The same pieces as the learning walk: `Game`, its ends, its scratch. What is new of a game is how the next card is measured (`Measured`).
+`group_walk.rs` shares the deal of a card (`walked_cards`, `from_twins`, `sum_of_cards`), `rnr_walk.rs` the values of a played decision.
+
+**The same bits** as landing 2: EVs, gains and the stored numbers by `cpu_speed` for two and three players (river, turn and flop; f32, 16-bit and compact; chips and prizes; suits reduced and not; 1 and 4 threads), and
+every printed digit for four players (two turns, a flop) and a three-player turn with prizes. In the tests against the old walks, kept as reference (`walk_before_tests.rs`, `multiway/walk_before_tests.rs`). No recorded answer moves.
+
+**Time of a check**; minus is quicker (fastest of 5 to 15; the four-player and prizes spots of 3):
+
+| spot | 1 thread | 4 threads |
+|---|---|---|
+| 2 players, turn: f32 / 16-bit | +0.2 / +0.5 % | -1.1 / -0.9 % |
+| 2 players: river f32 / flop compact | +0.6 / -0.7 % | +1.4 / +1.9 % (median +0.1 / -0.7 %) |
+| 3 players, f32: river / turn | -3.1 / -5.5 % | -4.0 / -5.5 % |
+| 3 players, flop f32 | -3.8 % | -1.7 % |
+| 3 players, turn with prizes | the same | the same |
+| 4 players: turn_thin_4 / turn_mid_4 / flop_thin_4 | -11 / -4 / -12 % | -14 / -4 / -10 % |
+
+Rounds: unchanged (-2.9 to +0.0 %). The last mend: two players' turn check was 2.5 % slower on one thread at first, from lists that grew at every street and small functions no longer built in; now +0.4 % instructions.
+
+**What could have broken, and what notices** (each put in on purpose): a best answer that deviates where a hand's play is fixed (both comparisons fail); suit twins that an opponent plays apart, not measured on their own (nine tests fail
+for two players, five for three and more).

@@ -1,4 +1,4 @@
-//! The learning walk of two to four players as it was before `street.rs`, node by node on every street: what the one loop is compared with, bit for bit,
+//! The walks of two to four players as they were before `street.rs`, node by node on every street: what the one loop is compared with, bit for bit,
 //! until the last of the old walks is gone (results/one_loop_2027-01-01, landing 4).
 
 use rayon::prelude::*;
@@ -7,7 +7,7 @@ use super::river::{price_all_in, Purpose};
 use super::runouts;
 use super::scratch::Buf;
 use super::solver::{
-    chance_factor, chance_sum_rows, learn, opponents_empty, terminal_refs, Ctx, Disc, PAR_WORK,
+    chance_factor, chance_sum_rows, chance_sum, deal, learn, measured_end, terminal_refs, Ctx, Disc, PAR_WORK,
 };
 use super::tree::{ActionNode, Node, MAX_PLAYERS};
 use crate::cards::Card;
@@ -164,6 +164,122 @@ pub(super) fn play(a: &ActionNode, nh: usize, d: &Disc) -> (Buf, Option<Buf>) {
     }
 }
 
+/// `values` in both modes at once: `avg` = `values(.., Mode::Avg, ..)`, `best` = `values(.., Mode::Best, ..)`, with
+/// the same operations in the same order on each (the opponents' reaches, so every terminal's value, do not depend
+/// on the mode: each terminal is evaluated once and its values serve both).
+pub(super) fn values_both_before(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mut [f32], best: &mut [f32], board: u64) {
+    if opponents_empty(reach, trav) {
+        avg.fill(0.0);
+        best.fill(0.0);
+        return;
+    }
+    if measured_end(ctx, node, trav, reach, avg, board) {
+        best.copy_from_slice(avg);
+        return;
+    }
+    match node {
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
+        Node::Chance(c) => {
+            let f = chance_factor(ctx, board);
+            let nt = avg.len();
+            let one = |child: &Node, card: Card, reach: &[Vec<f32>]| {
+                let r = deal(ctx, reach, card);
+                let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
+                values_both_before(ctx, child, trav, &r, &mut va, &mut vb, board | 1 << card);
+                ctx.take_out(trav, card, &mut va);
+                ctx.take_out(trav, card, &mut vb);
+                (va, vb)
+            };
+            let results = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
+            let own = ctx.left_out(c, trav, reach, one);
+            let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
+            chance_sum(ctx, c, trav, &ra, |i| own.row(i).map(|r| &r.0), avg);
+            chance_sum(ctx, c, trav, &rb, |i| own.row(i).map(|r| &r.1), best);
+            for o in avg.iter_mut().chain(best.iter_mut()) {
+                *o *= f;
+            }
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let nh = ctx.hands[p].len();
+            let na = a.actions.len();
+            let strat = a.average_strategy(nh);
+            let nt = avg.len();
+            let idx: Vec<usize> = (0..na).collect();
+            let results: Vec<(Vec<f32>, Vec<f32>)> = maybe_par2(&a.children, &idx, a.work > PAR_WORK, |child, &i| {
+                let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
+                if p == trav {
+                    values_both_before(ctx, child, trav, reach, &mut va, &mut vb, board);
+                } else {
+                    let mut r = reach.to_vec();
+                    for h in 0..nh {
+                        r[p][h] *= strat[i * nh + h];
+                    }
+                    values_both_before(ctx, child, trav, &r, &mut va, &mut vb, board);
+                }
+                (va, vb)
+            });
+            let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
+            let (ra, rb) = (ra.concat(), rb.concat());
+            if p == trav {
+                both_own(a, &strat, (&ra, &rb), avg, best);
+            } else {
+                both_theirs((&ra, &rb), avg, best);
+            }
+        }
+    }
+}
+
+/// `values_both` at the traverser's decision `a`, from its action rows (average values, best-response values): the
+/// average strategy `strat`, and the best action (a nodelocked hand's: its locked row). The one place a decision's best response is taken for
+/// `exploitability`, on every street (the measuring walk before 2027-01-01 called it on the river too).
+pub(super) fn both_own(a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
+    let nh = avg.len();
+    avg.fill(-0.0); // where `Iterator::sum` of f32 starts
+    best.fill(f32::NEG_INFINITY);
+    for ((va, vb), st) in rows.0.chunks_exact(nh).zip(rows.1.chunks_exact(nh)).zip(strat.chunks_exact(nh)) {
+        for ((o, &x), &p) in avg.iter_mut().zip(va).zip(st) {
+            *o += p * x;
+        }
+        for (o, &x) in best.iter_mut().zip(vb) {
+            // (As `values`: a value that is not a number stays one.)
+            *o = if o.is_nan() || x.is_nan() { f32::NAN } else { o.max(x) };
+        }
+    }
+    let Some(l) = &a.lock else { return };
+    for (h, o) in best.iter_mut().enumerate().filter(|&(h, _)| l.mask[h]) {
+        *o = rows.1.iter().skip(h).step_by(nh).zip(strat.iter().skip(h).step_by(nh)).map(|(&x, &p)| p * x).sum();
+    }
+}
+
+/// `values_both` at an opponent's decision: the sums of the action rows.
+pub(super) fn both_theirs(rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
+    for (rows, out) in [(rows.0, avg), (rows.1, best)] {
+        out.fill(0.0);
+        for row in rows.chunks_exact(out.len()) {
+            for (o, &x) in out.iter_mut().zip(row) {
+                *o += x;
+            }
+        }
+    }
+}
+
+fn maybe_par2<T: Sync, F>(children: &[Node], keys: &[T], par: bool, f: F) -> Vec<(Vec<f32>, Vec<f32>)>
+where
+    F: Fn(&Node, &T) -> (Vec<f32>, Vec<f32>) + Sync + Send,
+{
+    if par {
+        children.par_iter().zip(keys.par_iter()).map(|(c, k)| f(c, k)).collect()
+    } else {
+        children.iter().zip(keys).map(|(c, k)| f(c, k)).collect()
+    }
+}
+
+/// Whether some opponent of `trav` never comes here: everything below is worth 0 to `trav`.
+pub(super) fn opponents_empty(reach: &[impl AsRef<[f32]>], trav: usize) -> bool {
+    reach.iter().enumerate().any(|(p, r)| p != trav && r.as_ref().iter().all(|&x| x == 0.0))
+}
+
 mod tests {
     use super::*;
     use crate::bunching::{Bunching, BunchingMethod};
@@ -171,6 +287,7 @@ mod tests {
     use crate::method::CfrVariant;
     use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
     use crate::multiway::river::learn_round;
+    use crate::multiway::solver::values_both;
     use crate::multiway::showdown::Kind;
     use crate::multiway::tree::{Caps, TreeConfig, UNIT};
     use crate::multiway::Game;
@@ -217,7 +334,10 @@ mod tests {
         locked: bool,
     }
 
+    type MeasuringWalk = fn(&Ctx, &Node, usize, &[Vec<f32>], &mut [f32], &mut [f32], u64);
     type LearningWalk = fn(&Ctx, &mut Node, usize, &[&[f32]], &mut [f32], Disc, u64);
+
+    const ROUNDS: u32 = 4;
 
     const PLAIN: Case = Case {
         players: 3,
@@ -398,9 +518,9 @@ mod tests {
             } = case;
             let what = format!("{players} players, {board}, 16-bit {sixteen}, prizes {prizes}, {rule:?}, last {last}, bunching {bunching}, locked {locked}");
             let (mut new, mut old) = (game(case), game(case));
-            for round in 1..=4 {
+            for round in 1..=ROUNDS {
                 for trav in 0..players {
-                    let run = |g: &mut Game, walk: LearningWalk| {
+                    let run = |g: &mut Game, walk: LearningWalk, measure: MeasuringWalk| {
                         g.iterations = round;
                         let (d, reach) = (g.disc(), g.ctx.init.clone());
                         let reach: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
@@ -415,6 +535,12 @@ mod tests {
                             g.ctx.board_mask,
                         );
                         let mut kept = vec![];
+                        // What the strategies are worth, as he plays and with his best answer.
+                        let (mut played, mut best) = (vec![1.0f32; out.len()], vec![1.0f32; out.len()]);
+                        if round == ROUNDS {
+                            measure(&g.ctx, &g.root, trav, &g.ctx.init, &mut played, &mut best, g.ctx.board_mask);
+                        }
+                        kept.extend(played.iter().chain(&best).map(|x| (x + 0.0).to_bits()));
                         rows(&g.root, &mut kept);
                         // (+ 0.0: a zero has no sign that anybody reads.)
                         (
@@ -422,9 +548,9 @@ mod tests {
                             kept,
                         )
                     };
-                    let (a, b) = (run(&mut new, learn_round), run(&mut old, cfr_node));
+                    let (a, b) = (run(&mut new, learn_round, values_both), run(&mut old, cfr_node, values_both_before));
                     assert!(a.0 == b.0, "values: {what}, round {round}, player {trav}");
-                    assert!(a.1 == b.1, "stored: {what}, round {round}, player {trav}");
+                    assert!(a.1 == b.1, "worth or stored: {what}, round {round}, player {trav}");
                     assert!(a.1.iter().any(|&x| x != 0), "{what}");
                 }
             }

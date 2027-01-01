@@ -26,7 +26,7 @@ use std::ops::{Deref, DerefMut};
 use rayon::prelude::*;
 
 use super::{Discount, Rake, Tables};
-use crate::street::{played_value, sum_rows};
+use crate::street::played_value;
 
 /// `Game::iterate_with` (CFR variants, pruning: `crate::kernel`).
 #[path = "variants.rs"]
@@ -60,7 +60,7 @@ use sweep::showdown_into_checked as showdown_into;
 use crate::payoff::TerminalTable;
 use crate::cards::Card;
 use crate::tree::{Mirror, Node, Showdown};
-use crate::twins::{left_out, Own};
+use crate::twins::Own;
 
 /// Size classes of the scratch pools: class `c` holds vectors of `2^(c-1) + 1 ..= 2^c` entries (class 0: 0 or 1).
 const CLASSES: usize = usize::BITS as usize + 1;
@@ -237,11 +237,19 @@ pub(crate) fn no_reach(reach: &[f32]) -> bool {
     !reach.chunks(32).any(|c| c.iter().fold(false, |m, &r| m | (r > 0.0)))
 }
 
+/// 0 for the hands of `p` that `c` takes, in each of `rows`.
+#[inline]
+fn take_out(g: &Tables, p: usize, c: Card, rows: &mut [f32]) {
+    for row in rows.chunks_exact_mut(g.hands[p].len()) {
+        for &h in &g.card_hands[p][c as usize] {
+            row[h as usize] = 0.0;
+        }
+    }
+}
+
 fn dealt(g: &Tables, p: usize, c: Card, r: &[f32]) -> Buf {
     let mut r = Buf::copy_of(r);
-    for &h in &g.card_hands[p][c as usize] {
-        r[h as usize] = 0.0;
-    }
+    take_out(g, p, c, &mut r);
     r
 }
 
@@ -301,162 +309,9 @@ pub(super) struct Measure<'a> {
 /// Best-response values of `trav` against the opponent's average strategy (`Mode::BestResponse`
 /// of `values`, in f32 with this file's terminals and parallel split). Exact on a reduced tree whether or not suit
 /// twins play alike (`twins::left_out`).
-/// River subtrees go through `river::br_walk` (the same bits).
+/// The one loop's (`street/measure.rs`).
 pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
-    if river::in_phases(g, node) && !no_reach(reach_o) && crate::street::fits(node) {
-        return river::br_walk(g, node, trav, reach_o, pay, how.avg, out);
-    }
-    br_nodes(g, node, trav, reach_o, pay, how, out)
-}
-
-/// `br_walk` at one node (as `walk_nodes`).
-fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
-    // Anything but our own decision is worth 0 without opponent reach (our decisions still
-    // discount their regrets).
-    let pruned = !matches!(node, Node::Action(a) if a.player == trav);
-    if pruned && no_reach(reach_o) {
-        out.fill(0.0);
-        return;
-    }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => {
-            let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
-            showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
-        }
-        Node::Chance(ch) => {
-            let n = out.len();
-            let mut cfv = Buf::new(ch.cards.len() * n);
-            let reps = iso_reps(g, &ch.board, &ch.cards);
-            // Shared river subtrees as instances (`crate::rivers`), not built where the walk would not enter.
-            let one = |c: Card, child: crate::rivers::Child<'_>, reach_o: &[f32], row: &mut [f32]| {
-                let mut ro = Buf::copy_of(reach_o);
-                for &h in &g.card_hands[1 - trav][c as usize] {
-                    ro[h as usize] = 0.0;
-                }
-                if child.first_player() != Some(trav) && no_reach(&ro) {
-                    row.fill(0.0);
-                } else {
-                    child.with(|child| br_walk(g, child, trav, &ro, pay.deal(c), how, row));
-                }
-                for &h in &g.card_hands[trav][c as usize] {
-                    row[h as usize] = 0.0;
-                }
-            };
-            ch.par_children(cfv.chunks_mut(n).collect(), |i, c, child, row| {
-                if !reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                    one(c, child, reach_o, row)
-                }
-            });
-            // The left-out cards in `chance_sum`'s order: those the walk skips, then those not in the tree.
-            let skipped = reps.iter().flatten().zip(ch.cards.iter()).filter_map(|(r, &card)| r.map(|(rep, pair)| Mirror { card, rep, pair: pair as u8 }));
-            let own = left_out(&[reach_o], |_, k| opponent_swap(g, trav, k), skipped.chain(ch.mirrors.iter().copied()), how.apart, |m, r| {
-                let mut row = Buf::new(n);
-                one(ch.cards[m.rep], ch.child(m.rep), &r[0], &mut row);
-                row
-            });
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &own);
-            for (o, s) in out.iter_mut().zip(&sum) {
-                *o = (s * ch.weight) as f32;
-            }
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let n = g.hands[p].len();
-            let nt = out.len();
-            let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
-            let mut cfv = Buf::new(a.children.len() * nt);
-            if p == trav {
-                let pair = fold_call(g, &a.children, trav);
-                let run = |(i, (row, child)): (usize, (&mut [f32], &Node))| {
-                    if !pair.is_some_and(|(f, s)| i == f || i == s) {
-                        br_walk(g, child, trav, reach_o, pay, how, row)
-                    }
-                };
-                if par {
-                    cfv.par_chunks_mut(nt).zip(a.children.par_iter()).enumerate().for_each(run);
-                } else {
-                    cfv.chunks_mut(nt).zip(a.children.iter()).enumerate().for_each(run);
-                }
-                if let Some(fs) = pair {
-                    fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
-                }
-                br_own(a, how.avg, &cfv, out);
-            } else {
-                let mut reach = Buf::new(a.actions.len() * n);
-                br_reach(a, n, reach_o, &mut reach);
-                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_walk(g, child, trav, r, pay, how, row);
-                if par {
-                    cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(reach.par_chunks(n))).for_each(run);
-                } else {
-                    cfv.chunks_mut(nt).zip(a.children.iter().zip(reach.chunks(n))).for_each(run);
-                }
-                sum_rows(&cfv, out);
-            }
-        }
-    }
-}
-
-/// `br_walk` at the opponent's decision: its reach after each action, the average strategy times `reach_o`.
-fn br_reach(a: &crate::tree::ActionNode, n: usize, reach_o: &[f32], reach: &mut [f32]) {
-    average_of(a, n, reach);
-    for row in reach.chunks_exact_mut(n) {
-        for (r, &b) in row.iter_mut().zip(reach_o) {
-            *r *= b;
-        }
-    }
-}
-
-/// `br_walk` at the traverser's decision: the action rows `cfv` weighted by the average strategy (`avg`), or the
-/// best action's value per hand.
-fn br_own(a: &crate::tree::ActionNode, avg: bool, cfv: &[f32], out: &mut [f32]) {
-    let n = out.len();
-    if avg {
-        let mut st = Buf::new(a.actions.len() * n);
-        average_of(a, n, &mut st);
-        out.fill(0.0);
-        for (crow, srow) in cfv.chunks_exact(n).zip(st.chunks_exact(n)) {
-            for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
-                *o += c * s;
-            }
-        }
-        return;
-    }
-    out.copy_from_slice(&cfv[..n]);
-    for row in cfv[n..].chunks_exact(n) {
-        for (o, &c) in out.iter_mut().zip(row) {
-            *o = theta_runtime::gains::max32(*o, c);
-        }
-    }
-    // A best response cannot deviate where the strategy is locked: Pio's locks (`lock_node`, `combo_lock_node`), whose
-    // hands play the average, then a strategy lock. (Until 2026-12-26 the first took the best action here: 24.0 chips
-    // to be won where 0.81 were.)
-    if let Some(held) = a.plays_its_rows() {
-        let mut st = Buf::new(a.actions.len() * n);
-        average_of(a, n, &mut st);
-        for h in (0..n).filter(|&h| held(h)) {
-            out[h] = (0..a.children.len()).map(|i| cfv[i * n + h] * st[i * n + h]).sum();
-        }
-    }
-    if let Some(l) = a.strategy_lock() {
-        for h in 0..n {
-            if l.mask[h] {
-                out[h] = (0..a.children.len()).map(|i| cfv[i * n + h] * l.strategy[i * n + h]).sum();
-            }
-        }
-    }
+    river::br_walk(g, node, trav, reach_o, pay, how, out)
 }
 
 /// At a decision of the traverser: a child where the traverser folds and a showdown child
@@ -471,26 +326,27 @@ pub(super) fn fold_call(g: &Tables, children: &[Node], trav: usize) -> Option<(u
     Some((f, s))
 }
 
-/// The rows of `fold_call`'s two children in `cfv` (rows of `nt`), from one sweep.
+/// The rows of `fold_call`'s two children in `cfv` (action `i`'s from `i * wide` on), from one sweep.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn fold_call_rows(g: &Tables, children: &[Node], (f, s): (usize, usize), trav: usize, reach_o: &[f32], pay: Pay<'_>, cfv: &mut [f32], nt: usize) {
+pub(super) fn fold_call_rows(g: &Tables, children: &[Node], (f, s): (usize, usize), trav: usize, reach_o: &[f32], pay: Pay<'_>, cfv: &mut [f32], wide: usize) {
+    let nt = g.hands[trav].len();
     let (Node::Fold { folder, pot, invested, .. }, Node::Showdown { pot: sp, invested: si, table, .. }) = (&children[f], &children[s]) else {
         unreachable!("fold_call gives a fold and a showdown")
     };
     let u = pay.fold(trav, *folder, *pot, *invested);
     let (cw, cl, cm) = pay.showdown(trav, *sp, *si);
     let (frow, srow) = if f < s {
-        let (lo, hi) = cfv.split_at_mut(s * nt);
-        (&mut lo[f * nt..(f + 1) * nt], &mut hi[..nt])
+        let (lo, hi) = cfv.split_at_mut(s * wide);
+        (&mut lo[f * wide..f * wide + nt], &mut hi[..nt])
     } else {
-        let (lo, hi) = cfv.split_at_mut(f * nt);
-        (&mut hi[..nt], &mut lo[s * nt..(s + 1) * nt])
+        let (lo, hi) = cfv.split_at_mut(f * wide);
+        (&mut hi[..nt], &mut lo[s * wide..s * wide + nt])
     };
     showdown_into(g, table, trav, reach_o, cw, cl, cm, srow, Some((u, frow)));
 }
 
 /// `average_into` of a node's strategy sums, f32 or 16-bit.
-pub(super) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32]) {
+pub(crate) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32]) {
     match a.packed.as_deref() {
         Some(pk) => {
             let mut ss = Buf::new(out.len());
@@ -508,7 +364,7 @@ pub(super) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32])
 }
 
 /// Normalised average strategy of action-major `strat_sum` into `out`; an all-zero hand is uniform.
-pub(super) fn average_into(strat_sum: &[f32], n: usize, out: &mut [f32]) {
+pub(crate) fn average_into(strat_sum: &[f32], n: usize, out: &mut [f32]) {
     let n_act = strat_sum.len() / n;
     let mut denom = Buf::copy_of(&strat_sum[..n]);
     for row in strat_sum[n..].chunks_exact(n) {
@@ -557,6 +413,40 @@ fn iso_reps(g: &Tables, board: &[Card], cards: &[Card]) -> Option<Vec<Option<(us
     }
     let reps = crate::tree::iso_mirrors(&board[g.root_cards..], cards, &g.sym);
     reps.iter().any(|r| r.is_some()).then(|| reps.into_iter().map(|r| r.map(|(j, p)| (j, p as usize))).collect())
+}
+
+/// The cards of `ch` that are read from a twin, in `chance_sum`'s order: those the walk skips (`reps`, `iso_reps`'s answer), then those not in the tree.
+pub(super) fn from_twins<'a>(ch: &'a crate::tree::ChanceNode, reps: &'a Option<Vec<Option<(usize, usize)>>>) -> impl Iterator<Item = Mirror> + Clone + 'a {
+    let skipped = reps.iter().flatten().zip(ch.cards.iter()).filter_map(|(r, &card)| r.map(|(rep, pair)| Mirror { card, rep, pair: pair as u8 }));
+    skipped.chain(ch.mirrors.iter().copied())
+}
+
+/// `f(card, its tree, its row)` of every card of `ch` the walk does not skip (`reps`), `wide` values a row.
+pub(super) fn walked_cards(ch: &crate::tree::ChanceNode, reps: &Option<Vec<Option<(usize, usize)>>>, rows: &mut [f32], wide: usize, f: impl Fn(crate::cards::Card, crate::rivers::Child<'_>, &mut [f32]) + Sync) {
+    ch.par_children(rows.chunks_mut(wide).collect(), |i, card, child, row| {
+        if !reps.as_ref().is_some_and(|r| r[i].is_some()) {
+            f(card, child, row)
+        }
+    });
+}
+
+/// The worth of a measured deal to `trav`: the weighed sum over its cards, for each row of hands in `out` that is `wanted` (else 0). `rows`: a card's rows
+/// after one another, as many as `out` has; `own`: the left-out cards measured on their own.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn sum_of_cards(g: &Tables, trav: usize, ch: &crate::tree::ChanceNode, reps: &Option<Vec<Option<(usize, usize)>>>, rows: &[f32], own: &Own<Buf>, wanted: impl Fn(usize) -> bool, out: &mut [f32]) {
+    let (n, wide) = (g.hands[trav].len(), out.len());
+    let mut sum = vec![0.0f64; n];
+    for (k, out) in out.chunks_exact_mut(n).enumerate() {
+        if !wanted(k) {
+            out.fill(0.0);
+            continue;
+        }
+        let part = k * n..(k + 1) * n;
+        chance_sum_into(g, trav, |i| &rows[i * wide..][part.clone()], ch.cards.len(), reps.as_deref(), &ch.mirrors, |i| own.row(i).map(|r| &r[part.clone()]), &mut sum);
+        for (o, s) in out.iter_mut().zip(&sum) {
+            *o = (s * ch.weight) as f32;
+        }
+    }
 }
 
 /// The swap table of `trav`'s opponent for a suit pair a reduced tree uses.
